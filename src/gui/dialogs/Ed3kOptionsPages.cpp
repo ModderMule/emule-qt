@@ -718,9 +718,9 @@ QWidget* Ed3kOptionsPages::buildGeneral(QWidget* parent)
                                           "so others can see and pick them before downloading. No links or "
                                           "message IDs are published."));
     shareLayout->addWidget(m_archiveContentsCheck);
-    m_ownSetsWatchCheck = new QCheckBox(tr("Publish a new version of my sets when their folders change"), shareGroup);
-    m_ownSetsWatchCheck->setToolTip(tr("Watches the folders of My ed3k Sets: files added, changed or removed there "
-                                       "publish a new version of the set."));
+    m_ownSetsWatchCheck = new QCheckBox(tr("Publish a new version of my updatable ed3k folders when they change"), shareGroup);
+    m_ownSetsWatchCheck->setToolTip(tr("Watches the folders of My ed3k Folders: files added, changed or removed there "
+                                       "publish a new version of the ed3k folder."));
     shareLayout->addWidget(m_ownSetsWatchCheck);
     // §10.3 Declining (declined-records.md): decline.txt of the core, saved at once
     auto* declineRow = new QHBoxLayout;

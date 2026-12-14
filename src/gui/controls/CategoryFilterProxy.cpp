@@ -132,7 +132,7 @@ void CategoryFilterProxy::sort(int column, Qt::SortOrder order)
 
 bool CategoryFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const
 {
-    // Child rows -- ED2K sources, the files inside an NZB -- are never filtered:
+    // Child rows -- ED2K sources, the files inside an NZB or ed3k folder -- are never filtered:
     // they belong to whichever parent survived.
     if (sourceParent.isValid())
         return true;
@@ -140,7 +140,22 @@ bool CategoryFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex& sou
         return true;
     const CategoryRowFacts facts = factsOf(sourceRow);
     return categoryShowsRow(m_categories, m_category, facts) && matchesStatus(facts, m_status)
-        && m_text.accepts(*sourceModel(), sourceRow, sourceParent);
+        && textAccepts(sourceRow);
+}
+
+bool CategoryFilterProxy::textAccepts(int sourceRow) const
+{
+    const QAbstractItemModel* src = sourceModel();
+    if (m_text.accepts(*src, sourceRow, {}))
+        return true;
+    // an ed3k folder is found by the names of its files, too
+    const QModelIndex folder = src->index(sourceRow, 0);
+    if (!folder.data(kFolderRowRole).toBool())
+        return false;
+    for (int row = 0; row < src->rowCount(folder); ++row)
+        if (m_text.accepts(*src, row, folder))
+            return true;
+    return false;
 }
 
 CategoryRowFacts CategoryFilterProxy::factsOf(int sourceRow) const

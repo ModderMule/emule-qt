@@ -37,6 +37,9 @@ constexpr auto kDesktopFileName = "emuleqt.desktop";
 constexpr auto kMimeFileName = "emuleqt-nzb.xml";
 constexpr auto kTorrentMimeFileName = "emuleqt-torrent.xml";
 constexpr auto kDlcMimeFileName = "emuleqt-dlc.xml";
+/// .ed3kset, an ed3k folder: goes with the ed2k/ed3k links
+constexpr auto kEd3kSetProgId = "eMuleQt.ed3kset";
+constexpr auto kEd3kSetMimeFileName = "emuleqt-ed3kset.xml";
 
 /// setMenuEntry(): off writes the claims entry hidden, and no bare launcher
 bool s_menuEntry = true;
@@ -102,7 +105,7 @@ QStringList xdgMimeTypes(FileTypes types)
         out << QLatin1String(kTorrentMimeType) << QStringLiteral("x-scheme-handler/magnet");
     // ed3k goes with ed2k; each switch on its own (#111)
     if (types.ed2k)
-        out << QStringLiteral("x-scheme-handler/ed2k") << QStringLiteral("x-scheme-handler/ed3k");
+        out << QStringLiteral("x-scheme-handler/ed2k") << QStringLiteral("x-scheme-handler/ed3k") << QLatin1String(kEd3kSetMimeType);
     if (types.dlc)
         out << QLatin1String(kDlcMimeType);
     return out;
@@ -186,6 +189,18 @@ QList<DesktopFile> desktopFiles(const QString& exePath, const QString& dataHome,
                           "  </mime-type>\n"
                           "</mime-info>\n")
                           .arg(QLatin1String(kTorrentMimeType), QLatin1String(kDesktopId))});
+    }
+    if (types.ed2k) {
+        files.append({QDir(dataHome).filePath(QStringLiteral("mime/packages/%1").arg(kEd3kSetMimeFileName)),
+                      QStringLiteral(
+                          "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                          "<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n"
+                          "  <mime-type type=\"%1\">\n"
+                          "    <comment>ed3k folder</comment>\n"
+                          "    <glob pattern=\"*.ed3kset\"/>\n"
+                          "  </mime-type>\n"
+                          "</mime-info>\n")
+                          .arg(QLatin1String(kEd3kSetMimeType))});
     }
     if (types.dlc) {
         files.append({QDir(dataHome).filePath(QStringLiteral("mime/packages/%1").arg(kDlcMimeFileName)),
@@ -374,6 +389,7 @@ QList<RegistryValue> registryValues(const QString& exePath, FileTypes types)
     if (types.ed2k) {
         urlScheme(QStringLiteral("ed2k"), QStringLiteral("URL:eD2K Protocol"));
         urlScheme(QStringLiteral("ed3k"), QStringLiteral("URL:eD3K Protocol"));
+        fileType(QStringLiteral(".ed3kset"), QLatin1String(kEd3kSetProgId), QStringLiteral("ed3k Folder"));
     }
     if (types.dlc)
         fileType(QStringLiteral(".dlc"), QLatin1String(kDlcProgId), QStringLiteral("DLC Link Container"));
@@ -464,6 +480,7 @@ QList<Target> targetsOf(FileTypes types)
     if (types.ed2k) {
         out.append({true, QStringLiteral("ed2k")});
         out.append({true, QStringLiteral("ed3k")});
+        // .ed3kset: ours by Info.plist (rank Owner), nobody else's
     }
     if (types.dlc)
         out.append({false, QStringLiteral("dlc")});
@@ -699,6 +716,7 @@ bool applyFileTypes(FileTypes types, QString& error, bool /*setDefault*/)
     if (!types.ed2k) {
         dropScheme(classes, QStringLiteral("ed2k"));
         dropScheme(classes, QStringLiteral("ed3k"));
+        dropFileType(classes, QStringLiteral(".ed3kset"), QLatin1String(kEd3kSetProgId));
     }
     if (!types.dlc)
         dropFileType(classes, QStringLiteral(".dlc"), QLatin1String(kDlcProgId));

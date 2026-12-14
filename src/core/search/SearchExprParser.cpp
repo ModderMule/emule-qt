@@ -957,6 +957,27 @@ QString kadKeywordSource(const QString& expression)
     return filenameTerms(expression).required.join(u' ');
 }
 
+QString fileNameSearchExpression(const QString& fileName, const QString& keyword)
+{
+    // a term the parser would split or read as an @attribute
+    const auto unsafe = [](const QString& w) {
+        return w.startsWith(u'@') || w.contains(u'=') || w.contains(u' ');
+    };
+    const QString wanted = kad::kadTagStrToLower(keyword.trimmed());
+    std::vector<QString> words;
+    kad::getWords(kad::kadTagStrToLower(fileName), words);
+    QStringList terms;
+    if (!wanted.isEmpty() && !unsafe(wanted))
+        terms.append(wanted);
+    for (const QString& w : words) {
+        if (terms.size() >= kMaxSearchOperators)
+            break;
+        if (!unsafe(w) && !terms.contains(w))
+            terms.append(w);
+    }
+    return terms.join(u' ');
+}
+
 bool kadKeywordOnlyInOr(const QString& expression)
 {
     const FilenameTerms terms = filenameTerms(expression);

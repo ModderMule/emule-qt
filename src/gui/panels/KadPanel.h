@@ -39,8 +39,9 @@ public:
 signals:
     /// The ed3k page wants the node list sources edited (Options, ed3k connection).
     void editEd3kSourcesRequested();
-    /// "Search Keyword" / "Search Hash" in a page's Incoming Searches list; @p method is a SearchType.
-    void searchRequested(const QString& expression, int method);
+    /// "Search Keyword" / "Search File Name" / "Search Hash" in a page's Incoming Searches list;
+    /// @p method is a SearchType, @p targetKeyword the word to look up (empty: the longest).
+    void searchRequested(const QString& expression, int method, const QString& targetKeyword = {});
 
 private:
     QTabWidget* m_networkTabs = nullptr;

@@ -484,9 +484,8 @@ bool isEd3kRequest(IpcMsgType type)
     // 1100-1149: second request block (batch 12), the first was full; 1200-1209: Kad window;
     // 1210-1218: the Link Grabber, 1219-1221: account dialogs (Ed3kHosterBridge), 1222-1223: credits, 1250-1259: room media,
     // 1242-1249: the hoster proxy store (Ed3kProxyBridge)
-    // 1260-1264: hoster uploads (Ed3kHosterUploadBridge)
-    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1250 && t <= 1259)
-           || (t >= 1242 && t <= 1249) || (t >= 1260 && t <= 1264);
+    // 1260-1264: hoster uploads (Ed3kHosterUploadBridge); 1240-1241 set options, 1265-1269 ed3k folders
+    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1240 && t <= 1269);
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)

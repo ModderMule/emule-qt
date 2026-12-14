@@ -72,6 +72,12 @@ struct ParseResult {
 /// Empty when the expression does not parse.
 [[nodiscard]] QString kadKeywordSource(const QString& expression);
 
+/// A search for the file called @p fileName: its Kad words (kad::getWords: no extension, no
+/// short words), lower case and space-joined, at most 10. None can be read as an operator or
+/// @attribute, so "A - B (2021).mkv" does not become "A NOT B". Words keep the Kad split: the
+/// result filter compares whole words. @p keyword is always one of them. Empty: no word.
+[[nodiscard]] QString fileNameSearchExpression(const QString& fileName, const QString& keyword = {});
+
 /// True when @p expression has filename terms, all of them under an OR, so no
 /// word is left to be the Kad keyword (MFC IDS_SEARCH_BADOPERATORCOMBINATION).
 [[nodiscard]] bool kadKeywordOnlyInOr(const QString& expression);

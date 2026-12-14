@@ -136,6 +136,9 @@
     <ClCompile Include="controls\Ed3kDownloadRows.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="controls\Ed3kFolderFiles.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="controls\PreviewImageView.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -334,6 +337,9 @@
     <ClCompile Include="utils\ContainerDrop.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\Ed3kFolderFile.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\TorrentLinks.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -467,6 +473,12 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="dialogs\Ed3kOwnSetDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="dialogs\AddEd3kFolderDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="dialogs\Ed3kFolderDetailDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="dialogs\Ed3kSetAuthorDialogs.cpp">
@@ -937,6 +949,9 @@
     <ClInclude Include="utils\ContainerDrop.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\Ed3kFolderFile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\TorrentLinks.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1181,6 +1196,15 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\Ed3kOwnSetDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\AddEd3kFolderDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\Ed3kFolderDetailDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="controls\Ed3kFolderFiles.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\Ed3kSetAuthorDialogs.h">

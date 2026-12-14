@@ -201,7 +201,11 @@ void tst_Ed3kBridge::onlyTheEd3kBlockIsAnswered()
     QCOMPARE(last.type(), IpcMsgType::Error);
     // room media requests (1250-1253) reach the bridge: they once sat in the push block
     for (const auto t : {IpcMsgType::SetEd3kRoomLimits, IpcMsgType::PostEd3kRoomMedia, IpcMsgType::GetEd3kRoomMedia,
-                         IpcMsgType::FetchEd3kRoomMedia, IpcMsgType::GetEd3kRooms})
+                         IpcMsgType::FetchEd3kRoomMedia, IpcMsgType::GetEd3kRooms,
+                         // set options and ed3k folders: left out of the block once as well
+                         IpcMsgType::SetEd3kSetFilter, IpcMsgType::SetEd3kSetFolder, IpcMsgType::OpenEd3kFolder,
+                         IpcMsgType::AcceptEd3kFolder, IpcMsgType::GetEd3kSet, IpcMsgType::GetEd3kFolderFiles,
+                         IpcMsgType::GetEd3kOwnSetFile})
         QVERIFY2(Ed3kBridge::isEd3kRequest(t), qPrintable(QString::number(int(t))));
 }
 

@@ -76,9 +76,11 @@ joins.
 | `src/ed3k/Ed3kPaid.{h,cpp}` | `eMule::ed3k::Ed3kPaid`: paid subscriptions, buying passes (subscription.md §5, §6, §9): offers, the holder keys, pass polls and renewals, the anonymous warning, share reports; `Ed3kPaidOffer`/`Ed3kPaidPass` read them |
 | `src/ed3k/Ed3kPaidSeller.{h,cpp}` | `eMule::ed3k::Ed3kPaidSeller`: selling (subscription.md §3-§5, §7): offers, seasons (planned in a season's last epoch, a new one after a leak), the own pass, passes issued as `ed3k:pass` links (batch 14) |
 | `src/ed3k/Ed3kSealedOpener.{h,cpp}` | opens a downloaded sealed member (§8.1 `epoch`, hidden-set §4.2) with `sealedReadAt` into `<plain>.part`, then renames (batch 14); batch 15: `Ed3kSealedCipher` (the chunk loop) with `Ed3kSealedOpener` and `Ed3kSealedSealer` (seals a plain file with a random nonce, own sets) |
-| `src/ed3k/Ed3kOwnSets.{h,cpp}` | `eMule::ed3k::Ed3kOwnSets` (an `Ed3kJoinBase`, "ownsets"): My ed3k Sets (batch 15): a folder or files published as an open, hidden or paid set under a key of its own; versions (`setManifestWrite` → `shareBlob` → `setPublish` / `setPublishHidden`), sealed members, republished at start, `setUnpublish` |
+| `src/ed3k/Ed3kOwnSets.{h,cpp}` | `eMule::ed3k::Ed3kOwnSets` (an `Ed3kJoinBase`, "ownsets"): My ed3k Folders (batch 15): a folder or files published as an open, hidden or paid set under a key of its own; versions (`setManifestWrite` → `shareBlob` → `setPublish` / `setPublishHidden`), sealed members, republished at start, `setUnpublish` |
 | `src/daemon/Ed3kOwnSetsBridge.{h,cpp}` | IPC 1145-1148 / push 1165 of own sets, reached through `Ed3kBridge`; `SellEd3k` kind 2 with an own set's id goes to `Ed3kOwnSets::sell` (`Ed3kPaidSellerBridge`) |
-| `src/gui/panels/Ed3kOwnSetsView.{h,cpp}`, `src/gui/dialogs/Ed3kOwnSetDialog.{h,cpp}` | GUI: "My ed3k Sets" node of Shared Files (rows, row menu), "Create ed3k Set…" / "Publish as ed3k Set…" (MFC Create Collection layout) |
+| `src/gui/panels/Ed3kOwnSetsView.{h,cpp}`, `src/gui/dialogs/Ed3kOwnSetDialog.{h,cpp}` | GUI: "My ed3k Folders" node of Shared Files (rows, row menu), "Share as ed3k Folder…" (MFC Create Collection layout; Fixed / Updatable) |
+| `src/ed3k/Ed3kManifestFiles.{h,cpp}` | the file list of a manifest known by root only (a search row's Files tab) |
+| `src/gui/dialogs/AddEd3kFolderDialog.{h,cpp}`, `src/gui/dialogs/Ed3kFolderDetailDialog.{h,cpp}`, `src/gui/controls/Ed3kFolderFiles.{h,cpp}`, `src/gui/utils/Ed3kFolderFile.{h,cpp}` | GUI: add an ed3k folder as a torrent is added, the details of one in Transfers, the file tree of both details, `.ed3kset` files and folder links (see "ed3k folders" below) |
 | `tests/tst_Ed3kOwnSets.cpp`, `tests/tst_Ed3kOwnSetDialog.cpp` | a folder published and followed on loopback, a new version, a restart, a hidden set (link only by 1148, a follower opens it), a paid catalogue sealed and opened by a voucher holder, stop/resume as new versions, IPC, unpublish; the dialog and the row menu |
 | `src/ed3k/Ed3kLiveFiles.{h,cpp}` | `eMule::ed3k::Ed3kLiveFiles` (an `Ed3kJoinBase`): channel files (live.md §1.2) shared from memory and published under their keywords; fetched by root for a channel search (batch 14) |
 | `src/ed3k/Ed3kKeyFile.{h,cpp}` | `ownerOnly(path)`: an owner-only DACL on Windows, 0600 elsewhere, for every secret file (batch 14) |
@@ -89,9 +91,9 @@ joins.
 | `src/ed3k/Ed3kProto.h` | protobuf wire reader/writer of the host's reads (lifted from `Ed3kSetManifest.cpp`) |
 | `src/daemon/Ed3kSetsBridge.{h,cpp}` | IPC 1110-1119, 1144, 1039 / pushes 1155-1158 of sets, live streams and broadcasts, reached through `Ed3kBridge` |
 | `src/daemon/Ed3kPaidBridge.{h,cpp}` | IPC 1035-1038 / pushes 1064-1066 of paid subscriptions, reached through `Ed3kBridge` |
-| `src/gui/dialogs/Ed3kSetsDialog.{h,cpp}` | GUI: "ed3k Sets" (followed sets, the member tree with check boxes, the policy; live streams) |
+| `src/gui/dialogs/Ed3kSetsDialog.{h,cpp}` | GUI: "ed3k Folders" (was: "ed3k Sets"; followed sets, the member tree with check boxes, the policy; live streams) |
 | `tests/tst_Ed3kSets.cpp` | four nodes on loopback: a signed set published (`setPublish` with a seed) and followed by its link, every member downloaded into the set's folder; a chosen part; new versions by policy across restarts; links, the state file owner-only; the IPC; the website server's 503/504/wait and a set that is no website offered |
-| `tests/tst_Ed3kSetsDialog.cpp` | GUI: "ed3k Sets" filled with hand-built CBOR (list, member tree and boxes, ticks kept over a refresh, the live list); `EMULE_SCREENSHOT_DIR` saves a picture of each tab |
+| `tests/tst_Ed3kSetsDialog.cpp` | GUI: "ed3k Folders" filled with hand-built CBOR (list, member tree and boxes, ticks kept over a refresh, the live list); `EMULE_SCREENSHOT_DIR` saves a picture of each tab |
 | `tests/tst_Ed3kLive.cpp` | a broadcast in the test (`liveBroadcast`, `livePushSegment`) watched by a second node and read over loopback HTTP (init data first, chunked, ended with the broadcast and a `free` box, 410 after); other hosts and bad links; a gap and a new init end the responses, the next begins with the new init (#15), the player page; HLS playlists read; a broadcast from an HLS folder (`Ed3kLiveBroadcast`) watched, its link kept per title |
 | `tests/tst_Ed3kPaid.cpp` | a publisher node with a season and its own pass (signed in the test: OpenSSL Ed25519, a one-block BLAKE3 `derive_key` checked against the node ID); the buyer follows the scope with its offer, buys (pay link), the core polls a fake seller (HTTPS on loopback: 404, then the pass), the pass is set, keys from the publisher (`PAID_KEYS`); the holder key file owner-only; the IPC; kept across a restart |
 
@@ -158,7 +160,7 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `nodeListMaxAgeDays` | `30` | IPC/REST `ed3kNodeListMaxAgeDays`: fetched or opened lists older than this are refused (§2 "MAY"); 0 = no limit; the shipped list has none. No restart |
 | `seedFromEd2k` | `true` | IPC/REST `ed3kSeedFromEd2k`: eD2K peers with a derived user hash seed ed3k Kad while it has < 10 contacts (§1 source 4). No restart |
 | `credit:` | | `useCredits` (true; YAML only, read at start: false = nothing earned, sold, signed or bid), `chainId` (0 = none), `contract` (empty = none); default the public ledger (`Ed3kCreditPrefs::publicLedger`, filled in once for older configs), never used with `EMULE_ED3K_NETWORK` (§7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sellFloor` (µ/MiB, at least and by default 2,000,000), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
-| `ownSetsWatch` | `true` | IPC/REST `ed3kOwnSetsWatch`, Options "Publish a new version of my sets when their folders change": `Ed3kOwnSets::setWatchFolders`. No restart |
+| `ownSetsWatch` | `true` | IPC/REST `ed3kOwnSetsWatch`, Options "Publish a new version of my updatable ed3k folders when they change": `Ed3kOwnSets::setWatchFolders`. No restart |
 | `anonEd2k`, `anonTorrent`, `anonUsenet`, `anonHoster` | `false`, `false`, `true`, `true` | IPC/REST `ed3kAnonEd2k` …, Options › ed3k › Extended › Kad publishing: that network's join follows hiding (`Ed3kJoinBase::setAnonKey`, hops.md §1). A change restarts the join; its kept sets and ALIAS records are taken back and go out under their files' key |
 | `reportProxy:` | | `type` (0 off, 3 SOCKS5, 5 HTTP), `host`, `port`, `user`, `password`; IPC `ed3kReportProxyType`, `…Host`, `…Port`, `…User`, `…Password` (REST: type, host, port). The proxy of share reports under the anonymous key (subscription.md §5.3), see "Hiding". No restart |
 | `shareUsenetPosts` | `true` | IPC/REST `ed3kShareUsenetPosts`, Options "Share Usenet posts over ed3k too". Off holds Usenet posts back (usenet.md §6): no article lists, post sets or `nzb`/`nzb-file` records; the members are shared all the same. A change restarts the usenet join; switching off withdraws the kept `ALIAS` records (`unpublishAlias`) |
@@ -202,7 +204,7 @@ The port is mapped as `PortMapPurpose::Ed3kUdp` while `ed3kEnabled`.
 | `sets/<root hex>.manifest` | the manifests of those versions, inner sets and mounts (the root the core named; a hidden set's: the sealed file's) | when one arrives |
 | `paid.json` | the paid subscriptions (`Ed3kPaid`): scope, publisher, kind, title, anonymous key or not, offer, pass, holder key (public), until, the purchase begun, state; owner-only | on follow, an offer, a purchase, a pass, a poll's end |
 | `paid/<scope hex>.holder` | 32-byte seed of the holder key of a subscription (subscription.md §5.1: one per subscription, kept for renewals); 0600, never logged | on the first purchase |
-| `own-sets.json` | My ed3k Sets (`Ed3kOwnSets`): id, title, folder or files, kind, seq, created, scope and offer of a sold one, published, members (path, file, size, mtime, root, epoch, sealed copy); owner-only, no secrets | on change |
+| `own-sets.json` | My ed3k Folders (`Ed3kOwnSets`): id, title, folder or files, kind, seq, created, scope and offer of a sold one, published, members (path, file, size, mtime, root, epoch, sealed copy); owner-only, no secrets | on change |
 | `own-sets/<id hex>.key`, `.secret`, `.manifest`, `<id hex>/.sealed/` | the set key (32-byte seed) and a hidden set's link secret (0600, never logged; the hidden link is a credential); the version published (sealed for a hidden set); sealed members under their wire names | when made / on a version |
 | `sell/sell.json` | the sales (`Ed3kPaidSeller`): scope, kind, title, terms, seasons, issued passes (no voucher links), defaults; no secrets | on change |
 | `sell/seller.key`, `sell/<scope>.publisher`, `.holder`, `<scope>-<base>.season` | 32-byte seeds: the seller (issuer) key, a sale's publisher key, its own pass's holder key, a season seed; owner-only, never logged | when made |
@@ -968,7 +970,7 @@ ToDo (credits):
 - **Per use** (batch 16): live streams and broadcasts (key per stream, `channels.json` `key`),
   channel search; followed sets (`sets.json` `anon`, `under` of setFollow*, `setUnfollow(key)`,
   `paidMemberKey(anon)`, `paidAnonWantKeys`); own sets (`own-sets.json` `key`, manifest blob via
-  `anonFileOpen`/`anonPublish`, "Share Under ... Key..." in My ed3k Sets); rooms
+  `anonFileOpen`/`anonPublish`, "Share Under ... Key..." in My ed3k Folders); rooms
   (`rooms/joined.cbor` `key`, KeyKind overloads, waiting while hiding is off); paid
   (`paidAnonUnfollow`, `paidAnonWantKeys`, `paidAnonRequestKeys`, keyed `Paid*` events); the
   upload queue (`queueList`/`queueStats`/`queueAuto` of both nodes, rows with `key`, shown as
@@ -1208,13 +1210,38 @@ link's website origin); `PushEd3kSetsChanged`, `PushEd3kLiveChanged` (state push
 `GetEd3kPaid`, `BuyEd3kPass`, `ConfirmEd3kPaidAnon`, `SetEd3kPassReports`;
 `PushEd3kPaidChanged`, `PushEd3kPaidAnonWarn`, `PushEd3kPassArrived`.
 
-**GUI:** "ed3k Sets" (`Ed3kSetsDialog`, Transfers → download list menu "ed3k Sets..."):
+**GUI:** "ed3k Folders" (`Ed3kSetsDialog`, button of the ed3k Kad window):
 the sets (name, author's short key, version, files, size, policy, state), the member tree with
 check boxes, Follow Link…, Unfollow, the policy, Download Selected, Download Parts; for a
 paid set the price, terms, the pass (until, renewal) in the info, "Buy Pass..." (the price,
 terms, seller's host and devices asked first; Buy / Buy for Anonymous Key) and "Share reports";
-a "Live Streams" tab (Watch Link…, Open, Stop, Broadcast…, Copy Link). `ExternalLinkHandler`: `ed3k:set` asks (Follow and
-Download / Choose Files… / Open as Website / Cancel), `ed3k:live` is watched and opened.
+a "Live Streams" tab (Watch Link…, Open, Stop, Broadcast…, Copy Link). `ExternalLinkHandler`: `ed3k:set` opens
+the add dialog (was: asks Follow and Download / Choose Files… / Open as Website / Cancel; still so for
+a `paid=1` link), `ed3k:live` is watched and opened.
+
+### ed3k folders (#333)
+
+A set shown as a torrent's folder is; GUI name "ed3k Folder", "set" stays in the spec and the code.
+No wire change: a fixed folder is a set with one version, named by a pinned link (`b3`+`sz`).
+
+- **Fixed or updatable.** "Share as ed3k Folder..." (Shared Files: file and folder menus, without extended
+  controls) asks; Fixed is the default, only for open ones. `Ed3kOwnSets` `fixed`: no new version, no
+  rename, no watching, no guests. "Copy Link" gives the pinned link once published.
+- **`.ed3kset`**: the manifest's bytes ("Save .ed3kset File...", open ones only), for a website or a forum
+  as a `.torrent` is. Members carry their eD2K hash, so a download has both networks.
+- **Adding** (`AddEd3kFolderDialog`): link, `.ed3kset` (double click, drop, command line) or search row →
+  `OpenEd3kFolder` makes a draft (nothing downloads), the dialog polls `GetEd3kSet` for the list;
+  `AcceptEd3kFolder` takes it with the files left out, folder, category, paused, keep up to date. Cancel
+  unfollows the draft.
+- **Transfers**: a folder is one row (`network` "set", root `set|<id>`), its members below it, their sources
+  below those (`DownloadListModel`, levels by parent uid). Pause, resume, priority, category, cancel and
+  Open Folder act on the whole. Cancel of an unfinished one keeps the files that are complete.
+- **Search**: a manifest is published with its count and size (`set_files`, `set_size` of the record): folder
+  icon, "name (124 files, 38 GB)", sorted and filtered by the set's size.
+- **Details › Files**: the tree, for a Transfers folder with progress, for a search row read from its
+  manifest when the tab shows (`GetEd3kFolderFiles`, `Ed3kManifestFiles`).
+- `.ed3kset` is registered with the ed2k links (Windows, Linux) and in `Info.plist` (macOS).
+- Not: path tags in `.emulecollection` (left out on purpose).
 
 ToDo (sets and live):
 - was: Paid subscriptions: buying passes (subscription.md, `ed3k_paid_*`, `ed3k_pass_*`) is out
@@ -1224,7 +1251,7 @@ ToDo (sets and live):
   vouchers), nor a paid live channel (§7). (done, batch 14: `Ed3kPaidSeller`, pass links, paid
   channels.) Still ToDo: the automatic HTTPS pass server (a web project), horizon keys from an
   offline key store, private paid channels, a GUI to sell an own set (no own-set GUI; IPC only).
-  (done, batch 15: private paid channels (S2); own sets: `Ed3kOwnSets`, My ed3k Sets in Shared
+  (done, batch 15: private paid channels (S2); own sets: `Ed3kOwnSets`, My ed3k Folders in Shared
   Files, Sell… on a row → `SellEd3k` kind 2 with the set id.) Still ToDo: a paid hidden set
   (kind 3, `paid=1`) of the user's own. (was: own sets are not watched; done, batch 17:
   `Ed3kOwnSets::setWatchFolders`, pref `ed3kOwnSetsWatch`: a `SharedDirWatcher` on the folder of

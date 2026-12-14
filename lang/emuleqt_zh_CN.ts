@@ -472,9 +472,17 @@
     </message>
 </context>
 <context>
+    <name>Ed3kFolderFile</name>
+    <message>
+        <location filename="../src/gui/utils/Ed3kFolderFile.cpp" line="+35"/>
+        <source>ed3k folders (*.ed3kset)</source>
+        <translation>ed3k 文件夹 (*.ed3kset)</translation>
+    </message>
+</context>
+<context>
     <name>Ed3kKadModels</name>
     <message>
-        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+35"/>
+        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+36"/>
         <source>%1 s</source>
         <translation>%1 秒</translation>
     </message>
@@ -1632,7 +1640,7 @@ Has comments</source>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+87"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+89"/>
         <source>Passive</source>
         <translation>被动</translation>
     </message>
@@ -1774,7 +1782,7 @@ Has comments</source>
         <translation>测试</translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/FileAssociation.cpp" line="+664"/>
+        <location filename="../src/gui/utils/FileAssociation.cpp" line="+681"/>
         <source>Could not write the file association to the registry.</source>
         <translation>无法将文件关联写入注册表。</translation>
     </message>
@@ -1793,7 +1801,7 @@ Has comments</source>
         <translation>LaunchServices 拒绝了 %1。</translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+123"/>
         <source>No writable data directory.</source>
         <translation>没有可写的数据目录。</translation>
     </message>
@@ -1896,7 +1904,7 @@ Download it again?</source>
 %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+118"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+139"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
@@ -2307,6 +2315,102 @@ Download it again?</source>
     <message>
         <source>Downloaded:</source>
         <translation type="vanished">已下载：</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::AddEd3kFolderDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddEd3kFolderDialog.cpp" line="+43"/>
+        <location line="+34"/>
+        <location line="+87"/>
+        <location line="+91"/>
+        <source>Add ed3k Folder</source>
+        <translation>添加 ed3k 文件夹</translation>
+    </message>
+    <message>
+        <location line="-210"/>
+        <source>Files to download:</source>
+        <translation>要下载的文件：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Download</source>
+        <translation>下载</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Save to:</source>
+        <translation>保存到：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Keep up to date: download new versions by themselves</source>
+        <translation>保持更新：自动下载新版本</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Cannot read %1.</source>
+        <translation>无法读取 %1。</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>File Name</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Open as Website</source>
+        <translation>作为网站打开</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Add ed3k Folder: %1</source>
+        <translation>添加 ed3k 文件夹：%1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>New files of its author come by themselves. Off: the files stay as they are now.</source>
+        <translation>作者的新文件会自动下载。关闭：文件保持现状。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This folder is fixed: it has one version only.</source>
+        <translation>此文件夹是固定的：只有一个版本。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Reading the file list… Download works already and takes all files.</source>
+        <translation>正在读取文件列表… 现在就可以下载，将下载全部文件。</translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Not Connected</source>
+        <translation>未连接</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Not connected to the eMule core.</source>
+        <translation>未连接到 eMule 核心。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Tick at least one file to download.</source>
+        <translation>请至少勾选一个要下载的文件。</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>The ed3k folder could not be opened.</source>
+        <translation>无法打开该 ed3k 文件夹。</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>%1 of %2 files, %3 of %4</source>
+        <translation>%1 / %2 个文件，%3 / %4</translation>
     </message>
 </context>
 <context>
@@ -6388,7 +6492,7 @@ Listen on all addresses?</source>
 <context>
     <name>eMule::DownloadListModel</name>
     <message>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+961"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+1026"/>
         <source>Downloading</source>
         <translation>正在下载</translation>
     </message>
@@ -6397,7 +6501,7 @@ Listen on all addresses?</source>
         <translation type="vanished">自动 [%1]</translation>
     </message>
     <message>
-        <location line="-612"/>
+        <location line="-689"/>
         <source>Queue Full</source>
         <translation>队列已满</translation>
     </message>
@@ -6406,12 +6510,12 @@ Listen on all addresses?</source>
         <translation type="vanished">可用部分：%1 / %2</translation>
     </message>
     <message>
-        <location line="-155"/>
+        <location line="-143"/>
         <source>Country: %1</source>
         <translation>国家: %1</translation>
     </message>
     <message>
-        <location line="+302"/>
+        <location line="+297"/>
         <location line="+2"/>
         <source>Never</source>
         <translation>从不</translation>
@@ -6465,7 +6569,22 @@ ED2K 哈希：	%2
 已上传：	%12</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+32"/>
+        <source>ed3k Folder:	%1
+Files:	%2
+Size:	%3
+Completed:	%4 (%5%)
+Status:	%6
+Folder:	%7</source>
+        <translation>ed3k 文件夹：	%1
+文件：	%2
+大小：	%3
+已完成：	%4 (%5%)
+状态：	%6
+文件夹：	%7</translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>File Name:	%1
 ED2K Hash:	%2
 Size:	%3</source>
@@ -6608,7 +6727,7 @@ Uploaded:	%9</source>
         <translation>网络</translation>
     </message>
     <message>
-        <location line="+240"/>
+        <location line="+304"/>
         <source>Importing part</source>
         <translation>正在导入分块</translation>
     </message>
@@ -6725,13 +6844,13 @@ Uploaded:	%9</source>
         <translation>HTTP 缓存</translation>
     </message>
     <message>
-        <location line="-816"/>
-        <location line="+818"/>
+        <location line="-881"/>
+        <location line="+883"/>
         <source>Asked for another file</source>
         <translation>已请求其他文件</translation>
     </message>
     <message>
-        <location line="-851"/>
+        <location line="-916"/>
         <source>Available parts: %1</source>
         <translation>可用分块:%1</translation>
     </message>
@@ -6808,7 +6927,7 @@ Uploaded:	%9</source>
         <translation type="vanished">%1 (ed3k)</translation>
     </message>
     <message>
-        <location line="+812"/>
+        <location line="+877"/>
         <source>Swap blocked</source>
         <translation>切换被阻止</translation>
     </message>
@@ -7323,6 +7442,144 @@ Uploaded:	%9</source>
         <location line="+0"/>
         <source>%1 failed: %2</source>
         <translation>%1 失败：%2</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kFolderDetailDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kFolderDetailDialog.cpp" line="+33"/>
+        <source>ed3k Folder</source>
+        <translation>ed3k 文件夹</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Name:</source>
+        <translation>名称：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files:</source>
+        <translation>文件数：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Completed:</source>
+        <translation>已完成：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Folder:</source>
+        <translation>文件夹：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Updates:</source>
+        <translation>更新：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Author key:</source>
+        <translation>作者密钥:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ed3k Link:</source>
+        <translation>ed3k 链接：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Problem:</source>
+        <translation>问题：</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>General</source>
+        <translation>常规</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>ed3k Folder: %1</source>
+        <translation>ed3k 文件夹：%1</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>%1 of %2, %3</source>
+        <translation>%1 / %2，%3</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Kept up to date</source>
+        <translation>保持更新</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Fixed: this version only</source>
+        <translation>固定：仅此版本</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The list of files is being fetched…</source>
+        <translation>正在获取文件列表…</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kFolderFiles</name>
+    <message>
+        <location filename="../src/gui/controls/Ed3kFolderFiles.cpp" line="+39"/>
+        <source>File Name</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Completed</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>This folder has no files.</source>
+        <translation>此文件夹中没有文件。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n file(s), %1</source>
+        <translation>
+            <numerusform>%n 个文件，%1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Not downloaded</source>
+        <translation>不下载</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Not connected to the eMule core.</source>
+        <translation>未连接到 eMule 核心。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Reading the file list…</source>
+        <translation>正在读取文件列表…</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The list of files was not found.</source>
+        <translation>未找到文件列表。</translation>
     </message>
 </context>
 <context>
@@ -7954,9 +8211,13 @@ Make a new anonymous key?</source>
         <translation>签发证书</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>A certificate lets the author post parts to sets that name your issuer key. The author sends you the key of their part.</source>
-        <translation>证书允许作者向指定了你的签发者密钥的集合添加部分。作者会把其部分的密钥发给你。</translation>
+        <translation type="vanished">证书允许作者向指定了你的签发者密钥的集合添加部分。作者会把其部分的密钥发给你。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A certificate lets the author post parts to ed3k folders that name your issuer key. The author sends you the key of their part.</source>
+        <translation>证书允许作者在指定了您的签发者密钥的 ed3k 文件夹中发布部分。作者会把其部分的密钥发给您。</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -8126,9 +8387,13 @@ Make a new anonymous key?</source>
         <translation>作为共同所有者加入</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Send your co-owner key to the owner of the set. Their invitation names it; with it you publish new versions of their set from a folder here.</source>
-        <translation>把你的共同所有者密钥发给集合所有者。其邀请中会写明该密钥;凭此你可以从这里的文件夹发布其集合的新版本。</translation>
+        <translation type="vanished">把你的共同所有者密钥发给集合所有者。其邀请中会写明该密钥;凭此你可以从这里的文件夹发布其集合的新版本。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Send your co-owner key to the owner of the folder. Their invitation names it; with it you publish new versions of their ed3k folder from a folder here.</source>
+        <translation>请将您的共同所有者密钥发送给文件夹的所有者。其邀请中会写明该密钥；凭它您可以从本机的文件夹发布对方 ed3k 文件夹的新版本。</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -8162,8 +8427,12 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+2"/>
+        <source>Folder to Publish</source>
+        <translation>要发布的文件夹</translation>
+    </message>
+    <message>
         <source>Folder of the Set</source>
-        <translation>集合文件夹</translation>
+        <translation type="vanished">集合文件夹</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -8549,13 +8818,21 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+12"/>
-        <source>ed3k Sets...</source>
-        <translation>ed3k 集合...</translation>
+        <source>ed3k Folders...</source>
+        <translation>ed3k 文件夹...</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>Followed ed3k folders, live streams and broadcasts</source>
+        <translation>关注的 ed3k 文件夹、直播流和广播</translation>
+    </message>
+    <message>
+        <source>ed3k Sets...</source>
+        <translation type="vanished">ed3k 集合...</translation>
+    </message>
+    <message>
         <source>Followed ed3k sets, live streams and broadcasts</source>
-        <translation>已关注的 ed3k 集合、直播流和广播</translation>
+        <translation type="vanished">已关注的 ed3k 集合、直播流和广播</translation>
     </message>
     <message>
         <location line="+120"/>
@@ -9179,17 +9456,15 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation>在 ed3k 中列出此处解压的每个压缩包（网盘、Usenet、种子）的文件，让他人在下载前查看并挑选。不会发布链接或消息 ID。</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Publish a new version of my sets when their folders change</source>
-        <translation>当文件夹变化时发布我的集合的新版本</translation>
+        <translation type="vanished">当文件夹变化时发布我的集合的新版本</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Watches the folders of My ed3k Sets: files added, changed or removed there publish a new version of the set.</source>
-        <translation>监视“我的 ed3k 集合”的文件夹：在其中添加、更改或删除文件会发布集合的新版本。</translation>
+        <translation type="vanished">监视“我的 ed3k 集合”的文件夹：在其中添加、更改或删除文件会发布集合的新版本。</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+10"/>
         <source>Records not held for others, not published and asked about before downloading.</source>
         <translation>不为他人保存、不发布且下载前提示的记录。</translation>
     </message>
@@ -11228,7 +11503,17 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>此网盘不需要：上传使用上面的登录信息。</translation>
     </message>
     <message>
-        <location line="+693"/>
+        <location line="+445"/>
+        <source>Publish a new version of my updatable ed3k folders when they change</source>
+        <translation>我的可更新 ed3k 文件夹发生变化时发布新版本</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Watches the folders of My ed3k Folders: files added, changed or removed there publish a new version of the ed3k folder.</source>
+        <translation>监视“我的 ed3k 文件夹”中的文件夹：其中文件的添加、更改或删除会发布该 ed3k 文件夹的新版本。</translation>
+    </message>
+    <message>
+        <location line="+247"/>
         <source>Media server (chaintube host)</source>
         <translation>媒体服务器（chaintube 主机）</translation>
     </message>
@@ -11443,23 +11728,21 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
 <context>
     <name>eMule::Ed3kOwnSetDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+101"/>
         <source>Create ed3k Set...</source>
-        <translation>创建 ed3k 集合...</translation>
+        <translation type="vanished">创建 ed3k 集合...</translation>
     </message>
     <message>
-        <location line="+0"/>
         <source>Publish as ed3k Set...</source>
-        <translation>发布为 ed3k 集合...</translation>
+        <translation type="vanished">发布为 ed3k 集合...</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+192"/>
+        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+114"/>
+        <location line="+206"/>
         <source>Shared (%1)</source>
         <translation>已共享 (%1)</translation>
     </message>
     <message>
-        <location line="-188"/>
+        <location line="-202"/>
         <location line="+30"/>
         <source>File Name</source>
         <translation>文件名</translation>
@@ -11478,28 +11761,49 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>文件夹</translation>
     </message>
     <message>
-        <location line="-29"/>
         <source>Add to the set</source>
-        <translation>添加到集合</translation>
+        <translation type="vanished">添加到集合</translation>
+    </message>
+    <message>
+        <source>Remove from the set</source>
+        <translation type="vanished">从集合中移除</translation>
+    </message>
+    <message>
+        <source>ed3k Set (%1)</source>
+        <translation type="vanished">ed3k 集合 (%1)</translation>
+    </message>
+    <message>
+        <source>Every file below this folder is in the set; hidden files are left out. &quot;Publish New Version&quot; takes the folder as it is then.</source>
+        <translation type="vanished">此文件夹下的所有文件都在集合中；隐藏文件除外。“发布新版本”会采用当时的文件夹内容。</translation>
+    </message>
+    <message>
+        <location line="-54"/>
+        <source>Share as ed3k Folder</source>
+        <translation>共享为 ed3k 文件夹</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Add to the folder</source>
+        <translation>添加到文件夹</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Remove from the set</source>
-        <translation>从集合中移除</translation>
+        <source>Remove from the folder</source>
+        <translation>从文件夹中移除</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+164"/>
-        <source>ed3k Set (%1)</source>
-        <translation>ed3k 集合 (%1)</translation>
+        <location line="+178"/>
+        <source>ed3k Folder (%1)</source>
+        <translation>ed3k 文件夹 (%1)</translation>
     </message>
     <message>
-        <location line="-142"/>
-        <source>Every file below this folder is in the set; hidden files are left out. &quot;Publish New Version&quot; takes the folder as it is then.</source>
-        <translation>此文件夹下的所有文件都在集合中；隐藏文件除外。“发布新版本”会采用当时的文件夹内容。</translation>
+        <location line="-156"/>
+        <source>Every file below this folder is shared with its subfolder; hidden files are left out.</source>
+        <translation>此文件夹下的每个文件都会连同其子文件夹一起共享；隐藏文件除外。</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+7"/>
         <source>Basic Options</source>
         <translation>基本选项</translation>
     </message>
@@ -11535,26 +11839,158 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Part of another&apos;s set</source>
-        <translation>他人集合中的部分</translation>
+        <source>Part of another&apos;s folder</source>
+        <translation>他人文件夹中的部分</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Files:</source>
+        <translation>文件数：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fixed</source>
+        <translation>固定</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>As a torrent: the files stay as they are now, its link always means exactly these.</source>
+        <translation>与种子相同：文件保持现状，其链接始终指向这些文件。</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>Updatable</source>
+        <translation>可更新</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>You can add, change and remove files later; who has the link is told.</source>
+        <translation>您以后可以添加、更改和移除文件；持有链接的人会收到通知。</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Folder link:</source>
+        <translation>文件夹链接：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>ed3kcert:… (only when the folder wants one)</source>
+        <translation>ed3kcert:…（仅当文件夹要求时）</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Share</source>
+        <translation>共享</translation>
+    </message>
+    <message>
+        <location line="+88"/>
+        <source>Only who has the link finds and reads the folder; the files are shared sealed. The link is a key: give it to the people who should have it.</source>
+        <translation>只有持有链接的人才能找到并读取该文件夹；文件以密封形式共享。链接即密钥：请交给应当拥有它的人。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Your files appear in the other author&apos;s folder, below the folder they opened for parts. Your part has a key of its own; the owner can ban it.</source>
+        <translation>您的文件会出现在对方作者的文件夹中，位于其为部分开放的文件夹下。您的部分有自己的密钥；所有者可以封禁它。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Everyone with the link gets exactly these files. Changed a file? Share the folder again: that is another link.</source>
+        <translation>持有链接的人都会得到这些文件。更改了文件？请重新共享文件夹：那会是另一个链接。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Everyone with the link gets the folder and its new versions.</source>
+        <translation>持有链接的人都会得到该文件夹及其新版本。</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <location line="+4"/>
+        <location line="+4"/>
+        <location line="+21"/>
+        <location line="+10"/>
+        <location line="+6"/>
+        <location line="+5"/>
+        <location line="+3"/>
+        <location line="+20"/>
+        <location line="+7"/>
+        <source>ed3k Folder</source>
+        <translation>ed3k 文件夹</translation>
+    </message>
+    <message>
+        <location line="-80"/>
+        <source>Please enter a name for the folder.</source>
+        <translation>请输入文件夹名称。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The folder is empty. Add files first.</source>
+        <translation>文件夹为空。请先添加文件。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Please paste the link of the folder your part goes to.</source>
+        <translation>请粘贴您的部分所要加入的文件夹的链接。</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The folder was not published: %1</source>
+        <translation>文件夹未发布：%1</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Your part is being published. Followers of the folder see it after their next check.</source>
+        <translation>正在发布您的部分。文件夹的关注者将在下次检查后看到它。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The folder is being hashed and published. Copy its link or save its .ed3kset file from My ed3k Folders in Shared Files once its version reads &quot;fixed&quot;.</source>
+        <translation>正在计算文件夹的哈希并发布。当其版本显示为“固定”后，请在“共享文件”的“我的 ed3k 文件夹”中复制链接或保存 .ed3kset 文件。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The folder is being published. Its link was copied to the clipboard:
+%1</source>
+        <translation>正在发布文件夹。其链接已复制到剪贴板：
+%1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The hidden folder is being published. Copy its link from My ed3k Folders; it is a key.</source>
+        <translation>正在发布隐藏文件夹。请从“我的 ed3k 文件夹”复制其链接；链接即密钥。</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>The folder was made but not sold: %1
+Sell it from My ed3k Folders.</source>
+        <translation>文件夹已创建但未出售：%1
+请从“我的 ed3k 文件夹”中出售。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>The folder is sold and being published; buyers need a pass. Issue passes in Options → ed3k → Selling. The link was copied to the clipboard:
+%1</source>
+        <translation>文件夹正在出售并发布中；买家需要通行证。请在 选项 → ed3k → 出售 中签发通行证。链接已复制到剪贴板：
+%1</translation>
+    </message>
+    <message>
+        <source>Part of another&apos;s set</source>
+        <translation type="vanished">他人集合中的部分</translation>
+    </message>
+    <message>
+        <location line="-261"/>
         <source>Terms...</source>
         <translation>条款...</translation>
     </message>
     <message>
-        <location line="+14"/>
         <source>Set link:</source>
-        <translation>集合链接:</translation>
+        <translation type="vanished">集合链接:</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>ed3kcert:… (only when the set wants one)</source>
-        <translation>ed3kcert:…(仅当集合需要时)</translation>
+        <translation type="vanished">ed3kcert:…(仅当集合需要时)</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+31"/>
         <source>Certificate:</source>
         <translation>证书：</translation>
     </message>
@@ -11574,109 +12010,87 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>自动下载新文件的关注者默认获取这些文件类型。每位关注者都可以更改。</translation>
     </message>
     <message>
-        <location line="+10"/>
         <source>Save</source>
-        <translation>保存</translation>
+        <translation type="vanished">保存</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+14"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="+84"/>
         <source>Only who has the link finds and reads the set; the files are shared sealed. The link is a key: give it to the people who should have it.</source>
-        <translation>只有持有链接的人才能找到并读取该集合；文件以封存方式共享。链接即密钥：只交给应当拥有它的人。</translation>
+        <translation type="vanished">只有持有链接的人才能找到并读取该集合；文件以封存方式共享。链接即密钥：只交给应当拥有它的人。</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+88"/>
         <source>Everyone sees the list and the price; the files are sealed, buyers with a pass open them. Passes are issued in Options → ed3k → Selling.</source>
         <translation>所有人都能看到列表和价格；文件已封存，持有通行证的买家可以打开。通行证在 选项 → ed3k → 出售 中签发。</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Your files appear in the other author&apos;s set, below the folder they opened for parts. Your part has a key of its own; the owner can ban it.</source>
-        <translation>你的文件会出现在另一作者的集合中,位于其为部分开放的文件夹下。你的部分有自己的密钥;所有者可以封禁它。</translation>
+        <translation type="vanished">你的文件会出现在另一作者的集合中,位于其为部分开放的文件夹下。你的部分有自己的密钥;所有者可以封禁它。</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Everyone with the link gets the set and its new versions.</source>
-        <translation>任何持有链接的人都能获得该集合及其新版本。</translation>
+        <translation type="vanished">任何持有链接的人都能获得该集合及其新版本。</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+28"/>
         <source>Sell &quot;%1&quot;</source>
         <translation>出售“%1”</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+4"/>
-        <location line="+4"/>
-        <location line="+20"/>
-        <location line="+10"/>
-        <location line="+7"/>
-        <location line="+3"/>
-        <location line="+20"/>
-        <location line="+7"/>
         <source>ed3k Set</source>
-        <translation>ed3k 集合</translation>
+        <translation type="vanished">ed3k 集合</translation>
     </message>
     <message>
-        <location line="-75"/>
         <source>Please enter a name for the set.</source>
-        <translation>请输入集合名称。</translation>
+        <translation type="vanished">请输入集合名称。</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>The set is empty. Add files first.</source>
-        <translation>集合为空。请先添加文件。</translation>
+        <translation type="vanished">集合为空。请先添加文件。</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Please paste the link of the set your part goes to.</source>
-        <translation>请粘贴你的部分所属集合的链接。</translation>
+        <translation type="vanished">请粘贴你的部分所属集合的链接。</translation>
     </message>
     <message>
-        <location line="+20"/>
         <source>The set was not published: %1</source>
-        <translation>集合未发布：%1</translation>
+        <translation type="vanished">集合未发布：%1</translation>
     </message>
     <message>
-        <location line="+11"/>
         <source>Your part is being published. Followers of the set see it after their next check.</source>
-        <translation>正在发布你的部分。集合的关注者会在下次检查后看到。</translation>
+        <translation type="vanished">正在发布你的部分。集合的关注者会在下次检查后看到。</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>The set is being published. Its link was copied to the clipboard:
 %1</source>
-        <translation>正在发布集合。其链接已复制到剪贴板：
+        <translation type="vanished">正在发布集合。其链接已复制到剪贴板：
 %1</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>The hidden set is being published. Copy its link from My ed3k Sets; it is a key.</source>
-        <translation>正在发布隐藏集合。请从“我的 ed3k 集合”复制其链接；链接即密钥。</translation>
+        <translation type="vanished">正在发布隐藏集合。请从“我的 ed3k 集合”复制其链接；链接即密钥。</translation>
     </message>
     <message>
-        <location line="+20"/>
         <source>The set was made but not sold: %1
 Sell it from My ed3k Sets.</source>
-        <translation>集合已创建但未出售：%1
+        <translation type="vanished">集合已创建但未出售：%1
 请在“我的 ed3k 集合”中出售。</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>The set is sold and being published; buyers need a pass. Issue passes in Options → ed3k → Selling. The link was copied to the clipboard:
 %1</source>
-        <translation>集合正在出售并发布中；买家需要通行证。请在 选项 → ed3k → 出售 中签发通行证。链接已复制到剪贴板：
+        <translation type="vanished">集合正在出售并发布中；买家需要通行证。请在 选项 → ed3k → 出售 中签发通行证。链接已复制到剪贴板：
 %1</translation>
     </message>
 </context>
 <context>
     <name>eMule::Ed3kOwnSetsView</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+46"/>
+        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+52"/>
         <source>Hidden</source>
         <translation>隐藏</translation>
     </message>
@@ -11726,30 +12140,43 @@ Sell it from My ed3k Sets.</source>
         <translation>出售</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+50"/>
         <location line="+4"/>
-        <location line="+14"/>
+        <location line="+23"/>
         <source>Publish New Version</source>
         <translation>发布新版本</translation>
     </message>
     <message>
-        <location line="-18"/>
         <source>You have no ed3k sets yet. Create one first.</source>
-        <translation>您还没有 ed3k 集合。请先创建一个。</translation>
+        <translation type="vanished">您还没有 ed3k 集合。请先创建一个。</translation>
+    </message>
+    <message>
+        <source>ed3k set:</source>
+        <translation type="vanished">ed3k 集合：</translation>
+    </message>
+    <message>
+        <location line="-27"/>
+        <source>You have no updatable ed3k folders yet. Create one first.</source>
+        <translation>您还没有可更新的 ed3k 文件夹。请先创建一个。</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>ed3k set:</source>
-        <translation>ed3k 集合：</translation>
+        <source>ed3k folder:</source>
+        <translation>ed3k 文件夹：</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+161"/>
+        <location line="+18"/>
+        <location line="+168"/>
         <source>Copy Link</source>
         <translation>复制链接</translation>
     </message>
     <message>
-        <location line="-160"/>
+        <location line="-166"/>
+        <source>Save .ed3kset File...</source>
+        <translation>保存 .ed3kset 文件...</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Rename...</source>
         <translation>重命名...</translation>
     </message>
@@ -11775,12 +12202,12 @@ Sell it from My ed3k Sets.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+236"/>
+        <location line="+262"/>
         <source>Stop Selling</source>
         <translation>停止出售</translation>
     </message>
     <message>
-        <location line="-231"/>
+        <location line="-257"/>
         <source>Share Under Anonymous Key...</source>
         <translation>以匿名密钥共享...</translation>
     </message>
@@ -11816,12 +12243,12 @@ Sell it from My ed3k Sets.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+342"/>
+        <location line="+368"/>
         <source>Take Back Folder</source>
         <translation>收回文件夹</translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-360"/>
         <source>Unpublish...</source>
         <translation>取消发布...</translation>
     </message>
@@ -11861,6 +12288,11 @@ Sell it from My ed3k Sets.</source>
         <translation>%1 (失败)</translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>fixed</source>
+        <translation>固定</translation>
+    </message>
+    <message>
         <location line="+9"/>
         <source>%1 (co-owner)</source>
         <translation>%1(共同所有者)</translation>
@@ -11891,14 +12323,75 @@ Sell it from My ed3k Sets.</source>
         <translation>出售中</translation>
     </message>
     <message>
-        <location line="+44"/>
-        <source>The set was not unpublished.</source>
-        <translation>未能取消发布集合。</translation>
+        <location line="+63"/>
+        <source>The link of the hidden folder was copied. It is a key: whoever has it reads the folder. Give it only to the people who should.</source>
+        <translation>已复制隐藏文件夹的链接。链接即密钥：持有者即可读取该文件夹。只交给应当拥有它的人。</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The file is not available.</source>
+        <translation>该文件不可用。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+7"/>
+        <source>Save ed3k Folder File</source>
+        <translation>保存 ed3k 文件夹文件</translation>
     </message>
     <message>
         <location line="+0"/>
+        <source>Cannot write %1: %2</source>
+        <translation>无法写入 %1：%2</translation>
+    </message>
+    <message>
+        <location line="+65"/>
+        <source>The folder could not be sold.</source>
+        <translation>无法出售该文件夹。</translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <location line="+14"/>
+        <source>My ed3k Folders</source>
+        <translation>我的 ed3k 文件夹</translation>
+    </message>
+    <message>
+        <location line="-7"/>
+        <source>The folder was not moved to the other key.</source>
+        <translation>文件夹未移至另一个密钥。</translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Co-owner keys, one per line (they find theirs under My Author Keys). Each co-owner publishes new versions of the folder on their own. Empty: you alone.</source>
+        <translation>共同所有者密钥，每行一个（他们可在“我的作者密钥”中找到自己的）。每位共同所有者都可自行发布文件夹的新版本。留空：仅您自己。</translation>
+    </message>
+    <message>
+        <location line="+40"/>
+        <source>Take back &quot;%1&quot;? It leaves the folder with the next version.</source>
+        <translation>收回“%1”？它将在下一版本中离开该文件夹。</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>The folder was not joined.</source>
+        <translation>未能加入该文件夹。</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Owners add your co-owner key; folders name your issuer key to take authors you certify. Copy:</source>
+        <translation>所有者添加您的共同所有者密钥；文件夹指定您的签发者密钥，以接受您认证的作者。复制：</translation>
+    </message>
+    <message>
+        <source>The set was not unpublished.</source>
+        <translation type="vanished">未能取消发布集合。</translation>
+    </message>
+    <message>
+        <location line="-333"/>
         <source>No new version was published.</source>
         <translation>未发布新版本。</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>The folder was not unpublished.</source>
+        <translation>未能取消发布该文件夹。</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -11906,19 +12399,22 @@ Sell it from My ed3k Sets.</source>
         <translation>链接不可用。</translation>
     </message>
     <message>
-        <location line="+6"/>
         <source>The link of the hidden set was copied. It is a key: whoever has it reads the set. Give it only to the people who should.</source>
-        <translation>已复制隐藏集合的链接。链接即密钥：持有者即可读取该集合。只交给应当拥有它的人。</translation>
+        <translation type="vanished">已复制隐藏集合的链接。链接即密钥：持有者即可读取该集合。只交给应当拥有它的人。</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>Rename ed3k Set</source>
-        <translation>重命名 ed3k 集合</translation>
+        <translation type="vanished">重命名 ed3k 集合</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>Title:</source>
+        <translation>标题：</translation>
     </message>
     <message>
         <location line="+0"/>
-        <source>Title:</source>
-        <translation>标题：</translation>
+        <source>Rename ed3k Folder</source>
+        <translation>重命名 ed3k 文件夹</translation>
     </message>
     <message>
         <location line="+16"/>
@@ -11941,12 +12437,11 @@ Sell it from My ed3k Sets.</source>
         <translation>出售“%1”</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>The set could not be sold.</source>
-        <translation>无法出售该集合。</translation>
+        <translation type="vanished">无法出售该集合。</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+29"/>
         <source>Stop selling &quot;%1&quot;?
 
 Buyers see it is no longer sold; passes held still work until they end. The files stay sealed.</source>
@@ -11979,23 +12474,20 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
 其文件将不再在此共享；网络中保存的相关信息将逐渐过期。“发布新版本”可将其恢复。</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+14"/>
         <source>My ed3k Sets</source>
-        <translation>我的 ed3k 集合</translation>
+        <translation type="vanished">我的 ed3k 集合</translation>
     </message>
     <message>
-        <location line="-13"/>
+        <location line="+17"/>
         <source>&quot;%1&quot;: %2</source>
         <translation>“%1”：%2</translation>
     </message>
     <message>
-        <location line="+6"/>
         <source>The set was not moved to the other key.</source>
-        <translation>该集合未移动到另一个密钥。</translation>
+        <translation type="vanished">该集合未移动到另一个密钥。</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+35"/>
         <source>The rules of visitor parts were not set.</source>
         <translation>未能设置访客部分规则。</translation>
     </message>
@@ -12006,12 +12498,11 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>共同所有者</translation>
     </message>
     <message>
-        <location line="-25"/>
         <source>Co-owner keys, one per line (they find theirs under My Author Keys). Each co-owner publishes new versions of the set on their own. Empty: you alone.</source>
-        <translation>共同所有者密钥,每行一个(他们可在“我的作者密钥”中找到)。每位共同所有者都能独立发布集合的新版本。留空:只有你。</translation>
+        <translation type="vanished">共同所有者密钥,每行一个(他们可在“我的作者密钥”中找到)。每位共同所有者都能独立发布集合的新版本。留空:只有你。</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="-7"/>
         <source>The co-owners were not set.</source>
         <translation>未能设置共同所有者。</translation>
     </message>
@@ -12026,12 +12517,11 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>文件夹未移交。</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>Take back &quot;%1&quot;? It leaves the set with the next version.</source>
-        <translation>收回“%1”?它将在下一版本中离开集合。</translation>
+        <translation type="vanished">收回“%1”?它将在下一版本中离开集合。</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>The folder was not taken back.</source>
         <translation>文件夹未收回。</translation>
     </message>
@@ -12076,12 +12566,11 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>证书已复制到剪贴板。请发给作者。</translation>
     </message>
     <message>
-        <location line="+21"/>
         <source>The set was not joined.</source>
-        <translation>未能加入集合。</translation>
+        <translation type="vanished">未能加入集合。</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+34"/>
         <source>The keys are not available.</source>
         <translation>密钥不可用。</translation>
     </message>
@@ -12101,9 +12590,8 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
         <translation>我的作者密钥</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Owners add your co-owner key; sets name your issuer key to take authors you certify. Copy:</source>
-        <translation>所有者添加你的共同所有者密钥;集合指定你的签发者密钥以接纳你认证的作者。复制:</translation>
+        <translation type="vanished">所有者添加你的共同所有者密钥;集合指定你的签发者密钥以接纳你认证的作者。复制:</translation>
     </message>
 </context>
 <context>
@@ -12748,7 +13236,7 @@ It opens only when you click it again.</source>
         <translation>管理员</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+159"/>
         <source>Reply</source>
         <translation>回复</translation>
     </message>
@@ -12842,9 +13330,13 @@ It opens only when you click it again.</source>
         <translation>你出售的付费订阅</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>A live channel you broadcast is sold from ed3k Sets → Live Streams → Sell…. Buyers pay in your own shop or by hand; you issue their passes here.</source>
-        <translation>你直播的频道在 ed3k 集合 → 直播流 → 出售… 中出售。买家在你自己的商店付款或手动付款；你在这里为他们签发通行证。</translation>
+        <translation type="vanished">你直播的频道在 ed3k 集合 → 直播流 → 出售… 中出售。买家在你自己的商店付款或手动付款；你在这里为他们签发通行证。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A live channel you broadcast is sold from ed3k Folders → Live Streams → Sell…. Buyers pay in your own shop or by hand; you issue their passes here.</source>
+        <translation>您播出的直播频道在 ed3k 文件夹 → 直播流 → 出售… 中出售。买家在您自己的商店或以人工方式付款；您在此签发他们的通行证。</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -13278,9 +13770,13 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
         <translation>移交文件夹</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>A folder of this set shows another author&apos;s set: whatever they publish there appears in yours. Download their set first; the version you hold is named.</source>
-        <translation>此集合的一个文件夹显示另一作者的集合:其在那里发布的内容会出现在你的集合中。请先下载其集合;将记录你持有的版本。</translation>
+        <translation type="vanished">此集合的一个文件夹显示另一作者的集合:其在那里发布的内容会出现在你的集合中。请先下载其集合;将记录你持有的版本。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A subfolder of this folder shows another author&apos;s ed3k folder: whatever they publish there appears in yours. Download theirs first; the version you hold is named.</source>
+        <translation>此文件夹的一个子文件夹显示另一位作者的 ed3k 文件夹：对方在那里发布的内容会出现在您的文件夹中。请先下载对方的文件夹；将指定您持有的版本。</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -13294,8 +13790,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     </message>
     <message>
         <location line="+3"/>
+        <source>Link of their ed3k folder:</source>
+        <translation>对方 ed3k 文件夹的链接：</translation>
+    </message>
+    <message>
         <source>Their set&apos;s link:</source>
-        <translation>其集合链接:</translation>
+        <translation type="vanished">其集合链接:</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -13332,9 +13832,13 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
         <translation>“%1”的访客部分</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Others may add parts to this set</source>
-        <translation>允许他人向此集合添加部分</translation>
+        <translation type="vanished">允许他人向此集合添加部分</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Others may add parts to this folder</source>
+        <translation>允许他人向此文件夹添加部分</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -13417,13 +13921,11 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
 <context>
     <name>eMule::Ed3kSetsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+112"/>
-        <location line="+1337"/>
         <source>ed3k Sets</source>
-        <translation>ed3k 集合</translation>
+        <translation type="vanished">ed3k 集合</translation>
     </message>
     <message>
-        <location line="-1326"/>
+        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+123"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
@@ -13517,12 +14019,11 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
         <translation>举报在超过卖家允许数量的计算机上出现的通行证密钥（subscription.md §5.3）。举报会向卖家显示使用该密钥的节点 ID。</translation>
     </message>
     <message>
-        <location line="+26"/>
         <source>Sets</source>
-        <translation>集合</translation>
+        <translation type="vanished">集合</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+31"/>
         <source>Channel</source>
         <translation>频道</translation>
     </message>
@@ -13598,7 +14099,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
         <translation>直播流</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+14"/>
+        <source>How to follow and publish ed3k folders (emule-qt.org)</source>
+        <translation>如何关注和发布 ed3k 文件夹 (emule-qt.org)</translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>(hidden)</source>
         <translation>（隐藏）</translation>
     </message>
@@ -13829,7 +14335,29 @@ Use this pass? If not, it is kept unused; you can use it later with &quot;Use Pa
         <translation>ed3k:pass 链接或兑换券：</translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+11"/>
+        <location line="+308"/>
+        <source>Follow ed3k Folder</source>
+        <translation>关注 ed3k 文件夹</translation>
+    </message>
+    <message>
+        <location line="-291"/>
+        <source>Empty: every file. The folder&apos;s own file types, if its author gave any, replace the default unless you change it here.</source>
+        <translation>留空：所有文件。如果作者为文件夹指定了文件类型，除非您在此更改，否则将替代默认值。</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Default: a folder of its own in Incoming</source>
+        <translation>默认：下载完成目录中的单独文件夹</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+424"/>
+        <source>Save ed3k Folder To</source>
+        <translation>ed3k 文件夹保存到</translation>
+    </message>
+    <message>
+        <location line="-324"/>
         <source>Folder: %1</source>
         <translation>文件夹：%1</translation>
     </message>
@@ -13877,28 +14405,24 @@ Use this pass? If not, it is kept unused; you can use it later with &quot;Use Pa
         <translation>停止出售</translation>
     </message>
     <message>
-        <location line="-626"/>
-        <location line="+308"/>
         <source>Follow ed3k Set</source>
-        <translation>关注 ed3k 集合</translation>
+        <translation type="vanished">关注 ed3k 集合</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-318"/>
         <source>ed3k:set link:</source>
         <translation>ed3k:set 链接：</translation>
     </message>
     <message>
-        <location line="+13"/>
         <source>The set could not be followed.</source>
-        <translation>无法关注该集合。</translation>
+        <translation type="vanished">无法关注该集合。</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>Unfollow ed3k Set</source>
-        <translation>取消关注 ed3k 集合</translation>
+        <translation type="vanished">取消关注 ed3k 集合</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+26"/>
         <source>Stop following &quot;%1&quot;? The files downloaded stay where they are.</source>
         <translation>取消关注“%1”？已下载的文件保留在原处。</translation>
     </message>
@@ -13944,7 +14468,51 @@ Use this pass? If not, it is kept unused; you can use it later with &quot;Use Pa
         <translation>浏览...</translation>
     </message>
     <message>
+        <location line="-962"/>
+        <location line="+1337"/>
+        <source>ed3k Folders</source>
+        <translation>ed3k 文件夹</translation>
+    </message>
+    <message>
+        <location line="-1305"/>
+        <source>Browse only: new files of the folder are listed, nothing downloads until you tick it.
+Download automatically: new files of the chosen file types download as they come.</source>
+        <translation>仅浏览：列出文件夹的新文件，勾选之前不会下载任何内容。
+自动下载：所选文件类型的新文件一出现就下载。</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Folders</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <location line="+668"/>
+        <source>Follow this ed3k folder?</source>
+        <translation>关注此 ed3k 文件夹？</translation>
+    </message>
+    <message>
         <location line="+7"/>
+        <source>The folder could not be followed.</source>
+        <translation>无法关注该文件夹。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Unfollow ed3k Folder</source>
+        <translation>取消关注 ed3k 文件夹</translation>
+    </message>
+    <message>
+        <location line="+123"/>
+        <source>The files go to:
+%1
+
+This can be changed only before the first file of the folder is downloaded.</source>
+        <translation>文件将保存到：
+%1
+
+只有在下载文件夹的第一个文件之前才能更改。</translation>
+    </message>
+    <message>
+        <location line="+85"/>
         <source>Private (only who has the link can watch)</source>
         <translation>私有（仅持有链接者可观看）</translation>
     </message>
@@ -13972,14 +14540,13 @@ ffmpeg … -f hls -hls_segment_type fmp4 -hls_time 2 -hls_list_size 6 live.m3u8<
         <translation>新文件：</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Browse only: new files of the set are listed, nothing downloads until you tick it.
 Download automatically: new files of the chosen file types download as they come.</source>
-        <translation>仅浏览：列出合集的新文件，勾选前不下载任何内容。
+        <translation type="vanished">仅浏览：列出合集的新文件，勾选前不下载任何内容。
 自动下载：所选类型的新文件一到即下载。</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+6"/>
         <source>File Types...</source>
         <translation>文件类型...</translation>
     </message>
@@ -13994,12 +14561,11 @@ Download automatically: new files of the chosen file types download as they come
         <translation>如何广播和观看直播 (emule-qt.org)</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>How to follow and publish ed3k sets (emule-qt.org)</source>
-        <translation>如何关注和发布 ed3k 集合 (emule-qt.org)</translation>
+        <translation type="vanished">如何关注和发布 ed3k 集合 (emule-qt.org)</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+199"/>
         <source>Download automatically</source>
         <translation>自动下载</translation>
     </message>
@@ -14024,28 +14590,24 @@ Download automatically: new files of the chosen file types download as they come
         <translation>文件类型：</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Empty: every file. The set&apos;s own file types, if its author gave any, replace the default unless you change it here.</source>
-        <translation>留空：所有文件。若作者提供了合集自己的文件类型，除非您在此更改，否则将替换默认值。</translation>
+        <translation type="vanished">留空：所有文件。若作者提供了合集自己的文件类型，除非您在此更改，否则将替换默认值。</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>The author&apos;s file types replace these unless you change them.</source>
         <translation>除非您更改，否则作者的文件类型将替换这些。</translation>
     </message>
     <message>
-        <location line="+13"/>
         <source>Default: a folder of the set&apos;s own in Incoming</source>
-        <translation>默认：Incoming 中合集自己的文件夹</translation>
+        <translation type="vanished">默认：Incoming 中合集自己的文件夹</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+424"/>
         <source>Folder of the ed3k Set</source>
-        <translation>ed3k 合集的文件夹</translation>
+        <translation type="vanished">ed3k 合集的文件夹</translation>
     </message>
     <message>
-        <location line="-419"/>
+        <location line="+25"/>
         <source>Follow</source>
         <translation>关注</translation>
     </message>
@@ -14080,12 +14642,11 @@ Download automatically: new files of the chosen file types download as they come
         <translation>文件类型（默认）：%1</translation>
     </message>
     <message>
-        <location line="+160"/>
         <source>Follow this ed3k set?</source>
-        <translation>关注此 ed3k 合集？</translation>
+        <translation type="vanished">关注此 ed3k 合集？</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+240"/>
         <source>From All Authors</source>
         <translation>来自所有作者</translation>
     </message>
@@ -14121,18 +14682,17 @@ Download automatically: new files of the chosen file types download as they come
         <translation>更改文件夹</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Files of this set go to:
 %1
 
 The folder can be changed only before the first file of the set is downloaded.</source>
-        <translation>此合集的文件保存到：
+        <translation type="vanished">此合集的文件保存到：
 %1
 
 只能在合集的第一个文件下载之前更改文件夹。</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Choose Folder...</source>
         <translation>选择文件夹...</translation>
     </message>
@@ -14681,12 +15241,12 @@ Go on?</source>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+222"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+224"/>
         <source>Magnet Link</source>
         <translation>磁力链接</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+61"/>
         <location line="+8"/>
         <source>ed3k link</source>
         <translation>ed3k 链接</translation>
@@ -14697,7 +15257,7 @@ Go on?</source>
         <translation>无法添加 ed3k 链接。</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+59"/>
         <source>Invalid eD2K link, not added: %1</source>
         <translation>无效的 eD2K 链接，未添加：%1</translation>
     </message>
@@ -14709,7 +15269,7 @@ Go on?</source>
         </translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+132"/>
         <source>ed3k node list</source>
         <translation>ed3k 节点列表</translation>
     </message>
@@ -14727,7 +15287,7 @@ Node lists are used only to find the first ed3k nodes. Add this source?</source>
 节点列表仅用于查找最初的 ed3k 节点。添加此来源？</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+32"/>
         <source>This ed3k set is no website. Follow it?</source>
         <translation>此 ed3k 合集不是网站。关注它吗？</translation>
     </message>
@@ -18739,7 +19299,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1472"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1526"/>
         <source>The core&apos;s certificate changed</source>
         <translation>核心的证书已更改</translation>
     </message>
@@ -20038,7 +20598,7 @@ Post anyway?</source>
         <translation>非请求方发送：按文件哈希查得</translation>
     </message>
     <message>
-        <location line="+86"/>
+        <location line="+104"/>
         <source>Bootstrap</source>
         <translation>引导</translation>
     </message>
@@ -20443,12 +21003,17 @@ Post anyway?</source>
         <translation>▸ 搜索详情 (%1)</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+118"/>
         <source>Search Keyword</source>
         <translation>搜索关键字</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+0"/>
+        <source>Search File Name</source>
+        <translation>搜索文件名</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Search Hash (Server)</source>
         <translation>搜索哈希（服务器）</translation>
     </message>
@@ -20458,7 +21023,7 @@ Post anyway?</source>
         <translation>自动滚动</translation>
     </message>
     <message>
-        <location line="-277"/>
+        <location line="-281"/>
         <source>▸ Outgoing Searches (%1)</source>
         <translation>▸ 发出的搜索 (%1)</translation>
     </message>
@@ -21165,7 +21730,7 @@ Post anyway?</source>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+166"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+167"/>
         <location line="+944"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
@@ -21193,12 +21758,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1880"/>
+        <location line="+1890"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K：已断开</translation>
     </message>
     <message>
-        <location line="-1782"/>
+        <location line="-1792"/>
         <source>Kad: Connected</source>
         <translation>Kad：已连接</translation>
     </message>
@@ -21214,12 +21779,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1785"/>
+        <location line="+1795"/>
         <source>Kad: Disconnected</source>
         <translation>Kad：已断开</translation>
     </message>
     <message>
-        <location line="+842"/>
+        <location line="+866"/>
         <source>Usenet Disabled</source>
         <translation>Usenet 已禁用</translation>
     </message>
@@ -21282,7 +21847,7 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>用户：%1 | 文件：%2</translation>
     </message>
     <message>
-        <location line="-2118"/>
+        <location line="-2142"/>
         <source>Open Incoming Folder...</source>
         <translation>打开接收文件夹...</translation>
     </message>
@@ -21322,14 +21887,14 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>功能</translation>
     </message>
     <message>
-        <location line="-1355"/>
+        <location line="-1365"/>
         <location line="+7"/>
-        <location line="+1351"/>
+        <location line="+1361"/>
         <source>Version Check</source>
         <translation>版本检查</translation>
     </message>
     <message>
-        <location line="-1463"/>
+        <location line="-1473"/>
         <source>Quit eMule Qt</source>
         <translation>退出 eMule Qt</translation>
     </message>
@@ -21553,18 +22118,18 @@ IPv6：%5
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1591"/>
+        <location line="+1601"/>
         <source>Up: %1</source>
         <translation>上传:%1</translation>
     </message>
     <message>
-        <location line="-1590"/>
-        <location line="+1595"/>
+        <location line="-1600"/>
+        <location line="+1605"/>
         <source>Down: %1</source>
         <translation>下载:%1</translation>
     </message>
     <message>
-        <location line="-1549"/>
+        <location line="-1559"/>
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
@@ -21581,7 +22146,7 @@ Up: %3 | Down: %4</source>
 上传: %3 | 下载: %4</translation>
     </message>
     <message>
-        <location line="+134"/>
+        <location line="+144"/>
         <source>Are you sure you want to exit eMule?
 
 The core is attached: it stops with the GUI, and so do all downloads and uploads.</source>
@@ -21764,12 +22329,12 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2013"/>
+        <location line="+2037"/>
         <source>Open Options</source>
         <translation>打开选项</translation>
     </message>
     <message>
-        <location line="-1926"/>
+        <location line="-1950"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -21960,7 +22525,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation type="vanished">Usenet 已关闭。请在选项中开启以添加 %1。</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+206"/>
         <source>Open DLC</source>
         <translation>打开 DLC</translation>
     </message>
@@ -21969,7 +22534,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation type="vanished">网盘下载已关闭。请在选项中开启以打开 %1。</translation>
     </message>
     <message>
-        <location line="+656"/>
+        <location line="+672"/>
         <source>BitTorrent Disabled</source>
         <translation>BitTorrent 已禁用</translation>
     </message>
@@ -21998,12 +22563,12 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>N/A</translation>
     </message>
     <message>
-        <location line="-458"/>
+        <location line="-474"/>
         <source>eD2K Link</source>
         <translation>eD2K 链接</translation>
     </message>
     <message>
-        <location line="-2239"/>
+        <location line="-2257"/>
         <source>Up: %1 (%2)</source>
         <translation>上传:%1 (%2)</translation>
     </message>
@@ -22013,7 +22578,12 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>下载:%1 (%2)</translation>
     </message>
     <message>
-        <location line="+1814"/>
+        <location line="+1761"/>
+        <source>ed3k folder added: %1</source>
+        <translation>已添加 ed3k 文件夹：%1</translation>
+    </message>
+    <message>
+        <location line="+71"/>
         <source>Built without the hoster resolver, cannot open %1.</source>
         <translation>构建时未包含网盘解析器，无法打开 %1。</translation>
     </message>
@@ -22105,7 +22675,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>核心正在加载文件…</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+106"/>
         <source>Other clients cannot connect to you: eD2K gives you a Low ID and Kad reports you as firewalled.</source>
         <translation>其他客户端无法连接到你：eD2K 分配给你 Low ID，Kad 报告你处于防火墙后。</translation>
     </message>
@@ -30175,7 +30745,7 @@ Restart eMule for all connections to use the new proxy settings.</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="+135"/>
+        <location line="+147"/>
         <source>Working…</source>
         <translation>正在处理…</translation>
     </message>
@@ -30372,12 +30942,17 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
 <context>
     <name>eMule::SearchDetailDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+50"/>
+        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+56"/>
         <source>Details: %1</source>
         <translation>详情：%1</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+22"/>
+        <source>Files</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <location line="+2"/>
         <source>Metadata</source>
         <translation>元数据</translation>
@@ -30466,7 +31041,7 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation>OR 运算符缺少左边的操作数</translation>
     </message>
     <message>
-        <location line="+174"/>
+        <location line="+195"/>
         <source>You cannot use the first keyword with an OR operator when searching on Kad!
 
 For example &quot;Keyword1 OR Keyword2&quot; is not possible. Try &quot;Keyword1 AND (Keyword2 OR Keyword3)&quot; or do multiple searches instead.</source>
@@ -30492,17 +31067,17 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 <context>
     <name>eMule::SearchPanel</name>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+432"/>
-        <location line="+1356"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+434"/>
+        <location line="+1357"/>
         <location line="+21"/>
-        <location line="+670"/>
-        <location line="+1703"/>
+        <location line="+673"/>
+        <location line="+1714"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-3732"/>
+        <location line="-3747"/>
         <source>Close All Searches</source>
         <translation>关闭所有搜索</translation>
     </message>
@@ -30527,7 +31102,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>隐藏名称中缺少搜索关键词的种子、Usenet 或网页发布中的文件。发布本身保留。若否则没有任何结果，仍会显示。</translation>
     </message>
     <message>
-        <location line="+865"/>
+        <location line="+866"/>
         <location line="+9"/>
         <source>Any</source>
         <translation>任意</translation>
@@ -30574,7 +31149,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>合集</translation>
     </message>
     <message>
-        <location line="-947"/>
+        <location line="-948"/>
         <source>Method:</source>
         <translation>方法：</translation>
     </message>
@@ -30664,7 +31239,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>编解码器：</translation>
     </message>
     <message>
-        <location line="+3334"/>
+        <location line="+3349"/>
         <source>ed3k download added: %1</source>
         <translation>已添加 ed3k 下载：%1</translation>
     </message>
@@ -30678,7 +31253,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">最小比特率 [kbps]：</translation>
     </message>
     <message>
-        <location line="-3327"/>
+        <location line="-3342"/>
         <source>Min. Length [s]:</source>
         <translation>最小时长 [秒]：</translation>
     </message>
@@ -30764,13 +31339,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     <message>
         <location line="+34"/>
         <location line="+37"/>
-        <location line="+257"/>
+        <location line="+258"/>
         <source>Not connected to daemon — search cannot be started.</source>
         <translation>未连接到守护进程 — 无法开始搜索。</translation>
     </message>
     <message>
-        <location line="-278"/>
-        <location line="+55"/>
+        <location line="-279"/>
+        <location line="+56"/>
         <location line="+266"/>
         <source>Search</source>
         <translation>搜索</translation>
@@ -30831,12 +31406,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>搜索“%1”失败：%2</translation>
     </message>
     <message>
-        <location line="-761"/>
+        <location line="-764"/>
         <source>Usenet search</source>
         <translation>Usenet 搜索</translation>
     </message>
     <message>
-        <location line="+1065"/>
+        <location line="+1068"/>
         <source>%1 results — %2 of %3 indexers</source>
         <translation>%1 条结果 — %3 个索引器中的 %2 个</translation>
     </message>
@@ -30894,13 +31469,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="-81"/>
-        <location line="+2373"/>
+        <location line="+2387"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2373"/>
-        <location line="+2373"/>
+        <location line="-2387"/>
+        <location line="+2387"/>
         <source>Paused</source>
         <translation>已暂停</translation>
     </message>
@@ -30913,7 +31488,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">下载种子</translation>
     </message>
     <message>
-        <location line="-2511"/>
+        <location line="-2525"/>
         <location line="+163"/>
         <source>Copy Magnet Link</source>
         <translation>复制磁力链接</translation>
@@ -30933,7 +31508,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>详情...</translation>
     </message>
     <message>
-        <location line="-1711"/>
+        <location line="-1714"/>
         <source>Torrent search</source>
         <translation>Torrent 搜索</translation>
     </message>
@@ -30943,7 +31518,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>Torrent（索引器）</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+384"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+386"/>
         <source>Show results the server found on this network. New eD2K and Kad searches also ask the servers&apos; catalogues of it.</source>
         <translation>显示服务器在此网络上找到的结果。新的 eD2K 和 Kad 搜索也会查询服务器的目录。</translation>
     </message>
@@ -30987,12 +31562,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="-150"/>
-        <location line="+468"/>
+        <location line="+469"/>
         <source>Feeds</source>
         <translation>订阅源</translation>
     </message>
     <message>
-        <location line="-467"/>
+        <location line="-468"/>
         <source>Open the RSS feed options</source>
         <translation>打开 RSS 订阅源选项</translation>
     </message>
@@ -31007,7 +31582,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>隐藏无人完整共享的文件：没有完整来源，或没有做种者的种子。Kad 使用发布者最后报告的数量。Usenet 和网页结果没有来源，会继续显示。</translation>
     </message>
     <message>
-        <location line="+431"/>
+        <location line="+432"/>
         <source>&quot;%1&quot; could not be shown.</source>
         <translation>无法显示“%1”。</translation>
     </message>
@@ -31125,13 +31700,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     <message>
         <location line="+69"/>
         <location line="+7"/>
-        <location line="+1201"/>
+        <location line="+1210"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation>预览</translation>
     </message>
     <message>
-        <location line="-792"/>
+        <location line="-798"/>
         <source>You have already downloaded the following file(s). Download them again?
 
 %1</source>
@@ -31155,7 +31730,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>清空搜索历史</translation>
     </message>
     <message>
-        <location line="+402"/>
+        <location line="+408"/>
         <source>Preview requested - please wait</source>
         <translation>已请求预览 - 请稍候</translation>
     </message>
@@ -31190,7 +31765,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>“%1”已在下载中。</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+18"/>
         <source>Download added (eD2K + ed3k): %1</source>
         <translation>已添加下载 (eD2K + ed3k)：%1</translation>
     </message>
@@ -31257,7 +31832,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>显示被过滤列表隐藏的行</translation>
     </message>
     <message>
-        <location line="-2066"/>
+        <location line="-2080"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -31300,7 +31875,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>Web 服务</translation>
     </message>
     <message>
-        <location line="+1195"/>
+        <location line="+1204"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>预览不可用 — Web 服务器未运行或未收到流令牌。</translation>
     </message>
@@ -31308,7 +31883,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+47"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+48"/>
         <source>Fake</source>
         <translation>伪造</translation>
     </message>
@@ -31372,13 +31947,20 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <source>Yes</source>
         <translation>是</translation>
     </message>
+    <message numerus="yes">
+        <location line="+285"/>
+        <source>%1 (%n file(s), %2)</source>
+        <translation>
+            <numerusform>%1（%n 个文件，%2）</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+286"/>
+        <location line="+6"/>
         <source>Stream</source>
         <translation>流媒体</translation>
     </message>
     <message numerus="yes">
-        <location line="+113"/>
+        <location line="+116"/>
         <source>%1 · %n name(s)</source>
         <translation>
             <numerusform>%1 · %n 个名称</numerusform>
@@ -31460,7 +32042,9 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>文件 ID</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-135"/>
+        <location line="+79"/>
+        <location line="+57"/>
         <source>Folder</source>
         <translation>文件夹</translation>
     </message>
@@ -32195,29 +32779,29 @@ ED2K 哈希：	%2
 <context>
     <name>eMule::SharedFilesPanel</name>
     <message>
-        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+945"/>
+        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+944"/>
         <source>Shared Files (0)</source>
         <translation>共享文件 (0)</translation>
     </message>
     <message>
-        <location line="-404"/>
+        <location line="-403"/>
         <source>Open File</source>
         <translation>打开文件</translation>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+1890"/>
+        <location line="+1889"/>
         <location line="+665"/>
         <source>Open Folder</source>
         <translation>打开文件夹</translation>
     </message>
     <message>
-        <location line="-2543"/>
+        <location line="-2542"/>
         <source>Rename...</source>
         <translation>重命名...</translation>
     </message>
     <message>
-        <location line="+228"/>
+        <location line="+227"/>
         <location line="+2357"/>
         <source>Copy eD2K Links</source>
         <translation>复制 eD2K 链接</translation>
@@ -32231,8 +32815,8 @@ ED2K 哈希：	%2
         <translation type="vanished">新文件名:</translation>
     </message>
     <message>
-        <location line="-2566"/>
-        <location line="+2528"/>
+        <location line="-2565"/>
+        <location line="+2527"/>
         <source>Delete From Disk</source>
         <translation>从磁盘删除</translation>
     </message>
@@ -32247,12 +32831,12 @@ ED2K 哈希：	%2
         <translation>确定要从磁盘永久删除&quot;%1&quot;吗？</translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1274"/>
         <source>Unshare</source>
         <translation>取消共享</translation>
     </message>
     <message>
-        <location line="+1330"/>
+        <location line="+1329"/>
         <source>Unshare File</source>
         <translation>取消共享文件</translation>
     </message>
@@ -32266,32 +32850,32 @@ The file will remain on disk.</source>
 文件将保留在磁盘上。</translation>
     </message>
     <message>
-        <location line="-1313"/>
-        <location line="+2508"/>
+        <location line="-1312"/>
+        <location line="+2507"/>
         <source>Priority (Upload)</source>
         <translation>优先级（上传）</translation>
     </message>
     <message>
-        <location line="-2493"/>
-        <location line="+2510"/>
+        <location line="-2492"/>
+        <location line="+2509"/>
         <source>Very Low</source>
         <translation>非常低</translation>
     </message>
     <message>
-        <location line="-2509"/>
-        <location line="+2510"/>
+        <location line="-2508"/>
+        <location line="+2509"/>
         <source>Low</source>
         <translation>低</translation>
     </message>
     <message>
-        <location line="-2509"/>
-        <location line="+2510"/>
+        <location line="-2508"/>
+        <location line="+2509"/>
         <source>Normal</source>
         <translation>普通</translation>
     </message>
     <message>
-        <location line="-2509"/>
-        <location line="+2510"/>
+        <location line="-2508"/>
+        <location line="+2509"/>
         <source>High</source>
         <translation>高</translation>
     </message>
@@ -32300,13 +32884,20 @@ The file will remain on disk.</source>
         <translation type="vanished">非常高</translation>
     </message>
     <message>
-        <location line="-2507"/>
-        <location line="+2509"/>
+        <location line="-2506"/>
+        <location line="+2508"/>
         <source>Auto</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location line="-2464"/>
+        <location line="-2466"/>
+        <location line="+1836"/>
+        <location line="+677"/>
+        <source>Share as ed3k Folder...</source>
+        <translation>共享为 ed3k 文件夹...</translation>
+    </message>
+    <message>
+        <location line="-2498"/>
         <source>Collection</source>
         <translation>合集</translation>
     </message>
@@ -32316,7 +32907,7 @@ The file will remain on disk.</source>
         <translation>创建合集...</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+11"/>
         <source>Modify Collection...</source>
         <translation>修改合集...</translation>
     </message>
@@ -32399,7 +32990,12 @@ The file will remain on disk.</source>
         <translation>共享目录</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+5"/>
+        <source>My ed3k Folders</source>
+        <translation>我的 ed3k 文件夹</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>All Directories</source>
         <translation>所有目录</translation>
     </message>
@@ -32505,13 +33101,11 @@ The file will remain on disk.</source>
         <translation>连同子目录一起取消共享</translation>
     </message>
     <message>
-        <location line="-665"/>
-        <location line="+677"/>
         <source>Publish as ed3k Set...</source>
-        <translation>发布为 ed3k 集合...</translation>
+        <translation type="vanished">发布为 ed3k 集合...</translation>
     </message>
     <message>
-        <location line="-574"/>
+        <location line="-562"/>
         <source>Open File not available — web server is not running or stream token not received.</source>
         <translation>打开文件不可用 — Web 服务器未运行或未收到流令牌。</translation>
     </message>
@@ -32531,7 +33125,7 @@ The file will remain on disk.</source>
         <translation>复制</translation>
     </message>
     <message>
-        <location line="-1080"/>
+        <location line="-1079"/>
         <source>All</source>
         <translation>全部</translation>
     </message>
@@ -32542,19 +33136,16 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+57"/>
-        <location line="+2510"/>
+        <location line="+2509"/>
         <source>Release</source>
         <translation>发布</translation>
     </message>
     <message>
-        <location line="-2451"/>
-        <location line="+1711"/>
         <source>Create ed3k Set...</source>
-        <translation>创建 ed3k 集合...</translation>
+        <translation type="vanished">创建 ed3k 集合...</translation>
     </message>
     <message>
-        <location line="-1703"/>
-        <location line="+1705"/>
+        <location line="-738"/>
         <source>Publish New Version...</source>
         <translation>发布新版本...</translation>
     </message>
@@ -32596,7 +33187,7 @@ The file will remain on disk.</source>
         <translation>添加到 IRC 剪贴板</translation>
     </message>
     <message>
-        <location line="-217"/>
+        <location line="-216"/>
         <source>PowerShare</source>
         <translation>PowerShare</translation>
     </message>
@@ -32621,7 +33212,7 @@ The file will remain on disk.</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location line="+298"/>
+        <location line="+297"/>
         <source>Waiting for disk...</source>
         <translation>正在等待磁盘...</translation>
     </message>
@@ -32641,12 +33232,11 @@ The file will remain on disk.</source>
         <translation>重新计算无法读取的文件的哈希，例如在网络共享或磁盘暂时不可用之后。</translation>
     </message>
     <message>
-        <location line="+42"/>
         <source>My ed3k Sets</source>
-        <translation>我的 ed3k 集合</translation>
+        <translation type="vanished">我的 ed3k 集合</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+47"/>
         <source>Proxy cache</source>
         <translation>代理缓存</translation>
     </message>
@@ -32780,7 +33370,12 @@ The files will remain on disk.</source>
         <translation>重试失败项 (%1)</translation>
     </message>
     <message>
-        <location line="+181"/>
+        <location line="+161"/>
+        <source>Create ed3k Folder...</source>
+        <translation>创建 ed3k 文件夹...</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>Add UNC Share...</source>
         <translation>添加 UNC 共享...</translation>
     </message>
@@ -38089,7 +38684,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+148"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+149"/>
         <source>Torrent download completed: %1</source>
         <translation>种子下载完成：%1</translation>
     </message>
@@ -38406,97 +39001,101 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TransferPanel</name>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+870"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+894"/>
         <source>Downloads</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-510"/>
-        <location line="+384"/>
+        <location line="-531"/>
+        <location line="+393"/>
         <location line="+29"/>
+        <location line="+9"/>
         <source>Priority (Download)</source>
         <translation>优先级（下载）</translation>
     </message>
     <message>
-        <location line="-384"/>
-        <location line="+2512"/>
+        <location line="-402"/>
+        <location line="+2536"/>
         <location line="+265"/>
         <source>Low</source>
         <translation>低</translation>
     </message>
     <message>
-        <location line="-2776"/>
-        <location line="+2511"/>
+        <location line="-2800"/>
+        <location line="+2535"/>
         <location line="+266"/>
         <source>Normal</source>
         <translation>普通</translation>
     </message>
     <message>
-        <location line="-2776"/>
-        <location line="+2510"/>
+        <location line="-2800"/>
+        <location line="+2534"/>
         <location line="+267"/>
         <source>High</source>
         <translation>高</translation>
     </message>
     <message>
-        <location line="-2773"/>
-        <location line="+2777"/>
+        <location line="-2797"/>
+        <location line="+2801"/>
         <source>Very Low</source>
         <translation>非常低</translation>
     </message>
     <message>
-        <location line="-2775"/>
-        <location line="+2777"/>
+        <location line="-2799"/>
+        <location line="+2801"/>
         <source>Very High</source>
         <translation>非常高</translation>
     </message>
     <message>
-        <location line="-2775"/>
-        <location line="+2778"/>
+        <location line="-2799"/>
+        <location line="+2802"/>
         <source>Auto</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location line="-2752"/>
-        <location line="+319"/>
-        <location line="+594"/>
-        <location line="+1577"/>
+        <location line="-2776"/>
+        <location line="+328"/>
+        <location line="+38"/>
+        <location line="+570"/>
+        <location line="+1578"/>
         <source>Pause</source>
         <translation>暂停</translation>
     </message>
     <message>
-        <location line="-2481"/>
-        <location line="+310"/>
-        <location line="+600"/>
-        <location line="+1573"/>
+        <location line="-2505"/>
+        <location line="+319"/>
+        <location line="+614"/>
+        <location line="+1574"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location line="-2474"/>
-        <location line="+301"/>
-        <location line="+606"/>
-        <location line="+1569"/>
+        <location line="-2498"/>
+        <location line="+310"/>
+        <location line="+38"/>
+        <location line="+582"/>
+        <location line="+1570"/>
         <source>Resume</source>
         <translation>恢复</translation>
     </message>
     <message>
-        <location line="-2175"/>
-        <location line="+612"/>
-        <location line="+1565"/>
+        <location line="-2190"/>
+        <location line="+38"/>
+        <location line="+588"/>
+        <location line="+1566"/>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location line="-2436"/>
-        <location line="+257"/>
+        <location line="-2456"/>
+        <location line="+262"/>
         <location line="+23"/>
         <source>Preview with</source>
         <translation>预览方式</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-273"/>
         <source>Pause when preview is possible</source>
         <translation>可预览时暂停</translation>
     </message>
@@ -38512,46 +39111,46 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1814"/>
+        <location line="+1834"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>向文件导入分块...</translation>
     </message>
     <message>
-        <location line="-1820"/>
-        <location line="+193"/>
+        <location line="-1840"/>
+        <location line="+198"/>
         <location line="+20"/>
         <source>Mass Rename...</source>
         <translation>批量重命名...</translation>
     </message>
     <message>
-        <location line="-163"/>
-        <location line="+144"/>
+        <location line="-168"/>
+        <location line="+149"/>
         <location line="+19"/>
         <source>Source Handling</source>
         <translation>来源处理</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-167"/>
         <source>Add Sources...</source>
         <translation>添加来源...</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1704"/>
-        <location line="+1519"/>
+        <location line="+1724"/>
+        <location line="+1550"/>
         <source>Source Limit...</source>
         <translation>来源限制...</translation>
     </message>
     <message>
-        <location line="-3220"/>
-        <location line="+3216"/>
+        <location line="-3271"/>
+        <location line="+3267"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>将所有 A4AF 来源切换到此文件</translation>
     </message>
     <message>
-        <location line="-3214"/>
+        <location line="-3265"/>
         <source>cannot swap sources.</source>
         <translation>无法切换来源。</translation>
     </message>
@@ -38572,23 +39171,25 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">ed3k 集合...</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+81"/>
         <source>New...</source>
         <translation>新建...</translation>
     </message>
     <message>
         <location line="+22"/>
         <location line="+12"/>
+        <location line="+36"/>
         <source>Show Toolbar</source>
         <translation>显示工具栏</translation>
     </message>
     <message>
-        <location line="-3"/>
+        <location line="-39"/>
+        <location line="+37"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+20"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>移至匿名 ed3k 密钥...</translation>
     </message>
@@ -38603,7 +39204,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>按网络显示客户端。与种子或 Usenet 下载关联的文件的 ed3k 节点也会列在其中。</translation>
     </message>
     <message>
-        <location line="+389"/>
+        <location line="+391"/>
         <source>Close Toolbar</source>
         <translation>关闭工具栏</translation>
     </message>
@@ -38655,7 +39256,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>无法暂停“%1”：%2</translation>
     </message>
     <message>
-        <location line="+193"/>
+        <location line="+194"/>
         <source>Failed to execute: %1 %2</source>
         <translation>执行失败: %1 %2</translation>
     </message>
@@ -38707,8 +39308,13 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>复制地址</translation>
     </message>
     <message>
-        <location line="-1641"/>
-        <location line="+1659"/>
+        <location line="+612"/>
+        <source>Copy ed3k Folder Link</source>
+        <translation>复制 ed3k 文件夹链接</translation>
+    </message>
+    <message>
+        <location line="-2254"/>
+        <location line="+1660"/>
         <location line="+152"/>
         <source>Copy ed3k Node ID</source>
         <translation>复制 ed3k Node ID</translation>
@@ -38745,7 +39351,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>取消下载</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
+        <source>Cancel the ed3k folder &quot;%1&quot;? Its files that are complete stay on disk.</source>
+        <translation>取消 ed3k 文件夹“%1”？已完成的文件会保留在磁盘上。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <location line="+41"/>
         <source>Cancel download &quot;%1&quot;?</source>
         <translation>取消下载 &quot;%1&quot;？</translation>
@@ -38761,8 +39372,8 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>粘贴 ed3k 链接</translation>
     </message>
     <message>
-        <location line="-140"/>
-        <location line="+46"/>
+        <location line="-142"/>
+        <location line="+48"/>
         <source>Cancel Downloads</source>
         <translation>取消多个下载</translation>
     </message>
@@ -38814,29 +39425,30 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="vanished">文件名：</translation>
     </message>
     <message>
-        <location line="-3242"/>
-        <location line="+274"/>
-        <location line="+617"/>
+        <location line="-3264"/>
+        <location line="+279"/>
+        <location line="+631"/>
         <location line="+836"/>
         <source>Open File</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location line="-1718"/>
+        <location line="-1737"/>
         <location line="+2"/>
-        <location line="+263"/>
+        <location line="+268"/>
         <location line="+23"/>
-        <location line="+608"/>
-        <location line="+885"/>
+        <location line="+622"/>
+        <location line="+886"/>
         <source>Preview</source>
         <translation>预览</translation>
     </message>
     <message>
-        <location line="-1740"/>
-        <location line="+223"/>
+        <location line="-1760"/>
+        <location line="+228"/>
         <location line="+24"/>
+        <location line="+14"/>
         <location line="+800"/>
-        <location line="+1659"/>
+        <location line="+1660"/>
         <location line="+18"/>
         <location line="+134"/>
         <location line="+16"/>
@@ -38844,34 +39456,36 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>详情...</translation>
     </message>
     <message>
-        <location line="-2865"/>
-        <location line="+214"/>
+        <location line="-2885"/>
+        <location line="+219"/>
         <location line="+24"/>
         <source>Comments...</source>
         <translation>评论...</translation>
     </message>
     <message>
-        <location line="-170"/>
-        <location line="+147"/>
-        <location line="+682"/>
+        <location line="-175"/>
+        <location line="+152"/>
+        <location line="+37"/>
+        <location line="+659"/>
         <source>Clear Completed</source>
         <translation>清除已完成</translation>
     </message>
     <message>
-        <location line="-784"/>
+        <location line="-803"/>
         <source>eD2K Links...</source>
         <translation>eD2K 链接...</translation>
     </message>
     <message>
-        <location line="+3142"/>
+        <location line="+3164"/>
         <source>Paste eD2K Links</source>
         <translation>粘贴 eD2K 链接</translation>
     </message>
     <message>
-        <location line="-3107"/>
+        <location line="-3124"/>
         <location line="+69"/>
-        <location line="+829"/>
-        <location line="+1641"/>
+        <location line="+36"/>
+        <location line="+807"/>
+        <location line="+1642"/>
         <location line="+17"/>
         <location line="+116"/>
         <location line="+101"/>
@@ -38879,7 +39493,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>查找...</translation>
     </message>
     <message>
-        <location line="-2765"/>
+        <location line="-2780"/>
         <location line="+64"/>
         <location line="+10"/>
         <location line="+10"/>
@@ -38897,7 +39511,8 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <location line="-62"/>
         <location line="+38"/>
         <location line="+26"/>
-        <location line="+636"/>
+        <location line="+10"/>
+        <location line="+640"/>
         <source>Assign To Category</source>
         <translation>分配到分类</translation>
     </message>
@@ -38910,7 +39525,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="vanished">全部</translation>
     </message>
     <message>
-        <location line="+1409"/>
+        <location line="+1410"/>
         <source>Uploading</source>
         <translation>上传中</translation>
     </message>
@@ -38930,24 +39545,26 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>已知客户端</translation>
     </message>
     <message>
-        <location line="-1545"/>
+        <location line="-1546"/>
         <source>Clients on queue:   0</source>
         <translation>排队客户端：   0</translation>
     </message>
     <message>
-        <location line="-558"/>
-        <location line="+698"/>
+        <location line="-572"/>
+        <location line="+712"/>
         <source>(Unassign)</source>
         <translation>（取消分配）</translation>
     </message>
     <message>
         <location line="-83"/>
-        <location line="+1566"/>
+        <location line="+1567"/>
         <source>Priority</source>
         <translation>优先级</translation>
     </message>
     <message>
-        <location line="-1529"/>
+        <location line="-2449"/>
+        <location line="+318"/>
+        <location line="+601"/>
         <source>Open Folder</source>
         <translation>打开文件夹</translation>
     </message>
@@ -38977,18 +39594,18 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>查找</translation>
     </message>
     <message>
-        <location line="+797"/>
+        <location line="+798"/>
         <location line="+24"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>预览不可用 — Web 服务器未运行或未收到流令牌。</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+162"/>
         <source>Open File not available — web server is not running or stream token not received.</source>
         <translation>打开文件不可用 — Web 服务器未运行或未收到流令牌。</translation>
     </message>
     <message>
-        <location line="+427"/>
+        <location line="+425"/>
         <location line="+7"/>
         <source>Downloads (%1)</source>
         <translation>下载 (%1)</translation>

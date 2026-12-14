@@ -1583,6 +1583,7 @@ void IpcClientHandler::handleStartSearch(const IpcMessage& msg)
     // Meta API networks asked beside an ED2K / Kad search (kBlendMeta* bits)
     if (canBlendMetaSearch(params.type))
         params.blendMeta = static_cast<uint8>(msg.fieldInt(14) & (kBlendMetaUsenet | kBlendMetaTorrent | kBlendMetaWeb));
+    params.targetKeyword = msg.fieldString(15).trimmed();
 
     // Shared with REST and the web interface: search/SearchStarter.
     const SearchStartResult outcome = startSearch(*theApp.searchList, params);
@@ -1794,6 +1795,8 @@ SearchFile* searchFileForRow(const uint8* hash, uint32 searchID, const QCborValu
     if (ed3kRoot.size() == 32 && ed3kRoot.left(16) == QByteArray(reinterpret_cast<const char*>(hash), 16)) {
         const QByteArray md4 = QByteArray::fromHex(ref.value(QLatin1StringView("ed3kEd2k")).toString().toLatin1());
         file->setEd3k(ed3kRoot, md4.size() == 16 ? md4 : QByteArray());
+        file->setEd3kSet(static_cast<uint32>(std::max<qint64>(0, ref.value(QLatin1StringView("ed3kSetFiles")).toInteger())),
+                         static_cast<uint64>(std::max<qint64>(0, ref.value(QLatin1StringView("ed3kSetSize")).toInteger())));
     }
     return theApp.searchList->adoptRestoredFile(std::move(file));
 }
@@ -5099,6 +5102,11 @@ void IpcClientHandler::handleGetSearchResultDetails(const IpcMessage& msg)
         hexTag(QStringLiteral("ed3k root"), sf->ed3kRoot());
         hexTag(QStringLiteral("ed2k"), sf->ed3kEd2k());
         hexTag(QStringLiteral("ed3k publisher"), sf->ed3kPublisher());
+        // a folder (a set's manifest): the dialog's Files tab
+        if (sf->ed3kSetFiles() > 0) {
+            details.insert(QLatin1StringView("ed3kRoot"), QString::fromLatin1(sf->ed3kRoot().toHex()));
+            details.insert(QLatin1StringView("ed3kSetFiles"), static_cast<qint64>(sf->ed3kSetFiles()));
+        }
     }
     details.insert(QLatin1StringView("tags"), tagArr);
     details.insert(QLatin1StringView("comments"),

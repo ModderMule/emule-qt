@@ -7,9 +7,15 @@
 #include "utils/BackgroundFileWriter.h"
 #include "BtSession.h"
 #include "session/BtJoinDiskIo.h"
+#include "session/BtSettingsMap.h"
 
 #include <libtorrent/create_torrent.hpp>
+#include <libtorrent/ip_filter.hpp>
 #include <libtorrent/load_torrent.hpp>
+#include <libtorrent/peer_info.hpp>
+#include <libtorrent/session.hpp>
+#include <libtorrent/session_params.hpp>
+#include <libtorrent/torrent_handle.hpp>
 #include <libtorrent/torrent_info.hpp>
 
 #include <QCoreApplication>
@@ -165,6 +171,7 @@ private slots:
     void seedLimitStopsPartialTorrent();
     void moveStorageTakesTheFiles();
     void moveStorageClearsAWriteError();
+    void uploadSlotLimitsHold();
 
 private:
     void runJoin(bool spoil, bool deferred);
@@ -1025,6 +1032,88 @@ QByteArray tst_BtLocalSwarm::readDownloaded(const BtSession& s, const QString& i
     if (!f.open(QIODevice::ReadOnly))
         return {};
     return f.readAll();
+}
+
+// A changed slot limit moves the running uploads, and a peer without a slot gets nothing
+// (fix-upload-slot-limits.patch, allowed_fast_set_size 0). Plain libtorrent sessions with the
+// app's settings: loopback peers need no slot unless the class filter says otherwise.
+void tst_BtLocalSwarm::uploadSlotLimitsHold()
+{
+    constexpr int kPeers = 8;
+    const auto packOf = [this](const QString& name) {
+        lt::settings_pack p = BtSettingsMap::toPack(settingsIn(m_dir, name));
+        p.set_bool(lt::settings_pack::allow_multiple_connections_per_ip, true);
+        return p;
+    };
+    lt::settings_pack seedPack = packOf(QStringLiteral("slotSeed"));
+    seedPack.set_int(lt::settings_pack::upload_rate_limit, 200 * 1024);   // the transfer outlasts the test
+    lt::session seeder{lt::session_params(seedPack)};
+    lt::ip_filter classes;
+    classes.add_rule(lt::make_address("0.0.0.0"), lt::make_address("255.255.255.255"),
+                     1u << static_cast<std::uint32_t>(lt::session::global_peer_class_id));
+    seeder.set_peer_class_filter(classes);
+
+    const auto params = [this](const QString& dir) {
+        lt::add_torrent_params p = lt::load_torrent_buffer(
+            lt::span<char const>(m_v1.bytes.constData(), static_cast<std::ptrdiff_t>(m_v1.bytes.size())));
+        p.save_path = dir.toStdString();
+        p.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
+        return p;
+    };
+    lt::add_torrent_params seedParams = params(m_seedDir);
+    seedParams.max_uploads = 5;
+    const lt::torrent_handle h = seeder.add_torrent(seedParams);
+    QTRY_VERIFY_WITH_TIMEOUT(h.status().is_seeding && seeder.listen_port() != 0, 10'000);
+
+    std::vector<std::unique_ptr<lt::session>> leechers;
+    for (int i = 0; i < kPeers; ++i) {
+        const QString name = QStringLiteral("slotLeech%1").arg(i);
+        auto s = std::make_unique<lt::session>(lt::session_params(packOf(name)));
+        lt::add_torrent_params p = params(m_dir.filePath(name));
+        p.peers.emplace_back(lt::make_address("127.0.0.1"), seeder.listen_port());
+        s->add_torrent(p);
+        leechers.push_back(std::move(s));
+    }
+
+    const auto peers = [&h] {
+        std::vector<lt::peer_info> v;
+        h.get_peer_info(v);
+        return v;
+    };
+    const auto open = [&peers] {
+        const auto v = peers();
+        return static_cast<int>(std::ranges::count_if(v, [](const lt::peer_info& p) { return !(p.flags & lt::peer_info::choked); }));
+    };
+    const auto waiting = [&peers] {
+        const auto v = peers();
+        return static_cast<int>(std::ranges::count_if(v, [](const lt::peer_info& p) {
+            return static_cast<bool>(p.flags & lt::peer_info::remote_interested); }));
+    };
+    QTRY_COMPARE_WITH_TIMEOUT(waiting(), kPeers, 15'000);
+    QTRY_COMPARE_WITH_TIMEOUT(open(), 5, 5'000);
+    QTest::qWait(2000);
+    const auto now = peers();
+    QCOMPARE(std::ranges::count_if(now, [](const lt::peer_info& p) { return p.total_upload > 0; }), 5);
+
+    h.set_max_uploads(2);   // lowered: the slots above it close
+    QTRY_COMPARE_WITH_TIMEOUT(open(), 2, 5'000);
+    h.set_max_uploads(6);   // raised: handed out
+    QTRY_COMPARE_WITH_TIMEOUT(open(), 6, 5'000);
+
+    const auto setGlobal = [&seeder](int limit) {
+        lt::settings_pack p;
+        p.set_int(lt::settings_pack::unchoke_slots_limit, limit);
+        seeder.apply_settings(std::move(p));
+    };
+    setGlobal(3);
+    // one of the 3 is the optimistic slot, filled every 30 s only
+    QTRY_VERIFY_WITH_TIMEOUT(open() == 2 || open() == 3, 5'000);
+    setGlobal(-1);   // no session limit: the torrent's own still holds, and follows a change
+    QTRY_COMPARE_WITH_TIMEOUT(open(), 6, 5'000);
+    h.set_max_uploads(2);
+    QTRY_COMPARE_WITH_TIMEOUT(open(), 2, 5'000);
+    h.set_max_uploads(4);
+    QTRY_COMPARE_WITH_TIMEOUT(open(), 4, 5'000);
 }
 
 QTEST_GUILESS_MAIN(tst_BtLocalSwarm)

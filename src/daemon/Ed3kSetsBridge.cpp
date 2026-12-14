@@ -12,7 +12,9 @@
 #ifdef EMULE_HAVE_ED3K
 #include "Ed3kLive.h"
 #include "Ed3kLiveBroadcast.h"
+#include "Ed3kManifestFiles.h"
 #include "Ed3kNames.h"
+#include "Ed3kSetManifest.h"
 #include "Ed3kSets.h"
 #include "Ed3kSiteServer.h"
 
@@ -92,6 +94,9 @@ QCborMap toCbor(const ed3k::Ed3kSets::Info& i)
         {QStringLiteral("author"), i.authorKey},
         {QStringLiteral("hidden"), i.hidden},
         {QStringLiteral("pinned"), i.pinned},
+        {QStringLiteral("draft"), i.draft},
+        {QStringLiteral("canUpdate"), i.canUpdate},
+        {QStringLiteral("category"), i.category},
         {QStringLiteral("followed"), i.followed},
         {QStringLiteral("policy"), int(i.policy)},
         {QStringLiteral("exts"), strings(i.exts)},
@@ -236,6 +241,71 @@ void answer(const IpcMessage& msg, const std::function<void(const IpcMessage&)>&
         else
             reply(failure(seq, r.error()));
         break;
+    case IpcMsgType::OpenEd3kFolder: {
+        const QByteArray manifest = msg.field(1).toByteArray();
+        const QCborMap found = msg.fieldMap(3);
+        const auto r = !found.isEmpty()       ? sets.openFound(QByteArray::fromHex(found.value(QStringLiteral("root")).toString().toLatin1()),
+                                                               std::uint64_t(std::max<qint64>(0, found.value(QStringLiteral("size")).toInteger())),
+                                                               msg.fieldString(2))
+                       : !manifest.isEmpty() ? sets.openFile(manifest, msg.fieldString(2))
+                                             : sets.open(msg.fieldString(0));
+        const auto i = r ? sets.info(r->id) : std::nullopt;
+        if (i)
+            ok(QCborMap{{QStringLiteral("set"), toCbor(*i)}, {QStringLiteral("existed"), r->existed}});
+        else
+            reply(failure(seq, r ? QString() : r.error()));
+        break;
+    }
+    case IpcMsgType::AcceptEd3kFolder: {
+        const QCborMap m = msg.fieldMap(1);
+        ed3k::Ed3kSets::Choice c;
+        for (const auto& v : m.value(QStringLiteral("skipped")).toArray())
+            c.skipped.append(v.toString());
+        c.parentDir = m.value(QStringLiteral("dir")).toString();
+        c.category = int(m.value(QStringLiteral("category")).toInteger());
+        c.keepUpdated = m.value(QStringLiteral("keep")).toBool();
+        c.paused = m.value(QStringLiteral("paused")).toBool();
+        if (const auto r = sets.accept(id, c))
+            ok();
+        else
+            reply(failure(seq, r.error()));
+        break;
+    }
+    case IpcMsgType::GetEd3kSet:
+        if (const auto i = sets.info(id))
+            ok(toCbor(*i));
+        else
+            unknownSet();
+        break;
+    case IpcMsgType::GetEd3kFolderFiles: {
+        const QByteArray raw = QByteArray::fromHex(msg.fieldString(0).toLatin1());
+        ffi::Root root;
+        if (raw.size() != qsizetype(root.bytes.size())) {
+            unknownSet();
+            break;
+        }
+        std::memcpy(root.bytes.data(), raw.constData(), root.bytes.size());
+        sets.manifests().fetch(root, std::uint64_t(std::max<qint64>(0, msg.fieldInt(1))), [seq, reply](std::optional<QByteArray> file) {
+            const auto m = file && ed3k::Ed3kManifestFiles::isValid(*file) ? ed3k::Ed3kSetManifest::parse(*file) : std::nullopt;
+            if (!m) {
+                reply(failure(seq, file ? QCoreApplication::translate("eMule::Ed3kSetsBridge", "This file is no ed3k folder.")
+                                        : QCoreApplication::translate("eMule::Ed3kSetsBridge", "The list of files was not found. Nobody who has it may be online.")));
+                return;
+            }
+            QCborArray files;
+            qint64 total = 0;
+            for (std::size_t n = 0; n < m->files.size(); ++n) {
+                const auto& f = m->files[n];
+                // an inner set counts as what it holds
+                const qint64 size = qint64(f.isSet || f.mount ? f.setSize : f.size);
+                total += size;
+                files.append(QCborMap{{QStringLiteral("index"), qint64(n)}, {QStringLiteral("path"), f.path}, {QStringLiteral("size"), size}});
+            }
+            reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("title"), m->title}, {QStringLiteral("files"), files},
+                                                             {QStringLiteral("total"), total}}));
+        }, ed3k::Ed3kManifestFiles::kFetchMs);
+        break;
+    }
     case IpcMsgType::DownloadEd3kSetParts: {
         std::optional<ffi::Key32> author;
         if (const QByteArray raw = QByteArray::fromHex(msg.fieldString(1).toLatin1()); raw.size() == 32) {
@@ -407,7 +477,8 @@ void setSets(ed3k::Ed3kSets* sets, ed3k::Ed3kLive* live, ed3k::Ed3kSiteServer* s
 bool isSetsRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
-    return (t >= 1110 && t <= 1119) || t == 1144 || type == IpcMsgType::SetEd3kSetFilter || type == IpcMsgType::SetEd3kSetFolder || t == static_cast<int>(IpcMsgType::BroadcastEd3kLive)
+    return (t >= 1110 && t <= 1119) || t == 1144 || type == IpcMsgType::SetEd3kSetFilter || type == IpcMsgType::SetEd3kSetFolder
+           || (t >= static_cast<int>(IpcMsgType::OpenEd3kFolder) && t <= static_cast<int>(IpcMsgType::GetEd3kFolderFiles)) || t == static_cast<int>(IpcMsgType::BroadcastEd3kLive)
            || t == static_cast<int>(IpcMsgType::WatchEd3kLiveFile) || t == static_cast<int>(IpcMsgType::DescribeEd3kLive);
 }
 

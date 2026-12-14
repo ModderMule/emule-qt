@@ -263,6 +263,8 @@ SearchFile::SearchFile(const SearchFile* other)
     , m_ed3kRoot(other->m_ed3kRoot)
     , m_ed3kEd2k(other->m_ed3kEd2k)
     , m_ed3kPublisher(other->m_ed3kPublisher)
+    , m_ed3kSetFiles(other->m_ed3kSetFiles)
+    , m_ed3kSetSize(other->m_ed3kSetSize)
     , m_ed3kJudged(other->m_ed3kJudged)
 {
 }

@@ -227,6 +227,7 @@
     <ClCompile Include="utils\ArchiveContentsIpc.cpp" />
     <ClCompile Include="utils\NzbDrop.cpp" />
     <ClCompile Include="utils\ContainerDrop.cpp" />
+    <ClCompile Include="utils\Ed3kFolderFile.cpp" />
     <ClCompile Include="utils\TorrentLinks.cpp" />
     <ClCompile Include="utils\TorrentAdd.cpp" Condition="'$(EmuleBitTorrent)'=='true'" />
     <ClCompile Include="controls\TorrentListModel.cpp" Condition="'$(EmuleBitTorrent)'=='true'" />
@@ -279,6 +280,7 @@
     <ClCompile Include="controls\BarShader.cpp" />
     <ClCompile Include="controls\DownloadProgressDelegate.cpp" />
     <ClCompile Include="controls\Ed3kDownloadRows.cpp" />
+    <ClCompile Include="controls\Ed3kFolderFiles.cpp" />
     <ClCompile Include="controls\PreviewImageView.cpp" />
     <ClCompile Include="controls\PreviewNfoView.cpp" />
     <ClCompile Include="controls\ArchiveContentsView.cpp" />
@@ -344,6 +346,8 @@
     <ClCompile Include="dialogs\Ed3kFilterPage.cpp" />
     <ClCompile Include="dialogs\Ed3kDeclineDialog.cpp" />
     <ClCompile Include="dialogs\Ed3kOwnSetDialog.cpp" />
+    <ClCompile Include="dialogs\AddEd3kFolderDialog.cpp" />
+    <ClCompile Include="dialogs\Ed3kFolderDetailDialog.cpp" />
     <ClCompile Include="dialogs\Ed3kSetAuthorDialogs.cpp" />
     <ClCompile Include="dialogs\Ed3kSellDialogs.cpp" />
     <ClCompile Include="dialogs\Ed3kSellPage.cpp" />
@@ -475,6 +479,7 @@
     <ClInclude Include="utils\ArchiveContentsIpc.h" />
     <ClInclude Include="utils\NzbDrop.h" />
     <ClInclude Include="utils\ContainerDrop.h" />
+    <ClInclude Include="utils\Ed3kFolderFile.h" />
     <ClInclude Include="utils\TorrentLinks.h" />
     <ClInclude Include="controls\FileCheckButtons.h" />
     <ClInclude Include="controls\TorrentFileTree.h" />
@@ -637,6 +642,9 @@
     <QtMoc Include="dialogs\Ed3kFilterPage.h" />
     <QtMoc Include="dialogs\Ed3kDeclineDialog.h" />
     <QtMoc Include="dialogs\Ed3kOwnSetDialog.h" />
+    <QtMoc Include="dialogs\AddEd3kFolderDialog.h" />
+    <QtMoc Include="dialogs\Ed3kFolderDetailDialog.h" />
+    <QtMoc Include="controls\Ed3kFolderFiles.h" />
     <QtMoc Include="dialogs\Ed3kSetAuthorDialogs.h" />
     <QtMoc Include="dialogs\Ed3kSellDialogs.h" />
     <QtMoc Include="dialogs\Ed3kSellPage.h" />

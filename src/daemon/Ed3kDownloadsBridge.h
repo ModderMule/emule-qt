@@ -23,12 +23,18 @@ namespace eMule {
 namespace ed3k {
 class Ed3kDownloads;
 class Ed3kSearch;
+class Ed3kSets;
 class Ed3kEd2kJoin;
 } // namespace ed3k
 
 struct UsenetStreamSource;
 
 namespace Ed3kDownloadsBridge {
+
+/// The followed sets (set by DaemonApp, null when absent): each with downloads gets a row of
+/// its own in the list, key "set|<id>", network "set" (dir in path, files; its members name it
+/// in owner and their place in setPath). Ed3kDownloadControl on that key acts on all of them.
+void setSets(ed3k::Ed3kSets* sets);
 
 /// Set by DaemonApp, null when absent.
 void setDownloads(ed3k::Ed3kDownloads* downloads);

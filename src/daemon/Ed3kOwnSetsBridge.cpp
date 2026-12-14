@@ -141,6 +141,7 @@ QCborMap toCbor(const ed3k::Ed3kOwnSets::Info& i)
         {QStringLiteral("kind"), int(i.kind)},
         {QStringLiteral("published"), i.published},
         {QStringLiteral("building"), i.building},
+        {QStringLiteral("fixed"), i.fixed},
         {QStringLiteral("scope"), i.scope},
         {QStringLiteral("sold"), i.sold},
         {QStringLiteral("stopped"), i.stopped},
@@ -193,7 +194,8 @@ void answer(const IpcMessage& msg, const std::function<void(const IpcMessage&)>&
         QStringList exts;
         for (const auto& v : msg.fieldArray(4))
             exts << v.toString();
-        auto r = sets.create(msg.fieldString(2), msg.fieldString(0), files, ed3k::Ed3kOwnSets::Kind(kind), exts);
+        auto r = sets.create(msg.fieldString(2), msg.fieldString(0), files, ed3k::Ed3kOwnSets::Kind(kind), exts,
+                             msg.fieldMap(5).value(QStringLiteral("fixed")).toBool());
         if (!r) {
             reply(failure(seq, r.error()));
             break;
@@ -280,6 +282,12 @@ void answer(const IpcMessage& msg, const std::function<void(const IpcMessage&)>&
             reply(failure(seq, r.error()));
         break;
     }
+    case IpcMsgType::GetEd3kOwnSetFile:
+        if (const auto file = sets.fileOf(msg.fieldString(0)))
+            ok(QCborMap{{QStringLiteral("name"), file->first}, {QStringLiteral("data"), file->second}});
+        else
+            reply(failure(seq, file.error()));
+        break;
     case IpcMsgType::GetEd3kAuthorKeys:
         ok(QCborMap{{QStringLiteral("coOwnerKey"), sets.coOwnerKey()}, {QStringLiteral("issuerKey"), sets.issuerKey()}});
         break;
@@ -363,7 +371,8 @@ bool isOwnSetsRequest(IpcMsgType type)
 {
     return type == IpcMsgType::GetEd3kOwnSets || type == IpcMsgType::PublishEd3kOwnSet || type == IpcMsgType::Ed3kOwnSetControl
            || type == IpcMsgType::GetEd3kOwnSetLink || type == IpcMsgType::GetEd3kAuthorKeys || type == IpcMsgType::IssueEd3kCert
-           || type == IpcMsgType::JoinEd3kCoOwner || type == IpcMsgType::GetEd3kSitePosts || type == IpcMsgType::AnswerEd3kSitePost;
+           || type == IpcMsgType::JoinEd3kCoOwner || type == IpcMsgType::GetEd3kSitePosts || type == IpcMsgType::AnswerEd3kSitePost
+           || type == IpcMsgType::GetEd3kOwnSetFile;
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)

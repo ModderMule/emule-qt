@@ -477,9 +477,17 @@
     </message>
 </context>
 <context>
+    <name>Ed3kFolderFile</name>
+    <message>
+        <location filename="../src/gui/utils/Ed3kFolderFile.cpp" line="+35"/>
+        <source>ed3k folders (*.ed3kset)</source>
+        <translation>ed3k-Ordner (*.ed3kset)</translation>
+    </message>
+</context>
+<context>
     <name>Ed3kKadModels</name>
     <message>
-        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+35"/>
+        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+36"/>
         <source>%1 s</source>
         <translation>%1 s</translation>
     </message>
@@ -1653,7 +1661,7 @@ Hat Kommentare</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+87"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+89"/>
         <source>Passive</source>
         <translation>Passiv</translation>
     </message>
@@ -1795,7 +1803,7 @@ Hat Kommentare</translation>
         <translation>Test</translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/FileAssociation.cpp" line="+664"/>
+        <location filename="../src/gui/utils/FileAssociation.cpp" line="+681"/>
         <source>Could not write the file association to the registry.</source>
         <translation>Die Dateizuordnung konnte nicht in die Registry geschrieben werden.</translation>
     </message>
@@ -1814,7 +1822,7 @@ Hat Kommentare</translation>
         <translation>LaunchServices hat %1 abgelehnt.</translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+123"/>
         <source>No writable data directory.</source>
         <translation>Kein beschreibbares Datenverzeichnis.</translation>
     </message>
@@ -1917,7 +1925,7 @@ Erneut herunterladen?</translation>
 %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+118"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+139"/>
         <source>Delete</source>
         <translation>Löschen</translation>
     </message>
@@ -2330,6 +2338,102 @@ Erneut herunterladen?</translation>
     <message>
         <source>Downloaded:</source>
         <translation type="vanished">Heruntergeladen:</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::AddEd3kFolderDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/AddEd3kFolderDialog.cpp" line="+43"/>
+        <location line="+34"/>
+        <location line="+87"/>
+        <location line="+91"/>
+        <source>Add ed3k Folder</source>
+        <translation>ed3k-Ordner hinzufügen</translation>
+    </message>
+    <message>
+        <location line="-210"/>
+        <source>Files to download:</source>
+        <translation>Herunterzuladende Dateien:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Download</source>
+        <translation>Download</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Save to:</source>
+        <translation>Speichern in:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Keep up to date: download new versions by themselves</source>
+        <translation>Aktuell halten: neue Versionen selbsttätig herunterladen</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Cannot read %1.</source>
+        <translation>%1 kann nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>File Name</source>
+        <translation>Dateiname</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>Größe</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Open as Website</source>
+        <translation>Als Website öffnen</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Add ed3k Folder: %1</source>
+        <translation>ed3k-Ordner hinzufügen: %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>New files of its author come by themselves. Off: the files stay as they are now.</source>
+        <translation>Neue Dateien des Autors kommen von selbst. Aus: Die Dateien bleiben, wie sie jetzt sind.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This folder is fixed: it has one version only.</source>
+        <translation>Dieser Ordner ist fest: Er hat nur eine Version.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Reading the file list… Download works already and takes all files.</source>
+        <translation>Die Dateiliste wird gelesen… Herunterladen geht schon und nimmt alle Dateien.</translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Not Connected</source>
+        <translation>Nicht verbunden</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Not connected to the eMule core.</source>
+        <translation>Nicht mit dem eMule-Kern verbunden.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Tick at least one file to download.</source>
+        <translation>Markieren Sie mindestens eine Datei zum Herunterladen.</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>The ed3k folder could not be opened.</source>
+        <translation>Der ed3k-Ordner konnte nicht geöffnet werden.</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>%1 of %2 files, %3 of %4</source>
+        <translation>%1 von %2 Dateien, %3 von %4</translation>
     </message>
 </context>
 <context>
@@ -6427,7 +6531,7 @@ Auf allen Adressen lauschen?</translation>
 <context>
     <name>eMule::DownloadListModel</name>
     <message>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+961"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+1026"/>
         <source>Downloading</source>
         <translation>Herunterladen</translation>
     </message>
@@ -6436,7 +6540,7 @@ Auf allen Adressen lauschen?</translation>
         <translation type="vanished">Auto [%1]</translation>
     </message>
     <message>
-        <location line="-612"/>
+        <location line="-689"/>
         <source>Queue Full</source>
         <translation>Warteschlange voll</translation>
     </message>
@@ -6445,12 +6549,12 @@ Auf allen Adressen lauschen?</translation>
         <translation type="vanished">Verfügbare Teile: %1 / %2</translation>
     </message>
     <message>
-        <location line="-155"/>
+        <location line="-143"/>
         <source>Country: %1</source>
         <translation>Land: %1</translation>
     </message>
     <message>
-        <location line="+302"/>
+        <location line="+297"/>
         <location line="+2"/>
         <source>Never</source>
         <translation>Nie</translation>
@@ -6504,7 +6608,22 @@ Angenommene Anfragen:	%11
 Hochgeladen:	%12</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+32"/>
+        <source>ed3k Folder:	%1
+Files:	%2
+Size:	%3
+Completed:	%4 (%5%)
+Status:	%6
+Folder:	%7</source>
+        <translation>ed3k-Ordner:	%1
+Dateien:	%2
+Größe:	%3
+Fertig:	%4 (%5%)
+Status:	%6
+Ordner:	%7</translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>File Name:	%1
 ED2K Hash:	%2
 Size:	%3</source>
@@ -6647,7 +6766,7 @@ Hochgeladen:	%9</translation>
         <translation>Netzwerke</translation>
     </message>
     <message>
-        <location line="+240"/>
+        <location line="+304"/>
         <source>Importing part</source>
         <translation>Teil wird importiert</translation>
     </message>
@@ -6764,13 +6883,13 @@ Hochgeladen:	%9</translation>
         <translation>HTTP-Cache</translation>
     </message>
     <message>
-        <location line="-816"/>
-        <location line="+818"/>
+        <location line="-881"/>
+        <location line="+883"/>
         <source>Asked for another file</source>
         <translation>Nach anderer Datei gefragt</translation>
     </message>
     <message>
-        <location line="-851"/>
+        <location line="-916"/>
         <source>Available parts: %1</source>
         <translation>Verfügbare Teile: %1</translation>
     </message>
@@ -6847,7 +6966,7 @@ Hochgeladen:	%9</translation>
         <translation type="vanished">%1 (ed3k)</translation>
     </message>
     <message>
-        <location line="+812"/>
+        <location line="+877"/>
         <source>Swap blocked</source>
         <translation>Wechsel blockiert</translation>
     </message>
@@ -7364,6 +7483,145 @@ Hochgeladen:	%9</translation>
         <location line="+0"/>
         <source>%1 failed: %2</source>
         <translation>%1 fehlgeschlagen: %2</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kFolderDetailDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/Ed3kFolderDetailDialog.cpp" line="+33"/>
+        <source>ed3k Folder</source>
+        <translation>ed3k-Ordner</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Name:</source>
+        <translation>Name:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files:</source>
+        <translation>Dateien:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Completed:</source>
+        <translation>Fertig:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Folder:</source>
+        <translation>Ordner:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Updates:</source>
+        <translation>Aktualisierungen:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Author key:</source>
+        <translation>Autor-Schlüssel:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ed3k Link:</source>
+        <translation>ed3k-Link:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Problem:</source>
+        <translation>Problem:</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>General</source>
+        <translation>Allgemein</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files</source>
+        <translation>Dateien</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>ed3k Folder: %1</source>
+        <translation>ed3k-Ordner: %1</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>%1 of %2, %3</source>
+        <translation>%1 von %2, %3</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Kept up to date</source>
+        <translation>Wird aktuell gehalten</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Fixed: this version only</source>
+        <translation>Fest: nur diese Version</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The list of files is being fetched…</source>
+        <translation>Die Dateiliste wird geholt…</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::Ed3kFolderFiles</name>
+    <message>
+        <location filename="../src/gui/controls/Ed3kFolderFiles.cpp" line="+39"/>
+        <source>File Name</source>
+        <translation>Dateiname</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>Größe</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Completed</source>
+        <translation>Abgeschlossen</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>This folder has no files.</source>
+        <translation>Dieser Ordner hat keine Dateien.</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n file(s), %1</source>
+        <translation>
+            <numerusform>%n Datei, %1</numerusform>
+            <numerusform>%n Dateien, %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Not downloaded</source>
+        <translation>Nicht heruntergeladen</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Not connected to the eMule core.</source>
+        <translation>Nicht mit dem eMule-Kern verbunden.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Reading the file list…</source>
+        <translation>Dateiliste wird gelesen…</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The list of files was not found.</source>
+        <translation>Die Dateiliste wurde nicht gefunden.</translation>
     </message>
 </context>
 <context>
@@ -8000,9 +8258,13 @@ Neuen anonymen Schlüssel erstellen?</translation>
         <translation>Zertifikat ausstellen</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>A certificate lets the author post parts to sets that name your issuer key. The author sends you the key of their part.</source>
-        <translation>Ein Zertifikat erlaubt dem Autor, Teile zu Sets beizutragen, die Ihren Aussteller-Schlüssel nennen. Der Autor schickt Ihnen den Schlüssel seines Teils.</translation>
+        <translation type="vanished">Ein Zertifikat erlaubt dem Autor, Teile zu Sets beizutragen, die Ihren Aussteller-Schlüssel nennen. Der Autor schickt Ihnen den Schlüssel seines Teils.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A certificate lets the author post parts to ed3k folders that name your issuer key. The author sends you the key of their part.</source>
+        <translation>Mit einem Zertifikat kann der Autor Teile in ed3k-Ordner stellen, die Ihren Ausstellerschlüssel nennen. Der Autor schickt Ihnen den Schlüssel seines Teils.</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -8172,9 +8434,13 @@ Neuen anonymen Schlüssel erstellen?</translation>
         <translation>Als Miteigentümer beitreten</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Send your co-owner key to the owner of the set. Their invitation names it; with it you publish new versions of their set from a folder here.</source>
-        <translation>Schicken Sie Ihren Miteigentümer-Schlüssel an den Eigentümer des Sets. Seine Einladung nennt ihn; damit veröffentlichen Sie neue Versionen seines Sets aus einem Ordner hier.</translation>
+        <translation type="vanished">Schicken Sie Ihren Miteigentümer-Schlüssel an den Eigentümer des Sets. Seine Einladung nennt ihn; damit veröffentlichen Sie neue Versionen seines Sets aus einem Ordner hier.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Send your co-owner key to the owner of the folder. Their invitation names it; with it you publish new versions of their ed3k folder from a folder here.</source>
+        <translation>Schicken Sie Ihren Miteigentümer-Schlüssel an den Eigentümer des Ordners. Seine Einladung nennt ihn; damit veröffentlichen Sie neue Versionen seines ed3k-Ordners aus einem Ordner hier.</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -8208,8 +8474,12 @@ Neuen anonymen Schlüssel erstellen?</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>Folder to Publish</source>
+        <translation>Zu veröffentlichender Ordner</translation>
+    </message>
+    <message>
         <source>Folder of the Set</source>
-        <translation>Ordner des Sets</translation>
+        <translation type="vanished">Ordner des Sets</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -8597,13 +8867,21 @@ Neuen anonymen Schlüssel erstellen?</translation>
     </message>
     <message>
         <location line="+12"/>
-        <source>ed3k Sets...</source>
-        <translation>ed3k-Sets...</translation>
+        <source>ed3k Folders...</source>
+        <translation>ed3k-Ordner...</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>Followed ed3k folders, live streams and broadcasts</source>
+        <translation>Gefolgte ed3k-Ordner, Livestreams und Übertragungen</translation>
+    </message>
+    <message>
+        <source>ed3k Sets...</source>
+        <translation type="vanished">ed3k-Sets...</translation>
+    </message>
+    <message>
         <source>Followed ed3k sets, live streams and broadcasts</source>
-        <translation>Gefolgte ed3k-Sets, Live-Streams und Übertragungen</translation>
+        <translation type="vanished">Gefolgte ed3k-Sets, Live-Streams und Übertragungen</translation>
     </message>
     <message>
         <location line="+120"/>
@@ -9227,17 +9505,15 @@ Einige Stücke werden ein zweites Mal geladen: vom Hoster mit deinem eigenen Pre
         <translation>Listet die Dateien jedes hier entpackten Archivs (Hoster, Usenet, Torrent) in ed3k auf, damit andere sie vor dem Herunterladen sehen und auswählen können. Es werden keine Links oder Message-IDs veröffentlicht.</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Publish a new version of my sets when their folders change</source>
-        <translation>Neue Version meiner Sets veröffentlichen, wenn sich ihre Ordner ändern</translation>
+        <translation type="vanished">Neue Version meiner Sets veröffentlichen, wenn sich ihre Ordner ändern</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Watches the folders of My ed3k Sets: files added, changed or removed there publish a new version of the set.</source>
-        <translation>Überwacht die Ordner von „Meine ed3k-Sets“: dort hinzugefügte, geänderte oder entfernte Dateien veröffentlichen eine neue Version des Sets.</translation>
+        <translation type="vanished">Überwacht die Ordner von „Meine ed3k-Sets“: dort hinzugefügte, geänderte oder entfernte Dateien veröffentlichen eine neue Version des Sets.</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+10"/>
         <source>Records not held for others, not published and asked about before downloading.</source>
         <translation>Einträge, die nicht für andere gehalten, nicht veröffentlicht und vor dem Herunterladen nachgefragt werden.</translation>
     </message>
@@ -11278,7 +11554,17 @@ Auto: 2 % des RAM, mindestens 64 MiB und höchstens 512 MiB.</translation>
         <translation>Für diesen Hoster nicht nötig: Uploads verwenden die Anmeldung oben.</translation>
     </message>
     <message>
-        <location line="+693"/>
+        <location line="+445"/>
+        <source>Publish a new version of my updatable ed3k folders when they change</source>
+        <translation>Neue Version meiner aktualisierbaren ed3k-Ordner veröffentlichen, wenn sie sich ändern</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Watches the folders of My ed3k Folders: files added, changed or removed there publish a new version of the ed3k folder.</source>
+        <translation>Überwacht die Ordner unter Meine ed3k-Ordner: Dort hinzugefügte, geänderte oder entfernte Dateien veröffentlichen eine neue Version des ed3k-Ordners.</translation>
+    </message>
+    <message>
+        <location line="+247"/>
         <source>Media server (chaintube host)</source>
         <translation>Medienserver (Chaintube-Host)</translation>
     </message>
@@ -11493,23 +11779,21 @@ Auto: 2 % des RAM, mindestens 64 MiB und höchstens 512 MiB.</translation>
 <context>
     <name>eMule::Ed3kOwnSetDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+101"/>
         <source>Create ed3k Set...</source>
-        <translation>ed3k-Set erstellen...</translation>
+        <translation type="vanished">ed3k-Set erstellen...</translation>
     </message>
     <message>
-        <location line="+0"/>
         <source>Publish as ed3k Set...</source>
-        <translation>Als ed3k-Set veröffentlichen...</translation>
+        <translation type="vanished">Als ed3k-Set veröffentlichen...</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+192"/>
+        <location filename="../src/gui/dialogs/Ed3kOwnSetDialog.cpp" line="+114"/>
+        <location line="+206"/>
         <source>Shared (%1)</source>
         <translation>Freigegeben (%1)</translation>
     </message>
     <message>
-        <location line="-188"/>
+        <location line="-202"/>
         <location line="+30"/>
         <source>File Name</source>
         <translation>Dateiname</translation>
@@ -11528,28 +11812,49 @@ Auto: 2 % des RAM, mindestens 64 MiB und höchstens 512 MiB.</translation>
         <translation>Ordner</translation>
     </message>
     <message>
-        <location line="-29"/>
         <source>Add to the set</source>
-        <translation>Zum Set hinzufügen</translation>
+        <translation type="vanished">Zum Set hinzufügen</translation>
+    </message>
+    <message>
+        <source>Remove from the set</source>
+        <translation type="vanished">Aus dem Set entfernen</translation>
+    </message>
+    <message>
+        <source>ed3k Set (%1)</source>
+        <translation type="vanished">ed3k-Set (%1)</translation>
+    </message>
+    <message>
+        <source>Every file below this folder is in the set; hidden files are left out. &quot;Publish New Version&quot; takes the folder as it is then.</source>
+        <translation type="vanished">Jede Datei unterhalb dieses Ordners gehört zum Set; versteckte Dateien werden ausgelassen. &quot;Neue Version veröffentlichen&quot; übernimmt den Ordner im dann aktuellen Zustand.</translation>
+    </message>
+    <message>
+        <location line="-54"/>
+        <source>Share as ed3k Folder</source>
+        <translation>Als ed3k-Ordner freigeben</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Add to the folder</source>
+        <translation>Zum Ordner hinzufügen</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Remove from the set</source>
-        <translation>Aus dem Set entfernen</translation>
+        <source>Remove from the folder</source>
+        <translation>Aus dem Ordner entfernen</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+164"/>
-        <source>ed3k Set (%1)</source>
-        <translation>ed3k-Set (%1)</translation>
+        <location line="+178"/>
+        <source>ed3k Folder (%1)</source>
+        <translation>ed3k-Ordner (%1)</translation>
     </message>
     <message>
-        <location line="-142"/>
-        <source>Every file below this folder is in the set; hidden files are left out. &quot;Publish New Version&quot; takes the folder as it is then.</source>
-        <translation>Jede Datei unterhalb dieses Ordners gehört zum Set; versteckte Dateien werden ausgelassen. &quot;Neue Version veröffentlichen&quot; übernimmt den Ordner im dann aktuellen Zustand.</translation>
+        <location line="-156"/>
+        <source>Every file below this folder is shared with its subfolder; hidden files are left out.</source>
+        <translation>Jede Datei unterhalb dieses Ordners wird mit ihrem Unterordner freigegeben; versteckte Dateien bleiben weg.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+7"/>
         <source>Basic Options</source>
         <translation>Grundeinstellungen</translation>
     </message>
@@ -11585,26 +11890,158 @@ Auto: 2 % des RAM, mindestens 64 MiB und höchstens 512 MiB.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Part of another&apos;s set</source>
-        <translation>Teil eines fremden Sets</translation>
+        <source>Part of another&apos;s folder</source>
+        <translation>Teil eines fremden Ordners</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Files:</source>
+        <translation>Dateien:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fixed</source>
+        <translation>Fest</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>As a torrent: the files stay as they are now, its link always means exactly these.</source>
+        <translation>Wie ein Torrent: Die Dateien bleiben, wie sie jetzt sind; der Link meint immer genau diese.</translation>
     </message>
     <message>
         <location line="+2"/>
+        <source>Updatable</source>
+        <translation>Aktualisierbar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>You can add, change and remove files later; who has the link is told.</source>
+        <translation>Sie können später Dateien hinzufügen, ändern und entfernen; wer den Link hat, erfährt davon.</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Folder link:</source>
+        <translation>Ordner-Link:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>ed3kcert:… (only when the folder wants one)</source>
+        <translation>ed3kcert:… (nur wenn der Ordner eines verlangt)</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Share</source>
+        <translation>Freigeben</translation>
+    </message>
+    <message>
+        <location line="+88"/>
+        <source>Only who has the link finds and reads the folder; the files are shared sealed. The link is a key: give it to the people who should have it.</source>
+        <translation>Nur wer den Link hat, findet und liest den Ordner; die Dateien werden versiegelt freigegeben. Der Link ist ein Schlüssel: Geben Sie ihn den Personen, die ihn haben sollen.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Your files appear in the other author&apos;s folder, below the folder they opened for parts. Your part has a key of its own; the owner can ban it.</source>
+        <translation>Ihre Dateien erscheinen im Ordner des anderen Autors, unter dem Unterordner, den er für Teile geöffnet hat. Ihr Teil hat einen eigenen Schlüssel; der Eigentümer kann ihn sperren.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Everyone with the link gets exactly these files. Changed a file? Share the folder again: that is another link.</source>
+        <translation>Jeder mit dem Link bekommt genau diese Dateien. Eine Datei geändert? Geben Sie den Ordner erneut frei: Das ist ein anderer Link.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Everyone with the link gets the folder and its new versions.</source>
+        <translation>Jeder mit dem Link bekommt den Ordner und seine neuen Versionen.</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <location line="+4"/>
+        <location line="+4"/>
+        <location line="+21"/>
+        <location line="+10"/>
+        <location line="+6"/>
+        <location line="+5"/>
+        <location line="+3"/>
+        <location line="+20"/>
+        <location line="+7"/>
+        <source>ed3k Folder</source>
+        <translation>ed3k-Ordner</translation>
+    </message>
+    <message>
+        <location line="-80"/>
+        <source>Please enter a name for the folder.</source>
+        <translation>Bitte geben Sie einen Namen für den Ordner ein.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>The folder is empty. Add files first.</source>
+        <translation>Der Ordner ist leer. Fügen Sie zuerst Dateien hinzu.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Please paste the link of the folder your part goes to.</source>
+        <translation>Bitte fügen Sie den Link des Ordners ein, in den Ihr Teil kommt.</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>The folder was not published: %1</source>
+        <translation>Der Ordner wurde nicht veröffentlicht: %1</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Your part is being published. Followers of the folder see it after their next check.</source>
+        <translation>Ihr Teil wird veröffentlicht. Follower des Ordners sehen ihn nach ihrer nächsten Prüfung.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>The folder is being hashed and published. Copy its link or save its .ed3kset file from My ed3k Folders in Shared Files once its version reads &quot;fixed&quot;.</source>
+        <translation>Der Ordner wird gehasht und veröffentlicht. Kopieren Sie seinen Link oder speichern Sie seine .ed3kset-Datei unter Meine ed3k-Ordner in Freigegebene Dateien, sobald die Version „fest“ lautet.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The folder is being published. Its link was copied to the clipboard:
+%1</source>
+        <translation>Der Ordner wird veröffentlicht. Sein Link wurde in die Zwischenablage kopiert:
+%1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The hidden folder is being published. Copy its link from My ed3k Folders; it is a key.</source>
+        <translation>Der versteckte Ordner wird veröffentlicht. Kopieren Sie seinen Link unter Meine ed3k-Ordner; er ist ein Schlüssel.</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>The folder was made but not sold: %1
+Sell it from My ed3k Folders.</source>
+        <translation>Der Ordner wurde erstellt, aber nicht verkauft: %1
+Verkaufen Sie ihn unter Meine ed3k-Ordner.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>The folder is sold and being published; buyers need a pass. Issue passes in Options → ed3k → Selling. The link was copied to the clipboard:
+%1</source>
+        <translation>Der Ordner wird verkauft und veröffentlicht; Käufer benötigen einen Pass. Pässe stellen Sie unter Optionen → ed3k → Verkauf aus. Der Link wurde in die Zwischenablage kopiert:
+%1</translation>
+    </message>
+    <message>
+        <source>Part of another&apos;s set</source>
+        <translation type="vanished">Teil eines fremden Sets</translation>
+    </message>
+    <message>
+        <location line="-261"/>
         <source>Terms...</source>
         <translation>Bedingungen...</translation>
     </message>
     <message>
-        <location line="+14"/>
         <source>Set link:</source>
-        <translation>Set-Link:</translation>
+        <translation type="vanished">Set-Link:</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>ed3kcert:… (only when the set wants one)</source>
-        <translation>ed3kcert:… (nur wenn das Set eines verlangt)</translation>
+        <translation type="vanished">ed3kcert:… (nur wenn das Set eines verlangt)</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+31"/>
         <source>Certificate:</source>
         <translation>Zertifikat:</translation>
     </message>
@@ -11624,109 +12061,87 @@ Auto: 2 % des RAM, mindestens 64 MiB und höchstens 512 MiB.</translation>
         <translation>Abonnenten, die neue Dateien selbst herunterladen, nehmen standardmäßig diese Dateitypen. Jeder Abonnent kann sie ändern.</translation>
     </message>
     <message>
-        <location line="+10"/>
         <source>Save</source>
-        <translation>Speichern</translation>
+        <translation type="vanished">Speichern</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+14"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="+84"/>
         <source>Only who has the link finds and reads the set; the files are shared sealed. The link is a key: give it to the people who should have it.</source>
-        <translation>Nur wer den Link hat, findet und liest das Set; die Dateien werden versiegelt freigegeben. Der Link ist ein Schlüssel: geben Sie ihn nur den Personen, die ihn haben sollen.</translation>
+        <translation type="vanished">Nur wer den Link hat, findet und liest das Set; die Dateien werden versiegelt freigegeben. Der Link ist ein Schlüssel: geben Sie ihn nur den Personen, die ihn haben sollen.</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+88"/>
         <source>Everyone sees the list and the price; the files are sealed, buyers with a pass open them. Passes are issued in Options → ed3k → Selling.</source>
         <translation>Jeder sieht die Liste und den Preis; die Dateien sind versiegelt, Käufer mit Pass öffnen sie. Pässe werden unter Optionen → ed3k → Verkauf ausgestellt.</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Your files appear in the other author&apos;s set, below the folder they opened for parts. Your part has a key of its own; the owner can ban it.</source>
-        <translation>Ihre Dateien erscheinen im Set des anderen Autors, unter dem Ordner, den er für Teile geöffnet hat. Ihr Teil hat einen eigenen Schlüssel; der Eigentümer kann ihn sperren.</translation>
+        <translation type="vanished">Ihre Dateien erscheinen im Set des anderen Autors, unter dem Ordner, den er für Teile geöffnet hat. Ihr Teil hat einen eigenen Schlüssel; der Eigentümer kann ihn sperren.</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Everyone with the link gets the set and its new versions.</source>
-        <translation>Jeder mit dem Link erhält das Set und seine neuen Versionen.</translation>
+        <translation type="vanished">Jeder mit dem Link erhält das Set und seine neuen Versionen.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+28"/>
         <source>Sell &quot;%1&quot;</source>
         <translation>&quot;%1&quot; verkaufen</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+4"/>
-        <location line="+4"/>
-        <location line="+20"/>
-        <location line="+10"/>
-        <location line="+7"/>
-        <location line="+3"/>
-        <location line="+20"/>
-        <location line="+7"/>
         <source>ed3k Set</source>
-        <translation>ed3k-Set</translation>
+        <translation type="vanished">ed3k-Set</translation>
     </message>
     <message>
-        <location line="-75"/>
         <source>Please enter a name for the set.</source>
-        <translation>Bitte geben Sie einen Namen für das Set ein.</translation>
+        <translation type="vanished">Bitte geben Sie einen Namen für das Set ein.</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>The set is empty. Add files first.</source>
-        <translation>Das Set ist leer. Fügen Sie zuerst Dateien hinzu.</translation>
+        <translation type="vanished">Das Set ist leer. Fügen Sie zuerst Dateien hinzu.</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Please paste the link of the set your part goes to.</source>
-        <translation>Bitte fügen Sie den Link des Sets ein, zu dem Ihr Teil gehört.</translation>
+        <translation type="vanished">Bitte fügen Sie den Link des Sets ein, zu dem Ihr Teil gehört.</translation>
     </message>
     <message>
-        <location line="+20"/>
         <source>The set was not published: %1</source>
-        <translation>Das Set wurde nicht veröffentlicht: %1</translation>
+        <translation type="vanished">Das Set wurde nicht veröffentlicht: %1</translation>
     </message>
     <message>
-        <location line="+11"/>
         <source>Your part is being published. Followers of the set see it after their next check.</source>
-        <translation>Ihr Teil wird veröffentlicht. Abonnenten des Sets sehen ihn nach ihrer nächsten Prüfung.</translation>
+        <translation type="vanished">Ihr Teil wird veröffentlicht. Abonnenten des Sets sehen ihn nach ihrer nächsten Prüfung.</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>The set is being published. Its link was copied to the clipboard:
 %1</source>
-        <translation>Das Set wird veröffentlicht. Sein Link wurde in die Zwischenablage kopiert:
+        <translation type="vanished">Das Set wird veröffentlicht. Sein Link wurde in die Zwischenablage kopiert:
 %1</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>The hidden set is being published. Copy its link from My ed3k Sets; it is a key.</source>
-        <translation>Das versteckte Set wird veröffentlicht. Kopieren Sie seinen Link unter Meine ed3k-Sets; er ist ein Schlüssel.</translation>
+        <translation type="vanished">Das versteckte Set wird veröffentlicht. Kopieren Sie seinen Link unter Meine ed3k-Sets; er ist ein Schlüssel.</translation>
     </message>
     <message>
-        <location line="+20"/>
         <source>The set was made but not sold: %1
 Sell it from My ed3k Sets.</source>
-        <translation>Das Set wurde erstellt, aber nicht zum Verkauf gestellt: %1
+        <translation type="vanished">Das Set wurde erstellt, aber nicht zum Verkauf gestellt: %1
 Verkaufen Sie es unter Meine ed3k-Sets.</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>The set is sold and being published; buyers need a pass. Issue passes in Options → ed3k → Selling. The link was copied to the clipboard:
 %1</source>
-        <translation>Das Set wird verkauft und veröffentlicht; Käufer benötigen einen Pass. Pässe stellen Sie unter Optionen → ed3k → Verkauf aus. Der Link wurde in die Zwischenablage kopiert:
+        <translation type="vanished">Das Set wird verkauft und veröffentlicht; Käufer benötigen einen Pass. Pässe stellen Sie unter Optionen → ed3k → Verkauf aus. Der Link wurde in die Zwischenablage kopiert:
 %1</translation>
     </message>
 </context>
 <context>
     <name>eMule::Ed3kOwnSetsView</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+46"/>
+        <location filename="../src/gui/panels/Ed3kOwnSetsView.cpp" line="+52"/>
         <source>Hidden</source>
         <translation>Versteckt</translation>
     </message>
@@ -11776,30 +12191,43 @@ Verkaufen Sie es unter Meine ed3k-Sets.</translation>
         <translation>Verkauf</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+50"/>
         <location line="+4"/>
-        <location line="+14"/>
+        <location line="+23"/>
         <source>Publish New Version</source>
         <translation>Neue Version veröffentlichen</translation>
     </message>
     <message>
-        <location line="-18"/>
         <source>You have no ed3k sets yet. Create one first.</source>
-        <translation>Sie haben noch keine ed3k-Sets. Erstellen Sie zuerst eines.</translation>
+        <translation type="vanished">Sie haben noch keine ed3k-Sets. Erstellen Sie zuerst eines.</translation>
+    </message>
+    <message>
+        <source>ed3k set:</source>
+        <translation type="vanished">ed3k-Set:</translation>
+    </message>
+    <message>
+        <location line="-27"/>
+        <source>You have no updatable ed3k folders yet. Create one first.</source>
+        <translation>Sie haben noch keine aktualisierbaren ed3k-Ordner. Erstellen Sie zuerst einen.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>ed3k set:</source>
-        <translation>ed3k-Set:</translation>
+        <source>ed3k folder:</source>
+        <translation>ed3k-Ordner:</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+161"/>
+        <location line="+18"/>
+        <location line="+168"/>
         <source>Copy Link</source>
         <translation>Link kopieren</translation>
     </message>
     <message>
-        <location line="-160"/>
+        <location line="-166"/>
+        <source>Save .ed3kset File...</source>
+        <translation>.ed3kset-Datei speichern...</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Rename...</source>
         <translation>Umbenennen...</translation>
     </message>
@@ -11825,12 +12253,12 @@ Verkaufen Sie es unter Meine ed3k-Sets.</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+236"/>
+        <location line="+262"/>
         <source>Stop Selling</source>
         <translation>Verkauf beenden</translation>
     </message>
     <message>
-        <location line="-231"/>
+        <location line="-257"/>
         <source>Share Under Anonymous Key...</source>
         <translation>Unter anonymem Schlüssel freigeben...</translation>
     </message>
@@ -11866,12 +12294,12 @@ Verkaufen Sie es unter Meine ed3k-Sets.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+342"/>
+        <location line="+368"/>
         <source>Take Back Folder</source>
         <translation>Ordner zurücknehmen</translation>
     </message>
     <message>
-        <location line="-334"/>
+        <location line="-360"/>
         <source>Unpublish...</source>
         <translation>Veröffentlichung zurückziehen...</translation>
     </message>
@@ -11911,6 +12339,11 @@ Verkaufen Sie es unter Meine ed3k-Sets.</translation>
         <translation>%1 (fehlgeschlagen)</translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>fixed</source>
+        <translation>fest</translation>
+    </message>
+    <message>
         <location line="+9"/>
         <source>%1 (co-owner)</source>
         <translation>%1 (Miteigentümer)</translation>
@@ -11941,14 +12374,75 @@ Verkaufen Sie es unter Meine ed3k-Sets.</translation>
         <translation>Im Verkauf</translation>
     </message>
     <message>
-        <location line="+44"/>
-        <source>The set was not unpublished.</source>
-        <translation>Die Veröffentlichung des Sets wurde nicht zurückgezogen.</translation>
+        <location line="+63"/>
+        <source>The link of the hidden folder was copied. It is a key: whoever has it reads the folder. Give it only to the people who should.</source>
+        <translation>Der Link des versteckten Ordners wurde kopiert. Er ist ein Schlüssel: Wer ihn hat, liest den Ordner. Geben Sie ihn nur den Personen, die ihn haben sollen.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>The file is not available.</source>
+        <translation>Die Datei ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+7"/>
+        <source>Save ed3k Folder File</source>
+        <translation>ed3k-Ordner-Datei speichern</translation>
     </message>
     <message>
         <location line="+0"/>
+        <source>Cannot write %1: %2</source>
+        <translation>%1 kann nicht geschrieben werden: %2</translation>
+    </message>
+    <message>
+        <location line="+65"/>
+        <source>The folder could not be sold.</source>
+        <translation>Der Ordner konnte nicht verkauft werden.</translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <location line="+14"/>
+        <source>My ed3k Folders</source>
+        <translation>Meine ed3k-Ordner</translation>
+    </message>
+    <message>
+        <location line="-7"/>
+        <source>The folder was not moved to the other key.</source>
+        <translation>Der Ordner wurde nicht zum anderen Schlüssel verschoben.</translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Co-owner keys, one per line (they find theirs under My Author Keys). Each co-owner publishes new versions of the folder on their own. Empty: you alone.</source>
+        <translation>Schlüssel der Miteigentümer, einer pro Zeile (sie finden ihren unter Meine Autor-Schlüssel). Jeder Miteigentümer veröffentlicht selbstständig neue Versionen des Ordners. Leer: nur Sie.</translation>
+    </message>
+    <message>
+        <location line="+40"/>
+        <source>Take back &quot;%1&quot;? It leaves the folder with the next version.</source>
+        <translation>„%1“ zurücknehmen? Es verlässt den Ordner mit der nächsten Version.</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>The folder was not joined.</source>
+        <translation>Dem Ordner wurde nicht beigetreten.</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Owners add your co-owner key; folders name your issuer key to take authors you certify. Copy:</source>
+        <translation>Eigentümer tragen Ihren Miteigentümer-Schlüssel ein; Ordner nennen Ihren Ausstellerschlüssel, um Autoren anzunehmen, die Sie zertifizieren. Kopieren:</translation>
+    </message>
+    <message>
+        <source>The set was not unpublished.</source>
+        <translation type="vanished">Die Veröffentlichung des Sets wurde nicht zurückgezogen.</translation>
+    </message>
+    <message>
+        <location line="-333"/>
         <source>No new version was published.</source>
         <translation>Es wurde keine neue Version veröffentlicht.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>The folder was not unpublished.</source>
+        <translation>Die Veröffentlichung des Ordners wurde nicht beendet.</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -11956,19 +12450,22 @@ Verkaufen Sie es unter Meine ed3k-Sets.</translation>
         <translation>Der Link ist nicht verfügbar.</translation>
     </message>
     <message>
-        <location line="+6"/>
         <source>The link of the hidden set was copied. It is a key: whoever has it reads the set. Give it only to the people who should.</source>
-        <translation>Der Link des versteckten Sets wurde kopiert. Er ist ein Schlüssel: wer ihn hat, liest das Set. Geben Sie ihn nur den Personen, die ihn haben sollen.</translation>
+        <translation type="vanished">Der Link des versteckten Sets wurde kopiert. Er ist ein Schlüssel: wer ihn hat, liest das Set. Geben Sie ihn nur den Personen, die ihn haben sollen.</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>Rename ed3k Set</source>
-        <translation>ed3k-Set umbenennen</translation>
+        <translation type="vanished">ed3k-Set umbenennen</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>Title:</source>
+        <translation>Titel:</translation>
     </message>
     <message>
         <location line="+0"/>
-        <source>Title:</source>
-        <translation>Titel:</translation>
+        <source>Rename ed3k Folder</source>
+        <translation>ed3k-Ordner umbenennen</translation>
     </message>
     <message>
         <location line="+16"/>
@@ -11991,12 +12488,11 @@ Verkaufen Sie es unter Meine ed3k-Sets.</translation>
         <translation>&quot;%1&quot; verkaufen</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>The set could not be sold.</source>
-        <translation>Das Set konnte nicht zum Verkauf gestellt werden.</translation>
+        <translation type="vanished">Das Set konnte nicht zum Verkauf gestellt werden.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+29"/>
         <source>Stop selling &quot;%1&quot;?
 
 Buyers see it is no longer sold; passes held still work until they end. The files stay sealed.</source>
@@ -12029,23 +12525,20 @@ Its files are no longer shared here; what the network holds of it runs out. &quo
 Seine Dateien werden hier nicht mehr freigegeben; was das Netzwerk davon gespeichert hat, läuft aus. &quot;Neue Version veröffentlichen&quot; bringt es zurück.</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+14"/>
         <source>My ed3k Sets</source>
-        <translation>Meine ed3k-Sets</translation>
+        <translation type="vanished">Meine ed3k-Sets</translation>
     </message>
     <message>
-        <location line="-13"/>
+        <location line="+17"/>
         <source>&quot;%1&quot;: %2</source>
         <translation>&quot;%1&quot;: %2</translation>
     </message>
     <message>
-        <location line="+6"/>
         <source>The set was not moved to the other key.</source>
-        <translation>Das Set wurde nicht zum anderen Schlüssel verschoben.</translation>
+        <translation type="vanished">Das Set wurde nicht zum anderen Schlüssel verschoben.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+35"/>
         <source>The rules of visitor parts were not set.</source>
         <translation>Die Regeln für Besucher-Teile wurden nicht gesetzt.</translation>
     </message>
@@ -12056,12 +12549,11 @@ Seine Dateien werden hier nicht mehr freigegeben; was das Netzwerk davon gespeic
         <translation>Miteigentümer</translation>
     </message>
     <message>
-        <location line="-25"/>
         <source>Co-owner keys, one per line (they find theirs under My Author Keys). Each co-owner publishes new versions of the set on their own. Empty: you alone.</source>
-        <translation>Miteigentümer-Schlüssel, einer pro Zeile (sie finden ihren unter Meine Autor-Schlüssel). Jeder Miteigentümer veröffentlicht selbstständig neue Versionen des Sets. Leer: nur Sie.</translation>
+        <translation type="vanished">Miteigentümer-Schlüssel, einer pro Zeile (sie finden ihren unter Meine Autor-Schlüssel). Jeder Miteigentümer veröffentlicht selbstständig neue Versionen des Sets. Leer: nur Sie.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="-7"/>
         <source>The co-owners were not set.</source>
         <translation>Die Miteigentümer wurden nicht gesetzt.</translation>
     </message>
@@ -12076,12 +12568,11 @@ Seine Dateien werden hier nicht mehr freigegeben; was das Netzwerk davon gespeic
         <translation>Der Ordner wurde nicht übergeben.</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>Take back &quot;%1&quot;? It leaves the set with the next version.</source>
-        <translation>&quot;%1&quot; zurücknehmen? Er verlässt das Set mit der nächsten Version.</translation>
+        <translation type="vanished">&quot;%1&quot; zurücknehmen? Er verlässt das Set mit der nächsten Version.</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>The folder was not taken back.</source>
         <translation>Der Ordner wurde nicht zurückgenommen.</translation>
     </message>
@@ -12126,12 +12617,11 @@ Seine Dateien werden hier nicht mehr freigegeben; was das Netzwerk davon gespeic
         <translation>Das Zertifikat wurde in die Zwischenablage kopiert. Schicken Sie es an den Autor.</translation>
     </message>
     <message>
-        <location line="+21"/>
         <source>The set was not joined.</source>
-        <translation>Dem Set wurde nicht beigetreten.</translation>
+        <translation type="vanished">Dem Set wurde nicht beigetreten.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+34"/>
         <source>The keys are not available.</source>
         <translation>Die Schlüssel sind nicht verfügbar.</translation>
     </message>
@@ -12151,9 +12641,8 @@ Seine Dateien werden hier nicht mehr freigegeben; was das Netzwerk davon gespeic
         <translation>Meine Autor-Schlüssel</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Owners add your co-owner key; sets name your issuer key to take authors you certify. Copy:</source>
-        <translation>Eigentümer fügen Ihren Miteigentümer-Schlüssel hinzu; Sets nennen Ihren Aussteller-Schlüssel, um von Ihnen zertifizierte Autoren aufzunehmen. Kopieren:</translation>
+        <translation type="vanished">Eigentümer fügen Ihren Miteigentümer-Schlüssel hinzu; Sets nennen Ihren Aussteller-Schlüssel, um von Ihnen zertifizierte Autoren aufzunehmen. Kopieren:</translation>
     </message>
 </context>
 <context>
@@ -12801,7 +13290,7 @@ Es wird erst geöffnet, wenn du es erneut anklickst.</translation>
         <translation>Moderator</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+159"/>
         <source>Reply</source>
         <translation>Antworten</translation>
     </message>
@@ -12895,9 +13384,13 @@ Es wird erst geöffnet, wenn du es erneut anklickst.</translation>
         <translation>Bezahlte Abonnements, die Sie verkaufen</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>A live channel you broadcast is sold from ed3k Sets → Live Streams → Sell…. Buyers pay in your own shop or by hand; you issue their passes here.</source>
-        <translation>Einen Live-Kanal, den Sie übertragen, verkaufen Sie unter ed3k-Sets → Livestreams → Verkaufen…. Käufer bezahlen in Ihrem eigenen Shop oder von Hand; hier stellen Sie ihre Pässe aus.</translation>
+        <translation type="vanished">Einen Live-Kanal, den Sie übertragen, verkaufen Sie unter ed3k-Sets → Livestreams → Verkaufen…. Käufer bezahlen in Ihrem eigenen Shop oder von Hand; hier stellen Sie ihre Pässe aus.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A live channel you broadcast is sold from ed3k Folders → Live Streams → Sell…. Buyers pay in your own shop or by hand; you issue their passes here.</source>
+        <translation>Ein Livekanal, den Sie senden, wird unter ed3k-Ordner → Livestreams → Verkaufen… verkauft. Käufer zahlen in Ihrem eigenen Shop oder von Hand; ihre Pässe stellen Sie hier aus.</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -13333,9 +13826,13 @@ Käufer sehen, dass es nicht mehr verkauft wird. Vorhandene Pässe gelten bis zu
         <translation>Ordner übergeben</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>A folder of this set shows another author&apos;s set: whatever they publish there appears in yours. Download their set first; the version you hold is named.</source>
-        <translation>Ein Ordner dieses Sets zeigt das Set eines anderen Autors: was dieser dort veröffentlicht, erscheint in Ihrem. Laden Sie zuerst sein Set herunter; die Version, die Sie haben, wird genannt.</translation>
+        <translation type="vanished">Ein Ordner dieses Sets zeigt das Set eines anderen Autors: was dieser dort veröffentlicht, erscheint in Ihrem. Laden Sie zuerst sein Set herunter; die Version, die Sie haben, wird genannt.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A subfolder of this folder shows another author&apos;s ed3k folder: whatever they publish there appears in yours. Download theirs first; the version you hold is named.</source>
+        <translation>Ein Unterordner dieses Ordners zeigt den ed3k-Ordner eines anderen Autors: Was dort veröffentlicht wird, erscheint in Ihrem. Laden Sie den fremden zuerst herunter; genannt wird die Version, die Sie haben.</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -13349,8 +13846,12 @@ Käufer sehen, dass es nicht mehr verkauft wird. Vorhandene Pässe gelten bis zu
     </message>
     <message>
         <location line="+3"/>
+        <source>Link of their ed3k folder:</source>
+        <translation>Link des fremden ed3k-Ordners:</translation>
+    </message>
+    <message>
         <source>Their set&apos;s link:</source>
-        <translation>Link seines Sets:</translation>
+        <translation type="vanished">Link seines Sets:</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -13387,9 +13888,13 @@ Käufer sehen, dass es nicht mehr verkauft wird. Vorhandene Pässe gelten bis zu
         <translation>Besucher-Teile von &quot;%1&quot;</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Others may add parts to this set</source>
-        <translation>Andere dürfen diesem Set Teile hinzufügen</translation>
+        <translation type="vanished">Andere dürfen diesem Set Teile hinzufügen</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Others may add parts to this folder</source>
+        <translation>Andere dürfen Teile zu diesem Ordner hinzufügen</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -13472,13 +13977,11 @@ Käufer sehen, dass es nicht mehr verkauft wird. Vorhandene Pässe gelten bis zu
 <context>
     <name>eMule::Ed3kSetsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+112"/>
-        <location line="+1337"/>
         <source>ed3k Sets</source>
-        <translation>ed3k-Sets</translation>
+        <translation type="vanished">ed3k-Sets</translation>
     </message>
     <message>
-        <location line="-1326"/>
+        <location filename="../src/gui/dialogs/Ed3kSetsDialog.cpp" line="+123"/>
         <source>Name</source>
         <translation>Name</translation>
     </message>
@@ -13572,12 +14075,11 @@ Käufer sehen, dass es nicht mehr verkauft wird. Vorhandene Pässe gelten bis zu
         <translation>Einen Pass-Schlüssel melden, der auf mehr Computern gesehen wurde, als der Verkäufer erlaubt (subscription.md §5.3). Die Meldung zeigt dem Verkäufer die Knoten-IDs, die den Schlüssel benutzt haben.</translation>
     </message>
     <message>
-        <location line="+26"/>
         <source>Sets</source>
-        <translation>Sets</translation>
+        <translation type="vanished">Sets</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+31"/>
         <source>Channel</source>
         <translation>Kanal</translation>
     </message>
@@ -13653,7 +14155,12 @@ Käufer sehen, dass es nicht mehr verkauft wird. Vorhandene Pässe gelten bis zu
         <translation>Livestreams</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+14"/>
+        <source>How to follow and publish ed3k folders (emule-qt.org)</source>
+        <translation>So folgen und veröffentlichen Sie ed3k-Ordner (emule-qt.org)</translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>(hidden)</source>
         <translation>(versteckt)</translation>
     </message>
@@ -13887,7 +14394,29 @@ Diesen Pass verwenden? Falls nicht, wird er unbenutzt aufbewahrt; Sie können ih
         <translation>ed3k:pass-Link oder Gutschein:</translation>
     </message>
     <message>
-        <location line="+152"/>
+        <location line="+11"/>
+        <location line="+308"/>
+        <source>Follow ed3k Folder</source>
+        <translation>ed3k-Ordner folgen</translation>
+    </message>
+    <message>
+        <location line="-291"/>
+        <source>Empty: every file. The folder&apos;s own file types, if its author gave any, replace the default unless you change it here.</source>
+        <translation>Leer: jede Datei. Die eigenen Dateitypen des Ordners, falls der Autor welche angegeben hat, ersetzen den Standard, solange Sie hier nichts ändern.</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Default: a folder of its own in Incoming</source>
+        <translation>Standard: ein eigener Ordner in Eingang</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+424"/>
+        <source>Save ed3k Folder To</source>
+        <translation>ed3k-Ordner speichern unter</translation>
+    </message>
+    <message>
+        <location line="-324"/>
         <source>Folder: %1</source>
         <translation>Ordner: %1</translation>
     </message>
@@ -13936,28 +14465,24 @@ Diesen Pass verwenden? Falls nicht, wird er unbenutzt aufbewahrt; Sie können ih
         <translation>Verkauf beenden</translation>
     </message>
     <message>
-        <location line="-626"/>
-        <location line="+308"/>
         <source>Follow ed3k Set</source>
-        <translation>ed3k-Set folgen</translation>
+        <translation type="vanished">ed3k-Set folgen</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-318"/>
         <source>ed3k:set link:</source>
         <translation>ed3k:set-Link:</translation>
     </message>
     <message>
-        <location line="+13"/>
         <source>The set could not be followed.</source>
-        <translation>Dem Set konnte nicht gefolgt werden.</translation>
+        <translation type="vanished">Dem Set konnte nicht gefolgt werden.</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>Unfollow ed3k Set</source>
-        <translation>ed3k-Set nicht mehr folgen</translation>
+        <translation type="vanished">ed3k-Set nicht mehr folgen</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+26"/>
         <source>Stop following &quot;%1&quot;? The files downloaded stay where they are.</source>
         <translation>„%1“ nicht mehr folgen? Die heruntergeladenen Dateien bleiben, wo sie sind.</translation>
     </message>
@@ -14003,7 +14528,51 @@ Diesen Pass verwenden? Falls nicht, wird er unbenutzt aufbewahrt; Sie können ih
         <translation>Durchsuchen...</translation>
     </message>
     <message>
+        <location line="-962"/>
+        <location line="+1337"/>
+        <source>ed3k Folders</source>
+        <translation>ed3k-Ordner</translation>
+    </message>
+    <message>
+        <location line="-1305"/>
+        <source>Browse only: new files of the folder are listed, nothing downloads until you tick it.
+Download automatically: new files of the chosen file types download as they come.</source>
+        <translation>Nur ansehen: Neue Dateien des Ordners werden aufgelistet; nichts wird heruntergeladen, bis Sie es ankreuzen.
+Automatisch herunterladen: Neue Dateien der gewählten Dateitypen werden heruntergeladen, sobald sie kommen.</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Folders</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <location line="+668"/>
+        <source>Follow this ed3k folder?</source>
+        <translation>Diesem ed3k-Ordner folgen?</translation>
+    </message>
+    <message>
         <location line="+7"/>
+        <source>The folder could not be followed.</source>
+        <translation>Dem Ordner konnte nicht gefolgt werden.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Unfollow ed3k Folder</source>
+        <translation>ed3k-Ordner nicht mehr folgen</translation>
+    </message>
+    <message>
+        <location line="+123"/>
+        <source>The files go to:
+%1
+
+This can be changed only before the first file of the folder is downloaded.</source>
+        <translation>Die Dateien kommen nach:
+%1
+
+Das lässt sich nur ändern, bevor die erste Datei des Ordners heruntergeladen ist.</translation>
+    </message>
+    <message>
+        <location line="+85"/>
         <source>Private (only who has the link can watch)</source>
         <translation>Privat (nur wer den Link hat, kann zusehen)</translation>
     </message>
@@ -14031,14 +14600,13 @@ ffmpeg … -f hls -hls_segment_type fmp4 -hls_time 2 -hls_list_size 6 live.m3u8<
         <translation>Neue Dateien:</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Browse only: new files of the set are listed, nothing downloads until you tick it.
 Download automatically: new files of the chosen file types download as they come.</source>
-        <translation>Nur ansehen: neue Dateien des Sets werden aufgelistet, nichts wird heruntergeladen, bis Sie es ankreuzen.
+        <translation type="vanished">Nur ansehen: neue Dateien des Sets werden aufgelistet, nichts wird heruntergeladen, bis Sie es ankreuzen.
 Automatisch herunterladen: neue Dateien der gewählten Dateitypen werden geladen, sobald sie kommen.</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+6"/>
         <source>File Types...</source>
         <translation>Dateitypen...</translation>
     </message>
@@ -14053,12 +14621,11 @@ Automatisch herunterladen: neue Dateien der gewählten Dateitypen werden geladen
         <translation>Live-Streams senden und ansehen (emule-qt.org)</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>How to follow and publish ed3k sets (emule-qt.org)</source>
-        <translation>So folgen Sie ed3k-Sets und veröffentlichen sie (emule-qt.org)</translation>
+        <translation type="vanished">So folgen Sie ed3k-Sets und veröffentlichen sie (emule-qt.org)</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+199"/>
         <source>Download automatically</source>
         <translation>Automatisch herunterladen</translation>
     </message>
@@ -14083,28 +14650,24 @@ Automatisch herunterladen: neue Dateien der gewählten Dateitypen werden geladen
         <translation>Dateitypen:</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Empty: every file. The set&apos;s own file types, if its author gave any, replace the default unless you change it here.</source>
-        <translation>Leer: jede Datei. Die eigenen Dateitypen des Sets ersetzen, falls der Autor welche angibt, die Vorgabe, sofern Sie sie hier nicht ändern.</translation>
+        <translation type="vanished">Leer: jede Datei. Die eigenen Dateitypen des Sets ersetzen, falls der Autor welche angibt, die Vorgabe, sofern Sie sie hier nicht ändern.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>The author&apos;s file types replace these unless you change them.</source>
         <translation>Die Dateitypen des Autors ersetzen diese, sofern Sie sie nicht ändern.</translation>
     </message>
     <message>
-        <location line="+13"/>
         <source>Default: a folder of the set&apos;s own in Incoming</source>
-        <translation>Standard: ein eigener Ordner des Sets in „Incoming“</translation>
+        <translation type="vanished">Standard: ein eigener Ordner des Sets in „Incoming“</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+424"/>
         <source>Folder of the ed3k Set</source>
-        <translation>Ordner des ed3k-Sets</translation>
+        <translation type="vanished">Ordner des ed3k-Sets</translation>
     </message>
     <message>
-        <location line="-419"/>
+        <location line="+25"/>
         <source>Follow</source>
         <translation>Folgen</translation>
     </message>
@@ -14139,12 +14702,11 @@ Automatisch herunterladen: neue Dateien der gewählten Dateitypen werden geladen
         <translation>Dateitypen (Standard): %1</translation>
     </message>
     <message>
-        <location line="+160"/>
         <source>Follow this ed3k set?</source>
-        <translation>Diesem ed3k-Set folgen?</translation>
+        <translation type="vanished">Diesem ed3k-Set folgen?</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+240"/>
         <source>From All Authors</source>
         <translation>Von allen Autoren</translation>
     </message>
@@ -14180,18 +14742,17 @@ Automatisch herunterladen: neue Dateien der gewählten Dateitypen werden geladen
         <translation>Ordner ändern</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Files of this set go to:
 %1
 
 The folder can be changed only before the first file of the set is downloaded.</source>
-        <translation>Dateien dieses Sets kommen nach:
+        <translation type="vanished">Dateien dieses Sets kommen nach:
 %1
 
 Der Ordner kann nur geändert werden, bevor die erste Datei des Sets heruntergeladen ist.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Choose Folder...</source>
         <translation>Ordner wählen...</translation>
     </message>
@@ -14746,12 +15307,12 @@ Fortfahren?</translation>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+222"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+224"/>
         <source>Magnet Link</source>
         <translation>Magnet-Link</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+61"/>
         <location line="+8"/>
         <source>ed3k link</source>
         <translation>ed3k-Link</translation>
@@ -14762,7 +15323,7 @@ Fortfahren?</translation>
         <translation>Der ed3k-Link konnte nicht hinzugefügt werden.</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+59"/>
         <source>Invalid eD2K link, not added: %1</source>
         <translation>Ungültiger eD2K-Link, nicht hinzugefügt: %1</translation>
     </message>
@@ -14775,7 +15336,7 @@ Fortfahren?</translation>
         </translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+132"/>
         <source>ed3k node list</source>
         <translation>ed3k-Knotenliste</translation>
     </message>
@@ -14793,7 +15354,7 @@ Node lists are used only to find the first ed3k nodes. Add this source?</source>
 Knotenlisten werden nur verwendet, um die ersten ed3k-Knoten zu finden. Diese Quelle hinzufügen?</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+32"/>
         <source>This ed3k set is no website. Follow it?</source>
         <translation>Dieses ed3k-Set ist keine Website. Ihm folgen?</translation>
     </message>
@@ -18829,7 +19390,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-Schlüssel = derselbe 
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1472"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1526"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Das Zertifikat des Kerns hat sich geändert</translation>
     </message>
@@ -20132,7 +20693,7 @@ Trotzdem senden?</translation>
         <translation>Nicht vom Anfragenden gesendet: über den Datei-Hash ermittelt</translation>
     </message>
     <message>
-        <location line="+86"/>
+        <location line="+104"/>
         <source>Bootstrap</source>
         <translation>Bootstrap</translation>
     </message>
@@ -20541,12 +21102,17 @@ Trotzdem senden?</translation>
         <translation>▸ Suchdetails (%1)</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+118"/>
         <source>Search Keyword</source>
         <translation>Nach Stichwort suchen</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+0"/>
+        <source>Search File Name</source>
+        <translation>Nach Dateiname suchen</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Search Hash (Server)</source>
         <translation>Nach Hash suchen (Server)</translation>
     </message>
@@ -20556,7 +21122,7 @@ Trotzdem senden?</translation>
         <translation>Autoscrollen</translation>
     </message>
     <message>
-        <location line="-277"/>
+        <location line="-281"/>
         <source>▸ Outgoing Searches (%1)</source>
         <translation>▸ Ausgehende Suchen (%1)</translation>
     </message>
@@ -21269,7 +21835,7 @@ Trotzdem senden?</translation>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+166"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+167"/>
         <location line="+944"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
@@ -21297,12 +21863,12 @@ Trotzdem senden?</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1880"/>
+        <location line="+1890"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Getrennt</translation>
     </message>
     <message>
-        <location line="-1782"/>
+        <location line="-1792"/>
         <source>Kad: Connected</source>
         <translation>Kad: Verbunden</translation>
     </message>
@@ -21318,12 +21884,12 @@ Trotzdem senden?</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1785"/>
+        <location line="+1795"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Getrennt</translation>
     </message>
     <message>
-        <location line="+842"/>
+        <location line="+866"/>
         <source>Usenet Disabled</source>
         <translation>Usenet deaktiviert</translation>
     </message>
@@ -21386,7 +21952,7 @@ Schalten Sie sie unter Optionen → ed3k → Hoster ein und versuchen Sie es ern
         <translation>Benutzer: %1 | Dateien: %2</translation>
     </message>
     <message>
-        <location line="-2118"/>
+        <location line="-2142"/>
         <source>Open Incoming Folder...</source>
         <translation>Eingangsordner öffnen...</translation>
     </message>
@@ -21426,14 +21992,14 @@ Schalten Sie sie unter Optionen → ed3k → Hoster ein und versuchen Sie es ern
         <translation>Funktionen</translation>
     </message>
     <message>
-        <location line="-1355"/>
+        <location line="-1365"/>
         <location line="+7"/>
-        <location line="+1351"/>
+        <location line="+1361"/>
         <source>Version Check</source>
         <translation>Versionsprüfung</translation>
     </message>
     <message>
-        <location line="-1463"/>
+        <location line="-1473"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt beenden</translation>
     </message>
@@ -21657,18 +22223,18 @@ Router: %6</translation>
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1591"/>
+        <location line="+1601"/>
         <source>Up: %1</source>
         <translation>Up: %1</translation>
     </message>
     <message>
-        <location line="-1590"/>
-        <location line="+1595"/>
+        <location line="-1600"/>
+        <location line="+1605"/>
         <source>Down: %1</source>
         <translation>Down: %1</translation>
     </message>
     <message>
-        <location line="-1549"/>
+        <location line="-1559"/>
         <source>Connected</source>
         <translation>Verbunden</translation>
     </message>
@@ -21685,7 +22251,7 @@ Up: %3 | Down: %4</source>
 Hoch: %3 | Runter: %4</translation>
     </message>
     <message>
-        <location line="+134"/>
+        <location line="+144"/>
         <source>Are you sure you want to exit eMule?
 
 The core is attached: it stops with the GUI, and so do all downloads and uploads.</source>
@@ -21868,12 +22434,12 @@ Aktivieren Sie sie unter Optionen → Weboberfläche und versuchen Sie es erneut
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2013"/>
+        <location line="+2037"/>
         <source>Open Options</source>
         <translation>Optionen öffnen</translation>
     </message>
     <message>
-        <location line="-1926"/>
+        <location line="-1950"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -22064,7 +22630,7 @@ Aktivieren Sie sie unter Optionen → Weboberfläche und versuchen Sie es erneut
         <translation type="vanished">Usenet ist aus. Schalte es in den Optionen ein, um %1 hinzuzufügen.</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+206"/>
         <source>Open DLC</source>
         <translation>DLC öffnen</translation>
     </message>
@@ -22073,7 +22639,7 @@ Aktivieren Sie sie unter Optionen → Weboberfläche und versuchen Sie es erneut
         <translation type="vanished">Hoster-Downloads sind aus. Schalte sie in den Optionen ein, um %1 zu öffnen.</translation>
     </message>
     <message>
-        <location line="+656"/>
+        <location line="+672"/>
         <source>BitTorrent Disabled</source>
         <translation>BitTorrent deaktiviert</translation>
     </message>
@@ -22102,12 +22668,12 @@ Schalte es unter Optionen → BitTorrent ein und versuche es erneut.</translatio
         <translation>k. A.</translation>
     </message>
     <message>
-        <location line="-458"/>
+        <location line="-474"/>
         <source>eD2K Link</source>
         <translation>eD2K-Link</translation>
     </message>
     <message>
-        <location line="-2239"/>
+        <location line="-2257"/>
         <source>Up: %1 (%2)</source>
         <translation>Up: %1 (%2)</translation>
     </message>
@@ -22117,7 +22683,12 @@ Schalte es unter Optionen → BitTorrent ein und versuche es erneut.</translatio
         <translation>Down: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+1814"/>
+        <location line="+1761"/>
+        <source>ed3k folder added: %1</source>
+        <translation>ed3k-Ordner hinzugefügt: %1</translation>
+    </message>
+    <message>
+        <location line="+71"/>
         <source>Built without the hoster resolver, cannot open %1.</source>
         <translation>Ohne Hoster-Auflöser gebaut, %1 kann nicht geöffnet werden.</translation>
     </message>
@@ -22209,7 +22780,7 @@ Schalte es unter Optionen → BitTorrent ein und versuche es erneut.</translatio
         <translation>Der Core lädt seine Dateien…</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+106"/>
         <source>Other clients cannot connect to you: eD2K gives you a Low ID and Kad reports you as firewalled.</source>
         <translation>Andere Clients können sich nicht mit dir verbinden: eD2K gibt dir eine Low ID und Kad meldet dich als firewalled.</translation>
     </message>
@@ -30289,7 +30860,7 @@ Starten Sie eMule neu, damit alle Verbindungen die neuen Proxy-Einstellungen ver
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="+135"/>
+        <location line="+147"/>
         <source>Working…</source>
         <translation>Arbeite…</translation>
     </message>
@@ -30486,12 +31057,17 @@ Suche das „Standard-Gateway“ in den Netzwerkeinstellungen dieses Computers u
 <context>
     <name>eMule::SearchDetailDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+50"/>
+        <location filename="../src/gui/dialogs/SearchDetailDialog.cpp" line="+56"/>
         <source>Details: %1</source>
         <translation>Details: %1</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+22"/>
+        <source>Files</source>
+        <translation>Dateien</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <location line="+2"/>
         <source>Metadata</source>
         <translation>Metadaten</translation>
@@ -30580,7 +31156,7 @@ Suche das „Standard-Gateway“ in den Netzwerkeinstellungen dieses Computers u
         <translation>Fehlende linke Seite für OR Operator</translation>
     </message>
     <message>
-        <location line="+174"/>
+        <location line="+195"/>
         <source>You cannot use the first keyword with an OR operator when searching on Kad!
 
 For example &quot;Keyword1 OR Keyword2&quot; is not possible. Try &quot;Keyword1 AND (Keyword2 OR Keyword3)&quot; or do multiple searches instead.</source>
@@ -30606,17 +31182,17 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
 <context>
     <name>eMule::SearchPanel</name>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+432"/>
-        <location line="+1356"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+434"/>
+        <location line="+1357"/>
         <location line="+21"/>
-        <location line="+670"/>
-        <location line="+1703"/>
+        <location line="+673"/>
+        <location line="+1714"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location line="-3732"/>
+        <location line="-3747"/>
         <source>Close All Searches</source>
         <translation>Alle Suchen schließen</translation>
     </message>
@@ -30641,7 +31217,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Blendet die Dateien eines Torrent-, Usenet- oder Web-Releases aus, deren Name ein Suchwort nicht enthält. Das Release selbst bleibt. Werden trotzdem angezeigt, wenn sonst nichts übrig bliebe.</translation>
     </message>
     <message>
-        <location line="+865"/>
+        <location line="+866"/>
         <location line="+9"/>
         <source>Any</source>
         <translation>Alle</translation>
@@ -30688,7 +31264,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Sammlung</translation>
     </message>
     <message>
-        <location line="-947"/>
+        <location line="-948"/>
         <source>Method:</source>
         <translation>Methode:</translation>
     </message>
@@ -30778,7 +31354,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Codec:</translation>
     </message>
     <message>
-        <location line="+3334"/>
+        <location line="+3349"/>
         <source>ed3k download added: %1</source>
         <translation>ed3k-Download hinzugefügt: %1</translation>
     </message>
@@ -30792,7 +31368,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation type="vanished">Min. Bitrate [kbps]:</translation>
     </message>
     <message>
-        <location line="-3327"/>
+        <location line="-3342"/>
         <source>Min. Length [s]:</source>
         <translation>Min. Länge [s]:</translation>
     </message>
@@ -30878,13 +31454,13 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
     <message>
         <location line="+34"/>
         <location line="+37"/>
-        <location line="+257"/>
+        <location line="+258"/>
         <source>Not connected to daemon — search cannot be started.</source>
         <translation>Keine Verbindung zum Daemon — die Suche kann nicht gestartet werden.</translation>
     </message>
     <message>
-        <location line="-278"/>
-        <location line="+55"/>
+        <location line="-279"/>
+        <location line="+56"/>
         <location line="+266"/>
         <source>Search</source>
         <translation>Suche</translation>
@@ -30945,12 +31521,12 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Suche „%1“ fehlgeschlagen: %2</translation>
     </message>
     <message>
-        <location line="-761"/>
+        <location line="-764"/>
         <source>Usenet search</source>
         <translation>Usenet-Suche</translation>
     </message>
     <message>
-        <location line="+1065"/>
+        <location line="+1068"/>
         <source>%1 results — %2 of %3 indexers</source>
         <translation>%1 Ergebnisse — %2 von %3 Indexern</translation>
     </message>
@@ -31008,13 +31584,13 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
     </message>
     <message>
         <location line="-81"/>
-        <location line="+2373"/>
+        <location line="+2387"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2373"/>
-        <location line="+2373"/>
+        <location line="-2387"/>
+        <location line="+2387"/>
         <source>Paused</source>
         <translation>Pausiert</translation>
     </message>
@@ -31027,7 +31603,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation type="vanished">Torrent herunterladen</translation>
     </message>
     <message>
-        <location line="-2511"/>
+        <location line="-2525"/>
         <location line="+163"/>
         <source>Copy Magnet Link</source>
         <translation>Magnet-Link kopieren</translation>
@@ -31047,7 +31623,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Details...</translation>
     </message>
     <message>
-        <location line="-1711"/>
+        <location line="-1714"/>
         <source>Torrent search</source>
         <translation>Torrent-Suche</translation>
     </message>
@@ -31057,7 +31633,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Torrent (Indexer)</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+384"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+386"/>
         <source>Show results the server found on this network. New eD2K and Kad searches also ask the servers&apos; catalogues of it.</source>
         <translation>Ergebnisse anzeigen, die der Server in diesem Netzwerk gefunden hat. Neue eD2K- und Kad-Suchen fragen dafür auch die Kataloge der Server ab.</translation>
     </message>
@@ -31101,12 +31677,12 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
     </message>
     <message>
         <location line="-150"/>
-        <location line="+468"/>
+        <location line="+469"/>
         <source>Feeds</source>
         <translation>Feeds</translation>
     </message>
     <message>
-        <location line="-467"/>
+        <location line="-468"/>
         <source>Open the RSS feed options</source>
         <translation>Die RSS-Feed-Optionen öffnen</translation>
     </message>
@@ -31121,7 +31697,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Dateien ausblenden, die niemand vollständig freigibt: keine vollständige Quelle oder ein Torrent ohne Seeder. Bei Kad gilt die zuletzt von den Veröffentlichern gemeldete Anzahl. Usenet- und Web-Ergebnisse haben keine Quellen und bleiben sichtbar.</translation>
     </message>
     <message>
-        <location line="+431"/>
+        <location line="+432"/>
         <source>&quot;%1&quot; could not be shown.</source>
         <translation>„%1“ konnte nicht angezeigt werden.</translation>
     </message>
@@ -31239,13 +31815,13 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
     <message>
         <location line="+69"/>
         <location line="+7"/>
-        <location line="+1201"/>
+        <location line="+1210"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation>Vorschau</translation>
     </message>
     <message>
-        <location line="-792"/>
+        <location line="-798"/>
         <source>You have already downloaded the following file(s). Download them again?
 
 %1</source>
@@ -31269,7 +31845,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Suchverlauf löschen</translation>
     </message>
     <message>
-        <location line="+402"/>
+        <location line="+408"/>
         <source>Preview requested - please wait</source>
         <translation>Vorschau angefordert - bitte warten</translation>
     </message>
@@ -31304,7 +31880,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>„%1“ wird bereits heruntergeladen.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+18"/>
         <source>Download added (eD2K + ed3k): %1</source>
         <translation>Download hinzugefügt (eD2K + ed3k): %1</translation>
     </message>
@@ -31371,7 +31947,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Von Filterlisten ausgeblendete Zeilen anzeigen</translation>
     </message>
     <message>
-        <location line="-2066"/>
+        <location line="-2080"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -31414,7 +31990,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Webdienste</translation>
     </message>
     <message>
-        <location line="+1195"/>
+        <location line="+1204"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Vorschau nicht verfügbar — der Webserver läuft nicht oder es wurde kein Stream-Token empfangen.</translation>
     </message>
@@ -31422,7 +31998,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+47"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+48"/>
         <source>Fake</source>
         <translation>Fälschung</translation>
     </message>
@@ -31486,13 +32062,21 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <source>Yes</source>
         <translation>Ja</translation>
     </message>
+    <message numerus="yes">
+        <location line="+285"/>
+        <source>%1 (%n file(s), %2)</source>
+        <translation>
+            <numerusform>%1 (%n Datei, %2)</numerusform>
+            <numerusform>%1 (%n Dateien, %2)</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+286"/>
+        <location line="+6"/>
         <source>Stream</source>
         <translation>Stream</translation>
     </message>
     <message numerus="yes">
-        <location line="+113"/>
+        <location line="+116"/>
         <source>%1 · %n name(s)</source>
         <translation>
             <numerusform>%1 · %n Name</numerusform>
@@ -31575,7 +32159,9 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Datei-ID</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-135"/>
+        <location line="+79"/>
+        <location line="+57"/>
         <source>Folder</source>
         <translation>Ordner</translation>
     </message>
@@ -32312,29 +32898,29 @@ Ordner:	%13</translation>
 <context>
     <name>eMule::SharedFilesPanel</name>
     <message>
-        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+945"/>
+        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+944"/>
         <source>Shared Files (0)</source>
         <translation>Freigegebene Dateien (0)</translation>
     </message>
     <message>
-        <location line="-404"/>
+        <location line="-403"/>
         <source>Open File</source>
         <translation>Datei öffnen</translation>
     </message>
     <message>
         <location line="+13"/>
-        <location line="+1890"/>
+        <location line="+1889"/>
         <location line="+665"/>
         <source>Open Folder</source>
         <translation>Ordner öffnen</translation>
     </message>
     <message>
-        <location line="-2543"/>
+        <location line="-2542"/>
         <source>Rename...</source>
         <translation>Umbenennen...</translation>
     </message>
     <message>
-        <location line="+228"/>
+        <location line="+227"/>
         <location line="+2357"/>
         <source>Copy eD2K Links</source>
         <translation>eD2K-Links kopieren</translation>
@@ -32348,8 +32934,8 @@ Ordner:	%13</translation>
         <translation type="vanished">Neuer Dateiname:</translation>
     </message>
     <message>
-        <location line="-2566"/>
-        <location line="+2528"/>
+        <location line="-2565"/>
+        <location line="+2527"/>
         <source>Delete From Disk</source>
         <translation>Von Datenträger löschen</translation>
     </message>
@@ -32364,12 +32950,12 @@ Ordner:	%13</translation>
         <translation>Möchten Sie &quot;%1&quot; wirklich dauerhaft von der Festplatte löschen?</translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1274"/>
         <source>Unshare</source>
         <translation>Freigabe aufheben</translation>
     </message>
     <message>
-        <location line="+1330"/>
+        <location line="+1329"/>
         <source>Unshare File</source>
         <translation>Dateifreigabe aufheben</translation>
     </message>
@@ -32383,32 +32969,32 @@ The file will remain on disk.</source>
 Die Datei bleibt auf der Festplatte.</translation>
     </message>
     <message>
-        <location line="-1313"/>
-        <location line="+2508"/>
+        <location line="-1312"/>
+        <location line="+2507"/>
         <source>Priority (Upload)</source>
         <translation>Priorität (Upload)</translation>
     </message>
     <message>
-        <location line="-2493"/>
-        <location line="+2510"/>
+        <location line="-2492"/>
+        <location line="+2509"/>
         <source>Very Low</source>
         <translation>Sehr niedrig</translation>
     </message>
     <message>
-        <location line="-2509"/>
-        <location line="+2510"/>
+        <location line="-2508"/>
+        <location line="+2509"/>
         <source>Low</source>
         <translation>Niedrig</translation>
     </message>
     <message>
-        <location line="-2509"/>
-        <location line="+2510"/>
+        <location line="-2508"/>
+        <location line="+2509"/>
         <source>Normal</source>
         <translation>Normal</translation>
     </message>
     <message>
-        <location line="-2509"/>
-        <location line="+2510"/>
+        <location line="-2508"/>
+        <location line="+2509"/>
         <source>High</source>
         <translation>Hoch</translation>
     </message>
@@ -32417,13 +33003,20 @@ Die Datei bleibt auf der Festplatte.</translation>
         <translation type="vanished">Sehr hoch</translation>
     </message>
     <message>
-        <location line="-2507"/>
-        <location line="+2509"/>
+        <location line="-2506"/>
+        <location line="+2508"/>
         <source>Auto</source>
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="-2464"/>
+        <location line="-2466"/>
+        <location line="+1836"/>
+        <location line="+677"/>
+        <source>Share as ed3k Folder...</source>
+        <translation>Als ed3k-Ordner freigeben...</translation>
+    </message>
+    <message>
+        <location line="-2498"/>
         <source>Collection</source>
         <translation>Sammlung</translation>
     </message>
@@ -32433,7 +33026,7 @@ Die Datei bleibt auf der Festplatte.</translation>
         <translation>Sammlung erstellen...</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+11"/>
         <source>Modify Collection...</source>
         <translation>Sammlung bearbeiten...</translation>
     </message>
@@ -32516,7 +33109,12 @@ Die Datei bleibt auf der Festplatte.</translation>
         <translation>Freigegebene Verzeichnisse</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+5"/>
+        <source>My ed3k Folders</source>
+        <translation>Meine ed3k-Ordner</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>All Directories</source>
         <translation>Alle Verzeichnisse</translation>
     </message>
@@ -32622,13 +33220,11 @@ Die Datei bleibt auf der Festplatte.</translation>
         <translation>Freigabe mit Unterverzeichnissen aufheben</translation>
     </message>
     <message>
-        <location line="-665"/>
-        <location line="+677"/>
         <source>Publish as ed3k Set...</source>
-        <translation>Als ed3k-Set veröffentlichen...</translation>
+        <translation type="vanished">Als ed3k-Set veröffentlichen...</translation>
     </message>
     <message>
-        <location line="-574"/>
+        <location line="-562"/>
         <source>Open File not available — web server is not running or stream token not received.</source>
         <translation>Datei öffnen nicht verfügbar — der Webserver läuft nicht oder es wurde kein Stream-Token empfangen.</translation>
     </message>
@@ -32648,7 +33244,7 @@ Die Datei bleibt auf der Festplatte.</translation>
         <translation>Kopieren</translation>
     </message>
     <message>
-        <location line="-1080"/>
+        <location line="-1079"/>
         <source>All</source>
         <translation>Alle</translation>
     </message>
@@ -32659,19 +33255,16 @@ Die Datei bleibt auf der Festplatte.</translation>
     </message>
     <message>
         <location line="+57"/>
-        <location line="+2510"/>
+        <location line="+2509"/>
         <source>Release</source>
         <translation>Release</translation>
     </message>
     <message>
-        <location line="-2451"/>
-        <location line="+1711"/>
         <source>Create ed3k Set...</source>
-        <translation>ed3k-Set erstellen...</translation>
+        <translation type="vanished">ed3k-Set erstellen...</translation>
     </message>
     <message>
-        <location line="-1703"/>
-        <location line="+1705"/>
+        <location line="-738"/>
         <source>Publish New Version...</source>
         <translation>Neue Version veröffentlichen...</translation>
     </message>
@@ -32713,7 +33306,7 @@ Die Datei bleibt auf der Festplatte.</translation>
         <translation>Zur IRC-Zwischenablage hinzufügen</translation>
     </message>
     <message>
-        <location line="-217"/>
+        <location line="-216"/>
         <source>PowerShare</source>
         <translation>PowerShare</translation>
     </message>
@@ -32738,7 +33331,7 @@ Die Datei bleibt auf der Festplatte.</translation>
         <translation>Automatisch</translation>
     </message>
     <message>
-        <location line="+298"/>
+        <location line="+297"/>
         <source>Waiting for disk...</source>
         <translation>Warte auf Datenträger...</translation>
     </message>
@@ -32758,12 +33351,11 @@ Die Datei bleibt auf der Festplatte.</translation>
         <translation>Die Dateien, die nicht gelesen werden konnten, erneut überprüfen, z. B. nachdem eine Netzwerkfreigabe oder ein Laufwerk nicht verfügbar war.</translation>
     </message>
     <message>
-        <location line="+42"/>
         <source>My ed3k Sets</source>
-        <translation>Meine ed3k-Sets</translation>
+        <translation type="vanished">Meine ed3k-Sets</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+47"/>
         <source>Proxy cache</source>
         <translation>Proxy-Cache</translation>
     </message>
@@ -32903,7 +33495,12 @@ Die Dateien bleiben auf der Festplatte erhalten.</numerusform>
         <translation>Fehlgeschlagene wiederholen (%1)</translation>
     </message>
     <message>
-        <location line="+181"/>
+        <location line="+161"/>
+        <source>Create ed3k Folder...</source>
+        <translation>ed3k-Ordner erstellen...</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>Add UNC Share...</source>
         <translation>UNC-Freigabe hinzufügen...</translation>
     </message>
@@ -38229,7 +38826,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+148"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+149"/>
         <source>Torrent download completed: %1</source>
         <translation>Torrent-Download abgeschlossen: %1</translation>
     </message>
@@ -38551,97 +39148,101 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
 <context>
     <name>eMule::TransferPanel</name>
     <message>
-        <location filename="../src/gui/panels/TransferPanel.cpp" line="+870"/>
+        <location filename="../src/gui/panels/TransferPanel.cpp" line="+894"/>
         <source>Downloads</source>
         <translation>Downloads</translation>
     </message>
     <message>
-        <location line="-510"/>
-        <location line="+384"/>
+        <location line="-531"/>
+        <location line="+393"/>
         <location line="+29"/>
+        <location line="+9"/>
         <source>Priority (Download)</source>
         <translation>Priorität (Download)</translation>
     </message>
     <message>
-        <location line="-384"/>
-        <location line="+2512"/>
+        <location line="-402"/>
+        <location line="+2536"/>
         <location line="+265"/>
         <source>Low</source>
         <translation>Niedrig</translation>
     </message>
     <message>
-        <location line="-2776"/>
-        <location line="+2511"/>
+        <location line="-2800"/>
+        <location line="+2535"/>
         <location line="+266"/>
         <source>Normal</source>
         <translation>Normal</translation>
     </message>
     <message>
-        <location line="-2776"/>
-        <location line="+2510"/>
+        <location line="-2800"/>
+        <location line="+2534"/>
         <location line="+267"/>
         <source>High</source>
         <translation>Hoch</translation>
     </message>
     <message>
-        <location line="-2773"/>
-        <location line="+2777"/>
+        <location line="-2797"/>
+        <location line="+2801"/>
         <source>Very Low</source>
         <translation>Sehr niedrig</translation>
     </message>
     <message>
-        <location line="-2775"/>
-        <location line="+2777"/>
+        <location line="-2799"/>
+        <location line="+2801"/>
         <source>Very High</source>
         <translation>Sehr hoch</translation>
     </message>
     <message>
-        <location line="-2775"/>
-        <location line="+2778"/>
+        <location line="-2799"/>
+        <location line="+2802"/>
         <source>Auto</source>
         <translation>Auto</translation>
     </message>
     <message>
-        <location line="-2752"/>
-        <location line="+319"/>
-        <location line="+594"/>
-        <location line="+1577"/>
+        <location line="-2776"/>
+        <location line="+328"/>
+        <location line="+38"/>
+        <location line="+570"/>
+        <location line="+1578"/>
         <source>Pause</source>
         <translation>Pause</translation>
     </message>
     <message>
-        <location line="-2481"/>
-        <location line="+310"/>
-        <location line="+600"/>
-        <location line="+1573"/>
+        <location line="-2505"/>
+        <location line="+319"/>
+        <location line="+614"/>
+        <location line="+1574"/>
         <source>Stop</source>
         <translation>Stopp</translation>
     </message>
     <message>
-        <location line="-2474"/>
-        <location line="+301"/>
-        <location line="+606"/>
-        <location line="+1569"/>
+        <location line="-2498"/>
+        <location line="+310"/>
+        <location line="+38"/>
+        <location line="+582"/>
+        <location line="+1570"/>
         <source>Resume</source>
         <translation>Fortsetzen</translation>
     </message>
     <message>
-        <location line="-2175"/>
-        <location line="+612"/>
-        <location line="+1565"/>
+        <location line="-2190"/>
+        <location line="+38"/>
+        <location line="+588"/>
+        <location line="+1566"/>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location line="-2436"/>
-        <location line="+257"/>
+        <location line="-2456"/>
+        <location line="+262"/>
         <location line="+23"/>
         <source>Preview with</source>
         <translation>Vorschau mit</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-273"/>
         <source>Pause when preview is possible</source>
         <translation>Pausieren, sobald Vorschau möglich ist</translation>
     </message>
@@ -38657,46 +39258,46 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1814"/>
+        <location line="+1834"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>Teile in Datei importieren...</translation>
     </message>
     <message>
-        <location line="-1820"/>
-        <location line="+193"/>
+        <location line="-1840"/>
+        <location line="+198"/>
         <location line="+20"/>
         <source>Mass Rename...</source>
         <translation>Massenumbenennung...</translation>
     </message>
     <message>
-        <location line="-163"/>
-        <location line="+144"/>
+        <location line="-168"/>
+        <location line="+149"/>
         <location line="+19"/>
         <source>Source Handling</source>
         <translation>Quellenverwaltung</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-167"/>
         <source>Add Sources...</source>
         <translation>Quellen hinzufügen...</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1704"/>
-        <location line="+1519"/>
+        <location line="+1724"/>
+        <location line="+1550"/>
         <source>Source Limit...</source>
         <translation>Quellenlimit...</translation>
     </message>
     <message>
-        <location line="-3220"/>
-        <location line="+3216"/>
+        <location line="-3271"/>
+        <location line="+3267"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>Alle A4AF-Quellen zu dieser Datei wechseln</translation>
     </message>
     <message>
-        <location line="-3214"/>
+        <location line="-3265"/>
         <source>cannot swap sources.</source>
         <translation>Quellen können nicht gewechselt werden.</translation>
     </message>
@@ -38718,23 +39319,25 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation type="vanished">ed3k-Sets...</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+81"/>
         <source>New...</source>
         <translation>Neu...</translation>
     </message>
     <message>
         <location line="+22"/>
         <location line="+12"/>
+        <location line="+36"/>
         <source>Show Toolbar</source>
         <translation>Symbolleiste anzeigen</translation>
     </message>
     <message>
-        <location line="-3"/>
+        <location line="-39"/>
+        <location line="+37"/>
         <source>Delete</source>
         <translation>Löschen</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+20"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>Zum anonymen ed3k-Schlüssel verschieben...</translation>
     </message>
@@ -38749,7 +39352,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Clients nach Netzwerk. ed3k-Knoten einer Datei, die mit einem Torrent- oder Usenet-Download verbunden ist, stehen auch dort.</translation>
     </message>
     <message>
-        <location line="+389"/>
+        <location line="+391"/>
         <source>Close Toolbar</source>
         <translation>Symbolleiste schließen</translation>
     </message>
@@ -38807,7 +39410,7 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>„%1“ konnte nicht angehalten werden: %2</translation>
     </message>
     <message>
-        <location line="+193"/>
+        <location line="+194"/>
         <source>Failed to execute: %1 %2</source>
         <translation>Ausführung fehlgeschlagen: %1 %2</translation>
     </message>
@@ -38859,8 +39462,13 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Adresse kopieren</translation>
     </message>
     <message>
-        <location line="-1641"/>
-        <location line="+1659"/>
+        <location line="+612"/>
+        <source>Copy ed3k Folder Link</source>
+        <translation>ed3k-Ordner-Link kopieren</translation>
+    </message>
+    <message>
+        <location line="-2254"/>
+        <location line="+1660"/>
         <location line="+152"/>
         <source>Copy ed3k Node ID</source>
         <translation>ed3k Node ID kopieren</translation>
@@ -38897,7 +39505,12 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Download abbrechen</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
+        <source>Cancel the ed3k folder &quot;%1&quot;? Its files that are complete stay on disk.</source>
+        <translation>ed3k-Ordner „%1“ abbrechen? Seine fertigen Dateien bleiben auf der Festplatte.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <location line="+41"/>
         <source>Cancel download &quot;%1&quot;?</source>
         <translation>Download &quot;%1&quot; abbrechen?</translation>
@@ -38913,8 +39526,8 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>ed3k-Links einfügen</translation>
     </message>
     <message>
-        <location line="-140"/>
-        <location line="+46"/>
+        <location line="-142"/>
+        <location line="+48"/>
         <source>Cancel Downloads</source>
         <translation>Downloads abbrechen</translation>
     </message>
@@ -38966,29 +39579,30 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation type="vanished">Dateiname:</translation>
     </message>
     <message>
-        <location line="-3242"/>
-        <location line="+274"/>
-        <location line="+617"/>
+        <location line="-3264"/>
+        <location line="+279"/>
+        <location line="+631"/>
         <location line="+836"/>
         <source>Open File</source>
         <translation>Datei öffnen</translation>
     </message>
     <message>
-        <location line="-1718"/>
+        <location line="-1737"/>
         <location line="+2"/>
-        <location line="+263"/>
+        <location line="+268"/>
         <location line="+23"/>
-        <location line="+608"/>
-        <location line="+885"/>
+        <location line="+622"/>
+        <location line="+886"/>
         <source>Preview</source>
         <translation>Vorschau</translation>
     </message>
     <message>
-        <location line="-1740"/>
-        <location line="+223"/>
+        <location line="-1760"/>
+        <location line="+228"/>
         <location line="+24"/>
+        <location line="+14"/>
         <location line="+800"/>
-        <location line="+1659"/>
+        <location line="+1660"/>
         <location line="+18"/>
         <location line="+134"/>
         <location line="+16"/>
@@ -38996,34 +39610,36 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Details...</translation>
     </message>
     <message>
-        <location line="-2865"/>
-        <location line="+214"/>
+        <location line="-2885"/>
+        <location line="+219"/>
         <location line="+24"/>
         <source>Comments...</source>
         <translation>Kommentare...</translation>
     </message>
     <message>
-        <location line="-170"/>
-        <location line="+147"/>
-        <location line="+682"/>
+        <location line="-175"/>
+        <location line="+152"/>
+        <location line="+37"/>
+        <location line="+659"/>
         <source>Clear Completed</source>
         <translation>Abgeschlossene entfernen</translation>
     </message>
     <message>
-        <location line="-784"/>
+        <location line="-803"/>
         <source>eD2K Links...</source>
         <translation>eD2K-Links...</translation>
     </message>
     <message>
-        <location line="+3142"/>
+        <location line="+3164"/>
         <source>Paste eD2K Links</source>
         <translation>eD2K-Links einfügen</translation>
     </message>
     <message>
-        <location line="-3107"/>
+        <location line="-3124"/>
         <location line="+69"/>
-        <location line="+829"/>
-        <location line="+1641"/>
+        <location line="+36"/>
+        <location line="+807"/>
+        <location line="+1642"/>
         <location line="+17"/>
         <location line="+116"/>
         <location line="+101"/>
@@ -39031,7 +39647,7 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Suchen...</translation>
     </message>
     <message>
-        <location line="-2765"/>
+        <location line="-2780"/>
         <location line="+64"/>
         <location line="+10"/>
         <location line="+10"/>
@@ -39049,7 +39665,8 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <location line="-62"/>
         <location line="+38"/>
         <location line="+26"/>
-        <location line="+636"/>
+        <location line="+10"/>
+        <location line="+640"/>
         <source>Assign To Category</source>
         <translation>Kategorie zuweisen</translation>
     </message>
@@ -39062,7 +39679,7 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation type="vanished">Alle</translation>
     </message>
     <message>
-        <location line="+1409"/>
+        <location line="+1410"/>
         <source>Uploading</source>
         <translation>Hochladen</translation>
     </message>
@@ -39082,24 +39699,26 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Bekannte Clients</translation>
     </message>
     <message>
-        <location line="-1545"/>
+        <location line="-1546"/>
         <source>Clients on queue:   0</source>
         <translation>Clients in Warteschlange:   0</translation>
     </message>
     <message>
-        <location line="-558"/>
-        <location line="+698"/>
+        <location line="-572"/>
+        <location line="+712"/>
         <source>(Unassign)</source>
         <translation>(Zuweisung aufheben)</translation>
     </message>
     <message>
         <location line="-83"/>
-        <location line="+1566"/>
+        <location line="+1567"/>
         <source>Priority</source>
         <translation>Priorität</translation>
     </message>
     <message>
-        <location line="-1529"/>
+        <location line="-2449"/>
+        <location line="+318"/>
+        <location line="+601"/>
         <source>Open Folder</source>
         <translation>Ordner öffnen</translation>
     </message>
@@ -39129,18 +39748,18 @@ Die Quellen sehen dann die Adresse dieses Knotens; Warteschlangenplätze gehen v
         <translation>Suchen</translation>
     </message>
     <message>
-        <location line="+797"/>
+        <location line="+798"/>
         <location line="+24"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Vorschau nicht verfügbar — der Webserver läuft nicht oder es wurde kein Stream-Token empfangen.</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+162"/>
         <source>Open File not available — web server is not running or stream token not received.</source>
         <translation>Datei öffnen nicht verfügbar — der Webserver läuft nicht oder es wurde kein Stream-Token empfangen.</translation>
     </message>
     <message>
-        <location line="+427"/>
+        <location line="+425"/>
         <location line="+7"/>
         <source>Downloads (%1)</source>
         <translation>Downloads (%1)</translation>

@@ -81,6 +81,8 @@ struct SearchResultRow {
     QCborArray metaServers;  ///< answering servers, [[ip, port], …]
     QString ed3kRoot;        ///< ed3k row (metaKind 7): the file's root, 64 hex digits
     QString ed3kEd2k;        ///< ed3k row: the file's MD4 (its `ed2k` alias), 32 hex digits; empty unknown
+    int ed3kSetFiles = 0;    ///< ed3k row of a folder (a set's manifest): files in it, as published; 0 = a file
+    int64_t ed3kSetSize = 0; ///< and their total size
     QString ed3kAuthor;      ///< ed3k row: the record's publisher (node ID hex); empty none
     // ed3k filter lists (filter-list.md §3): verdict 0 none, 1 fake, 2 harmful, 3 spam, 4 good
     int ed3kVerdict = 0;
@@ -118,6 +120,10 @@ struct SearchResultRow {
     [[nodiscard]] bool isContainer() const { return metaKind == 6; }
     /// An ed3k file (Ed3kSearch): downloaded by its root (Transfers, network ed3k).
     [[nodiscard]] bool isEd3k() const { return metaKind == 7; }
+    /// An ed3k folder: downloaded through the Add ed3k Folder dialog.
+    [[nodiscard]] bool isEd3kFolder() const { return isEd3k() && ed3kSetFiles > 0; }
+    /// What Size shows and sorts by: of a folder the size of its files.
+    [[nodiscard]] int64_t shownSize() const { return isEd3kFolder() ? ed3kSetSize : fileSize; }
     /// A torrent with no .torrent to fetch: its magnet is all there is.
     [[nodiscard]] bool isMagnetOnly() const { return isTorrent() && (metaFlags & 0x08) != 0; }
     /// Usenet row: meta-hash bytes 6..15, the same for every row of one NZB

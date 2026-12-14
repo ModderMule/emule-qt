@@ -12,6 +12,7 @@
 #include "app/ToolbarSkin.h"
 #include "app/ToolbarButtons.h"
 
+#include "dialogs/AddEd3kFolderDialog.h"
 #include "utils/Ed2kLinkImporter.h"
 
 #include <QCborMap>
@@ -194,6 +195,8 @@ public:
     [[nodiscard]] KadPanel* kadPanel() const { return m_kadPanel; }
     [[nodiscard]] ServerPanel* serverPanel() const { return m_serverPanel; }
     [[nodiscard]] TransferPanel* transferPanel() const { return m_transferPanel; }
+    /// For AddEd3kFolderDialog: the categories of Transfers, which shows once it is taken.
+    [[nodiscard]] AddEd3kFolderDialog::Context ed3kFolderContext();
     [[nodiscard]] SearchPanel* searchPanel() const { return m_searchPanel; }
     [[nodiscard]] SharedFilesPanel* sharedFilesPanel() const { return m_sharedFilesPanel; }
     [[nodiscard]] MessagesPanel* messagesPanel() const { return m_messagesPanel; }

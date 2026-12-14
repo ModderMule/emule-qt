@@ -25,6 +25,7 @@
 #include "prefs/Preferences.h"
 #include "utils/Clipboard.h"
 #include "utils/CountryFlags.h"
+#include "utils/Ed3kFolderFile.h"
 #include "utils/IpcFeedback.h"
 #include "utils/ListActivation.h"
 #include "utils/Log.h"
@@ -1258,6 +1259,9 @@ void TorrentPanel::setFilePriority(int priority)
 
 bool TorrentPanel::takesDrop(const QMimeData* mime) const
 {
+    // ed3k folders: the main window's
+    if (!gui::ed3kFolderDropFiles(mime).isEmpty())
+        return false;
     return !gui::torrentDropFiles(mime).isEmpty() || TorrentCreatorDialog::acceptsDrop(m_ipc, mime);
 }
 

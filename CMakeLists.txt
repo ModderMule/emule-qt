@@ -582,6 +582,10 @@ vcpkg, or set BOOST_ROOT) or pass -DEMULE_BITTORRENT=OFF")
             COMMAND ${CMAKE_COMMAND}
                 -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-i2p-reconnect-backoff.patch
                 -P ${CMAKE_SOURCE_DIR}/cmake/ApplyPatch.cmake
+            # upload slots per torrent: a lowered limit closes open slots (docs/BitTorrentModule.md)
+            COMMAND ${CMAKE_COMMAND}
+                -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-upload-slot-limits.patch
+                -P ${CMAKE_SOURCE_DIR}/cmake/ApplyPatch.cmake
         )
         FetchContent_MakeAvailable(libtorrent)
         set(BUILD_SHARED_LIBS ${_emule_saved_shared})

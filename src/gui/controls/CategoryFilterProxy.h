@@ -41,6 +41,9 @@ inline constexpr int kCategoryRole = Qt::UserRole + 8;
 /// its category alone.
 inline constexpr int kCategoryFactsRole = Qt::UserRole + 9;
 
+/// True on the row of an ed3k folder, whose child rows are downloads.
+inline constexpr int kFolderRowRole = Qt::UserRole + 10;
+
 class CategoryFilterProxy : public QSortFilterProxyModel {
     Q_OBJECT
 
@@ -91,6 +94,7 @@ protected:
 
 private:
     [[nodiscard]] CategoryRowFacts factsOf(int sourceRow) const;
+    [[nodiscard]] bool textAccepts(int sourceRow) const;
 
     int m_category = 0;
     int m_status = StatusAll;

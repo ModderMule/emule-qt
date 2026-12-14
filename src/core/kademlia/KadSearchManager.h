@@ -52,7 +52,8 @@ public:
 
     /// Pick the keyword @p expression should be searched under: its longest word
     /// (first of equals) that is not already the target of a running search.
-    static KeywordSelection selectKeyword(const QString& expression);
+    /// @p preferred (a word of the expression) is tried before the longest.
+    static KeywordSelection selectKeyword(const QString& expression, const QString& preferred = {});
 
     /// Create (but do not start) a keyword search for @p expression.
     /// @param targetKeyword  Keyword to hash as the DHT target; when empty the

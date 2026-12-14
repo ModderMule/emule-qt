@@ -7,6 +7,7 @@
 #include "controls/ConfidenceStyle.h"
 #include "controls/KnownTypeStyle.h"
 #include "app/SkinColors.h"
+#include "app/SkinIcons.h"
 
 #include "media/MediaInfo.h"
 #include "prefs/Preferences.h"
@@ -267,7 +268,9 @@ QCborMap SearchResultRow::fileRef() const
             {QStringLiteral("bitrate"), static_cast<qint64>(bitrate)},
             // an ed3k row: the daemon keys its notes and details on the root
             {QStringLiteral("ed3kRoot"), ed3kRoot},
-            {QStringLiteral("ed3kEd2k"), ed3kEd2k}};
+            {QStringLiteral("ed3kEd2k"), ed3kEd2k},
+            {QStringLiteral("ed3kSetFiles"), ed3kSetFiles},
+            {QStringLiteral("ed3kSetSize"), static_cast<qint64>(ed3kSetSize)}};
 }
 
 SearchResultsModel::SearchResultsModel(QObject* parent)
@@ -418,15 +421,18 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
-        case ColFileName:     return r.fileName;
+        case ColFileName:
+            return r.isEd3kFolder() ? tr("%1 (%n file(s), %2)", nullptr, r.ed3kSetFiles)
+                                          .arg(argStr(r.fileName), argStr(formatByteSize(r.ed3kSetSize)))
+                                    : r.fileName;
         // size 0: a stream on a web row; a container or a magnet states none
         case ColSize:
             if (r.fileSize == 0 && r.isMeta())
                 return r.isWeb() ? tr("Stream") : QString();
-            return formatByteSize(r.fileSize);
+            return formatByteSize(r.shownSize());
         case ColAvailability: return availabilityText(r);
         case ColComplete:     return completeSourcesText(r);
-        case ColType:         return fileTypeText(r.fileType, r.fileName);
+        case ColType:         return r.isEd3kFolder() ? tr("Folder") : fileTypeText(r.fileType, r.fileName);
         case ColArtist:       return r.artist;
         case ColAlbum:        return r.album;
         case ColTitle:        return r.title;
@@ -489,6 +495,9 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
             network = QStringLiteral(":/icons/Kad.ico");
         else if (m_hasMeta)
             network = kEmptyBadge;
+        if (r.isEd3kFolder())
+            return fileMarksIcon(skinIcon(QStringLiteral(":/icons/FolderOpen.ico")), QStringLiteral("ed3kFolder"),
+                                 ContainerMark::None, /*ownComment*/ false, mark, network);
         return fileMarksIcon(r.fileType, ContainerMark::None,
                              /*ownComment*/ false, mark, network);
     }
@@ -497,12 +506,12 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
     if (role == Qt::UserRole) {
         switch (index.column()) {
         case ColFileName:     return r.fileName;
-        case ColSize:         return QVariant::fromValue(r.fileSize);
+        case ColSize:         return QVariant::fromValue(r.shownSize());
         case ColAvailability: return QVariant::fromValue(r.sourceCount);
         // By share, as MFC (SearchListCtrl.cpp:637-640)
         case ColComplete:     return QVariant::fromValue(completePercent(r));
         // By the name shown, then by extension (SearchListCtrl.cpp:642-648)
-        case ColType:         return QString(fileTypeText(r.fileType, r.fileName) + u'\n'
+        case ColType:         return QString((r.isEd3kFolder() ? tr("Folder") : fileTypeText(r.fileType, r.fileName)) + u'\n'
                                              + QFileInfo(r.fileName).suffix().toLower());
         case ColArtist:       return r.artist;
         case ColAlbum:        return r.album;

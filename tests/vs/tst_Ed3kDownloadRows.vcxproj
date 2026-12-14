@@ -180,6 +180,8 @@
     <ClCompile Include="..\..\src\gui\controls\Ed3kDownloadRows.cpp" />
     <ClCompile Include="..\..\src\gui\utils\Appearance.cpp" />
     <ClCompile Include="..\..\src\gui\controls\DownloadListModel.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\CategoryFilterProxy.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\FilterEdit.cpp" />
     <ClCompile Include="..\..\src\gui\controls\DownloadProgressDelegate.cpp" />
     <ClCompile Include="..\..\src\gui\controls\BarShader.cpp" />
     <ClCompile Include="..\..\src\gui\utils\ClientIcons.cpp" />
@@ -188,9 +190,16 @@
     <ClCompile Include="..\..\src\gui\utils\RatingIcons.cpp" />
     <ClCompile Include="..\..\src\gui\utils\FileTypeIcons.cpp" />
     <ClCompile Include="..\..\src\gui\app\SkinIcons.cpp" />
+    <QtRcc Include="..\..\resources\emuleqt.qrc" />
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="..\..\src\gui\controls\DownloadListModel.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\CategoryFilterProxy.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\FilterEdit.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\DownloadProgressDelegate.h">

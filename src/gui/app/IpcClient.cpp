@@ -320,6 +320,11 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::ApplyEd3kSetVersion:  return QStringLiteral("ApplyEd3kSetVersion");
     case T::SetEd3kSetFilter:     return QStringLiteral("SetEd3kSetFilter");
     case T::SetEd3kSetFolder:     return QStringLiteral("SetEd3kSetFolder");
+    case T::OpenEd3kFolder:       return QStringLiteral("OpenEd3kFolder");
+    case T::AcceptEd3kFolder:     return QStringLiteral("AcceptEd3kFolder");
+    case T::GetEd3kSet:           return QStringLiteral("GetEd3kSet");
+    case T::GetEd3kFolderFiles:   return QStringLiteral("GetEd3kFolderFiles");
+    case T::GetEd3kOwnSetFile:    return QStringLiteral("GetEd3kOwnSetFile");
     case T::DownloadEd3kSetParts: return QStringLiteral("DownloadEd3kSetParts");
     case T::WatchEd3kLive:        return QStringLiteral("WatchEd3kLive");
     case T::LeaveEd3kLive:        return QStringLiteral("LeaveEd3kLive");
@@ -973,6 +978,55 @@ int IpcClient::setEd3kSetFolder(qint64 id, const QString& dir, ResponseCallback 
     IpcMessage msg(IpcMsgType::SetEd3kSetFolder);
     msg.append(id);
     msg.append(dir);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::openEd3kFolder(const QString& link, const QByteArray& manifest, const QString& name, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::OpenEd3kFolder);
+    msg.append(link);
+    msg.append(QCborValue(manifest));
+    msg.append(name);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::openEd3kFoundFolder(const QString& root, qint64 size, const QString& name, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::OpenEd3kFolder);
+    msg.append(QString());
+    msg.append(QCborValue(QByteArray()));
+    msg.append(name);
+    msg.append(QCborMap{{QStringLiteral("root"), root}, {QStringLiteral("size"), size}});
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::acceptEd3kFolder(qint64 id, const QCborMap& choice, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::AcceptEd3kFolder);
+    msg.append(id);
+    msg.append(choice);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::requestEd3kSet(qint64 id, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::GetEd3kSet);
+    msg.append(id);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::requestEd3kFolderFiles(const QString& root, qint64 size, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::GetEd3kFolderFiles);
+    msg.append(root);
+    msg.append(size);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::requestEd3kOwnSetFile(const QString& id, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::GetEd3kOwnSetFile);
+    msg.append(id);
     return sendRequest(std::move(msg), std::move(callback));
 }
 

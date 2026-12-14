@@ -93,7 +93,7 @@ Search* SearchManager::prepareLookup(SearchType type, bool start, const UInt128&
     return search;
 }
 
-KeywordSelection SearchManager::selectKeyword(const QString& expression)
+KeywordSelection SearchManager::selectKeyword(const QString& expression, const QString& preferred)
 {
     KeywordSelection sel;
 
@@ -106,6 +106,11 @@ KeywordSelection SearchManager::selectKeyword(const QString& expression)
     // in expression order. MFC takes the first word.
     std::ranges::stable_sort(words, std::ranges::greater{},
                              [](const QString& w) { return w.toUtf8().size(); });
+    // not looked up in words: getWords() drops a short last word
+    if (const QString first = kadTagStrToLower(preferred); first.toUtf8().size() >= kMinKadKeywordBytes) {
+        std::erase(words, first);
+        words.insert(words.begin(), first);
+    }
     sel.primaryKeyword = words.front();
 
     // The Kad DHT indexes every keyword of a file individually, so any word of

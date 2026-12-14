@@ -238,6 +238,11 @@ public:
     /// The node ID (16 B) of the record's publisher; empty: none (judged by filter lists).
     void setEd3kPublisher(const QByteArray& id) { m_ed3kPublisher = id; }
     [[nodiscard]] const QByteArray& ed3kPublisher() const { return m_ed3kPublisher; }
+    /// An ed3k set ("ed3k Folder", file-set.md §3): the files in it and their size, as its
+    /// publisher says; 0: a plain file.
+    void setEd3kSet(uint32 files, uint64 size) { m_ed3kSetFiles = files; m_ed3kSetSize = size; }
+    [[nodiscard]] uint32 ed3kSetFiles() const { return m_ed3kSetFiles; }
+    [[nodiscard]] uint64 ed3kSetSize() const { return m_ed3kSetSize; }
     /// What the followed ed3k filter lists said (filter-list.md §3); verdict 0: nothing.
     struct Ed3kJudged {
         int verdict = 0;          ///< 1 fake, 2 harmful, 3 spam, 4 good
@@ -332,6 +337,8 @@ private:
     QByteArray m_ed3kRoot;   ///< ed3k row: 32 B root; empty otherwise
     QByteArray m_ed3kEd2k;
     QByteArray m_ed3kPublisher;
+    uint32 m_ed3kSetFiles = 0;
+    uint64 m_ed3kSetSize = 0;
     Ed3kJudged m_ed3kJudged;
 };
 

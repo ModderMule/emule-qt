@@ -40,6 +40,10 @@ DownloadRow ed3kDownloadRow(const QCborMap& m)
     row.ed3kWebDropped = int(m.value(QStringLiteral("webDropped")).toInteger());
     row.ed3kWaitingHashes = m.value(QStringLiteral("waitingHashes")).toBool();
     row.ed3kNetwork = m.value(QStringLiteral("network")).toString();   // single transfer mode
+    if (row.isFolder())
+        row.folderFiles = int(m.value(QStringLiteral("files")).toInteger());
+    row.folderHash = m.value(QStringLiteral("set")).toString();   // a member of an ed3k folder
+    row.folderPath = m.value(QStringLiteral("setPath")).toString();
     row.ed3kJoined = m.value(QStringLiteral("joined")).toBool(true);
     row.candidates = TransferCandidate::listOf(m.value(QStringLiteral("candidates")).toArray());   // #320
     for (const auto& a : m.value(QStringLiteral("aliases")).toArray()) {

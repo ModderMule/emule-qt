@@ -133,6 +133,8 @@ void tst_BtSmoke::uploadSlotsMap()
     QCOMPARE(BtSettingsMap::toPack(s).get_int(libtorrent::settings_pack::unchoke_slots_limit), 7);
     s.maxUploads = 0;
     QCOMPARE(BtSettingsMap::toPack(s).get_int(libtorrent::settings_pack::unchoke_slots_limit), -1);
+    // no pieces outside the slots
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(libtorrent::settings_pack::allowed_fast_set_size), 0);
 }
 
 // #330: defaults as qBittorrent, not libtorrent's round robin / peer proportional

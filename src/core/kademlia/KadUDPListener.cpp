@@ -720,10 +720,11 @@ QString keywordLabel(const QString& fileName, const UInt128& keyID)
     std::vector<QString> words;
     getWords(fileName, words);
     for (const QString& word : words) {
+        const QString lower = kadTagStrToLower(word);   // publishers hash the lower-case word
         UInt128 hash;
-        getKeywordHash(word, hash);
+        getKeywordHash(lower, hash);
         if (hash == keyID)
-            return word + u": " + fileName;
+            return lower + u": " + fileName;
     }
     return fileName;
 }

@@ -143,6 +143,7 @@ struct Ed3kOwnSets::Build {
     bool changed = false;     ///< a member added, dropped or not carried
     bool again = false;       ///< another version asked meanwhile
     bool scanning = false;    ///< its files walked on a worker, no members yet
+    bool keepOnly = false;    ///< a fixed set published before: its manifest again, whatever the files are
     std::vector<Member> members;
     std::vector<bool> carried;
     std::vector<std::optional<FileHash>> hashes;
@@ -234,7 +235,7 @@ void Ed3kOwnSets::setSeller(Ed3kPaidSeller* seller)
 }
 
 std::expected<QString, QString> Ed3kOwnSets::create(const QString& title, const QString& folder, const QStringList& files, Kind kind,
-                                                    const QStringList& exts)
+                                                    const QStringList& exts, bool fixed)
 {
     if (!m_started || !m_session.isRunning())
         return std::unexpected(tr("ed3k is not running."));
@@ -255,6 +256,7 @@ std::expected<QString, QString> Ed3kOwnSets::create(const QString& title, const 
         s.title = s.folder.isEmpty() ? QFileInfo(s.files.value(0)).completeBaseName() : QFileInfo(s.folder).fileName();
     s.kind = kind;
     s.exts = normalizeFileTypes(exts);
+    s.fixed = fixed && kind == Kind::Open;
     s.created = m_session.now().unixS;
     const auto id = randomBytes<kIdBytes>();
     s.id = QByteArray(reinterpret_cast<const char*>(id.data()), kIdBytes);
@@ -292,6 +294,7 @@ std::expected<void, QString> Ed3kOwnSets::publishNewVersion(const QString& id)
         return std::unexpected(tr("ed3k is not running."));
     if (s->kind == Kind::Paid && s->scope.isEmpty())
         return std::unexpected(tr("A paid set goes out once it is sold."));
+    // a fixed one goes out again as it was (files put back are shared again)
     startBuild(*s, false);
     markChanged();
     return {};
@@ -302,6 +305,8 @@ std::expected<void, QString> Ed3kOwnSets::retitle(const QString& id, const QStri
     Set* s = find(id);
     if (!s)
         return std::unexpected(tr("This set is not yours."));
+    if (const QString no = fixedRefusal(*s); !no.isEmpty())
+        return std::unexpected(no);
     if (title.trimmed().isEmpty())
         return std::unexpected(tr("The set needs a title."));
     s->title = title.trimmed();
@@ -317,6 +322,8 @@ std::expected<void, QString> Ed3kOwnSets::setExts(const QString& id, const QStri
     Set* s = find(id);
     if (!s)
         return std::unexpected(tr("This set is not yours."));
+    if (const QString no = fixedRefusal(*s); !no.isEmpty())
+        return std::unexpected(no);
     const QStringList norm = normalizeFileTypes(exts);
     if (norm == s->exts)
         return {};
@@ -516,6 +523,8 @@ std::expected<void, QString> Ed3kOwnSets::setOpen(const QString& id, const std::
     Set* s = find(id);
     if (!s)
         return std::unexpected(tr("This set is not yours."));
+    if (const QString no = fixedRefusal(*s); !no.isEmpty())
+        return std::unexpected(no);
     // multi-author-set.md §7: parts of a hidden set are not defined; a part holds files only
     if (s->kind == Kind::Hidden || s->kind == Kind::Part)
         return std::unexpected(tr("Only an open or paid set takes parts of others."));
@@ -538,6 +547,8 @@ std::expected<void, QString> Ed3kOwnSets::addMount(const QString& id, const QStr
     Set* s = find(id);
     if (!s)
         return std::unexpected(tr("This set is not yours."));
+    if (const QString no = fixedRefusal(*s); !no.isEmpty())
+        return std::unexpected(no);
     if (s->kind == Kind::Hidden || s->kind == Kind::Part)
         return std::unexpected(tr("Only an open or paid set hands folders to others."));
     const auto of = Ed3kSets::openSetOf(setLink);
@@ -580,6 +591,8 @@ std::expected<void, QString> Ed3kOwnSets::setCoOwners(const QString& id, const Q
     Set* s = find(id);
     if (!s)
         return std::unexpected(tr("This set is not yours."));
+    if (const QString no = fixedRefusal(*s); !no.isEmpty())
+        return std::unexpected(no);
     if (s->kind != Kind::Open)
         return std::unexpected(tr("Only an open set has co-owners."));
     const auto own = publicKeyOf(*s);
@@ -835,7 +848,26 @@ QString Ed3kOwnSets::linkOf(const QString& id) const
         return s->partOwner ? Ed3kSets::setLink(*s->partOwner, s->partSetId) : QString();
     // was: auto seed = keyOf(*s); ... ffi::keyPublic(*seed)
     const auto key = ownerKeyOf(*s);
-    return key ? Ed3kSets::setLink(*key, s->id, s->title) : QString();
+    if (!key)
+        return {};
+    // a fixed set: its one version pinned, so nothing until that is published
+    if (s->fixed)
+        return s->pin ? Ed3kSets::pinnedLink(*key, s->id, *s->pin, s->pinSize, s->title) : QString();
+    return Ed3kSets::setLink(*key, s->id, s->title);
+}
+
+std::expected<std::pair<QString, QByteArray>, QString> Ed3kOwnSets::fileOf(const QString& id) const
+{
+    const Set* s = find(id);
+    if (!s)
+        return std::unexpected(tr("This set is not yours."));
+    if (s->kind != Kind::Open)
+        return std::unexpected(tr("Only an open folder can be saved as a file."));
+    QByteArray file = s->seq > 0 ? readBlob(QDir(ownDir()).filePath(QString::fromLatin1(s->id.toHex()) + QStringLiteral(".manifest")))
+                                 : QByteArray();
+    if (file.isEmpty())
+        return std::unexpected(tr("The folder is not published yet."));
+    return std::pair{safeName(s->title, QStringLiteral("set")) + QStringLiteral(".ed3kset"), std::move(file)};
 }
 
 std::optional<ffi::Topic> Ed3kOwnSets::headOf(const QString& id) const
@@ -999,6 +1031,20 @@ void Ed3kOwnSets::buildFrom(Set& s, bool restore, std::vector<ScannedFile> files
         if (again)
             startBuild(s, false);
     };
+    if (s.fixed && s.seq > 0) {
+        // the version published stays, whatever the folder holds now
+        Build* kept = bit->second.get();
+        kept->scanning = false;
+        kept->restore = true;
+        kept->keepOnly = true;
+        kept->members = s.members;
+        kept->carried.assign(kept->members.size(), true);
+        kept->hashes.resize(kept->members.size());
+        s.error.clear();
+        markChanged();
+        buildStep(owner);
+        return;
+    }
     if (files.empty()) {
         fail(tr("There are no files to publish."));
         return;
@@ -1045,6 +1091,7 @@ void Ed3kOwnSets::buildFrom(Set& s, bool restore, std::vector<ScannedFile> files
             m.epoch = old->epoch;
             m.sealed = old->sealed;
             m.sealedPath = old->sealedPath;
+            m.ed2k = old->ed2k;
             b->carried.push_back(true);
         } else {
             if (s.kind == Kind::Paid)
@@ -1088,6 +1135,14 @@ void Ed3kOwnSets::buildStep(const QString& owner)
             if (!b)
                 return;
             Member& m = b->members[i];
+            if (b->keepOnly) {
+                // changed or gone: not shared (no hashes), still listed in the manifest
+                if (h && h->root == m.root)
+                    b->hashes[i] = std::move(h);
+                ++b->next;
+                buildStep(owner);
+                return;
+            }
             if (!h) {
                 buildFailed(owner, tr("\"%1\" could not be read.").arg(m.path));
                 return;
@@ -1102,12 +1157,15 @@ void Ed3kOwnSets::buildStep(const QString& owner)
                     return;
                 }
             }
+            // asked for when not known yet, or its bytes are others now
+            if (!h->ed2k.isEmpty() || h->root != m.root)
+                m.ed2k = h->ed2k;
             m.root = h->root;
             m.size = h->size;
             b->hashes[i] = std::move(h);
             ++b->next;
             buildStep(owner);
-        });
+        }, m.sealedPath.isEmpty() && m.ed2k.isEmpty() && !b.keepOnly);
         return;
     }
     // a new sealed member: nonce ‖ ChaCha20(k_data, nonce, plain) into .sealed/ (§8.1, §4.2)
@@ -1212,8 +1270,14 @@ void Ed3kOwnSets::finishBuild(const QString& owner)
     }
     // what the version before had and this one has not: no longer shared, sealed copies gone
     std::set<ffi::Root> now;
-    for (const Member& m : b.members)
-        now.insert(m.root);
+    int lost = 0;
+    for (std::size_t i = 0; i < b.members.size(); ++i) {
+        // of a fixed set: a file that changed or is gone is shared no longer
+        if (b.keepOnly && !b.hashes[i])
+            ++lost;
+        else
+            now.insert(b.members[i].root);
+    }
     for (const Member& m : old) {
         if (now.contains(m.root))
             continue;
@@ -1234,7 +1298,7 @@ void Ed3kOwnSets::finishBuild(const QString& owner)
         unshare(*oldManifest);
     s->members = std::move(b.members);
     s->published = true;
-    s->error.clear();
+    s->error = lost > 0 ? tr("%n file(s) of this folder changed or are gone and are no longer shared.", nullptr, lost) : QString();
     const bool again = b.again;
     m_builds.erase(it);
     updateWatch();   // a new set, new subfolders
@@ -1359,6 +1423,26 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
         s.head = *head;
         return true;
     };
+    const auto refused = [&] {
+        // was: *error = tr("The set could not be published.");
+        if (keyState) {
+            const ffi::KeyKind other = setKey == ffi::KeyKind::Anon ? ffi::KeyKind::Node : ffi::KeyKind::Anon;
+            s.offerKey = other;
+            *error = keyRefusal(other, setKey);
+        } else {
+            *error = tr("The set could not be published.");
+        }
+        return false;
+    };
+    if (b.keepOnly) {
+        // a fixed set has this one version, never another
+        const QByteArray kept = readBlob(manifestPath);
+        if (kept.isEmpty()) {
+            *error = tr("The file list of this fixed folder is gone. Share the folder again.");
+            return false;
+        }
+        return publish(kept) || refused();
+    }
     // the kept version again only with the file types now set (§5.3)
     const auto keptExts = [&] {
         const auto m = Ed3kSetManifest::parse(readBlob(manifestPath));
@@ -1389,6 +1473,12 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
         x.path = utf8(m.path);
         x.epoch = m.epoch;
         x.sealed = m.sealed;
+        // hops.md §1: an eD2K hash would tie the anonymous key to the eD2K share list
+        if (setKey == ffi::KeyKind::Node && !m.epoch && !m.sealed && m.ed2k.size() == qsizetype(sizeof(ffi::Ed2kHash))) {
+            ffi::Ed2kHash h{};
+            std::memcpy(h.data(), m.ed2k.constData(), h.size());
+            x.ed2k = h;
+        }
         in.push_back(std::move(x));
     }
     if (auto added = addRules(s, f, in); !added) {
@@ -1411,20 +1501,15 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
         }
         file = qbytes(sealed->bytes());
     }
-    if (!publish(file)) {
-        // was: *error = tr("The set could not be published.");
-        if (keyState) {
-            const ffi::KeyKind other = setKey == ffi::KeyKind::Anon ? ffi::KeyKind::Node : ffi::KeyKind::Anon;
-            s.offerKey = other;
-            *error = keyRefusal(other, setKey);
-        } else {
-            *error = tr("The set could not be published.");
-        }
-        return false;
-    }
+    if (!publish(file))
+        return refused();
     s.seq = f.seq;
     s.offer = offer;
     s.newVersionDue = false;
+    if (s.fixed) {
+        s.pin = s.manifest;
+        s.pinSize = std::uint64_t(file.size());
+    }
     QDir().mkpath(ownDir());
     if (!writeBlob(manifestPath, spanOf(file)))
         logWarning(QStringLiteral("set %1: the manifest was not kept").arg(idHex));
@@ -1464,6 +1549,11 @@ void Ed3kOwnSets::shareMembers(Set& s, Build& b)
             logDebug([&]() -> QString { return QStringLiteral("member %1 not published (error %2)").arg(m.path, errorName(ok.error())); });
         }
     }
+}
+
+QString Ed3kOwnSets::fixedRefusal(const Set& s)
+{
+    return s.fixed && s.seq > 0 ? tr("A fixed folder does not change. Share it again as a new one.") : QString();
 }
 
 void Ed3kOwnSets::unshareSet(Set& s)
@@ -1569,6 +1659,7 @@ Ed3kOwnSets::Info Ed3kOwnSets::infoOf(const Set& s) const
     i.kind = s.kind;
     i.published = s.published;
     i.building = m_builds.contains(ownerOf(s.id));
+    i.fixed = s.fixed;
     i.scope = s.scope;
     if (m_seller && !s.scope.isEmpty())
         if (const auto sale = m_seller->info(s.scope)) {
@@ -1686,6 +1777,11 @@ void Ed3kOwnSets::load()
         s.scope = o.value(QStringLiteral("scope")).toString();
         s.offer = QByteArray::fromBase64(o.value(QStringLiteral("offer")).toString().toLatin1());
         s.published = o.value(QStringLiteral("published")).toBool();
+        s.fixed = o.value(QStringLiteral("fixed")).toBool();
+        if (const auto pin = fromHex<32>(o.value(QStringLiteral("pin")).toString())) {
+            s.pin.emplace().bytes = *pin;
+            s.pinSize = std::uint64_t(o.value(QStringLiteral("pinSize")).toInteger());
+        }
         if (const QString k = o.value(QStringLiteral("key")).toString(); !k.isEmpty())
             s.key = k == QLatin1String("anon") ? ffi::KeyKind::Anon : ffi::KeyKind::Node;
         for (const auto& mv : o.value(QStringLiteral("members")).toArray()) {
@@ -1704,6 +1800,7 @@ void Ed3kOwnSets::load()
                 m.epoch = std::uint64_t(mo.value(QStringLiteral("epoch")).toInteger());
             m.sealed = mo.value(QStringLiteral("sealed")).toBool();
             m.sealedPath = mo.value(QStringLiteral("sealedPath")).toString();
+            m.ed2k = QByteArray::fromHex(mo.value(QStringLiteral("ed2k")).toString().toLatin1());
             s.members.push_back(std::move(m));
         }
         m_sets.emplace(s.id, std::move(s));
@@ -1728,6 +1825,8 @@ void Ed3kOwnSets::save() const
             };
             if (m.epoch)
                 mo.insert(QStringLiteral("epoch"), qint64(*m.epoch));
+            if (!m.ed2k.isEmpty())
+                mo.insert(QStringLiteral("ed2k"), QString::fromLatin1(m.ed2k.toHex()));
             members.append(mo);
         }
         sets.append(QJsonObject{
@@ -1742,6 +1841,9 @@ void Ed3kOwnSets::save() const
             {QStringLiteral("scope"), s.scope},
             {QStringLiteral("offer"), QString::fromLatin1(s.offer.toBase64())},
             {QStringLiteral("published"), s.published},
+            {QStringLiteral("fixed"), s.fixed},
+            {QStringLiteral("pin"), s.pin ? hex(s.pin->bytes) : QString()},
+            {QStringLiteral("pinSize"), qint64(s.pinSize)},
             {QStringLiteral("members"), members},
             {QStringLiteral("key"), !s.key ? QString() : *s.key == ffi::KeyKind::Anon ? QStringLiteral("anon") : QStringLiteral("node")},
         });
@@ -1816,7 +1918,7 @@ void Ed3kOwnSets::updateWatch()
     }
     QStringList folders;
     for (const auto& [id, s] : m_sets)
-        if (s.published && !s.folder.isEmpty())
+        if (s.published && !s.fixed && !s.folder.isEmpty())
             folders << s.folder;
     // SharedDirWatcher is not recursive: the subfolders walked on a worker (a NAS folder
     // stalled the core here on each folder event)
@@ -1844,7 +1946,7 @@ void Ed3kOwnSets::onFolderChanged(const QString& dir)
     const QString changed = QDir::cleanPath(dir);
     std::vector<ScanJob> jobs;
     for (const auto& [id, s] : m_sets) {
-        if (!s.published || s.folder.isEmpty())
+        if (!s.published || s.fixed || s.folder.isEmpty())
             continue;
         const QString folder = QDir::cleanPath(s.folder);
         if (!dir.isEmpty() && changed != folder && !changed.startsWith(folder + QLatin1Char('/')))

@@ -1,6 +1,6 @@
 #include "pch.h"
 /// @file Ed3kOwnSetDialog.cpp
-/// @brief "Create ed3k Set…" — implementation.
+/// @brief "Share as ed3k Folder" — implementation.
 
 #include "dialogs/Ed3kOwnSetDialog.h"
 #include "dialogs/Ed3kSetsDialog.h"
@@ -34,6 +34,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSet>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -82,6 +83,11 @@ int Ed3kOwnSetDialog::kind() const
     return m_kind->currentData().toInt();
 }
 
+bool Ed3kOwnSetDialog::fixed() const
+{
+    return kind() == Open && m_fixed->isChecked();
+}
+
 QStringList Ed3kOwnSetDialog::files() const
 {
     QStringList out;
@@ -98,7 +104,7 @@ QStringList Ed3kOwnSetDialog::files() const
 
 void Ed3kOwnSetDialog::setupUi()
 {
-    setWindowTitle(m_folder.isEmpty() ? tr("Create ed3k Set...") : tr("Publish as ed3k Set..."));
+    setWindowTitle(tr("Share as ed3k Folder"));
     auto* mainLayout = new QVBoxLayout(this);
 
     if (m_folder.isEmpty()) {
@@ -123,19 +129,19 @@ void Ed3kOwnSetDialog::setupUi()
         arrowLayout->addStretch();
         auto* addBtn = new QPushButton(QStringLiteral("▶"));   // ▶
         addBtn->setFixedSize(32, 32);
-        addBtn->setToolTip(tr("Add to the set"));
+        addBtn->setToolTip(tr("Add to the folder"));
         connect(addBtn, &QPushButton::clicked, this, &Ed3kOwnSetDialog::addToSet);
         arrowLayout->addWidget(addBtn);
         auto* removeBtn = new QPushButton(QStringLiteral("◀"));   // ◀
         removeBtn->setFixedSize(32, 32);
-        removeBtn->setToolTip(tr("Remove from the set"));
+        removeBtn->setToolTip(tr("Remove from the folder"));
         connect(removeBtn, &QPushButton::clicked, this, &Ed3kOwnSetDialog::removeFromSet);
         arrowLayout->addWidget(removeBtn);
         arrowLayout->addStretch();
         paneLayout->addLayout(arrowLayout);
 
         auto* rightLayout = new QVBoxLayout;
-        m_setLabel = new QLabel(tr("ed3k Set (%1)").arg(0));
+        m_setLabel = new QLabel(tr("ed3k Folder (%1)").arg(0));
         rightLayout->addWidget(m_setLabel);
         auto* setTree = new ListTreeWidget;
         m_setTree = setTree;
@@ -157,8 +163,7 @@ void Ed3kOwnSetDialog::setupUi()
         auto* path = new QLabel(m_folder);
         path->setTextInteractionFlags(Qt::TextSelectableByMouse);
         folderLayout->addWidget(path);
-        auto* note = new QLabel(tr("Every file below this folder is in the set; hidden files are left out. "
-                                   "\"Publish New Version\" takes the folder as it is then."));
+        auto* note = new QLabel(tr("Every file below this folder is shared with its subfolder; hidden files are left out."));
         note->setWordWrap(true);
         folderLayout->addWidget(note);
         mainLayout->addWidget(folderGroup);
@@ -169,7 +174,7 @@ void Ed3kOwnSetDialog::setupUi()
     auto* basicLayout = new QHBoxLayout(basicGroup);
     basicLayout->addWidget(new QLabel(tr("Name:")));
     m_nameEdit = new QLineEdit;
-    m_nameEdit->setText(m_folder.isEmpty() ? QStringLiteral("New ed3k Set-%1").arg(QDateTime::currentSecsSinceEpoch())
+    m_nameEdit->setText(m_folder.isEmpty() ? QStringLiteral("New ed3k Folder-%1").arg(QDateTime::currentSecsSinceEpoch())
                                            : QFileInfo(m_folder).fileName());
     basicLayout->addWidget(m_nameEdit, 1);
     mainLayout->addWidget(basicGroup);
@@ -184,13 +189,27 @@ void Ed3kOwnSetDialog::setupUi()
     m_kind->addItem(tr("Hidden"), int(Hidden));
     if constexpr (kEd3kSellingShown)
         m_kind->addItem(tr("Paid"), int(Paid));
-    m_kind->addItem(tr("Part of another's set"), int(Part));
+    m_kind->addItem(tr("Part of another's folder"), int(Part));
     kindRow->addWidget(m_kind, 1);
     m_termsButton = new QPushButton(tr("Terms..."));
     connect(m_termsButton, &QPushButton::clicked, this, [this] { (void)askTerms(); });
     kindRow->addWidget(m_termsButton);
     m_termsButton->setVisible(kEd3kSellingShown);
     kindLayout->addLayout(kindRow);
+    // one version, as a torrent, or a list that goes on (file-set.md §4)
+    m_versionRow = new QWidget;
+    auto* versionRow = new QHBoxLayout(m_versionRow);
+    versionRow->setContentsMargins(0, 0, 0, 0);
+    versionRow->addWidget(new QLabel(tr("Files:")));
+    m_fixed = new QRadioButton(tr("Fixed"));
+    m_fixed->setToolTip(tr("As a torrent: the files stay as they are now, its link always means exactly these."));
+    m_fixed->setChecked(true);
+    m_updatable = new QRadioButton(tr("Updatable"));
+    m_updatable->setToolTip(tr("You can add, change and remove files later; who has the link is told."));
+    versionRow->addWidget(m_fixed);
+    versionRow->addWidget(m_updatable);
+    versionRow->addStretch();
+    kindLayout->addWidget(m_versionRow);
     m_kindNote = new QLabel;
     m_kindNote->setWordWrap(true);
     kindLayout->addWidget(m_kindNote);
@@ -200,9 +219,9 @@ void Ed3kOwnSetDialog::setupUi()
     partForm->setContentsMargins(0, 0, 0, 0);
     m_partLink = new QLineEdit;
     m_partLink->setPlaceholderText(QStringLiteral("ed3k:set?key=…&id=…"));
-    partForm->addRow(tr("Set link:"), m_partLink);
+    partForm->addRow(tr("Folder link:"), m_partLink);
     m_partCert = new QLineEdit;
-    m_partCert->setPlaceholderText(tr("ed3kcert:… (only when the set wants one)"));
+    m_partCert->setPlaceholderText(tr("ed3kcert:… (only when the folder wants one)"));
     partForm->addRow(tr("Certificate:"), m_partCert);
     kindLayout->addWidget(m_partBox);
     // file-set.md §5.3: followers downloading by themselves take these by default
@@ -218,11 +237,12 @@ void Ed3kOwnSetDialog::setupUi()
     kindLayout->addWidget(m_extsRow);
     mainLayout->addWidget(kindGroup);
     connect(m_kind, &QComboBox::currentIndexChanged, this, &Ed3kOwnSetDialog::onKindChanged);
+    connect(m_updatable, &QRadioButton::toggled, this, &Ed3kOwnSetDialog::onKindChanged);
     onKindChanged();
 
     auto* btnLayout = new QHBoxLayout;
     btnLayout->addStretch();
-    m_saveButton = new QPushButton(tr("Save"));
+    m_saveButton = new QPushButton(tr("Share"));
     m_saveButton->setDefault(true);
     connect(m_saveButton, &QPushButton::clicked, this, &Ed3kOwnSetDialog::onSave);
     auto* cancelBtn = new QPushButton(tr("Cancel"));
@@ -299,7 +319,7 @@ void Ed3kOwnSetDialog::updateLabels()
     if (m_sharedLabel)
         m_sharedLabel->setText(tr("Shared (%1)").arg(m_sharedTree->topLevelItemCount()));
     if (m_setLabel)
-        m_setLabel->setText(tr("ed3k Set (%1)").arg(m_setTree->topLevelItemCount()));
+        m_setLabel->setText(tr("ed3k Folder (%1)").arg(m_setTree->topLevelItemCount()));
 }
 
 void Ed3kOwnSetDialog::onKindChanged()
@@ -307,18 +327,22 @@ void Ed3kOwnSetDialog::onKindChanged()
     const int k = kind();
     m_termsButton->setEnabled(k == Paid);
     m_partBox->setVisible(k == Part);
-    m_extsRow->setVisible(k != Part);
+    m_versionRow->setVisible(k == Open);
+    m_extsRow->setVisible(k != Part && !fixed());   // nobody follows a fixed one
     if (k == Hidden)
-        m_kindNote->setText(tr("Only who has the link finds and reads the set; the files are shared sealed. The link is "
+        m_kindNote->setText(tr("Only who has the link finds and reads the folder; the files are shared sealed. The link is "
                                "a key: give it to the people who should have it."));
     else if (k == Paid)
         m_kindNote->setText(tr("Everyone sees the list and the price; the files are sealed, buyers with a pass open "
                                "them. Passes are issued in Options → ed3k → Selling."));
     else if (k == Part)
-        m_kindNote->setText(tr("Your files appear in the other author's set, below the folder they opened for parts. "
+        m_kindNote->setText(tr("Your files appear in the other author's folder, below the folder they opened for parts. "
                                "Your part has a key of its own; the owner can ban it."));
+    else if (fixed())
+        m_kindNote->setText(tr("Everyone with the link gets exactly these files. Changed a file? Share the folder again: "
+                               "that is another link."));
     else
-        m_kindNote->setText(tr("Everyone with the link gets the set and its new versions."));
+        m_kindNote->setText(tr("Everyone with the link gets the folder and its new versions."));
 }
 
 bool Ed3kOwnSetDialog::askTerms()
@@ -347,15 +371,15 @@ bool Ed3kOwnSetDialog::askTerms()
 void Ed3kOwnSetDialog::onSave()
 {
     if (title().isEmpty()) {
-        QMessageBox::warning(this, tr("ed3k Set"), tr("Please enter a name for the set."));
+        QMessageBox::warning(this, tr("ed3k Folder"), tr("Please enter a name for the folder."));
         return;
     }
     if (m_folder.isEmpty() && m_setTree->topLevelItemCount() == 0) {
-        QMessageBox::warning(this, tr("ed3k Set"), tr("The set is empty. Add files first."));
+        QMessageBox::warning(this, tr("ed3k Folder"), tr("The folder is empty. Add files first."));
         return;
     }
     if (kind() == Part && m_partLink->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, tr("ed3k Set"), tr("Please paste the link of the set your part goes to."));
+        QMessageBox::warning(this, tr("ed3k Folder"), tr("Please paste the link of the folder your part goes to."));
         return;
     }
     if (kind() == Paid && !m_terms) {
@@ -368,14 +392,15 @@ void Ed3kOwnSetDialog::onSave()
     QPointer<Ed3kOwnSetDialog> self(this);
     const QCborMap part = kind() == Part ? QCborMap{{QStringLiteral("link"), m_partLink->text().trimmed()},
                                                     {QStringLiteral("cert"), m_partCert->text().trimmed()}}
-                                         : QCborMap{};
+                              : fixed()      ? QCborMap{{QStringLiteral("fixed"), true}}
+                                             : QCborMap{};
     m_ipc->publishEd3kOwnSet(m_folder, files(), title(), kind(), Ed3kSetsDialog::parseExts(m_extsEdit->text()),
                              [self](const IpcMessage& r) {
         if (!self)
             return;
         self->m_saveButton->setEnabled(true);
         if (!r.fieldBool(0)) {
-            AsyncMessageBox::warning(self, tr("ed3k Set"), tr("The set was not published: %1").arg(errorOf(r)));
+            AsyncMessageBox::warning(self, tr("ed3k Folder"), tr("The folder was not published: %1").arg(errorOf(r)));
             return;
         }
         const QString id = r.fieldMap(1).value(QStringLiteral("id")).toString();
@@ -385,18 +410,22 @@ void Ed3kOwnSetDialog::onSave()
             return;
         }
         if (self->kind() == Part) {
-            AsyncMessageBox::information(self->parentWidget(), tr("ed3k Set"),
-                                         tr("Your part is being published. Followers of the set see it after their next check."));
+            AsyncMessageBox::information(self->parentWidget(), tr("ed3k Folder"),
+                                         tr("Your part is being published. Followers of the folder see it after their next check."));
             self->accept();
             return;
         }
-        if (!link.isEmpty()) {
+        if (self->fixed()) {
+            AsyncMessageBox::information(self->parentWidget(), tr("ed3k Folder"),
+                                         tr("The folder is being hashed and published. Copy its link or save its .ed3kset file "
+                                            "from My ed3k Folders in Shared Files once its version reads \"fixed\"."));
+        } else if (!link.isEmpty()) {
             QApplication::clipboard()->setText(link);
-            AsyncMessageBox::information(self->parentWidget(), tr("ed3k Set"),
-                                         tr("The set is being published. Its link was copied to the clipboard:\n%1").arg(link));
+            AsyncMessageBox::information(self->parentWidget(), tr("ed3k Folder"),
+                                         tr("The folder is being published. Its link was copied to the clipboard:\n%1").arg(link));
         } else {
-            AsyncMessageBox::information(self->parentWidget(), tr("ed3k Set"),
-                                         tr("The hidden set is being published. Copy its link from My ed3k Sets; it is a key."));
+            AsyncMessageBox::information(self->parentWidget(), tr("ed3k Folder"),
+                                         tr("The hidden folder is being published. Copy its link from My ed3k Folders; it is a key."));
         }
         self->accept();
     }, part);
@@ -415,15 +444,15 @@ void Ed3kOwnSetDialog::sellNew(const QString& id)
             return;
         if (!r.fieldBool(0)) {
             // the set stays listed, not sold: Sell… in My ed3k Sets
-            AsyncMessageBox::warning(self->parentWidget(), tr("ed3k Set"),
-                                     tr("The set was made but not sold: %1\nSell it from My ed3k Sets.").arg(errorOf(r)));
+            AsyncMessageBox::warning(self->parentWidget(), tr("ed3k Folder"),
+                                     tr("The folder was made but not sold: %1\nSell it from My ed3k Folders.").arg(errorOf(r)));
             self->accept();
             return;
         }
         const QString link = r.fieldMap(1).value(QStringLiteral("link")).toString();
         QApplication::clipboard()->setText(link);
-        AsyncMessageBox::information(self->parentWidget(), tr("ed3k Set"),
-                                     tr("The set is sold and being published; buyers need a pass. Issue passes in Options → "
+        AsyncMessageBox::information(self->parentWidget(), tr("ed3k Folder"),
+                                     tr("The folder is sold and being published; buyers need a pass. Issue passes in Options → "
                                         "ed3k → Selling. The link was copied to the clipboard:\n%1")
                                          .arg(link));
         self->accept();

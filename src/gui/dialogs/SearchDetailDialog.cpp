@@ -8,6 +8,7 @@
 #include "SimilarFilesPanel.h"
 #include "prefs/Preferences.h"
 #include "app/SkinIcons.h"
+#include "controls/Ed3kFolderFiles.h"
 
 #include <QTabWidget>
 
@@ -36,16 +37,21 @@ void SearchDetailDialog::setDetails(const QCborMap& details)
     if (m_tabs) {
         const QWidget* current = m_tabs->currentWidget();
         keepPage = current == m_commentsPanel ? Comments
-                 : (current && current == m_similarPage) ? SimilarFiles : Metadata;
+                 : (current && current == m_similarPage) ? SimilarFiles
+                 : (current && current == m_filesPage)   ? Files : Metadata;
     }
 
     m_commentsPanel = nullptr;
     m_similarPage = nullptr;
+    m_filesPage = nullptr;
     delete m_tabs;
     m_tabs = nullptr;
 
     m_fileName = details.value(QLatin1StringView("fileName")).toString();
     m_hash = details.value(QLatin1StringView("hash")).toString();
+    m_ed3kRoot = details.value(QLatin1StringView("ed3kSetFiles")).toInteger() > 0
+                     ? details.value(QLatin1StringView("ed3kRoot")).toString() : QString();
+    m_fileSize = details.value(QLatin1StringView("fileSize")).toInteger();
     setSubjectKey(m_hash);
     setWindowTitle(tr("Details: %1")
         .arg(details.value(QLatin1StringView("fileName")).toString()));
@@ -57,6 +63,7 @@ void SearchDetailDialog::setIpc(IpcClient* ipc)
 {
     m_ipc = ipc;
     addSimilarFilesTab();   // the first build ran before the core was known
+    fetchFolderFiles();
 }
 
 // ── private helpers ────────────────────────────────────────────────────
@@ -65,6 +72,12 @@ void SearchDetailDialog::buildPages(const QCborMap& details, Page pageToSelect)
 {
     m_tabs = new QTabWidget;
     const bool useIcons = thePrefs.useOriginalIcons();
+
+    if (!m_ed3kRoot.isEmpty()) {
+        m_filesPage = new Ed3kFolderFiles(false);
+        m_tabs->addTab(m_filesPage, useIcons ? skinIcon(QStringLiteral(":/icons/Folders.ico")) : QIcon(), tr("Files"));
+        connect(m_tabs, &QTabWidget::currentChanged, this, &SearchDetailDialog::fetchFolderFiles);
+    }
 
     // MFC adds Metadata first and only under extended controls
     // (srchybrid/SearchListCtrl.cpp:121-124).
@@ -93,8 +106,10 @@ void SearchDetailDialog::buildPages(const QCborMap& details, Page pageToSelect)
 
     QWidget* target = (pageToSelect == Metadata && metadataPage) ? metadataPage
                     : (pageToSelect == SimilarFiles && m_similarPage) ? m_similarPage
+                    : (pageToSelect == Files && m_filesPage)          ? static_cast<QWidget*>(m_filesPage)
                                                                        : m_commentsPanel;
     m_tabs->setCurrentWidget(target);
+    fetchFolderFiles();
     contentLayout()->addWidget(m_tabs);
 
     fitToContent();
@@ -109,6 +124,12 @@ void SearchDetailDialog::addSimilarFilesTab()
     SimilarFilesPanel::addTo(m_tabs, m_ipc, m_fileName, m_hash, false);
     if (m_tabs->count() > before)
         m_similarPage = m_tabs->widget(before);
+}
+
+void SearchDetailDialog::fetchFolderFiles()
+{
+    if (m_filesPage && m_ipc && m_tabs->currentWidget() == m_filesPage)
+        m_filesPage->fetch(m_ipc, m_ed3kRoot, m_fileSize);
 }
 
 } // namespace eMule

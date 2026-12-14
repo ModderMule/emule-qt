@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "controls/Ed3kKadModels.h"
 
+#include "search/SearchExprParser.h"
 #include "utils/CountryFlags.h"
 #include "app/SkinIcons.h"
 
@@ -383,27 +384,45 @@ QString KadIncomingModel::titleAt(int r) const
     return QStringLiteral("%1: %2").arg(text, name.isEmpty() ? value(m, "target").toUpper() : name);
 }
 
-QString KadIncomingModel::keywordAt(int r) const
+QString KadIncomingModel::searchWordsAt(int r) const
 {
     if (r < 0 || r >= count())
         return {};
-    const QCborMap& m = row(r);
-    const int type = int(number(m, "type"));
-    const QString name = value(m, "name").trimmed();
-    if (isFileRow(r))
-        return name;   // file name: the search picks its keyword, the rest must match
-    // eD2K kad::IncomingType KeywordSearch 2 / PublishKeyword 5; ed3k kind Keyword 2 + 100 × op
-    const bool search = m_network == Network::Ed2k ? type == 2 : type == 102;
-    const bool store = m_network == Network::Ed2k ? type == 5 : type == 202;
-    if (search)
+    QString name = value(row(r), "name").trimmed();
+    if (isKeywordSearchRow(r))
         return name;
-    if (!store)
+    const bool store = isKeywordStoreRow(r);
+    if (!store && !isFileRow(r))
         return {};
-    // store: "word: file name" (keywords hold no spaces); else the file name only
+    const QString keyword = storeKeywordAt(r);
+    if (!keyword.isEmpty())
+        name = name.mid(keyword.size() + 1).trimmed();
+    // ed3k rows carry at most 255 bytes: the last word may be cut
+    if (m_network == Network::Ed3k && name.toUtf8().size() + keyword.toUtf8().size() >= 250) {
+        while (!name.isEmpty() && name.back().isLetterOrNumber())
+            name.chop(1);
+    }
+    if (name.isEmpty())
+        return {};
+    const QString words = fileNameSearchExpression(name, keyword);
+    // ed3k splits any text itself and takes shorter words
+    return words.isEmpty() && m_network == Network::Ed3k ? name : words;
+}
+
+QString KadIncomingModel::storeKeywordAt(int r) const
+{
+    if (!isKeywordStoreRow(r))
+        return {};
+    // "word: file name", keywords hold no spaces; no word known: the file name only
+    const QString name = value(row(r), "name").trimmed();
     const qsizetype colon = name.indexOf(QStringLiteral(": "));
-    if (colon > 0 && !name.left(colon).contains(u' '))
-        return name.left(colon);
-    return name;
+    return colon > 0 && !name.left(colon).contains(u' ') ? name.left(colon) : QString();
+}
+
+bool KadIncomingModel::isKeywordSearchRow(int r) const
+{
+    // eD2K kad::IncomingType KeywordSearch 2; ed3k kind Keyword 2 + 100 × search 1
+    return r >= 0 && r < count() && number(row(r), "type") == (m_network == Network::Ed2k ? 2 : 102);
 }
 
 QString KadIncomingModel::fileHashAt(int r) const
@@ -487,6 +506,12 @@ QString KadIncomingModel::refusalText(int code, int arg)
     case 9: return tr("already a known client");
     default: return tr("reason %1").arg(code);
     }
+}
+
+bool KadIncomingModel::isKeywordStoreRow(int r) const
+{
+    // eD2K kad::IncomingType PublishKeyword 5; ed3k kind Keyword 2 + 100 × store 2
+    return r >= 0 && r < count() && number(row(r), "type") == (m_network == Network::Ed2k ? 5 : 202);
 }
 
 bool KadIncomingModel::isFileRow(int r) const

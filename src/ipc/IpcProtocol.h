@@ -88,7 +88,7 @@ enum class IpcMsgType : int {
     ConnectToServer      = 141,  ///< [] or [ip: int64, port: int64, addr: string, indexNode?: bool] — indexNode: only its ed3k index node, the eD2K session stays
     DisconnectFromServer = 142,
     ReleaseConnectHold   = 143,  ///< [] — first start wizard closed: do the auto-connect a `--hold-connect` daemon deferred
-    StartSearch          = 150,  ///< [expression, fileType, method, minSize, maxSize, avail, ext, completeSrc, codec, minBitrate, minLength, title, album, artist, blendMeta]
+    StartSearch          = 150,  ///< [expression, fileType, method, minSize, maxSize, avail, ext, completeSrc, codec, minBitrate, minLength, title, album, artist, blendMeta, targetKeyword] — targetKeyword: Kad / ed3k, the word to look up; empty = the longest
     GetSearchResults     = 151,  ///< [searchID, since?: int64] — since = the stamp of the last answer: only rows changed after it. Answer: [ok, rows, stamp, total, more: bool] — more = ask again with stamp
     StopSearch           = 152,  ///< [searchID: int]
     RemoveSearch         = 153,  ///< [searchID: int]
@@ -1241,6 +1241,22 @@ enum class IpcMsgType : int {
     SetEd3kSetFilter        = 1240,
     /// [id, dir ("" the default)] -> [ok] — refused once a file of the set is downloaded
     SetEd3kSetFolder        = 1241,
+    // the GUI's "ed3k Folder": a set added as a torrent is. A set (GetEd3kSets) also has draft,
+    // canUpdate (newer versions may come or be asked for), category, whole list of members
+    /// [link (ed3k:set, or ed3k:file of a manifest), manifest (bytes of a .ed3kset, else empty),
+    ///   name, {root (hex), size} of a search row instead of both] -> [ok, {set, existed (followed already: no draft)}] — fetched and shown, nothing
+    ///   downloads before AcceptEd3kFolder; UnfollowEd3kSet drops it
+    OpenEd3kFolder          = 1265,
+    /// [id, {skipped: [path], dir ("" incoming; the folder goes below it), category, keep (new
+    ///   versions download by themselves), paused}] -> [ok]
+    AcceptEd3kFolder        = 1266,
+    /// [id] -> [ok, set]
+    GetEd3kSet              = 1267,
+    /// [root (hex), size] -> [ok, {title, files: [{index, path, size}], total}] — a look into the
+    ///   manifest of a search row; answered once fetched (up to 3 min)
+    GetEd3kFolderFiles      = 1268,
+    /// Ed3kOwnSetsBridge.cpp: [own set id] -> [ok, {name, data}] — the .ed3kset file to save
+    GetEd3kOwnSetFile       = 1269,
 
     // -- hoster proxy store (proxy.md §10.1), daemon/Ed3kProxyBridge.cpp; (was: 1245-1249 free for it; now multi-author sets)
     /// [] -> [ok, {running, cap, used, seed (pref), rows: [{link (hex), size, name, host, have
@@ -1593,6 +1609,8 @@ enum class IpcMsgType : int {
     GetEd3kOwnSets          = 1145,
     /// [folder ("" = files), files: [path], title, kind, exts: [ext]] -> [ok, {id, link}] — published at once
     /// (a paid one waits for SellEd3k); link "" for a hidden set
+    /// kind 1: + field 5 {fixed: true} — one version for good, its link pins it; a set then has
+    /// fixed, its link "" until published
     /// kind 4 (a part): + field 5 {link (the open set's), cert ("ed3kcert:…", "" none)}
     PublishEd3kOwnSet       = 1146,
     /// [action (1 publish a new version: folder scanned again, seq + 1; 2 unpublish; 3 retitle;

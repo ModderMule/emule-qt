@@ -218,6 +218,7 @@ std::unique_ptr<SearchFile> Ed3kSearch::toSearchFile(const ::ed3k::FoundFile& fo
     file->setEd3k(bytesOf(found.root.bytes), found.ed2k ? bytesOf(*found.ed2k) : QByteArray());
     // AUTHOR of filter lists: the record's publisher (filter-list.md §1)
     file->setEd3kPublisher(bytesOf(found.publisher.bytes));
+    file->setEd3kSet(found.setFiles, found.setSize);
     return file;
 }
 
@@ -256,6 +257,8 @@ int Ed3kSearch::rejudge()
                         found.publisher.bytes.begin());
         found.size = std::uint64_t(f->fileSize());
         found.name = f->fileName().toStdString();
+        found.setFiles = f->ed3kSetFiles();
+        found.setSize = f->ed3kSetSize();
         // was: if (!applyVerdict(*f, m_judge(found)))
         if (!applyVerdict(*f, judge(found)))
             return false;
@@ -281,6 +284,7 @@ int Ed3kSearch::rejudge()
     f.minDuration = params.minLength;
     f.minBitrate = params.minBitrate;
     f.codec = params.codec.trimmed().toUtf8().toStdString();
+    f.keyword = params.targetKeyword.toUtf8().toStdString();
     return f;
 }
 

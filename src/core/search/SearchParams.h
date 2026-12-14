@@ -137,6 +137,9 @@ struct SearchParams {
     QString searchTitle;        ///< Tab title / display name
     QString expression;         ///< Raw search expression string
     QString keyword;            ///< Parsed keyword
+    /// Kad / ed3k: the word whose hash is the search target; empty = the longest one. Set for
+    /// a search from an incoming keyword store. Not persisted.
+    QString targetKeyword;
     QString booleanExpr;        ///< Boolean expression (AND/OR/NOT)
 
     // Filters

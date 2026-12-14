@@ -109,7 +109,7 @@ Ed3kSetsDialog::Ed3kSetsDialog(IpcClient* ipc, QWidget* parent)
     : RememberedSizeDialog(parent)
     , m_ipc(ipc)
 {
-    setWindowTitle(tr("ed3k Sets"));
+    setWindowTitle(tr("ed3k Folders"));
     resize(880, 560);
     auto* layout = new QVBoxLayout(this);
     m_tabs = new QTabWidget(this);
@@ -141,7 +141,7 @@ Ed3kSetsDialog::Ed3kSetsDialog(IpcClient* ipc, QWidget* parent)
     m_policy = new QComboBox(setsPage);
     m_policy->addItem(policyText(0));
     m_policy->addItem(policyText(1));
-    m_policy->setToolTip(tr("Browse only: new files of the set are listed, nothing downloads until you tick it.\n"
+    m_policy->setToolTip(tr("Browse only: new files of the folder are listed, nothing downloads until you tick it.\n"
                             "Download automatically: new files of the chosen file types download as they come."));
     m_filter = button(tr("File Types..."), setsPage);
     m_folder = button(tr("Change Folder..."), setsPage);
@@ -183,7 +183,7 @@ Ed3kSetsDialog::Ed3kSetsDialog(IpcClient* ipc, QWidget* parent)
     side->addWidget(m_info);
     side->addStretch(1);
     setsLayout->addLayout(side);
-    m_tabs->addTab(setsPage, tr("Sets"));
+    m_tabs->addTab(setsPage, tr("Folders"));
 
     // -- Live ------------------------------------------------------------------
     auto* livePage = new QWidget(m_tabs);
@@ -231,7 +231,7 @@ Ed3kSetsDialog::Ed3kSetsDialog(IpcClient* ipc, QWidget* parent)
     help->setObjectName(QStringLiteral("ed3kSetsHelp"));
     const auto helpTip = [this, help, livePage] {
         help->setToolTip(m_tabs->currentWidget() == livePage ? tr("How to broadcast and watch live streams (emule-qt.org)")
-                                                             : tr("How to follow and publish ed3k sets (emule-qt.org)"));
+                                                             : tr("How to follow and publish ed3k folders (emule-qt.org)"));
     };
     connect(m_tabs, &QTabWidget::currentChanged, this, helpTip);
     helpTip();
@@ -537,7 +537,7 @@ std::optional<Ed3kSetsDialog::FollowChoice> Ed3kSetsDialog::askFollow(QWidget* p
                                                                      bool offerWebsite)
 {
     FitDialog d(parent);
-    d.setWindowTitle(tr("Follow ed3k Set"));
+    d.setWindowTitle(tr("Follow ed3k Folder"));
     auto* layout = new QVBoxLayout(&d);
     auto* question = new QLabel(text, &d);
     question->setTextFormat(Qt::PlainText);   // the name is from a link
@@ -554,7 +554,7 @@ std::optional<Ed3kSetsDialog::FollowChoice> Ed3kSetsDialog::askFollow(QWidget* p
     typesRow->addWidget(new QLabel(tr("File types:"), &d));
     const QString defaults = extsText(defaultSetFileTypes());
     auto* types = new QLineEdit(defaults, &d);
-    types->setToolTip(tr("Empty: every file. The set's own file types, if its author gave any, replace the default "
+    types->setToolTip(tr("Empty: every file. The folder's own file types, if its author gave any, replace the default "
                          "unless you change it here."));
     typesRow->addWidget(types, 1);
     layout->addLayout(typesRow);
@@ -571,14 +571,14 @@ std::optional<Ed3kSetsDialog::FollowChoice> Ed3kSetsDialog::askFollow(QWidget* p
     auto* folderRow = new QHBoxLayout;
     folderRow->addWidget(new QLabel(tr("Folder:"), &d));
     auto* folder = new QLineEdit(&d);
-    folder->setPlaceholderText(tr("Default: a folder of the set's own in Incoming"));
+    folder->setPlaceholderText(tr("Default: a folder of its own in Incoming"));
     folderRow->addWidget(folder, 1);
     auto* pick = new QPushButton(tr("Browse..."), &d);
     pick->setAutoDefault(false);
     folderRow->addWidget(pick);
     layout->addLayout(folderRow);
     connect(pick, &QPushButton::clicked, &d, [&] {
-        const QString dir = FolderPickerDialog::getExistingDirectory(&d, ipc, tr("Folder of the ed3k Set"), folder->text());
+        const QString dir = FolderPickerDialog::getExistingDirectory(&d, ipc, tr("Save ed3k Folder To"), folder->text());
         if (!dir.isEmpty())
             folder->setText(dir);
     });
@@ -845,20 +845,20 @@ void Ed3kSetsDialog::followLink()
     if (!m_ipc)
         return;
     bool ok = false;
-    const QString link = QInputDialog::getText(this, tr("Follow ed3k Set"), tr("ed3k:set link:"), QLineEdit::Normal,
+    const QString link = QInputDialog::getText(this, tr("Follow ed3k Folder"), tr("ed3k:set link:"), QLineEdit::Normal,
                                                Clipboard::firstLink(QLatin1StringView("ed3k:set?")), &ok)
                              .trimmed();
     if (!ok || link.isEmpty())
         return;
     // file-set.md §2.3: the members are shown before they download; "browse only" waits for the user
-    const auto choice = askFollow(this, m_ipc, tr("Follow this ed3k set?"), false);
+    const auto choice = askFollow(this, m_ipc, tr("Follow this ed3k folder?"), false);
     if (!choice || !m_ipc)
         return;
     m_ipc->followEd3kSet(link, choice->policy, choice->exts, choice->dir, [self = QPointer(this)](const IpcMessage& r) {
         if (!self)
             return;
         if (!r.fieldBool(0)) {
-            self->showError(tr("The set could not be followed."), r.fieldMap(1));
+            self->showError(tr("The folder could not be followed."), r.fieldMap(1));
             return;
         }
         self->refresh();
@@ -870,7 +870,7 @@ void Ed3kSetsDialog::unfollow()
     const QCborMap s = currentSet();
     if (s.isEmpty() || !m_ipc)
         return;
-    if (PlainMessageBox::question(this, tr("Unfollow ed3k Set"),
+    if (PlainMessageBox::question(this, tr("Unfollow ed3k Folder"),
                               tr("Stop following \"%1\"? The files downloaded stay where they are.")
                                   .arg(s.value(QStringLiteral("title")).toString()))
         != QMessageBox::Yes)
@@ -993,7 +993,7 @@ void Ed3kSetsDialog::changeFolder()
     if (s.isEmpty() || !m_ipc)
         return;
     QMessageBox box(QMessageBox::Question, tr("Change Folder"),
-                    tr("Files of this set go to:\n%1\n\nThe folder can be changed only before the first file of the set "
+                    tr("The files go to:\n%1\n\nThis can be changed only before the first file of the folder "
                        "is downloaded.")
                         .arg(s.value(QStringLiteral("dir")).toString()),
                     QMessageBox::Cancel, this);
@@ -1002,7 +1002,7 @@ void Ed3kSetsDialog::changeFolder()
     box.exec();
     QString dir;
     if (box.clickedButton() == choose) {
-        dir = FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Folder of the ed3k Set"), s.value(QStringLiteral("dir")).toString());
+        dir = FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Save ed3k Folder To"), s.value(QStringLiteral("dir")).toString());
         if (dir.isEmpty())
             return;
     } else if (!reset || box.clickedButton() != reset) {
@@ -1446,7 +1446,7 @@ QStringList Ed3kSetsDialog::skippedPaths() const
 void Ed3kSetsDialog::showError(const QString& what, const QCborMap& reply)
 {
     const QString why = reply.value(QStringLiteral("error")).toString();
-    PlainMessageBox::warning(this, tr("ed3k Sets"), why.isEmpty() ? what : what + QLatin1Char('\n') + why);
+    PlainMessageBox::warning(this, tr("ed3k Folders"), why.isEmpty() ? what : what + QLatin1Char('\n') + why);
 }
 
 } // namespace eMule

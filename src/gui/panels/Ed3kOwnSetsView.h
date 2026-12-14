@@ -53,6 +53,8 @@ private:
     [[nodiscard]] QCborMap rowOf(const QString& id) const;
     void control(int action, const QString& id, const QString& title = {});
     void copyLink(const QString& id);
+    /// Save .ed3kset File…: the manifest, for a website or a forum, as a .torrent is
+    void saveFile(const QString& id);
     void rename(const QString& id);
     /// the file types suggested to followers (file-set.md §5.3, Ed3kOwnSetControl 5)
     void editExts(const QString& id);

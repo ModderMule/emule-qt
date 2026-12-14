@@ -1,9 +1,12 @@
 /// @file tst_Ed3kSetsDialog.cpp
 /// @brief "ed3k Sets" (src/gui/dialogs/Ed3kSetsDialog) driven with hand-built GetEd3kSets /
 /// GetEd3kLive maps, no daemon: the list, the member tree with its boxes, the ticks kept over
-/// a refresh, the live list, a paid set (Buy Pass, the pass in the info), a mount's waiting
+/// a refresh, the live list, adding a folder and its details, a paid set (Buy Pass, the pass in the info), a mount's waiting
 /// version, a broadcast of ours. EMULE_SCREENSHOT_DIR set: a picture of each tab is saved there.
 
+#include "controls/Ed3kFolderFiles.h"
+#include "dialogs/AddEd3kFolderDialog.h"
+#include "dialogs/Ed3kFolderDetailDialog.h"
 #include "dialogs/Ed3kSellDialogs.h"
 #include "dialogs/Ed3kSetsDialog.h"
 
@@ -75,6 +78,8 @@ private slots:
     void listAndMemberTree();
     void liveStreams();
     void aPaidSetAndAWaitingMount();
+    void addingAFolder();
+    void aFoldersDetails();
 };
 
 void tst_Ed3kSetsDialog::listAndMemberTree()
@@ -230,6 +235,81 @@ void tst_Ed3kSetsDialog::aPaidSetAndAWaitingMount()
     QCOMPARE(liveBuy->isHidden(), !kEd3kSellingShown);
     QCOMPARE(live->topLevelItem(0)->text(1), Ed3kSetsDialog::paidStateText(0));
     QCOMPARE(Ed3kSetsDialog::memberStateText(6), QStringLiteral("Waiting for the key"));
+}
+
+/// As a torrent is added: the list comes late, every box ticked, a fixed one never updates.
+void tst_Ed3kSetsDialog::addingAFolder()
+{
+    AddEd3kFolderDialog::Context ctx;
+    ctx.categories = {QStringLiteral("All"), QStringLiteral("Photos")};
+    ctx.category = 1;
+    QCborMap set = sets(-1).value(QStringLiteral("sets")).toArray().at(0).toMap();
+    const QCborArray members = set.take(QStringLiteral("members")).toArray();
+    set.insert(QStringLiteral("canUpdate"), false);
+    AddEd3kFolderDialog dlg(ctx, set, false);
+    dlg.show();
+    auto* tree = dlg.findChild<QTreeWidget*>();
+    QVERIFY(tree);
+    QCOMPARE(tree->topLevelItemCount(), 0);
+    QVERIFY(dlg.windowTitle().contains(QStringLiteral("Season one")));
+
+    set.insert(QStringLiteral("members"), members);
+    dlg.setSet(set);
+    QCOMPARE(tree->topLevelItemCount(), 3);
+    QTreeWidgetItem* extras = nullptr;
+    for (int n = 0; n < tree->topLevelItemCount(); ++n) {
+        QCOMPARE(tree->topLevelItem(n)->checkState(0), Qt::Checked);
+        if (tree->topLevelItem(n)->childCount() > 0)
+            extras = tree->topLevelItem(n);
+    }
+    QVERIFY(extras);
+    QCOMPARE(extras->text(0), QStringLiteral("Extras"));
+    const auto total = [&dlg] {
+        for (const QLabel* l : dlg.findChildren<QLabel*>())
+            if (l->text().contains(QStringLiteral("of 4")))
+                return l->text();
+        return QString();
+    };
+    QTRY_VERIFY(total().startsWith(QStringLiteral("4 of 4")));
+    shoot(dlg, QStringLiteral("add-ed3k-folder.png"));
+    extras->setCheckState(0, Qt::Unchecked);
+    QTRY_VERIFY(total().startsWith(QStringLiteral("2 of 4")));
+    QCheckBox* keep = nullptr;
+    for (QCheckBox* b : dlg.findChildren<QCheckBox*>())
+        if (b->text().startsWith(QStringLiteral("Keep up to date")))
+            keep = b;
+    QVERIFY(keep);
+    QVERIFY(!keep->isEnabled());
+    QVERIFY(!keep->isChecked());
+
+    // one with an author behind it: offered, off by itself
+    set.insert(QStringLiteral("canUpdate"), true);
+    AddEd3kFolderDialog updatable(ctx, set, false);
+    for (const QCheckBox* b : updatable.findChildren<QCheckBox*>())
+        if (b->text().startsWith(QStringLiteral("Keep up to date")))
+            QVERIFY(b->isEnabled() && !b->isChecked());
+}
+
+/// Details of a folder: its files as a tree.
+void tst_Ed3kSetsDialog::aFoldersDetails()
+{
+    Ed3kFolderDetailDialog dlg(nullptr, sets(-1).value(QStringLiteral("sets")).toArray().at(0).toMap());
+    dlg.show();
+    auto* files = dlg.findChild<Ed3kFolderFiles*>();
+    QVERIFY(files);
+    QVERIFY(files->isVisible());   // the Files tab first
+    auto* tree = files->findChild<QTreeWidget*>();
+    QCOMPARE(tree->topLevelItemCount(), 3);
+    bool extras = false;
+    for (int n = 0; n < 3; ++n)
+        extras |= tree->topLevelItem(n)->text(0) == QStringLiteral("Extras") && tree->topLevelItem(n)->childCount() == 2;
+    QVERIFY(extras);
+    shoot(dlg, QStringLiteral("ed3k-folder-details.png"));
+
+    // a search row's: names and sizes only
+    Ed3kFolderFiles plain(false);
+    plain.setFiles(Ed3kFolderFiles::filesOf(sets(-1).value(QStringLiteral("sets")).toArray().at(0).toMap().value(QStringLiteral("members")).toArray()));
+    QCOMPARE(plain.findChild<QTreeWidget*>()->topLevelItemCount(), 3);
 }
 
 QTEST_MAIN(tst_Ed3kSetsDialog)

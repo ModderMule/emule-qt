@@ -148,6 +148,9 @@ inline constexpr auto kTorrentMimeType = "application/x-bittorrent";
 /// No registration either; the name other Linux download managers use for .dlc.
 inline constexpr auto kDlcMimeType = "application/x-dlc";
 
+/// An ed3k folder (a set's manifest); ours alone.
+inline constexpr auto kEd3kSetMimeType = "application/x-ed3kset";
+
 /// Basename of the .desktop file, the icon, and the Wayland app id / WM class.
 /// They have to agree or the desktop cannot tie the window to its launcher.
 inline constexpr auto kDesktopId = "emuleqt";

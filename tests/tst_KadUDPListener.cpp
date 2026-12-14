@@ -50,6 +50,8 @@ private slots:
     void findNodeIDByIP_queued();
     void expireClientSearch_noRequester();
 
+    void publishKeyReq_namesTheKeyword();
+
     // Answers nobody asked for
     void findBuddyRes_unrequestedIsIgnored();
     void findBuddyRes_keepsOfferKeyForRefresh();
@@ -208,6 +210,24 @@ void deliver(const QByteArray& packet, uint32 ip)
 }
 
 } // namespace
+
+// The wire has the hash of the lower-case word only; the name has its own case.
+void tst_KadUDPListener::publishKeyReq_namesTheKeyword()
+{
+    eMule::testing::KadFixture kadFixture;
+    UInt128 key;
+    getKeywordHash(QStringLiteral("urban"), key);
+    SafeMemFile io;
+    io.writeUInt8(KADEMLIA2_PUBLISH_KEY_REQ);
+    io::writeUInt128(io, key);
+    io.writeUInt16(1);
+    io::writeUInt128(io, UInt128(uint32{0x1234}));
+    io::writeKadTagList(io, {Tag(FT_FILENAME, QStringLiteral("Urban Legend.avi")), Tag(FT_FILESIZE, uint32{1000})});
+    deliver(io.buffer(), 0xC0A80105);   // 192.168.1.5: no distance check
+    const auto rows = Kademlia::getInstanceUDPListener()->incomingLog().snapshot();
+    QCOMPARE(rows.size(), std::size_t{1});
+    QCOMPARE(rows.front().name, QStringLiteral("urban: Urban Legend.avi"));
+}
 
 // The check value is our Kad ID inverted, which anyone can compute: without the
 // "did we ask" test one datagram made its sender our callback relay.

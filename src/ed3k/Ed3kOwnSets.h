@@ -49,6 +49,10 @@
 /// - was: ToDo: a part under the anonymous key (no anonymous twin of setPartPublish yet).
 ///   (done: a part and a co-owned set publish under either key, setPartPublish /
 ///   setPublishJoint with the set's key)
+/// - A fixed set (the GUI's "ed3k Folder", as a torrent): one version for good. Its link pins it
+///   (`b3`, `sz`), no folder watch, no new version; a file that changed or is gone is no longer
+///   shared, the manifest stays. fileOf(): the manifest to save as .ed3kset.
+/// - Open members carry their eD2K hash (Member.ed2k), never in a set of the anonymous key.
 /// - Posts from websites (name.md §6.6): postAuthor() says what a post would be published as,
 ///   post() writes the posted files into the part's folder (a new part: own-sets/posts/<part
 ///   id>, its own key) and publishes a new version.
@@ -141,6 +145,7 @@ public:
         Kind kind = Kind::Open;
         bool published = false;
         bool building = false;    ///< a version is being made
+        bool fixed = false;       ///< one version for good; `link` pins it ("" until published)
         QString scope;            ///< hex of a paid set's scope; empty: not sold
         bool sold = false;        ///< sold now (not stopped)
         bool stopped = false;
@@ -186,8 +191,11 @@ public:
     /// A new set of @p folder (every file below it) or @p files, published at once (a paid
     /// one once sold: sell()). The id. The error is user-visible.
     /// @p exts: file types suggested to followers (§5.3), normalised here.
+    /// @p fixed (open sets only): one version for good, see the header.
     std::expected<QString, QString> create(const QString& title, const QString& folder, const QStringList& files, Kind kind,
-                                           const QStringList& exts = {});
+                                           const QStringList& exts = {}, bool fixed = false);
+    /// The manifest of a published open set (what a `.ed3kset` file holds): file name, bytes.
+    [[nodiscard]] std::expected<std::pair<QString, QByteArray>, QString> fileOf(const QString& id) const;
     /// A part of the open set of @p setLink (Kind::Part, multi-author-set.md §3.3) with a key of
     /// its own; @p cert: an issuer's certificate for that key (certText; empty: none, later
     /// with setPartCert). Published at once.
@@ -295,6 +303,7 @@ private:
         std::optional<std::uint64_t> epoch;   ///< paid: sealed with this epoch's key
         bool sealed = false;      ///< hidden: sealed with the link's k_data
         QString sealedPath;       ///< the sealed copy; empty: open
+        QByteArray ed2k;          ///< eD2K hash (16 B) of an open member; empty: not hashed yet
     };
     struct Set {
         QByteArray id;
@@ -308,6 +317,10 @@ private:
         QString scope;            ///< hex, sold
         QByteArray offer;         ///< in the version published
         bool published = false;
+        bool fixed = false;       ///< one version for good
+        /// fixed: the version's manifest, what the link pins
+        std::optional<::ed3k::Root> pin;
+        std::uint64_t pinSize = 0;
         std::vector<Member> members;
         std::optional<::ed3k::Root> manifest;   ///< shared now (sealed for hidden)
         std::optional<::ed3k::Topic> head;
@@ -356,6 +369,8 @@ private:
     /// "the files are under @p files, the set under @p set: share the set under @p files?"
     [[nodiscard]] static QString keyRefusal(::ed3k::KeyKind files, ::ed3k::KeyKind set);
     void unshareSet(Set& s);
+    /// Why a fixed set is not altered; empty: it may be.
+    [[nodiscard]] static QString fixedRefusal(const Set& s);
     /// The watcher follows the published folder sets (and their subfolders now); none while off.
     /// The subfolders are walked on a worker (was: here, on each folder event).
     void updateWatch();

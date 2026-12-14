@@ -106,7 +106,7 @@ Ed3kSetRulesDialog::Ed3kSetRulesDialog(const QCborMap& open, const QString& titl
 {
     setWindowTitle(tr("Visitor Parts of \"%1\"").arg(title));
     auto* layout = new QVBoxLayout(this);
-    m_enabled = new QCheckBox(tr("Others may add parts to this set"));
+    m_enabled = new QCheckBox(tr("Others may add parts to this folder"));
     layout->addWidget(m_enabled);
     auto* note = new QLabel(tr("Each author publishes their part under their own key; followers see it below the folder "
                                "named here. Authors you ban or limit lose their parts with the next version."));
@@ -239,8 +239,8 @@ Ed3kSetMountDialog::Ed3kSetMountDialog(QWidget* parent)
 {
     setWindowTitle(tr("Hand Over Folder"));
     auto* layout = new QVBoxLayout(this);
-    auto* note = new QLabel(tr("A folder of this set shows another author's set: whatever they publish there "
-                               "appears in yours. Download their set first; the version you hold is named."));
+    auto* note = new QLabel(tr("A subfolder of this folder shows another author's ed3k folder: whatever they publish there "
+                               "appears in yours. Download theirs first; the version you hold is named."));
     note->setWordWrap(true);
     layout->addWidget(note);
     auto* form = new QFormLayout;
@@ -249,7 +249,7 @@ Ed3kSetMountDialog::Ed3kSetMountDialog(QWidget* parent)
     form->addRow(tr("Folder:"), m_path);
     m_link = new QLineEdit;
     m_link->setPlaceholderText(QStringLiteral("ed3k:set?key=…&id=…"));
-    form->addRow(tr("Their set's link:"), m_link);
+    form->addRow(tr("Link of their ed3k folder:"), m_link);
     m_maxSize = mibBox();
     form->addRow(tr("Size limit:"), m_maxSize);
     m_maxFiles = countBox();
@@ -277,7 +277,7 @@ Ed3kIssueCertDialog::Ed3kIssueCertDialog(QWidget* parent)
 {
     setWindowTitle(tr("Issue Certificate"));
     auto* layout = new QVBoxLayout(this);
-    auto* note = new QLabel(tr("A certificate lets the author post parts to sets that name your issuer key. "
+    auto* note = new QLabel(tr("A certificate lets the author post parts to ed3k folders that name your issuer key. "
                                "The author sends you the key of their part."));
     note->setWordWrap(true);
     layout->addWidget(note);
@@ -315,8 +315,8 @@ Ed3kJoinCoOwnerDialog::Ed3kJoinCoOwnerDialog(const QString& coOwnerKey, QWidget*
 {
     setWindowTitle(tr("Join as Co-owner"));
     auto* layout = new QVBoxLayout(this);
-    auto* note = new QLabel(tr("Send your co-owner key to the owner of the set. Their invitation names it; "
-                               "with it you publish new versions of their set from a folder here."));
+    auto* note = new QLabel(tr("Send your co-owner key to the owner of the folder. Their invitation names it; "
+                               "with it you publish new versions of their ed3k folder from a folder here."));
     note->setWordWrap(true);
     layout->addWidget(note);
     auto* form = new QFormLayout;
@@ -339,7 +339,7 @@ Ed3kJoinCoOwnerDialog::Ed3kJoinCoOwnerDialog(const QString& coOwnerKey, QWidget*
     folderRow->addWidget(m_folder, 1);
     auto* browse = new QPushButton(tr("Browse..."));
     connect(browse, &QPushButton::clicked, this, [this] {
-        const QString dir = QFileDialog::getExistingDirectory(this, tr("Folder of the Set"), m_folder->text());
+        const QString dir = QFileDialog::getExistingDirectory(this, tr("Folder to Publish"), m_folder->text());
         if (!dir.isEmpty())
             m_folder->setText(dir);
     });

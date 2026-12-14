@@ -46,6 +46,7 @@
 #endif
 #include "panels/UsenetPanel.h"
 #include "utils/ContainerDrop.h"
+#include "utils/Ed3kFolderFile.h"
 
 #include "IpcMessage.h"
 #include "net/BindAddress.h"
@@ -1194,6 +1195,16 @@ void MainWindow::dragMoveEvent(QDragMoveEvent* event)
 
 void MainWindow::dropEvent(QDropEvent* event)
 {
+    // ed3k folders: the add dialog, as for a .torrent
+    if (const QStringList folders = gui::ed3kFolderDropFiles(event->mimeData()); thePrefs.ed3kEnabled() && !folders.isEmpty()) {
+        event->acceptProposedAction();
+        // not modal inside the drop: the drag source waits for it
+        QTimer::singleShot(0, this, [this, folders] {
+            for (const QString& path : folders)
+                AddEd3kFolderDialog::openFile(ed3kFolderContext(), path);
+        });
+        return;
+    }
 #ifdef EMULE_HAVE_HOSTER_JD
     // Hoster downloads off: the drop is taken, and the prompt names the switch
     if (m_hosterPanel && !gui::containerDropFiles(event->mimeData()).isEmpty() && !thePrefs.hosterDownloadsOn()) {
@@ -2822,12 +2833,20 @@ void MainWindow::setupPages()
     addPage(m_searchPanel);
     connect(m_searchPanel, &SearchPanel::indexerOptionsRequested, this,
             [this] { showOptionsDialog(OptionsDialog::PageIndexers); });
+    connect(m_searchPanel, &SearchPanel::ed3kFolderRequested, this,
+            [this](const QString& root, qint64 size, const QString& name, int category) {
+                auto ctx = ed3kFolderContext();
+                ctx.category = category;
+                ctx.taken = [name] { StatusBarNotifier::post(tr("ed3k folder added: %1").arg(name), 4000); };   // the search stays
+                AddEd3kFolderDialog::openFound(ctx, root, size, name);
+            });
     connect(m_searchPanel, &SearchPanel::feedOptionsRequested, this,
             [this] { showOptionsDialog(OptionsDialog::PageFeeds); });
 
-    // "Search Keyword" / "Search Hash" from the Kad Incoming Searches lists → SearchPanel
-    connect(m_kadPanel, &KadPanel::searchRequested, this, [this](const QString& expression, int method) {
-        m_searchPanel->startSearchFromExternal(expression, {}, method);
+    // "Search Keyword" / "Search File Name" / "Search Hash" from the Kad Incoming Searches lists → SearchPanel
+    connect(m_kadPanel, &KadPanel::searchRequested, this,
+            [this](const QString& expression, int method, const QString& targetKeyword) {
+        m_searchPanel->startSearchFromExternal(expression, {}, method, {}, targetKeyword);
         switchToTab(TabSearch);
     });
 
@@ -3424,6 +3443,20 @@ QString MainWindow::coreLoadingText() const
     return tr("The core is loading its files…");
 }
 
+AddEd3kFolderDialog::Context MainWindow::ed3kFolderContext()
+{
+    AddEd3kFolderDialog::Context ctx;
+    ctx.parent = this;
+    ctx.ipc = m_ipc;
+    ctx.categories = m_transferPanel ? m_transferPanel->categoryNames() : QStringList();
+    ctx.category = m_searchPanel ? m_searchPanel->downloadCategory() : 0;
+    ctx.taken = [self = QPointer(this)] {
+        if (self)
+            self->switchToTab(TabTransfers);
+    };
+    return ctx;
+}
+
 void MainWindow::addPage(QWidget* page)
 {
     // Resizes the page with the window down to its minimum size hint, scrolls below
@@ -3447,6 +3480,8 @@ void MainWindow::setStatusRole(QLabel* label, int role)
 bool MainWindow::isOurDrop(const QMimeData* mime)
 {
     if (!gui::nzbDropCandidates(mime).isEmpty())
+        return true;
+    if (thePrefs.ed3kEnabled() && !gui::ed3kFolderDropFiles(mime).isEmpty())
         return true;
 #ifdef EMULE_HAVE_HOSTER_JD
     if (!gui::containerDropFiles(mime).isEmpty())

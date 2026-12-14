@@ -28,6 +28,7 @@
 #include "utils/CommandLine.h"
 #include "utils/Log.h"
 #include "utils/ContainerDrop.h"
+#include "utils/Ed3kFolderFile.h"
 #include "utils/TorrentLinks.h"
 
 #include <QApplication>
@@ -424,7 +425,8 @@ void CommandLineExec::openArguments(QStringList args, ExternalLinkHandler& linkH
             path = QUrl(path).toLocalFile();
 
         const bool isTorrent = gui::kBitTorrentBuilt && gui::isTorrentFilePath(path);
-        if (!path.endsWith(QStringLiteral(".nzb"), Qt::CaseInsensitive) && !isTorrent && !gui::isContainerFilePath(path))
+        if (!path.endsWith(QStringLiteral(".nzb"), Qt::CaseInsensitive) && !isTorrent && !gui::isContainerFilePath(path)
+            && !gui::isEd3kFolderPath(path))
             continue;
         if (!QFileInfo(path).isFile())
             continue;

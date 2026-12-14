@@ -508,10 +508,14 @@ void KadPanelBase::onIncomingContextMenu(const QPoint& pos)
     if (!proxy)
         return;
     const int row = index.isValid() ? proxy->mapToSource(index).row() : -1;
-    const QString keyword = row >= 0 ? m_incomingModel->keywordAt(row) : QString();
+    const QString words = row >= 0 ? m_incomingModel->searchWordsAt(row) : QString();
+    const bool byKeyword = row < 0 || m_incomingModel->isKeywordSearchRow(row);
     QMenu menu(this);
-    QAction* searchKeyword = menu.addAction(skinIcon(QStringLiteral(":/icons/KadFileSearch.ico")), tr("Search Keyword"));
-    searchKeyword->setEnabled(!keyword.isEmpty());
+    QAction* searchWords = menu.addAction(skinIcon(QStringLiteral(":/icons/KadFileSearch.ico")),
+                                          byKeyword ? tr("Search Keyword") : tr("Search File Name"));
+    searchWords->setEnabled(!words.isEmpty());
+    // read before exec(): the rows may be replaced while the menu is open
+    const QString targetKeyword = row >= 0 ? m_incomingModel->storeKeywordAt(row) : QString();
     // eD2K source/notes rows: the target is a file hash, servers can search it
     QAction* searchHash = nullptr;
     QString hash;
@@ -523,8 +527,8 @@ void KadPanelBase::onIncomingContextMenu(const QPoint& pos)
     addAutoScrollAction(&menu);
     QAction* chosen = menu.exec(m_incomingView->viewport()->mapToGlobal(pos));
     // SearchType: Automatic 0 (a hash term goes to the server, or the global UDP sweep), Kademlia 3, Ed3k 9
-    if (chosen == searchKeyword)
-        emit searchRequested(keyword, m_network == KadIncomingModel::Network::Ed2k ? 3 : 9);
+    if (chosen == searchWords)
+        emit searchRequested(words, m_network == KadIncomingModel::Network::Ed2k ? 3 : 9, targetKeyword);
     else if (chosen && chosen == searchHash)
         emit searchRequested(QStringLiteral("ed2k::") + hash, 0);
 }

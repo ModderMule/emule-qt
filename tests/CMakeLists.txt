@@ -954,7 +954,9 @@ target_link_libraries(tst_TrayIconWin PRIVATE eMule::Core Qt6::Widgets)
 emule_add_test(tst_KadIncomingGraph FOLDER "GUI"
     SOURCES tst_KadIncomingGraph.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/controls/KadIncomingGraph.cpp"
-            "${CMAKE_SOURCE_DIR}/src/gui/controls/KadLookupGraph.cpp")
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/KadLookupGraph.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/Ed3kKadModels.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/CountryFlags.cpp")
 target_include_directories(tst_KadIncomingGraph PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
 target_link_libraries(tst_KadIncomingGraph PRIVATE eMule::Core Qt6::Widgets)
 
@@ -1038,6 +1040,14 @@ target_link_libraries(tst_MassRenameDialog PRIVATE
 emule_add_test(tst_Ed3kSetsDialog FOLDER "Gui"
     SOURCES tst_Ed3kSetsDialog.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSetsDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/AddEd3kFolderDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kFolderDetailDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/PasteTextDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/Ed3kFolderFiles.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentFileTree.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/Ed3kFolderFile.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/IpcFeedback.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/MenuUtils.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSellDialogs.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
@@ -1092,6 +1102,7 @@ emule_add_test(tst_Ed3kOwnSetDialog FOLDER "Gui"
     SOURCES tst_Ed3kOwnSetDialog.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kOwnSetDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/panels/Ed3kOwnSetsView.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/Ed3kFolderFile.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSellDialogs.cpp"
@@ -1764,6 +1775,8 @@ emule_add_test(tst_Ed3kDownloadRows FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/Ed3kDownloadRows.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/DownloadListModel.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/CategoryFilterProxy.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/FilterEdit.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/DownloadProgressDelegate.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/BarShader.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ClientIcons.cpp"
@@ -1944,6 +1957,9 @@ emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/NzbFileChooserDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/PasteTextDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/SearchDetailDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/Ed3kFolderFiles.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentFileTree.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSetsDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/UsenetArchiveEntryDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/UsenetDetailsDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/WebLinksDialog.cpp"

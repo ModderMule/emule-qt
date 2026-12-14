@@ -3,11 +3,13 @@
 /// hand-built GetEd3kDownloads CBOR: the block runs (utils/BlockRuns) as the eD2K bar's gaps,
 /// pending blocks and sources per 4 MiB piece; the bar painted by eD2K's painter.
 
+#include "controls/CategoryFilterProxy.h"
 #include "controls/DownloadListModel.h"
 #include "controls/DownloadProgressDelegate.h"
 #include "controls/Ed3kDownloadRows.h"
 #include "utils/BlockRuns.h"
 
+#include <QAbstractItemModelTester>
 #include <QCborArray>
 #include <QCborMap>
 #include <QIcon>
@@ -45,7 +47,124 @@ private slots:
     void aCompletingRowShowsItsStep();
     void networksColumn();
     void candidatesShowAsNetworksAndSources();
+    void aFolderHoldsItsFiles();
+    void aFolderIsFoundByItsFiles();
 };
+
+namespace {
+
+QCborMap member(const QString& root, const QString& path, int state = 0)
+{
+    return QCborMap{{QStringLiteral("root"), root}, {QStringLiteral("name"), path.section(QLatin1Char('/'), -1)},
+                    {QStringLiteral("size"), 1000}, {QStringLiteral("done"), 250}, {QStringLiteral("state"), state},
+                    {QStringLiteral("sources"), 2}, {QStringLiteral("set"), QStringLiteral("set|7")},
+                    {QStringLiteral("setPath"), path}};
+}
+
+QCborMap folderRow()
+{
+    return QCborMap{{QStringLiteral("root"), QStringLiteral("set|7")}, {QStringLiteral("network"), QStringLiteral("set")},
+                    {QStringLiteral("name"), QStringLiteral("Holiday")}, {QStringLiteral("size"), 2000},
+                    {QStringLiteral("done"), 500}, {QStringLiteral("files"), 2}};
+}
+
+std::vector<DownloadRow> rowsOf(const QCborArray& downloads)
+{
+    return ed3kDownloadRows(QCborMap{{QStringLiteral("downloads"), downloads}});
+}
+
+} // namespace
+
+/// An ed3k folder: one row, its files below it, their sources below those.
+void tst_Ed3kDownloadRows::aFolderHoldsItsFiles()
+{
+    const QCborMap alone{{QStringLiteral("root"), QStringLiteral("cc")}, {QStringLiteral("name"), QStringLiteral("alone.bin")},
+                         {QStringLiteral("size"), 10}};
+    DownloadListModel model;
+    QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+    model.setDownloads(rowsOf({member(QStringLiteral("aa"), QStringLiteral("day 1/a.jpg")), alone,
+                               member(QStringLiteral("bb"), QStringLiteral("b.jpg")), folderRow()}));
+    QCOMPARE(model.rowCount(), 2);
+    QCOMPARE(model.downloadCount(), 4);
+    QCOMPARE(model.fileCount(), 3);
+
+    const QModelIndex folder = model.index(1, 0);
+    QCOMPARE(model.hashOf(folder), QStringLiteral("set|7"));
+    QVERIFY(model.downloadOf(folder)->isFolder());
+    QVERIFY(!model.downloadOf(folder)->isNetworkJob());
+    QVERIFY(folder.data(kFolderRowRole).toBool());
+    QVERIFY(!model.isSourceRow(folder));
+    QCOMPARE(model.rowCount(folder), 2);
+    QCOMPARE(model.membersOf(QStringLiteral("set|7")).size(), std::size_t(2));
+
+    // a member is a download, its name with the subfolder
+    const QModelIndex a = model.index(0, 0, folder);
+    QCOMPARE(a.parent(), folder);
+    QVERIFY(!model.isSourceRow(a));
+    QCOMPARE(model.hashOf(a), QStringLiteral("aa"));
+    QCOMPARE(a.data().toString(), QStringLiteral("day 1/a.jpg"));
+    QCOMPARE(model.indexAt(0).data().toString(), QStringLiteral("alone.bin"));
+
+    // its sources are one level down
+    SourceRow src;
+    src.userHash = QStringLiteral("n1");
+    src.userName = QStringLiteral("peer");
+    model.setSources(QStringLiteral("aa"), {src});
+    const QPersistentModelIndex source(model.index(0, 0, a));
+    QVERIFY(model.isSourceRow(source));
+    QCOMPARE(source.parent(), a);
+    QCOMPARE(model.sourceAt(source)->userName, QStringLiteral("peer"));
+    QCOMPARE(model.hashOf(source), QStringLiteral("aa"));
+
+    // a file above leaves, one of the folder completes: the rest stays where it is
+    const QPersistentModelIndex b(model.index(1, 0, folder));
+    model.setDownloads(rowsOf({member(QStringLiteral("aa"), QStringLiteral("day 1/a.jpg")),
+                               member(QStringLiteral("bb"), QStringLiteral("b.jpg"), 3), folderRow()}));
+    QCOMPARE(model.rowCount(), 1);
+    QVERIFY(source.isValid() && b.isValid());
+    QCOMPARE(model.hashOf(b), QStringLiteral("bb"));
+    QVERIFY(model.downloadOf(b)->isComplete());
+    QCOMPARE(b.parent().row(), 0);
+
+    // more members; then the folder goes with what it holds, one file stays on its own
+    model.setDownloads(rowsOf({member(QStringLiteral("dd"), QStringLiteral("d.jpg")), member(QStringLiteral("bb"), QStringLiteral("b.jpg")),
+                               member(QStringLiteral("aa"), QStringLiteral("day 1/a.jpg")), folderRow()}));
+    QCOMPARE(model.rowCount(model.index(0, 0)), 3);
+    model.setDownloads(rowsOf({member(QStringLiteral("bb"), QStringLiteral("b.jpg"))}));
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.downloadCount(), 1);
+    QCOMPARE(model.index(0, 0).data().toString(), QStringLiteral("b.jpg"));   // no folder: the plain name
+
+    // and back below it
+    model.setDownloads(rowsOf({member(QStringLiteral("bb"), QStringLiteral("b.jpg")), folderRow()}));
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.rowCount(model.index(0, 0)), 1);
+    model.setDownloads({});
+    QCOMPARE(model.rowCount(), 0);
+}
+
+/// The filter box and the sort: through the view's proxies.
+void tst_Ed3kDownloadRows::aFolderIsFoundByItsFiles()
+{
+    DownloadListModel model;
+    DownloadSortProxy sorted;
+    sorted.setSourceModel(&model);
+    sorted.setSortRole(Qt::UserRole);
+    CategoryFilterProxy shown;
+    shown.setSourceModel(&sorted);
+    shown.sort(DownloadListModel::ColFileName, Qt::DescendingOrder);
+    model.setDownloads(rowsOf({member(QStringLiteral("aa"), QStringLiteral("a.jpg")), member(QStringLiteral("bb"), QStringLiteral("b.jpg")), folderRow()}));
+    QCOMPARE(shown.rowCount(), 1);
+    const QModelIndex folder = shown.index(0, 0);
+    QCOMPARE(shown.rowCount(folder), 2);
+    QCOMPARE(shown.index(0, 0, folder).data().toString(), QStringLiteral("b.jpg"));
+    shown.setTextFilter({QStringLiteral("a.jpg")}, 0);
+    QCOMPARE(shown.rowCount(), 1);
+    shown.setTextFilter({QStringLiteral("holiday")}, 0);
+    QCOMPARE(shown.rowCount(), 1);
+    shown.setTextFilter({QStringLiteral("nothing")}, 0);
+    QCOMPARE(shown.rowCount(), 0);
+}
 
 void tst_Ed3kDownloadRows::aCompletingRowShowsItsStep()
 {

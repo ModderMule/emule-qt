@@ -1,6 +1,6 @@
 #include "pch.h"
 /// @file Ed3kOwnSetsView.cpp
-/// @brief "My ed3k Sets" — implementation.
+/// @brief "My ed3k Folders" — implementation.
 
 #include "panels/Ed3kOwnSetsView.h"
 #include "dialogs/Ed3kSetsDialog.h"
@@ -28,6 +28,12 @@
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QDir>
+#include <QFileDialog>
+#include <QSaveFile>
+#include <QStandardPaths>
+
+#include "utils/Ed3kFolderFile.h"
 
 namespace eMule {
 
@@ -105,15 +111,18 @@ void Ed3kOwnSetsView::choosePublishNewVersion(QWidget* parent)
         // a paid set not sold yet has no version to follow
         if (m.value(QStringLiteral("kind")).toInteger() == 3 && m.value(QStringLiteral("scope")).toString().isEmpty())
             continue;
+        // a fixed one keeps its version
+        if (m.value(QStringLiteral("fixed")).toBool())
+            continue;
         titles << m.value(QStringLiteral("title")).toString();
         ids << m.value(QStringLiteral("id")).toString();
     }
     if (ids.isEmpty()) {
-        AsyncMessageBox::information(parent, tr("Publish New Version"), tr("You have no ed3k sets yet. Create one first."));
+        AsyncMessageBox::information(parent, tr("Publish New Version"), tr("You have no updatable ed3k folders yet. Create one first."));
         return;
     }
     bool ok = false;
-    const QString title = QInputDialog::getItem(parent, tr("Publish New Version"), tr("ed3k set:"), titles, 0, false, &ok);
+    const QString title = QInputDialog::getItem(parent, tr("Publish New Version"), tr("ed3k folder:"), titles, 0, false, &ok);
     if (ok)
         control(1, ids.value(titles.indexOf(title)));
 }
@@ -126,11 +135,22 @@ void Ed3kOwnSetsView::addSetActions(QMenu* menu, const QString& id)
     const bool sold = !row.value(QStringLiteral("scope")).toString().isEmpty();
     const bool stopped = row.value(QStringLiteral("stopped")).toBool();
     const bool published = row.value(QStringLiteral("published")).toBool();
+    // one version for good: no new one, no other name, no guests
+    const bool fixed = row.value(QStringLiteral("fixed")).toBool();
+    const bool open = row.value(QStringLiteral("kind")).toInteger() == 1;
 
-    menu->addAction(tr("Publish New Version"), this, [this, id] { control(1, id); })->setEnabled(have && (!paid || sold));
-    menu->addAction(menuIcon("eD2kLink.ico"), tr("Copy Link"), this, [this, id] { copyLink(id); })->setEnabled(have && (!paid || sold));
-    menu->addAction(tr("Rename..."), this, [this, id] { rename(id); })->setEnabled(have);
-    menu->addAction(tr("File Types for Followers..."), this, [this, id] { editExts(id); })->setEnabled(have);
+    // its link names the version: there is none before it is published
+    menu->addAction(menuIcon("eD2kLink.ico"), tr("Copy Link"), this, [this, id] { copyLink(id); })
+        ->setEnabled(have && (!paid || sold) && (!fixed || row.value(QStringLiteral("seq")).toInteger() > 0));
+    menu->addAction(menuIcon("FolderOpen.ico"), tr("Save .ed3kset File..."), this, [this, id] { saveFile(id); })
+        ->setEnabled(open && row.value(QStringLiteral("seq")).toInteger() > 0);
+    menu->addSeparator();
+    if (fixed)   // the same version: a file put back, or after Unpublish
+        menu->addAction(tr("Publish Again"), this, [this, id] { control(1, id); });
+    else
+        menu->addAction(tr("Publish New Version"), this, [this, id] { control(1, id); })->setEnabled(have && (!paid || sold));
+    menu->addAction(tr("Rename..."), this, [this, id] { rename(id); })->setEnabled(have && !fixed);
+    menu->addAction(tr("File Types for Followers..."), this, [this, id] { editExts(id); })->setEnabled(have && !fixed);
     if constexpr (kEd3kSellingShown) {
         menu->addSeparator();
         // a hidden set is not sold (paid hidden sets are not offered)
@@ -153,9 +173,9 @@ void Ed3kOwnSetsView::addSetActions(QMenu* menu, const QString& id)
             QApplication::clipboard()->setText(row.value(QStringLiteral("authorKey")).toString());
         });
     } else if (have) {
-        menu->addAction(tr("Visitor Parts..."), this, [this, id] { editOpenRules(id); })->setEnabled(kind != 2 && !coOwned);
-        menu->addAction(tr("Co-owners..."), this, [this, id] { editCoOwners(id); })->setEnabled(kind == 1 && !coOwned);
-        menu->addAction(tr("Hand Over Folder..."), this, [this, id] { handOverFolder(id); })->setEnabled(kind != 2 && !coOwned);
+        menu->addAction(tr("Visitor Parts..."), this, [this, id] { editOpenRules(id); })->setEnabled(kind != 2 && !coOwned && !fixed);
+        menu->addAction(tr("Co-owners..."), this, [this, id] { editCoOwners(id); })->setEnabled(kind == 1 && !coOwned && !fixed);
+        menu->addAction(tr("Hand Over Folder..."), this, [this, id] { handOverFolder(id); })->setEnabled(kind != 2 && !coOwned && !fixed);
         const QCborArray mounts = row.value(QStringLiteral("mounts")).toArray();
         if (!mounts.isEmpty()) {
             QMenu* back = menu->addMenu(tr("Take Back Folder"));
@@ -209,6 +229,8 @@ void Ed3kOwnSetsView::showRows(const QCborArray& sets)
             version = tr("%1 (unpublished)").arg(seq);
         else if (!error.isEmpty())
             version = tr("%1 (failed)").arg(seq);
+        if (seq > 0 && m.value(QStringLiteral("fixed")).toBool() && version == QString::number(seq))
+            version = tr("fixed");
         item->setText(ColVersion, version);
         item->setData(ColVersion, SortRole, seq);
         const qint64 kind = m.value(QStringLiteral("kind")).toInteger();
@@ -271,7 +293,7 @@ void Ed3kOwnSetsView::control(int action, const QString& id, const QString& titl
         return;
     m_ipc->controlEd3kOwnSet(action, id, title, [self = QPointer(this), action](const IpcMessage& r) {
         if (self && !r.fieldBool(0))
-            self->showError(action == 2 ? tr("The set was not unpublished.") : tr("No new version was published."), r);
+            self->showError(action == 2 ? tr("The folder was not unpublished.") : tr("No new version was published."), r);
     });
 }
 
@@ -290,8 +312,32 @@ void Ed3kOwnSetsView::copyLink(const QString& id)
         QApplication::clipboard()->setText(r.fieldMap(1).value(QStringLiteral("link")).toString());
         if (r.fieldMap(1).value(QStringLiteral("hidden")).toBool())
             AsyncMessageBox::information(self, tr("Copy Link"),
-                                         tr("The link of the hidden set was copied. It is a key: whoever has it reads the "
-                                            "set. Give it only to the people who should."));
+                                         tr("The link of the hidden folder was copied. It is a key: whoever has it reads the "
+                                            "folder. Give it only to the people who should."));
+    });
+}
+
+void Ed3kOwnSetsView::saveFile(const QString& id)
+{
+    if (!m_ipc)
+        return;
+    m_ipc->requestEd3kOwnSetFile(id, [self = QPointer(this)](const IpcMessage& r) {
+        if (!self)
+            return;
+        if (!r.fieldBool(0)) {
+            self->showError(tr("The file is not available."), r);
+            return;
+        }
+        const QCborMap m = r.fieldMap(1);
+        const QDir dir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+        const QString path = QFileDialog::getSaveFileName(self, tr("Save ed3k Folder File"),
+                                                          dir.filePath(m.value(QStringLiteral("name")).toString()),
+                                                          gui::ed3kFolderFileFilter());
+        if (path.isEmpty())
+            return;
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(m.value(QStringLiteral("data")).toByteArray()) < 0 || !file.commit())
+            AsyncMessageBox::warning(self, tr("Save ed3k Folder File"), tr("Cannot write %1: %2").arg(path, file.errorString()));
     });
 }
 
@@ -299,7 +345,7 @@ void Ed3kOwnSetsView::rename(const QString& id)
 {
     const QCborMap row = rowOf(id);
     bool ok = false;
-    const QString title = QInputDialog::getText(this, tr("Rename ed3k Set"), tr("Title:"), QLineEdit::Normal,
+    const QString title = QInputDialog::getText(this, tr("Rename ed3k Folder"), tr("Title:"), QLineEdit::Normal,
                                                 row.value(QStringLiteral("title")).toString(), &ok)
                               .trimmed();
     if (ok && !title.isEmpty())
@@ -356,7 +402,7 @@ void Ed3kOwnSetsView::sell(const QString& id)
             if (!self)
                 return;
             if (!a.fieldBool(0)) {
-                self->showError(tr("The set could not be sold."), a);
+                self->showError(tr("The folder could not be sold."), a);
                 return;
             }
             self->refresh();
@@ -394,8 +440,9 @@ void Ed3kOwnSetsView::unpublish(const QString& id)
     const QCborMap row = rowOf(id);
     if (QMessageBox::question(this, tr("Unpublish"),
                               tr("Stop publishing \"%1\"?\n\nIts files are no longer shared here; what the network holds of it "
-                                 "runs out. \"Publish New Version\" brings it back.")
-                                  .arg(row.value(QStringLiteral("title")).toString()),
+                                 "runs out. \"%2\" brings it back.")
+                                  .arg(row.value(QStringLiteral("title")).toString(),
+                                       row.value(QStringLiteral("fixed")).toBool() ? tr("Publish Again") : tr("Publish New Version")),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
         != QMessageBox::Yes)
         return;
@@ -409,21 +456,21 @@ void Ed3kOwnSetsView::shareUnderKey(const QString& id, const QString& key)
         return;
     // hops.md §1: never moved unasked
     const QString text = row.value(QStringLiteral("error")).toString();
-    if (QMessageBox::question(this, tr("My ed3k Sets"),
+    if (QMessageBox::question(this, tr("My ed3k Folders"),
                               tr("\"%1\": %2").arg(row.value(QStringLiteral("title")).toString(), text),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
         != QMessageBox::Yes)
         return;
     m_ipc->controlEd3kOwnSet(4, id, key, [self = QPointer(this)](const IpcMessage& r) {
         if (self && !r.fieldBool(0))
-            self->showError(tr("The set was not moved to the other key."), r);
+            self->showError(tr("The folder was not moved to the other key."), r);
     });
 }
 
 void Ed3kOwnSetsView::showError(const QString& what, const IpcMessage& reply)
 {
     const QString error = reply.fieldMap(1).value(QStringLiteral("error")).toString();
-    AsyncMessageBox::warning(this, tr("My ed3k Sets"), error.isEmpty() ? what : what + QLatin1Char('\n') + error);
+    AsyncMessageBox::warning(this, tr("My ed3k Folders"), error.isEmpty() ? what : what + QLatin1Char('\n') + error);
 }
 
 void Ed3kOwnSetsView::controlWith(int action, const QString& id, const QCborValue& arg, const QString& failed)
@@ -461,7 +508,7 @@ void Ed3kOwnSetsView::editCoOwners(const QString& id)
     bool ok = false;
     const QString text = QInputDialog::getMultiLineText(this, tr("Co-owners"),
                                                         tr("Co-owner keys, one per line (they find theirs under My Author Keys). Each "
-                                                           "co-owner publishes new versions of the set on their own. Empty: "
+                                                           "co-owner publishes new versions of the folder on their own. Empty: "
                                                            "you alone."),
                                                         others.join(QLatin1Char('\n')), &ok);
     if (!ok)
@@ -500,7 +547,7 @@ void Ed3kOwnSetsView::handOverFolder(const QString& id)
 
 void Ed3kOwnSetsView::takeBackFolder(const QString& id, const QString& path)
 {
-    if (QMessageBox::question(this, tr("Take Back Folder"), tr("Take back \"%1\"? It leaves the set with the next version.").arg(path))
+    if (QMessageBox::question(this, tr("Take Back Folder"), tr("Take back \"%1\"? It leaves the folder with the next version.").arg(path))
         == QMessageBox::Yes)
         controlWith(9, id, path, tr("The folder was not taken back."));
 }
@@ -559,7 +606,7 @@ void Ed3kOwnSetsView::joinCoOwner(QWidget* parent)
         req.append(QCborArray{});
         self->m_ipc->sendRequest(std::move(req), [self](const IpcMessage& a) {
             if (self && !a.fieldBool(0))
-                self->showError(tr("The set was not joined."), a);
+                self->showError(tr("The folder was not joined."), a);
         });
     });
 }
@@ -580,7 +627,7 @@ void Ed3kOwnSetsView::showAuthorKeys(QWidget* parent)
                           tr("Issuer key: %1").arg(m.value(QStringLiteral("issuerKey")).toString())};
         bool ok = false;
         const QString chosen = QInputDialog::getItem(parent ? parent.data() : self.data(), tr("My Author Keys"),
-                                                     tr("Owners add your co-owner key; sets name your issuer key to take "
+                                                     tr("Owners add your co-owner key; folders name your issuer key to take "
                                                         "authors you certify. Copy:"),
                                                      items, 0, false, &ok);
         if (ok)

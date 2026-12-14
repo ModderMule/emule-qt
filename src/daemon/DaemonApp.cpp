@@ -931,6 +931,7 @@ bool DaemonApp::start()
         if (m_ipcServer)
             m_ipcServer->broadcast(msg);
     });
+    Ed3kDownloadsBridge::setSets(m_ed3kSets.get());
     Ed3kSetsBridge::setSets(m_ed3kSets.get(), m_ed3kLive.get(), m_ed3kSites.get());
     Ed3kSetsBridge::connectPushes(*m_ed3kSets, *m_ed3kLive, m_ed3kSites.get(), [this](const IpcMessage& msg) {
         if (m_ipcServer)
@@ -1741,6 +1742,7 @@ void DaemonApp::stop()
     MetaSearchService::instance().setEd3kRunner(nullptr);
     m_ed3kSearch.reset();
     Ed3kSetsBridge::setSets(nullptr, nullptr, nullptr);
+    Ed3kDownloadsBridge::setSets(nullptr);
     Ed3kSetsBridge::setBroadcast(nullptr);
     Ed3kPaidSellerBridge::setOwnSets(nullptr);
     Ed3kOwnSetsBridge::setOwnSets(nullptr);

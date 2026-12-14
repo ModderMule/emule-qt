@@ -1,7 +1,9 @@
 /// @file tst_KadIncomingGraph.cpp
-/// @brief Tests for KadIncomingGraph.h — the graph of one incoming Kad request.
+/// @brief Tests for KadIncomingGraph.h — the graph of one incoming Kad request — and the
+/// searches started from a row of KadIncomingModel.
 /// EMULE_GRAPH_PNG=<file> saves the picture.
 
+#include "controls/Ed3kKadModels.h"
 #include "controls/KadIncomingGraph.h"
 
 #include <QCborArray>
@@ -43,6 +45,7 @@ class tst_KadIncomingGraph : public QObject {
 private slots:
     void handedCloserContactsSitBelowOurLine();
     void unknownAskerAndNoTarget();
+    void searchFromARow();
 };
 
 void tst_KadIncomingGraph::handedCloserContactsSitBelowOurLine()
@@ -102,6 +105,33 @@ void tst_KadIncomingGraph::unknownAskerAndNoTarget()
     QVERIFY(!g.grab().toImage().isNull());
     g.clear();
     QCOMPARE(g.requestId(), quint64{0});
+}
+
+void tst_KadIncomingGraph::searchFromARow()
+{
+    const auto row = [](int type, const QString& name) {
+        return QCborMap{{QStringLiteral("type"), type}, {QStringLiteral("name"), name}, {QStringLiteral("target"), kTarget}};
+    };
+    const QString file = QStringLiteral("Batman - Imposter (urban).cbz");
+    const QString words = QStringLiteral("batman imposter urban");
+    using Network = KadIncomingModel::Network;
+    for (const Network network : {Network::Ed2k, Network::Ed3k}) {
+        const bool ed2k = network == Network::Ed2k;
+        KadIncomingModel m(network);
+        m.setIncoming({row(ed2k ? 5 : 202, QStringLiteral("urban: ") + file), row(ed2k ? 5 : 202, file),
+                       row(ed2k ? 6 : 201, file), row(ed2k ? 2 : 102, QStringLiteral("some words")),
+                       row(ed2k ? 5 : 202, QStringLiteral("urban: ")), row(ed2k ? 1 : 2, file)});
+        QCOMPARE(m.storeKeywordAt(0), QStringLiteral("urban"));
+        QCOMPARE(m.searchWordsAt(0), QStringLiteral("urban batman imposter"));
+        QCOMPARE(m.storeKeywordAt(1), QString());
+        QCOMPARE(m.searchWordsAt(1), words);
+        QCOMPARE(m.storeKeywordAt(2), QString());
+        QCOMPARE(m.searchWordsAt(2), words);
+        QVERIFY(m.isKeywordSearchRow(3) && !m.isKeywordSearchRow(0) && !m.isKeywordSearchRow(-1));
+        QCOMPARE(m.searchWordsAt(3), QStringLiteral("some words"));
+        QCOMPARE(m.searchWordsAt(5), QString());   // node lookup
+        QCOMPARE(m.searchWordsAt(-1), QString());
+    }
 }
 
 QTEST_MAIN(tst_KadIncomingGraph)

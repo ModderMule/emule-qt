@@ -668,6 +668,18 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
     }
 #endif
 
+    // My ed3k Folders: the selected files as one, beside "Create Torrent"; also without
+    // extended controls (was: in the Collection submenu)
+    if (thePrefs.ed3kEnabled()) {
+        m_contextMenu->addAction(menuIcon("FolderOpen.ico"), tr("Share as ed3k Folder..."), this, [this, hashes]() {
+            QStringList paths;
+            for (const SharedFileRow* r : rowsForHashes(hashes))
+                if (r && !r->isPartFile && !r->filePath.isEmpty())
+                    paths << r->filePath;
+            Ed3kOwnSetDialog::run(m_ipc, this, paths);
+        })->setEnabled(hasSel && m_ipc && m_ipc->isConnected());
+    }
+
     // Collection submenu — advanced mode only
     if (thePrefs.showExtControls()) {
         const bool isColl = singleSel && single && single->isCollection;
@@ -685,19 +697,6 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
         createAct->setEnabled(hasSel);
         createAct->setProperty("ed2kOnly", true);   // an eD2K collection
 
-        // My ed3k Sets (batch 15): a set of the selected files, a new version of one
-        auto* ed3kCreateAct = collMenu->addAction(tr("Create ed3k Set..."), this, [this, hashes]() {
-            QStringList paths;
-            for (const SharedFileRow* r : rowsForHashes(hashes))
-                if (r && !r->isPartFile && !r->filePath.isEmpty())
-                    paths << r->filePath;
-            Ed3kOwnSetDialog::run(m_ipc, this, paths);
-        });
-        ed3kCreateAct->setEnabled(hasSel && m_ipc && m_ipc->isConnected());
-        auto* ed3kVersionAct = collMenu->addAction(tr("Publish New Version..."), this, [this]() {
-            m_ownSetsView->choosePublishNewVersion(this);
-        });
-        ed3kVersionAct->setEnabled(m_ipc && m_ipc->isConnected());
         collMenu->addSeparator();
 
         // Modify Collection...
@@ -1058,7 +1057,7 @@ QWidget* SharedFilesPanel::createTopSection()
     m_sharedDirsItem->setIcon(0, skinIcon(QStringLiteral(":/icons/FolderOpen.ico")));
 
     // My ed3k Sets (batch 15): the user's own sets, listed in place of the files
-    m_ownSetsItem = new QTreeWidgetItem(m_allSharedItem, {tr("My ed3k Sets")});
+    m_ownSetsItem = new QTreeWidgetItem(m_allSharedItem, {tr("My ed3k Folders")});
     m_ownSetsItem->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::AllShared));
     m_ownSetsItem->setIcon(0, skinIcon(QStringLiteral(":/icons/SharedFilesList.ico")));
 
@@ -2397,7 +2396,7 @@ void SharedFilesPanel::onFolderContextMenu(const QPoint& pos)
     if (item == m_ownSetsItem) {
         m_folderTree->setCurrentItem(item);
         QMenu menu(this);
-        menu.addAction(tr("Create ed3k Set..."), this, [this] { Ed3kOwnSetDialog::run(m_ipc, this, {}); })
+        menu.addAction(tr("Create ed3k Folder..."), this, [this] { Ed3kOwnSetDialog::run(m_ipc, this, {}); })
             ->setEnabled(m_ipc && m_ipc->isConnected());
         menu.addAction(tr("Publish New Version..."), this, [this] { m_ownSetsView->choosePublishNewVersion(this); })
             ->setEnabled(m_ipc && m_ipc->isConnected());
@@ -2508,7 +2507,7 @@ void SharedFilesPanel::onFolderContextMenu(const QPoint& pos)
 
     // My ed3k Sets (batch 15): every file below the folder as one set
     menu.addSeparator();
-    menu.addAction(tr("Publish as ed3k Set..."), this, [this, path] { Ed3kOwnSetDialog::run(m_ipc, this, {}, path); })
+    menu.addAction(menuIcon("FolderOpen.ico"), tr("Share as ed3k Folder..."), this, [this, path] { Ed3kOwnSetDialog::run(m_ipc, this, {}, path); })
         ->setEnabled(m_ipc && m_ipc->isConnected());
 #ifdef EMULE_HAVE_BITTORRENT
     // Torrent Creator (#191): the whole folder
@@ -3185,7 +3184,7 @@ void SharedFilesPanel::showSharedDirMenu(QTreeWidgetItem* item, const QPoint& gl
     // My ed3k Sets (batch 15): a shared folder as one set
     if (isDirNode && !path.isEmpty()) {
         menu.addSeparator();
-        menu.addAction(tr("Publish as ed3k Set..."), this, [this, path] { Ed3kOwnSetDialog::run(m_ipc, this, {}, path); })
+        menu.addAction(menuIcon("FolderOpen.ico"), tr("Share as ed3k Folder..."), this, [this, path] { Ed3kOwnSetDialog::run(m_ipc, this, {}, path); })
             ->setEnabled(connected);
     }
 #ifdef EMULE_HAVE_BITTORRENT

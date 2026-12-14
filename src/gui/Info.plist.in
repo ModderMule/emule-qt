@@ -69,6 +69,19 @@
 			<string>Alternate</string>
 		</dict>
 		<dict>
+			<!-- An ed3k folder (a set's manifest), as a .torrent: ours alone. -->
+			<key>CFBundleTypeName</key>
+			<string>ed3k Folder</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>ed3kset</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+		</dict>
+		<dict>
 			<!-- Link container (JDownloader's DLC): the Hoster tab. Claimed only when
 			     Options → ed3k → Hoster asks for it (default off). -->
 			<key>CFBundleTypeName</key>

@@ -72,6 +72,10 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
   libtorrent). Per-torrent override `maxUploads` in Options… / the inspector's Options tab /
   REST `PATCH /api/v1/torrents/{id}` (0 = default), kept in the resume data like `maxPeers`.
   A changed default moves only the torrents still on the old one.
+  Applies to running uploads: `fix-upload-slot-limits.patch` closes the slots above a lowered
+  per-torrent limit (slowest peers first), keeps optimistic unchokes inside it and refills free
+  slots while the session limit is 0. `allowed_fast_set_size` = 0: libtorrent's default gives
+  every peer 5 pieces without a slot. Peers on the local network need no slot (its default, kept).
 - Who gets the slots (#330, defaults as qBittorrent). YAML only, read at start:
   `bittorrent.seedChokingAlgorithm` 0 = round robin (libtorrent's default: a peer loses its
   slot after a minute and 20 pieces), 1 = fastest upload (default), 2 = anti-leech;

@@ -25,6 +25,7 @@
 #include "IpcMessage.h"
 
 #include <QCborArray>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -172,6 +173,9 @@ private slots:
     void aFolderIsPublishedAndFollowed();
     void aNewVersionIsSeenByTheFollower();
     void aRestartPublishesTheVersionKept();
+    void aFixedFolderKeepsItsOneVersion();
+    void aFolderIsADraftUntilItIsTaken();
+    void aFolderFileOpensWithoutItsAuthor();
     void aHiddenSetsLinkComesOnlyFrom1148();
     void aPaidCatalogueIsSealedAndAPassHolderOpensIt();
     void theIpcListsPublishesAndRetitles();
@@ -206,6 +210,8 @@ private:
     QString m_folder;
     QString m_openId;
     std::uint32_t m_cSet = 0;
+    QString m_fixedId;      ///< the fixed folder
+    QString m_fixedDir;
 };
 
 void tst_Ed3kOwnSets::initTestCase()
@@ -382,6 +388,158 @@ void tst_Ed3kOwnSets::aRestartPublishesTheVersionKept()
     QVERIFY(waitVersion(m_openId));
     QCOMPARE(m_own->info(m_openId)->seq, std::uint64_t(2));
     QCOMPARE(m_own->manifestOf(m_openId), before);
+}
+
+// a fixed folder (as a torrent): one version, its link pins it, eD2K hashes in the manifest;
+// a changed file is shared no longer, nothing new is published
+void tst_Ed3kOwnSets::aFixedFolderKeepsItsOneVersion()
+{
+    m_fixedDir = QDir(m_files.path()).filePath(QStringLiteral("Album"));
+    const QByteArray cover = payload(40 * 1024, 71);
+    QVERIFY(writeFile(m_fixedDir + QStringLiteral("/cd1/01.bin"), payload(90 * 1024 + 1, 72)));
+    QVERIFY(writeFile(m_fixedDir + QStringLiteral("/cd1/cover.bin"), cover));
+    QVERIFY(writeFile(m_fixedDir + QStringLiteral("/cd2/01.bin"), payload(70 * 1024 + 2, 73)));
+    QVERIFY(writeFile(m_fixedDir + QStringLiteral("/cd2/cover.bin"), cover));   // the same file twice
+    QVERIFY(writeFile(m_fixedDir + QStringLiteral("/skip me.bin"), payload(50 * 1024, 74)));
+    QSignalSpy done(m_own.get(), &Ed3kOwnSets::versionDone);
+    const auto id = m_own->create(QStringLiteral("Album"), m_fixedDir, {}, Ed3kOwnSets::Kind::Open, {}, true);
+    QVERIFY(id);
+    m_fixedId = *id;
+    // no link before there is a version to pin, no file either
+    QVERIFY(m_own->linkOf(m_fixedId).isEmpty());
+    QVERIFY(!m_own->fileOf(m_fixedId));
+    QVERIFY(waitVersion(m_fixedId));
+    const QString link = m_own->linkOf(m_fixedId);
+    QVERIFY(link.contains(QStringLiteral("&b3=")) && link.contains(QStringLiteral("&sz=")));
+    const auto file = m_own->fileOf(m_fixedId);
+    QVERIFY(file);
+    QCOMPARE(file->first, QStringLiteral("Album.ed3kset"));
+    const auto man = Ed3kSetManifest::parse(file->second);
+    QVERIFY(man);
+    QCOMPARE(int(man->files.size()), 5);
+    for (const auto& f : man->files)
+        QCOMPARE(f.ed2k, QCryptographicHash::hash(readFile(QDir(m_fixedDir).filePath(f.path)), QCryptographicHash::Md4));
+
+    // what would make another version is refused
+    QVERIFY(!m_own->retitle(m_fixedId, QStringLiteral("Other")));
+    QVERIFY(!m_own->setExts(m_fixedId, {QStringLiteral("bin")}));
+    const auto root = m_own->manifestOf(m_fixedId);
+    const auto changedRoot = rootOf(payload(50 * 1024, 74));
+    QVERIFY(m_own->sharesRoot(changedRoot));
+    QVERIFY(writeFile(m_fixedDir + QStringLiteral("/skip me.bin"), payload(50 * 1024, 75)));
+    done.clear();
+    QVERIFY(m_own->publishNewVersion(m_fixedId));
+    QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 60000);
+    QVERIFY(done.at(0).at(2).toBool());
+    QCOMPARE(m_own->info(m_fixedId)->seq, std::uint64_t(1));
+    QCOMPARE(m_own->manifestOf(m_fixedId), root);
+    QCOMPARE(m_own->linkOf(m_fixedId), link);
+    QVERIFY(!m_own->sharesRoot(changedRoot));
+    QVERIFY(!m_own->info(m_fixedId)->error.isEmpty());
+    // the file put back is shared again; a restart keeps link and version
+    QVERIFY(writeFile(m_fixedDir + QStringLiteral("/skip me.bin"), payload(50 * 1024, 74)));
+    m_own->stop();
+    m_own.reset();
+    m_own = std::make_unique<Ed3kOwnSets>(m_a, m_da.path());
+    m_own->setSeller(m_seller.get());
+    Ed3kOwnSetsBridge::setOwnSets(m_own.get());
+    Ed3kPaidSellerBridge::setOwnSets(m_own.get());
+    QCOMPARE(m_own->linkOf(m_fixedId), link);
+    QVERIFY(waitVersion(m_fixedId));
+    QTRY_COMPARE_WITH_TIMEOUT(m_own->manifestOf(m_fixedId), root, 60000);
+    QVERIFY(m_own->sharesRoot(changedRoot));
+    QVERIFY(m_own->info(m_fixedId)->error.isEmpty());
+}
+
+// the add dialog's way: open() shows the files, every one ticked, and downloads nothing;
+// accept() takes it into the folder chosen, without what was unticked
+void tst_Ed3kOwnSets::aFolderIsADraftUntilItIsTaken()
+{
+    QVERIFY(!m_fixedId.isEmpty());
+    QVERIFY(storesDone());
+    QSignalSpy news(m_c.sets.get(), &Ed3kSets::newVersion);
+    const std::size_t listed = m_c.sets->list().size();
+    const auto opened = m_c.sets->open(m_own->linkOf(m_fixedId));
+    QVERIFY2(opened, qPrintable(opened ? QString() : opened.error()));
+    QVERIFY(!opened->existed);
+    QTRY_VERIFY_WITH_TIMEOUT(m_c.sets->info(opened->id)->members.size() == 5, 90000);
+    const auto draft = m_c.sets->info(opened->id);
+    QVERIFY(draft->draft && !draft->canUpdate);
+    for (const auto& m : draft->members)
+        QVERIFY(!m.skipped);
+    QCOMPARE(m_c.sets->list().size(), listed);   // not followed yet
+    QVERIFY(!m_c.sets->folder(opened->id));
+    QCOMPARE(news.count(), 0);
+    for (const auto& d : m_c.downloads->list())
+        QVERIFY(d.owner != Ed3kSets::ownerOf(opened->id));
+
+    Ed3kSets::Choice choice;
+    choice.skipped = {QStringLiteral("skip me.bin")};
+    choice.parentDir = QDir(m_files.path()).filePath(QStringLiteral("taken"));
+    choice.category = 3;
+    QVERIFY(m_c.sets->accept(opened->id, choice));
+    QCOMPARE(m_c.sets->list().size(), listed + 1);
+    const auto folder = m_c.sets->folder(opened->id);
+    QVERIFY(folder);
+    QCOMPARE(folder->files, 4);
+    QCOMPARE(folder->size, std::uint64_t(90 * 1024 + 1 + 70 * 1024 + 2 + 40 * 1024));   // the cover once
+    QCOMPARE(folder->dir, choice.parentDir + QStringLiteral("/Album"));
+    for (const auto& d : m_c.downloads->list())
+        if (d.owner == Ed3kSets::ownerOf(opened->id))
+            QCOMPARE(d.category, 3);
+    const auto here = [&](const QString& path) { return readFile(QDir(folder->dir).filePath(path)) == readFile(QDir(m_fixedDir).filePath(path)); };
+    // the second cover is a copy of the first
+    QTRY_VERIFY_WITH_TIMEOUT(here(QStringLiteral("cd1/01.bin")) && here(QStringLiteral("cd2/01.bin")) && here(QStringLiteral("cd1/cover.bin"))
+                                 && here(QStringLiteral("cd2/cover.bin")),
+                             120000);
+    QVERIFY(!QFileInfo::exists(folder->dir + QStringLiteral("/skip me.bin")));
+    // again: the one followed, no draft
+    const auto again = m_c.sets->open(m_own->linkOf(m_fixedId));
+    QVERIFY(again && again->existed && again->id == opened->id);
+    // a draft dropped leaves nothing, the set that has the same manifest keeps it
+    QVERIFY(m_c.sets->unfollow(opened->id));
+}
+
+// a .ed3kset file shows its files at once; by its root alone (a search row) it is fetched
+void tst_Ed3kOwnSets::aFolderFileOpensWithoutItsAuthor()
+{
+    const auto file = m_own->fileOf(m_fixedId);
+    QVERIFY(file);
+    QVERIFY(!m_c.sets->openFile(QByteArray("ed3kset\x01junk", 12), QStringLiteral("x.ed3kset")));
+    QByteArray broken = file->second;
+    broken[broken.size() - 5] = char(broken[broken.size() - 5] ^ 1);   // its signature
+    QVERIFY(!m_c.sets->openFile(broken, file->first));
+
+    const auto opened = m_c.sets->openFile(file->second, file->first);
+    QVERIFY2(opened, qPrintable(opened ? QString() : opened.error()));
+    auto info = m_c.sets->info(opened->id);
+    QCOMPARE(info->members.size(), std::size_t(5));
+    QCOMPARE(info->title, QStringLiteral("Album"));
+    QVERIFY(info->canUpdate);   // pinned here, its author may have newer ones
+    // "Keep up to date": the changing link from then on
+    Ed3kSets::Choice choice;
+    choice.keepUpdated = true;
+    choice.paused = true;
+    QVERIFY(m_c.sets->accept(opened->id, choice));
+    info = m_c.sets->info(opened->id);
+    QVERIFY(!info->pinned && info->policy == Ed3kSets::Policy::Download && info->exts.isEmpty());
+    for (const auto& d : m_c.downloads->list())
+        if (d.owner == Ed3kSets::ownerOf(opened->id))
+            QVERIFY(d.state == Ed3kDownloadInfo::State::Paused);
+    QVERIFY(m_c.sets->unfollow(opened->id));
+
+    // a fresh node knows root and size only
+    QVERIFY(storesDone());
+    ::ed3k::FileLink l;
+    l.root = *m_own->manifestOf(m_fixedId);
+    l.size = std::uint64_t(file->second.size());
+    l.name = file->first.toStdString();
+    const auto link = ::ed3k::writeFileLink(l);
+    QVERIFY(link);
+    const auto byRoot = m_c.sets->open(QString::fromStdString(*link));
+    QVERIFY(byRoot);
+    QTRY_VERIFY_WITH_TIMEOUT(m_c.sets->info(byRoot->id)->members.size() == 5, 90000);
+    QVERIFY(m_c.sets->unfollow(byRoot->id));
 }
 
 // hidden-set.md: the link with `s` only from GetEd3kOwnSetLink; members sealed (§4.2)

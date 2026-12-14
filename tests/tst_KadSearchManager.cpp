@@ -32,6 +32,7 @@ private slots:
     void alreadySearchingFor_duplicate();
     void prepareFindKeywords_splits();
     void selectKeyword_picksLongestFreeWord();
+    void selectKeyword_preferredFirst();
     void selectKeyword_allActive();
     void selectKeyword_tooShort();
     void prepareFindKeywords_fallbackTarget();
@@ -141,6 +142,24 @@ void tst_KadSearchManager::selectKeyword_picksLongestFreeWord()
     QCOMPARE(sel.status, KeywordStatus::Ok);
     QCOMPARE(sel.keyword, QStringLiteral("server"));
     QCOMPARE(sel.primaryKeyword, QStringLiteral("desktop"));
+    QVERIFY(sel.isFallback);
+}
+
+void tst_KadSearchManager::selectKeyword_preferredFirst()
+{
+    const QString words = QStringLiteral("urban batman imposter");
+    auto sel = SearchManager::selectKeyword(words, QStringLiteral("Urban"));
+    QCOMPARE(sel.keyword, QStringLiteral("urban"));
+    QCOMPARE(sel.primaryKeyword, QStringLiteral("urban"));
+    QVERIFY(!sel.isFallback);
+    // a short last word is no word of getWords(), still a target
+    QCOMPARE(SearchManager::selectKeyword(QStringLiteral("linux iso"), QStringLiteral("iso")).keyword, QStringLiteral("iso"));
+    // too short: the longest
+    QCOMPARE(SearchManager::selectKeyword(words, QStringLiteral("ab")).keyword, QStringLiteral("imposter"));
+
+    startKeywordSearch(QStringLiteral("urban"));
+    sel = SearchManager::selectKeyword(words, QStringLiteral("urban"));
+    QCOMPARE(sel.keyword, QStringLiteral("imposter"));
     QVERIFY(sel.isFallback);
 }
 

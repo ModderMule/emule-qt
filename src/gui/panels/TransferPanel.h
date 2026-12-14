@@ -157,6 +157,10 @@ private:
     void applyDownloadRows();
     /// Splits the ed3k rows' hashes (roots) out of @p hashes.
     [[nodiscard]] QStringList takeEd3kHashes(QStringList& hashes) const;
+    /// @p hashes with each ed3k folder row replaced by its files' hashes
+    [[nodiscard]] QStringList filesOf(const QStringList& hashes) const;
+    [[nodiscard]] static QString folderLinkText();
+    void copyFolderLink(const QString& hash);
     void sendEd3kControl(const QStringList& roots, int action, qint64 value = 0);
     /// MoveEd3kFileKey of each ed3k download (hops.md §1: asks first).
     void moveEd3kKey(const QStringList& roots, bool toAnon);

@@ -19,6 +19,7 @@ class QTabWidget;
 
 namespace eMule {
 
+class Ed3kFolderFiles;
 class IpcClient;
 
 class SearchDetailDialog : public DetailDialog {
@@ -28,7 +29,7 @@ public:
     /// Page indices. Metadata only exists under extended controls, so it is added
     /// first (as in MFC) and Comments shifts accordingly — use pageFor() rather
     /// than assuming a fixed index.
-    enum Page { Comments, Metadata, SimilarFiles };
+    enum Page { Comments, Metadata, SimilarFiles, Files };   ///< Files: an ed3k folder's row only
 
     explicit SearchDetailDialog(const QCborMap& details, Page initialPage = Comments,
                                 QWidget* parent = nullptr);
@@ -42,12 +43,17 @@ public:
 private:
     void buildPages(const QCborMap& details, Page pageToSelect);
     void addSimilarFilesTab();
+    /// An ed3k folder: its files as a tree, read from its manifest when the tab shows.
+    void fetchFolderFiles();
 
     QTabWidget*    m_tabs          = nullptr;
     CommentsPanel* m_commentsPanel = nullptr;
     Page           m_pendingPage   = Comments;
     IpcClient*     m_ipc           = nullptr;
     QWidget*       m_similarPage   = nullptr;
+    Ed3kFolderFiles* m_filesPage   = nullptr;
+    QString        m_ed3kRoot;
+    qint64         m_fileSize      = 0;
     QString        m_fileName;
     QString        m_hash;
 };

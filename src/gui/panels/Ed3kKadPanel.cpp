@@ -402,8 +402,8 @@ QWidget* Ed3kKadPanel::createControlsPanel()
     layout->addWidget(lists);
 
     // followed ed3k sets, live streams, broadcasts (no MFC original): global, not per file
-    m_setsBtn = new QPushButton(skinIcon(QStringLiteral(":/icons/Folders.ico")), tr("ed3k Sets..."));
-    m_setsBtn->setToolTip(tr("Followed ed3k sets, live streams and broadcasts"));
+    m_setsBtn = new QPushButton(skinIcon(QStringLiteral(":/icons/Folders.ico")), tr("ed3k Folders..."));
+    m_setsBtn->setToolTip(tr("Followed ed3k folders, live streams and broadcasts"));
     connect(m_setsBtn, &QPushButton::clicked, this, [this] { Ed3kSetsDialog::showDialog(this, m_ipc); });
     auto* setsRow = new QHBoxLayout;
     setsRow->addStretch();

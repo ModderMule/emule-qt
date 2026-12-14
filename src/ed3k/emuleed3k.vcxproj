@@ -199,6 +199,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kSets.cpp" />
     <ClCompile Include="Ed3kPlainCopies.cpp" />
     <ClCompile Include="Ed3kOwnSets.cpp" />
+    <ClCompile Include="Ed3kManifestFiles.cpp" />
     <ClCompile Include="Ed3kSealedOpener.cpp" />
     <ClCompile Include="Ed3kSetManifest.cpp" />
     <ClCompile Include="Ed3kLive.cpp" />
@@ -283,6 +284,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <QtMoc Include="Ed3kSets.h" />
     <QtMoc Include="Ed3kPlainCopies.h" />
     <QtMoc Include="Ed3kOwnSets.h" />
+    <QtMoc Include="Ed3kManifestFiles.h" />
     <QtMoc Include="Ed3kSealedOpener.h" />
     <QtMoc Include="Ed3kLive.h" />
     <QtMoc Include="Ed3kLiveBroadcast.h" />

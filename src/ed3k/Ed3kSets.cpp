@@ -4,6 +4,7 @@
 #include "Ed3kSets.h"
 
 #include "Ed3kDownloads.h"
+#include "Ed3kManifestFiles.h"
 #include "Ed3kPaid.h"
 #include "Ed3kPlumbing.h"
 #include "Ed3kPlainCopies.h"
@@ -15,12 +16,16 @@
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
@@ -36,11 +41,24 @@ namespace {
 
 /// inner sets below a set at most (file-set.md §2.5 has the core's limits; this only stops a loop)
 constexpr int kDepthMax = 8;
+/// infoOf reads the disk for members at most this often
+constexpr qint64 kHereMs = 10'000;
+/// a manifest not found is looked for again after this
+constexpr int kManifestRetryMs = 2 * 60 * 1000;
+/// progress of a set with more files than this is told every kManyMs
+constexpr int kManyFiles = 200;
+constexpr int kManyMs = 5000;
 const QString kSetsFile = QStringLiteral("sets.json");
 
 QByteArray bytesOf(const ffi::Bytes& b)
 {
     return QByteArray(reinterpret_cast<const char*>(b.data()), qsizetype(b.size()));
+}
+
+ffi::Bytes toBytes(const QByteArray& b)
+{
+    const auto* p = reinterpret_cast<const std::byte*>(b.constData());
+    return {p, p + b.size()};
 }
 
 std::span<const std::byte> spanOf(const QByteArray& b)
@@ -81,6 +99,7 @@ Ed3kSets::Ed3kSets(Ed3kSession& session, Ed3kDownloads& downloads, const QString
     , m_session(session)
     , m_downloads(downloads)
     , m_configDir(configDir)
+    , m_files(std::make_unique<Ed3kManifestFiles>(session, configDir))
     , m_opener(std::make_unique<Ed3kSealedOpener>())
     , m_plain(std::make_unique<Ed3kPlainCopies>(configDir))
 {
@@ -109,7 +128,8 @@ Ed3kSets::Ed3kSets(Ed3kSession& session, Ed3kDownloads& downloads, const QString
             return;
         for (auto& [id, s] : m_sets)
             pumpQueue(s);
-        markChanged();
+        const bool many = std::ranges::any_of(m_sets, [this](const auto& kv) { return wantedOf(kv.second).files > kManyFiles; });
+        markChanged(many ? kManyMs : 300);
     });
     // connect(&m_downloads, &Ed3kDownloads::completed, this, [this](const ffi::Root& root, const QString&) { pumpOwnerOf(root); });
     connect(&m_downloads, &Ed3kDownloads::completed, this, [this](const ffi::Root& root, const QString&) {
@@ -117,8 +137,12 @@ Ed3kSets::Ed3kSets(Ed3kSession& session, Ed3kDownloads& downloads, const QString
         // a sealed member downloaded: opened (subscription.md §8.1)
         const auto d = m_downloads.info(root);
         for (auto& [id, s] : m_sets)
-            if (d && d->owner == ownerOf(id))
-                openSealed(s);
+            if (d && d->owner == ownerOf(id)) {
+                s.here.clear();
+                if (wantedOf(s).sealed)
+                    openSealed(s);
+                copyTwins(s, root);
+            }
     });
     connect(&m_downloads, &Ed3kDownloads::failed, this, [this](const ffi::Root& root, const QString&) { pumpOwnerOf(root); });
     connect(&m_downloads, &Ed3kDownloads::removed, this, [this](const ffi::Root&) {
@@ -141,39 +165,166 @@ std::expected<std::uint32_t, QString> Ed3kSets::follow(const QString& link, Poli
     if (!parsed)
         return std::unexpected(tr("This is not a valid ed3k set link."));
     // followed already: the policy given now holds
-    for (auto& [id, s] : m_sets) {
-        const bool same = parsed->hidden ? s.link == text
-                                         : (!s.parsed.hidden && s.parsed.key == parsed->key && s.parsed.id == parsed->id
-                                            && s.parsed.b3 == parsed->b3);
-        if (same) {
-            if (exts)
-                s.exts = normalizeFileTypes(*exts);
-            setPolicy(id, policy);
-            return id;
-        }
+    if (Set* held = sameAs(*parsed, text)) {
+        held->draft = false;
+        if (exts)
+            held->exts = normalizeFileTypes(*exts);
+        setPolicy(held->id, policy);
+        return held->id;
     }
-    Set s;
-    s.id = m_nextId++;
-    s.link = text;
-    s.parsed = *parsed;
+    Set& s = addSet(*parsed, text);
     s.policy = policy;
-    s.title = parsed->name;
     if (exts)
         s.exts = normalizeFileTypes(*exts);
     if (!dir.trimmed().isEmpty()) {
         s.dir = QDir::cleanPath(QDir(dir.trimmed()).absolutePath());
         s.dirByUser = true;
     }
-    // hops.md §1: under the key of a new use, kept for good
-    s.key = m_session.hide().keyForUse();
-    auto [it, inserted] = m_sets.emplace(s.id, std::move(s));
-    // the link of a hidden set is a credential: never in a log line
-    logEd3k(QStringLiteral("ed3k: set %1 followed (%2)").arg(it->first).arg(it->second.parsed.hidden ? QStringLiteral("hidden") : hexOf(it->second.parsed.key).left(8)));
     if (m_attached)
-        (void)followOnEngine(it->second);
+        (void)followOnEngine(s);
     save();
     markChanged();
-    return it->first;
+    return s.id;
+}
+
+std::expected<Ed3kSets::Opened, QString> Ed3kSets::open(const QString& link)
+{
+    const QString text = link.trimmed();
+    const auto parsed = parseLink(text);
+    if (!parsed)
+        return std::unexpected(tr("This is not a valid ed3k folder link."));
+    if (const Set* held = sameAs(*parsed, text))
+        return Opened{held->id, !held->draft};
+    Set& s = addSet(*parsed, text);
+    s.draft = true;
+    s.whole = true;
+    const std::uint32_t id = s.id;
+    QTimer::singleShot(kDraftMs, this, [this, id] {
+        if (const Set* d = find(id); d && d->draft)
+            (void)unfollow(id);
+    });
+    if (m_attached)
+        (void)followOnEngine(s);
+    markChanged();
+    return Opened{id, false};
+}
+
+std::expected<Ed3kSets::Opened, QString> Ed3kSets::openFound(const QByteArray& root, std::uint64_t size, const QString& name)
+{
+    ffi::FileLink l;
+    if (root.size() != qsizetype(l.root.bytes.size()))
+        return std::unexpected(tr("This is not a valid ed3k folder file."));
+    std::memcpy(l.root.bytes.data(), root.constData(), l.root.bytes.size());
+    l.size = size;
+    if (!name.isEmpty())
+        l.name = name.toStdString();
+    const auto link = ffi::writeFileLink(l);
+    if (!link)
+        return std::unexpected(tr("This is not a valid ed3k folder file."));
+    return open(QString::fromStdString(*link));
+}
+
+std::expected<Ed3kSets::Opened, QString> Ed3kSets::openFile(const QByteArray& manifest, const QString& name)
+{
+    const auto root = Ed3kManifestFiles::isValid(manifest) ? Ed3kManifestFiles::rootOf(manifest) : std::nullopt;
+    if (!root)
+        return std::unexpected(tr("This is not a valid ed3k folder file."));
+    // shown at once, no node needed
+    const auto opened = openFound(QByteArray(reinterpret_cast<const char*>(root->bytes.data()), qsizetype(root->bytes.size())),
+                                  std::uint64_t(manifest.size()), name);
+    if (opened && !opened->existed)
+        if (Set* s = find(opened->id); s && !s->pending)
+            onManifestFile(*s, manifest);
+    return opened;
+}
+
+std::expected<void, QString> Ed3kSets::accept(std::uint32_t id, const Choice& choice)
+{
+    Set* s = find(id);
+    if (!s)
+        return std::unexpected(tr("Unknown ed3k folder."));
+    const bool fresh = s->draft;
+    s->draft = false;
+    s->whole = true;
+    if (fresh && !choice.parentDir.trimmed().isEmpty()) {
+        // <folder>/<title>, as a torrent's own folder
+        const QString own = ed3kSafeName(s->title.isEmpty() ? s->parsed.name : s->title);
+        s->dir = QDir::cleanPath(QDir(choice.parentDir.trimmed()).absoluteFilePath(own));
+        s->dirByUser = true;
+    }
+    s->category = choice.category;
+    if (choice.keepUpdated) {
+        s->policy = Policy::Download;
+        s->exts = QStringList();   // every file: this is a folder, not a feed of one type
+        if (s->parsed.b3 && !s->parsed.fileOnly) {
+            // from a file or a search row: its newer versions too
+            unfollowOnEngine(*s);
+            s->topic.reset();
+            s->parsed.b3.reset();
+            s->parsed.sz = 0;
+            s->fromFile = false;
+            s->link = setLink(s->parsed.key, s->parsed.id, s->title);
+        }
+    } else {
+        s->policy = Policy::Browse;
+    }
+    logEd3k(QStringLiteral("ed3k: folder %1 taken, %2 path(s) left out%3")
+                .arg(argStr(id), argStr(choice.skipped.size()), argStr(choice.keepUpdated ? QStringLiteral(", kept up to date") : QString())));
+    if (s->pending || s->applied) {
+        (void)setSkipped(id, choice.skipped);
+        apply(*s, choice.paused);
+    }
+    if (m_attached && !s->topic)
+        (void)followOnEngine(*s);
+    save();
+    markChanged();
+    return {};
+}
+
+std::optional<Ed3kSets::Folder> Ed3kSets::folder(std::uint32_t id) const
+{
+    const Set* s = find(id);
+    if (!s || s->draft)
+        return std::nullopt;
+    const Wanted& w = wantedOf(*s);
+    return Folder{s->title.isEmpty() ? tr("ed3k set %1").arg(s->id) : s->title, setDir(*s), w.files, w.size, s->category, s->priority, s->key};
+}
+
+std::uint32_t Ed3kSets::idOfOwner(const QString& owner)
+{
+    return owner.startsWith(QLatin1String("set:")) ? owner.mid(4).toUInt() : 0;
+}
+
+void Ed3kSets::leaveOut(std::uint32_t id, const ffi::Root& root)
+{
+    Set* s = find(id);
+    if (!s || !s->applied)
+        return;
+    for (const Ed3kSetEntry& m : flatten(*s, s->applied->file))
+        if (m.root == root)
+            s->skipped.insert(m.path);
+    save();
+    markChanged();
+}
+
+bool Ed3kSets::setCategory(std::uint32_t id, int category)
+{
+    Set* s = find(id);
+    if (!s)
+        return false;
+    s->category = category;
+    save();
+    return true;
+}
+
+bool Ed3kSets::setPriority(std::uint32_t id, int priority)
+{
+    Set* s = find(id);
+    if (!s)
+        return false;
+    s->priority = std::clamp(priority, 0, 4);
+    save();
+    return true;
 }
 
 bool Ed3kSets::unfollow(std::uint32_t id)
@@ -190,9 +341,9 @@ bool Ed3kSets::unfollow(std::uint32_t id)
     // the manifests go, the member files stay (file-set.md §5.3: nothing is deleted)
     for (const auto* v : {&s.applied, &s.pending})
         if (*v)
-            QFile::remove(QDir(setsDir()).filePath(hexOf((*v)->root.bytes) + QStringLiteral(".manifest")));
+            dropManifest(s, (*v)->root);
     for (const auto& [root, file] : s.inner)
-        QFile::remove(QDir(setsDir()).filePath(hexOf(root.bytes) + QStringLiteral(".manifest")));
+        dropManifest(s, root);
     m_sets.erase(it);
     logEd3k(QStringLiteral("ed3k: set %1 no longer followed").arg(id));
     save();
@@ -292,23 +443,7 @@ bool Ed3kSets::applyVersion(std::uint32_t id)
     Set* s = find(id);
     if (!s || (!s->pending && !s->applied))
         return false;
-    if (s->pending) {
-        if (s->applied && s->applied->root != s->pending->root)
-            QFile::remove(QDir(setsDir()).filePath(hexOf(s->applied->root.bytes) + QStringLiteral(".manifest")));
-        s->applied = std::move(s->pending);
-        s->pending.reset();
-        logEd3k(QStringLiteral("ed3k: set %1 version %2 taken").arg(argStr(id), argStr(s->applied->seq)));
-    }
-    // was: ToDo: a mount's new version under Ask downloaded on the next apply (done: it waits
-    // in pendingMounts, shown in the dialog, taken here)
-    for (auto& [path, root] : s->pendingMounts)
-        s->mounts[path] = root;
-    if (!s->pendingMounts.empty())
-        logEd3k(QStringLiteral("ed3k: set %1: %2 mount version(s) taken").arg(argStr(id), argStr(s->pendingMounts.size())));
-    s->pendingMounts.clear();
-    download(*s);
-    save();
-    markChanged();
+    apply(*s, false);
     return true;
 }
 
@@ -334,7 +469,8 @@ std::vector<Ed3kSets::Info> Ed3kSets::list() const
     std::vector<Info> out;
     out.reserve(m_sets.size());
     for (const auto& [id, s] : m_sets)
-        out.push_back(infoOf(s));
+        if (!s.draft)
+            out.push_back(infoOf(s));
     return out;
 }
 
@@ -347,7 +483,7 @@ std::optional<Ed3kSets::Info> Ed3kSets::info(std::uint32_t id) const
 std::optional<ffi::Key32> Ed3kSets::authorOfManifest(const ffi::Root& root) const
 {
     for (const auto& [id, s] : m_sets) {
-        if (s.parsed.hidden)
+        if (s.parsed.hidden || s.parsed.fileOnly)
             continue;
         if ((s.applied && s.applied->root == root) || (s.pending && s.pending->root == root))
             return s.parsed.key;
@@ -395,6 +531,14 @@ QString Ed3kSets::setLink(const ffi::Key32& key, const QByteArray& id, const QSt
 {
     QString link = QStringLiteral("ed3k:set?key=%1&id=%2")
                        .arg(base32(key), base32(std::span(reinterpret_cast<const std::uint8_t*>(id.constData()), std::size_t(id.size()))));
+    if (!name.isEmpty())
+        link += QStringLiteral("&dn=") + QString::fromLatin1(QUrl::toPercentEncoding(name));
+    return link;
+}
+
+QString Ed3kSets::pinnedLink(const ffi::Key32& key, const QByteArray& id, const ffi::Root& root, std::uint64_t size, const QString& name)
+{
+    QString link = setLink(key, id) + QStringLiteral("&b3=%1&sz=%2").arg(base32(root.bytes), QString::number(size));
     if (!name.isEmpty())
         link += QStringLiteral("&dn=") + QString::fromLatin1(QUrl::toPercentEncoding(name));
     return link;
@@ -547,6 +691,14 @@ bool Ed3kSets::followOnEngine(Set& s)
     auto* e = m_session.engine();
     if (!e)
         return false;
+    // no author: no topic, only its file
+    if (s.parsed.fileOnly) {
+        if (s.pending || s.applied)
+            fetchInner(s);
+        else
+            fetchManifest(s);
+        return true;
+    }
     const auto under = s.key;
     // hops.md §1: hiding off, nothing under the anonymous key (and nothing falls back)
     if (under == ffi::KeyKind::Anon && !m_session.hide().hiding()) {
@@ -665,9 +817,11 @@ void Ed3kSets::onManifest(Set& s, const ffi::Root& root, const ffi::Bytes& file,
         s.title = m->title;
     s.error.clear();
     Version v{root, seq, f};
-    if (s.policy == Policy::Download) {
+    // accepted before its list of files was here: taken now
+    const bool awaited = s.whole && !s.draft && !s.applied;
+    if (s.policy == Policy::Download || awaited) {
         if (s.pending)
-            QFile::remove(QDir(setsDir()).filePath(hexOf(s.pending->root.bytes) + QStringLiteral(".manifest")));
+            dropManifest(s, s.pending->root);
         s.pending = std::move(v);
         decideNew(s);
         applyVersion(s.id);
@@ -676,10 +830,14 @@ void Ed3kSets::onManifest(Set& s, const ffi::Root& root, const ffi::Bytes& file,
     }
     // Ask: the user decides (file-set.md §2.3, §5.3)
     if (s.pending)
-        QFile::remove(QDir(setsDir()).filePath(hexOf(s.pending->root.bytes) + QStringLiteral(".manifest")));
+        dropManifest(s, s.pending->root);
     s.pending = std::move(v);
     decideNew(s);
     followPaid(s);
+    if (s.draft) {
+        markChanged();
+        return;
+    }
     logEd3k(QStringLiteral("ed3k: set %1 has a new version %2 (waiting for the user)").arg(argStr(s.id), argStr(seq)));
     save();
     const Info i = infoOf(s);
@@ -713,8 +871,8 @@ void Ed3kSets::onMountManifest(Set& s, const QString& path, const ffi::Root& roo
         s.pendingMounts[path] = root;
         decideNew(s);
         save();
-        const Info i = infoOf(s);
-        emit newVersion(s.id, s.title, s.applied ? s.applied->seq : 0, i.added, i.changed, i.removed);
+        if (const Info i = infoOf(s); !s.draft)
+            emit newVersion(s.id, s.title, s.applied ? s.applied->seq : 0, i.added, i.changed, i.removed);
     }
     save();
     markChanged();
@@ -731,6 +889,8 @@ void Ed3kSets::onInner(Set& s, const ffi::Root& root, const ffi::Bytes& file)
     // of the version applied: its members come now
     if (s.applied && !s.pending)
         download(s);
+    if (s.parsed.fileOnly)
+        fetchInner(s);   // inner sets of this one
     save();
     markChanged();
 }
@@ -748,7 +908,31 @@ void Ed3kSets::onMember(Set& s, const ffi::event::SetMember& m)
     markChanged();
 }
 
-void Ed3kSets::download(Set& s)
+void Ed3kSets::apply(Set& s, bool paused)
+{
+    if (s.pending) {
+        if (s.applied && s.applied->root != s.pending->root)
+            dropManifest(s, s.applied->root);
+        s.applied = std::move(s.pending);
+        s.pending.reset();
+        logEd3k(QStringLiteral("ed3k: set %1 version %2 taken").arg(argStr(s.id), argStr(s.applied->seq)));
+    }
+    // was: ToDo: a mount's new version under Ask downloaded on the next apply (done: it waits
+    // in pendingMounts, shown in the dialog, taken here)
+    for (auto& [path, root] : s.pendingMounts)
+        s.mounts[path] = root;
+    if (!s.pendingMounts.empty())
+        logEd3k(QStringLiteral("ed3k: set %1: %2 mount version(s) taken").arg(argStr(s.id), argStr(s.pendingMounts.size())));
+    s.pendingMounts.clear();
+    s.wanted.reset();
+    s.here.clear();
+    download(s, paused);
+    copyTwins(s);
+    save();
+    markChanged();
+}
+
+void Ed3kSets::download(Set& s, bool paused)
 {
     if (!s.applied)
         return;
@@ -765,11 +949,11 @@ void Ed3kSets::download(Set& s)
         if (m.isSealed()) {
             // §8.1: downloaded and shared sealed, opened into `local` (never over a file there)
             const QString sealed = sealedPathOf(s, m);
-            if (!local.isEmpty() && !sealed.isEmpty() && !QFileInfo::exists(local) && addMember(s, m.root, m.size, sealed))
+            if (!local.isEmpty() && !sealed.isEmpty() && !QFileInfo::exists(local) && addMember(s, m.root, m.size, sealed, {}, paused))
                 ++added;
             continue;
         }
-        if (!local.isEmpty() && addMember(s, m.root, m.size, local))
+        if (!local.isEmpty() && addMember(s, m.root, m.size, local, m.ed2k, paused))
             ++added;
     }
     if (added > 0)
@@ -779,7 +963,7 @@ void Ed3kSets::download(Set& s)
     openSealed(s);
 }
 
-bool Ed3kSets::addMember(Set& s, const ffi::Root& root, std::uint64_t size, const QString& local)
+bool Ed3kSets::addMember(Set& s, const ffi::Root& root, std::uint64_t size, const QString& local, const QByteArray& md4, bool paused)
 {
     const QFileInfo fi(local);
     // a member of size 0 is created without a download (§2.3); nothing is overwritten (§5.3)
@@ -806,6 +990,10 @@ bool Ed3kSets::addMember(Set& s, const ffi::Root& root, std::uint64_t size, cons
     spec.owner = ownerOf(s.id);
     spec.key = s.key;   // hops.md §1: under the set's key, not the hiding switch
     // spec.paused = true;
+    spec.md4 = md4;
+    spec.category = s.category;
+    spec.priority = s.priority;
+    spec.paused = paused;
     if (auto ok = m_downloads.add(spec); !ok) {
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: set %1: a member not added (%2)").arg(argStr(s.id), argStr(ok.error())); });
         return false;
@@ -875,9 +1063,12 @@ Ed3kSets::Info Ed3kSets::infoOf(const Set& s) const
     i.hidden = s.parsed.hidden;
     i.link = s.parsed.hidden ? QString() : s.link;
     i.title = s.title.isEmpty() ? tr("ed3k set %1").arg(s.id) : s.title;
-    i.authorKey = s.parsed.hidden ? QString() : hexOf(s.parsed.key);
+    i.authorKey = s.parsed.hidden || s.parsed.fileOnly ? QString() : hexOf(s.parsed.key);
     i.pinned = s.parsed.b3.has_value();
-    i.followed = s.topic.has_value();
+    i.followed = s.topic.has_value() || (s.parsed.fileOnly && (s.pending || s.applied));
+    i.draft = s.draft;
+    i.canUpdate = !s.parsed.b3 || s.fromFile;
+    i.category = s.category;
     i.policy = s.policy;
     i.exts = filterOf(s);
     i.extsByUser = s.exts.has_value();
@@ -946,7 +1137,7 @@ Ed3kSets::Info Ed3kSets::infoOf(const Set& s) const
                         : d->state == S::Failed  ? MemberState::Failed
                         : d->state == S::Paused  ? MemberState::Paused
                                                  : MemberState::Downloading;
-        } else if (const QFileInfo fi(out.local); !out.local.isEmpty() && fi.exists() && fi.size() == qint64(m.size)) {
+        } else if (fileHere(s, m.path, out.local, m.size)) {
             out.state = MemberState::Complete;
             out.done = m.size;
         } else if (out.skipped) {
@@ -998,6 +1189,22 @@ QString Ed3kSets::setDir(const Set& s) const
 std::optional<Ed3kSets::Link> Ed3kSets::parseLink(const QString& link)
 {
     static const QString kPrefix = QStringLiteral("ed3k:set?");
+    // §5.4: a manifest by its own root, one version
+    if (link.startsWith(QLatin1String("ed3k:file?"), Qt::CaseInsensitive)) {
+        const QByteArray utf8 = link.toUtf8();
+        const auto f = ffi::parseFileLink(std::string_view(utf8.constData(), std::size_t(utf8.size())));
+        if (!f || f->size == 0 || f->size > Ed3kManifestFiles::kFileMax)
+            return std::nullopt;
+        Link out;
+        out.fileOnly = true;
+        out.b3 = f->root;
+        out.sz = f->size;
+        if (f->name)
+            out.name = QString::fromUtf8(f->name->data(), qsizetype(f->name->size()));
+        if (out.name.endsWith(Ed3kManifestFiles::kSuffix, Qt::CaseInsensitive))
+            out.name.chop(Ed3kManifestFiles::kSuffix.size());
+        return out;
+    }
     if (!link.startsWith(kPrefix, Qt::CaseInsensitive))
         return std::nullopt;
     const QUrlQuery q(link.mid(kPrefix.size()));
@@ -1089,7 +1296,8 @@ void Ed3kSets::decideNew(Set& s)
         if (const auto it = s.known.find(m.path); it != s.known.end() && it->second == root)
             continue;   // decided already
         // §5.3: Browse waits for the user's tick, Download takes the filter's file types
-        if (s.policy == Policy::Download && fileTypeMatches(m.path.section(QLatin1Char('/'), -1), filter))
+        // was: if (s.policy == Policy::Download && fileTypeMatches(…)); a folder taken whole: every file
+        if (s.whole || (s.policy == Policy::Download && fileTypeMatches(m.path.section(QLatin1Char('/'), -1), filter)))
             s.skipped.remove(m.path);
         else
             s.skipped.insert(m.path);
@@ -1122,12 +1330,12 @@ void Ed3kSets::chooseByFilter(Set& s)
     s.skipped = std::move(skipped);
 }
 
-void Ed3kSets::markChanged()
+void Ed3kSets::markChanged(int delayMs)
 {
     if (m_changePending)
         return;
     m_changePending = true;
-    QTimer::singleShot(300, this, [this] {
+    QTimer::singleShot(delayMs, this, [this] {
         m_changePending = false;
         emit changed();
     });
@@ -1171,6 +1379,10 @@ void Ed3kSets::load()
         for (auto it = known.begin(); it != known.end(); ++it)
             s.known[it.key()] = it.value().toString();
         s.key = o.value(QStringLiteral("anon")).toBool() ? ffi::KeyKind::Anon : ffi::KeyKind::Node;
+        s.whole = o.value(QStringLiteral("whole")).toBool();
+        s.fromFile = o.value(QStringLiteral("fromFile")).toBool();
+        s.category = o.value(QStringLiteral("category")).toInt();
+        s.priority = std::clamp(o.value(QStringLiteral("priority")).toInt(1), 0, 4);
         s.title = o.value(QStringLiteral("title")).toString();
         s.dir = o.value(QStringLiteral("dir")).toString();
         for (const QJsonValue& p : o.value(QStringLiteral("skipped")).toArray())
@@ -1210,6 +1422,9 @@ void Ed3kSets::save() const
                  : QJsonValue();
     };
     for (const auto& [id, s] : m_sets) {
+        s.wanted.reset();   // whatever changed
+        if (s.draft)
+            continue;
         QJsonArray inner;
         for (const auto& [root, f] : s.inner)
             inner.append(hexOf(root.bytes));
@@ -1232,6 +1447,10 @@ void Ed3kSets::save() const
             {QStringLiteral("link"), s.link},
             {QStringLiteral("policy"), int(s.policy)},
             {QStringLiteral("title"), s.title},
+            {QStringLiteral("whole"), s.whole},
+            {QStringLiteral("fromFile"), s.fromFile},
+            {QStringLiteral("category"), s.category},
+            {QStringLiteral("priority"), s.priority},
             {QStringLiteral("dir"), s.dir},
             {QStringLiteral("skipped"), QJsonArray::fromStringList(skipped)},
             {QStringLiteral("applied"), versionOf(s.applied)},
@@ -1268,6 +1487,215 @@ QByteArray Ed3kSets::loadManifest(const ffi::Root& root) const
 QString Ed3kSets::setsDir() const
 {
     return QDir(stateDir(m_configDir)).filePath(QStringLiteral("sets"));
+}
+
+void Ed3kSets::dropManifest(const Set& s, const ffi::Root& root) const
+{
+    for (const auto& [id, o] : m_sets)
+        if (&o != &s && ((o.applied && o.applied->root == root) || (o.pending && o.pending->root == root) || o.inner.contains(root)))
+            return;
+    QFile::remove(QDir(setsDir()).filePath(hexOf(root.bytes) + QStringLiteral(".manifest")));
+}
+
+Ed3kSets::Set* Ed3kSets::sameAs(const Link& link, const QString& text)
+{
+    for (auto& [id, s] : m_sets) {
+        const auto holds = [&s](const ffi::Root& r) {
+            return s.parsed.b3 == r || (s.applied && s.applied->root == r) || (s.pending && s.pending->root == r);
+        };
+        const bool same = link.hidden     ? s.link == text
+                          : link.fileOnly ? !s.parsed.hidden && holds(*link.b3)
+                                          : (!s.parsed.hidden && !s.parsed.fileOnly && s.parsed.key == link.key && s.parsed.id == link.id
+                                             && s.parsed.b3 == link.b3);
+        if (same)
+            return &s;
+    }
+    return nullptr;
+}
+
+Ed3kSets::Set& Ed3kSets::addSet(const Link& link, const QString& text)
+{
+    Set s;
+    s.id = m_nextId++;
+    s.link = text;
+    s.parsed = link;
+    s.title = link.name;
+    // hops.md §1: under the key of a new use, kept for good
+    s.key = m_session.hide().keyForUse();
+    auto [it, inserted] = m_sets.emplace(s.id, std::move(s));
+    // the link of a hidden set is a credential: never in a log line
+    logEd3k(QStringLiteral("ed3k: set %1 followed (%2)")
+                .arg(argStr(it->first), link.hidden ? QStringLiteral("hidden") : hexOf(link.fileOnly ? link.b3->bytes : link.key).left(8)));
+    return it->second;
+}
+
+void Ed3kSets::fetchManifest(Set& s)
+{
+    if (s.fetching)
+        return;
+    s.fetching = true;
+    m_files->fetch(*s.parsed.b3, s.parsed.sz, [this, id = s.id](std::optional<QByteArray> file) {
+        Set* s = find(id);
+        if (!s)
+            return;
+        s->fetching = false;
+        if (s->pending || s->applied)
+            return;
+        if (file && !file->isEmpty()) {
+            onManifestFile(*s, *file);
+            return;
+        }
+        s->error = file ? QStringLiteral("this file is no ed3k folder") : QStringLiteral("its list of files was not found yet");
+        markChanged();
+        if (!file)
+            QTimer::singleShot(kManifestRetryMs, this, [this, id] {
+                if (Set* again = find(id); again && m_attached && !again->pending && !again->applied)
+                    fetchManifest(*again);
+            });
+    }, Ed3kManifestFiles::kFetchMs);
+}
+
+void Ed3kSets::onManifestFile(Set& s, const QByteArray& file)
+{
+    const auto root = Ed3kManifestFiles::rootOf(file);
+    const auto m = root && root == s.parsed.b3 && Ed3kManifestFiles::isValid(file) ? Ed3kSetManifest::parse(file) : std::nullopt;
+    if (!m) {
+        s.error = QStringLiteral("this file is no ed3k folder");
+        markChanged();
+        return;
+    }
+    bool pinned = false;
+    if (s.parsed.fileOnly && m->key.size() == 32 && !m->id.isEmpty()) {
+        // an author's set: followed pinned to this version (its members' sources, mounts)
+        Link l;
+        std::memcpy(l.key.data(), m->key.constData(), l.key.size());
+        l.id = m->id;
+        l.b3 = root;
+        l.sz = std::uint64_t(file.size());
+        l.name = m->title;
+        s.link = pinnedLink(l.key, l.id, *root, l.sz, l.name);
+        s.parsed = l;
+        s.fromFile = true;
+        pinned = true;
+    }
+    onManifest(s, *root, toBytes(file), m->seq);
+    if (pinned && m_attached && !s.topic)
+        (void)followOnEngine(s);
+    else if (!pinned)
+        fetchInner(s);
+}
+
+void Ed3kSets::fetchInner(Set& s)
+{
+    if (!s.parsed.fileOnly || !m_attached)
+        return;
+    for (const Ed3kSetEntry& m : shownMembers(s)) {
+        if (!m.isSet || m.mount || s.inner.contains(m.root))
+            continue;
+        m_files->fetch(m.root, m.size, [this, id = s.id, root = m.root](std::optional<QByteArray> file) {
+            Set* s = find(id);
+            if (!s || s->inner.contains(root) || !file || !Ed3kManifestFiles::isValid(*file))
+                return;
+            onInner(*s, root, toBytes(*file));
+        }, Ed3kManifestFiles::kFetchMs);
+    }
+}
+
+const Ed3kSets::Wanted& Ed3kSets::wantedOf(const Set& s) const
+{
+    if (s.wanted)
+        return *s.wanted;
+    Wanted& w = s.wanted.emplace();
+    if (!s.applied)
+        return w;
+    std::map<ffi::Root, QString> first;
+    for (const Ed3kSetEntry& m : flatten(s, s.applied->file)) {
+        if (m.isSet || isSkipped(s.skipped, m.path))
+            continue;
+        ++w.files;
+        w.sealed = w.sealed || m.isSealed();
+        const auto [it, fresh] = first.try_emplace(m.root, m.path);
+        if (fresh) {
+            w.size += m.size;
+        } else if (!m.isSealed() && m.size > 0) {
+            QStringList& paths = w.twins[m.root];
+            if (paths.isEmpty())
+                paths << it->second;
+            paths << m.path;
+            w.twinSizes[m.root] = m.size;
+        }
+    }
+    return w;
+}
+
+bool Ed3kSets::fileHere(const Set& s, const QString& path, const QString& local, std::uint64_t size) const
+{
+    if (local.isEmpty())
+        return false;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (now - s.hereAt > kHereMs || now < s.hereAt) {
+        s.here.clear();
+        s.hereAt = now;
+    }
+    const auto [it, fresh] = s.here.try_emplace(path, false);
+    if (fresh) {
+        const QFileInfo fi(local);
+        it->second = fi.exists() && fi.size() == qint64(size);
+    }
+    return it->second;
+}
+
+void Ed3kSets::copyTwins(const Set& s, const std::optional<ffi::Root>& of)
+{
+    if (!s.applied)
+        return;
+    const Wanted& w = wantedOf(s);
+    struct Job {
+        QStringList files;
+        qint64 size = 0;
+    };
+    std::vector<Job> jobs;
+    const QString dir = setDir(s);
+    for (const auto& [root, paths] : w.twins) {
+        if (of && *of != root)
+            continue;
+        Job j;
+        j.size = qint64(w.twinSizes.at(root));
+        for (const QString& p : paths)
+            if (const QString local = ed3kSetLocalPath(dir, p); !local.isEmpty())
+                j.files << local;
+        // where the download put it, when not at one of its places
+        if (const auto d = m_downloads.info(root); d && d->state == Ed3kDownloadInfo::State::Complete && !d->path.isEmpty())
+            j.files.prepend(d->path);
+        jobs.push_back(std::move(j));
+    }
+    if (jobs.empty())
+        return;
+    QPointer<Ed3kSets> self(this);
+    QThreadPool::globalInstance()->start([self, jobs = std::move(jobs)] {
+        for (const Job& j : jobs) {
+            const auto whole = [&j](const QString& f) { const QFileInfo fi(f); return fi.exists() && fi.size() == j.size; };
+            const auto from = std::ranges::find_if(j.files, whole);
+            if (from == j.files.end())
+                continue;   // not downloaded yet
+            for (const QString& to : j.files) {
+                if (QFileInfo::exists(to))
+                    continue;   // never overwritten (§5.3)
+                QDir().mkpath(QFileInfo(to).absolutePath());
+                const QString tmp = to + QStringLiteral(".tmp");
+                QFile::remove(tmp);
+                if (!QFile::copy(*from, tmp) || !QFile::rename(tmp, to))
+                    QFile::remove(tmp);
+            }
+        }
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self] {
+            if (!self)
+                return;
+            for (auto& [id, set] : self->m_sets)
+                set.here.clear();
+            self->markChanged();
+        }, Qt::QueuedConnection);
+    });
 }
 
 void Ed3kSets::onPaidKeys(const ffi::Scope& scope)

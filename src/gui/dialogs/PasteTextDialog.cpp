@@ -184,6 +184,18 @@ bool PasteTextDialog::queuePaused() const
     return m_paused && m_paused->isChecked();
 }
 
+void PasteTextDialog::setQueueCategory(int category)
+{
+    if (const int at = m_category ? m_category->findData(category) : -1; at >= 0)
+        m_category->setCurrentIndex(at);
+}
+
+void PasteTextDialog::setQueuePaused(bool paused)
+{
+    if (m_paused)
+        m_paused->setChecked(paused);
+}
+
 std::optional<bool> PasteTextDialog::option(int index) const
 {
     const QCheckBox* box = m_options.value(index);

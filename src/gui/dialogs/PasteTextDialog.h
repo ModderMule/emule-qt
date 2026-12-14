@@ -95,6 +95,10 @@ protected:
     /// Whether to queue the release without starting it.
     [[nodiscard]] bool queuePaused() const;
 
+    /// What both start with.
+    void setQueueCategory(int category);
+    void setQueuePaused(bool paused);
+
     /// Box @p index of Chrome::optionLabels; nullopt when there is none or it is disabled.
     [[nodiscard]] std::optional<bool> option(int index) const;
     /// Its state, whether it can be changed, and its tooltip.

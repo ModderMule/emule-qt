@@ -58,7 +58,7 @@ Ed3kSellPage::Ed3kSellPage(IpcClient* ipc, QWidget* parent)
     // -- what is sold (§3): live channels from ed3k Sets → Live Streams → Sell…
     auto* saleGroup = new QGroupBox(tr("Paid subscriptions you sell"), this);
     auto* saleLayout = new QVBoxLayout(saleGroup);
-    auto* saleNote = new QLabel(tr("A live channel you broadcast is sold from ed3k Sets → Live Streams → Sell…. Buyers pay "
+    auto* saleNote = new QLabel(tr("A live channel you broadcast is sold from ed3k Folders → Live Streams → Sell…. Buyers pay "
                                    "in your own shop or by hand; you issue their passes here."),
                                 saleGroup);
     saleNote->setWordWrap(true);

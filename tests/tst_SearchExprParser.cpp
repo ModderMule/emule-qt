@@ -21,6 +21,9 @@ class tst_SearchExprParser : public QObject {
     Q_OBJECT
 
 private slots:
+    // --- File name as a search ---
+    void fileName_isPlainWords();
+
     // --- Basic keywords ---
     void empty_input();
     void single_keyword();
@@ -1101,6 +1104,30 @@ void tst_SearchExprParser::globalSearch_carriesHashTerm()
     // a pasted link becomes the same leaf
     params.expression = QStringLiteral("ed2k://|file|a.txt|10|31D6CFE0D16AE931B73C59D7E0C089C0|/");
     QVERIFY(buildSearchTermsPayload(params, {}).toLower().contains(leaf.toLower()));
+}
+
+void tst_SearchExprParser::fileName_isPlainWords()
+{
+    const auto words = [](const char* name, const char* keyword = "") {
+        return fileNameSearchExpression(QString::fromUtf8(name), QString::fromUtf8(keyword));
+    };
+    // " - " is no NOT, brackets group nothing
+    QCOMPARE(words("Batman - Imposter (One Shot) (2021).cbz"), QStringLiteral("batman imposter one shot 2021"));
+    QCOMPARE(words("Movie :) OR Title () AND more.avi"), QStringLiteral("movie title and more"));
+    // Kad's own split: the result filter compares whole words
+    QCOMPARE(words("Don't Look Up.mkv"), QStringLiteral("don't look"));
+    // '=' and a leading '@' are syntax
+    QCOMPARE(words("@size a=bcd Linux.iso"), QStringLiteral("linux"));
+    QCOMPARE(words("Urban Legend.avi", "Urban"), QStringLiteral("urban legend"));
+    QCOMPARE(words("a.b"), QString());
+
+    // a long name stays below the operator limit and keeps the keyword
+    const QString longName = words("aaa1 aaa2 aaa3 aaa4 aaa5 aaa6 aaa7 aaa8 aaa9 bbb1 bbb2 bbb3 last.mkv", "last");
+    QVERIFY(longName.split(u' ').contains(QStringLiteral("last")));
+    for (const QString& e : {longName, words("Movie :) OR Title () AND more.avi"), words("Don't Look Up.mkv")}) {
+        QCOMPARE(searchExpressionError(e, SearchType::Kademlia), QString());
+        QCOMPARE(kadKeywordSource(e), e);   // every word required
+    }
 }
 
 QTEST_MAIN(tst_SearchExprParser)

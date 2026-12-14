@@ -38,6 +38,14 @@
 /// - A mount's new version under Policy::Browse waits like a version (pendingMounts) until
 ///   applyVersion().
 ///
+/// - The GUI's "ed3k Folder" (as a torrent is added): open(link) / openFile(manifest) make a
+///   draft: fetched and shown, nothing saved nor downloaded; accept() takes it with the files
+///   ticked, a folder and a category, unfollow() drops it (by itself after kDraftMs).
+/// - An `ed3k:file` link of a manifest, or a .ed3kset file: one with a key and an id goes on as
+///   a pinned set; an unsigned one is kept as it is (Link::fileOnly: no topic, its inner sets
+///   fetched by Ed3kManifestFiles).
+/// - A file named at several paths of a set downloads once, its other places are copies.
+///
 /// was: ToDo: paid sets (`paid=1`) need a pass (subscription.md), out of scope; followed like a
 /// hidden set, nothing opens without the pass. (done: Ed3kPaid)
 /// was: ToDo: the sealed members of a paid catalogue (§8.1 `epoch`) are downloaded sealed; they are
@@ -74,6 +82,7 @@ namespace eMule::ed3k {
 
 class Ed3kSession;
 class Ed3kDownloads;
+class Ed3kManifestFiles;
 class Ed3kPaid;
 class Ed3kSealedOpener;
 class Ed3kPlainCopies;
@@ -130,7 +139,34 @@ public:
         QStringList pendingMounts;   ///< mounts with a new version waiting for the user (Ask)
         QString paidScope;           ///< 32 hex digits of a paid set's scope; empty = not paid
         ::ed3k::KeyKind key = ::ed3k::KeyKind::Node;   ///< followed under (hops.md §1)
+        bool draft = false;          ///< open in the add dialog, not taken yet
+        bool canUpdate = false;      ///< newer versions may come, or could be asked for
+        int category = 0;
     };
+    /// What the user chose in the add dialog.
+    struct Choice {
+        QStringList skipped;         ///< paths left out
+        QString parentDir;           ///< the set's folder goes below it; empty: incoming
+        int category = 0;
+        bool keepUpdated = false;    ///< new versions download by themselves, every file type
+        bool paused = false;
+    };
+    struct Opened {
+        std::uint32_t id = 0;
+        bool existed = false;        ///< followed already: not a draft
+    };
+    /// A set's row in Transfers: what the manifest says, no disk read.
+    struct Folder {
+        QString title;
+        QString dir;
+        int files = 0;               ///< chosen
+        std::uint64_t size = 0;      ///< of them, a file at several paths once
+        int category = 0;
+        int priority = 1;
+        ::ed3k::KeyKind key = ::ed3k::KeyKind::Node;
+    };
+    /// A draft nobody decided about goes after this
+    static constexpr int kDraftMs = 30 * 60 * 1000;
 
     /// @p configDir: Config/ (ed3k/sets.json and ed3k/sets/ below it), loaded here.
     Ed3kSets(Ed3kSession& session, Ed3kDownloads& downloads, const QString& configDir, QObject* parent = nullptr);
@@ -146,6 +182,26 @@ public:
     /// folder (empty: <incoming>/<title>).
     std::expected<std::uint32_t, QString> follow(const QString& link, Policy policy, const std::optional<QStringList>& exts = std::nullopt,
                                                  const QString& dir = {});
+    /// The set of a link (`ed3k:set`, or `ed3k:file` of a manifest) for the add dialog: a draft,
+    /// or the one followed already. The error is user-visible.
+    std::expected<Opened, QString> open(const QString& link);
+    /// The same for the bytes of a .ed3kset file.
+    std::expected<Opened, QString> openFile(const QByteArray& manifest, const QString& name);
+    /// The same for a manifest found in a search: its root (32 bytes) and size.
+    std::expected<Opened, QString> openFound(const QByteArray& root, std::uint64_t size, const QString& name);
+    /// Takes an opened set: the files not left out download. Its list of files still on the
+    /// way: all of them once it is there.
+    std::expected<void, QString> accept(std::uint32_t id, const Choice& choice);
+    [[nodiscard]] std::optional<Folder> folder(std::uint32_t id) const;
+    /// The id of an owner tag (ownerOf); 0: none.
+    [[nodiscard]] static std::uint32_t idOfOwner(const QString& owner);
+    /// The user cancelled or deleted a member: left out from now on.
+    void leaveOut(std::uint32_t id, const ::ed3k::Root& root);
+    /// For the members to come (the running ones are the caller's).
+    bool setCategory(std::uint32_t id, int category);
+    bool setPriority(std::uint32_t id, int priority);
+    /// Manifests fetched for a look (a search row's file list).
+    [[nodiscard]] Ed3kManifestFiles& manifests() const { return *m_files; }
     bool unfollow(std::uint32_t id);
     /// To Download: the members chosen again by the filter (those here or downloading stay).
     bool setPolicy(std::uint32_t id, Policy policy);
@@ -176,6 +232,9 @@ public:
     [[nodiscard]] static QString ownerOf(std::uint32_t id);
     /// `ed3k:set?key=…&id=…` of a set (base32, file-set.md §5.4).
     [[nodiscard]] static QString setLink(const ::ed3k::Key32& key, const QByteArray& id, const QString& name = {});
+    /// setLink() of one version (chaintube.md §3.1): its manifest's root and size
+    [[nodiscard]] static QString pinnedLink(const ::ed3k::Key32& key, const QByteArray& id, const ::ed3k::Root& root, std::uint64_t size,
+                                            const QString& name = {});
     /// The key and id of an `ed3k:set` link of an open set; nullopt: none, or hidden.
     [[nodiscard]] static std::optional<std::pair<::ed3k::Key32, QByteArray>> openSetOf(const QString& link);
     /// The version applied of the followed set (@p key, @p id) (multi-author-set.md §2: what a
@@ -205,6 +264,16 @@ private:
         std::optional<::ed3k::Root> b3;
         std::uint64_t sz = 0;
         QString name;
+        bool fileOnly = false;    ///< an `ed3k:file` link of a manifest: b3 and sz alone
+    };
+    /// The chosen members of the applied version, worked out once per change.
+    struct Wanted {
+        int files = 0;
+        std::uint64_t size = 0;
+        bool sealed = false;
+        /// files named at several paths
+        std::map<::ed3k::Root, QStringList> twins;
+        std::map<::ed3k::Root, std::uint64_t> twinSizes;
     };
     struct Version {
         ::ed3k::Root root;
@@ -239,6 +308,19 @@ private:
         QString error;
         /// the key it is followed under (hops.md §1), chosen at follow()
         ::ed3k::KeyKind key = ::ed3k::KeyKind::Node;
+        /// in the add dialog: not saved, not listed, no news told
+        bool draft = false;
+        /// taken in the add dialog: members not seen then are chosen too
+        bool whole = false;
+        /// pinned here from a file or a search row, not by its author's link
+        bool fromFile = false;
+        bool fetching = false;    ///< fileOnly: its manifest is on the way
+        int category = 0;
+        int priority = 1;
+        mutable std::optional<Wanted> wanted;
+        /// path → its file is here whole, as last read from disk (fileHere)
+        mutable std::map<QString, bool> here;
+        mutable qint64 hereAt = 0;
     };
 
     // was: void onEventPolled(const ::ed3k::Event& event, bool* handled);
@@ -275,9 +357,25 @@ private:
     void onInner(Set& s, const ::ed3k::Root& root, const ::ed3k::Bytes& file);
     void onMember(Set& s, const ::ed3k::event::SetMember& m);
     /// Downloads every wanted member of the applied version that is not here or on its way.
-    void download(Set& s);
+    void download(Set& s, bool paused = false);
+    void apply(Set& s, bool paused);
+    /// The set @p link names when followed already.
+    Set* sameAs(const Link& link, const QString& text);
+    Set& addSet(const Link& link, const QString& text);
+    /// The manifest of a fileOnly set is here: checked, pinned when it has an author.
+    void onManifestFile(Set& s, const QByteArray& file);
+    void fetchManifest(Set& s);
+    /// fileOnly: the inner sets not held yet
+    void fetchInner(Set& s);
+    /// Chosen files at a second path: copied from the first on a worker.
+    void copyTwins(const Set& s, const std::optional<::ed3k::Root>& of = std::nullopt);
+    [[nodiscard]] const Wanted& wantedOf(const Set& s) const;
+    /// Whether @p local is there with @p size; read at most every kHereMs.
+    [[nodiscard]] bool fileHere(const Set& s, const QString& path, const QString& local, std::uint64_t size) const;
+    /// The kept manifest @p root goes, unless another set has it.
+    void dropManifest(const Set& s, const ::ed3k::Root& root) const;
     /// A member's download at @p local, started (was: queued paused); false: none needed or refused.
-    bool addMember(Set& s, const ::ed3k::Root& root, std::uint64_t size, const QString& local);
+    bool addMember(Set& s, const ::ed3k::Root& root, std::uint64_t size, const QString& local, const QByteArray& md4 = {}, bool paused = false);
     /// The next queued member of @p s when none of its downloads runs.
     void pumpQueue(Set& s);
     void pumpOwnerOf(const ::ed3k::Root& root);
@@ -307,7 +405,7 @@ private:
     void chooseByFilter(Set& s);
     /// The members of the version shown (pending, else applied), mounts' pending in place.
     [[nodiscard]] std::vector<Ed3kSetEntry> shownMembers(const Set& s) const;
-    void markChanged();
+    void markChanged(int delayMs = 300);
     void load();
     void save() const;
     void storeManifest(const ::ed3k::Root& root, const QByteArray& file) const;
@@ -322,6 +420,7 @@ private:
     std::uint32_t m_nextId = 1;
     /// mounted topics → (set id, path)
     std::map<::ed3k::Topic, std::pair<std::uint32_t, QString>> m_mountTopics;
+    std::unique_ptr<Ed3kManifestFiles> m_files;
     bool m_attached = false;
     bool m_changePending = false;
     Ed3kPaid* m_paid = nullptr;

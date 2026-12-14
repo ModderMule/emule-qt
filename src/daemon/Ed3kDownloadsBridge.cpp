@@ -21,6 +21,7 @@
 #include "Ed3kEd2kJoin.h"
 #include "Ed3kSearch.h"
 #include "Ed3kSession.h"
+#include "Ed3kSets.h"
 #include "media/MediaInfo.h"
 #include "prefs/Preferences.h"
 
@@ -38,6 +39,7 @@
 #include <QObject>
 
 #include <cstring>
+#include <map>
 #endif
 
 namespace eMule::Ed3kDownloadsBridge {
@@ -51,6 +53,8 @@ namespace {
 ed3k::Ed3kDownloads* s_downloads = nullptr;
 ed3k::Ed3kSearch* s_search = nullptr;
 ed3k::Ed3kEd2kJoin* s_ed2kJoin = nullptr;
+ed3k::Ed3kSets* s_sets = nullptr;
+const QString kSetKey = QStringLiteral("set|");
 #endif
 
 IpcMessage failure(int seqId, const QString& error)
@@ -203,6 +207,102 @@ QCborMap toCbor(const ed3k::Ed3kDownloadInfo& i)
     return m;
 }
 
+/// What the members in the list say about their set.
+struct FolderSum {
+    std::uint64_t missing = 0;     ///< bytes of unfinished ones
+    std::uint64_t rate = 0;
+    std::uint64_t transferred = 0;
+    int sources = 0;
+    int transferring = 0;
+    int running = 0, paused = 0, failed = 0, verifying = 0;
+    qint64 addedOn = 0;
+    qint64 completedOn = 0;
+    QString dir;                   ///< Folder::dir, "/" at the end
+};
+
+void addTo(FolderSum& sum, const ed3k::Ed3kDownloadInfo& i)
+{
+    using S = ed3k::Ed3kDownloadInfo::State;
+    if (i.state != S::Complete)
+        sum.missing += i.size - std::min(i.size, i.done);
+    sum.rate += i.rate;
+    sum.transferred += i.transferred;
+    sum.sources += i.sources;
+    sum.transferring += i.transferring;
+    sum.running += i.state == S::Downloading;
+    sum.paused += i.state == S::Paused;
+    sum.failed += i.state == S::Failed;
+    sum.verifying += i.state == S::Verifying;
+    sum.addedOn = sum.addedOn == 0 ? i.addedOn : std::min(sum.addedOn, i.addedOn);
+    sum.completedOn = std::max(sum.completedOn, i.completedOn);
+}
+
+QCborMap folderRow(std::uint32_t id, const ed3k::Ed3kSets::Folder& f, const FolderSum& sum)
+{
+    using S = ed3k::Ed3kDownloadInfo::State;
+    const S state = sum.running > 0     ? S::Downloading
+                    : sum.verifying > 0 ? S::Verifying
+                    : sum.paused > 0    ? S::Paused
+                    : sum.failed > 0    ? S::Failed
+                                        : S::Complete;
+    // files that left the list are here already
+    const std::uint64_t done = f.size - std::min(f.size, sum.missing);
+    return QCborMap{
+        {QStringLiteral("root"), QString(kSetKey + QString::number(id))},
+        {QStringLiteral("network"), QStringLiteral("set")},
+        {QStringLiteral("name"), f.title},
+        {QStringLiteral("size"), qint64(f.size)},
+        {QStringLiteral("done"), qint64(done)},
+        {QStringLiteral("files"), f.files},
+        {QStringLiteral("rate"), qint64(sum.rate)},
+        {QStringLiteral("transferred"), qint64(sum.transferred)},
+        {QStringLiteral("sources"), sum.sources},
+        {QStringLiteral("transferring"), sum.transferring},
+        {QStringLiteral("state"), int(state)},
+        {QStringLiteral("priority"), f.priority},
+        {QStringLiteral("category"), f.category},
+        {QStringLiteral("path"), f.dir},
+        {QStringLiteral("addedOn"), sum.addedOn},
+        {QStringLiteral("completedOn"), state == S::Complete ? sum.completedOn : 0},
+        {QStringLiteral("key"), ed3k::Ed3kHide::keyName(f.key)},
+    };
+}
+
+/// An action on a set's row: all its members in the list; cancelled, the set goes too.
+bool controlFolder(ed3k::Ed3kDownloads& d, std::uint32_t id, int action, int value)
+{
+    using S = ed3k::Ed3kDownloadInfo::State;
+    if (!s_sets || !s_sets->folder(id))
+        return false;
+    const QString owner = ed3k::Ed3kSets::ownerOf(id);
+    std::vector<std::pair<ffi::Root, S>> members;
+    for (const auto& i : d.list())
+        if (i.owner == owner)
+            members.emplace_back(i.root, i.state);
+    if (action == 3)
+        s_sets->setPriority(id, value);
+    if (action == 4)
+        s_sets->setCategory(id, value);
+    const bool unfinished = std::ranges::any_of(members, [](const auto& m) { return m.second != S::Complete; });
+    // first: nothing of it is added again while the members go
+    if ((action == 2 && unfinished) || action == 7)
+        s_sets->unfollow(id);
+    for (const auto& [root, state] : members) {
+        switch (action) {
+        case 0: (void)d.pause(root); break;
+        case 1: (void)d.resume(root); break;
+        case 2: (void)d.cancel(root); break;
+        case 3: (void)d.setPriority(root, value); break;
+        case 4: (void)d.setCategory(root, value); break;
+        case 6: (void)d.setPreviewPrio(root, value != 0); break;
+        // an unfinished set is cancelled: what is complete stays on disk
+        case 7: (void)(unfinished && state == S::Complete ? d.cancel(root) : cancelDeleting(d, root)); break;
+        default: return false;
+        }
+    }
+    return true;
+}
+
 /// The eD2K hash of an ed3k search row of @p root (its hash = the root's head); empty: none.
 QByteArray searchRowMd4(const ffi::Root& root)
 {
@@ -292,6 +392,13 @@ void answer(const IpcMessage& msg, ed3k::Ed3kDownloads& d, const std::function<v
                 bad();
             break;
         }
+        if (const QString key = msg.fieldString(0); key.startsWith(kSetKey)) {
+            if (controlFolder(d, key.mid(kSetKey.size()).toUInt(), action, int(msg.fieldInt(2))))
+                ok(true);
+            else
+                bad();
+            break;
+        }
         if (action == 5) {
             d.clearCompleted();
             ok();
@@ -299,6 +406,11 @@ void answer(const IpcMessage& msg, ed3k::Ed3kDownloads& d, const std::function<v
         }
         const auto root = rootOf(msg.fieldString(0));
         bool done = false;
+        // a set's member cancelled: left out, else its set would fetch it again
+        if (root && s_sets && (action == 2 || action == 7))
+            if (const auto i = d.info(*root); i && (action == 7 || i->state != ed3k::Ed3kDownloadInfo::State::Complete))
+                if (const auto set = ed3k::Ed3kSets::idOfOwner(i->owner))
+                    s_sets->leaveOut(set, *root);
         if (root) {
             switch (action) {
             case 0: done = d.pause(*root); break;
@@ -334,6 +446,13 @@ void setDownloads(ed3k::Ed3kDownloads* downloads)
     s_downloads = downloads;
 #else
     (void)downloads;
+#endif
+}
+
+void setSets([[maybe_unused]] ed3k::Ed3kSets* sets)
+{
+#ifdef EMULE_HAVE_ED3K
+    s_sets = sets;
 #endif
 }
 
@@ -788,8 +907,25 @@ QCborMap listToCbor()
 #ifdef EMULE_HAVE_ED3K
     if (s_downloads) {
         running = s_downloads->isStarted();
-        for (const auto& i : s_downloads->list())
-            list.append(toCbor(i));
+        std::map<std::uint32_t, FolderSum> folders;
+        for (const auto& i : s_downloads->list()) {
+            QCborMap row = toCbor(i);
+            if (const auto id = s_sets ? ed3k::Ed3kSets::idOfOwner(i.owner) : 0) {
+                const auto [it, fresh] = folders.try_emplace(id);
+                if (fresh)
+                    if (const auto f = s_sets->folder(id))
+                        it->second.dir = f->dir + QLatin1Char('/');
+                addTo(it->second, i);
+                row.insert(QStringLiteral("set"), QString(kSetKey + QString::number(id)));   // its folder's row
+                const QString& at = i.targetPath.isEmpty() ? i.path : i.targetPath;
+                if (it->second.dir.size() > 1 && at.startsWith(it->second.dir))
+                    row.insert(QStringLiteral("setPath"), at.mid(it->second.dir.size()));
+            }
+            list.append(row);
+        }
+        for (const auto& [id, sum] : folders)
+            if (const auto f = s_sets->folder(id))
+                list.append(folderRow(id, *f, sum));
     }
 #endif
     SingleTransfer::appendRows(list);

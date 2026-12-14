@@ -1,0 +1,87 @@
+--- a/include/libtorrent/aux_/torrent.hpp
++++ b/include/libtorrent/aux_/torrent.hpp
+@@ -767,6 +767,8 @@ namespace libtorrent::aux {
+ 		{ return m_num_uploads < m_max_uploads; }
+ 
+ 		bool choke_peer(peer_connection& c);
++		// close the upload slots open above m_max_uploads
++		void choke_excess_uploads();
+ 		bool unchoke_peer(peer_connection& c, bool optimistic = false);
+ 
+ 		void trigger_unchoke() noexcept;
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -4502,6 +4502,9 @@ retry:
+ 			{
+ 				TORRENT_ASSERT(p->is_choked());
+ 				std::shared_ptr<torrent> t = p->associated_torrent().lock();
++				// an earlier candidate may have taken the torrent's last slot;
++				// nothing would close the ones above its limit again
++				if (!t->free_upload_slots()) continue;
+ 				bool ret = t->unchoke_peer(*p, true);
+ 				TORRENT_ASSERT(ret);
+ 				if (ret)
+@@ -4678,6 +4681,21 @@ retry:
+ 			&& settings().get_int(settings_pack::unchoke_slots_limit) < 0)
+ 		{
+ 			m_stats_counters.set_value(counters::num_unchoke_slots, std::numeric_limits<int>::max());
++			// a torrent may still have a limit of its own: refill the slots
++			// that peers left or a raised limit opened
++			for (auto i = m_connections.begin(); i != m_connections.end();)
++			{
++				std::shared_ptr<peer_connection> p = *i;
++				++i;
++				torrent* const t = p->associated_torrent().lock().get();
++				torrent_peer* const pi = p->peer_info_struct();
++				if (t == nullptr || pi == nullptr || pi->web_seed || t->is_paused()
++					|| !p->is_choked() || !p->is_peer_interested()
++					|| p->is_disconnecting() || p->is_connecting() || p->in_handshake()
++					|| p->ignore_unchoke_slots())
++					continue;
++				t->unchoke_peer(*p);
++			}
+ 			return;
+ 		}
+ 
+--- a/src/torrent.cpp
++++ b/src/torrent.cpp
+@@ -9916,7 +9916,39 @@ namespace {
+ #endif
+ 
+ 		if (state_update)
++		{
+ 			set_need_save_resume(torrent_handle::if_config_changed);
++			// the choker only checks the limit when it opens a slot: close
++			// what is open above a lowered one, hand out a raised one now
++			choke_excess_uploads();
++			trigger_unchoke();
++		}
++	}
++
++	void torrent::choke_excess_uploads()
++	{
++		if (m_num_uploads <= m_max_uploads) return;
++
++		std::vector<peer_connection*> peers;
++		for (auto* p : m_connections)
++		{
++			if (!p->is_choked() && !p->is_disconnecting() && !p->ignore_unchoke_slots())
++				peers.push_back(p);
++		}
++		// the peers worth least go first: slowest to us, then slowest from us
++		std::sort(peers.begin(), peers.end()
++			, [](peer_connection const* lhs, peer_connection const* rhs)
++			{
++				return std::make_pair(lhs->statistics().download_payload_rate()
++						, lhs->statistics().upload_payload_rate())
++					< std::make_pair(rhs->statistics().download_payload_rate()
++						, rhs->statistics().upload_payload_rate());
++			});
++		for (auto* p : peers)
++		{
++			if (m_num_uploads <= m_max_uploads) break;
++			choke_peer(*p);
++		}
+ 	}
+ 
+ 	void torrent::set_max_connections(int limit, bool const state_update)

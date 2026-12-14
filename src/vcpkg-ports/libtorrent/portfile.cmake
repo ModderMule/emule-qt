@@ -48,6 +48,8 @@ vcpkg_from_github(
         fix-i2p-accept-after-router-restart.patch
         # emuleqt: retry timer reset the SAM bridge backoff, retried every 1 s forever
         fix-i2p-reconnect-backoff.patch
+        # emuleqt: max_uploads was checked only when a slot opened, a lowered limit closed none
+        fix-upload-slot-limits.patch
 )
 
 vcpkg_from_github(

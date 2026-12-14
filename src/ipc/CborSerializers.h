@@ -448,6 +448,11 @@ inline void insertDownloadSeed(QCborMap& m, const SearchFile& f)
             m.insert(QStringLiteral("ed3kEd2k"), QString::fromLatin1(f.ed3kEd2k().toHex()));
         if (!f.ed3kPublisher().isEmpty())
             m.insert(QStringLiteral("ed3kAuthor"), QString::fromLatin1(f.ed3kPublisher().toHex()));
+        // an ed3k set (folder): files in it, their size
+        if (f.ed3kSetFiles() > 0) {
+            m.insert(QStringLiteral("ed3kSetFiles"), static_cast<qint64>(f.ed3kSetFiles()));
+            m.insert(QStringLiteral("ed3kSetSize"), static_cast<qint64>(f.ed3kSetSize()));
+        }
         // filter lists (filter-list.md §3): the verdict, who said it, hidden rows kept
         if (const auto& j = f.ed3kJudged(); j.verdict != 0 || j.hidden || j.shown) {
             m.insert(QStringLiteral("ed3kVerdict"), j.verdict);

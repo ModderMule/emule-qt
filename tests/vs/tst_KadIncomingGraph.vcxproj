@@ -179,6 +179,8 @@
     <ClCompile Include="..\tst_KadIncomingGraph.cpp" />
     <ClCompile Include="..\..\src\gui\controls\KadIncomingGraph.cpp" />
     <ClCompile Include="..\..\src\gui\controls\KadLookupGraph.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\Ed3kKadModels.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\CountryFlags.cpp" />
     <ClCompile Include="..\..\src\gui\app\SkinIcons.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -186,6 +188,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\KadLookupGraph.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\Ed3kKadModels.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\app\SkinIcons.h">

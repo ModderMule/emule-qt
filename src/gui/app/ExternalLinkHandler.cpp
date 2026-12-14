@@ -14,6 +14,7 @@
 #include "app/Ed3kLinkActions.h"
 #include "app/Ed3kLiveWatch.h"
 #include "app/Ed3kNameOpener.h"
+#include "dialogs/AddEd3kFolderDialog.h"
 #include "dialogs/Ed3kJoinFilesDialog.h"
 #include "dialogs/Ed3kSetsDialog.h"
 #include "app/IpcClient.h"
@@ -27,6 +28,7 @@
 #include "utils/Log.h"
 #include "utils/StatusBarNotifier.h"
 #include "utils/ContainerDrop.h"
+#include "utils/Ed3kFolderFile.h"
 #include "utils/TorrentLinks.h"
 #include "utils/ModalHost.h"
 #include "utils/PlainMessageBox.h"
@@ -166,7 +168,7 @@ bool ExternalLinkHandler::eventFilter(QObject* watched, QEvent* event)
         // file(), never url() — an ed2k link comes back empty through url(), and
         // this code path has been bitten by that before.
         const QString path = static_cast<QFileOpenEvent*>(event)->file();
-        if ((path.endsWith(QStringLiteral(".nzb"), Qt::CaseInsensitive) || Ed3kLinkActions::isNodeListPath(path)
+        if ((path.endsWith(QStringLiteral(".nzb"), Qt::CaseInsensitive) || Ed3kLinkActions::isNodeListPath(path) || gui::isEd3kFolderPath(path)
              || (gui::kBitTorrentBuilt && gui::isTorrentFilePath(path)) || gui::isContainerFilePath(path))
             && QFileInfo(path).isFile()) {
             // Off the Apple Event's call stack, then through the same queue a link
@@ -264,6 +266,12 @@ void ExternalLinkHandler::openNow(const QString& link, bool askKnown)
         panel->openEd3kRoomLink(link);
         return;
     }
+    if (ed3k && gui::isEd3kFolderLink(link)) {
+        // a set (file-set.md §5.4), or a link of its .ed3kset file: asked first; a link with s
+        // is a credential: never logged
+        openEd3kSet(link, false);
+        return;
+    }
     if (ed3k && link.startsWith(QStringLiteral("ed3k:file?"), Qt::CaseInsensitive)) {
         // a plain file (the bt= ones went to the Torrents tab above): the daemon parses it
         // (parseFileLink) and downloads it (Ed3kDownloads), shown in Transfers
@@ -290,11 +298,6 @@ void ExternalLinkHandler::openNow(const QString& link, bool askKnown)
                 window->switchToTab(MainWindow::TabTransfers);
             // was: if (thePrefs.bringToFrontOnLinkClick()) window->restoreWindow();
         });
-        return;
-    }
-    if (ed3k && link.startsWith(QStringLiteral("ed3k:set?"), Qt::CaseInsensitive)) {
-        // a set (file-set.md §5.4): asked first; a link with s is a credential: never logged
-        openEd3kSet(link, false);
         return;
     }
     if (ed3k && link.startsWith(QStringLiteral("ed3k:live?"), Qt::CaseInsensitive)) {
@@ -395,6 +398,14 @@ void ExternalLinkHandler::openFileNow(const QString& path, bool askKnown)
         Ed3kLinkActions::sendNodeListFile(m_mainWindow, m_ipc, path);
         return;
     }
+    // a .ed3kset: the files of a folder, as a .torrent is opened
+    if (gui::isEd3kFolderPath(path)) {
+        if (!m_mainWindow)
+            return;
+        m_mainWindow->restoreWindow();
+        AddEd3kFolderDialog::openFile(m_mainWindow->ed3kFolderContext(), path);
+        return;
+    }
 #ifndef EMULE_HAVE_BITTORRENT
     if (gui::isTorrentFilePath(path)) {
         logError(QStringLiteral("Built without BitTorrent support, cannot add %1").arg(path));
@@ -491,6 +502,17 @@ void ExternalLinkHandler::openEd3kSet(const QString& link, bool noWebsite)
         logWarning(QStringLiteral("Cannot open the ed3k set link, no core connection"));
         return;
     }
+    const QUrlQuery query = ed3kQuery(link);
+    if (m_mainWindow && query.queryItemValue(QStringLiteral("paid")) != QLatin1String("1")) {
+        // file-set.md §2.3: nothing downloads before the user says so
+        if (thePrefs.bringToFrontOnLinkClick())
+            m_mainWindow->restoreWindow();
+        auto ctx = m_mainWindow->ed3kFolderContext();
+        ctx.offerWebsite = !noWebsite;
+        AddEd3kFolderDialog::openLink(ctx, link);
+        return;
+    }
+    // a paid one is followed first: its files open with a pass (Ed3kSetsDialog)
     QPointer<MainWindow> window = m_mainWindow;
     const QString name = QUrlQuery(link.mid(link.indexOf(QLatin1Char('?')) + 1)).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
     // file-set.md §2.3: nothing downloads before the user says so

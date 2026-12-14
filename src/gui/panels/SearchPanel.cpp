@@ -289,7 +289,8 @@ void SearchPanel::setTorrentSearchVisible(bool visible)
 void SearchPanel::startSearchFromExternal(const QString& expression,
                                           const QString& fileType,
                                           int method,
-                                          const QString& tabTitle)
+                                          const QString& tabTitle,
+                                          const QString& targetKeyword)
 {
     if (fileType.isEmpty() && method < 0 && tabTitle.isEmpty()) {
         // Plain hand-off ("Search Related Files"): behave as if the user typed and pressed
@@ -306,6 +307,7 @@ void SearchPanel::startSearchFromExternal(const QString& expression,
     req.fileType   = fileType;
     req.method     = method >= 0 ? method : m_methodCombo->currentData().toInt();
     req.tabTitle   = tabTitle;
+    req.targetKeyword = targetKeyword;
     sendSearchRequest(req);
 }
 
@@ -779,6 +781,7 @@ void SearchPanel::sendSearchRequest(const SearchRequest& req)
     msg.append(req.album);                                // field 12
     msg.append(req.artist);                               // field 13
     msg.append(static_cast<qint64>(req.blendMeta));       // field 14
+    msg.append(req.targetKeyword);                        // field 15
 
     const QString expression = req.expression;
     const int method = req.method;
@@ -2109,14 +2112,15 @@ void SearchPanel::showResultDetails(const QModelIndex& index)
     }
 
     const auto* result = refAt(index).row;
-    if (!result || !hasDetails(*result) || (!ext && !result->isWeb()))
+    if (!result || !hasDetails(*result) || (!ext && !result->isWeb() && !result->isEd3kFolder()))
         return;
     if (!hasDetailSheet(*result)) {
         showMetaRowDetails(tab->searchID, *result, QPointer(tab->model));
         return;
     }
 
-    fetchAndShowSearchDetails(tab->searchID, result->hash, SearchDetailDialog::Metadata);
+    fetchAndShowSearchDetails(tab->searchID, result->hash,
+                              result->isEd3kFolder() ? SearchDetailDialog::Files : SearchDetailDialog::Metadata);
 }
 
 void SearchPanel::showMetaRowDetails(uint32_t searchID, const SearchResultRow& result,
@@ -2281,6 +2285,8 @@ void SearchPanel::fetchSearchResults(uint32_t searchID, quint64 since, quint64 c
             row.metaServers        = m.value(QStringLiteral("metaServers")).toArray();
             row.ed3kRoot           = m.value(QStringLiteral("ed3kRoot")).toString();
             row.ed3kEd2k           = m.value(QStringLiteral("ed3kEd2k")).toString();
+            row.ed3kSetFiles       = static_cast<int>(m.value(QStringLiteral("ed3kSetFiles")).toInteger());
+            row.ed3kSetSize        = m.value(QStringLiteral("ed3kSetSize")).toInteger();
             row.ed3kAuthor         = m.value(QStringLiteral("ed3kAuthor")).toString();
             row.ed3kVerdict        = static_cast<int>(m.value(QStringLiteral("ed3kVerdict")).toInteger());
             row.ed3kHidden         = m.value(QStringLiteral("ed3kHidden")).toBool();
@@ -2918,6 +2924,10 @@ QJsonObject ed2kRowToJson(const SearchResultRow& row)
             o[QStringLiteral("ed3kRoot")] = row.ed3kRoot;
             if (!row.ed3kEd2k.isEmpty())
                 o[QStringLiteral("ed3kEd2k")] = row.ed3kEd2k;
+            if (row.isEd3kFolder()) {
+                o[QStringLiteral("ed3kSetFiles")] = row.ed3kSetFiles;
+                o[QStringLiteral("ed3kSetSize")] = static_cast<qint64>(row.ed3kSetSize);
+            }
         }
         o[QStringLiteral("metaServers")]   = row.metaServers.toJsonArray();
     }
@@ -2979,6 +2989,8 @@ SearchResultRow ed2kRowFromJson(const QJsonObject& r)
     row.metaKind            = r[QStringLiteral("metaKind")].toInt();
     row.ed3kRoot            = r[QStringLiteral("ed3kRoot")].toString();
     row.ed3kEd2k            = r[QStringLiteral("ed3kEd2k")].toString();
+    row.ed3kSetFiles        = r[QStringLiteral("ed3kSetFiles")].toInt();
+    row.ed3kSetSize         = static_cast<qint64>(r[QStringLiteral("ed3kSetSize")].toDouble());
     row.magnet              = r[QStringLiteral("magnet")].toString();
     row.metaFlags           = static_cast<qint64>(r[QStringLiteral("metaFlags")].toDouble());
     row.metaAgeDays         = static_cast<qint64>(r[QStringLiteral("metaAge")].toDouble());
@@ -3925,6 +3937,11 @@ void SearchPanel::downloadEd3kResults(const std::vector<const SearchResultRow*>&
         if (r->knownType == 1 || r->knownType == 2) {
             StatusBarNotifier::post(r->knownType == 1 ? tr("You share \"%1\" already.").arg(r->fileName)
                                                       : tr("\"%1\" is downloading already.").arg(r->fileName), 4000);
+            continue;
+        }
+        // a folder: its files are ticked first, as a torrent's
+        if (r->isEd3kFolder()) {
+            emit ed3kFolderRequested(r->ed3kRoot, r->fileSize, r->fileName, category);
             continue;
         }
         const QString name = r->fileName;

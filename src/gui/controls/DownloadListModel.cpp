@@ -6,6 +6,7 @@
 #include "controls/ChangedRows.h"
 #include "controls/ConfidenceStyle.h"
 
+#include "app/SkinIcons.h"
 #include "client/ClientStateDefs.h"
 #include "prefs/Preferences.h"
 
@@ -29,6 +30,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <map>
 #include <utility>
 #include "utils/DateTimeFormat.h"
 
@@ -306,16 +308,15 @@ QModelIndex DownloadListModel::index(int row, int column, const QModelIndex& par
     if (!hasIndex(row, column, parent))
         return {};
 
-    // Download rows carry internalId 0. A source row carries its download's uid, not
+    // Top-level rows carry internalId 0. A child row carries its parent's uid, not
     // its row: a row number goes stale when a download above leaves, and the view's
     // persistent child indexes (selection, current) then point into the wrong file.
     if (!parent.isValid())
         return createIndex(row, column, quintptr(0));
 
-    if (parent.internalId() == 0 && parent.row() < static_cast<int>(m_downloads.size()))
-        return createIndex(row, column, m_downloads[static_cast<size_t>(parent.row())].uid);
-
-    // No deeper nesting
+    // below a source: nothing
+    if (const int number = numberOf(parent); number >= 0)
+        return createIndex(row, column, m_downloads[static_cast<size_t>(number)].uid);
     return {};
 }
 
@@ -328,30 +329,23 @@ QModelIndex DownloadListModel::parent(const QModelIndex& index) const
     if (id == 0)
         return {}; // top-level row has no parent
 
-    const int parentRow = rowOfUid(id);
-    if (parentRow < 0)
-        return {};
-    return createIndex(parentRow, 0, quintptr(0));
+    return indexAt(rowOfUid(id));
 }
 
 int DownloadListModel::rowCount(const QModelIndex& parent) const
 {
     if (!parent.isValid())
-        return static_cast<int>(m_downloads.size());
+        return static_cast<int>(level(0).size());
 
-    // Only top-level rows (downloads) can have children
-    if (parent.internalId() == 0) {
-        const int row = parent.row();
-        if (row >= 0 && row < static_cast<int>(m_downloads.size())) {
-            const auto& dl = m_downloads[static_cast<size_t>(row)];
-            // Completed downloads have no live sources — not expandable
-            if (dl.isComplete())
-                return 0;
-            return static_cast<int>(dl.sources.size());
-        }
-    }
-
-    return 0;
+    // children hang below column 0 only, as the views and proxies expect
+    const int number = parent.column() == 0 ? numberOf(parent) : -1;
+    if (number < 0)
+        return 0;   // a source
+    const auto& dl = m_downloads[static_cast<size_t>(number)];
+    if (dl.isFolder())
+        return static_cast<int>(level(dl.uid).size());
+    // Completed downloads have no live sources — not expandable
+    return dl.isComplete() ? 0 : static_cast<int>(dl.sources.size());
 }
 
 int DownloadListModel::columnCount(const QModelIndex& /*parent*/) const
@@ -364,27 +358,22 @@ bool DownloadListModel::hasChildren(const QModelIndex& parent) const
     if (!parent.isValid())
         return !m_downloads.empty();
 
-    // Top-level rows may have source children
-    if (parent.internalId() == 0) {
-        const int row = parent.row();
-        if (row >= 0 && row < static_cast<int>(m_downloads.size()))
-            return isExpandable(m_downloads[static_cast<size_t>(row)]);
-    }
-
-    return false;
+    const int number = parent.column() == 0 ? numberOf(parent) : -1;
+    if (number < 0)
+        return false;
+    const auto& dl = m_downloads[static_cast<size_t>(number)];
+    return dl.isFolder() ? !level(dl.uid).empty() : isExpandable(dl);
 }
 
 bool DownloadListModel::canFetchMore(const QModelIndex& parent) const
 {
     // Sources load on expand. Saying so makes the sort/filter proxies trust
     // hasChildren() instead of counting the not-yet-loaded rows (issue #55).
-    if (!parent.isValid() || parent.internalId() != 0)
+    const int number = parent.column() == 0 ? numberOf(parent) : -1;
+    if (number < 0)
         return false;
-    const int row = parent.row();
-    if (row < 0 || row >= static_cast<int>(m_downloads.size()))
-        return false;
-    const auto& dl = m_downloads[static_cast<size_t>(row)];
-    return dl.sources.empty() && isExpandable(dl);
+    const auto& dl = m_downloads[static_cast<size_t>(number)];
+    return !dl.isFolder() && dl.sources.empty() && isExpandable(dl);
 }
 
 void DownloadListModel::fetchMore(const QModelIndex& /*parent*/)
@@ -405,11 +394,12 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
     if (!index.isValid())
         return {};
 
-    const quintptr id = index.internalId();
+    if (role == SourceRole)
+        return isSourceRow(index);
 
     // --------------- Source (child) row ---------------
-    if (id != 0) {
-        const int parentRow = rowOfUid(id);
+    if (isSourceRow(index)) {
+        const int parentRow = rowOfUid(index.internalId());
         if (parentRow < 0)
             return {};
         const auto& dl = m_downloads[static_cast<size_t>(parentRow)];
@@ -527,11 +517,15 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    // --------------- Download (top-level) row ---------------
-    if (index.row() >= static_cast<int>(m_downloads.size()))
+    // --------------- Download row: top level, or a folder's member ---------------
+    const int number = numberOf(index);
+    if (number < 0)
         return {};
 
-    const auto& d = m_downloads[static_cast<size_t>(index.row())];
+    const auto& d = m_downloads[static_cast<size_t>(number)];
+
+    if (role == kFolderRowRole)
+        return d.isFolder();
 
     if (role == Qt::TextAlignmentRole)
         return columnAlignment(index.column());
@@ -547,6 +541,8 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         // No own-comment overlay: MFC's download list overlays are the secure and
         // obfuscated badges, not this one (srchybrid/DownloadListCtrl.cpp:202-205).
         // was: an ed3k/network badge here; now the Networks column (#261)
+        if (d.isFolder())
+            return skinIcon(QStringLiteral(":/icons/FolderOpen.ico"));
         return fileMarksIcon(d.fileType, containerMark(d.containerSuspect, d.containerMislabelled),
                              /*ownComment*/ false,
                              ratingMark(d.hasComment, d.userRating));
@@ -569,7 +565,8 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
         // was: "(ed3k)" / "(ed3k + BitTorrent)" suffixes; now the Networks column (#261)
-        case ColFileName:   return d.fileName;
+        // a folder's member: with its subfolder
+        case ColFileName:   return d.parentUid != 0 && !d.folderPath.isEmpty() ? d.folderPath : d.fileName;
         case ColSize:       return formatByteSize(d.fileSize);
         case ColCompleted:  return formatByteSize(d.completedSize);
         case ColSpeed:      return d.datarate > 0 ? formatByteRate(d.datarate) : QString{};
@@ -616,6 +613,12 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         if (const QColor c = confidenceColor(d.confidence); c.isValid())
             return c;
     }
+
+    if (role == Qt::ToolTipRole && d.isFolder())
+        return tr("ed3k Folder:\t%1\nFiles:\t%2\nSize:\t%3\nCompleted:\t%4 (%5%)\nStatus:\t%6\nFolder:\t%7")
+            .arg(argStr(d.fileName), argStr(d.folderFiles), argStr(formatByteSize(d.fileSize)),
+                 argStr(formatByteSize(d.completedSize)), formatPercent(d.percentCompleted), argStr(statusText(d)),
+                 argStr(d.ed3kPath));
 
     if (role == Qt::ToolTipRole) {
         // Shared with the shared-files list, which draws the same cell — see
@@ -668,7 +671,7 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
     // Raw data for sorting
     if (role == Qt::UserRole) {
         switch (index.column()) {
-        case ColFileName:   return d.fileName;
+        case ColFileName:   return d.parentUid != 0 && !d.folderPath.isEmpty() ? d.folderPath : d.fileName;
         case ColSize:       return QVariant::fromValue(d.fileSize);
         case ColCompleted:  return QVariant::fromValue(d.completedSize);
         case ColSpeed:      return QVariant::fromValue(d.datarate);
@@ -784,23 +787,38 @@ void DownloadListModel::setDownloads(std::vector<DownloadRow> incoming)
     for (size_t i = 0; i < incoming.size(); ++i)
         incomingByHash.insert(incoming[i].hash, i);
 
-    // 2. Remove departed downloads, bottom-up and a run at a time
-    const auto left = [&](int row) { return !incomingByHash.contains(m_downloads[static_cast<size_t>(row)].hash); };
-    for (int last = static_cast<int>(m_downloads.size()) - 1; last >= 0; --last) {
-        if (!left(last))
-            continue;
-        int first = last;
-        while (first > 0 && left(first - 1))
-            --first;
-        beginRemoveRows({}, first, last);
-        m_downloads.erase(m_downloads.begin() + first, m_downloads.begin() + last + 1);
-        endRemoveRows();
-        last = first;
+    // an ed3k folder's members go below its row, when that is there
+    const auto folderOf = [&](const DownloadRow& r) {
+        return r.folderHash.isEmpty() || !incomingByHash.contains(r.folderHash) ? QString() : r.folderHash;
+    };
+
+    // 2. Remove departed downloads, and those now below another row (added again below)
+    const auto left = [&](const DownloadRow& r) {
+        const auto it = incomingByHash.constFind(r.hash);
+        if (it == incomingByHash.cend())
+            return true;
+        const int parentNumber = r.parentUid != 0 ? rowOfUid(r.parentUid) : -1;
+        return folderOf(incoming[it.value()])
+               != (parentNumber < 0 ? QString() : m_downloads[static_cast<size_t>(parentNumber)].hash);
+    };
+    // members before their folders; a folder that goes takes the rest of its rows along
+    std::vector<quintptr> folders;
+    for (const auto& [uid, rows] : m_levels)
+        if (uid != 0)
+            folders.push_back(uid);
+    for (const quintptr uid : folders) {
+        const auto& folder = m_downloads[static_cast<size_t>(rowOfUid(uid))];
+        const bool all = !incomingByHash.contains(folder.hash);
+        removeFromLevel(uid, [&](const DownloadRow& r) { return all || left(r); });
     }
+    removeFromLevel(0, left);
 
     // 3. Update surviving rows in-place (preserve existing sources)
     bool expandableFlipped = false;
-    ChangedRows changed;
+    std::unordered_map<quintptr, ChangedRows> changed;   // per level
+    const auto rowIn = [](const std::vector<quintptr>& uids, quintptr uid) {
+        return static_cast<int>(std::ranges::lower_bound(uids, uid) - uids.begin());
+    };
     QSet<QString> existingHashes;
     existingHashes.reserve(static_cast<qsizetype>(m_downloads.size()));
     for (size_t i = 0; i < m_downloads.size(); ++i) {
@@ -812,7 +830,7 @@ void DownloadListModel::setDownloads(std::vector<DownloadRow> incoming)
                 // Download just completed (or is complete): drop its source children
                 // so the view collapses cleanly and the expand arrow disappears.
                 if (!existing.sources.empty()) {
-                    beginRemoveRows(index(static_cast<int>(i), 0), 0,
+                    beginRemoveRows(indexAt(static_cast<int>(i)), 0,
                                     static_cast<int>(existing.sources.size()) - 1);
                     existing.sources.clear();
                     endRemoveRows();
@@ -821,9 +839,10 @@ void DownloadListModel::setDownloads(std::vector<DownloadRow> incoming)
             }
             const bool wasExpandable = isExpandable(existing);
             fresh.uid = existing.uid;
+            fresh.parentUid = existing.parentUid;
             std::vector<SourceRow> kept = std::exchange(existing.sources, {}); // preserve child rows
             if (existing != fresh) {
-                changed.add(static_cast<int>(i));
+                changed[existing.parentUid].add(rowIn(level(existing.parentUid), existing.uid));
                 existing = std::move(fresh);
             }
             existing.sources = std::move(kept);
@@ -831,29 +850,33 @@ void DownloadListModel::setDownloads(std::vector<DownloadRow> incoming)
         }
     }
     // was: all rows, twice per poll (eD2K reply, ed3k reply)
-    changed.flush([this](int first, int last) { emit dataChanged(index(first, 0), index(last, ColCount - 1)); });
+    for (auto& [uid, rows] : changed) {
+        const QModelIndex parentIdx = uid == 0 ? QModelIndex() : indexAt(rowOfUid(uid));
+        rows.flush([&](int first, int last) {
+            emit dataChanged(index(first, 0, parentIdx), index(last, ColCount - 1, parentIdx));
+        });
+    }
     // QTreeView caches each row's arrow at layout time; dataChanged does not redo it
     if (expandableFlipped) {
         emit layoutAboutToBeChanged();
         emit layoutChanged();
     }
 
-    // 4. Append new downloads in one batch
+    // 4. Append new downloads in one batch per level, the folders' own rows first
     std::vector<DownloadRow> toInsert;
+    std::map<QString, std::vector<DownloadRow>> members;
     for (auto& row : incoming) {
-        if (!row.hash.isEmpty() && !existingHashes.contains(row.hash))
+        if (row.hash.isEmpty() || existingHashes.contains(row.hash))
+            continue;
+        if (const QString folder = folderOf(row); folder.isEmpty())
             toInsert.push_back(std::move(row));
+        else
+            members[folder].push_back(std::move(row));
     }
-    if (!toInsert.empty()) {
-        const int first = static_cast<int>(m_downloads.size());
-        const int last  = first + static_cast<int>(toInsert.size()) - 1;
-        beginInsertRows({}, first, last);
-        for (auto& r : toInsert) {
-            r.uid = m_nextUid++;
-            m_downloads.push_back(std::move(r));
-        }
-        endInsertRows();
-    }
+    appendToLevel(0, std::move(toInsert));
+    for (auto& [folder, rows] : members)
+        if (const DownloadRow* parentRow = findByHash(folder))
+            appendToLevel(parentRow->uid, std::move(rows));
 }
 
 void DownloadListModel::setSources(const QString& hash, std::vector<SourceRow> incoming)
@@ -869,7 +892,7 @@ void DownloadListModel::setSources(const QString& hash, std::vector<SourceRow> i
         if (dl.isComplete())
             return;
 
-        const QModelIndex parentIdx = index(i, 0);
+        const QModelIndex parentIdx = indexAt(i);
 
         // Incremental update keyed by userHash — preserves selection & scroll.
 
@@ -931,6 +954,7 @@ void DownloadListModel::clear()
 {
     beginResetModel();
     m_downloads.clear();
+    m_levels.clear();
     endResetModel();
 }
 
@@ -948,6 +972,43 @@ const DownloadRow* DownloadListModel::downloadAt(int row) const
     return nullptr;
 }
 
+int DownloadListModel::fileCount() const
+{
+    return static_cast<int>(std::ranges::count_if(m_downloads, [](const DownloadRow& r) { return !r.isFolder(); }));
+}
+
+QModelIndex DownloadListModel::indexAt(int row) const
+{
+    if (row < 0 || row >= static_cast<int>(m_downloads.size()))
+        return {};
+    const auto& d = m_downloads[static_cast<size_t>(row)];
+    const auto& uids = level(d.parentUid);
+    const auto it = std::ranges::lower_bound(uids, d.uid);
+    return it != uids.end() && *it == d.uid ? createIndex(static_cast<int>(it - uids.begin()), 0, d.parentUid) : QModelIndex();
+}
+
+const DownloadRow* DownloadListModel::downloadOf(const QModelIndex& index) const
+{
+    if (!index.isValid())
+        return nullptr;
+    return downloadAt(isSourceRow(index) ? rowOfUid(index.internalId()) : numberOf(index));
+}
+
+QString DownloadListModel::hashOf(const QModelIndex& index) const
+{
+    const DownloadRow* d = downloadOf(index);
+    return d ? d->hash : QString();
+}
+
+std::vector<const DownloadRow*> DownloadListModel::membersOf(const QString& folderHash) const
+{
+    std::vector<const DownloadRow*> out;
+    if (const DownloadRow* folder = findByHash(folderHash); folder && folder->isFolder())
+        for (const quintptr uid : level(folder->uid))
+            out.push_back(downloadAt(rowOfUid(uid)));
+    return out;
+}
+
 void DownloadListModel::setCategoryNames(QStringList names)
 {
     if (m_categoryNames == names)
@@ -957,15 +1018,21 @@ void DownloadListModel::setCategoryNames(QStringList names)
 
     // Only the one column changed, and only its text: a reset here would
     // destroy the view's selection for a rename.
-    if (!m_downloads.empty()) {
-        emit dataChanged(index(0, ColCategory), index(rowCount() - 1, ColCategory),
+    for (const auto& [uid, rows] : m_levels) {
+        if (rows.empty())
+            continue;
+        const QModelIndex parentIdx = uid == 0 ? QModelIndex() : indexAt(rowOfUid(uid));
+        emit dataChanged(index(0, ColCategory, parentIdx), index(static_cast<int>(rows.size()) - 1, ColCategory, parentIdx),
                          {Qt::DisplayRole});
     }
 }
 
 bool DownloadListModel::isSourceRow(const QModelIndex& index) const
 {
-    return index.isValid() && index.internalId() != 0;
+    if (!index.isValid() || index.internalId() == 0)
+        return false;
+    const DownloadRow* above = downloadAt(rowOfUid(index.internalId()));
+    return above && !above->isFolder();
 }
 
 const SourceRow* DownloadListModel::sourceAt(const QModelIndex& index) const
@@ -1106,6 +1173,67 @@ int DownloadListModel::rowOfUid(quintptr uid) const
 {
     const auto it = std::ranges::lower_bound(m_downloads, uid, {}, &DownloadRow::uid);
     return it != m_downloads.end() && it->uid == uid ? static_cast<int>(it - m_downloads.begin()) : -1;
+}
+
+int DownloadListModel::numberOf(const QModelIndex& index) const
+{
+    if (!index.isValid() || isSourceRow(index))
+        return -1;
+    const auto& uids = level(index.internalId());
+    return index.row() < static_cast<int>(uids.size()) ? rowOfUid(uids[static_cast<size_t>(index.row())]) : -1;
+}
+
+const std::vector<quintptr>& DownloadListModel::level(quintptr parentUid) const
+{
+    static const std::vector<quintptr> none;
+    const auto it = m_levels.find(parentUid);
+    return it != m_levels.end() ? it->second : none;
+}
+
+void DownloadListModel::removeFromLevel(quintptr parentUid, const std::function<bool(const DownloadRow&)>& gone)
+{
+    const auto it = m_levels.find(parentUid);
+    if (it == m_levels.end())
+        return;
+    auto& uids = it->second;
+    const auto goes = [&](int row) { return gone(m_downloads[static_cast<size_t>(rowOfUid(uids[static_cast<size_t>(row)]))]); };
+    for (int last = static_cast<int>(uids.size()) - 1; last >= 0; --last) {
+        if (!goes(last))
+            continue;
+        int first = last;
+        while (first > 0 && goes(first - 1))
+            --first;
+        const quintptr from = uids[static_cast<size_t>(first)];
+        const quintptr to = uids[static_cast<size_t>(last)];
+        beginRemoveRows(parentUid == 0 ? QModelIndex() : indexAt(rowOfUid(parentUid)), first, last);
+        uids.erase(uids.begin() + first, uids.begin() + last + 1);
+        // other levels' rows may lie between them
+        const auto begin = m_downloads.begin() + rowOfUid(from);
+        m_downloads.erase(std::remove_if(begin, m_downloads.end(),
+                                         [&](const DownloadRow& r) { return r.uid <= to && r.parentUid == parentUid; }),
+                          m_downloads.end());
+        endRemoveRows();
+        last = first;
+    }
+    if (uids.empty())
+        m_levels.erase(it);
+}
+
+void DownloadListModel::appendToLevel(quintptr parentUid, std::vector<DownloadRow> rows)
+{
+    if (rows.empty())
+        return;
+    auto& uids = m_levels[parentUid];
+    const int first = static_cast<int>(uids.size());
+    beginInsertRows(parentUid == 0 ? QModelIndex() : indexAt(rowOfUid(parentUid)), first,
+                    first + static_cast<int>(rows.size()) - 1);
+    for (auto& r : rows) {
+        r.uid = m_nextUid++;
+        r.parentUid = parentUid;
+        uids.push_back(r.uid);
+        m_downloads.push_back(std::move(r));
+    }
+    endInsertRows();
 }
 
 // ---------------------------------------------------------------------------

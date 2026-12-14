@@ -45,6 +45,9 @@ lt::settings_pack BtSettingsMap::toPack(const BtSettings& s)
     p.set_int(lt::settings_pack::connections_limit, std::max(2, s.maxConnections));
     // upload slots of the fixed-slot choker (libtorrent's default); -1 = no limit, as qBittorrent
     p.set_int(lt::settings_pack::unchoke_slots_limit, s.maxUploads > 0 ? s.maxUploads : -1);
+    // libtorrent gives each connecting peer 5 whole pieces (BEP 6 allowed fast) without a
+    // slot: every peer was uploaded to, whatever the slot limits
+    p.set_int(lt::settings_pack::allowed_fast_set_size, 0);
     // as qBittorrent: libtorrent's round robin takes the slot of a fast peer after a minute,
     // and its peer_proportional throttles TCP while uTP peers are active (#330)
     static_assert(lt::settings_pack::round_robin == 0 && lt::settings_pack::fastest_upload == 1

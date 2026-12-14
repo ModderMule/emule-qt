@@ -309,6 +309,17 @@ public:
     /// "" the default; refused once a file of the set is downloaded
     int setEd3kSetFolder(qint64 id, const QString& dir, ResponseCallback callback = nullptr);
     int unfollowEd3kSet(qint64 id, ResponseCallback callback = nullptr);
+    /// An ed3k folder for the add dialog (OpenEd3kFolder): a link, or the bytes of a .ed3kset
+    int openEd3kFolder(const QString& link, const QByteArray& manifest, const QString& name, ResponseCallback callback);
+    /// The same for a search row of a manifest: its root (64 hex digits) and size
+    int openEd3kFoundFolder(const QString& root, qint64 size, const QString& name, ResponseCallback callback);
+    int acceptEd3kFolder(qint64 id, const QCborMap& choice, ResponseCallback callback = nullptr);
+    /// One followed set (a map of GetEd3kSets)
+    int requestEd3kSet(qint64 id, ResponseCallback callback);
+    /// The files in the manifest of a search row; may take minutes
+    int requestEd3kFolderFiles(const QString& root, qint64 size, ResponseCallback callback);
+    /// The .ed3kset of an own set -> {name, data}
+    int requestEd3kOwnSetFile(const QString& id, ResponseCallback callback);
     int setEd3kSetPolicy(qint64 id, int policy, ResponseCallback callback = nullptr);
     /// The members (paths) left out
     int setEd3kSetSelection(qint64 id, const QStringList& skipped, ResponseCallback callback = nullptr);

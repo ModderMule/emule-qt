@@ -71,6 +71,7 @@ struct SearchRequest {
     QString artist;
     QString tabTitle;        ///< empty → use expression (MFC's strSpecialTitle)
     int blendMeta = 0;       ///< kBlendMeta* bits: Meta API networks asked beside ED2K / Kad
+    QString targetKeyword;   ///< Kad / ed3k: the word to look up; empty = the longest
     // indexer methods only
     int indexerCategory = 0; ///< newznab top-level id, 0 = any
     int season = 0;          ///< TV: 0 = none
@@ -150,10 +151,12 @@ public:
     /// @param method    SearchType value (3 = Kademlia); -1 keeps the method combo's choice.
     /// @param tabTitle  Caption for the results tab; empty uses @p expression.
     ///                  MFC calls this strSpecialTitle.
+    /// @param targetKeyword  Kad / ed3k: the word to look up; empty = the longest.
     void startSearchFromExternal(const QString& expression,
                                  const QString& fileType = {},
                                  int method = -1,
-                                 const QString& tabTitle = {});
+                                 const QString& tabTitle = {},
+                                 const QString& targetKeyword = {});
 
     /// Pick a method in the combo by SearchType value. One hidden in Options comes back until
     /// the options are applied again; no-op when its network is off or it is unknown
@@ -197,6 +200,8 @@ signals:
     void indexerOptionsRequested();
     /// The Feeds button.
     void feedOptionsRequested();
+    /// Download of an ed3k folder's row: its manifest's root (hex) and size.
+    void ed3kFolderRequested(const QString& root, qint64 size, const QString& name, int category);
 
 private slots:
     void onStartSearch();

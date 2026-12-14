@@ -20,6 +20,8 @@
 #include <QStringList>
 
 #include <cstdint>
+#include <functional>
+#include <unordered_map>
 #include <vector>
 
 namespace eMule {
@@ -170,8 +172,9 @@ struct DownloadRow {
 
     std::vector<SourceRow> sources;  // child rows (populated when expanded)
 
-    /// Model-assigned identity, never 0. Source indexes carry it as internalId.
+    /// Model-assigned identity, never 0. Child indexes carry their parent's as internalId.
     quintptr uid = 0;
+    quintptr parentUid = 0;   ///< model-assigned: the folder row it is under, 0 top level
 
     /// 0 eD2K (a PartFile, hash = MD4), 1 ed3k (Ed3kDownloads, hash = the root's 64 hex
     /// digits): its actions go to the ed3k IPC, the eD2K-only ones are off.
@@ -188,7 +191,12 @@ struct DownloadRow {
     /// "hoster"; hash = "<tag>|<owner>"), its own network acts; empty: an ed3k root
     QString ed3kNetwork;
     bool ed3kJoined = true;   ///< network job: false = not joined (a torrent seeding in single mode)
-    [[nodiscard]] bool isNetworkJob() const { return isEd3k() && !ed3kNetwork.isEmpty(); }
+    /// The row of an ed3k folder (a set): hash "set|<id>", its members are child rows
+    [[nodiscard]] bool isFolder() const { return isEd3k() && ed3kNetwork == QLatin1String("set"); }
+    [[nodiscard]] bool isNetworkJob() const { return isEd3k() && !ed3kNetwork.isEmpty() && !isFolder(); }
+    int folderFiles = 0;      ///< folder: files taken of it
+    QString folderHash;       ///< a member: its folder's hash; empty: none
+    QString folderPath;       ///< a member: its path in the folder
 
     /// A completed download (green 100% bar). Completed files have no live
     /// sources, so they are never expandable in the tree.
@@ -203,7 +211,8 @@ struct DownloadRow {
                                                                 const QString& cleanups);
 
 /// Tree model backing the downloads view in the Transfer panel.
-/// Top-level items are downloads; children are source clients.
+/// Top-level items are downloads and ed3k folders; a download's children are its source
+/// clients, a folder's its member downloads (with their sources one level down).
 class DownloadListModel : public QAbstractItemModel {
     Q_OBJECT
 
@@ -222,6 +231,8 @@ public:
     static constexpr int CompletionPercentRole = Qt::UserRole + 5;
     /// Percent of a Move to folder copy on a file row's progress cell; invalid when not moving.
     static constexpr int MovePercentRole = Qt::UserRole + 6;
+    /// True on a source row (a child row may be a folder's member, too).
+    static constexpr int SourceRole = Qt::UserRole + 7;
 
     enum Column {
         ColFileName = 0,
@@ -275,20 +286,37 @@ public:
     /// Clear all downloads.
     void clear();
 
+    /// Every download, the members of folders and the folder rows too. Their numbers are
+    /// not view rows: see indexAt().
     [[nodiscard]] int downloadCount() const { return static_cast<int>(m_downloads.size()); }
 
-    /// Get the file hash for a top-level row index.
+    /// The files: downloadCount() without the folder rows.
+    [[nodiscard]] int fileCount() const;
+
+    /// Get the file hash of download number @p row.
     [[nodiscard]] QString hashAt(int row) const;
 
-    /// Get the full download row for a top-level row index (nullptr if out of range).
+    /// Get the full download row of download number @p row (nullptr if out of range).
     [[nodiscard]] const DownloadRow* downloadAt(int row) const;
+
+    /// The index of download number @p row, column 0.
+    [[nodiscard]] QModelIndex indexAt(int row) const;
+
+    /// The download an index shows; of a source row: the one it is a source of.
+    [[nodiscard]] const DownloadRow* downloadOf(const QModelIndex& index) const;
+
+    /// Its hash, empty if none.
+    [[nodiscard]] QString hashOf(const QModelIndex& index) const;
+
+    /// The downloads of a folder row (DownloadRow::hash).
+    [[nodiscard]] std::vector<const DownloadRow*> membersOf(const QString& folderHash) const;
 
     /// Category titles by index, so the Category column can show a name instead
     /// of a number. Index 0 ("All") is present but never displayed — a download
     /// in it is uncategorised. Pushed in by TransferPanel, which owns the list.
     void setCategoryNames(QStringList names);
 
-    /// Check if an index represents a source row (child of a download).
+    /// Check if an index represents a source row (child of a download, not of a folder).
     [[nodiscard]] bool isSourceRow(const QModelIndex& index) const;
 
     /// Get the source row for a child index (nullptr if not a source row or out of range).
@@ -316,11 +344,24 @@ private:
     /// alphabetically by token. srchybrid/PartFile.cpp:3456-3476.
     [[nodiscard]] static int statusRank(const DownloadRow& d);
 
-    /// Row of the download with this uid, -1 if it has gone. Rows are only appended and
-    /// removed, so uids ascend.
+    /// Number in m_downloads of the download with this uid, -1 if it has gone. Rows are only
+    /// appended and removed, so uids ascend.
     [[nodiscard]] int rowOfUid(quintptr uid) const;
 
+    /// The same for a non-source index.
+    [[nodiscard]] int numberOf(const QModelIndex& index) const;
+
+    /// uids of the downloads right below @p parentUid (0: the top level), ascending.
+    [[nodiscard]] const std::vector<quintptr>& level(quintptr parentUid) const;
+
+    /// Removes the rows of @p parentUid that @p gone names, a run at a time.
+    void removeFromLevel(quintptr parentUid, const std::function<bool(const DownloadRow&)>& gone);
+
+    /// Appends rows below @p parentUid.
+    void appendToLevel(quintptr parentUid, std::vector<DownloadRow> rows);
+
     std::vector<DownloadRow> m_downloads;
+    std::unordered_map<quintptr, std::vector<quintptr>> m_levels;   ///< parent uid -> its downloads
     quintptr m_nextUid = 1;
     QStringList m_categoryNames;
 };

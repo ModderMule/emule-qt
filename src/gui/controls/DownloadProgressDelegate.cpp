@@ -124,7 +124,7 @@ void DownloadProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIt
     const double percent = index.data(Qt::UserRole).toDouble();
     const QByteArray partMap = index.data(DownloadListModel::PartMapRole).toByteArray();
     const bool paused = index.data(DownloadListModel::PausedRole).toBool();
-    const bool isSourceRow = index.parent().isValid();
+    const bool isSourceRow = index.data(DownloadListModel::SourceRole).toBool();
     const QRect barRect = opt.rect.adjusted(2, 2, -2, -2);
 
     if (barRect.width() <= 0 || barRect.height() <= 0) {

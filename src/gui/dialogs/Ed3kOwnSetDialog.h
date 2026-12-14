@@ -18,6 +18,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QRadioButton;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -40,6 +41,8 @@ public:
 
     [[nodiscard]] QString title() const;
     [[nodiscard]] int kind() const;
+    /// One version for good (the default; open ones only), else followers get new versions.
+    [[nodiscard]] bool fixed() const;
     /// The set's files (core paths); empty for a folder set.
     [[nodiscard]] QStringList files() const;
 
@@ -68,6 +71,9 @@ private:
     QLineEdit* m_extsEdit = nullptr;   ///< file types suggested to followers (§5.3)
     QComboBox* m_kind = nullptr;
     QPushButton* m_termsButton = nullptr;
+    QWidget* m_versionRow = nullptr;
+    QRadioButton* m_fixed = nullptr;
+    QRadioButton* m_updatable = nullptr;
     QLabel* m_kindNote = nullptr;
     /// Part (multi-author-set.md §3.3): the open set's link and a certificate
     QWidget* m_partBox = nullptr;
