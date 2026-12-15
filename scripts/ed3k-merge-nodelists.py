@@ -3,6 +3,9 @@
 
   scripts/ed3k-merge-nodelists.py A.ed3knod B.ed3knod [...] [-o data/config/nodes.ed3knod]
                                   [--key FILE] [--comment TEXT] [--no-verify]
+  scripts/ed3k-merge-nodelists.py --info A.ed3knod
+      one JSON line for the first file: signer key (base32 as in ed3k:nodes links), created,
+      nodes4, nodes6 (scripts/publish-ed3k-nodes.sh)
 
 - Inputs are read in the order given; the first file's nodes come first (a seed's export
   lists the seed itself first, bootstrap.md §3).
@@ -21,9 +24,11 @@ No third-party modules: protobuf and Ed25519 (RFC 8032) are done here.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import hashlib
 import ipaddress
+import json
 import os
 import sys
 import time
@@ -334,7 +339,21 @@ def main() -> int:
     ap.add_argument("--comment", default=f"eMule Qt {dt.date.today().isoformat()}")
     ap.add_argument("--no-verify", action="store_true", help="merge lists whose signature does not verify")
     ap.add_argument("-v", "--verbose", action="store_true", help="print the merged nodes")
+    ap.add_argument("--info", action="store_true", help="print the first file's key, date and counts as JSON")
     a = ap.parse_args()
+    if a.info:
+        try:
+            lst = read_list(a.inputs[0], True)
+        except (MergeError, OSError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(json.dumps({
+            "key": base64.b32encode(lst.key).decode().lower().rstrip("="),
+            "created": dt.datetime.fromtimestamp(lst.created, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "nodes4": sum(1 for n in lst.nodes if n[0] == 4),
+            "nodes6": sum(1 for n in lst.nodes if n[0] == 6),
+        }))
+        return 0
     try:
         lists = [read_list(p, not a.no_verify) for p in a.inputs]
         tags = {lst.net_tag for lst in lists}

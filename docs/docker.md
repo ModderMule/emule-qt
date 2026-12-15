@@ -38,6 +38,10 @@ Give the container time to stop (`--stop-timeout 60` or `stop_grace_period:
 Files are written as `PUID:PGID` (default `1000:1000`). Set both to your host
 user so the bind mounts stay yours.
 
+Or start the container as that user directly (`--user 568:568`, compose `user:`, as
+TrueNAS apps do): no remap and no chown then, so `/config` and `/data` must already
+belong to it; `PUID`/`PGID` are ignored and HOME is `/config/home`.
+
 ## Ports
 
 | Port | Use | Expose |

@@ -56,6 +56,14 @@ struct SkinRelease {
     [[nodiscard]] static bool isValidId(const QString& id);
 };
 
+/// "ed3kNodes": the signed ed3k node list on the web site (ed3k bootstrap.md §3 source),
+/// written by scripts/publish-ed3k-nodes.sh.
+struct Ed3kNodesRelease {
+    QString link;       ///< `ed3k:nodes?url=…&key=…`; empty = none
+    QDateTime created;  ///< when the list was made (UTC), invalid when absent
+    int nodes = 0;      ///< nodes in the list, both families; 0 = not given
+};
+
 /// Everything emuleqt-version.json advertises.
 ///
 /// Fields the document omits stay empty; @ref error is the only thing that makes the
@@ -72,6 +80,7 @@ struct VersionManifestInfo {
     HosterResolverRelease hosterResolver;      ///< empty file.url: none
     FfmpegRelease ffmpeg;                      ///< empty downloads: none
     QList<SkinRelease> skins;  ///< installable ones only, sorted by name
+    Ed3kNodesRelease ed3kNodes;                ///< empty link: none
     QString error;         ///< why the document could not be used; empty on success
 
     [[nodiscard]] bool isValid() const { return error.isEmpty(); }

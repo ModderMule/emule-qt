@@ -95,6 +95,15 @@ bool Ed3kBootstrap::fetchNow()
     return ok.has_value();
 }
 
+void Ed3kBootstrap::setReleaseSource(const QString& link)
+{
+    if (link == m_releaseLink)
+        return;
+    m_releaseLink = link;
+    if (m_running)
+        configure();
+}
+
 void Ed3kBootstrap::setPolicy(bool autoFetch, int maxAgeDays)
 {
     maxAgeDays = std::max(0, maxAgeDays);
@@ -249,7 +258,10 @@ void Ed3kBootstrap::configure()
     if (!e)
         return;
     std::vector<ffi::Engine::NodesSource> sources;
-    for (const QString& link : m_links) {
+    QStringList links = m_links;
+    if (!m_releaseLink.isEmpty() && !links.contains(m_releaseLink))
+        links << m_releaseLink;
+    for (const QString& link : links) {
         const auto src = parseNodesLink(link);
         if (!src) {
             logEd3kWarning(QStringLiteral("ed3k: not a node list source, ignored: %1").arg(link));

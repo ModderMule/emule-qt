@@ -118,6 +118,7 @@ private slots:
     void queue_retriesASendThatFailedThenFails();
     void queue_aLostSessionAsksAgainOnTheNext();
     void queue_answerTimeoutAndSweepEndFinishASearch();
+    void queue_internalSweepMakesWayForAUsersSearch();
     void queue_refusalsLeaveNothingBehind();
     void queue_automaticIsResolvedWhenSent();
     void queue_stopAndRemove();
@@ -1443,6 +1444,42 @@ void tst_SearchList::queue_answerTimeoutAndSweepEndFinishASearch()
     queue.onSweepFinished(global);
     QCOMPARE(stateOf(queue, global), SearchRunState::Finished);
     QCOMPARE(stateOf(queue, behind), SearchRunState::Running);
+}
+
+void tst_SearchList::queue_internalSweepMakesWayForAUsersSearch()
+{
+    FakeNet net;
+    net.server = true;
+    net.sweep = true;
+    SearchQueue queue(net.backend());
+
+    // the core's own sweep (candidate files) holds the lane
+    SearchParams own = query(QStringLiteral("own sweep"), SearchType::Ed2kGlobal);
+    own.internal = true;
+    const uint32 sweep = queue.enqueue(own).status.searchID;
+    QCOMPARE(queue.serverSearchInFlight(), sweep);
+
+    // a second internal one waits as before
+    SearchParams other = query(QStringLiteral("other own"));
+    other.internal = true;
+    const uint32 waits = queue.enqueue(other).status.searchID;
+    QCOMPARE(reasonOf(queue, waits), QString::fromLatin1(SearchWait::PreviousSearch));
+    QCOMPARE(stateOf(queue, sweep), SearchRunState::Running);
+
+    // a user's goes at once, the sweep ends
+    net.sweep = false;
+    const uint32 user = queue.enqueue(query(QStringLiteral("user words"))).status.searchID;
+    QCOMPARE(stateOf(queue, sweep), SearchRunState::Finished);
+    QCOMPARE(net.ended, std::vector<uint32>{sweep});
+    QCOMPARE(stateOf(queue, user), SearchRunState::Running);
+    QCOMPARE(queue.serverSearchInFlight(), user);
+    // the internal one queued before it still waits (now for the user's)
+    QCOMPARE(stateOf(queue, waits), SearchRunState::Queued);
+
+    // a user's never makes way for another user's
+    const uint32 next = queue.enqueue(query(QStringLiteral("next words"))).status.searchID;
+    QCOMPARE(stateOf(queue, user), SearchRunState::Running);
+    QCOMPARE(reasonOf(queue, next), QString::fromLatin1(SearchWait::PreviousSearch));
 }
 
 void tst_SearchList::queue_refusalsLeaveNothingBehind()

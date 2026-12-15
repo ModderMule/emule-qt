@@ -1456,11 +1456,17 @@ bool Ed3kOwnSets::publishVersion(Set& s, Build& b, QString* error)
 
     // a new version: seq + 1 (file-set.md §5.1); co-owners: at least the time, so that one who
     // published last does not leave another behind (local)
+    // hops.md §1 Clock: a part, hidden, co-owned or anonymous set's key is kept apart from the
+    // node key, so its times are its reading (rounded, shifted), never the exact clock
+    const bool hidesClock = s.kind == Kind::Part || s.kind == Kind::Hidden || !s.grant.isEmpty() || setKey == ffi::KeyKind::Anon;
+    const auto shown = [&](std::uint64_t unix) { return hidesClock ? ffi::seedClockReading(key.expose(), unix) : unix; };
     ffi::SetFields f;
     f.title = utf8(s.title);
-    f.created = s.created;
+    // was: f.created = s.created;
+    f.created = shown(s.created);
     f.id = s.kind == Kind::Part ? ffi::Bytes{} : bytesOf(s.id);
-    f.seq = s.grant.isEmpty() ? s.seq + 1 : std::max<std::uint64_t>(s.seq + 1, t.unixS);
+    // was: f.seq = s.grant.isEmpty() ? s.seq + 1 : std::max<std::uint64_t>(s.seq + 1, t.unixS);
+    f.seq = s.grant.isEmpty() ? s.seq + 1 : std::max<std::uint64_t>(s.seq + 1, shown(t.unixS));
     f.offer = bytesOf(offer);
     for (const QString& ext : s.exts)
         f.exts.push_back(ext.toStdString());

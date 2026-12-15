@@ -3208,8 +3208,19 @@ int Preferences::reportProxyType(int type)
 {
     return type == PROXYTYPE_SOCKS5 || type == PROXYTYPE_HTTP11 ? type : PROXYTYPE_NOPROXY;
 }
-QStringList Preferences::ed3kNodeLists() const { return get(&Data::ed3kNodeLists); }
-void Preferences::setEd3kNodeLists(const QStringList& links) { set(&Data::ed3kNodeLists, links); }
+QStringList Preferences::ed3kNodeLists() const
+{
+    QStringList links = get(&Data::ed3kNodeLists);
+    if (links.isEmpty())
+        links << QString(kDefaultEd3kNodeList);
+    return links;
+}
+void Preferences::setEd3kNodeLists(const QStringList& links)
+{
+    // the default alone stays unset, so a new default reaches it
+    const bool onlyDefault = links.size() == 1 && links.front() == kDefaultEd3kNodeList;
+    set(&Data::ed3kNodeLists, onlyDefault ? QStringList{} : links);
+}
 bool Preferences::ed3kNodeListAuto() const { return get(&Data::ed3kNodeListAuto); }
 void Preferences::setEd3kNodeListAuto(bool val) { set(&Data::ed3kNodeListAuto, val); }
 int Preferences::ed3kNodeListMaxAgeDays() const { return get(&Data::ed3kNodeListMaxAgeDays); }

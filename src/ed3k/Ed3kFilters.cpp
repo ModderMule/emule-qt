@@ -536,8 +536,19 @@ bool Ed3kFilters::republish()
         logWarning(QStringLiteral("own filter list: title not taken (error %1)").arg(errorName(ok.error())));
         return false;
     }
+    auto seed = loadOrCreateSecret(stateDir(m_configDir), kOwnKeyFile, {});
+    if (!seed) {
+        logWarning(QStringLiteral("own filter list: no list key"));
+        return false;
+    }
+    const Secret key(*seed);
+    wipe(std::span<std::uint8_t>{*seed});
     // §1, §2: the list file, then a set holding it with a seq above the last
-    auto file = e->filterOwnWrite(t);
+    // hops.md §1 Clock: the list key is kept apart from the node key, its `created` is its reading
+    // was: auto file = e->filterOwnWrite(t);
+    auto shown = t;
+    shown.unixS = ffi::seedClockReading(key.expose(), t.unixS);
+    auto file = e->filterOwnWrite(shown);
     if (!file) {
         logWarning(QStringLiteral("own filter list not written (error %1)").arg(errorName(file.error())));
         return false;
@@ -549,13 +560,6 @@ bool Ed3kFilters::republish()
     const auto hashed = h.finish();
     if (!hashed)
         return false;
-    auto seed = loadOrCreateSecret(stateDir(m_configDir), kOwnKeyFile, {});
-    if (!seed) {
-        logWarning(QStringLiteral("own filter list: no list key"));
-        return false;
-    }
-    const Secret key(*seed);
-    wipe(std::span<std::uint8_t>{*seed});
     auto manifest = e->filterOwnManifest(t, key.expose(), spanOf(m_pubId), hashed->root, hashed->size);
     if (!manifest) {
         logWarning(QStringLiteral("own filter list: no manifest (error %1)").arg(errorName(manifest.error())));

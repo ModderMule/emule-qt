@@ -36,7 +36,8 @@ set -euo pipefail
 #
 # CI secrets for the `manifest` job (Settings -> Secrets and variables -> Actions),
 # the same values as in .env:
-#   PUBLISH_SSH_USER, PUBLISH_SSH_PASS, PUBLISH_SSH_HOST, PUBLISH_REMOTE_PATH
+#   PUBLISH_SSH_USER, PUBLISH_SSH_HOST, PUBLISH_REMOTE_PATH
+#   PUBLISH_SSH_KEY and/or PUBLISH_SSH_PASS   a private key (tried first) / the password fallback
 #   PUBLISH_SSH_KNOWN_HOSTS   output of: ssh-keyscan <PUBLISH_SSH_HOST>
 # Without them the job warns and skips; run --publish-only locally instead.
 

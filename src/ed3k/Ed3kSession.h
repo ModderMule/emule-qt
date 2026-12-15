@@ -379,6 +379,7 @@ private:
     void loadState();
     void saveState(bool all);
     void saveSlot(::ed3k::State slot, const QString& file);
+    void saveClock();   ///< clock.dat when its blob changed (timer + stop)
     void saveFriends();
     /// An exported state of the engine (filter, hops) into @p file; nothing when empty.
     void saveExport(const ::ed3k::Result<::ed3k::Buffer>& blob, const QString& file);
@@ -409,6 +410,8 @@ private:
     QTimer m_timer;
     QTimer m_badSaveTimer;
     QTimer m_roomsSaveTimer;   ///< rooms blob after posts (held history)
+    QTimer m_clockSaveTimer;   ///< clock.dat every kClockSaveEvery (a crash keeps the times)
+    QByteArray m_clockSaved;   ///< clock blob last written
     QTimer m_pinTimer;   ///< looks at IPv6SourcePin (LocalIPv6 moves it on a rescan)
     Ed3kDriveReads m_reads;
     QElapsedTimer m_clock;

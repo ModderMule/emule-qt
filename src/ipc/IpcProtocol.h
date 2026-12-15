@@ -1123,7 +1123,8 @@ enum class IpcMsgType : int {
     GetEd3kKadLookupGraph   = 1202,
     /// [comment] -> [ok, {file: bytes}] — own contacts as a signed node list (bootstrap.md §3)
     ExportEd3kNodeList      = 1203,
-    /// [] -> [ok] — fetch node lists from the sources now (bootstrap.md §3)
+    /// [link?] -> [ok] — fetch node lists from the sources now (bootstrap.md §3); link: the
+    /// update manifest's "ed3kNodes" ed3k:nodes link, one more source for this run
     FetchEd3kNodeLists      = 1204,
     /// [on: bool] -> [ok] — connect or disconnect the node for this run (toolbar Connect);
     /// starts as the autoConnect pref, ed3kEnabled still gates it

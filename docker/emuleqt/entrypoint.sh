@@ -26,6 +26,21 @@ if [ "$(id -u)" = "0" ]; then
     PGID="${PGID:-1000}"
     [ "$(id -g emule)" = "$PGID" ] || groupmod -o -g "$PGID" emule
     [ "$(id -u emule)" = "$PUID" ] || usermod -o -u "$PUID" emule
+else
+    # Started as non-root (docker --user, TrueNAS apps uid 568): no remap, no chown;
+    # the volumes must already belong to this uid
+    for d in "$CONFIG_DIR" "$DATA_DIR"; do
+        if [ ! -w "$d" ]; then
+            log "ERROR: $d is not writable by uid $(id -u):$(id -g) - chown the host path to it"
+            exit 1
+        fi
+    done
+    # uid without a passwd entry gets HOME=/; /home/emule belongs to 1000.
+    # GUI caches + VNC password file go to the config volume instead
+    if [ -z "${HOME:-}" ] || [ "$HOME" = "/" ] || [ ! -w "$HOME" ]; then
+        export HOME="$CONFIG_DIR/home"
+        mkdir -p "$HOME"
+    fi
 fi
 
 mkdir -p "$CONFIG_DIR" "$DATA_DIR/incoming" "$DATA_DIR/temp"

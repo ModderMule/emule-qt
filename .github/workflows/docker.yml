@@ -3,6 +3,8 @@ name: Docker image
 # Builds docker/emuleqt/Dockerfile for amd64 and arm64 on native runners and
 # pushes one multi-arch image to GHCR. release.yml calls this with the version
 # (tags X.Y.Z, X.Y, latest); a manual run from main pushes `edge`.
+# With the DOCKERHUB_USERNAME + DOCKERHUB_TOKEN secrets the same tags are copied to
+# docker.io/<user>/emuleqt (Synology/QNAP container UIs only search Docker Hub).
 on:
   workflow_call:
     inputs:
@@ -33,6 +35,7 @@ env:
   # ed3k: packmule is the private ModderMule/packmule; without the secret
   # (forks, 3rd party) it is skipped and EMULE_ED3K turns itself off
   HAS_PACKMULE_TOKEN: ${{ secrets.PACKMULE_TOKEN != '' }}
+  HAS_DOCKERHUB: ${{ secrets.DOCKERHUB_TOKEN != '' && secrets.DOCKERHUB_USERNAME != '' }}
 
 jobs:
   build:
@@ -142,20 +145,36 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      - uses: docker/login-action@v3
+        if: env.HAS_DOCKERHUB == 'true'
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Create manifest list
         env:
           VERSION: ${{ inputs.version }}
+          HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
         working-directory: ${{ runner.temp }}/digests
         run: |
           set -euo pipefail
           IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/emuleqt"
-          if [ -n "$VERSION" ]; then
-            tags=(-t "$IMAGE:$VERSION" -t "$IMAGE:${VERSION%.*}" -t "$IMAGE:latest")
-          else
-            tags=(-t "$IMAGE:edge")
-          fi
+          images=("$IMAGE")
+          # imagetools copies the blobs from ghcr.io to Docker Hub
+          if [ "$HAS_DOCKERHUB" = true ]; then images+=("docker.io/${HUB_USER,,}/emuleqt"); fi
+          tags=()
+          for img in "${images[@]}"; do
+            if [ -n "$VERSION" ]; then
+              tags+=(-t "$img:$VERSION" -t "$img:${VERSION%.*}" -t "$img:latest")
+            else
+              tags+=(-t "$img:edge")
+            fi
+          done
           sources=()
           for d in *; do sources+=("$IMAGE@sha256:$d"); done
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
-          docker buildx imagetools inspect "$IMAGE:${VERSION:-edge}"
-          echo "Pushed \`$IMAGE:${VERSION:-edge}\` (amd64, arm64)" >> "$GITHUB_STEP_SUMMARY"
+          for img in "${images[@]}"; do
+            docker buildx imagetools inspect "$img:${VERSION:-edge}"
+            echo "Pushed \`$img:${VERSION:-edge}\` (amd64, arm64)" >> "$GITHUB_STEP_SUMMARY"
+          done

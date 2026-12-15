@@ -6,6 +6,7 @@
 #include "dialogs/Ed3kSetsDialog.h"
 #include "app/IpcClient.h"
 #include "app/UiState.h"
+#include "app/VersionChecker.h"
 #include "controls/AbstractListView.h"
 #include "controls/ContactsGraph.h"
 #include "controls/Ed3kKadModels.h"
@@ -32,6 +33,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -43,6 +45,7 @@
 #include <QTimer>
 #include <QTreeView>
 #include <QVBoxLayout>
+
 
 namespace eMule {
 
@@ -153,7 +156,7 @@ void Ed3kKadPanel::refreshPrefs()
     m_maxAgeSpin->setValue(thePrefs.ed3kNodeListMaxAgeDays());
     m_seedEd2kCheck->setChecked(thePrefs.ed3kSeedFromEd2k());
     const auto sources = thePrefs.ed3kNodeLists().size();
-    m_sourcesLabel->setText(sources == 0 ? tr("No sources") : tr("%n source(s)", nullptr, int(sources)));
+    m_sourcesLabel->setText(tr("%n source(s)", nullptr, int(sources)));
     updateControls();
 }
 
@@ -313,15 +316,17 @@ QWidget* Ed3kKadPanel::createControlsPanel()
     layout->addLayout(topRow);
     layout->addWidget(m_stateLabel);
 
-    // first contact (bootstrap.md §1): an ed3k:node link, or the node lists now
+    // first contact (bootstrap.md §1): an ed3k:node link (default; empty = the web site's
+    // recent list, like the eD2K nodes.dat URL), or the node lists of the sources now
     m_bootstrapGroup = new QButtonGroup(this);
     m_linkRadio = new QRadioButton(tr("ed3k:node link:"));
+    m_linkRadio->setChecked(true);
     m_listsRadio = new QRadioButton(tr("From sources"));
-    m_listsRadio->setChecked(true);
     m_bootstrapGroup->addButton(m_linkRadio);
     m_bootstrapGroup->addButton(m_listsRadio);
     m_linkEdit = new QLineEdit;
-    m_linkEdit->setPlaceholderText(QStringLiteral("ed3k:node?id=..."));
+    m_linkEdit->setPlaceholderText(tr("Empty: recent list (emule-qt.org)"));
+    updateDefaultListTip();
     connect(m_linkEdit, &QLineEdit::textEdited, this, [this] {
         m_linkRadio->setChecked(true);
         updateControls();
@@ -561,6 +566,10 @@ void Ed3kKadPanel::onBootstrapClicked()
     };
     if (m_linkRadio->isChecked()) {
         const QString link = m_linkEdit->text().trimmed();
+        if (link.isEmpty()) {
+            fetchNodeLists(defaultListLink());
+            return;
+        }
         if (!link.startsWith(QLatin1String("ed3k:node"), Qt::CaseInsensitive)) {
             m_linkEdit->setFocus();
             return;
@@ -569,8 +578,63 @@ void Ed3kKadPanel::onBootstrapClicked()
         msg.append(link);
         m_ipc->sendRequest(std::move(msg), feedback);
     } else {
-        m_ipc->sendRequest(IpcMessage(IpcMsgType::FetchEd3kNodeLists), feedback);
+        fetchNodeLists({});
     }
+}
+
+void Ed3kKadPanel::setVersionChecker(VersionChecker* checker)
+{
+    if (m_versionChecker == checker)
+        return;
+    if (m_versionChecker)
+        disconnect(m_versionChecker, nullptr, this, nullptr);
+    m_versionChecker = checker;
+    if (checker)
+        connect(checker, &VersionChecker::manifestReceived, this, [this] { updateDefaultListTip(); });
+    updateDefaultListTip();
+}
+
+QString Ed3kKadPanel::defaultListLink() const
+{
+    // the manifest's link may name a newer list or key than this build knows
+    if (m_versionChecker && m_versionChecker->hasManifest()) {
+        const QString link = m_versionChecker->lastManifest().ed3kNodes.link;
+        if (!link.isEmpty())
+            return link;
+    }
+    return QString(Preferences::kDefaultEd3kNodeList);
+}
+
+void Ed3kKadPanel::fetchNodeLists(const QString& releaseLink)
+{
+    if (!ipcReady() || !m_running)
+        return;
+    IpcMessage msg(IpcMsgType::FetchEd3kNodeLists);
+    if (!releaseLink.isEmpty())
+        msg.append(releaseLink);
+    m_ipc->sendRequest(std::move(msg), [self = QPointer<Ed3kKadPanel>(this)](const IpcMessage& resp) {
+        if (!self)
+            return;
+        if (resp.fieldBool(0))
+            StatusBarNotifier::post(tr("ed3k: first contact started"));
+        else
+            QMessageBox::warning(self, tr("ed3k Kad"), Ed3kLinkActions::replyError(resp));
+    });
+}
+
+void Ed3kKadPanel::updateDefaultListTip()
+{
+    if (!m_linkEdit)
+        return;
+    // tooltip: age and size of the list the manifest names
+    QString tip = tr("An ed3k:node link. Empty: the signed node list of recent ed3k nodes that eMule Qt publishes");
+    if (m_versionChecker && m_versionChecker->hasManifest()) {
+        const Ed3kNodesRelease& n = m_versionChecker->lastManifest().ed3kNodes;
+        if (!n.link.isEmpty() && n.created.isValid())
+            tip += QLatin1Char('\n') + tr("%n node(s), made %1", nullptr, n.nodes)
+                                           .arg(QLocale().toString(n.created.toLocalTime(), QLocale::ShortFormat));
+    }
+    m_linkEdit->setToolTip(tip);
 }
 
 void Ed3kKadPanel::onExportClicked()
@@ -624,9 +688,8 @@ void Ed3kKadPanel::updateControls()
         return;
     m_connectBtn->setEnabled(m_available && ipcReady());
     m_connectBtn->setText(m_running ? tr("Disconnect") : tr("Connect"));
-    const bool linkOk = !m_linkRadio->isChecked() || !m_linkEdit->text().trimmed().isEmpty();
-    const bool listsOk = !m_listsRadio->isChecked() || !thePrefs.ed3kNodeLists().isEmpty();
-    m_bootstrapBtn->setEnabled(m_running && linkOk && listsOk);
+    // an empty link means the default list, and the sources are never empty
+    m_bootstrapBtn->setEnabled(m_running);
     m_exportBtn->setEnabled(m_running && m_contacts > 0);
     m_setsBtn->setEnabled(m_available && ipcReady());
 }

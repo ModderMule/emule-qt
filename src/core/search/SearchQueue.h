@@ -193,6 +193,9 @@ private:
 
     void setWaiting(Entry& entry, const char* reason);
     void setState(Entry& entry, SearchRunState state, const QString& error = {});
+    /// The server search in flight is the core's own: ended so a user's goes now.
+    /// False: none, or a user's.
+    bool yieldInternal();
     /// The server search in flight is over; the lane is free.
     void finishServerSearch(SearchRunState state, const QString& error = {});
     void sendFailed(Entry& entry);

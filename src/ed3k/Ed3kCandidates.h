@@ -140,7 +140,10 @@ public:
     /// A torrent done in less than this needs no guess (its ETA).
     static constexpr int kTorrentNearlyDoneS = 15 * 60;
 
-    enum class Step : int { Memory = 0, Ed3kKad, Ed2kKad, Torrents, Server, Done };
+    /// Global: the UDP sweep (with the TCP request to our server first), once per file and
+    /// run; then Server on later lookups.
+    // was: { Memory = 0, Ed3kKad, Ed2kKad, Torrents, Server, Done }
+    enum class Step : int { Memory = 0, Ed3kKad, Ed2kKad, Torrents, Global, Server, Done };
     /// What a step is asked for: the words (longest first) and the exact size.
     struct Query {
         QString name;
@@ -267,6 +270,7 @@ private:
         int wrong[3] = {};
         qint64 retryAt = 0;              ///< no lookup before (none could run)
         bool ranNetwork = false;         ///< this lookup asked a network
+        bool swept = false;              ///< this lookup ran the sweep: no Server step after it
         bool memoryDone = false;         ///< open search results looked at, once per job
         // torrent target
         QString torrentId;
@@ -388,6 +392,7 @@ private:
     QTimer m_tick;
     std::map<QByteArray, Job> m_jobs;
     std::set<QByteArray> m_askers;       ///< jobs with ranNetwork set; stale ones go in networkBusy()
+    std::set<QByteArray> m_swept;        ///< targets swept this run (Step::Global), kept past their job
     std::set<QByteArray> m_feeders;      ///< jobs with a feed; stale ones go in openNext()
     QJsonObject m_state;                 ///< target hex → searched, refused, confirmed
     bool m_stateLoaded = false;          ///< else never written: it would lose what is there

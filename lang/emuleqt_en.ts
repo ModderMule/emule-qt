@@ -7956,23 +7956,23 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kKadPanel</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kKadPanel.cpp" line="+85"/>
+        <location filename="../src/gui/panels/Ed3kKadPanel.cpp" line="+88"/>
         <source>▸ Contacts (0)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+223"/>
-        <location line="+318"/>
+        <location line="+379"/>
         <source>Connect</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-308"/>
+        <location line="-368"/>
         <source>ed3k:node link:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
         <source>Bootstrap</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7981,13 +7981,8 @@ Make a new anonymous key?</source>
         <source>Node lists</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <location line="-184"/>
-        <source>No sources</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message numerus="yes">
-        <location line="+0"/>
+        <location line="-186"/>
         <source>%n source(s)</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -7995,12 +7990,17 @@ Make a new anonymous key?</source>
         </translation>
     </message>
     <message>
-        <location line="+163"/>
+        <location line="+165"/>
         <source>From sources</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+4"/>
+        <source>Empty: recent list (emule-qt.org)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Sources...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8103,7 +8103,12 @@ Untested: no ed3k node could test the port yet, so it is not proven open. Withou
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-15"/>
+        <location line="+99"/>
+        <source>An ed3k:node link. Empty: the signed node list of recent ed3k nodes that eMule Qt publishes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-114"/>
         <source>ed3k</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8149,16 +8154,26 @@ Untested: no ed3k node could test the port yet, so it is not proven open. Withou
     </message>
     <message>
         <location line="+33"/>
+        <location line="+56"/>
         <source>ed3k: first contact started</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-54"/>
+        <location line="+56"/>
         <source>ed3k Kad</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <location line="+13"/>
+        <source>%n node(s), made %1</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+27"/>
+        <location line="+17"/>
         <location line="+4"/>
         <location line="+6"/>
         <source>Export Node List</source>
@@ -10902,12 +10917,13 @@ Sell it from My ed3k Folders.</source>
     <message>
         <location line="+50"/>
         <location line="+4"/>
-        <location line="+23"/>
+        <location line="+26"/>
+        <location line="+294"/>
         <source>Publish New Version</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-27"/>
+        <location line="-324"/>
         <source>You have no updatable ed3k folders yet. Create one first.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10918,17 +10934,23 @@ Sell it from My ed3k Folders.</source>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+168"/>
+        <location line="+171"/>
         <source>Copy Link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-166"/>
+        <location line="-169"/>
         <source>Save .ed3kset File...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+4"/>
+        <location line="+296"/>
+        <source>Publish Again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-293"/>
         <source>Rename...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10995,12 +11017,12 @@ Sell it from My ed3k Folders.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+368"/>
+        <location line="+369"/>
         <source>Take Back Folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-360"/>
+        <location line="-361"/>
         <source>Unpublish...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11101,7 +11123,14 @@ Sell it from My ed3k Folders.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+37"/>
+        <source>Stop publishing &quot;%1&quot;?
+
+Its files are no longer shared here; what the network holds of it runs out. &quot;%2&quot; brings it back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <location line="+14"/>
         <source>My ed3k Folders</source>
         <translation type="unfinished"></translation>
@@ -11132,7 +11161,7 @@ Sell it from My ed3k Folders.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-333"/>
+        <location line="-334"/>
         <source>No new version was published.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11199,14 +11228,7 @@ Buyers see it is no longer sold; passes held still work until they end. The file
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Stop publishing &quot;%1&quot;?
-
-Its files are no longer shared here; what the network holds of it runs out. &quot;Publish New Version&quot; brings it back.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+17"/>
+        <location line="+19"/>
         <source>&quot;%1&quot;: %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11934,7 +11956,7 @@ It opens only when you click it again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+159"/>
+        <location line="+161"/>
         <source>Reply</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19710,8 +19732,8 @@ Post anyway?</source>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+167"/>
-        <location line="+944"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+168"/>
+        <location line="+946"/>
         <source>eMule Qt v%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -19870,12 +19892,12 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1473"/>
+        <location line="-1475"/>
         <source>Quit eMule Qt</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+52"/>
         <source>eMule Qt %1 has been released.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30111,29 +30133,29 @@ Folder:	%13</source>
     <message>
         <location line="+13"/>
         <location line="+1889"/>
-        <location line="+665"/>
+        <location line="+663"/>
         <source>Open Folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2542"/>
+        <location line="-2540"/>
         <source>Rename...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+227"/>
-        <location line="+2357"/>
+        <location line="+2355"/>
         <source>Copy eD2K Links</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2565"/>
-        <location line="+2527"/>
+        <location line="-2563"/>
+        <location line="+2525"/>
         <source>Delete From Disk</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1229"/>
+        <location line="-1227"/>
         <source>Delete File</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30171,42 +30193,42 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+38"/>
-        <location line="+2507"/>
+        <location line="+2505"/>
         <source>Priority (Upload)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2492"/>
-        <location line="+2509"/>
+        <location line="-2490"/>
+        <location line="+2507"/>
         <source>Very Low</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2508"/>
-        <location line="+2509"/>
+        <location line="-2506"/>
+        <location line="+2507"/>
         <source>Low</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2508"/>
-        <location line="+2509"/>
+        <location line="-2506"/>
+        <location line="+2507"/>
         <source>Normal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2508"/>
-        <location line="+2509"/>
+        <location line="-2506"/>
+        <location line="+2507"/>
         <source>High</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2506"/>
-        <location line="+2508"/>
+        <location line="-2504"/>
+        <location line="+2506"/>
         <source>Auto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2451"/>
+        <location line="-2449"/>
         <source>Collection</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30248,24 +30270,24 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+2368"/>
+        <location line="+2366"/>
         <source>Details...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2361"/>
-        <location line="+2364"/>
+        <location line="-2359"/>
+        <location line="+2362"/>
         <source>Comments...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2348"/>
-        <location line="+2354"/>
+        <location line="-2346"/>
+        <location line="+2352"/>
         <source>eD2K Links...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2334"/>
+        <location line="-2332"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30276,13 +30298,13 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1675"/>
-        <location line="+680"/>
+        <location line="+1673"/>
+        <location line="+678"/>
         <source>Create Torrent...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+269"/>
+        <location line="+279"/>
         <source>Remove Torrent &quot;%1&quot; (Keep Files)...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30297,7 +30319,7 @@ The file will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2610"/>
+        <location line="-2616"/>
         <source>Add To IRC Clipboard</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30383,12 +30405,12 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+2534"/>
+        <location line="+2540"/>
         <source>Hashing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2530"/>
+        <location line="-2536"/>
         <source>All Directories</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30526,13 +30548,13 @@ The file will remain on disk.</source>
     </message>
     <message>
         <location line="+22"/>
-        <location line="+674"/>
+        <location line="+672"/>
         <source>Unshare Directory</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-665"/>
-        <location line="+674"/>
+        <location line="-663"/>
+        <location line="+672"/>
         <source>Unshare with Subdirectories</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30542,7 +30564,7 @@ The file will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location line="+632"/>
+        <location line="+630"/>
         <source>Share %n file(s) under the anonymous ed3k key from now on?
 
 They are unpublished under the node key first; what the network stored of them there runs out. Other nodes may still remember that this node had them.</source>
@@ -30630,12 +30652,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         </translation>
     </message>
     <message>
-        <location line="+162"/>
+        <location line="+172"/>
         <source>Hashing (%1)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2167"/>
+        <location line="-2173"/>
         <source>Content</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30651,19 +30673,18 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="-855"/>
-        <location line="+2509"/>
+        <location line="+2507"/>
         <source>Release</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2465"/>
-        <location line="+1836"/>
-        <location line="+677"/>
+        <location line="-2463"/>
+        <location line="+2788"/>
         <source>Share as ed3k Folder...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2181"/>
+        <location line="-2456"/>
         <source>Rescan the shared directories. Hold %1 to re-read the media information of all shared files instead.</source>
         <translation type="unfinished"></translation>
     </message>

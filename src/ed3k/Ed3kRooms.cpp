@@ -1423,6 +1423,7 @@ void Ed3kRooms::onPost(const ffi::event::RoomPost& p)
     post.nick = fromStd(p.nick);
     post.moderator = p.moderator;
     post.sent = p.sent;
+    post.at = p.at != 0 ? p.at : p.sent;
     post.text = fromStd(p.text);
     post.replyTo = p.replyTo;
     post.edits = p.edits;
@@ -1652,6 +1653,7 @@ void Ed3kRooms::loadPosts(Room& r)
         post.nick = m.value(QStringLiteral("nick")).toString();
         post.moderator = m.value(QStringLiteral("moderator")).toBool();
         post.sent = std::uint64_t(m.value(QStringLiteral("sent")).toInteger());
+        post.at = std::uint64_t(m.value(QStringLiteral("at")).toInteger(qint64(post.sent)));
         post.text = m.value(QStringLiteral("text")).toString();
         post.replyTo = arrayFrom<16>(m.value(QStringLiteral("replyTo")).toByteArray());
         post.edits = arrayFrom<16>(m.value(QStringLiteral("edits")).toByteArray());
@@ -1762,6 +1764,8 @@ void Ed3kRooms::writePosts(const Room& r) const
         };
         if (p.moderator)
             m.insert(QStringLiteral("moderator"), true);
+        if (p.at != p.sent)
+            m.insert(QStringLiteral("at"), qint64(p.at));
         if (p.replyTo)
             m.insert(QStringLiteral("replyTo"), bytesOf(*p.replyTo));
         if (p.edits) {

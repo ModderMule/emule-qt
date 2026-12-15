@@ -40,25 +40,30 @@ set -euo pipefail
 # is exported right before the release commit by scripts/ed3k-seed.local.py generate-bootstrap:
 # a random seed node from scripts/ed3k-seeds.local.json signs its live contacts. A failed
 # export (or no script) keeps the committed file; the release goes on.
+# After the tag push scripts/publish-ed3k-nodes.sh exports every seed's contacts, signs the
+# merged list with the source key (ED3K_NODELIST_KEY in .env), uploads /pub/nodes.ed3knod and
+# names it in the manifest's "ed3kNodes" (default first contact of the GUI's ed3k Kad page).
 #
 # Tags use the vMAJOR.MINOR.PATCH form to match existing tags (v0.1.6, ...).
 #
 # Requires these keys in the project-root .env (gitignored):
 #   PUBLISH_SSH_USER     ssh user on the webserver
-#   PUBLISH_SSH_PASS     ssh password (fed to sshpass via the environment)
+#   PUBLISH_SSH_PASS     optional: ssh password, used when key login fails (needs sshpass)
+#   PUBLISH_SSH_KEY      optional: ssh identity file; default: ssh's own keys and agent
 #   PUBLISH_SSH_HOST     webserver hostname
 #   PUBLISH_REMOTE_PATH  remote directory that serves /pub/
 #   PUBLISH_LOCAL_JSON   local copy of emuleqt-version.json (--publish-only)
 # and optionally
 #   JD_DIR               dir holding the JDownloader, AppWorkUtils, JDBrowser and
 #                        MyJDownloaderClient SVN trees (an environment JD_DIR wins)
-# and the sshpass + jq tools (brew install hudochenkov/sshpass/sshpass, brew install jq).
+# and jq (brew install jq); sshpass only for the password fallback (brew install hudochenkov/sshpass/sshpass).
 #
 # Pushing the tag triggers .github/workflows/release.yml, which restarts itself
 # on main (a build there shares its caches with the next release), verifies the
 # tag matches CMakeLists.txt, builds Linux/macOS/Windows (by calling the per-OS
 # workflows) and publishes the GitHub Release -- with the platform archives and a
-# SHA256SUMS.txt attached -- and then publishes the update manifest.
+# SHA256SUMS.txt attached -- and then publishes the update manifest and mirrors
+# the release to SourceForge (sourceforge.yml, scripts/publish-sourceforge.sh).
 # Nothing needs to be started by hand.
 #
 # Usage: scripts/publish-release.sh [--publish-only] [--no-build] [--skip-resolver] [--skip-ed3k-nodes]
@@ -75,7 +80,8 @@ set -euo pipefail
 #                    resolver.zip left in build/hoster-resolver by the last build.
 #   --skip-resolver  Leave the resolver alone: no build, no upload, no publish-resolver.sh
 #                    (the manifest keeps its entry).
-#   --skip-ed3k-nodes Keep data/config/nodes.ed3knod as committed; no export from a seed node.
+#   --skip-ed3k-nodes Keep data/config/nodes.ed3knod as committed; no export from a seed node,
+#                    no scripts/publish-ed3k-nodes.sh.
 #   --update-i2p-trackers  Refresh the default I2P trackers (scripts/update-i2p-trackers.py)
 #                    into the release commit. A failed refresh warns and keeps the list.
 
@@ -186,6 +192,7 @@ REMOTE="origin"
 # misconfigured .env can never leave a half-finished release behind.
 PUBLISH_SSH_USER=""
 PUBLISH_SSH_PASS=""
+PUBLISH_SSH_KEY=""
 PUBLISH_SSH_HOST=""
 PUBLISH_REMOTE_PATH=""
 PUBLISH_LOCAL_JSON=""
@@ -221,7 +228,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 done < "$ENV_FILE"
 
 MISSING=()
-for key in PUBLISH_SSH_USER PUBLISH_SSH_PASS PUBLISH_SSH_HOST \
+for key in PUBLISH_SSH_USER PUBLISH_SSH_HOST \
            PUBLISH_REMOTE_PATH PUBLISH_LOCAL_JSON; do
   [[ -n "${!key}" ]] || MISSING+=("$key")
 done
@@ -268,11 +275,10 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! command -v sshpass >/dev/null 2>&1; then
-  echo "error: sshpass not installed (needed for password-based rsync)" >&2
-  echo "  brew install hudochenkov/sshpass/sshpass" >&2
-  exit 1
-fi
+# ssh key first, PUBLISH_SSH_PASS as the fallback: sets SSH_CMD for every rsync below
+source "$ROOT/scripts/lib/publish-ssh.sh"
+publish_ssh_setup || exit 1
+trap publish_ssh_close EXIT
 
 # --- derive the GitHub owner/repo slug from the remote ----------------------
 # The remote URL may embed credentials (https://user:token@github.com/...).
@@ -389,6 +395,7 @@ else
     echo "  ed3k     : (skipped -- --skip-ed3k-nodes; ${ED3K_NODES_FILE} as committed)"
   elif [[ -f "$ED3K_SEED_SCRIPT" ]]; then
     echo "  ed3k     : ${ED3K_SEED_SCRIPT} generate-bootstrap -> ${ED3K_NODES_FILE} (in the release commit)"
+    echo "             then scripts/publish-ed3k-nodes.sh -> /pub/nodes.ed3knod + manifest \"ed3kNodes\""
   else
     echo "  ed3k     : (no ${ED3K_SEED_SCRIPT}; ${ED3K_NODES_FILE} as committed)"
   fi
@@ -442,8 +449,7 @@ if [[ "$PUBLISH_ONLY" -eq 0 ]]; then
   [[ "$GEOIP_SHA" =~ ^[0-9a-f]{64}$ ]] || abort_before_tag "could not hash ${GEOIP_DB}"
 
   echo "Uploading GeoLite2-Country.mmdb (sha256 ${GEOIP_SHA}) ..."
-  if ! SSHPASS="$PUBLISH_SSH_PASS" rsync -avz \
-         -e 'sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive' \
+  if ! rsync -avz -e "$SSH_CMD" \
          "$GEOIP_DB" \
          "${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}:${PUBLISH_REMOTE_PATH}"; then
     abort_before_tag "GeoLite2 upload failed"
@@ -472,8 +478,7 @@ if [[ "$DO_RESOLVER" -eq 1 && "$BUNDLE_RESOLVER" -eq 1 ]]; then
   [[ "$RESOLVER_SHA" =~ ^[0-9a-f]{64}$ ]] || abort_before_tag "could not hash ${RESOLVER_ZIP}"
 
   echo "Uploading resolver.zip (sha256 ${RESOLVER_SHA}) ..."
-  if ! SSHPASS="$PUBLISH_SSH_PASS" rsync -avz \
-         -e 'sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive' \
+  if ! rsync -avz -e "$SSH_CMD" \
          "$RESOLVER_ZIP" \
          "${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}:${PUBLISH_REMOTE_PATH}"; then
     abort_before_tag "resolver upload failed"
@@ -545,18 +550,23 @@ if [[ "$PUBLISH_ONLY" -eq 0 ]]; then
     scripts/publish-resolver.sh ${RES_ARGS[@]+"${RES_ARGS[@]}"} \
       || echo "warning: resolver not published -- run: scripts/publish-resolver.sh ${RES_ARGS[*]-}" >&2
   fi
+  # the web site's node list (manifest "ed3kNodes"); a failure only warns
+  if [[ "$SKIP_ED3K_NODES" -eq 0 ]]; then
+    echo
+    scripts/publish-ed3k-nodes.sh \
+      || echo "warning: ed3k node list not published -- run: scripts/publish-ed3k-nodes.sh" >&2
+  fi
   exit 0
 fi
 
 # --publish-only: the same as CI's manifest job, from local tools
-SSH_CMD='sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive'
 REMOTE_JSON="${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}:${PUBLISH_REMOTE_PATH%/}/emuleqt-version.json"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK"; publish_ssh_close' EXIT
 
 # Pull first: the live copy may carry entries CI wrote since the last local run.
 echo "Pulling the live manifest ..."
-SSHPASS="$PUBLISH_SSH_PASS" rsync -az -e "$SSH_CMD" "$REMOTE_JSON" "$WORK/manifest.json" \
+rsync -az -e "$SSH_CMD" "$REMOTE_JSON" "$WORK/manifest.json" \
   || { echo "error: could not download ${REMOTE_JSON}" >&2; exit 1; }
 
 # GeoLite2 + resolver as served on /pub/, checked against the SHA lines of the tag
@@ -597,7 +607,7 @@ scripts/update-manifest.sh --manifest "$WORK/manifest.json" --version "$NEW" --s
 cat "$WORK/manifest.json" > "$PUBLISH_LOCAL_JSON"
 
 echo "Publishing to ${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}:${PUBLISH_REMOTE_PATH} ..."
-if ! SSHPASS="$PUBLISH_SSH_PASS" rsync -avz -e "$SSH_CMD" "$PUBLISH_LOCAL_JSON" "$REMOTE_JSON"; then
+if ! rsync -avz -e "$SSH_CMD" "$PUBLISH_LOCAL_JSON" "$REMOTE_JSON"; then
   echo "error: upload failed -- the local manifest IS updated; re-run --publish-only" >&2
   exit 1
 fi

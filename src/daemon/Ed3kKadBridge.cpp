@@ -399,12 +399,21 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("file"), *file}}));
         break;
     }
-    case IpcMsgType::FetchEd3kNodeLists:
+    case IpcMsgType::FetchEd3kNodeLists: {
+        // field 0: the web site's list (manifest "ed3kNodes"), fetched with the sources; none = sources only
+        const QString release = msg.fieldCount() > 0 ? msg.fieldString(0).trimmed() : QString();
+        if (!release.isEmpty() && !ed3k::parseNodesLink(release)) {
+            reply(failure(seq, int(ffi::Error::Argument), QStringLiteral("not a usable ed3k:nodes link")));
+            break;
+        }
+        if (s_bootstrap)
+            s_bootstrap->setReleaseSource(release);
         if (s_bootstrap && s_bootstrap->fetchNow())
             reply(IpcMessage::makeResult(seq, true));
         else
             reply(failure(seq, int(ffi::Error::NotFound), QStringLiteral("no node list source, or a fetch runs")));
         break;
+    }
     default:
         break;
     }

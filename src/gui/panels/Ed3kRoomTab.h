@@ -44,7 +44,7 @@ public:
         QString author;     ///< member key, base32
         QString nick;
         bool moderator = false;
-        qint64 sent = 0;
+        qint64 sent = 0;    ///< when the core took it (its "at"), by its clock: shown and ordered by
         QString text;
         QString replyTo;    ///< post id, empty none
         QString authorId;   ///< member ID hex (§1.1)

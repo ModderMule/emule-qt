@@ -39,6 +39,8 @@ namespace {
 constexpr std::chrono::seconds kBadSaveEvery{60};
 // rooms blob holds the room history (≤ 1,000 posts each): saved at most every 5 min on posts
 constexpr std::chrono::minutes kRoomsSaveEvery{5};
+// clock blob (ANON expires, live starts, hold nonce): a crash loses at most this; only written on change
+constexpr std::chrono::minutes kClockSaveEvery{2};
 constexpr qint64 kRateWindowMs = 10000;   // downRate() history
 // downRate() over the newest 4 s once they hold 4 blocks (256 KiB): a new peer shows within 5 s
 constexpr qint64 kRateFastMs = 4000;
@@ -56,6 +58,8 @@ const QString kNamesFile = QStringLiteral("names.dat");
 const QString kPaidFile = QStringLiteral("paid.dat");
 // upload slots held at shutdown, offered again after a quick restart (packmule resume.rs)
 const QString kSlotsFile = QStringLiteral("upload-slots.dat");
+// last times signed under hidden keys (hops.md §1 Clock), before hiding starts
+const QString kClockFile = QStringLiteral("clock.dat");
 
 // toAddress / toQHostAddress: moved to Ed3kPlumbing (shared with Ed3kLan)
 
@@ -112,6 +116,11 @@ Ed3kSession::Ed3kSession(QObject* parent)
     connect(&m_roomsSaveTimer, &QTimer::timeout, this, [this] {
         if (m_engine)
             saveSlot(ffi::State::Rooms, kRoomsFile);
+    });
+    m_clockSaveTimer.setInterval(kClockSaveEvery);
+    connect(&m_clockSaveTimer, &QTimer::timeout, this, [this] {
+        if (m_engine)
+            saveClock();
     });
     // declined-records.md §2 "Shared lists": a fetched list goes to the engine at once
     m_declineUrls = std::make_unique<Ed3kDeclineUrls>();
@@ -310,6 +319,8 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
     if (settings.bindAddress == QHostAddress::Any || settings.bindAddress == QHostAddress::AnyIPv4
         || settings.bindAddress == QHostAddress::AnyIPv6)
         m_pinTimer.start();
+    m_clockSaved.clear();   // another profile dir may be in use
+    m_clockSaveTimer.start();
     pump();
     if (!m_engine)
         return false;
@@ -330,6 +341,7 @@ void Ed3kSession::stop()
     m_timer.stop();
     m_badSaveTimer.stop();
     m_roomsSaveTimer.stop();
+    m_clockSaveTimer.stop();
     m_pinTimer.stop();
     m_hostAddrsSeen = false;
     m_declineUrls->stop();
@@ -954,7 +966,9 @@ void Ed3kSession::dispatch(ffi::Event& ev, ffi::KeyKind key)
         case ffi::State::Mail:
         case ffi::State::Service:
         case ffi::State::Bridge:
-            break;   // not saved on change (KadStore: own timer; Mail/Service/Bridge: unused here)
+        case ffi::State::Slots:
+        case ffi::State::Clock:
+            break;   // not saved on change (KadStore: own timer; Mail/Service/Bridge: unused here; Slots/Clock: with saveState)
         }
     } else if (std::holds_alternative<e::RoomPost>(ev)) {
         // held posts are in the rooms blob: a crash loses at most kRoomsSaveEvery of history
@@ -1331,6 +1345,7 @@ void Ed3kSession::loadState()
     put(ffi::State::Rooms, kRoomsFile);
     put(ffi::State::Names, kNamesFile);
     put(ffi::State::Paid, kPaidFile);
+    put(ffi::State::Clock, kClockFile);
     // "Remember the upload queue" covers the slots of both networks
     if (thePrefs.rememberUploadQueue())
         put(ffi::State::Slots, kSlotsFile);
@@ -1372,6 +1387,8 @@ void Ed3kSession::saveState(bool all)
     saveSlot(ffi::State::Rooms, kRoomsFile);
     saveSlot(ffi::State::Names, kNamesFile);
     saveSlot(ffi::State::Paid, kPaidFile);
+    // was: saveSlot(ffi::State::Clock, kClockFile);
+    saveClock();
     if (thePrefs.rememberUploadQueue())
         saveSlot(ffi::State::Slots, kSlotsFile);
     // the records held for others, so they are not lost to the network until republished
@@ -1395,6 +1412,24 @@ void Ed3kSession::saveSlot(ffi::State slot, const QString& file)
     if (blob->empty())
         return;
     writeBlobLater(filePath(file), blob->bytes());
+}
+
+void Ed3kSession::saveClock()
+{
+    auto blob = m_engine->stateGet(now(), ffi::State::Clock);
+    if (!blob) {
+        if (blob.error() != ffi::Error::Unsupported)
+            logEd3kWarning(QStringLiteral("ed3k: state %1 not read (error %2)").arg(kClockFile, errorName(blob.error())));
+        return;
+    }
+    if (blob->empty())
+        return;
+    const auto bytes = blob->bytes();
+    QByteArray data(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size()));
+    if (data == m_clockSaved)
+        return;   // unchanged since the last write
+    writeBlobLater(filePath(kClockFile), bytes);
+    m_clockSaved = std::move(data);
 }
 
 void Ed3kSession::saveFriends()
@@ -1523,6 +1558,7 @@ void Ed3kSession::die(ffi::Error error)
     m_timer.stop();
     m_badSaveTimer.stop();
     m_roomsSaveTimer.stop();
+    m_clockSaveTimer.stop();
     m_pinTimer.stop();
     if (m_http)
         m_http->clear();

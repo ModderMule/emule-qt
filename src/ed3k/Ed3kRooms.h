@@ -75,6 +75,7 @@ public:
         QString nick;
         bool moderator = false;
         std::uint64_t sent = 0;
+        std::uint64_t at = 0;   ///< when taken, by our clock: the time shown (`sent` of a member key is rounded, room.md §1.1)
         QString text;
         std::optional<::ed3k::PostId> replyTo;
         std::optional<Ed3kRoomMedia::Media> media;   ///< §2.6, valid by the core

@@ -11,8 +11,8 @@ set -euo pipefail
 #   windows-x64/-arm64, linux-x64/-arm64: github.com/BtbN/FFmpeg-Builds (GPL, static)
 #   mac-arm64/-x64:                       ffmpeg.martin-riedl.de (signed, static)
 #
-# .env keys as for publish-resolver.sh: PUBLISH_SSH_USER/PASS/HOST, PUBLISH_REMOTE_PATH,
-# PUBLISH_LOCAL_JSON. Needs curl, jq, tar, python3; sshpass + rsync to upload.
+# .env keys as for publish-resolver.sh: PUBLISH_SSH_USER/HOST (+ optional KEY, PASS), PUBLISH_REMOTE_PATH,
+# PUBLISH_LOCAL_JSON. Needs curl, jq, tar, python3, rsync; sshpass only for the password fallback.
 #
 # Usage: scripts/publish-ffmpeg.sh [--dry-run] [--out DIR] [--only PLATFORM]...
 #   --dry-run       build the zips into DIR and print the manifest entry; upload nothing
@@ -112,7 +112,7 @@ jq . <<<"$ENTRY"
 [[ "$DRY" -eq 0 ]] || exit 0
 
 # --- upload (same .env rules as publish-resolver.sh) ------------------------------
-PUBLISH_SSH_USER="" PUBLISH_SSH_PASS="" PUBLISH_SSH_HOST="" PUBLISH_REMOTE_PATH="" PUBLISH_LOCAL_JSON=""
+PUBLISH_SSH_USER="" PUBLISH_SSH_PASS="" PUBLISH_SSH_KEY="" PUBLISH_SSH_HOST="" PUBLISH_REMOTE_PATH="" PUBLISH_LOCAL_JSON=""
 ENV_FILE="$ROOT/.env"
 [[ -f "$ENV_FILE" ]] || die "${ENV_FILE} not found"
 while IFS= read -r line || [[ -n "$line" ]]; do
@@ -126,23 +126,15 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   if [[ ${#val} -ge 2 && ( "$val" == \"*\" || "$val" == \'*\' ) ]]; then val="${val:1:${#val}-2}"; fi
   printf -v "$key" '%s' "$val"
 done < "$ENV_FILE"
-for key in PUBLISH_SSH_USER PUBLISH_SSH_PASS PUBLISH_SSH_HOST PUBLISH_REMOTE_PATH; do
+for key in PUBLISH_SSH_USER PUBLISH_SSH_HOST PUBLISH_REMOTE_PATH; do
   [[ -n "${!key}" ]] || die "missing/empty in ${ENV_FILE}: ${key}"
 done
-command -v sshpass >/dev/null || die "sshpass not installed"
-REMOTE_HOST="${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}"
-REMOTE="${REMOTE_HOST}:${PUBLISH_REMOTE_PATH%/}"
+REMOTE="${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}:${PUBLISH_REMOTE_PATH%/}"
 WORK="$(mktemp -d)"
-# one SSH login for the whole run: every rsync rides this master (the host blocks repeated logins);
-# socket in /tmp, the macOS $TMPDIR path is too long for a unix socket
-SOCK_DIR="$(mktemp -d /tmp/ffpub.XXXXXX)"
-SOCK="$SOCK_DIR/s"
-trap 'ssh -o ControlPath="$SOCK" -O exit "$REMOTE_HOST" 2>/dev/null; rm -rf "$WORK" "$SOCK_DIR"' EXIT
-SSHPASS="$PUBLISH_SSH_PASS" sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PubkeyAuthentication=no \
-  -o PreferredAuthentications=password,keyboard-interactive \
-  -o ControlMaster=yes -o ControlPath="$SOCK" -o ControlPersist=600 -fN "$REMOTE_HOST" \
-  || die "SSH login failed"
-SSH_CMD="ssh -o ControlMaster=no -o ControlPath=$SOCK -o BatchMode=yes"
+# ssh key first, PUBLISH_SSH_PASS as the fallback; one login for the whole run (SSH_CMD)
+source "$ROOT/scripts/lib/publish-ssh.sh"
+trap 'publish_ssh_close; rm -rf "$WORK"' EXIT
+publish_ssh_setup || die "SSH login failed"
 
 FILES=()
 for p in "${PLATFORMS[@]}"; do FILES+=("$OUT/ffmpeg-${VERSION}-${p}.zip"); done

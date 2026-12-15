@@ -435,6 +435,7 @@ private slots:
     void namesMatchByWordsAndExtension();
     void onlyEqualSizesOfOtherNetworksAreTried();
     void theStepsRunInOrderUntilOneFinds();
+    void theSweepRunsOncePerFileAndRun();
     void onlyDownloadsShortOfSourcesAreLookedUp();
 
     void aRightEd3kRootFeedsAnEd2kDownload();
@@ -593,13 +594,46 @@ void tst_Ed3kCandidates::theStepsRunInOrderUntilOneFinds()
     if (!w.join->wantsCandidate(hash))
         QVERIFY(w.asked.empty());
     w.finds[Step::Torrents] = {};
-    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.asked.size() >= 4), 30000);
-    // an eD2K download: no eD2K Kad (another MD4 is another file)
-    QCOMPARE(w.asked, (std::vector<Step>{Step::Memory, Step::Ed3kKad, Step::Torrents, Step::Server}));
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.asked.size() >= 5), 30000);
+    // an eD2K download: no eD2K Kad (another MD4 is another file); no sweep ran, so Server
+    QCOMPARE(w.asked, (std::vector<Step>{Step::Memory, Step::Ed3kKad, Step::Torrents, Step::Global, Step::Server}));
     // a day until the next lookup
     QTest::qWait(300);
     w.cand->tick();
-    QCOMPARE(w.asked.size(), std::size_t(4));
+    QCOMPARE(w.asked.size(), std::size_t(5));
+}
+
+void tst_Ed3kCandidates::theSweepRunsOncePerFileAndRun()
+{
+    using Step = Ed3kCandidates::Step;
+    World w;
+    QVERIFY(w.up(m_queue.get()));
+    w.cand->setSearchGap(0);
+    const QByteArray data = payload(kOnePart, 1);
+    QVERIFY(addPartFile(data));
+    w.finds[Step::Global] = {};
+    w.finds[Step::Server] = {};
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), std::ranges::count(w.asked, Step::Server) >= 1), 30000);
+    // the first lookup swept (with our server's request): no Server step in it
+    const auto global = std::ranges::find(w.asked, Step::Global);
+    QVERIFY(global != w.asked.end());
+    QVERIFY(std::next(global) != w.asked.end() && *std::next(global) != Step::Server);
+    // the later ones ask our server only
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), std::ranges::count(w.asked, Step::Server) >= 2), 30000);
+    QCOMPARE(std::ranges::count(w.asked, Step::Global), 1);
+
+    // a restart sweeps again
+    w.cand.reset();
+    w.asked.clear();
+    w.makeCandidates(m_queue.get());
+    w.cand->setSearchGap(0);
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), std::ranges::count(w.asked, Step::Global) == 1), 30000);
+
+    // another file sweeps too, right after
+    const QByteArray second = payload(kOnePart, 2);
+    QVERIFY(addPartFile(second, QStringLiteral("second file.bin")));
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), std::ranges::count(w.asked, Step::Global) == 2), 30000);
+    w.cand.reset();
 }
 
 void tst_Ed3kCandidates::onlyDownloadsShortOfSourcesAreLookedUp()
@@ -1432,12 +1466,12 @@ void tst_Ed3kCandidates::openResultsAtOnceNetworksAfterTheWarmUp()
     w.cand->tick();
     QCOMPARE(w.asked, std::vector<Step>{Step::Memory});
     w.cand->setDelays(0, 60'000);
-    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.asked.size() >= 4), 10000);
-    QCOMPARE(w.asked, (std::vector<Step>{Step::Memory, Step::Ed2kKad, Step::Torrents, Step::Server}));
+    QTRY_VERIFY_WITH_TIMEOUT((w.cand->tick(), w.asked.size() >= 5), 10000);
+    QCOMPARE(w.asked, (std::vector<Step>{Step::Memory, Step::Ed2kKad, Step::Torrents, Step::Global, Step::Server}));
     // the next lookup after the ladder's first step, not at once
     QTest::qWait(300);
     w.cand->tick();
-    QCOMPARE(w.asked.size(), std::size_t(4));
+    QCOMPARE(w.asked.size(), std::size_t(5));
     w.cand.reset();
     leech.stop();
 }

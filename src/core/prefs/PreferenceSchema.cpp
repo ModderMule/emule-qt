@@ -376,7 +376,7 @@ using Kind = PrefSpec::Kind;
                                                      "0 = nobody, 1 = the sites above and local players, 2 = anyone."));
     t << advanced(number("ed3kMediaCacheMB", 64, 16777216, "MiB", "Disk cache of the sets fetched for the media server."));
     t << advanced(text("ed3kNodeLists", 8192, "Node list sources for the first ed3k contact (ed3k:nodes?url=...&key=... "
-                                              "links, separated by spaces)."));
+                                              "links, separated by spaces). Empty: the list of emule-qt.org."));
     t << flag("ed3kNodeListAuto", "Fetch ed3k node lists from the sources automatically when too few nodes answer.");
     t << number("ed3kNodeListMaxAgeDays", 0, 3650, "days", "Refuse fetched or opened ed3k node lists older than this; "
                                                           "0 = no limit. The shipped list has none.");

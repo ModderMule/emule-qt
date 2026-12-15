@@ -559,6 +559,19 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # Mirror of the published release on SourceForge (binaries + main-repo source
+  # tarball, no private submodules). Not in any needs: an SF outage never holds
+  # back anything; retry with Actions -> SourceForge.
+  sourceforge:
+    name: SourceForge mirror
+    needs: [guard, release]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sourceforge.yml
+    secrets: inherit
+    with:
+      tag: ${{ needs.guard.outputs.tag }}
+
   # Update manifest (https://emule-qt.org/pub/emuleqt-version.json): announces the
   # version only now that the assets exist. scripts/update-manifest.sh sets
   # latest, downloads, specialdlp, hosterResolver and geoip in one write.
@@ -573,7 +586,7 @@ jobs:
     env:
       TAG: ${{ needs.guard.outputs.tag }}
       VERSION: ${{ needs.guard.outputs.version }}
-      HAS_PUBLISH_SECRETS: ${{ secrets.PUBLISH_SSH_USER != '' && secrets.PUBLISH_SSH_PASS != '' && secrets.PUBLISH_SSH_HOST != '' && secrets.PUBLISH_REMOTE_PATH != '' && secrets.PUBLISH_SSH_KNOWN_HOSTS != '' }}
+      HAS_PUBLISH_SECRETS: ${{ secrets.PUBLISH_SSH_USER != '' && (secrets.PUBLISH_SSH_KEY != '' || secrets.PUBLISH_SSH_PASS != '') && secrets.PUBLISH_SSH_HOST != '' && secrets.PUBLISH_REMOTE_PATH != '' && secrets.PUBLISH_SSH_KNOWN_HOSTS != '' }}
     steps:
       - name: Check secrets
         if: env.HAS_PUBLISH_SECRETS != 'true'
@@ -614,14 +627,22 @@ jobs:
         if: env.HAS_PUBLISH_SECRETS == 'true'
         env:
           KNOWN_HOSTS: ${{ secrets.PUBLISH_SSH_KNOWN_HOSTS }}
+          SSH_KEY: ${{ secrets.PUBLISH_SSH_KEY }}
+          HAS_PASS: ${{ secrets.PUBLISH_SSH_PASS != '' }}
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq sshpass
-          # pinned host key: the password never goes to an unverified host
+          # pinned host key: neither key nor password goes to an unverified host
           install -d -m 700 ~/.ssh
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          # key first (secret PUBLISH_SSH_KEY, a private key), password as the fallback
+          if [ -n "$SSH_KEY" ]; then
+            (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/publish_key)
+          fi
+          if [ "$HAS_PASS" = "true" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq sshpass
+          fi
 
       - name: Update and upload the manifest
         if: env.HAS_PUBLISH_SECRETS == 'true'
@@ -633,7 +654,18 @@ jobs:
         run: |
           set -euo pipefail
           (cd dist && sha256sum eMuleQt-v* > SHA256SUMS.txt)
-          ssh_cmd='sshpass -e ssh -o StrictHostKeyChecking=yes'
+          # one login (the host blocks repeated logins): key first, else the password
+          mux="-o StrictHostKeyChecking=yes -o ControlMaster=auto -o ControlPath=$HOME/.ssh/pub-%C -o ControlPersist=300"
+          ssh_cmd=""
+          if [ -f ~/.ssh/publish_key ]; then
+            key_cmd="ssh $mux -o BatchMode=yes -i $HOME/.ssh/publish_key -o IdentitiesOnly=yes"
+            if $key_cmd "${SSH_USER}@${SSH_HOST}" true; then ssh_cmd="$key_cmd"; fi
+          fi
+          if [ -z "$ssh_cmd" ]; then
+            [ -n "$SSHPASS" ] || { echo "::error::ssh key login failed and no PUBLISH_SSH_PASS"; exit 1; }
+            [ -f ~/.ssh/publish_key ] && echo "::warning::ssh key login failed -- using PUBLISH_SSH_PASS"
+            ssh_cmd="sshpass -e ssh $mux -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive"
+          fi
           remote="${SSH_USER}@${SSH_HOST}:${REMOTE_PATH%/}/emuleqt-version.json"
 
           # over ssh, not https: Cloudflare may serve a stale copy
@@ -677,3 +709,63 @@ jobs:
           # setup exe only, never the portable zip
           installers-regex: '-win64-setup\.exe$'
           token: ${{ secrets.WINGET_TOKEN }}
+
+  # Homebrew tap: sets version + both dmg sha256 in Casks/emuleqt.rb of TAP_REPO and pushes.
+  # Secret HOMEBREW_TAP_TOKEN: fine-grained PAT, only that repo, Contents read/write.
+  # Users: brew install --cask moddermule/tap/emuleqt
+  homebrew:
+    name: Bump Homebrew cask
+    needs: [guard, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.guard.outputs.tag }}
+      VERSION: ${{ needs.guard.outputs.version }}
+      TAP_REPO: ModderMule/homebrew-tap
+      HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+    steps:
+      - name: Check secret
+        if: env.HAS_TAP_TOKEN != 'true'
+        run: echo "::warning::HOMEBREW_TAP_TOKEN not set -- Homebrew cask not bumped. Edit Casks/emuleqt.rb in ${TAP_REPO} by hand (version + sha256 from SHA256SUMS.txt)."
+
+      - name: Checkout the tap
+        if: env.HAS_TAP_TOKEN == 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.TAP_REPO }}
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Update and push the cask
+        if: env.HAS_TAP_TOKEN == 'true'
+        run: |
+          set -euo pipefail
+          sums="$(curl -fsSL --retry 3 "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/SHA256SUMS.txt")"
+          sha_of() { awk -v f="eMuleQt-v${VERSION}-macOS-$1.dmg" '$2 == f || $2 == "*" f { print $1 }' <<<"$sums"; }
+          arm="$(sha_of arm64)"
+          intel="$(sha_of x86_64)"
+          [[ "$arm" =~ ^[0-9a-f]{64}$ && "$intel" =~ ^[0-9a-f]{64}$ ]] \
+            || { echo "::error::macOS dmg checksums missing from SHA256SUMS.txt"; exit 1; }
+
+          cask=tap/Casks/emuleqt.rb
+          sed -i -E \
+            -e "s/^(  version )\"[^\"]*\"/\1\"${VERSION}\"/" \
+            -e "s/(sha256 arm: +)\"[0-9a-f]{64}\"/\1\"${arm}\"/" \
+            -e "s/^( +intel: +)\"[0-9a-f]{64}\"/\1\"${intel}\"/" \
+            "$cask"
+          if ! { grep -q "version \"${VERSION}\"" "$cask" && grep -q "$arm" "$cask" && grep -q "$intel" "$cask"; }; then
+            echo "::error::sed did not update ${cask} -- layout changed?"
+            exit 1
+          fi
+
+          cd tap
+          if git diff --quiet; then
+            echo "Cask already at ${VERSION}"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "emuleqt ${VERSION}"
+          git push
+          echo "### Homebrew cask bumped to ${VERSION} in ${TAP_REPO}" >> "$GITHUB_STEP_SUMMARY"

@@ -396,6 +396,8 @@ private:
     void moveEd3kKey(const QStringList& hashes, bool toAnon);
     /// #212: drop these torrents from the Torrents list, files stay (shared as before)
     void removeTorrentsKeepFiles(const QList<QPair<QString, QString>>& torrents);
+    /// "Share as ed3k Folder..." for a folder of the core's disk
+    void addShareEd3kFolderAction(QMenu* menu, const QString& path);
     void addRemoveTorrentAction(QMenu* menu, const QList<QPair<QString, QString>>& torrents);
     [[nodiscard]] static QList<QPair<QString, QString>> torrentsOf(const std::vector<const SharedFileRow*>& rows);
     [[nodiscard]] std::vector<const SharedFileRow*> rowsUnder(const QString& dir) const;

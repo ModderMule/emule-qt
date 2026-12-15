@@ -609,6 +609,7 @@ void Ed3kCandidates::advance(Job& job, qint64 now)
     job.memoryDone = true;
     job.tried.clear();
     job.ranNetwork = false;
+    job.swept = false;
     job.step = Step::Memory;
     runStep(job, now);
 }
@@ -700,10 +701,15 @@ void Ed3kCandidates::runStep(Job& job, qint64 now)
         const auto inUse = [&job](CandidateHit::Kind kind) {
             return std::ranges::any_of(job.cands, [kind](const auto& c) { return c->hit.kind == kind; });
         };
-        if (((step == Step::Ed2kKad || step == Step::Server) && inUse(CandidateHit::Kind::Ed2k))
+        if (((step == Step::Ed2kKad || step == Step::Global || step == Step::Server) && inUse(CandidateHit::Kind::Ed2k))
             || (step == Step::Torrents && inUse(CandidateHit::Kind::Torrent)))
             continue;
         if (step != Step::Memory && q.words.isEmpty())
+            continue;
+        // the sweep once per file and run; it sends our server's TCP request too
+        if (step == Step::Global && m_swept.contains(target))
+            continue;
+        if (step == Step::Server && job.swept)
             continue;
         job.searching = true;
         job.generation = ++m_generation;
@@ -716,6 +722,11 @@ void Ed3kCandidates::runStep(Job& job, qint64 now)
         if (it == m_jobs.end() || &it->second != &job)
             return;
         if (ran) {
+            if (step == Step::Global) {
+                // also when a user's search cuts it short (SearchQueue lets that one go first)
+                m_swept.insert(target);
+                job.swept = true;
+            }
             // the first network asked makes it a lookup: the ladder counts from here
             if (step != Step::Memory && !job.ranNetwork) {
                 job.ranNetwork = true;

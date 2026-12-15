@@ -134,7 +134,8 @@ RUN cd /opt/emuleqt \
 # On PATH, not symlinked: the bundle launchers find lib/ from their own dir
 ENV PATH="/opt/emuleqt:${PATH}"
 
-# Unprivileged runtime user; the entrypoint remaps it to PUID/PGID
+# Unprivileged runtime user; the entrypoint remaps it to PUID/PGID.
+# --user <uid>:<gid> works too (TrueNAS apps: 568): no remap, HOME=/config/home
 RUN groupadd -g 1000 emule && useradd -u 1000 -g emule -m -d /home/emule -s /bin/sh emule \
     && mkdir -p /config /data && chown emule:emule /config /data \
     && mkdir -p -m 1777 /tmp/.X11-unix \

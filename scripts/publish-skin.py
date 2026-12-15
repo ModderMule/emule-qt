@@ -22,9 +22,10 @@ Browse Skins and re-installs an installed skin whose sha256 changed
 Preview: <bundle>/preview/overview.png, else the ini's [Skin] Preview= path (any
 section's Preview= key as fallback), else none.
 
-.env keys as for publish-release.sh: PUBLISH_SSH_USER/PASS/HOST, PUBLISH_REMOTE_PATH,
+.env keys as for publish-release.sh: PUBLISH_SSH_USER/HOST, PUBLISH_REMOTE_PATH,
 optional PUBLISH_LOCAL_JSON (gets a copy of the new manifest) and PUBLISH_BASE_URL
-(default https://emule-qt.org/pub). Needs rsync, ssh and sshpass.
+(default https://emule-qt.org/pub). ssh key login first (optional PUBLISH_SSH_KEY),
+PUBLISH_SSH_PASS as the fallback (needs sshpass). Needs rsync and ssh.
 
 Usage:
   scripts/publish-skin.py SKIN.zip [SKIN2.zip ...] [--dry-run]
@@ -35,6 +36,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import atexit
 import datetime as dt
 import hashlib
 import json
@@ -91,7 +93,7 @@ def load_env(root: Path) -> dict[str, str]:
         if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
             val = val[1:-1]
         out[key] = val
-    for key in ("PUBLISH_SSH_USER", "PUBLISH_SSH_PASS", "PUBLISH_SSH_HOST", "PUBLISH_REMOTE_PATH"):
+    for key in ("PUBLISH_SSH_USER", "PUBLISH_SSH_HOST", "PUBLISH_REMOTE_PATH"):
         if not out.get(key):
             die(f"missing/empty in {env_file}: {key}")
     return out
@@ -301,12 +303,46 @@ def manifest_entry(b: Bundle, base_url: str) -> dict:
 # --- server -------------------------------------------------------------------
 
 class Server:
+    """ssh key login first, PUBLISH_SSH_PASS as the fallback; one login per run (the host
+    blocks repeated logins): every ssh/rsync rides one master. Same rules as
+    scripts/lib/publish-ssh.sh."""
+
     def __init__(self, env: dict[str, str]):
         self.env = env
         self.remote_path = env["PUBLISH_REMOTE_PATH"].rstrip("/")
         self.target = f'{env["PUBLISH_SSH_USER"]}@{env["PUBLISH_SSH_HOST"]}'
-        self.ssh = ["sshpass", "-e", "ssh", "-o", "StrictHostKeyChecking=accept-new"]
-        self.proc_env = {**os.environ, "SSHPASS": env["PUBLISH_SSH_PASS"]}
+        self.proc_env = dict(os.environ)
+        self.sock_dir = tempfile.mkdtemp(prefix="pubssh.", dir="/tmp")   # short: unix socket path limit
+        atexit.register(self.close)
+        base = ["ssh", "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=20",
+                "-o", "ControlMaster=auto", "-o", f"ControlPath={self.sock_dir}/s", "-o", "ControlPersist=900"]
+        key_opts = ["-o", "BatchMode=yes"]
+        if key := env.get("PUBLISH_SSH_KEY"):
+            key = os.path.expanduser(key)
+            if not os.access(key, os.R_OK) or any(c.isspace() for c in key):
+                die(f"PUBLISH_SSH_KEY not readable (or has spaces): {key}")
+            key_opts += ["-i", key, "-o", "IdentitiesOnly=yes"]
+        # the probe is the login: BatchMode never prompts, so a missing key fails fast
+        if subprocess.run(base + key_opts + [self.target, "true"], capture_output=True).returncode == 0:
+            self.ssh = base + key_opts
+            return
+        password = env.get("PUBLISH_SSH_PASS")
+        if not password:
+            die(f"no ssh key login to {self.target} and no PUBLISH_SSH_PASS in .env")
+        if not shutil.which("sshpass"):
+            die(f"no ssh key login to {self.target}, and sshpass for the password is not installed "
+                "(brew install hudochenkov/sshpass/sshpass, or ssh-copy-id)")
+        print(f"note: no ssh key login to {self.target}, using PUBLISH_SSH_PASS", file=sys.stderr)
+        self.proc_env["SSHPASS"] = password   # never on the command line
+        # keys off: an agent with many keys ends in "Too many authentication failures"
+        self.ssh = ["sshpass", "-e", *base, "-o", "PubkeyAuthentication=no",
+                    "-o", "PreferredAuthentications=password,keyboard-interactive"]
+        self.run(self.ssh + [self.target, "true"], "ssh password login")
+
+    def close(self) -> None:
+        subprocess.run(["ssh", "-o", f"ControlPath={self.sock_dir}/s", "-O", "exit", self.target],
+                       capture_output=True)
+        shutil.rmtree(self.sock_dir, ignore_errors=True)
 
     def run(self, args: list[str], what: str) -> None:
         if subprocess.run(args, env=self.proc_env).returncode != 0:
@@ -390,9 +426,9 @@ def main() -> None:
 
     env = load_env(root)
     base_url = env.get("PUBLISH_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
-    for tool in ("rsync", "ssh", "sshpass"):
+    for tool in ("rsync", "ssh"):
         if not shutil.which(tool):
-            die(f"{tool} not installed" + (" (brew install hudochenkov/sshpass/sshpass)" if tool == "sshpass" else ""))
+            die(f"{tool} not installed")
     server = Server(env)
 
     with tempfile.TemporaryDirectory() as tmp:

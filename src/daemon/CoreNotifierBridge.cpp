@@ -581,6 +581,8 @@ void CoreNotifierBridge::onSearchStateChanged(const SearchStatus& status)
 void CoreNotifierBridge::onGlobalSearchProgress(uint32 searchID, uint32 asked,
                                                 uint32 total, bool running)
 {
+    if (theApp.searchList && theApp.searchList->isInternal(searchID))
+        return;   // a candidate sweep
     // Ticks are 750ms apart so the window is normally a no-op; it only bounds a
     // burst. The coalescer always sends the newest builder when a window closes, so
     // the final running=false is never the one dropped.

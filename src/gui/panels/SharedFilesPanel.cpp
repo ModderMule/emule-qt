@@ -2505,10 +2505,8 @@ void SharedFilesPanel::onFolderContextMenu(const QPoint& pos)
     });
     unshareSubAct->setEnabled(isShared || hasSharedSub);
 
-    // My ed3k Sets (batch 15): every file below the folder as one set
-    menu.addSeparator();
-    menu.addAction(menuIcon("FolderOpen.ico"), tr("Share as ed3k Folder..."), this, [this, path] { Ed3kOwnSetDialog::run(m_ipc, this, {}, path); })
-        ->setEnabled(m_ipc && m_ipc->isConnected());
+    // My ed3k Folders: every file below the folder as one
+    addShareEd3kFolderAction(&menu, path);
 #ifdef EMULE_HAVE_BITTORRENT
     // Torrent Creator (#191): the whole folder
     if (thePrefs.btEnabled()) {
@@ -3181,12 +3179,10 @@ void SharedFilesPanel::showSharedDirMenu(QTreeWidgetItem* item, const QPoint& gl
     });
     unshareSubAct->setEnabled(connected && (isRoot ? item->childCount() > 0 : isDirNode));
 
-    // My ed3k Sets (batch 15): a shared folder as one set
-    if (isDirNode && !path.isEmpty()) {
-        menu.addSeparator();
-        menu.addAction(menuIcon("FolderOpen.ico"), tr("Share as ed3k Folder..."), this, [this, path] { Ed3kOwnSetDialog::run(m_ipc, this, {}, path); })
-            ->setEnabled(connected);
-    }
+    // My ed3k Folders: a real folder as one (shared dir, Incoming, a category's incoming
+    // folder); not the incomplete nodes, whose files are part files
+    if (isDirNode || item == m_incomingItem || categoryNode == 1)
+        addShareEd3kFolderAction(&menu, path);
 #ifdef EMULE_HAVE_BITTORRENT
     // #191/#212: a shared folder as one torrent; the torrents of the listed files, files kept
     if (thePrefs.btEnabled()) {
@@ -3458,6 +3454,16 @@ void SharedFilesPanel::removeTorrentsKeepFiles(const QList<QPair<QString, QStrin
 }
 
 /// "Remove Torrent(s) (Keep Files)..." for @p torrents, greyed when none (#212).
+void SharedFilesPanel::addShareEd3kFolderAction(QMenu* menu, const QString& path)
+{
+    if (path.isEmpty() || !thePrefs.ed3kEnabled())
+        return;
+    menu->addSeparator();
+    menu->addAction(menuIcon("FolderOpen.ico"), tr("Share as ed3k Folder..."), this,
+                    [this, path] { Ed3kOwnSetDialog::run(m_ipc, this, {}, path); })
+        ->setEnabled(m_ipc && m_ipc->isConnected());
+}
+
 void SharedFilesPanel::addRemoveTorrentAction(QMenu* menu, const QList<QPair<QString, QString>>& torrents)
 {
     auto* act = menu->addAction(

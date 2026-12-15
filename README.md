@@ -8,7 +8,7 @@
 
 Cross-platform. Fully compatible with the existing eMule network.
 
-Website: [emule-qt.org](https://emule-qt.org/)
+Website: [emule-qt.org](https://emule-qt.org/) · Downloads: [GitHub Releases](https://github.com/ModderMule/emule-qt/releases/latest) · [SourceForge](https://sourceforge.net/projects/emule-qt/files/)
 
 <p align="center">
   <img src="docs/screens/transfers-window.png" alt="eMule Qt transfers window" width="800">

@@ -1,0 +1,87 @@
+name: SourceForge
+run-name: SourceForge ${{ inputs.tag }}
+
+# Mirrors a published GitHub Release to https://sourceforge.net/projects/emule-qt/files/
+# via scripts/publish-sourceforge.sh: binaries, link lists, a main-repo-only source
+# tarball (submodules are private and never uploaded) and a folder README.
+#
+# Called by release.yml after the GitHub Release exists. By hand (backfill/retry,
+# no rebuild): Actions -> SourceForge -> Run workflow, enter the tag.
+#
+# Secrets: SF_USER, SF_SSH_KEY (private key, public half in SF Account > SSH
+# Settings), SF_SSH_KNOWN_HOSTS (ssh-keyscan frs.sourceforge.net), SF_API_KEY
+# (optional: per-OS default download).
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag, e.g. v0.8.18
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sourceforge-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Upload to SourceForge
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ inputs.tag }}
+      HAS_SF_SECRETS: ${{ secrets.SF_USER != '' && secrets.SF_SSH_KEY != '' && secrets.SF_SSH_KNOWN_HOSTS != '' }}
+    steps:
+      - name: Check secrets
+        if: env.HAS_SF_SECRETS != 'true'
+        run: echo "::warning::SF_USER / SF_SSH_KEY / SF_SSH_KNOWN_HOSTS secrets not set -- SourceForge not updated."
+
+      # no submodules: they are private and must not reach the source tarball
+      - name: Checkout
+        if: env.HAS_SF_SECRETS == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 1
+          submodules: false
+
+      - name: Set up ssh
+        if: env.HAS_SF_SECRETS == 'true'
+        env:
+          SF_SSH_KEY: ${{ secrets.SF_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SF_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/sf"
+          printf '%s\n' "$SF_SSH_KEY" > "$RUNNER_TEMP/sf/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/sf/known_hosts"
+          chmod 600 "$RUNNER_TEMP/sf/key" "$RUNNER_TEMP/sf/known_hosts"
+
+      - name: Upload release
+        if: env.HAS_SF_SECRETS == 'true'
+        env:
+          SF_USER: ${{ secrets.SF_USER }}
+          SF_API_KEY: ${{ secrets.SF_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SF_SSH_KEY_FILE="$RUNNER_TEMP/sf/key" \
+          SF_KNOWN_HOSTS_FILE="$RUNNER_TEMP/sf/known_hosts" \
+            scripts/publish-sourceforge.sh --tag "$TAG"
+          {
+            echo "### SourceForge"
+            echo
+            echo "https://sourceforge.net/projects/emule-qt/files/${TAG}/"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/sf"

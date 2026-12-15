@@ -31,6 +31,7 @@
 #include "dialogs/OptionsDialog.h"
 #include "dialogs/VpnPromo.h"
 #include "panels/IrcPanel.h"
+#include "panels/Ed3kKadPanel.h"
 #include "panels/KadPanel.h"
 #include "panels/MessagesPanel.h"
 #include "panels/SearchPanel.h"
@@ -364,6 +365,8 @@ MainWindow::MainWindow(QWidget* parent)
 
     // Version checker
     m_versionChecker = new VersionChecker(this);
+    // its "ed3kNodes" list: the default first contact on the ed3k Kad page
+    m_kadPanel->ed3kPanel()->setVersionChecker(m_versionChecker);
     connect(m_versionChecker, &VersionChecker::newVersionAvailable,
             this, [this](const VersionChecker::Manifest& info, bool manual) {
         // A core with --autoupdate installs it by itself: only the menu item asks

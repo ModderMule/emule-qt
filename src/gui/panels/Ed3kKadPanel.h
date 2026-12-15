@@ -25,6 +25,7 @@ class ContactsGraph;
 class KadContactHistogram;
 class Ed3kKadContactsModel;
 class Ed3kKadLookupsModel;
+class VersionChecker;
 
 class Ed3kKadPanel : public KadPanelBase {
     Q_OBJECT
@@ -37,6 +38,8 @@ public:
 
     /// The daemon's preferences landed: reload the node list prefs.
     void refreshPrefs();
+    /// The update manifest's "ed3kNodes" may name a newer default node list than the built-in one.
+    void setVersionChecker(VersionChecker* checker);
 
 signals:
     /// "Edit sources..." was clicked: open the ed3k connection options.
@@ -58,6 +61,11 @@ private:
     void applyStatus(const QCborMap& status);
     void onConnectClicked();
     void onBootstrapClicked();
+    /// FetchEd3kNodeLists; @p releaseLink: the manifest's list as one more source.
+    void fetchNodeLists(const QString& releaseLink);
+    /// The link an empty field fetches: the manifest's, else the built-in default.
+    [[nodiscard]] QString defaultListLink() const;
+    void updateDefaultListTip();
     void onExportClicked();
     void onOpenFileClicked();
     void sendPref(const QString& key, const QCborValue& value);
@@ -72,6 +80,7 @@ private:
     QButtonGroup* m_bootstrapGroup = nullptr;
     QRadioButton* m_linkRadio = nullptr;
     QRadioButton* m_listsRadio = nullptr;
+    VersionChecker* m_versionChecker = nullptr;   ///< its manifest may name a newer default list
     QLineEdit* m_linkEdit = nullptr;
     QPushButton* m_bootstrapBtn = nullptr;
     QLabel* m_sourcesLabel = nullptr;

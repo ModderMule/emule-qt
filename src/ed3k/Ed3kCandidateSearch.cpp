@@ -6,6 +6,8 @@
 #include "app/AppContext.h"
 #include "enodemeta/MetaHash.h"
 #include "kademlia/Kademlia.h"
+#include "prefs/Preferences.h"
+#include "search/GlobalSearchScheduler.h"
 #include "search/SearchFile.h"
 #include "search/SearchList.h"
 #include "search/SearchParams.h"
@@ -15,6 +17,7 @@
 
 #include <QFileInfo>
 #include <QPointer>
+#include <QRandomGenerator>
 #include <QTimer>
 
 #include <algorithm>
@@ -26,7 +29,7 @@ namespace {
 /// Waits for one internal search, hands its rows over and removes it.
 class CandidateSearch : public QObject {
 public:
-    CandidateSearch(SearchList& list, uint32 searchID, std::function<void(SearchList&, uint32)> done)
+    CandidateSearch(SearchList& list, uint32 searchID, int timeoutMs, std::function<void(SearchList&, uint32)> done)
         : m_list(&list), m_searchID(searchID), m_done(std::move(done))
     {
         connect(&list, &SearchList::searchStateChanged, this, [this](const SearchStatus& s) {
@@ -35,7 +38,7 @@ public:
         });
         connect(&list, &QObject::destroyed, this, &QObject::deleteLater);
         // a search nobody ends (a server that went away)
-        QTimer::singleShot(4 * 60 * 1000, this, [this] { finish(); });
+        QTimer::singleShot(timeoutMs, this, [this] { finish(); });
     }
 
 private:
@@ -116,28 +119,41 @@ Ed3kCandidates::Search candidateSearch(SearchList& list, CandidateTorrentFetch t
             found(std::move(hits));
             return true;
         }
+        // the user's searches use the one server lane: only when nothing is there (a user's
+        // search sent later takes it back from ours, SearchQueue::pump)
+        const auto laneFree = [list] {
+            return list->queue().serverSearchInFlight() == 0 && list->queue().queuedCount() == 0;
+        };
+        const auto* kad = kad::Kademlia::instance();
+        const bool kadUp = kad && kad->isRunning() && kad->isConnected();
+        const bool serverUp = theApp.serverConnect && theApp.serverConnect->isConnected();
         SearchParams params;
         switch (step) {
         case Step::Ed3kKad:
             params.type = SearchType::Ed3k;
             break;
-        case Step::Ed2kKad: {
-            const auto* kad = kad::Kademlia::instance();
-            if (!kad || !kad->isRunning() || !kad->isConnected())
+        case Step::Ed2kKad:
+            if (!kadUp)
                 return false;
             params.type = SearchType::Kademlia;
             break;
-        }
         case Step::Torrents:
-            if (!torrent || !theApp.metaSearch)
+            // always with BitTorrent on: a torrent may be the best source. No server with the
+            // catalogue known: the dispatch refuses or waits for a login's server info
+            if (!torrent || !theApp.metaSearch || !thePrefs.btEnabled())
                 return false;
             params.type = SearchType::MetaTorrent;
             break;
+        case Step::Global:
+            // UDP over the server list; without a server of ours it still goes with Kad up
+            // (SearchStarter's wait rule). An answer ends a pending "more results" page
+            if (!theApp.globalSearch || theApp.globalSearch->isRunning() || (!serverUp && !kadUp) || !laneFree())
+                return false;
+            params.type = SearchType::Ed2kGlobal;
+            break;
         case Step::Server:
-            // the user's searches use the one lane: only when nothing is there, and an answer
-            // of it ends a pending "more results" page
-            if (!theApp.serverConnect || !theApp.serverConnect->isConnected() || list->queue().serverSearchInFlight() != 0
-                || list->queue().queuedCount() > 0)
+            // an answer of it ends a pending "more results" page
+            if (!serverUp || !laneFree())
                 return false;
             params.type = SearchType::Ed2kServer;
             break;
@@ -152,11 +168,24 @@ Ed3kCandidates::Search candidateSearch(SearchList& list, CandidateTorrentFetch t
         // be found. Its rows' own sizes are checked here
         if (step != Step::Torrents)
             params.minSize = params.maxSize = q.size;
-        const SearchStartResult started = startSearch(*list, params);
-        if (!started.ok)
-            return false;
-        new CandidateSearch(*list, started.searchID, [q, torrent, found = std::move(found)](SearchList& l, uint32 id) {
-            found(candidateHits(l, id, q, torrent));
+        // a sweep: one server per 750 ms after our server's answer (50 s at most)
+        const int timeoutMs = step == Step::Global ? int(SearchQueue::kSweepTimeoutMs) + 60 * 1000 : 4 * 60 * 1000;
+        const auto start = [list, params, timeoutMs, q, torrent, found] {
+            const SearchStartResult started = startSearch(*list, params);
+            if (!started.ok)
+                return false;
+            new CandidateSearch(*list, started.searchID, timeoutMs, [q, torrent, found](SearchList& l, uint32 id) {
+                found(candidateHits(l, id, q, torrent));
+            });
+            return true;
+        };
+        if (step != Step::Global)
+            return start();
+        // sweeps of files one after another: a random 0-10 s pause before each
+        QTimer::singleShot(int(QRandomGenerator::global()->bounded(10001u)), list.data(), [list, laneFree, start, found] {
+            const bool ok = list && theApp.globalSearch && !theApp.globalSearch->isRunning() && laneFree() && start();
+            if (!ok)
+                found({});
         });
         return true;
     };

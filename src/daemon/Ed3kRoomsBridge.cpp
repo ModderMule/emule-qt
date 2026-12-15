@@ -79,6 +79,7 @@ QCborMap postToCbor(const Rooms& rooms, const Rooms::Post& p)
         {QStringLiteral("nick"), p.nick},
         {QStringLiteral("moderator"), p.moderator},
         {QStringLiteral("sent"), qint64(p.sent)},
+        {QStringLiteral("at"), qint64(p.at)},
         {QStringLiteral("text"), p.text},
         {QStringLiteral("replyTo"), p.replyTo ? hexOf(*p.replyTo) : QString()},
     };

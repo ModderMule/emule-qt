@@ -91,6 +91,7 @@ void SearchQueue::pump()
     // First come, first sent — within a lane. A server search that has to wait keeps
     // the ones behind it waiting too; Kad searches do not hold each other up.
     bool serverLaneHeld = m_inFlight != 0;
+    bool heldHere = false;   // held by an entry of this walk, not by the one in flight
     for (size_t i = 0; i < m_entries.size(); ++i) {
         if (m_entries[i].status.state != SearchRunState::Queued)
             continue;
@@ -101,13 +102,20 @@ void SearchQueue::pump()
             continue;
         }
         const bool server = isServerType(*type);
+        const QString reason = m_backend.waitReason(*type);
         if (server && serverLaneHeld) {
-            setWaiting(m_entries[i], SearchWait::PreviousSearch);
-            continue;
+            // the core's own search (a candidate sweep) makes way for a user's that can go now
+            const bool yielded = reason.isEmpty() && !heldHere && !m_entries[i].params.internal && yieldInternal();
+            if (!yielded) {
+                setWaiting(m_entries[i], SearchWait::PreviousSearch);
+                continue;
+            }
+            serverLaneHeld = false;
         }
-        if (const QString reason = m_backend.waitReason(*type); !reason.isEmpty()) {
+        if (!reason.isEmpty()) {
             setWaiting(m_entries[i], reason.toLatin1().constData());
             serverLaneHeld = serverLaneHeld || server;
+            heldHere = heldHere || server;
             continue;
         }
 
@@ -133,16 +141,19 @@ void SearchQueue::pump()
                 m_inFlightDeadlineMs = m_backend.nowMs()
                                      + (sent.awaitsSweep ? kSweepTimeoutMs : kAnswerTimeoutMs);
                 serverLaneHeld = true;
+                heldHere = true;
             }
             setState(entry, SearchRunState::Running);
             break;
         case SearchDispatch::Outcome::SendFailed:
             sendFailed(entry);
             serverLaneHeld = serverLaneHeld || server;
+            heldHere = heldHere || server;
             break;
         case SearchDispatch::Outcome::Busy:
             setWaiting(entry, SearchWait::PreviousSearch);
             serverLaneHeld = serverLaneHeld || server;
+            heldHere = heldHere || server;
             break;
         case SearchDispatch::Outcome::Refused:
             setState(entry, SearchRunState::Failed, sent.error);
@@ -404,6 +415,18 @@ void SearchQueue::setState(Entry& entry, SearchRunState state, const QString& er
                               : QStringLiteral("queued")),
                               argStr(error.isEmpty() ? QString() : QStringLiteral(" — ") + error)); });
     emit stateChanged(entry.status);
+}
+
+bool SearchQueue::yieldInternal()
+{
+    const Entry* held = find(m_inFlight);
+    if (!held || !held->params.internal)
+        return false;
+    logServerVerbose([&]() -> QString { return QStringLiteral("Search %1 \"%2\": makes way for a user's search")
+                         .arg(argStr(m_inFlight), argStr(held->params.expression)); });
+    // the user's dispatch cancels a sweep left running (dispatchEd2kSearch)
+    finishServerSearch(SearchRunState::Finished);
+    return true;
 }
 
 void SearchQueue::finishServerSearch(SearchRunState state, const QString& error)

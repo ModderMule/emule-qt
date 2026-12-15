@@ -38,6 +38,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QLockFile>
+#include <QSysInfo>
 #include <QTcpServer>
 #include <QTimer>
 #include <QProcess>
@@ -125,10 +126,20 @@ bool lockAfterStop(QLockFile& lock, const QString& ipcHost, uint16_t ipcPort)
     bool told = false;
     while (lock.error() == QLockFile::LockFailedError) {
         qint64 holderPid = 0;
-        const bool known = lock.getLockInfo(&holderPid, nullptr, nullptr);
+        QString holderHost;
+        const bool known = lock.getLockInfo(&holderPid, &holderHost, nullptr);
         // Our own pid in it: a container's PID 1 again after a restart
         if (known && holderPid == QCoreApplication::applicationPid()) {
             lock.removeStaleLockFile();
+            return lock.tryLock(0);
+        }
+        // Other host name: recreated container (new hostname, its pid may be our GUI) or
+        // renamed machine; Qt never calls that stale with staleLockTime 0. Removal takes
+        // the file's flock, so it fails while a live core still holds the lock
+        if (known && !holderHost.isEmpty() && holderHost != QSysInfo::machineHostName()
+            && lock.removeStaleLockFile()) {
+            eMule::logInfo(QStringLiteral("Removed the stale core lock of pid %1 on host %2")
+                               .arg(eMule::argStr(holderPid), holderHost));
             return lock.tryLock(0);
         }
         if (ipcPort == 0 || deadline.hasExpired() || !ipcPortFree(ipcHost, ipcPort))

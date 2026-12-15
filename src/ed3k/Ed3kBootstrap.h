@@ -60,6 +60,10 @@ public:
     bool answer(std::uint64_t ask, bool yes);
     /// Fetches node lists now (bootstrapFetch).
     bool fetchNow();
+    /// One more source for this run of the daemon, not a pref: the list the web site's
+    /// update manifest names ("ed3kNodes"), picked in the GUI. Empty: none. Applied at once.
+    void setReleaseSource(const QString& link);
+    [[nodiscard]] QString releaseSource() const { return m_releaseLink; }
     /// The prefs of the fetch: lists fetched by themselves, the age in days a list may have
     /// (0: no limit). Applied at once while the node runs.
     void setPolicy(bool autoFetch, int maxAgeDays);
@@ -101,6 +105,7 @@ private:
 
     Ed3kSession& m_session;
     QStringList m_links;
+    QString m_releaseLink;   ///< setReleaseSource, after m_links
     Asker m_asker;
     std::set<std::uint64_t> m_asks;
     std::optional<std::uint64_t> m_last;

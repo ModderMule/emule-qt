@@ -2044,9 +2044,14 @@ public:
     /// @p type if a report proxy type (SOCKS5, HTTP), else PROXYTYPE_NOPROXY.
     [[nodiscard]] static int reportProxyType(int type);
     /// Node list sources for the first contact (bootstrap.md §3) as `ed3k:nodes?url=…&key=…`
-    /// links. IPC/REST key `ed3kNodeLists`: links separated by spaces. Default: none.
+    /// links. IPC/REST key `ed3kNodeLists`: links separated by spaces. Never empty: an empty
+    /// value falls back to kDefaultEd3kNodeList (like nodesDatURL).
     [[nodiscard]] QStringList ed3kNodeLists() const;
     void setEd3kNodeLists(const QStringList& links);
+    /// The list scripts/publish-ed3k-nodes.sh publishes; key = ED3K_NODELIST_KEY of the publisher.
+    static constexpr QLatin1StringView kDefaultEd3kNodeList{
+        "ed3k:nodes?url=https%3A%2F%2Femule-qt.org%2Fpub%2Fnodes.ed3knod"
+        "&key=davfofchnzlgiiosx4wofu7zdxhaquqqzmwrk5g6v3tz4bgrnn2a"};
     /// Node lists fetched by themselves when too few nodes answer (bootstrap.md §1). Default
     /// on. IPC/REST key `ed3kNodeListAuto`.
     [[nodiscard]] bool ed3kNodeListAuto() const;

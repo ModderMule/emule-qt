@@ -7,7 +7,8 @@
 /// - GetEd3kKadLookups (1201): running and ended lookups (kadLookups).
 /// - GetEd3kKadLookupGraph (1202): candidates of one lookup for the graph (kadLookupGraph).
 /// - ExportEd3kNodeList (1203): own contacts as a signed node list (Ed3kBootstrap::exportList).
-/// - FetchEd3kNodeLists (1204): node lists from the sources now (Ed3kBootstrap::fetchNow).
+/// - FetchEd3kNodeLists (1204): node lists from the sources now (Ed3kBootstrap::fetchNow); field 0
+///   optional: the update manifest's ed3k:nodes link, one more source for this run.
 /// - GetEd3kKadIncoming (1206): KadRequests other nodes sent (kadIncoming), as ops::kadIncoming.
 /// - GetEd3kKadIncomingGraph (1207): one of them for the graph (kadIncomingGraph).
 /// - GetEd3kDeclined (1208) / SetEd3kDeclined (1209): decline.txt (Ed3kDecline.h) and the

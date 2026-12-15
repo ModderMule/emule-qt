@@ -46,6 +46,7 @@ private slots:
     void parsesHosterResolver();
     void parsesFfmpeg();
     void parsesSkins();
+    void parsesEd3kNodes();
 };
 
 void TestVersionManifest::parsesEveryEntry()
@@ -165,6 +166,24 @@ void TestVersionManifest::parsesSkins()
     QCOMPARE(info.skins[1].date, QDateTime(QDate(2026, 11, 6), QTime(13, 41, 40), QTimeZone::UTC));
     QVERIFY(info.skins[1].preview.isInstallable());
     QVERIFY(VersionManifest::parse(kManifest).skins.isEmpty());
+}
+
+void TestVersionManifest::parsesEd3kNodes()
+{
+    const auto info = VersionManifest::parse(
+        "{\"latest\": \"0.8.19\", \"ed3kNodes\": {\"link\": \"ed3k:nodes?url=https%3A%2F%2Femule-qt.org%2Fpub%2Fnodes.ed3knod"
+        "&key=js22uhhy53nea2ualmjsupnolojd7shfhnuw2nhsdlmbwblmpgoq\", \"created\": \"2026-12-15T02:40:45Z\","
+        " \"nodes4\": 42, \"nodes6\": 31}}");
+    QVERIFY(info.isValid());
+    QVERIFY(info.ed3kNodes.link.startsWith(QLatin1String("ed3k:nodes?url=https")));
+    QCOMPARE(info.ed3kNodes.nodes, 73);
+    QCOMPARE(info.ed3kNodes.created, QDateTime(QDate(2026, 12, 15), QTime(2, 40, 45), QTimeZone::UTC));
+
+    // absent, or not an HTTPS ed3k:nodes link: none
+    QVERIFY(VersionManifest::parse("{\"latest\": \"0.8.19\"}").ed3kNodes.link.isEmpty());
+    QVERIFY(VersionManifest::parse(
+        "{\"latest\": \"0.8.19\", \"ed3kNodes\": {\"link\": \"ed3k:nodes?url=http%3A%2F%2Fx%2Fn&key=a\"}}")
+                .ed3kNodes.link.isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestVersionManifest)

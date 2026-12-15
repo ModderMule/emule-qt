@@ -16,8 +16,8 @@ set -euo pipefail
 # bump, publish a refresh only once a release with that protocol is out: older clients skip
 # it anyway, but the manifest holds one entry, and they lose updates until the next refresh.
 #
-# .env keys as for publish-release.sh: PUBLISH_SSH_USER/PASS/HOST, PUBLISH_REMOTE_PATH,
-# PUBLISH_LOCAL_JSON, optional JD_DIR. Needs svn, jq, sshpass, unzip.
+# .env keys as for publish-release.sh: PUBLISH_SSH_USER/HOST (+ optional KEY, PASS), PUBLISH_REMOTE_PATH,
+# PUBLISH_LOCAL_JSON, optional JD_DIR. Needs svn, jq, unzip; sshpass only for the password fallback.
 #
 # Usage: scripts/publish-resolver.sh [--no-build] [--force] [--dry-run]
 #   --no-build  use build/hoster-resolver/resolver.zip as it is
@@ -40,7 +40,7 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git rep
 cd "$ROOT"
 
 # --- .env: only PUBLISH_* and JD_DIR (same rules as publish-release.sh) ------
-PUBLISH_SSH_USER="" PUBLISH_SSH_PASS="" PUBLISH_SSH_HOST="" PUBLISH_REMOTE_PATH="" PUBLISH_LOCAL_JSON=""
+PUBLISH_SSH_USER="" PUBLISH_SSH_PASS="" PUBLISH_SSH_KEY="" PUBLISH_SSH_HOST="" PUBLISH_REMOTE_PATH="" PUBLISH_LOCAL_JSON=""
 JD_DIR_ENV="${JD_DIR:-}"
 ENV_FILE="$ROOT/.env"
 [[ -f "$ENV_FILE" ]] || die "${ENV_FILE} not found"
@@ -55,11 +55,10 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   if [[ ${#val} -ge 2 && ( "$val" == \"*\" || "$val" == \'*\' ) ]]; then val="${val:1:${#val}-2}"; fi
   printf -v "$key" '%s' "$val"
 done < "$ENV_FILE"
-for key in PUBLISH_SSH_USER PUBLISH_SSH_PASS PUBLISH_SSH_HOST PUBLISH_REMOTE_PATH; do
+for key in PUBLISH_SSH_USER PUBLISH_SSH_HOST PUBLISH_REMOTE_PATH; do
   [[ -n "${!key}" ]] || die "missing/empty in ${ENV_FILE}: ${key}"
 done
 for tool in jq unzip; do command -v "$tool" >/dev/null || die "$tool not installed"; done
-[[ "$DRY" -eq 1 ]] || command -v sshpass >/dev/null || die "sshpass not installed (brew install hudochenkov/sshpass/sshpass)"
 
 # --- build ---------------------------------------------------------------------
 JD_SRC="${JD_DIR_ENV:-${JD_DIR:-/Volumes/MySSD/Coding/Java}}"
@@ -90,13 +89,15 @@ echo "new entry: ${ENTRY}"
 [[ "$DRY" -eq 0 ]] || exit 0
 
 # --- upload ----------------------------------------------------------------------
-SSH_CMD='sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive'
+# ssh key first, PUBLISH_SSH_PASS as the fallback: sets SSH_CMD
+source "$ROOT/scripts/lib/publish-ssh.sh"
+publish_ssh_setup || exit 1
 REMOTE="${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}:${PUBLISH_REMOTE_PATH%/}"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK"; [[ "$(type -t publish_ssh_close)" == function ]] && publish_ssh_close' EXIT
 
 echo "Pulling the live manifest ..."
-SSHPASS="$PUBLISH_SSH_PASS" rsync -az -e "$SSH_CMD" "${REMOTE}/emuleqt-version.json" "$WORK/manifest.json" \
+rsync -az -e "$SSH_CMD" "${REMOTE}/emuleqt-version.json" "$WORK/manifest.json" \
   || die "could not download the live manifest"
 LIVE_REV="$(jq -r '.hosterResolver.jdRevision // 0' "$WORK/manifest.json")"
 if [[ "$FORCE" -eq 0 && "$LIVE_REV" -ge "$REV" ]]; then
@@ -106,7 +107,7 @@ fi
 
 cp "$ZIP" "$WORK/$NAME"
 echo "Uploading ${NAME} (sha256 ${SHA}) ..."
-SSHPASS="$PUBLISH_SSH_PASS" rsync -avz -e "$SSH_CMD" "$WORK/$NAME" "${REMOTE}/" || die "zip upload failed"
+rsync -avz -e "$SSH_CMD" "$WORK/$NAME" "${REMOTE}/" || die "zip upload failed"
 # served as uploaded: clients check size and SHA-256
 curl -fsSL --retry 3 -o "$WORK/check.zip" "https://emule-qt.org/pub/${NAME}?t=$(date +%s)" || die "uploaded zip not reachable"
 [[ "$(shasum -a 256 "$WORK/check.zip" | awk '{print $1}')" == "$SHA" ]] || die "served zip differs from the upload"
@@ -115,6 +116,6 @@ jq --argjson e "$ENTRY" '.hosterResolver = $e' "$WORK/manifest.json" > "$WORK/ma
 mv "$WORK/manifest.new" "$WORK/manifest.json"
 [[ -n "$PUBLISH_LOCAL_JSON" ]] && cp "$WORK/manifest.json" "$PUBLISH_LOCAL_JSON"
 echo "Publishing the manifest ..."
-SSHPASS="$PUBLISH_SSH_PASS" rsync -az -e "$SSH_CMD" "$WORK/manifest.json" "${REMOTE}/emuleqt-version.json" \
+rsync -az -e "$SSH_CMD" "$WORK/manifest.json" "${REMOTE}/emuleqt-version.json" \
   || die "manifest upload failed (the zip is up; re-run with --no-build)"
 echo "Published resolver r${REV} (api ${API}) -> https://emule-qt.org/pub/${NAME}"
