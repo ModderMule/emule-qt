@@ -424,6 +424,8 @@ private:
     QWidget* addStatusPane(const QString& icon, QLabel*& label);
     /// m_statusFreeSpace for the current page: torrent, Usenet, hoster or incoming folder
     void updateFreeSpaceLabel();
+    /// Double click on the free space pane: its save folder in the file manager, local core only
+    void openFreeSpaceDisk();
     /// m_statusSessionTotals from m_sessionTotals, hidden while the option is off
     void updateSessionTotalsLabel();
     void updateAttachIndicator();   ///< status bar core attach/detach icon
@@ -541,6 +543,7 @@ private:
     QWidget* m_statusSessionTotalsWidget = nullptr;   ///< icon + m_statusSessionTotals
     QLabel* m_statusFreeSpace = nullptr;   ///< free space of the current window's save folder (#165)
     QCborMap m_saveFolderSpace;
+    QString m_statusFreeSpacePath;         ///< folder m_statusFreeSpace shows; double click opens it
     QLabel* m_statusSessionTotals = nullptr;   ///< session down/up of all networks (#223)
     QCborMap m_sessionTotals;
     QString m_ed2kServerName;

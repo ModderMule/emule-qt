@@ -453,8 +453,9 @@ QList<quint32> Ed3kLinkGrabber::confirm(const QList<quint32>& packageIds, const 
         QList<QStringList> files;
         for (const quint32 id : ids)
             files.append(QStringList{m_links[id].url});
+        // no folder of its own: the remembered one
         added += m_backend.add(files, p ? p->name : QString(), p ? p->passwords : QStringList{}, p && p->paused,
-                               p ? p->destDir : QString());
+                               p && !p->destDir.isEmpty() ? p->destDir : defaultDestDir());
         done += ids;
         logHoster(QStringLiteral("link grabber: %1 link(s) of %2 start downloading")
                       .arg(ids.size())
@@ -743,6 +744,11 @@ bool Ed3kLinkGrabber::knownToBackend(const QString& url) const
     return (m_backend.isItem && m_backend.isItem(url)) || (m_backend.wasRemoved && m_backend.wasRemoved(url));
 }
 
+QString Ed3kLinkGrabber::defaultDestDir() const
+{
+    return m_backend.defaultDestDir ? m_backend.defaultDestDir().trimmed() : QString();
+}
+
 quint32 Ed3kLinkGrabber::packageFor(const QString& name, const QString& source, const QStringList& passwords,
                                     bool paused, const QString& destDir)
 {
@@ -762,7 +768,7 @@ quint32 Ed3kLinkGrabber::packageFor(const QString& name, const QString& source, 
     p.name = name;
     p.passwords = passwords;
     p.paused = paused;
-    p.destDir = destDir;
+    p.destDir = destDir.isEmpty() ? defaultDestDir() : destDir;   // none given: the remembered one
     p.source = source.left(1024);
     p.added = nowMs();
     m_packages[p.id] = p;

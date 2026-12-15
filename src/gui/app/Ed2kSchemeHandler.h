@@ -24,6 +24,10 @@ void registerEd2kUrlScheme();
 /// savedFileTypes() of the enabled networks only: what gets claimed.
 [[nodiscard]] gui::FileAssociation::FileTypes wantedFileTypes();
 
+/// savedFileTypes() for the Options boxes (Windows, Linux): a type another program
+/// took since shows off, so ticking it again takes it back.
+[[nodiscard]] gui::FileAssociation::FileTypes shownFileTypes();
+
 /// Launcher entry, icons and wantedFileTypes() with the desktop. Not before the first
 /// start wizard ran or was dismissed: nothing is claimed before the user could say no (#111).
 /// Touches the desktop only when the wanted types changed since the last time, or the

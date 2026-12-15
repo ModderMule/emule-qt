@@ -184,6 +184,9 @@
     <ClCompile Include="dialogs\FileDetailDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\LinkPage.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\FindInListDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -850,6 +853,9 @@
     <ClInclude Include="utils\Clipboard.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\WebShareLink.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\RichTextCopy.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -932,6 +938,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\SortHold.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\AddedOrderColumn.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\NzbAdd.h">
@@ -1067,6 +1076,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\FileDetailDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\LinkPage.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\SearchDetailDialog.h">

@@ -151,7 +151,7 @@ claimed only while hoster downloads are on; `FileTypes::dlc`, bit 8 of `appliedF
 - Result → `PushHosterLinks [0, links, {token, fileName, code, text}]`. The GUI's
   `HosterContainerLinksDialog` (Add Links dialog, a check list in place of the links box): *Package
   Name* prefilled with the file's base name (Click'n'Load: the page's package, else its host), the
-  container's passwords, *Download to*, *Add paused*. A name: all checked links in one package;
+  container's passwords, *Download to* (kept: `addDir` in Settings), *Add paused*. A name: all checked links in one package;
   emptied: the container's own packages, as listed (`[package]` row prefix). Passwords go with the items (`AddHosterLinks` field 4, `Item::passwords`,
   `.met`/`items.json` key `passwords`) and the unpack tries them after the empty one.
 - Test files: `data/dlc/archive-*.dlc` (gitignored), made with JD's own `srcType=plain` call
@@ -445,6 +445,8 @@ A stream that breaks goes on from where it stood instead of starting over:
 | `clipboard` | `ed3kHosterClipboard` | off | the GUI watches the clipboard for hoster links (see "Clipboard") |
 | `linkGrabber` | `ed3kHosterLinkGrabber` | off | the Link Grabber tab; copied and folder links go there |
 | `grabAll` | `ed3kHosterGrabAll` | off | Click'n'Load, Add Links and containers go there too; search results never |
+| `addDir` | — (YAML only) | empty | Hoster tab Add Links *Download to*, last given (`AddHosterLinks` field 8 remember); adds without the dialog (paste, search rows, Click'n'Load, containers, web UI, folder links) land there too; empty = incoming |
+| `grabberAddDir` | — (YAML only) | empty | the Link Grabber's (`GrabLinks` field 9): new packages without a folder take it, a package without one gets it at Start Downloads |
 | `checkMaxParallel` | — (YAML only) | 30 | 1-256: those checks at once |
 | `checkMaxPerHost` | — (YAML only) | 5 | 1-64: of them at one hoster |
 | `recheckHours` | — (YAML only) | 72 | 0-8760: a published link is checked again after this; 0 = never |

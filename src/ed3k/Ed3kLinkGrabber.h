@@ -75,6 +75,9 @@ public:
         std::function<bool(const QString& url)> isItem;
         /// whether the user removed @p url from the downloads (the clipboard skips it)
         std::function<bool(const QString& url)> wasRemoved;
+        /// the remembered "Download to" (Add Links): new packages and packages without a
+        /// folder download there; empty or unset: incoming
+        std::function<QString()> defaultDestDir;
     };
 
     /// How grab() delivers what it found.
@@ -125,7 +128,7 @@ public:
     /// Crawls the http(s) links in @p text. @p clipboard: links no plugin takes are dropped
     /// first (no network). @p deep: every hoster link on the pages. @p package, @p passwords:
     /// given to what is found. @p paused: their packages start their downloads paused.
-    /// @p destDir: their packages download there (empty: incoming).
+    /// @p destDir: their packages download there (empty: Backend::defaultDestDir).
     /// A token; 0: nothing to do (no links, too much, no resolver).
     quint64 grab(const QString& text, const QString& source, bool deep, const QString& package,
                  const QStringList& passwords, Mode mode, bool clipboard = false, bool paused = false,
@@ -212,6 +215,8 @@ private:
     void adopt(Saved saved);
     void onTaskEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev);
     /// a download already, or removed by the user: a copied link of it is no news
+    /// Backend::defaultDestDir(), empty without one
+    [[nodiscard]] QString defaultDestDir() const;
     [[nodiscard]] bool knownToBackend(const QString& url) const;
     void pump();
     void crawlDone(quint64 token, const QList<ResolverLink>& links, const QString& code);

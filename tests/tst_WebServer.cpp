@@ -877,6 +877,7 @@ private slots:
     void webUi_addRoutesEachLinkToItsNetwork();
     void webUi_guestsCannotAdd();
     void webUi_transferActsOnEveryTickedFile();
+    void webUi_addLinksFilesIntoCategory();
     void webUi_speedMenuSetsTheLimits();
     void webUi_messagesShowTheConversationEscaped();
     void webUi_friendsAddAndRemove();
@@ -5298,6 +5299,50 @@ void tst_WebServer::webUi_transferActsOnEveryTickedFile()
     sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses),
             QStringLiteral("w=transfer&op=cancel&file=%1&file=%2").arg(md4str(a), md4str(b)).toLatin1(), kForm);
     QCOMPARE(m_downloadQueue->fileCount(), 0);
+    server->stop();
+}
+
+void tst_WebServer::webUi_addLinksFilesIntoCategory()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QStringList savedTemp = thePrefs.tempDirs();
+    const QList<DownloadCategory> savedCats = m_preferences->categories();
+    const auto restore = qScopeGuard([&] {
+        m_downloadQueue->deleteAll();
+        thePrefs.setTempDirs(savedTemp);
+        m_preferences->setCategories(savedCats);
+    });
+    thePrefs.setTempDirs({temp.path()});
+    DownloadCategory movies;
+    movies.title = QStringLiteral("Movies");
+    m_preferences->setCategories({DownloadCategory{}, movies});
+
+    auto server = startUsenetUi(nullptr);
+    const uint16 port = server->port();
+    const QString ses = webLogin(port, QStringLiteral("admin-pw"));
+
+    // the form offers the category, and "New category..."
+    const QString page = rawGetBody(port, QStringLiteral("/?ses=%1&w=addlink").arg(ses));
+    QVERIFY2(page.contains(QStringLiteral("<option value=\"1\">Movies</option>")), qPrintable(page));
+    QVERIFY(page.contains(QStringLiteral("<option value=\"-1\">")));
+
+    const uint8 a[16] = {0x71, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    const uint8 b[16] = {0x72, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    const uint8 c[16] = {0x73, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    const auto add = [&](const uint8* hash, const QByteArray& extra) {
+        const QString link = QStringLiteral("ed2k://|file|x.bin|1000|%1|/").arg(md4str(hash));
+        sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses),
+                "w=add&links=" + QUrl::toPercentEncoding(link) + extra, kForm);
+        const PartFile* f = m_downloadQueue->fileByID(hash);
+        return f ? int(f->category()) : -1;
+    };
+    QCOMPARE(add(a, "&cat=1"), 1);
+    // a paste or drop sends no category: none, as before
+    QCOMPARE(add(b, {}), 0);
+    // "New category..." with an existing name reuses that one
+    QCOMPARE(add(c, "&cat=-1&newcat=movies"), 1);
+    QCOMPARE(m_preferences->categoryCount(), 2);
     server->stop();
 }
 

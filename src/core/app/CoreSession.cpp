@@ -56,6 +56,7 @@
 #include "stats/StatsHistory.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
+#include "utils/FolderMounts.h"
 #include "utils/SafeFile.h"
 #include "utils/TimeUtils.h"
 #include "server/ServerConnect.h"
@@ -2670,6 +2671,8 @@ void CoreSession::loadStep()
             m_knownFilesAwaited = true;
             return;   // initAsync()'s done calls loadStep()
         }
+        // own-drive folders (cloud mounted into a folder) before the first listing
+        setManualFolderMounts(thePrefs.ownVolumeFolders());
         // Initial scan of shared files
         if (theApp.sharedFileList) {
             ensureSeenFileIndex();   // our own shares are files we have seen

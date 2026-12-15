@@ -437,6 +437,34 @@ private slots:
         QCOMPARE(b.addedDirs, (QStringList{dir, QString()}));
     }
 
+    /// The remembered "Download to": new packages without a folder take it; a package without
+    /// one (made before) gets it at Start Downloads; one given wins
+    void defaultDownloadDir()
+    {
+        QTemporaryDir tmp;
+        Ed3kLinkGrabber g(tmp.path());
+        Backend b;
+        b.grabber = &g;
+        auto backend = b.make();
+        QString remembered;
+        backend.defaultDestDir = [&remembered] { return remembered; };
+        g.setBackend(std::move(backend));
+        g.add({link(QStringLiteral("old.mkv"))}, {});   // nothing remembered yet
+        const quint32 oldPid = byName(g, QStringLiteral("old.mkv"))->packageId;
+        QVERIFY(g.package(oldPid)->destDir.isEmpty());
+        remembered = QStringLiteral("/data/last");
+        g.add({link(QStringLiteral("new.mkv"))}, {});
+        g.add({link(QStringLiteral("own.mkv"))}, {}, {}, {}, false, QStringLiteral("/data/own"));
+        const quint32 newPid = byName(g, QStringLiteral("new.mkv"))->packageId;
+        const quint32 ownPid = byName(g, QStringLiteral("own.mkv"))->packageId;
+        QCOMPARE(g.package(newPid)->destDir, remembered);
+        QCOMPARE(g.package(ownPid)->destDir, QStringLiteral("/data/own"));
+        g.confirm({oldPid}, {}, true);
+        g.confirm({newPid}, {}, true);
+        g.confirm({ownPid}, {}, true);
+        QCOMPARE(b.addedDirs, (QStringList{remembered, remembered, QStringLiteral("/data/own")}));
+    }
+
     void grabCrawlsIntoList()
     {
         QTemporaryDir tmp;

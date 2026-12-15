@@ -3,6 +3,7 @@
 /// @brief Portable path utility implementations.
 
 #include "PathUtils.h"
+#include "FolderMounts.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -326,6 +327,9 @@ QString cachedVolumeRoot(const QString& dir)
     };
     static QMutex mutex;
     static QHash<QString, Entry> roots;
+    // a folder mount is its own volume; QStorageInfo names the drive it sits on (Windows)
+    if (const auto mount = folderMountOf(dir))
+        return mount->root;
     const QString key = QDir::cleanPath(dir).toCaseFolded();
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     {

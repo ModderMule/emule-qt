@@ -37,6 +37,7 @@ public:
         IpcClient* ipc = nullptr;
         QStringList categories;                 ///< of Transfers, index 0 first
         int category = 0;
+        NewCategoryFn newCategory;              ///< "New..." in the category box; null: none
         bool offerWebsite = false;              ///< "Open as Website" (name.md §6.1)
         std::function<void()> taken;            ///< the user took it: it downloads now
     };

@@ -9,6 +9,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import jd.controlling.linkchecker.LinkCheckerThread;
+import jd.http.Browser;
+import jd.http.URLConnectionAdapter;
 import jd.plugins.DownloadLink;
 import jd.plugins.DownloadLink.AvailableStatus;
 import jd.plugins.PluginForHost;
@@ -27,6 +29,8 @@ final class CheckTask extends Task {
     volatile boolean single;
     private final AtomicBoolean answered = new AtomicBoolean(false);
     private volatile CountDownLatch released = new CountDownLatch(1);
+    /** The plugin at work: cancel() cuts its connection (a socket read ignores interrupts). */
+    private volatile PluginForHost working;
 
     CheckTask(final long id, final String url, final Account account) {
         super(id);
@@ -42,6 +46,24 @@ final class CheckTask extends Task {
                 body.run();
             }
         };
+    }
+
+    /**
+     * A slow page (a body trickling in, JD's per-host request spacing) kept a cancelled check, and
+     * its gate turn, for minutes while the daemon sent more: the connection goes, the read fails.
+     */
+    @Override
+    void onCancel() {
+        final PluginForHost p = working;
+        final Browser br = p == null ? null : p.getBrowser();
+        final URLConnectionAdapter con = br == null ? null : br.getHttpConnection();
+        if (con != null) {
+            try {
+                con.disconnect();
+            } catch (final Throwable ignore) {
+                // gone already
+            }
+        }
     }
 
     @Override
@@ -115,6 +137,7 @@ final class CheckTask extends Task {
                 account.registered(link.getHost());
             }
             final PluginForHost plugin = Jd.newPlugin(link);
+            working = plugin;
             try {
                 // JD's LinkChecker: one checkLinks for the waiting links of a plugin that takes many
                 if (plugin.internal_supportsMassLinkcheck()) {
@@ -124,6 +147,7 @@ final class CheckTask extends Task {
                     }
                 }
             } finally {
+                working = null;
                 plugin.clean();
             }
             single = true;
@@ -232,7 +256,12 @@ final class CheckTask extends Task {
             account.registered(link.getHost());
         }
         final PluginForHost plugin = Jd.newPlugin(link);
+        working = plugin;
         try {
+            if (cancelled.get()) {
+                answer(Out.event(id, "cancelled"));
+                return;
+            }
             final AvailableStatus st;
             try {
                 st = plugin.checkLink(link);
@@ -251,6 +280,7 @@ final class CheckTask extends Task {
             }
             answer(foundEvent(plugin, link));
         } finally {
+            working = null;
             plugin.clean();
         }
     }

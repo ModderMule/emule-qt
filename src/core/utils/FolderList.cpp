@@ -1,4 +1,5 @@
 #include "utils/FolderList.h"
+#include "utils/FolderMounts.h"
 #include "utils/PathUtils.h"
 
 #include <algorithm>
@@ -342,19 +343,22 @@ bool hasSubfolders(const QString& path)
 
 bool isOnNetworkShare(const QString& dir)
 {
+    // a folder mount (C:\\Cloud) or one the user listed: QStorageInfo names the drive
+    if (const auto mount = folderMountOf(dir))
+        return mount->remote;
 #ifdef Q_OS_WIN
     if (dir.startsWith(QLatin1String("//")) || dir.startsWith(QLatin1String("\\\\")))
         return true;
-    const QString root = QStorageInfo(dir).rootPath();
-    return !root.isEmpty()
-        && GetDriveTypeW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(root).utf16()))
-               == DRIVE_REMOTE;
+    const QStorageInfo info(dir);
+    const QString root = info.rootPath();
+    if (root.isEmpty())
+        return false;
+    // rclone/WinFsp is a fixed disk unless --network-mode: its volume name tells
+    return GetDriveTypeW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(root).utf16())) == DRIVE_REMOTE
+        || remoteFileSystemType(info.fileSystemType());
 #else
-    static const QSet<QByteArray> kNetworkTypes{
-        "nfs", "nfs4", "smbfs", "cifs", "smb2", "smb3", "afpfs", "webdav", "davfs",
-        "fuse.sshfs", "sshfs", "9p", "ncpfs", "ceph", "glusterfs", "fuse.glusterfs",
-        "fuse.gvfsd-fuse"};   // desktop smb:// mounts (/run/user/<uid>/gvfs)
-    return kNetworkTypes.contains(QStorageInfo(dir).fileSystemType().toLower());
+    // gvfs (desktop smb://), rclone, sshfs: any FUSE not known to be local
+    return remoteFileSystemType(QStorageInfo(dir).fileSystemType());
 #endif
 }
 

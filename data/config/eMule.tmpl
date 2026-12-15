@@ -2732,6 +2732,9 @@ function hosterProxy(f){
   {{ed2k, ed3k, magnet and web links, one per line:}}<br>
   <textarea name="links">[AddLinkText]</textarea><br>
   {{Files (.torrent, .nzb, .emulecollection, DLC, RSDF, CCF):}} <input type="file" name="files" multiple accept=".torrent,.nzb,.emulecollection,.dlc,.rsdf,.ccf"><br>
+  <label title="{{eD2K, ed3k, Usenet and collections}}">{{Category:}} <select name="cat" onchange="var n=document.getElementById('addlink-newcat');n.hidden=this.value!=='-1';if(!n.hidden)n.focus()">[AddLinkCategoryOptions]<option value="-1">{{New category...}}</option></select></label>
+  <input type="text" id="addlink-newcat" name="newcat" maxlength="100" placeholder="{{New category name}}" aria-label="{{New category name}}" hidden>&nbsp;
+  <label [AddLinkPackageHidden] title="{{Groups hoster links into one package}}">{{Package:}} <input type="text" name="package" maxlength="200"></label><br>
   <input type="checkbox" name="paused" value="1"> {{Add paused}}&nbsp;
   <input type="submit" value="{{Add}}" [FormOff]>
  </form>

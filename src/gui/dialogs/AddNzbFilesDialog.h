@@ -31,8 +31,9 @@ public:
     /// @p categories is the user's category list in their own order, index 0
     /// first — passed in rather than fetched, because the panel already holds it
     /// for its own tab strip and a second GetCategories would race it.
+    /// @p newCategory offers "New..." in the category box.
     AddNzbFilesDialog(IpcClient* ipc, const QStringList& paths, const QStringList& categories,
-                      QWidget* parent = nullptr);
+                      NewCategoryFn newCategory = {}, QWidget* parent = nullptr);
 
     /// The passphrase the user typed, empty when they typed none. Valid after
     /// exec() returns Accepted.

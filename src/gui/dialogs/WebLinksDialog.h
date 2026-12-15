@@ -9,12 +9,13 @@
 /// Open in Browser and Save List.
 /// Mirrors of one file share a file number. With hoster downloads on and
 /// ed3kHosterCheckSearchLinks, the daemon checks each link as its download would
-/// (CheckHosterLinks): Status (a colored dot) and Account (a gold star for premium) show it;
+/// (CheckHosterLinks): Status (a colored dot) shows it; Account (a gold star for premium,
+/// "via" a multi-hoster or ed3k proxies) comes with the request's reply, before the checks end.
 /// Download never waits for that.
 /// A check box per link picks what Download, Copy Links and Open in Browser take, with
 /// Select All / None / Invert above, as a torrent's or an NZB's Files tab. Download reads
 /// "Download (n)" for n of several checked, "Download (all)" for all of them; the list's
-/// context menu has Download and Check / Uncheck Selected.
+/// context menu has Download, Copy Link(s) (the selected rows) and Check / Uncheck Selected.
 /// Column widths, order and hidden columns are kept ("webLinks"); without a saved layout
 /// Name is cut so the columns up to Status fit the window.
 
@@ -83,8 +84,13 @@ private:
     /// Asks the daemon to check every link; the Status column stays hidden when it cannot.
     void startChecks();
     void onLinkChecked(const Ipc::IpcMessage& msg);
-    void setStatus(QTreeWidgetItem* item, int status, int account);
+    void setStatus(QTreeWidgetItem* item, int status);
+    /// @p a: {account, via, proxy} of CheckHosterLinks / PushHosterLinkCheck
+    void setAccount(QTreeWidgetItem* item, const QCborMap& a);
+    /// Account text of @p item for its status (empty while offline).
+    void showAccount(QTreeWidgetItem* item);
     void copyLinks();
+    void copySelectedLinks();
     void openLinks();
     void saveList();
     /// Name as wide as its text, but File..Status stay in sight (fresh layout only).

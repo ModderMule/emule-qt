@@ -397,6 +397,8 @@ private slots:
     // service
     void nothingIsSpentWithoutCreditsOrWhileHiding();
     void overPriceOffersAreNotAsked();
+    void lookHostCountsProxiesWithoutDownload();
+    void downloadTakesLookedUpProxies();
     void holdsStayWithinTheBalance();
     void wholePiecesAreAskedAndWritten();
     void pausedComesBackAtItsTime();
@@ -902,6 +904,46 @@ void tst_Ed3kProxyBuyer::nothingIsSpentWithoutCreditsOrWhileHiding()
         QVERIFY(r.st.requests.empty());
         QCOMPARE(r.b->info(1).phase, which == 2 ? Buyer::Phase::Hiding : Buyer::Phase::NoCredits);
     }
+}
+
+/// links window: a Kad lookup of the hoster only counts proxies, asks none; fresh for 10 min
+void tst_Ed3kProxyBuyer::lookHostCountsProxiesWithoutDownload()
+{
+    Rig r;
+    QSignalSpy seen(r.b.get(), &Buyer::hostProxiesFound);
+    QVERIFY(!r.b->hostProxies(kLink));
+    r.b->lookHost(kLink);
+    QCOMPARE(r.st.searches, 1);
+    r.b->lookHost(kLink);   // running: not again
+    QCOMPARE(r.st.searches, 1);
+    QVERIFY(!r.b->hostProxies(kLink));
+    r.foundAt("hoster.example", {Rig::offer(1, 1), Rig::offer(2, 2)});
+    QCOMPARE(seen.size(), 1);
+    QCOMPARE(seen.last().at(1).toInt(), 2);
+    QCOMPARE(r.b->hostProxies(QStringLiteral("https://hoster.example/f/other")).value_or(-1), 2);
+    QVERIFY(r.st.requests.empty());
+    r.clock += 60;
+    r.b->lookHost(kLink);
+    QCOMPARE(r.st.searches, 1);
+    // stale: none known, asked again
+    r.clock += 3600;
+    QVERIFY(!r.b->hostProxies(kLink));
+    r.b->lookHost(kLink);
+    QCOMPARE(r.st.searches, 2);
+    r.foundAt("hoster.example", {});
+    QCOMPARE(r.b->hostProxies(kLink).value_or(-1), 0);
+}
+
+/// a download soon after the links window's lookup starts from its offers: no second search
+void tst_Ed3kProxyBuyer::downloadTakesLookedUpProxies()
+{
+    Rig r;
+    r.b->lookHost(kLink);
+    r.foundAt("hoster.example", {Rig::offer(1, 1)});
+    QCOMPARE(r.st.searches, 1);
+    QVERIFY(r.b->start(1, kLink, 0, {}));
+    QTRY_VERIFY(!r.st.requests.empty());
+    QCOMPARE(r.st.searches, 1);
 }
 
 void tst_Ed3kProxyBuyer::overPriceOffersAreNotAsked()

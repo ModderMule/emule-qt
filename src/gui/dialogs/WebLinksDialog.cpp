@@ -9,6 +9,7 @@
 #include "controls/AbstractListView.h"
 #include "controls/ArchiveContentsView.h"
 #include "controls/FileCheckButtons.h"
+#include "dialogs/Ed3kOptionsPages.h"
 #include "app/UiState.h"
 #include "prefs/Preferences.h"
 #include "utils/ArchiveContentsIpc.h"
@@ -455,6 +456,9 @@ void WebLinksDialog::showContextMenu(const QPoint& pos)
             menu.setDefaultAction(download);
         menu.addSeparator();
     }
+    menu.addAction(menuIcon("Copy.ico"), tr("Copy Link(s)"), this, &WebLinksDialog::copySelectedLinks)
+        ->setEnabled(!selected.isEmpty());
+    menu.addSeparator();
     menu.addAction(tr("Check Selected"), this, [setChecked] { setChecked(true); })->setEnabled(!selected.isEmpty());
     menu.addAction(tr("Uncheck Selected"), this, [setChecked] { setChecked(false); })->setEnabled(!selected.isEmpty());
     menu.exec(m_list->viewport()->mapToGlobal(pos));
@@ -468,7 +472,7 @@ void WebLinksDialog::startChecks()
     for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
         QTreeWidgetItem* item = m_list->topLevelItem(i);
         urls.append(item->text(ColLink));
-        setStatus(item, StatusChecking, 0);
+        setStatus(item, StatusChecking);
     }
     if (urls.isEmpty())
         return;
@@ -478,10 +482,20 @@ void WebLinksDialog::startChecks()
     msg.append(urls);
     QPointer<WebLinksDialog> self(this);
     m_ipc->sendRequest(std::move(msg), [self](const Ipc::IpcMessage& resp) {
+        if (!self || !resp.isValid())
+            return;
         // the daemon will not check (switched off there): nothing to show
-        if (self && resp.isValid() && !resp.fieldBool(0)) {
+        if (!resp.fieldBool(0)) {
             self->lockColumn(ColStatus);
             self->lockColumn(ColAccount);
+            return;
+        }
+        // the login each link would use: known now, the checks take longer
+        const QCborMap accounts = resp.fieldMap(1);
+        for (int i = 0; i < self->m_list->topLevelItemCount(); ++i) {
+            QTreeWidgetItem* item = self->m_list->topLevelItem(i);
+            if (const QCborValue a = accounts.value(item->text(ColLink)); a.isMap())
+                self->setAccount(item, a.toMap());
         }
     });
 }
@@ -491,12 +505,13 @@ void WebLinksDialog::onLinkChecked(const Ipc::IpcMessage& msg)
     const QString url = msg.fieldString(0);
     const QCborMap r = msg.fieldMap(1);
     for (int i = 0; i < m_list->topLevelItemCount(); ++i)
-        if (QTreeWidgetItem* item = m_list->topLevelItem(i); item->text(ColLink) == url)
-            setStatus(item, int(r.value(QStringLiteral("status")).toInteger()),
-                      int(r.value(QStringLiteral("account")).toInteger()));
+        if (QTreeWidgetItem* item = m_list->topLevelItem(i); item->text(ColLink) == url) {
+            setAccount(item, r);
+            setStatus(item, int(r.value(QStringLiteral("status")).toInteger()));
+        }
 }
 
-void WebLinksDialog::setStatus(QTreeWidgetItem* item, int status, int account)
+void WebLinksDialog::setStatus(QTreeWidgetItem* item, int status)
 {
     QString text;
     switch (status) {
@@ -507,12 +522,8 @@ void WebLinksDialog::setStatus(QTreeWidgetItem* item, int status, int account)
     }
     item->setText(ColStatus, text);
     item->setIcon(ColStatus, gui::linkStatusIcon(status));
-    // the login Download would use there
-    const bool usable = status != StatusChecking && status != StatusOffline;
-    item->setText(ColAccount, !usable ? QString() : account == 2 ? tr("Premium account") : account == 1 ? tr("Account") : QString());
-    item->setIcon(ColAccount, usable && account == 2 ? premiumIcon() : QIcon());
-    if (usable && account > 0)
-        unlockColumn(ColAccount, m_wantAccount);
+    item->setData(ColStatus, Qt::UserRole, status);
+    showAccount(item);
     // a dead link: greyed, Download puts it last
     const QVariant fg = status == StatusOffline ? QVariant(palette().brush(QPalette::Disabled, QPalette::Text)) : QVariant();
     for (int c = ColFile; c <= ColLink; ++c)
@@ -524,6 +535,56 @@ void WebLinksDialog::setStatus(QTreeWidgetItem* item, int status, int account)
         if (!m_list->isColumnHidden(ColAccount))
             m_list->resizeColumnToContents(ColAccount);
     }
+}
+
+void WebLinksDialog::setAccount(QTreeWidgetItem* item, const QCborMap& a)
+{
+    item->setData(ColAccount, Qt::UserRole, int(a.value(QStringLiteral("account")).toInteger()));
+    item->setData(ColAccount, Qt::UserRole + 1, a.value(QStringLiteral("via")).toString());
+    item->setData(ColAccount, Qt::UserRole + 2, a.value(QStringLiteral("proxy")).toBool());
+    showAccount(item);
+}
+
+void WebLinksDialog::showAccount(QTreeWidgetItem* item)
+{
+    // the login Download would use there; a dead link uses none
+    const int tier = item->data(ColAccount, Qt::UserRole).toInt();
+    const QString via = item->data(ColAccount, Qt::UserRole + 1).toString();
+    const bool proxy = item->data(ColAccount, Qt::UserRole + 2).toBool();
+    const bool offline = item->data(ColStatus, Qt::UserRole).toInt() == StatusOffline;
+    QString text;
+    QString tip;
+    if (offline)
+        text.clear();
+    else if (tier >= 2 && !via.isEmpty())
+        text = tr("Premium (via %1)").arg(Ed3kOptionsPages::serviceName(via));
+    else if (tier >= 2)
+        text = tr("Premium account");
+    else if (proxy) {
+        text = tr("Premium (via ed3k proxy)");
+        tip = tr("Others with a premium account fetch the file for you, paid with credits");
+    } else if (tier == 1)
+        text = tr("Account");
+    item->setText(ColAccount, text);
+    item->setToolTip(ColAccount, tip);
+    item->setIcon(ColAccount, !offline && (tier >= 2 || proxy) ? premiumIcon() : QIcon());
+    if (!text.isEmpty()) {
+        unlockColumn(ColAccount, m_wantAccount);
+        if (m_freshLayout && !m_list->isColumnHidden(ColAccount))
+            m_list->resizeColumnToContents(ColAccount);
+    }
+}
+
+void WebLinksDialog::copySelectedLinks()
+{
+    QStringList urls;
+    for (int i = 0; i < m_list->topLevelItemCount(); ++i)
+        if (const QTreeWidgetItem* item = m_list->topLevelItem(i); item->isSelected())
+            urls << item->text(ColLink);
+    if (urls.isEmpty())
+        return;
+    eMule::Clipboard::setText(urls.join(u'\n'));
+    StatusBarNotifier::post(tr("Copied %n link(s) to the clipboard.", nullptr, int(urls.size())));
 }
 
 void WebLinksDialog::copyLinks()

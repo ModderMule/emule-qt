@@ -14,7 +14,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 
 namespace eMule {
@@ -57,8 +59,24 @@ PasteTextDialog::PasteTextDialog(const Chrome& chrome, QWidget* parent)
 
         queueRow->addWidget(new QLabel(tr("Category:"), this));
         m_category = new QComboBox(this);
-        for (int i = 0; i < chrome.queueCategories.size(); ++i)
-            m_category->addItem(chrome.queueCategories.at(i), i);
+        fillCategories(chrome.queueCategories, bool(chrome.newCategory));
+        if (chrome.newCategory) {
+            // "New..." (data -1): ask, then pick the new one; cancelled keeps the old pick
+            connect(m_category, &QComboBox::activated, this, [this, newCategory = chrome.newCategory](int row) {
+                if (m_category->itemData(row).toInt() >= 0) {
+                    m_categoryPicked = row;
+                    return;
+                }
+                m_category->setCurrentIndex(m_categoryPicked);
+                const QPointer<PasteTextDialog> self(this);
+                newCategory([self](int index, const QStringList& names) {
+                    if (!self || !self->m_category)
+                        return;
+                    self->fillCategories(names, true);
+                    self->setQueueCategory(index);
+                });
+            });
+        }
         queueRow->addWidget(m_category, 1);
 
         if (!chrome.categoryOnly) {
@@ -171,7 +189,7 @@ QString PasteTextDialog::password() const
 
 int PasteTextDialog::queueCategory() const
 {
-    return m_category ? m_category->currentData().toInt() : 0;
+    return m_category ? qMax(0, m_category->currentData().toInt()) : 0;
 }
 
 int PasteTextDialog::queuePriority() const
@@ -186,8 +204,10 @@ bool PasteTextDialog::queuePaused() const
 
 void PasteTextDialog::setQueueCategory(int category)
 {
-    if (const int at = m_category ? m_category->findData(category) : -1; at >= 0)
+    if (const int at = m_category && category >= 0 ? m_category->findData(category) : -1; at >= 0) {
         m_category->setCurrentIndex(at);
+        m_categoryPicked = at;
+    }
 }
 
 void PasteTextDialog::setQueuePaused(bool paused)
@@ -260,6 +280,22 @@ void PasteTextDialog::setBusy(bool busy)
     m_acceptBtn->setEnabled(!busy
                             && (m_readOnlyText || !m_edit->toPlainText().trimmed().isEmpty()));
     m_acceptBtn->setText(busy ? tr("Working…") : m_acceptText);
+}
+
+// ---------------------------------------------------------------------------
+// Private
+// ---------------------------------------------------------------------------
+
+void PasteTextDialog::fillCategories(const QStringList& names, bool offerNew)
+{
+    const QSignalBlocker block(m_category);
+    m_category->clear();
+    for (int i = 0; i < names.size(); ++i)
+        m_category->addItem(names.at(i), i);
+    if (offerNew)
+        m_category->addItem(tr("New..."), -1);
+    m_category->setCurrentIndex(0);
+    m_categoryPicked = 0;
 }
 
 } // namespace eMule

@@ -42,6 +42,24 @@ Or start the container as that user directly (`--user 568:568`, compose `user:`,
 TrueNAS apps do): no remap and no chown then, so `/config` and `/data` must already
 belong to it; `PUID`/`PGID` are ignored and HOME is `/config/home`.
 
+### Cloud storage and other host mounts
+
+To share files from Google Drive, OneDrive, S3, a NAS and so on, mount them on the
+host (rclone, NFS, SMB) and bind the folder in read-only, then add it as a shared
+folder. Use `rslave` propagation: a plain bind is a snapshot, and when the host mounts
+the folder again (rclone restarted, NAS back after a reboot) the container keeps
+seeing an empty folder.
+
+```
+docker run ... -v /mnt/gdrive:/shares/gdrive:ro,rslave ...
+```
+
+Compose: long volume syntax with `bind: { propagation: rslave }` (example in
+`docker/emuleqt/compose.yml`). The entrypoint logs a warning for a cloud or network
+mount bound without it. Mount with rclone's `--vfs-cache-mode full`, so peers'
+scattered block requests are served from the cache. The first hash reads each file
+once, in full.
+
 ## Ports
 
 | Port | Use | Expose |

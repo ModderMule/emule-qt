@@ -10,7 +10,8 @@
 namespace eMule {
 
 AddNzbFilesDialog::AddNzbFilesDialog(IpcClient* ipc, const QStringList& paths,
-                                     const QStringList& categories, QWidget* parent)
+                                     const QStringList& categories, NewCategoryFn newCategory,
+                                     QWidget* parent)
     : PasteTextDialog(
           Chrome{tr("Add NZB"),
                  QStringLiteral(":/icons/Usenet.ico"),
@@ -20,7 +21,9 @@ AddNzbFilesDialog::AddNzbFilesDialog(IpcClient* ipc, const QStringList& paths,
                  QSize(470, 260),
                  tr("Password:"),
                  /*readOnlyText*/ true,
-                 categories},
+                 categories,
+                 /*categoryOnly*/ false,
+                 std::move(newCategory)},
           parent)
     , m_ipc(ipc)
     , m_paths(paths)

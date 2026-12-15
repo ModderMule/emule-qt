@@ -68,9 +68,11 @@ public:
     /// goes on with when that one fails (web search rows). @p package not empty: a new
     /// package of that name; @p packageId not 0: join that package instead.
     /// @p passwords: archive passwords for the unpack. @p paused: they wait as Paused.
-    /// @p destDir: they land and are shared there (empty: incoming).
+    /// @p destDir: they land and are shared there (empty: the core's remembered Add Links folder,
+    /// else incoming). @p remember: @p destDir is the Add Links dialog's, the core keeps it as that.
     void addLinks(const QList<QStringList>& files, const QString& package = {}, qint64 packageId = 0,
-                  const QStringList& passwords = {}, bool paused = false, const QString& destDir = {});
+                  const QStringList& passwords = {}, bool paused = false, const QString& destDir = {},
+                  bool remember = false);
     /// Asks for links, package, passwords, folder, paused; @p prefill lands in the box.
     void promptAddLinks(const QStringList& prefill = {});
     /// GetEd3kStatus "credit": the HighSpeed Credits counter.
@@ -143,6 +145,8 @@ private:
     void updatePackage(qint64 id);
     /// Package rows the bulk fill touched: summed once
     void updateBulkPackages();
+    /// Number column (order added) again, when rows came, went or moved
+    void renumber();
     void showContextMenu(const QPoint& pos);
     void act(const QString& op);
     void onPuzzle(const Ipc::IpcMessage& msg);
@@ -215,6 +219,7 @@ private:
     int m_textColumn = 0;
     PanelPoller* m_sourcePoller = nullptr;
     bool m_bulkFill = false;   ///< refresh() fills: counts once at the end
+    bool m_renumber = false;   ///< rows came, went or moved: renumber() has work
     QSet<qint64> m_bulkPackages;   ///< packages to sum after the bulk fill, or by m_summaryTimer
     QTimer* m_summaryTimer = nullptr;   ///< after live pushes: packages, counts, proxy line, once per loop turn
     SortHold m_sortHold;   ///< rows added: one sort per loop turn, not per row

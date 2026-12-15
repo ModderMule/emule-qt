@@ -6,6 +6,7 @@
 /// Creates standard and compressed (zlib) packets for sending file data.
 
 #include "transfer/UploadDiskIOThread.h"
+#include "utils/FolderMounts.h"
 #include "app/AppContext.h"
 #include "files/PartFile.h"
 #include "net/Packet.h"
@@ -189,6 +190,9 @@ void UploadDiskIOThread::queueBlockRead(BlockReadRequest request)
 
 QString UploadDiskIOThread::driveOf(const QString& path)
 {
+    // C:\\Cloud mounted into a folder is not C:
+    if (const auto mount = folderMountOf(path))
+        return QStringLiteral("mount:") + mount->root;
 #ifdef Q_OS_WIN
     const QString native = QDir::toNativeSeparators(path);
     if (native.startsWith(QStringLiteral("\\\\"))) {

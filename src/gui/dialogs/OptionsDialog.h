@@ -669,7 +669,7 @@ private:
     QCheckBox*    m_associateTorrentCheck = nullptr;
     QCheckBox*    m_associateEd2kCheck = nullptr;   // macOS only
     QCheckBox*    m_addLinksDirectCheck = nullptr;
-    gui::FileAssociation::FileTypes m_claimedTypes;  // macOS: what the dialog was loaded with
+    gui::FileAssociation::FileTypes m_claimedTypes;  // the file type boxes as loaded: switched on and ours now
     QCheckBox*    m_usenetCleanupCheck = nullptr;
     QCheckBox*    m_usenetSfvCheck = nullptr;
     QCheckBox*    m_usenetDirectCheck = nullptr;   ///< usenetDirect

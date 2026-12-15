@@ -139,6 +139,11 @@ private slots:
         panel.setIpcClient(&ipc);
         auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
         QVERIFY(tree);
+        // the menus below pop up for real: a panel never shown has no native window, and
+        // Cocoa crashed reading the popup's parent geometry (run from the IDE)
+        panel.resize(900, 300);
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
         const qint64 base = qint64(1) << 40;
         const auto served = [base](qint64 n, const QString& name, int servedState) {
             QCborMap it = item(base + n, name, base + 1, {}, 5);
@@ -184,6 +189,50 @@ private slots:
         pushRemoved(ipc, base + 2);
         pushRemoved(ipc, base + 1);
         QTRY_COMPARE(tree->topLevelItemCount(), 1);   // the summary is paced: up to 0.5 s
+    }
+
+    // Number column: 1..n by id (order added), package = its first item, proxy rows blank, gaps close
+    void numberColumnFollowsAddedOrder()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        QVERIFY(tree);
+        constexpr int colNumber = 7;
+        QCOMPARE(tree->headerItem()->text(colNumber), u"Number"_s);
+        QCOMPARE(tree->header()->visualIndex(0), 0);           // name stays first
+        QCOMPARE(tree->header()->visualIndex(colNumber), 6);   // fresh layout: shown behind Status (5)
+        QVERIFY(!tree->header()->isSectionHidden(colNumber));
+        QCborMap served = item((qint64(1) << 40) + 1, u"node.mkv"_s, (qint64(1) << 40) + 1, {});
+        served.insert(QStringLiteral("served"), true);
+        push(ipc, served);
+        push(ipc, item(9, u"c.mkv"_s, 0, {}));
+        push(ipc, item(5, u"b2.mkv"_s, 2, u"Pack"_s));
+        push(ipc, item(3, u"a.mkv"_s, 0, {}));
+        push(ipc, item(4, u"b1.mkv"_s, 2, u"Pack"_s));
+        QHash<QString, QString> number;
+        const auto collect = [&] {
+            number.clear();
+            for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+                QTreeWidgetItem* top = tree->topLevelItem(i);
+                number.insert(top->text(0), top->text(colNumber));
+                for (int c = 0; c < top->childCount(); ++c)
+                    number.insert(top->child(c)->text(0), top->child(c)->text(colNumber));
+            }
+        };
+        QTRY_VERIFY((collect(), number.value(u"c.mkv"_s) == u"4"_s));
+        QCOMPARE(number.value(u"a.mkv"_s), u"1"_s);
+        QCOMPARE(number.value(u"b1.mkv"_s), u"2"_s);
+        QCOMPARE(number.value(u"b2.mkv"_s), u"3"_s);
+        QCOMPARE(number.value(u"node.mkv"_s), QString());
+        const QStringList keys = number.keys();
+        const auto pack = std::ranges::find_if(keys, [](const QString& k) { return k.startsWith(u"Pack"_s); });
+        QVERIFY(pack != keys.cend());
+        QCOMPARE(number.value(*pack), u"2"_s);
+        pushRemoved(ipc, 3);
+        QTRY_VERIFY((collect(), number.value(u"c.mkv"_s) == u"3"_s));
+        QCOMPARE(number.value(u"b1.mkv"_s), u"1"_s);
     }
 
     // "Show proxy downloads" (ext controls): blobs as read-only rows; one a node's row names shows there only

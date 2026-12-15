@@ -155,6 +155,11 @@ covered here; it stays English and returns JSON.
   - `http(s)` → Usenet when the path ends in `.nzb`, else Hoster;
   - files: `.torrent`, `.nzb`, `.dlc/.rsdf/.ccf`, `.emulecollection` (each
     entry queued like a search result).
+- **Add options** (report #93): `cat=N` files eD2K/ed3k/Usenet/collection adds in
+  category N; `cat=-1&newcat=Name` reuses that name or creates it (`qbitCategoryIndex`);
+  `package=` names the hoster package. Torrents take no category. Drop and paste send
+  none: added at once, uncategorised (auto-categorisation still runs). `ed2k=` on any
+  page takes `cat` too (MFC WEB_ADDDOWNLOADS).
 - **Add Link page** (`?w=addlink&link=`): only shows, the form adds. The manifest
   and "Open magnet links here" register it as the `magnet:` handler. Without a
   session the login form carries `next=addlink&link=…` (the SameSite cookie is not

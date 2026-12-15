@@ -48,6 +48,7 @@ PasteTextDialog::Chrome chromeFor(const AddEd3kFolderDialog::Context& ctx, bool 
     c.readOnlyText = true;
     c.queueCategories = ctx.categories;
     c.categoryOnly = true;
+    c.newCategory = ctx.newCategory;
     // one taken before has its folder already
     if (!existed)
         c.savePathLabel = AddEd3kFolderDialog::tr("Save to:");

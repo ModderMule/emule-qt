@@ -2,7 +2,7 @@
 
 /// @file FileDetailDialog.h
 /// @brief Tabbed file-detail dialog (General / File Names / Comments / Media Info
-///        / Metadata / ED2K Link / Archive Preview).
+///        / Metadata / ED2K Link / ed3k Link / Archive Preview).
 
 #include "CommentsPanel.h"
 #include "DetailDialog.h"
@@ -14,14 +14,15 @@ class QCheckBox;
 class QLabel;
 class QTabWidget;
 class QLineEdit;
-class QTextEdit;
 class QTreeWidget;
 
 namespace eMule {
 
 class ArchiveContentsView;
 class ArchivePreviewLoader;
+class Ed3kLinkPage;
 class IpcClient;
+class LinkPage;
 class FileDetailDialog;
 
 /// Wire a dialog's requestEd2kLink() to the daemon's GetEd2kLink request, so every
@@ -42,10 +43,11 @@ class FileDetailDialog : public DetailDialog {
     Q_OBJECT
 
 public:
-    /// Tab indices matching the original MFC property sheet order.
+    /// Tab indices matching the original MFC property sheet order. Ed3kLink (no MFC page) sits
+    /// after Ed2kLink while ed3k is on: a page to open, not an index.
     enum Tab {
         General = 0, FileNames = 1, Comments = 2,
-        MediaInfo = 3, Metadata = 4, Ed2kLink = 5, ArchivePreview = 6
+        MediaInfo = 3, Metadata = 4, Ed2kLink = 5, ArchivePreview = 6, Ed3kLink = 7
     };
 
     /// Construct from a CBOR details map (as returned by GetDownloadDetails).
@@ -72,7 +74,8 @@ public:
     /// reading. Distinct from applyDetails(), which is the cheap partial refresh.
     void setDetails(const QCborMap& details) override;
 
-    /// The core for the Archive tab of an ed3k download (LookupArchiveContents by root).
+    /// The core for the Archive tab of an ed3k download (LookupArchiveContents by root) and
+    /// the ed3k Link tab (GetEd3kFileLinks).
     void setIpc(IpcClient* ipc);
 
 signals:
@@ -101,10 +104,13 @@ private:
     /// An ed3k download: General, Comments (NOTE records), Media Info, ed3k Link, and for an
     /// archive Archive (contents from ed3k) and Archive Preview.
     void buildEd3kTabs(const QCborMap& details, int tabToSelect);
-    QWidget* createEd3kLinkTab(const QCborMap& details);
+    /// ed3k Link of @p files: ed3k downloads by their root, eD2K files by their MD4
+    QWidget* createEd3kLinkTab(const QList<QCborMap>& files);
+    /// eD2K files get an ed3k Link tab while ed3k is on (or for an ed3k-only file)
+    [[nodiscard]] static bool wantsEd3kLink(const QList<QCborMap>& files);
     /// Hooks the Archive tab up to the core once both exist.
     void attachArchive();
-    void buildMultiTabs(const QCborMap& merged, Tab tabToSelect);
+    void buildMultiTabs(const QList<QCborMap>& files, Tab tabToSelect);
     /// Similar Files, last tab: downloads only, under "Show more controls", with a core.
     void addSimilarFilesTab();
 
@@ -146,13 +152,14 @@ private:
     CommentsPanel* m_commentsPanel      = nullptr;
 
     // ED2K Link tab state
-    QTextEdit* m_linkEdit       = nullptr;
+    LinkPage*  m_ed2kPage       = nullptr;
     QCheckBox* m_chkHashset     = nullptr;
     QCheckBox* m_chkHostname    = nullptr;
     QCheckBox* m_chkHtml        = nullptr;
     QCheckBox* m_chkMediaInfo   = nullptr;   ///< advanced mode, with HTML only
     QString    m_ed2kLink;          ///< plain variant, shown until a request returns
     QString    m_fileHash;
+    Ed3kLinkPage* m_ed3kPage    = nullptr;   ///< ed3k Link tab, asks the core once it is known
 };
 
 } // namespace eMule

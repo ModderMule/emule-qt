@@ -1351,6 +1351,7 @@ bool DaemonApp::start()
                 });
             };
             b.wasRemoved = [join](const QString& url) { return join->wasRemoved(url); };
+            b.defaultDestDir = [] { return thePrefs.ed3kHoster().grabberAddDir; };
             m_linkGrabber->setBackend(std::move(b));
         }
         connect(m_hosterJoin.get(), &ed3k::Ed3kHosterJoin::linkChecked, m_linkGrabber.get(),

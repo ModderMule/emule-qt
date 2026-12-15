@@ -26,6 +26,14 @@ services:
     volumes:
       - ./config:/config
       - ./data:/data
+      # Cloud/NAS folder mounted on the host (rclone, NFS, SMB), shared read-only.
+      # rslave: a host remount (rclone restart) shows up here, see docs/docker.md
+      # - type: bind
+      #   source: /mnt/gdrive
+      #   target: /shares/gdrive
+      #   read_only: true
+      #   bind:
+      #     propagation: rslave
     ports:
       # P2P: container and host port must match, peers are told this port
       - "4662:4662/tcp"

@@ -730,6 +730,33 @@ QStringList Ed3kProxyBuyer::ownVouchedMirrors(quint32 id) const
     return out;
 }
 
+void Ed3kProxyBuyer::lookHost(const QString& url)
+{
+    const auto lid = url.isEmpty() ? std::nullopt : ffi::proxyLinkId(url.toStdString());
+    if (!lid || !m_engine->running())
+        return;
+    const std::string& host = lid->second;
+    if (const auto it = m_hostFound.find(host); it != m_hostFound.end() && now() - it->second.at < kSearchEveryS)
+        return;   // running or fresh
+    std::erase_if(m_hostLookups, [&host](const auto& l) { return l.second == host; });   // never answered
+    const auto lookup = m_engine->search(host);
+    if (!lookup)
+        return;
+    m_hostLookups[*lookup] = host;
+    m_hostFound[host] = {{}, now(), true};
+}
+
+std::optional<int> Ed3kProxyBuyer::hostProxies(const QString& url) const
+{
+    const auto lid = url.isEmpty() ? std::nullopt : ffi::proxyLinkId(url.toStdString());
+    if (!lid)
+        return std::nullopt;
+    const auto it = m_hostFound.find(lid->second);
+    if (it == m_hostFound.end() || it->second.running || now() - it->second.at >= kSearchEveryS)
+        return std::nullopt;
+    return int(std::ranges::count_if(it->second.offers, [this](const auto& o) { return !droppedForGood(o.node.bytes); }));
+}
+
 std::uint64_t Ed3kProxyBuyer::spentToday() const
 {
     return m_day == QDateTime::fromSecsSinceEpoch(now()).date().toString(Qt::ISODate) ? m_spent : 0;
@@ -743,24 +770,27 @@ bool Ed3kProxyBuyer::droppedForGood(const Node& n) const
 
 void Ed3kProxyBuyer::onEvent(const ffi::Event& event)
 {
-    if (m_buys.empty() && m_late.empty())
+    if (m_buys.empty() && m_late.empty() && m_hostLookups.empty())
         return;
     if (const auto* f = std::get_if<ev::ProxyFound>(&event)) {
+        // lookHost(): kept for a download soon after, no download now
+        if (const auto h = m_hostLookups.find(f->lookup); h != m_hostLookups.end()) {
+            m_hostFound[h->second] = {f->proxies, now(), false};
+            const QString host = QString::fromStdString(h->second);
+            m_hostLookups.erase(h);
+            const int n = int(std::ranges::count_if(f->proxies, [this](const auto& o) { return !droppedForGood(o.node.bytes); }));
+            logHosterDebug([&]() -> QString { return QStringLiteral("%1: %2 proxy(s) in Kad").arg(host).arg(n); });
+            emit hostProxiesFound(host, n);
+            return;
+        }
         for (auto& [id, b] : m_buys) {
             const auto at = std::ranges::find_if(b->links, [f](const Mirror& l) { return l.lookup == f->lookup; });
             if (at == b->links.end())
                 continue;
             at->lookup.reset();
             const auto link = std::uint32_t(at - b->links.begin());
-            for (const auto& o : f->proxies) {
-                const From n{o.node.bytes, link};
-                if (droppedForGood(n.node) || b->plan.droppedNode(n.node))
-                    continue;
-                const auto h = m_history.find(n.node);
-                b->offers[n] = {n.node,        o.ad.floor, o.ad.maxSize, o.ad.quota, o.ad.resumable,
-                                h == m_history.end() ? 0 : h->second.pieces, link};
-                b->sources[n] = o.source;
-            }
+            m_hostFound[at->host] = {f->proxies, now(), false};
+            takeOffers(*b, link, f->proxies);
             logHosterDebug([&, n = f->proxies.size()]() -> QString { return QStringLiteral("proxy download: %1 proxy(s) found").arg(n); });
             update(*b);
             return;
@@ -1282,7 +1312,35 @@ void Ed3kProxyBuyer::searchProxies(Buy& b)
         if (l.lookup || l.searchAt > now() || l.url.isEmpty() || !b.plan.usable(i))
             continue;
         l.searchAt = now() + kSearchEveryS;
+        // the link's first search: a lookup of the links window or another download lately answers it
+        // (a later one, e.g. a proxy out of reach, asks Kad anew)
+        const bool first = std::ranges::none_of(b.offers, [i](const auto& o) { return o.first.link == i; });
+        if (const auto f = m_hostFound.find(l.host); first && f != m_hostFound.end() && !f->second.running
+            && !f->second.offers.empty() && now() - f->second.at < kSearchEveryS) {
+            l.searchAt = f->second.at + kSearchEveryS;
+            takeOffers(b, i, f->second.offers);
+            logHosterDebug([&, n = f->second.offers.size()]() -> QString { return QStringLiteral("proxy download: %1 proxy(s) known from a lookup").arg(n); });
+            // as a lookup's answer: on the next turn, not inside this update
+            QTimer::singleShot(0, this, [this, id = b.id] {
+                if (Buy* x = buy(id))
+                    update(*x);
+            });
+            continue;
+        }
         l.lookup = m_engine->search(l.host);
+    }
+}
+
+void Ed3kProxyBuyer::takeOffers(Buy& b, std::uint32_t link, const std::vector<ffi::ProxyOfferInfo>& proxies)
+{
+    for (const auto& o : proxies) {
+        const From n{o.node.bytes, link};
+        if (droppedForGood(n.node) || b.plan.droppedNode(n.node))
+            continue;
+        const auto h = m_history.find(n.node);
+        b.offers[n] = {n.node,        o.ad.floor, o.ad.maxSize, o.ad.quota, o.ad.resumable,
+                       h == m_history.end() ? 0 : h->second.pieces, link};
+        b.sources[n] = o.source;
     }
 }
 

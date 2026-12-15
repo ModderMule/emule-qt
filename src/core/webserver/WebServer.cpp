@@ -3011,10 +3011,14 @@ void WebServer::dispatchActions(const QUrlQuery& query, const QString& page, con
     // First: the page branches below return early (MFC WebServer.cpp:1396 runs it unconditionally)
     // FullyDecoded: PrettyDecoded leaves the '|' separators as %7C
     // several when links are dropped or pasted onto a page
+    // optional "cat" as MFC (WEB_ADDDOWNLOADS); absent: none
     if (m_downloadQueue) {
+        uint32 cat = query.queryItemValue(QStringLiteral("cat")).toUInt();
+        if (!m_preferences || cat >= uint32(m_preferences->categoryCount()))
+            cat = 0;
         for (const QString& ed2k : query.allQueryItemValues(QStringLiteral("ed2k"), QUrl::FullyDecoded))
             if (!ed2k.isEmpty())
-                m_downloadQueue->addDownloadFromED2KLink(ed2k, DownloadQueue::defaultTempDir());
+                m_downloadQueue->addDownloadFromED2KLink(ed2k, {}, cat);
     }
 
     // --- Transfer actions (page=transfer, param "op") ---

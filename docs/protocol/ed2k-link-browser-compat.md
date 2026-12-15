@@ -159,6 +159,11 @@ eMuleQt ships, and §2–§4 are the argument for it.
 handler. `parseED2KLink()` turns `%7C` back into `|` first (`normalizeEd2kLink()`), as MFC
 `CemuleDlg::ProcessED2KLink` does. Until 2026-11-01 eMuleQt rejected these as invalid.
 
+The web share page (`emule-qt.org/open/#<link>`, WP plugin `tpl/client/linkOpener.php`) uses
+this: its "Download file" button gets the link with `|` and the other forbidden host chars before
+the first `/` percent-encoded (`clickHref()`), so Chrome dispatches it. "Copy link" keeps the
+original bytes.
+
 The OS-dispatch routes are still worth having. They serve Safari, `Ed2kSchemeHandler`-registered
 launches, scripted senders, and any future client of the scheme that hands over the raw string.
 They are simply not a Chrome fix.

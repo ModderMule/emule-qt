@@ -15,6 +15,7 @@
 #include "utils/StringUtils.h"
 #include "IpcMessage.h"
 #include "utils/ArgStr.h"
+#include "utils/AddedOrderColumn.h"
 
 #include <QApplication>
 #include <QCborArray>
@@ -43,7 +44,7 @@ using Ipc::IpcMsgType;
 
 namespace {
 
-enum Column { ColName, ColSize, ColHoster, ColStatus, ColSource, ColCount };
+enum Column { ColName, ColSize, ColHoster, ColStatus, ColSource, ColNumber, ColCount };   // append only: saved layouts
 
 /// ColName data: the link id (0 on a package row) and the package id of a package row
 constexpr int kLinkIdRole = Qt::UserRole + 1;
@@ -121,7 +122,8 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
 
     m_tree = new ListTreeWidget(this);
     m_tree->setColumnCount(ColCount);
-    m_tree->setHeaderLabels({tr("File Name"), tr("Size"), tr("Hoster"), tr("Status"), tr("Link")});
+    m_tree->setHeaderLabels({tr("File Name"), tr("Size"), tr("Hoster"), tr("Status"), tr("Link"), tr("Number")});
+    m_tree->headerItem()->setToolTip(ColNumber, tr("The order the links were added in"));
     m_tree->setRootIsDecorated(true);
     m_tree->setUniformRowHeights(true);
     m_tree->setSortingEnabled(true);
@@ -130,7 +132,9 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_tree, 1);
+    const int savedColumns = theUiState.headerStateSectionCount(QStringLiteral("linkGrabberList"));
     m_tree->bindColumns(QStringLiteral("linkGrabberList"), {320});
+    placeAddedOrderColumn(m_tree, QStringLiteral("linkGrabberList"), ColNumber, ColStatus, savedColumns);
     m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
     m_tree->header()->setStretchLastSection(true);
 
@@ -195,11 +199,12 @@ void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
     if (dlg.exec() != QDialog::Accepted)
         return;
     grab(dlg.linksText(), tr("Add Links"), dlg.deepCrawl(), dlg.packageName(), dlg.passwords(), false,
-         dlg.addPaused(), dlg.downloadDir());
+         dlg.addPaused(), dlg.downloadDir(), true);
 }
 
 void LinkGrabberPanel::grab(const QString& text, const QString& source, bool deep, const QString& package,
-                            const QStringList& passwords, bool clipboard, bool paused, const QString& destDir)
+                            const QStringList& passwords, bool clipboard, bool paused, const QString& destDir,
+                            bool remember)
 {
     if (!m_ipc || !m_ipc->isConnected()) {
         QMessageBox::warning(this, tr("Link Grabber"), tr("Not connected to the eMule core."));
@@ -214,7 +219,8 @@ void LinkGrabberPanel::grab(const QString& text, const QString& source, bool dee
     req.append(false);   // into the list
     req.append(clipboard);
     req.append(paused);
-    req.append(destDir);   // empty: incoming
+    req.append(destDir);   // empty: the remembered one
+    req.append(remember);
     QPointer<LinkGrabberPanel> self(this);
     m_ipc->sendRequest(std::move(req), [self, clipboard](const IpcMessage& r) {
         // the clipboard asks quietly: a copied text without new links is no error
@@ -272,6 +278,11 @@ void LinkGrabberPanel::apply(const QCborMap& m, bool all)
     }
     for (const qint64 id : std::as_const(touched))
         updatePackage(id);
+    // links came, went or moved: numbered again
+    if (all || !m.value(QStringLiteral("links")).toArray().isEmpty()
+        || !m.value(QStringLiteral("removedLinks")).toArray().isEmpty()
+        || !m.value(QStringLiteral("removedPackages")).toArray().isEmpty())
+        numberInAddedOrder(m_linkRows, m_packageRows, ColNumber);
     m_filling = false;
     setCrawling(int(m.value(QStringLiteral("crawling")).toInteger()));
 }

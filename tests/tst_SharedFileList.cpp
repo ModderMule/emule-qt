@@ -942,12 +942,17 @@ void tst_SharedFileList::scan_skipsListedExtensions()
     QVERIFY(!writeFile(shareDir, QStringLiteral("movie.mkv.dctmp"), QByteArray(512, 'd')).isEmpty());
     QVERIFY(!writeFile(incoming, QStringLiteral("song.mp3.CRDOWNLOAD"), QByteArray(512, 'c')).isEmpty());
     QVERIFY(!writeFile(shareDir, QStringLiteral("keep.bin"), QByteArray(512, 'k')).isEmpty());
+    // #335: a name without extension, and a folder shared by hand that is listed
+    QVERIFY(!writeFile(shareDir, QStringLiteral("SYNOINDEX_MEDIA_INFO"), QByteArray(512, 's')).isEmpty());
+    const QString eaDir = shareDir + QStringLiteral("/@eaDir");
+    QVERIFY(!writeFile(eaDir, QStringLiteral("thumb.jpg"), QByteArray(512, 't')).isEmpty());
 
     const QStringList saved = thePrefs.skippedShareExtensions();
-    thePrefs.setSkippedShareExtensions({QStringLiteral(".dctmp"), QStringLiteral("crdownload")});
+    thePrefs.setSkippedShareExtensions({QStringLiteral(".dctmp"), QStringLiteral("crdownload"),
+                                        QStringLiteral("SYNOINDEX_MEDIA_INFO"), QStringLiteral("@EADIR/")});
     thePrefs.setConfigDir(tmp.path());
     thePrefs.setIncomingDir(incoming);
-    thePrefs.setSharedDirs({shareDir});
+    thePrefs.setSharedDirs({shareDir, eaDir});
 
     KnownFileList knownFiles;
     SharedFileList shared(&knownFiles);

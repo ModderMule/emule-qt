@@ -446,6 +446,17 @@ QString WebServer::buildAddLinkPage(bool isAdmin, const QUrlQuery& query)
     QHash<QString, QString> vars;
     vars[QStringLiteral("AddLinkText")] = htmlText(query.queryItemValue(QStringLiteral("link"), QUrl::FullyDecoded));
     vars[QStringLiteral("FormOff")] = isAdmin ? QString() : QStringLiteral("disabled");
+    // #93: category to file the downloads in; index 0 = none (auto-categorisation still runs)
+    QString catOptions = QStringLiteral("<option value=\"0\">%1</option>").arg(htmlText(tr("No category")));
+    if (m_preferences) {
+        const QList<DownloadCategory> cats = m_preferences->categories();
+        for (qsizetype i = 1; i < cats.size(); ++i)
+            catOptions += QStringLiteral("<option value=\"%1\">%2</option>")
+                              .arg(argStr(i), argStr(htmlText(cats.at(i).displayName())));
+    }
+    vars[QStringLiteral("AddLinkCategoryOptions")] = catOptions;
+    vars[QStringLiteral("AddLinkPackageHidden")] =
+        m_hosterBackend && m_hosterBackend->available() ? QString() : QStringLiteral("hidden");
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("ADDLINK")), vars);
 }
 
@@ -459,10 +470,28 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
         errors << tr("%1: %2").arg(what.left(80), why);
     };
 
+    // #93: category (eD2K, ed3k, Usenet, collections) and hoster package; absent = none,
+    // so a paste or drop onto a page adds as before
+    const int pickedCat = form.queryItemValue(QStringLiteral("cat")).toInt();   // -1: "New category..."
+    int category = pickedCat;
+    if (category < 0 || !m_preferences || category >= m_preferences->categoryCount())
+        category = 0;
+    const QString newCat = pickedCat != -1 ? QString()
+        : form.queryItemValue(QStringLiteral("newcat"), QUrl::FullyDecoded).simplified().left(100);
+    if (!newCat.isEmpty() && (!formLinks(form).isEmpty() || !uploads.isEmpty())) {
+        // an existing one of that name is reused
+        if (const int index = qbitCategoryIndex(newCat, true); index > 0)
+            category = index;
+        else
+            refuse(newCat, tr("category not created"));
+    }
+    const QString package = form.queryItemValue(QStringLiteral("package"), QUrl::FullyDecoded)
+                                .simplified().left(200);
+
     for (const QString& link : formLinks(form)) {
         const QString lower = link.left(10).toLower();
         if (lower.startsWith(u"ed2k://")) {
-            if (m_downloadQueue && m_downloadQueue->addDownloadFromED2KLink(link, DownloadQueue::defaultTempDir()))
+            if (m_downloadQueue && m_downloadQueue->addDownloadFromED2KLink(link, {}, uint32(category), paused))
                 ++added;
             else
                 refuse(link, tr("not added"));
@@ -471,7 +500,7 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
                 refuse(link, tr("ed3k is off."));
                 continue;
             }
-            const Ed3kWebBackend::AddResult r = m_ed3kBackend->addLink(link, 0, paused);
+            const Ed3kWebBackend::AddResult r = m_ed3kBackend->addLink(link, category, paused);
             if (r.root.isEmpty())
                 refuse(link, r.error.isEmpty() ? tr("not added") : r.error);
             else
@@ -491,6 +520,7 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
             if (QUrl(link).path().endsWith(QStringLiteral(".nzb"), Qt::CaseInsensitive) && usenetAvailable()) {
                 UsenetWebAddOptions options;
                 options.paused = paused;
+                options.category = m_usenetBackend->categoryExists(category) ? category : 0;
                 ++pending;
                 // answers later: write to the session that asked, not the current one
                 m_usenetBackend->addNzbUrl(link, options,
@@ -504,7 +534,7 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
                         n->second.ui = tr("%1: %2").arg(link.left(80), r.error);
                     });
             } else if (m_hosterBackend && m_hosterBackend->available()) {
-                const int n = m_hosterBackend->addLinks(link, {});
+                const int n = m_hosterBackend->addLinks(link, package);
                 if (n > 0)
                     added += n;
                 else
@@ -537,6 +567,7 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
             }
             UsenetWebAddOptions options;
             options.paused = paused;
+            options.category = m_usenetBackend->categoryExists(category) ? category : 0;
             const UsenetWebAddResult r = m_usenetBackend->addNzb(file.data, file.fileName, options);
             if (r.ok())
                 ++added;
@@ -559,7 +590,7 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
             for (const auto& [key, entry] : collection.files()) {
                 const ops::AddOutcome r = ops::addDownloadFromSearch(
                     md4str(entry->fileHash()), entry->fileName(), static_cast<uint64>(entry->fileSize()), {},
-                    0, 0, paused);
+                    category, 0, paused);
                 if (r.status.ok())
                     ++added;
                 else

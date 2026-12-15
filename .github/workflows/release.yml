@@ -562,15 +562,17 @@ jobs:
   # Mirror of the published release on SourceForge (binaries + main-repo source
   # tarball, no private submodules). Not in any needs: an SF outage never holds
   # back anything; retry with Actions -> SourceForge.
-  sourceforge:
-    name: SourceForge mirror
-    needs: [guard, release]
-    permissions:
-      contents: read
-    uses: ./.github/workflows/sourceforge.yml
-    secrets: inherit
-    with:
-      tag: ${{ needs.guard.outputs.tag }}
+  # Off: SF imports GitHub releases itself (project Admin -> Import -> GitHub
+  # mirroring). Manual run via Actions -> SourceForge still works.
+  # sourceforge:
+  #   name: SourceForge mirror
+  #   needs: [guard, release]
+  #   permissions:
+  #     contents: read
+  #   uses: ./.github/workflows/sourceforge.yml
+  #   secrets: inherit
+  #   with:
+  #     tag: ${{ needs.guard.outputs.tag }}
 
   # Update manifest (https://emule-qt.org/pub/emuleqt-version.json): announces the
   # version only now that the assets exist. scripts/update-manifest.sh sets

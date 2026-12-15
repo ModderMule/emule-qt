@@ -808,7 +808,10 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
         QList<Ed3kLinkMenu::File> links;
         for (const SharedFileRow* f : sel)   // an ed3k-only file by its root (ed3k off too)
             links.append({f->ed3kOnly ? f->ed3kRoot : f->hash, f->fileName, f->fileSize});
-        Ed3kLinkMenu::addActions(m_contextMenu, this, m_ipc, links);
+        // "ed3k Links..." is a tab of File Details, as "eD2K Links..." is
+        Ed3kLinkMenu::addActions(m_contextMenu, this, m_ipc, links, [this, hashes] {
+            fetchAndShowSharedFileDetails(hashes, FileDetailDialog::Ed3kLink);
+        });
     }
     // batch 15, hops.md §1: move to the other ed3k key (asks first); all selected under one key
     {
@@ -2549,6 +2552,7 @@ void SharedFilesPanel::fetchAndShowSharedFileDetails(const QStringList& hashes, 
                 return;
             auto* dlg = new FileDetailDialog(pending->files,
                                              static_cast<FileDetailDialog::Tab>(tab), this);
+            dlg->setIpc(m_ipc);   // the ed3k Link tab
             connectCommentFilter(dlg, m_ipc);
             connectCommentPosting(dlg, m_ipc);   // one Apply for all (#123)
             dlg->show();
@@ -3155,8 +3159,10 @@ void SharedFilesPanel::showSharedDirMenu(QTreeWidgetItem* item, const QPoint& gl
         QList<Ed3kLinkMenu::File> links;
         if (state.link)
             for (const SharedFileRow* f : files)
-                links.append({f->hash, f->fileName, f->fileSize});
-        Ed3kLinkMenu::addActions(&menu, this, m_ipc, links);
+                links.append({f->ed3kOnly ? f->ed3kRoot : f->hash, f->fileName, f->fileSize});
+        Ed3kLinkMenu::addActions(&menu, this, m_ipc, links, [this, hashes] {
+            fetchAndShowSharedFileDetails(hashes, FileDetailDialog::Ed3kLink);
+        });
     }
 
     menu.addSeparator();

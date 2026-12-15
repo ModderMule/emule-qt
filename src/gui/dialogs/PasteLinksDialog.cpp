@@ -13,24 +13,28 @@ namespace eMule {
 
 namespace {
 
-PasteTextDialog::Chrome pasteLinksChrome(const QStringList& categories)
+PasteTextDialog::Chrome pasteLinksChrome(const QStringList& categories,
+                                         PasteTextDialog::NewCategoryFn newCategory)
 {
     PasteTextDialog::Chrome chrome{PasteLinksDialog::tr("Paste eD2K Links"),
                                    QStringLiteral(":/icons/eD2kLinkPaste.ico"),
                                    PasteLinksDialog::tr("eD2K Links:"),
                                    PasteLinksDialog::tr("Paste one or more ed2k:// links here, one per line..."),
                                    PasteLinksDialog::tr("Download")};
-    if (categories.size() > 1) {
+    // without "New..." only when there is a category to pick (MFC hides its tabs then)
+    if (categories.size() > 1 || (newCategory && !categories.isEmpty())) {
         chrome.queueCategories = categories;
         chrome.categoryOnly = true;
+        chrome.newCategory = std::move(newCategory);
     }
     return chrome;
 }
 
 } // namespace
 
-PasteLinksDialog::PasteLinksDialog(IpcClient* ipc, const QStringList& categories, QWidget* parent)
-    : PasteTextDialog(pasteLinksChrome(categories), parent)
+PasteLinksDialog::PasteLinksDialog(IpcClient* ipc, const QStringList& categories,
+                                   NewCategoryFn newCategory, QWidget* parent)
+    : PasteTextDialog(pasteLinksChrome(categories, std::move(newCategory)), parent)
     , m_ipc(ipc)
 {
     // the clipboard's eD2K / ed3k links, if any
@@ -77,7 +81,7 @@ void PasteLinksDialog::onAccepted()
             // if (result.added > 0 || result.httpCacheConfigs > 0 || result.torrentLinks > 0)
             // if (result.added > 0 || result.httpCacheConfigs > 0 || result.torrentLinks > 0 || result.ed3kPassLinks > 0)
             if (result.added > 0 || result.httpCacheConfigs > 0 || result.torrentLinks > 0 || result.ed3kPassLinks > 0
-                || result.ed3kLinks > 0)
+                || result.ed3kLinks > 0 || result.hosterContainers > 0)
                 self->accept();
         },
         {}, queueCategory());

@@ -150,6 +150,9 @@ void handleFileLinks(const IpcMessage& msg, const std::function<void(const IpcMe
 {
     QCborArray links;
 #ifdef EMULE_HAVE_ED3K
+    // options (link tab): ed2k= unless told not to
+    const QCborValue ed2kOpt = msg.fieldCount() > 1 ? msg.fieldMap(1).value(QStringLiteral("ed2k")) : QCborValue();
+    const bool withEd2k = !ed2kOpt.isBool() || ed2kOpt.toBool();
     for (const auto& v : msg.fieldArray(0)) {
         const QCborMap m = v.toMap();
         const QByteArray raw = QByteArray::fromHex(m.value(QStringLiteral("h")).toString().toLatin1());
@@ -163,7 +166,7 @@ void handleFileLinks(const IpcMessage& msg, const std::function<void(const IpcMe
             // an ed3k-only file's key is no eD2K hash: no ed2k= in its link
             const KnownFile* kf = theApp.sharedFileList
                 ? theApp.sharedFileList->getFileByID(reinterpret_cast<const uint8*>(raw.constData())) : nullptr;
-            if (!kf || kf->hasEd2kHash()) {
+            if (withEd2k && (!kf || kf->hasEd2kHash())) {
                 ed2k.emplace();
                 std::copy_n(reinterpret_cast<const std::uint8_t*>(raw.constData()), 16, ed2k->begin());
             }

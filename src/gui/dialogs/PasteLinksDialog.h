@@ -16,8 +16,9 @@ public:
     /// @param categories the download categories, index 0 ("All") first; a category
     ///                   box is offered when there is more than that one
     ///                   (MFC CDirectDownloadDlg hides its tabs without categories)
+    /// @param newCategory offers "New..." in the category box (then shown always); null: none
     explicit PasteLinksDialog(IpcClient* ipc, const QStringList& categories = {},
-                              QWidget* parent = nullptr);
+                              NewCategoryFn newCategory = {}, QWidget* parent = nullptr);
 
 protected:
     void onAccepted() override;

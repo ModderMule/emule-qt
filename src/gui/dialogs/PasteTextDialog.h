@@ -17,6 +17,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <optional>
 
 class QCheckBox;
@@ -33,6 +34,11 @@ class PasteTextDialog : public RememberedSizeDialog {
     Q_OBJECT
 
 public:
+    /// Asks the user for a new category; calls back with its index and the
+    /// updated name list once the core has it (never when cancelled).
+    using NewCategoryFn =
+        std::function<void(std::function<void(int index, const QStringList& names)>)>;
+
     /// Everything the subclasses differ in visually.
     struct Chrome {
         QString title;
@@ -61,6 +67,9 @@ public:
         /// With queueCategories: only the category box, without priority and
         /// "Start paused" — an eD2K paste has a category and nothing else to choose.
         bool categoryOnly = false;
+
+        /// With queueCategories: a "New..." entry last in the category box (report #93).
+        NewCategoryFn newCategory{};
 
         /// Label for an optional "save to" folder row, empty for none. The
         /// torrent dialogs want it; empty text there means the daemon's default.
@@ -143,6 +152,9 @@ protected:
     virtual void onAccepted() = 0;
 
 private:
+    /// Fill the category box with @p names (index = item data), "New..." last when offered.
+    void fillCategories(const QStringList& names, bool offerNew);
+
     QLabel* m_label = nullptr;
     QPlainTextEdit* m_edit = nullptr;
     QLineEdit* m_password = nullptr;   ///< null unless Chrome::passwordLabel was set
@@ -151,6 +163,7 @@ private:
     QComboBox* m_category = nullptr;
     QComboBox* m_priority = nullptr;
     QCheckBox* m_paused = nullptr;
+    int m_categoryPicked = 0;            ///< box row before "New..." was picked
     QList<QCheckBox*> m_options;         ///< one per Chrome::optionLabels
     QLineEdit* m_savePath = nullptr;     ///< null unless Chrome::savePathLabel was set
     QPushButton* m_savePathBrowse = nullptr;

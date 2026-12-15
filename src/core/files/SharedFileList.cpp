@@ -30,6 +30,7 @@
 #include "transfer/UploadDiskIOThread.h"
 #include "utils/FileDate.h"
 #include "utils/PathUtils.h"
+#include "utils/FolderMounts.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
@@ -2075,6 +2076,7 @@ QStringList SharedFileList::walkShareTrees(const ShareRules& rules)
     QStringList folders;
     QSet<QString> walked;
     QString rootKey;   // the tree being walked: only folders below it are excluded
+    const QStringList skipped = thePrefs.skippedShareExtensions();   // "@eadir/" ...
     const auto excluded = [&rules, &rootKey](const QString& key) {
         const auto hit = [&](const QString& ex) {
             return !ex.isEmpty() && ex.startsWith(rootKey + u'/')
@@ -2088,7 +2090,7 @@ QStringList SharedFileList::walkShareTrees(const ShareRules& rules)
             return;
         walked.insert(canonical);
         for (const QFileInfo& fi : QDir(dir).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            if (fi.fileName().startsWith(u'.'))
+            if (fi.fileName().startsWith(u'.') || Preferences::isSkippedFolder(fi.fileName(), skipped))
                 continue;
             const QString path = fi.absoluteFilePath();
             if (excluded(pathKey(path)))
@@ -2106,14 +2108,22 @@ QStringList SharedFileList::walkShareTrees(const ShareRules& rules)
 
 QString SharedFileList::treeKey(const ShareRules& rules)
 {
+    // skipped folder entries: a change re-walks the trees
+    QStringList folders = thePrefs.skippedShareExtensions();
+    folders.removeIf([](const QString& e) { return !e.endsWith(u'/'); });
     return rules.treeRootKeys.join(u'\n') + u'\x1f' + rules.treeExcluded.join(u'\n')
-        + u'\x1f' + rules.usenetTempRoot;
+        + u'\x1f' + rules.usenetTempRoot + u'\x1f' + folders.join(u'\n');
 }
 
 QList<ListedFile> SharedFileList::scanDirectory(const QString& dir)
 {
     QList<ListedFile> listing;
     if (!QDir(dir).exists())
+        return listing;
+    // user list (Files page): other apps' unfinished downloads, never hashed;
+    // folder entries ("@eadir/") drop the whole folder, also one shared by hand
+    const QStringList skippedExts = thePrefs.skippedShareExtensions();
+    if (Preferences::inSkippedFolder(dir, skippedExts))
         return listing;
 
 #ifdef Q_OS_WIN
@@ -2122,8 +2132,6 @@ QList<ListedFile> SharedFileList::scanDirectory(const QString& dir)
 #else
     const QDir::Filters filters = QDir::Files | QDir::NoDotAndDotDot;
 #endif
-    // user list (Files page): other apps' unfinished downloads, never hashed
-    const QStringList skippedExts = thePrefs.skippedShareExtensions();
     QDirIterator it(dir, filters);
     while (it.hasNext()) {
         it.next();
@@ -3556,6 +3564,8 @@ void SharedFileList::listThenRescan(const QStringList& scopeDirs, const QStringL
 SharedFileList::DirListings SharedFileList::listByVolume(const QStringList& dirs,
                                                          const std::function<void(DirListings)>& volumeDone)
 {
+    // Windows folder mounts (C:\\Cloud) get their own volume, found before grouping
+    detectFolderMounts(dirs);
     // grouped by volume, in the order given (incoming dirs first)
     QList<QPair<QString, QStringList>> volumes;
     for (const QString& dir : dirs) {

@@ -116,6 +116,27 @@ EOF
     log "Wrote first-run $PREFS"
 fi
 
+# -- Cloud/network mounts bound in -------------------------------------------
+# A host rclone/NFS/SMB mount bound in without propagation is a snapshot: when the
+# host remounts it (rclone restart), the container keeps an empty folder.
+# mountinfo: id parent maj:min root mountpoint opts [optional...] - fstype source superopts
+if [ -r /proc/self/mountinfo ]; then
+    while IFS= read -r line; do
+        pre="${line%% - *}"
+        post="${line#* - }"
+        fstype="${post%% *}"
+        case "$fstype" in
+            fuse.rclone|fuse.s3fs|fuse.gcsfuse|fuse.sshfs|fuse.goofys|fuse.blobfuse*|nfs|nfs4|cifs|smb3|davfs) ;;
+            *) continue ;;
+        esac
+        case " $pre " in
+            *" master:"*|*" shared:"*) continue ;;   # follows host remounts
+        esac
+        mnt="$(echo "$pre" | cut -d' ' -f5)"
+        log "WARNING: $mnt ($fstype) is bound without mount propagation; a host remount leaves it empty here. Bind it with bind-propagation=rslave (docker -v host:$mnt:ro,rslave) - see docs/docker.md"
+    done < /proc/self/mountinfo
+fi
+
 # -- Drop privileges ---------------------------------------------------------
 if [ "$(id -u)" = "0" ]; then
     # Config is small: fix it all. Data may be huge: top-level dirs only.

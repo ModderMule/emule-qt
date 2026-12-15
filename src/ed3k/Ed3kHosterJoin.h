@@ -394,6 +394,14 @@ public:
     /// 2: an account at @p host that is premium with traffic left, or a multi-hoster that
     /// downloads it now; 1: any other account; 0: none.
     [[nodiscard]] int accountTier(const QString& host) const;
+    /// What a download of @p url would use: accountTier(), the multi-hoster's domain (via), or
+    /// ed3k proxies in Kad when no premium login of the user's takes it (proxy).
+    struct AccountUse {
+        int tier = 0;
+        QString via;
+        bool proxy = false;
+    };
+    [[nodiscard]] AccountUse accountUse(const QString& url) const;
     /// The hoster's own stored login (no multi-hoster) and what its last check found: the
     /// hoster proxy's view of premium and traffic (proxy.md §2, §3).
     struct OwnAccount {
@@ -787,6 +795,9 @@ private:
     /// @p then once Complete.
     void finish(Entry& e, std::function<void(Entry&)> then = {});
     QString moveComplete(Entry& e, const QString& dir);
+    /// "Move to" of an archive waiting for its set: unpacks into @p dest; moved to the
+    /// hoster-archives folder of dest's disk (@p tempDir adopted if it has none), else stays.
+    QString moveWaitingArchive(Entry& e, const QString& tempDir, const QString& dest, QString* folder);
     /// Its folder; joins the package of its name already there
     void setDestDir(Entry& e, const QString& dir);
     void finishMoved(Entry& e, const QString& to, bool archive, bool vouched, const QStringList& mirrors);

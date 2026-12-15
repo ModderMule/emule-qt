@@ -371,6 +371,15 @@ void Ed3kHosterJoin::setProxyBuyer(Ed3kProxyBuyer* buyer)
         if (Entry* e = find(id); e && e->item.viaProxy)
             checkProxyLinks(*e);
     });
+    // proxies found: checked links of that hoster go out again, now with "via ed3k proxy"
+    connect(buyer, &B::hostProxiesFound, this, [this](const QString& host, int count) {
+        if (count <= 0)
+            return;
+        const QString site = siteOf(host);
+        for (const auto& [url, c] : m_checks)
+            if (siteOf(QUrl(url).host().toLower()) == site)
+                emit linkChecked(url, c);
+    });
     connect(buyer, &B::phaseChanged, this, &Ed3kHosterJoin::onProxyPhase);
     connect(buyer, &B::blockReady, this, &Ed3kHosterJoin::onProxyBlock);
     connect(buyer, &B::piecesLost, this, &Ed3kHosterJoin::onProxyLost);
@@ -792,6 +801,8 @@ QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir, QString* folder, 
     if (e->item.state == State::Complete) {
         if (folder)
             folder->clear();   // no temp dir: nothing unfinished goes there
+        if (e->item.reason == Reason::UnpackWaiting)
+            return moveWaitingArchive(*e, dir, dest.isEmpty() ? dir : dest, folder);
         return moveComplete(*e, dest.isEmpty() ? dir : dest);
     }
     const QString base = QDir::cleanPath(QDir::fromNativeSeparators(dir));
@@ -874,9 +885,9 @@ QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir, QString* folder, 
 
 QString Ed3kHosterJoin::moveComplete(Entry& e, const QString& dir)
 {
-    // an archive waits in Temp for its set, or is being extracted
+    // being extracted: the job has its folder already (a waiting one goes via moveWaitingArchive)
     if (e.item.reason == Reason::UnpackWaiting || e.item.reason == Reason::Unpacking)
-        return QStringLiteral("waits to be unpacked");
+        return QStringLiteral("being unpacked");
     const QString base = QDir::cleanPath(QDir::fromNativeSeparators(dir));
     if (base.isEmpty() || QDir::isRelativePath(base))
         return QStringLiteral("cannot use %1").arg(dir);
@@ -1354,6 +1365,9 @@ bool Ed3kHosterJoin::checkLinks(const QStringList& urls)
         if (l.size() != 1)
             continue;
         const QString& url = l.first();
+        // no premium login of the user's takes it: are there proxies (Account column)?
+        if (m_buyer && m_prefs.proxyBuy != 0 && accountUse(url).tier < 2)
+            m_buyer->lookHost(url);
         // an item's link is the item's: its state says what there is to say
         if (const auto c = itemCheck(url)) {
             setCheck(url, *c);
@@ -1385,6 +1399,23 @@ int Ed3kHosterJoin::accountTier(const QString& host) const
     if (own >= 2)
         return own;
     return debridFor(host, 0).first ? 2 : own;
+}
+
+Ed3kHosterJoin::AccountUse Ed3kHosterJoin::accountUse(const QString& url) const
+{
+    const QString host = QUrl(url).host().toLower();
+    AccountUse u;
+    u.tier = ownTier(host);
+    if (u.tier >= 2)
+        return u;
+    if (const auto [a, h] = debridFor(host, 0); a) {
+        u.tier = 2;
+        u.via = a->host;
+        return u;
+    }
+    // proxy.md: others' premium logins, fetched for credits
+    u.proxy = m_buyer && m_prefs.proxyBuy != 0 && m_buyer->hostProxies(url).value_or(0) > 0;
+    return u;
 }
 
 std::optional<Ed3kHosterJoin::OwnAccount> Ed3kHosterJoin::ownAccount(const QString& host) const
@@ -6462,6 +6493,77 @@ bool Ed3kHosterJoin::accountFresh(const Ed3kHosterAccount& a, qint64 ttlMs) cons
     // failed: again sooner
     const bool failed = !st.error.isEmpty();
     return nowMs() - (failed ? st.failedAt : st.at) < (failed ? std::min(ttlMs, kFailedAccountTtlMs) : ttlMs);
+}
+
+QString Ed3kHosterJoin::moveWaitingArchive(Entry& e, const QString& tempDir, const QString& dest, QString* folder)
+{
+    const QString d = QDir::cleanPath(QDir::fromNativeSeparators(dest));
+    if (d.isEmpty() || QDir::isRelativePath(d))
+        return QStringLiteral("cannot use %1").arg(dest);
+    // the job reads destDirOf() when it starts: unpacks there
+    if (d != e.item.destDir)
+        setDestDir(e, d);
+    // another disk without a temp dir: the chosen one becomes it, like for an unfinished file
+    const QString base = QDir::cleanPath(QDir::fromNativeSeparators(tempDir));
+    if (!base.isEmpty() && !QDir::isRelativePath(base) && !m_tempDirs.contains(base)
+        && tempDirOnVolumeOf(m_tempDirs, destDirOf(e.item)).isEmpty()) {
+        m_tempDirs.append(base);
+        if (folder)
+            *folder = base;
+    }
+    const QString from = e.item.file;
+    const QString target = archiveDirOf(e.item);
+    changed(e);
+    save();
+    if (QDir::cleanPath(QFileInfo(from).absolutePath()) == target || !QFileInfo(from).isFile())
+        return {};   // same disk: only the folder it unpacks into changed
+    if (!QDir().mkpath(target))
+        return QStringLiteral("cannot use %1").arg(target);
+    const QString to = freePath(target, QFileInfo(from).fileName());
+    const bool held = e.item.unverified && m_hold;
+    if (held)
+        m_hold({to}, true);
+    const quint32 id = e.item.id;
+    const auto done = [this, id, from, to, held](const QString& error) {
+        Entry* e = find(id);
+        if (e) {
+            e->moving = false;
+            e->moveProgress.reset();
+            e->item.movePermille = -1;
+        }
+        if (!error.isEmpty()) {
+            if (held && !QFileInfo::exists(to))
+                m_hold({to}, false);
+            logWarning(QStringLiteral("cannot move \"%1\": %2").arg(QFileInfo(from).fileName(), error));
+        } else {
+            if (held)
+                m_hold({from}, false);
+            if (e)
+                e->item.file = to;
+            QDir().rmdir(QFileInfo(from).absolutePath());   // the package's archive folder, when empty
+            logInfo(QStringLiteral("moved \"%1\" to %2").arg(QFileInfo(to).fileName(), QFileInfo(to).absolutePath()));
+        }
+        if (!e)
+            return;
+        changed(*e);
+        save();
+        if (const auto del = std::exchange(e->removeAfterMove, std::nullopt)) {
+            remove(id, *del);
+            return;
+        }
+        queueUnpacks();   // the set may be whole there now
+    };
+    if (renameOnVolume(from, to)) {
+        done({});
+        return {};
+    }
+    e.moving = true;   // queueUnpacks waits for it
+    e.moveProgress = std::make_shared<std::atomic<int>>(0);
+    e.item.movePermille = 0;
+    changed(e);
+    logInfo(QStringLiteral("moving \"%1\" to %2").arg(QFileInfo(from).fileName(), target));
+    relocateInBackground(from, to, e.item.size, done, e.moveProgress);
+    return {};
 }
 
 } // namespace eMule::ed3k

@@ -847,7 +847,7 @@ void tst_MetaSearchGui::webLinksDialog_downloadLabelAndMenu()
     list->topLevelItem(1)->setCheckState(0, Qt::Unchecked);
     QCOMPARE(b->text(), WebLinksDialog::tr("Download (%1)").arg(2));
 
-    // the menu: Download (bold, an icon), then Check / Uncheck Selected
+    // the menu: Download (bold, an icon), Copy Link(s), then Check / Uncheck Selected
     QStringList texts;
     QString bold;
     bool downloadIcon = false;
@@ -870,8 +870,8 @@ void tst_MetaSearchGui::webLinksDialog_downloadLabelAndMenu()
     });
     const QRect r = list->visualItemRect(list->topLevelItem(0));
     QMetaObject::invokeMethod(list, "customContextMenuRequested", Q_ARG(QPoint, r.center()));
-    QCOMPARE(texts, (QStringList{WebLinksDialog::tr("Download"), WebLinksDialog::tr("Check Selected"),
-                                 WebLinksDialog::tr("Uncheck Selected")}));
+    QCOMPARE(texts, (QStringList{WebLinksDialog::tr("Download"), WebLinksDialog::tr("Copy Link(s)"),
+                                 WebLinksDialog::tr("Check Selected"), WebLinksDialog::tr("Uncheck Selected")}));
     QVERIFY(downloadIcon);
     QCOMPARE(bold, WebLinksDialog::tr("Download"));
     QCOMPARE(list->topLevelItem(0)->checkState(0), Qt::Unchecked);

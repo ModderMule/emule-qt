@@ -308,6 +308,8 @@ private:
 public:
     /// The download categories, index 0 ("All") first — for dialogs that offer one.
     [[nodiscard]] QStringList categoryNames() const;
+    /// An add dialog's "New..." category entry (CategoryTabBar::newCategoryFn).
+    [[nodiscard]] std::function<void(std::function<void(int, const QStringList&)>)> newCategoryFn() const;
 private:
     void cleanupSelectedDownloadNames();   ///< Ctrl+F2, or F2 with several files selected
     void pasteDownloadLinks();        ///< MP_PASTE (Ctrl+V): eD2K and ed3k links

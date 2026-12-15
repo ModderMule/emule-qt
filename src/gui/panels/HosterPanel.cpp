@@ -40,6 +40,7 @@
 #include "IpcMessage.h"
 #include "app/SkinIcons.h"
 #include "utils/ArgStr.h"
+#include "utils/AddedOrderColumn.h"
 
 #include <QAction>
 #include <QApplication>
@@ -88,7 +89,7 @@ using Ipc::IpcMsgType;
 
 namespace {
 
-enum Column { ColName, ColSize, ColProgress, ColSpeed, ColHoster, ColStatus, ColSource, ColCount };
+enum Column { ColName, ColSize, ColProgress, ColSpeed, ColHoster, ColStatus, ColSource, ColNumber, ColCount };   // append only: saved layouts
 
 /// ColName data: the item id (0 on a package row) and the package id of a package row
 constexpr int kItemIdRole = Qt::UserRole + 1;
@@ -525,7 +526,8 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_tree->setObjectName(QStringLiteral("hosterList"));
     m_tree->setColumnCount(ColCount);
     m_tree->setHeaderLabels({tr("File Name"), tr("Size"), tr("Progress"), tr("Speed"), tr("Hoster"), tr("Status"),
-                             tr("Source")});
+                             tr("Source"), tr("Number")});
+    m_tree->headerItem()->setToolTip(ColNumber, tr("The order the downloads were added in"));
     m_tree->setRootIsDecorated(true);   // packages hold their items
     m_tree->setUniformRowHeights(true);
     m_tree->setSortingEnabled(true);
@@ -538,7 +540,9 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_tree, 1);
+    const int savedColumns = theUiState.headerStateSectionCount(QStringLiteral("hosterList"));
     m_tree->bindColumns(QStringLiteral("hosterList"), {320});
+    placeAddedOrderColumn(m_tree, QStringLiteral("hosterList"), ColNumber, ColStatus, savedColumns);
     // After the restore: an older saved state pinned the name column to Stretch
     m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
     m_textFilter->setIgnoredColumns({ColProgress});   // bar only
@@ -715,7 +719,7 @@ void HosterPanel::addLinks(const QStringList& links, const QString& package)
 }
 
 void HosterPanel::addLinks(const QList<QStringList>& files, const QString& package, qint64 packageId,
-                           const QStringList& passwords, bool paused, const QString& destDir)
+                           const QStringList& passwords, bool paused, const QString& destDir, bool remember)
 {
     if (!m_ipc || files.isEmpty())
         return;
@@ -737,7 +741,8 @@ void HosterPanel::addLinks(const QList<QStringList>& files, const QString& packa
     req.append(QCborArray::fromStringList(passwords));
     req.append(QCborMap{});   // archive entries: all
     req.append(paused);
-    req.append(destDir);   // empty: incoming
+    req.append(destDir);   // empty: the remembered one
+    req.append(remember);
     m_ipc->sendRequest(std::move(req), [this](const IpcMessage& r) {
         if (!r.fieldBool(0))
             QMessageBox::warning(this, tr("Hoster links"), r.fieldMap(1).value(QStringLiteral("error")).toString());
@@ -763,7 +768,7 @@ void HosterPanel::promptAddLinks(const QStringList& prefill)
     QList<QStringList> files;
     for (const QString& link : dlg.links())
         files.append(QStringList{link});
-    addLinks(files, dlg.packageName(), 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir());
+    addLinks(files, dlg.packageName(), 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir(), true);
 }
 
 void HosterPanel::openContainerFiles(const QStringList& paths, bool toGrabber)
@@ -941,6 +946,7 @@ void HosterPanel::refresh()
         m_cacheAt.clear();
         applyProxyCache(m_cacheRows);
         updateBulkPackages();
+        renumber();
         m_bulkFill = false;
         updateProxyFeedback();
         updateFilterCounts();
@@ -1038,6 +1044,8 @@ void HosterPanel::upsert(const QCborMap& item)
     QTreeWidgetItem* row = m_rows.value(id);
     if (!row || row->parent() != parent || (sortedByLiveColumn() && old != item))
         m_sortHold.hold();
+    if (!row || row->parent() != parent)
+        m_renumber = true;
     if (row && row->parent() != parent) {
         // moved between packages: take it out, put it back under the new parent
         if (QTreeWidgetItem* from = row->parent())
@@ -1073,6 +1081,7 @@ void HosterPanel::removeRow(qint64 id)
 {
     const qint64 pkg = m_items.take(id).value(QStringLiteral("packageId")).toInteger();
     delete m_rows.take(id);
+    m_renumber = true;
     if (pkg != 0)
         m_bulkPackages.insert(pkg);
     if (!m_summaryTimer->isActive())
@@ -1979,7 +1988,7 @@ void HosterPanel::onContainer(const QCborMap& c, const QCborArray& links)
             if (!name.isEmpty() || rows.at(i).package == pkg)
                 files.append(QStringList{rows.at(i).url});
         if (!files.isEmpty())
-            addLinks(files, pkg, 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir());
+            addLinks(files, pkg, 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir(), true);
     }
 }
 
@@ -2161,6 +2170,7 @@ void HosterPanel::updateSummaries()
     QElapsedTimer took;
     took.start();
     updateBulkPackages();
+    renumber();
     updateFilterCounts();
     updateProxyFeedback();
     // pushes that come one per loop turn: a long list is not summed for each
@@ -2171,6 +2181,17 @@ bool HosterPanel::sortedByLiveColumn() const
 {
     const int col = m_tree->sortColumn();
     return col == ColProgress || col == ColSpeed || col == ColStatus;
+}
+
+void HosterPanel::renumber()
+{
+    if (!std::exchange(m_renumber, false))
+        return;
+    if (m_tree->sortColumn() == ColNumber)
+        m_sortHold.hold();
+    // proxy rows are no download of the user's
+    numberInAddedOrder(m_rows, m_packages, ColNumber,
+                       [](const QTreeWidgetItem* r) { return r->data(ColName, kServedRole).toBool(); });
 }
 
 void HosterPanel::updateBulkPackages()

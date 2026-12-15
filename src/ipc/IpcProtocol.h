@@ -1151,10 +1151,11 @@ enum class IpcMsgType : int {
     /// [] -> [ok, {packages: [package], links: [link], crawling: int, deep: bool (crawls pages)}]
     GetLinkGrabber          = 1210,
     /// [text: string, source: string, deep: bool, package: string, passwords: [string], ask: bool,
-    ///  clipboard: bool, paused?: bool, destDir?: string] -> [ok, {token}]; crawls the http(s) links of text. ask: no list, the
+    ///  clipboard: bool, paused?: bool, destDir?: string, remember?: bool] -> [ok, {token}]; crawls the http(s) links of text. ask: no list, the
     /// links come back as PushHosterLinks item 0 with {token, grab: true, clipboard, source, code}
     /// (the GUI asks which to add); clipboard: links no plugin takes are dropped silently;
-    /// paused: their packages start their downloads paused; destDir: they download there (empty: incoming).
+    /// paused: their packages start their downloads paused; destDir: they download there (empty: the
+    /// remembered one, ed3k.hoster.grabberAddDir); remember: the Add Links dialog's, kept as that.
     /// Failure while hoster downloads or the resolver are off, or with no links
     GrabLinks               = 1211,
     /// [packageIds: [int], name: string (empty: kept), passwords?: [string]] -> [ok]
@@ -1308,8 +1309,9 @@ enum class IpcMsgType : int {
     GetHosterItems          = 1100,
     /// [text: string (links, one per line), files?: [[url, mirror…]], package?: string,
     ///  packageId?: int, passwords?: [string], entries?: {firstVolumeName: [path]}, paused?: bool,
-    ///  destDir?: string] -> [ok, {ids: [int]}]; paused: new items wait as Paused; destDir: an
-    /// absolute folder the files land in and are shared from (empty: incoming; joining a package: its folder);
+    ///  destDir?: string, remember?: bool] -> [ok, {ids: [int]}]; paused: new items wait as Paused; destDir: an
+    /// absolute folder the files land in and are shared from (empty: the remembered one, ed3k.hoster.addDir,
+    /// else incoming; joining a package: its folder); remember: destDir is the Add Links dialog's, kept as that;
     /// passwords: archive passwords for the unpack (a container's); entries: only these
     /// archive entries are extracted (hoster.md §6.1);
     /// files given: one item per file, its other links tried when the first fails or is
@@ -1338,8 +1340,9 @@ enum class IpcMsgType : int {
     ///   current: { downRate (B/s), items: { count, downloading, queued, waiting, puzzle,
     ///              paused, needsUser, complete, failed, totalBytes, doneBytes, leftBytes } } }
     GetHosterStats          = 1107,
-    /// [urls: array] -> [ok]; checks each link through the core as its download would (a links
-    /// dialog of a web search row). PushHosterLinkCheck follows each, a fresh result at once.
+    /// [urls: array] -> [ok, {url: {account, via?, proxy?}}]; checks each link through the core as its
+    /// download would (a links dialog of a web search row). The reply tells the login each would use
+    /// (as PushHosterLinkCheck) before any check ends; PushHosterLinkCheck follows each.
     /// Failure while hoster downloads, the resolver or ed3kHosterCheckSearchLinks are off
     CheckHosterLinks        = 1108,
     /// [fileName: string, data: bytes (at most 4 MiB), grab: bool (optional)] -> [ok, {token}]; reads
@@ -1624,9 +1627,9 @@ enum class IpcMsgType : int {
     Ed3kOwnSetControl       = 1147,
     /// [id] -> [ok, {link, hidden}] — a hidden set's carries `s` (a credential: never logged)
     GetEd3kOwnSetLink       = 1148,
-    /// [[{h: MD4 (32 hex) or root (64 hex), n: name, s: size}]] -> [ok, {links: [text]}] — the
-    /// ed3k:file link of each (Copy ed3k Links); "" for a file without a root (yet). Ed3kBridge,
-    /// ahead of the downloads' 1140-1149
+    /// [[{h: MD4 (32 hex) or root (64 hex), n: name, s: size}], {ed2k: bool}?] -> [ok, {links: [text]}]
+    /// — the ed3k:file link of each (Copy ed3k Links, ed3k Link tab); "" for a file without a root
+    /// (yet). ed2k false: no ed2k= (default true). Ed3kBridge, ahead of the downloads' 1140-1149
     GetEd3kFileLinks        = 1149,
 
     // -- ed3k live polish (batch 14): live.md §1.2, §2.3, §4, Ed3kSetsBridge.cpp. A stream row
@@ -1860,7 +1863,9 @@ enum class IpcMsgType : int {
     /// ({login: URL, timeout: s}), "noLogin": no stored password
     PushHosterAccount      = 1154,
     /// [url, {status (Ed3kHosterJoin::LinkStatus: 1 online, 2 offline, 3 unknown), host, name,
-    ///   size, account (0 none, 1 an account, 2 premium with traffic left)}] — a CheckHosterLinks result
+    ///   size, account (0 none, 1 an account, 2 premium with traffic left), via (multi-hoster domain of a
+    ///   premium 2, optional), proxy (true: ed3k proxies for the hoster in Kad, optional)}] — a
+    ///   CheckHosterLinks result; sent again when a Kad lookup finds proxies of the hoster
     PushHosterLinkCheck    = 1159,
 
     // -- ed3k downloads (batch 12), see GetEd3kDownloads (1150-1154 were taken by the hoster links)

@@ -84,6 +84,11 @@ public:
     /// (the download menu's "New..." assigns the selection to it).
     void addCategory(std::function<void(int index)> onCreated);
 
+    /// addCategory() for an add dialog's "New..." entry: calls back with the index
+    /// and the new name list. Safe to call after this bar is gone (does nothing).
+    [[nodiscard]] std::function<void(std::function<void(int index, const QStringList& names)>)>
+    newCategoryFn();
+
     /// MFC's "Select View Filter" submenu for the tab of category @p index
     /// (srchybrid/TransferWnd.cpp:706-748), for a panel to put in its menu.
     void addViewFilterMenu(QMenu* menu, int index);

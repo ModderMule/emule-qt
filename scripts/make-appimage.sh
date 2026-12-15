@@ -100,7 +100,7 @@ ln -s emuleqt.png "$APPDIR/.DirIcon"
 cat > "$APPDIR/emuleqt.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=eMule Qt
+Name=eMuleQt
 Comment=Peer-to-peer and Usenet client
 Exec=emuleqt --shell-open %U
 Icon=emuleqt

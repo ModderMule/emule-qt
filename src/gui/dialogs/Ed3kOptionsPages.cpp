@@ -279,6 +279,12 @@ QString uploadKeyHint(const QString& host, const QSet<QString>& keyHosts)
 
 } // namespace
 
+QString Ed3kOptionsPages::serviceName(const QString& host)
+{
+    const SolverService* sv = solverService(host);
+    return sv ? QString::fromLatin1(sv->name) : host;
+}
+
 Ed3kOptionsPages::Ed3kOptionsPages(IpcClient* ipc, QWidget* parent)
     : QObject(parent)
     , m_ipc(ipc)

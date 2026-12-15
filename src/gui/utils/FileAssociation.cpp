@@ -16,6 +16,7 @@
 #include <QThreadPool>
 
 #include <algorithm>
+#include <utility>
 
 #ifdef Q_OS_WIN
 #include <QSettings>
@@ -142,13 +143,99 @@ QString withoutMimeDefaults(const QString& mimeapps, const QStringList& mimeType
     return out.join(QLatin1Char('\n'));
 }
 
+QString withMimeDefaults(const QString& mimeapps, const QStringList& mimeTypes)
+{
+    const QString ours = QLatin1String(kDesktopFileName);
+    const QString section = QStringLiteral("[Default Applications]");
+    QStringList out;
+    QStringList missing = mimeTypes;
+    bool inDefaults = false;
+    bool sawDefaults = false;
+    // missing keys go to the end of the section
+    const auto flush = [&] {
+        for (const QString& type : std::as_const(missing))
+            out << type + QLatin1Char('=') + ours + QLatin1Char(';');
+        missing.clear();
+    };
+    const QStringList lines = mimeapps.isEmpty() ? QStringList{} : mimeapps.split(QLatin1Char('\n'));
+    for (const QString& line : lines) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.startsWith(QLatin1Char('['))) {
+            if (inDefaults) {
+                // keep a blank line before the next section
+                const bool blank = !out.isEmpty() && out.constLast().trimmed().isEmpty();
+                if (blank)
+                    out.removeLast();
+                flush();
+                if (blank)
+                    out << QString();
+            }
+            inDefaults = trimmed == section;
+            sawDefaults |= inDefaults;
+            out << line;
+            continue;
+        }
+        const qsizetype eq = line.indexOf(QLatin1Char('='));
+        const QString key = eq > 0 ? line.left(eq).trimmed() : QString();
+        if (!inDefaults || trimmed.startsWith(QLatin1Char('#')) || !mimeTypes.contains(key)) {
+            out << line;
+            continue;
+        }
+        // ours first, the others stay as fallbacks
+        QStringList ids = line.mid(eq + 1).split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (QString& id : ids)
+            id = id.trimmed();
+        ids.removeAll(ours);
+        ids.prepend(ours);
+        missing.removeAll(key);
+        out << key + QLatin1Char('=') + ids.join(QLatin1Char(';')) + QLatin1Char(';');
+    }
+    if (inDefaults) {
+        const bool trailing = !out.isEmpty() && out.constLast().isEmpty();
+        if (trailing)
+            out.removeLast();
+        flush();
+        if (trailing)
+            out << QString();
+    } else if (!sawDefaults && !missing.isEmpty()) {
+        if (!out.isEmpty() && out.constLast().trimmed().isEmpty())
+            out.removeLast();
+        if (!out.isEmpty())
+            out << QString();
+        out << section;
+        flush();
+        out << QString();
+    }
+    return out.join(QLatin1Char('\n'));
+}
+
+QString mimeDefault(const QString& mimeapps, const QString& mimeType)
+{
+    bool inDefaults = false;
+    for (const QString& line : mimeapps.split(QLatin1Char('\n'))) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.startsWith(QLatin1Char('['))) {
+            inDefaults = trimmed == QLatin1String("[Default Applications]");
+            continue;
+        }
+        const qsizetype eq = trimmed.indexOf(QLatin1Char('='));
+        if (!inDefaults || eq <= 0 || trimmed.startsWith(QLatin1Char('#'))
+            || trimmed.left(eq).trimmed() != mimeType)
+            continue;
+        for (const QString& id : trimmed.mid(eq + 1).split(QLatin1Char(';'), Qt::SkipEmptyParts))
+            if (!id.trimmed().isEmpty())
+                return id.trimmed();
+    }
+    return {};
+}
+
 QList<DesktopFile> desktopFiles(const QString& exePath, const QString& dataHome, FileTypes types,
                                 bool menuEntry)
 {
     QString desktop = QStringLiteral(
         "[Desktop Entry]\n"
         "Type=Application\n"
-        "Name=eMule Qt\n"
+        "Name=eMuleQt\n"
         "Comment=Peer-to-peer and Usenet client\n"
         "Exec=%1 --shell-open %U\n"
         "Icon=emuleqt\n"
@@ -235,7 +322,7 @@ DesktopFile launcherDesktopFile(const QString& exePath, const QString& dataHome)
             QStringLiteral(
                 "[Desktop Entry]\n"
                 "Type=Application\n"
-                "Name=eMule Qt\n"
+                "Name=eMuleQt\n"
                 "Comment=Peer-to-peer and Usenet client\n"
                 "Exec=%1\n"
                 "Icon=emuleqt\n"
@@ -569,6 +656,19 @@ QString label(const Target& t)
     return QString(QLatin1Char('.') + t.name);
 }
 
+/// LaunchServices learns a bundle when Finder sees it: a moved or fresh build may be
+/// unknown, or another copy with our id wins. Registering this one first makes the
+/// handler set below resolve to it.
+void registerOwnBundle()
+{
+    const CFURLRef url = CFBundleCopyBundleURL(CFBundleGetMainBundle());   // Copy rule
+    if (!url)
+        return;
+    if (const OSStatus status = LSRegisterURL(url, true); status != noErr)
+        logWarning(QStringLiteral("LaunchServices did not register the app (OSStatus %1)").arg(argStr(status)));
+    CFRelease(url);
+}
+
 } // namespace
 
 FileTypes claimedTypes()
@@ -582,6 +682,15 @@ FileTypes claimedTypes()
             .dlc = ownsAll({.dlc = true}, ownId)};
 }
 
+FileTypes takenTypes(FileTypes types)
+{
+    const FileTypes claimed = claimedTypes();
+    return {.nzb = types.nzb && !claimed.nzb,
+            .torrent = types.torrent && !claimed.torrent,
+            .ed2k = types.ed2k && !claimed.ed2k,
+            .dlc = types.dlc && !claimed.dlc};
+}
+
 bool applyFileTypes(FileTypes types, QString& error, bool /*setDefault*/)
 {
     const QString ownId = ownBundleId();
@@ -591,6 +700,8 @@ bool applyFileTypes(FileTypes types, QString& error, bool /*setDefault*/)
     }
 
     const QList<Target> wantedTargets = targetsOf(types);
+    if (!wantedTargets.isEmpty())
+        registerOwnBundle();
     QStringList failed;
     for (const Target& t : targetsOf(FileTypes::all())) {
         const bool wanted = std::ranges::any_of(wantedTargets, [&](const Target& w) {
@@ -620,6 +731,12 @@ bool applyFileTypes(FileTypes types, QString& error, bool /*setDefault*/)
             logWarning(QStringLiteral("Cannot set the default app of %1 to %2 (OSStatus %3)")
                            .arg(argStr(label(t)), argStr(next),
                                 argStr(status)));
+        } else if (wanted && !isOurs(t, ownId)) {
+            // noErr, and still another app's: say so rather than show the box ticked
+            failed << label(t);
+            logWarning(QStringLiteral("LaunchServices kept %1 with %2").arg(argStr(label(t)), argStr(defaultHandler(t))));
+        } else {
+            logInfo(QStringLiteral("%1 now opens with %2").arg(argStr(label(t)), argStr(next)));
         }
     }
     if (!failed.isEmpty()) {
@@ -674,6 +791,73 @@ void dropScheme(QSettings& classes, const QString& scheme)
         classes.remove(scheme);
 }
 
+/// Explorer's per-user pick: a UserChoice (Windows 11 24H2+: UserChoiceLatest too)
+/// beats Software\\Classes. @p name is "magnet" or ".torrent".
+QStringList userChoiceKeys(const QString& name)
+{
+    const QString base = name.startsWith(QLatin1Char('.'))
+        ? QStringLiteral("Microsoft/Windows/CurrentVersion/Explorer/FileExts/") + name
+        : QStringLiteral("Microsoft/Windows/Shell/Associations/UrlAssociations/") + name;
+    return {base + QStringLiteral("/UserChoice"), base + QStringLiteral("/UserChoiceLatest")};
+}
+
+/// The ProgIds that start us for @p name: the scheme key itself, or our ProgId.
+bool isOurProgId(const QString& progId, const QString& name, const QString& ownProgId)
+{
+    return progId.compare(name, Qt::CaseInsensitive) == 0
+        || (!ownProgId.isEmpty() && progId.compare(ownProgId, Qt::CaseInsensitive) == 0);
+}
+
+/// The ProgId Explorer opens @p name with when another app's; empty when ours or none.
+QString foreignUserChoice(const QString& name, const QString& ownProgId)
+{
+    QSettings software(QStringLiteral("HKEY_CURRENT_USER\\Software"), QSettings::NativeFormat);
+    for (const QString& key : userChoiceKeys(name)) {
+        const QString progId = software.value(key + QStringLiteral("/ProgId")).toString();
+        if (!progId.isEmpty() && !isOurProgId(progId, name, ownProgId))
+            return progId;
+    }
+    return {};
+}
+
+/// Drops another app's UserChoice of @p name, so our Classes entry opens it again.
+/// The key denies writes, not deletion; a protected one (UCPD) stays and is logged.
+void dropForeignUserChoice(const QString& name, const QString& ownProgId)
+{
+    if (foreignUserChoice(name, ownProgId).isEmpty())
+        return;
+    QSettings software(QStringLiteral("HKEY_CURRENT_USER\\Software"), QSettings::NativeFormat);
+    for (const QString& key : userChoiceKeys(name))
+        software.remove(key);
+    software.sync();
+    if (const QString still = foreignUserChoice(name, ownProgId); !still.isEmpty()) {
+        logWarning(QStringLiteral("Windows keeps %1 with %2: choose eMule Qt in Settings > Default apps")
+                       .arg(name, still));
+        return;
+    }
+    logInfo(QStringLiteral("%1 opens with eMule Qt again (dropped the choice of another app)").arg(name));
+}
+
+/// Our ProgIds and schemes of @p types: what a UserChoice may point at.
+QList<std::pair<QString, QString>> choiceTargets(FileTypes types)
+{
+    QList<std::pair<QString, QString>> out;
+    if (types.nzb)
+        out.emplaceBack(QStringLiteral(".nzb"), QLatin1String(kProgId));
+    if (types.torrent) {
+        out.emplaceBack(QStringLiteral(".torrent"), QLatin1String(kTorrentProgId));
+        out.emplaceBack(QStringLiteral("magnet"), QString());
+    }
+    if (types.ed2k) {
+        out.emplaceBack(QStringLiteral("ed2k"), QString());
+        out.emplaceBack(QStringLiteral("ed3k"), QString());
+        out.emplaceBack(QStringLiteral(".ed3kset"), QLatin1String(kEd3kSetProgId));
+    }
+    if (types.dlc)
+        out.emplaceBack(QStringLiteral(".dlc"), QLatin1String(kDlcProgId));
+    return out;
+}
+
 bool finish(QSettings& classes, QString& error)
 {
     classes.sync();
@@ -687,6 +871,21 @@ bool finish(QSettings& classes, QString& error)
 }
 
 } // namespace
+
+FileTypes takenTypes(FileTypes types)
+{
+    const auto taken = [](FileTypes one) {
+        return std::ranges::any_of(choiceTargets(one), [](const auto& t) {
+            return !foreignUserChoice(t.first, t.second).isEmpty();
+        });
+    };
+    const FileTypes claimed = claimedTypes();
+    // gone from Classes (another app overwrote the scheme key) counts as taken too
+    return {.nzb = types.nzb && (!claimed.nzb || taken({.nzb = true})),
+            .torrent = types.torrent && (!claimed.torrent || taken({.torrent = true})),
+            .ed2k = types.ed2k && (!claimed.ed2k || taken({.ed2k = true})),
+            .dlc = types.dlc && (!claimed.dlc || taken({.dlc = true}))};
+}
 
 bool isStale(FileTypes types)
 {
@@ -702,7 +901,7 @@ bool isStale(FileTypes types)
     return false;
 }
 
-bool applyFileTypes(FileTypes types, QString& error, bool /*setDefault*/)
+bool applyFileTypes(FileTypes types, QString& error, bool setDefault)
 {
     QSettings classes(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes"),
                       QSettings::NativeFormat);
@@ -728,6 +927,12 @@ bool applyFileTypes(FileTypes types, QString& error, bool /*setDefault*/)
         const QString leaf = value.name.isEmpty() ? QStringLiteral(".") : value.name;
         const QString path = value.key + QLatin1Char('/') + leaf;
         classes.setValue(path, value.value);
+    }
+    // the default too, or another client's UserChoice keeps magnet: and .torrent;
+    // one Windows protects is logged, and takenTypes() still lists it
+    if (setDefault) {
+        for (const auto& [name, progId] : choiceTargets(types))
+            dropForeignUserChoice(name, progId);
     }
     return finish(classes, error);
 }
@@ -777,6 +982,39 @@ void dropMimeDefaults(const QString& dataHome, const QStringList& mimeTypes)
     }
 }
 
+/// The user's mimeapps.list that wins: $XDG_CONFIG_HOME's (where `xdg-mime default` writes).
+QString userMimeapps()
+{
+    const QString configHome = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    return configHome.isEmpty() ? QString() : QDir(configHome).filePath(QStringLiteral("mimeapps.list"));
+}
+
+QString readText(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+/// Makes us the default of @p mimeTypes in the user's mimeapps.list, without
+/// waiting for xdg-mime (missing on some desktops, and it runs late on a thread).
+void setMimeDefaults(const QStringList& mimeTypes)
+{
+    const QString path = userMimeapps();
+    if (path.isEmpty() || mimeTypes.isEmpty())
+        return;
+    const QString before = readText(path);
+    const QString after = withMimeDefaults(before, mimeTypes);
+    if (after == before)
+        return;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        logWarning(QStringLiteral("Cannot write %1").arg(path));
+        return;
+    }
+    file.write(after.toUtf8());
+}
+
 void refreshDatabases(const QString& dataHome)
 {
     refresh(QStringLiteral("update-mime-database"),
@@ -786,6 +1024,25 @@ void refreshDatabases(const QString& dataHome)
 }
 
 } // namespace
+
+FileTypes takenTypes(FileTypes types)
+{
+    const QString mimeapps = readText(userMimeapps());
+    const QString ours = QLatin1String(kDesktopFileName);
+    // another default in the user's list; none there: the system's pick, left alone
+    const auto taken = [&](FileTypes one) {
+        const QStringList mimes = xdgMimeTypes(one);
+        return std::ranges::any_of(mimes, [&](const QString& type) {
+            const QString id = mimeDefault(mimeapps, type);
+            return !id.isEmpty() && id != ours;
+        });
+    };
+    const FileTypes claimed = claimedTypes();
+    return {.nzb = types.nzb && (!claimed.nzb || taken({.nzb = true})),
+            .torrent = types.torrent && (!claimed.torrent || taken({.torrent = true})),
+            .ed2k = types.ed2k && (!claimed.ed2k || taken({.ed2k = true})),
+            .dlc = types.dlc && (!claimed.dlc || taken({.dlc = true}))};
+}
 
 bool isStale(FileTypes types)
 {
@@ -849,6 +1106,8 @@ bool applyFileTypes(FileTypes types, QString& error, bool setDefault)
 
     refreshDatabases(dataHome);
     // the default handler too, or another client keeps magnet: and .torrent
+    if (setDefault)
+        setMimeDefaults(xdgMimeTypes(types));
     if (setDefault)
         refresh(QStringLiteral("xdg-mime"),
                 QStringList{QStringLiteral("default"), QLatin1String(kDesktopFileName)} + xdgMimeTypes(types));

@@ -10,9 +10,11 @@
 #include "dialogs/ArchivePreviewPanel.h"
 #include "dialogs/FileDetailDialog.h"
 #include "dialogs/FileDetailsMerge.h"
+#include "dialogs/LinkPage.h"
 #include "dialogs/SearchDetailDialog.h"
 #include "prefs/Preferences.h"
 #include "utils/DialogSizing.h"
+#include "utils/WebShareLink.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -130,6 +132,7 @@ class TestFileDetailDialog : public QObject {
 private slots:
     void fitsOnAn800x600Screen();
     void htmlLinkShowsAndCopiesTheMarkup();
+    void webLinkWrapsAndUnwraps();
     void downloadGeneralIsGroupedAndFits();
     void extControlsGateTheAdvancedRows();
     void severalDownloadsAddUp();
@@ -144,6 +147,7 @@ private slots:
     void scrollFitShrinksContentThatFits();
     void archiveViewOffersTakeFromDisk();
     void walkingKeepsTheDialogInFront();
+    void ed3kLinkTabNextToEd2k();
 };
 
 /// The window manager may not let the user drag a window smaller than its minimum, so
@@ -179,7 +183,7 @@ void TestFileDetailDialog::fitsOnAn800x600Screen()
 void TestFileDetailDialog::htmlLinkShowsAndCopiesTheMarkup()
 {
     FileDetailDialog dlg(fileDetails(), FileDetailDialog::Ed2kLink);
-    auto* edit = dlg.findChild<QTextEdit*>();
+    auto* edit = qobject_cast<LinkPage*>(dlg.findChild<QTabWidget*>()->currentWidget())->edit();
     QVERIFY(edit);
     auto* html = [&dlg]() -> QCheckBox* {
         for (auto* box : dlg.findChildren<QCheckBox*>())
@@ -203,6 +207,58 @@ void TestFileDetailDialog::htmlLinkShowsAndCopiesTheMarkup()
     QVERIFY(copy);
     copy->click();
     QCOMPARE(QGuiApplication::clipboard()->text(), markup);
+}
+
+/// Web Link box: the link after '#', encoded whole, so decoding gives it back byte for byte
+void TestFileDetailDialog::webLinkWrapsAndUnwraps()
+{
+    const QString link = QStringLiteral("ed2k://|file|My%20Movie%2C%20Part%201.mkv|734003200|"
+                                        "0123456789ABCDEF0123456789ABCDEF|h=ABCDEF|/");
+    const QString web = WebShareLink::wrap(link);
+    QVERIFY(web.startsWith(QStringLiteral("https://emule-qt.org/open/#ed2k://%7Cfile%7CMy%2520Movie")));
+    QVERIFY(!web.contains(u'|'));
+    QCOMPARE(WebShareLink::unwrap(web), link);
+    QCOMPARE(WebShareLink::unwrap(QStringLiteral("see ") + web + QStringLiteral(" now")),
+             QStringLiteral("see ") + link + QStringLiteral(" now"));
+    const QString ed3k = QStringLiteral("ed3k:file?b3=") + QStringLiteral("ab").repeated(32) + QStringLiteral("&sz=5&dn=a%20b");
+    QCOMPARE(WebShareLink::unwrap(WebShareLink::wrap(ed3k)), ed3k);
+    QCOMPARE(WebShareLink::unwrap(QStringLiteral("https://example.org/open/#x")), QStringLiteral("https://example.org/open/#x"));
+    const QString magnet = QStringLiteral("magnet:?xt=urn:ed2k:31D6CFE0D16AE931B73C59D7E0C089C0&xl=0&dn=a%20b.txt");
+    const QString webMagnet = WebShareLink::wrap(magnet);
+    QVERIFY(webMagnet.startsWith(QStringLiteral("https://emule-qt.org/open/#magnet:%3Fxt%3Durn:ed2k:")));
+    QCOMPARE(WebShareLink::unwrap(webMagnet), magnet);
+    QCOMPARE(WebShareLink::wrapText(QStringLiteral("<a href=\"") + magnet + QStringLiteral("\">a</a>")),
+             QStringLiteral("<a href=\"") + webMagnet.toHtmlEscaped() + QStringLiteral("\">a</a>"));
+
+    // DLC: base64 data + key ('=' mid-string), not a link: unwrap leaves it, dlcOf reads it
+    const QByteArray dlc = QByteArray(96, 'd').toBase64() + QByteArray(64, 'k').toBase64();
+    const QString webDlc = WebShareLink::wrapDlc(dlc + "\r\n");
+    QCOMPARE(webDlc, QStringLiteral("https://emule-qt.org/open/#dlc:") + QString::fromLatin1(dlc));
+    QCOMPARE(WebShareLink::unwrap(webDlc), webDlc);
+    QCOMPARE(WebShareLink::dlcOf(QStringLiteral("see ") + webDlc), dlc);
+    QCOMPARE(WebShareLink::dlcOf(QString::fromLatin1(QUrl::toPercentEncoding(webDlc, ":/#"))), dlc);   // encoded whole
+    QVERIFY(WebShareLink::dlcOf(QStringLiteral("https://emule-qt.org/open/#dlc:abc")).isEmpty());   // key alone or less
+    QVERIFY(WebShareLink::wrapDlc("not base64!").isEmpty());
+
+    // HTML: only the href changes; a plain line whole
+    const QString markup = QStringLiteral("<a href=\"") + link + QStringLiteral("\">My Movie</a>\nx264 1080p");
+    QCOMPARE(WebShareLink::wrapText(markup),
+             QStringLiteral("<a href=\"") + web + QStringLiteral("\">My Movie</a>\nx264 1080p"));
+    QCOMPARE(WebShareLink::wrapText(link), web);
+
+    // the tab's box switches the shown text without asking the core again
+    FileDetailDialog dlg(fileDetails(), FileDetailDialog::Ed2kLink);
+    auto* edit = qobject_cast<LinkPage*>(dlg.findChild<QTabWidget*>()->currentWidget())->edit();
+    QCheckBox* box = nullptr;
+    for (auto* b : dlg.findChildren<QCheckBox*>())
+        if (b->text() == FileDetailDialog::tr("Web Link (https)"))
+            box = b;
+    QVERIFY(edit && box);
+    dlg.applyEd2kLink(link, false);
+    box->setChecked(true);
+    QCOMPARE(edit->toPlainText(), web);
+    box->setChecked(false);
+    QCOMPARE(edit->toPlainText(), link);
 }
 
 /// Issue #97: MFC's General / Transfer / Dates boxes, still on an 800x600 screen
@@ -647,3 +703,53 @@ void TestFileDetailDialog::walkingKeepsTheDialogInFront()
 
 #include "tst_FileDetailDialog.moc"
 
+/// ed3k on: an eD2K file's sheet has "ed3k Link" after "ED2K Link", the same page with its own
+/// options; Ed3kLink opens it, ArchivePreview still finds its page behind it
+void TestFileDetailDialog::ed3kLinkTabNextToEd2k()
+{
+    const bool was = thePrefs.ed3kEnabled();
+    thePrefs.setEd3kEnabled(true);
+    const QString link = QStringLiteral("ed3k:file?b3=") + QStringLiteral("a").repeated(52)
+                         + QStringLiteral("&sz=734003200&dn=x.iso&ed2k=0123456789abcdef0123456789abcdef");
+    QCborMap d = fileDetails();
+    d.insert(QStringLiteral("ed3kLink"), link);
+
+    FileDetailDialog dlg(d, FileDetailDialog::Ed3kLink);
+    auto* tabs = dlg.findChild<QTabWidget*>();
+    QCOMPARE(tabs->tabText(FileDetailDialog::Ed2kLink), FileDetailDialog::tr("ED2K Link"));
+    QCOMPARE(tabs->tabText(FileDetailDialog::Ed2kLink + 1), FileDetailDialog::tr("ed3k Link"));
+    QCOMPARE(tabs->currentIndex(), FileDetailDialog::Ed2kLink + 1);
+    auto* page = qobject_cast<Ed3kLinkPage*>(tabs->currentWidget());
+    QVERIFY(page);
+    QCOMPARE(page->edit()->toPlainText(), link);   // no core: the link the details carry
+    QStringList boxes;
+    for (auto* box : page->findChildren<QCheckBox*>())
+        boxes << box->text();
+    QCOMPARE(boxes, (QStringList{FileDetailDialog::tr("Web Link (https)"), FileDetailDialog::tr("Include eD2K Hash"),
+                                 FileDetailDialog::tr("HTML Format")}));   // creation order
+    // the web wrap works on it as on the eD2K page
+    for (auto* box : page->findChildren<QCheckBox*>())
+        if (box->text() == FileDetailDialog::tr("Web Link (https)"))
+            box->setChecked(true);
+    QCOMPARE(page->edit()->toPlainText(), WebShareLink::wrap(link));
+
+    FileDetailDialog archive(d, FileDetailDialog::ArchivePreview);
+    auto* archiveTabs = archive.findChild<QTabWidget*>();
+    QCOMPARE(archiveTabs->tabText(archiveTabs->currentIndex()), FileDetailDialog::tr("Archive Preview"));
+
+    // several files: after the merged ED2K Link
+    FileDetailDialog multi(QList<QCborMap>{d, downloadDetails()}, FileDetailDialog::Ed3kLink);
+    auto* multiTabs = multi.findChild<QTabWidget*>();
+    QCOMPARE(multiTabs->tabText(multiTabs->currentIndex()), FileDetailDialog::tr("ed3k Link"));
+
+    // HTML: the href as written, the name escaped
+    const QString html = Ed3kLinkPage::html({{QStringLiteral("ab"), QStringLiteral("a&b.iso"), 5}, {}}, {link, {}});
+    QCOMPARE(html, QStringLiteral("<a href=\"") + link + QStringLiteral("\">a&amp;b.iso</a>"));
+
+    // ed3k off: no such tab
+    thePrefs.setEd3kEnabled(false);
+    FileDetailDialog off(fileDetails(), FileDetailDialog::Ed3kLink);
+    auto* offTabs = off.findChild<QTabWidget*>();
+    QCOMPARE(offTabs->tabText(offTabs->currentIndex()), FileDetailDialog::tr("ED2K Link"));
+    thePrefs.setEd3kEnabled(was);
+}

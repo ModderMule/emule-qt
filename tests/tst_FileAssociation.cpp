@@ -40,6 +40,9 @@ private slots:
     void mimeappsRemovedAssociationsStayAlone();
     void theDesktopEntryReadsBackWhatItClaims();
     void withoutMenuEntryTheClaimsEntryIsHidden();
+    void mimeappsTakesBackAnotherDefault();
+    void mimeappsGetsADefaultsSectionWhenMissing();
+    void mimeappsDefaultReadsTheFirstEntry();
 };
 
 namespace {
@@ -417,6 +420,48 @@ void tst_FileAssociation::theDesktopEntryReadsBackWhatItClaims()
                  FileAssociation::launcherDesktopFile(QStringLiteral("/opt/emuleqt/emuleqt"), QStringLiteral("/tmp/x"))
                      .contents),
              FileAssociation::FileTypes{});
+}
+
+void tst_FileAssociation::mimeappsTakesBackAnotherDefault()
+{
+    // another client took magnet: ours goes first, it stays as fallback; a missing type is added
+    const QString before = QStringLiteral("[Default Applications]\n"
+                                          "x-scheme-handler/magnet=octomx.desktop;\n"
+                                          "text/html=firefox.desktop\n"
+                                          "\n"
+                                          "[Added Associations]\n"
+                                          "x-scheme-handler/magnet=octomx.desktop;\n");
+    const QString after = FileAssociation::withMimeDefaults(
+        before, {QStringLiteral("x-scheme-handler/magnet"), QStringLiteral("application/x-bittorrent")});
+    QCOMPARE(after, QStringLiteral("[Default Applications]\n"
+                                   "x-scheme-handler/magnet=emuleqt.desktop;octomx.desktop;\n"
+                                   "text/html=firefox.desktop\n"
+                                   "application/x-bittorrent=emuleqt.desktop;\n"
+                                   "\n"
+                                   "[Added Associations]\n"
+                                   "x-scheme-handler/magnet=octomx.desktop;\n"));
+    QCOMPARE(FileAssociation::mimeDefault(after, QStringLiteral("x-scheme-handler/magnet")), QStringLiteral("emuleqt.desktop"));
+    // already ours: unchanged
+    QCOMPARE(FileAssociation::withMimeDefaults(after, {QStringLiteral("x-scheme-handler/magnet")}), after);
+}
+
+void tst_FileAssociation::mimeappsGetsADefaultsSectionWhenMissing()
+{
+    QCOMPARE(FileAssociation::withMimeDefaults(QString(), {QStringLiteral("x-scheme-handler/ed2k")}),
+             QStringLiteral("[Default Applications]\nx-scheme-handler/ed2k=emuleqt.desktop;\n"));
+    const QString added = QStringLiteral("[Added Associations]\nx-scheme-handler/ed2k=other.desktop;\n");
+    QCOMPARE(FileAssociation::withMimeDefaults(added, {QStringLiteral("x-scheme-handler/ed2k")}),
+             added + QStringLiteral("\n[Default Applications]\nx-scheme-handler/ed2k=emuleqt.desktop;\n"));
+}
+
+void tst_FileAssociation::mimeappsDefaultReadsTheFirstEntry()
+{
+    const QString list = QStringLiteral("[Added Associations]\n"
+                                        "x-scheme-handler/magnet=emuleqt.desktop;\n"
+                                        "[Default Applications]\n"
+                                        "x-scheme-handler/magnet= octomx.desktop ;emuleqt.desktop;\n");
+    QCOMPARE(FileAssociation::mimeDefault(list, QStringLiteral("x-scheme-handler/magnet")), QStringLiteral("octomx.desktop"));
+    QCOMPARE(FileAssociation::mimeDefault(list, QStringLiteral("x-scheme-handler/ed2k")), QString());
 }
 
 QTEST_MAIN(tst_FileAssociation)

@@ -41,10 +41,11 @@ public:
     /// Asks for links (text, package, passwords, deep crawl, folder, paused); they are crawled into the list.
     void promptAddLinks(const QStringList& prefill = {});
     /// Crawls the http(s) links of @p text into the list. @p clipboard: only links a plugin takes.
-    /// @p paused: their downloads start paused. @p destDir: they download there (empty: incoming).
+    /// @p paused: their downloads start paused. @p destDir: they download there (empty: the core's
+    /// remembered Add Links folder, else incoming). @p remember: @p destDir is the dialog's, kept as that.
     void grab(const QString& text, const QString& source, bool deep = false, const QString& package = {},
               const QStringList& passwords = {}, bool clipboard = false, bool paused = false,
-              const QString& destDir = {});
+              const QString& destDir = {}, bool remember = false);
     /// Root rows: the tab label counts packages, as the Downloads tab
     [[nodiscard]] int packageCount() const { return int(m_packages.size()); }
 

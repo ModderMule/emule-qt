@@ -6,6 +6,7 @@
 #include "controls/TreeLoadSpinner.h"
 #include "utils/DiskWaitWatch.h"
 #include "utils/FolderLister.h"
+#include "utils/PathUtils.h"
 #include "dialogs/OptionsDialog.h"
 #include "dialogs/BtI2pPage.h"
 #include "dialogs/TrackerListDialog.h"
@@ -2533,12 +2534,15 @@ QWidget* OptionsDialog::createFilesPage()
         auto* skipRowWidget = new QWidget(miscGroup);
         auto* skipRow = new QHBoxLayout(skipRowWidget);
         skipRow->setContentsMargins(0, 0, 0, 0);
-        skipRow->addWidget(new QLabel(tr("Never share files ending in:"), skipRowWidget));
+        skipRow->addWidget(new QLabel(tr("Never share files or folders:"), skipRowWidget));
         m_skippedShareExtsEdit = new QLineEdit(skipRowWidget);
-        m_skippedShareExtsEdit->setPlaceholderText(QStringLiteral(".dctmp .crdownload"));
+        m_skippedShareExtsEdit->setPlaceholderText(QStringLiteral(".dctmp .crdownload @eaDir/"));
         m_skippedShareExtsEdit->setToolTip(
-            tr("Files in shared and incoming folders with one of these endings are neither "
-               "hashed nor shared, e.g. downloads other programs have not finished yet. "
+            tr("Files in shared and incoming folders whose names end in one of these are neither "
+               "hashed nor shared, e.g. downloads other programs have not finished yet "
+               "(\".crdownload\") or names without an extension (\"SYNOINDEX_MEDIA_INFO\"). "
+               "An entry ending in / is a folder name: that folder and everything in it are "
+               "never shared, e.g. NAS thumbnail and recycle folders (\"@eaDir/\", \"#recycle/\"). "
                "Separate them with spaces or commas."));
         skipRow->addWidget(m_skippedShareExtsEdit, 1);
         auto* resetBtn = new QPushButton(tr("Default"), skipRowWidget);
@@ -4392,8 +4396,8 @@ QWidget* OptionsDialog::createUsenetPage()
         m_associateNzbCheck->setToolTip(
             tr("Claim .nzb files for this copy of eMule Qt, so double-clicking "
                "one queues it. The setting is for you alone and needs no "
-               "administrator; it is re-applied at every start, so another "
-               "program taking the association does not keep it."));
+               "administrator. Shown off when another program took them since: "
+               "ticking it takes them back."));
 #endif
         desktopLayout->addWidget(m_associateNzbCheck);
         advancedLayout->addWidget(desktopGroup);
@@ -6457,8 +6461,8 @@ QWidget* OptionsDialog::createBitTorrentPage()
 #else
         m_associateTorrentCheck->setToolTip(
             tr("Claim .torrent files and magnet: links for this copy of eMule Qt. The setting "
-               "is for you alone and needs no administrator; it is re-applied at every "
-               "start, so another program taking the association does not keep it."));
+               "is for you alone and needs no administrator. Shown off when another program "
+               "took them since: ticking it takes them back."));
 #endif
         desktopLayout->addWidget(m_associateTorrentCheck);
         mainLayout->addWidget(desktopGroup);
@@ -9224,7 +9228,8 @@ void OptionsDialog::saveSettings()
             .torrent = m_associateTorrentCheck ? m_associateTorrentCheck->isChecked() : m_claimedTypes.torrent,
             .ed2k = m_associateEd2kCheck ? m_associateEd2kCheck->isChecked() : m_claimedTypes.ed2k,
             .dlc = m_ed3kPages->associateDlcCheck() ? m_ed3kPages->associateDlcCheck()->isChecked() : m_claimedTypes.dlc};
-        if (wanted != m_claimedTypes) {
+        // the live default, not the one loaded: another app may have taken a type since
+        if (wanted != gui::FileAssociation::claimedTypes()) {
             QString assocError;
             if (!gui::FileAssociation::applyFileTypes(wanted, assocError)) {
                 QMessageBox::warning(this, tr("File types"),
@@ -9234,21 +9239,30 @@ void OptionsDialog::saveSettings()
         }
     }
 #else
-    const bool nzbChanged = m_associateNzbCheck
-                            && m_associateNzbCheck->isChecked() != theUiState.associateNzbFiles();
-    const bool torrentChanged = m_associateTorrentCheck
-                                && m_associateTorrentCheck->isChecked() != theUiState.associateTorrentFiles();
-    if (QCheckBox* dlc = m_ed3kPages->associateDlcCheck(); dlc && dlc->isChecked() != theUiState.associateDlcFiles())
-        theUiState.setAssociateDlcFiles(dlc->isChecked());
-    if (nzbChanged || torrentChanged) {
-        if (nzbChanged)
-            theUiState.setAssociateNzbFiles(m_associateNzbCheck->isChecked());
-        if (torrentChanged)
-            theUiState.setAssociateTorrentFiles(m_associateTorrentCheck->isChecked());
-    }
-    // only what changed, of the enabled networks (#121); again once the core's prefs are mirrored
-    if (theUiState.firstStartWizardDone())
+    // against what the boxes showed: a type another program took shows off, and ticking
+    // it takes it back; an untouched box changes nothing
+    QCheckBox* const dlcCheck = m_ed3kPages->associateDlcCheck();
+    const bool nzbChanged = m_associateNzbCheck && m_associateNzbCheck->isChecked() != m_claimedTypes.nzb;
+    const bool torrentChanged = m_associateTorrentCheck && m_associateTorrentCheck->isChecked() != m_claimedTypes.torrent;
+    const bool dlcChanged = dlcCheck && dlcCheck->isChecked() != m_claimedTypes.dlc;
+    if (nzbChanged)
+        theUiState.setAssociateNzbFiles(m_associateNzbCheck->isChecked());
+    if (torrentChanged)
+        theUiState.setAssociateTorrentFiles(m_associateTorrentCheck->isChecked());
+    if (dlcChanged)
+        theUiState.setAssociateDlcFiles(dlcCheck->isChecked());
+    const bool reclaim = (nzbChanged && m_associateNzbCheck->isChecked())
+                         || (torrentChanged && m_associateTorrentCheck->isChecked())
+                         || (dlcChanged && dlcCheck->isChecked());
+    if (theUiState.firstStartWizardDone()) {
+        // only what changed, of the enabled networks (#121); again once the core's prefs are mirrored
         applyDesktopIntegration();
+        // ticked again: the default too, even when the stored switch was on all along
+        if (reclaim)
+            applyFileTypesNow(/*setDefault*/ true);
+    }
+    if (nzbChanged || torrentChanged || dlcChanged)
+        m_claimedTypes = shownFileTypes();
 #endif
     theUiState.setAddLinksWithoutConfirm(m_addLinksDirectCheck->isChecked());
     theUiState.setKnownLinkPopup(m_knownLinkPopupCheck->isChecked());
@@ -9585,13 +9599,15 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     }
     m_addLinksDirectCheck->setEnabled(m_claimedTypes.ed2k || m_claimedTypes.torrent);
 #else
+    // the switch, unless another program took the type since (it shows off then)
+    m_claimedTypes = shownFileTypes();
     if (m_associateNzbCheck)
-        m_associateNzbCheck->setChecked(theUiState.associateNzbFiles());
+        m_associateNzbCheck->setChecked(m_claimedTypes.nzb);
     if (m_associateTorrentCheck)
-        m_associateTorrentCheck->setChecked(theUiState.associateTorrentFiles());
+        m_associateTorrentCheck->setChecked(m_claimedTypes.torrent);
     if (QCheckBox* dlc = m_ed3kPages->associateDlcCheck()) {
         const QSignalBlocker block(dlc);
-        dlc->setChecked(theUiState.associateDlcFiles());
+        dlc->setChecked(m_claimedTypes.dlc);
     }
 #endif
     m_addLinksDirectCheck->setChecked(theUiState.addLinksWithoutConfirm());
@@ -10541,6 +10557,12 @@ void OptionsDialog::validateDirectories(std::function<void()> onValid)
                 }
                 if (states.at(i) == PathState::Folder || create.contains(path))
                     continue;
+                // Drive unplugged: no prompt, mkpath would make /Volumes/X on the boot disk.
+                // Core skips offline temp dirs itself.
+                if (volumeMissing(path)) {
+                    logDebug(QStringLiteral("Options: folder on an offline drive kept: %1").arg(path));
+                    continue;
+                }
                 if (QMessageBox::question(this, tr("Directories"), missingText(edit).arg(path))
                     != QMessageBox::Yes) {
                     m_applyBtn->setEnabled(true);

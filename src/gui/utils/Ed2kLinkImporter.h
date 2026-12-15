@@ -68,6 +68,8 @@ public:
         /// Other ed3k: links (batch 15: friend, node, cache, set, live, …) handed one by one to
         /// the ed3k link handler (manual only). Never invalid: they may carry credentials.
         int ed3kLinks = 0;
+        /// DLC containers of /open/#dlc: web links handed to the Hoster tab (manual only).
+        int hosterContainers = 0;
     };
 
     /// The link kinds that start no download (MFC CemuleDlg::ProcessED2KLink,

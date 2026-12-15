@@ -6,22 +6,16 @@
 
 #include "app/IpcClient.h"
 #include "dialogs/RememberedSizeDialog.h"
-#include "IpcMessage.h"
-#include "IpcProtocol.h"
 #include "prefs/Preferences.h"
 #include "utils/Clipboard.h"
 #include "utils/DialogSizing.h"
 #include "utils/MenuUtils.h"
 
 #include <QAction>
-#include <QCborArray>
-#include <QCborMap>
 #include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QMenu>
-#include <QPlainTextEdit>
 #include <QPointer>
-#include <QPushButton>
 #include <QVBoxLayout>
 
 #include <functional>
@@ -45,42 +39,21 @@ protected:
     [[nodiscard]] QString sizeKey() const override { return QStringLiteral("Ed3kLinksDialog"); }
 };
 
-/// The links of @p files, the ones without a root left out; @p apply runs on @p owner's thread
-/// (also with none: the caller greys or reports).
-void request(IpcClient* ipc, QObject* owner, const QList<File>& files, std::function<void(const QStringList&)> apply)
-{
-    QCborArray items;
-    for (const File& f : files.mid(0, Ipc::MaxEd2kLinkBatch))
-        items.append(QCborMap{{QStringLiteral("h"), f.hash}, {QStringLiteral("n"), f.name}, {QStringLiteral("s"), f.size}});
-    Ipc::IpcMessage req(Ipc::IpcMsgType::GetEd3kFileLinks);
-    req.append(items);
-    ipc->sendRequest(std::move(req), [owner = QPointer(owner), apply = std::move(apply)](const Ipc::IpcMessage& resp) {
-        if (!owner || resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0))
-            return;
-        QStringList links;
-        for (const auto& v : resp.fieldMap(1).value(QStringLiteral("links")).toArray())
-            if (const QString link = v.toString(); !link.isEmpty())
-                links << link;
-        apply(links);
-    });
-}
-
-void showDialog(QWidget* parent, const QStringList& links)
+/// The ed3k Link page alone (Search has no File Details), with the links already asked
+void showDialog(QWidget* parent, IpcClient* ipc, const QList<File>& files, const QStringList& links)
 {
     auto* dlg = new LinksDialog(parent);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->setWindowTitle(Words::tr("ed3k Links"));
     auto* layout = new QVBoxLayout(dlg);
-    auto* text = new QPlainTextEdit(links.join(QLatin1Char('\n')), dlg);
-    text->setReadOnly(true);
-    text->setLineWrapMode(QPlainTextEdit::NoWrap);
-    layout->addWidget(text);
+    auto* page = new Ed3kLinkPage(files, dlg);
+    page->setFallback(links.join(QLatin1Char('\n')));
+    page->setIpc(ipc);
+    layout->addWidget(page);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dlg);
-    auto* copy = buttons->addButton(Words::tr("Copy to Clipboard"), QDialogButtonBox::ActionRole);
-    QObject::connect(copy, &QPushButton::clicked, dlg, [text] { Clipboard::setText(text->toPlainText()); });
     QObject::connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
     layout->addWidget(buttons);
-    DialogSizing::applySize(dlg, QSize(420, 180), QSize(640, 260));
+    DialogSizing::applySize(dlg, QSize(420, 260), QSize(640, 340));
     dlg->show();
 }
 
@@ -96,7 +69,8 @@ QString showText()
     return Words::tr("ed3k Links...");
 }
 
-void addActions(QMenu* menu, QWidget* parent, IpcClient* ipc, const QList<File>& files)
+void addActions(QMenu* menu, QWidget* parent, IpcClient* ipc, const QList<File>& files,
+                std::function<void()> showDetails)
 {
     if (!thePrefs.ed3kEnabled())
         return;
@@ -105,14 +79,19 @@ void addActions(QMenu* menu, QWidget* parent, IpcClient* ipc, const QList<File>&
     QPointer<QAction> copy = menu->addAction(menuIcon("Ed3k.ico"), copyText(), parent, [links] {
         Clipboard::setText(links->join(QLatin1Char('\n')));
     });
-    QPointer<QAction> show = menu->addAction(menuIcon("Ed3k.ico"), showText(), parent, [parent, links] {
-        showDialog(parent, *links);
+    QPointer<QAction> show = menu->addAction(menuIcon("Ed3k.ico"), showText(), parent,
+                                             [parent, ipc, files, links, showDetails = std::move(showDetails)] {
+        if (showDetails)
+            showDetails();
+        else
+            showDialog(parent, ipc, files, *links);
     });
     copy->setEnabled(false);
     show->setEnabled(false);
     if (files.isEmpty() || !ipc || !ipc->isConnected())
         return;
-    request(ipc, parent, files, [links, copy, show](const QStringList& got) {
+    Ed3kLinkPage::request(ipc, parent, files, true, [links, copy, show](QStringList got) {
+        got.removeAll(QString());
         *links = got;
         for (const QPointer<QAction>& act : {copy, show})
             if (act)

@@ -6,6 +6,7 @@
 
 #include "CommentEditPanel.h"
 #include "FileDetailsMerge.h"
+#include "LinkPage.h"
 #include "ArchivePreviewLoader.h"
 #include "ArchivePreviewPanel.h"
 #include "MetadataPage.h"
@@ -43,7 +44,6 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTabWidget>
-#include <QTextEdit>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -187,11 +187,12 @@ FileDetailDialog::FileDetailDialog(const QList<QCborMap>& files, Tab initialTab,
     }
     setSubjectKey({});   // no single file a refresh could be meant for
     setWindowTitle(tr("File Details: %n files", nullptr, static_cast<int>(files.size())));
-    buildMultiTabs(mergeFileDetails(files), initialTab);
+    buildMultiTabs(files, initialTab);
 }
 
-void FileDetailDialog::buildMultiTabs(const QCborMap& merged, Tab tabToSelect)
+void FileDetailDialog::buildMultiTabs(const QList<QCborMap>& files, Tab tabToSelect)
 {
+    const QCborMap merged = mergeFileDetails(files);
     m_tabs = new QTabWidget;
     const bool icons = thePrefs.useOriginalIcons();
     const auto add = [&](QWidget* page, const char* icon, const QString& title) {
@@ -204,6 +205,9 @@ void FileDetailDialog::buildMultiTabs(const QCborMap& merged, Tab tabToSelect)
     add(createCommentsTab(merged), "FileComments.ico", tr("Comments"));
     add(createMediaInfoTab(merged), "MediaInfo.ico", tr("Media Info"));
     add(createEd2kLinkTab(merged), "eD2kLink.ico", tr("ED2K Link"));
+    const bool ed3k = wantsEd3kLink(files);
+    if (ed3k)
+        add(createEd3kLinkTab(files), "Ed3k.ico", tr("ed3k Link"));
 
     // The pages a single file has in between are missing here
     int index = 0;
@@ -211,6 +215,7 @@ void FileDetailDialog::buildMultiTabs(const QCborMap& merged, Tab tabToSelect)
     case Comments:  index = 1; break;
     case MediaInfo: index = 2; break;
     case Ed2kLink:  index = 3; break;
+    case Ed3kLink:  index = ed3k ? 4 : 3; break;
     default:        break;
     }
     m_tabs->setCurrentIndex(index);
@@ -229,7 +234,8 @@ void FileDetailDialog::setDetails(const QCborMap& details)
     m_fileNamesTree       = nullptr;
     m_fileNamesEmptyLabel = nullptr;
     m_commentsPanel       = nullptr;
-    m_linkEdit            = nullptr;
+    m_ed2kPage            = nullptr;
+    m_ed3kPage            = nullptr;
     m_chkHashset          = nullptr;
     m_chkHostname         = nullptr;
     m_chkHtml             = nullptr;
@@ -260,40 +266,43 @@ void FileDetailDialog::buildTabs(const QCborMap& details, int tabToSelect)
         m_tabIsEnum = false;
         return;
     }
+    const bool isEnum = m_tabIsEnum;
     m_tabIsEnum = false;
 
-    if (thePrefs.useOriginalIcons()) {
-        m_tabs->addTab(createGeneralTab(details),    skinIcon(QStringLiteral(":/icons/FileInfo.ico")),     tr("General"));
-        m_tabs->addTab(createFileNamesTab(details),   skinIcon(QStringLiteral(":/icons/FileRename.ico")),   tr("File Names"));
-        m_tabs->addTab(createCommentsTab(details),    skinIcon(QStringLiteral(":/icons/FileComments.ico")), tr("Comments"));
-        m_tabs->addTab(createMediaInfoTab(details),   skinIcon(QStringLiteral(":/icons/MediaInfo.ico")),    tr("Media Info"));
-        m_tabs->addTab(createMetadataTab(details),    skinIcon(QStringLiteral(":/icons/MetaData.ico")),     tr("Metadata"));
-        m_tabs->addTab(createEd2kLinkTab(details),    skinIcon(QStringLiteral(":/icons/eD2kLink.ico")),     tr("ED2K Link"));
-    } else {
-        m_tabs->addTab(createGeneralTab(details),    tr("General"));
-        m_tabs->addTab(createFileNamesTab(details),   tr("File Names"));
-        m_tabs->addTab(createCommentsTab(details),    tr("Comments"));
-        m_tabs->addTab(createMediaInfoTab(details),   tr("Media Info"));
-        m_tabs->addTab(createMetadataTab(details),    tr("Metadata"));
-        m_tabs->addTab(createEd2kLinkTab(details),    tr("ED2K Link"));
-    }
+    const bool icons = thePrefs.useOriginalIcons();
+    const auto add = [&](QWidget* page, const char* icon, const QString& title) {
+        return icons ? m_tabs->addTab(page, skinIcon(QStringLiteral(":/icons/") + QLatin1StringView(icon)), title)
+                     : m_tabs->addTab(page, title);
+    };
+    add(createGeneralTab(details), "FileInfo.ico", tr("General"));
+    add(createFileNamesTab(details), "FileRename.ico", tr("File Names"));
+    add(createCommentsTab(details), "FileComments.ico", tr("Comments"));
+    add(createMediaInfoTab(details), "MediaInfo.ico", tr("Media Info"));
+    add(createMetadataTab(details), "MetaData.ico", tr("Metadata"));
+    add(createEd2kLinkTab(details), "eD2kLink.ico", tr("ED2K Link"));
+    // the file's ed3k:file link next to its eD2K one (no MFC page)
+    const int ed3kLink = wantsEd3kLink({details}) ? add(createEd3kLinkTab({details}), "Ed3k.ico", tr("ed3k Link")) : -1;
 
     // Archive Preview tab — only for archive/ISO file types
+    int archive = -1;
     const QString fileType = str(details, QLatin1StringView("fileType"));
     if (fileType.compare(QLatin1StringView("Arc"), Qt::CaseInsensitive) == 0   // the eD2K token
         || fileType.compare(QLatin1StringView("Archive"), Qt::CaseInsensitive) == 0
         || fileType.compare(QLatin1StringView("Iso"), Qt::CaseInsensitive) == 0
         || fileType.compare(QLatin1StringView("CDImage"), Qt::CaseInsensitive) == 0) {
-        if (thePrefs.useOriginalIcons())
-            m_tabs->addTab(createArchivePreviewTab(details), skinIcon(QStringLiteral(":/icons/ArchivePreview.ico")), tr("Archive Preview"));
-        else
-            m_tabs->addTab(createArchivePreviewTab(details), tr("Archive Preview"));
+        archive = add(createArchivePreviewTab(details), "ArchivePreview.ico", tr("Archive Preview"));
     }
     addSimilarFilesTab();
 
+    // the first build gets a Tab: the pages after ED2K Link move with the ed3k one
+    int index = tabToSelect;
+    if (isEnum && tabToSelect == Ed3kLink)
+        index = ed3kLink >= 0 ? ed3kLink : Ed2kLink;
+    else if (isEnum && tabToSelect == ArchivePreview)
+        index = archive >= 0 ? archive : General;
     // Clamp, not wrap: navigating from an archive (7 tabs) onto a plain file
     // (6 tabs) must not leave the tab widget on an out-of-range index.
-    m_tabs->setCurrentIndex(std::clamp(tabToSelect, 0, m_tabs->count() - 1));
+    m_tabs->setCurrentIndex(std::clamp(index, 0, m_tabs->count() - 1));
     contentLayout()->addWidget(m_tabs);
 
     fitToContent();
@@ -910,45 +919,27 @@ QWidget* FileDetailDialog::createMetadataTab(const QCborMap& d)
 
 QWidget* FileDetailDialog::createEd2kLinkTab(const QCborMap& d)
 {
-    auto* page = new QWidget;
-    auto* layout = new QVBoxLayout(page);
-
     m_ed2kLink = str(d, QLatin1StringView("ed2kLink"));
     m_fileHash = str(d, QLatin1StringView("hash"));
 
-    // Link display
-    m_linkEdit = new QTextEdit;
-    m_linkEdit->setReadOnly(true);
-    m_linkEdit->setFont(QFont(QStringLiteral("monospace")));
-    m_linkEdit->setPlainText(m_ed2kLink);
-    layout->addWidget(m_linkEdit, 1);
-
-    // Options group
-    auto* group = new QGroupBox(tr("Link Options"));
-    auto* groupLayout = new QVBoxLayout(group);
-
-    // Parented at once: setVisible() on a parentless box opens it as a window for a moment,
-    // which took activation from the dialog on every walker step (macOS raised the main window)
-    m_chkHashset = new QCheckBox(tr("Include Hashset"), group);
-    m_chkHostname = new QCheckBox(tr("Include Hostname"), group);
-    m_chkHostname->setToolTip(tr("Add your hostname or public IPv6 as a source"));
-    m_chkHtml = new QCheckBox(tr("HTML Format"), group);
+    m_ed2kPage = new LinkPage;
+    m_ed2kPage->setLinkText(m_ed2kLink);
+    m_chkHashset = m_ed2kPage->addOption(tr("Include Hashset"));
+    m_chkHostname = m_ed2kPage->addOption(tr("Include Hostname"), tr("Add your hostname or public IPv6 as a source"));
+    m_chkHtml = m_ed2kPage->addOption(tr("HTML Format"));
     // Advanced mode only; read by the core from the file, so complete files only
-    m_chkMediaInfo = new QCheckBox(tr("Include Media Info"), group);
-    m_chkMediaInfo->setToolTip(tr("Add a line with resolution, codecs, length and bitrate under "
-                                  "the HTML link of a complete file"));
+    m_chkMediaInfo = m_ed2kPage->addOption(tr("Include Media Info"),
+                                           tr("Add a line with resolution, codecs, length and bitrate under "
+                                              "the HTML link of a complete file"));
     m_chkMediaInfo->setVisible(thePrefs.showExtControls());
     m_chkMediaInfo->setEnabled(false);
+    // One link per file is listed as it came; the options ask for a single file's link.
+    // The web wrap works on any link text, so it stays on.
+    const bool single = !m_fileHash.isEmpty();
+    m_chkHashset->setEnabled(single);
+    m_chkHostname->setEnabled(single);
+    m_chkHtml->setEnabled(single);
 
-    groupLayout->addWidget(m_chkHashset);
-    groupLayout->addWidget(m_chkHostname);
-    groupLayout->addWidget(m_chkHtml);
-    groupLayout->addWidget(m_chkMediaInfo);
-    layout->addWidget(group);
-    // One link per file is listed as it came; the options ask for a single file's link
-    group->setEnabled(!m_fileHash.isEmpty());
-
-    // Connect checkboxes
     auto updateLink = [this](Qt::CheckState) { updateEd2kLinkDisplay(); };
     connect(m_chkHashset,  &QCheckBox::checkStateChanged, this, updateLink);
     connect(m_chkHostname, &QCheckBox::checkStateChanged, this, updateLink);
@@ -960,18 +951,7 @@ QWidget* FileDetailDialog::createEd2kLinkTab(const QCborMap& d)
     // immediately after construction, so a zero-timer lands after that but before any
     // user interaction). This also settles the Hostname checkbox's enabled state.
     QTimer::singleShot(0, this, [this] { updateEd2kLinkDisplay(); });
-
-    // Copy button
-    auto* btnLayout = new QHBoxLayout;
-    btnLayout->addStretch();
-    auto* copyBtn = new QPushButton(tr("Copy to Clipboard"));
-    connect(copyBtn, &QPushButton::clicked, this, [this] {
-        eMule::Clipboard::setText(m_linkEdit->toPlainText());
-    });
-    btnLayout->addWidget(copyBtn);
-    layout->addLayout(btnLayout);
-
-    return page;
+    return m_ed2kPage;
 }
 
 // ── ed3k download ──────────────────────────────────────────────────────
@@ -996,7 +976,7 @@ void FileDetailDialog::buildEd3kTabs(const QCborMap& details, int tabToSelect)
     metaLayout->setContentsMargins(0, 0, 0, 0);
     metaLayout->addWidget(createMetadataTab(details));
     const int meta = add(m_ed3kMeta, "MetaData.ico", tr("Metadata"));
-    const int link = add(createEd3kLinkTab(details), "eD2kLink.ico", tr("ed3k Link"));
+    const int link = add(createEd3kLinkTab({details}), "Ed3k.ico", tr("ed3k Link"));
     m_ed3kKadAsked = false;
 
     // what an archive (its first volume, or a lone one) holds, as recorded in ed3k
@@ -1051,7 +1031,8 @@ void FileDetailDialog::buildEd3kTabs(const QCborMap& details, int tabToSelect)
         case Comments:       index = comments; break;
         case MediaInfo:      index = media; break;
         case Metadata:       index = meta; break;
-        case Ed2kLink:       index = link; break;
+        case Ed2kLink:
+        case Ed3kLink:       index = link; break;
         case ArchivePreview: index = preview >= 0 ? preview : 0; break;
         default:             index = 0; break;
         }
@@ -1078,23 +1059,33 @@ void FileDetailDialog::buildEd3kTabs(const QCborMap& details, int tabToSelect)
     fitToContent();
 }
 
-QWidget* FileDetailDialog::createEd3kLinkTab(const QCborMap& d)
+QWidget* FileDetailDialog::createEd3kLinkTab(const QList<QCborMap>& files)
 {
-    auto* page = new QWidget;
-    auto* layout = new QVBoxLayout(page);
-    auto* edit = new QTextEdit;
-    edit->setReadOnly(true);
-    edit->setFont(QFont(QStringLiteral("monospace")));
-    edit->setPlainText(str(d, QLatin1StringView("ed3kLink")));
-    layout->addWidget(edit, 1);
-    auto* btnLayout = new QHBoxLayout;
-    btnLayout->addStretch();
-    auto* copyBtn = new QPushButton(tr("Copy to Clipboard"));
-    connect(copyBtn, &QPushButton::clicked, this, [edit] { eMule::Clipboard::setText(edit->toPlainText()); });
-    copyBtn->setEnabled(!edit->toPlainText().isEmpty());
-    btnLayout->addWidget(copyBtn);
-    layout->addLayout(btnLayout);
-    return page;
+    QList<Ed3kLinkPage::File> list;
+    QStringList known;
+    for (const QCborMap& d : files) {
+        // an ed3k download's hash is its root; an ed3k-only shared file's key is no MD4
+        const bool byRoot = str(d, QLatin1StringView("network")) != QLatin1String("ed3k")
+                            && d.value(QLatin1StringView("ed3kOnly")).toBool();
+        const QString root = str(d, QLatin1StringView("ed3kRoot"));
+        const QString hash = byRoot && !root.isEmpty() ? root : str(d, QLatin1StringView("hash"));
+        if (!hash.isEmpty())
+            list.append({hash, str(d, QLatin1StringView("fileName")), num(d, QLatin1StringView("fileSize"))});
+        if (const QString link = str(d, QLatin1StringView("ed3kLink")); !link.isEmpty())
+            known << link;
+    }
+    m_ed3kPage = new Ed3kLinkPage(list);
+    m_ed3kPage->setFallback(known.join(QLatin1Char('\n')));
+    if (m_ipc)
+        m_ed3kPage->setIpc(m_ipc);
+    return m_ed3kPage;
+}
+
+bool FileDetailDialog::wantsEd3kLink(const QList<QCborMap>& files)
+{
+    return thePrefs.ed3kEnabled() || std::ranges::any_of(files, [](const QCborMap& d) {
+        return d.value(QLatin1StringView("ed3kOnly")).toBool();
+    });
 }
 
 void FileDetailDialog::setIpc(IpcClient* ipc)
@@ -1102,6 +1093,8 @@ void FileDetailDialog::setIpc(IpcClient* ipc)
     m_ipc = ipc;
     if (m_archiveLoader)
         m_archiveLoader->setIpc(ipc);
+    if (m_ed3kPage)
+        m_ed3kPage->setIpc(ipc);
     attachArchive();
     addSimilarFilesTab();   // the first build ran before the core was known
 }
@@ -1159,7 +1152,7 @@ void FileDetailDialog::updateEd2kLinkDisplay()
 {
     // A queued signal can outlive the tab it came from — setDetails() tears the
     // whole tab set down and rebuilds it when the walker moves to another file.
-    if (!m_chkHtml || !m_chkHashset || !m_chkHostname || !m_linkEdit)
+    if (!m_chkHtml || !m_chkHashset || !m_chkHostname || !m_ed2kPage)
         return;
 
     // Ask the daemon for this exact flag combination. Picking between pre-generated
@@ -1173,17 +1166,17 @@ void FileDetailDialog::updateEd2kLinkDisplay()
     }
 
     // No hash in the details map (older core): fall back to the plain variant.
-    m_linkEdit->setPlainText(m_ed2kLink);
+    m_ed2kPage->setLinkText(m_ed2kLink);
 }
 
 void FileDetailDialog::applyEd2kLink(const QString& link, bool sourceHintAvailable)
 {
-    if (!m_chkHtml || !m_chkHostname || !m_linkEdit)
+    if (!m_chkHtml || !m_chkHostname || !m_ed2kPage)
         return;   // the ED2K tab was torn down by a navigation
 
     // Plain text for the HTML variant too: MFC shows the markup, and copying it is the
     // point -- a rendered anchor showed and copied only the file name (issue #36)
-    m_linkEdit->setPlainText(link);
+    m_ed2kPage->setLinkText(link);
 
     m_chkHostname->setEnabled(sourceHintAvailable);
     if (!sourceHintAvailable && m_chkHostname->isChecked())

@@ -172,6 +172,23 @@ QCborMap grabberToCbor(const ed3k::Ed3kLinkGrabber& g)
                     {QStringLiteral("deep"), g.canDeepCrawl()}};
 }
 
+/// Add Links "Download to" (@p grabber: the Link Grabber's): @p remember: the dialog's @p dir,
+/// kept for adds without one; else @p dir, empty: the kept one
+QString addDir(const QString& dir, bool remember, bool grabber)
+{
+    const QString d = dir.trimmed();
+    Ed3kHosterPrefs h = thePrefs.ed3kHoster();
+    QString& kept = grabber ? h.grabberAddDir : h.addDir;
+    if (!remember)
+        return d.isEmpty() ? kept : d;
+    if (kept != d) {
+        kept = d;
+        thePrefs.setEd3kHoster(h);
+        thePrefs.saveInBackground();
+    }
+    return d;
+}
+
 QCborValue grabberRequest(const IpcMessage& msg, QString* error)
 {
     auto& g = *s_grabber;
@@ -193,7 +210,8 @@ QCborValue grabberRequest(const IpcMessage& msg, QString* error)
             pw << v.toString();
         const quint64 token = g.grab(msg.fieldString(0), msg.fieldString(1), msg.field(2).toBool(), msg.fieldString(3),
                                      pw, ask ? ed3k::Ed3kLinkGrabber::Mode::Ask : ed3k::Ed3kLinkGrabber::Mode::List,
-                                     msg.field(6).toBool(), msg.field(7).toBool(), msg.fieldString(8));
+                                     msg.field(6).toBool(), msg.field(7).toBool(),
+                                     addDir(msg.fieldString(8), msg.field(9).toBool(), true));
         if (token == 0) {
             *error = QStringLiteral("no new links");
             return {};
@@ -333,6 +351,20 @@ QJsonObject storedCheck(bool valid, bool premium, qint64 expires, qint64 traffic
     return o;
 }
 
+#ifdef EMULE_HAVE_ED3K
+/// {account: 0 none / 1 login / 2 premium, via: multi-hoster domain, proxy: ed3k proxies found} of @p url
+QCborMap accountCbor(const ed3k::Ed3kHosterJoin& join, const QString& url)
+{
+    const auto u = join.accountUse(url);
+    QCborMap m{{QStringLiteral("account"), u.tier}};
+    if (!u.via.isEmpty())
+        m.insert(QStringLiteral("via"), u.via);
+    if (u.proxy)
+        m.insert(QStringLiteral("proxy"), true);
+    return m;
+}
+#endif
+
 QCborMap resultToCbor(const ed3k::ResolverEvent& r)
 {
     const bool ok = r.kind == ed3k::ResolverEvent::Kind::Account;
@@ -413,7 +445,8 @@ int addContainerLinks(const QList<ed3k::ResolverLink>& links, const QString& fil
                 if (!pw.isEmpty() && !passwords.contains(pw))
                     passwords << pw;
         }
-        added += int(s_join->addMirrored(files, pkg.isEmpty() ? fallback : pkg, 0, passwords).size());
+        added += int(s_join->addMirrored(files, pkg.isEmpty() ? fallback : pkg, 0, passwords, {}, false,
+                                         thePrefs.ed3kHoster().addDir).size());
     }
     return added;
 }
@@ -928,9 +961,10 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         if (files.isEmpty() && (!passwords.isEmpty() || !kept.isEmpty()))
             for (const QString& url : ed3k::Ed3kHosterJoin::linksIn(msg.fieldString(0)))
                 files.append(QStringList{url});
-        // field 6: added paused; field 7: download folder (empty: incoming)
+        // field 6: added paused; field 7: download folder (empty: the remembered one); field 8: the
+        // Add Links dialog's folder, remembered
         const bool paused = msg.field(6).toBool();
-        const QString destDir = msg.fieldString(7);
+        const QString destDir = addDir(msg.fieldString(7), msg.field(8).toBool(), false);
         const auto added = files.isEmpty()
                                ? s_join->addLinks(msg.fieldString(0), package, packageId, paused, destDir)
                                : s_join->addMirrored(files, package, packageId, passwords, kept, paused, destDir);
@@ -1037,7 +1071,11 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
             reply(failure(seq, QStringLiteral("hoster downloads are off")));
             break;
         }
-        reply(IpcMessage::makeResult(seq, true, QCborValue{}));
+        // the login each would use, known before the checks end
+        QCborMap accounts;
+        for (const QString& u : urls)
+            accounts.insert(u, accountCbor(*s_join, u));
+        reply(IpcMessage::makeResult(seq, true, accounts));
         break;
     }
     case IpcMsgType::OpenHosterContainer: {
@@ -1247,11 +1285,12 @@ void connectPushes(ed3k::Ed3kHosterJoin& join, const std::function<void(const Ip
                      [broadcast, &join](const QString& url, const ed3k::Ed3kHosterJoin::LinkCheck& c) {
                          IpcMessage msg(IpcMsgType::PushHosterLinkCheck, 0);
                          msg.append(url);
-                         msg.append(QCborMap{{QStringLiteral("status"), int(c.status)},
-                                             {QStringLiteral("host"), c.host},
-                                             {QStringLiteral("name"), c.name},
-                                             {QStringLiteral("size"), qint64(c.size)},
-                                             {QStringLiteral("account"), join.accountTier(c.host)}});
+                         QCborMap m = accountCbor(join, url);
+                         m.insert(QStringLiteral("status"), int(c.status));
+                         m.insert(QStringLiteral("host"), c.host);
+                         m.insert(QStringLiteral("name"), c.name);
+                         m.insert(QStringLiteral("size"), qint64(c.size));
+                         msg.append(m);
                          broadcast(msg);
                      });
 #else

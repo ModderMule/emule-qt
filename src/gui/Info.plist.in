@@ -14,6 +14,13 @@
 	<string>${MACOSX_BUNDLE_GUI_IDENTIFIER}</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<!-- Finder, Chrome's "Open …?" link dialog etc. show the bundle file name
+	     (emuleqt) unless it is localized: this must match the file name, and
+	     en.lproj/InfoPlist.strings gives "eMuleQt". -->
+	<key>CFBundleDisplayName</key>
+	<string>emuleqt</string>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
 	<key>CFBundleName</key>
 	<string>${MACOSX_BUNDLE_BUNDLE_NAME}</string>
 	<key>CFBundlePackageType</key>

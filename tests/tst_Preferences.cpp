@@ -2770,15 +2770,22 @@ private slots:
             Preferences p1;
             p1.load(tmp.filePath(QStringLiteral("nonexistent_skip.yaml")));
             QVERIFY(p1.skippedShareExtensions().contains(QStringLiteral(".dctmp")));
-            // dot added, lowered, blanks and repeats dropped
+            QVERIFY(p1.skippedShareExtensions().contains(QStringLiteral("@eadir/")));
+            // lowered, no dot added (#335), folders end in '/', blanks and repeats dropped
             p1.setSkippedShareExtensions({QStringLiteral(" DcTmp "), QStringLiteral(".dctmp"), {},
-                                          QStringLiteral("."), QStringLiteral(".!ut")});
-            QCOMPARE(p1.skippedShareExtensions(), QStringList({QStringLiteral(".dctmp"), QStringLiteral(".!ut")}));
+                                          QStringLiteral("."), QStringLiteral(".!ut"),
+                                          QStringLiteral("@eaDir//"), QStringLiteral("@eadir\\"),
+                                          QStringLiteral("/"), QStringLiteral("a/b/")});
+            const QStringList want{QStringLiteral("dctmp"), QStringLiteral(".dctmp"),
+                                   QStringLiteral(".!ut"), QStringLiteral("@eadir/")};
+            QCOMPARE(p1.skippedShareExtensions(), want);
             QVERIFY(p1.saveTo(file));
         }
         Preferences p2;
         QVERIFY(p2.load(file));
-        QCOMPARE(p2.skippedShareExtensions(), QStringList({QStringLiteral(".dctmp"), QStringLiteral(".!ut")}));
+        const QStringList want{QStringLiteral("dctmp"), QStringLiteral(".dctmp"),
+                               QStringLiteral(".!ut"), QStringLiteral("@eadir/")};
+        QCOMPARE(p2.skippedShareExtensions(), want);
 
         // an emptied list stays empty, no defaults back
         p2.setSkippedShareExtensions({});
@@ -2799,6 +2806,38 @@ private slots:
         QVERIFY(!Preferences::hasSkippedExtension(QStringLiteral("mythumbs.db"), names));
         QVERIFY(!Preferences::hasSkippedExtension(QStringLiteral("music.db"), names));
         QVERIFY(Preferences::defaultSkippedShareExtensions().contains(QStringLiteral(".desktop.ini")));
+
+        // no-dot entry: any name ending so, the whole name too (#335)
+        const QStringList bare{QStringLiteral("synoindex_media_info"), QStringLiteral("@eadir/")};
+        QVERIFY(Preferences::hasSkippedExtension(QStringLiteral("SYNOINDEX_MEDIA_INFO"), bare));
+        QVERIFY(Preferences::hasSkippedExtension(QStringLiteral("x.synoindex_media_info"), bare));
+        QVERIFY(!Preferences::hasSkippedExtension(QStringLiteral("@eaDir"), bare));   // folder entry
+        QVERIFY(Preferences::isSkippedFolder(u"@EADIR", bare));
+        QVERIFY(!Preferences::isSkippedFolder(u"synoindex_media_info", bare));
+        QVERIFY(Preferences::inSkippedFolder(QStringLiteral("/vol1/share/@eaDir/movie.mkv"), bare));
+        QVERIFY(!Preferences::inSkippedFolder(QStringLiteral("/vol1/share/eaDir"), bare));
+        QVERIFY(!Preferences::inSkippedFolder(QStringLiteral("/vol1/@eaDir"), {QStringLiteral(".dctmp")}));
+    }
+
+    void skippedShareExtensions_oldListGetsFolderDefaultsOnce()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("skip_old.yaml"));
+        {
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("files:\n  skippedShareExtensions: [.dctmp]\n");
+        }
+        Preferences p1;
+        QVERIFY(p1.load(file));
+        QCOMPARE(p1.skippedShareExtensions(),
+                 QStringList{QStringLiteral(".dctmp")} + Preferences::defaultSkippedShareFolders());
+        // removed by the user: stays removed
+        p1.setSkippedShareExtensions({QStringLiteral(".dctmp")});
+        QVERIFY(p1.saveTo(file));
+        Preferences p2;
+        QVERIFY(p2.load(file));
+        QCOMPARE(p2.skippedShareExtensions(), QStringList{QStringLiteral(".dctmp")});
     }
 
     // -- Validation for new settings ------------------------------------------

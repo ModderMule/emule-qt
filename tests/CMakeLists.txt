@@ -246,6 +246,7 @@ emule_add_test(tst_StatisticFile      FOLDER "Files")
 emule_add_test(tst_Collection         FOLDER "Files")
 emule_add_test(tst_PublishKeywordList FOLDER "Files")
 emule_add_test(tst_SharedDirWatcher   FOLDER "Files")
+emule_add_test(tst_FolderMounts       FOLDER "Files")
 emule_add_test(tst_CollectionFile     FOLDER "Files")
 emule_add_test(tst_KnownFile          FOLDER "Files")
 
@@ -1860,6 +1861,7 @@ emule_add_test(tst_FileDetailDialog FOLDER "Gui"
     SOURCES tst_FileDetailDialog.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FileDetailDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/LinkPage.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/DetailDialog.cpp"
@@ -1950,6 +1952,7 @@ emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CoreConnectDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/DetailDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FileDetailDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/LinkPage.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FindInListDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ImportDownloadsDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/MetadataPage.cpp"

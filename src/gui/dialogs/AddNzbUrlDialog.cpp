@@ -15,7 +15,7 @@
 namespace eMule {
 
 AddNzbUrlDialog::AddNzbUrlDialog(IpcClient* ipc, const QStringList& categories,
-                                 QWidget* parent)
+                                 NewCategoryFn newCategory, QWidget* parent)
     : PasteTextDialog(
           Chrome{tr("Add NZB from URL"),
                  QStringLiteral(":/icons/Usenet.ico"),
@@ -25,7 +25,9 @@ AddNzbUrlDialog::AddNzbUrlDialog(IpcClient* ipc, const QStringList& categories,
                  QSize(470, 290),
                  tr("Password:"),
                  /*readOnlyText*/ false,
-                 categories},
+                 categories,
+                 /*categoryOnly*/ false,
+                 std::move(newCategory)},
           parent)
     , m_ipc(ipc)
 {

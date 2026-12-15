@@ -252,6 +252,13 @@ public:
     /// one link (§7.1).
     bool mismatch(quint32 id);
 
+    /// Kad PROXY lookup of @p url's hoster, no download (links window: "via ed3k proxy");
+    /// hostProxiesFound() follows. Nothing while one ran lately or the node is off. Its offers are
+    /// kept kSearchEveryS: a download of that hoster soon after starts from them, no new search.
+    void lookHost(const QString& url);
+    /// Proxies a lookHost() found for @p url's hoster while fresh; nullopt: not looked up (yet).
+    [[nodiscard]] std::optional<int> hostProxies(const QString& url) const;
+
     /// µ spent on proxies today.
     [[nodiscard]] std::uint64_t spentToday() const;
     [[nodiscard]] int lateReceipts() const { return int(m_late.size()); }
@@ -286,6 +293,8 @@ signals:
     void verified(quint32 id, const QByteArray& root);
     /// Nothing proved the file (verify()), or the claimed root of start() (its size stays a claim).
     void unverified(quint32 id);
+    /// A lookHost() ended; @p host as the engine names it.
+    void hostProxiesFound(const QString& host, int count);
 
 private:
     struct Stream {
@@ -381,6 +390,8 @@ private:
     /// Streams up to what the wallet and config allow.
     void connectProxies(Buy& b);
     void searchProxies(Buy& b);
+    /// @p proxies of link @p link as offers of @p b (dropped ones left out).
+    void takeOffers(Buy& b, std::uint32_t link, const std::vector<ffi::ProxyOfferInfo>& proxies);
     void fill(std::uint64_t stream);
     void closeStreams(Buy& b);
     /// Streams lost for kLostS: asked anew now, not when the core's next try is due.
@@ -460,6 +471,14 @@ private:
     std::map<std::uint64_t, Stream> m_streams;
     std::vector<Late> m_late;
     std::map<Node, History> m_history;
+    /// Kad answers per host, lookHost()'s and downloads': a download soon after takes them (no new search)
+    struct HostFound {
+        std::vector<ffi::ProxyOfferInfo> offers;
+        std::int64_t at = 0;   ///< unix s
+        bool running = false;  ///< a lookHost() lookup waits
+    };
+    std::map<std::uint64_t, std::string> m_hostLookups;   ///< lookHost(): lookup → host
+    std::map<std::string, HostFound> m_hostFound;
     QString m_day;                  ///< local day of m_spent
     std::uint64_t m_spent = 0;      ///< µ today
     /// (node, receipt day) → cumulative µ signed

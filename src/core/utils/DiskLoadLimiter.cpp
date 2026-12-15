@@ -5,6 +5,7 @@
 #include "utils/DiskLoadLimiter.h"
 #include "prefs/Preferences.h"
 #include "utils/PathUtils.h"
+#include "utils/FolderMounts.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -156,6 +157,8 @@ qint64 DiskLoadLimiter::pauseNs(qint64 busyNs, int percent)
 
 QString DiskLoadLimiter::volumeKey(const QString& path)
 {
+    if (const auto mount = folderMountOf(path))
+        return QStringLiteral("mount:") + mount->root;
 #ifndef Q_OS_WIN
     // the device: cheap, and right for bind mounts and nested mount points
     struct stat st {};

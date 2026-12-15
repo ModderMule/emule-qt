@@ -256,6 +256,10 @@ struct Ed3kHosterPrefs {
     bool clipboard = false;        ///< ed3kHosterClipboard: the GUI watches the clipboard for hoster links
     bool linkGrabber = false;      ///< ed3kHosterLinkGrabber: links collect in the Link Grabber before downloading
     bool grabAll = false;          ///< ed3kHosterGrabAll: Click'n'Load, Add Links and DLC go there too (needs linkGrabber)
+    /// YAML only: Add Links "Download to" of the Hoster tab, last given; links added without that
+    /// dialog (paste, search rows, Click'n'Load, web) land there too. Empty: incoming
+    QString addDir;
+    QString grabberAddDir;         ///< YAML only: the same for the Link Grabber (its packages)
     int checkMaxParallel = 30;     ///< YAML only: those link checks at once
     int checkMaxPerHost = 5;       ///< YAML only: of them at one hoster (its domains count as one)
     int recheckHours = 72;         ///< YAML only: a published link is checked again after this; 0: never
@@ -889,16 +893,23 @@ public:
     [[nodiscard]] QStringList archivePasswords() const;
     void setArchivePasswords(const QStringList& val);
 
-    /// Name endings never shared or hashed in shared/incoming dirs (".dctmp" ...).
-    /// Lower case, leading dot, no repeats.
+    /// Names never shared or hashed in shared/incoming dirs. Lower case, no repeats.
+    /// ".dctmp" = extension, "synoindex_media_info" = name ending, "@eadir/" = folder
+    /// (and all below it).
     [[nodiscard]] QStringList skippedShareExtensions() const;
     void setSkippedShareExtensions(const QStringList& val);
-    /// Default list: unfinished downloads of other apps, sync placeholders.
+    /// Default list: unfinished downloads of other apps, sync placeholders, NAS/cache folders.
     [[nodiscard]] static QStringList defaultSkippedShareExtensions();
-    /// Trims, lowers, adds the dot; drops blanks and repeats.
+    /// Folder entries of the default list (added once to lists saved before them).
+    [[nodiscard]] static QStringList defaultSkippedShareFolders();
+    /// Trims, lowers; folder entries end in '/'; drops blanks and repeats.
     [[nodiscard]] static QStringList normalizedExtensions(const QStringList& val);
-    /// Whether @p fileName ends in one of @p exts (as normalizedExtensions gives them).
+    /// Whether @p fileName ends in one of the file entries of @p exts.
     [[nodiscard]] static bool hasSkippedExtension(const QString& fileName, const QStringList& exts);
+    /// Whether @p dirName is one of the folder entries of @p exts.
+    [[nodiscard]] static bool isSkippedFolder(QStringView dirName, const QStringList& exts);
+    /// Whether any folder of @p dirPath is one of the folder entries of @p exts.
+    [[nodiscard]] static bool inSkippedFolder(const QString& dirPath, const QStringList& exts);
 
     /// Archives that come out of an archive are unpacked too (a few levels deep).
     [[nodiscard]] bool archiveRecursiveExtract() const;
@@ -2484,6 +2495,9 @@ public:
     [[nodiscard]] uint32 deadServerBlockDays() const;
     /// files.staleRecordDays (YAML-only): known.met / sharedfiles.dat cleanup age, 0 = off
     [[nodiscard]] uint32 staleRecordDays() const;
+    /// files.ownVolumeFolders (YAML-only): folders that count as their own drive for hashing
+    /// and upload reads, polled like network shares (cloud drive mounted into a folder)
+    [[nodiscard]] QStringList ownVolumeFolders() const;
     void setDeadServerBlockDays(uint32 val);
 
     /// Servers that must send catalogue rows before a global UDP search declines them

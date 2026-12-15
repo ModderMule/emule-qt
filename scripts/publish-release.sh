@@ -62,9 +62,10 @@ set -euo pipefail
 # on main (a build there shares its caches with the next release), verifies the
 # tag matches CMakeLists.txt, builds Linux/macOS/Windows (by calling the per-OS
 # workflows) and publishes the GitHub Release -- with the platform archives and a
-# SHA256SUMS.txt attached -- and then publishes the update manifest and mirrors
-# the release to SourceForge (sourceforge.yml, scripts/publish-sourceforge.sh).
+# SHA256SUMS.txt attached -- and then publishes the update manifest.
 # Nothing needs to be started by hand.
+# SourceForge mirror off (release.yml job commented out); manual only:
+# Actions -> SourceForge (sourceforge.yml, scripts/publish-sourceforge.sh).
 #
 # Usage: scripts/publish-release.sh [--publish-only] [--no-build] [--skip-resolver] [--skip-ed3k-nodes]
 #                                   [--update-i2p-trackers]

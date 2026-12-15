@@ -78,6 +78,13 @@ struct FileTypes {
 /// Other handlers on the same line stay; [Removed Associations] is left alone (#121).
 [[nodiscard]] QString withoutMimeDefaults(const QString& mimeapps, const QStringList& mimeTypes);
 
+/// @p mimeapps with emuleqt.desktop as [Default Applications] of @p mimeTypes: what
+/// `xdg-mime default` writes, done by hand too since the tool may be missing.
+[[nodiscard]] QString withMimeDefaults(const QString& mimeapps, const QStringList& mimeTypes);
+
+/// The first [Default Applications] entry of @p mimeType in @p mimeapps; empty when none.
+[[nodiscard]] QString mimeDefault(const QString& mimeapps, const QString& mimeType);
+
 /// One icon the Linux launcher needs in the hicolor theme.
 struct IconFile {
     QString path;       ///< absolute, under $XDG_DATA_HOME
@@ -125,6 +132,11 @@ void setMenuEntry(bool on);
 /// extension and scheme in it is ours. Windows, Linux: what our own entries claim
 /// (registry keys, emuleqt.desktop), whoever the default is now.
 [[nodiscard]] FileTypes claimedTypes();
+
+/// Of @p types, those another app opens now although we claim them: macOS another
+/// default app, Windows a UserChoice of another ProgId, Linux another default in
+/// mimeapps.list. Turning the switch on again takes them back (applyFileTypes).
+[[nodiscard]] FileTypes takenTypes(FileTypes types);
 
 /// The types a desktop entry's MimeType= line claims (Linux claimedTypes()).
 [[nodiscard]] FileTypes typesInDesktopEntry(const QString& contents);

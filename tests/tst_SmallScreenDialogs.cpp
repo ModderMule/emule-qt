@@ -37,6 +37,7 @@
 #include "utils/DialogSizing.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QFontMetrics>
 #include <QCborArray>
 #include <QCborMap>
@@ -94,6 +95,7 @@ QCborMap clientDetails()
 class PasteText : public PasteTextDialog {
 public:
     explicit PasteText(const Chrome& chrome) : PasteTextDialog(chrome) {}
+    using PasteTextDialog::queueCategory;
 
 protected:
     void onAccepted() override {}
@@ -222,6 +224,7 @@ private slots:
     void fitDialogWraps();
     void clientDetailsShrink();
     void vpnPromoLinks();
+    void pasteNewCategory();
 };
 
 struct Wrapped {
@@ -466,6 +469,36 @@ void TestSmallScreenDialogs::vpnPromoLinks()
     QVERIFY(wizardLink);
     QVERIFY(wizardLink->openExternalLinks());
     QVERIFY(wizardLink->text().contains(url));
+}
+
+void TestSmallScreenDialogs::pasteNewCategory()
+{
+    // "New..." last; cancelled keeps the pick, created selects the new one
+    std::function<void(int, const QStringList&)> pending;
+    PasteTextDialog::Chrome chrome;
+    chrome.queueCategories = {QStringLiteral("All"), QStringLiteral("Movies")};
+    chrome.categoryOnly = true;
+    chrome.newCategory = [&pending](std::function<void(int, const QStringList&)> done) {
+        pending = std::move(done);
+    };
+    PasteText dlg(chrome);
+    auto* box = dlg.findChild<QComboBox*>();
+    QVERIFY(box);
+    QCOMPARE(box->count(), 3);
+    QCOMPARE(box->itemData(2).toInt(), -1);
+
+    box->setCurrentIndex(1);
+    emit box->activated(1);
+    box->setCurrentIndex(2);
+    emit box->activated(2);
+    QCOMPARE(box->currentIndex(), 1);   // back while the category dialog is open
+    QCOMPARE(dlg.queueCategory(), 1);
+    QVERIFY(pending);
+
+    pending(2, {QStringLiteral("All"), QStringLiteral("Movies"), QStringLiteral("Anime")});
+    QCOMPARE(box->count(), 4);
+    QCOMPARE(box->currentText(), QStringLiteral("Anime"));
+    QCOMPARE(dlg.queueCategory(), 2);
 }
 
 int main(int argc, char* argv[])

@@ -341,6 +341,7 @@
     <ClCompile Include="utils\CommandLine.cpp" />
     <ClCompile Include="utils\FileRelocate.cpp" />
     <ClCompile Include="utils\FolderList.cpp" />
+    <ClCompile Include="utils\FolderMounts.cpp" />
     <ClCompile Include="utils\CandidateName.cpp" />
     <ClCompile Include="utils\PathUtils.cpp" />
     <ClCompile Include="utils\PerfLog.cpp" />
@@ -699,6 +700,7 @@
     <ClInclude Include="utils\LateRemovals.h" />
     <ClInclude Include="utils\YamlFile.h" />
     <ClInclude Include="utils\FolderList.h" />
+    <ClInclude Include="utils\FolderMounts.h" />
     <ClInclude Include="utils\CandidateName.h" />
     <ClInclude Include="utils\PathUtils.h" />
     <ClInclude Include="utils\DiskPool.h" />

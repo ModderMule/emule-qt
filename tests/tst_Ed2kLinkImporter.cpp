@@ -6,6 +6,7 @@
 /// cancelled download is a deliberate re-download request and must survive the filter.
 
 #include "utils/Ed2kLinkImporter.h"
+#include "utils/WebShareLink.h"
 
 #include <QFileOpenEvent>
 #include <QUrl>
@@ -37,6 +38,8 @@ private slots:
 
     void splitLinks_data();
     void splitLinks();
+    void webLinkImportsAsItsLink();
+    void webDlcLinkGoesToTheHosterContainerHandler();
 
     void configLinkIsRoutedNotInvalid();
     void malformedConfigLinkIsRedacted();
@@ -668,4 +671,62 @@ void TestEd2kLinkImporter::downloadRequestCarriesTheCategory()
 }
 
 QTEST_MAIN(TestEd2kLinkImporter)
+// A pasted emule-qt.org/open/#… link imports as the link it carries
+void TestEd2kLinkImporter::webLinkImportsAsItsLink()
+{
+    const QString link = QStringLiteral("ed2k://|file|a%20b.iso|1000|0123456789ABCDEF0123456789ABCDEF|/");
+    const QString web = eMule::WebShareLink::wrap(link);
+    QVERIFY(Ed2kLinkImporter::linkKindsIn(web).testFlag(Ed2kLinkImporter::LinkKind::File));
+    QCOMPARE(Ed2kLinkImporter::splitLinks(QStringLiteral("look: ") + web), QStringList{link});
+    const QString magnet = QStringLiteral("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=a%20b");
+    QCOMPARE(Ed2kLinkImporter::splitLinks(eMule::WebShareLink::wrap(magnet)), QStringList{magnet});
+}
+
+// /open/#dlc: pasted by hand opens in the Hoster tab; hosters off: invalid, never the raw container
+void TestEd2kLinkImporter::webDlcLinkGoesToTheHosterContainerHandler()
+{
+    const QByteArray dlc = QByteArray(96, 'd').toBase64() + QByteArray(64, 'k').toBase64();
+    const QString web = eMule::WebShareLink::wrapDlc(dlc);
+    QVERIFY(!web.isEmpty());
+
+    bool on = true;
+    QList<QByteArray> seen;
+    Ed2kLinkImporter::setHosterLinkHandler([](const QList<QStringList>&, const QString&, QWidget*) {},
+                                           [&on] { return on; });
+    Ed2kLinkImporter::setHosterContainerHandler(
+        [&seen](const QString& name, const QByteArray& data, QWidget*) {
+            QCOMPARE(name, QStringLiteral("links.dlc"));
+            seen << data;
+        });
+    const auto reset = qScopeGuard([] {
+        Ed2kLinkImporter::setHosterLinkHandler({}, {});
+        Ed2kLinkImporter::setHosterContainerHandler({});
+    });
+
+    Ed2kLinkImporter::Result result;
+    const auto keep = [&result](const Ed2kLinkImporter::Result& r) { result = r; };
+    Ed2kLinkImporter::importLinks(QStringLiteral("get this: ") + web, nullptr, nullptr, Ed2kLinkImporter::Source::Manual,
+                                  Ed2kLinkImporter::Prompt::Silent, keep);
+    QCOMPARE(seen, QList<QByteArray>{dlc});
+    QCOMPARE(result.hosterContainers, 1);
+    QVERIFY2(result.invalid.isEmpty(), qPrintable(result.invalid.join(u' ')));
+
+    // the clipboard watcher leaves it alone
+    seen.clear();
+    result = {};
+    Ed2kLinkImporter::importLinks(web, nullptr, nullptr, Ed2kLinkImporter::Source::Automatic,
+                                  Ed2kLinkImporter::Prompt::Ask, keep);
+    QVERIFY(seen.isEmpty());
+    QVERIFY(result.invalid.isEmpty());
+
+    // hoster downloads off: invalid, shortened
+    on = false;
+    result = {};
+    Ed2kLinkImporter::importLinks(web, nullptr, nullptr, Ed2kLinkImporter::Source::Manual,
+                                  Ed2kLinkImporter::Prompt::Silent, keep);
+    QVERIFY(seen.isEmpty());
+    QCOMPARE(result.hosterContainers, 0);
+    QCOMPARE(result.invalid, QStringList{QStringLiteral("https://emule-qt.org/open/#dlc:\u2026")});
+}
+
 #include "tst_Ed2kLinkImporter.moc"

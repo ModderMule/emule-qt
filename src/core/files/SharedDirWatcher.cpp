@@ -4,6 +4,7 @@
 
 #include "files/SharedDirWatcher.h"
 #include "utils/FolderList.h"
+#include "utils/FolderMounts.h"
 #include "utils/Log.h"
 
 #include <QDir>
@@ -185,6 +186,13 @@ void SharedDirWatchWorker::watch(const QList<Request>& requests, bool checkRemot
             beforeAdd(dir);
     // a missing directory fails too; the poll picks it up when it appears
     const QStringList failed = add.isEmpty() ? QStringList{} : m_watcher->addPaths(add);
+    if (checkRemote && !isRemote) {
+        // Windows folder mounts (C:\\Cloud) first: by drive they look local
+        QStringList dirs;
+        for (const Request& r : requests)
+            dirs.append(r.dir);
+        detectFolderMounts(dirs);
+    }
     for (const Request& r : requests) {
         const bool remote = checkRemote
             && (isRemote ? isRemote(r.dir) : SharedDirWatcher::isOnNetworkShare(r.dir));

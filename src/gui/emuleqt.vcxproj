@@ -296,6 +296,7 @@
     <ClCompile Include="dialogs\CommentsPanel.cpp" />
     <ClCompile Include="dialogs\DetailDialog.cpp" />
     <ClCompile Include="dialogs\FileDetailDialog.cpp" />
+    <ClCompile Include="dialogs\LinkPage.cpp" />
     <ClCompile Include="dialogs\FindInListDialog.cpp" />
     <ClCompile Include="dialogs\MetadataPage.cpp" />
     <ClCompile Include="dialogs\SearchDetailDialog.cpp" />
@@ -503,6 +504,7 @@
     <ClInclude Include="dialogs\FindInListDialog.h" />
     <ClInclude Include="dialogs\MetadataPage.h" />
     <ClInclude Include="utils\Clipboard.h" />
+    <ClInclude Include="utils\WebShareLink.h" />
     <ClInclude Include="utils\RichTextCopy.h" />
     <ClInclude Include="utils\HosterLinkStatus.h" />
     <ClInclude Include="utils\IpcFeedback.h" />
@@ -530,6 +532,7 @@
     <ClInclude Include="utils\ChatEditDialogs.h" />
     <ClInclude Include="utils\ColorUtils.h" />
     <ClInclude Include="utils\SortHold.h" />
+    <ClInclude Include="utils\AddedOrderColumn.h" />
     <ClInclude Include="utils\ViewNavigation.h" />
     <ClInclude Include="utils\MenuDump.h" />
     <ClInclude Include="utils\ViewSelection.h" />
@@ -598,6 +601,7 @@
     <QtMoc Include="dialogs\CommentsPanel.h" />
     <QtMoc Include="dialogs\DetailDialog.h" />
     <QtMoc Include="dialogs\FileDetailDialog.h" />
+    <QtMoc Include="dialogs\LinkPage.h" />
     <QtMoc Include="dialogs\SearchDetailDialog.h" />
     <QtMoc Include="dialogs\MetaResultDetailDialog.h" />
     <QtMoc Include="dialogs\FirstStartWizard.h" />

@@ -293,7 +293,7 @@ void UsenetPanel::promptAddNzbUrl()
         return;
     }
 
-    AddNzbUrlDialog dlg(m_ipc, categoryChoices(), this);
+    AddNzbUrlDialog dlg(m_ipc, categoryChoices(), m_categoryTabBar->newCategoryFn(), this);
     if (dlg.exec() == QDialog::Accepted)
         m_poller->refreshNow();
 }
@@ -809,7 +809,7 @@ void UsenetPanel::confirmAddNzbFiles(const QStringList& paths)
     // difference between a download that finishes and one that fails and has to
     // be retried. A *drop* stays silent — that is the quick path, and the
     // context menu's Set Password… covers it afterwards.
-    AddNzbFilesDialog dlg(m_ipc, paths, categoryChoices(), this);
+    AddNzbFilesDialog dlg(m_ipc, paths, categoryChoices(), m_categoryTabBar->newCategoryFn(), this);
     if (dlg.exec() != QDialog::Accepted)
         return;
 

@@ -169,6 +169,16 @@ gui::FileAssociation::FileTypes wantedFileTypes()
     return savedFileTypes().masked(enabledNetworkTypes());
 }
 
+gui::FileAssociation::FileTypes shownFileTypes()
+{
+    const auto saved = savedFileTypes();
+    const auto taken = gui::FileAssociation::takenTypes(wantedFileTypes());
+    return {.nzb = saved.nzb && !taken.nzb,
+            .torrent = saved.torrent && !taken.torrent,
+            .ed2k = saved.ed2k && !taken.ed2k,
+            .dlc = saved.dlc && !taken.dlc};
+}
+
 bool isSecondaryProfile()
 {
     const QString dir = AppConfig::configDirOverride();
@@ -195,6 +205,20 @@ void applyDesktopIntegration(bool createLauncher)
         applyFileTypesNow(/*setDefault*/ true);
     else if (gui::FileAssociation::isStale(wanted))
         applyFileTypesNow(/*setDefault*/ false);   // moved install: new path, same claim
+    // not taken back by itself (#121): say where to
+    if (const auto taken = gui::FileAssociation::takenTypes(wanted); taken.any()) {
+        QStringList names;
+        if (taken.torrent)
+            names << QStringLiteral(".torrent/magnet:");
+        if (taken.ed2k)
+            names << QStringLiteral("ed2k:/ed3k:");
+        if (taken.nzb)
+            names << QStringLiteral(".nzb");
+        if (taken.dlc)
+            names << QStringLiteral(".dlc");
+        logInfo(QStringLiteral("Another program opens %1 now; tick it again in Options to take it back")
+                    .arg(names.join(QStringLiteral(", "))));
+    }
 }
 
 void adoptClaimedFileTypes()

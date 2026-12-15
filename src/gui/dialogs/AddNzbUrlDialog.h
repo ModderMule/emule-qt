@@ -19,9 +19,9 @@ class AddNzbUrlDialog : public PasteTextDialog {
 
 public:
     /// @p categories is the user's category list in their own order, index 0
-    /// first, for the queue-options row.
+    /// first, for the queue-options row; @p newCategory offers "New..." there.
     explicit AddNzbUrlDialog(IpcClient* ipc, const QStringList& categories,
-                             QWidget* parent = nullptr);
+                             NewCategoryFn newCategory = {}, QWidget* parent = nullptr);
 
     /// Most links people paste are one at a time; the cap is here so a stray
     /// paste of a whole page gets a sentence instead of most of its lines

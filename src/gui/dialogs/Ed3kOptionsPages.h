@@ -71,6 +71,9 @@ public:
     Ed3kOptionsPages(IpcClient* ipc, QWidget* parent);
     ~Ed3kOptionsPages() override;
 
+    /// A solver's or multi-hoster's name ("TorBox" for torbox.app); unknown: @p host.
+    [[nodiscard]] static QString serviceName(const QString& host);
+
     [[nodiscard]] QWidget* generalPage() const { return m_general; }
     [[nodiscard]] QWidget* connectionPage() const { return m_connection; }
     [[nodiscard]] QWidget* creditsPage() const { return m_credits; }

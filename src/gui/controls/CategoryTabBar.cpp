@@ -28,6 +28,7 @@
 #include <QMessageBox>
 #include <QApplication>
 #include <QPainter>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QStyleOptionTab>
 
@@ -643,6 +644,19 @@ void CategoryTabBar::addCategory(std::function<void(int index)> onCreated)
         });
     }
     sendCategories(categories, oldIndex);
+}
+
+std::function<void(std::function<void(int index, const QStringList& names)>)>
+CategoryTabBar::newCategoryFn()
+{
+    return [bar = QPointer<CategoryTabBar>(this)](std::function<void(int, const QStringList&)> done) {
+        if (!bar)
+            return;
+        bar->addCategory([bar, done = std::move(done)](int index) {
+            if (bar)
+                done(index, bar->categoryNames());
+        });
+    };
 }
 
 void CategoryTabBar::editCategory(int index)

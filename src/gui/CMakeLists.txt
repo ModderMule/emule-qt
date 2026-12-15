@@ -143,6 +143,11 @@ if(APPLE)
     target_sources(emuleqt PRIVATE "${MULE_ICNS}")
     set_source_files_properties("${MULE_ICNS}" PROPERTIES
         MACOSX_PACKAGE_LOCATION Resources)
+    # localized display name "eMuleQt" for the emuleqt.app bundle (Info.plist.in)
+    set(MULE_INFOPLIST_STRINGS "${CMAKE_SOURCE_DIR}/resources/macos/en.lproj/InfoPlist.strings")
+    target_sources(emuleqt PRIVATE "${MULE_INFOPLIST_STRINGS}")
+    set_source_files_properties("${MULE_INFOPLIST_STRINGS}" PROPERTIES
+        MACOSX_PACKAGE_LOCATION Resources/en.lproj)
 endif()
 
 # macOS bundle settings

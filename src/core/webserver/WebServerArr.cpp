@@ -528,8 +528,9 @@ QHttpServerResponse WebServer::qbitAdd(const QUrlQuery& args, const QHttpServerR
 
 int WebServer::qbitCategoryIndex(const QString& title, bool create)
 {
-    for (int i = 1; i < thePrefs.categoryCount(); ++i) {
-        if (thePrefs.category(i).title.compare(title, Qt::CaseInsensitive) == 0)
+    const Preferences& prefs = m_preferences ? *m_preferences : thePrefs;
+    for (int i = 1; i < prefs.categoryCount(); ++i) {
+        if (prefs.category(i).title.compare(title, Qt::CaseInsensitive) == 0)
             return i;
     }
     if (!create || !m_apiBackend)
