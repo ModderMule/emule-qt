@@ -10,7 +10,9 @@
 #include <cstdint>
 #include <cstddef>
 
-#if __has_include(<config.h>)
+#if defined(EMULE_MSBUILD)
+    #include "config_win.h"  // vcpkg par2-turbo config.h would shadow <config.h>
+#elif __has_include(<config.h>)
     #include <config.h>
 #elif defined(_WIN32)
     #include "config_win.h"
