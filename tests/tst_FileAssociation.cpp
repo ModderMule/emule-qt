@@ -264,13 +264,14 @@ void tst_FileAssociation::typesSwitchedOffAreLeftOut()
     QVERIFY(desktop.contains(QLatin1String(FileAssociation::kNzbMimeType)));
     QVERIFY(desktop.contains(QLatin1String(FileAssociation::kTorrentMimeType)));
 
-    // ed2k alone (the "Handle eD2K links" button) keeps the entry, claiming nothing else
+    // ed2k alone (the "Handle eD2K links" button) keeps the entry; ed3k links and ed3k folder
+    // files (.ed3kset, ours alone) go with it, nothing else
     const auto ed2k = FileAssociation::desktopFiles(QStringLiteral("/opt/emuleqt"),
                                                     QStringLiteral("/home/u/.local/share"), {.ed2k = true});
-    QCOMPARE(ed2k.size(), 1);
-    // ed3k goes with ed2k (Options → General)
+    QCOMPARE(ed2k.size(), 2);
     QVERIFY(contentsOf(ed2k, QStringLiteral("emuleqt.desktop"))
-                .contains(QStringLiteral("MimeType=x-scheme-handler/ed2k;x-scheme-handler/ed3k;\n")));
+                .contains(QStringLiteral("MimeType=x-scheme-handler/ed2k;x-scheme-handler/ed3k;application/x-ed3kset;\n")));
+    QVERIFY(contentsOf(ed2k, QStringLiteral("emuleqt-ed3kset.xml")).contains(QStringLiteral("*.ed3kset")));
 
     QVERIFY(FileAssociation::registryValues(QStringLiteral("C:\\e.exe"), {}).isEmpty());
     for (const auto& value : FileAssociation::registryValues(QStringLiteral("C:\\e.exe"), kNzb))
@@ -316,12 +317,17 @@ void tst_FileAssociation::theEd2kSwitchClaimsBothLinkSchemes()
                    && v.value == QStringLiteral("\"C:\\Apps\\emuleqt.exe\" --shell-open \"%1\"");
         }));
     }
-    // nothing else comes with it
+    // ed3k folder files (.ed3kset) come with it, nothing else
+    QVERIFY(std::ranges::any_of(values, [](const FileAssociation::RegistryValue& v) {
+        return v.key == QStringLiteral(".ed3kset") && v.value == QStringLiteral("eMuleQt.ed3kset");
+    }));
     QVERIFY(std::ranges::none_of(values, [](const FileAssociation::RegistryValue& v) {
-        return v.key.startsWith(QStringLiteral("magnet")) || v.key.startsWith(QLatin1Char('.'));
+        return v.key.startsWith(QStringLiteral("magnet"))
+               || (v.key.startsWith(QLatin1Char('.')) && !v.key.startsWith(QStringLiteral(".ed3kset")));
     }));
     QCOMPARE(FileAssociation::xdgMimeTypes({.ed2k = true}),
-             QStringList({QStringLiteral("x-scheme-handler/ed2k"), QStringLiteral("x-scheme-handler/ed3k")}));
+             QStringList({QStringLiteral("x-scheme-handler/ed2k"), QStringLiteral("x-scheme-handler/ed3k"),
+                          QStringLiteral("application/x-ed3kset")}));
 }
 
 void tst_FileAssociation::aSwitchedOffNetworkClaimsNothing()
