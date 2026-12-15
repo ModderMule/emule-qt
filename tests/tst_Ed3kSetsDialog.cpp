@@ -141,7 +141,7 @@ void tst_Ed3kSetsDialog::liveStreams()
     QVERIFY(help->toolTip().contains(QStringLiteral("live streams")));
     dlg.findChild<QTabWidget*>()->setCurrentIndex(0);
     QVERIFY(help->isVisible());
-    QVERIFY(help->toolTip().contains(QStringLiteral("ed3k sets")));
+    QVERIFY(help->toolTip().contains(QStringLiteral("ed3k folders")));
     dlg.findChild<QTabWidget*>()->setCurrentIndex(Ed3kSetsDialog::TabLive);
     QVERIFY(help->toolTip().contains(QStringLiteral("live streams")));
     shoot(dlg, QStringLiteral("ed3k-live.png"));

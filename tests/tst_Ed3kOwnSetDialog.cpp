@@ -103,7 +103,7 @@ void tst_Ed3kOwnSetDialog::aFolderSetListsNoFiles()
 void tst_Ed3kOwnSetDialog::theFilesDialogStartsEmptyWithoutACore()
 {
     Ed3kOwnSetDialog dlg(nullptr, {QStringLiteral("/data/a.bin")}, {});
-    QVERIFY(dlg.title().startsWith(QStringLiteral("New ed3k Set-")));
+    QVERIFY(dlg.title().startsWith(QStringLiteral("New ed3k Folder-")));
     // the shared files come from the core: none without one
     QVERIFY(dlg.files().isEmpty());
     QCOMPARE(dlg.findChildren<QTreeWidget*>().size(), 2);
