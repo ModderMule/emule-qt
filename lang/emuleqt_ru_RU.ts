@@ -1658,7 +1658,7 @@ Trust the new certificate?</source>
         <translation>Нормальный</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+3961"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+3970"/>
         <source>Test</source>
         <translation>Проверить</translation>
     </message>
@@ -2069,12 +2069,19 @@ Has comments</source>
 <context>
     <name>TrackerListDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/TrackerListDialog.h" line="+51"/>
+        <location filename="../src/gui/dialogs/TrackerListDialog.h" line="+53"/>
         <source>Reset Defaults</source>
         <translation>Сбросить по умолчанию</translation>
     </message>
     <message>
         <location line="+25"/>
+        <source>Not an http or https URL:
+%1</source>
+        <translation>Это не URL http или https:
+%1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Not an announce URL (http, https or udp):
 %1</source>
         <translation>Это не announce-URL (http, https или udp):
@@ -22202,12 +22209,11 @@ Double-click to change</source>
         <translation>IP-фильтр...</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>Paste eD2K Links...</source>
-        <translation>Вставить eD2K ссылки...</translation>
+        <translation type="vanished">Вставить eD2K ссылки...</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+27"/>
         <source>Open WebUI</source>
         <translation>Открыть WebUI</translation>
     </message>
@@ -24609,37 +24615,37 @@ Download it again?</source>
         <translation>Остановить раздачу торрента, когда трекер сообщит о таком количестве других сидов.</translation>
     </message>
     <message>
-        <location line="-6304"/>
+        <location line="-6313"/>
         <location line="+518"/>
         <source>Options</source>
         <translation>Настройки</translation>
     </message>
     <message>
         <location line="-437"/>
-        <location line="+2644"/>
+        <location line="+2653"/>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
-        <location line="-2643"/>
-        <location line="+2644"/>
+        <location line="-2652"/>
+        <location line="+2653"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="-2643"/>
-        <location line="+7139"/>
+        <location line="-2652"/>
+        <location line="+7148"/>
         <source>Apply</source>
         <translation>Применить</translation>
     </message>
     <message>
-        <location line="-7138"/>
+        <location line="-7147"/>
         <source>Help</source>
         <translation>Помощь</translation>
     </message>
     <message>
         <location line="+323"/>
-        <location line="+2618"/>
+        <location line="+2627"/>
         <location line="+58"/>
         <location line="+6"/>
         <location line="+4"/>
@@ -24651,7 +24657,7 @@ Download it again?</source>
         <translation>IP фильтр</translation>
     </message>
     <message>
-        <location line="-2732"/>
+        <location line="-2741"/>
         <source>IP filter reloaded: %1 entries.</source>
         <translation>IP фильтр перезагружен: %1 записей.</translation>
     </message>
@@ -24678,13 +24684,13 @@ Download it again?</source>
     <message>
         <location line="-72"/>
         <location line="+73"/>
-        <location line="+3106"/>
+        <location line="+3115"/>
         <location line="+3629"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-7462"/>
+        <location line="-7471"/>
         <source>Search options</source>
         <translation>Поиск в настройках</translation>
     </message>
@@ -24718,14 +24724,14 @@ Enter: следующая страница, Esc: очистить</translation>
     <message>
         <location line="+8"/>
         <location line="+71"/>
-        <location line="+4495"/>
+        <location line="+4504"/>
         <location line="+2240"/>
-        <location line="+3022"/>
+        <location line="+3024"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
     <message>
-        <location line="-9814"/>
+        <location line="-9825"/>
         <source>Hoster Upload</source>
         <translation>Загрузка на хостеры</translation>
     </message>
@@ -24736,18 +24742,18 @@ Enter: следующая страница, Esc: очистить</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+6987"/>
+        <location line="+6996"/>
         <source>Language</source>
         <translation>Язык</translation>
     </message>
     <message>
-        <location line="-6984"/>
+        <location line="-6993"/>
         <source>System Default</source>
         <translation>Системный</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1072"/>
+        <location line="+1081"/>
         <location line="+294"/>
         <location line="+594"/>
         <location line="+326"/>
@@ -24755,7 +24761,7 @@ Enter: следующая страница, Esc: очистить</translation>
         <translation>Разное</translation>
     </message>
     <message>
-        <location line="-2283"/>
+        <location line="-2292"/>
         <source>Bring to front on link click</source>
         <translation>Выводить на передний план при щелчке по ссылке</translation>
     </message>
@@ -24857,25 +24863,25 @@ Enter: следующая страница, Esc: очистить</translation>
     <message>
         <location line="+8"/>
         <location line="+40"/>
-        <location line="+6873"/>
+        <location line="+6882"/>
         <source>Core</source>
         <translation>Ядро</translation>
     </message>
     <message>
-        <location line="-6886"/>
+        <location line="-6895"/>
         <source>Address:</source>
         <translation>Адрес:</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1637"/>
+        <location line="+1646"/>
         <location line="+815"/>
         <location line="+450"/>
         <source>Port:</source>
         <translation>Порт:</translation>
     </message>
     <message>
-        <location line="-2899"/>
+        <location line="-2908"/>
         <source>authentication token</source>
         <translation>токен аутентификации</translation>
     </message>
@@ -25110,19 +25116,19 @@ Are you sure you want to continue?</source>
         <translation type="vanished">Раздавать все торренты, включая торренты приватных трекеров (ALT)</translation>
     </message>
     <message>
-        <location line="+5254"/>
+        <location line="+5263"/>
         <source>While your ports are open, eMule relays callback requests for this many firewalled Kad nodes. Each one uses a connection, so at most a tenth of &quot;Max. connections&quot; is served.
 Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 100 Mbit/s, 32 below 500 Mbit/s, 64 below 1 Gbit/s, else 128.</source>
         <translation>Пока ваши порты открыты, eMule пересылает запросы обратного вызова для этого числа Kad-узлов за файрволом. Каждый занимает одно соединение, поэтому обслуживается не более десятой части «Макс. соединений».
 Авто зависит от пропускной способности отдачи: 4 ниже 4 Мбит/с, 8 ниже 20 Мбит/с, 16 ниже 100 Мбит/с, 32 ниже 500 Мбит/с, 64 ниже 1 Гбит/с, иначе 128.</translation>
     </message>
     <message>
-        <location line="+3928"/>
+        <location line="+3930"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation>База данных поставляется с каждым выпуском. Необязательная бесплатная учётная запись &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; поддерживает её актуальность между выпусками. Этот продукт включает данные GeoLite2, созданные MaxMind.</translation>
     </message>
     <message>
-        <location line="-9162"/>
+        <location line="-9173"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation>Экономить CPU &amp;&amp; память</translation>
     </message>
@@ -25229,7 +25235,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2025"/>
+        <location line="+2034"/>
         <location line="+133"/>
         <location line="+319"/>
         <location line="+1105"/>
@@ -25241,7 +25247,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>Включено</translation>
     </message>
     <message>
-        <location line="-5708"/>
+        <location line="-5717"/>
         <source>Reset</source>
         <translation>Сбросить</translation>
     </message>
@@ -25252,20 +25258,20 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3812"/>
+        <location line="+3821"/>
         <source>Download</source>
         <translation>Скачать</translation>
     </message>
     <message>
-        <location line="-3809"/>
+        <location line="-3818"/>
         <location line="+6"/>
-        <location line="+4986"/>
+        <location line="+4995"/>
         <location line="+432"/>
         <source> KB/s</source>
         <translation> KB/s</translation>
     </message>
     <message>
-        <location line="-5421"/>
+        <location line="-5430"/>
         <source>Upload</source>
         <translation>Отдача</translation>
     </message>
@@ -25296,18 +25302,18 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     </message>
     <message>
         <location line="+29"/>
-        <location line="+4809"/>
+        <location line="+4818"/>
         <source>Client Port</source>
         <translation>Порт клиента</translation>
     </message>
     <message>
-        <location line="-4806"/>
-        <location line="+8914"/>
+        <location line="-4815"/>
+        <location line="+8925"/>
         <source>TCP</source>
         <translation>TCP</translation>
     </message>
     <message>
-        <location line="-8908"/>
+        <location line="-8919"/>
         <source>UDP</source>
         <translation>UDP</translation>
     </message>
@@ -25317,12 +25323,12 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4814"/>
+        <location line="+4823"/>
         <source>Test Ports</source>
         <translation>Проверить порты</translation>
     </message>
     <message>
-        <location line="-4805"/>
+        <location line="-4814"/>
         <source>Use UPnP to Setup Ports</source>
         <translation>Настроить порты через UPnP</translation>
     </message>
@@ -25338,23 +25344,23 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1884"/>
-        <location line="+6497"/>
+        <location line="+1893"/>
+        <location line="+6499"/>
         <source>Any</source>
         <translation>Любой</translation>
     </message>
     <message>
-        <location line="-8379"/>
+        <location line="-8390"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation>Использовать только этот сетевой интерфейс, например VPN-туннель. Выберите из списка или введите IP-адрес либо подсеть, например 10.64.0.0/10 (интерфейс с адресом из неё). Соединения через прокси не привязываются.</translation>
     </message>
     <message>
-        <location line="+8276"/>
+        <location line="+8287"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation>Пока выбранный интерфейс недоступен, все P2P-, Usenet- и update-соединения остаются закрытыми.</translation>
     </message>
     <message>
-        <location line="-8262"/>
+        <location line="-8273"/>
         <source>Max. Sources/File</source>
         <translation>Макс. источников/файл</translation>
     </message>
@@ -25365,12 +25371,12 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4837"/>
+        <location line="+4846"/>
         <source>Connection Limits</source>
         <translation>Ограничения соединений</translation>
     </message>
     <message>
-        <location line="-4835"/>
+        <location line="-4844"/>
         <source>Max. connections</source>
         <translation>Макс. соединений</translation>
     </message>
@@ -25430,12 +25436,12 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     <message>
         <location line="-1049"/>
         <location line="+1149"/>
-        <location line="+1672"/>
+        <location line="+1681"/>
         <source>General</source>
         <translation>Основные</translation>
     </message>
     <message>
-        <location line="-1669"/>
+        <location line="-1678"/>
         <source>Enable proxy</source>
         <translation>Включить прокси</translation>
     </message>
@@ -25500,26 +25506,26 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+42"/>
-        <location line="+822"/>
+        <location line="+831"/>
         <source>Authentication</source>
         <translation>Аутентификация</translation>
     </message>
     <message>
-        <location line="-819"/>
+        <location line="-828"/>
         <source>Enable authentication</source>
         <translation>Включить аутентификацию</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+2044"/>
+        <location line="+2053"/>
         <location line="+1108"/>
         <location line="+167"/>
         <source>Name:</source>
         <translation>Имя:</translation>
     </message>
     <message>
-        <location line="-3315"/>
-        <location line="+823"/>
+        <location line="-3324"/>
+        <location line="+832"/>
         <location line="+878"/>
         <location line="+19"/>
         <location line="+348"/>
@@ -25527,7 +25533,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>Пароль:</translation>
     </message>
     <message>
-        <location line="-2031"/>
+        <location line="-2040"/>
         <source>Update</source>
         <translation>Обновить</translation>
     </message>
@@ -25551,17 +25557,15 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>Список...</translation>
     </message>
     <message>
-        <location line="+8"/>
         <source>Server List URL</source>
-        <translation>URL списка серверов</translation>
+        <translation type="vanished">URL списка серверов</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Enter the URL for server.met download:</source>
-        <translation>Введите URL для загрузки server.met:</translation>
+        <translation type="vanished">Введите URL для загрузки server.met:</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+29"/>
         <source>Update server list when connecting to a server</source>
         <translation>Обновлять список серверов при соединении с сервером</translation>
     </message>
@@ -25655,13 +25659,13 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>Временные файлы</translation>
     </message>
     <message>
-        <location line="+8826"/>
+        <location line="+8828"/>
         <location line="+14"/>
         <source>Select Temporary Directory</source>
         <translation>Выбор папки для временных файлов</translation>
     </message>
     <message>
-        <location line="-8808"/>
+        <location line="-8810"/>
         <source>Shared Directories (Ctrl+Click includes subdirectories)</source>
         <translation>Папки обмена (Ctrl+щелчок — вместе с подпапками)</translation>
     </message>
@@ -25939,15 +25943,15 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>Настройки сервера SMTP</translation>
     </message>
     <message>
-        <location line="-2022"/>
+        <location line="-2031"/>
         <location line="+28"/>
         <location line="+7"/>
-        <location line="+1990"/>
+        <location line="+1999"/>
         <source>Connection</source>
         <translation>Соединение</translation>
     </message>
     <message>
-        <location line="-1991"/>
+        <location line="-2000"/>
         <location line="+67"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
@@ -26092,7 +26096,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+2"/>
-        <location line="+4865"/>
+        <location line="+4874"/>
         <source>Torrents</source>
         <translation>Торренты</translation>
     </message>
@@ -26105,7 +26109,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation type="vanished">Ранее отсортированный столбец разрешает равенство в текущем: щёлкните «Осталось», затем «Статус», чтобы сортировать по статусу, а внутри статуса — по оставшемуся времени</translation>
     </message>
     <message>
-        <location line="-4808"/>
+        <location line="-4817"/>
         <source>Database source:</source>
         <translation>Источник базы данных:</translation>
     </message>
@@ -26158,7 +26162,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
 Работает с прокси SOCKS4a, SOCKS5 и HTTP, разрешающими HTTPS (CONNECT).</translation>
     </message>
     <message>
-        <location line="+8978"/>
+        <location line="+8989"/>
         <source>Remove %1</source>
         <translation>Удалить %1</translation>
     </message>
@@ -26167,7 +26171,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation type="vanished">Предпросмотр незавершённой загрузки (eD2K, ed3k, веб-источники, BitTorrent): при перемотке в плеере части в этом месте загружаются первыми, и плеер ждёт их. Выкл.: файл воспроизводится как есть на диске. Предпросмотр Usenet и хостингов всегда загружает то, что читает плеер.</translation>
     </message>
     <message>
-        <location line="-8148"/>
+        <location line="-8150"/>
         <source>Server:</source>
         <translation>Сервер:</translation>
     </message>
@@ -26285,13 +26289,13 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>Включить UTF-8</translation>
     </message>
     <message>
-        <location line="-2139"/>
-        <location line="+2170"/>
+        <location line="-2148"/>
+        <location line="+2179"/>
         <source>Server</source>
         <translation>Сервер</translation>
     </message>
     <message>
-        <location line="-2172"/>
+        <location line="-2181"/>
         <source>Display</source>
         <translation>Отображение</translation>
     </message>
@@ -26363,7 +26367,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>Удаляет отключённый сервер из списка. Списки серверов не смогут добавить его снова в течение некоторого времени (по умолчанию 7 дней); добавить вручную по-прежнему можно.</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+61"/>
         <source>Recheck a Low ID when the port opens later</source>
         <translation>Перепроверять Low ID, когда порт откроется позже</translation>
     </message>
@@ -26768,7 +26772,22 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>По умолчанию</translation>
     </message>
     <message>
-        <location line="-1172"/>
+        <location line="-1390"/>
+        <source>Server List URLs</source>
+        <translation>URL списков серверов</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>server.met downloads, tried in this order at startup until one works. One per line:</source>
+        <translation>Загрузки server.met, при запуске пробуются по порядку, пока одна не удастся. По одной на строку:</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>The server list URLs this version ships with</source>
+        <translation>URL списков серверов, поставляемые с этой версией</translation>
+    </message>
+    <message>
+        <location line="+212"/>
         <source>Shared Directories (Cmd+Click includes subdirectories)</source>
         <translation>Папки обмена (Cmd+щелчок — вместе с подпапками)</translation>
     </message>
@@ -27046,25 +27065,25 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <location line="+1108"/>
         <location line="+169"/>
         <location line="+2289"/>
-        <location line="+2707"/>
+        <location line="+2709"/>
         <source>Add</source>
         <translation>Добавить</translation>
     </message>
     <message>
-        <location line="-9113"/>
+        <location line="-9124"/>
         <location line="+30"/>
         <location line="+763"/>
-        <location line="+2048"/>
+        <location line="+2057"/>
         <location line="+1108"/>
         <location line="+169"/>
         <location line="+1948"/>
         <location line="+406"/>
-        <location line="+2647"/>
+        <location line="+2649"/>
         <source>Remove</source>
         <translation>Удалить</translation>
     </message>
     <message>
-        <location line="-7890"/>
+        <location line="-7892"/>
         <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
         <translation>Предпросмотр незавершённой загрузки (eD2K, ed3k, веб-источники): при перемотке в плеере части в этом месте загружаются первыми, и плеер ждёт их. Выкл.: файл воспроизводится как есть на диске. Предпросмотр BitTorrent, Usenet и хостингов всегда загружает то, что читает плеер.</translation>
     </message>
@@ -27147,7 +27166,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>Пропускная способность</translation>
     </message>
     <message>
-        <location line="-5191"/>
+        <location line="-5200"/>
         <source>Downloads that are receiving data, and the sources sending it, are drawn in bold. A source listed under another file (A4AF) is bold too while it transfers. The connected server and the selected category tab are bold as well.</source>
         <translation>Загрузки, получающие данные, и источники, которые их отправляют, выделяются жирным. Источник под другим файлом (A4AF) тоже выделяется жирным во время передачи. Подключённый сервер и выбранная вкладка категории также выделяются жирным.</translation>
     </message>
@@ -27161,18 +27180,18 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
     </message>
     <message>
         <location line="+318"/>
-        <location line="+4818"/>
+        <location line="+4827"/>
         <source>Open Router</source>
         <translation>Открыть роутер</translation>
     </message>
     <message>
-        <location line="-4817"/>
-        <location line="+4818"/>
+        <location line="-4826"/>
+        <location line="+4827"/>
         <source>Opens the web page of this computer&apos;s router, where ports are forwarded</source>
         <translation>Открывает веб-страницу роутера этого компьютера, где настраивается проброс портов</translation>
     </message>
     <message>
-        <location line="-4807"/>
+        <location line="-4816"/>
         <source>Randomize ports at startup, range</source>
         <translation>Случайные порты при запуске, диапазон</translation>
     </message>
@@ -27202,7 +27221,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>Kad выключен: укажите URL, иначе проверка ничего не делает.</translation>
     </message>
     <message>
-        <location line="+621"/>
+        <location line="+630"/>
         <source>Rename downloads to the name most sources use</source>
         <translation>Переименовывать загрузки по имени, которое используют большинство источников</translation>
     </message>
@@ -27532,7 +27551,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>никогда</translation>
     </message>
     <message>
-        <location line="-4328"/>
+        <location line="-4337"/>
         <source>Show free disk space in status bar</source>
         <translation>Показывать свободное место на диске в строке состояния</translation>
     </message>
@@ -27571,7 +27590,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation type="vanished">Разделяйте несколько временных папок символом |</translation>
     </message>
     <message>
-        <location line="+741"/>
+        <location line="+750"/>
         <source>Add another temporary folder</source>
         <translation>Добавить ещё одну временную папку</translation>
     </message>
@@ -27689,12 +27708,12 @@ The Details window lets you choose the files either way.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6380"/>
+        <location line="+6382"/>
         <source>Off</source>
         <translation>Выключено</translation>
     </message>
     <message>
-        <location line="-6378"/>
+        <location line="-6380"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation>Релиз, опубликованный всего несколько минут назад, мог ещё не дойти до вашего провайдера, поэтому его статьи кажутся отсутствующими. Он ждёт в очереди, пока его последней публикации не исполнится столько, а затем загружается.</translation>
     </message>
@@ -28220,7 +28239,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
 Работает с SOCKS4a, SOCKS5 и HTTP-прокси, разрешающими HTTPS (CONNECT).</translation>
     </message>
     <message>
-        <location line="-3969"/>
+        <location line="-3978"/>
         <source>Remove this URL from the list</source>
         <translation>Удалить этот URL из списка</translation>
     </message>
@@ -28229,7 +28248,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation type="vanished">Предпросмотр незавершённой загрузки (eD2K, ed3k, веб-источники, BitTorrent, Usenet, видео- и аудиофайлы с хостингов): при перемотке в плеере части в этом месте загружаются первыми, и плеер их ждёт. Выкл.: файл воспроизводится так, как он есть на диске.</translation>
     </message>
     <message>
-        <location line="+3307"/>
+        <location line="+3316"/>
         <source>Search</source>
         <translation>Поиск</translation>
     </message>
@@ -28606,7 +28625,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>Отладочный вывод узла ed3k. Вкладка видна, пока ed3k включён.</translation>
     </message>
     <message>
-        <location line="+3073"/>
+        <location line="+3075"/>
         <source>This interface has no default route (split-tunnel VPN?): servers and peers outside its subnets are unreachable. Route all traffic through it, or choose another interface.</source>
         <translation>У этого интерфейса нет маршрута по умолчанию (VPN с раздельным туннелем?): серверы и пиры вне его подсетей недоступны. Направьте через него весь трафик или выберите другой интерфейс.</translation>
     </message>
@@ -28689,7 +28708,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation type="vanished">Используется для TCP и UDP. Должен отличаться от портов eD2K.</translation>
     </message>
     <message>
-        <location line="-4132"/>
+        <location line="-4134"/>
         <source>Listen port (TCP/UDP):</source>
         <translation>Порт (TCP/UDP):</translation>
     </message>
@@ -28838,7 +28857,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>Не удалось обновить связи файлов: %1</translation>
     </message>
     <message>
-        <location line="+1363"/>
+        <location line="+1365"/>
         <source>UDP is disabled in the config file (udpPort: 0)</source>
         <translation>UDP отключён в файле конфигурации (udpPort: 0)</translation>
     </message>
@@ -28872,14 +28891,14 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation type="vanished">Открыть страницу роутера</translation>
     </message>
     <message>
-        <location line="-9798"/>
-        <location line="+9657"/>
+        <location line="-9809"/>
+        <location line="+9668"/>
         <location line="+105"/>
         <source>Directories</source>
         <translation>Папки</translation>
     </message>
     <message>
-        <location line="-4231"/>
+        <location line="-4233"/>
         <source>Private tracker torrents (ALT) and I2P torrents are not shared.</source>
         <translation>Торренты приватных трекеров (ALT) и торренты I2P не раздаются.</translation>
     </message>
@@ -28899,7 +28918,7 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation>Закрывает TCP-порт eD2K и отбрасывает все пакеты eD2K, никогда не подключается к серверам eD2K, Kad и пирам eD2K и закрывает все открытые соединения eD2K. UDP-порт остаётся открытым, только если ed3k использует тот же порт. ed3k, BitTorrent и Usenet продолжают работать.</translation>
     </message>
     <message>
-        <location line="+3648"/>
+        <location line="+3650"/>
         <source>Please enter the incoming folder.</source>
         <translation>Укажите папку для входящих файлов.</translation>
     </message>
@@ -28964,7 +28983,7 @@ Create it?</source>
 %1</translation>
     </message>
     <message>
-        <location line="-3834"/>
+        <location line="-3836"/>
         <source>Disabled</source>
         <translation>Отключено</translation>
     </message>
@@ -30127,7 +30146,7 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation>«%1» не является URL DNS поверх HTTPS (https://host/path). Вместо него используется URL по умолчанию %2.</translation>
     </message>
     <message>
-        <location line="+2703"/>
+        <location line="+2705"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation>Без запросов за прокси: нет флагов для имён</translation>
     </message>
@@ -30282,8 +30301,8 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation>Удалить эту временную папку</translation>
     </message>
     <message>
-        <location line="-10315"/>
-        <location line="+7190"/>
+        <location line="-10326"/>
+        <location line="+7199"/>
         <location line="+7"/>
         <source>Proxy</source>
         <translation>Прокси</translation>
@@ -30340,8 +30359,8 @@ News server connections switch over immediately.</source>
         <translation>Смена размера шрифта вступит в силу после перезапуска приложения.</translation>
     </message>
     <message>
-        <location line="-7353"/>
-        <location line="+7820"/>
+        <location line="-7362"/>
+        <location line="+7829"/>
         <source>Web Interface</source>
         <translation>Web интерфейс</translation>
     </message>
@@ -30360,7 +30379,7 @@ News server connections switch over immediately.</source>
         <translation type="vanished">Не удалось обновить связь с файлами .nzb: %1</translation>
     </message>
     <message>
-        <location line="+274"/>
+        <location line="+276"/>
         <source>specialdlp loaded, DLP v%1</source>
         <translation>specialdlp загружен, DLP v%1</translation>
     </message>
@@ -30483,12 +30502,11 @@ Rehash all shared files now?</source>
 <context>
     <name>eMule::PasteLinksDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/PasteLinksDialog.cpp" line="+19"/>
         <source>Paste eD2K Links</source>
-        <translation>Вставить eD2K ссылки</translation>
+        <translation type="vanished">Вставить eD2K ссылки</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location filename="../src/gui/dialogs/PasteLinksDialog.cpp" line="+22"/>
         <source>eD2K Links:</source>
         <translation>eD2K ссылки:</translation>
     </message>
@@ -32037,7 +32055,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 <context>
     <name>eMule::ServerPanel</name>
     <message>
-        <location filename="../src/gui/panels/ServerPanel.cpp" line="+278"/>
+        <location filename="../src/gui/panels/ServerPanel.cpp" line="+293"/>
         <source>Invalid URL: %1</source>
         <translation>Неверный URL: %1</translation>
     </message>
@@ -32047,17 +32065,17 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>Загрузка server.met с %1 ...</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+20"/>
         <source>Failed to download server.met: %1</source>
         <translation>Не удалось загрузить server.met: %1</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Downloaded empty server.met file.</source>
         <translation>Загружен пустой файл server.met.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Downloaded server.met (%1 bytes). Parsing...</source>
         <translation>server.met загружен (%1 байт). Разбор...</translation>
     </message>
@@ -32067,7 +32085,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>server.met загружен, распакован &quot;%1&quot; (%2 байт). Разбор...</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+46"/>
         <location line="+95"/>
         <source>Disconnect</source>
         <translation>Отсоединиться</translation>
@@ -32105,12 +32123,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="+1"/>
-        <location line="+521"/>
+        <location line="+523"/>
         <source>Normal</source>
         <translation>Нормальный</translation>
     </message>
     <message>
-        <location line="-520"/>
+        <location line="-522"/>
         <source>High</source>
         <translation>Высокий</translation>
     </message>
@@ -32191,12 +32209,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="+10"/>
-        <location line="+173"/>
+        <location line="+175"/>
         <source>Name:</source>
         <translation>Имя:</translation>
     </message>
     <message>
-        <location line="-166"/>
+        <location line="-168"/>
         <source>Add to list</source>
         <translation>Добавить в список</translation>
     </message>
@@ -32211,7 +32229,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>Обновить server.met из URL:</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
+        <source>Empty = try the list in order</source>
+        <translation>Пусто = пробовать список по порядку</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Update</source>
         <translation>Обновить</translation>
     </message>

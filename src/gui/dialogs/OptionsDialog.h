@@ -525,7 +525,7 @@ private:
     QSpinBox*  m_globalSearchMaxFilesSpin = nullptr;
     QCheckBox* m_autoUpdateServerListCheck = nullptr;
     QPushButton* m_listUrlBtn = nullptr;
-    QString m_serverListURLValue;
+    QStringList m_serverListURLs;   ///< serverListURLs, edited in TrackerListDialog
     QCheckBox* m_addServersFromServerCheck = nullptr;
     QCheckBox* m_addServersFromClientsCheck = nullptr;
     QCheckBox* m_smartLowIdCheck = nullptr;

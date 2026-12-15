@@ -24,7 +24,6 @@
 #include "utils/PanelLayout.h"
 #include "utils/PanelPoller.h"
 #include "utils/StatusBarNotifier.h"
-#include "utils/UrlPrefField.h"
 #include "IpcMessage.h"
 #include "net/HttpFileDownload.h"
 #include "prefs/Preferences.h"
@@ -39,6 +38,7 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDataStream>
 #include <QFont>
 #include <QFrame>
@@ -268,10 +268,25 @@ void ServerPanel::onAddServerClicked()
 
 void ServerPanel::onUpdateServerMetClicked()
 {
-    updateServerMetFromUrl(urlPrefFieldValue(m_updateUrlEdit, Preferences::kDefaultServerListURL));
+    const QString typed = m_updateUrlCombo->currentText().trimmed();
+    if (typed.isEmpty()) {
+        // MFC: an empty field tries the list in order until one downloads
+        QStringList urls = thePrefs.serverListURLs();
+        const QString first = urls.takeFirst();   // never empty
+        updateServerMetFromUrls(first, urls);
+        return;
+    }
+    if (Preferences::badWebUrl({typed}).isEmpty())
+        rememberServerListUrl(typed);
+    updateServerMetFromUrl(typed);
 }
 
 void ServerPanel::updateServerMetFromUrl(const QString& urlStr)
+{
+    updateServerMetFromUrls(urlStr, {});
+}
+
+void ServerPanel::updateServerMetFromUrls(const QString& urlStr, QStringList fallbacks)
 {
     const QUrl url(urlStr);
     if (!url.isValid() || url.scheme().isEmpty()) {
@@ -287,18 +302,26 @@ void ServerPanel::updateServerMetFromUrl(const QString& urlStr)
     opts.preferredNames = {QStringLiteral("server.met")};
 
     eMule::HttpFileDownload::fetch(this, url, opts,
-        [this](const eMule::HttpFileDownload::Result& r) {
+        [this, fallbacks = std::move(fallbacks)](const eMule::HttpFileDownload::Result& r) mutable {
             m_updateBtn->setEnabled(true);
 
             const QByteArray& data = r.data;
             const QString& entryName = r.entryName;
+            const auto tryNext = [this, &fallbacks] {
+                if (fallbacks.isEmpty())
+                    return;
+                const QString next = fallbacks.takeFirst();
+                updateServerMetFromUrls(next, std::move(fallbacks));
+            };
             if (!r.ok) {
                 m_logWidget->appendServerInfo(
                     tr("Failed to download server.met: %1").arg(r.error));
+                tryNext();
                 return;
             }
             if (data.isEmpty()) {
                 m_logWidget->appendServerInfo(tr("Downloaded empty server.met file."));
+                tryNext();
                 return;
             }
 
@@ -314,7 +337,22 @@ void ServerPanel::updateServerMetFromUrl(const QString& urlStr)
 
 void ServerPanel::refreshUpdateUrl()
 {
-    refreshUrlPrefField(m_updateUrlEdit, &Preferences::serverListURL);
+    // not while the user is typing a URL in it
+    if (!m_updateUrlCombo || m_updateUrlCombo->hasFocus())
+        return;
+    const QStringList urls = thePrefs.serverListURLs();
+    QStringList shown;
+    for (int i = 0; i < m_updateUrlCombo->count(); ++i)
+        shown << m_updateUrlCombo->itemText(i);
+    if (shown == urls)
+        return;
+    const QString current = m_updateUrlCombo->currentText().trimmed();
+    const QSignalBlocker block(m_updateUrlCombo);
+    m_updateUrlCombo->clear();
+    m_updateUrlCombo->addItems(urls);
+    const int keep = urls.indexOf(current);
+    m_updateUrlCombo->setCurrentIndex(keep >= 0 ? keep : 0);
+    m_updateUrlCombo->lineEdit()->setCursorPosition(0);   // a long URL otherwise shows its tail
 }
 
 void ServerPanel::applyDisplayOptions()
@@ -831,18 +869,20 @@ QWidget* ServerPanel::createControlsPanel()
 
     auto* urlRow = new QHBoxLayout;
     urlRow->setSpacing(4);
-    m_updateUrlEdit = new QLineEdit;
-    // Same value as Options "List..." and the startup auto-update.
-    bindUrlPrefField(m_updateUrlEdit, QStringLiteral("serverListURL"),
-                     Preferences::kDefaultServerListURL,
-                     &Preferences::serverListURL, &Preferences::setServerListURL,
-                     [this] { return m_ipc; });
-    urlRow->addWidget(m_updateUrlEdit, 1);
+    // Same list as Options "List..." and the startup auto-update; a typed URL joins it on Update.
+    m_updateUrlCombo = new QComboBox;
+    m_updateUrlCombo->setEditable(true);
+    m_updateUrlCombo->setInsertPolicy(QComboBox::NoInsert);   // rememberServerListUrl adds
+    m_updateUrlCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_updateUrlCombo->setMinimumContentsLength(10);
+    m_updateUrlCombo->lineEdit()->setPlaceholderText(tr("Empty = try the list in order"));
+    refreshUpdateUrl();
+    urlRow->addWidget(m_updateUrlCombo, 1);
     m_updateBtn = new QPushButton(tr("Update"));
     urlRow->addWidget(m_updateBtn);
     layout->addLayout(urlRow);
     connect(m_updateBtn, &QPushButton::clicked, this, &ServerPanel::onUpdateServerMetClicked);
-    connect(m_updateUrlEdit, &QLineEdit::returnPressed,
+    connect(m_updateUrlCombo->lineEdit(), &QLineEdit::returnPressed,
             this, &ServerPanel::onUpdateServerMetClicked);
 
     // My Info section: titled by an unselected tab with MFC's Info icon, left like the log tabs
@@ -1802,6 +1842,23 @@ void ServerPanel::resetConnectionState()
     updateConnectButton(false, false);
     m_serverListModel->setConnectedServer(0);
     refreshMyInfo();
+}
+
+void ServerPanel::rememberServerListUrl(const QString& url)
+{
+    QStringList urls = thePrefs.serverListURLs();
+    if (urls.contains(url))
+        return;
+    urls << url;
+    thePrefs.setServerListURLs(urls);
+    m_updateUrlCombo->addItem(url);
+    m_updateUrlCombo->setCurrentIndex(m_updateUrlCombo->count() - 1);
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    Ipc::IpcMessage req(Ipc::IpcMsgType::SetPreferences);
+    req.append(QStringLiteral("serverListURLs"));
+    req.append(QCborArray::fromStringList(urls));
+    m_ipc->sendRequest(std::move(req));
 }
 
 } // namespace eMule

@@ -2,6 +2,7 @@
 #include "dialogs/PasteLinksDialog.h"
 
 #include "app/IpcClient.h"
+#include "panels/TransferPanel.h"
 #include "utils/Clipboard.h"
 #include "utils/Ed2kLinkImporter.h"
 #include "utils/ScrollMessageBox.h"
@@ -16,7 +17,7 @@ namespace {
 PasteTextDialog::Chrome pasteLinksChrome(const QStringList& categories,
                                          PasteTextDialog::NewCategoryFn newCategory)
 {
-    PasteTextDialog::Chrome chrome{PasteLinksDialog::tr("Paste eD2K Links"),
+    PasteTextDialog::Chrome chrome{TransferPanel::pasteLinksText(),
                                    QStringLiteral(":/icons/eD2kLinkPaste.ico"),
                                    PasteLinksDialog::tr("eD2K Links:"),
                                    PasteLinksDialog::tr("Paste one or more ed2k:// links here, one per line..."),

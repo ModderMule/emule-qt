@@ -20,6 +20,7 @@
 #include <vector>
 
 class QLabel;
+class QComboBox;
 class QLineEdit;
 class QMenu;
 class QPushButton;
@@ -53,7 +54,7 @@ public:
     /// Connect this panel to the IPC client for data updates.
     void setIpcClient(IpcClient* client);
 
-    /// Reload the server.met URL field after the daemon's preferences or Options changed it.
+    /// Reload the server.met URL drop-down after the daemon's preferences or Options changed it.
     void refreshUpdateUrl();
 
     /// Options the list draws with (the connected server in bold).
@@ -108,6 +109,10 @@ private:
     /// Back to "not connected" when the daemon link drops.
     void resetConnectionState();
     void parseAndAddServersFromMet(const QByteArray& metData);
+    /// Download @p url; when that fails, try @p fallbacks in order (MFC empty URL field).
+    void updateServerMetFromUrls(const QString& url, QStringList fallbacks);
+    /// A typed URL that is not in serverListURLs yet joins it, at the end.
+    void rememberServerListUrl(const QString& url);
 
     /// One server's IPC identity. addr keys an IPv6 server, whose numericIp is 0.
     struct ServerKey {
@@ -168,7 +173,7 @@ private:
     QLineEdit* m_newServerPort = nullptr;
     QLineEdit* m_newServerName = nullptr;
     QPushButton* m_addServerBtn = nullptr;
-    QLineEdit* m_updateUrlEdit = nullptr;
+    QComboBox* m_updateUrlCombo = nullptr;   ///< serverListURLs, editable: new URLs are added
     QPushButton* m_updateBtn = nullptr;
 
     // My Info section

@@ -1856,6 +1856,8 @@ public:
     [[nodiscard]] static QStringList defaultBtPublicTrackers();
     /// First URL of @p urls that is no http/https/udp announce URL with a host; empty = all fine.
     [[nodiscard]] static QString badAnnounceUrl(const QStringList& urls);
+    /// First URL of @p urls that is no http/https URL with a host; empty = all fine.
+    [[nodiscard]] static QString badWebUrl(const QStringList& urls);
 
     static constexpr int kBtI2pOff = 0;
     static constexpr int kBtI2pBundled = 1;
@@ -2514,12 +2516,14 @@ public:
     [[nodiscard]] bool autoUpdateServerList() const;
     void setAutoUpdateServerList(bool val);
 
-    /// server.met source for the Servers panel and the startup auto-update.
-    /// Never empty: an empty value falls back to kDefaultServerListURL.
-    [[nodiscard]] QString serverListURL() const;
-    void setServerListURL(const QString& val);
-
-    static constexpr QLatin1StringView kDefaultServerListURL{
+    /// server.met sources (MFC addresses.dat): the Servers panel drop-down and the
+    /// startup auto-update, which tries them in order until one works.
+    /// Never empty: an empty list falls back to defaultServerListURLs().
+    [[nodiscard]] QStringList serverListURLs() const;
+    void setServerListURLs(const QStringList& val);
+    [[nodiscard]] static QStringList defaultServerListURLs();
+    /// The only default before the list (v0.8.19 and older), saved in every profile.
+    static constexpr QLatin1StringView kOldDefaultServerListURL{
         "https://upd.emule-security.org/server.met"};
 
     [[nodiscard]] bool smartLowIdCheck() const;

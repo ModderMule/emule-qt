@@ -138,6 +138,16 @@ QString urlOrDefault(const QString& value, QLatin1StringView fallback)
     return trimmed.isEmpty() ? QString(fallback) : trimmed;
 }
 
+/// @p values trimmed, empty and duplicate ones dropped; @p fallback when nothing is left.
+QStringList urlListOrDefault(const QStringList& values, const QStringList& fallback)
+{
+    QStringList out;
+    for (const QString& v : values)
+        if (const QString t = v.trimmed(); !t.isEmpty() && !out.contains(t))
+            out << t;
+    return out.isEmpty() ? fallback : out;
+}
+
 /// The YAML map in @p path, its bytes in @p raw; else what is wrong with the file.
 /// AtomicFile does not sync: after a crash or power loss the rename can be on disk without
 /// the data (an empty or zero-filled file). Via QFile: YAML::LoadFile opens the ANSI code
@@ -729,7 +739,7 @@ struct Preferences::Data {
     // Global UDP search stops asking servers once this many files are in; 0 = ask all (#92, #203)
     uint32 globalSearchMaxFiles = 2000;
     bool autoUpdateServerList = false;  // Auto-update server list from URL at startup
-    QString serverListURL = Preferences::kDefaultServerListURL;  // URL for server.met download
+    QStringList serverListURLs = Preferences::defaultServerListURLs();  // server.met sources, tried in order
     bool smartLowIdCheck = true;        // Try another server if we get a LowID
     bool reachabilityWatch = false;     // #156: recheck LowID / Kad firewalled after 2, 10, 30, 60 min
     int64 lastHighIdAt = 0;             // epoch s of the last HighID / Kad open; gates the website port test
@@ -2987,6 +2997,18 @@ QString Preferences::badAnnounceUrl(const QStringList& urls)
     return {};
 }
 
+QString Preferences::badWebUrl(const QStringList& urls)
+{
+    for (const QString& url : urls) {
+        const QUrl u(url.trimmed());
+        const QString scheme = u.scheme().toLower();
+        if (!u.isValid() || u.host().isEmpty()
+            || (scheme != QLatin1StringView("http") && scheme != QLatin1StringView("https")))
+            return url;
+    }
+    return {};
+}
+
 QStringList Preferences::btI2pTrackers() const { return get(&Data::btI2pTrackers); }
 void Preferences::setBtI2pTrackers(const QStringList& val)
 {
@@ -4285,11 +4307,17 @@ bool Preferences::autoUpdateServerList() const { return get(&Data::autoUpdateSer
 
 void Preferences::setAutoUpdateServerList(bool val) { set(&Data::autoUpdateServerList, val); }
 
-QString Preferences::serverListURL() const { return get(&Data::serverListURL); }
+QStringList Preferences::serverListURLs() const { return get(&Data::serverListURLs); }
 
-void Preferences::setServerListURL(const QString& val)
+void Preferences::setServerListURLs(const QStringList& val)
 {
-    set(&Data::serverListURL, urlOrDefault(val, kDefaultServerListURL));
+    set(&Data::serverListURLs, urlListOrDefault(val, defaultServerListURLs()));
+}
+
+QStringList Preferences::defaultServerListURLs()
+{
+    return {QString(kOldDefaultServerListURL),
+            QStringLiteral("http://ed2k.sharing-devils.to/server.met")};
 }
 
 bool Preferences::smartLowIdCheck() const { return get(&Data::smartLowIdCheck); }
@@ -5021,7 +5049,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("removeDeadServers"), removeDeadServers());
     prefs.insert(QStringLiteral("globalSearchMaxFiles"), static_cast<qint64>(globalSearchMaxFiles()));
     prefs.insert(QStringLiteral("autoUpdateServerList"), autoUpdateServerList());
-    prefs.insert(QStringLiteral("serverListURL"), serverListURL());
+    prefs.insert(QStringLiteral("serverListURLs"), serverListURLs().join(QLatin1Char(' ')));
     prefs.insert(QStringLiteral("nodesDatURL"), nodesDatURL());
     prefs.insert(QStringLiteral("smartLowIdCheck"), smartLowIdCheck());
     prefs.insert(QStringLiteral("reachabilityWatch"), reachabilityWatch());
@@ -5509,8 +5537,8 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->removeDeadServers       = p.value(QStringLiteral("removeDeadServers")).toBool(true);
     m_data->globalSearchMaxFiles    = static_cast<uint32>(p.value(QStringLiteral("globalSearchMaxFiles")).toInteger(2000));
     m_data->autoUpdateServerList    = p.value(QStringLiteral("autoUpdateServerList")).toBool();
-    m_data->serverListURL           = urlOrDefault(p.value(QStringLiteral("serverListURL")).toString(),
-                                                   kDefaultServerListURL);
+    m_data->serverListURLs          = urlListOrDefault(rpcUrlList(p.value(QStringLiteral("serverListURLs"))),
+                                                       defaultServerListURLs());
     m_data->nodesDatURL             = urlOrDefault(p.value(QStringLiteral("nodesDatURL")).toString(),
                                                    kDefaultNodesDatURL);
     m_data->smartLowIdCheck         = p.value(QStringLiteral("smartLowIdCheck")).toBool();
@@ -6247,10 +6275,17 @@ bool Preferences::load(const QString& filePath)
             m_data->globalSearchCatalogueServers = s["globalSearchCatalogueServers"].as<uint32>(m_data->globalSearchCatalogueServers);
             m_data->globalSearchMaxFiles = s["globalSearchMaxFiles"].as<uint32>(m_data->globalSearchMaxFiles);
             m_data->autoUpdateServerList = s["autoUpdateServerList"].as<bool>(m_data->autoUpdateServerList);
-            if (s["serverListURL"])
-                m_data->serverListURL = urlOrDefault(
-                    QString::fromStdString(s["serverListURL"].as<std::string>("")),
-                    kDefaultServerListURL);
+            if (auto list = s["serverListURLs"]; list && list.IsSequence()) {
+                QStringList urls;
+                for (const auto& item : list)
+                    urls << QString::fromStdString(item.as<std::string>(""));
+                m_data->serverListURLs = urlListOrDefault(urls, defaultServerListURLs());
+            } else if (s["serverListURL"]) {
+                // single URL up to v0.8.19: the old default was saved everywhere, follow the new list
+                const QString old = QString::fromStdString(s["serverListURL"].as<std::string>("")).trimmed();
+                m_data->serverListURLs = old.isEmpty() || old == kOldDefaultServerListURL
+                    ? defaultServerListURLs() : QStringList{old};
+            }
             m_data->smartLowIdCheck = s["smartLowIdCheck"].as<bool>(m_data->smartLowIdCheck);
             m_data->reachabilityWatch = s["reachabilityWatch"].as<bool>(m_data->reachabilityWatch);
             m_data->lastHighIdAt = s["lastHighIdAt"].as<int64>(m_data->lastHighIdAt);
@@ -8151,7 +8186,13 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "globalSearchCatalogueServers" << YAML::Value << m_data->globalSearchCatalogueServers;
     out << YAML::Key << "globalSearchMaxFiles" << YAML::Value << m_data->globalSearchMaxFiles;
     out << YAML::Key << "autoUpdateServerList" << YAML::Value << m_data->autoUpdateServerList;
-    out << YAML::Key << "serverListURL" << YAML::Value << m_data->serverListURL.toStdString();
+    // defaults stay unsaved so unedited profiles get the next version's list
+    if (m_data->serverListURLs != defaultServerListURLs()) {
+        out << YAML::Key << "serverListURLs" << YAML::Value << YAML::BeginSeq;
+        for (const QString& u : m_data->serverListURLs)
+            out << u.toStdString();
+        out << YAML::EndSeq;
+    }
     out << YAML::Key << "smartLowIdCheck" << YAML::Value << m_data->smartLowIdCheck;
     out << YAML::Key << "reachabilityWatch" << YAML::Value << m_data->reachabilityWatch;
     out << YAML::Key << "lastHighIdAt" << YAML::Value << m_data->lastHighIdAt;

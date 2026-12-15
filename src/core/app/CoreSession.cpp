@@ -719,7 +719,7 @@ void CoreSession::initServerConnect()
         }, Qt::QueuedConnection);
 
     // 1b. Auto-update server list from URL if configured
-    if (thePrefs.autoUpdateServerList() && !thePrefs.serverListURL().isEmpty())
+    if (thePrefs.autoUpdateServerList())
         autoUpdateServerList();
 
     // 2. Create ServerConnect
@@ -871,13 +871,20 @@ void CoreSession::initServerConnect()
 }
 
 // ---------------------------------------------------------------------------
-// autoUpdateServerList — download server.met from configured URL and merge
+// autoUpdateServerList — download server.met from the configured URLs and merge
 // ---------------------------------------------------------------------------
 
 void CoreSession::autoUpdateServerList()
 {
-    const QString url = thePrefs.serverListURL();
+    // MFC CServerList::AutoUpdate: the addresses.dat URLs in order, until one works
+    for (const QString& url : thePrefs.serverListURLs())
+        if (autoUpdateServerListFrom(url))
+            return;
+    logWarning(QStringLiteral("No server list URL could be downloaded"));
+}
 
+bool CoreSession::autoUpdateServerListFrom(const QString& url)
+{
     // Deliberately blocking, same as MFC's modal download: our caller connects to a
     // server immediately afterwards, so the merge below has to have happened first.
     // Compressed mirrors are unwrapped transparently.
@@ -895,17 +902,17 @@ void CoreSession::autoUpdateServerList()
 
     const HttpFileDownload::Result r = HttpFileDownload::fetchBlocking(QUrl(url), opts);
     if (!r.ok) {
-        logWarning(QStringLiteral("Failed to download server list: %1").arg(r.error));
-        return;
+        logWarning(QStringLiteral("Failed to download server list %1: %2").arg(url, r.error));
+        return false;
     }
     if (r.notModified) {
         logDebug(QStringLiteral("Server list is up to date"));
-        return;
+        return true;
     }
     const QByteArray& data = r.data;
     if (data.isEmpty()) {
-        logWarning(QStringLiteral("Downloaded server list is empty"));
-        return;
+        logWarning(QStringLiteral("Downloaded server list %1 is empty").arg(url));
+        return false;
     }
 
     // Save to temp file and merge
@@ -914,7 +921,7 @@ void CoreSession::autoUpdateServerList()
     QFile file(downloadPath);
     if (!file.open(QIODevice::WriteOnly)) {
         logWarning(QStringLiteral("Failed to save downloaded server list"));
-        return;
+        return false;
     }
     file.write(data);
     file.close();
@@ -922,12 +929,16 @@ void CoreSession::autoUpdateServerList()
     const size_t before = m_serverList->serverCount();
     const bool merged = m_serverList->addServerMetToList(downloadPath, true);
     const size_t added = m_serverList->serverCount() - before;
-    logInfo(QStringLiteral("Server list updated: %1 new servers added").arg(added));
+    if (merged)
+        logInfo(QStringLiteral("Server list updated: %1 new servers added").arg(added));
+    else
+        logWarning(QStringLiteral("Server list %1 is no server.met").arg(url));
     // A list that did not parse must be fetched in full next time
     thePrefs.setDownloadValidators(QString::fromLatin1(kServerMetValidatorKey), url,
                                    merged ? r.validators : HttpValidators{});
 
     QFile::remove(downloadPath);
+    return merged;
 }
 
 // ---------------------------------------------------------------------------

@@ -148,8 +148,9 @@ using Kind = PrefSpec::Kind;
                 "disabled.");
     t << flag("removeDeadServers", "Remove a disabled dead server from the list; it is kept out "
               "for deadServerBlockDays.");
-    t << flag("autoUpdateServerList", "Fetch the server list from serverListURL at start.");
-    t << text("serverListURL", 2048, "URL of a server.met file. Empty = built-in default.");
+    t << flag("autoUpdateServerList", "Fetch the server list from serverListURLs at start.");
+    t << urlList(text("serverListURLs", 16384, "server.met URLs separated by spaces, tried in order. "
+                                                "Empty = built-in defaults."));
     t << text("nodesDatURL", 2048, "URL of a Kad nodes.dat file the Kad window offers for a "
               "bootstrap. Empty = built-in default.");
     t << flag("smartLowIdCheck", "Retry another server when one assigns a LowID.");
@@ -642,6 +643,9 @@ QString checkPreferencePatch(const QJsonObject& body, PrefChanges& out)
         if (it.key() == QLatin1StringView("btDefaultTrackers"))
             if (const QString bad = Preferences::badAnnounceUrl(Preferences::rpcUrlList(value)); !bad.isEmpty())
                 return QStringLiteral("Not an announce URL: %1").arg(bad);
+        if (it.key() == QLatin1StringView("serverListURLs"))
+            if (const QString bad = Preferences::badWebUrl(Preferences::rpcUrlList(value)); !bad.isEmpty())
+                return QStringLiteral("Not an http or https URL: %1").arg(bad);
         // JSON numbers arrive as doubles; the setters read integers
         if (spec->kind == Kind::Int && value.isDouble())
             value = static_cast<qint64>(value.toDouble());

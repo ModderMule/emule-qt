@@ -2059,7 +2059,8 @@ private slots:
     void updateUrls_defaults()
     {
         Preferences prefs;
-        QCOMPARE(prefs.serverListURL(), QString(Preferences::kDefaultServerListURL));
+        QCOMPARE(prefs.serverListURLs(), Preferences::defaultServerListURLs());
+        QCOMPARE(prefs.serverListURLs().size(), 2);
         QCOMPARE(prefs.nodesDatURL(), QString(Preferences::kDefaultNodesDatURL));
         QCOMPARE(prefs.ipFilterUpdateUrl(), QString(Preferences::kDefaultIpFilterUpdateUrl));
     }
@@ -2067,17 +2068,18 @@ private slots:
     void updateUrls_emptyFallsBackToDefault()
     {
         Preferences prefs;
-        prefs.setServerListURL(QStringLiteral("  https://example.org/server.met "));
+        prefs.setServerListURLs({QStringLiteral("  https://example.org/server.met "), QString(),
+                                 QStringLiteral("https://example.org/server.met")});
         prefs.setNodesDatURL(QStringLiteral("https://example.org/nodes.dat"));
         prefs.setIpFilterUpdateUrl(QStringLiteral(" https://example.org/ipfilter.zip "));
-        QCOMPARE(prefs.serverListURL(), QStringLiteral("https://example.org/server.met"));
+        QCOMPARE(prefs.serverListURLs(), QStringList{QStringLiteral("https://example.org/server.met")});
         QCOMPARE(prefs.nodesDatURL(), QStringLiteral("https://example.org/nodes.dat"));
         QCOMPARE(prefs.ipFilterUpdateUrl(), QStringLiteral("https://example.org/ipfilter.zip"));
 
-        prefs.setServerListURL(QString());
+        prefs.setServerListURLs({QStringLiteral("  ")});
         prefs.setNodesDatURL(QStringLiteral("   "));
         prefs.setIpFilterUpdateUrl(QString());
-        QCOMPARE(prefs.serverListURL(), QString(Preferences::kDefaultServerListURL));
+        QCOMPARE(prefs.serverListURLs(), Preferences::defaultServerListURLs());
         QCOMPARE(prefs.nodesDatURL(), QString(Preferences::kDefaultNodesDatURL));
         QCOMPARE(prefs.ipFilterUpdateUrl(), QString(Preferences::kDefaultIpFilterUpdateUrl));
     }
@@ -2117,13 +2119,15 @@ private slots:
         {
             Preferences prefs;
             QVERIFY(prefs.load(file));
-            prefs.setServerListURL(QStringLiteral("https://example.org/server.met"));
+            prefs.setServerListURLs({QStringLiteral("https://example.org/server.met"),
+                                     QStringLiteral("http://example.net/server.met")});
             prefs.setNodesDatURL(QStringLiteral("https://example.org/nodes.dat"));
             QVERIFY(prefs.save());
         }
         Preferences prefs;
         QVERIFY(prefs.load(file));
-        QCOMPARE(prefs.serverListURL(), QStringLiteral("https://example.org/server.met"));
+        QCOMPARE(prefs.serverListURLs(), (QStringList{QStringLiteral("https://example.org/server.met"),
+                                                      QStringLiteral("http://example.net/server.met")}));
         QCOMPARE(prefs.nodesDatURL(), QStringLiteral("https://example.org/nodes.dat"));
     }
 
@@ -2139,27 +2143,52 @@ private slots:
         }
         Preferences prefs;
         QVERIFY(prefs.load(file));
-        QCOMPARE(prefs.serverListURL(), QString(Preferences::kDefaultServerListURL));
+        QCOMPARE(prefs.serverListURLs(), Preferences::defaultServerListURLs());
         QCOMPARE(prefs.nodesDatURL(), QString(Preferences::kDefaultNodesDatURL));
+    }
+
+    void serverListURLs_oldSingleKeyMigrates()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("old_url.yaml"));
+        const auto write = [&](const QByteArray& url) {
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("serverConnection:\n  serverListURL: \"" + url + "\"\n");
+        };
+        // the old default was saved in every profile: follows the new list
+        write("https://upd.emule-security.org/server.met");
+        {
+            Preferences prefs;
+            QVERIFY(prefs.load(file));
+            QCOMPARE(prefs.serverListURLs(), Preferences::defaultServerListURLs());
+        }
+        // a custom one stays the only URL
+        write("https://example.org/server.met");
+        Preferences prefs;
+        QVERIFY(prefs.load(file));
+        QCOMPARE(prefs.serverListURLs(), QStringList{QStringLiteral("https://example.org/server.met")});
     }
 
     void updateUrls_ipcMapRoundTrip()
     {
         Preferences daemon;
-        daemon.setServerListURL(QStringLiteral("https://example.org/server.met"));
+        daemon.setServerListURLs({QStringLiteral("https://example.org/server.met"),
+                                  QStringLiteral("http://example.net/server.met")});
         daemon.setNodesDatURL(QStringLiteral("https://example.org/nodes.dat"));
         QCborMap map = daemon.toIpcMap();
 
         Preferences gui;
         gui.updateFromCbor(map);
-        QCOMPARE(gui.serverListURL(), QStringLiteral("https://example.org/server.met"));
+        QCOMPARE(gui.serverListURLs(), (QStringList{QStringLiteral("https://example.org/server.met"),
+                                                    QStringLiteral("http://example.net/server.met")}));
         QCOMPARE(gui.nodesDatURL(), QStringLiteral("https://example.org/nodes.dat"));
 
         // An older daemon's map has no nodes.dat key; an empty one must not stick either.
         map.remove(QStringLiteral("nodesDatURL"));
-        map.insert(QStringLiteral("serverListURL"), QString());
+        map.insert(QStringLiteral("serverListURLs"), QString());
         gui.updateFromCbor(map);
-        QCOMPARE(gui.serverListURL(), QString(Preferences::kDefaultServerListURL));
+        QCOMPARE(gui.serverListURLs(), Preferences::defaultServerListURLs());
         QCOMPARE(gui.nodesDatURL(), QString(Preferences::kDefaultNodesDatURL));
     }
 

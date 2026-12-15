@@ -1774,7 +1774,7 @@ void MainWindow::buildToolsMenu()
 
     m_toolsMenu->addAction(
         skinIcon(QStringLiteral(":/icons/eD2kLinkPaste.ico")),
-        tr("Paste eD2K Links..."),
+        TransferPanel::pasteLinksText() + QStringLiteral("..."),
         this, &MainWindow::onPasteLinks);
 
     // The panel's own action, not a copy: both menus then show one text, one

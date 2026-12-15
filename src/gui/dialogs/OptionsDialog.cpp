@@ -2113,14 +2113,23 @@ QWidget* OptionsDialog::createServerPage()
     updateLayout->addLayout(autoUpdateRow);
 
     connect(m_listUrlBtn, &QPushButton::clicked, this, [this]() {
-        bool ok = false;
-        QString url = QInputDialog::getText(this, tr("Server List URL"),
-                                            tr("Enter the URL for server.met download:"),
-                                            QLineEdit::Normal, m_serverListURLValue, &ok);
-        if (ok) {
-            // empty = back to the shipped default
-            m_serverListURLValue = url.trimmed().isEmpty()
-                ? QString(Preferences::kDefaultServerListURL) : url.trimmed();
+        TrackerListDialog dlg({tr("Server List URLs"),
+                               tr("server.met downloads, tried in this order at startup until one "
+                                  "works. One per line:"),
+                               QStringLiteral("https://example.org/server.met"),
+                               QStringLiteral("ServerListUrlsDialog"),
+                               Preferences::defaultServerListURLs(),
+                               tr("The server list URLs this version ships with"),
+                               true},
+                              menuIcon("Server.ico"), m_serverListURLs, this);
+        if (dlg.exec() != QDialog::Accepted)
+            return;
+        // empty = back to the shipped defaults
+        QStringList list = dlg.trackers();
+        if (list.isEmpty())
+            list = Preferences::defaultServerListURLs();
+        if (list != m_serverListURLs) {
+            m_serverListURLs = list;
             markDirty();
         }
     });
@@ -8304,9 +8313,9 @@ void OptionsDialog::saveSettings()
         req.append(static_cast<qint64>(m_globalSearchMaxFilesSpin->value()));
         req.append(QStringLiteral("autoUpdateServerList"));
         req.append(m_autoUpdateServerListCheck->isChecked());
-        req.append(QStringLiteral("serverListURL"));
-        req.append(m_serverListURLValue);
-        thePrefs.setServerListURL(m_serverListURLValue);   // the Servers panel field shows it
+        req.append(QStringLiteral("serverListURLs"));
+        req.append(QCborArray::fromStringList(m_serverListURLs));
+        thePrefs.setServerListURLs(m_serverListURLs);   // the Servers panel drop-down shows it
         req.append(QStringLiteral("smartLowIdCheck"));
         req.append(m_smartLowIdCheck->isChecked());
         req.append(QStringLiteral("serverPreferIPv6"));
@@ -9035,7 +9044,7 @@ void OptionsDialog::saveSettings()
         thePrefs.setRemoveDeadServers(m_removeDeadServersCheck->isChecked());
         thePrefs.setGlobalSearchMaxFiles(static_cast<uint32>(m_globalSearchMaxFilesSpin->value()));
         thePrefs.setAutoUpdateServerList(m_autoUpdateServerListCheck->isChecked());
-        thePrefs.setServerListURL(m_serverListURLValue);
+        thePrefs.setServerListURLs(m_serverListURLs);
         thePrefs.setSmartLowIdCheck(m_smartLowIdCheck->isChecked());
         thePrefs.setServerPreferIPv6(m_serverPreferIPv6Check->isChecked());
         thePrefs.setReachabilityWatch(m_reachabilityWatchCheck->isChecked());
@@ -9358,7 +9367,9 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_removeDeadServersCheck->setChecked(prefs.value(QStringLiteral("removeDeadServers")).toBool(true));
     m_globalSearchMaxFilesSpin->setValue(static_cast<int>(prefs.value(QStringLiteral("globalSearchMaxFiles")).toInteger(2000)));
     m_autoUpdateServerListCheck->setChecked(prefs.value(QStringLiteral("autoUpdateServerList")).toBool());
-    m_serverListURLValue = prefs.value(QStringLiteral("serverListURL")).toString();
+    m_serverListURLs = Preferences::rpcUrlList(prefs.value(QStringLiteral("serverListURLs")));
+    if (m_serverListURLs.isEmpty())
+        m_serverListURLs = Preferences::defaultServerListURLs();
     m_smartLowIdCheck->setChecked(prefs.value(QStringLiteral("smartLowIdCheck")).toBool(true));
     m_serverPreferIPv6Check->setChecked(prefs.value(QStringLiteral("serverPreferIPv6")).toBool(true));
     m_reachabilityWatchCheck->setChecked(prefs.value(QStringLiteral("reachabilityWatch")).toBool(false));

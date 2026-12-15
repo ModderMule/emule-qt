@@ -243,6 +243,8 @@ private:
     /// "Randomize ports at startup": new TCP, UDP and BitTorrent ports from the range.
     void randomizeListenPorts();
     void autoUpdateServerList();
+    /// One server.met URL; true = merged or unchanged (HTTP 304).
+    bool autoUpdateServerListFrom(const QString& url);
     void initPortMapper();
     void shutdownPortMapper();
     void initReachabilityWatch();

@@ -5274,8 +5274,8 @@ bool IpcClientHandler::applyPreferenceA(const QString& key, const QCborValue& va
         thePrefs.setGlobalSearchMaxFiles(static_cast<uint32>(std::max<qint64>(val.toInteger(), 0)));
     else if (key == QStringLiteral("autoUpdateServerList"))
         thePrefs.setAutoUpdateServerList(val.toBool());
-    else if (key == QStringLiteral("serverListURL"))
-        thePrefs.setServerListURL(val.toString());
+    else if (key == QStringLiteral("serverListURLs"))
+        thePrefs.setServerListURLs(Preferences::rpcUrlList(val));
     else if (key == QStringLiteral("nodesDatURL"))
         thePrefs.setNodesDatURL(val.toString());
     else if (key == QStringLiteral("smartLowIdCheck"))
