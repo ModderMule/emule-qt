@@ -6,6 +6,7 @@
 #include "Ed3kSession.h"
 #include "Ed3kStore.h"
 #include "decode/YencDecoder.h"
+#include "enodemeta/MetaHash.h"
 #include "files/PartFile.h"
 #include "post/UsenetUnpacker.h"
 #include "prefs/Preferences.h"
@@ -691,6 +692,12 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         if (urls.isEmpty())
             continue;
         forgetRemoved(urls);   // asked for again
+        QString release;   // noteMetaRelease(): a search row's web set or container
+        for (const QString& u : std::as_const(urls))
+            if (const auto r = m_releaseOfUrl.constFind(u); r != m_releaseOfUrl.cend()) {
+                release = *r;
+                break;
+            }
         const auto knownAt = std::ranges::find_if(m_items, [&urls](const auto& p) {
             const Item& it = p.second->item;
             return it.state != State::Failed && (urls.contains(it.url) || std::ranges::any_of(it.mirrors, [&urls](const QString& m) {
@@ -698,6 +705,8 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
             }));
         });
         const bool known = knownAt != m_items.end();
+        if (known && !release.isEmpty() && knownAt->second->item.metaRelease.isEmpty())
+            knownAt->second->item.metaRelease = release;
         // added again after its removal: back in the list, complete
         if (known && knownAt->second->item.retired) {
             knownAt->second->item.retired = false;
@@ -720,6 +729,7 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         e->item.destDir = dest;
         e->item.passwords = passwords;
         e->item.keptEntries = keptEntries;
+        e->item.metaRelease = release;
         e->key = newKey();
         e->item.file = partPathFor(*e);
         e->metDirty = true;
@@ -1059,6 +1069,38 @@ bool Ed3kHosterJoin::wasRemoved(const QString& url) const
     return m_removed.contains(url);   // prefs gated there
 }
 
+void Ed3kHosterJoin::noteMetaRelease(const QStringList& urls, const QString& release)
+{
+    constexpr qsizetype kMaxReleaseUrls = 20000;
+    if (release.isEmpty())
+        return;
+    if (m_releaseOfUrl.size() + urls.size() > kMaxReleaseUrls)
+        m_releaseOfUrl.clear();   // links added by now carry theirs
+    for (const QString& u : urls)
+        if (const QStringList l = linksIn(u); l.size() == 1)
+            m_releaseOfUrl.insert(l.first(), release);
+}
+
+QHash<QString, int> Ed3kHosterJoin::metaReleaseKnownTypes() const
+{
+    QHash<QString, int> types;
+    for (const auto& [id, e] : m_items) {
+        const Item& it = e->item;
+        if (it.metaRelease.isEmpty())
+            continue;
+        const int t = it.state == State::Complete ? 3 : 2;   // Downloaded : Downloading
+        int& cur = types[it.metaRelease];
+        cur = cur == 0 ? t : std::min(cur, t);   // one unfinished: still downloading
+    }
+    return types;
+}
+
+int Ed3kHosterJoin::removedMetaReleaseKnownType(const QString& release) const
+{
+    const auto state = m_removed.of(QStringLiteral("enodemeta:") + release);   // prefs gated there
+    return !state ? 0 : *state == DownloadHistory::State::Downloaded ? 3 : 4;
+}
+
 void Ed3kHosterJoin::answerPuzzle(quint64 puzzle, const QString& text, bool skipHoster)
 {
     if (m_resolver)
@@ -1237,7 +1279,10 @@ quint64 Ed3kHosterJoin::openContainer(const QByteArray& data, const QString& fil
         return 0;
     }
     f.close();
-    m_containerAsks[m_resolver->openContainer(path)] = {token, path, name};
+    // its links are this release, should a search row have offered it (#308)
+    const QString release = enodemeta::digestHex(
+        enodemeta::fold10(QCryptographicHash::hash(data, QCryptographicHash::Sha256)));
+    m_containerAsks[m_resolver->openContainer(path)] = {token, path, name, release};
     logInfo(QStringLiteral("opening container %1").arg(name));
     return token;
 }
@@ -2512,6 +2557,10 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
         QDir().rmdir(QFileInfo(c.path).path());   // containers/, once the last one is read
         if (ev.kind == K::Links && !ev.links.isEmpty()) {
             logInfo(QStringLiteral("container %1: %2 link(s)").arg(argStr(c.fileName), argStr(ev.links.size())));
+            QStringList urls;
+            for (const ResolverLink& l : ev.links)
+                urls << l.url;
+            noteMetaRelease(urls, c.release);
             emit containerOpened(c.token, c.fileName, ev.links, {}, {});
         } else {
             const QString code = ev.kind == K::Links ? QStringLiteral("invalid")
@@ -4693,6 +4742,8 @@ void Ed3kHosterJoin::rememberRemoved(const Item& it, bool complete)
     QStringList urls{it.url};
     urls << it.mirrors << it.tried;
     urls.removeAll(QString());
+    if (!it.metaRelease.isEmpty())
+        urls << QStringLiteral("enodemeta:") + it.metaRelease;   // its search rows (#308)
     m_removed.add(urls, complete);   // prefs gated there
     m_removed.save();
 }
@@ -4981,6 +5032,8 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
         o.insert(QStringLiteral("destDir"), it.destDir);
     if (!it.passwords.isEmpty())
         o.insert(QStringLiteral("passwords"), QJsonArray::fromStringList(it.passwords));
+    if (!it.metaRelease.isEmpty())
+        o.insert(QStringLiteral("metaRelease"), it.metaRelease);
     if (!it.keptEntries.isEmpty()) {
         QJsonObject kept;
         for (auto k = it.keptEntries.cbegin(); k != it.keptEntries.cend(); ++k)
@@ -5023,6 +5076,7 @@ void Ed3kHosterJoin::fromJson(const QJsonObject& o, Entry& e)
     if (const QString pkg = o.value(QStringLiteral("pkgName")).toString(); !pkg.isEmpty())
         it.package = safeName(pkg, kNoName);
     it.destDir = o.value(QStringLiteral("destDir")).toString();
+    it.metaRelease = o.value(QStringLiteral("metaRelease")).toString();
     for (const QJsonValue& pw : o.value(QStringLiteral("passwords")).toArray())
         if (const QString t = pw.toString(); !t.isEmpty())
             it.passwords << t;

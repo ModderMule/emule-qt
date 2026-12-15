@@ -617,6 +617,12 @@ bool UploadQueue::underfillAllowsSlot(uint64 curTick) const
     // one per second: a new slot needs time to ramp up before it shows in the rate
     if (curTick < m_lastStartUpload + SEC2MS(1))
         return false;
+    // With extras open the line must stay underfilled for kUnderfillSlotGapMs after the
+    // last one: each gets measured, the count stops near what the line needs, not at the cap
+    const auto slotCount = static_cast<uint32>(m_uploadingList.size()) + static_cast<uint32>(m_foreignSlots);
+    if (slotCount > ladderSlotCount(m_datarate)
+        && curTick - std::max(m_underfillSince, m_lastExtraSlot) < kUnderfillSlotGapMs)
+        return false;
     return underfillHasRoom();
 }
 
@@ -779,6 +785,10 @@ bool UploadQueue::addUpNextClient(UpDownClient* directadd)
     m_lastSlotWasIPv6 = newClient->isIPv6Connection();
 
     m_lastStartUpload = getTickCount();
+    // above the ladder while underfilled: an extra slot, underfillAllowsSlot() paces the next
+    if (m_underfillSince != 0 && m_uploadingList.size() + static_cast<std::size_t>(m_foreignSlots)
+                                     > ladderSlotCount(m_datarate))
+        m_lastExtraSlot = m_lastStartUpload;
 
     // Update statistics on the requested file
     if (m_sharedFiles) {
@@ -1905,7 +1915,7 @@ bool UploadQueue::slotRateRefuses(int curUploadSlots, uint32 datarate) const
     return static_cast<uint32>(std::max(curUploadSlots, 0)) >= datarate / targetClientDataRate(true);
 }
 
-// Not MFC: its target is 3-25 KB/s, which slow peers reach. With a user target (12-256) a few
+// Not MFC: its target is 3-25 KB/s, which slow peers reach. With a user target (12+) a few
 // slow ones held the count at the floor for good, e.g. 4 of 13 slots at 113 of 3500 KB/s.
 // Limit / target stays the maximum.
 bool UploadQueue::targetRateSlotsOpen(uint64 curTick) const

@@ -53,6 +53,11 @@ Digest fold10(const QByteArray& data)
                             static_cast<size_t>(data.size())));
 }
 
+QString digestHex(const Digest& digest)
+{
+    return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(digest.data()), kDigestSize).toHex().toUpper());
+}
+
 std::expected<ParsedHash, ParseError> parse(std::span<const uint8> b)
 {
     if (b.size() != kMetaHashSize)

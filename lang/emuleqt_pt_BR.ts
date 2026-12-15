@@ -416,7 +416,7 @@
 <context>
     <name>Ed2kLinkImporter</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+230" />
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+231" />
         <source>already shared</source>
         <translation>já compartilhado</translation>
     </message>
@@ -455,7 +455,7 @@
         <translation>Você cancelou anteriormente o download de "%1".</translation>
     </message>
     <message numerus="yes">
-        <location line="+248" />
+        <location line="+266" />
         <source>%n further HTTP Cache link(s) ignored — apply one at a time.</source>
         <translation>
             <numerusform>%n link de Cache HTTP adicional ignorado — aplique um de cada vez.</numerusform>
@@ -1453,7 +1453,7 @@ Ative a Interface web ou a API REST em Opções → Interface web.</translation>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-452" />
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-470" />
         <location line="+20" />
         <source>eD2K Link</source>
         <translation>Link eD2K</translation>
@@ -21892,7 +21892,7 @@ Enviar mesmo assim?</translation>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+168" />
-        <location line="+946" />
+        <location line="+952" />
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
@@ -40819,12 +40819,12 @@ Há uma senha definida para este lançamento.</translation>
     </message>
     <message>
         <location line="+0" />
-        <location line="+351" />
+        <location line="+383" />
         <source>Account</source>
         <translation>Conta</translation>
     </message>
     <message>
-        <location line="-319" />
+        <location line="-351" />
         <source>Links to .onion addresses are Tor hidden services. Copy them into Tor Browser: other browsers cannot open them.</source>
         <translation>Links para endereços .onion são serviços ocultos do Tor. Copie-os para o Tor Browser: outros navegadores não conseguem abri-los.</translation>
     </message>
@@ -40834,14 +40834,14 @@ Há uma senha definida para este lançamento.</translation>
         <translation>Arquivo</translation>
     </message>
     <message>
-        <location line="+18" />
-        <location line="+204" />
+        <location line="+22" />
+        <location line="+232" />
         <location line="+19" />
         <source>Download</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location line="-217" />
+        <location line="-245" />
         <source>Copy Links</source>
         <translation>Copiar links</translation>
     </message>
@@ -40856,7 +40856,22 @@ Há uma senha definida para este lançamento.</translation>
         <translation>Salvar lista...</translation>
     </message>
     <message>
-        <location line="+143" />
+        <location line="+102" />
+        <source>This build cannot download from file hosters: copy the links or open them in your browser.</source>
+        <translation>Esta versão não pode baixar de servidores de arquivos: copie os links ou abra-os no navegador.</translation>
+    </message>
+    <message>
+        <location line="+2" />
+        <source>Downloads from file hosters run on the ed3k node, which is off. &lt;a href="setup"&gt;Turn on ed3k&lt;/a&gt;, allow downloads from file hosters (Options › ed3k › Hoster), then open these links again to download them and see which are offline.</source>
+        <translation>Downloads de servidores de arquivos rodam no nó ed3k, que está desligado. &lt;a href="setup"&gt;Ligue o ed3k&lt;/a&gt;, permita downloads de servidores de arquivos (Opções › ed3k › Hoster) e abra estes links de novo para baixá-los e ver quais estão offline.</translation>
+    </message>
+    <message>
+        <location line="+5" />
+        <source>Downloads from file hosters are off. &lt;a href="setup"&gt;Allow them&lt;/a&gt; (Options › ed3k › Hoster), then open these links again to download them and see which are offline.</source>
+        <translation>Downloads de servidores de arquivos estão desligados. &lt;a href="setup"&gt;Permita-os&lt;/a&gt; (Opções › ed3k › Hoster) e abra estes links de novo para baixá-los e ver quais estão offline.</translation>
+    </message>
+    <message>
+        <location line="+62" />
         <source>Could not add the links of "%1": downloads from hosters are off.</source>
         <translation>Não foi possível adicionar os links de "%1": os downloads de hosters estão desativados.</translation>
     </message>

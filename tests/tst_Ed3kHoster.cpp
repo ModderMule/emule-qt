@@ -1497,6 +1497,39 @@ private slots:
         thePrefs.setRememberDownloadedFiles(keepDownloaded);
     }
 
+    /// #308: links of an enodemeta release (web set, container) carry it: the release reads
+    /// downloading, then complete, then remembered once removed, over a restart
+    void metaRelease_marksSearchRows()
+    {
+        const bool keepCancelled = thePrefs.rememberCancelledFiles();
+        thePrefs.setRememberCancelledFiles(true);
+        Rig r;
+        QVERIFY(r.start(true));
+        const QString release = QStringLiteral("0123456789ABCDEF0123");
+        const QString done = QStringLiteral("https://fake.example/f/release-done");
+        const QString other = QStringLiteral("https://fake.example/f/release-other");
+        r.join->noteMetaRelease({done}, release);
+        QVERIFY(r.join->metaReleaseKnownTypes().isEmpty());   // noted, not added
+        const auto a = r.join->addLinks(done);
+        const auto b = r.join->addLinks(other);   // no release
+        QCOMPARE(r.join->metaReleaseKnownTypes().value(release), 2);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(a[0]), Ed3kHosterJoin::State::Complete, 60000);
+        QCOMPARE(r.join->metaReleaseKnownTypes().value(release), 3);
+        QCOMPARE(r.join->metaReleaseKnownTypes().size(), 1);
+
+        QVERIFY(r.restart());   // saved with the item
+        QCOMPARE(r.join->metaReleaseKnownTypes().value(release), 3);
+        QCOMPARE(r.join->removedMetaReleaseKnownType(release), 0);
+        r.join->remove(a[0], true);
+        r.join->remove(b[0], false);
+        QVERIFY(r.join->metaReleaseKnownTypes().isEmpty());
+        QCOMPARE(r.join->removedMetaReleaseKnownType(release), 3);
+        QVERIFY(r.restart());
+        QCOMPARE(r.join->removedMetaReleaseKnownType(release), 3);
+        QCOMPARE(r.join->removedMetaReleaseKnownType(QStringLiteral("FFFFFFFFFFFFFFFFFFFF")), 0);
+        thePrefs.setRememberCancelledFiles(keepCancelled);
+    }
+
     /// Add paused: the item waits as Paused, Resume downloads it
     void addPaused_waitsForResume()
     {

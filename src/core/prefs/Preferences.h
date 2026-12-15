@@ -953,6 +953,16 @@ public:
     void setQueueSize(uint32 val);
 
     /// Target rate per upload slot in KiB/s; 0 = automatic (grows with the slot count).
+    /// User range for core and YAML. MFC has no such pref (auto max 25 KiB/s).
+    /// Max is no policy, only the overflow guard: rate * 1024 * 3 fits in uint32.
+    static constexpr uint32 kMinUploadSlotTargetRate = 12;
+    static constexpr uint32 kMaxUploadSlotTargetRate = 1'000'000;
+    /// Options slider max; above it only via preferences.yml. A line of 500 Mbit/s
+    /// (kFastUploadLineKB, limit or capacity when unlimited) gets the Fast max.
+    static constexpr uint32 kMaxUploadSlotTargetRateGui = 256;
+    static constexpr uint32 kMaxUploadSlotTargetRateGuiFast = 512;
+    static constexpr uint32 kFastUploadLineKB = (500'000'000 / 8 + 1023) / 1024;
+    static_assert(uint64{kMaxUploadSlotTargetRate} * 1024 * 3 <= UINT32_MAX);
     [[nodiscard]] uint32 uploadSlotTargetRate() const;
     void setUploadSlotTargetRate(uint32 val);
 

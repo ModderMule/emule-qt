@@ -11,6 +11,7 @@
 
 #include <QCborArray>
 #include <QCborMap>
+#include <QHash>
 
 #include <QStringList>
 
@@ -48,6 +49,14 @@ void setGrabber(ed3k::Ed3kLinkGrabber* grabber);
 /// mostly later: links added, else 0 and why.
 void openContainerAndAdd(const QByteArray& data, const QString& fileName,
                          std::function<void(int added, const QString& error)> done);
+
+/// Web links of enodemeta release @p release (20 hex) were fetched: items added from them
+/// mark that release's search rows (#308). Ed3kHosterJoin::noteMetaRelease.
+void noteMetaRelease(const QStringList& urls, const QString& release);
+/// Releases in the hoster list, SearchFile::KnownType numbering (Ed3kHosterJoin).
+[[nodiscard]] QHash<QString, int> metaReleaseKnownTypes();
+/// A release that left the list: 3 downloaded, 4 cancelled, 0 not remembered.
+[[nodiscard]] int removedMetaReleaseKnownType(const QString& release);
 
 /// "Move to" (#187) of hoster item @p id (decimal): its part file to temp dir @p dir, its done
 /// file to @p dest, where the rest completes too. @p folder: the temp dir it went to (a

@@ -52,11 +52,6 @@ QByteArray hex(const QByteArray& b)
     return b.toHex().toUpper();
 }
 
-QByteArray digestHex(const Digest& d)
-{
-    return hex(QByteArray(reinterpret_cast<const char*>(d.data()), kDigestSize));
-}
-
 // minimal protobuf helpers to hand-build a google.rpc.Status
 QByteArray varint(quint64 v)
 {
@@ -135,7 +130,7 @@ void tst_EnodeMeta::fold_vectors()
         if (o.value(u"width").toInt() != kDigestSize)
             continue;
         const QByteArray in = QByteArray::fromHex(o.value(u"inputHex").toString().toLatin1());
-        QCOMPARE(digestHex(fold10(in)), o.value(u"outputHex").toString().toLatin1());
+        QCOMPARE(digestHex(fold10(in)).toLatin1(), o.value(u"outputHex").toString().toLatin1());
     }
 }
 
@@ -340,7 +335,7 @@ void tst_EnodeMeta::web_identityVectors()
         const auto id = webIdentity(container);
         QVERIFY(id);
         QCOMPARE(hex(*id), o.value(u"digestHex").toString().toUpper().toLatin1());
-        QCOMPARE(digestHex(fold10(*id)), o.value(u"fold10Hex").toString().toUpper().toLatin1());
+        QCOMPARE(digestHex(fold10(*id)).toLatin1(), o.value(u"fold10Hex").toString().toUpper().toLatin1());
 
         // every row minted from it verifies against the container
         QStringList hashes;

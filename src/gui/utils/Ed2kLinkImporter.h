@@ -127,6 +127,12 @@ public:
     static void setEd3kLinkHandler(Ed3kLinkHandler handler);
     /// Whether hoster links have somewhere to go now.
     [[nodiscard]] static bool hosterReady();
+    /// Whether this build takes hoster links at all (handler set), on or off.
+    [[nodiscard]] static bool hosterBuilt();
+    /// Opens the Options page that turns hoster downloads on (ed3k first while it is off).
+    static void setHosterSetupHandler(std::function<void(QWidget* parent)> handler);
+    /// False when unset.
+    static bool showHosterSetup(QWidget* parent);
     /// Hand @p files to the Hoster tab, as a package named @p package (empty: none).
     /// False when not hosterReady().
     static bool sendHosterLinks(const QList<QStringList>& files, QWidget* parent,

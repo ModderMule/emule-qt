@@ -413,7 +413,7 @@
 <context>
     <name>Ed2kLinkImporter</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+230" />
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+231" />
         <source>already shared</source>
         <translation>已共享</translation>
     </message>
@@ -452,7 +452,7 @@
         <translation>您先前取消了 "%1" 的下载。</translation>
     </message>
     <message numerus="yes">
-        <location line="+248" />
+        <location line="+266" />
         <source>%n further HTTP Cache link(s) ignored — apply one at a time.</source>
         <translation>
             <numerusform>已忽略另外 %n 个 HTTP 缓存链接 — 请一次应用一个。</numerusform>
@@ -1433,7 +1433,7 @@ Enable Web Interface or REST API under Options → Web Interface.</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-452" />
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-470" />
         <location line="+20" />
         <source>eD2K Link</source>
         <translation>eD2K 链接</translation>
@@ -21786,7 +21786,7 @@ Post anyway?</source>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+168" />
-        <location line="+946" />
+        <location line="+952" />
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
@@ -40652,12 +40652,12 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+0" />
-        <location line="+351" />
+        <location line="+383" />
         <source>Account</source>
         <translation>账户</translation>
     </message>
     <message>
-        <location line="-319" />
+        <location line="-351" />
         <source>Links to .onion addresses are Tor hidden services. Copy them into Tor Browser: other browsers cannot open them.</source>
         <translation>.onion 地址的链接是 Tor 隐藏服务。请将其复制到 Tor Browser 中：其他浏览器无法打开。</translation>
     </message>
@@ -40667,14 +40667,14 @@ A password is set for this release.</source>
         <translation>压缩包</translation>
     </message>
     <message>
-        <location line="+18" />
-        <location line="+204" />
+        <location line="+22" />
+        <location line="+232" />
         <location line="+19" />
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-217" />
+        <location line="-245" />
         <source>Copy Links</source>
         <translation>复制链接</translation>
     </message>
@@ -40689,7 +40689,22 @@ A password is set for this release.</source>
         <translation>保存列表...</translation>
     </message>
     <message>
-        <location line="+143" />
+        <location line="+102" />
+        <source>This build cannot download from file hosters: copy the links or open them in your browser.</source>
+        <translation>此版本无法从文件托管站下载：请复制链接或在浏览器中打开。</translation>
+    </message>
+    <message>
+        <location line="+2" />
+        <source>Downloads from file hosters run on the ed3k node, which is off. &lt;a href="setup"&gt;Turn on ed3k&lt;/a&gt;, allow downloads from file hosters (Options › ed3k › Hoster), then open these links again to download them and see which are offline.</source>
+        <translation>文件托管站下载在 ed3k 节点上运行，但 ed3k 已关闭。&lt;a href="setup"&gt;开启 ed3k&lt;/a&gt;，允许从文件托管站下载（选项 › ed3k › Hoster），然后重新打开这些链接即可下载并查看哪些已离线。</translation>
+    </message>
+    <message>
+        <location line="+5" />
+        <source>Downloads from file hosters are off. &lt;a href="setup"&gt;Allow them&lt;/a&gt; (Options › ed3k › Hoster), then open these links again to download them and see which are offline.</source>
+        <translation>文件托管站下载已关闭。&lt;a href="setup"&gt;允许下载&lt;/a&gt;（选项 › ed3k › Hoster），然后重新打开这些链接即可下载并查看哪些已离线。</translation>
+    </message>
+    <message>
+        <location line="+62" />
         <source>Could not add the links of "%1": downloads from hosters are off.</source>
         <translation>无法添加“%1”的链接：网盘下载已关闭。</translation>
     </message>

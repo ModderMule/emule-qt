@@ -5,7 +5,8 @@
 ///
 /// The daemon fetched and verified the row's text/uri-list and parsed it; this
 /// shows the links (file, name, size, hoster) and offers Download (Hoster tab,
-/// while hoster downloads are on), Copy Links, Open in Browser and Save List.
+/// while hoster downloads are on; else a note says why, linking to Options), Copy Links,
+/// Open in Browser and Save List.
 /// Mirrors of one file share a file number. With hoster downloads on and
 /// ed3kHosterCheckSearchLinks, the daemon checks each link as its download would
 /// (CheckHosterLinks): Status (a colored dot) and Account (a gold star for premium) show it;
@@ -29,6 +30,7 @@
 #include <QStringList>
 
 class QCborArray;
+class QLabel;
 class QPoint;
 
 class QPushButton;
@@ -60,6 +62,9 @@ protected:
     void showEvent(QShowEvent* event) override;
 
 private:
+    /// Why there is no Download button (no resolver in this build, ed3k off, hoster
+    /// downloads off), with a link to the Options page that turns them on.
+    [[nodiscard]] QLabel* hosterOffNote();
     /// Whether any listed link is on a Tor hidden service.
     [[nodiscard]] bool hasOnionLink() const;
     /// The checked rows, in list order.

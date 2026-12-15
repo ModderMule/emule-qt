@@ -256,9 +256,10 @@ public:
     /// Slot count the ladder allows at this cap and datarate.
     [[nodiscard]] uint32 ladderSlotCount(uint32 datarate) const;
 
-    /// uploadUnderfillSlots: one more slot (one per second, up to twice the ladder count)
-    /// while the rate stayed under kUnderfillSlotPercent of a known limit for
-    /// kUnderfillSlotMs and fewer than 90 % of the slot sockets are full. Public for tests.
+    /// uploadUnderfillSlots: one more slot (up to twice the ladder count) while the rate
+    /// stayed under kUnderfillSlotPercent of a known limit for kUnderfillSlotMs and fewer
+    /// than 90 % of the slot sockets are full. With extras open, the line must also have
+    /// stayed underfilled for kUnderfillSlotGapMs since the last extra. Public for tests.
     [[nodiscard]] bool underfillAllowsSlot(uint64 curTick) const;
     /// The slot rules would open another slot now, pacing aside: forceNewClient()
     /// without its timers. recycleDeadSlots() needs it false — with room left the
@@ -266,6 +267,7 @@ public:
     [[nodiscard]] bool slotRoomLeft() const;
     static constexpr uint32 kUnderfillSlotMs = 5'000;
     static constexpr uint32 kUnderfillSlotPercent = 95;
+    static constexpr uint32 kUnderfillSlotGapMs = 15'000;
     /// Cap (KB/s) up to which acceptNewClient's slot floor is 3, not MFC's 4; matches
     /// the ladder's MIN+1 tier.
     static constexpr uint32 kLowCapMaxKB = 16;
@@ -413,6 +415,7 @@ private:
 
     // Dead-slot recycling (recycleDeadSlots)
     uint64 m_underfillSince = 0;                              // 0: the line is full
+    uint64 m_lastExtraSlot = 0;                               // last slot opened above the ladder
     std::unordered_map<UpDownClient*, uint64> m_deadSlotSince;   // slot -> first seen dead
     struct SlotCooldown {
         uint64 until = 0;

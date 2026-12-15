@@ -419,7 +419,7 @@
 <context>
     <name>Ed2kLinkImporter</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+230" />
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+231" />
         <source>already shared</source>
         <translation>уже в обмене</translation>
     </message>
@@ -458,7 +458,7 @@
         <translation>Вы ранее отменили приём файла "%1".</translation>
     </message>
     <message numerus="yes">
-        <location line="+248" />
+        <location line="+266" />
         <source>%n further HTTP Cache link(s) ignored — apply one at a time.</source>
         <translation>
             <numerusform>Ещё %n ссылка HTTP Cache проигнорирована — применяйте по одной.</numerusform>
@@ -1689,7 +1689,7 @@ Trust the new certificate?</source>
         <translation>Служебный трафик Kad (пакетов): 0 байт (0)</translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-452" />
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-470" />
         <location line="+20" />
         <source>eD2K Link</source>
         <translation>eD2K ссылка</translation>
@@ -21596,7 +21596,7 @@ Post anyway?</source>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+168" />
-        <location line="+946" />
+        <location line="+952" />
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
@@ -40148,12 +40148,12 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+0" />
-        <location line="+351" />
+        <location line="+383" />
         <source>Account</source>
         <translation>Учётная запись</translation>
     </message>
     <message>
-        <location line="-319" />
+        <location line="-351" />
         <source>Links to .onion addresses are Tor hidden services. Copy them into Tor Browser: other browsers cannot open them.</source>
         <translation>Ссылки на адреса .onion — это скрытые сервисы Tor. Скопируйте их в Tor Browser: другие браузеры не могут их открыть.</translation>
     </message>
@@ -40163,14 +40163,14 @@ A password is set for this release.</source>
         <translation>Архив</translation>
     </message>
     <message>
-        <location line="+18" />
-        <location line="+204" />
+        <location line="+22" />
+        <location line="+232" />
         <location line="+19" />
         <source>Download</source>
         <translation>Скачать</translation>
     </message>
     <message>
-        <location line="-217" />
+        <location line="-245" />
         <source>Copy Links</source>
         <translation>Копировать ссылки</translation>
     </message>
@@ -40185,7 +40185,22 @@ A password is set for this release.</source>
         <translation>Сохранить список...</translation>
     </message>
     <message>
-        <location line="+143" />
+        <location line="+102" />
+        <source>This build cannot download from file hosters: copy the links or open them in your browser.</source>
+        <translation>Эта сборка не умеет скачивать с файлообменников: скопируйте ссылки или откройте их в браузере.</translation>
+    </message>
+    <message>
+        <location line="+2" />
+        <source>Downloads from file hosters run on the ed3k node, which is off. &lt;a href="setup"&gt;Turn on ed3k&lt;/a&gt;, allow downloads from file hosters (Options › ed3k › Hoster), then open these links again to download them and see which are offline.</source>
+        <translation>Загрузки с файлообменников работают через узел ed3k, а он выключен. &lt;a href="setup"&gt;Включите ed3k&lt;/a&gt;, разрешите загрузки с файлообменников (Настройки › ed3k › Hoster) и откройте эти ссылки снова, чтобы скачать их и увидеть, какие недоступны.</translation>
+    </message>
+    <message>
+        <location line="+5" />
+        <source>Downloads from file hosters are off. &lt;a href="setup"&gt;Allow them&lt;/a&gt; (Options › ed3k › Hoster), then open these links again to download them and see which are offline.</source>
+        <translation>Загрузки с файлообменников выключены. &lt;a href="setup"&gt;Разрешите их&lt;/a&gt; (Настройки › ed3k › Hoster) и откройте эти ссылки снова, чтобы скачать их и увидеть, какие недоступны.</translation>
+    </message>
+    <message>
+        <location line="+62" />
         <source>Could not add the links of "%1": downloads from hosters are off.</source>
         <translation>Не удалось добавить ссылки из «%1»: загрузки с хостеров отключены.</translation>
     </message>

@@ -323,6 +323,39 @@ SearchFile::KnownType determineKnownType(const uint8* hash)
     return SearchFile::KnownType::Unknown;
 }
 
+/// KnownType of eNode meta rows naming a torrent, web link set or container, by release
+/// digest (#308); NZB rows go by title (GetUsenetKnownTypes). The lists are read on the
+/// first ask, once per reply.
+class MetaKnownTypes {
+public:
+    /// nullopt: not such a row
+    [[nodiscard]] std::optional<SearchFile::KnownType> of(const uint8* hash16)
+    {
+        const auto parsed = enodemeta::parse(hash16);
+        if (!parsed || !(parsed->isTorrent() || parsed->isWeb() || parsed->isContainer()))
+            return std::nullopt;
+        const QString release = enodemeta::digestHex(parsed->digest);
+        int t = 0;
+        if (parsed->isTorrent()) {
+            if (!m_bt)
+                m_bt = BtBridge::liveMetaReleases();
+            t = m_bt->contains(release) ? static_cast<int>(SearchFile::KnownType::Downloading)
+                                        : BtBridge::removedMetaReleaseKnownType(release);
+        } else {
+            if (!m_hoster)
+                m_hoster = Ed3kHosterBridge::metaReleaseKnownTypes();
+            t = m_hoster->value(release);
+            if (t == 0)
+                t = Ed3kHosterBridge::removedMetaReleaseKnownType(release);
+        }
+        return t != 0 ? static_cast<SearchFile::KnownType>(t) : SearchFile::KnownType::Unknown;
+    }
+
+private:
+    std::optional<QSet<QString>> m_bt;
+    std::optional<QHash<QString, int>> m_hoster;
+};
+
 /// Folder that holds the file on this host, empty if none. Same order as
 /// determineKnownType(). known.met keeps no path: a file no longer shared only has
 /// one while this session still knows where it was.
@@ -1631,6 +1664,7 @@ void IpcClientHandler::handleGetSearchResults(const IpcMessage& msg)
 
     QCborArray results;
     std::optional<QHash<QByteArray, QByteArray>> sharedRoots;
+    MetaKnownTypes metaTypes;
     for (const SearchFile* sf : page.rows) {
         QCborMap m = toCbor(*sf);
         if (sf->isEd3kResult()) {
@@ -1638,6 +1672,8 @@ void IpcClientHandler::handleGetSearchResults(const IpcMessage& msg)
             const auto t = determineEd3kKnownType(sf->ed3kRoot(), sf->ed3kEd2k(), sharedRoots, folder);
             m.insert(QStringLiteral("knownType"), static_cast<int>(t));
             m.insert(QStringLiteral("localFolder"), folder);
+        } else if (const auto t = sf->isMetaResult() ? metaTypes.of(sf->fileHash()) : std::nullopt) {
+            m.insert(QStringLiteral("knownType"), static_cast<int>(*t));
         } else {
             m.insert(QStringLiteral("knownType"),
                      static_cast<int>(determineKnownType(sf->fileHash())));
@@ -1849,6 +1885,7 @@ void IpcClientHandler::handleGetKnownTypes(const IpcMessage& msg)
     uint8 hashBuf[16]{};
 
     std::optional<QHash<QByteArray, QByteArray>> sharedRoots;
+    MetaKnownTypes metaTypes;
     for (const auto& val : hashes) {
         const QString hashStr = val.toString();
         // ed3k row: "<root hex>" or "<root hex>:<MD4 hex>"
@@ -1864,8 +1901,13 @@ void IpcClientHandler::handleGetKnownTypes(const IpcMessage& msg)
             types.append(t != 0 ? t : static_cast<int>(SearchFile::KnownType::Unknown));
             folders.append(QString());
         } else if (hexToHash(hashStr, hashBuf)) {
-            types.append(static_cast<int>(determineKnownType(hashBuf)));
-            folders.append(localFolderOf(hashBuf));
+            if (const auto t = metaTypes.of(hashBuf)) {
+                types.append(static_cast<int>(*t));
+                folders.append(QString());
+            } else {
+                types.append(static_cast<int>(determineKnownType(hashBuf)));
+                folders.append(localFolderOf(hashBuf));
+            }
         } else {
             types.append(0);
             folders.append(QString());

@@ -203,6 +203,7 @@ private slots:
 
     // Slot gating — extra slots while below the limit (uploadUnderfillSlots)
     void underfillSlots_upToTwiceTheLadderWhileBelowTheLimit();
+    void underfillSlots_windowRestartsAfterEachExtra();
     void slotTargetRate_slowPeersDontHoldTheCountAtTheFloor();
 };
 
@@ -1879,11 +1880,13 @@ void tst_UploadQueue::slotTargetRate_replacesTheSlotCountFormula()
     QCOMPARE(queue.targetClientDataRate(false), 20u * 1024u);
     QCOMPARE(queue.targetClientDataRate(true), 15u * 1024u);
 
-    // Setter keeps 0 and clamps the rest to the slider range
+    // Setter keeps 0, raises to the min; above the slider allowed (YAML), up to the overflow guard
     thePrefs.setUploadSlotTargetRate(5);
-    QCOMPARE(thePrefs.uploadSlotTargetRate(), 12u);
+    QCOMPARE(thePrefs.uploadSlotTargetRate(), Preferences::kMinUploadSlotTargetRate);
     thePrefs.setUploadSlotTargetRate(1000);
-    QCOMPARE(thePrefs.uploadSlotTargetRate(), 256u);
+    QCOMPARE(thePrefs.uploadSlotTargetRate(), 1000u);
+    thePrefs.setUploadSlotTargetRate(UINT32_MAX);
+    QCOMPARE(thePrefs.uploadSlotTargetRate(), Preferences::kMaxUploadSlotTargetRate);
 }
 
 void tst_UploadQueue::slotTargetRate_boundsTheLadderWithoutBoostOrFloors()
@@ -4295,7 +4298,8 @@ void tst_UploadQueue::onBlockPacketsReady_followsTheBlocksFile()
 }
 
 // Peers that take too little leave the line below the limit: with the switch on, up to
-// twice the ladder's slots, only after kUnderfillSlotMs below it, never with USS or no limit.
+// twice the ladder's slots, the first after kUnderfillSlotMs below it, more only after
+// kUnderfillSlotGapMs, never with USS or no limit.
 void tst_UploadQueue::underfillSlots_upToTwiceTheLadderWhileBelowTheLimit()
 {
     SlotGateGuard gates;
@@ -4311,21 +4315,55 @@ void tst_UploadQueue::underfillSlots_upToTwiceTheLadderWhileBelowTheLimit()
     queue.recycleDeadSlots(t0);             // nothing goes out: below the limit from t0
     const uint64 later = t0 + UploadQueue::kUnderfillSlotMs;
 
-    queue.setForeignSlots(3);
+    const uint64 gap = t0 + UploadQueue::kUnderfillSlotGapMs;
+
+    queue.setForeignSlots(2);
     QVERIFY(!queue.underfillAllowsSlot(later));        // off by default
     thePrefs.setUploadUnderfillSlots(true);
     QVERIFY(!queue.underfillAllowsSlot(later - 1));    // not below long enough
-    QVERIFY(queue.underfillAllowsSlot(later));
+    QVERIFY(queue.underfillAllowsSlot(later));         // first extra
+    queue.setForeignSlots(3);
+    QVERIFY(!queue.underfillAllowsSlot(later));        // extras open: the longer window
+    QVERIFY(!queue.underfillAllowsSlot(gap - 1));
+    QVERIFY(queue.underfillAllowsSlot(gap));
     queue.setForeignSlots(4);
-    QVERIFY(!queue.underfillAllowsSlot(later));        // twice the ladder
+    QVERIFY(!queue.underfillAllowsSlot(gap));          // twice the ladder
 
     queue.setForeignSlots(3);
     thePrefs.setDynUpEnabled(true);
-    QVERIFY(!queue.underfillAllowsSlot(later));        // USS sizes the line itself
+    QVERIFY(!queue.underfillAllowsSlot(gap));          // USS sizes the line itself
     thePrefs.setDynUpEnabled(false);
     thePrefs.setMaxUpload(0);
     thePrefs.setMaxGraphUploadRate(0);
-    QVERIFY(!queue.underfillAllowsSlot(later));        // no limit, nothing to fill
+    QVERIFY(!queue.underfillAllowsSlot(gap));          // no limit, nothing to fill
+}
+
+// An extra slot restarts the window: the next one waits kUnderfillSlotGapMs after it,
+// however long the line was underfilled before.
+void tst_UploadQueue::underfillSlots_windowRestartsAfterEachExtra()
+{
+    SlotGateGuard gates;
+    const bool savedUnderfill = thePrefs.uploadUnderfillSlots();
+    const auto restore = qScopeGuard([&] { thePrefs.setUploadUnderfillSlots(savedUnderfill); });
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(100);
+    thePrefs.setUploadSlotTargetRate(50);   // ladder: 2 slots, so 4 at most
+    thePrefs.setUploadUnderfillSlots(true);
+
+    QueueRankEnv env;
+    UploadQueue queue;
+    env.wire(queue);
+    const uint64 t0 = getTickCount() - UploadQueue::kUnderfillSlotGapMs;
+    queue.recycleDeadSlots(t0);             // underfilled long before the extra
+    queue.setForeignSlots(2);
+
+    auto* client = env.makeClient(58, env.veryHigh());
+    QVERIFY(env.connectSocket(client));
+    const uint64 opened = getTickCount();
+    QVERIFY(queue.addUpNextClient(client));                    // 3 > 2: an extra
+    QVERIFY(!queue.underfillAllowsSlot(opened + UploadQueue::kUnderfillSlotMs));
+    QVERIFY(queue.underfillAllowsSlot(getTickCount() + UploadQueue::kUnderfillSlotGapMs));
+    queue.removeFromUploadQueue(client);
 }
 
 void tst_UploadQueue::slotTargetRate_slowPeersDontHoldTheCountAtTheFloor()

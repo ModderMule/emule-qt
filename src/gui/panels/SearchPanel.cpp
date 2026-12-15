@@ -206,6 +206,25 @@ void SearchPanel::setIpcClient(IpcClient* client)
             &SearchPanel::onIndexerFinishedPush);
     connect(m_ipc, &IpcClient::downloadAdded, this, [this]{ refreshKnownTypes(); });
     connect(m_ipc, &IpcClient::downloadRemoved, this, [this]{ refreshKnownTypes(); });
+    // eNode torrent/web/container rows: their release came or went (#308)
+    connect(m_ipc, &IpcClient::torrentAdded, this, [this]{ scheduleKnownTypesRefresh(); });
+    connect(m_ipc, &IpcClient::torrentRemoved, this, [this]{ scheduleKnownTypesRefresh(); });
+    // hoster items push on every tick: only a new one or one that completed counts
+    connect(m_ipc, &IpcClient::hosterItemChanged, this, [this](const IpcMessage& msg) {
+        constexpr int kHosterStateComplete = 8;   // Ed3kHosterJoin::State::Complete
+        const QCborMap item = msg.fieldMap(0);
+        const qint64 id = item.value(QStringLiteral("id")).toInteger();
+        const bool complete = item.value(QStringLiteral("state")).toInteger() == kHosterStateComplete;
+        const auto it = m_hosterComplete.constFind(id);
+        if (it != m_hosterComplete.cend() && *it == complete)
+            return;
+        m_hosterComplete.insert(id, complete);
+        scheduleKnownTypesRefresh();
+    });
+    connect(m_ipc, &IpcClient::hosterItemRemoved, this, [this](const IpcMessage& msg) {
+        if (m_hosterComplete.remove(msg.fieldInt(0)))
+            scheduleKnownTypesRefresh();
+    });
     // ed3k downloads push on every tick: ask again only when one came, went or changed state
     connect(m_ipc, &IpcClient::ed3kDownloadsChanged, this, [this](const IpcMessage& msg) {
         QSet<QString> keys;
@@ -3454,6 +3473,17 @@ void SearchPanel::refreshKnownTypes()
     }
 
     refreshUsenetKnownTypes();
+}
+
+void SearchPanel::scheduleKnownTypesRefresh()
+{
+    if (m_knownTypesQueued)
+        return;
+    m_knownTypesQueued = true;
+    QTimer::singleShot(500, this, [this] {
+        m_knownTypesQueued = false;
+        refreshKnownTypes();
+    });
 }
 
 void SearchPanel::refreshUsenetKnownTypes()

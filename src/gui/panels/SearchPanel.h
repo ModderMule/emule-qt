@@ -349,6 +349,8 @@ private:
     void requestPeerPreview(uint32_t searchID, const QString& hash);
     void onSearchPreviewPush(const Ipc::IpcMessage& msg);
     void refreshKnownTypes();
+    /// refreshKnownTypes() once a burst of pushes settles (torrents, hoster items)
+    void scheduleKnownTypesRefresh();
 
     /// The same question for indexer tabs, over GetUsenetKnownTypes. A separate
     /// pass because an indexer row has no hash to ask about — only a title.
@@ -505,6 +507,9 @@ private:
     IpcClient* m_ipc = nullptr;
     /// ed3k downloads as "root:state" from the last push: known types asked again on a change
     QSet<QString> m_ed3kDownloadKeys;
+    /// hoster items by id → complete, from the pushes: meta rows asked again on a change (#308)
+    QHash<qint64, bool> m_hosterComplete;
+    bool m_knownTypesQueued = false;   ///< scheduleKnownTypesRefresh() pending
     MetaResultActions* m_metaActions = nullptr;   ///< lazily, once m_ipc is set
 
     /// Coalescing window for result refreshes. The daemon pushes one event per

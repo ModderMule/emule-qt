@@ -191,6 +191,10 @@ WebLinksDialog::WebLinksDialog(const QString& rowName, const QCborMap& links, co
     m_list->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_list, &QWidget::customContextMenuRequested, this, &WebLinksDialog::showContextMenu);
 
+    // no Download button: say why, else Details and Download look like a dead end (#304)
+    if (!Ed2kLinkImporter::hosterReady())
+        layout->addWidget(hosterOffNote());
+
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     // as Usenet and torrent rows: Download while the Hoster tab takes links, saving beside it
     if (Ed2kLinkImporter::hosterReady()) {
@@ -300,6 +304,34 @@ void WebLinksDialog::lockColumn(int column)
     locked.insert(column);
     m_list->setLockedColumns(locked);
     m_list->setColumnHidden(column, true);
+}
+
+QLabel* WebLinksDialog::hosterOffNote()
+{
+    QString text;
+    if (!Ed2kLinkImporter::hosterBuilt())
+        text = tr("This build cannot download from file hosters: copy the links or open them in your browser.");
+    else if (!thePrefs.ed3kEnabled())
+        text = tr("Downloads from file hosters run on the ed3k node, which is off. "
+                  "<a href=\"setup\">Turn on ed3k</a>, allow downloads from file hosters "
+                  "(Options › ed3k › Hoster), then open these links again to download them and see "
+                  "which are offline.");
+    else
+        text = tr("Downloads from file hosters are off. <a href=\"setup\">Allow them</a> "
+                  "(Options › ed3k › Hoster), then open these links again to download them and see "
+                  "which are offline.");
+    auto* note = new QLabel(text, this);
+    note->setObjectName(QStringLiteral("hosterOffNote"));
+    note->setWordWrap(true);
+    note->setTextFormat(Qt::RichText);
+    note->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    connect(note, &QLabel::linkActivated, this, [this] {
+        // Options is modal: this window out of its way first
+        QWidget* parent = parentWidget();
+        close();
+        Ed2kLinkImporter::showHosterSetup(parent);
+    });
+    return note;
 }
 
 bool WebLinksDialog::hasOnionLink() const

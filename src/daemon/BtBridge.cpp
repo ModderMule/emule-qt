@@ -36,8 +36,10 @@
 
 
 #ifdef EMULE_HAVE_BITTORRENT
+#include "BtIds.h"
 #include "BtSession.h"
 #include "BtTypes.h"
+#include "enodemeta/MetaHash.h"
 #endif
 
 namespace eMule::BtBridge {
@@ -63,6 +65,24 @@ BtHistory& history()
     static BtHistory h;
     return h;
 }
+
+#ifdef EMULE_HAVE_BITTORRENT
+/// History key of an enodemeta release (20 hex): its search rows outlive the torrent (#308)
+QString releaseKey(const QString& release)
+{
+    return QStringLiteral("enodemeta:") + release;
+}
+
+/// enodemeta release of torrent @p id: fold10 of its v1 hash (hybrids too), else its v2 hash
+QString metaReleaseOf(const QString& id)
+{
+    const auto hash = bt::BtIds::parse(id);
+    if (!hash)
+        return {};
+    const QByteArray& identity = hash->v1.isEmpty() ? hash->v2 : hash->v1;
+    return identity.isEmpty() ? QString() : enodemeta::digestHex(enodemeta::fold10(identity));
+}
+#endif
 
 #ifdef EMULE_HAVE_BITTORRENT
 /// "ip:port" / "[v6]:port" → host and port; I2P peers have none
@@ -424,6 +444,8 @@ void setSession(bt::BtSession* session)
     history().load(QDir(thePrefs.configDir()).filePath(QStringLiteral("BT/history.met")));
     QObject::connect(session, &bt::BtSession::torrentLeft, session, [](const QString& id, bool complete) {
         history().add(id, complete);   // prefs gated there
+        if (const QString release = metaReleaseOf(id); !release.isEmpty())
+            history().add(releaseKey(release), complete);
         history().save();
     });
 #endif
@@ -436,6 +458,28 @@ int knownTypeOf([[maybe_unused]] const QString& id)
         return 2;   // SearchFile::KnownType::Downloading
     if (const auto state = history().of(id))
         return *state == DownloadHistory::State::Downloaded ? 3 : 4;   // Downloaded / Cancelled
+#endif
+    return 0;
+}
+
+QSet<QString> liveMetaReleases()
+{
+    QSet<QString> releases;
+#ifdef EMULE_HAVE_BITTORRENT
+    if (s_session)
+        s_session->forEachTorrent([&releases](const bt::BtTorrentRow& row) {
+            if (const QString release = metaReleaseOf(row.id); !release.isEmpty())
+                releases.insert(release);
+        });
+#endif
+    return releases;
+}
+
+int removedMetaReleaseKnownType([[maybe_unused]] const QString& release)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    if (const auto state = history().of(releaseKey(release)))
+        return *state == DownloadHistory::State::Downloaded ? 3 : 4;
 #endif
     return 0;
 }

@@ -212,6 +212,12 @@ MainWindow::MainWindow(QWidget* parent)
         [self = QPointer<MainWindow>(this)] {
             return self && self->m_hosterPanel && self->m_hosterPanel->hostersEnabled();
         });
+    // links window of a web row without Download: Options where hoster downloads go on
+    Ed2kLinkImporter::setHosterSetupHandler([self = QPointer<MainWindow>(this)](QWidget*) {
+        if (self)
+            self->showOptionsDialog(thePrefs.ed3kEnabled() ? OptionsDialog::PageEd3kHoster
+                                                           : OptionsDialog::PageEd3k);
+    });
     // container search rows: the fetched .dlc opens in the Hoster tab
     Ed2kLinkImporter::setHosterContainerHandler(
         [self = QPointer<MainWindow>(this)](const QString& name, const QByteArray& containerData, QWidget*) {

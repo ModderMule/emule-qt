@@ -413,7 +413,7 @@
 <context>
     <name>Ed2kLinkImporter</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+230" />
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+231" />
         <source>already shared</source>
         <translation>이미 공유됨</translation>
     </message>
@@ -452,7 +452,7 @@
         <translation>이전에 "%1"의 다운로드를 취소했습니다.</translation>
     </message>
     <message numerus="yes">
-        <location line="+248" />
+        <location line="+266" />
         <source>%n further HTTP Cache link(s) ignored — apply one at a time.</source>
         <translation>
             <numerusform>추가 HTTP 캐시 링크 %n개를 무시했습니다 — 한 번에 하나씩 적용하세요.</numerusform>
@@ -1433,7 +1433,7 @@ Enable Web Interface or REST API under Options → Web Interface.</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-452" />
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-470" />
         <location line="+20" />
         <source>eD2K Link</source>
         <translation>eD2K 링크</translation>
@@ -21786,7 +21786,7 @@ Post anyway?</source>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+168" />
-        <location line="+946" />
+        <location line="+952" />
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
@@ -40652,12 +40652,12 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+0" />
-        <location line="+351" />
+        <location line="+383" />
         <source>Account</source>
         <translation>계정</translation>
     </message>
     <message>
-        <location line="-319" />
+        <location line="-351" />
         <source>Links to .onion addresses are Tor hidden services. Copy them into Tor Browser: other browsers cannot open them.</source>
         <translation>.onion 주소 링크는 Tor 히든 서비스입니다. Tor Browser에 복사하세요. 다른 브라우저로는 열 수 없습니다.</translation>
     </message>
@@ -40667,14 +40667,14 @@ A password is set for this release.</source>
         <translation>압축 파일</translation>
     </message>
     <message>
-        <location line="+18" />
-        <location line="+204" />
+        <location line="+22" />
+        <location line="+232" />
         <location line="+19" />
         <source>Download</source>
         <translation>다운로드</translation>
     </message>
     <message>
-        <location line="-217" />
+        <location line="-245" />
         <source>Copy Links</source>
         <translation>링크 복사</translation>
     </message>
@@ -40689,7 +40689,22 @@ A password is set for this release.</source>
         <translation>목록 저장...</translation>
     </message>
     <message>
-        <location line="+143" />
+        <location line="+102" />
+        <source>This build cannot download from file hosters: copy the links or open them in your browser.</source>
+        <translation>이 빌드는 파일 호스터에서 다운로드할 수 없습니다. 링크를 복사하거나 브라우저에서 여세요.</translation>
+    </message>
+    <message>
+        <location line="+2" />
+        <source>Downloads from file hosters run on the ed3k node, which is off. &lt;a href="setup"&gt;Turn on ed3k&lt;/a&gt;, allow downloads from file hosters (Options › ed3k › Hoster), then open these links again to download them and see which are offline.</source>
+        <translation>파일 호스터 다운로드는 ed3k 노드에서 실행되는데 ed3k가 꺼져 있습니다. &lt;a href="setup"&gt;ed3k를 켜고&lt;/a&gt; 파일 호스터 다운로드를 허용한 다음(옵션 › ed3k › Hoster) 이 링크를 다시 열면 다운로드하고 오프라인인 링크를 확인할 수 있습니다.</translation>
+    </message>
+    <message>
+        <location line="+5" />
+        <source>Downloads from file hosters are off. &lt;a href="setup"&gt;Allow them&lt;/a&gt; (Options › ed3k › Hoster), then open these links again to download them and see which are offline.</source>
+        <translation>파일 호스터 다운로드가 꺼져 있습니다. &lt;a href="setup"&gt;허용&lt;/a&gt;한 다음(옵션 › ed3k › Hoster) 이 링크를 다시 열면 다운로드하고 오프라인인 링크를 확인할 수 있습니다.</translation>
+    </message>
+    <message>
+        <location line="+62" />
         <source>Could not add the links of "%1": downloads from hosters are off.</source>
         <translation>"%1"의 링크를 추가할 수 없습니다: 호스터 다운로드가 꺼져 있습니다.</translation>
     </message>

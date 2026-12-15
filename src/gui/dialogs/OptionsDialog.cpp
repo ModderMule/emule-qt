@@ -1677,7 +1677,8 @@ QWidget* OptionsDialog::createConnectionPage()
     limLayout->addWidget(m_slotRateLabel, 4, 1);
     m_slotRateSlider = new QSlider(Qt::Horizontal, limGroup);
     // KiB/s, the core's range
-    m_slotRateSlider->setRange(12, 256);
+    m_slotRateSlider->setRange(static_cast<int>(Preferences::kMinUploadSlotTargetRate),
+                              static_cast<int>(Preferences::kMaxUploadSlotTargetRateGui));
     m_slotRateSlider->setValue(20);
     m_slotRateSlider->setEnabled(false);
     limLayout->addWidget(m_slotRateSlider, 5, 0, 1, 2);
@@ -1916,6 +1917,10 @@ QWidget* OptionsDialog::createConnectionPage()
         updateSlotRateLabel();
     });
     connect(m_slotRateSlider, &QSlider::valueChanged, this, &OptionsDialog::updateSlotRateLabel);
+    // The slider max follows the line: limit, capacity when unlimited
+    connect(m_uploadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::updateSlotRateRange);
+    connect(m_uploadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::updateSlotRateRange);
+    connect(m_capacityUploadSpin, &QSpinBox::valueChanged, this, &OptionsDialog::updateSlotRateRange);
     // The slot estimate follows the upload limit
     connect(m_uploadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::updateSlotRateLabel);
     connect(m_uploadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::updateSlotRateLabel);
@@ -8798,7 +8803,7 @@ void OptionsDialog::saveSettings()
         req.append(QStringLiteral("queueSize"));
         req.append(static_cast<qint64>(m_queueSizeSlider->value()) * 100); // slider to count
         req.append(QStringLiteral("uploadSlotTargetRate"));
-        req.append(static_cast<qint64>(m_slotRateCheck->isChecked() ? m_slotRateSlider->value() : 0));
+        req.append(static_cast<qint64>(slotRateValue()));
         req.append(QStringLiteral("uploadUnderfillSlots"));
         req.append(m_underfillSlotsCheck->isChecked());
 
@@ -9186,8 +9191,7 @@ void OptionsDialog::saveSettings()
         thePrefs.setDynUpGoingDownDivider(m_dynUpGoingDownSpin->value());
         thePrefs.setDynUpNumberOfPings(m_dynUpNumPingsSpin->value());
         thePrefs.setQueueSize(static_cast<uint32>(m_queueSizeSlider->value()) * 100);
-        thePrefs.setUploadSlotTargetRate(
-            m_slotRateCheck->isChecked() ? static_cast<uint32>(m_slotRateSlider->value()) : 0);
+        thePrefs.setUploadSlotTargetRate(slotRateValue());
         thePrefs.setUploadUnderfillSlots(m_underfillSlotsCheck->isChecked());
 
         thePrefs.setAllocFullFile(m_allocFullFileCheck->isChecked());
@@ -9805,6 +9809,10 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_fileBufferSlider->setValue(static_cast<int>(prefs.value(QStringLiteral("fileBufferSize")).toInteger(245760)) / 16384);
     m_queueSizeSlider->setValue(static_cast<int>(prefs.value(QStringLiteral("queueSize")).toInteger(5000)) / 100);
     const auto slotRate = static_cast<int>(prefs.value(QStringLiteral("uploadSlotTargetRate")).toInteger(0));
+    // above the slider: kept while the slider stays at its max
+    m_slotRateAboveGui = slotRate > static_cast<int>(Preferences::kMaxUploadSlotTargetRateGui)
+        ? static_cast<quint32>(slotRate) : 0;
+    updateSlotRateRange();
     m_slotRateCheck->setChecked(slotRate > 0);
     if (slotRate > 0)
         m_slotRateSlider->setValue(slotRate);
@@ -10387,7 +10395,7 @@ void OptionsDialog::rehashAllSharedFiles()
 void OptionsDialog::updateSlotRateLabel()
 {
     const bool on = m_slotRateCheck->isChecked();
-    const int rate = m_slotRateSlider->value();
+    const int rate = on ? static_cast<int>(slotRateValue()) : m_slotRateSlider->value();
     m_slotRateLabel->setText(on ? limitText(rate) : tr("Automatic"));
 
     // Same division as UploadQueue::slotLadderAllows, two slots at least.
@@ -11132,6 +11140,34 @@ void OptionsDialog::updateTempDirRemoveButtons()
             for (int j = 0; j < l->count(); ++j)
                 if (QWidget* w = l->itemAt(j)->widget(); w && w->objectName() == u"tempDirRemove")
                     w->setVisible(several);
+}
+
+quint32 OptionsDialog::slotRateValue() const
+{
+    if (!m_slotRateCheck->isChecked())
+        return 0;
+    const auto rate = static_cast<quint32>(m_slotRateSlider->value());
+    return m_slotRateAboveGui > rate && m_slotRateSlider->value() == m_slotRateSlider->maximum()
+        ? m_slotRateAboveGui : rate;
+}
+
+void OptionsDialog::updateSlotRateRange()
+{
+    const int lineKB = m_uploadLimitCheck->isChecked() ? m_uploadLimitSlider->value()
+                                                       : m_capacityUploadSpin->value();
+    const auto max = static_cast<int>(lineKB >= static_cast<int>(Preferences::kFastUploadLineKB)
+                                          ? Preferences::kMaxUploadSlotTargetRateGuiFast
+                                          : Preferences::kMaxUploadSlotTargetRateGui);
+    const int oldMax = m_slotRateSlider->maximum();
+    if (max == oldMax)
+        return;
+    // a YAML rate parked at the old max moves up with it; lowering clamps by itself
+    const bool parked = m_slotRateSlider->value() == oldMax
+        && m_slotRateAboveGui > static_cast<quint32>(oldMax);
+    m_slotRateSlider->setMaximum(max);
+    if (parked)
+        m_slotRateSlider->setValue(static_cast<int>(std::min<quint32>(m_slotRateAboveGui, max)));
+    updateSlotRateLabel();
 }
 
 } // namespace eMule

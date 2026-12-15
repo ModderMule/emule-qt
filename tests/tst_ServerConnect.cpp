@@ -217,11 +217,14 @@ private slots:
     // serverPreferIPv6: IPv6 only after an IPv4 LowID, moved over in the background
     void lowIdOnIPv4_handsOverWithoutGoingOffline();
     void lowIdOnIPv4_serverClosesIPv4BeforeAnswering();
+    void lowIdOnIPv4_serverClosesIPv4ThenHandoverFails();
     void lowIdOnIPv4_handoverLoginSendsSessionToken();
+    void relogin_sendsTokenOfTheDroppedSession();
     void lowIdOnIPv4_refusedSecondSessionClosesIPv4First();
     void lowIdOnIPv4_unansweredHandoverLoginLogsInAgain();
     void lowIdOnIPv4_staysWithoutThePref();
     void live_enodeTakesOverBothFamiliesByToken();
+    void live_enodeTakesOverDroppedSessionByToken();
     void lowIdOnIPv4_staysOnIPv4WhenIPv6IsDead();
 
     // A dynIP name with several addresses
@@ -1844,20 +1847,49 @@ void tst_ServerConnect::lowIdOnIPv4_serverClosesIPv4BeforeAnswering()
     if (!rig.dual.v4.entry)
         QSKIP("no dual-stack loopback listener pair");
     QSignalSpy lost(&rig.conn, &ServerConnect::connectionLost);
+    QSignalSpy handedOver(&rig.conn, &ServerConnect::sessionHandedOver);
     QVERIFY(rig.start());
+    bool everOffline = false;
+    connect(&rig.conn, &ServerConnect::stateChanged, &rig.conn,
+            [&] { everOffline = everOffline || !rig.conn.isConnected(); });
 
     // eNode-go: the old session is released right before the new one is accepted,
-    // so the IPv4 close can reach us ahead of the IPv6 answer
+    // so the IPv4 close can reach us ahead of the IPv6 answer. Still online meanwhile.
     rig.side4->close();
-    QVERIFY(QTest::qWaitFor([&] { return !rig.conn.isConnected(); }, 5000));
-    QVERIFY(rig.conn.isConnecting());
-    QTest::qWait(100);
+    QTest::qWait(200);
+    QVERIFY(rig.conn.isConnected());
+    QVERIFY(rig.conn.isReloginPending());
     QVERIFY(!rig.dual.v4.listener.hasPendingConnections());   // no reconnect over IPv4
 
     writeIdChange(rig.side6, 0x00000043);
-    QVERIFY(QTest::qWaitFor([&] { return rig.conn.isConnected(); }, 5000));
-    QVERIFY(rig.conn.sessionAddress().isIPv6());
+    QVERIFY(QTest::qWaitFor([&] { return rig.conn.sessionAddress().isIPv6(); }, 5000));
+    QVERIFY(rig.conn.isConnected());
+    QVERIFY(!everOffline);
+    QCOMPARE(handedOver.count(), 1);
     QCOMPARE(lost.count(), 0);
+    rig.conn.disconnect();
+}
+
+// Same, but the handover login then fails: the old session is gone, so reconnect
+void tst_ServerConnect::lowIdOnIPv4_serverClosesIPv4ThenHandoverFails()
+{
+    const bool hadLanFilter = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(false);
+    const auto restoreFilter = qScopeGuard([&] { thePrefs.setFilterLANIPs(hadLanFilter); });
+
+    HandoverRig rig;
+    if (!rig.dual.v4.entry)
+        QSKIP("no dual-stack loopback listener pair");
+    QVERIFY(rig.start());
+
+    rig.side4->close();
+    QTest::qWait(200);
+    QVERIFY(rig.conn.isConnected());
+    rig.side6->close();   // the IPv6 login dies unanswered
+    QVERIFY(QTest::qWaitFor([&] { return !rig.conn.isConnected(); }, 5000));
+    QTcpSocket* again4 = acceptOn(rig.dual.v4.listener);
+    QVERIFY(again4);
+    QVERIFY(loginArrives(again4));
     rig.conn.disconnect();
 }
 
@@ -1885,6 +1917,69 @@ void tst_ServerConnect::lowIdOnIPv4_handoverLoginSendsSessionToken()
     QVERIFY(plain.start());
     QVERIFY(!plain.login6.contains(HandoverRig::tokenTag()));
     plain.conn.disconnect();
+}
+
+// #318: the interface went away, so the server never saw the close and still holds the
+// session. The next login to that server hands back its token (eNode-go takes it over);
+// other servers never get it, and it is spent once a login is accepted.
+void tst_ServerConnect::relogin_sendsTokenOfTheDroppedSession()
+{
+    const bool hadLanFilter = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(false);
+    const auto restoreFilter = qScopeGuard([&] { thePrefs.setFilterLANIPs(hadLanFilter); });
+
+    ServerList list;
+    ListedLoopback a(list, QStringLiteral("A"));
+    ListedLoopback b(list, QStringLiteral("B"));
+    QVERIFY(a.entry && b.entry);
+    ServerConnect conn(list);
+    conn.setConfig(makeTestConfig());
+    const QByteArray token = QByteArray::fromHex("00112233445566778899aabbccddeeff");
+
+    // Logs in to A over a plain link, which issues a token
+    const auto login = [&](ListedLoopback& srv, QByteArray* sent) -> QTcpSocket* {
+        conn.connectToServer(srv.entry, false, true);
+        QTcpSocket* side = acceptOn(srv.listener);
+        if (!side || !loginArrives(side))
+            return nullptr;
+        *sent = side->readAll();
+        return side;
+    };
+    const auto online = [&](QTcpSocket* side, const QByteArray& issue) {
+        writeIdChange(side, 0x00000042);
+        if (!issue.isEmpty())
+            HandoverRig::writeServerIdentToken(side, issue);
+        return QTest::qWaitFor([&] { return conn.isConnected(); }, 5000);
+    };
+
+    QByteArray sent;
+    QTcpSocket* first = login(a, &sent);
+    QVERIFY(first);
+    QVERIFY(!sent.contains(HandoverRig::tokenTag()));   // nothing parked yet
+    QVERIFY(online(first, token));
+    QTest::qWait(100);   // the ident lands after the id change
+
+    // Interface lost: we drop the session (the server keeps it)
+    conn.disconnect();
+
+    // Another server first: refused there, A's token stays parked
+    QTcpSocket* other = login(b, &sent);
+    QVERIFY(other);
+    QVERIFY(!sent.contains(HandoverRig::tokenTag()));
+    conn.stopConnectionTry();
+
+    // Back to A: the login carries the dropped session's token
+    QTcpSocket* again = login(a, &sent);
+    QVERIFY(again);
+    QVERIFY(sent.contains(HandoverRig::tokenTag(token)));
+    QVERIFY(online(again, {}));
+
+    // Accepted: spent. The next drop parks nothing (this session got no token)
+    conn.disconnect();
+    QTcpSocket* third = login(a, &sent);
+    QVERIFY(third);
+    QVERIFY(!sent.contains(HandoverRig::tokenTag()));
+    conn.stopConnectionTry();
 }
 
 void tst_ServerConnect::lowIdOnIPv4_refusedSecondSessionClosesIPv4First()
@@ -1995,6 +2090,108 @@ void tst_ServerConnect::live_enodeTakesOverBothFamiliesByToken()
     QVERIFY(conn.isConnected());
     QVERIFY(!everOffline);
     QCOMPARE(refused.count(), 0);
+    conn.disconnect();
+}
+
+/// Relay in front of a server that plays a lost interface: when the client drops a
+/// connection, the server side stays open (and drained), so the server still holds that
+/// session. The first upstream dials IPv4, later ones IPv6, so the server never sees a
+/// re-login from the same IP.
+struct DeadPathRelay {
+    struct Pair {
+        QTcpSocket* down = nullptr;
+        QTcpSocket* up = nullptr;
+        bool upClosed = false;   ///< the server closed its side
+    };
+    QTcpServer listener;
+    std::vector<std::unique_ptr<Pair>> pairs;
+
+    explicit DeadPathRelay(uint16 serverPort)
+    {
+        if (!listener.listen(QHostAddress::LocalHost, 0))
+            return;
+        QObject::connect(&listener, &QTcpServer::newConnection, &listener, [this, serverPort] {
+            while (QTcpSocket* down = listener.nextPendingConnection()) {
+                auto pair = std::make_unique<Pair>();
+                Pair* p = pair.get();
+                p->down = down;
+                p->up = new QTcpSocket(&listener);
+                const QHostAddress to = pairs.empty() ? QHostAddress(QHostAddress::LocalHost)
+                                                      : QHostAddress(QHostAddress::LocalHostIPv6);
+                pairs.push_back(std::move(pair));
+                QObject::connect(down, &QTcpSocket::readyRead, p->up, [p] { p->up->write(p->down->readAll()); });
+                QObject::connect(p->up, &QTcpSocket::readyRead, down, [p] {
+                    const QByteArray data = p->up->readAll();
+                    if (p->down->state() == QAbstractSocket::ConnectedState)
+                        p->down->write(data);
+                });
+                QObject::connect(p->up, &QTcpSocket::disconnected, down, [p] {
+                    p->upClosed = true;
+                    p->down->disconnectFromHost();
+                });
+                p->up->connectToHost(to, serverPort);
+            }
+        });
+    }
+};
+
+// Live, opt-in (#318): the interface went away, so the server never saw the close. A
+// login from another address without the token is refused; the same login with the
+// dropped session's token takes it over.
+void tst_ServerConnect::live_enodeTakesOverDroppedSessionByToken()
+{
+    const uint16 port = static_cast<uint16>(qEnvironmentVariableIntValue("EMULE_LIVE_ENODE_PORT"));
+    if (port == 0)
+        QSKIP("set EMULE_LIVE_ENODE_PORT to a local eNode-go");
+    const bool hadLanFilter = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(false);
+    const auto restoreFilter = qScopeGuard([&] { thePrefs.setFilterLANIPs(hadLanFilter); });
+
+    DeadPathRelay relay(port);
+    QVERIFY(relay.listener.isListening());
+    ServerList list;
+    auto owned = std::make_unique<Server>(htonl(0x7F000001), relay.listener.serverPort());
+    owned->setName(QStringLiteral("live eNode"));
+    Server* entry = list.addServer(std::move(owned));
+    QVERIFY(entry);
+
+    auto cfg = makeTestConfig();
+    cfg.listenPort = 4669;   // nothing listens: LowID
+    for (size_t i = 0; i < cfg.userHash.size(); ++i)
+        cfg.userHash[i] = static_cast<uint8>(0x3C ^ (i * 11));
+    cfg.userHash[5] = 0x0E;   // eMule marker bytes
+    cfg.userHash[14] = 0x6F;
+    ServerConnect conn(list);
+    conn.setConfig(cfg);
+
+    // Online over IPv4 with a token, then the interface goes
+    conn.connectToServer(entry, false, true);
+    QVERIFY(QTest::qWaitFor([&] {
+        return conn.isConnected() && conn.currentServer() && conn.currentServer()->hasNatToken();
+    }, 15000));
+    conn.disconnect();
+    QTest::qWait(500);
+    QCOMPARE(relay.pairs.size(), size_t{1});
+    QVERIFY(!relay.pairs[0]->upClosed);   // the server still holds it
+
+    // Control: the same hash over IPv6 without the token is refused (the probe finds
+    // the old session alive)
+    {
+        ServerConnect fresh(list);
+        fresh.setConfig(cfg);
+        fresh.connectToServer(entry, false, true);
+        QVERIFY(QTest::qWaitFor([&] { return relay.pairs.size() >= 2 && relay.pairs[1]->upClosed; }, 15000));
+        QVERIFY(!fresh.isConnected());
+        fresh.stopConnectionTry();
+    }
+    QVERIFY(!relay.pairs[0]->upClosed);
+
+    // The client's own re-login hands back the parked token: taken over
+    const size_t before = relay.pairs.size();
+    conn.connectToServer(entry, false, true);
+    QVERIFY(QTest::qWaitFor([&] { return conn.isConnected(); }, 15000));
+    QVERIFY(relay.pairs.size() > before);
+    QVERIFY(QTest::qWaitFor([&] { return relay.pairs[0]->upClosed; }, 5000));   // old one released
     conn.disconnect();
 }
 

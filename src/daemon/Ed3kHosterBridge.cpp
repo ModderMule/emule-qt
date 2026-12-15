@@ -789,6 +789,34 @@ void openContainerAndAdd(const QByteArray& data, const QString& fileName,
 #endif
 }
 
+void noteMetaRelease(const QStringList& urls, const QString& release)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_join)
+        s_join->noteMetaRelease(urls, release);
+#else
+    Q_UNUSED(urls) Q_UNUSED(release)
+#endif
+}
+
+QHash<QString, int> metaReleaseKnownTypes()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_join)
+        return s_join->metaReleaseKnownTypes();
+#endif
+    return {};
+}
+
+int removedMetaReleaseKnownType([[maybe_unused]] const QString& release)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_join)
+        return s_join->removedMetaReleaseKnownType(release);
+#endif
+    return 0;
+}
+
 bool isHosterRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);

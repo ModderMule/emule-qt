@@ -472,7 +472,7 @@ struct Preferences::Data {
     int hashingDiskLoad = 80;        // % of the time hashing may keep a disk busy (10-100, 100 = no limit)
     int extractMetaData = 1;         // 0=never, 1=MediaInfo library
     uint32 queueSize = 5000;         // Upload queue size (2000-50000)
-    uint32 uploadSlotTargetRate = 0; // KiB/s per upload slot (12-256), 0 = automatic
+    uint32 uploadSlotTargetRate = 0; // KiB/s per upload slot (12+, slider 12-256/512), 0 = automatic
     uint32 powerShareMode = 0;        // PowerShareMode of files without their own: off
     uint32 powerShareOnSources = 2;   // automatic: on at this many complete sources or fewer
     uint32 powerShareOffSources = 5;  // automatic: off at this many or more
@@ -1836,7 +1836,7 @@ uint32 Preferences::uploadSlotTargetRate() const { return get(&Data::uploadSlotT
 
 void Preferences::setUploadSlotTargetRate(uint32 val)
 {
-    set(&Data::uploadSlotTargetRate, val ? std::clamp<uint32>(val, 12, 256) : 0);
+    set(&Data::uploadSlotTargetRate, val ? std::clamp(val, kMinUploadSlotTargetRate, kMaxUploadSlotTargetRate) : 0);
 }
 
 uint32 Preferences::powerShareMode() const { return get(&Data::powerShareMode); }
@@ -5946,9 +5946,10 @@ void Preferences::validate()
     // queueSize: clamp 2000–50000 (the Options slider)
     m_data->queueSize = std::clamp<uint32>(m_data->queueSize, 2000, 50000);
 
-    // uploadSlotTargetRate: 0 = automatic, else 12–256 KiB/s (the Options slider)
+    // uploadSlotTargetRate: 0 = automatic, else kMin..kMaxUploadSlotTargetRate KiB/s
     if (m_data->uploadSlotTargetRate != 0)
-        m_data->uploadSlotTargetRate = std::clamp<uint32>(m_data->uploadSlotTargetRate, 12, 256);
+        m_data->uploadSlotTargetRate = std::clamp(m_data->uploadSlotTargetRate, kMinUploadSlotTargetRate,
+                                                   kMaxUploadSlotTargetRate);
 
     // PowerShare: as the setters
     if (m_data->powerShareMode > 2)

@@ -90,6 +90,8 @@ struct ParsedHash {
 /// XOR-fold @p data into 10 bytes: out[i % 10] ^= data[i].
 [[nodiscard]] Digest fold10(std::span<const uint8> data);
 [[nodiscard]] Digest fold10(const QByteArray& data);
+/// Release key: the digest as 20 upper-case hex digits (hash bytes 6..15 as a row shows them).
+[[nodiscard]] QString digestHex(const Digest& digest);
 
 /// Take a meta hash apart; fails for anything that is not one.
 [[nodiscard]] std::expected<ParsedHash, ParseError> parse(std::span<const uint8> hash);

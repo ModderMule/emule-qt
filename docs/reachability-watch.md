@@ -42,9 +42,18 @@ Action: LowID → `ServerConnect::requestHighIdRecheck`; Kad firewalled → rech
   (IPv4 ⇄ IPv6, also behind NAT66), no gap. Not sent from an obfuscated session over a plain
   login: ed2k-server ignores the tag and keeps that token live. Token takeover keeps the old session's
   IPv6 registered when the new login advertises none. Older eNode-go: refused → close-first,
-  offline ~2 s. Spec: eNode-go `docs/server-client-communication.md` § Session takeover.
+  offline ~2 s. eNode-go closes the old session just before it answers the new login: the
+  client keeps that closed socket as the live session until the answer (sends dropped), so
+  it never shows offline; a failed handover login then drops it and reconnects. Spec: eNode-go `docs/server-client-communication.md` § Session takeover.
   Live test: `EMULE_LIVE_ENODE_PORT=<port> tst_ServerConnect live_enodeTakesOverBothFamiliesByToken`
   (eNode-go dual-stack on loopback).
+- parked token (#318): a live session we drop (interface lost, disconnect, socket error) keeps
+  its token per list entry for 1 h (eNode-go `tcp.disconnectTimeout` default). The server may never
+  see that close, and its stale probe gets no reset from a dead path → "Already connected from
+  another session" until the idle timeout. The next ordinary login to that entry sends the token
+  back → takeover from the new address. Same obfuscation rule; never to another server; dropped
+  once that entry accepts a login. Live test: `live_enodeTakesOverDroppedSessionByToken` (a relay
+  keeps the server side open after the client drops, re-login comes over IPv6).
 - each recheck that keeps a LowID doubles the gap, up to 4×.
 - mid-session `OP_IDCHANGE` on the live socket: no smart-LowID bounce, no IPv6 move.
 - handover login and pending opcode count for `awaitingTestFromIP` (crypt-required lets the

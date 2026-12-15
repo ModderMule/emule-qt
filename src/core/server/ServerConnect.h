@@ -386,6 +386,13 @@ private:
     // -- Login packet construction -------------------------------------------
     void sendLoginPacket(ServerSocket* socket);
 
+    // -- Parked session tokens (eNode-go takeover) ----------------------------
+    /// Keep the ST_NATT_TOKEN of a live session we drop: the server may not see the
+    /// close (interface lost), and the next login hands it back to take that over.
+    void parkSessionToken(const ServerSocket* socket);
+    /// The parked token a login on @p socket may send, else null.
+    [[nodiscard]] const std::array<uint8, 16>* parkedTokenFor(const ServerSocket* socket) const;
+
     // -- Data -----------------------------------------------------------------
     ServerList& m_serverList;
     UDPSocket* m_udpSocket = nullptr;
@@ -406,7 +413,18 @@ private:
     bool m_handoverLoginSent = false;
     bool m_handoverCloseFirst = false;
     uint32 m_handoverKeepIP = 0;       ///< public IPv4 a close-first handover took offline
+    /// The server closed m_connectedSocket for the handover login (eNode-go takeover):
+    /// kept as the live session until that login is answered, so we never show offline.
+    bool m_liveSessionClosed = false;
     HandoverReason m_handoverReason = HandoverReason::IPv6Switch;
+
+    /// Token of a session we dropped, per list entry id; gone once that server takes a login.
+    struct ParkedToken {
+        std::array<uint8, 16> token{};
+        bool obfuscated = false;   ///< came over an obfuscated link
+        qint64 atMs = 0;           ///< m_elapsedTimer time
+    };
+    std::map<uint32, ParkedToken> m_parkedTokens;
 
     // HighID recheck (#156)
     QTimer m_recheckAnswerTimer;       ///< OP_RECHECKFIREWALL sent, no OP_IDCHANGE yet

@@ -13,6 +13,7 @@
 
 #include <QCborArray>
 #include <QCborMap>
+#include <QSet>
 #include <QString>
 
 #include <QStringList>
@@ -43,6 +44,10 @@ void setSession(bt::BtSession* session);
 /// Torrent @p id ("bt:v1:<hex>") in SearchFile::KnownType numbering: 2 in the list, 3 removed
 /// complete, 4 removed unfinished (both while rememberCancelledFiles); 0: none.
 [[nodiscard]] int knownTypeOf(const QString& id);
+/// enodemeta releases (20 hex, fold10 of the info hash) of the torrents in the list (#308).
+[[nodiscard]] QSet<QString> liveMetaReleases();
+/// A release whose torrent left the list: 3 downloaded, 4 cancelled, 0 not remembered.
+[[nodiscard]] int removedMetaReleaseKnownType(const QString& release);
 
 /// "Move to" (#187): torrent @p id's data to @p dir. Empty: started; else why not.
 [[nodiscard]] QString moveTo(const QString& id, const QString& dir);

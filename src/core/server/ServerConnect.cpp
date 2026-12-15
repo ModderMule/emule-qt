@@ -425,8 +425,11 @@ void ServerConnect::connectionEstablished(ServerSocket* sender)
             }
         }
 
-        if (const Server* entry = cserver ? listEntryFor(cserver) : nullptr)
+        if (const Server* entry = cserver ? listEntryFor(cserver) : nullptr) {
             m_lastLoginServerId = entry->serverId();
+            // Taken over, or the old session was gone already: spent either way
+            m_parkedTokens.erase(entry->serverId());
+        }
         m_preferredRetriedId = 0;
 
         // known from its description reply, else its ident brings it (onServerIdent)
@@ -473,15 +476,14 @@ void ServerConnect::connectionFailed(ServerSocket* sender)
         return;
 
     // The server closed the live session because the handover login took it over
-    // (eNode-go releases it right before accepting the new one). Not a loss: the
-    // new answer follows, and a failed one reconnects.
+    // (eNode-go releases it right before accepting the new one). Not a loss: keep it
+    // as the live session, closed, until the answer: finishHandover() replaces it,
+    // failHandover() drops it and reconnects. Sends meanwhile are dropped.
     if (m_connected && sender == m_connectedSocket && m_handoverSocket && m_handoverLoginSent) {
         logInfo(QStringLiteral("%1: server closed the old session").arg(handoverName()));
-        destroySocket(sender);
-        m_connecting = true;
-        m_singleConnecting = true;
-        emit sessionHandedOver();
-        emit stateChanged();
+        m_liveSessionClosed = true;
+        sender->disconnect(this);
+        sender->close();
         return;
     }
 
@@ -988,6 +990,8 @@ void ServerConnect::destroySocket(ServerSocket* socket)
 
     if (socket == m_handoverSocket)
         resetHandover();
+    if (socket == m_connectedSocket)
+        parkSessionToken(socket);
     // The answer to a recheck can only come on the live session
     if (socket == m_connectedSocket && m_recheckAnswerTimer.isActive())
         finishRecheck(false);
@@ -1003,6 +1007,7 @@ void ServerConnect::destroySocket(ServerSocket* socket)
     if (m_connectedSocket == socket) {
         m_connectedSocket = nullptr;
         m_connected = false;
+        m_liveSessionClosed = false;
 
         // The one funnel every ended connection passes through — disconnect(),
         // connectionFailed(), a LowID bounce and the destructor alike — so the
@@ -1107,11 +1112,17 @@ void ServerConnect::sendLoginPacket(ServerSocket* socket)
     // eNode-go: a handover login hands back the live session's ST_NATT_TOKEN, so the server
     // lets it take that session over (any family) instead of refusing a second one. Servers
     // without takeover ignore it and keep the token live: never over a plainer link than the
-    // one it came on.
+    // one it came on. Any other login sends the token parked from a session we dropped
+    // (interface lost): the server may still hold that session (discussion #318).
     const Server* live = (socket == m_handoverSocket && m_connectedSocket)
                              ? m_connectedSocket->currentServer() : nullptr;
-    const bool sendToken = live && live->hasNatToken()
-                           && (socket->isObfuscating() || !m_connectedSocket->isObfuscating());
+    const std::array<uint8, 16>* token = nullptr;
+    if (live && live->hasNatToken()
+        && (socket->isObfuscating() || !m_connectedSocket->isObfuscating()))
+        token = &live->natToken();
+    else if (!live)
+        token = parkedTokenFor(socket);
+    const bool sendToken = token != nullptr;
 
     // Tag count — base 5 (with the OFFERFILES v1 request), plus CT_MOD_IP_V6,
     // CT_EMULE_UDPPORTS and ST_NATT_TOKEN when sent.
@@ -1173,7 +1184,7 @@ void ServerConnect::sendLoginPacket(ServerSocket* socket)
     }
 
     if (sendToken) {
-        Tag tagToken(static_cast<uint8>(ST_NATT_TOKEN), live->natToken().data());
+        Tag tagToken(static_cast<uint8>(ST_NATT_TOKEN), token->data());
         tagToken.writeTagToFile(data);
     }
 
@@ -1480,7 +1491,8 @@ void ServerConnect::finishHandover(ServerSocket* socket)
     uint32 keepIP = m_handoverKeepIP;
     resetHandover();
 
-    // Still up: the server let the two overlap (ed2k-server keeps the old socket)
+    // Still up: the server let the two overlap (ed2k-server keeps the old socket), or
+    // closed it for this login (eNode-go takeover) and we held it
     if (m_connected && m_connectedSocket) {
         keepIP = theApp.ed2kSessionIP();   // an IPv6 login never reports it
         destroySocket(m_connectedSocket);
@@ -1525,6 +1537,11 @@ void ServerConnect::failHandover(ServerSocket* socket, const QString& reason)
     // 0x9F token, closed on its next frame). Log in again rather than keep it.
     const bool mayBeReplaced = m_handoverLoginSent && !refused;
     destroySocket(socket);   // resets the handover state
+    // the server closed the old session for this login: nothing left to keep
+    if (m_liveSessionClosed && m_connectedSocket) {
+        destroySocket(m_connectedSocket);
+        emit stateChanged();
+    }
 
     if (m_connected && m_connectedSocket && mayBeReplaced)
         logInfo(QStringLiteral("%1 to %2: login sent, no answer — the server may have replaced the current session")
@@ -2129,6 +2146,45 @@ bool ServerConnect::isPreferredServer(const Server* entry) const
 {
     return entry && (entry->preference() == ServerPriority::High
                      || (m_lastLoginServerId != 0 && entry->serverId() == m_lastLoginServerId));
+}
+
+// ---------------------------------------------------------------------------
+// Parked session tokens (eNode-go takeover)
+// ---------------------------------------------------------------------------
+
+namespace {
+// eNode-go reaps a silent session after tcp.disconnectTimeout (3600 s default): the
+// token cannot take over anything older. A stale one is only ignored by the server.
+constexpr qint64 kParkedTokenMaxAgeMs = 60 * 60 * 1000;
+} // namespace
+
+void ServerConnect::parkSessionToken(const ServerSocket* socket)
+{
+    const Server* copy = socket ? socket->currentServer() : nullptr;
+    if (!copy || !copy->hasNatToken())
+        return;
+    const Server* entry = listEntryFor(copy);
+    if (!entry)
+        return;
+    m_parkedTokens[entry->serverId()] = ParkedToken{copy->natToken(), socket->isObfuscating(),
+                                                    m_elapsedTimer.elapsed()};
+    logServerVerbose([&]() -> QString { return QStringLiteral("Parked session token of %1 for the next login")
+                         .arg(entry->name()); });
+}
+
+const std::array<uint8, 16>* ServerConnect::parkedTokenFor(const ServerSocket* socket) const
+{
+    const Server* entry = socket ? listEntryFor(socket->currentServer()) : nullptr;
+    if (!entry)
+        return nullptr;
+    const auto it = m_parkedTokens.find(entry->serverId());
+    if (it == m_parkedTokens.end()
+        || m_elapsedTimer.elapsed() - it->second.atMs > kParkedTokenMaxAgeMs)
+        return nullptr;
+    // never over a plainer link than the one it came on
+    if (it->second.obfuscated && !socket->isObfuscating())
+        return nullptr;
+    return &it->second.token;
 }
 
 } // namespace eMule

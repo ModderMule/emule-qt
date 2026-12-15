@@ -3,8 +3,12 @@
 
 #include "MetaSearchService.h"
 
+#include "Ed3kHosterBridge.h"
+
 #include "app/AppContext.h"
 #include "enodemeta/GrpcWeb.h"
+#include "enodemeta/MetaHash.h"
+#include "enodemeta/WebLinks.h"
 #include "net/MetaFileCache.h"
 #include "search/SearchFile.h"
 #include "search/SearchList.h"
@@ -38,6 +42,23 @@ MetaSearchService::Target targetFor(const Server& srv)
     t.endpoint.serverName = srv.name().isEmpty() ? srv.address() : srv.name();
     t.serverAddr = srv.addressWithPort();
     return t;
+}
+
+/// A web link set fetched: the hoster items added from it mark its search rows (#308)
+void noteWebRelease(const QByteArray& hash16, const QByteArray& content)
+{
+    if (hash16.size() != enodemeta::kMetaHashSize)
+        return;
+    const auto parsed = enodemeta::parse(reinterpret_cast<const uint8*>(hash16.constData()));
+    if (!parsed || !parsed->isWeb())
+        return;
+    const auto set = enodemeta::parseWebLinks(content);
+    if (!set)
+        return;
+    QStringList urls;
+    for (const enodemeta::WebLink& l : set->links)
+        urls << QString::fromUtf8(l.url);
+    Ed3kHosterBridge::noteMetaRelease(urls, enodemeta::digestHex(parsed->digest));
 }
 
 } // namespace
@@ -113,6 +134,12 @@ std::optional<MetaSearchService::Target> MetaSearchService::targetForServer(cons
 void MetaSearchService::fetch(const Target& target, const QByteArray& hash16, const QString& catalogId,
                               quint32 maxBytes, FetchCallback cb)
 {
+    cb = [hash16, cb = std::move(cb)](MetaStatus status, const QString& error, const QCborMap& meta,
+                                      const pb::MetaFile& file) {
+        if (status == MetaStatus::Ok)
+            noteWebRelease(hash16, file.content());
+        cb(status, error, meta, file);
+    };
     QPointer<MetaSearchService> self(this);
     // fetched lately (Details, then Download): no second request
     if (const auto cached = MetaFileCache::instance().find(MetaFileCache::enodeKey(target.serverAddr, hash16));

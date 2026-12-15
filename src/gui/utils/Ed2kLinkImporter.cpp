@@ -53,6 +53,7 @@ Ed2kLinkImporter::TorrentFileHandler s_torrentFileHandler;
 std::function<bool()> s_torrentsReady;
 Ed2kLinkImporter::HosterLinkHandler s_hosterLinkHandler;
 std::function<bool()> s_hosterReady;
+std::function<void(QWidget*)> s_hosterSetupHandler;
 Ed2kLinkImporter::HosterContainerHandler s_hosterContainerHandler;
 Ed2kLinkImporter::Ed3kPassLinkHandler s_ed3kPassLinkHandler;
 Ed2kLinkImporter::Ed3kLinkHandler s_ed3kLinkHandler;
@@ -358,6 +359,24 @@ void Ed2kLinkImporter::setHosterLinkHandler(HosterLinkHandler handler, std::func
 bool Ed2kLinkImporter::hosterReady()
 {
     return s_hosterLinkHandler && (!s_hosterReady || s_hosterReady());
+}
+
+bool Ed2kLinkImporter::hosterBuilt()
+{
+    return bool(s_hosterLinkHandler);
+}
+
+void Ed2kLinkImporter::setHosterSetupHandler(std::function<void(QWidget*)> handler)
+{
+    s_hosterSetupHandler = std::move(handler);
+}
+
+bool Ed2kLinkImporter::showHosterSetup(QWidget* parent)
+{
+    if (!s_hosterSetupHandler)
+        return false;
+    s_hosterSetupHandler(parent);
+    return true;
 }
 
 bool Ed2kLinkImporter::sendHosterLinks(const QList<QStringList>& files, QWidget* parent,

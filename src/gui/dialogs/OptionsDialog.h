@@ -241,6 +241,10 @@ private:
     void fillDaemonSettingsFromPrefs();
     /// Value text for the slot-rate slider and the slot count it yields.
     void updateSlotRateLabel();
+    /// Rate to save: 0 = automatic; a YAML value above the slider while it sits at its max.
+    [[nodiscard]] quint32 slotRateValue() const;
+    /// Slider max: 512 from a 500 Mbit/s line (limit, else capacity), else 256.
+    void updateSlotRateRange();
     /// MFC CheckUp/CheckDown: the limit sliders held to the UL:DL ratio while moved
     void linkDownToUp();
     void linkUpToDown();
@@ -471,6 +475,7 @@ private:
     QCheckBox* m_slotRateCheck = nullptr;
     QLabel*    m_slotRateLabel = nullptr;
     QSlider*   m_slotRateSlider = nullptr;
+    quint32    m_slotRateAboveGui = 0;   // preferences.yml rate above 256, else 0
     QCheckBox* m_underfillSlotsCheck = nullptr;
     QLabel*    m_slotCountLabel = nullptr;
     QSpinBox*  m_tcpPortSpin = nullptr;
