@@ -801,10 +801,13 @@ QStringList userChoiceKeys(const QString& name)
     return {base + QStringLiteral("/UserChoice"), base + QStringLiteral("/UserChoiceLatest")};
 }
 
-/// The ProgIds that start us for @p name: the scheme key itself, or our ProgId.
+/// The ProgIds that start us for @p name: the scheme key itself, our ProgId, or
+/// "Applications\emuleqt.exe" (Explorer's "Open with" pick of the exe).
 bool isOurProgId(const QString& progId, const QString& name, const QString& ownProgId)
 {
+    const QString appProgId = QStringLiteral("Applications\\") + QFileInfo(exePath()).fileName();
     return progId.compare(name, Qt::CaseInsensitive) == 0
+        || progId.compare(appProgId, Qt::CaseInsensitive) == 0
         || (!ownProgId.isEmpty() && progId.compare(ownProgId, Qt::CaseInsensitive) == 0);
 }
 
@@ -826,10 +829,11 @@ void dropForeignUserChoice(const QString& name, const QString& ownProgId)
 {
     if (foreignUserChoice(name, ownProgId).isEmpty())
         return;
-    QSettings software(QStringLiteral("HKEY_CURRENT_USER\\Software"), QSettings::NativeFormat);
-    for (const QString& key : userChoiceKeys(name))
-        software.remove(key);
-    software.sync();
+    // not QSettings::remove: it opens the key with KEY_WRITE first, which the deny ACE refuses
+    for (const QString& key : userChoiceKeys(name)) {
+        const QString native = QStringLiteral("Software\\") + QDir::toNativeSeparators(key);
+        RegDeleteKeyW(HKEY_CURRENT_USER, reinterpret_cast<LPCWSTR>(native.utf16()));
+    }
     if (const QString still = foreignUserChoice(name, ownProgId); !still.isEmpty()) {
         logWarning(QStringLiteral("Windows keeps %1 with %2: choose eMule Qt in Settings > Default apps")
                        .arg(name, still));

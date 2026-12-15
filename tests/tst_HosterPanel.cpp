@@ -471,7 +471,7 @@ private slots:
         QVERIFY(!pkg->isExpanded());   // packages start collapsed
         QVERIFY(!pkg->icon(0).isNull());
         QVERIFY(!pkg->child(0)->icon(0).isNull());   // the file's type, as the Transfer window
-        QCOMPARE(pkg->text(1), formatByteSize(200));
+        QTRY_COMPARE(pkg->text(1), formatByteSize(200));   // the summary is paced (slow Debug build: >0 ms)
         QCOMPARE(pkg->text(2), QStringLiteral("75.0%"));
         QVERIFY(pkg->text(4).contains(QStringLiteral("a.test")));
         QVERIFY(pkg->text(4).contains(QStringLiteral("b.test")));
@@ -483,7 +483,7 @@ private slots:
         QCOMPARE(pkg->childCount(), 1);
         QCOMPARE(tree->topLevelItemCount(), 3);
         pushRemoved(ipc, 2);
-        QCOMPARE(tree->topLevelItemCount(), 2);
+        QTRY_COMPARE(tree->topLevelItemCount(), 2);
         for (int i = 0; i < tree->topLevelItemCount(); ++i)
             QCOMPARE(tree->topLevelItem(i)->childCount(), 0);
     }
@@ -605,7 +605,7 @@ private slots:
         };
         QToolButton* complete = button(HosterPanel::tr("Complete"));
         QVERIFY(complete);
-        QCOMPARE(complete->text(), HosterPanel::tr("Complete") + QStringLiteral(" (1)"));
+        QTRY_COMPARE(complete->text(), HosterPanel::tr("Complete") + QStringLiteral(" (1)"));   // counts are paced
         QCOMPARE(button(HosterPanel::tr("All"))->text(), HosterPanel::tr("All") + QStringLiteral(" (4)"));
 
         const auto visibleNames = [tree] {
