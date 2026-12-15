@@ -41,10 +41,10 @@
   <Import Project="$(QtMsBuild)\qt_defaults.props" Condition="Exists('$(QtMsBuild)\qt_defaults.props')" />
   <Import Project="..\..\QtVersion.props" />
   <PropertyGroup Label="QtSettings" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <QtModules>core;network;testlib;gui;multimedia;websockets;httpserver;concurrent;sql;widgets</QtModules>
+    <QtModules>core;network;testlib;gui;multimedia;websockets;httpserver;concurrent;sql;widgets;protobuf</QtModules>
   </PropertyGroup>
   <PropertyGroup Label="QtSettings" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <QtModules>core;network;testlib;gui;multimedia;websockets;httpserver;concurrent;sql;widgets</QtModules>
+    <QtModules>core;network;testlib;gui;multimedia;websockets;httpserver;concurrent;sql;widgets;protobuf</QtModules>
   </PropertyGroup>
   <Target Name="QtMsBuildNotFound" BeforeTargets="CustomBuild;ClCompile" Condition="!Exists('$(QtMsBuild)\qt.targets') OR !Exists('$(QtMsBuild)\Qt.props')">
     <Message Importance="High" Text="QtMsBuild: could not locate qt.targets, qt.props; project may not build correctly." />
@@ -178,6 +178,14 @@
   <ItemGroup>
     <ClCompile Include="..\tst_Ed3kSetsDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kSetsDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\AddEd3kFolderDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\Ed3kFolderDetailDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\PasteTextDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\Ed3kFolderFiles.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\TorrentFileTree.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\Ed3kFolderFile.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\IpcFeedback.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\MenuUtils.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kSellDialogs.cpp" />
     <ClCompile Include="..\..\src\gui\app\SkinColors.cpp" />
     <ClCompile Include="..\..\src\gui\utils\Appearance.cpp" />
@@ -189,9 +197,32 @@
     <ClCompile Include="..\..\src\gui\app\IpcClient.cpp" />
     <ClCompile Include="..\..\src\gui\app\KnownCores.cpp" />
     <ClCompile Include="..\..\src\gui\app\SkinIcons.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\FolderPickerDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\FileCheckButtons.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\StatusBarNotifier.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\UsenetQueueModel.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\FolderTreeModel.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\TreeLoadSpinner.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\FolderLister.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\ClientIcons.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\FileTypeIcons.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\RatingIcons.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\DiskWaitWatch.cpp" />
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="..\..\src\gui\dialogs\Ed3kSetsDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\AddEd3kFolderDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\Ed3kFolderDetailDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\PasteTextDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\Ed3kFolderFiles.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\Ed3kSellDialogs.h">
@@ -213,6 +244,21 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\app\SkinIcons.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\FolderPickerDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\UsenetQueueModel.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\FolderTreeModel.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\TreeLoadSpinner.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\utils\DiskWaitWatch.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
   </ItemGroup>

@@ -106,17 +106,13 @@ __pycache__/
 *-testfile-*.bin
 
 # Visual Studio builds
-/src/core/debug
-/src/daemon/debug
-/src/gui/debug
-/src/ipc/debug
-/tests/vs/debug
-
-/src/core/release
-/src/daemon/release
-/src/gui/release
-/src/ipc/release
-/tests/vs/release
+/src/*/debug/
+/src/*/release/
+/tests/vs/debug/
+/tests/vs/release/
+# QtMsBuild custom build tracking + generated enodemeta protobuf sources
+*.cbt
+/src/core/GeneratedFiles/
 
 # local tools and scripts
 *.local.*

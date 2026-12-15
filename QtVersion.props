@@ -36,6 +36,18 @@
     <EmuleQuicDefines>EMULE_HAVE_QUIC_NATT=1;</EmuleQuicDefines>
     <EmuleQuicLibs>ngtcp2_crypto_ossl.lib;ngtcp2.lib;delayimp.lib;</EmuleQuicLibs>
   </PropertyGroup>
+  <!-- MSBuild has no generated config.h: Types.h uses config_win.h. Needed since
+       vcpkg par2-turbo installs its own config.h into include\ (shadows __has_include).
+       Dev dirs as cmake/CompilerSettings.cmake (EMULE_SEED_FROM_SOURCE_TREE): config from
+       the source tree; lang empty, MSBuild's .qm output is not the CMake build-tree layout -->
+  <PropertyGroup Label="EmuleMsBuild">
+    <EmuleSourceConfigDir>$(MSBuildThisFileDirectory.Replace('\','/'))data/config</EmuleSourceConfigDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Label="EmuleMsBuild">
+    <ClCompile>
+      <PreprocessorDefinitions>EMULE_MSBUILD;EMULE_SOURCE_CONFIG_DIR="$(EmuleSourceConfigDir)";EMULE_DEV_LANG_DIR="";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <!-- As cmake/Ngtcp2.cmake: an old libssl must cost QUIC NAT-T only, not the start (#206) -->
   <ItemDefinitionGroup Label="QuicNatTDelayLoad">
     <Link>
