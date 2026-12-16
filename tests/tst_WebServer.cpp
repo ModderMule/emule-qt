@@ -1286,6 +1286,21 @@ void tst_WebServer::saveFolderSpace_followsNetworks()
     const QCborMap cbor = saveFolderSpaceToCbor(saveFolderSpace());
     QCOMPARE(cbor.value(QStringLiteral("incoming")).toMap().value(QStringLiteral("path")).toString(), dir.path());
     QVERIFY(cbor.value(QStringLiteral("torrent")).toMap().value(QStringLiteral("free")).isInteger());
+
+    // a gone Usenet folder falls back to incoming, tested on the worker, not the caller
+    const QString usenetDirBefore = thePrefs.usenetDownloadDir();
+    const auto restoreUsenet = qScopeGuard([&] { thePrefs.setUsenetDownloadDir(usenetDirBefore); });
+    const QString gone = dir.filePath(QStringLiteral("unmounted/usenet"));
+    thePrefs.setUsenetDownloadDir(gone);
+    thePrefs.setUsenetEnabled(true);
+    const auto usenetRow = [] {
+        const auto all = saveFolderSpace();
+        const auto it = std::ranges::find(all, QStringLiteral("usenet"), &SaveFolderSpace::key);
+        return it != all.end() ? *it : SaveFolderSpace{};
+    };
+    QCOMPARE(usenetRow().key, QStringLiteral("usenet"));
+    QTRY_COMPARE(usenetRow().path, dir.path());
+    QTRY_VERIFY(usenetRow().free.has_value());
 }
 
 // ---------------------------------------------------------------------------

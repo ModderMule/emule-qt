@@ -23,6 +23,7 @@ struct SaveFolderSpace {
     QString path;
     /// bytes available to us; empty = not measured yet or unreadable
     std::optional<qint64> free;
+    bool operator==(const SaveFolderSpace&) const = default;
 };
 
 /// The rows with their last measured space. A refresh starts on the thread pool

@@ -16,6 +16,10 @@
 #include <QStandardPaths>
 #include <QRegularExpression>
 #include <QStorageInfo>
+#include <QThread>
+#include <QThreadPool>
+
+#include <utility>
 
 #if defined(Q_OS_WIN)
 #include <fcntl.h>
@@ -333,6 +337,94 @@ std::optional<std::uint64_t> tryFreeDiskSpace(const QString& path)
         probe = parent;
     }
     return std::nullopt;
+}
+
+namespace {
+
+template <class T>
+struct DiskAnswers {
+    struct Entry {
+        T value{};
+        qint64 atMs = 0;
+        bool known = false;
+        bool running = false;
+    };
+    QMutex mutex;
+    QHash<QString, Entry> map;
+};
+
+bool onMainThread()
+{
+    const QCoreApplication* app = QCoreApplication::instance();
+    return app && QThread::currentThread() == app->thread();
+}
+
+/// Last answer of @p probe for @p key, remembered @p maxAgeMs and refreshed on the
+/// pool; nothing before the first. For the main thread.
+template <class T, class Probe>
+std::optional<T> cachedAnswer(DiskAnswers<T>& cache, const QString& key, qint64 maxAgeMs, Probe probe)
+{
+    QMutexLocker locker(&cache.mutex);
+    auto& e = cache.map[key];
+    if ((!e.known || QDateTime::currentMSecsSinceEpoch() - e.atMs >= maxAgeMs)
+        && !std::exchange(e.running, true)) {
+        QThreadPool::globalInstance()->start([&cache, key, probe] {
+            const T v = probe(key);   // may take seconds on a stuck network drive
+            QMutexLocker l(&cache.mutex);
+            auto& done = cache.map[key];
+            done.value = v;
+            done.atMs = QDateTime::currentMSecsSinceEpoch();
+            done.known = true;
+            done.running = false;
+        });
+    }
+    return e.known ? std::optional<T>(std::in_place, e.value) : std::nullopt;
+}
+
+/// Asked at once: off the main thread, or on a local disk. A mounted volume (network,
+/// cloud, external) can block for minutes.
+bool askDirectly(const QString& path)
+{
+    if (!onMainThread())
+        return true;
+    const QString abs = QFileInfo(path).absoluteFilePath();
+#if defined(Q_OS_WIN)
+    // no mount table there: a share is the network case
+    if (abs.startsWith(QLatin1String("//")))
+        return false;
+#endif
+    return mountedVolumeOf(abs).isEmpty();
+}
+
+constexpr qint64 kDiskAnswerMs = 15'000;
+
+} // namespace
+
+bool cachedDirExists(const QString& dir)
+{
+    if (dir.isEmpty())
+        return false;
+    const QString key = QDir::cleanPath(dir);
+    if (askDirectly(key))
+        return QDir(key).exists();
+    // leaked: a pool job may still write it during static destruction
+    static auto* cache = new DiskAnswers<bool>;
+    // taken as there until the first answer
+    return cachedAnswer(*cache, key, kDiskAnswerMs, [](const QString& d) { return QDir(d).exists(); })
+        .value_or(true);
+}
+
+CachedFreeSpace cachedFreeDiskSpace(const QString& path)
+{
+    if (path.isEmpty())
+        return {true, std::nullopt};
+    const QString key = QDir::cleanPath(path);
+    if (askDirectly(key))
+        return {true, tryFreeDiskSpace(key)};
+    static auto* cache = new DiskAnswers<std::optional<std::uint64_t>>;
+    const auto known = cachedAnswer(*cache, key, kDiskAnswerMs,
+                                    [](const QString& p) { return tryFreeDiskSpace(p); });
+    return known ? CachedFreeSpace{true, *known} : CachedFreeSpace{};
 }
 
 QString cachedVolumeRoot(const QString& dir)

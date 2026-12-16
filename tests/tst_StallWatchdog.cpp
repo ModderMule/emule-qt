@@ -69,6 +69,7 @@ private slots:
     void backgroundWriter_readFileSeesQueued();
     void backgroundWriter_retriesThenReportsFailure();
     void backgroundWriter_discardEndsRetries();
+    void backgroundWriter_folderGoneNoRetries();
     void backgroundWriter_writeAfterRemoveKeepsTheRemoval();
     void backgroundWriter_heldFileGoesOnceFree();
     void backgroundWriter_heldFileWrittenAgainStays();
@@ -532,6 +533,27 @@ void tst_StallWatchdog::backgroundWriter_discardEndsRetries()
     QVERIFY(tries.load() <= 2);   // 1, unless the 100 ms retry won the race
     QVERIFY(!writer.failed(path));
     QVERIFY(!QFile::exists(path));
+}
+
+void tst_StallWatchdog::backgroundWriter_folderGoneNoRetries()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("gone/state.dat"));
+    std::atomic<int> tries{0};
+    BackgroundFileWriter writer;
+    // a writer that makes no folders: the folder was deleted after the save was queued
+    writer.write(path, "x", [&tries](const QString& p, const QByteArray& d) {
+        ++tries;
+        QFile f(p);
+        return f.open(QIODevice::WriteOnly) && f.write(d) == d.size();
+    });
+    QElapsedTimer timer;
+    timer.start();
+    writer.flush();
+    QCOMPARE(tries.load(), 1);
+    QVERIFY2(timer.elapsed() < 1000, "flush waited for retries into a missing folder");
+    QVERIFY(writer.failed(path));
 }
 
 QTEST_GUILESS_MAIN(tst_StallWatchdog)

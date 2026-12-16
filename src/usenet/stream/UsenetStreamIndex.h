@@ -43,7 +43,11 @@
 #include <QHash>
 #include <QList>
 #include <QMap>
+#include <QMutex>
+#include <QSet>
 #include <QString>
+
+#include <memory>
 
 namespace eMule::usenet {
 
@@ -139,6 +143,11 @@ public:
     /// The `.001`/`.002` pieces of the file @p fileIndex is one of, in order; empty: it is none.
     [[nodiscard]] static QList<int> splitMembersOf(const UsenetQueueItem& item, int fileIndex);
 
+    /// While set, no file is opened on this thread: a header not read yet is read on the
+    /// pool and the call answers NeedBytes; asked again, it is there. For polled callers:
+    /// an open on a stuck network drive stalled the core.
+    void setPassive(bool on) { m_passive = on; }
+
 private:
     /// What a volume's headers told us. Keyed by NZB file index.
     struct VolumeCache {
@@ -210,6 +219,12 @@ private:
     [[nodiscard]] static qint64 nameProbeBytes(const UsenetQueueItem& item);
     [[nodiscard]] static bool readIfAvailable(const UsenetQueueItem& item, int fileIndex,
                                               qint64 offset, qint64 length, QByteArray& out);
+    /// Where readIfAvailable() reads, and how much; false: nothing there yet.
+    [[nodiscard]] static bool readableRange(const UsenetQueueItem& item, int fileIndex, qint64 offset,
+                                            qint64 length, QString& path, qint64& want);
+    /// readIfAvailable(), or with setPassive() the pool's read of it.
+    [[nodiscard]] bool readHead(const UsenetQueueItem& item, int fileIndex, qint64 offset,
+                                qint64 length, QByteArray& out);
 
     [[nodiscard]] StreamResolve resolveRawFile(const UsenetQueueItem& item, int fileIndex) const;
     [[nodiscard]] StreamResolve resolveSplitSet(const UsenetQueueItem& item,
@@ -255,6 +270,15 @@ private:
 
     QHash<QString, SetInfo> m_sets;        ///< keyed by the set's base name
     QHash<int, VolumeCache> m_volumes;     ///< keyed by NZB file index
+
+    /// Passive reads, shared with the pool job that fills them.
+    struct PassiveReads {
+        QMutex mutex;
+        QHash<QString, QByteArray> done;   ///< "path|offset|length" -> bytes, taken once
+        QSet<QString> pending;
+    };
+    std::shared_ptr<PassiveReads> m_reads = std::make_shared<PassiveReads>();
+    bool m_passive = false;
 };
 
 /// Whether a name is something a player can open — the same test ED2K's

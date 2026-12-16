@@ -180,6 +180,23 @@ bool scratchGone(const UsenetFileState& st)
     return !path.isEmpty() && !QFileInfo::exists(path);
 }
 
+/// Wait a bounded time for a quitting @p t, then delete it. Still busy (a write or
+/// repair stuck on a network drive held shutdown 2 min): left to finish, deleted then;
+/// false.
+bool abandonOrDelete(QThread* t)
+{
+    static constexpr int kStopWaitMs = 5000;
+    if (t->wait(QDeadlineTimer(kStopWaitMs))) {
+        delete t;
+        return true;
+    }
+    logUsenetWarning(QStringLiteral("Usenet: thread %1 still busy after %2 s, not waited for")
+                         .arg(t->objectName())
+                         .arg(kStopWaitMs / 1000));
+    QObject::connect(t, &QThread::finished, t, &QObject::deleteLater);
+    return false;
+}
+
 } // namespace
 
 UsenetQueue::UsenetQueue(QObject* parent)
@@ -1349,7 +1366,10 @@ UsenetQueue::PreviewInfo UsenetQueue::previewability(const QString& itemId, int 
     // packs an .nfo ahead of the feature is previewable rather than reported as
     // holding nothing playable. The index answers that; whether any member
     // qualifies is its judgement, not a second test here.
+    // passive: a header not read yet is read on the pool, the next push sees it
+    rt->streamIndex.setPassive(true);
     const StreamResolve resolved = rt->streamIndex.resolve(item, fileIndex, -1, 0);
+    rt->streamIndex.setPassive(false);
     if (resolved.plan == StreamPlan::NotSeekable) {
         // Unmappable, but perhaps being unpacked anyway. Read-only on purpose:
         // this runs once per file on every queue push and must not move the
@@ -2208,8 +2228,7 @@ void UsenetQueue::stopWorkers()
     }
     for (QThread* t : m_threads) {
         t->quit();
-        t->wait();
-        delete t;
+        (void)abandonOrDelete(t);   // stale posts: m_workerGeneration
     }
 
     m_threads.clear();
@@ -2267,8 +2286,8 @@ void UsenetQueue::stopPostProcessor()
         m_postProcessor->requestStop();
 
     m_postThread->quit();
-    m_postThread->wait();
-    delete m_postThread;
+    if (!abandonOrDelete(m_postThread) && m_postProcessor)
+        disconnect(m_postProcessor, nullptr, this, nullptr);   // its late answer is not ours
 
     m_postThread = nullptr;
     m_postProcessor = nullptr;   // deleted by the finished -> deleteLater above
@@ -4116,7 +4135,10 @@ void UsenetQueue::beginPostProcessing(ItemRuntime& rt)
     // Left where it is rather than failed: checkItemCompletion() runs again on
     // the next tick, so this is a wait, like every other floor in this module.
     const QString incoming = thePrefs.usenetDirForCategory(rt.item->category);
-    if (!volumeHasRoom(incoming)) {
+    const std::optional<bool> room = volumeHasRoom(incoming);
+    if (!room)
+        return;   // being measured on the pool: the next tick asks again
+    if (!*room) {
         if (rt.item->stalledReason.isEmpty()) {
             rt.item->stalledReason = tr("waiting for disk space to publish");
             logUsenetWarning(QStringLiteral("Usenet: \"%1\" is downloaded but \"%2\" has no "
@@ -6423,13 +6445,16 @@ bool UsenetQueue::rebasePublished(UsenetQueueItem& item, const QString& from, co
     return hit;
 }
 
-bool UsenetQueue::volumeHasRoom(const QString& dir) const
+std::optional<bool> UsenetQueue::volumeHasRoom(const QString& dir) const
 {
     if (!thePrefs.checkDiskspace() || dir.isEmpty())
         return true;
 
-    const std::optional<std::uint64_t> free = eMule::tryFreeDiskSpace(dir);
-    return free.has_value() && qint64(*free) >= qint64(thePrefs.minFreeDiskSpace());
+    // was: tryFreeDiskSpace() here, on the main thread: a stuck network drive stalled the core
+    const CachedFreeSpace space = eMule::cachedFreeDiskSpace(dir);
+    if (!space.known)
+        return std::nullopt;
+    return space.free.has_value() && qint64(*space.free) >= qint64(thePrefs.minFreeDiskSpace());
 }
 
 void UsenetQueue::noteProxyStall(const QString& text)

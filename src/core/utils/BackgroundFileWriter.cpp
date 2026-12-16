@@ -340,7 +340,13 @@ bool BackgroundFileWriter::writeWithRetries(std::unique_lock<std::mutex>& lock, 
     const QByteArray data = job.produce ? job.produce() : job.data;
     const WriteFn fn = job.fn ? job.fn : WriteFn(&BackgroundFileWriter::saveFile);
     bool ok = fn(path, data);
+    // folder gone (deleted, drive away): no lock to wait out, the tries only hold up the lane
+    const bool folderGone = !ok && !QFileInfo::exists(QFileInfo(path).absolutePath());
     lock.lock();
+    if (folderGone) {
+        logDebug([&]() -> QString { return QStringLiteral("Cannot write %1: folder gone").arg(argStr(path)); });
+        return false;
+    }
     for (const auto delay : kRetryDelays) {
         if (ok)
             return true;

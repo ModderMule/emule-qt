@@ -8,6 +8,7 @@
 #include "utils/AtomicFile.h"
 #include "utils/OtherFunctions.h"
 #include "utils/OwnerOnly.h"
+#include "utils/PathUtils.h"
 
 #include "app/AppConfig.h"
 #include "client/BuddyRelayBudget.h"
@@ -122,7 +123,7 @@ sanitizeHttpCacheServers(const QList<HttpCacheServerConfig>& servers)
 /// one are the same folder whether or not one of them carries a trailing
 /// separator or a "..". An empty string matches nothing, so an unset category
 /// path never collides with a real directory.
-[[nodiscard]] bool samePath(const QString& a, const QString& b)
+[[nodiscard]] bool sameDirText(const QString& a, const QString& b)
 {
     if (a.isEmpty() || b.isEmpty())
         return false;
@@ -1561,10 +1562,11 @@ QString Preferences::usenetDirForCategory(int index) const
 {
     // a category's own folder; category 0 mirrors the global incoming dir
     const QString cat = category(index).incomingPath;
-    if (index > 0 && !cat.isEmpty() && QDir(cat).exists())
+    // cached: asked by IPC polls on the main thread, a stat on a stuck network drive blocks
+    if (index > 0 && !cat.isEmpty() && cachedDirExists(cat))
         return cat;
     // gone (unmounted disk): incoming, no mkpath on a bare mount point
-    if (const QString dir = usenetDownloadDir(); !dir.isEmpty() && QDir(dir).exists())
+    if (const QString dir = usenetDownloadDir(); !dir.isEmpty() && cachedDirExists(dir))
         return dir;
     return incomingDir();
 }
@@ -1574,7 +1576,7 @@ QStringList Preferences::allIncomingDirs() const
     QStringList dirs;
     dirs.append(incomingDir());
     // the Usenet folder is shared like incoming (finished releases, all networks)
-    if (const QString un = usenetDownloadDir(); !un.isEmpty() && !samePath(un, incomingDir()))
+    if (const QString un = usenetDownloadDir(); !un.isEmpty() && !sameDirText(un, incomingDir()))
         dirs.append(un);
 
     for (const auto& cat : categories()) {
@@ -1586,7 +1588,7 @@ QStringList Preferences::allIncomingDirs() const
         // identity, not by string equality: "~/Movies" and "~/Movies/" are one
         // directory and scanning it twice would hash every file twice.
         const bool seen = std::ranges::any_of(dirs, [&cat](const QString& known) {
-            return samePath(known, cat.incomingPath);
+            return sameDirText(known, cat.incomingPath);
         });
         if (!seen)
             dirs.append(cat.incomingPath);
@@ -9479,12 +9481,12 @@ bool Preferences::isShareableDirectory(const QString& dir, const QString& config
     if (dir.isEmpty())
         return false;
 
-    if (samePath(dir, configDir))
+    if (sameDirText(dir, configDir))
         return false;
-    if (samePath(dir, incomingDir))
+    if (sameDirText(dir, incomingDir))
         return false;
     for (const QString& tmp : tempDirs)
-        if (samePath(dir, tmp))
+        if (sameDirText(dir, tmp))
             return false;
 
     // Deliberately *not* rejecting the category incoming dirs, though they are

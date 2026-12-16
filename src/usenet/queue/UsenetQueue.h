@@ -1011,7 +1011,7 @@ private:
     /// Whether @p dir has room to receive a release, for the publish gate.
     /// Unknown reads as "no" for the same reason it does at dispatch: a volume
     /// nobody can measure is not one to copy gigabytes onto.
-    [[nodiscard]] bool volumeHasRoom(const QString& dir) const;
+    [[nodiscard]] std::optional<bool> volumeHasRoom(const QString& dir) const;   ///< nullopt: not measured yet
     /// The disk floor for one item: the shared stall for the default folder, a measured
     /// (cached) answer for a folder it was moved to (#187).
     [[nodiscard]] bool itemDiskBlocked(const ItemRuntime& rt);

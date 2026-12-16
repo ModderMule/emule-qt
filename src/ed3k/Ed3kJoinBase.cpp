@@ -3211,11 +3211,22 @@ void Ed3kJoinBase::shareKeptChecked(const QString& owner, int member, const ffi:
     hashInBackground(path, [this, owner, member, root, size, name, tries, path, cache, mtimeMs](std::optional<FileHash> hashed) {
         if (hashed && hashed->root == root && hashed->size == size) {
             // the file as it was read: changed meanwhile, the next start hashes it again
-            const QFileInfo after(path);
-            if (after.lastModified().toMSecsSinceEpoch() == mtimeMs && std::uint64_t(after.size()) == size) {
-                const QByteArray blob = keptHashesBlob(size, mtimeMs, root, hashed->hashes);
-                writeBlobLater(cache, spanOf(blob));
-            }
+            // was: stat here on the daemon thread; a slow network drive stalled the core
+            QPointer<Ed3kJoinBase> self(this);
+            const auto cancel = m_cancel;
+            m_session.readPool(path).start([self, cancel, path, cache, size, mtimeMs, root, hashes = hashed->hashes] {
+                const QFileInfo after(path);
+                if (after.lastModified().toMSecsSinceEpoch() != mtimeMs || std::uint64_t(after.size()) != size)
+                    return;
+                const QByteArray blob = keptHashesBlob(size, mtimeMs, root, hashes);
+                QMetaObject::invokeMethod(
+                    QCoreApplication::instance(),
+                    [self, cancel, cache, blob] {
+                        if (self && !cancel->load())
+                            writeBlobLater(cache, spanOf(blob));
+                    },
+                    Qt::QueuedConnection);
+            });
         }
         shareKeptHashed(owner, member, root, size, name, tries, path, hashed);
         // a first try decides, shared or not; a later one shares, the records are out already

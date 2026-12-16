@@ -8,6 +8,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QRegularExpression>
+#include <QThreadPool>
 
 #include <algorithm>
 
@@ -224,6 +225,22 @@ QList<int> UsenetStreamIndex::splitMembersOf(const UsenetQueueItem& item, int fi
 bool UsenetStreamIndex::readIfAvailable(const UsenetQueueItem& item, int fileIndex,
                                         qint64 offset, qint64 length, QByteArray& out)
 {
+    QString path;
+    qint64 want = 0;
+    if (!readableRange(item, fileIndex, offset, length, path, want))
+        return false;
+
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly) || !f.seek(offset))
+        return false;
+
+    out = f.read(want);
+    return out.size() == want;
+}
+
+bool UsenetStreamIndex::readableRange(const UsenetQueueItem& item, int fileIndex, qint64 offset,
+                                      qint64 length, QString& path, qint64& want)
+{
     if (fileIndex < 0 || fileIndex >= item.files.size() || offset < 0 || length <= 0)
         return false;
 
@@ -240,17 +257,48 @@ bool UsenetStreamIndex::readIfAvailable(const UsenetQueueItem& item, int fileInd
     if (have <= 0)
         return false;
 
-    const qint64 want = qMin(qMin(length, st.declaredSize - offset), have);
+    want = qMin(qMin(length, st.declaredSize - offset), have);
     if (want <= 0)
         return false;
 
-    const QString path = !st.finalPath.isEmpty() ? st.finalPath : st.tempPath;
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly) || !f.seek(offset))
+    path = !st.finalPath.isEmpty() ? st.finalPath : st.tempPath;
+    return true;
+}
+
+bool UsenetStreamIndex::readHead(const UsenetQueueItem& item, int fileIndex, qint64 offset,
+                                 qint64 length, QByteArray& out)
+{
+    if (!m_passive)
+        return readIfAvailable(item, fileIndex, offset, length, out);
+
+    QString path;
+    qint64 want = 0;
+    if (!readableRange(item, fileIndex, offset, length, path, want))
         return false;
 
-    out = f.read(want);
-    return out.size() == want;
+    const QString key = QStringLiteral("%1|%2|%3").arg(path).arg(offset).arg(want);
+    QMutexLocker locker(&m_reads->mutex);
+    if (const auto it = m_reads->done.constFind(key); it != m_reads->done.constEnd()) {
+        out = *it;
+        m_reads->done.erase(it);
+        return out.size() == want;
+    }
+    if (m_reads->pending.contains(key))
+        return false;
+    // ones never asked for again (item gone, data grew): dropped now and then
+    if (m_reads->done.size() >= 64)
+        m_reads->done.clear();
+    m_reads->pending.insert(key);
+    QThreadPool::globalInstance()->start([reads = m_reads, key, path, offset, want] {
+        QByteArray bytes;
+        QFile f(path);
+        if (f.open(QIODevice::ReadOnly) && f.seek(offset))
+            bytes = f.read(want);
+        QMutexLocker l(&reads->mutex);
+        reads->pending.remove(key);
+        reads->done.insert(key, bytes);
+    });
+    return false;
 }
 
 StreamResolve UsenetStreamIndex::resolveRawFile(const UsenetQueueItem& item, int fileIndex) const
@@ -388,7 +436,7 @@ bool UsenetStreamIndex::volumeHead(const UsenetQueueItem& item, const SetInfo& s
     auto it = m_volumes.constFind(fileIndex);
     if (it == m_volumes.constEnd()) {
         QByteArray head;
-        if (!readIfAvailable(item, fileIndex, 0, kRarHeaderProbeBytes, head)) {
+        if (!readHead(item, fileIndex, 0, kRarHeaderProbeBytes, head)) {
             out = needBytes(fileIndex, 0, kRarHeaderProbeBytes);
             return false;
         }
@@ -465,7 +513,7 @@ bool UsenetStreamIndex::blocksAt(const UsenetQueueItem& item, const SetInfo& set
     }
 
     QByteArray window;
-    if (!readIfAvailable(item, fileIndex, offset, kRarHeaderProbeBytes, window)) {
+    if (!readHead(item, fileIndex, offset, kRarHeaderProbeBytes, window)) {
         out = needBytes(fileIndex, offset, kRarHeaderProbeBytes);
         return false;
     }

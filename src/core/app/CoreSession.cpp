@@ -1199,7 +1199,10 @@ void CoreSession::initDownloadQueue()
     // No "Source Lists" folders here (MorphXT makes them in CPreferences::Init):
     // SourceListFile::write() creates one on its first save.
     // The core owns the data dirs; Preferences::load() no longer creates them (#104)
-    ensureDataDirectories(thePrefs.incomingDir(), thePrefs.tempDirs());
+    // On the pool: mkpath on a stuck network drive held the core start 37 s
+    QThreadPool::globalInstance()->start([incoming = thePrefs.incomingDir(), temps = thePrefs.tempDirs()] {
+        (void)ensureDataDirectories(incoming, temps);
+    });
 
     // The .part files themselves are read by loadStep()
 }
