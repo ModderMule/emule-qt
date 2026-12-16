@@ -183,6 +183,15 @@ struct Extracted {
     return {msg.fieldString(0), msg.fieldString(1), int(msg.fieldInt(2))};
 }
 
+/// Has bytes, but its file is not on disk (worker thread: a NAS stat may stall)
+bool volumeGone(const ArchiveVolume& v)
+{
+    if (v.path.isEmpty() || v.size <= 0)
+        return false;
+    const bool noBytes = v.gapPairs.size() == 2 && v.gapPairs.at(0) <= 0 && v.gapPairs.at(1) >= v.size - 1;
+    return !noBytes && !QFileInfo::exists(v.path);
+}
+
 void handleListing(const IpcMessage& msg, QObject* owner, const Reply& reply)
 {
     const Subject subject = subjectOf(msg);
@@ -201,6 +210,10 @@ void handleListing(const IpcMessage& msg, QObject* owner, const Reply& reply)
     list(subject, fetch, owner, [seq, reply, notFound](const Listed& listed) {
         if (!listed) {
             reply(notFound());
+            return;
+        }
+        if (listed->second.gone) {
+            reply(IpcMessage::makeError(seq, 410, QStringLiteral("File not found on disk")));
             return;
         }
         QCborMap out = listed->first.toCbor();
@@ -441,7 +454,12 @@ void list(const Subject& subject, bool fetch, QObject* owner, const std::functio
         return;
     }
     scanPool().start([subject, fetch, source = *source, guard = QPointer(owner), done] {
-        const ArchiveListing listing = listArchive(source, kScanMaxMs);
+        ArchiveListing listing;
+        // a volume with bytes moved or deleted: say so, read nothing
+        if (std::ranges::any_of(source.volumes, volumeGone))
+            listing.gone = true;
+        else
+            listing = listArchive(source, kScanMaxMs);
         QMetaObject::invokeMethod(qApp, [subject, fetch, source, guard, done, listing] {
             if (!guard)
                 return;

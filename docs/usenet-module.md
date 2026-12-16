@@ -298,6 +298,7 @@ usenet:
   unwantedAction: 1         # a media release carrying unwanted files: same values
   unwantedExtensions: "exe, com, scr, pif, lnk, bat, cmd, vbs, vbe, js, jse, wsf, hta, cpl, msi, ps1, jar, reg"
   watchDir: ""              # a folder .nzb files are picked up from; empty = off
+  downloadDir: ""           # finished releases land here; empty = incoming; category folder wins
   subjectPatterns: []       # absent = the built-in heuristics; see § Subject parsing
   servers:
     - host: news.example.com
@@ -1707,6 +1708,21 @@ and a category folder is a **share root** — it is in `allIncomingDirs()` — s
 `addFileInSharedLocation()` accepts it and the non-recursive share scan still
 sees the file. The rule that a completed release is renamed *directly* into an
 incoming directory and never into a subfolder of one is unchanged.
+
+### Usenet download folder
+
+`usenet.downloadDir` (`usenetDownloadDir`, Options › Usenet › Download folder) moves
+finished releases out of incoming, like `bt.downloadDir`. Resolution is
+`usenetDirForCategory()`: category's own folder > `usenetDownloadDir` > incoming,
+each with the same existence fallback (unmounted disk → incoming, never mkpath).
+The IPC setter creates it; the prefs setter refuses one at/below temp or config.
+Work dir: with several temp dirs, `tempDirForDest()` picks the one on the Usenet
+folder's volume at add time, so publish is a rename, not a copy.
+
+Unlike the BT folder it is a **share root**: `allIncomingDirs()` lists it, so it is
+shared like incoming (subfolders too) on eD2K/Kad and ed3k. `usenetShareFiles`
+still decides for the releases themselves (`LandedFiles` is path-based). Web
+browse addresses it as `!u/…`; `UsenetBridge` relPaths use `!N/`, `!u/`, then incoming.
 
 ### Renumbering, and the queue that is asleep
 

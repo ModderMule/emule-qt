@@ -185,6 +185,8 @@ private:
     void openDownload(const QString& hash);
     void sendOpenFile(const QString& hash);
     void sendOpenFolder(const QString& hash);
+    /// the download's file name; empty when not listed
+    [[nodiscard]] QString fileNameOf(const QString& hash) const;
     void sendPreview(const QString& hash);
     /// Build the web-server HTTP streaming URL for a download (preview / remote open).
     /// Empty if the web server / stream token is unavailable.

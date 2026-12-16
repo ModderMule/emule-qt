@@ -1213,6 +1213,15 @@ void IpcClientHandler::handleMoveDownloads(const IpcMessage& msg)
         const QString id = v.toString();
         QString error = fit.message;
         QString folder = moveDir;
+        // a complete release: its files go to the chosen folder itself, no temp dir
+        if (network == 3 && UsenetBridge::queue()) {
+            const auto* item = UsenetBridge::queue()->findItem(id);
+            if (item && item->status == usenet::UsenetItemStatus::Complete) {
+                error = UsenetBridge::queue()->moveItem(id, dir);
+                results.append(QCborArray{id, error.isEmpty(), error});
+                continue;
+            }
+        }
         if (fit.ok()) {
             switch (network) {
             case 0: {
@@ -3056,6 +3065,9 @@ IpcClientHandler::PrefApplyOutcome IpcClientHandler::applyPreferenceChanges(cons
     }
 
     outcome.categoriesChanged = rebaseCategoryDirs(oldIncomingDir);
+    // a share root like incoming: rescan only when it moved
+    if (before.value(QStringLiteral("usenetDownloadDir")).toString() != thePrefs.usenetDownloadDir())
+        sharedDirsChanged = true;
 
     // MFC's UL:DL ratio holds whoever sets the limits (GUI, web, REST, MCP)
     const auto hasKey = [&](QLatin1StringView name) {
@@ -3876,6 +3888,11 @@ void IpcClientHandler::handleOpenDownloadFolder(const IpcMessage& msg)
         return;
     }
     const QString path = pf->filePath().isEmpty() ? pf->fullName() : pf->filePath();
+    // the file moved or deleted: no folder either, the GUI tells it
+    if (path.isEmpty() || !QFileInfo::exists(path)) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("File not found on disk")));
+        return;
+    }
     const QString folder = QFileInfo(path).absolutePath();
     if (folder.isEmpty() || !QFileInfo::exists(folder)) {
         sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("Folder not found")));
@@ -5518,6 +5535,13 @@ bool IpcClientHandler::applyPreferenceNotify(const QString& key, const QCborValu
         thePrefs.setUsenetMetaSelectedFileOnly(val.toBool());
     else if (key == QStringLiteral("usenetWatchDir"))
         thePrefs.setUsenetWatchDir(val.toString());
+    else if (key == QStringLiteral("usenetDownloadDir")) {
+        // typed in by a GUI maybe remote: create it here (like incomingDir)
+        const QString dir = val.toString().trimmed();
+        if (!dir.isEmpty() && !QDir().mkpath(dir))
+            logWarning(QStringLiteral("Can't create Usenet download folder %1").arg(dir));
+        thePrefs.setUsenetDownloadDir(dir);
+    }
     else if (key == QStringLiteral("btWatchDir"))
         thePrefs.setBtWatchDir(val.toString());
     else if (key == QStringLiteral("indexerResultLimit"))

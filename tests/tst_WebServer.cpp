@@ -806,6 +806,7 @@ private slots:
     // Incoming folder browsing — the remote core's stand-in for the file manager
     void incomingRejectsAMissingOrWrongStreamToken();
     void incomingListingShowsFilesAndFolders();
+    void incomingListsTheUsenetFolderAsItsOwnRoot();
     void incomingRefusesToEscapeTheIncomingDir();
     void incomingDownloadSendsTheWholeFileAsAnAttachment();
     void incomingLinksKeepAPercentInTheName();
@@ -3747,6 +3748,39 @@ void tst_WebServer::incomingDetectsAFileWhoseBytesContradictItsName()
     QVERIFY(real.contains(QStringLiteral("cannot decode")));
     QVERIFY(real.contains(QStringLiteral("Open this URL in VLC")));
     QVERIFY(!real.contains(QStringLiteral("fake or a corrupt download")));
+}
+
+// usenetDownloadDir outside incoming: browsable as "!u", listed at the root
+void tst_WebServer::incomingListsTheUsenetFolderAsItsOwnRoot()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString before = m_preferences->usenetDownloadDir();
+    const auto restore = qScopeGuard([&] { m_preferences->setUsenetDownloadDir(before); });
+
+    m_preferences->setUsenetDownloadDir({});
+    QCOMPARE(sendRanged(incomingUrl(QStringLiteral("/api/v1/incoming"), QStringLiteral("path"),
+                                    QStringLiteral("!u")), {}).statusCode, 404);
+
+    QFile f(dir.filePath(QStringLiteral("release.mkv")));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("x");
+    f.close();
+    m_preferences->setUsenetDownloadDir(dir.path());
+    QCOMPARE(m_preferences->usenetDownloadDir(), dir.path());
+
+    const auto root = sendRanged(incomingUrl(QStringLiteral("/api/v1/incoming")), {});
+    QCOMPARE(root.statusCode, 200);
+    QVERIFY2(QString::fromUtf8(root.rawBody).contains(QStringLiteral(">Usenet/<")), root.rawBody.constData());
+
+    const auto un = sendRanged(incomingUrl(QStringLiteral("/api/v1/incoming"), QStringLiteral("path"),
+                                           QStringLiteral("!u")), {});
+    QCOMPARE(un.statusCode, 200);
+    QVERIFY(QString::fromUtf8(un.rawBody).contains(QStringLiteral("release.mkv")));
+
+    const auto escape = sendRanged(incomingUrl(QStringLiteral("/api/v1/incoming"), QStringLiteral("path"),
+                                               QStringLiteral("!u/../")), {});
+    QVERIFY(escape.statusCode == 404 || escape.statusCode == 400);
 }
 
 void tst_WebServer::incomingRefusesToEscapeTheIncomingDir()

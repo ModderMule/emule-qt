@@ -131,6 +131,8 @@ struct BtStreamSpan {
     /// incomplete and priority 0: nothing more of it comes (its bytes are in libtorrent's
     /// part file, not at path)
     bool skipped = false;
+    /// a piece of it is on disk, so its path must exist
+    bool hasBytes = false;
 };
 
 /// One file of a torrent as the archive preview reads it (BtSession::filePreview).

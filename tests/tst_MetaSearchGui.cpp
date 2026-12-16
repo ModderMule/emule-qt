@@ -105,6 +105,7 @@ private slots:
     void webLinksDialog_listsOnionLinks();
     void webLinksDialog_downloadLabelAndMenu();
     void alternativeNamesAreChildRows();
+    void usenetParRowsGoUnderTheirFile();
     void refreshKeepsExpansionAndSelection();
     void mergeTouchesOnlyTheChangedRows();
     void namesStayUnderTheirFileAndSpamStaysLast();
@@ -958,6 +959,71 @@ void tst_MetaSearchGui::alternativeNamesAreChildRows()
     QVERIFY(model.index(1, 0, file).data(SearchResultsModel::ChildRole).toBool());
     QVERIFY(!file.data(SearchResultsModel::ChildRole).toBool());
     QCOMPARE(model.parent(model.index(1, 0, file)), file);
+}
+
+void tst_MetaSearchGui::usenetParRowsGoUnderTheirFile()
+{
+    // A server lists each file of an NZB: the PAR2 rows go under the release's main
+    // row, as the Usenet queue shows them under their NZB.
+    const auto usenet = [](const QString& release, const QString& index, const QString& name, int64_t size) {
+        SearchResultRow r = row(name, 3);
+        r.hash = QStringLiteral("ED2B0310") + index + release;   // file index, release digest
+        r.fileSize = size;
+        return r;
+    };
+    const QString relA = QStringLiteral("AAAAAAAAAAAAAAAAAAAA");
+    const QString relB = QStringLiteral("BBBBBBBBBBBBBBBBBBBB");
+    std::vector<SearchResultRow> rows{
+        usenet(relA, QStringLiteral("0000"), QStringLiteral("Movie.mkv"), 4'000'000'000),
+        usenet(relA, QStringLiteral("0100"), QStringLiteral("Movie.par2"), 40'000),
+        usenet(relA, QStringLiteral("0200"), QStringLiteral("Movie.vol00+01.par2"), 2'000'000),
+        usenet(relA, QStringLiteral("0300"), QStringLiteral("Movie.vol01+02.par2"), 4'000'000),
+        // a release of PAR2 files only, under the index PAR2
+        usenet(relB, QStringLiteral("0000"), QStringLiteral("Other.par2"), 40'000),
+        usenet(relB, QStringLiteral("0100"), QStringLiteral("Other.vol00+01.par2"), 2'000'000),
+        row(QStringLiteral("eD2K.par2"), 0),
+    };
+    rows.back().hash = QStringLiteral("CCCC");
+    SearchResultsModel model;
+    model.setResults(std::move(rows));
+    SearchResultsProxy proxy;
+    proxy.setSourceModel(&model);
+
+    QCOMPARE(model.groupedParCount(), 4);
+    QCOMPARE(proxy.rowCount(), 3);   // Movie.mkv, Other.par2, eD2K.par2
+    QCOMPARE(proxy.hiddenCount(), 0);
+    const QModelIndex movie = model.index(0, 0);
+    QCOMPARE(model.rowCount(movie), 3);
+    QCOMPARE(model.rowCount(model.index(4, 0)), 1);
+    QCOMPARE(model.rowCount(model.index(6, 0)), 0);   // not Usenet: left alone
+
+    // a PAR2 child row is its file: full cells, acts on its own row
+    const QModelIndex par = model.index(0, SearchResultsModel::ColSize, movie);
+    QVERIFY(!par.data().toString().isEmpty());
+    const SearchResultRef ref = model.resultAt(par);
+    QVERIFY(ref && !ref.child);
+    QCOMPARE(ref.row->fileName, QStringLiteral("Movie.par2"));
+    QCOMPARE(model.parChildSourceRow(par), 1);
+    QCOMPARE(model.groupedParRows(0), (QList<int>{1, 2, 3}));
+
+    // sorted by name under the file, index first
+    proxy.sort(SearchResultsModel::ColSize, Qt::DescendingOrder);
+    const QModelIndex movieP = proxy.mapFromSource(movie);
+    QCOMPARE(proxy.index(0, 0, movieP).data().toString(), QStringLiteral("Movie.par2"));
+
+    // a child follows its row's updates
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    model.setKnownType(2, 2);
+    QVERIFY(std::ranges::any_of(changed, [&](const QList<QVariant>& args) {
+        return args.at(0).toModelIndex().parent() == movie;
+    }));
+
+    // the main file leaves: its PAR2 rows go under the next owner, the index PAR2
+    model.removeRow(0);
+    QCOMPARE(model.groupedParCount(), 3);
+    QCOMPARE(model.resultAt(0)->fileName, QStringLiteral("Movie.par2"));
+    QCOMPARE(model.rowCount(model.index(0, 0)), 2);
+    QCOMPARE(proxy.rowCount(), 3);
 }
 
 void tst_MetaSearchGui::refreshKeepsExpansionAndSelection()

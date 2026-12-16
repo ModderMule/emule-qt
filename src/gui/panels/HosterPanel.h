@@ -169,6 +169,8 @@ private:
     [[nodiscard]] static QStringList clipboardLinks();
     /// Opens a complete item's folder.
     void openRow(QTreeWidgetItem* row);
+    /// The core runs here: its paths can be checked on this disk
+    [[nodiscard]] bool localCore() const;
     void copyLinks();
     /// Plays the selected video or audio item through the daemon's stream (seeking: Options).
     void previewItem(qint64 id);

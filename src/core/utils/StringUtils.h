@@ -83,6 +83,13 @@ template <std::integral T>
 /// "1 d 3 h"; "?" for a negative value. Unit words translate under context "Units".
 [[nodiscard]] QString formatSecondsHM(qint64 seconds);
 
+/// Seconds to fetch @p bytesLeft at @p speed B/s: 0 when nothing is left, -1 (unknown)
+/// without speed.
+[[nodiscard]] qint64 etaSeconds(qint64 bytesLeft, qint64 speed);
+
+/// The Remaining cell of the download lists: "ETA (bytes)", e.g. "3:05 mins (1.20 GB)".
+[[nodiscard]] QString formatRemaining(qint64 seconds, qint64 bytesLeft);
+
 /// A duration as MFC CastSecondsToLngHM shows it: "12 Seconds", "3:05 Minutes",
 /// "2:10 Hours", "1 Days 2:10 Hours", "1 Days 5 Minutes"; "?" for a negative value.
 [[nodiscard]] QString formatSecondsLongHM(qint64 seconds);

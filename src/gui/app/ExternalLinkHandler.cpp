@@ -182,8 +182,10 @@ bool ExternalLinkHandler::eventFilter(QObject* watched, QEvent* event)
 #ifdef Q_OS_MACOS
     // Clicking the dock icon when the window is hidden should restore it. Elsewhere
     // any window of ours taking focus (MiniMule, a tray menu) would do the same.
+    // Not once the exit was confirmed: the shutdown splash activates us, and the window
+    // back up got a second Confirm Exit at the final quit.
     if (event->type() == QEvent::ApplicationActivate && m_mainWindow
-        && !m_mainWindow->isVisible()) {
+        && !m_mainWindow->isVisible() && !MainWindow::exitConfirmed()) {
         m_mainWindow->restoreWindow();
     }
 #endif

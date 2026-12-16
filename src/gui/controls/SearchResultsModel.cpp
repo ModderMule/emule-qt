@@ -29,12 +29,14 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QIcon>
+#include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
 
 #include <algorithm>
 #include <functional>
 #include <limits>
+#include <optional>
 #include "utils/DateTimeFormat.h"
 
 namespace eMule {
@@ -276,6 +278,19 @@ QCborMap SearchResultRow::fileRef() const
 SearchResultsModel::SearchResultsModel(QObject* parent)
     : QAbstractItemModel(parent)
 {
+    // a grouped PAR2 row is also shown as a child: its child row changes along
+    connect(this, &QAbstractItemModel::dataChanged, this,
+            [this](const QModelIndex& topLeft, const QModelIndex& bottomRight, const QList<int>& roles) {
+                if (m_parOwner.isEmpty() || topLeft.parent().isValid())
+                    return;
+                for (int row = topLeft.row(); row <= bottomRight.row(); ++row) {
+                    if (row < 0 || row >= static_cast<int>(m_rows.size()))
+                        continue;
+                    const quintptr uid = m_rows[static_cast<size_t>(row)].uid;
+                    if (const QModelIndex first = parChildIndex(uid, topLeft.column()); first.isValid())
+                        emit dataChanged(first, first.siblingAtColumn(bottomRight.column()), roles);
+                }
+            });
 }
 
 QModelIndex SearchResultsModel::index(int row, int column, const QModelIndex& parent) const
@@ -305,7 +320,8 @@ int SearchResultsModel::rowCount(const QModelIndex& parent) const
     if (parent.internalId() != 0 || parent.column() != 0
         || parent.row() >= static_cast<int>(m_rows.size()))
         return 0;
-    return static_cast<int>(m_rows[static_cast<size_t>(parent.row())].children.size());
+    const SearchResultRow& r = m_rows[static_cast<size_t>(parent.row())];
+    return static_cast<int>(r.children.size()) + static_cast<int>(m_parKids.value(r.uid).size());
 }
 
 int SearchResultsModel::columnCount(const QModelIndex& /*parent*/) const
@@ -328,8 +344,15 @@ SearchResultRef SearchResultsModel::resultAt(const QModelIndex& index) const
         return {resultAt(index.row()), nullptr};
 
     const SearchResultRow* file = resultAt(rowOfUid(index.internalId()));
-    if (!file || index.row() < 0 || index.row() >= static_cast<int>(file->children.size()))
+    if (!file || index.row() < 0)
         return {};
+    const int names = static_cast<int>(file->children.size());
+    if (index.row() >= names) {
+        // a grouped PAR2 row: the file itself, not a name
+        const QList<quintptr> kids = m_parKids.value(file->uid);
+        const int k = index.row() - names;
+        return k < kids.size() ? SearchResultRef{resultAt(rowOfUid(kids[k])), nullptr} : SearchResultRef{};
+    }
     return {file, &file->children[static_cast<size_t>(index.row())]};
 }
 
@@ -682,6 +705,8 @@ void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
     // Rows that cannot be told apart by hash: nothing to match on, start over
     if (incomingByHash.size() != static_cast<qsizetype>(incoming.size())) {
         beginResetModel();
+        m_parKids.clear();
+        m_parOwner.clear();
         m_rows = std::move(incoming);
         for (auto& row : m_rows)
             row.uid = m_nextUid++;
@@ -689,6 +714,8 @@ void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
         endResetModel();
         updateHasMeta();
         updateTwins();
+        updateParGroups();
+        emit parGroupsChanged();
         return;
     }
 
@@ -747,6 +774,7 @@ void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
     }
     updateHasMeta();
     updateTwins();
+    updateParGroups();
 }
 
 bool SearchResultsModel::mergeResults(std::vector<SearchResultRow> changed)
@@ -797,6 +825,7 @@ bool SearchResultsModel::mergeResults(std::vector<SearchResultRow> changed)
     }
     updateHasMeta();
     updateTwins();
+    updateParGroups();
     return true;
 }
 
@@ -852,6 +881,7 @@ void SearchResultsModel::removeRow(int row)
     endRemoveRows();
     updateHasMeta();
     updateTwins();
+    updateParGroups();
 }
 
 void SearchResultsModel::removeChild(int row, int childRow)
@@ -898,6 +928,34 @@ std::vector<const SearchResultRow*> SearchResultsModel::twinsOf(const SearchResu
 bool SearchResultsModel::isMergedTwin(int row) const
 {
     return row >= 0 && row < static_cast<int>(m_rows.size()) && m_merged.contains(m_rows[static_cast<size_t>(row)].uid);
+}
+
+bool SearchResultsModel::isGroupedPar(int row) const
+{
+    return row >= 0 && row < static_cast<int>(m_rows.size()) && m_parOwner.contains(m_rows[static_cast<size_t>(row)].uid);
+}
+
+int SearchResultsModel::parChildSourceRow(const QModelIndex& index) const
+{
+    if (!index.isValid() || index.model() != this || index.internalId() == 0)
+        return -1;
+    const SearchResultRow* file = resultAt(rowOfUid(index.internalId()));
+    if (!file)
+        return -1;
+    const int k = index.row() - static_cast<int>(file->children.size());
+    const QList<quintptr> kids = m_parKids.value(file->uid);
+    return k >= 0 && k < kids.size() ? rowOfUid(kids[k]) : -1;
+}
+
+QList<int> SearchResultsModel::groupedParRows(int row) const
+{
+    QList<int> out;
+    if (row < 0 || row >= static_cast<int>(m_rows.size()))
+        return out;
+    for (const quintptr uid : m_parKids.value(m_rows[static_cast<size_t>(row)].uid))
+        if (const int r = rowOfUid(uid); r >= 0)
+            out.append(r);
+    return out;
 }
 
 void SearchResultsModel::updateTwins()
@@ -975,6 +1033,188 @@ QString SearchResultsModel::twinsTooltip(const SearchResultRow& r) const
     if (!torrents.isEmpty())
         text += tr("Also found as a torrent:") + u'\n' + torrents.join(u'\n') + u'\n';
     return text + tr("Its data is used for this download too (candidate files).");
+}
+
+namespace {
+
+bool isParName(const QString& name)
+{
+    return name.endsWith(u".par2", Qt::CaseInsensitive);
+}
+
+/// "Movie.vol03+04.par2" → "movie"; "Movie.mkv.par2" → "movie.mkv"
+QString parBase(const QString& name)
+{
+    static const QRegularExpression vol(QStringLiteral(R"(\.vol\d+[+-]\d+$)"),
+                                        QRegularExpression::CaseInsensitiveOption);
+    QString base = name.left(name.size() - 5).toLower();
+    base.remove(vol);
+    return base;
+}
+
+/// The main PAR2 file of a set ("Movie.par2"), not a recovery volume
+bool isParIndex(const QString& name)
+{
+    return parBase(name) == name.left(name.size() - 5).toLower();
+}
+
+/// Name and up to 3 extensions stripped: "Movie.part01.rar" → movie.part01.rar, movie.part01, movie
+QStringList nameStems(const QString& name)
+{
+    QStringList stems{name.toLower()};
+    for (int i = 0; i < 3; ++i) {
+        const QString& last = stems.constLast();
+        const qsizetype dot = last.lastIndexOf(u'.');
+        if (dot <= 0)
+            break;
+        stems.append(last.left(dot));
+    }
+    return stems;
+}
+
+} // namespace
+
+void SearchResultsModel::updateParGroups()
+{
+    // what each PAR2 row of a Usenet release goes under: a file of its base name
+    // (same release first), else the release's whole-set row, its largest file,
+    // or a recovery volume under its set's index PAR2
+    QHash<quintptr, QList<quintptr>> groups;
+    const bool anyPar = std::ranges::any_of(m_rows, [](const SearchResultRow& r) {
+        return r.isUsenet() && !r.isUsenetWholeSet() && isParName(r.fileName);
+    });
+    if (anyPar) {
+        QHash<QString, QList<size_t>> byStem;       // non-PAR Usenet rows
+        QHash<QString, size_t> wholeSet;             // release key → whole-set row
+        QHash<QString, size_t> largestFile;          // release key → largest non-PAR file row
+        QHash<QString, QList<size_t>> parIndexByBase;
+        for (size_t i = 0; i < m_rows.size(); ++i) {
+            const SearchResultRow& r = m_rows[i];
+            if (!r.isUsenet())
+                continue;
+            if (!r.isUsenetWholeSet() && isParName(r.fileName)) {
+                if (isParIndex(r.fileName))
+                    parIndexByBase[parBase(r.fileName)].append(i);
+                continue;
+            }
+            for (const QString& stem : nameStems(r.fileName))
+                byStem[stem].append(i);
+            const QString key = r.usenetReleaseKey();
+            if (key.isEmpty())
+                continue;
+            if (r.isUsenetWholeSet()) {
+                wholeSet.insert(key, i);
+            } else if (const auto it = largestFile.constFind(key);
+                       it == largestFile.cend() || m_rows[it.value()].fileSize < r.fileSize) {
+                largestFile.insert(key, i);
+            }
+        }
+        // same release first, then the largest
+        const auto pick = [this](const QList<size_t>& rows, const QString& key, size_t self) -> std::optional<size_t> {
+            std::optional<size_t> best;
+            const auto rank = [&](size_t i) {
+                return std::pair{m_rows[i].usenetReleaseKey() == key, m_rows[i].fileSize};
+            };
+            for (const size_t i : rows)
+                if (i != self && (!best || rank(*best) < rank(i)))
+                    best = i;
+            return best;
+        };
+
+        QHash<size_t, size_t> ownerOf;   // PAR2 row → owner row
+        for (size_t i = 0; i < m_rows.size(); ++i) {
+            const SearchResultRow& p = m_rows[i];
+            if (!p.isUsenet() || p.isUsenetWholeSet() || !isParName(p.fileName))
+                continue;
+            const QString base = parBase(p.fileName);
+            const QString key = p.usenetReleaseKey();
+            std::optional<size_t> owner = pick(byStem.value(base), key, i);
+            if (!owner && !key.isEmpty() && wholeSet.contains(key))
+                owner = wholeSet.value(key);
+            if (!owner && !key.isEmpty() && largestFile.contains(key))
+                owner = largestFile.value(key);
+            if (!owner && !isParIndex(p.fileName))
+                owner = pick(parIndexByBase.value(base), key, i);
+            if (owner)
+                ownerOf.insert(i, *owner);
+        }
+        // only one level: an index PAR2 that went under a file takes its volumes along
+        for (auto it = ownerOf.begin(); it != ownerOf.end(); ++it) {
+            if (const auto up = ownerOf.constFind(it.value()); up != ownerOf.cend())
+                it.value() = up.value();
+        }
+        for (size_t i = 0; i < m_rows.size(); ++i)   // row order, not hash order
+            if (const auto it = ownerOf.constFind(i); it != ownerOf.cend())
+                groups[m_rows[it.value()].uid].append(m_rows[i].uid);
+    }
+
+    // owners gone with their rows: their child rows went with them
+    for (auto it = m_parKids.begin(); it != m_parKids.end();) {
+        if (rowOfUid(it.key()) < 0)
+            it = m_parKids.erase(it);
+        else
+            ++it;
+    }
+    if (groups == m_parKids)
+        return;
+
+    QSet<quintptr> owners;
+    for (auto it = m_parKids.cbegin(); it != m_parKids.cend(); ++it)
+        owners.insert(it.key());
+    for (auto it = groups.cbegin(); it != groups.cend(); ++it)
+        owners.insert(it.key());
+    for (const quintptr owner : std::as_const(owners)) {
+        const int row = rowOfUid(owner);
+        const QList<quintptr> fresh = groups.value(owner);
+        QList<quintptr> kids = m_parKids.value(owner);
+        if (kids == fresh)
+            continue;
+        const QModelIndex parentIdx = index(row, 0);
+        const int names = static_cast<int>(m_rows[static_cast<size_t>(row)].children.size());
+        // kept ones stay where they are, so a selected PAR2 child stays selected
+        for (int k = static_cast<int>(kids.size()) - 1; k >= 0; --k) {
+            if (fresh.contains(kids[k]))
+                continue;
+            beginRemoveRows(parentIdx, names + k, names + k);
+            kids.removeAt(k);
+            m_parKids[owner] = kids;
+            endRemoveRows();
+        }
+        QList<quintptr> added;
+        for (const quintptr uid : fresh)
+            if (!kids.contains(uid))
+                added.append(uid);
+        if (!added.isEmpty()) {
+            const int first = names + static_cast<int>(kids.size());
+            beginInsertRows(parentIdx, first, first + static_cast<int>(added.size()) - 1);
+            m_parKids[owner] = kids + added;
+            endInsertRows();
+        }
+        if (m_parKids.value(owner).isEmpty())
+            m_parKids.remove(owner);
+    }
+
+    QHash<quintptr, quintptr> parOwner;
+    for (auto it = m_parKids.cbegin(); it != m_parKids.cend(); ++it)
+        for (const quintptr uid : it.value())
+            parOwner.insert(uid, it.key());
+    if (parOwner != m_parOwner) {
+        m_parOwner = std::move(parOwner);
+        emit parGroupsChanged();
+    }
+}
+
+QModelIndex SearchResultsModel::parChildIndex(quintptr uid, int column) const
+{
+    const auto owner = m_parOwner.constFind(uid);
+    if (owner == m_parOwner.cend())
+        return {};
+    const int row = rowOfUid(owner.value());
+    const qsizetype k = m_parKids.value(owner.value()).indexOf(uid);
+    if (row < 0 || k < 0)
+        return {};
+    const int names = static_cast<int>(m_rows[static_cast<size_t>(row)].children.size());
+    return createIndex(names + static_cast<int>(k), column, owner.value());
 }
 
 /// MFC GetSearchItemColor: a part file in PS_PAUSED.

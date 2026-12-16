@@ -120,6 +120,9 @@ QJsonObject componentSchemas()
         {s("status"), schemaString(s("ready (running), empty, waitingforhash, hashing, error, "
                                      "insufficient (disk full), paused, completing, complete."))},
         {s("datarate"), schemaInteger(s("Current download speed in bytes per second."))},
+        {s("remaining"), schemaInteger(s("Bytes left to download; 0 when complete."))},
+        {s("remainingTime"), schemaInteger(s("Seconds left at the current speed; -1 = unknown (no speed), "
+                                              "0 when complete."))},
         {s("sourceCount"), schemaInteger(s("Peers known to have the file."))},
         {s("transferringSrcCount"), schemaInteger(s("Peers sending right now."))},
         {s("a4afSourceCount"), schemaInteger(s("Peers that have the file but are busy with another "

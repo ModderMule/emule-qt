@@ -14,6 +14,7 @@
 #include "search/SearchFile.h"
 #include "server/Server.h"
 #include "utils/OtherFunctions.h"
+#include "utils/StringUtils.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -56,6 +57,20 @@ namespace eMule {
 // Entity serializers
 // ---------------------------------------------------------------------------
 
+/// The Remaining column of every download list: "remaining" bytes left, "remainingTime"
+/// seconds at the current speed; -1 = unknown (no speed or size). Both 0 when done.
+inline void insertRemaining(QJsonObject& o, bool done, qint64 bytesLeft, qint64 seconds)
+{
+    o.insert(QStringLiteral("remaining"), done ? 0 : (bytesLeft >= 0 ? bytesLeft : -1));
+    o.insert(QStringLiteral("remainingTime"), done ? 0 : (bytesLeft >= 0 ? seconds : -1));
+}
+
+/// insertRemaining() from bytes left and a speed in B/s.
+inline void insertRemainingAt(QJsonObject& o, bool done, qint64 bytesLeft, qint64 speed)
+{
+    insertRemaining(o, done, bytesLeft, bytesLeft >= 0 ? etaSeconds(bytesLeft, speed) : -1);
+}
+
 /// Fake-file verdict: the three fields a download and a search result share.
 inline void insertFakeVerdict(QJsonObject& o, const FakeFileVerdict& verdict, bool judged = true)
 {
@@ -85,6 +100,9 @@ inline void insertFakeVerdict(QJsonObject& o, const FakeFileVerdict& verdict, bo
         {QStringLiteral("category"),             static_cast<qint64>(f.category())},
     };
     insertFakeVerdict(o, f.fakeVerdict());
+    const PartFileStatus st = f.status();
+    insertRemaining(o, st == PartFileStatus::Complete || st == PartFileStatus::Completing,
+                    qint64(f.fileSize() - f.completedSize()), qint64(f.shownTimeRemaining()));
     return o;
 }
 

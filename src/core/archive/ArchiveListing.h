@@ -71,6 +71,7 @@ struct ArchiveListing {
     int fileCount = 0;    ///< without directories
     bool hasCrcAndComment = false;   ///< ZIP / RAR / ACE
     bool needsData = false;          ///< nothing listed, more of the file may tell
+    bool gone = false;               ///< had bytes, file moved or deleted: nothing read
     /// What to fetch to list more: inclusive ranges of the file, the first one first. A lone
     /// file's only.
     ArchiveGaps wanted;

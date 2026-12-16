@@ -5,6 +5,7 @@
 
 #include "webserver/WebServer.h"
 #include "webserver/ApiOpBuilder.h"
+#include "webserver/JsonSerializers.h"
 #include "utils/HosterLinkPrivacy.h"
 
 #include <QCborMap>
@@ -62,6 +63,9 @@ const QStringList& ed3kPriorityNames()
     o.insert(L("state"), ed3kStateNames().value(int(state), s("unknown")));
     const auto priority = row.value(L("priority")).toInteger();
     o.insert(L("priority"), ed3kPriorityNames().value(int(priority), s("normal")));
+    const qint64 size = row.value(L("size")).toInteger();
+    insertRemainingAt(o, state == 3, size > 0 ? size - row.value(L("done")).toInteger() : -1,
+                      row.value(L("rate")).toInteger());
     return o;
 }
 
@@ -87,6 +91,9 @@ const QStringList& hosterStateNames()
     const auto state = row.value(L("state")).toInteger();
     o.insert(L("state"), hosterStateNames().value(int(state), s("unknown")));
     o.insert(L("linkLooksPrivate"), linkLooksPrivate(row.value(L("url")).toString()));
+    const qint64 size = row.value(L("size")).toInteger();
+    insertRemainingAt(o, state == 8, size > 0 ? size - row.value(L("done")).toInteger() : -1,
+                      row.value(L("speed")).toInteger());
     return o;
 }
 
@@ -162,7 +169,8 @@ void WebServer::addEd3kOperations()
         Operation op = make("ed3k.downloads", Method::Get, "/api/v1/ed3k/downloads", "ed3k",
                             "List ed3k downloads",
                             "The ed3k download queue (files named by a 64-hex BLAKE3 root). Sizes "
-                            "are bytes, rate is bytes per second. A completed download stays "
+                            "are bytes, rate is bytes per second. remaining: bytes left, remainingTime: "
+                            "seconds left at the current rate (-1 = unknown). A completed download stays "
                             "listed until cleared.");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("ed3k_downloads_list");
@@ -362,7 +370,8 @@ void WebServer::addHosterOperations()
                             "List hoster downloads",
                             "Downloads from one-click hosters and web links, resolved by the "
                             "hoster plugins: state, size and done in bytes, speed in bytes/s, "
-                            "package. \"needsUser\" waits for a captcha or password in the app. viaProxy: "
+                            "package; remaining: bytes left, remainingTime: seconds at the current speed "
+                            "(-1 = unknown). \"needsUser\" waits for a captcha or password in the app. viaProxy: "
                             "downloaded through hoster proxies; unverified: complete, downloaded that way and not proven, "
                             "so not shared; linkLooksPrivate: the link may carry a login or session.");
         op.flags = ReadOnly | Paged;

@@ -554,6 +554,7 @@ private:
     struct IncomingDirs {
         QString global;
         QHash<int, QString> categories;   ///< only categories with a folder of their own
+        QString usenet;                   ///< usenetDownloadDir, "!u"; empty when unset or = global
     };
     [[nodiscard]] IncomingDirs incomingDirs() const;
 
@@ -570,6 +571,7 @@ private:
         QString root;
         QString remainder;
         int categoryIndex = -1;
+        bool usenet = false;   ///< "!u": the Usenet download folder
     };
     /// Canonicalises: any thread.
     [[nodiscard]] static IncomingRoot splitIncomingPath(const IncomingDirs& dirs, const QString& relPath);

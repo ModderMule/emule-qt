@@ -537,6 +537,9 @@ bool DaemonApp::start()
             if (!f)
                 return;
             m_usenetLanded.rename(oldPath, f->filePath());
+            // moved outside eMule: the Usenet history follows
+            if (auto* queue = m_usenetSession ? m_usenetSession->queue() : nullptr)
+                queue->relocatePublished(oldPath, f->filePath());
 #ifdef EMULE_HAVE_ED3K
             m_hosterLanded.rename(oldPath, f->filePath());
 #endif
@@ -557,6 +560,17 @@ bool DaemonApp::start()
                 theApp.sharedFileList->dropNeverShared();
             if (m_usenetLanded.blocking())
                 syncEd3kAliasOnly();
+        });
+        // Move to of a complete release: its share follows (same name, size and date: no rehash)
+        connect(queue, &usenet::UsenetQueue::fileRelocated, this, [this](const QString& from, const QString& to) {
+            if (theApp.uploadQueue)
+                theApp.uploadQueue->releaseUploadFile(from);
+            m_usenetLanded.rename(from, to);
+            noteSharedOriginsOf(pathKeysOf({to}));
+            if (!theApp.sharedFileList || m_usenetLanded.blocking())
+                return;
+            if (!theApp.sharedFileList->shareCompletedFile(to))
+                logDebug([&]() -> QString { return QStringLiteral("Usenet: %1 is not shared").arg(to); });
         });
     }
     if (thePrefs.usenetEnabled() && !m_enginesHeld)

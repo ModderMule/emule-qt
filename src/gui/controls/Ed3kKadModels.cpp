@@ -291,6 +291,9 @@ QString Ed3kKadLookupsModel::kindText(int kind)
     case 13: return tr("Alias");
     case 14: return tr("Name");
     case 15: return tr("Name claim");
+    case 16: return tr("Mail");
+    case 17: return tr("Proxy");
+    case 18: return tr("Service");
     default: return tr("Kind %1").arg(kind);
     }
 }

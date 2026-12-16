@@ -30,7 +30,7 @@ std::vector<SaveFolderSpace> folders()
         out.push_back({QStringLiteral("torrent"), bt.isEmpty() ? incoming : bt, {}});
     }
     if (thePrefs.usenetEnabled())
-        out.push_back({QStringLiteral("usenet"), thePrefs.incomingDirForCategory(0), {}});
+        out.push_back({QStringLiteral("usenet"), thePrefs.usenetDirForCategory(0), {}});
     if (thePrefs.hosterDownloadsOn())
         out.push_back({QStringLiteral("hoster"), incoming, {}});   // extracts into incoming/<package>
     return out;

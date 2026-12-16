@@ -5,6 +5,8 @@
 ///
 /// Top-level rows are files. A file found under more than one name has one child
 /// row per name, as MFC's list does (srchybrid/SearchListCtrl.cpp:1151-1210).
+/// Usenet PAR2 rows are shown as children of their release's main row, after the
+/// names (the proxy hides their own top-level row).
 
 #include <QCborArray>
 #include <QCborMap>
@@ -283,6 +285,15 @@ public:
     /// Rows shown in other rows.
     [[nodiscard]] int mergedTwinCount() const { return static_cast<int>(m_merged.size()); }
 
+    /// A Usenet PAR2 row shown as a child of its release's main row: left out of the top level.
+    [[nodiscard]] bool isGroupedPar(int row) const;
+    /// PAR2 rows shown under other rows.
+    [[nodiscard]] int groupedParCount() const { return static_cast<int>(m_parOwner.size()); }
+    /// Top-level row of the PAR2 file a child index shows; -1 for any other index.
+    [[nodiscard]] int parChildSourceRow(const QModelIndex& index) const;
+    /// Top-level rows of the PAR2 files grouped under @p row.
+    [[nodiscard]] QList<int> groupedParRows(int row) const;
+
     /// hash → is that download paused or stopped (MFC Fg_DownloadStopped). Empty = never.
     using PausedLookup = std::function<bool(const QString& hash)>;
     void setPausedLookup(PausedLookup lookup);
@@ -290,6 +301,8 @@ public:
 signals:
     /// twinsOf / isMergedTwin changed: the proxy filters again.
     void twinsChanged();
+    /// isGroupedPar changed: the proxy filters again.
+    void parGroupsChanged();
 
 private:
     [[nodiscard]] QVariant childData(const SearchResultRow& r, const SearchChildRow& c,
@@ -304,6 +317,10 @@ private:
     /// Pairs eD2K / ed3k rows with torrent / eD2K rows of one file (twinsOf), while candidate files are on.
     void updateTwins();
     [[nodiscard]] QString twinsTooltip(const SearchResultRow& r) const;
+    /// Groups Usenet PAR2 rows under their release's main row; child rows inserted/removed.
+    void updateParGroups();
+    /// Child row of PAR2 row @p uid under its owner (names come first); invalid if not grouped.
+    [[nodiscard]] QModelIndex parChildIndex(quintptr uid, int column) const;
 
     std::vector<SearchResultRow> m_rows;
     QHash<quintptr, int> m_rowByUid;
@@ -316,6 +333,9 @@ private:
     /// eD2K row uid → uids of its torrent twins; the twins themselves
     QHash<quintptr, QList<quintptr>> m_twins;
     QSet<quintptr> m_merged;
+    /// owner uid → its PAR2 rows' uids (child rows after the names); PAR2 uid → owner uid
+    QHash<quintptr, QList<quintptr>> m_parKids;
+    QHash<quintptr, quintptr> m_parOwner;
 };
 
 } // namespace eMule

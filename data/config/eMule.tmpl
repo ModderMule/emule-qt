@@ -1169,6 +1169,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
    <th class="opt">{{Completed}}</th>
    <th>{{Progress}}</th>
    <th>{{Speed}}</th>
+   <th class="opt">{{Remaining}}</th>
    <th class="opt">{{Sources}}</th>
    <th class="opt">{{Priority}}</th>
    <th class="opt">{{Confidence}}</th>
@@ -1207,6 +1208,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
   </div>
  </td>
  <td class="right">[DownloadSpeed]</td>
+ <td class="right opt">[DownloadRemaining]</td>
  <td class="center opt">[DownloadSources]</td>
  <td class="center opt">[DownloadPriority]</td>
  <td class="center opt confidence-[DownloadConfidenceKey]" title="[DownloadConfidenceTitle]">[DownloadConfidence]</td>
@@ -1792,6 +1794,7 @@ unRestore();
     <th class="left">{{Status}}</th>
     <th>{{Down}}</th>
     <th class="opt">{{Up}}</th>
+    <th class="opt">{{Remaining}}</th>
     <th class="opt">{{Seeds}}</th>
     <th class="opt">{{Peers}}</th>
     <th class="opt">{{Ratio}}</th>
@@ -1863,6 +1866,7 @@ unRestore();
  <td class="left">[TorrentStatus]</td>
  <td class="right">[TorrentDown]</td>
  <td class="right opt">[TorrentUp]</td>
+ <td class="right opt">[TorrentRemaining]</td>
  <td class="center opt">[TorrentSeeds]</td>
  <td class="center opt">[TorrentPeers]</td>
  <td class="center opt">[TorrentRatio]</td>
@@ -1912,6 +1916,7 @@ unRestore();
     <th class="opt">{{Size}}</th>
     <th>{{Progress}}</th>
     <th>{{Speed}}</th>
+    <th class="opt">{{Remaining}}</th>
     <th class="left">{{Status}}</th>
    </tr>
   </thead>
@@ -2042,6 +2047,7 @@ function hosterProxy(f){
   </div>
  </td>
  <td class="right">[HosterSpeed]</td>
+ <td class="right opt">[HosterRemaining]</td>
  <td class="left" title="[HosterStatusTitle]">[HosterStatus] <i title="[HosterMarkTitle]">[HosterMark]</i></td>
 </tr>
 <--TMPL_HOSTER_LINE_END-->
@@ -2549,6 +2555,7 @@ function hosterProxy(f){
     <th>{{Progress}}</th>
     <th class="left">{{Status}}</th>
     <th>{{Speed}}</th>
+    <th class="opt">{{Remaining}}</th>
     <th class="opt">{{Sources}}</th>
     <th class="opt">{{Priority}}</th>
    </tr>
@@ -2574,6 +2581,7 @@ function hosterProxy(f){
  </td>
  <td class="left">[Ed3kStatus]</td>
  <td class="right">[Ed3kSpeed]</td>
+ <td class="right opt">[Ed3kRemaining]</td>
  <td class="center opt">[Ed3kSources]</td>
  <td class="center opt">[Ed3kPriority]</td>
 </tr>

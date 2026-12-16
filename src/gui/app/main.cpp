@@ -815,8 +815,9 @@ private:
             release();   // gone or detached meanwhile: a plain quit
             return;
         }
-        // As a plain quit would: Confirm Exit, window state saved
-        if (m_window && m_window->isVisible()) {
+        // As a plain quit would: Confirm Exit, window state saved. Hidden too (tray):
+        // closeEvent shows it to ask, so the box comes before the splash, never after
+        if (m_window && !eMule::MainWindow::exitConfirmed()) {
             m_window->close();
             if (m_window->isVisible())
                 return;   // answered No

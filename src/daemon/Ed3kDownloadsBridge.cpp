@@ -743,6 +743,10 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_u
     const auto info = s_downloads->info(*r);
     if (!info || info->state == ed3k::Ed3kDownloadInfo::State::Failed || info->path.isEmpty())
         return src;
+    // had bytes (running or complete), file moved or deleted: 404, the GUI tells it
+    if ((info->done > 0 || info->state == ed3k::Ed3kDownloadInfo::State::Complete)
+        && !QFileInfo::exists(info->path))
+        return src;
     const auto held = s_downloads->playFrom(*r, std::uint64_t(offset), steer);
     if (!held)
         return src;

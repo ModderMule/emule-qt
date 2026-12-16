@@ -1518,6 +1518,52 @@ private slots:
         QCOMPARE(bad.btMixedModeAlgorithm(), 0);
     }
 
+    // usenetDownloadDir: category > Usenet folder > incoming; a share root; temp refused; YAML
+    void usenetDownloadDir_resolvesSharesAndPersists()
+    {
+        TempDir tmp;
+        const QString incoming = tmp.filePath(QStringLiteral("in"));
+        const QString un = tmp.filePath(QStringLiteral("usenet"));
+        const QString cat = tmp.filePath(QStringLiteral("cat"));
+        const QString temp = tmp.filePath(QStringLiteral("temp"));
+        for (const QString& d : {incoming, un, cat, temp})
+            QVERIFY(QDir().mkpath(d));
+        const auto file = tmp.filePath(QStringLiteral("usenet.yaml"));
+        {
+            Preferences prefs;
+            prefs.setIncomingDir(incoming);
+            prefs.setTempDirs({temp});
+            prefs.setCategories({DownloadCategory{.title = QStringLiteral("All")},
+                                 DownloadCategory{.title = QStringLiteral("Cat"), .incomingPath = cat},
+                                 DownloadCategory{.title = QStringLiteral("Plain")}});
+            QCOMPARE(prefs.usenetDirForCategory(0), incoming);
+            QVERIFY(!prefs.allIncomingDirs().contains(un));
+
+            prefs.setUsenetDownloadDir(QStringLiteral(" %1 ").arg(un));
+            QCOMPARE(prefs.usenetDownloadDir(), un);
+            QCOMPARE(prefs.usenetDirForCategory(0), un);
+            QCOMPARE(prefs.usenetDirForCategory(2), un);    // no folder of its own
+            QCOMPARE(prefs.usenetDirForCategory(1), cat);   // own folder wins
+            QCOMPARE(prefs.incomingDirForCategory(0), incoming);   // eD2K unaffected
+            QVERIFY(prefs.allIncomingDirs().contains(un));   // shared like incoming
+            QVERIFY(prefs.toIpcMap().contains(QStringLiteral("usenetDownloadDir")));
+            QVERIFY(findPreferenceSpec(QStringLiteral("usenetDownloadDir")));
+            QVERIFY(prefs.saveTo(file));
+
+            // gone (unmounted): back to incoming
+            QVERIFY(QDir(un).removeRecursively());
+            QCOMPARE(prefs.usenetDirForCategory(0), incoming);
+            QVERIFY(!QFileInfo::exists(un));   // not recreated
+
+            // inside temp: refused, would never be shared
+            prefs.setUsenetDownloadDir(temp + QStringLiteral("/sub"));
+            QVERIFY(prefs.usenetDownloadDir().isEmpty());
+        }
+        Preferences loaded;
+        QVERIFY(loaded.load(file));
+        QCOMPARE(loaded.usenetDownloadDir(), un);
+    }
+
     // Schema holds REST/IPC writes to the documented ranges
     void bittorrent_schema()
     {

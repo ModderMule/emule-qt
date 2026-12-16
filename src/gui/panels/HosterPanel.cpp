@@ -26,6 +26,7 @@
 #include "utils/Clipboard.h"
 #include "utils/ContainerDrop.h"
 #include "utils/CountryFlags.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/HosterIcons.h"
 #include "utils/ListActivation.h"
@@ -80,6 +81,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <memory>
 
 namespace eMule {
@@ -89,7 +91,7 @@ using Ipc::IpcMsgType;
 
 namespace {
 
-enum Column { ColName, ColSize, ColProgress, ColSpeed, ColHoster, ColStatus, ColSource, ColNumber, ColCount };   // append only: saved layouts
+enum Column { ColName, ColSize, ColProgress, ColSpeed, ColHoster, ColStatus, ColSource, ColNumber, ColRemaining, ColCount };   // append only: saved layouts
 
 /// ColName data: the item id (0 on a package row) and the package id of a package row
 constexpr int kItemIdRole = Qt::UserRole + 1;
@@ -117,9 +119,16 @@ constexpr int kStateFailed = 12;
 /// a container sent to the core; DLCs are a few KiB (the core's cap)
 constexpr qint64 kMaxContainerBytes = 4 * 1024 * 1024;
 /// Ed3kHosterJoin::Reason
+constexpr int kReasonHosterQuota = 9;
 constexpr int kReasonUnpacked = 32;
 constexpr int kReasonUnpackFailed = 33;
 constexpr int kReasonUnpackPassword = 34;
+
+/// Red bar: won't download by itself. A quota ends, so it stays blue (older cores failed it).
+bool barFailed(int state, qint64 reason)
+{
+    return state > kStateComplete && !(state == kStateFailed && reason == kReasonHosterQuota);
+}
 
 /// @p it can stream to a player: bytes are coming, and a muxed stream download (HLS/DASH)
 /// without peers' blocks only once complete
@@ -311,6 +320,13 @@ QString folderOf(const QCborMap& it)
     return QFileInfo(it.value(QStringLiteral("file")).toString()).absolutePath();
 }
 
+/// What "Open folder" needs on disk: the extracted folder (its archives may be gone), else the file
+QString openTargetOf(const QCborMap& it)
+{
+    return it.value(QStringLiteral("reason")).toInteger() == kReasonUnpacked ? folderOf(it)
+                                                                              : it.value(QStringLiteral("file")).toString();
+}
+
 /// Sorts numbers by the value kept in UserRole, text otherwise.
 class HosterRow : public QTreeWidgetItem {
 public:
@@ -371,6 +387,20 @@ void setBar(QTreeWidgetItem* row, const QList<std::pair<qint64, qint64>>& parts,
     row->setData(ColProgress, kTorrentBarCompleteRole, complete);
     row->setData(ColProgress, kTorrentBarPausedRole, paused);
     row->setData(ColProgress, kTorrentBarSourcesRole, ok ? 1 : 0);
+}
+
+/// Remaining as in Transfers: "ETA (bytes)"; blank when done or the size is unknown
+/// (@p bytesLeft < 0). Unknown ETA sorts as the longest.
+void setRemaining(QTreeWidgetItem* row, bool complete, qint64 bytesLeft, qint64 speed)
+{
+    if (complete || bytesLeft < 0) {
+        row->setText(ColRemaining, QString());
+        row->setData(ColRemaining, Qt::UserRole, complete ? QVariant(qint64(0)) : QVariant());
+        return;
+    }
+    const qint64 secs = etaSeconds(bytesLeft, speed);
+    row->setText(ColRemaining, formatRemaining(secs, bytesLeft));
+    row->setData(ColRemaining, Qt::UserRole, secs >= 0 ? secs : std::numeric_limits<qint64>::max());
 }
 
 } // namespace
@@ -526,7 +556,7 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_tree->setObjectName(QStringLiteral("hosterList"));
     m_tree->setColumnCount(ColCount);
     m_tree->setHeaderLabels({tr("File Name"), tr("Size"), tr("Progress"), tr("Speed"), tr("Hoster"), tr("Status"),
-                             tr("Source"), tr("Number")});
+                             tr("Source"), tr("Number"), tr("Remaining")});
     m_tree->headerItem()->setToolTip(ColNumber, tr("The order the downloads were added in"));
     m_tree->setRootIsDecorated(true);   // packages hold their items
     m_tree->setUniformRowHeights(true);
@@ -543,6 +573,17 @@ HosterPanel::HosterPanel(QWidget* parent)
     const int savedColumns = theUiState.headerStateSectionCount(QStringLiteral("hosterList"));
     m_tree->bindColumns(QStringLiteral("hosterList"), {320});
     placeAddedOrderColumn(m_tree, QStringLiteral("hosterList"), ColNumber, ColStatus, savedColumns);
+    // a layout saved before Remaining: put it behind Speed, as in Transfers
+    if (savedColumns <= ColRemaining) {
+        QHeaderView* hdr = m_tree->header();
+        const int from = hdr->visualIndex(ColRemaining);
+        int to = hdr->visualIndex(ColSpeed);
+        if (to < from)
+            ++to;
+        hdr->moveSection(from, to);
+        hdr->resizeSection(ColRemaining, 110);
+        theUiState.captureHeaderState(hdr, QStringLiteral("hosterList"));
+    }
     // After the restore: an older saved state pinned the name column to Stretch
     m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
     m_textFilter->setIgnoredColumns({ColProgress});   // bar only
@@ -1133,7 +1174,7 @@ void HosterPanel::updatePackage(qint64 id)
         done += itemDone;
         parts.append({itemSize, itemDone});
         paused += state == kStatePaused ? 1 : 0;
-        failed += state > kStateComplete ? 1 : 0;
+        failed += barFailed(state, it.value(QStringLiteral("reason")).toInteger()) ? 1 : 0;
         speed += it.value(QStringLiteral("speed")).toInteger();
         complete += state == kStateComplete ? 1 : 0;
         downloading += state == kStateDownloading ? 1 : 0;
@@ -1158,6 +1199,7 @@ void HosterPanel::updatePackage(qint64 id)
     row->setData(ColProgress, kTorrentBarMoveRole, moveWeight > 0 ? QVariant(moveDone / moveWeight) : QVariant());
     row->setText(ColSpeed, speed > 0 ? formatByteRate(double(speed)) : QString());
     row->setData(ColSpeed, Qt::UserRole, speed);
+    setRemaining(row, complete == total, size - done, speed);
     row->setText(ColHoster, hosts.join(QStringLiteral(", ")));
     row->setData(ColHoster, kHostsRole, hosts);
     row->setToolTip(ColHoster, hosts.join(QLatin1Char('\n')));
@@ -1191,12 +1233,13 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     row->setText(ColProgress, QStringLiteral("%1%").arg(formatPercent(pct)));
     row->setData(ColProgress, Qt::UserRole, pct);
     setBar(row, {{size, state == kStateComplete ? size : done}}, pct, state == kStateComplete, state == kStatePaused,
-           state <= kStateComplete);
+           !barFailed(state, it.value(QStringLiteral("reason")).toInteger()));
     // Move to folder: the yellow bar, as Transfers
     const int movePermille = int(it.value(QStringLiteral("movePermille")).toInteger(-1));
     row->setData(ColProgress, kTorrentBarMoveRole, movePermille >= 0 ? QVariant(movePermille / 10.0) : QVariant());
     row->setText(ColSpeed, speed > 0 ? formatByteRate(double(speed)) : QString());
     row->setData(ColSpeed, Qt::UserRole, speed);
+    setRemaining(row, state == kStateComplete, size > 0 ? size - done : -1, speed);
     row->setText(ColHoster, it.value(QStringLiteral("host")).toString());
     setHosterIcon(row, it.value(QStringLiteral("host")).toString());
     const qint64 mirrorNo = it.value(QStringLiteral("mirrorNo")).toInteger();
@@ -1258,7 +1301,12 @@ void HosterPanel::previewItem(qint64 id)
     QString name = it.value(QStringLiteral("name")).toString();
     if (it.value(QStringLiteral("viaProxy")).toBool() && !it.value(QStringLiteral("verified")).toBool())
         name += QStringLiteral(" (%1)").arg(tr("not verified"));
-    playStreamUrl(this, url, name);
+    // moved or deleted: told, not a player failing silently
+    whenStreamFound(this, url, it.value(QStringLiteral("name")).toString(),
+                    [self = QPointer<HosterPanel>(this), url, name] {
+                        if (self)
+                            playStreamUrl(self, url, name);
+                    });
 }
 
 qint64 HosterPanel::mainVideoOf(const QList<qint64>& ids) const
@@ -1362,11 +1410,13 @@ void HosterPanel::showContextMenu(const QPoint& pos)
         a->setEnabled(!ids.isEmpty());
     // the folder of the first complete one; a package's is its own folder
     QString folderDir;
+    QString folderNeeds;
     for (const qint64 id : ids) {
         const QCborMap it = m_items.value(id);
         if (it.value(QStringLiteral("state")).toInteger() == kStateComplete
             && !it.value(QStringLiteral("file")).toString().isEmpty()) {
             folderDir = folderOf(it);
+            folderNeeds = openTargetOf(it);
             break;
         }
     }
@@ -1436,7 +1486,8 @@ void HosterPanel::showContextMenu(const QPoint& pos)
                                               title, this);
         dlg->show();
     } else if (chosen == folder && !folderDir.isEmpty()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(folderDir));
+        if (!localCore() || requireLocalFile(this, folderNeeds))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(folderDir));
     } else if (chosen == add) {
         promptAddLinks();
     } else if (chosen == dlc) {
@@ -1807,8 +1858,14 @@ void HosterPanel::openRow(QTreeWidgetItem* row)
     if (!row)
         return;
     const QCborMap it = m_items.value(row->data(ColName, kItemIdRole).toLongLong());
-    if (it.value(QStringLiteral("state")).toInteger() == kStateComplete && !it.value(QStringLiteral("served")).toBool())
+    if (it.value(QStringLiteral("state")).toInteger() == kStateComplete && !it.value(QStringLiteral("served")).toBool()
+        && (!localCore() || requireLocalFile(this, openTargetOf(it), it.value(QStringLiteral("name")).toString())))
         QDesktopServices::openUrl(QUrl::fromLocalFile(folderOf(it)));
+}
+
+bool HosterPanel::localCore() const
+{
+    return m_ipc && m_ipc->isLocalConnection();
 }
 
 void HosterPanel::moveToFolder()
@@ -2180,7 +2237,7 @@ void HosterPanel::updateSummaries()
 bool HosterPanel::sortedByLiveColumn() const
 {
     const int col = m_tree->sortColumn();
-    return col == ColProgress || col == ColSpeed || col == ColStatus;
+    return col == ColProgress || col == ColSpeed || col == ColStatus || col == ColRemaining;
 }
 
 void HosterPanel::renumber()

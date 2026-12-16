@@ -245,6 +245,7 @@ private slots:
     void leavesNoScratchBehind();
     void persistedStateResumesInsteadOfRefetching();
     void moveItemTakesTheWorkFolderAndGoesOn();
+    void moveItemOfACompleteReleaseMovesItsFiles();
     void queuedItemChangesItsExtraction();
     void addingWhileStoppedNeverDuplicates();
     void anAddRightAfterABackgroundStartSeesTheStoredItems();
@@ -659,6 +660,65 @@ void tst_UsenetQueue::moveItemTakesTheWorkFolderAndGoesOn()
     QVERIFY(UsenetQueueStore::load(UsenetQueueStore::statePath(id), loaded, error));
     QCOMPARE(loaded.workRoot, root);
     QCOMPARE(loaded.workDir(thePrefs.usenetTempDir()), QDir(root).filePath(id));
+}
+
+void tst_UsenetQueue::moveItemOfACompleteReleaseMovesItsFiles()
+{
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    const QString incoming = tmp.filePath(QStringLiteral("incoming"));
+    thePrefs.setIncomingDir(incoming);
+    thePrefs.setUsenetDownloadDir({});
+    thePrefs.setSharedDirs({});
+
+    UsenetQueue queue;
+    queue.start();
+    QString error;
+    const QString id = queue.addNzb(makeNzb(QStringLiteral("done.mkv"), 4), QStringLiteral("done"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+
+    // an unpacked member in its release folder, and one file at the top
+    const QString member = QDir(incoming).filePath(QStringLiteral("Rel/done.mkv"));
+    const QString top = QDir(incoming).filePath(QStringLiteral("done.nfo"));
+    for (const QString& path : {member, top}) {
+        QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("done");
+    }
+    auto* item = const_cast<UsenetQueueItem*>(queue.findItem(id));
+    queue.pauseItem(id);
+    item->status = UsenetItemStatus::Complete;
+    item->publishedPaths = {member, top};
+    item->files[0].finalPath = member;
+
+    QSignalSpy relocated(&queue, &UsenetQueue::fileRelocated);
+    const QString root = tmp.filePath(QStringLiteral("elsewhere"));
+    QCOMPARE(queue.moveItem(id, root), QString());
+    QTRY_COMPARE(relocated.count(), 2);
+
+    const QString newMember = QDir(root).filePath(QStringLiteral("Rel/done.mkv"));
+    const QString newTop = QDir(root).filePath(QStringLiteral("done.nfo"));
+    QCOMPARE(queue.findItem(id)->publishedPaths, (QStringList{newMember, newTop}));
+    QCOMPARE(queue.findItem(id)->files.at(0).finalPath, newMember);
+    QVERIFY(QFile::exists(newMember) && QFile::exists(newTop));
+    QVERIFY(!QFile::exists(member) && !QFile::exists(top));
+    QVERIFY(!QDir(QDir(incoming).filePath(QStringLiteral("Rel"))).exists());   // emptied folder gone
+    QVERIFY(QDir(incoming).exists());                                         // landing folder kept
+    QCOMPARE(queue.findItem(id)->status, UsenetItemStatus::Complete);
+
+    // moved outside eMule (share scan): the history follows
+    const QString outside = tmp.filePath(QStringLiteral("outside.nfo"));
+    QVERIFY(queue.relocatePublished(newTop, outside));
+    QVERIFY(!queue.relocatePublished(newTop, outside));
+    QCOMPARE(queue.findItem(id)->publishedPaths.at(1), outside);
+    queue.stop();
+
+    UsenetQueueItem loaded;
+    QVERIFY(UsenetQueueStore::load(UsenetQueueStore::statePath(id), loaded, error));
+    QCOMPARE(loaded.publishedPaths, (QStringList{newMember, outside}));
+    QCOMPARE(loaded.files.at(0).finalPath, newMember);
 }
 
 void tst_UsenetQueue::awkwardSidecarStringsSurviveTheRoundTrip()

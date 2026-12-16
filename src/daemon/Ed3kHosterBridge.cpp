@@ -762,6 +762,9 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& id, [[maybe_unused
     // bytes that are not coming: Failed, Gone
     if (!item || item->file.isEmpty() || item->state == State::Failed || item->state == State::Gone)
         return src;
+    // had bytes, file moved or deleted: 404, the GUI tells it
+    if (item->done > 0 && !QFileInfo::exists(item->file))
+        return src;
     src.found = true;
     src.fileName = item->name;
     // only a player's file streams; an archive's content is there after the extraction

@@ -111,6 +111,7 @@ private slots:
     void chooseIndexFilePrefersTheNonVolumeMember();
     void verifiesAnIntactSet();
     void repairsADamagedFile();
+    void aStopRequestCancelsTheScan();
     void reportsBlocksNeededWhenRecoveryIsShort();
     void renameOnlyRestoresAnObfuscatedName();
     void listsTheRecoverySetWithoutScanningAnyData();
@@ -250,6 +251,32 @@ void TestUsenetPar2::repairsADamagedFile()
     QCOMPARE(QFileInfo(fixed.backupFiles.first()).fileName(),
              QStringLiteral("payload.bin.1"));
     QVERIFY(QFileInfo::exists(fixed.backupFiles.first()));
+#endif
+}
+
+void TestUsenetPar2::aStopRequestCancelsTheScan()
+{
+#ifndef EMULE_HAVE_PAR2
+    QSKIP("built without libpar2-turbo");
+#else
+    // At nlQuiet par2 never called SigProgress, so a stop was never seen and a
+    // core shutdown waited out a whole scan of a release on a slow mount.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(writeFile(QDir(dir.path()).filePath(QStringLiteral("payload.bin")),
+                      patternData(60000, 'x')));
+    QVERIFY(createPar2Set(dir.path(), QStringLiteral("rel"),
+                          {QStringLiteral("payload.bin")},
+                          /*blockSize*/ 4000, /*recoveryBlocks*/ 6));
+
+    Par2Verifier v;
+    int asked = 0;
+    v.setCancelCheck([&] { ++asked; return true; });
+
+    const Par2Result check = v.verify(QDir(dir.path()).filePath(QStringLiteral("rel.par2")),
+                                      dir.path());
+    QVERIFY(asked > 0);
+    QCOMPARE(check.outcome, Par2Outcome::Cancelled);
 #endif
 }
 

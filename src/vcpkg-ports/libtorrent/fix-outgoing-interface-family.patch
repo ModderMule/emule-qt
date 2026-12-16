@@ -1,0 +1,35 @@
+diff --git a/src/session_impl.cpp b/src/session_impl.cpp
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -5522,12 +5522,26 @@
+ 
+ 		if (!m_outgoing_interfaces.empty())
+ 		{
+-			if (m_interface_index >= m_outgoing_interfaces.size()) m_interface_index = 0;
+-			std::string const& ifname = m_outgoing_interfaces[m_interface_index++];
++			// round robin over the entries, but an IP of the other family fails the
++			// bind: with "<v4>,<v6>" every second connect died (address family not
++			// supported). Skip to an entry that fits the peer
++			std::size_t const n = m_outgoing_interfaces.size();
++			for (std::size_t i = 0; i < n; ++i)
++			{
++				if (m_interface_index >= n) m_interface_index = 0;
++				std::string const& ifname = m_outgoing_interfaces[m_interface_index++];
++				error_code err;
++				address const ip = make_address(ifname, err);
++				if (!err && !ip.is_unspecified() && ip.is_v4() != remote_address.is_v4())
++					continue;
+ 
+-			bind_ep.address(bind_socket_to_device(m_io_context, s
+-				, remote_address.is_v4() ? tcp::v4() : tcp::v6()
+-				, ifname.c_str(), bind_ep.port(), ec));
++				bind_ep.address(bind_socket_to_device(m_io_context, s
++					, remote_address.is_v4() ? tcp::v4() : tcp::v6()
++					, ifname.c_str(), bind_ep.port(), ec));
++				return bind_ep;
++			}
++			// none of the peer's family: fail, never fall back to an unbound socket
++			ec = boost::asio::error::address_family_not_supported;
+ 			return bind_ep;
+ 		}
+ 

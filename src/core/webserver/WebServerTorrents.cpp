@@ -10,6 +10,7 @@
 
 #include "prefs/PreferenceSchema.h"
 #include "webserver/ApiBackend.h"
+#include "webserver/JsonSerializers.h"
 #include "prefs/Preferences.h"
 
 #include <QCborArray>
@@ -147,6 +148,13 @@ const QStringList& actionNames()
     const auto state = row.value(L("state")).toInteger();
     o.insert(L("state"), stateNames().value(static_cast<qsizetype>(state), s("unknown")));
     o.insert(L("complete"), isComplete(row));
+    {
+        const qint64 size = row.value(L("size")).toInteger();
+        const bool known = row.value(L("hasMetadata")).toBool() && size > 0;
+        const qint64 eta = row.value(L("paused")).toBool() ? -1 : row.value(L("eta")).toInteger(-1);
+        insertRemaining(o, isComplete(row), known ? std::max<qint64>(size - row.value(L("done")).toInteger(), 0) : -1,
+                        eta);
+    }
     if (!withMaps)
         o.remove(L("pieceMap"));
     return o;
@@ -359,7 +367,8 @@ void WebServer::addTorrentOperations()
     {
         Operation op = make("torrents.list", Method::Get, "/api/v1/torrents", "List torrents",
                             "One row per torrent: state, progress, rates in bytes/s, peers, "
-                            "seeds, ratio totals and dates (unix seconds). \"filter\" picks the "
+                            "seeds, ratio totals and dates (unix seconds); remaining: bytes "
+                            "left, remainingTime: seconds (-1 = unknown). \"filter\" picks the "
                             "same groups as the filter bar of the Torrents tab. Empty while "
                             "BitTorrent is switched off.");
         op.flags = ReadOnly | Paged;

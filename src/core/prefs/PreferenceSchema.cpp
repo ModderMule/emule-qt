@@ -233,6 +233,8 @@ using Kind = PrefSpec::Kind;
     t << flag("usenetCleanupAfterUnpack", "Delete archives and PAR2 files after a good unpack.");
     t << flag("usenetAutoAddPaused", "Add automatically grabbed releases paused.");
     t << flag("usenetMetaSelectedFileOnly", "A search result row for one file of an NZB downloads only that file.");
+    t << text("usenetDownloadDir", 4096, "Folder finished Usenet downloads are saved to. Empty = the "
+              "incoming folder. A category's own folder wins. Always shared like incoming.");
     t << flag("usenetShareFiles", "Share finished Usenet downloads on eD2K/Kad (and ed3k). Off keeps them out, also ones already done.");
     t << number("usenetDownloadSharePercent", 1, 99, "%", "Share of the download limit Usenet may "
                 "use while eD2K is downloading too.");

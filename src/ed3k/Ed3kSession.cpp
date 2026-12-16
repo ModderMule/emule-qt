@@ -3,6 +3,7 @@
 
 #include "Ed3kSession.h"
 
+#include "Ed3kDecline.h"
 #include "Ed3kHttp.h"
 #include "Ed3kPlumbing.h"
 #include "Ed3kStore.h"
@@ -998,8 +999,8 @@ void Ed3kSession::dispatch(ffi::Event& ev, ffi::KeyKind key)
         logEd3kKad(QStringLiteral("ed3k: Kad bootstrap (IPv%1): %2 contacts").arg(b->family).arg(b->contacts));
         emit statusChanged();
     } else if (const auto* ks = std::get_if<e::KadStored>(&ev)) {
-        logEd3kKadDebug([&]() -> QString { return QStringLiteral("ed3k: Kad store %1 (kind %2): %3 nodes")
-                            .arg(ks->lookup).arg(ks->kind).arg(ks->nodes); });
+        logEd3kKadDebug([&]() -> QString { return QStringLiteral("ed3k: Kad store %1 (%2): %3 nodes")
+                            .arg(argStr(ks->lookup), kindName(std::uint32_t(ks->kind)), argStr(ks->nodes)); });
     } else if (std::get_if<e::SourcesPublished>(&ev)) {
         // packmule logs the batch itself ("sources published <target>: N nodes, x of y along")
     } else if (const auto* kp = std::get_if<e::KeywordsPublished>(&ev)) {

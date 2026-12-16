@@ -180,7 +180,9 @@ class RepairerBridge final : public Par2::Par2Repairer {
 public:
     RepairerBridge(std::ostream& sout, std::ostream& serr,
                    Par2Verifier::ProgressFn progress, Par2Verifier::CancelFn cancelCheck)
-        : Par2::Par2Repairer(sout, serr, Par2::nlQuiet)
+        // nlNormal when watched: par2 calls SigProgress (our only cancel point) only
+        // above nlQuiet. Quiet ignored every stop: a shutdown waited out a whole scan
+        : Par2::Par2Repairer(sout, serr, (progress || cancelCheck) ? Par2::nlNormal : Par2::nlQuiet)
         , m_progress(std::move(progress))
         , m_cancelCheck(std::move(cancelCheck))
     {
@@ -429,7 +431,8 @@ Par2Result Par2Verifier::run(const QString& par2Path, const QString& basePath,
     if (!base.endsWith(QDir::separator()))
         base += QDir::separator();
 
-    std::ostringstream sout;
+    // Discards: nlNormal prints a progress line per 0.1 %, nobody reads it
+    std::ostream sout(nullptr);
     std::ostringstream serr;
 
     // PreProcess() is not optional. It is what loads the packets and builds
@@ -481,9 +484,13 @@ Par2Result Par2Verifier::run(const QString& par2Path, const QString& basePath,
 
         if (const Par2::Result pre = repairer.PreProcess(commandline); pre != Par2::eSuccess) {
             result = repairer.snapshot();
-            result.outcome = pre == Par2::eInsufficientCriticalData ? Par2Outcome::NoPar2Files
-                                                                   : Par2Outcome::Error;
+            // a stop while loading the volumes' packets fails PreProcess too
+            result.outcome = repairer.wasCancelled() ? Par2Outcome::Cancelled
+                : pre == Par2::eInsufficientCriticalData ? Par2Outcome::NoPar2Files
+                                                         : Par2Outcome::Error;
             result.message = QString::fromStdString(serr.str()).trimmed();
+            if (result.outcome == Par2Outcome::Cancelled)
+                return result;
             return logged(std::move(result));
         }
 

@@ -328,6 +328,7 @@ QCborMap ArchiveListing::toCbor() const
                     {QStringLiteral("fileCount"), fileCount},
                     {QStringLiteral("hasCrcAndComment"), hasCrcAndComment},
                     {QStringLiteral("needsData"), needsData},
+                    {QStringLiteral("gone"), gone},
                     {QStringLiteral("wanted"), cborPairs(wantedPairs)}};
 }
 
@@ -356,6 +357,7 @@ ArchiveListing ArchiveListing::fromCbor(const QCborMap& map)
     out.fileCount = int(map.value(QStringLiteral("fileCount")).toInteger());
     out.hasCrcAndComment = map.value(QStringLiteral("hasCrcAndComment")).toBool();
     out.needsData = map.value(QStringLiteral("needsData")).toBool();
+    out.gone = map.value(QStringLiteral("gone")).toBool();
     out.wanted = gapsOf(pairsOf(map.value(QStringLiteral("wanted"))));
     return out;
 }

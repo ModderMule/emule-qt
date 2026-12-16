@@ -338,16 +338,27 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
     // relPath is resolved here rather than in the GUI because the daemon's
     // incoming directory is the authoritative one — against a remote core the
     // GUI's own copy is somebody else's setting.
-    const QDir incoming(thePrefs.incomingDir());
+    // browse roots: the item's category ("!N"), the Usenet folder ("!u"), incoming ("")
+    QList<QPair<QDir, QString>> roots;
+    if (const auto cat = thePrefs.category(item.category); item.category > 0 && !cat.incomingPath.isEmpty())
+        roots.append({QDir(cat.incomingPath), QStringLiteral("!%1/").arg(item.category)});
+    if (const QString un = thePrefs.usenetDownloadDir(); !un.isEmpty())
+        roots.append({QDir(un), QStringLiteral("!u/")});
+    roots.append({QDir(thePrefs.incomingDir()), QString()});
     QCborArray publishedFiles;
     for (const QString& path : item.publishedPaths) {
         const QFileInfo fi(path);
-        QString rel = incoming.relativeFilePath(path);
-        // A result that escapes the incoming root cannot be addressed by the
-        // browse route at all; say so with an empty string rather than a
-        // traversal the web server would refuse anyway.
-        if (rel.startsWith(QLatin1String("..")) || QDir::isAbsolutePath(rel))
-            rel.clear();
+        // A result that escapes every root cannot be addressed by the browse
+        // route at all; say so with an empty string rather than a traversal
+        // the web server would refuse anyway.
+        QString rel;
+        for (const auto& [dir, prefix] : roots) {
+            const QString r = dir.relativeFilePath(path);
+            if (!r.startsWith(QLatin1String("..")) && !QDir::isAbsolutePath(r)) {
+                rel = prefix + r;
+                break;
+            }
+        }
         publishedFiles.append(QCborMap{
             {QStringLiteral("name"),    fi.fileName()},
             {QStringLiteral("path"),    path},

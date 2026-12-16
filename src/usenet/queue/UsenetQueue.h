@@ -301,8 +301,14 @@ public:
 
     /// "Move to" (#187): the item's work folder to `<dir>/<id>`, off the main thread once
     /// nothing is in flight. Paused meanwhile; running (or failed on a full disk) items
-    /// start again there. Empty: started; else why not (English).
+    /// start again there. A complete item moves its published files into @p dir instead
+    /// (subfolders under its landing folder kept); the history follows. Empty: started;
+    /// else why not (English).
     [[nodiscard]] QString moveItem(const QString& id, const QString& dir);
+
+    /// A published file is at @p to now (the share scan found it moved, or a move):
+    /// every item that published @p from names @p to. True: one did.
+    bool relocatePublished(const QString& from, const QString& to);
 
     /// Renumber every item's category after the list was reordered or trimmed.
     ///
@@ -607,6 +613,9 @@ signals:
     /// remembers them for usenetShareFiles, #177)
     void filesPublished(const QStringList& paths);
 
+    /// Move to of a complete release moved @p from to @p to (the share follows it)
+    void fileRelocated(const QString& from, const QString& to);
+
     /// setEnginePaused() changed the answer.
     void enginePausedChanged(bool paused);
 
@@ -746,6 +755,10 @@ private:
         /// this item, and no second job may start, until it comes back.
         bool postRunning = false;
 
+        /// The job is back and its files are being renamed into place on the
+        /// disk pool. postRunning stays set; the processor is free already.
+        bool publishing = false;
+
         /// The stage the running job last reported, and since when — the
         /// statistics' time per stage. Runtime only.
         PostStage postStage = PostStage::Idle;
@@ -848,7 +861,7 @@ private:
         // only be a second thing that can disagree with the first — the call
         // articleDigest already makes for itself. The *names* it produces are
         // persisted; the list is not.
-        enum class Par2NamesState { Unread, Loaded, Unavailable };
+        enum class Par2NamesState { Unread, Reading, Loaded, Unavailable };
         Par2NamesState par2NamesState = Par2NamesState::Unread;
         Par2NameIndex par2Names;
 
@@ -1013,6 +1026,12 @@ private:
     void finishMove(const QString& id, const QString& from, const QString& to, const QString& error);
     /// Copies the move's progress into the item while it runs (every 500 ms).
     void pollMoveProgress(const QString& id);
+    /// moveItem() of a complete item: its published files into @p dir on a worker.
+    [[nodiscard]] QString moveCompleted(ItemRuntime& rt, const QString& dir);
+    void finishCompletedMove(const QString& id, const QList<QPair<QString, QString>>& moved,
+                             const QString& error);
+    /// @p from → @p to in @p item's publishedPaths and finalPaths. True: it named @p from.
+    static bool rebasePublished(UsenetQueueItem& item, const QString& from, const QString& to);
 
     /// A connection died at the proxy. Parks the whole queue for the retry
     /// interval, and re-asks noteWaitReason() for every item — never a statement
@@ -1078,6 +1097,16 @@ private:
     /// state either way: a read that failed must not be retried once per
     /// article.
     void learnPar2Names(ItemRuntime& rt);
+
+    /// What learnPar2Names() read on the disk pool.
+    struct Par2NamesRead {
+        enum class Outcome { NotLanded, TooLarge, Read };
+        Outcome outcome = Outcome::NotLanded;
+        eMule::usenet::Par2FileList list;
+        qint64 ms = 0;
+    };
+    [[nodiscard]] static Par2NamesRead readPar2Names(const QStringList& candidates);
+    void onPar2NamesRead(const QString& itemId, const Par2NamesRead& read);
 
     /// Give @p fileIndex the name the PAR2 set has for it, if its first 16 KiB
     /// are readable and the match is unambiguous.
@@ -1232,8 +1261,19 @@ private:
     /// False when there is nothing left to add, which is what ends the cycle.
     bool requestPar2Volumes(ItemRuntime& rt, int blocks);
 
-    /// Rename the staged files into place and offer them to the share.
-    void publishStaged(ItemRuntime& rt, const eMule::usenet::UsenetPostResult& result);
+    /// Offer the staged files publishOnDisk() renamed into place to the share.
+    void publishStaged(ItemRuntime& rt, const eMule::usenet::UsenetPostResult& result,
+                       const QList<bool>& renamed);
+
+    /// The disk side of a publish, run on the disk pool: renames, then which of
+    /// @p probe exist, then the consumed volumes removed.
+    struct PublishDisk {
+        QList<bool> renamed;      ///< per result.staged
+        QSet<QString> existing;   ///< of probe
+    };
+    [[nodiscard]] static PublishDisk publishOnDisk(const eMule::usenet::UsenetPostResult& result,
+                                                   const QStringList& probe);
+    void onPublished(const eMule::usenet::UsenetPostResult& result, const PublishDisk& disk);
 
     void failItem(ItemRuntime& rt, const QString& message);
 

@@ -3201,8 +3201,12 @@ std::optional<BtStreamSpan> BtSession::streamFrom(const QString& id, int fileInd
         out.complete = d->onDisk(id, p);
     if (out.complete) {
         out.availableEnd = out.size;
+        out.hasBytes = true;
         return out;
     }
+    // skipped: its bytes sit in libtorrent's part file
+    for (int p = file->firstPiece; !file->skipped && p <= file->lastPiece && !out.hasBytes; ++p)
+        out.hasBytes = d->onDisk(id, p);
     offset = std::clamp<qint64>(offset, 0, out.size);
     if (file->skipped) {
         out.skipped = true;

@@ -304,6 +304,9 @@ public:
     /// left open then gets a second terminate from inside its modal loop, which
     /// crashes AppKit on macOS.
     static void quitWithoutPrompt();
+    /// Exit confirmed (close accepted): the quit is on its way, the window stays closed.
+    /// A later close (Qt closing all windows at the final quit) asks no second time.
+    [[nodiscard]] static bool exitConfirmed();
 
     /// The core is not coming up: say which way, and offer Retry / Open Log / Quit.
     /// Never blocks. Problem::None takes the box down again.

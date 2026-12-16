@@ -3973,7 +3973,8 @@ void Ed3kHosterJoin::release(Entry& e, bool keepFile)
 
 void Ed3kHosterJoin::retryLater(Entry& e, int seconds, Reason why, const QString& arg)
 {
-    if (++e.tries > kMaxTries) {
+    // a quota names its own end: wait it out, never a try
+    if (why != Reason::HosterQuota && ++e.tries > kMaxTries) {
         release(e, true);
         setState(e, State::Failed, why, arg);
         return;
@@ -4957,8 +4958,14 @@ void Ed3kHosterJoin::finishStart()
         const bool moved = !e->moving && std::exchange(e->resumeAfterMove, false);
         switch (e->item.state) {
         case State::Paused:
-        case State::Failed:
             if (moved) {
+                e->tries = 0;
+                begin(*e);
+            }
+            break;
+        case State::Failed:
+            // failed on a quota (older builds capped its waits): asks again
+            if (moved || e->item.reason == Reason::HosterQuota) {
                 e->tries = 0;
                 begin(*e);
             }

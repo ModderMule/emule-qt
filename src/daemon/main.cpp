@@ -76,6 +76,8 @@ namespace {
 /// Quit asked, by a signal or once the event loop ended: past this the process ends anyway.
 /// BT waits 5 s for resume data at most; the rest is quick.
 constexpr std::chrono::seconds kQuitDeadline{90};
+/// Stall limit while the core stops: a stack every 20 s of a hung step
+constexpr std::chrono::seconds kStopStallLimit{20};
 
 /// main() has returned: statics may be gone, no more logging.
 std::atomic<bool> s_mainReturned{false};
@@ -514,9 +516,15 @@ int main(int argc, char* argv[])
         if (stopped)
             return;
         stopped = true;
-        stallWatchdog.reset();   // the teardown runs outside the loop
+        // was: stallWatchdog.reset() here. The teardown runs outside the loop: a stop step
+        // that hangs (a thread blocked on a dead network mount) leaves a stack each limit.
+        // Over BT's blocking 5 s resume wait: a normal stop leaves none; before kQuitDeadline
+        stallWatchdog.emplace(eMule::CrashHandler::crashDir(), kStopStallLimit,
+                              std::chrono::seconds(eMule::thePrefs.stallSleepGapSecs()));
+        stallWatchdog->setPhase(QStringLiteral("core stop"));
         armQuitDeadline();
         daemon.stop();
+        stallWatchdog.reset();
         eMule::thePrefs.save();
     };
     eMule::WinShutdownHandler::install(shutdownNow);

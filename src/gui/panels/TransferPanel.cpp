@@ -9,6 +9,7 @@
 #include "app/UiState.h"
 #include "media/PreviewApps.h"
 #include "dialogs/AddSourceDialog.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/MassRenameAction.h"
 #include "utils/MoveDownloadsAction.h"
 #include "utils/LocateFilesAction.h"
@@ -2363,8 +2364,9 @@ void TransferPanel::sendOpenFile(const QString& hash)
     IpcMessage msg(IpcMsgType::OpenDownloadFile);
     msg.append(hash);
     // Not fire-and-forget: a refused open looked like a dead double click
-    m_ipc->sendRequest(std::move(msg), [self = QPointer<TransferPanel>(this)](const IpcMessage& resp) {
-        IpcFeedback::checkOrWarn(resp, self, tr("Open File"));
+    m_ipc->sendRequest(std::move(msg), [self = QPointer<TransferPanel>(this), name = fileNameOf(hash)](const IpcMessage& resp) {
+        if (self && !showIfFileMissing(self, resp, name))
+            IpcFeedback::checkOrWarn(resp, self, tr("Open File"));
     });
 }
 
@@ -2374,10 +2376,11 @@ void TransferPanel::sendOpenFolder(const QString& hash)
         return;
     // ed3k: the path is in the row; a local GUI opens it itself
     if (const DownloadRow* dl = m_downloadModel->findByHash(hash); dl && dl->isEd3k()) {
-        if (m_ipc->isLocalConnection() && !dl->ed3kPath.isEmpty())
-            QDesktopServices::openUrl(QUrl::fromLocalFile(dl->isFolder() ? dl->ed3kPath
-                                                                         : QFileInfo(dl->ed3kPath).absolutePath()));
-        else
+        if (m_ipc->isLocalConnection() && !dl->ed3kPath.isEmpty()) {
+            if (requireLocalFile(this, dl->ed3kPath, dl->fileName))
+                QDesktopServices::openUrl(QUrl::fromLocalFile(dl->isFolder() ? dl->ed3kPath
+                                                                             : QFileInfo(dl->ed3kPath).absolutePath()));
+        } else
             openIncomingFolder(m_ipc, m_streamToken);
         return;
     }
@@ -2392,7 +2395,11 @@ void TransferPanel::sendOpenFolder(const QString& hash)
 
     IpcMessage msg(IpcMsgType::OpenDownloadFolder);
     msg.append(hash);
-    m_ipc->sendRequest(std::move(msg));
+    // file moved or deleted: told
+    m_ipc->sendRequest(std::move(msg), [self = QPointer<TransferPanel>(this), name = fileNameOf(hash)](const IpcMessage& resp) {
+        if (self)
+            showIfFileMissing(self, resp, name);
+    });
 }
 
 void TransferPanel::sendPreview(const QString& hash)
@@ -2416,8 +2423,8 @@ void TransferPanel::sendPreview(const QString& hash)
         logWarning(tr("Preview not available — web server is not running or stream token not received."));
         return;
     }
-    const DownloadRow* dl = m_downloadModel->findByHash(hash);
-    launchPreview(url, dl ? dl->fileName : QString{});
+    const QString name = fileNameOf(hash);
+    whenStreamFound(this, url, name, [url, name] { launchPreview(url, name); });
 }
 
 void TransferPanel::previewWith(const QString& hash, int appIndex)
@@ -2436,11 +2443,15 @@ void TransferPanel::previewWith(const QString& hash, int appIndex)
     // application gets the stream instead. Not every program opens a URL.
     if (!m_ipc->isLocalConnection()) {
         const QString url = streamUrl(hash);
-        if (url.isEmpty())
+        if (url.isEmpty()) {
             logWarning(tr("Preview not available — web server is not running or stream token not received."));
-        else if (const DownloadRow* dl = m_downloadModel->findByHash(hash);
-                 !launchPlayer(app.command, app.commandArgs, url, dl ? dl->fileName : QString{}))
-            failed();
+            return;
+        }
+        const QString name = fileNameOf(hash);
+        whenStreamFound(this, url, name, [app, url, name, failed] {
+            if (!launchPlayer(app.command, app.commandArgs, url, name))
+                failed();
+        });
         return;
     }
 
@@ -2448,10 +2459,18 @@ void TransferPanel::previewWith(const QString& hash, int appIndex)
     // first (MFC ExecutePartFile).
     IpcMessage msg(IpcMsgType::FlushDownload);
     msg.append(hash);
-    m_ipc->sendRequest(std::move(msg), [app, failed](const IpcMessage& resp) {
+    m_ipc->sendRequest(std::move(msg), [self = QPointer<TransferPanel>(this), app, failed,
+                                        name = fileNameOf(hash)](const IpcMessage& resp) {
         if (!resp.isValid() || !resp.fieldBool(0))
             return;
-        if (!launchPlayer(app.command, app.commandArgs, resp.fieldString(1)))
+        const QString path = resp.fieldString(1);
+        // part file moved or deleted: told (no modal dialog inside an IPC reply)
+        if (!QFileInfo::exists(path)) {
+            if (self)
+                showFileMissing(self, name);
+            return;
+        }
+        if (!launchPlayer(app.command, app.commandArgs, path))
             QTimer::singleShot(0, qApp, failed);   // no modal dialog inside an IPC reply
     });
 }
@@ -2575,7 +2594,8 @@ void TransferPanel::openDownload(const QString& hash)
     if (const DownloadRow* dl = m_downloadModel->findByHash(hash); dl && dl->isEd3k()) {
         if (dl->isFolder())
             sendOpenFolder(hash);
-        else if (m_ipc && m_ipc->isLocalConnection() && dl->isComplete())
+        else if (m_ipc && m_ipc->isLocalConnection() && dl->isComplete()
+                 && requireLocalFile(this, dl->ed3kPath, dl->fileName))
             QDesktopServices::openUrl(QUrl::fromLocalFile(dl->ed3kPath));
         return;
     }
@@ -2605,10 +2625,13 @@ void TransferPanel::openDownload(const QString& hash)
 
     // Media files stream into the configured player; everything else is handed
     // to the system default handler (browser download / associated app).
-    if (ft == ED2KFileType::Video || ft == ED2KFileType::Audio)
-        launchPreview(url, fileName);
-    else
-        QDesktopServices::openUrl(QUrl(url));
+    const bool media = ft == ED2KFileType::Video || ft == ED2KFileType::Audio;
+    whenStreamFound(this, url, fileName, [url, fileName, media] {
+        if (media)
+            launchPreview(url, fileName);
+        else
+            QDesktopServices::openUrl(QUrl(url));
+    });
 }
 
 void TransferPanel::sendSetCategory(const QString& hash, int category)
@@ -4051,6 +4074,12 @@ void TransferPanel::dumpEd3kMenus()
         }
         return;   // d is stale after the dialog's event loop
     }
+}
+
+QString TransferPanel::fileNameOf(const QString& hash) const
+{
+    const DownloadRow* dl = m_downloadModel->findByHash(hash);
+    return dl ? dl->fileName : QString{};
 }
 
 } // namespace eMule

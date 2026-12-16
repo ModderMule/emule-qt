@@ -3763,11 +3763,18 @@ void SearchPanel::removeSelectedResults()
     std::set<std::pair<int, int>, std::greater<>> nameRows;
     for (const auto& i : selectedResultRows()) {
         const QModelIndex src = tab->proxy->mapToSource(i);
-        if (src.parent().isValid())
+        if (const int parRow = tab->model ? tab->model->parChildSourceRow(src) : -1; parRow >= 0)
+            fileRows.insert(parRow);   // a PAR2 row under its main row is a file
+        else if (src.parent().isValid())
             nameRows.insert({src.parent().row(), src.row()});
         else
             fileRows.insert(src.row());
     }
+    // a file goes with the PAR2 rows shown under it
+    if (tab->model)
+        for (const int r : std::set<int>(fileRows.begin(), fileRows.end()))
+            for (const int parRow : tab->model->groupedParRows(r))
+                fileRows.insert(parRow);
     if (fileRows.empty() && nameRows.empty())
         return;
 

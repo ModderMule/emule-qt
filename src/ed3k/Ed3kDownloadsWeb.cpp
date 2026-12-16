@@ -52,6 +52,9 @@ QString codeName(std::uint32_t code)
     case ED3K_HTTP_HTTP_FAILED: return QStringLiteral("HTTP failed");
     case ED3K_HTTP_SIZE_MISMATCH: return QStringLiteral("size mismatch");
     case ED3K_HTTP_CORRUPT: return QStringLiteral("corrupt");
+    case ED3K_HTTP_NO_RESOLVER: return QStringLiteral("no resolver");
+    case ED3K_HTTP_NEEDS_USER: return QStringLiteral("needs user");
+    case ED3K_HTTP_GONE: return QStringLiteral("gone");
     default: return QStringLiteral("code %1").arg(code);
     }
 }

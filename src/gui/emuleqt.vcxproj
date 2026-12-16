@@ -411,6 +411,7 @@
     <ClCompile Include="utils\SpinBoxWidth.cpp" />
     <ClCompile Include="utils\Ed2kLinkImporter.cpp" />
     <ClCompile Include="utils\HttpCacheLinkImporter.cpp" />
+    <ClCompile Include="utils\FileMissingNotice.cpp" />
     <ClCompile Include="utils\IpcFeedback.cpp" />
     <ClCompile Include="utils\MassRenameAction.cpp" />
     <ClCompile Include="utils\MoveDownloadsAction.cpp" />
@@ -507,6 +508,7 @@
     <ClInclude Include="utils\WebShareLink.h" />
     <ClInclude Include="utils\RichTextCopy.h" />
     <ClInclude Include="utils\HosterLinkStatus.h" />
+    <ClInclude Include="utils\FileMissingNotice.h" />
     <ClInclude Include="utils\IpcFeedback.h" />
     <ClInclude Include="app\Ed3kLiveWatch.h" />
     <ClInclude Include="app\Ed3kLinkActions.h" />

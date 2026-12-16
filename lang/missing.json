@@ -1,0 +1,47 @@
+{
+  "Leave empty to save Usenet downloads to the incoming folder. A category with a folder of its own still uses that one.\n\nThis folder is shared like the incoming folder.": {
+    "_context": "eMule::OptionsDialog",
+    "de_DE": "Leer lassen, um Usenet-Downloads im Eingangsordner zu speichern. Eine Kategorie mit eigenem Ordner verwendet weiterhin diesen.\n\nDieser Ordner wird wie der Eingangsordner freigegeben.",
+    "es_ES": "Déjalo vacío para guardar las descargas de Usenet en la carpeta de entrada. Una categoría con carpeta propia sigue usando la suya.\n\nEsta carpeta se comparte igual que la carpeta de entrada.",
+    "fr_FR": "Laisser vide pour enregistrer les téléchargements Usenet dans le dossier de réception. Une catégorie ayant son propre dossier continue de l'utiliser.\n\nCe dossier est partagé comme le dossier de réception.",
+    "it_IT": "Lascia vuoto per salvare i download Usenet nella cartella in arrivo. Una categoria con una propria cartella continua a usare quella.\n\nQuesta cartella è condivisa come la cartella in arrivo.",
+    "ja_JP": "空欄の場合、Usenet のダウンロードは受信フォルダに保存されます。独自のフォルダを持つカテゴリは引き続きそのフォルダを使用します。\n\nこのフォルダは受信フォルダと同様に共有されます。",
+    "ko_KR": "비워 두면 Usenet 다운로드를 받은 파일 폴더에 저장합니다. 자체 폴더가 있는 카테고리는 계속 그 폴더를 사용합니다.\n\n이 폴더는 받은 파일 폴더처럼 공유됩니다.",
+    "nl_NL": "Leeg laten om Usenet-downloads in de map voor binnenkomende bestanden op te slaan. Een categorie met een eigen map blijft die gebruiken.\n\nDeze map wordt gedeeld zoals de map voor binnenkomende bestanden.",
+    "pl_PL": "Pozostaw puste, aby zapisywać pobrania Usenet w folderze przychodzących. Kategoria z własnym folderem nadal używa swojego.\n\nTen folder jest udostępniany tak jak folder przychodzących.",
+    "pt_BR": "Deixe vazio para salvar os downloads da Usenet na pasta de entrada. Uma categoria com pasta própria continua usando a dela.\n\nEsta pasta é compartilhada como a pasta de entrada.",
+    "ru_RU": "Оставьте пустым, чтобы сохранять загрузки Usenet во входящую папку. Категория с собственной папкой по-прежнему использует её.\n\nЭта папка открыта для общего доступа, как и входящая.",
+    "zh_CN": "留空则将 Usenet 下载保存到接收文件夹。拥有自己文件夹的分类仍使用该文件夹。\n\n此文件夹与接收文件夹一样被共享。",
+    "zh_TW": "留空則將 Usenet 下載儲存到接收資料夾。擁有自己資料夾的分類仍使用該資料夾。\n\n此資料夾與接收資料夾一樣會被分享。"
+  },
+  "Usenet download folder": {
+    "_context": "eMule::OptionsDialog",
+    "de_DE": "Usenet-Downloadordner",
+    "es_ES": "Carpeta de descargas de Usenet",
+    "fr_FR": "Dossier de téléchargement Usenet",
+    "it_IT": "Cartella download Usenet",
+    "ja_JP": "Usenet ダウンロードフォルダ",
+    "ko_KR": "Usenet 다운로드 폴더",
+    "nl_NL": "Usenet-downloadmap",
+    "pl_PL": "Folder pobierania Usenet",
+    "pt_BR": "Pasta de downloads da Usenet",
+    "ru_RU": "Папка загрузок Usenet",
+    "zh_CN": "Usenet 下载文件夹",
+    "zh_TW": "Usenet 下載資料夾"
+  },
+  "Finished Usenet downloads land in the incoming folder (or the Usenet download folder), which is always shared, and ed3k shares them too when it is on.\n\nWith this off they stay out of the share, also the ones downloaded before.": {
+    "_context": "eMule::OptionsDialog",
+    "de_DE": "Fertige Usenet-Downloads landen im Eingangsordner (oder im Usenet-Downloadordner), der immer freigegeben ist, und ed3k gibt sie ebenfalls frei, wenn es aktiv ist.\n\nIst dies aus, bleiben sie außerhalb der Freigabe, auch die bereits heruntergeladenen.",
+    "es_ES": "Las descargas de Usenet terminadas van a la carpeta de entrada (o a la carpeta de descargas de Usenet), que siempre se comparte, y ed3k también las comparte cuando está activado.\n\nCon esto desactivado quedan fuera de lo compartido, también las descargadas antes.",
+    "fr_FR": "Les téléchargements Usenet terminés arrivent dans le dossier de réception (ou le dossier de téléchargement Usenet), toujours partagé, et ed3k les partage aussi lorsqu'il est actif.\n\nDésactivé, ils restent hors du partage, y compris ceux téléchargés auparavant.",
+    "it_IT": "I download Usenet completati finiscono nella cartella in arrivo (o nella cartella download Usenet), sempre condivisa, e anche ed3k li condivide quando è attivo.\n\nSe disattivato restano fuori dalla condivisione, anche quelli scaricati prima.",
+    "ja_JP": "完了した Usenet ダウンロードは受信フォルダ（または Usenet ダウンロードフォルダ）に置かれ、常に共有されます。ed3k が有効な場合は ed3k でも共有されます。\n\nオフにすると、以前にダウンロードしたものも含めて共有から外されます。",
+    "ko_KR": "완료된 Usenet 다운로드는 받은 파일 폴더(또는 Usenet 다운로드 폴더)에 저장되며 항상 공유되고, ed3k가 켜져 있으면 ed3k에서도 공유됩니다.\n\n끄면 이전에 다운로드한 파일도 공유에서 제외됩니다.",
+    "nl_NL": "Voltooide Usenet-downloads komen in de map voor binnenkomende bestanden (of de Usenet-downloadmap), die altijd gedeeld wordt, en ed3k deelt ze ook als het aanstaat.\n\nStaat dit uit, dan blijven ze buiten de share, ook de eerder gedownloade.",
+    "pl_PL": "Ukończone pobrania Usenet trafiają do folderu przychodzących (lub folderu pobierania Usenet), który jest zawsze udostępniany, a ed3k również je udostępnia, gdy jest włączony.\n\nPo wyłączeniu pozostają poza udostępnianiem, także te pobrane wcześniej.",
+    "pt_BR": "Os downloads da Usenet concluídos vão para a pasta de entrada (ou para a pasta de downloads da Usenet), que é sempre compartilhada, e o ed3k também os compartilha quando está ativado.\n\nCom isto desativado eles ficam fora do compartilhamento, inclusive os baixados antes.",
+    "ru_RU": "Завершённые загрузки Usenet попадают во входящую папку (или в папку загрузок Usenet), которая всегда открыта для общего доступа; ed3k тоже раздаёт их, если он включён.\n\nЕсли выключено, они не раздаются, включая загруженные ранее.",
+    "zh_CN": "完成的 Usenet 下载会放入接收文件夹（或 Usenet 下载文件夹），该文件夹始终共享；ed3k 开启时也会共享它们。\n\n关闭后它们不再共享，包括之前下载的。",
+    "zh_TW": "完成的 Usenet 下載會放入接收資料夾（或 Usenet 下載資料夾），該資料夾一律分享；ed3k 開啟時也會分享它們。\n\n關閉後它們不再分享，包括先前下載的。"
+  }
+}

@@ -25,6 +25,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QHostAddress>
 #include <QUrl>
 #include <QStringList>
@@ -717,6 +718,9 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& id, [[maybe_unused
         return src;
     const auto span = s_session->streamFrom(id, fileIndex, offset, fetch);
     if (!span)
+        return src;
+    // had bytes (running or complete), file moved or deleted: 404, the GUI tells it
+    if (span->hasBytes && !QFileInfo::exists(span->path))
         return src;
     src.found = true;
     src.fileName = span->name;

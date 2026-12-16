@@ -64,5 +64,7 @@ inline constexpr auto kDeclineFile = "decline.txt";
 [[nodiscard]] DeclineList loadDeclineList(const QString& path);
 /// The proto Kind of @p name (case-insensitive) or of a decimal number; nullopt: unknown or 0 (NONE).
 [[nodiscard]] std::optional<std::uint32_t> declineKindOf(const QString& name);
+/// proto Kind name of @p kind (e.g. "PROXY"); the number when unknown
+[[nodiscard]] QString kindName(std::uint32_t kind);
 
 } // namespace eMule::ed3k

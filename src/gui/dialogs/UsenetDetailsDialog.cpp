@@ -11,6 +11,7 @@
 #include "controls/UsenetFileCheckList.h"
 #include "controls/UsenetProgressDelegate.h"
 #include "controls/UsenetQueueModel.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/DialogSizing.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/MenuUtils.h"
@@ -311,7 +312,8 @@ void UsenetDetailsDialog::onRowActivated(QTreeWidgetItem* item, int column)
     // Same local/remote rule as the panel: the recorded path is a path on the
     // *core's* filesystem, and only means anything here when the core is here.
     if (m_ipc && m_ipc->isLocalConnection()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        if (requireLocalFile(this, path, item->text(ColName)))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(path));
         return;
     }
 
@@ -432,9 +434,17 @@ void UsenetDetailsDialog::buildUi()
 
 void UsenetDetailsDialog::openFolder()
 {
-    // openIncomingFolder() owns the local/remote split, so the dialog does not
-    // repeat it. The release's own folder would be better than the root, but a
-    // Usenet release publishes flat into Incoming — there is no subfolder.
+    // local core: the folder the release landed in (incoming, its category's or
+    // the Usenet folder); otherwise openIncomingFolder() owns the local/remote split
+    if (m_ipc && m_ipc->isLocalConnection()) {
+        for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
+            const QString path = m_tree->topLevelItem(i)->data(ColName, Qt::UserRole).toString();
+            if (!path.isEmpty() && QFileInfo::exists(path)) {
+                openIncomingFolder(m_ipc, m_streamToken, QFileInfo(path).absolutePath());
+                return;
+            }
+        }
+    }
     openIncomingFolder(m_ipc, m_streamToken);
 }
 

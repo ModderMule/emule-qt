@@ -681,8 +681,13 @@ public:
     /// that completes then must still land somewhere.
     [[nodiscard]] QString incomingDirForCategory(int index) const;
 
+    /// Where a finished Usenet release of category @p index lands: the category's
+    /// own folder, else usenetDownloadDir(), else the incoming dir. Same existence
+    /// fallback as incomingDirForCategory().
+    [[nodiscard]] QString usenetDirForCategory(int index) const;
+
     /// Every distinct directory a completed download can land in: the global
-    /// incoming dir plus every category that overrides it. The shared-file
+    /// incoming dir, usenetDownloadDir() and every category that overrides it. The shared-file
     /// scan roots, in other words (MFC: srchybrid/SharedFileList.cpp:577-580).
     [[nodiscard]] QStringList allIncomingDirs() const;
 
@@ -1592,6 +1597,12 @@ public:
     /// itself is still writing.
     [[nodiscard]] QString usenetWatchDir() const;
     void setUsenetWatchDir(const QString& val);
+
+    /// Folder finished Usenet releases land in; empty = the incoming folder. A
+    /// category's own folder wins. Always shared like incoming (usenetShareFiles
+    /// still decides for the releases). Refused inside temp or config.
+    [[nodiscard]] QString usenetDownloadDir() const;
+    void setUsenetDownloadDir(const QString& val);
 
     /// Rules for reading a yEnc subject line. Empty means the compiled-in set,
     /// which is what every installation runs until somebody edits the file.

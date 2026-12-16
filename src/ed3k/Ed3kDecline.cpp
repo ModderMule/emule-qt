@@ -12,8 +12,9 @@ namespace eMule::ed3k {
 namespace {
 
 /// proto Kind names (ed3k.proto `enum Kind`), index = number; NONE (0) is never listed
-constexpr std::array<const char*, 16> kKindNames{"NONE", "SOURCE", "KEYWORD", "NOTE",   "HEAD", "MEMBER", "LIVE", "SUB",
-                                                 "HIDDEN", "PART", "FRIEND", "ANON", "GATE", "ALIAS",  "NAME", "CLAIM"};
+constexpr std::array<const char*, 19> kKindNames{"NONE",   "SOURCE", "KEYWORD", "NOTE", "HEAD",  "MEMBER", "LIVE",
+                                                 "SUB",    "HIDDEN", "PART",    "FRIEND", "ANON", "GATE",  "ALIAS",
+                                                 "NAME",   "CLAIM",  "MAIL",    "PROXY", "SVC"};
 
 /// @p text exactly N bytes of hex; nullopt otherwise
 template <std::size_t N>
@@ -173,6 +174,11 @@ std::optional<std::uint32_t> declineKindOf(const QString& name)
         if (name.compare(QLatin1String(kKindNames.at(i)), Qt::CaseInsensitive) == 0)
             return std::uint32_t(i);
     return std::nullopt;
+}
+
+QString kindName(std::uint32_t kind)
+{
+    return kind < kKindNames.size() ? QLatin1String(kKindNames.at(kind)) : QString::number(kind);
 }
 
 } // namespace eMule::ed3k

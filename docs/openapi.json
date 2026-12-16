@@ -152,6 +152,14 @@
                         "description": "0 to 100.",
                         "type": "number"
                     },
+                    "remaining": {
+                        "description": "Bytes left to download; 0 when complete.",
+                        "type": "integer"
+                    },
+                    "remainingTime": {
+                        "description": "Seconds left at the current speed; -1 = unknown (no speed), 0 when complete.",
+                        "type": "integer"
+                    },
                     "sourceCount": {
                         "description": "Peers known to have the file.",
                         "type": "integer"
@@ -371,7 +379,7 @@
     "info": {
         "description": "Control and observe an eMuleQt core: eD2K and Kad file sharing plus Usenet downloads.\n\n**Authentication.** Send the API key in the `X-Api-Key` header (or as `Authorization: Bearer <key>`). `/health`, `/openapi.json` and `/docs` need none. The stream routes take `?token=` instead.\n\n**Errors.** Every failure is `{\"error\": {\"code\": <HTTP status>, \"message\": \"...\"}}`. An unknown field or query parameter is a 400, never silently ignored. 409 means the request is fine but the core is in the wrong state for it; 503 that a part of the core is not running.\n\n**Lists.** Answer `{items, total, offset, limit}`; page with `?limit=` (1-1000, default 100) and `?offset=`.\n\n**Destructive calls** need `\"confirm\": true` (in the body, or `?confirm=true` on DELETE).\n\n**Identifiers.** A file is named by its eD2K hash, 32 hexadecimal digits. Sizes are bytes. A category is an index into `GET /categories`.\n\n**Terms.** *HighID*: reachable from outside, the normal state. *LowID* / *firewalled*: not reachable, so fewer sources and slower transfers — check port forwarding. *Kad*: the serverless network; it works alongside the eD2K servers. *Source*: a peer that has (part of) a file.\n\n**Typical flow.** `GET /snapshot` → `POST /search` → `GET /search/{id}/results` until `state` is `finished` → `POST /search/{id}/download` → watch `GET /downloads/{hash}` or the `/events` stream.\n\n**Changes.** Every response carries `X-Contract-Version`. `GET /events` pushes changes so clients need not poll.",
         "title": "eMuleQt REST API",
-        "version": "0.8.15",
+        "version": "0.8.20",
         "x-contract-version": 1
     },
     "openapi": "3.1.0",
@@ -2301,7 +2309,7 @@
         },
         "/api/v1/ed3k/downloads": {
             "get": {
-                "description": "The ed3k download queue (files named by a 64-hex BLAKE3 root). Sizes are bytes, rate is bytes per second. A completed download stays listed until cleared.",
+                "description": "The ed3k download queue (files named by a 64-hex BLAKE3 root). Sizes are bytes, rate is bytes per second. remaining: bytes left, remainingTime: seconds left at the current rate (-1 = unknown). A completed download stays listed until cleared.",
                 "operationId": "ed3k.downloads",
                 "parameters": [
                     {
@@ -3305,7 +3313,7 @@
         },
         "/api/v1/hoster": {
             "get": {
-                "description": "Downloads from one-click hosters and web links, resolved by the hoster plugins: state, size and done in bytes, speed in bytes/s, package. \"needsUser\" waits for a captcha or password in the app. viaProxy: downloaded through hoster proxies; unverified: complete, downloaded that way and not proven, so not shared; linkLooksPrivate: the link may carry a login or session.",
+                "description": "Downloads from one-click hosters and web links, resolved by the hoster plugins: state, size and done in bytes, speed in bytes/s, package; remaining: bytes left, remainingTime: seconds at the current speed (-1 = unknown). \"needsUser\" waits for a captcha or password in the app. viaProxy: downloaded through hoster proxies; unverified: complete, downloaded that way and not proven, so not shared; linkLooksPrivate: the link may carry a login or session.",
                 "operationId": "hoster.list",
                 "parameters": [
                     {
@@ -7690,7 +7698,7 @@
         },
         "/api/v1/usenet": {
             "get": {
-                "description": "One row per release, with progress, speed and post-processing state.",
+                "description": "One row per release, with progress, speed and post-processing state; remaining: bytes left, remainingTime: seconds at the current speed (-1 = unknown).",
                 "operationId": "usenet.list",
                 "parameters": [
                     {

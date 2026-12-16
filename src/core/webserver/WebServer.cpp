@@ -6,6 +6,7 @@
 #include "net/BindAddress.h"
 #include "net/ListenConflict.h"
 #include "webserver/ApiBackend.h"
+#include "webserver/JsonSerializers.h"
 #include "webserver/ApiEventHub.h"
 #include "webserver/FormParts.h"
 #include "webserver/WebSessionManager.h"
@@ -1260,7 +1261,8 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
         auto probe = [this, hashBytes, hash, claim = claimPlayer(hash)](qint64 offset) {
             UsenetStreamSource src;
             PartFile* f = m_downloadQueue ? m_downloadQueue->fileByID(hashBytes.data()) : nullptr;
-            if (!f)
+            // part file moved or deleted: 404, the GUI tells it
+            if (!f || !QFileInfo::exists(f->dataFilePath()))
                 return src;
             const bool complete = f->status() == PartFileStatus::Complete;
             src.found = true;
@@ -2084,7 +2086,8 @@ WebServer::IncomingLookup WebServer::lookUpIncoming(const IncomingDirs& dirs, co
     if (!found.isDir)
         return found;
 
-    const QString configured = found.selected.categoryIndex > 0
+    const QString configured = found.selected.usenet ? dirs.usenet
+                               : found.selected.categoryIndex > 0
                                    ? dirs.categories.value(found.selected.categoryIndex)
                                    : dirs.global;
     found.spelled = QDir::cleanPath(found.selected.remainder.isEmpty()
@@ -2409,6 +2412,9 @@ WebServer::IncomingDirs WebServer::incomingDirs() const
         if (!categories.at(i).incomingPath.isEmpty())
             dirs.categories.insert(i, m_preferences->incomingDirForCategory(i));
     }
+    if (const QString un = m_preferences->usenetDownloadDir();
+        !un.isEmpty() && QDir::cleanPath(un) != QDir::cleanPath(dirs.global))
+        dirs.usenet = un;
     return dirs;
 }
 
@@ -2425,6 +2431,12 @@ WebServer::IncomingRoot WebServer::splitIncomingPath(const IncomingDirs& dirs, c
     const qsizetype cut = rel.indexOf(QLatin1Char('/'));
     const QStringView token = cut < 0 ? QStringView{rel}.mid(1)
                                       : QStringView{rel}.mid(1, cut - 1);
+    if (token == u"u") {
+        if (dirs.usenet.isEmpty())
+            return {};
+        return {QFileInfo(dirs.usenet).canonicalFilePath(),
+                cut < 0 ? QString{} : rel.mid(cut + 1), -1, true};
+    }
     bool ok = false;
     const int index = token.toInt(&ok);
     if (!ok || index <= 0 || !dirs.categories.contains(index))
@@ -2543,7 +2555,8 @@ QByteArray WebServer::renderIncomingListing(const IncomingLookup& found, const Q
     const IncomingRoot& selected = found.selected;
     const QList<IncomingEntry>& entries = found.entries;
     const QString rootLabel =
-        selected.categoryIndex > 0 && m_preferences
+        selected.usenet ? tr("Incoming") + QLatin1Char('/') + tr("Usenet")
+        : selected.categoryIndex > 0 && m_preferences
             ? tr("Incoming") + QLatin1Char('/') + m_preferences->category(selected.categoryIndex).title
             : tr("Incoming");
     const QString here = selected.remainder.isEmpty()
@@ -2558,12 +2571,15 @@ QByteArray WebServer::renderIncomingListing(const IncomingLookup& found, const Q
     // directory. They are not *inside* the global incoming folder, so nothing
     // relative could reach them — the "!N" address is what makes them
     // browsable at all.
-    QList<QPair<int, QString>> categoryRoots;
+    QList<QPair<QString, QString>> categoryRoots;   // address, name
     if (relPath.isEmpty() && m_preferences) {
+        if (const QString un = m_preferences->usenetDownloadDir();
+            !un.isEmpty() && QDir::cleanPath(un) != QDir::cleanPath(m_preferences->incomingDir()))
+            categoryRoots.append({QStringLiteral("!u"), tr("Usenet")});
         const auto categories = m_preferences->categories();
         for (int i = 1; i < categories.size(); ++i) {
             if (!categories.at(i).incomingPath.isEmpty())
-                categoryRoots.append({i, categories.at(i).displayName()});
+                categoryRoots.append({QStringLiteral("!%1").arg(i), categories.at(i).displayName()});
         }
     }
 
@@ -2602,12 +2618,11 @@ QByteArray WebServer::renderIncomingListing(const IncomingLookup& found, const Q
     html += QStringLiteral("<table><tr><th>%1</th><th>%2</th><th>%3</th><th></th></tr>")
                 .arg(htmlText(tr("Name")), htmlText(tr("Size")), htmlText(tr("Modified")));
 
-    for (const auto& [index, title] : categoryRoots) {
+    for (const auto& [address, title] : categoryRoots) {
         html += QStringLiteral("<tr><td><a href=\"%1\">%2/</a></td><td class=\"n\"></td>"
                                "<td class=\"n\"></td><td class=\"a\"></td></tr>")
                     .arg(incomingHref(QStringLiteral("/api/v1/incoming"), token, lang,
-                                      QStringLiteral("path"),
-                                      QStringLiteral("!%1").arg(index)),
+                                      QStringLiteral("path"), address),
                          htmlText(title));
     }
 
@@ -3538,6 +3553,12 @@ QString WebServer::buildTransferPage(bool isAdmin, const QString& sessionId)
             lineVars[QStringLiteral("DownloadFileHash")] = md4str(file->fileHash());
             lineVars[QStringLiteral("DownloadCompleted")] = formatByteSize(file->completedSize());
             lineVars[QStringLiteral("DownloadSpeed")] = formatByteRate(file->shownDatarate());
+            // "ETA (bytes)" as the Qt list; blank once finished
+            const PartFileStatus st = file->status();
+            lineVars[QStringLiteral("DownloadRemaining")] =
+                st == PartFileStatus::Complete || st == PartFileStatus::Completing
+                    ? QString()
+                    : formatRemaining(file->shownTimeRemaining(), qint64(file->fileSize() - file->completedSize()));
             lineVars[QStringLiteral("DownloadSources")] = QString::number(file->sourceCount());
             lineVars[QStringLiteral("DownloadPriority")] = QString::number(file->downPriority());
 
@@ -4268,6 +4289,14 @@ QString WebServer::buildTorrentsPage(bool isAdmin, const QString& sessionId, con
         }
         v[QStringLiteral("TorrentDown")] = speedText(r.value(QStringLiteral("rateDown")).toInteger());
         v[QStringLiteral("TorrentUp")] = speedText(r.value(QStringLiteral("rateUp")).toInteger());
+        {
+            const auto state = r.value(QStringLiteral("state")).toInteger();
+            const bool finished = state == 4 || state == 5;
+            const qint64 eta = r.value(QStringLiteral("paused")).toBool() ? -1 : r.value(QStringLiteral("eta")).toInteger(-1);
+            v[QStringLiteral("TorrentRemaining")] =
+                finished || size <= 0 ? QString()
+                                      : formatRemaining(eta, size - r.value(QStringLiteral("done")).toInteger());
+        }
         v[QStringLiteral("TorrentSeeds")] = QStringLiteral("%1 (%2)").arg(argStr(r.value(QStringLiteral("seeds")).toInteger()),
                                                      argStr(r.value(QStringLiteral("seedsTotal")).toInteger()));
         v[QStringLiteral("TorrentPeers")] = QStringLiteral("%1 (%2)").arg(argStr(r.value(QStringLiteral("peers")).toInteger()),
@@ -4328,6 +4357,14 @@ QString WebServer::buildHosterPage(bool isAdmin, const QUrlQuery& query)
         v[QStringLiteral("HosterSize")] = size > 0 ? formatByteSize(size) : QString();
         v[QStringLiteral("HosterPercent")] = percentText(r.value(QStringLiteral("done")).toInteger(), size);
         v[QStringLiteral("HosterSpeed")] = speedText(r.value(QStringLiteral("speed")).toInteger());
+        {
+            const qint64 left = size - r.value(QStringLiteral("done")).toInteger();
+            const bool complete = r.value(QStringLiteral("state")).toInteger() == 8;
+            v[QStringLiteral("HosterRemaining")] =
+                complete || size <= 0
+                    ? QString()
+                    : formatRemaining(etaSeconds(left, r.value(QStringLiteral("speed")).toInteger()), left);
+        }
         v[QStringLiteral("HosterStatus")] = htmlText(hosterStatusName(int(r.value(QStringLiteral("state")).toInteger())));
         v[QStringLiteral("HosterStatusKey")] = QStringLiteral("s%1").arg(r.value(QStringLiteral("state")).toInteger());
         // technical, not localized: what the GUI words from the reason
@@ -5001,8 +5038,13 @@ namespace {
     if (column == QLatin1String("speed"))
         return num(a, QLatin1String("speed")) < num(b, QLatin1String("speed"));
     if (column == QLatin1String("remaining")) {
-        return num(a, QLatin1String("totalBytes")) - num(a, QLatin1String("progressBytes"))
-             < num(b, QLatin1String("totalBytes")) - num(b, QLatin1String("progressBytes"));
+        // by ETA as the Qt list; unknown sorts as the longest
+        const auto eta = [&num](const QCborMap& m) {
+            const qint64 s = etaSeconds(num(m, QLatin1String("totalBytes")) - num(m, QLatin1String("progressBytes")),
+                                        num(m, QLatin1String("speed")));
+            return s >= 0 ? s : std::numeric_limits<qint64>::max();
+        };
+        return eta(a) < eta(b);
     }
     if (column == QLatin1String("priority"))
         return num(a, QLatin1String("priority")) < num(b, QLatin1String("priority"));
@@ -5014,6 +5056,18 @@ namespace {
         return num(a, QLatin1String("category")) < num(b, QLatin1String("category"));
     return a.value(QStringLiteral("name")).toString().compare(
                b.value(QStringLiteral("name")).toString(), Qt::CaseInsensitive) < 0;
+}
+
+/// A Usenet row for the REST API: the wire row plus remaining / remainingTime.
+[[nodiscard]] QJsonObject usenetRestJson(const QCborMap& row)
+{
+    QJsonObject o = row.toJsonObject();
+    const int status = usenetRowStatus(row);
+    const qint64 left = row.value(QStringLiteral("totalBytes")).toInteger()
+                      - row.value(QStringLiteral("progressBytes")).toInteger();
+    insertRemainingAt(o, status == UsenetWireStatus::Complete || usenetStatusIsPostProcessing(status),
+                      std::max<qint64>(left, 0), row.value(QStringLiteral("speed")).toInteger());
+    return o;
 }
 
 [[nodiscard]] QJsonObject rowJsonById(const QList<QCborMap>& rows, const QString& id)
@@ -5296,7 +5350,7 @@ QHttpServerResponse WebServer::handleRestUsenetList(int category)
 
     QJsonArray arr;
     for (const QCborMap& row : usenetRows(category))
-        arr.append(row.toJsonObject());
+        arr.append(usenetRestJson(row));
     return jsonSuccess(arr);
 }
 
@@ -5318,7 +5372,7 @@ QHttpServerResponse WebServer::handleRestUsenetItem(const QString& id)
 
     if (usenetRowStatus(details) != UsenetWireStatus::Downloading || !details.contains(QStringLiteral("speed")))
         details.insert(QStringLiteral("speed"), qint64(0));
-    return jsonSuccess(details.toJsonObject());
+    return jsonSuccess(usenetRestJson(details));
 }
 
 QHttpServerResponse WebServer::handleRestUsenetEntries(const QString& id,
@@ -5878,7 +5932,10 @@ QString WebServer::buildUsenetList(const QString& /*sessionId*/, const QUrlQuery
             QString::number(std::clamp(usenetShownPercent(row), 0.0, 100.0), 'f', 1);
         v[QStringLiteral("UsenetStatus")] = htmlText(usenetStatusText(row));
         v[QStringLiteral("UsenetSpeed")] = speed > 0 ? formatByteRate(speed) : QString();
-        v[QStringLiteral("UsenetRemaining")] = formatByteSize(qMax(qint64(0), total - progress));
+        v[QStringLiteral("UsenetRemaining")] =
+            status == UsenetWireStatus::Complete || usenetStatusIsPostProcessing(status)
+                ? QString()
+                : formatRemaining(etaSeconds(total - progress, speed), total - progress);
         v[QStringLiteral("UsenetPriority")] =
             htmlText(usenetPriorityName(int(row.value(QStringLiteral("priority")).toInteger())));
         v[QStringLiteral("UsenetHealth")] = usenetHealthText(row);

@@ -675,6 +675,12 @@ QString WebServer::buildEd3kPage(bool isAdmin)
         v[QStringLiteral("Ed3kStatus")] = htmlText(status);
         v[QStringLiteral("Ed3kStatusName")] = htmlText(ed3kStateText(state));
         v[QStringLiteral("Ed3kSpeed")] = rateText(r.value(L("rate")).toInteger());
+        {
+            const qint64 left = size - r.value(L("done")).toInteger();
+            v[QStringLiteral("Ed3kRemaining")] =
+                state == 3 || size <= 0 ? QString()
+                                        : formatRemaining(etaSeconds(left, r.value(L("rate")).toInteger()), left);
+        }
         v[QStringLiteral("Ed3kSources")] = QStringLiteral("%1 (%2)").arg(
             argStr(r.value(L("transferring")).toInteger()), argStr(r.value(L("sources")).toInteger()));
         v[QStringLiteral("Ed3kPriority")] = htmlText(ed3kPriorityText(int(r.value(L("priority")).toInteger())));

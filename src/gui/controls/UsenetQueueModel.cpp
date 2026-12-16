@@ -17,6 +17,7 @@
 #include <QLocale>
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace eMule {
@@ -35,6 +36,26 @@ int fileStateRank(UsenetFileRowState s)
     case UsenetFileRowState::Missing:  return 5;
     }
     return 2;
+}
+
+qint64 remainingBytes(const UsenetItemRow& it)
+{
+    return std::max<qint64>(it.totalBytes - it.progressBytes, 0);
+}
+
+/// Seconds left at the current speed; -1 = unknown (no speed). Same rule as
+/// the eD2K list, which shows "?" then.
+qint64 remainingSeconds(const UsenetItemRow& it)
+{
+    return etaSeconds(remainingBytes(it), it.speed);
+}
+
+/// "ETA (bytes)" as in Transfers; blank once nothing is left to fetch.
+QString remainingText(const UsenetItemRow& it)
+{
+    if (it.status == UsenetRowStatus::Complete || isPostProcessing(it.status))
+        return {};
+    return formatRemaining(remainingSeconds(it), remainingBytes(it));
 }
 
 } // namespace
@@ -442,7 +463,7 @@ QVariant UsenetQueueModel::data(const QModelIndex& index, int role) const
                 return QStringLiteral("%1 — %2").arg(it.statusText, it.stalledReason);
             return it.statusText;
         case ColSpeed:     return it.speed > 0 ? formatByteRate(it.speed) : QString{};
-        case ColRemaining: return formatByteSize(std::max<qint64>(it.totalBytes - it.progressBytes, 0));
+        case ColRemaining: return remainingText(it);
         case ColPriority:  return usenetPriorityName(it.priority);
         case ColHealth:
             // A dash, not "100%": -1 means nothing was ever asked, and showing
@@ -477,7 +498,11 @@ QVariant UsenetQueueModel::data(const QModelIndex& index, int role) const
             return isPostProcessing(it.status) ? it.postPercent : it.percent;
         case ColStatus:    return statusRank(it);
         case ColSpeed:     return QVariant::fromValue(it.speed);
-        case ColRemaining: return QVariant::fromValue(std::max<qint64>(it.totalBytes - it.progressBytes, 0));
+        // Unknown sorts as the longest, as in Transfers
+        case ColRemaining: {
+            const qint64 secs = remainingSeconds(it);
+            return QVariant::fromValue(secs >= 0 ? secs : std::numeric_limits<qint64>::max());
+        }
         case ColPriority:
             // The number, now that the cell shows a word: sorting "Very high"
             // and "Very low" alphabetically puts them next to each other.

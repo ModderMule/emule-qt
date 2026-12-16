@@ -7,6 +7,7 @@
 #include "controls/UsenetFileCheckList.h"
 #include "controls/UsenetProgressDelegate.h"
 #include "controls/UsenetQueueModel.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/PanelPoller.h"
 #include "dialogs/UsenetArchiveEntryDialog.h"
 #include "dialogs/UsenetDetailsDialog.h"
@@ -32,6 +33,7 @@
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileDialog>
+#include <QDir>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QHash>
@@ -734,14 +736,16 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
         // at once would spawn four windows nobody asked for.
         openAct->setEnabled(openable && ids.size() == 1);
 
-        // #187: unfinished jobs to another folder (out of disk space, mostly)
+        // #187: unfinished jobs to another folder (out of disk space, mostly); complete ones
+        // move their files, the history follows
         if (thePrefs.showExtControls()) {
             auto* moveAct = menu.addAction(menuIcon("Folders.ico"), MoveDownloadsAction::menuText(), this,
                                            &UsenetPanel::onMoveToFolder);
             moveAct->setEnabled(std::ranges::any_of(ids, [this](const QString& id) {
                 const UsenetItemRow* r = m_model->findById(id);
                 return r && (r->status == UsenetRowStatus::Queued || r->status == UsenetRowStatus::Downloading
-                             || r->status == UsenetRowStatus::Paused || r->status == UsenetRowStatus::Failed);
+                             || r->status == UsenetRowStatus::Paused || r->status == UsenetRowStatus::Failed
+                             || r->status == UsenetRowStatus::Complete);
             }));
         }
         menu.addAction(menuIcon("FolderOpen.ico"), tr("Open Folder"), this,
@@ -966,15 +970,19 @@ void UsenetPanel::onOpenFolder()
         return;
     }
 
+    // the notice names the path: f.name may be the obfuscated post name
     for (const auto& f : row->files) {
         if (f.finalPath.isEmpty())
             continue;
-        QDesktopServices::openUrl(
-            QUrl::fromLocalFile(QFileInfo(f.finalPath).absolutePath()));
+        if (requireLocalFile(this, f.finalPath, QDir::toNativeSeparators(f.finalPath)))
+            QDesktopServices::openUrl(
+                QUrl::fromLocalFile(QFileInfo(f.finalPath).absolutePath()));
         return;
     }
 
-    StatusBarNotifier::post(tr("Nothing has completed yet for \"%1\".").arg(row->name));
+    // still running: the folder it will land in
+    if (!openIncomingFolder(m_ipc, m_streamToken, thePrefs.usenetDirForCategory(row->category)))
+        StatusBarNotifier::post(tr("Nothing has completed yet for \"%1\".").arg(row->name));
 }
 
 void UsenetPanel::activateRow(const QModelIndex& proxyIndex)
@@ -1063,7 +1071,8 @@ void UsenetPanel::openUsenetFile(const QString& itemId, int fileIndex)
     // Local core: the recorded path is a path on this machine's filesystem, so
     // the file manager's own handler is the right one.
     if (m_ipc && m_ipc->isLocalConnection()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        if (requireLocalFile(this, path, name))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(path));
         return;
     }
 
@@ -1162,6 +1171,12 @@ void UsenetPanel::onArchivePreview()
     m_ipc->sendRequest(std::move(req), [self = QPointer(this), itemId](const Ipc::IpcMessage& resp) {
         if (!self)
             return;
+        // 410: volumes moved or deleted
+        if (resp.type() == Ipc::IpcMsgType::Error && resp.fieldInt(0) == 410) {
+            const UsenetItemRow* row = self->m_model->findById(itemId);
+            showIfFileMissing(self, resp, row ? row->name : QString());
+            return;
+        }
         if (!resp.isValid() || resp.type() == Ipc::IpcMsgType::Error || !resp.fieldBool(0)) {
             StatusBarNotifier::post(tr("Nothing here can be previewed yet."));
             return;
@@ -1237,13 +1252,21 @@ void UsenetPanel::launchEntry(const QString& itemId, int fileIndex, int entry,
         return;
     }
 
-    // the player shows the archive member's name, else the file's
+    // the player shows the archive member's name, else the file's (published name, not
+    // the obfuscated post name); a missing file names its path
     QString title = entryName;
-    if (const UsenetItemRow* row = title.isEmpty() ? m_model->findById(itemId) : nullptr)
+    QString missingName = entryName;
+    if (const UsenetItemRow* row = m_model->findById(itemId))
         for (const auto& f : row->files)
-            if (f.index == fileIndex)
-                title = f.name;
-    launchPreview(url, title);
+            if (f.index == fileIndex) {
+                if (title.isEmpty())
+                    title = f.finalPath.isEmpty() ? f.name : QFileInfo(f.finalPath).fileName();
+                if (!f.finalPath.isEmpty())
+                    missingName = QDir::toNativeSeparators(f.finalPath);
+            }
+    if (missingName.isEmpty())
+        missingName = title;
+    whenStreamFound(this, url, missingName, [url, title] { launchPreview(url, title); });
 }
 
 void UsenetPanel::updateActions()

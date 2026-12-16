@@ -310,7 +310,7 @@ public:
     /// The *index* is stored and the folder is asked for at completion, never
     /// cached here: a release is categorised when it is queued and lands hours
     /// later, and the user can repoint or delete the category in between. See
-    /// `Preferences::incomingDirForCategory()`, which is the single resolution
+    /// `Preferences::usenetDirForCategory()`, which is the single resolution
     /// point and already falls back when the folder is gone.
     int category = 0;
 

@@ -931,6 +931,7 @@ struct Preferences::Data {
     int usenetUnwantedAction = 1;
     QString usenetUnwantedExtensions{Preferences::kDefaultUsenetUnwantedExtensions};
     QString usenetWatchDir;
+    QString usenetDownloadDir;         // empty = incomingDir
     QList<UsenetSubjectPattern> usenetSubjectPatterns;   ///< empty = the built-ins
 
     // -- Indexers (newznab / torznab), a shared module's settings -------------
@@ -1556,10 +1557,25 @@ QString Preferences::incomingDirForCategory(int index) const
     return incomingDir();
 }
 
+QString Preferences::usenetDirForCategory(int index) const
+{
+    // a category's own folder; category 0 mirrors the global incoming dir
+    const QString cat = category(index).incomingPath;
+    if (index > 0 && !cat.isEmpty() && QDir(cat).exists())
+        return cat;
+    // gone (unmounted disk): incoming, no mkpath on a bare mount point
+    if (const QString dir = usenetDownloadDir(); !dir.isEmpty() && QDir(dir).exists())
+        return dir;
+    return incomingDir();
+}
+
 QStringList Preferences::allIncomingDirs() const
 {
     QStringList dirs;
     dirs.append(incomingDir());
+    // the Usenet folder is shared like incoming (finished releases, all networks)
+    if (const QString un = usenetDownloadDir(); !un.isEmpty() && !samePath(un, incomingDir()))
+        dirs.append(un);
 
     for (const auto& cat : categories()) {
         if (cat.incomingPath.isEmpty())
@@ -2651,6 +2667,20 @@ QString Preferences::usenetWatchDir() const
 void Preferences::setUsenetWatchDir(const QString& val)
 {
     set(&Data::usenetWatchDir, sanitizeWatchDir(val, configDir(), incomingDir(), tempDirs()));
+}
+
+QString Preferences::usenetDownloadDir() const
+{
+    return get(&Data::usenetDownloadDir);
+}
+
+void Preferences::setUsenetDownloadDir(const QString& val)
+{
+    // inside temp/config: the share walk skips those, so it would never be shared
+    const QString dir = sanitizeWatchDir(val, configDir(), {}, tempDirs());
+    if (dir.isEmpty() && !val.trimmed().isEmpty())
+        logWarning(QStringLiteral("Usenet download folder refused (inside temp or config): %1").arg(val));
+    set(&Data::usenetDownloadDir, dir);
 }
 
 QList<UsenetSubjectPattern> Preferences::usenetSubjectPatterns() const
@@ -5178,6 +5208,7 @@ QCborMap Preferences::toIpcMap() const
                  static_cast<qint64>(usenetUnwantedAction()));
     prefs.insert(QStringLiteral("usenetUnwantedExtensions"), usenetUnwantedExtensions());
     prefs.insert(QStringLiteral("usenetWatchDir"), usenetWatchDir());
+    prefs.insert(QStringLiteral("usenetDownloadDir"), usenetDownloadDir());
 
     // Indexers — the four search settings only. The account list travels over
     // GetIndexers=700 instead, because it carries API keys and needs the
@@ -5664,6 +5695,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->usenetMetaSelectedFileOnly =
         p.value(QStringLiteral("usenetMetaSelectedFileOnly")).toBool(true);
     m_data->usenetShareFiles          = p.value(QStringLiteral("usenetShareFiles")).toBool(true);
+    m_data->usenetDownloadDir         = p.value(QStringLiteral("usenetDownloadDir")).toString();
 
     // BitTorrent. Defaults for a key an older daemon does not send.
     {
@@ -7133,6 +7165,11 @@ bool Preferences::load(const QString& filePath)
                     QString::fromStdString(un["watchDir"].as<std::string>("")),
                     resolveConfigDir(m_data->configDir), m_data->incomingDir,
                     m_data->tempDirs);
+            }
+            if (un["downloadDir"]) {
+                m_data->usenetDownloadDir = sanitizeWatchDir(
+                    QString::fromStdString(un["downloadDir"].as<std::string>("")),
+                    resolveConfigDir(m_data->configDir), {}, m_data->tempDirs);
             }
 
             if (const auto servers = un["servers"]; servers && servers.IsSequence()) {
@@ -8925,6 +8962,8 @@ QByteArray Preferences::encode(const QString& filePath) const
         << m_data->usenetUnwantedExtensions.toStdString();
     if (!m_data->usenetWatchDir.isEmpty())
         out << YAML::Key << "watchDir" << YAML::Value << m_data->usenetWatchDir.toStdString();
+    if (!m_data->usenetDownloadDir.isEmpty())
+        out << YAML::Key << "downloadDir" << YAML::Value << m_data->usenetDownloadDir.toStdString();
 
     // Only when the user has actually set some. Writing the built-ins out would
     // change every existing preferences.yml for nothing, and would freeze this

@@ -50,6 +50,8 @@ vcpkg_from_github(
         fix-i2p-reconnect-backoff.patch
         # emuleqt: max_uploads was checked only when a slot opened, a lowered limit closed none
         fix-upload-slot-limits.patch
+        # emuleqt: outgoing_interfaces round robin bound IPv4 peers to the IPv6 address and back
+        fix-outgoing-interface-family.patch
 )
 
 vcpkg_from_github(

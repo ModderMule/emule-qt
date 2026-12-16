@@ -4,6 +4,7 @@
 
 #include "panels/SharedFilesPanel.h"
 #include "utils/Clipboard.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/Appearance.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/SharedFilesFetch.h"
@@ -553,7 +554,8 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
     {
         auto* act = m_contextMenu->addAction(menuIcon("FolderOpen.ico"), tr("Open Folder"), this,
                                              [this, hashes]() {
-            if (const SharedFileRow* f = m_model->findByHash(hashes.value(0)))
+            if (const SharedFileRow* f = m_model->findByHash(hashes.value(0));
+                f && requireLocalFile(this, f->filePath, f->fileName))
                 QDesktopServices::openUrl(QUrl::fromLocalFile(f->path));
         });
         act->setEnabled(singleSel && single && !single->isPartFile && localConn);
@@ -2604,7 +2606,8 @@ void SharedFilesPanel::openSharedFile(const QString& hash)
 
     // Local core: the daemon's host is this host, so the recorded path is ours to open.
     if (m_ipc && m_ipc->isLocalConnection()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(file->filePath));
+        if (requireLocalFile(this, file->filePath, file->fileName))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(file->filePath));
         return;
     }
 
@@ -2619,10 +2622,13 @@ void SharedFilesPanel::openSharedFile(const QString& hash)
     // Media streams into the configured player; anything else goes to the system
     // default handler, which for an http URL means the browser downloads it.
     const ED2KFileType fileType = getED2KFileTypeID(file->fileName);
-    if (fileType == ED2KFileType::Video || fileType == ED2KFileType::Audio)
-        launchPreview(url, file->fileName);
-    else
-        QDesktopServices::openUrl(QUrl(url));
+    const bool media = fileType == ED2KFileType::Video || fileType == ED2KFileType::Audio;
+    whenStreamFound(this, url, file->fileName, [url, name = file->fileName, media] {
+        if (media)
+            launchPreview(url, name);
+        else
+            QDesktopServices::openUrl(QUrl(url));
+    });
 }
 
 QModelIndex SharedFilesPanel::fileIndexFor(const QString& hash) const

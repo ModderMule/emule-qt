@@ -944,12 +944,14 @@ emule_add_test(tst_TransferToolbar FOLDER "GUI"
 target_include_directories(tst_TransferToolbar PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
 target_link_libraries(tst_TransferToolbar PRIVATE eMule::Core Qt6::Widgets)
 
-# Windows tray icon: lost by the shell, put back
-emule_add_test(tst_TrayIconWin FOLDER "GUI"
-    SOURCES tst_TrayIconWin.cpp
-            "${CMAKE_SOURCE_DIR}/src/gui/utils/TrayIconWin.cpp")
-target_include_directories(tst_TrayIconWin PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
-target_link_libraries(tst_TrayIconWin PRIVATE eMule::Core Qt6::Widgets)
+# Windows tray icon: lost by the shell, put back (Windows-only API)
+if(WIN32)
+    emule_add_test(tst_TrayIconWin FOLDER "GUI"
+        SOURCES tst_TrayIconWin.cpp
+                "${CMAKE_SOURCE_DIR}/src/gui/utils/TrayIconWin.cpp")
+    target_include_directories(tst_TrayIconWin PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
+    target_link_libraries(tst_TrayIconWin PRIVATE eMule::Core Qt6::Widgets)
+endif()
 
 # Kad window: graph of one incoming request
 emule_add_test(tst_KadIncomingGraph FOLDER "GUI"
@@ -1085,6 +1087,7 @@ target_link_libraries(tst_Ed3kProxyCacheView PRIVATE
 emule_add_test(tst_SharedHashingView FOLDER "Gui"
     SOURCES tst_SharedHashingView.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/panels/SharedHashingView.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/FileMissingNotice.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/StatusBarNotifier.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
@@ -1141,6 +1144,7 @@ emule_add_test(tst_UsenetDetailsDialog FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/UsenetDetailsDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/FileMissingNotice.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewPage.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
@@ -1518,6 +1522,7 @@ if(EMULE_HOSTER_JD)
     emule_add_test(tst_HosterPanel FOLDER "Gui"
         SOURCES tst_HosterPanel.cpp
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/HosterPanel.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/utils/FileMissingNotice.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/Ed3kProxyCacheView.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/LinkGrabberPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/HosterUploadsPanel.cpp"
@@ -1965,6 +1970,7 @@ emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSetsDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/UsenetArchiveEntryDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/UsenetDetailsDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/FileMissingNotice.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/WebLinksDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Ed2kLinkImporter.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/TorrentLinks.cpp"

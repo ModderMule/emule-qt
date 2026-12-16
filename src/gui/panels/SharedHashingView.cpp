@@ -8,6 +8,7 @@
 #include "controls/AbstractListView.h"
 #include "controls/PartBarPainter.h"
 #include "controls/SortableItems.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/MenuUtils.h"
 #include "utils/StatusBarNotifier.h"
 #include "utils/StringUtils.h"
@@ -255,8 +256,9 @@ void SharedHashingView::onContextMenu(const QPoint& pos)
                                 [this, p = paths.front()] { openFile(p); });
     open->setEnabled(single && local);
     setMenuDefaultAction(&menu, open->isEnabled() ? open : nullptr);
-    menu.addAction(menuIcon("FolderOpen.ico"), tr("Open Folder"), this, [p = paths.front()] {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(p).absolutePath()));
+    menu.addAction(menuIcon("FolderOpen.ico"), tr("Open Folder"), this, [this, p = paths.front()] {
+        if (requireLocalFile(this, p))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(p).absolutePath()));
     })->setEnabled(single && local);
     menu.addSeparator();
     menu.addAction(tr("Copy File Name"), this, [paths] {
@@ -279,7 +281,7 @@ void SharedHashingView::onContextMenu(const QPoint& pos)
 
 void SharedHashingView::openFile(const QString& path) const
 {
-    if (!path.isEmpty())
+    if (!path.isEmpty() && requireLocalFile(this, path))
         QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 

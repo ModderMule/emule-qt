@@ -118,6 +118,7 @@ private slots:
     void reload_aVolumeGoneAndBackRejoinsWithoutHashing();
     void incomingTree_sharesSubfoldersButNotOwnOnes();
     void incomingTree_otherDirsStayFlat();
+    void usenetDownloadDir_sharedLikeIncoming();
     void stillWriting_keepsATorrentOutUntilDone();
     void stillWriting_blockedAfterScanIsNotHashed();
     void completedDownload_sharedInAnIncomingSubfolderEitherWay();
@@ -1532,6 +1533,27 @@ void tst_SharedFileList::incomingTree_otherDirsStayFlat()
     QVERIFY(!shared.shouldBeShared(QFileInfo(inBt).absolutePath(), {}, false));
     QVERIFY(!shared.shouldBeShared(QFileInfo(below).absolutePath(), {}, false));
     thePrefs.setBtDownloadDir(oldBt);
+}
+
+// usenetDownloadDir: a share root like incoming, subfolders too; can't be unshared
+void tst_SharedFileList::usenetDownloadDir_sharedLikeIncoming()
+{
+    ShareEnv env;
+    eMule::testing::TempDir unTmp;   // outside the config dir (env.tmp), which is refused
+    const QString unDir = unTmp.filePath(QStringLiteral("usenet"));
+    const QString oldUn = thePrefs.usenetDownloadDir();
+    const auto restore = qScopeGuard([&] { thePrefs.setUsenetDownloadDir(oldUn); });
+    QVERIFY(QDir().mkpath(unDir));
+    thePrefs.setUsenetDownloadDir(unDir);
+    QCOMPARE(thePrefs.usenetDownloadDir(), unDir);
+    const QString flat = writeFile(unDir, QStringLiteral("u.bin"), QByteArray(790, 'u'));
+    const QString deep = writeFile(unDir + QStringLiteral("/Release"), QStringLiteral("v.bin"), QByteArray(800, 'v'));
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, flat) && sharedAt(shared, deep), 10000);
+    QVERIFY(shared.shouldBeShared(unDir, {}, true));   // must-be-shared root
 }
 
 // #124: a torrent's files are not hashed while BitTorrent writes them; once done the

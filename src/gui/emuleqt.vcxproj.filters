@@ -289,6 +289,9 @@
     <ClCompile Include="utils\FolderLister.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\FileMissingNotice.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\IpcFeedback.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -884,6 +887,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="dialogs\RenameFileDialog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\FileMissingNotice.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\IpcFeedback.h">

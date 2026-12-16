@@ -54,8 +54,7 @@ QString remainingText(const DownloadRow& d)
 {
     if (d.isComplete() || d.status == QLatin1String("completing"))
         return {};
-    return QStringLiteral("%1 (%2)").arg(formatSecondsHM(d.timeRemaining),
-                                         formatByteSize(std::max<int64_t>(d.fileSize - d.completedSize, 0)));
+    return formatRemaining(d.timeRemaining, d.fileSize - d.completedSize);
 }
 
 /// A list date, or @p unknown when there is none.

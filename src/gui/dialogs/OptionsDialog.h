@@ -665,6 +665,8 @@ private:
     QCheckBox*    m_usenetSelectedFileOnlyCheck = nullptr;
     QLineEdit*    m_usenetWatchDirEdit = nullptr;
     QPushButton*  m_usenetWatchDirBrowse = nullptr;
+    QLineEdit*    m_usenetDownloadDirEdit = nullptr;   ///< usenetDownloadDir
+    QPushButton*  m_usenetDownloadDirBrowse = nullptr;
     QCheckBox*    m_associateNzbCheck = nullptr;
     QCheckBox*    m_associateTorrentCheck = nullptr;
     QCheckBox*    m_associateEd2kCheck = nullptr;   // macOS only

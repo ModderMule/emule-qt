@@ -4363,6 +4363,31 @@ QWidget* OptionsDialog::createUsenetPage()
 
     advancedLayout->addWidget(addGroup);
 
+    // -- Download folder (usenetDownloadDir) --------------------------------
+    auto* dlDirGroup = new QGroupBox(tr("Download folder"), page);
+    auto* dlDirLayout = new QVBoxLayout(dlDirGroup);
+    auto* dlDirRow = new QHBoxLayout;
+    dlDirLayout->addLayout(dlDirRow);
+    m_usenetDownloadDirEdit = new QLineEdit(dlDirGroup);
+    m_usenetDownloadDirEdit->setPlaceholderText(tr("Incoming folder"));
+    m_usenetDownloadDirEdit->setToolTip(
+        tr("Leave empty to save Usenet downloads to the incoming folder. A category "
+           "with a folder of its own still uses that one.\n\n"
+           "This folder is shared like the incoming folder."));
+    dlDirRow->addWidget(m_usenetDownloadDirEdit, 1);
+    m_usenetDownloadDirBrowse = new QPushButton(tr("Browse…"), dlDirGroup);
+    dlDirRow->addWidget(m_usenetDownloadDirBrowse);
+    advancedLayout->addWidget(dlDirGroup);
+    connect(m_usenetDownloadDirEdit, &QLineEdit::textEdited, this, &OptionsDialog::markDirty);
+    connect(m_usenetDownloadDirBrowse, &QPushButton::clicked, this, [this] {
+        const QString dir = FolderPickerDialog::getExistingDirectory(
+            this, m_ipc, tr("Usenet download folder"), m_usenetDownloadDirEdit->text());
+        if (dir.isEmpty())
+            return;
+        m_usenetDownloadDirEdit->setText(dir);
+        markDirty();
+    });
+
     // -- Watch folder -------------------------------------------------------
     auto* watchGroup = new QGroupBox(tr("Watch folder"), page);
     auto* watchLayout = new QVBoxLayout(watchGroup);
@@ -4510,8 +4535,9 @@ QWidget* OptionsDialog::createUsenetPage()
 
     m_usenetShareCheck = new QCheckBox(tr("Share finished downloads on eD2K and Kad"), postGroup);
     m_usenetShareCheck->setToolTip(
-        tr("Finished Usenet downloads land in the incoming folder, which is always "
-           "shared, and ed3k shares them too when it is on.\n\n"
+        tr("Finished Usenet downloads land in the incoming folder (or the Usenet "
+           "download folder), which is always shared, and ed3k shares them too when "
+           "it is on.\n\n"
            "With this off they stay out of the share, also the ones downloaded "
            "before."));
     m_usenetShareCheck->setChecked(true);
@@ -8541,6 +8567,8 @@ void OptionsDialog::saveSettings()
         req.append(m_usenetSelectedFileOnlyCheck->isChecked());
         req.append(QStringLiteral("usenetWatchDir"));
         req.append(m_usenetWatchDirEdit->text().trimmed());
+        req.append(QStringLiteral("usenetDownloadDir"));
+        req.append(m_usenetDownloadDirEdit->text().trimmed());
 
         // Indexers page. The account list goes over SetIndexers=701 instead --
         // it carries API keys and has its own keep-the-stored-key rule.
@@ -9595,6 +9623,8 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     }
     if (m_usenetWatchDirEdit)
         m_usenetWatchDirEdit->setText(prefs.value(QStringLiteral("usenetWatchDir")).toString());
+    if (m_usenetDownloadDirEdit)
+        m_usenetDownloadDirEdit->setText(prefs.value(QStringLiteral("usenetDownloadDir")).toString());
 #ifdef Q_OS_MACOS
     // the live default app, not a stored setting: Finder's "Change All…" shows here too
     m_claimedTypes = gui::FileAssociation::claimedTypes();

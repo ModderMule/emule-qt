@@ -1603,7 +1603,8 @@ void WebServer::addUsenetOperations()
         Operation op = make("usenet.list", Method::Get, "/api/v1/usenet", "Usenet",
                             "List Usenet downloads",
                             "One row per release, with progress, speed and post-processing "
-                            "state.");
+                            "state; remaining: bytes left, remainingTime: seconds at the "
+                            "current speed (-1 = unknown).");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("usenet_list");
         op.params = {queryInt(s("category"), s("Only this category; 0 = all.")).atLeast(0).def(0)};

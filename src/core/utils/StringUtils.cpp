@@ -149,6 +149,18 @@ QString formatSecondsHM(qint64 seconds)
         .arg(QCoreApplication::translate("Units", kHours));
 }
 
+qint64 etaSeconds(qint64 bytesLeft, qint64 speed)
+{
+    if (bytesLeft <= 0)
+        return 0;
+    return speed > 0 ? bytesLeft / speed : -1;
+}
+
+QString formatRemaining(qint64 seconds, qint64 bytesLeft)
+{
+    return QStringLiteral("%1 (%2)").arg(formatSecondsHM(seconds), formatByteSize(std::max<qint64>(bytesLeft, 0)));
+}
+
 QString formatSecondsLongHM(qint64 seconds)
 {
     // MFC CastSecondsToLngHM (OtherFunctions.cpp:252-275), emule.rc:3038-3063, 2172

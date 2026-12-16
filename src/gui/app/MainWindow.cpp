@@ -133,6 +133,7 @@ namespace eMule {
 
 namespace {
 bool s_quitWithoutPrompt = false;   // set by quitWithoutPrompt()
+bool s_exitConfirmed = false;       // closeEvent accepted: exitConfirmed()
 
 #ifdef Q_OS_MACOS
 // Qt's Cocoa tray deletes the entry from Notification Center after msecs; 0 keeps it (#303)
@@ -1272,7 +1273,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
         hide();
         return;
     }
-    if (thePrefs.promptOnExit() && !s_quitWithoutPrompt) {
+    if (thePrefs.promptOnExit() && !s_quitWithoutPrompt && !s_exitConfirmed) {
         // MFC restores the window before asking, so the question is never hidden
         if (!isVisible() || isMinimized()) {
             restoreWindow();
@@ -1296,6 +1297,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
             return;
         }
     }
+    s_exitConfirmed = true;
     theUiState.captureMainWindow(this);
     // Flush here as well as after exec() returns: anything that ends the process
     // another way (crash, kill, logout) would otherwise lose the whole session's
@@ -1398,6 +1400,11 @@ void MainWindow::forceQuit()
 void MainWindow::quitWithoutPrompt()
 {
     s_quitWithoutPrompt = true;
+}
+
+bool MainWindow::exitConfirmed()
+{
+    return s_exitConfirmed;
 }
 
 void MainWindow::setRelatedSearchSupported(bool supported)

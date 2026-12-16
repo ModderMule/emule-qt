@@ -10,6 +10,7 @@
 #include "dialogs/ArchivePreviewPanel.h"
 #include "prefs/Preferences.h"
 #include "utils/ArchivePreviewFile.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/IpcFeedback.h"
 
 #include <QCborArray>
@@ -185,6 +186,11 @@ void ArchivePreviewLoader::request(bool scan)
                                         scan](const IpcMessage& resp) {
         if (!self || self->m_kind != kind || self->m_id != id || self->m_index != index)
             return;
+        if (resp.type() == IpcMsgType::Error && resp.fieldInt(0) == 410) {
+            self->m_panel->setStatusText(tr("The file can't be found. It was moved or deleted."));
+            showFileMissing(self->m_panel, {});
+            return;
+        }
         if (!resp.isValid() || resp.type() == IpcMsgType::Error || !resp.fieldBool(0)) {
             self->m_panel->setStatusText(tr("The file is not available yet."));
             return;

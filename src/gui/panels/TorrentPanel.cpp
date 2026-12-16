@@ -24,6 +24,7 @@
 #include "media/PreviewApps.h"
 #include "prefs/Preferences.h"
 #include "utils/Clipboard.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/CountryFlags.h"
 #include "utils/Ed3kFolderFile.h"
 #include "utils/IpcFeedback.h"
@@ -759,6 +760,9 @@ void TorrentPanel::onOpenFolder()
     }
     // A multi-file torrent lives in a folder named after it
     const QString inner = QDir(row->savePath).filePath(row->name);
+    // bytes written once: the file (or the folder of a multi-file one) is there, else moved or deleted
+    if (!requireLocalFile(this, row->done > 0 ? inner : row->savePath, row->name))
+        return;
     const QString folder = row->numFiles > 1 && QFileInfo(inner).isDir() ? inner : row->savePath;
     QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 }
@@ -808,7 +812,10 @@ void TorrentPanel::previewTorrentFile(const QString& id, int fileIndex, const QS
         logWarning(tr("Preview not available — web server is not running or stream token not received."));
         return;
     }
-    playStreamUrl(this, url, name);
+    whenStreamFound(this, url, name, [self = QPointer<TorrentPanel>(this), url, name] {
+        if (self)
+            playStreamUrl(self, url, name);
+    });
 }
 
 void TorrentPanel::onEditTrackers()
