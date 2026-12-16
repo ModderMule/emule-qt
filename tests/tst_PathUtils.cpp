@@ -12,6 +12,10 @@
 
 #include <memory>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 /// @brief Tests for PathUtils.h path utility functions.
 class PathUtilsTest : public QObject {
     Q_OBJECT
@@ -47,6 +51,29 @@ private slots:
         QVERIFY(!eMule::isDriveRoot(QStringLiteral("/")));
         QVERIFY(!eMule::isDriveRoot(QStringLiteral("C:/Users")));
         QVERIFY(!eMule::isDriveRoot(QStringLiteral("//nas/a")));
+    }
+
+    // main-thread stat goes to the pool for these
+    void onSlowVolume_windowsDriveTypes()
+    {
+#ifdef Q_OS_WIN
+        QVERIFY(!eMule::onSlowVolume(QString()));
+        QVERIFY(eMule::onSlowVolume(QStringLiteral("//nas/media/Movies")));
+        QVERIFY(eMule::onSlowVolume(QStringLiteral("\\\\nas\\media")));
+        // every drive letter as the drive table has it
+        const DWORD mask = GetLogicalDrives();
+        for (int i = 0; i < 26; ++i) {
+            if (!(mask & (1u << i)))
+                continue;
+            const QChar letter(u'A' + i);
+            const UINT type = GetDriveTypeW(QStringLiteral("%1:\\").arg(letter).toStdWString().c_str());
+            const bool slow = type == DRIVE_REMOTE || type == DRIVE_REMOVABLE || type == DRIVE_CDROM;
+            QCOMPARE(eMule::onSlowVolume(QStringLiteral("%1:/some/dir").arg(letter)), slow);
+        }
+        QVERIFY(!eMule::onSlowVolume(QDir::tempPath()));
+#else
+        QSKIP("drive types are Windows only");
+#endif
     }
 
     // temp dir of a new download / a "Move to": the one on the disk of its final folder

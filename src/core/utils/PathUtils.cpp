@@ -385,15 +385,7 @@ std::optional<T> cachedAnswer(DiskAnswers<T>& cache, const QString& key, qint64 
 /// cloud, external) can block for minutes.
 bool askDirectly(const QString& path)
 {
-    if (!onMainThread())
-        return true;
-    const QString abs = QFileInfo(path).absoluteFilePath();
-#if defined(Q_OS_WIN)
-    // no mount table there: a share is the network case
-    if (abs.startsWith(QLatin1String("//")))
-        return false;
-#endif
-    return mountedVolumeOf(abs).isEmpty();
+    return !onMainThread() || !onSlowVolume(path);
 }
 
 constexpr qint64 kDiskAnswerMs = 15'000;
@@ -425,6 +417,31 @@ CachedFreeSpace cachedFreeDiskSpace(const QString& path)
     const auto known = cachedAnswer(*cache, key, kDiskAnswerMs,
                                     [](const QString& p) { return tryFreeDiskSpace(p); });
     return known ? CachedFreeSpace{true, *known} : CachedFreeSpace{};
+}
+
+bool onSlowVolume(const QString& path)
+{
+    if (path.isEmpty())
+        return false;
+    const QString abs = QFileInfo(path).absoluteFilePath();
+#if defined(Q_OS_WIN)
+    // no mount table there: a share, mapped drive, USB stick or disc is the slow case
+    if (abs.startsWith(QLatin1String("//")))
+        return true;
+    if (abs.size() < 2 || abs.at(1) != u':' || !abs.at(0).isLetter())
+        return false;
+    const std::wstring root = QStringLiteral("%1:\\").arg(abs.at(0)).toStdWString();
+    switch (GetDriveTypeW(root.c_str())) {   // from the drive table, the disk is not asked
+    case DRIVE_REMOTE:
+    case DRIVE_REMOVABLE:
+    case DRIVE_CDROM:
+        return true;
+    default:
+        return false;
+    }
+#else
+    return !mountedVolumeOf(abs).isEmpty();
+#endif
 }
 
 QString cachedVolumeRoot(const QString& dir)

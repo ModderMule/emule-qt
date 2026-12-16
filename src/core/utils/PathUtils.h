@@ -89,6 +89,10 @@ struct CachedFreeSpace {
 };
 [[nodiscard]] CachedFreeSpace cachedFreeDiskSpace(const QString& path);
 
+/// @p path is on a volume whose stat may block: a mounted one (network, cloud, external),
+/// on Windows a share, network/removable/optical drive. Judged without asking the disk.
+[[nodiscard]] bool onSlowVolume(const QString& path);
+
 /// The volume of @p path is gone: an external disk unplugged (/Volumes/X, /media/user/X,
 /// /mnt/X), a drive letter or share missing. A folder not made yet on a present volume is not.
 [[nodiscard]] bool volumeMissing(const QString& path);
