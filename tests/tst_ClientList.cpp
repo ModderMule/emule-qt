@@ -9,9 +9,11 @@
 #include "client/UpDownClient.h"
 #include "files/PartFile.h"
 #include "kademlia/KadIncomingLog.h"
+#include "kademlia/Kademlia.h"
 #include "kademlia/KadIO.h"
 #include "kademlia/KadPrefs.h"
 #include "net/natt/KadBuddyNatPath.h"
+#include "net/natt/NatRendezvous.h"
 #include "prefs/Preferences.h"
 #include "transfer/DownloadQueue.h"
 #include "utils/SafeFile.h"
@@ -85,6 +87,7 @@ private slots:
     void incomingBuddy_oneServedBuddyPerIP();
     void refreshServedBuddy_keepsTheSeenUdpPort();
     void requestBuddy_skipsAFailedCandidateForAnHour();
+    void requestBuddy_requireCryptSearchesWithNatTOnly();
     void setBuddy_lossRearmsTheSearchWhileUdpIsUnverified();
     void infoPackets_neverReplaceAConnectedBuddy();
     void buddyPing_firstDueAfterTenMinutes();
@@ -417,6 +420,38 @@ void tst_ClientList::requestBuddy_refusesFirewallCheckAndBannedNodes()
     list.requestBuddy(fine, 4662, 4672, id, 0);
     QVERIFY(list.findByConnIP(qToBigEndian(fine), 4662) != nullptr);
     list.deleteAll();
+}
+
+// aMule #2729: under "require obfuscation" a buddy only helps with NAT-T, and an offer
+// we could reach only plain is ignored before the dial.
+void tst_ClientList::requestBuddy_requireCryptSearchesWithNatTOnly()
+{
+    const bool supported = thePrefs.cryptLayerSupported(), requested = thePrefs.cryptLayerRequested();
+    const bool required = thePrefs.cryptLayerRequired(), natT = thePrefs.natTraversal();
+    thePrefs.setCryptLayerSupported(true);
+    thePrefs.setCryptLayerRequested(true);
+    thePrefs.setCryptLayerRequired(false);
+    QVERIFY(kad::Kademlia::maySearchBuddy());
+    thePrefs.setCryptLayerRequired(true);
+    thePrefs.setNatTraversal(false);
+    QVERIFY(!kad::Kademlia::maySearchBuddy());
+    thePrefs.setNatTraversal(true);
+    // needs a data path too: QUIC NAT-T running or the IPv6 handoff
+    QCOMPARE(kad::Kademlia::maySearchBuddy(), natt::NatRendezvous::hasDataPath());
+
+    ClientList list;
+    const uint8 id[16] = {0xB2};
+    const uint32 plain = 0x4D050607, crypt = 0x4D060708;
+    list.requestBuddy(plain, 4662, 4672, id, 0);
+    QVERIFY(list.findByConnIP(qToBigEndian(plain), 4662) == nullptr);
+    list.requestBuddy(crypt, 4662, 4672, id, 0x03);
+    QVERIFY(list.findByConnIP(qToBigEndian(crypt), 4662) != nullptr);
+    list.deleteAll();
+
+    thePrefs.setCryptLayerRequired(required);
+    thePrefs.setCryptLayerRequested(requested);
+    thePrefs.setCryptLayerSupported(supported);
+    thePrefs.setNatTraversal(natT);
 }
 
 // MFC ClientList.cpp:662-692: one client per asking node, and no second check while

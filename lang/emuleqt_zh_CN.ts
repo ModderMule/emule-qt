@@ -413,7 +413,7 @@
 <context>
     <name>Ed2kLinkImporter</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+238"/>
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+309"/>
         <source>already shared</source>
         <translation>已共享</translation>
     </message>
@@ -426,8 +426,15 @@
         <source>already downloaded</source>
         <translation type="vanished">已下载</translation>
     </message>
+    <message numerus="yes">
+        <location line="-183"/>
+        <source>%n ed3k link(s) not added — already known</source>
+        <translation>
+            <numerusform>%n 个 ed3k 链接未添加 — 已知</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+1"/>
+        <location line="+184"/>
         <source>already known</source>
         <translation>已知</translation>
     </message>
@@ -452,7 +459,7 @@
         <translation>您先前取消了 &quot;%1&quot; 的下载。</translation>
     </message>
     <message numerus="yes">
-        <location line="+280"/>
+        <location line="+326"/>
         <source>%n further HTTP Cache link(s) ignored — apply one at a time.</source>
         <translation>
             <numerusform>已忽略另外 %n 个 HTTP 缓存链接 — 请一次应用一个。</numerusform>
@@ -1445,7 +1452,7 @@ Enable Web Interface or REST API under Options → Web Interface.</source>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-484"/>
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-530"/>
         <location line="+20"/>
         <source>eD2K Link</source>
         <translation>eD2K 链接</translation>
@@ -1469,7 +1476,7 @@ Enable Web Interface or REST API under Options → Web Interface.</source>
 %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+1063"/>
+        <location filename="../src/gui/app/main.cpp" line="+1064"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -2023,7 +2030,7 @@ Download it again?</source>
         <translation type="vanished">正在启动 BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1472"/>
+        <location filename="../src/gui/app/main.cpp" line="-1473"/>
         <source>Connecting to the core...</source>
         <translation>正在连接核心...</translation>
     </message>
@@ -2099,7 +2106,7 @@ Download it again?</source>
         <translation>正在加载列表...</translation>
     </message>
     <message>
-        <location line="+576"/>
+        <location line="+577"/>
         <source>Shutting down...</source>
         <translation>正在关闭...</translation>
     </message>
@@ -2135,7 +2142,7 @@ Download it again?</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5778"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+5818"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -15337,12 +15344,12 @@ Go on?</source>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+224"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+234"/>
         <source>Magnet Link</source>
         <translation>磁力链接</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+511"/>
         <location line="+8"/>
         <source>ed3k link</source>
         <translation>ed3k 链接</translation>
@@ -15353,7 +15360,7 @@ Go on?</source>
         <translation>无法添加 ed3k 链接。</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="-414"/>
         <source>Invalid eD2K link, not added: %1</source>
         <translation>无效的 eD2K 链接，未添加：%1</translation>
     </message>
@@ -15541,7 +15548,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
 %1</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+38"/>
         <source>(no name)</source>
         <translation>（无名称）</translation>
     </message>
@@ -15563,7 +15570,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation type="vanished">无法观看该直播流。</translation>
     </message>
     <message>
-        <location line="-113"/>
+        <location line="-141"/>
         <source>Version %1 of the ed3k set &quot;%2&quot; is here: %3 new and %4 changed file(s).</source>
         <translation>ed3k 集合“%2”的版本 %1 已到达：%3 个新文件，%4 个已更改文件。</translation>
     </message>
@@ -21871,7 +21878,7 @@ Post anyway?</source>
 <context>
     <name>eMule::MainWindow</name>
     <message>
-        <location filename="../src/gui/app/MainWindow.cpp" line="+169"/>
+        <location filename="../src/gui/app/MainWindow.cpp" line="+170"/>
         <location line="+952"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
@@ -21899,12 +21906,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1899"/>
+        <location line="+1907"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K：已断开</translation>
     </message>
     <message>
-        <location line="-1801"/>
+        <location line="-1809"/>
         <source>Kad: Connected</source>
         <translation>Kad：已连接</translation>
     </message>
@@ -21920,7 +21927,7 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1804"/>
+        <location line="+1812"/>
         <source>Kad: Disconnected</source>
         <translation>Kad：已断开</translation>
     </message>
@@ -22027,14 +22034,14 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>功能</translation>
     </message>
     <message>
-        <location line="-1372"/>
+        <location line="-1380"/>
         <location line="+7"/>
-        <location line="+1368"/>
+        <location line="+1376"/>
         <source>Version Check</source>
         <translation>版本检查</translation>
     </message>
     <message>
-        <location line="-1482"/>
+        <location line="-1490"/>
         <source>Quit eMule Qt</source>
         <translation>退出 eMule Qt</translation>
     </message>
@@ -22258,18 +22265,18 @@ IPv6：%5
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1610"/>
+        <location line="+1618"/>
         <source>Up: %1</source>
         <translation>上传:%1</translation>
     </message>
     <message>
-        <location line="-1609"/>
-        <location line="+1614"/>
+        <location line="-1617"/>
+        <location line="+1622"/>
         <source>Down: %1</source>
         <translation>下载:%1</translation>
     </message>
     <message>
-        <location line="-1568"/>
+        <location line="-1576"/>
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
@@ -22313,7 +22320,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation type="vanished">确定要退出 eMule 吗？</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+42"/>
         <source>The eMule core stopped right after it was started.</source>
         <translation>eMule 核心在启动后立即停止了。</translation>
     </message>
@@ -22378,12 +22385,12 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>日志条目</translation>
     </message>
     <message>
-        <location line="+229"/>
+        <location line="+234"/>
         <source>eMule Log</source>
         <translation>eMule 日志</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+112"/>
         <source>Clipboard</source>
         <translation>剪贴板</translation>
     </message>
@@ -22708,7 +22715,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>eD2K 链接</translation>
     </message>
     <message>
-        <location line="-2266"/>
+        <location line="-2274"/>
         <source>Up: %1 (%2)</source>
         <translation>上传:%1 (%2)</translation>
     </message>
@@ -22718,7 +22725,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>下载:%1 (%2)</translation>
     </message>
     <message>
-        <location line="+1770"/>
+        <location line="+1778"/>
         <source>ed3k folder added: %1</source>
         <translation>已添加 ed3k 文件夹：%1</translation>
     </message>
@@ -31269,13 +31276,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <location line="+1357"/>
         <location line="+21"/>
         <location line="+673"/>
-        <location line="+1725"/>
+        <location line="+1732"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-3758"/>
+        <location line="-3765"/>
         <source>Close All Searches</source>
         <translation>关闭所有搜索</translation>
     </message>
@@ -31437,7 +31444,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>编解码器：</translation>
     </message>
     <message>
-        <location line="+3360"/>
+        <location line="+3367"/>
         <source>ed3k download added: %1</source>
         <translation>已添加 ed3k 下载：%1</translation>
     </message>
@@ -31451,7 +31458,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">最小比特率 [kbps]：</translation>
     </message>
     <message>
-        <location line="-3353"/>
+        <location line="-3360"/>
         <source>Min. Length [s]:</source>
         <translation>最小时长 [秒]：</translation>
     </message>
@@ -31667,13 +31674,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="-81"/>
-        <location line="+2398"/>
+        <location line="+2405"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2398"/>
-        <location line="+2398"/>
+        <location line="-2405"/>
+        <location line="+2405"/>
         <source>Paused</source>
         <translation>已暂停</translation>
     </message>
@@ -31686,7 +31693,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">下载种子</translation>
     </message>
     <message>
-        <location line="-2536"/>
+        <location line="-2543"/>
         <location line="+163"/>
         <source>Copy Magnet Link</source>
         <translation>复制磁力链接</translation>
@@ -31948,7 +31955,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>全部</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+98"/>
         <source>Search &quot;%1&quot;: no file matches every keyword - showing related folder content.</source>
         <translation>搜索“%1”：没有文件匹配所有关键词 - 显示相关文件夹内容。</translation>
     </message>
@@ -32030,7 +32037,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>显示被过滤列表隐藏的行</translation>
     </message>
     <message>
-        <location line="-2091"/>
+        <location line="-2098"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -32081,7 +32088,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+48"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+50"/>
         <source>Fake</source>
         <translation>伪造</translation>
     </message>
@@ -32146,7 +32153,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>是</translation>
     </message>
     <message numerus="yes">
-        <location line="+285"/>
+        <location line="+306"/>
         <source>%1 (%n file(s), %2)</source>
         <translation>
             <numerusform>%1（%n 个文件，%2）</numerusform>
@@ -32257,7 +32264,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>本地文件夹</translation>
     </message>
     <message numerus="yes">
-        <location line="+398"/>
+        <location line="+433"/>
         <source>%1 (%n source(s))</source>
         <translation>
             <numerusform>%1（%n 个来源）</numerusform>
@@ -40311,16 +40318,16 @@ The sources then see this node&apos;s address; queue places are lost.</source>
 <context>
     <name>eMule::UsenetPanel</name>
     <message>
-        <location filename="../src/gui/panels/UsenetPanel.cpp" line="+180"/>
+        <location filename="../src/gui/panels/UsenetPanel.cpp" line="+181"/>
         <location line="+7"/>
         <location line="+44"/>
-        <location line="+553"/>
+        <location line="+555"/>
         <location line="+15"/>
         <source>Add NZB</source>
         <translation>添加 NZB</translation>
     </message>
     <message>
-        <location line="-618"/>
+        <location line="-620"/>
         <location line="+50"/>
         <location line="+62"/>
         <source>Not connected to the eMule core.</source>
@@ -40328,12 +40335,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="-105"/>
-        <location line="+611"/>
+        <location line="+613"/>
         <source>Cannot read %1.</source>
         <translation>无法读取 %1。</translation>
     </message>
     <message>
-        <location line="-507"/>
+        <location line="-509"/>
         <source>Add NZB from URL</source>
         <translation>从 URL 添加 NZB</translation>
     </message>
@@ -40344,18 +40351,18 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1099"/>
+        <location line="+1112"/>
         <source>Pause</source>
         <translation>暂停</translation>
     </message>
     <message>
-        <location line="-1095"/>
-        <location line="+1098"/>
+        <location line="-1108"/>
+        <location line="+1111"/>
         <source>Resume</source>
         <translation>恢复</translation>
     </message>
     <message>
-        <location line="-1096"/>
+        <location line="-1109"/>
         <source>Remove</source>
         <translation>删除</translation>
     </message>
@@ -40366,12 +40373,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1047"/>
+        <location line="+1060"/>
         <source>Pause All</source>
         <translation>全部暂停</translation>
     </message>
     <message>
-        <location line="-1040"/>
+        <location line="-1053"/>
         <source>Add NZB from URL…</source>
         <translation>从 URL 添加 NZB…</translation>
     </message>
@@ -40433,7 +40440,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>Open Folder</source>
         <translation>打开文件夹</translation>
     </message>
@@ -40479,13 +40486,13 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>无法设置密码。</translation>
     </message>
     <message>
-        <location line="-395"/>
-        <location line="+439"/>
+        <location line="-397"/>
+        <location line="+441"/>
         <source>Remove Downloads</source>
         <translation>移除下载</translation>
     </message>
     <message>
-        <location line="-557"/>
+        <location line="-559"/>
         <source>Archive Preview</source>
         <translation>压缩包预览</translation>
     </message>
@@ -40497,7 +40504,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+367"/>
+        <location line="+369"/>
         <source>Archive password for %n selected download(s):</source>
         <translation>
             <numerusform>所选 %n 个下载的压缩包密码：</numerusform>
@@ -40518,7 +40525,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         </translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+67"/>
         <location line="+82"/>
         <source>Nothing has completed yet for &quot;%1&quot;.</source>
         <translation>“%1”尚无已完成的内容。</translation>
@@ -40535,7 +40542,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>预览不可用 — 守护进程的 Web 服务器未运行。</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+72"/>
         <source>No Usenet downloads. Use &quot;Add NZB…&quot; to queue one.</source>
         <translation>没有 Usenet 下载。使用“添加 NZB…”将其加入队列。</translation>
     </message>
@@ -41049,15 +41056,15 @@ A password is set for this release.</source>
         <translation>地址</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4752"/>
-        <location line="+4550"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-4791"/>
+        <location line="+4589"/>
         <location line="+49"/>
         <location line="+10"/>
         <source>Session expired — log in again</source>
         <translation>会话已过期 — 请重新登录</translation>
     </message>
     <message>
-        <location line="-4605"/>
+        <location line="-4644"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+83"/>
         <source>Guests cannot add downloads</source>
         <translation>访客无法添加下载</translation>
@@ -41164,7 +41171,7 @@ A password is set for this release.</source>
     </message>
     <message numerus="yes">
         <location line="+294"/>
-        <location line="+1284"/>
+        <location line="+1306"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+609"/>
         <source>%n download(s) added</source>
         <translation>
@@ -41176,20 +41183,20 @@ A password is set for this release.</source>
         <translation type="vanished">未连接 — 无法发送搜索。</translation>
     </message>
     <message>
-        <location line="-1239"/>
+        <location line="-1261"/>
         <source>Not sent yet — the search is waiting (%1) and starts by itself.</source>
         <translation>尚未发送 — 搜索正在等待（%1），会自动开始。</translation>
     </message>
     <message>
         <location line="+27"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-200"/>
-        <location line="+599"/>
+        <location line="+605"/>
         <source>Nothing was saved: a value is missing or out of range.</source>
         <translation>未保存任何内容：某个值缺失或超出范围。</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-583"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-589"/>
         <source>Not saved: %1</source>
         <translation>未保存：%1</translation>
     </message>
@@ -41217,26 +41224,26 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+2699"/>
+        <location line="+2741"/>
         <source>Web Control Panel</source>
         <translation>Web 控制面板</translation>
     </message>
     <message>
-        <location line="-2691"/>
-        <location line="+828"/>
+        <location line="-2733"/>
+        <location line="+834"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-104"/>
         <source>Not connected</source>
         <translation>未连接</translation>
     </message>
     <message>
-        <location line="-827"/>
+        <location line="-833"/>
         <source>Blocked: network interface not available</source>
         <translation>已阻止：网络接口不可用</translation>
     </message>
     <message>
-        <location line="+334"/>
+        <location line="+340"/>
         <location line="+487"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+481"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+487"/>
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
@@ -41311,7 +41318,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-171"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-177"/>
         <source>Running</source>
         <translation>运行中</translation>
     </message>
@@ -41324,44 +41331,44 @@ A password is set for this release.</source>
         <location line="+44"/>
         <location line="+45"/>
         <location line="+20"/>
-        <location line="+593"/>
-        <location line="+1229"/>
+        <location line="+609"/>
+        <location line="+1249"/>
         <source>Queued</source>
         <translation>排队中</translation>
     </message>
     <message>
-        <location line="-1883"/>
+        <location line="-1919"/>
         <location line="+43"/>
-        <location line="+612"/>
-        <location line="+1227"/>
+        <location line="+628"/>
+        <location line="+1247"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-518"/>
         <location line="+135"/>
         <source>Downloading</source>
         <translation>正在下载</translation>
     </message>
     <message>
-        <location line="-1888"/>
+        <location line="-1924"/>
         <location line="+9"/>
         <location line="+42"/>
-        <location line="+611"/>
+        <location line="+627"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-134"/>
         <location line="+135"/>
         <source>Paused</source>
         <translation>已暂停</translation>
     </message>
     <message>
-        <location line="-610"/>
-        <location line="+611"/>
-        <location line="+1059"/>
-        <location line="+165"/>
+        <location line="-626"/>
+        <location line="+627"/>
+        <location line="+1076"/>
+        <location line="+168"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-133"/>
         <location line="+135"/>
         <source>Complete</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location line="-1831"/>
-        <location line="+608"/>
+        <location line="-1867"/>
+        <location line="+624"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-134"/>
         <source>Failed</source>
         <translation>失败</translation>
@@ -41383,15 +41390,15 @@ A password is set for this release.</source>
         <translation>正在解压</translation>
     </message>
     <message>
-        <location line="-663"/>
+        <location line="-679"/>
         <location line="+42"/>
         <location line="+23"/>
-        <location line="+599"/>
+        <location line="+615"/>
         <source>Checking</source>
         <translation>正在检查</translation>
     </message>
     <message>
-        <location line="-2926"/>
+        <location line="-2948"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+3"/>
         <source>Torrent</source>
         <translation>种子</translation>
@@ -41408,7 +41415,7 @@ A password is set for this release.</source>
         <translation>访客无法更改任何内容。</translation>
     </message>
     <message>
-        <location line="+990"/>
+        <location line="+996"/>
         <source>Incoming (eD2K)</source>
         <translation>接收 (eD2K)</translation>
     </message>
@@ -41511,7 +41518,7 @@ A password is set for this release.</source>
         <translation>已弃用</translation>
     </message>
     <message numerus="yes">
-        <location line="+87"/>
+        <location line="+95"/>
         <source>%n torrent(s)</source>
         <translation>
             <numerusform>%n 个种子</numerusform>
@@ -41538,8 +41545,8 @@ A password is set for this release.</source>
         <translation>尚无独立来源确认该文件，因此不会共享。</translation>
     </message>
     <message numerus="yes">
-        <location line="+18"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+42"/>
+        <location line="+26"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+48"/>
         <source>%n download(s)</source>
         <translation>
             <numerusform>%n 个下载</numerusform>
@@ -41593,7 +41600,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+30"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-215"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-221"/>
         <location line="+64"/>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
@@ -41630,7 +41637,7 @@ A password is set for this release.</source>
     <message>
         <location line="+6"/>
         <location line="+10"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+152"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+158"/>
         <source>%1 of %2 download(s) did not take it.</source>
         <translation>%2 个下载中有 %1 个未执行。</translation>
     </message>
@@ -41731,7 +41738,7 @@ A password is set for this release.</source>
         <translation>%1（及其他 %2 个）</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+77"/>
         <source>Usenet item not found</source>
         <translation>未找到 Usenet 项目</translation>
     </message>
@@ -41741,16 +41748,16 @@ A password is set for this release.</source>
         <translation>非常高</translation>
     </message>
     <message>
-        <location line="-893"/>
-        <location line="+894"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-600"/>
+        <location line="-926"/>
+        <location line="+927"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-606"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-150"/>
         <source>High</source>
         <translation>高</translation>
     </message>
     <message>
-        <location line="-898"/>
-        <location line="+899"/>
+        <location line="-931"/>
+        <location line="+932"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-1"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+20"/>
         <source>Low</source>
@@ -41762,8 +41769,8 @@ A password is set for this release.</source>
         <translation>非常低</translation>
     </message>
     <message>
-        <location line="-898"/>
-        <location line="+899"/>
+        <location line="-931"/>
+        <location line="+932"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+4"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+26"/>
         <source>Normal</source>
@@ -41821,26 +41828,26 @@ A password is set for this release.</source>
         <translation>未选择任何项</translation>
     </message>
     <message>
-        <location line="-1929"/>
-        <location line="+2069"/>
+        <location line="-1962"/>
+        <location line="+2102"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-133"/>
         <source>All</source>
         <translation>全部</translation>
     </message>
     <message>
-        <location line="-1407"/>
+        <location line="-1432"/>
         <source>Via credit proxy</source>
         <translation>经由积分代理</translation>
     </message>
     <message>
-        <location line="+1408"/>
+        <location line="+1433"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+320"/>
         <source>No category</source>
         <translation>无分类</translation>
     </message>
     <message numerus="yes">
         <location line="+114"/>
-        <location line="+165"/>
+        <location line="+168"/>
         <source>%n article(s) missing</source>
         <translation>
             <numerusform>缺少 %n 篇文章</numerusform>
@@ -42111,7 +42118,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>下载速度</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-2108"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-2144"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+3"/>
         <source>Downloads</source>
         <translation>下载</translation>
@@ -42187,7 +42194,7 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location filename="../src/core/webserver/WebServer.cpp" line="+4"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+473"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+479"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+8"/>
         <source>KB/s</source>
         <translation>KB/s</translation>
@@ -42288,7 +42295,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>NZB 文件：</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1390"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1396"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Name</source>
         <translation>名称</translation>
@@ -42299,7 +42306,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>同时搜索</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-795"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-801"/>
         <source>Very High</source>
         <translation>非常高</translation>
     </message>
@@ -42516,7 +42523,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>叶节点（通过中继）</translation>
     </message>
     <message>
-        <location line="+165"/>
+        <location line="+171"/>
         <source>Offline</source>
         <translation>离线</translation>
     </message>
@@ -42571,7 +42578,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+1260"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+1266"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+31"/>
         <source>Hoster</source>
         <translation>网盘</translation>
@@ -42741,7 +42748,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>好友</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-481"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-487"/>
         <location line="+35"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+12"/>
         <source>Hoster downloads are off.</source>
@@ -42813,7 +42820,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>网络</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+436"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+442"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>New Schedule</source>
         <translation>新建计划</translation>
@@ -43337,7 +43344,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>共享文件</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1260"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1266"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Size</source>
         <translation>大小</translation>
@@ -43483,7 +43490,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>种子文件：</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+1256"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+1262"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Torrents</source>
         <translation>种子</translation>
@@ -43560,17 +43567,17 @@ Whichever network is idle lends its share to the other.</source>
         <translation>运行时间</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-2128"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-2134"/>
         <location line="+680"/>
         <location line="+20"/>
-        <location line="+1299"/>
+        <location line="+1305"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="+1168"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-449"/>
+        <location line="+1201"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-455"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Usenet engine unavailable</source>
         <translation>Usenet 引擎不可用</translation>

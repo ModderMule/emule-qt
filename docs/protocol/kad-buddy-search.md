@@ -184,11 +184,19 @@ neighbourhood changes. That is the case the random target removes.
    nothing. The first candidate to connect becomes our buddy; the others are let go and their
    links close on the normal idle timeout (`ClientList::requestBuddy()`, `processKadList()`).
 
+8. **Search under "Require obfuscation" when NAT-T can carry the link** (setting on, and
+   QUIC NAT-T running or a confident public IPv6 for the handoff). Stock eMule never searches
+   then: a relayed `OP_CALLBACK` names no user hash, so we can't answer it obfuscated. A
+   forwarded NAT-T rendezvous (0xA0) names it, so the buddy is still of use
+   (`Kademlia::maySearchBuddy()`, `NatRendezvous::hasDataPath()`, aMule #2729). An offer from a node our crypt settings or its
+   own rule out is ignored before the dial, so it is not marked failed for an hour
+   (`UpDownClient::cryptOptionsIncompatible()`).
+
 Code: `Kademlia::buddySearchTarget()` and step 6 of `Kademlia::process()`
 (`src/core/kademlia/Kademlia.cpp`), FindBuddy case of `Search::storePacket()`
 (`src/core/kademlia/KadSearch.cpp`).
 
-All seven are deliberate departures from stock eMule. The extra load on the network is small:
+All eight are deliberate departures from stock eMule. The extra load on the network is small:
 at most 20 small UDP packets every 10 minutes, and only while the node is firewalled and
 without a buddy.
 

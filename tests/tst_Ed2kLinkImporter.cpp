@@ -417,7 +417,7 @@ void TestEd2kLinkImporter::ed3kLinksGoToTheLinkHandlerNeverInvalid()
                             QStringLiteral("ED3K:set?key=abc&id=x")};
     const QString text = links.join(QLatin1Char('\n'));
     QStringList seen;
-    Ed2kLinkImporter::setEd3kLinkHandler([&seen](const QString& l, QWidget*) { seen << l; });
+    Ed2kLinkImporter::setEd3kLinkHandler([&seen](const QString& l, QWidget*, Ed2kLinkImporter::Source) { seen << l; });
     Ed2kLinkImporter::Result result;
     const auto keep = [&result](const Ed2kLinkImporter::Result& r) { result = r; };
     Ed2kLinkImporter::importLinks(text, nullptr, nullptr, Ed2kLinkImporter::Source::Manual, Ed2kLinkImporter::Prompt::Silent, keep);
@@ -431,6 +431,29 @@ void TestEd2kLinkImporter::ed3kLinksGoToTheLinkHandlerNeverInvalid()
     QVERIFY(seen.isEmpty());
     QCOMPARE(result.ed3kLinks, 0);
     QVERIFY(result.invalid.isEmpty());
+    // ... but its plain file links (no bt=), also inside other text
+    const QString file = QStringLiteral("ed3k:file?b3=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff&sz=5&dn=a%20b.txt");
+    const QString torrent = QStringLiteral("ed3k:file?b3=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+                                           "&bt=0011223344556677889900112233445566778899");
+    QVERIFY(Ed2kLinkImporter::hasEd3kClipboardFileLink(QStringLiteral("get it: %1 now").arg(file)));
+    QVERIFY(!Ed2kLinkImporter::hasEd3kClipboardFileLink(torrent));
+    QVERIFY(!Ed2kLinkImporter::hasEd3kClipboardFileLink(text));
+    Ed2kLinkImporter::importLinks(QStringLiteral("%1\nget it: %2 now\n%3").arg(text, file, torrent), nullptr, nullptr,
+                                  Ed2kLinkImporter::Source::Automatic, Ed2kLinkImporter::Prompt::Ask, keep);
+    QCOMPARE(seen, QStringList{file});
+    QCOMPARE(result.ed3kLinks, 1);
+    QVERIFY(result.invalid.isEmpty());
+    seen.clear();
+    // GetKnownTypes key: root hex (+ ":md4" with ed2k=); padding and upper case read too
+    const QString root = QStringLiteral("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff");
+    const QString b3 = QStringLiteral("aaisem2ekvthpcezvk54zxpo74abcirtirkwm54itgvlxtg5537q");
+    QCOMPARE(Ed2kLinkImporter::ed3kKnownKey(QStringLiteral("ed3k:file?b3=%1&sz=5").arg(b3)), root);
+    QCOMPARE(Ed2kLinkImporter::ed3kKnownKey(QStringLiteral("ed3k:file?sz=5&b3=%1====&ed2k=0123456789ABCDEF0123456789ABCDEF")
+                                                .arg(b3.toUpper())),
+             root + QStringLiteral(":0123456789abcdef0123456789abcdef"));
+    QCOMPARE(Ed2kLinkImporter::ed3kKnownKey(QStringLiteral("ed3k:file?b3=%1&ed2k=xyz").arg(b3)), root);   // bad ed2k= ignored
+    QVERIFY(Ed2kLinkImporter::ed3kKnownKey(file).isEmpty());                                              // b3 in hex: no key
+    QVERIFY(Ed2kLinkImporter::ed3kKnownKey(QStringLiteral("ed3k:file?sz=5")).isEmpty());
     // no handler: invalid, and no secret in the list (logged and shown)
     Ed2kLinkImporter::setEd3kLinkHandler({});
     result = {};

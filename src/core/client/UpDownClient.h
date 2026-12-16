@@ -412,6 +412,9 @@ public:
     /// implies supports); ours are raw members, and setConnectOptions() does not chain
     /// them either.
     [[nodiscard]] bool isCryptLayerIncompatible(bool requireHash) const;
+    /// Same test on raw connect options (bit 0 supports, 1 requests, 2 requires), for a
+    /// peer we have no client for yet, e.g. a Kad buddy offer.
+    [[nodiscard]] static bool cryptOptionsIncompatible(uint8 connectOptions, bool hashMissing);
     /// A direct UDP callback needs a reachable Kad endpoint and a hash to address it
     /// with; without both the callback goes nowhere and we'd just stall on it.
     [[nodiscard]] bool supportsDirectUDPCallback() const

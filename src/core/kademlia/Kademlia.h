@@ -125,6 +125,11 @@ public:
 
     [[nodiscard]] bool isRunningInLANMode() const;
     [[nodiscard]] static bool shouldSkipFirewallChecks();
+    /// Whether a buddy is worth looking for. Under "require obfuscation" a relayed
+    /// OP_CALLBACK can't be answered (no user hash → no RC4 key), only a NAT-T rendezvous
+    /// can, so search then only with NAT-T on and a data path for it (QUIC or IPv6
+    /// handoff). MFC skips under "require"; aMule #2729.
+    [[nodiscard]] static bool maySearchBuddy();
 
     /// Walk target of a buddy search: ~kadId for the first one (MFC), a random
     /// ID once @p searchesWithoutBuddy searches went by without a buddy.

@@ -1638,7 +1638,7 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
 }
 
 // ---------------------------------------------------------------------------
-// Clipboard monitoring — prompt user when ed2k file links are copied
+// Clipboard monitoring — prompt user when ed2k/ed3k file links are copied
 // ---------------------------------------------------------------------------
 
 void MainWindow::onClipboardChanged()
@@ -1678,8 +1678,10 @@ void MainWindow::onClipboardChanged()
     // Check if any line contains a link we act on. HTTP Cache configuration links
     // count: copying one off a server's install page is how it is meant to be
     // used, and Ed2kLinkImporter always confirms before storing anything.
+    // ed3k file links too (the importer hands them to ExternalLinkHandler, which asks)
     const auto kinds = Ed2kLinkImporter::linkKindsIn(text);
-    if (!(kinds & (Ed2kLinkImporter::LinkKind::File | Ed2kLinkImporter::LinkKind::HttpCache))) {
+    const bool ed3kFiles = thePrefs.ed3kEnabled() && Ed2kLinkImporter::hasEd3kClipboardFileLink(text);
+    if (!(kinds & (Ed2kLinkImporter::LinkKind::File | Ed2kLinkImporter::LinkKind::HttpCache)) && !ed3kFiles) {
         m_lastClipboardContents = text;  // nothing here for us; never look at it again
         return;
     }

@@ -109,9 +109,12 @@ private:
     /// An ed3k:cache link (http-source.md §4.1): asked (host, dn, kid; never the key), then
     /// configured and kept (AddEd3kCacheLink).
     void addEd3kCache(const QString& link);
+    /// An ed3k:file link (no bt=): asked (confirmClickedDownload), then added; Transfers shown.
+    /// @p alwaysAsk: the clipboard watcher, asked even with "add without asking" on.
+    void addEd3kFileLink(const QString& link, bool alwaysAsk);
     /// A clicked download link (magnet, ed3k:file): asked unless "add clicked links without
-    /// asking" is on; the window comes to the front only for the box (#119).
-    [[nodiscard]] bool confirmClickedDownload(const QString& title, const QString& name);
+    /// asking" is on (and not @p alwaysAsk); the window comes to the front only for the box (#119).
+    [[nodiscard]] bool confirmClickedDownload(const QString& title, const QString& name, bool alwaysAsk = false);
     void flushPending();
     /// Whether there is both a window to show something on and a daemon to ask.
     [[nodiscard]] bool canOpenNow() const;

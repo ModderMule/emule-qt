@@ -199,6 +199,7 @@ private slots:
     void kad_envelopeCarriesUdp6Block();
     void kad_rendezvousUdp6Block();
     void kad_requesterTakesHandoffOverIPv6();
+    void kad_ipv4Only_bothSidesReachQuic();
 
     // direct UDP (Kad type 6 + TAG_NATT)
     void direct_requestSendsCallbackAndDialsQuic();
@@ -1321,6 +1322,74 @@ PeerInfo kadPeer()
 }
 
 } // namespace
+
+// Two IPv4-only LowIDs (no public IPv6 on either side) meet through the target's Kad buddy:
+// the handoffs carry no address, and QUIC alone is the data path.
+void tst_NatRendezvousPaths::kad_ipv4Only_bothSidesReachQuic()
+{
+    const PeerInfo peer = kadPeer();
+    const Endpoint requesterSeen(Address::fromString(QStringLiteral("8.8.4.4")), 6000);
+    const Endpoint targetSeen(Address::fromString(QStringLiteral("8.8.8.8")), 4444);
+
+    HubFixture req;
+    req.env->isKadConnected = true;
+    req.env->publicIPv4 = kOurIP.toNetworkUint32();
+    req.env->publicIPv6 = {};
+    req.env->quic = true;
+    req.env->hash.fill(0x77);
+    QVERIFY(req.hub->hasDataPathNow());
+    QVERIFY(req.hub->start(peer));
+    const QByteArray envelope = req.env->udpWith(OP_EMULEPROT, OP_REASKCALLBACKUDP).front().payload;
+    QCOMPARE(envelope.size(), 73);                    // no IPv6 block
+
+    HubFixture tgt;
+    tgt.env->publicIPv6 = {};
+    tgt.env->quic = true;
+    tgt.env->hash = peer.hash;
+    QVERIFY(tgt.hub->hasDataPathNow());
+    // the buddy forwards the envelope from byte 33 on (OP_RENDEZVOUS stripped)
+    QVERIFY(tgt.hub->handleRendezvousFromBuddy(requesterSeen, bytes(envelope) + 33,
+                                               uint32(envelope.size() - 33)));
+    QCOMPARE(tgt.hub->attempts().front()->peerUdp, requesterSeen);
+
+    // the buddy's hint tells the requester where the target is
+    QByteArray hint(56, '\0');
+    auto* h = reinterpret_cast<uint8*>(hint.data());
+    h[0] = 1;
+    std::memcpy(h + 1, peer.hash.data(), 16);
+    std::memcpy(h + 17, peer.buddyID.data(), 16);
+    std::memcpy(h + 33, peer.fileHash.data(), 16);
+    pokeUInt32(h + 49, targetSeen.address().toNetworkUint32());
+    pokeUInt16(h + 53, targetSeen.port());
+    req.hub->handlePeerPacket(OP_NATT_ENDPOINT_HINT, h, 56, peer.buddyEndpoint);
+    QCOMPARE(req.hub->attempts().front()->peerUdp, targetSeen);
+
+    // trade the handoffs: neither has an IPv6 address, neither fails over it
+    const auto fromReq = req.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_IPV6HANDOFF);
+    const auto fromTgt = tgt.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_IPV6HANDOFF);
+    QVERIFY(!fromReq.empty() && !fromTgt.empty());
+    QCOMPARE(fromReq.back().to, targetSeen);
+    QCOMPARE(fromTgt.back().to, requesterSeen);
+    QCOMPARE(fromReq.back().payload.size(), 25);      // base size: no IPv6
+    tgt.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(fromReq.back().payload),
+                         uint32(fromReq.back().payload.size()), requesterSeen, true);
+    req.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(fromTgt.back().payload),
+                         uint32(fromTgt.back().payload.size()), targetSeen, true);
+    QVERIFY(!req.hub->attempts().front()->finished);
+    QVERIFY(!tgt.hub->attempts().front()->finished);
+    QVERIFY(!req.hub->attempts().front()->peerNoQuic);
+
+    // the downloader dials QUIC at the hinted endpoint; the target only waits
+    req.advance(NatRendezvous::kQuicDialDelayMs);
+    req.advance(NatRendezvous::kQuicDialDelayMs);
+    tgt.advance(NatRendezvous::kQuicDialDelayMs);
+    QCOMPARE(req.env->quicDials.size(), size_t{1});
+    QCOMPARE(req.env->quicDials[0].second, targetSeen);
+    QVERIFY(req.env->dials.empty());                  // no TCP/IPv6 dial
+    QVERIFY(tgt.env->quicDials.empty());
+    QVERIFY(!req.hub->attempts().front()->finished);
+    QVERIFY(!tgt.hub->attempts().front()->finished);
+}
 
 namespace {
 

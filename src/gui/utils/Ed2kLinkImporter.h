@@ -123,9 +123,10 @@ public:
     using Ed3kPassLinkHandler = std::function<void(const QStringList& links, QWidget* parent)>;
     static void setEd3kPassLinkHandler(Ed3kPassLinkHandler handler);
     /// Every other ed3k: link pasted by hand goes here, one at a time (ExternalLinkHandler,
-    /// which asks where the link wants it); an automatic import drops them. Unset: invalid
-    /// (redacted).
-    using Ed3kLinkHandler = std::function<void(const QString& link, QWidget* parent)>;
+    /// which asks where the link wants it). An automatic import (clipboard watcher) hands over
+    /// plain file links only (isEd3kClipboardFileLink), files the core has skipped quietly,
+    /// the rest always asked. Unset: invalid (redacted).
+    using Ed3kLinkHandler = std::function<void(const QString& link, QWidget* parent, Source source)>;
     static void setEd3kLinkHandler(Ed3kLinkHandler handler);
     /// Whether hoster links have somewhere to go now.
     [[nodiscard]] static bool hosterReady();
@@ -220,6 +221,14 @@ public:
     /// importer handles them, but flagging every "magnet:" would make the clipboard watcher
     /// fire on BitTorrent magnets that yield nothing.
     [[nodiscard]] static LinkKinds linkKindsIn(const QString& text);
+
+    /// An ed3k:file link the clipboard watcher acts on: a plain download, not a torrent set (bt=).
+    [[nodiscard]] static bool isEd3kClipboardFileLink(const QString& link);
+    /// GetKnownTypes key of an ed3k:file link: "<root hex>" or "<root hex>:<MD4 hex>" (ed2k=).
+    /// Empty when b3= is missing or bad.
+    [[nodiscard]] static QString ed3kKnownKey(const QString& link);
+    /// Whether @p text holds one (see isEd3kClipboardFileLink).
+    [[nodiscard]] static bool hasEd3kClipboardFileLink(const QString& text);
 
     /// The raw link text carried by a macOS QFileOpenEvent, or empty when it carries none.
     ///

@@ -3621,17 +3621,23 @@ bool UpDownClient::isObfuscatedConnectionEstablished() const
 
 bool UpDownClient::isCryptLayerIncompatible(bool requireHash) const
 {
+    const uint8 options = (m_supportsCryptLayer ? 0x01 : 0) | (m_requestsCryptLayer ? 0x02 : 0)
+                        | (m_requiresCryptLayer ? 0x04 : 0);
+    return cryptOptionsIncompatible(options, requireHash && !hasValidHash());
+}
+
+bool UpDownClient::cryptOptionsIncompatible(uint8 connectOptions, bool hashMissing)
+{
     // MFC's accessors chain the flags (UpdownClient.h:208-210, Preferences.h:1388-1391).
-    // Ours are raw members and setConnectOptions() does not chain them, so do it here.
-    const bool peerRequires =
-        m_supportsCryptLayer && m_requestsCryptLayer && m_requiresCryptLayer;
+    // Ours are raw bits and setConnectOptions() does not chain them, so do it here.
+    const bool peerSupports = (connectOptions & 0x01) != 0;
+    const bool peerRequires = (connectOptions & 0x07) == 0x07;
     const bool weRequire = thePrefs.cryptLayerSupported() && thePrefs.cryptLayerRequested()
                         && thePrefs.cryptLayerRequired();
-    const bool hashMissing = requireHash && !hasValidHash();
 
     if (peerRequires && (!thePrefs.cryptLayerSupported() || hashMissing))
         return true;
-    if (weRequire && (!m_supportsCryptLayer || hashMissing))
+    if (weRequire && (!peerSupports || hashMissing))
         return true;
     return false;
 }

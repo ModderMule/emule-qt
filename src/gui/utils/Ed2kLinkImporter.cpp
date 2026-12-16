@@ -6,6 +6,7 @@
 
 #include "IpcMessage.h"
 #include "protocol/ED2KLink.h"
+#include "utils/Clipboard.h"
 #include "utils/HttpCacheLinkImporter.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
@@ -19,7 +20,9 @@
 #include <QFileOpenEvent>
 #include <QMessageBox>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTimer>
+#include <QUrlQuery>
 
 #include <utility>
 #include <vector>
@@ -58,6 +61,74 @@ std::function<void(QWidget*)> s_hosterSetupHandler;
 Ed2kLinkImporter::HosterContainerHandler s_hosterContainerHandler;
 Ed2kLinkImporter::Ed3kPassLinkHandler s_ed3kPassLinkHandler;
 Ed2kLinkImporter::Ed3kLinkHandler s_ed3kLinkHandler;
+
+/// The dn= of an ed3k link, decoded; empty without one.
+QString ed3kLinkName(const QString& link)
+{
+    return QUrlQuery(link.mid(link.indexOf(u'?') + 1)).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
+}
+
+/// Clipboard ed3k file links: asks the core which it has (GetKnownTypes, as for eD2K) and
+/// drops those quietly; the rest go to the handler. No verdict: nothing (no guessing).
+void handOffAutomaticEd3k(const QStringList& links, IpcClient* ipc, QWidget* parent,
+                          const std::function<void()>& beforePrompt)
+{
+    using Source = Ed2kLinkImporter::Source;
+    const auto handOff = [](const QStringList& wanted, QWidget* p, const std::function<void()>& before) {
+        if (wanted.isEmpty() || !s_ed3kLinkHandler)
+            return;
+        if (before)
+            before();
+        for (const QString& l : wanted)
+            s_ed3kLinkHandler(l, p, Source::Automatic);
+    };
+    // no core: the handler refuses on its own, before any box
+    if (!ipc || !ipc->isConnected()) {
+        handOff(links, parent, beforePrompt);
+        return;
+    }
+    QCborArray keys;
+    for (const QString& l : links)
+        keys.append(Ed2kLinkImporter::ed3kKnownKey(l));
+    IpcMessage msg(IpcMsgType::GetKnownTypes);
+    msg.append(keys);
+    const QPointer<QWidget> safeParent(parent);
+    ipc->sendRequest(std::move(msg), [links, ipc, safeParent, beforePrompt, handOff](const IpcMessage& resp) {
+        if (!ipc->isConnected())
+            return;
+        if (!resp.fieldBool(0)) {
+            logWarning(QStringLiteral("Ed2kLinkImporter: ed3k known-file lookup failed"));
+            return;
+        }
+        const QCborArray types = resp.fieldArray(1);
+        // boxes only outside the reply's call stack (see importLinks)
+        QTimer::singleShot(0, qApp, [links, types, safeParent, beforePrompt, handOff] {
+            QStringList wanted;
+            int skipped = 0;
+            QString lastMessage;
+            for (qsizetype i = 0; i < links.size(); ++i) {
+                const auto type = i < types.size()
+                    ? static_cast<SearchFile::KnownType>(types.at(i).toInteger())
+                    : SearchFile::KnownType::Unknown;
+                if (!Ed2kLinkImporter::shouldSkip(type, Source::Automatic)) {
+                    wanted << links.at(i);
+                    continue;
+                }
+                ++skipped;
+                QString name = ed3kLinkName(links.at(i));
+                if (name.isEmpty())
+                    name = redactLinkSecret(links.at(i));
+                lastMessage = Ed2kLinkImporter::skipMessage(type, name);
+                logInfo(lastMessage);
+            }
+            if (skipped == 1)
+                StatusBarNotifier::post(lastMessage);
+            else if (skipped > 1)
+                StatusBarNotifier::post(Ed2kLinkImporter::tr("%n ed3k link(s) not added — already known", nullptr, skipped));
+            handOff(wanted, safeParent.data(), beforePrompt);
+        });
+    });
+}
 
 /// Files @p link under its kind; false when it is none of the non-download kinds.
 bool collectOther(const ED2KLink& link, Ed2kLinkImporter::OtherLinks& others)
@@ -274,6 +345,14 @@ QStringList Ed2kLinkImporter::splitLinks(const QString& text)
         // parse and anything else is reported as invalid instead of vanishing silently.
         if (start < 0) {
             const QString trimmed = line.trimmed();
+            // ed3k links (no spaces, percent-encoded) inside other text: the links alone
+            if (!trimmed.startsWith(QStringLiteral("ed3k:"), Qt::CaseInsensitive)
+                && trimmed.contains(QStringLiteral("ed3k:"), Qt::CaseInsensitive)) {
+                if (const QStringList ed3k = Clipboard::linksIn(trimmed, {QLatin1StringView("ed3k:")}); !ed3k.isEmpty()) {
+                    candidates << ed3k;
+                    continue;
+                }
+            }
             if (!trimmed.isEmpty())
                 candidates << trimmed;
             continue;
@@ -312,6 +391,37 @@ Ed2kLinkImporter::LinkKinds Ed2kLinkImporter::linkKindsIn(const QString& rawText
     if (text.contains(QStringLiteral("ed3k:"), Qt::CaseInsensitive))
         kinds |= LinkKind::Ed3k;
     return kinds;
+}
+
+bool Ed2kLinkImporter::isEd3kClipboardFileLink(const QString& link)
+{
+    return link.startsWith(QStringLiteral("ed3k:file?"), Qt::CaseInsensitive) && !gui::isBitTorrentMagnet(link);
+}
+
+QString Ed2kLinkImporter::ed3kKnownKey(const QString& link)
+{
+    const qsizetype q = link.indexOf(u'?');
+    if (q < 0)
+        return {};
+    const QUrlQuery query(link.mid(q + 1));
+    QString b3 = query.queryItemValue(QStringLiteral("b3"));
+    while (b3.endsWith(u'='))
+        b3.chop(1);   // padding allowed (spec 13.2)
+    uint8 root[32]{};
+    if (b3.size() != 52 || decodeBase32(b3, root, sizeof root) != sizeof root)
+        return {};
+    QString key = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(root), sizeof root).toHex());
+    static const QRegularExpression md4(QStringLiteral("^[0-9a-fA-F]{32}$"));
+    if (const QString e2 = query.queryItemValue(QStringLiteral("ed2k")); md4.match(e2).hasMatch())
+        key += u':' + e2.toLower();
+    return key;
+}
+
+bool Ed2kLinkImporter::hasEd3kClipboardFileLink(const QString& text)
+{
+    if (!text.contains(QStringLiteral("ed3k:file?"), Qt::CaseInsensitive))
+        return false;
+    return std::ranges::any_of(splitLinks(text), [](const QString& l) { return isEd3kClipboardFileLink(l); });
 }
 
 void Ed2kLinkImporter::setOtherLinkHandler(OtherLinkHandler handler)
@@ -477,15 +587,22 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
         s_ed3kPassLinkHandler(passLinks, parent);
     }
 
-    // the other ed3k links (batch 15): manual only, each asks on its own; no handler: invalid
-    if (!ed3kLinks.isEmpty() && source == Source::Manual) {
-        if (s_ed3kLinkHandler) {
+    // the other ed3k links (batch 15): each asks on its own; no handler: invalid.
+    // Clipboard watcher: plain file links only (as eD2K file links), the rest stay manual
+    if (source == Source::Automatic)
+        ed3kLinks.removeIf([](const QString& l) { return !isEd3kClipboardFileLink(l); });
+    if (!ed3kLinks.isEmpty()) {
+        if (s_ed3kLinkHandler && source == Source::Automatic) {
+            // known files skipped first, as eD2K links below
+            result.ed3kLinks = static_cast<int>(ed3kLinks.size());
+            handOffAutomaticEd3k(ed3kLinks, ipc, parent, beforePrompt);
+        } else if (s_ed3kLinkHandler) {
             result.ed3kLinks = static_cast<int>(ed3kLinks.size());
             if (beforePrompt)
                 beforePrompt();
             for (const QString& l : ed3kLinks)
-                s_ed3kLinkHandler(l, parent);
-        } else {
+                s_ed3kLinkHandler(l, parent, source);
+        } else if (source == Source::Manual) {
             for (const QString& l : ed3kLinks)
                 result.invalid << redactLinkSecret(l);
         }

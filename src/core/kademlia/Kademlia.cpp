@@ -21,6 +21,7 @@
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
 #include "files/SharedFileList.h"
+#include "net/natt/NatRendezvous.h"
 #include "prefs/Preferences.h"
 #include "ipfilter/IPFilter.h"
 #include "utils/Log.h"
@@ -477,6 +478,13 @@ bool Kademlia::shouldSkipFirewallChecks()
         && instance() && instance()->isRunningInLANMode();
 }
 
+bool Kademlia::maySearchBuddy()
+{
+    // hasDataPath(): the QUIC transport runs, or the IPv6 handoff can carry the link
+    return !thePrefs.cryptLayerRequired()
+        || (thePrefs.natTraversal() && natt::NatRendezvous::hasDataPath());
+}
+
 UInt128 Kademlia::buddySearchTarget(const UInt128& kadId, uint32 searchesWithoutBuddy)
 {
     UInt128 target(true);
@@ -693,7 +701,7 @@ void Kademlia::process()
     notifyFirewallStateChange();
     if (m_askBuddiesOnConnect && m_sessionVerdict == BuddyStore::SessionVerdict::Open)
         m_askBuddiesOnConnect = false;
-    if (m_askBuddiesOnConnect && needsBuddy && !thePrefs.cryptLayerRequired()
+    if (m_askBuddiesOnConnect && needsBuddy && maySearchBuddy()
         && theApp.clientList && theApp.clientList->buddyStatus() == BuddyStatus::None)
     {
         m_askBuddiesOnConnect = false;
@@ -703,11 +711,12 @@ void Kademlia::process()
 
     if (needsBuddy) {
         if (theApp.clientList && theApp.clientList->buddyStatus() == BuddyStatus::None
-            && m_prefs->findBuddy() && !thePrefs.cryptLayerRequired())
+            && m_prefs->findBuddy() && maySearchBuddy())
         {
-            // Buddy callbacks don't support obfuscation, so a buddy search is
-            // futile when RequireCrypt is on. Evaluated after findBuddy() so the
-            // one-shot flag is still consumed each cycle. MFC ClientList.cpp:599.
+            // Buddy callbacks don't support obfuscation, so under RequireCrypt only
+            // a NAT-T rendezvous makes a buddy useful (maySearchBuddy). Evaluated after
+            // findBuddy() so the one-shot flag is still consumed each cycle.
+            // MFC ClientList.cpp:599 skips under RequireCrypt.
             // First search: target = ~kadID as MFC. Later ones walk to a random
             // target — free buddy slots are rare and the same neighbours stay full.
             const bool randomTarget = m_buddySearchesWithoutBuddy > 0;

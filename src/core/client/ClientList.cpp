@@ -755,6 +755,13 @@ void ClientList::requestBuddy(uint32 ip, uint16 tcpPort, uint16 udpPort,
                         .arg(ipstr(addr)));
         return;
     }
+    // Not MFC (aMule): a dial our crypt settings or the node's would refuse is no buddy,
+    // and would only mark the node failed for an hour. Kad 1 offers carry no options.
+    if (UpDownClient::cryptOptionsIncompatible(connectOptions, /*hashMissing*/ false)) {
+        kad::logKad(QStringLiteral("Kad: buddy offer from %1 ignored — obfuscation settings don't match")
+                        .arg(ipstr(addr)));
+        return;
+    }
 
     // Find existing client by IP+port, or create a new one.
     //
@@ -1517,7 +1524,7 @@ void ClientList::reclaimLostBuddy(bool needsOwnBuddy)
     // One try, on the pass after the loss
     const BuddyEndpoint target = *std::exchange(m_lostClaimBuddy, std::nullopt);
     if (!needsOwnBuddy || m_buddyStatus == BuddyStatus::Connected || buddyClaimPending()
-        || thePrefs.cryptLayerRequired() || !target.addr.isIPv4() || target.kadPort == 0)
+        || !kad::Kademlia::maySearchBuddy() || !target.addr.isIPv4() || target.kadPort == 0)
         return;
     if (isFailedBuddyCandidate(target.addr.toUint32()) || isBannedClient(target.addr))
         return;

@@ -103,10 +103,18 @@ void ExternalLinkHandler::setIpcClient(IpcClient* ipc)
             for (const QString& l : links)
                 Ed3kSetsDialog::addPassLink(parent ? parent : self->m_mainWindow.data(), self->m_ipc, l);
         });
-        // batch 15: the other ed3k links pasted by hand (friend, node, cache, set, …) come here
-        Ed2kLinkImporter::setEd3kLinkHandler([self = QPointer(this)](const QString& link, QWidget*) {
-            if (self)
+        // batch 15: the other ed3k links pasted by hand (friend, node, cache, set, …) come here;
+        // the clipboard watcher's file links too: always asked, as its eD2K file links are
+        Ed2kLinkImporter::setEd3kLinkHandler([self = QPointer(this)](const QString& link, QWidget*,
+                                                                    Ed2kLinkImporter::Source source) {
+            if (!self)
+                return;
+            if (source == Ed2kLinkImporter::Source::Automatic) {
+                if (thePrefs.ed3kEnabled())
+                    self->addEd3kFileLink(link, true);
+            } else {
                 self->open(link);
+            }
         });
         // ed3k:name links and names typed in the browser (name.md); its links come back here
         if (!m_names) {
@@ -275,31 +283,8 @@ void ExternalLinkHandler::openNow(const QString& link, bool askKnown)
         return;
     }
     if (ed3k && link.startsWith(QStringLiteral("ed3k:file?"), Qt::CaseInsensitive)) {
-        // a plain file (the bt= ones went to the Torrents tab above): the daemon parses it
-        // (parseFileLink) and downloads it (Ed3kDownloads), shown in Transfers
-        if (!m_ipc) {
-            logWarning(QStringLiteral("Cannot open the ed3k link, no core connection: %1").arg(redactLinkSecret(link)));
-            return;
-        }
-        // #119: asked as an eD2K link is
-        const QString dn = QUrlQuery(link.mid(link.indexOf(QLatin1Char('?')) + 1))
-                               .queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
-        if (!confirmClickedDownload(tr("ed3k link"), dn))
-            return;
-        MainWindow* window = m_mainWindow;
-        m_ipc->addEd3kDownloadLink(link, 0, thePrefs.addNewFilesPaused(), [window, link](const Ipc::IpcMessage& reply) {
-            if (reply.type() != Ipc::IpcMsgType::Result || !reply.fieldBool(0)) {
-                const QString why = reply.fieldMap(1).value(QStringLiteral("error")).toString();
-                logWarning(QStringLiteral("ed3k file link not taken (%1): %2").arg(why, redactLinkSecret(link)));
-                if (window)
-                    PlainMessageBox::warning(window, tr("ed3k link"), why.isEmpty() ? tr("The ed3k link could not be added.") : why);
-                return;
-            }
-            // #119: no raise; a confirmation already raised before its box
-            if (window)
-                window->switchToTab(MainWindow::TabTransfers);
-            // was: if (thePrefs.bringToFrontOnLinkClick()) window->restoreWindow();
-        });
+        // a plain file (the bt= ones went to the Torrents tab above)
+        addEd3kFileLink(link, false);
         return;
     }
     if (ed3k && link.startsWith(QStringLiteral("ed3k:live?"), Qt::CaseInsensitive)) {
@@ -747,9 +732,37 @@ void ExternalLinkHandler::addEd3kCache(const QString& link)
     });
 }
 
-bool ExternalLinkHandler::confirmClickedDownload(const QString& title, const QString& name)
+void ExternalLinkHandler::addEd3kFileLink(const QString& link, bool alwaysAsk)
 {
-    if (theUiState.addLinksWithoutConfirm())
+    // the daemon parses it (parseFileLink) and downloads it (Ed3kDownloads), shown in Transfers
+    if (!m_ipc) {
+        logWarning(QStringLiteral("Cannot open the ed3k link, no core connection: %1").arg(redactLinkSecret(link)));
+        return;
+    }
+    // #119: asked as an eD2K link is
+    const QString dn = QUrlQuery(link.mid(link.indexOf(QLatin1Char('?')) + 1))
+                           .queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
+    if (!confirmClickedDownload(tr("ed3k link"), dn, alwaysAsk))
+        return;
+    MainWindow* window = m_mainWindow;
+    m_ipc->addEd3kDownloadLink(link, 0, thePrefs.addNewFilesPaused(), [window, link](const Ipc::IpcMessage& reply) {
+        if (reply.type() != Ipc::IpcMsgType::Result || !reply.fieldBool(0)) {
+            const QString why = reply.fieldMap(1).value(QStringLiteral("error")).toString();
+            logWarning(QStringLiteral("ed3k file link not taken (%1): %2").arg(why, redactLinkSecret(link)));
+            if (window)
+                PlainMessageBox::warning(window, tr("ed3k link"), why.isEmpty() ? tr("The ed3k link could not be added.") : why);
+            return;
+        }
+        // #119: no raise; a confirmation already raised before its box
+        if (window)
+            window->switchToTab(MainWindow::TabTransfers);
+        // was: if (thePrefs.bringToFrontOnLinkClick()) window->restoreWindow();
+    });
+}
+
+bool ExternalLinkHandler::confirmClickedDownload(const QString& title, const QString& name, bool alwaysAsk)
+{
+    if (!alwaysAsk && theUiState.addLinksWithoutConfirm())
         return true;  // #119: no box, so no raise either
     if (m_mainWindow && thePrefs.bringToFrontOnLinkClick())
         m_mainWindow->restoreWindow();
