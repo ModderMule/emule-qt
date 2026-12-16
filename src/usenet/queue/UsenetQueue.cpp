@@ -6309,8 +6309,9 @@ QString UsenetQueue::moveCompleted(ItemRuntime& rt, const QString& dir)
     QList<QPair<QString, QString>> plan;
     for (const QString& p : rt.item->publishedPaths) {
         const QString src = QDir::cleanPath(p);
-        const QString rel = src.startsWith(landing + u'/') ? src.mid(landing.size() + 1)
-                                                           : QFileInfo(src).fileName();
+        QString rel = pathUnder(landing, src);
+        if (rel.isEmpty())
+            rel = QFileInfo(src).fileName();
         const QString dst = QDir(dir).filePath(rel);
         if (!samePath(src, dst))
             plan.append({src, dst});
@@ -6350,7 +6351,7 @@ QString UsenetQueue::moveCompleted(ItemRuntime& rt, const QString& dir)
                 break;
             moved.append({src, target});
             // an emptied release subfolder goes; never the landing folder itself
-            for (QString d = QFileInfo(src).absolutePath(); d.startsWith(landing + u'/');
+            for (QString d = QFileInfo(src).absolutePath(); !pathUnder(landing, d).isEmpty();
                  d = QFileInfo(d).absolutePath())
                 if (!QDir().rmdir(d))
                     break;

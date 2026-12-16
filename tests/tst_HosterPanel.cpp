@@ -202,7 +202,7 @@ private slots:
         constexpr int colNumber = 7;
         QCOMPARE(tree->headerItem()->text(colNumber), u"Number"_s);
         QCOMPARE(tree->header()->visualIndex(0), 0);           // name stays first
-        QCOMPARE(tree->header()->visualIndex(colNumber), 6);   // fresh layout: shown behind Status (5)
+        QCOMPARE(tree->header()->visualIndex(colNumber), 7);   // fresh layout: behind Status (6, Remaining moved behind Speed)
         QVERIFY(!tree->header()->isSectionHidden(colNumber));
         QCborMap served = item((qint64(1) << 40) + 1, u"node.mkv"_s, (qint64(1) << 40) + 1, {});
         served.insert(QStringLiteral("served"), true);

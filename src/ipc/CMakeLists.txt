@@ -7,6 +7,8 @@
 # ---------------------------------------------------------------------------
 
 file(GLOB_RECURSE IPC_SOURCES CONFIGURE_DEPENDS "*.cpp" "*.h")
+# MSBuild (.sln) output in debug/ release/: its moc_*.cpp clash with AUTOMOC
+list(FILTER IPC_SOURCES EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/(debug|release)/")
 
 # Exclude CborSerializers.h from this library — it depends on core types
 # and is included directly by daemon code that also links eMule::Core.

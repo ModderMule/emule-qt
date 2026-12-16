@@ -2413,7 +2413,7 @@ WebServer::IncomingDirs WebServer::incomingDirs() const
             dirs.categories.insert(i, m_preferences->incomingDirForCategory(i));
     }
     if (const QString un = m_preferences->usenetDownloadDir();
-        !un.isEmpty() && QDir::cleanPath(un) != QDir::cleanPath(dirs.global))
+        !un.isEmpty() && !samePath(un, dirs.global))
         dirs.usenet = un;
     return dirs;
 }
@@ -2574,7 +2574,7 @@ QByteArray WebServer::renderIncomingListing(const IncomingLookup& found, const Q
     QList<QPair<QString, QString>> categoryRoots;   // address, name
     if (relPath.isEmpty() && m_preferences) {
         if (const QString un = m_preferences->usenetDownloadDir();
-            !un.isEmpty() && QDir::cleanPath(un) != QDir::cleanPath(m_preferences->incomingDir()))
+            !un.isEmpty() && !samePath(un, m_preferences->incomingDir()))
             categoryRoots.append({QStringLiteral("!u"), tr("Usenet")});
         const auto categories = m_preferences->categories();
         for (int i = 1; i < categories.size(); ++i) {

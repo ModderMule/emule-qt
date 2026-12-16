@@ -11,6 +11,8 @@
 # ---------------------------------------------------------------------------
 
 file(GLOB_RECURSE USENET_SOURCES CONFIGURE_DEPENDS "*.cpp" "*.h")
+# MSBuild (.sln) output in debug/ release/: its moc_*.cpp clash with AUTOMOC
+list(FILTER USENET_SOURCES EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/(debug|release)/")
 
 add_library(emuleusenet STATIC ${USENET_SOURCES})
 add_library(eMule::Usenet ALIAS emuleusenet)
