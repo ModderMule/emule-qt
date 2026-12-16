@@ -372,6 +372,28 @@ private slots:
         QVERIFY(eMule::pathsEqual(QDir::tempPath(), QDir::tempPath()));
     }
 
+    void pathUnder_strictlyInsideOnly()
+    {
+        using namespace Qt::StringLiterals;
+        using eMule::pathUnder;
+        QCOMPARE(pathUnder(u"/a/b"_s, u"/a/b/c/d.bin"_s), u"c/d.bin"_s);
+        QCOMPARE(pathUnder(u"/a/b/"_s, u"/a/b/c"_s), u"c"_s);
+        QVERIFY(pathUnder(u"/a/b"_s, u"/a/b"_s).isEmpty());     // the folder itself
+        QVERIFY(pathUnder(u"/a/b"_s, u"/a/bc/d"_s).isEmpty());  // sibling with same prefix
+        QVERIFY(pathUnder(u"/a/b"_s, u"/a"_s).isEmpty());
+        QVERIFY(pathUnder({}, u"/a"_s).isEmpty());
+        QCOMPARE(pathUnder(u"/"_s, u"/x/y"_s), u"x/y"_s);       // root keeps its slash
+        QCOMPARE(pathUnder(u"D:/"_s, u"D:/Rel/f.mkv"_s), u"Rel/f.mkv"_s);
+#ifdef Q_OS_WIN
+        QCOMPARE(pathUnder(u"D:\\Usenet"_s, u"D:\\Usenet\\Rel\\f.mkv"_s), u"Rel/f.mkv"_s);
+#endif
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        QCOMPARE(pathUnder(u"D:/usenet"_s, u"d:/Usenet/Rel"_s), u"Rel"_s);
+#else
+        QVERIFY(pathUnder(u"/a/usenet"_s, u"/a/Usenet/Rel"_s).isEmpty());
+#endif
+    }
+
     void testPathsEqualNonExistent()
     {
         // Non-existent paths should return false

@@ -239,6 +239,24 @@ bool samePath(const QString& a, const QString& b)
 #endif
 }
 
+QString pathUnder(const QString& base, const QString& path)
+{
+    if (base.isEmpty() || path.isEmpty())
+        return {};
+    QString prefix = QDir::cleanPath(QDir::fromNativeSeparators(base));
+    if (!prefix.endsWith(u'/'))   // a root keeps its slash: "D:/", "/"
+        prefix += u'/';
+    const QString p = QDir::cleanPath(QDir::fromNativeSeparators(path));
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    constexpr auto cs = Qt::CaseInsensitive;
+#else
+    constexpr auto cs = Qt::CaseSensitive;
+#endif
+    if (p.size() <= prefix.size() || !p.startsWith(prefix, cs))
+        return {};
+    return p.mid(prefix.size());
+}
+
 std::uint64_t freeDiskSpace(const QString& path)
 {
     return tryFreeDiskSpace(path).value_or(0);

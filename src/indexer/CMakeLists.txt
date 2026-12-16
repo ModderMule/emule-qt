@@ -17,6 +17,8 @@
 # ---------------------------------------------------------------------------
 
 file(GLOB_RECURSE INDEXER_SOURCES CONFIGURE_DEPENDS "*.cpp" "*.h")
+# MSBuild (.sln) output in debug/ release/: its moc_*.cpp clash with AUTOMOC
+list(FILTER INDEXER_SOURCES EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/(debug|release)/")
 
 add_library(emuleindexer STATIC ${INDEXER_SOURCES})
 add_library(eMule::Indexer ALIAS emuleindexer)

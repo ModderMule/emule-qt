@@ -58,6 +58,10 @@ enum class AppDir {
 /// cleaned, separators normalised, case-insensitive on Windows and macOS.
 [[nodiscard]] bool samePath(const QString& a, const QString& b);
 
+/// @p path relative to @p base when it lies strictly inside it, else empty.
+/// Same rules as samePath() (no disk access); a drive root like "D:/" works.
+[[nodiscard]] QString pathUnder(const QString& base, const QString& path);
+
 /// Free disk space in bytes on the volume containing @p path.
 /// Returns 0 on error.
 ///
