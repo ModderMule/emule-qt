@@ -3862,9 +3862,23 @@ M	압축된 데이터가 아직 모두 다운로드되지 않음
 <context>
     <name>eMule::BtSecurityPage</name>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
         <source>Peers found here get no uploads from you. They stay connected, so you can still download from them. Bans show in the Torrent Verbose log.</source>
-        <translation>여기서 발견된 피어에게는 업로드하지 않습니다. 연결은 유지되므로 해당 피어에게서 계속 다운로드할 수 있습니다. 차단은 &quot;Torrent 상세&quot; 로그에 표시됩니다.</translation>
+        <translation type="vanished">여기서 발견된 피어에게는 업로드하지 않습니다. 연결은 유지되므로 해당 피어에게서 계속 다운로드할 수 있습니다. 차단은 &quot;Torrent 상세&quot; 로그에 표시됩니다.</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
+        <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
+        <translation>여기서 발견된 피어에게는 업로드하지 않습니다. 차단은 &quot;Torrent 상세&quot; 로그에 표시됩니다.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Disable for anti-leech trackers (ALT)</source>
+        <translation>안티 리치 트래커(ALT)에서는 사용 안 함</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Torrents of private trackers are left out of everything on this page. These trackers deal with leechers themselves, and your uploads there count for your ratio.</source>
+        <translation>비공개 트래커의 Torrent는 이 페이지의 모든 기능에서 제외됩니다. 이런 트래커는 리처를 직접 처리하며, 그곳에서의 업로드는 공유 비율에 반영됩니다.</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -3887,12 +3901,16 @@ M	압축된 데이터가 아직 모두 다운로드되지 않음
         <translation>알려진 리처 클라이언트 차단</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>By peer ID and client name: offline downloaders and traffic burners such as Xunlei, QQDownload or hp/torrent. A client can fake both.</source>
-        <translation>피어 ID와 클라이언트 이름으로 판단합니다. Xunlei, QQDownload, hp/torrent 같은 오프라인 다운로더와 트래픽 소모 도구가 대상입니다. 클라이언트는 둘 다 위조할 수 있습니다.</translation>
+        <translation type="vanished">피어 ID와 클라이언트 이름으로 판단합니다. Xunlei, QQDownload, hp/torrent 같은 오프라인 다운로더와 트래픽 소모 도구가 대상입니다. 클라이언트는 둘 다 위조할 수 있습니다.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+1"/>
+        <source>By peer ID and client name: offline downloaders and traffic burners.</source>
+        <translation>피어 ID와 클라이언트 이름으로 판단합니다. 오프라인 다운로더와 트래픽 소모 도구가 대상입니다.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>IP Filter (torrents only)</source>
         <translation>IP 필터(Torrent 전용)</translation>
     </message>
@@ -3923,27 +3941,30 @@ M	압축된 데이터가 아직 모두 다운로드되지 않음
     </message>
     <message>
         <location line="+9"/>
-        <location line="+86"/>
+        <location line="+87"/>
         <source>Load</source>
         <translation>불러오기</translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-81"/>
         <source>Update automatically every</source>
         <translation>자동 업데이트 주기</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The list changes several times a day.</source>
-        <translation>목록은 하루에도 여러 번 바뀝니다.</translation>
-    </message>
-    <message>
         <location line="+5"/>
-        <source> hours</source>
-        <translation>시간</translation>
+        <source> days</source>
+        <translation> 일</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <source>The list changes several times a day.</source>
+        <translation type="vanished">목록은 하루에도 여러 번 바뀝니다.</translation>
+    </message>
+    <message>
+        <source> hours</source>
+        <translation type="vanished">시간</translation>
+    </message>
+    <message>
+        <location line="+61"/>
         <source>The list is on the core&apos;s computer: BT/ipfilter.dat in its config folder</source>
         <translation>목록은 코어 컴퓨터에 있습니다: 설정 폴더의 BT/ipfilter.dat</translation>
     </message>

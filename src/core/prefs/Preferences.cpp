@@ -979,10 +979,11 @@ struct Preferences::Data {
     int btMixedModeAlgorithm = 0;      // YAML only: 0 prefer TCP, 1 peer proportional
     bool btAntiLeech = false;
     bool btBanLeecherClients = false;
+    bool btAntiLeechSkipPrivate = true;
     bool btIpFilter = false;
     QString btIpFilterUrl = Preferences::kDefaultBtIpFilterUrl;
     bool btIpFilterAutoUpdate = false;
-    int btIpFilterUpdateHours = Preferences::kDefaultBtIpFilterUpdateHours;
+    int btIpFilterUpdateDays = Preferences::kDefaultBtIpFilterUpdateDays;
     qint64 btIpFilterLastUpdate = 0;   // secs since epoch, last successful check
     bool btPortMapping = true;
     QStringList btPublicTrackers = Preferences::defaultBtPublicTrackers();   // Torrent Creator drop-down
@@ -2993,6 +2994,9 @@ void Preferences::setBtAntiLeech(bool val) { set(&Data::btAntiLeech, val); }
 bool Preferences::btBanLeecherClients() const { return get(&Data::btBanLeecherClients); }
 void Preferences::setBtBanLeecherClients(bool val) { set(&Data::btBanLeecherClients, val); }
 
+bool Preferences::btAntiLeechSkipPrivate() const { return get(&Data::btAntiLeechSkipPrivate); }
+void Preferences::setBtAntiLeechSkipPrivate(bool val) { set(&Data::btAntiLeechSkipPrivate, val); }
+
 bool Preferences::btIpFilter() const { return get(&Data::btIpFilter); }
 void Preferences::setBtIpFilter(bool val) { set(&Data::btIpFilter, val); }
 
@@ -3002,10 +3006,10 @@ void Preferences::setBtIpFilterUrl(const QString& val) { set(&Data::btIpFilterUr
 bool Preferences::btIpFilterAutoUpdate() const { return get(&Data::btIpFilterAutoUpdate); }
 void Preferences::setBtIpFilterAutoUpdate(bool val) { set(&Data::btIpFilterAutoUpdate, val); }
 
-int Preferences::btIpFilterUpdateHours() const { return get(&Data::btIpFilterUpdateHours); }
-void Preferences::setBtIpFilterUpdateHours(int val)
+int Preferences::btIpFilterUpdateDays() const { return get(&Data::btIpFilterUpdateDays); }
+void Preferences::setBtIpFilterUpdateDays(int val)
 {
-    set(&Data::btIpFilterUpdateHours, std::clamp(val, 1, kMaxBtIpFilterUpdateHours));
+    set(&Data::btIpFilterUpdateDays, std::clamp(val, 1, kMaxBtIpFilterUpdateDays));
 }
 
 qint64 Preferences::btIpFilterLastUpdate() const { return get(&Data::btIpFilterLastUpdate); }
@@ -5297,10 +5301,11 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("btPortMapping"), btPortMapping());
     prefs.insert(QStringLiteral("btAntiLeech"), btAntiLeech());
     prefs.insert(QStringLiteral("btBanLeecherClients"), btBanLeecherClients());
+    prefs.insert(QStringLiteral("btAntiLeechSkipPrivate"), btAntiLeechSkipPrivate());
     prefs.insert(QStringLiteral("btIpFilter"), btIpFilter());
     prefs.insert(QStringLiteral("btIpFilterUrl"), btIpFilterUrl());
     prefs.insert(QStringLiteral("btIpFilterAutoUpdate"), btIpFilterAutoUpdate());
-    prefs.insert(QStringLiteral("btIpFilterUpdateHours"), static_cast<qint64>(btIpFilterUpdateHours()));
+    prefs.insert(QStringLiteral("btIpFilterUpdateDays"), static_cast<qint64>(btIpFilterUpdateDays()));
     prefs.insert(QStringLiteral("btIpFilterLastUpdate"), btIpFilterLastUpdate());
     prefs.insert(QStringLiteral("btI2pMode"), static_cast<qint64>(btI2pMode()));
     prefs.insert(QStringLiteral("btI2pHost"), btI2pHost());
@@ -5795,11 +5800,12 @@ void Preferences::updateFromCbor(const QCborMap& p)
         m_data->btPortMapping = p.value(QStringLiteral("btPortMapping")).toBool(true);
         m_data->btAntiLeech = p.value(QStringLiteral("btAntiLeech")).toBool(false);
         m_data->btBanLeecherClients = p.value(QStringLiteral("btBanLeecherClients")).toBool(false);
+        m_data->btAntiLeechSkipPrivate = p.value(QStringLiteral("btAntiLeechSkipPrivate")).toBool(true);
         m_data->btIpFilter = p.value(QStringLiteral("btIpFilter")).toBool(false);
         m_data->btIpFilterUrl = urlOrDefault(p.value(QStringLiteral("btIpFilterUrl")).toString(), kDefaultBtIpFilterUrl);
         m_data->btIpFilterAutoUpdate = p.value(QStringLiteral("btIpFilterAutoUpdate")).toBool(false);
-        m_data->btIpFilterUpdateHours =
-            int(num("btIpFilterUpdateHours", kDefaultBtIpFilterUpdateHours, 1, kMaxBtIpFilterUpdateHours));
+        m_data->btIpFilterUpdateDays =
+            int(num("btIpFilterUpdateDays", kDefaultBtIpFilterUpdateDays, 1, kMaxBtIpFilterUpdateDays));
         m_data->btIpFilterLastUpdate = p.value(QStringLiteral("btIpFilterLastUpdate")).toInteger();
         m_data->btI2pMode = int(num("btI2pMode", kBtI2pOff, kBtI2pOff, kBtI2pExternal));
         m_data->btI2pHost = p.value(QStringLiteral("btI2pHost")).toString(QStringLiteral("127.0.0.1"));
@@ -7382,13 +7388,14 @@ bool Preferences::load(const QString& filePath)
             m_data->btPortMapping = bt["portMapping"].as<bool>(m_data->btPortMapping);
             m_data->btAntiLeech = bt["antiLeech"].as<bool>(m_data->btAntiLeech);
             m_data->btBanLeecherClients = bt["banLeecherClients"].as<bool>(m_data->btBanLeecherClients);
+            m_data->btAntiLeechSkipPrivate = bt["antiLeechSkipPrivate"].as<bool>(m_data->btAntiLeechSkipPrivate);
             if (auto list = bt["ipFilter"]; list && list.IsMap()) {
                 m_data->btIpFilter = list["enabled"].as<bool>(m_data->btIpFilter);
                 m_data->btIpFilterUrl = urlOrDefault(QString::fromStdString(list["url"].as<std::string>("")),
                                                      kDefaultBtIpFilterUrl);
                 m_data->btIpFilterAutoUpdate = list["autoUpdate"].as<bool>(m_data->btIpFilterAutoUpdate);
-                m_data->btIpFilterUpdateHours = std::clamp(list["updateHours"].as<int>(m_data->btIpFilterUpdateHours),
-                                                           1, kMaxBtIpFilterUpdateHours);
+                m_data->btIpFilterUpdateDays = std::clamp(list["updateDays"].as<int>(m_data->btIpFilterUpdateDays),
+                                                          1, kMaxBtIpFilterUpdateDays);
                 m_data->btIpFilterLastUpdate = list["lastUpdate"].as<qint64>(m_data->btIpFilterLastUpdate);
             }
             if (auto list = bt["publicTrackers"]; list && list.IsSequence()) {
@@ -9148,11 +9155,12 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "portMapping" << YAML::Value << m_data->btPortMapping;
     out << YAML::Key << "antiLeech" << YAML::Value << m_data->btAntiLeech;
     out << YAML::Key << "banLeecherClients" << YAML::Value << m_data->btBanLeecherClients;
+    out << YAML::Key << "antiLeechSkipPrivate" << YAML::Value << m_data->btAntiLeechSkipPrivate;
     out << YAML::Key << "ipFilter" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "enabled" << YAML::Value << m_data->btIpFilter;
     out << YAML::Key << "url" << YAML::Value << m_data->btIpFilterUrl.toStdString();
     out << YAML::Key << "autoUpdate" << YAML::Value << m_data->btIpFilterAutoUpdate;
-    out << YAML::Key << "updateHours" << YAML::Value << m_data->btIpFilterUpdateHours;
+    out << YAML::Key << "updateDays" << YAML::Value << m_data->btIpFilterUpdateDays;
     out << YAML::Key << "lastUpdate" << YAML::Value << m_data->btIpFilterLastUpdate;
     out << YAML::EndMap;
     out << YAML::Key << "publicTrackers" << YAML::Value << YAML::BeginSeq;

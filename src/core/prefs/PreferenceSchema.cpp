@@ -290,9 +290,10 @@ using Kind = PrefSpec::Kind;
     t << flag("btAntiLeech", "Stop uploading for a day to torrent peers that take much more than the progress they report. "
               "They stay connected.");
     t << flag("btBanLeecherClients", "No upload to known torrent leecher clients (peer ID, client name).");
+    t << flag("btAntiLeechSkipPrivate", "Private tracker torrents (ALT): none of these checks, btIpFilter included.");
     t << flag("btIpFilter", "No upload to torrent peers in the list of btIpFilterUrl. Torrents only.");
-    t << flag("btIpFilterAutoUpdate", "Check btIpFilterUrl every btIpFilterUpdateHours hours.");
-    t << number("btIpFilterUpdateHours", 1, Preferences::kMaxBtIpFilterUpdateHours, "h",
+    t << flag("btIpFilterAutoUpdate", "Check btIpFilterUrl every btIpFilterUpdateDays days.");
+    t << number("btIpFilterUpdateDays", 1, Preferences::kMaxBtIpFilterUpdateDays, "days",
                 "How often the torrent IP filter is checked automatically.");
     t << flag("btPortMapping", "Map the BitTorrent port with UPnP/NAT-PMP (needs port mapping on).");
     t << number("btI2pMode", 0, 2, "", "I2P for BitTorrent: 0 = off, 1 = bundled i2pd router, "

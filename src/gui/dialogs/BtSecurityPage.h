@@ -5,7 +5,8 @@
 ///
 /// Who gets no torrent uploads: peers whose progress does not add up, known leecher
 /// clients, and a torrents-only IP list (its own file, URL and schedule, like the IP filter
-/// on the Security page). The core does it all. No MFC original.
+/// on the Security page). Private tracker torrents (ALT) are left out by default. The core
+/// does it all. No MFC original.
 
 #include <QCborMap>
 #include <QWidget>
@@ -45,6 +46,7 @@ private:
     [[nodiscard]] QString url() const;
 
     IpcClient* m_ipc = nullptr;
+    QCheckBox* m_skipPrivateCheck = nullptr;
     QCheckBox* m_antiLeechCheck = nullptr;
     QCheckBox* m_clientsCheck = nullptr;
     QCheckBox* m_listCheck = nullptr;
@@ -53,7 +55,7 @@ private:
     QPushButton* m_reloadBtn = nullptr;
     QPushButton* m_editBtn = nullptr;
     QCheckBox* m_autoCheck = nullptr;
-    QSpinBox* m_hoursSpin = nullptr;
+    QSpinBox* m_daysSpin = nullptr;
 };
 
 } // namespace eMule

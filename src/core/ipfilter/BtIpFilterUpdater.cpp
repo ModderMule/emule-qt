@@ -14,7 +14,7 @@ bool BtIpFilterUpdater::automatic() const
 {
     return thePrefs.btEnabled() && thePrefs.btIpFilter() && (thePrefs.btIpFilterAutoUpdate() || !hasList());
 }
-qint64 BtIpFilterUpdater::intervalSecs() const { return qint64(thePrefs.btIpFilterUpdateHours()) * 3600; }
+qint64 BtIpFilterUpdater::intervalSecs() const { return qint64(thePrefs.btIpFilterUpdateDays()) * 24 * 3600; }
 qint64 BtIpFilterUpdater::lastUpdate() const { return hasList() ? thePrefs.btIpFilterLastUpdate() : 0; }
 void BtIpFilterUpdater::setLastUpdate(qint64 secs) { thePrefs.setBtIpFilterLastUpdate(secs); }
 

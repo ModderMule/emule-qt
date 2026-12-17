@@ -6097,14 +6097,16 @@ bool IpcClientHandler::applyPreferenceBt(const QString& key, const QCborValue& v
         thePrefs.setBtAntiLeech(val.toBool());
     else if (key == QStringLiteral("btBanLeecherClients"))
         thePrefs.setBtBanLeecherClients(val.toBool());
+    else if (key == QStringLiteral("btAntiLeechSkipPrivate"))
+        thePrefs.setBtAntiLeechSkipPrivate(val.toBool());
     else if (key == QStringLiteral("btIpFilter"))
         thePrefs.setBtIpFilter(val.toBool());
     else if (key == QStringLiteral("btIpFilterUrl"))
         thePrefs.setBtIpFilterUrl(val.toString());
     else if (key == QStringLiteral("btIpFilterAutoUpdate"))
         thePrefs.setBtIpFilterAutoUpdate(val.toBool());
-    else if (key == QStringLiteral("btIpFilterUpdateHours"))
-        thePrefs.setBtIpFilterUpdateHours(int(val.toInteger()));
+    else if (key == QStringLiteral("btIpFilterUpdateDays"))
+        thePrefs.setBtIpFilterUpdateDays(int(val.toInteger()));
     else if (key == QStringLiteral("btI2pMode"))
         thePrefs.setBtI2pMode(int(val.toInteger()));
     else if (key == QStringLiteral("btI2pHost"))

@@ -803,11 +803,12 @@ private slots:
             prefs.setBtSeedTimeLimitMinutes(1440);
             prefs.setBtSeedMinSeeds(2);
             prefs.setBtAntiLeech(true);
+            prefs.setBtAntiLeechSkipPrivate(false);
             prefs.setBtBanLeecherClients(true);
             prefs.setBtIpFilter(true);
             prefs.setBtIpFilterUrl(QStringLiteral(" https://example.org/bt.txt "));
             prefs.setBtIpFilterAutoUpdate(true);
-            prefs.setBtIpFilterUpdateHours(12);
+            prefs.setBtIpFilterUpdateDays(12);
             prefs.setBtIpFilterLastUpdate(1'700'000'000);
             prefs.setBtI2pMode(Preferences::kBtI2pExternal);
             prefs.setBtI2pHost(QStringLiteral("10.0.0.5"));
@@ -856,10 +857,11 @@ private slots:
             QCOMPARE(p.btSeedMinSeeds(), 2);
             QCOMPARE(p.btAntiLeech(), true);
             QCOMPARE(p.btBanLeecherClients(), true);
+            QCOMPARE(p.btAntiLeechSkipPrivate(), false);
             QCOMPARE(p.btIpFilter(), true);
             QCOMPARE(p.btIpFilterUrl(), QStringLiteral("https://example.org/bt.txt"));
             QCOMPARE(p.btIpFilterAutoUpdate(), true);
-            QCOMPARE(p.btIpFilterUpdateHours(), 12);
+            QCOMPARE(p.btIpFilterUpdateDays(), 12);
             QCOMPARE(p.btIpFilterLastUpdate(), qint64{1'700'000'000});
             QCOMPARE(p.btI2pMode(), Preferences::kBtI2pExternal);
             QCOMPARE(p.btI2pHost(), QStringLiteral("10.0.0.5"));
@@ -909,6 +911,7 @@ private slots:
         // anti-leech: all off, the list's URL filled in
         QCOMPARE(gui.btAntiLeech(), false);
         QCOMPARE(gui.btBanLeecherClients(), false);
+        QCOMPARE(gui.btAntiLeechSkipPrivate(), true);
         QCOMPARE(gui.btIpFilter(), false);
         QCOMPARE(gui.btIpFilterAutoUpdate(), false);
         QCOMPARE(gui.btIpFilterUrl(), QString(Preferences::kDefaultBtIpFilterUrl));

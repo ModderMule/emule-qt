@@ -1858,7 +1858,8 @@ void BtSession::start(const BtSettings& settings)
     params.extensions = extensions(settings, d->peerGate);
     params.extensions.push_back(BtJoinDiskIo::pumpPlugin([impl = d.get()] { return impl->io.load(); }));
     params.extensions.push_back(d->peerGate.plugin());
-    d->uploadGuard->configure({settings.antiLeech, settings.banLeecherClients, settings.leechLimits});
+    d->uploadGuard->configure({settings.antiLeech, settings.banLeecherClients, settings.antiLeechSkipPrivate,
+                               settings.leechLimits});
     params.extensions.push_back(d->uploadGuard->plugin());
     params.disk_io_constructor = BtJoinDiskIo::constructor([this](BtJoinDiskIo* io) { d->io = io; });
     try {
@@ -2060,7 +2061,8 @@ void BtSession::applySettings(const BtSettings& settings)
         || d->settings.seedMinSeeds != settings.seedMinSeeds)
         d->limitOverride.clear();
     d->settings = settings;
-    d->uploadGuard->configure({settings.antiLeech, settings.banLeecherClients, settings.leechLimits});
+    d->uploadGuard->configure({settings.antiLeech, settings.banLeecherClients, settings.antiLeechSkipPrivate,
+                               settings.leechLimits});
     if (!d->ses)
         return;
     if (settings.networkBlocked && !wasBlocked) {

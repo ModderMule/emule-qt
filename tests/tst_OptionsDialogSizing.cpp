@@ -1917,22 +1917,24 @@ void TestOptionsDialogSizing::btSecurityPageLoadsAndSaves()
     QSignalSpy changed(&page, &BtSecurityPage::changed);
     page.load({});
     const QCborMap off = sent(page);
-    QCOMPARE(off.size(), 6);
+    QCOMPARE(off.size(), 7);
+    QCOMPARE(off.value(QStringLiteral("btAntiLeechSkipPrivate")), QCborValue(true));
     for (const auto* key : {"btAntiLeech", "btBanLeecherClients", "btIpFilter", "btIpFilterAutoUpdate"})
         QCOMPARE(off.value(QLatin1StringView(key)), QCborValue(false));
     QCOMPARE(off.value(QStringLiteral("btIpFilterUrl")).toString(), QString(Preferences::kDefaultBtIpFilterUrl));
-    QCOMPARE(off.value(QStringLiteral("btIpFilterUpdateHours")).toInteger(), Preferences::kDefaultBtIpFilterUpdateHours);
+    QCOMPARE(off.value(QStringLiteral("btIpFilterUpdateDays")).toInteger(), Preferences::kDefaultBtIpFilterUpdateDays);
 
-    const QCborMap on{{QStringLiteral("btAntiLeech"), true}, {QStringLiteral("btBanLeecherClients"), true},
+    const QCborMap on{{QStringLiteral("btAntiLeechSkipPrivate"), false}, {QStringLiteral("btAntiLeech"), true},
+                      {QStringLiteral("btBanLeecherClients"), true},
                       {QStringLiteral("btIpFilter"), true}, {QStringLiteral("btIpFilterAutoUpdate"), true},
                       {QStringLiteral("btIpFilterUrl"), QStringLiteral("https://example.org/l.txt")},
-                      {QStringLiteral("btIpFilterUpdateHours"), 48}};
+                      {QStringLiteral("btIpFilterUpdateDays"), 48}};
     page.load(on);
-    QCOMPARE(sent(page), on);
+    QCOMPARE(sent(page).toVariantMap(), on.toVariantMap());   // any order
     QVERIFY(changed.isEmpty());   // loading is no edit
     for (auto* box : page.findChildren<QCheckBox*>())
-        box->click();
-    QCOMPARE(changed.count(), 4);
+        box->toggle();   // a click is lost on the box the list switch disables
+    QCOMPARE(changed.count(), 5);
 #endif
 }
 

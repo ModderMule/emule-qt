@@ -3862,9 +3862,23 @@ M	压缩数据尚未完全下载
 <context>
     <name>eMule::BtSecurityPage</name>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
         <source>Peers found here get no uploads from you. They stay connected, so you can still download from them. Bans show in the Torrent Verbose log.</source>
-        <translation>在此发现的节点不会获得您的上传。它们保持连接，因此您仍可从它们下载。封禁记录显示在“Torrent 详细”日志中。</translation>
+        <translation type="vanished">在此发现的节点不会获得您的上传。它们保持连接，因此您仍可从它们下载。封禁记录显示在“Torrent 详细”日志中。</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
+        <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
+        <translation>在此发现的节点不会获得您的上传。封禁记录显示在“Torrent 详细”日志中。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Disable for anti-leech trackers (ALT)</source>
+        <translation>对反吸血 Tracker (ALT) 禁用</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Torrents of private trackers are left out of everything on this page. These trackers deal with leechers themselves, and your uploads there count for your ratio.</source>
+        <translation>私有 Tracker 的 Torrent 不受此页面任何功能影响。这些 Tracker 会自行处理吸血者，您在那里的上传会计入您的分享率。</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -3887,12 +3901,16 @@ M	压缩数据尚未完全下载
         <translation>封禁已知的吸血客户端</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>By peer ID and client name: offline downloaders and traffic burners such as Xunlei, QQDownload or hp/torrent. A client can fake both.</source>
-        <translation>依据节点 ID 和客户端名称：迅雷、QQ旋风、hp/torrent 等离线下载和刷流量工具。客户端可以伪造这两项。</translation>
+        <translation type="vanished">依据节点 ID 和客户端名称：迅雷、QQ旋风、hp/torrent 等离线下载和刷流量工具。客户端可以伪造这两项。</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+1"/>
+        <source>By peer ID and client name: offline downloaders and traffic burners.</source>
+        <translation>依据节点 ID 和客户端名称：离线下载和刷流量工具。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>IP Filter (torrents only)</source>
         <translation>IP 过滤器（仅 Torrent）</translation>
     </message>
@@ -3923,27 +3941,30 @@ M	压缩数据尚未完全下载
     </message>
     <message>
         <location line="+9"/>
-        <location line="+86"/>
+        <location line="+87"/>
         <source>Load</source>
         <translation>加载</translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-81"/>
         <source>Update automatically every</source>
         <translation>自动更新，间隔</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The list changes several times a day.</source>
-        <translation>该列表每天变化多次。</translation>
-    </message>
-    <message>
         <location line="+5"/>
-        <source> hours</source>
-        <translation> 小时</translation>
+        <source> days</source>
+        <translation> 天</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <source>The list changes several times a day.</source>
+        <translation type="vanished">该列表每天变化多次。</translation>
+    </message>
+    <message>
+        <source> hours</source>
+        <translation type="vanished"> 小时</translation>
+    </message>
+    <message>
+        <location line="+61"/>
         <source>The list is on the core&apos;s computer: BT/ipfilter.dat in its config folder</source>
         <translation>该列表位于核心所在的计算机上：其配置文件夹中的 BT/ipfilter.dat</translation>
     </message>
