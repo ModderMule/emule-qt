@@ -123,6 +123,11 @@ QList<Par2FoundBlock> Par2Verifier::locate(const QString& par2Path, const QStrin
 
 namespace {
 
+/// Repair buffer limit, par2cmdline's own floor. In bytes: only the par2 command
+/// line takes megabytes. 256 here once meant 8-byte chunks, so a repair read the
+/// whole release once per 8 bytes of block size.
+constexpr size_t kPar2MemoryLimit = size_t(256) * 1024 * 1024;
+
 /// The 16 raw bytes, in natural order.
 ///
 /// Not MD5Hash::print(): it prints hash[15] first (md5.cpp:53), so anything
@@ -225,6 +230,7 @@ public:
         r.missingFiles    = int(missingfilecount);
         r.renamedFiles    = int(renamedfilecount);
         r.repairedBlocks  = m_repairRan ? m_blocksAtRepair : 0;
+        r.repairPasses    = m_repairRan && chunksize > 0 ? qint64((blocksize + chunksize - 1) / chunksize) : 0;
         r.backupFiles     = backupFiles();
 
         // Only once a scan ran: a failed PreProcess() snapshots before the source
@@ -504,7 +510,7 @@ Par2Result Par2Verifier::run(const QString& par2Path, const QString& basePath,
         // which is what lets a re-run pick up volumes fetched after the first
         // pass without being told about them.
         const Par2::Result rc = repairer.Process(
-            /*memorylimit*/ 256,                       // megabytes; par2cmdline's own floor
+            kPar2MemoryLimit,
             base.toStdString(),                        // ignored; see the note above
             /*nthreads*/ quint32(qMax(1, QThread::idealThreadCount())),
             /*filethreads*/ 2,

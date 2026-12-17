@@ -102,6 +102,10 @@ struct Par2Result {
     /// begins, because afterwards the counters above read clean.
     int repairedBlocks = 0;
 
+    /// How often a repair read all source data; 0 when none ran. Above 1 only
+    /// when the blocks do not fit the memory limit.
+    qint64 repairPasses = 0;
+
     /// Files par2 moved aside rather than deleted.
     ///
     /// RenameTargetFiles() renames a *damaged* target with DiskFile::Rename(void)

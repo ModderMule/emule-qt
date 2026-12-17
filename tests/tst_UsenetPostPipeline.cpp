@@ -352,6 +352,7 @@ private slots:
     void aCleanSfvPublishesThePayloadButNotTheSfv();
     void anSfvListingAnUnpostedSampleStillPublishes();
     void anSfvListingNoneOfThePayloadIsNotPublished();
+    void aLeftoverScratchFileIsNotPublished();
     void aLeftoverHeadlessRarSetDoesNotFailAnUnpackedRelease();
     void aHeadlessRarSetAloneIsAFailure();
     void anExecutableInAMovieReleaseIsHeldBack();
@@ -1395,6 +1396,36 @@ void tst_UsenetPostPipeline::anSfvListingNoneOfThePayloadIsNotPublished()
     const UsenetPostResult kept = runJob(keep);
     QVERIFY2(kept.success, qPrintable(kept.message));
     QCOMPARE(kept.staged.size(), 2);
+}
+
+// Seen live: an empty "Rel.vol000+001.par2.usenetpart" beside its sealed file in
+// the work folder was published with the movie.
+void tst_UsenetPostPipeline::aLeftoverScratchFileIsNotPublished()
+{
+    eMule::testing::TempDir tmp;
+    const QString stray = QStringLiteral("Rel.vol000+001.par2.usenetpart");
+    const QString unsealed = QStringLiteral("extra.bin.usenetpart");
+
+    for (const bool unpack : {true, false}) {
+        const QString work = tmp.filePath(QStringLiteral("work%1").arg(int(unpack)));
+        const QString dest = tmp.filePath(QStringLiteral("dest%1").arg(int(unpack)));
+        QVERIFY(QDir().mkpath(work) && QDir().mkpath(dest));
+        QVERIFY(writeFile(QDir(work).filePath(QStringLiteral("Rel.mkv")), payload(20000, 41)));
+        QVERIFY(writeFile(QDir(work).filePath(stray), QByteArray()));
+        // Its rename failed when it was sealed: the release's own data, never dropped.
+        QVERIFY(writeFile(QDir(work).filePath(unsealed), payload(3000, 42)));
+
+        UsenetPostJob job = sfvJob(work, dest, {QStringLiteral("Rel.mkv"), unsealed});
+        job.unpackEnabled = unpack;
+        const UsenetPostResult result = runJob(job);
+        QVERIFY2(result.success, qPrintable(result.message));
+
+        QStringList names;
+        for (const auto& staged : result.staged)
+            names.append(QFileInfo(staged.source).fileName());
+        names.sort();
+        QCOMPARE(names, (QStringList{QStringLiteral("Rel.mkv"), unsealed}));
+    }
 }
 
 // Seen live: the iso posted as it is, with .r10-.r38 of its rar set beside it and

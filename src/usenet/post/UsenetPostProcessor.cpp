@@ -217,7 +217,11 @@ void removeStaleCopiesOfCoveredFiles(const QString& par2Path, const QString& dir
 /// stay in step: recovery data is of no use to an ED2K peer, and a par2 file
 /// posted under a name that hides it would otherwise be published as if it were
 /// the movie.
-[[nodiscard]] QStringList payloadFilesIn(const QString& dir)
+///
+/// A `.usenetpart` not in @p expectedNames is a leftover of the download (an empty
+/// one beside its sealed file, say). One that is in there could not be renamed
+/// when it was sealed: the release's own data, so it stays.
+[[nodiscard]] QStringList payloadFilesIn(const QString& dir, const QStringList& expectedNames)
 {
     QStringList result;
     const QFileInfoList entries = QDir(dir).entryInfoList(QDir::Files | QDir::NoDotAndDotDot,
@@ -227,6 +231,12 @@ void removeStaleCopiesOfCoveredFiles(const QString& par2Path, const QString& dir
             continue;
         if (fi.size() >= kPar2MagicLen && looksLikePar2(fi.absoluteFilePath()))
             continue;
+        if (fi.fileName().endsWith(Preferences::kUsenetPartSuffix, Qt::CaseInsensitive)
+            && !expectedNames.contains(fi.fileName())) {
+            logUsenet(QStringLiteral("Usenet: \"%1\" is a leftover of the download; not publishing it")
+                        .arg(fi.fileName()));
+            continue;
+        }
         result.append(fi.absoluteFilePath());
     }
     return result;
@@ -665,7 +675,7 @@ void UsenetPostProcessor::process(const UsenetPostJob& job)
 
         if (unpacked.nothingToDo && directPayload.isEmpty()) {
             result.unpackOutcome = UsenetUnpackOutcome::NothingToUnpack;
-            payload = payloadFilesIn(job.workDir);
+            payload = payloadFilesIn(job.workDir, job.expectedNames);
         } else {
             result.unpackOutcome = UsenetUnpackOutcome::Unpacked;
             // A par2 rename between the download and here would stale the skip
@@ -705,7 +715,7 @@ void UsenetPostProcessor::process(const UsenetPostJob& job)
             consumed += unpacked.headlessVolumes;
         }
     } else {
-        payload = payloadFilesIn(job.workDir);
+        payload = payloadFilesIn(job.workDir, job.expectedNames);
     }
 
     // Publishing nothing is never a success, and `consumed` is a delete list.
