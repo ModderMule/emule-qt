@@ -192,6 +192,8 @@ private:
     void onPostComplete(const QString& itemId);
     void reportProblem(const QString& itemId, int fileIndex, const QString& message);
     [[nodiscard]] bool sealHold(const QString& itemId, int fileIndex);
+    /// The work folder of @p itemId is being moved: nothing new opens a file in it.
+    [[nodiscard]] bool moving(const QString& itemId) const;
     /// Seal holds taken for reads of @p itemId released once none is pending.
     void releaseReadHolds(const QString& itemId);
     /// The file of a member on disk now: tempPath, or finalPath once published.

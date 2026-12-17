@@ -9,6 +9,7 @@
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
 #include "controls/TorrentFileTree.h"
+#include "net/GuardedNetworkAccessManager.h"   // src/core
 #include "utils/ClientIcons.h"
 #include "utils/Clipboard.h"
 #include "utils/CountryFlags.h"
@@ -535,7 +536,7 @@ void TorrentListsPane::applyTrackers(const QCborArray& trackers)
         }
         setCell(item, TrackerUrl, url);
         const QString cc = t.value(QStringLiteral("cc")).toString();
-        setFlag(item, TrackerUrl, cc, QUrl(url).host().endsWith(QLatin1String(".i2p"), Qt::CaseInsensitive));
+        setFlag(item, TrackerUrl, cc, GuardedNetworkAccessManager::isI2pHost(QUrl(url).host()));
         const QString country = CountryFlags::tooltip(cc);
         item->setToolTip(TrackerUrl, country.isEmpty() ? url : url + u'\n' + country);
         setCell(item, TrackerTier, QString::number(tier + 1), tier, true);

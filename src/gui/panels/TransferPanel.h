@@ -64,6 +64,9 @@ public:
     explicit TransferPanel(QWidget* parent = nullptr);
     ~TransferPanel() override;
 
+    /// "Clients on queue: N", with "(M reachable)" unless @p reachable is -1 or nobody waits.
+    [[nodiscard]] static QString queueLabelText(int waiting, int reachable);
+
     /// Connect this panel to the IPC client for data updates.
     void setIpcClient(IpcClient* client);
 
@@ -369,6 +372,7 @@ private:
     /// Waiting-client count from the stats push; -1 until the first one arrives, when
     /// the On Queue model's own count stands in.
     int m_queueCount = -1;
+    int m_queueReachable = -1;   ///< upReachable of the stats push; -1: upload not far below its limit
 
     // Splitter
     QSplitter* m_vertSplitter = nullptr;

@@ -23,6 +23,7 @@
 #include "server/ServerList.h"
 #include "transfer/DownloadQueue.h"
 #include "transfer/UploadQueue.h"
+#include "utils/DiskPool.h"
 #include "utils/SystemMemory.h"
 
 #include <QCborArray>
@@ -977,13 +978,14 @@ std::optional<qint64> cachedFreeTempSpace(const QStringList& tempDirs)
         bool running = false;
     };
     static constexpr qint64 kRefreshMs = 5000;
-    static Cache cache;
+    // leaked, on the disk pool: a probe of a drive that does not answer may outlive the exit
+    static Cache& cache = *new Cache;
 
     QMutexLocker lock(&cache.mutex);
     const bool stale = !cache.age.isValid() || cache.age.elapsed() > kRefreshMs || cache.dirs != tempDirs;
     if (stale && !cache.running) {
         cache.running = true;
-        QThreadPool::globalInstance()->start([tempDirs] {
+        diskPool().start([tempDirs] {
             std::optional<qint64> free;
             QSet<QByteArray> seen;
             for (const QString& dir : tempDirs) {

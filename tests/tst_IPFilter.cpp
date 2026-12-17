@@ -29,6 +29,7 @@ private slots:
     void removeRanges_byStart();
     void loadFromFile_filterDat();
     void loadFromDefaultFileAsync_parsesOnAWorker();
+    void importWhileTheDefaultFileLoads();
     void loadFromFile_peerGuardian();
     void loadFromFile_nonexistent();
     void loadFromFile_commentsIgnored();
@@ -101,6 +102,28 @@ void tst_IPFilter::loadFromDefaultFileAsync_parsesOnAWorker()
     QTRY_COMPARE(entries, 3);
     QCOMPARE(filter.entryCount(), 3);
     QCOMPARE(loaded.count(), 1);
+}
+
+// a list imported by hand while the default one is still read: both count
+void tst_IPFilter::importWhileTheDefaultFileLoads()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QFile::copy(eMule::testing::testDataDir() + QStringLiteral("/ipfilter_sample.dat"),
+                        dir.filePath(QStringLiteral("ipfilter.dat"))));
+    const QString mine = dir.filePath(QStringLiteral("mine.dat"));
+    QFile f(mine);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("11.22.33.0/24\n");
+    f.close();
+
+    IPFilter filter;
+    int entries = -1;
+    filter.loadFromDefaultFileAsync(dir.path(), [&entries](int n) { entries = n; });
+    QCOMPARE(filter.loadFromFile(mine), 1);
+    QTRY_COMPARE(entries, 4);
+    QCOMPARE(filter.entryCount(), 4);
+    QVERIFY(filter.isFiltered(htonl(0x0B162105), 127));
 }
 
 void tst_IPFilter::loadFromFile_filterDat()
@@ -192,7 +215,7 @@ void tst_IPFilter::loadFromFile_cidrAndSingleIPv4()
             "9.0.0.0/8 , 50 , big one\n"
             "20.1.1.1 # note\n"
             "2001:db8::/32\n"
-            "2001:db9::/32 # note\n"
+            "2001:dba::/32 # note\n"
             "030.000.000.000 - 030.000.000.009 , 100 , a range\n"
             "1.2.3.4/33\n"           // no such prefix
             "300.1.1.1\n"

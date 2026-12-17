@@ -35,6 +35,15 @@
 using namespace eMule;
 using namespace eMule::testing;
 
+/// A LowID reached only by direct UDP callback. Needs thePrefs.udpPort() != 0.
+void makeDirectCallbackPeer(UpDownClient* client)
+{
+    client->setUserIDHybrid(5);
+    client->setConnectAddress(client->userAddress());
+    client->setKadPort(4672);
+    client->setDirectUDPCallbackSupport(true);
+}
+
 class tst_UploadQueue : public QObject {
     Q_OBJECT
 
@@ -174,6 +183,9 @@ private slots:
     // Upload slots across a restart (upload queue store)
     void restoredSlot_grantedAtOnceWithCarriedBudget();
     void restoredSlot_undialableStaysAWaiter();
+    void restoredSlot_lowIdWaitsForItsCallback();
+    void restoredSlot_sameAddressCallbacksDoNotMix();
+    void reachableWaiting_countsWhoCouldTakeASlot();
     void restoredSlot_savedWithItsBudget();
 
     // score()'s three base values — MFC srchybrid/UploadClient.cpp:208-227
@@ -3392,6 +3404,103 @@ void tst_UploadQueue::restoredSlot_undialableStaysAWaiter()
     QCOMPARE(queue.uploadQueueLength(), 0);
     QCOMPARE(queue.waitingUserCount(), 1);
     QCOMPARE(unreachable->uploadState(), UploadState::OnUploadQueue);
+}
+
+// Its socket comes only when it calls in: the next process() dropped slot and queue place.
+void tst_UploadQueue::restoredSlot_lowIdWaitsForItsCallback()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    const uint16 oldUdp = thePrefs.udpPort();
+    const auto restoreUdp = qScopeGuard([&] { thePrefs.setUdpPort(oldUdp); });
+    thePrefs.setUdpPort(4672);
+
+    UploadQueue queue;
+    env.wire(queue);
+    GlobalUploadQueue queueGuard(&queue);
+
+    auto* lowId = env.makeClient(164, env.veryHigh());
+    makeDirectCallbackPeer(lowId);
+    lowId->setLastUpRequest(getTickCount());
+    QVERIFY(queue.addRestoredSlot(lowId, 60'000, 1000));
+    QVERIFY(queue.isDownloading(lowId));
+    QVERIFY(!lowId->socket());
+
+    queue.process();
+    QVERIFY2(queue.isDownloading(lowId), "the slot waits for the callback");
+    QCOMPARE(lowId->uploadState(), UploadState::Connecting);
+    QVERIFY(queue.awaitsCallback(lowId, getTickCount()));
+    QVERIFY(!queue.awaitsCallback(lowId, getTickCount() + UploadQueue::kCallbackWaitMs));
+
+    // never calls in: a waiter again, not asked a second time
+    QVERIFY(!lowId->disconnected(QStringLiteral("Connection try timeout")));
+    QCOMPARE(queue.uploadQueueLength(), 0);
+    QCOMPARE(queue.waitingUserCount(), 1);
+    QCOMPARE(lowId->uploadState(), UploadState::OnUploadQueue);
+    QCOMPARE(lowId->callbackSlotSince(), uint64{0});
+    QCOMPARE(queue.reachableWaitingCount(), 0);
+}
+
+// Two LowIDs behind one NAT: the first one's failure must not cost the second its place
+void tst_UploadQueue::restoredSlot_sameAddressCallbacksDoNotMix()
+{
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    const uint16 oldUdp = thePrefs.udpPort();
+    const auto restoreUdp = qScopeGuard([&] { thePrefs.setUdpPort(oldUdp); });
+    thePrefs.setUdpPort(4672);
+
+    UploadQueue queue;
+    env.wire(queue);
+    GlobalUploadQueue queueGuard(&queue);
+
+    auto* a = env.makeClient(165, env.veryHigh());
+    auto* b = env.makeClient(166, env.veryHigh());
+    b->setUserAddress(a->userAddress());
+    for (auto* c : {a, b}) {
+        makeDirectCallbackPeer(c);
+        c->setLastUpRequest(getTickCount());
+        QVERIFY(queue.addRestoredSlot(c, 0, 0));
+    }
+    QCOMPARE(queue.uploadQueueLength(), 2);
+
+    a->disconnected(QStringLiteral("Connection try timeout"));
+    QVERIFY(queue.isOnUploadQueue(a));
+    QVERIFY2(queue.awaitsCallback(b, getTickCount()), "still inside its own wait");
+    b->disconnected(QStringLiteral("Connection try timeout"));
+    QVERIFY(queue.isOnUploadQueue(b));
+}
+
+void tst_UploadQueue::reachableWaiting_countsWhoCouldTakeASlot()
+{
+    SlotGateGuard gates;
+    thePrefs.setDynUpEnabled(false);
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    const uint16 oldUdp = thePrefs.udpPort();
+    const auto restoreUdp = qScopeGuard([&] { thePrefs.setUdpPort(oldUdp); });
+    thePrefs.setUdpPort(4672);
+
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    QCOMPARE(queue.reachableWaitingCount(), 0);
+
+    auto* noRoute = env.makeClient(167, env.veryHigh());
+    auto* connected = env.makeClient(168, env.veryHigh());
+    auto* viaUdp = env.makeClient(169, env.veryHigh());
+    QVERIFY(env.connectSocket(connected));
+    makeDirectCallbackPeer(viaUdp);
+    for (auto* c : {noRoute, connected, viaUdp})
+        QVERIFY(queue.addRestoredClient(c));
+    QCOMPARE(queue.waitingUserCount(), 3);
+    QCOMPARE(queue.reachableWaitingCount(), 2);
+
+    thePrefs.setMaxUpload(1000);
+    QVERIFY(queue.wellBelowLimit());    // nothing goes out
+    thePrefs.setMaxUpload(0);
+    thePrefs.setMaxGraphUploadRate(0);
+    QVERIFY(!queue.wellBelowLimit());   // no limit to be below
 }
 
 void tst_UploadQueue::restoredSlot_savedWithItsBudget()

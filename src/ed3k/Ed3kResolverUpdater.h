@@ -142,6 +142,7 @@ private:
     QString m_fetchedSha;
     QDateTime m_firstTried;           ///< last fetchFirst()
     HosterResolverRelease m_wanted;   ///< while the zip downloads
+    mutable std::weak_ptr<QLockFile> m_savingLock;   ///< held until a queued saveState() is written
     std::unique_ptr<QLockFile> m_fetchLock;   ///< held from manifest to zip done
     QTimer m_lockRetry;                       ///< waiting for another instance's fetch
     std::unique_ptr<GuardedNetworkAccessManager> m_nam;

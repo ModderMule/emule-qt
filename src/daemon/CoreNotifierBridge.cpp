@@ -532,6 +532,10 @@ void CoreNotifierBridge::onStatsUpdated()
         if (theApp.uploadQueue) {
             stats.insert(QStringLiteral("upWaiting"),
                          static_cast<qint64>(theApp.uploadQueue->waitingUserCount()));
+            // only while the line is far from full: the GUI then shows why
+            if (theApp.uploadQueue->wellBelowLimit())
+                stats.insert(QStringLiteral("upReachable"),
+                             static_cast<qint64>(theApp.uploadQueue->reachableWaitingCount()));
         }
         // The Usenet panel says why its rate stops where it does, and the split
         // moves with the other engine's demand, so it rides the once-a-second push.

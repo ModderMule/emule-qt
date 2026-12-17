@@ -347,6 +347,7 @@ private slots:
     void everyDecodedArticleIsReportedWithItsRange();
     void aRefetchedRangeIsAskedOfAnotherServer();
     void anExternallyWrittenRangeIsNotFetched();
+    void aFileDoneWhileItMovesIsSealedAfterwards();
     void theUsenetJoinFieldsSurviveTheRoundTrip();
 };
 
@@ -5873,6 +5874,65 @@ void tst_UsenetQueue::aRefetchedRangeIsAskedOfAnotherServer()
     // Done for good: a sealed file refuses.
     QCOMPARE(queue.refetchRange(id, 0, 0, kPartSize, primary.key()), 0);
 
+    queue.stop();
+}
+
+// The last bytes come while the work folder moves: sealing renames the file, so after the move.
+void tst_UsenetQueue::aFileDoneWhileItMovesIsSealedAfterwards()
+{
+    ScopedStatistics stats;
+    constexpr int kTotal = 4;
+    const QByteArray whole = payload(kPartSize * kTotal);
+    FakeNntpServer server;
+    server.addGroup(QStringLiteral("alt.binaries.test"), kTotal, 1, kTotal);
+    for (int p = 1; p <= kTotal; ++p)
+        server.addArticle(messageIdFor(p), makeArticle(whole, p, kTotal, QStringLiteral("mid.bin")));
+    server.setHoldArticle(messageIdFor(2));
+    const quint16 port = server.start();
+    QVERIFY(port != 0);
+
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({});
+
+    UsenetQueue queue;
+    bool held = true;
+    queue.setMoveHold([&held](const QString&) { return held; });
+    queue.applyServers({serverConfig(port, 1)}, 60);
+    queue.start();
+    QSignalSpy finished(&queue, &UsenetQueue::itemFinished);
+    QSignalSpy moved(&queue, &UsenetQueue::itemMoved);
+    QSignalSpy decoded(&queue, &UsenetQueue::articleDecoded);
+    QString error;
+    const QString id = queue.addNzb(makeNzb(QStringLiteral("mid.bin"), kTotal), QStringLiteral("mid"), error);
+    QVERIFY(!id.isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(decoded.count() == 1, 20000);
+
+    QCOMPARE(queue.moveItem(id, tmp.filePath(QStringLiteral("elsewhere"))), QString());
+    {
+        QFile f(queue.findItem(id)->files.at(0).tempPath);
+        QVERIFY(f.open(QIODevice::ReadWrite));
+        QVERIFY(f.seek(kPartSize));
+        QCOMPARE(f.write(whole.mid(kPartSize)), qint64(whole.size()) - kPartSize);
+    }
+    server.releaseHeld();
+    const auto allDone = [&] {
+        (void)queue.acceptExternalRange(id, 0, kPartSize, whole.size() - kPartSize);
+        return queue.findItem(id)->files.at(0).allSegmentsDone();
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(allDone(), 20000);
+    QVERIFY(!queue.findItem(id)->files.at(0).finalized);
+    QCOMPARE(moved.count(), 0);
+
+    held = false;
+    QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 30000);
+    QCOMPARE(moved.count(), 1);
+    QVERIFY(finished.at(0).at(1).toBool());
+    QFile f(QDir(thePrefs.incomingDir()).filePath(QStringLiteral("mid.bin")));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), whole);
     queue.stop();
 }
 

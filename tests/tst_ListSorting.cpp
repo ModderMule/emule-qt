@@ -17,6 +17,7 @@
 #include "utils/SortHold.h"
 #include "controls/BarShader.h"
 #include "controls/ClientListModel.h"
+#include "panels/TransferPanel.h"
 #include "controls/DownloadListModel.h"
 #include "controls/DownloadProgressDelegate.h"
 #include "controls/IndexerResultsModel.h"
@@ -223,6 +224,7 @@ private slots:
     void downloadPriorityLabelsMatchMfc();
     void serverCountsHideZeroAndCompact();
     void onQueueColumnsFollowMfc();
+    void queueLabelNamesReachableClients();
     void uploadStatusBarFollowsMfc();
     void kadContactImageFollowsMfc();
     void kadContactColumnsFollowMfc();
@@ -1615,6 +1617,11 @@ void tst_ListSorting::onQueueColumnsFollowMfc()
     QCOMPARE(text(0, 4), QStringLiteral("9"));
     QCOMPARE(text(1, 4), QStringLiteral("10 (Low ID)"));
     QCOMPARE(text(2, 4), QStringLiteral("5 ****"));
+    const auto tip = [](const ClientListModel& m, int row, int column) {
+        return m.index(row, column).data(Qt::ToolTipRole).toString();
+    };
+    QVERIFY(tip(model, 2, 4).startsWith(QStringLiteral("****")));
+    QVERIFY(tip(model, 1, 4).isEmpty());
     QCOMPARE(text(0, 5), QStringLiteral("0"));
     QCOMPARE(text(0, 6), QStringLiteral("1:05 mins"));
     QCOMPARE(text(0, 7), QStringLiteral("1:01 h"));
@@ -1637,6 +1644,30 @@ void tst_ListSorting::onQueueColumnsFollowMfc()
     uploads.setClients(std::move(slot));
     QCOMPARE(uploads.index(0, 4).data().toString(), QStringLiteral("2:05 mins (Low ID)"));
     QCOMPARE(uploads.index(0, 5).data().toString(), QStringLiteral("30 secs"));
+
+    // "Stalled! Waiting for block request." explains itself, where it is shown
+    const bool savedExt = thePrefs.showExtControls();
+    const auto restoreExt = qScopeGuard([&] { thePrefs.setShowExtControls(savedExt); });
+    std::vector<ClientRow> stalled(2);
+    for (auto& row : stalled)
+        row.uploadState = QStringLiteral("Transferring");
+    stalled[0].uploadWait = QStringLiteral("Request");
+    ClientListModel known(ClientListMode::KnownClients);
+    known.setClients(std::vector<ClientRow>(stalled));
+    uploads.setClients(std::move(stalled));
+    thePrefs.setShowExtControls(true);
+    QVERIFY(!tip(uploads, 0, 6).isEmpty());
+    QCOMPARE(tip(known, 0, 1), tip(uploads, 0, 6));
+    QVERIFY(tip(uploads, 1, 6).isEmpty());
+    thePrefs.setShowExtControls(false);   // shown as "Transferring"
+    QVERIFY(tip(uploads, 0, 6).isEmpty());
+}
+
+void tst_ListSorting::queueLabelNamesReachableClients()
+{
+    QCOMPARE(TransferPanel::queueLabelText(2, -1), QStringLiteral("Clients on queue:   2"));
+    QCOMPARE(TransferPanel::queueLabelText(2, 0), QStringLiteral("Clients on queue:   2 (0 reachable)"));
+    QCOMPARE(TransferPanel::queueLabelText(0, 0), QStringLiteral("Clients on queue:   0"));
 }
 
 void tst_ListSorting::uploadStatusBarFollowsMfc()

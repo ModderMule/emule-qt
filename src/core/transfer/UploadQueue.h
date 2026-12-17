@@ -204,9 +204,16 @@ public:
     /// A failed callback means stale route info (moved server, dead buddy); the peer's
     /// own re-ask (~29 min) brings a fresh hello and clears this early.
     static constexpr uint32 kCallbackFailedRetryMs = 60 * 60 * 1000;
-    /// A callback slot without a socket is kept this long: two 45 s connect timeouts
-    /// (server, then Kad buddy) and some slack.
-    static constexpr uint32 kCallbackWaitMs = 100'000;
+    /// A callback slot without a socket is kept this long: three 45 s connect timeouts
+    /// (direct UDP, server, Kad buddy) and some slack.
+    static constexpr uint32 kCallbackWaitMs = 145'000;
+
+    /// Waiters we could give a slot now: dialable, or with a callback route not yet asked
+    /// in vain. The others get one when they contact us.
+    [[nodiscard]] int reachableWaitingCount() const;
+    /// The rate is under kWellBelowLimitPercent of a known limit: peers, not the line, set it.
+    [[nodiscard]] bool wellBelowLimit() const;
+    static constexpr uint32 kWellBelowLimitPercent = 50;
 
     /// Whether this client's upload session should end now, freeing its slot.
     /// MFC CUploadQueue::CheckForTimeOver (srchybrid/UploadQueue.cpp:791). Public where MFC

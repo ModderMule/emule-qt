@@ -219,6 +219,7 @@ private:
     mutable Address m_lastHitAddress;
     bool m_modified = false;
     quint64 m_loadGen = 0;   ///< newest loadFromDefaultFileAsync or clear
+    quint64 m_imports = 0;   ///< loadFromFile() that read ranges: a load still out keeps them
 };
 
 } // namespace eMule

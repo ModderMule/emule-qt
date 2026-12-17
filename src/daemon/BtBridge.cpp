@@ -13,6 +13,7 @@
 #include "geo/IP2Country.h"
 #include "ipfilter/IPFilter.h"
 #include "net/BindAddress.h"
+#include "net/GuardedNetworkAccessManager.h"
 #include "net/I2pRouter.h"
 #include "net/ProxySettings.h"
 #include "prefs/Preferences.h"
@@ -109,7 +110,7 @@ QString peerCountry(const QString& host)
 QString trackerCountry(const QString& url)
 {
     const QString host = QUrl(url).host();
-    if (host.isEmpty() || host.endsWith(QLatin1String(".i2p"), Qt::CaseInsensitive))
+    if (host.isEmpty() || GuardedNetworkAccessManager::isI2pHost(host))
         return {};
     if (QHostAddress literal(host); !literal.isNull())
         return isCdnAddress(literal) ? QString() : countryCodeOf(literal);

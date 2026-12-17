@@ -2930,6 +2930,14 @@ std::optional<bool> BtSession::editTrackers(const QString& id, const BtTrackerEd
     }
     h.replace_trackers(next);
     d->setCachedTrackers(id, next);
+    // removed ones are not asked again once the I2P session is up
+    if (const auto waits = d->i2pEndpointWaits.find(id); waits != d->i2pEndpointWaits.end()) {
+        std::erase_if(waits->second, [&next](const std::string& url) {
+            return std::ranges::find(next, url, &lt::announce_entry::url) == next.end();
+        });
+        if (waits->second.empty())
+            d->i2pEndpointWaits.erase(waits);
+    }
     if (added)
         h.force_reannounce();
     d->saveResume(h);

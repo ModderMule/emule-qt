@@ -59,6 +59,18 @@ namespace eMule {
     return {};
 }
 
+/// Tooltip of uploadStateText(): what a stalled slot waits for. Empty for the other states.
+[[nodiscard]] inline QString uploadStateTip(const QString& token, const QString& wait)
+{
+    if (wait != QLatin1String("Request")
+        || (token != QLatin1String("Transferring") && token != QLatin1String("Standby")))
+        return {};
+    return QCoreApplication::translate("eMule::ClientState",
+        "We have sent everything this client asked for and wait for its next request.\n"
+        "The pause is on its side, for example its own speed limit or no needed parts. "
+        "It is not an error.");
+}
+
 /// Sort key of that column: MFC sorts by the state, not by its text.
 [[nodiscard]] inline int uploadStateRank(const QString& token)
 {

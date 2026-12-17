@@ -67,6 +67,9 @@ private slots:
     void coldStartOnBigTorrent();
     void restartedProgress();
     void slowHavesAfterReconnect();
+    void slowHavesTakingNothing();
+    void nextUserOfTheAddress();
+    void thirdUserOfTheAddress();
     void excessiveDownload();
     void startsOverAfterAFinding();
 };
@@ -306,6 +309,61 @@ void tst_BtLeechRules::slowHavesAfterReconnect()
         }
         ledger.closed(kPeer, conn, now);
     }
+}
+
+void tst_BtLeechRules::slowHavesTakingNothing()
+{
+    // tells what it has for minutes after each handshake and takes nothing meanwhile
+    BtProgressLedger ledger(kSize, kPiece, {});
+    qint64 now = 0;
+    for (int i = 0; i < 50; ++i)
+        QVERIFY(!ledger.update(kPeer, 1, 10 * kMiB, (i + 1) * 10 * kMiB, now += kSec));
+    ledger.closed(kPeer, 1, now);
+    for (quint64 conn = 2; conn <= 12; ++conn) {
+        for (qint64 told = 1; told < 500; told += 5)
+            QVERIFY(!ledger.update(kPeer, conn, 0, told * kMiB, now += 2 * kSec));
+        QVERIFY(!ledger.update(kPeer, conn, 0, 500 * kMiB, now += kSec));
+        ledger.closed(kPeer, conn, now);
+    }
+}
+
+void tst_BtLeechRules::nextUserOfTheAddress()
+{
+    // one leaves with a part, the next takes all at 20 MiB/s: past that within the grace time
+    for (const qint64 first : {80, 120, 140, 300, 500}) {
+        BtProgressLedger ledger(kSize, kPiece, {});
+        qint64 now = 0;
+        const auto take = [&](quint64 conn, qint64 upTo) {
+            for (qint64 have = 20; have <= upTo; have += 20) {
+                now += kSec;
+                if (ledger.update(kPeer, conn, 20 * kMiB, have * kMiB, now))
+                    return false;
+            }
+            for (int i = 0; i < 60; ++i)
+                if (ledger.update(kPeer, conn, 0, upTo * kMiB, now += kSec))
+                    return false;
+            ledger.closed(kPeer, conn, now);
+            return true;
+        };
+        QVERIFY(take(1, first));
+        QVERIFY(take(2, 1000));
+    }
+}
+
+void tst_BtLeechRules::thirdUserOfTheAddress()
+{
+    // the second has told little yet when a third comes; both leave early, the first one's 300 MiB still count
+    BtProgressLedger ledger(kSize, kPiece, {});
+    qint64 now = 0;
+    for (qint64 have = 10; have <= 300; have += 10)
+        QVERIFY(!ledger.update(kPeer, 1, 10 * kMiB, have * kMiB, now += kSec));
+    ledger.closed(kPeer, 1, now);
+    QVERIFY(!ledger.update(kPeer, 2, 1 * kMiB, 0, now += kSec));
+    QVERIFY(!ledger.update(kPeer, 3, 1 * kMiB, 0, now += kSec));
+    ledger.closed(kPeer, 2, now);
+    ledger.closed(kPeer, 3, now);
+    for (int i = 0; i < 60; ++i)
+        QVERIFY(!ledger.update(kPeer, 4, 1 * kMiB, i * kMiB, now += kSec));
 }
 
 void tst_BtLeechRules::excessiveDownload()

@@ -12,6 +12,8 @@ tests no longer in CMake. Other .sln projects are never touched.
 --check: list what would change, write nothing (exit 1 on drift).
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import re

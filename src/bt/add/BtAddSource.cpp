@@ -1,5 +1,6 @@
 #include "add/BtAddSource.h"
 #include "BtTrackerList.h"
+#include "protocol/ED2KLink.h"
 
 #include <libtorrent/error_code.hpp>
 #include <libtorrent/load_torrent.hpp>
@@ -18,6 +19,8 @@ namespace {
 /// The decoded query items of a link after its '?'.
 QList<std::pair<QString, QString>> queryOf(const QString& link)
 {
+    if (link.startsWith(QLatin1StringView("ed3k:"), Qt::CaseInsensitive))
+        return eMule::ed3kLinkQuery(link).queryItems(QUrl::FullyDecoded);
     const qsizetype q = link.indexOf(QLatin1Char('?'));
     return q < 0 ? QList<std::pair<QString, QString>>{} : QUrlQuery(link.mid(q + 1)).queryItems(QUrl::FullyDecoded);
 }

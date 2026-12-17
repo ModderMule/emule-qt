@@ -338,7 +338,7 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
 {
     QPointer<IPFilter> self(this);
     const quint64 gen = ++m_loadGen;
-    QThreadPool::globalInstance()->start([self, gen, configDir, done = std::move(done)]() mutable {
+    QThreadPool::globalInstance()->start([self, gen, imports = m_imports, configDir, done = std::move(done)]() mutable {
         // parsed into a filter of the worker's own; its ranges are moved over
         struct Parsed {
             std::vector<IPFilterEntry> v4;
@@ -355,16 +355,25 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
             parsed->v6 = std::move(tmp.m_entries6);
             parsed->modified = tmp.m_modified;
         }
-        QMetaObject::invokeMethod(qApp, [self, gen, parsed, done = std::move(done)] {
+        QMetaObject::invokeMethod(qApp, [self, gen, imports, parsed, done = std::move(done)] {
             if (!self)
                 return;
             if (gen == self->m_loadGen) {   // else a newer load or a clear decides
+                // a list imported meanwhile stays (was: lost with the swap)
+                const bool imported = imports != self->m_imports;
+                if (imported) {
+                    parsed->v4.insert(parsed->v4.end(), self->m_entries.begin(), self->m_entries.end());
+                    parsed->v6.insert(parsed->v6.end(), self->m_entries6.begin(), self->m_entries6.end());
+                    parsed->loaded = true;
+                }
                 // swapped, not cleared first: peers would go unfiltered until the list is back
                 self->m_entries = std::move(parsed->v4);
                 self->m_entries6 = std::move(parsed->v6);
                 self->m_lastHit = nullptr;
                 self->m_lastHit6 = nullptr;
                 self->m_modified = parsed->modified;
+                if (imported)
+                    self->sortAndMerge();
                 if (parsed->loaded)
                     emit self->filterLoaded(self->entryCount());
                 else
@@ -562,6 +571,7 @@ int IPFilter::loadFromFile(const QString& filePath)
     }
 
     sortAndMerge();
+    ++m_imports;
 
     const auto elapsed = getTickCount() - startTime;
     logInfo(QStringLiteral("IP filter loaded: %1 entries from \"%2\" (%3 ranges found, %4 lines, %5 ms)")

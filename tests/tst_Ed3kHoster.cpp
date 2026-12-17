@@ -3042,6 +3042,47 @@ private slots:
         }
     }
 
+    /// stopped while its checksum is checked, all bytes there: hashed again after the restart and
+    /// the last block read, not the whole file
+    void resume_stoppedWhenWhole()
+    {
+        Rig r;
+        r.resolver.data = content(3 * 1024 * 1024 + 77);
+        const QString url = QStringLiteral("https://fake.example/f/rw1");
+        r.resolver.hashes[url] = {QStringLiteral("md5"),
+                                  QString::fromLatin1(QCryptographicHash::hash(r.resolver.data, QCryptographicHash::Md5).toHex())};
+        QVERIFY(r.start(true));
+        bool stopped = false;
+        QObject::connect(r.join.get(), &Ed3kHosterJoin::itemChanged, r.join.get(), [&](quint32 id) {
+            if (stopped || r.join->item(id)->reason != Ed3kHosterJoin::Reason::HashChecking)
+                return;
+            stopped = true;
+            QMetaObject::invokeMethod(r.join.get(), [&] { r.join->stop(); }, Qt::QueuedConnection);
+        });
+        const auto ids = r.join->addLinks(url);
+        QCOMPARE(ids.size(), 1);
+        const std::uint64_t kept = 3 * 1024 * 1024;
+        QTRY_VERIFY_WITH_TIMEOUT(stopped && r.join->item(ids[0])->done == kept, 60000);
+        QVERIFY(r.join->item(ids[0])->rootHex.isEmpty());
+
+        r.join.reset();
+        eMule::BackgroundFileWriter::instance().flush();
+        r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+        r.join->setResolver(&r.resolver);
+        r.join->setRetryCapForTests(1);
+        r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
+        r.join->start();
+        const quint32 id = idOf(*r.join, url);
+        QVERIFY(id != 0);
+        QCOMPARE(r.join->item(id)->done, kept);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(id), Ed3kHosterJoin::State::Complete, 60000);
+        QCOMPARE(r.resolver.opens, 2);
+        QCOMPARE(r.resolver.lastHave, kept);
+        QFile f(r.join->item(id)->file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), r.resolver.data);
+    }
+
     /// a rooted item saved with verified blocks goes on after them, without a new lookup
     void resume_rooted_afterBlocksHeld()
     {

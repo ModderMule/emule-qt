@@ -75,6 +75,7 @@ private:
         quint64 conn = 0;
         std::optional<qint64> have;
         qint64 belowSince = -1;   ///< reports less than the one before it at this address
+        qint64 sent = 0;          ///< what it took on this connection
     };
     struct Record {
         qint64 sent = 0;

@@ -308,6 +308,15 @@ void BackgroundFileWriter::run(Lane& lane)
         }
         if (!job.removesPath)
             ok = writeWithRetries(lock, lane, path, job);
+        if (job.fn) {
+            // what it holds may take a while to go (a lock file): not under the mutex, and before
+            // a flush() goes on
+            WriteFn done = std::exchange(lane.writingJob.fn, {});
+            lock.unlock();
+            job.fn = {};
+            done = {};
+            lock.lock();
+        }
         // newer data queued meanwhile: that write decides
         if (ok || lane.dropped || m_jobs.contains(path))
             m_failed.erase(path);
@@ -378,6 +387,9 @@ void BackgroundFileWriter::enqueue(const QString& path, Job job)
             // a new file now, and what its save puts beside it (.bak, .tmp)
             const QString beside = path + u'.';
             lane.late.forgetIf([&](const QString& p) { return p == path || p.startsWith(beside); });
+            // one being tried right now: not tried again
+            if (lane.writing && lane.writingJob.removesPath && lane.writing->startsWith(beside))
+                lane.dropped = true;
         }
         if (const auto it = m_jobs.find(path); it != m_jobs.end()) {
             // what a removal queued before takes along still goes

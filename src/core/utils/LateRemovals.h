@@ -33,7 +33,7 @@ public:
         QDateTime born;        ///< tells it from a new file under the same name
         QStringList rmdirs;    ///< folders removed after it when empty
         int left = kRemoveRetries;
-        QDateTime modified;    ///< with size: the same where the file system has no birth time
+        QDateTime modified;    ///< with size: a new one may have the old birth time, or none
         qint64 size = 0;
     };
 
@@ -55,8 +55,9 @@ public:
     [[nodiscard]] static std::optional<Item> retry(Item item)
     {
         const QFileInfo fi(item.path);
-        const bool same = item.born.isValid() ? fi.birthTime() == item.born
-                                              : fi.lastModified() == item.modified && fi.size() == item.size;
+        // the birth time alone does not tell: NTFS gives a file made anew within 15 s the old one's
+        const bool same = (!item.born.isValid() || fi.birthTime() == item.born)
+                          && fi.lastModified() == item.modified && fi.size() == item.size;
         if (fi.exists() && !same)
             return std::nullopt;   // a new file took the name
         if (!QFile::remove(item.path) && QFile::exists(item.path)) {

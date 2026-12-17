@@ -3222,6 +3222,9 @@ void UsenetQueue::checkFileCompletion(ItemRuntime& rt, int fileIndex)
 {
     if (fileIndex < 0 || fileIndex >= rt.item->files.size())
         return;
+    // sealing renames it under the move; finishMove() comes back to it
+    if (rt.moving)
+        return;
 
     UsenetFileState& st = rt.item->files[fileIndex];
     // Never sealed: an article that outlived the skip must not publish the file.
@@ -4554,9 +4557,10 @@ void UsenetQueue::publishOnDisk(PublishJob& job)
         // .usenetpart suffix, which the share scan skips by name. This rename is
         // in-place and therefore atomic: there is no instant at which a
         // half-written file is visible under a shareable name.
-        // Cut off by a stop: named already then.
-        const bool ok = (result.resumed && !QFileInfo::exists(stagedPath) && QFileInfo::exists(finalPath))
-                        || QFile::rename(stagedPath, finalPath);
+        // Cut off by a stop: named already then. Asked after the rename: the worker of the run
+        // before may still be at it.
+        const bool ok = QFile::rename(stagedPath, finalPath)
+                        || (result.resumed && !QFileInfo::exists(stagedPath) && QFileInfo::exists(finalPath));
         if (!ok)
             QFile::remove(stagedPath);
         disk.renamed.append(ok);
@@ -4577,8 +4581,11 @@ void UsenetQueue::publishOnDisk(PublishJob& job)
 void UsenetQueue::undoPublish(PublishJob& job)
 {
     const auto& staged = job.result.staged;
-    for (qsizetype i = 0; i < staged.size(); ++i)
-        QFile::remove(job.disk.renamed.value(i) ? staged.at(i).finalPath : staged.at(i).stagedPath);
+    for (qsizetype i = 0; i < staged.size(); ++i) {
+        // a resumed one not got to: the run before may have named it
+        const bool namedBefore = job.result.resumed && i >= job.disk.renamed.size() && !QFileInfo::exists(staged.at(i).stagedPath);
+        QFile::remove(job.disk.renamed.value(i) || namedBefore ? staged.at(i).finalPath : staged.at(i).stagedPath);
+    }
     job.undone = true;
 }
 
@@ -4617,6 +4624,7 @@ void UsenetQueue::onPublished(const std::shared_ptr<PublishJob>& job)
 
     rt->item->status = UsenetItemStatus::Complete;
     rt->item->error.clear();
+    rt->item->stalledReason.clear();   // a resumed one may have got a wait text at start
     rt->item->failedLadder.clear();   // it succeeded; there is nothing to retry against
     rt->refetch = {};
     // Only the terminal round reaches here — needsMoreBlocks and a failed verify
@@ -6334,11 +6342,12 @@ void UsenetQueue::continueMove(const QString& id, int attempt)
         QTimer::singleShot(250, this, [this, id, attempt] { continueMove(id, attempt + 1); });
         return;
     }
-    // Blocks of ed3k queued for its files: a copy would miss them while they count as there
-    constexpr int kHoldTicks = 4 * 600;   // 10 min, a stuck disk
+    // Blocks of ed3k queued for its files: a copy would miss them while they count as there;
+    // files hashed or read for it: open (Windows: not moved)
+    constexpr int kHoldTicks = 4 * 1800;   // 30 min: a stuck disk, not a long hash
     if (m_moveHold && m_moveHold(id)) {
         if (attempt >= kHoldTicks)
-            finishMove(id, {}, {}, QStringLiteral("writes to its files do not end"));
+            finishMove(id, {}, {}, QStringLiteral("its files stay in use"));
         else
             QTimer::singleShot(250, this, [this, id, attempt] { continueMove(id, attempt + 1); });
         return;
@@ -6406,6 +6415,14 @@ void UsenetQueue::finishMove(const QString& id, const QString& from, const QStri
     emit itemMoved(id);
     if (resume)
         resumeItem(id, ResumeIntent::User);
+    // files whose last article landed meanwhile; sealing one may finish or drop the item
+    for (int f = 0;; ++f) {
+        ItemRuntime* now = runtimeFor(id);
+        if (!now || now->moving || now->postRunning || f >= now->item->files.size()
+            || now->item->status == UsenetItemStatus::Complete || now->item->status == UsenetItemStatus::Failed)
+            break;
+        checkFileCompletion(*now, f);
+    }
     dispatch();
 }
 

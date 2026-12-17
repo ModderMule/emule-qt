@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace eMule::bt {
 
@@ -152,6 +153,7 @@ std::optional<BtProgressLedger::Finding> BtProgressLedger::update(const BtPeerAd
         live = std::prev(r.live.end());
         r.peak = std::max(r.peak, r.live.size());
     }
+    live->sent += std::max<qint64>(0, sent);
     if (have)
         setHave(r, *live, std::min(*have, m_total), nowMs);
     const auto finding = judge(r, nowMs);
@@ -176,10 +178,13 @@ void BtProgressLedger::closed(const BtPeerAddress& net, quint64 conn, qint64 now
     if (!have)
         return;
     // others still here: it was another user behind the same address
-    if (r.live.empty())
+    if (r.live.empty()) {
         r.departed = below ? std::max(r.departed, *have) : *have;   // left before it was clear which
-    else
+    } else {
         r.retired += *have;
+        if (below)
+            r.retired += std::exchange(r.departed, 0);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -196,19 +201,26 @@ void BtProgressLedger::setHave(Record& r, Live& live, qint64 have, qint64 nowMs)
             r.retired += *live.have;
         }
     }
-    if (r.live.size() == 1 && have < r.departed - slack && (!live.have || live.belowSince >= 0)) {
+    if (r.live.size() > 1) {
+        if (live.belowSince >= 0)   // one more came: users behind one address, what each told adds up
+            r.retired += std::exchange(r.departed, 0);
+        live.belowSince = -1;
+    } else if (!live.have || live.belowSince >= 0) {
         // started over, or another user of the address. Not at the first look: many clients
         // tell what they have piece by piece after the handshake
-        if (live.belowSince < 0)
+        const bool below = have < r.departed - slack;
+        if (below && live.belowSince < 0)
             live.belowSince = nowMs;
-        if (nowMs - live.belowSince >= m_limits.graceMs) {
+        // certain after a while, or when it took much meanwhile; past the old progress, when
+        // what it tells is what it took here. One that took nothing may only tell slowly
+        const bool anew = below ? (live.sent > 0 && nowMs - live.belowSince >= m_limits.graceMs) || live.sent >= slack
+                                : live.belowSince >= 0 && live.sent >= have / 2;
+        if (anew) {
             ++r.rewinds;
-            r.retired += r.departed;   // its progress adds up from here
-            r.departed = 0;
-            live.belowSince = -1;
+            r.retired += std::exchange(r.departed, 0);   // its progress adds up from here
         }
-    } else {
-        live.belowSince = -1;
+        if (anew || !below)
+            live.belowSince = -1;
     }
     live.have = have;
 }

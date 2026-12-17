@@ -97,6 +97,7 @@ struct Ed3kUsenetJoin::Post {
     struct Member {
         ffi::Bytes hashes;     ///< block values: own hash, or of a download's Hashes event
         bool hashing = false;
+        bool hashAfterMove = false;   ///< due while its item was moved: onItemMoved()
         quint64 generation = 0;
         std::optional<QDeadlineTimer> holdUntil;
         bool readHeld = false;   ///< sealing waited for reads of the item
@@ -116,6 +117,8 @@ struct Ed3kUsenetJoin::Post {
     bool reaccept = false;
     std::deque<int> claimQueue;
     int claimsRunning = 0;
+    int batches = 0;   ///< reads out of readBatch()
+    std::vector<ffi::TorrentRead> movedReads;   ///< due while the item was moved: onItemMoved()
     bool finished = false;   ///< the item finished; dropped once no hash is pending
     /// §4.1: the post root of <meta type="ed3k">
     std::optional<ffi::Root> link;
@@ -165,7 +168,9 @@ void Ed3kUsenetJoin::start()
     m_queue.setSealHold([this](const QString& itemId, int fileIndex) { return sealHold(itemId, fileIndex); });
     m_queue.setMoveHold([this](const QString& itemId) {
         const auto post = findPost(itemId);
-        return post && std::ranges::any_of(post->members, [](const Post::Member& m) { return !m.writing.empty(); });
+        // none of them begins anew while it moves (moving()), so this ends
+        return post && (post->batches > 0
+                        || std::ranges::any_of(post->members, [](const Post::Member& m) { return !m.writing.empty() || m.hashing; }));
     });
     for (const QString& id : m_queue.itemIds())
         (void)ensurePost(id);
@@ -405,6 +410,12 @@ void Ed3kUsenetJoin::onItemMoved(const QString& itemId)
     for (std::size_t f = 0; f < post->members.size(); ++f)
         if (const auto m = post->join.member(f); m && m->root && downloading(*m->root))
             requestBlocks(*m->root);
+    // reads and hashes that waited for the move
+    for (std::size_t f = 0; f < post->members.size(); ++f)
+        if (std::exchange(post->members[f].hashAfterMove, false))
+            onMemberComplete(itemId, int(f));
+    if (auto reads = std::exchange(post->movedReads, {}); !reads.empty())
+        serveReads(itemId, std::move(reads));
     pumpSession();
 }
 
@@ -865,6 +876,15 @@ void Ed3kUsenetJoin::serveReads(const QString& itemId, std::vector<ffi::TorrentR
 
 void Ed3kUsenetJoin::readBatch(const QString& itemId, std::vector<ffi::TorrentRead> reads, bool again)
 {
+    const auto owner = findPost(itemId);
+    if (!owner)
+        return;
+    if (moving(itemId)) {
+        // an open file holds up the move (Windows), and the path is about to change
+        owner->movedReads.insert(owner->movedReads.end(), reads.begin(), reads.end());
+        return;
+    }
+    ++owner->batches;
     std::vector<FileRead> files;
     files.reserve(reads.size());
     for (const auto& r : reads)
@@ -872,7 +892,9 @@ void Ed3kUsenetJoin::readBatch(const QString& itemId, std::vector<ffi::TorrentRe
     std::vector<QString> paths;
     for (const auto& f : files)
         paths.push_back(f.path);
-    readInBackground(itemId, std::move(files), [this, itemId, again, paths = std::move(paths), reads = std::move(reads)](ReadResults bytes) {
+    readInBackground(itemId, std::move(files), [this, itemId, again, of = std::weak_ptr(owner), paths = std::move(paths), reads = std::move(reads)](ReadResults bytes) {
+        if (const auto p = of.lock())
+            --p->batches;
         // runs after any next batch was queued
         const auto release = qScopeGuard([this, itemId] { releaseReadHolds(itemId); });
         std::vector<ffi::TorrentRead> more;
@@ -992,6 +1014,10 @@ void Ed3kUsenetJoin::onMemberComplete(const QString& itemId, int fileIndex)
     Post::Member& m = post->members[std::size_t(fileIndex)];
     if (m.hashing)
         return;
+    if (moving(itemId)) {
+        m.hashAfterMove = true;
+        return;
+    }
     m.hashing = true;
     m.generation = ++m_hashGeneration;
     const QString path = memberPath(itemId, fileIndex);
@@ -1208,6 +1234,13 @@ void Ed3kUsenetJoin::reportProblem(const QString& itemId, int fileIndex, const Q
     // the Usenet tab shows emule.usenet: where the user sees the item's messages
     logUsenetWarning(message);
     emit memberProblem(itemId, fileIndex, message);
+}
+
+bool Ed3kUsenetJoin::moving(const QString& itemId) const
+{
+    // a completed item's move is of its published files, without itemMoved()
+    const auto* item = m_queue.findItem(itemId);
+    return item && item->movePermille >= 0 && item->status != usenet::UsenetItemStatus::Complete;
 }
 
 bool Ed3kUsenetJoin::sealHold(const QString& itemId, int fileIndex)

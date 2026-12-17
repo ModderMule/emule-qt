@@ -6,6 +6,7 @@
 #include "geo/CdnRanges.h"
 #include "geo/IP2Country.h"
 #include "net/DohResolver.h"
+#include "net/GuardedNetworkAccessManager.h"
 #include "net/ProxySettings.h"
 #include "prefs/Preferences.h"
 
@@ -87,6 +88,11 @@ bool countryDnsAvailable()
 
 void countryDnsLookup(const QString& name, QObject* context, std::function<void(QList<QHostAddress>)> done)
 {
+    // no address of its own; asking would show the resolver which I2P site is used
+    if (GuardedNetworkAccessManager::isI2pHost(name)) {
+        QTimer::singleShot(0, context, [done = std::move(done)] { done({}); });
+        return;
+    }
     const QString doh = activeDohUrl();
     if (!proxySet() || (!doh.isEmpty() && isLocalName(name))) {
         QHostInfo::lookupHost(name, context, [done = std::move(done)](const QHostInfo& info) {
@@ -116,6 +122,10 @@ void resolveHostCountries(const QStringList& hosts, QObject* context,
             continue;
         if (QHostAddress literal(host); !literal.isNull()) {
             pending->result.insert(host, countryOf(literal));
+            continue;
+        }
+        if (GuardedNetworkAccessManager::isI2pHost(host)) {
+            pending->result.insert(host, QString());
             continue;
         }
         if (const auto it = cache().constFind(host.toLower());
@@ -156,7 +166,7 @@ void resolveHostCountries(const QStringList& hosts, QObject* context,
 QString cachedHostCountry(const QString& rawHost)
 {
     const QString host = rawHost.trimmed().toLower();
-    if (host.isEmpty())
+    if (host.isEmpty() || GuardedNetworkAccessManager::isI2pHost(host))
         return {};
     if (QHostAddress literal(host); !literal.isNull())
         return countryOf(literal);

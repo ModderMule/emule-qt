@@ -218,6 +218,9 @@ public:
     /// UDP, its Kad buddy, our server (canDoCallback), or a NAT rendezvous. The routes
     /// tryToConnect() takes for it. Not MFC (emule-qt#150).
     [[nodiscard]] bool canCallBackForSlot() const;
+    /// When our upload slot was given by callback; 0 = not one, or the peer called in.
+    [[nodiscard]] uint64 callbackSlotSince() const { return m_callbackSlotSince; }
+    void setCallbackSlotSince(uint64 tick) { m_callbackSlotSince = tick; }
     /// Direct UDP callback route usable: its UDP is open, our UDP listens, address known.
     [[nodiscard]] bool directUdpCallbackAvailable() const;
     /// Kad callback route usable: buddy ID valid, Kad connected, buddy address or a file.
@@ -369,6 +372,9 @@ public:
     /// the stored server/LowID stale (peer likely moved servers). True when a Kad callback
     /// went out. Not MFC: MFC never leaves the server path while on the same server.
     bool fallBackToKadCallback();
+    /// The direct UDP callback of an upload slot timed out: ask over the next route (server,
+    /// Kad buddy, NAT rendezvous). False when there is none. Not MFC; as aMule's upload queue.
+    bool fallBackFromDirectCallback();
     /// Our OP_IPV6_CALLBACK_REQUEST for this source was refused (IPV6CB_REFUSED_* @p reason,
     /// 0 = timed out): skip it for this source for a while and try the next route now. False
     /// when no IPv6 callback was pending. Not MFC (ed2k-server#62).
@@ -1325,6 +1331,8 @@ private:
     bool resolveBuddyAddress();
     /// Send KADEMLIA_CALLBACK_REQ to the known buddy. Needs a buddy address and m_reqFile.
     void sendKadCallback();
+    /// canCallBackForSlot() without the direct UDP route.
+    [[nodiscard]] bool relayedCallbackAvailable() const;
     /// Stored server/LowID already failed a server callback (see fallBackToKadCallback).
     [[nodiscard]] bool serverCallbackKnownStale() const;
     /// Buddy callback failed: wait in WaitCallbackKad for the next pointer candidate.
@@ -1506,6 +1514,8 @@ private:
     // -- State machines -----------------------------------------------------
     ClientSoftware m_clientSoft = ClientSoftware::Unknown;
     UploadState m_uploadState = UploadState::None;
+    uint64 m_callbackSlotSince = 0;      // Connecting by callback since; see callbackSlotSince()
+    bool m_skipDirectCallback = false;   // set during fallBackFromDirectCallback()'s dial
     DownloadState m_downloadState = DownloadState::None;
     ChatState m_chatState = ChatState::None;
     KadState m_kadState = KadState::None;

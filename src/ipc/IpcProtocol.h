@@ -1665,7 +1665,8 @@ enum class IpcMsgType : int {
     // -- Push Events (Core -> GUI, seqId=0) ----------------------------------
 
     /// {sessionSentBytes, sessionReceivedBytes, upWaiting, maxDownloadKb,
-    /// usenetLimitKb, ed2kBudgetKb} — same keys and meaning as GetStats.
+    /// usenetLimitKb, ed2kBudgetKb} — same keys and meaning as GetStats. Plus upReachable:
+    /// waiting clients we could give a slot, only while the upload is far below its limit.
     PushStatsUpdate      = 400,
     PushDownloadUpdate   = 410,
     PushDownloadAdded    = 411,

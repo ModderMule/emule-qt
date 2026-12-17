@@ -279,6 +279,23 @@ struct Ed3kHosterJoin::Entry {
     std::vector<ffi::Key32> hashPublishers;
 };
 
+namespace {
+/// Rootless, read whole and not finished (its checksum checked, its last writes landing).
+bool wholeUnfinished(bool busy, bool rooted, const Ed3kHosterJoin::Item& it, bool anyBlocks)
+{
+    return busy && rooted && !anyBlocks && it.size > 0 && it.done == it.size && !it.viaProxy
+           && it.state != Ed3kHosterJoin::State::Complete;
+}
+
+/// Where a whole rootless file of @p size goes on after a stop: short of its end, a link asked
+/// for nothing more answers with an error. 0: from the start.
+std::uint64_t wholeKept(std::uint64_t size)
+{
+    const std::uint64_t kept = size == 0 ? 0 : (size - 1) / Ed3kProxyPlan::kBlock * Ed3kProxyPlan::kBlock;
+    return kept < kMinResume ? 0 : kept;
+}
+} // namespace
+
 /// Ed3kProxyOwn of the join.
 class Ed3kHosterJoin::OwnFetcher final : public Ed3kProxyOwn {
 public:
@@ -554,7 +571,20 @@ void Ed3kHosterJoin::stop()
         return;
     m_tick.stop();
     for (auto& [id, e] : m_items) {
+        // whole, its last writes land: they count, release() would drop them
+        const bool whole = wholeUnfinished(e->hashing || e->settling, e->root.has_value(), e->item, !e->have.empty());
+        if (e->settling || whole)
+            settleWrites(*e);
         release(*e, true);
+        if (whole) {
+            // rootless again: start() hashes what is kept and reads the rest
+            e->wholeAt = wholeKept(e->item.size);
+            e->item.done = e->wholeAt;
+            e->item.rootHex.clear();
+            e->root.reset();
+            e->blocks = {};
+            touch(*e);
+        }
         // the core forgets what it keeps refreshing with the node; start() publishes again
         for (SharedLink& l : e->shared) {
             l.aliasOut = false;
@@ -788,6 +818,8 @@ void Ed3kHosterJoin::resume(quint32 id)
         e->resumeAfterMove = true;
         return;
     }
+    if (e->settling)
+        return;   // whole: completes once its last writes landed
     e->tries = 0;
     if (m_started)
         begin(*e);
@@ -3342,7 +3374,7 @@ void Ed3kHosterJoin::onLinkEnded(std::uint64_t link, std::uint32_t code, std::ui
     Entry* e = byLink(link);
     if (const auto it = m_peerLinks.find(link); it != m_peerLinks.end()) {
         // a peer's link (the core tells the peer how it went): the next one, else the own
-        if (!e || e->item.state == State::Complete)
+        if (!e || e->item.state == State::Complete || e->settling)
             return;
         if (e->peerLink == link)
             e->peerLink = 0;
@@ -3358,8 +3390,8 @@ void Ed3kHosterJoin::onLinkEnded(std::uint64_t link, std::uint32_t code, std::ui
         pumpSession();
         return;
     }
-    // complete, or whole and its checksum checked (checkHash)
-    if (!e || e->item.state == State::Complete || e->hashing)
+    // complete, or whole: its checksum checked (checkHash), its last writes landing (finish)
+    if (!e || e->item.state == State::Complete || e->hashing || e->settling)
         return;
     logDebug([&]() -> QString { return QStringLiteral("%1: link ended, code %2, %3 bytes").arg(argStr(e->item.host), argStr(code), argStr(bytes)); });
     switch (code) {
@@ -4012,6 +4044,8 @@ void Ed3kHosterJoin::onTick()
         }
         if (e.moving)
             continue;   // released, its file is being copied
+        if (e.settling)
+            continue;   // whole, its last writes land: no retry, no mirror
         saveHashState(e, now);
         // the rehash's percent: shown only, not saved
         if (e.resuming && e.item.state == State::Checking && e.item.reason == Reason::HashingKept)
@@ -5089,8 +5123,14 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
         o.insert(QStringLiteral("generic"), true);
     if (it.retired)
         o.insert(QStringLiteral("retired"), true);
-    if (e.wholeAt > 0 && !e.root)
+    if (wholeUnfinished(e.hashing || e.settling, e.root.has_value(), it, !e.have.empty())) {
+        // a stop now: rootless again, what is on disk is hashed and the rest read
+        o.insert(QStringLiteral("root"), QString());
+        if (const std::uint64_t kept = wholeKept(it.size); kept > 0 && e.wholeAt > 0)
+            o.insert(QStringLiteral("wholeAt"), qint64(std::min(e.wholeAt, kept)));
+    } else if (e.wholeAt > 0 && !e.root) {
         o.insert(QStringLiteral("wholeAt"), qint64(e.wholeAt));
+    }
     if (it.packageId != 0)
         o.insert(QStringLiteral("pkgName"), it.package);
     if (!it.destDir.isEmpty())

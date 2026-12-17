@@ -278,8 +278,8 @@ fi
 
 # ssh key first, PUBLISH_SSH_PASS as the fallback: sets SSH_CMD for every rsync below
 source "$ROOT/scripts/lib/publish-ssh.sh"
+trap publish_ssh_close EXIT   # first: a setup that fails half way leaves nothing
 publish_ssh_setup || exit 1
-trap publish_ssh_close EXIT
 
 # --- derive the GitHub owner/repo slug from the remote ----------------------
 # The remote URL may embed credentials (https://user:token@github.com/...).

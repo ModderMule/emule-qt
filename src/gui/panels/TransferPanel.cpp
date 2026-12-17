@@ -348,6 +348,7 @@ void TransferPanel::setIpcClient(IpcClient* client)
                 slot.model->clear();
         m_forwardingModel->clear();
         m_queueCount = -1;
+        m_queueReachable = -1;
         updateNetworkCounts();
         updateToolbarLabels();
     };
@@ -400,6 +401,8 @@ void TransferPanel::setIpcClient(IpcClient* client)
         const QCborValue waiting = msg.fieldMap(0).value(QStringLiteral("upWaiting"));
         if (waiting.isInteger()) {
             m_queueCount = static_cast<int>(waiting.toInteger());
+            m_queueReachable = static_cast<int>(
+                msg.fieldMap(0).value(QStringLiteral("upReachable")).toInteger(-1));
             updateToolbarLabels();
         }
     });
@@ -3063,11 +3066,23 @@ void TransferPanel::updateToolbarLabels()
     // The count rides along with the stats push, so this label stays live even when
     // neither queue list is on screen and GetUploads is not being issued at all. The
     // model's own count stands in until the first push lands.
-    QString status = tr("Clients on queue:   %1").arg(
-        m_queueCount >= 0 ? m_queueCount : clientSlot(OnQueue).model->clientCount());
+    const int waiting = m_queueCount >= 0 ? m_queueCount : clientSlot(OnQueue).model->clientCount();
+    QString status = queueLabelText(waiting, m_queueReachable);
     if (m_bottomView == Forwarding || m_topView - TopView::TopClientFirst == Forwarding)
         status += QStringLiteral("      ") + m_forwardingModel->summary();
     m_queueLabel->setText(status);
+    m_queueLabel->setToolTip(waiting > 0 && m_queueReachable >= 0
+        ? tr("The upload is far below its limit. Reachable clients are those we can connect to, or ask to "
+             "connect to us, when a slot is free. The others get a slot when they contact us again.\n"
+             "With no reachable client waiting, the speed depends only on what the clients already "
+             "uploading take.")
+        : QString());
+}
+
+QString TransferPanel::queueLabelText(int waiting, int reachable)
+{
+    const QString text = tr("Clients on queue:   %1").arg(waiting);
+    return waiting > 0 && reachable >= 0 ? text + u' ' + tr("(%1 reachable)").arg(reachable) : text;
 }
 
 // ---------------------------------------------------------------------------

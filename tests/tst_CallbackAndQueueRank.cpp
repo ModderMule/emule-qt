@@ -442,6 +442,7 @@ private slots:
     void kadCallback_requestReachesBuddyAndDialBackAttaches();
     // OP_CALLBACK_FAIL -> Kad buddy fallback (LowID moved servers; not MFC)
     void serverCallbackFail_fallsBackToKadBuddy();
+    void directCallbackTimeout_uploadSlotTriesTheNextRoute();
     void ipv6CallbackFail_movesOnlyTheNamedSourceOn();
     void classicCallbackRefusal_movesOnlyTheNamedSourceOn();
     void callbackRefusal_sameLowIdOtherServer_untouched();
@@ -1650,6 +1651,66 @@ void tst_CallbackAndQueueRank::serverCallbackFail_fallsBackToKadBuddy()
         m_clientList->removeClient(c);
         delete c;
     }
+}
+
+// An upload slot asked for by direct UDP callback, no answer: the Kad buddy is asked next
+// instead of giving the peer up for an hour (as aMule's upload queue does).
+void tst_CallbackAndQueueRank::directCallbackTimeout_uploadSlotTriesTheNextRoute()
+{
+    KadFixture kad{KadMode::Connected};
+    const uint16 oldUdp = thePrefs.udpPort();
+    const auto restoreUdp = qScopeGuard([&] { thePrefs.setUdpPort(oldUdp); });
+    thePrefs.setUdpPort(4672);
+
+    QUdpSocket buddyReceiver;
+    QVERIFY(buddyReceiver.bind(QHostAddress::LocalHost, 0));
+    const uint8 fileHash[16] = {0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57,
+                                0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F};
+    // a buddy of its own: Kad callbacks to one buddy are paced
+    const uint8 buddyId[16] = {0x04, 0x15, 0x26, 0x37, 0x48, 0x59, 0x6A, 0x7B,
+                               0x8C, 0x9D, 0xAE, 0xBF, 0xC0, 0xD1, 0xE2, 0xF3};
+    PartFile partFile;
+    partFile.setFileSize(EMFileSize(1024 * 1024));
+    partFile.setFileHash(fileHash);
+
+    UpDownClient peer;
+    peer.setUserHash(fileHash);   // direct callbacks need a hash; any will do
+    peer.setUserIDHybrid(1111);
+    peer.setReqFile(&partFile);
+    peer.setConnectAddress(Address::fromHostOrder(0x7F000001));
+    peer.setKadPort(1);
+    peer.setDirectUDPCallbackSupport(true);
+    m_clientList->addClient(&peer);
+    const auto cleanup = qScopeGuard([&] {
+        m_clientList->removeConnectingClient(&peer);
+        peer.setReqFile(nullptr);
+        m_clientList->removeClient(&peer);
+    });
+
+    peer.setUploadState(UploadState::Connecting);
+    QVERIFY(peer.tryToConnect(true));
+    QCOMPARE(peer.connectingState(), ConnectingState::DirectCallback);
+    QVERIFY2(!peer.fallBackFromDirectCallback(), "no callback slot: the download side is unchanged");
+    peer.setCallbackSlotSince(getTickCount());
+    QVERIFY2(!peer.fallBackFromDirectCallback(), "no other route");
+    QCOMPARE(peer.connectingState(), ConnectingState::DirectCallback);
+
+    peer.setBuddyID(buddyId);
+    peer.setBuddyAddress(Address::fromHostOrder(0x7F000001));
+    peer.setBuddyPort(buddyReceiver.localPort());
+    QVERIFY(peer.fallBackFromDirectCallback());
+    QCOMPARE(peer.connectingState(), ConnectingState::KadCallback);
+    QCOMPARE(peer.uploadState(), UploadState::Connecting);   // the slot goes on waiting
+    QVERIFY(peer.callbackSlotSince() != 0);
+    QVERIFY(QTest::qWaitFor([&] {
+        flushUDPSocket(m_receiverUDP);
+        return buddyReceiver.hasPendingDatagrams();
+    }, 5000));
+    QCOMPARE(static_cast<uint8>(buddyReceiver.receiveDatagram().data()[1]),
+             static_cast<uint8>(KADEMLIA_CALLBACK_REQ));
+
+    QVERIFY(peer.directUdpCallbackAvailable());      // skipped for that one dial only
+    QVERIFY(!peer.fallBackFromDirectCallback());     // each route once
 }
 
 // The 5-byte OP_CALLBACK_FAIL names the target (ed2k-server#62): only that source leaves

@@ -150,7 +150,9 @@ public:
         accepted.append({fileIndex, offset, length});
         return 1;
     }
+    MoveHold moveHold;
     void setSealHold(SealHold h) override { hold = std::move(h); }
+    void setMoveHold(MoveHold h) override { moveHold = std::move(h); }
     void releaseSealHold(const QString&, int) override { ++released; }
     /// checkArticles asked: id, message ids, groups, date
     struct Check {
@@ -227,6 +229,7 @@ private slots:
     void blocksFromAnotherNodeFillTheHoles_data();
     void blocksFromAnotherNodeFillTheHoles();
     void aLocalCopyFillsAMember();
+    void nothingIsReadWhileTheItemMoves();
     void aFalseClaimDropsItsEd3kBytes();
     void aPostSetFoundIsFetchedAndKept();
     void theLinkFetchesItsPostSet();
@@ -565,6 +568,48 @@ void tst_Ed3kUsenetJoin::aLocalCopyFillsAMember()
 
     join.stop();
     local.stop();
+    b.stop();
+}
+
+void tst_Ed3kUsenetJoin::nothingIsReadWhileTheItemMoves()
+{
+    constexpr int kParts = 3;
+    constexpr int kPart = 200000;
+    const QByteArray data = payload(int(2 * kBlock + 70000), 5);
+    const Hashed h = hashOf(data);
+    QTemporaryDir db;
+    QVERIFY(db.isValid());
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+
+    FakeQueue queue;
+    queue.item = fakeItem(db.path(), data.size(), kParts);
+    Ed3kUsenetJoin join(b, queue, db.path());
+    join.setSearchEnabled(false);
+    QSignalSpy verified(&join, &Ed3kUsenetJoin::memberVerified);
+    join.start();
+    const QString id = queue.item->id;
+    QVERIFY(queue.moveHold);
+    QVERIFY(join.fileClaim(id, 0, h.root, h.size));
+
+    // the last articles land while its folder goes elsewhere: no file opened, the move not held up
+    queue.item->movePermille = 0;
+    for (int p = 1; p <= kParts; ++p)
+        landArticle(join, *queue.item, data, p, kParts, kPart);
+    QVERIFY(!queue.moveHold(id));
+    QTest::qWait(300);
+    QVERIFY(!queue.moveHold(id));
+    QCOMPARE(verified.count(), 0);
+
+    const QString before = queue.item->files.at(0).tempPath;
+    const QString after = before + QStringLiteral(".moved");
+    QVERIFY(QFile::rename(before, after));
+    queue.item->files[0].tempPath = after;
+    queue.item->movePermille = -1;
+    join.onItemMoved(id);
+    QTRY_COMPARE_WITH_TIMEOUT(verified.count(), 1, 30000);
+    QVERIFY(!queue.moveHold(id));
+    join.stop();
     b.stop();
 }
 

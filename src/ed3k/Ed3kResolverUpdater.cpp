@@ -443,6 +443,10 @@ void Ed3kResolverUpdater::saveState(std::shared_ptr<QLockFile> lock) const
         o.insert(QStringLiteral("api"), m_fetchedApi);
         o.insert(QStringLiteral("sha256"), m_fetchedSha);
     }
+    // this write may take the place of one still queued under a lock: held on until this one
+    if (!lock)
+        lock = m_savingLock.lock();
+    m_savingLock = lock;
     // off the main thread (report 43); the writer makes the folder
     BackgroundFileWriter::instance().write(QDir(m_dir).filePath(QLatin1StringView(kStateFile)), QJsonDocument(o).toJson(),
                                            [lock = std::move(lock)](const QString& path, const QByteArray& data) {

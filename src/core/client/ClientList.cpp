@@ -1200,6 +1200,9 @@ void ClientList::processConnectingClients()
         // servers; its Kad buddy still reaches it.
         if (client->fallBackToKadCallback())
             continue;
+        // Not MFC: an upload slot's direct UDP callback got no answer: server, Kad buddy.
+        if (client->fallBackFromDirectCallback())
+            continue;
         client->disconnected(QStringLiteral("Connection try timeout"));
     }
 }

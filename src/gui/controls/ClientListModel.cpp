@@ -69,6 +69,12 @@ QString sourceFromStr(int sf)
     }
 }
 
+/// MFC's "****" on the score: a LowID whose turn came; it gets the slot when it connects.
+bool slotOnNextConnect(const ClientRow& c)
+{
+    return c.hasLowID && c.addNextConnect;
+}
+
 // Column counts per mode (matching MFC screenshots), each +1 for MorphXT's Country
 // and +1 for Shared List (report #11; appended so saved layouts still restore)
 constexpr int UploadingColCount    = 10; // +Upload Time
@@ -274,6 +280,18 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
     if (role == Qt::ToolTipRole && (index.column() == 0 || isCountry) && !c.cc.isEmpty())
         return CountryFlags::tooltip(c.cc);
 
+    if (role == Qt::ToolTipRole) {
+        if (m_mode == ClientListMode::OnQueue && index.column() == 4 && slotOnNextConnect(c))
+            return tr("**** = next in line for an upload slot, but it has a Low ID and we cannot connect "
+                      "to it.\nIt gets the slot when it contacts us again.");
+        if ((m_mode == ClientListMode::Uploading && index.column() == 6)
+            || (m_mode == ClientListMode::KnownClients && index.column() == 1)) {
+            if (const QString tip = uploadStateTip(c.uploadState, thePrefs.showExtControls() ? c.uploadWait : QString{});
+                !tip.isEmpty())
+                return tip;
+        }
+    }
+
     // Same teal the downloads list uses for an HTTP Cache source, so the two
     // halves of the feature read the same way. MFC gave PeerCache its own bar
     // for exactly this reason.
@@ -475,7 +493,7 @@ QVariant ClientListModel::displayData(const ClientRow& c, int column) const
                      ? uploadPriorityText(c.uploadFilePriority, c.uploadFileAutoPriority) : QString{};
         case 3: return QString::number(c.queueRating);
         case 4: {
-            if (c.hasLowID && c.addNextConnect)
+            if (slotOnNextConnect(c))
                 return QStringLiteral("%1 ****").arg(c.queueScore);
             const QString lowId = lowIdText(c);
             return lowId.isEmpty() ? QString::number(c.queueScore)
