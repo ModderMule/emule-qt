@@ -8077,7 +8077,7 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+95"/>
         <source>Upload shared files to file hosters</source>
         <translation>将共享文件上传到文件托管站</translation>
     </message>
@@ -8122,12 +8122,12 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+69"/>
+        <location line="+74"/>
         <source> MB</source>
         <translation> MB</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-73"/>
         <source>Every hoster gets volumes of the same size, so a volume from one hoster can stand in for the same volume from another.</source>
         <translation>每个托管站得到的分卷大小相同，因此一个托管站的分卷可以替代另一个托管站的同一分卷。</translation>
     </message>
@@ -8153,12 +8153,12 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+49"/>
+        <location line="+54"/>
         <source>none</source>
         <translation>无</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-53"/>
         <source>Zip volumes only. The password is published with the links, so ed3k clients unpack the file by themselves; it only keeps the hoster from looking inside.</source>
         <translation>仅限 zip 分卷。密码随链接一同发布，因此 ed3k 客户端可自行解压文件；它只是防止托管站查看内容。</translation>
     </message>
@@ -8224,7 +8224,12 @@ Make a new anonymous key?</source>
         <translation type="vanished">占上传限制的比例（未设置独立速度时）。eD2K 和 ed3k 上传优先。</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-77"/>
+        <source>lockerup not found. Uploads to hosters need it next to the core.</source>
+        <translation>未找到 lockerup。上传到托管站需要将其放在核心旁边。</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
         <translation>在 选项 › ed3k › Hoster 中有账户的网盘，以及无需登录即可上传的网盘。勾选的网盘按此顺序接收上传。灰色的网盘需要先添加账户。</translation>
     </message>
@@ -8240,18 +8245,18 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+37"/>
+        <location line="+42"/>
         <source> GB</source>
         <translation> GB</translation>
     </message>
     <message>
-        <location line="-36"/>
-        <location line="+37"/>
+        <location line="-41"/>
+        <location line="+42"/>
         <source>no limit</source>
         <translation>无限制</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-41"/>
         <source>Per day at most:</source>
         <translation>每天最多:</translation>
     </message>
@@ -8281,7 +8286,7 @@ Make a new anonymous key?</source>
         <translation>上传直接发出，不经过“连接”中选择的接口。网盘将看到本机的真实地址。</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
         <source>Upload by itself</source>
         <translation>自动上传</translation>
     </message>
@@ -8376,7 +8381,7 @@ Make a new anonymous key?</source>
         <translation>每天最多文件数:</translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+190"/>
         <source>%1 (needs an account)</source>
         <translation>%1（需要账户）</translation>
     </message>

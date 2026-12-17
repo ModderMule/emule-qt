@@ -15,6 +15,7 @@
 class QCheckBox;
 class QComboBox;
 class QGroupBox;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 class QSpinBox;
@@ -55,6 +56,7 @@ private:
     bool m_hostsEdited = false;   ///< checked or moved by the user since load()
     QStringList m_accounts;   ///< account domains (Options › ed3k › Hoster)
     QCborArray m_catalogue;   ///< GetHosterUploadHosts' hosts; empty until the core answers
+    QLabel* m_missingLabel = nullptr;   ///< shown when the core has no lockerup
     QCheckBox* m_enabledCheck = nullptr;
     QListWidget* m_hostsList = nullptr;
     QSpinBox* m_copiesSpin = nullptr;

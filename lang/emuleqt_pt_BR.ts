@@ -8126,7 +8126,7 @@ Criar uma nova chave anônima?</translation>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+95"/>
         <source>Upload shared files to file hosters</source>
         <translation>Enviar arquivos compartilhados para hosters de arquivos</translation>
     </message>
@@ -8171,12 +8171,12 @@ Criar uma nova chave anônima?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+69"/>
+        <location line="+74"/>
         <source> MB</source>
         <translation> MB</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-73"/>
         <source>Every hoster gets volumes of the same size, so a volume from one hoster can stand in for the same volume from another.</source>
         <translation>Cada hoster recebe volumes do mesmo tamanho, então um volume de um pode substituir o mesmo volume de outro.</translation>
     </message>
@@ -8202,12 +8202,12 @@ Criar uma nova chave anônima?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+49"/>
+        <location line="+54"/>
         <source>none</source>
         <translation>nenhum</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-53"/>
         <source>Zip volumes only. The password is published with the links, so ed3k clients unpack the file by themselves; it only keeps the hoster from looking inside.</source>
         <translation>Somente volumes zip. A senha é publicada com os links, então os clientes ed3k descompactam o arquivo sozinhos; ela só impede o hoster de olhar o conteúdo.</translation>
     </message>
@@ -8273,7 +8273,12 @@ Criar uma nova chave anônima?</translation>
         <translation type="vanished">Do limite de envio, quando nenhuma velocidade própria está definida. Envios eD2K e ed3k têm prioridade.</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-77"/>
+        <source>lockerup not found. Uploads to hosters need it next to the core.</source>
+        <translation>lockerup não encontrado. Para enviar a hosters, ele precisa estar junto ao núcleo.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
         <translation>Hospedagens com uma conta em Opções › ed3k › Hoster e hospedagens que aceitam envios sem login. As marcadas recebem os envios, nesta ordem. As acinzentadas precisam de uma conta primeiro.</translation>
     </message>
@@ -8289,18 +8294,18 @@ Criar uma nova chave anônima?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+37"/>
+        <location line="+42"/>
         <source> GB</source>
         <translation> GB</translation>
     </message>
     <message>
-        <location line="-36"/>
-        <location line="+37"/>
+        <location line="-41"/>
+        <location line="+42"/>
         <source>no limit</source>
         <translation>sem limite</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-41"/>
         <source>Per day at most:</source>
         <translation>Máximo por dia:</translation>
     </message>
@@ -8330,7 +8335,7 @@ Criar uma nova chave anônima?</translation>
         <translation>Os envios saem diretamente, não pela interface escolhida em Conexão. O hoster verá então o endereço próprio deste computador.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
         <source>Upload by itself</source>
         <translation>Enviar automaticamente</translation>
     </message>
@@ -8425,7 +8430,7 @@ Criar uma nova chave anônima?</translation>
         <translation>Máximo de arquivos por dia:</translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+190"/>
         <source>%1 (needs an account)</source>
         <translation>%1 (precisa de uma conta)</translation>
     </message>

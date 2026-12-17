@@ -9,6 +9,7 @@
 #include "IpcMessage.h"
 #include "app/IpcClient.h"
 #include "prefs/Preferences.h"
+#include "utils/Appearance.h"
 
 #include <QCborArray>
 #include <QCheckBox>
@@ -84,6 +85,12 @@ Ed3kHosterUploadPage::Ed3kHosterUploadPage(IpcClient* ipc, QWidget* parent)
     , m_ipc(ipc)
 {
     auto* layout = new QVBoxLayout(this);
+
+    m_missingLabel = new QLabel(tr("lockerup not found. Uploads to hosters need it next to the core."), this);
+    m_missingLabel->setStyleSheet(QStringLiteral("color: %1;").arg(roleColorName(TextRole::Error)));
+    m_missingLabel->setWordWrap(true);
+    m_missingLabel->hide();
+    layout->addWidget(m_missingLabel);
 
     m_enabledCheck = new QCheckBox(tr("Upload shared files to file hosters"), this);
     m_enabledCheck->setToolTip(tr("Files go up with the accounts of Options › ed3k › Hoster, split into volumes of one "
@@ -292,7 +299,9 @@ void Ed3kHosterUploadPage::load(const QCborMap& prefs)
                            [self = QPointer<Ed3kHosterUploadPage>(this), chosen](const Ipc::IpcMessage& resp) {
             if (!self || resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0))
                 return;
-            self->m_catalogue = resp.fieldMap(1).value(QStringLiteral("hosts")).toArray();
+            const QCborMap data = resp.fieldMap(1);
+            self->m_missingLabel->setVisible(data.value(QStringLiteral("missing")).toBool());
+            self->m_catalogue = data.value(QStringLiteral("hosts")).toArray();
             // keeps what was checked or moved meanwhile; an untouched list keeps the saved choice
             const QStringList now = self->m_hostsEdited ? self->chosenHosts() : chosen;
             const QSignalBlocker block(self->m_hostsList);

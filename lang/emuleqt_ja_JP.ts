@@ -8077,7 +8077,7 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+95"/>
         <source>Upload shared files to file hosters</source>
         <translation>共有ファイルをファイルホスターにアップロード</translation>
     </message>
@@ -8122,12 +8122,12 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+69"/>
+        <location line="+74"/>
         <source> MB</source>
         <translation> MB</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-73"/>
         <source>Every hoster gets volumes of the same size, so a volume from one hoster can stand in for the same volume from another.</source>
         <translation>どのホスターにも同じサイズのボリュームが渡されるため、あるホスターのボリュームを別のホスターの同じボリュームの代わりに使えます。</translation>
     </message>
@@ -8153,12 +8153,12 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+49"/>
+        <location line="+54"/>
         <source>none</source>
         <translation>なし</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-53"/>
         <source>Zip volumes only. The password is published with the links, so ed3k clients unpack the file by themselves; it only keeps the hoster from looking inside.</source>
         <translation>zip ボリュームのみ。パスワードはリンクと一緒に公開されるため、ed3k クライアントは自分でファイルを展開できます。ホスターに中身を見せないためだけのものです。</translation>
     </message>
@@ -8224,7 +8224,12 @@ Make a new anonymous key?</source>
         <translation type="vanished">独自の速度が設定されていない場合は、アップロード制限の割合になります。eD2K と ed3k のアップロードが優先されます。</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-77"/>
+        <source>lockerup not found. Uploads to hosters need it next to the core.</source>
+        <translation>lockerup が見つかりません。ホスターへのアップロードには、コアと同じ場所に必要です。</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
         <translation>オプション › ed3k › Hoster にアカウントがあるホスターと、ログインなしでアップロードできるホスター。チェックしたものがこの順でアップロードを受けます。灰色のホスターには先にアカウントが必要です。</translation>
     </message>
@@ -8240,18 +8245,18 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+37"/>
+        <location line="+42"/>
         <source> GB</source>
         <translation> GB</translation>
     </message>
     <message>
-        <location line="-36"/>
-        <location line="+37"/>
+        <location line="-41"/>
+        <location line="+42"/>
         <source>no limit</source>
         <translation>制限なし</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-41"/>
         <source>Per day at most:</source>
         <translation>1日の上限:</translation>
     </message>
@@ -8281,7 +8286,7 @@ Make a new anonymous key?</source>
         <translation>アップロードは「接続」で選んだインターフェイスを通らず直接送信されます。ホスターにはこのコンピューター自身のアドレスが見えます。</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
         <source>Upload by itself</source>
         <translation>自動でアップロード</translation>
     </message>
@@ -8376,7 +8381,7 @@ Make a new anonymous key?</source>
         <translation>1日あたりの最大ファイル数:</translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+190"/>
         <source>%1 (needs an account)</source>
         <translation>%1（アカウントが必要）</translation>
     </message>

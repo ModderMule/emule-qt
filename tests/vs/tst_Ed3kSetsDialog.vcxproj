@@ -196,7 +196,6 @@
     <ClCompile Include="..\..\src\gui\controls\ContentScrollArea.cpp" />
     <ClCompile Include="..\..\src\gui\app\IpcClient.cpp" />
     <ClCompile Include="..\..\src\gui\app\KnownCores.cpp" />
-    <ClCompile Include="..\..\src\gui\app\SkinIcons.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FolderPickerDialog.cpp" />
     <ClCompile Include="..\..\src\gui\controls\FileCheckButtons.cpp" />
     <ClCompile Include="..\..\src\gui\utils\StatusBarNotifier.cpp" />
@@ -208,6 +207,7 @@
     <ClCompile Include="..\..\src\gui\utils\FileTypeIcons.cpp" />
     <ClCompile Include="..\..\src\gui\utils\RatingIcons.cpp" />
     <ClCompile Include="..\..\src\gui\utils\DiskWaitWatch.cpp" />
+    <ClCompile Include="..\..\src\gui\app\SkinIcons.cpp" />
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="..\..\src\gui\dialogs\Ed3kSetsDialog.h">
@@ -243,9 +243,6 @@
     <QtMoc Include="..\..\src\gui\app\IpcClient.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
-    <QtMoc Include="..\..\src\gui\app\SkinIcons.h">
-      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
-    </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\FolderPickerDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
@@ -259,6 +256,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\utils\DiskWaitWatch.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\app\SkinIcons.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
   </ItemGroup>

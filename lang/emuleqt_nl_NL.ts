@@ -7849,7 +7849,7 @@ Een nieuwe anonieme sleutel maken?</translation>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+95"/>
         <source>Upload shared files to file hosters</source>
         <translation>Gedeelde bestanden uploaden naar filehosters</translation>
     </message>
@@ -7894,12 +7894,12 @@ Een nieuwe anonieme sleutel maken?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+69"/>
+        <location line="+74"/>
         <source> MB</source>
         <translation> MB</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-73"/>
         <source>Every hoster gets volumes of the same size, so a volume from one hoster can stand in for the same volume from another.</source>
         <translation>Elke hoster krijgt volumes van dezelfde grootte, zodat een volume van de ene hoster dat van een andere kan vervangen.</translation>
     </message>
@@ -7925,12 +7925,12 @@ Een nieuwe anonieme sleutel maken?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+49"/>
+        <location line="+54"/>
         <source>none</source>
         <translation>geen</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-53"/>
         <source>Zip volumes only. The password is published with the links, so ed3k clients unpack the file by themselves; it only keeps the hoster from looking inside.</source>
         <translation>Alleen zip-volumes. Het wachtwoord wordt met de links gepubliceerd, zodat ed3k-clients het bestand zelf uitpakken; het houdt alleen de hoster buiten de inhoud.</translation>
     </message>
@@ -7996,7 +7996,12 @@ Een nieuwe anonieme sleutel maken?</translation>
         <translation type="vanished">Van de uploadlimiet, als er geen eigen snelheid is ingesteld. eD2K- en ed3k-uploads gaan voor.</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-77"/>
+        <source>lockerup not found. Uploads to hosters need it next to the core.</source>
+        <translation>lockerup niet gevonden. Voor uploads naar hosters moet het naast de core staan.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
         <translation>Hosters met een account onder Opties › ed3k › Hoster, en hosters die uploads zonder inloggen aannemen. Aangevinkte hosters krijgen uploads, in deze volgorde. Grijze hosters hebben eerst een account nodig.</translation>
     </message>
@@ -8012,18 +8017,18 @@ Een nieuwe anonieme sleutel maken?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+37"/>
+        <location line="+42"/>
         <source> GB</source>
         <translation> GB</translation>
     </message>
     <message>
-        <location line="-36"/>
-        <location line="+37"/>
+        <location line="-41"/>
+        <location line="+42"/>
         <source>no limit</source>
         <translation>geen limiet</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-41"/>
         <source>Per day at most:</source>
         <translation>Per dag maximaal:</translation>
     </message>
@@ -8053,7 +8058,7 @@ Een nieuwe anonieme sleutel maken?</translation>
         <translation>Uploads gaan direct naar buiten, niet via de interface gekozen bij Verbinding. De hoster ziet dan het eigen adres van deze computer.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
         <source>Upload by itself</source>
         <translation>Automatisch uploaden</translation>
     </message>
@@ -8148,7 +8153,7 @@ Een nieuwe anonieme sleutel maken?</translation>
         <translation>Bestanden per dag maximaal:</translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+190"/>
         <source>%1 (needs an account)</source>
         <translation>%1 (account nodig)</translation>
     </message>

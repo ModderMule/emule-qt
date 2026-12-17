@@ -277,6 +277,7 @@ class TestExtras:
     libs: str = ""                 # ';'-terminated
     sources: tuple[str, ...] = ()  # extra .cpp compiled into the test; Q_OBJECT headers moc'd
     widgets: bool = False
+    protobuf: bool = False         # the link needs Qt Protobuf (Meta API messages in emulecore)
     deps: tuple[str, ...] = ()     # extra project GUIDs the test depends on in the .sln
     folder: str | None = None      # solution sub-folder under Tests
 
@@ -531,7 +532,7 @@ TEST_EXTRAS: dict[str, TestExtras] = {
                                                 "src/gui/utils/PriorityText.cpp",
                                                 "src/gui/utils/RatingIcons.cpp",
                                                 "src/gui/utils/FileTypeIcons.cpp")),
-    "tst_Ed3kSetsDialog": TestExtras(includes=GUI_INCLUDES, widgets=True,
+    "tst_Ed3kSetsDialog": TestExtras(includes=GUI_INCLUDES, widgets=True, protobuf=True,
                                      sources=("src/gui/dialogs/Ed3kSetsDialog.cpp", "src/gui/dialogs/Ed3kSellDialogs.cpp", "src/gui/app/IpcClient.cpp", "src/gui/app/KnownCores.cpp")),
     # My ed3k Sets in the GUI (batch 15)
     "tst_Ed3kOwnSetDialog": TestExtras(includes=GUI_INCLUDES, widgets=True,
@@ -885,7 +886,8 @@ def generate_vcxproj(name: str) -> str:
         includes="".join(vs_path(i) + ";" for i in extras.includes),
         defines=extras.defines,
         libs=extras.libs,
-        qt_modules=DEFAULT_QT_MODULES + (";widgets" if extras.widgets else ""),
+        qt_modules=DEFAULT_QT_MODULES + (";widgets" if extras.widgets else "")
+                   + (";protobuf" if extras.protobuf else ""),
         sources=sources_xml(extras),
     ).rstrip("\r\n")
 

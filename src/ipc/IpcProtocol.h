@@ -1479,7 +1479,7 @@ enum class IpcMsgType : int {
     HosterUploadAction      = 1262,
     /// [md4 hex list, keep] -> [ok] — "Keep on hosters" marks (automatic uploads)
     SetHosterUploadKeep     = 1263,
-    /// [] -> [ok, {ready, keep: [md4 hex], hosts: [{host, domains, login (api|web|none), maxSize, apiKey (takes an upload key), chunked (can upload in chunks), account, chosen}]}]
+    /// [] -> [ok, {ready, missing (no lockerup at the core), keep: [md4 hex], hosts: [{host, domains, login (api|web|none), maxSize, apiKey (takes an upload key), chunked (can upload in chunks), account, chosen}]}]
     GetHosterUploadHosts    = 1264,
 
     // -- ed3k filters + rooms polish (batch 13): Ed3kFiltersBridge / Ed3kRoomsBridge. Failure as

@@ -8077,7 +8077,7 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+95"/>
         <source>Upload shared files to file hosters</source>
         <translation>공유 파일을 파일 호스터에 업로드</translation>
     </message>
@@ -8122,12 +8122,12 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+69"/>
+        <location line="+74"/>
         <source> MB</source>
         <translation> MB</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-73"/>
         <source>Every hoster gets volumes of the same size, so a volume from one hoster can stand in for the same volume from another.</source>
         <translation>모든 호스터가 같은 크기의 볼륨을 받으므로, 한 호스터의 볼륨이 다른 호스터의 같은 볼륨을 대신할 수 있습니다.</translation>
     </message>
@@ -8153,12 +8153,12 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+49"/>
+        <location line="+54"/>
         <source>none</source>
         <translation>없음</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-53"/>
         <source>Zip volumes only. The password is published with the links, so ed3k clients unpack the file by themselves; it only keeps the hoster from looking inside.</source>
         <translation>zip 볼륨 전용입니다. 비밀번호가 링크와 함께 게시되므로 ed3k 클라이언트가 직접 파일을 풀 수 있으며, 호스터가 내용을 들여다보지 못하게 할 뿐입니다.</translation>
     </message>
@@ -8224,7 +8224,12 @@ Make a new anonymous key?</source>
         <translation type="vanished">자체 속도를 설정하지 않았을 때 적용되는 업로드 제한 비율입니다. eD2K와 ed3k 업로드가 우선합니다.</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-77"/>
+        <source>lockerup not found. Uploads to hosters need it next to the core.</source>
+        <translation>lockerup을 찾을 수 없습니다. 호스터에 업로드하려면 코어와 같은 위치에 있어야 합니다.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
         <translation>옵션 › ed3k › Hoster에 계정이 있는 호스터와 로그인 없이 업로드를 받는 호스터입니다. 체크한 호스터가 이 순서대로 업로드를 받습니다. 회색 호스터는 먼저 계정이 필요합니다.</translation>
     </message>
@@ -8240,18 +8245,18 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+37"/>
+        <location line="+42"/>
         <source> GB</source>
         <translation> GB</translation>
     </message>
     <message>
-        <location line="-36"/>
-        <location line="+37"/>
+        <location line="-41"/>
+        <location line="+42"/>
         <source>no limit</source>
         <translation>제한 없음</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-41"/>
         <source>Per day at most:</source>
         <translation>하루 최대:</translation>
     </message>
@@ -8281,7 +8286,7 @@ Make a new anonymous key?</source>
         <translation>업로드가 연결에서 선택한 인터페이스를 거치지 않고 직접 나갑니다. 호스터에는 이 컴퓨터의 실제 주소가 보입니다.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
         <source>Upload by itself</source>
         <translation>자동으로 업로드</translation>
     </message>
@@ -8376,7 +8381,7 @@ Make a new anonymous key?</source>
         <translation>하루 최대 파일 수:</translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+190"/>
         <source>%1 (needs an account)</source>
         <translation>%1 (계정 필요)</translation>
     </message>

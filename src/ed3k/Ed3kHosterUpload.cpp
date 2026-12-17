@@ -29,12 +29,14 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <utility>
 
 namespace eMule::ed3k {
 
 namespace {
 
 constexpr int kTickMs = 2000;
+constexpr qint64 kWorkerRetryMs = 60 * 1000;   // lockerup not found or not starting
 constexpr int kAutoMs = 10 * 60 * 1000;
 constexpr int kRecheckMs = 30 * 60 * 1000;
 constexpr int kMaxTries = 3;
@@ -244,6 +246,7 @@ void Ed3kHosterUpload::setConfig(const Ed3kHosterUploadPrefs& prefs, const QList
             if (m_worker)
                 m_worker->cancel(task);
     }
+    m_nextWorkerTry = 0;   // saved options: look again now
     if (m_prefs.enabled)
         ensureWorker();
     emit changed();
@@ -293,8 +296,7 @@ void Ed3kHosterUpload::setResolver(Ed3kJdResolver* resolver)
 void Ed3kHosterUpload::setWorkerBinary(const QString& path)
 {
     m_binary = path;
-    if (m_worker)
-        m_worker->setBinary(path);
+    m_nextWorkerTry = 0;
 }
 
 std::expected<QStringList, QString> Ed3kHosterUpload::startUploads(const QList<QByteArray>& md4s, const QStringList& hosts,
@@ -481,7 +483,8 @@ QJsonObject Ed3kHosterUpload::hostsJson() const
     QJsonArray keep;
     for (const QByteArray& m : m_keep)
         keep.append(QString::fromLatin1(m.toHex()));
-    return {{QStringLiteral("hosts"), out}, {QStringLiteral("ready"), !m_hosts.empty()}, {QStringLiteral("keep"), keep}};
+    return {{QStringLiteral("hosts"), out}, {QStringLiteral("ready"), !m_hosts.empty()},
+            {QStringLiteral("missing"), workerMissing()}, {QStringLiteral("keep"), keep}};
 }
 
 void Ed3kHosterUpload::runAutoRules()
@@ -1294,10 +1297,19 @@ void Ed3kHosterUpload::ensureWorker()
 {
     if (!m_prefs.enabled)
         return;
+    if (!m_worker || !m_worker->isRunning()) {
+        if (nowMs() < m_nextWorkerTry)
+            return;
+        if (workerMissing()) {
+            m_nextWorkerTry = nowMs() + kWorkerRetryMs;
+            if (!std::exchange(m_missingLogged, true))
+                logHosterUploadWarning(QStringLiteral("hoster upload: lockerup not found: %1").arg(QDir::toNativeSeparators(workerBinary())));
+            return;
+        }
+        m_missingLogged = false;
+    }
     if (!m_worker) {
         m_worker = std::make_unique<lockerup::Worker>(this);
-        if (!m_binary.isEmpty())
-            m_worker->setBinary(m_binary);
         connect(m_worker.get(), &lockerup::Worker::ready, this, [this](int protocol, const QString& version) {
             logHosterUpload(QStringLiteral("hoster upload: lockerup %1 (protocol %2)").arg(version).arg(protocol));
             m_hostsAsked = false;
@@ -1341,8 +1353,11 @@ void Ed3kHosterUpload::ensureWorker()
         connect(m_worker.get(), &lockerup::Worker::logLine, this, [](const QString& line) { logHosterUploadDebug(QStringLiteral("lockerup: ") + line); });
     }
     if (!m_worker->isRunning()) {
-        if (!m_worker->start())
+        m_worker->setBinary(workerBinary());   // may have been put next to the core meanwhile
+        if (!m_worker->start()) {
+            m_nextWorkerTry = nowMs() + kWorkerRetryMs;
             return;
+        }
         m_worker->configure({m_proxy, m_bind, kUserAgent, m_rate, m_prefs.plainHttp});
         m_hostsAsked = false;
     }
@@ -1350,6 +1365,16 @@ void Ed3kHosterUpload::ensureWorker()
         m_hostsAsked = true;
         (void)m_worker->requestHosts();
     }
+}
+
+QString Ed3kHosterUpload::workerBinary() const
+{
+    return m_binary.isEmpty() ? lockerup::Worker::defaultBinary() : m_binary;
+}
+
+bool Ed3kHosterUpload::workerMissing() const
+{
+    return !(m_worker && m_worker->isRunning()) && !QFileInfo(workerBinary()).isExecutable();
 }
 
 std::optional<Ed3kHosterAccount> Ed3kHosterUpload::accountFor(const QString& domain) const

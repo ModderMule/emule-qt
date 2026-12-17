@@ -8126,7 +8126,7 @@ Creare una nuova chiave anonima?</translation>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+95"/>
         <source>Upload shared files to file hosters</source>
         <translation>Carica i file condivisi sugli hoster</translation>
     </message>
@@ -8171,12 +8171,12 @@ Creare una nuova chiave anonima?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+69"/>
+        <location line="+74"/>
         <source> MB</source>
         <translation> MB</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-73"/>
         <source>Every hoster gets volumes of the same size, so a volume from one hoster can stand in for the same volume from another.</source>
         <translation>Ogni hoster riceve volumi della stessa dimensione, così un volume di un hoster può sostituire lo stesso volume di un altro.</translation>
     </message>
@@ -8202,12 +8202,12 @@ Creare una nuova chiave anonima?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+49"/>
+        <location line="+54"/>
         <source>none</source>
         <translation>nessuno</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-53"/>
         <source>Zip volumes only. The password is published with the links, so ed3k clients unpack the file by themselves; it only keeps the hoster from looking inside.</source>
         <translation>Solo volumi zip. La password viene pubblicata con i link, quindi i client ed3k estraggono il file da soli; impedisce solo all&apos;hoster di guardarne il contenuto.</translation>
     </message>
@@ -8273,7 +8273,12 @@ Creare una nuova chiave anonima?</translation>
         <translation type="vanished">Del limite di upload, se non è impostata una velocità propria. Gli upload eD2K ed ed3k hanno la precedenza.</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-77"/>
+        <source>lockerup not found. Uploads to hosters need it next to the core.</source>
+        <translation>lockerup non trovato. Per caricare sugli hoster deve trovarsi accanto al core.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
         <translation>Hoster con un account in Opzioni › ed3k › Hoster e hoster che accettano caricamenti senza accesso. Quelli selezionati ricevono i caricamenti, in quest&apos;ordine. Quelli in grigio richiedono prima un account.</translation>
     </message>
@@ -8289,18 +8294,18 @@ Creare una nuova chiave anonima?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+37"/>
+        <location line="+42"/>
         <source> GB</source>
         <translation> GB</translation>
     </message>
     <message>
-        <location line="-36"/>
-        <location line="+37"/>
+        <location line="-41"/>
+        <location line="+42"/>
         <source>no limit</source>
         <translation>nessun limite</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-41"/>
         <source>Per day at most:</source>
         <translation>Massimo al giorno:</translation>
     </message>
@@ -8330,7 +8335,7 @@ Creare una nuova chiave anonima?</translation>
         <translation>I caricamenti escono direttamente, non tramite l&apos;interfaccia scelta in Connessione. L&apos;hoster vede quindi l&apos;indirizzo proprio di questo computer.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
         <source>Upload by itself</source>
         <translation>Carica automaticamente</translation>
     </message>
@@ -8425,7 +8430,7 @@ Creare una nuova chiave anonima?</translation>
         <translation>Massimo di file al giorno:</translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+190"/>
         <source>%1 (needs an account)</source>
         <translation>%1 (serve un account)</translation>
     </message>

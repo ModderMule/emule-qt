@@ -3,7 +3,10 @@
 /// (docs/hoster-upload.local.md §6).
 
 #include "archive/ArchiveVolumeWriter.h"
+#include "Ed3kHosterUpload.h"
 #include "Ed3kHosterUploadJobs.h"
+#include "Ed3kSession.h"
+#include "Ed3kShared.h"
 #include "prefs/Preferences.h"
 
 #include <QCryptographicHash>
@@ -11,6 +14,7 @@
 #include <QJsonDocument>
 #include <QThread>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -73,6 +77,12 @@ UploadJob jobWith(const QStringList& hosts, int copies)
     return j;
 }
 
+class NoFiles final : public SharedFileSource {
+public:
+    std::vector<SharedEntry> files() const override { return {}; }
+    std::optional<SharedEntry> find(const QByteArray&) const override { return std::nullopt; }
+};
+
 } // namespace
 
 class tst_HosterUpload : public QObject {
@@ -92,6 +102,7 @@ private slots:
     void excludedName_wildcards();
     void job_jsonRoundTrip();
     void prefs_partBytesClamped();
+    void worker_missingIsToldAndFoundLater();
 };
 
 void tst_HosterUpload::zip_splitsIntoEqualVolumes()
@@ -420,6 +431,35 @@ void tst_HosterUpload::prefs_partBytesClamped()
     QVERIFY(!p.enabled);
     QVERIFY(!p.autoUpload);
     QCOMPARE(p.mode, 0);
+}
+
+// Without lockerup the options page is told so; saving the options looks for it again at once.
+void tst_HosterUpload::worker_missingIsToldAndFoundLater()
+{
+    const QString real = lockerup::Worker::defaultBinary();
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    NoFiles source;
+    Ed3kSession session;
+    Ed3kShared shared(session, source, tmp.path());
+    Ed3kHosterUpload up(session, shared, tmp.path());
+    const auto is = [&up](const char* key) { return up.hostsJson().value(QLatin1StringView(key)).toBool(); };
+
+    up.setWorkerBinary(tmp.filePath(QStringLiteral("lockerup.exe")));
+    QVERIFY(is("missing"));   // also while uploads are off
+    Ed3kHosterUploadPrefs prefs;
+    prefs.enabled = true;
+    up.setConfig(prefs, {}, {tmp.path()}, 72);
+    QVERIFY(is("missing"));
+    QVERIFY(!is("ready"));
+
+    if (!QFileInfo(real).isExecutable())
+        QSKIP("lockerup is not built");
+    up.setWorkerBinary(real);
+    QVERIFY(!is("missing"));
+    up.setConfig(prefs, {}, {tmp.path()}, 72);
+    QTRY_VERIFY_WITH_TIMEOUT(is("ready"), 20000);
+    QVERIFY(!is("missing"));
 }
 
 QTEST_GUILESS_MAIN(tst_HosterUpload)

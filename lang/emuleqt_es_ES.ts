@@ -8126,7 +8126,7 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kHosterUploadPage</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+88"/>
+        <location filename="../src/gui/dialogs/Ed3kHosterUploadPage.cpp" line="+95"/>
         <source>Upload shared files to file hosters</source>
         <translation>Subir archivos compartidos a alojadores de archivos</translation>
     </message>
@@ -8171,12 +8171,12 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+69"/>
+        <location line="+74"/>
         <source> MB</source>
         <translation> MB</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-73"/>
         <source>Every hoster gets volumes of the same size, so a volume from one hoster can stand in for the same volume from another.</source>
         <translation>Cada alojador recibe volúmenes del mismo tamaño, así un volumen de uno puede sustituir al mismo volumen de otro.</translation>
     </message>
@@ -8202,12 +8202,12 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+49"/>
+        <location line="+54"/>
         <source>none</source>
         <translation>ninguno</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-53"/>
         <source>Zip volumes only. The password is published with the links, so ed3k clients unpack the file by themselves; it only keeps the hoster from looking inside.</source>
         <translation>Solo volúmenes zip. La contraseña se publica con los enlaces, así los clientes ed3k descomprimen el archivo solos; solo evita que el alojador mire dentro.</translation>
     </message>
@@ -8273,7 +8273,12 @@ Make a new anonymous key?</source>
         <translation type="vanished">Del límite de subida, si no se fija una velocidad propia. Las subidas eD2K y ed3k van primero.</translation>
     </message>
     <message>
-        <location line="-58"/>
+        <location line="-77"/>
+        <source>lockerup not found. Uploads to hosters need it next to the core.</source>
+        <translation>No se encontró lockerup. Para subir a alojadores debe estar junto al núcleo.</translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <source>Hosters with an account in Options › ed3k › Hoster, and hosters that take uploads without login. Checked ones take uploads, in this order. Greyed hosters need an account first.</source>
         <translation>Servidores con una cuenta en Opciones › ed3k › Hoster y servidores que aceptan subidas sin iniciar sesión. Los marcados reciben subidas, en este orden. Los atenuados necesitan primero una cuenta.</translation>
     </message>
@@ -8289,18 +8294,18 @@ Make a new anonymous key?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+37"/>
+        <location line="+42"/>
         <source> GB</source>
         <translation> GB</translation>
     </message>
     <message>
-        <location line="-36"/>
-        <location line="+37"/>
+        <location line="-41"/>
+        <location line="+42"/>
         <source>no limit</source>
         <translation>sin límite</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-41"/>
         <source>Per day at most:</source>
         <translation>Máximo por día:</translation>
     </message>
@@ -8330,7 +8335,7 @@ Make a new anonymous key?</source>
         <translation>Las subidas salen directamente, no por la interfaz elegida en Conexión. El hoster verá entonces la dirección propia de este equipo.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+11"/>
         <source>Upload by itself</source>
         <translation>Subir automáticamente</translation>
     </message>
@@ -8425,7 +8430,7 @@ Make a new anonymous key?</source>
         <translation>Máximo de archivos por día:</translation>
     </message>
     <message>
-        <location line="+186"/>
+        <location line="+190"/>
         <source>%1 (needs an account)</source>
         <translation>%1 (necesita una cuenta)</translation>
     </message>

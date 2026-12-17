@@ -88,7 +88,7 @@ public:
     [[nodiscard]] const std::vector<UploadJob>& jobs() const { return m_jobs; }
     [[nodiscard]] const UploadJob* job(const QString& id) const;
     [[nodiscard]] QJsonObject jobsJson() const;
-    /// Drivable hosts with whether an account is set.
+    /// Drivable hosts with whether an account is set; missing: no lockerup binary here.
     [[nodiscard]] QJsonObject hostsJson() const;
     [[nodiscard]] bool enabled() const { return m_prefs.enabled; }
     /// An upload runs (the bandwidth split's demand).
@@ -150,6 +150,9 @@ private:
     void recheckLinks();
     void onResolverEvent(quint64 task, bool online);
     void ensureWorker();
+    /// The lockerup binary to run: the test's, else next to the core, else the build path.
+    [[nodiscard]] QString workerBinary() const;
+    [[nodiscard]] bool workerMissing() const;
     [[nodiscard]] std::optional<Ed3kHosterAccount> accountFor(const QString& domain) const;
     [[nodiscard]] std::optional<lockerup::Account> lockerupAccount(const QString& domain) const;
     [[nodiscard]] QString stagingRoot() const;
@@ -186,6 +189,8 @@ private:
     std::unique_ptr<lockerup::Worker> m_worker;
     std::vector<UploadHostInfo> m_hosts;
     bool m_hostsAsked = false;
+    bool m_missingLogged = false;   ///< "not found" was said, once until it is there
+    qint64 m_nextWorkerTry = 0;     ///< ms; a start that failed is not tried again before
     std::vector<UploadJob> m_jobs;
     QSet<QByteArray> m_keep;
     std::map<quint64, Running> m_running;           ///< by lockerup task
