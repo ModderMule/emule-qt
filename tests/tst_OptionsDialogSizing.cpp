@@ -1923,15 +1923,16 @@ void TestOptionsDialogSizing::btSecurityPageLoadsAndSaves()
     QCOMPARE(off.value(QStringLiteral("btIpFilterUrl")).toString(), QString(Preferences::kDefaultBtIpFilterUrl));
     QCOMPARE(off.value(QStringLiteral("btIpFilterUpdateHours")).toInteger(), Preferences::kDefaultBtIpFilterUpdateHours);
 
+    // in appendTo() order: QCborMap compares element by element
     const QCborMap on{{QStringLiteral("btAntiLeech"), true}, {QStringLiteral("btBanLeecherClients"), true},
-                      {QStringLiteral("btIpFilter"), true}, {QStringLiteral("btIpFilterAutoUpdate"), true},
                       {QStringLiteral("btIpFilterUrl"), QStringLiteral("https://example.org/l.txt")},
-                      {QStringLiteral("btIpFilterUpdateHours"), 48}};
+                      {QStringLiteral("btIpFilterUpdateHours"), 48},
+                      {QStringLiteral("btIpFilterAutoUpdate"), true}, {QStringLiteral("btIpFilter"), true}};
     page.load(on);
     QCOMPARE(sent(page), on);
     QVERIFY(changed.isEmpty());   // loading is no edit
     for (auto* box : page.findChildren<QCheckBox*>())
-        box->click();
+        box->setChecked(!box->isChecked());   // click() skips one greyed by another
     QCOMPARE(changed.count(), 4);
 #endif
 }

@@ -1,0 +1,13 @@
+--- a/include/libtorrent/aux_/peer_connection.hpp
++++ b/include/libtorrent/aux_/peer_connection.hpp
+@@ -556,8 +556,8 @@
+ 		void incoming_keepalive();
+ 		void incoming_choke();
+ 		void incoming_unchoke();
+-		void incoming_interested();
+-		void incoming_not_interested();
++		TORRENT_EXPORT void incoming_interested();
++		TORRENT_EXPORT void incoming_not_interested();
+ 		void incoming_have(piece_index_t piece_index);
+ 		void incoming_dont_have(piece_index_t piece_index);
+ 		void incoming_bitfield(typed_bitfield<piece_index_t> const& bits);

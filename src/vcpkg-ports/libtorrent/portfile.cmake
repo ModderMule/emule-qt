@@ -52,6 +52,8 @@ vcpkg_from_github(
         fix-upload-slot-limits.patch
         # emuleqt: outgoing_interfaces round robin bound IPv4 peers to the IPv6 address and back
         fix-outgoing-interface-family.patch
+        # emuleqt: BtUploadGuard calls incoming_(not_)interested; a Windows DLL hides them (LNK2019)
+        fix-export-peer-interest.patch
 )
 
 vcpkg_from_github(
