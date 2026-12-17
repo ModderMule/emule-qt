@@ -336,6 +336,7 @@
     <ClCompile Include="utils\BackgroundFileWriter.cpp" />
     <ClCompile Include="utils\BlockFileWriter.cpp" />
     <ClCompile Include="utils\DiskLoadLimiter.cpp" />
+    <ClCompile Include="utils\DiskPool.cpp" />
     <ClCompile Include="utils\ReadOnceHint.cpp" />
     <ClCompile Include="utils\StallWatchdog.cpp" />
     <ClCompile Include="utils\FileDate.cpp" />

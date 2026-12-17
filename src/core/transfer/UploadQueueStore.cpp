@@ -298,7 +298,7 @@ int UploadQueueStore::loadAndInject(UploadQueue* queue, const QString& path)
         if (!rec.isRestorable())
             continue;
 
-        const uint32 sinceRequest = rec.sinceLastRequestSeconds + offline;
+        const uint64 sinceRequest = uint64{rec.sinceLastRequestSeconds} + offline;
         if (sinceRequest >= kQueueExpirySeconds)
             continue;   // findBestClientInQueue() would purge it on the first slot decision
 

@@ -65,7 +65,7 @@ publish_ssh_setup() {
 
 publish_ssh_close() {
   [[ "$_PUBLISH_SSH_OWNER" -eq 1 && -n "$_PUBLISH_SSH_DIR" ]] || return 0
-  ssh -o ControlPath="${_PUBLISH_SSH_DIR}/s" -O exit "${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}" >/dev/null 2>&1
+  ssh -o ControlPath="${_PUBLISH_SSH_DIR}/s" -O exit "${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}" >/dev/null 2>&1 || true   # gone already: the caller's trap goes on
   rm -rf "$_PUBLISH_SSH_DIR"
   _PUBLISH_SSH_OWNER=0
 }

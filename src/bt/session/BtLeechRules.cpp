@@ -148,12 +148,12 @@ std::optional<BtProgressLedger::Finding> BtProgressLedger::update(const BtPeerAd
     r.sent += std::max<qint64>(0, sent);
     auto live = std::ranges::find(r.live, conn, &Live::conn);
     if (live == r.live.end()) {
-        r.live.push_back({conn, std::nullopt});
+        r.live.push_back({.conn = conn});
         live = std::prev(r.live.end());
         r.peak = std::max(r.peak, r.live.size());
     }
     if (have)
-        setHave(r, *live, std::min(*have, m_total));
+        setHave(r, *live, std::min(*have, m_total), nowMs);
     const auto finding = judge(r, nowMs);
     if (finding)
         m_records.erase(it);   // counted anew after the ban
@@ -170,13 +170,14 @@ void BtProgressLedger::closed(const BtPeerAddress& net, quint64 conn, qint64 now
     if (live == r.live.end())
         return;
     const auto have = live->have;
+    const bool below = live->belowSince >= 0;
     r.live.erase(live);
     r.lastSeen = nowMs;
     if (!have)
         return;
     // others still here: it was another user behind the same address
     if (r.live.empty())
-        r.departed = *have;
+        r.departed = below ? std::max(r.departed, *have) : *have;   // left before it was clear which
     else
         r.retired += *have;
 }
@@ -185,7 +186,7 @@ void BtProgressLedger::closed(const BtPeerAddress& net, quint64 conn, qint64 now
 // Private
 // ---------------------------------------------------------------------------
 
-void BtProgressLedger::setHave(Record& r, Live& live, qint64 have) const
+void BtProgressLedger::setHave(Record& r, Live& live, qint64 have, qint64 nowMs) const
 {
     // 7 %: pieces that failed their hash are dropped again
     const qint64 slack = std::max(m_total * 7 / 100, 2 * m_piece);
@@ -194,11 +195,20 @@ void BtProgressLedger::setHave(Record& r, Live& live, qint64 have) const
             ++r.rewinds;
             r.retired += *live.have;
         }
-    } else if (r.live.size() == 1 && have < r.departed - slack) {
-        // started over, or another user of the address: its progress adds up from here
-        ++r.rewinds;
-        r.retired += r.departed;
-        r.departed = 0;
+    }
+    if (r.live.size() == 1 && have < r.departed - slack && (!live.have || live.belowSince >= 0)) {
+        // started over, or another user of the address. Not at the first look: many clients
+        // tell what they have piece by piece after the handshake
+        if (live.belowSince < 0)
+            live.belowSince = nowMs;
+        if (nowMs - live.belowSince >= m_limits.graceMs) {
+            ++r.rewinds;
+            r.retired += r.departed;   // its progress adds up from here
+            r.departed = 0;
+            live.belowSince = -1;
+        }
+    } else {
+        live.belowSince = -1;
     }
     live.have = have;
 }

@@ -54,6 +54,7 @@
 #include "net/Packet.h"
 #include "prefs/Preferences.h"
 #include "stats/StatsHistory.h"
+#include "utils/DiskPool.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
 #include "utils/FolderMounts.h"
@@ -1199,8 +1200,8 @@ void CoreSession::initDownloadQueue()
     // No "Source Lists" folders here (MorphXT makes them in CPreferences::Init):
     // SourceListFile::write() creates one on its first save.
     // The core owns the data dirs; Preferences::load() no longer creates them (#104)
-    // On the pool: mkpath on a stuck network drive held the core start 37 s
-    QThreadPool::globalInstance()->start([incoming = thePrefs.incomingDir(), temps = thePrefs.tempDirs()] {
+    // On the disk pool: mkpath on a stuck network drive held the core start 37 s
+    diskPool().start([incoming = thePrefs.incomingDir(), temps = thePrefs.tempDirs()] {
         (void)ensureDataDirectories(incoming, temps);
     });
 
@@ -2710,14 +2711,14 @@ void CoreSession::loadStep()
         }
         // Existing .part files from the configured temp directories, listed and read off-thread
         m_partMetsListed = false;
-        QThreadPool::globalInstance()->start([self = QPointer<CoreSession>(this), dirs = thePrefs.tempDirs()] {
-            std::vector<PartMetPreload> mets;
+        diskPool().start([self = QPointer<CoreSession>(this), dirs = thePrefs.tempDirs()] {
+            auto mets = std::make_shared<std::vector<PartMetPreload>>();   // the post takes copyable functions
             for (const QString& path : DownloadQueue::partMetFiles(dirs))
-                mets.push_back(PartMetPreload::read(path));
-            QMetaObject::invokeMethod(QCoreApplication::instance(), [self, mets = std::move(mets)]() mutable {
+                mets->push_back(PartMetPreload::read(path));
+            postToMainThread([self, mets] {
                 if (!self)
                     return;
-                self->m_pendingPartMets = std::move(mets);
+                self->m_pendingPartMets = std::move(*mets);
                 self->m_nextPartMet = 0;
                 self->m_partMetsListed = true;
                 if (std::exchange(self->m_partMetsAwaited, false))

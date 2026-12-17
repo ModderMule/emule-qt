@@ -34,6 +34,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cstring>
+
 using namespace eMule;
 using namespace eMule::ed3k;
 using Ipc::IpcMessage;
@@ -89,6 +91,19 @@ QByteArray readFile(const QString& path)
     (void)h.update({reinterpret_cast<const std::byte*>(data.constData()), std::size_t(data.size())});
     auto done = h.finish();
     return done ? done->root : ::ed3k::Root{};
+}
+
+/// A secret whose clock reading lags the least (hops.md §1 Clock: 30 s, others up to 270 s).
+::ed3k::Key32 leastShiftedSecret()
+{
+    ::ed3k::Key32 seed{};
+    for (std::uint32_t i = 1; i < 100000; ++i) {
+        std::memcpy(seed.data(), &i, sizeof(i));
+        // 30 s after a whole step only a shift of 30 s reads that step
+        if (::ed3k::seedClockReading(seed, 3000030) == 3000000)
+            return seed;
+    }
+    return {};
 }
 
 /// An IPC request answered at once by @p handle.
@@ -971,11 +986,19 @@ void tst_Ed3kOwnSets::aCoOwnerPublishesTheSet()
     connectB();
     QVERIFY(m_b.status().kadConnected);
     QTemporaryDir coDir;
+    // seq is the key's clock reading (multi-author-set.md §1.1): with a random key B's version
+    // is above A's for sure only ~5 min later
+    const ::ed3k::Key32 coSeed = leastShiftedSecret();
+    QVERIFY(coSeed != ::ed3k::Key32{});
+    QVERIFY(replaceSecret(QDir(stateDir(coDir.path())).filePath(QStringLiteral("own-sets")), QStringLiteral("coowner.key"), coSeed));
     Ed3kOwnSets co(m_b, coDir.path());
     QVERIFY(co.isStarted());
     const QString coKey = co.coOwnerKey();
     QCOMPARE(coKey.size(), 52);
     QCOMPARE(co.coOwnerKey(), coKey);   // made once
+    const auto coPublic = ::ed3k::keyPublic(coSeed);
+    QVERIFY(coPublic);
+    QCOMPARE(Ed3kNames::keyFromText(coKey), std::optional(*coPublic));   // the key put there
     const QString link = m_own->info(m_openId)->link;
     QVERIFY(!link.isEmpty());
     const std::uint64_t before = m_own->info(m_openId)->seq;
@@ -999,8 +1022,8 @@ void tst_Ed3kOwnSets::aCoOwnerPublishesTheSet()
     const QString coFolder = QDir(m_files.path()).filePath(QStringLiteral("CoOwned"));
     QVERIFY(writeFile(QDir(coFolder).filePath(QStringLiteral("co.bin")), payload(40 * 1024 + 7, 41)));
     QSignalSpy done(&co, &Ed3kOwnSets::versionDone);
-    // seq is the time in seconds: within the owner's second both versions would tie
-    QTest::qWait(1100);
+    // was: QTest::qWait(1100) (seq was the exact time); a reading goes on in steps of 30 s
+    QTRY_VERIFY_WITH_TIMEOUT(::ed3k::seedClockReading(coSeed, m_b.now().unixS) > info->seq, 65000);
     const auto joined = co.joinCoOwner(*invite, QStringLiteral("Holiday"), coFolder, {});
     QVERIFY2(joined, qPrintable(joined ? QString() : joined.error()));
     QCOMPARE(*joined, m_openId);

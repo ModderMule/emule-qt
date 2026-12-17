@@ -62,6 +62,9 @@ public:
     virtual int acceptExternalRange(const QString& itemId, int fileIndex, qint64 offset, qint64 length) = 0;
     virtual void setSealHold(SealHold hold) = 0;
     virtual void releaseSealHold(const QString& itemId, int fileIndex) = 0;
+    /// UsenetQueue::setMoveHold
+    using MoveHold = std::function<bool(const QString& itemId)>;
+    virtual void setMoveHold(MoveHold hold) { Q_UNUSED(hold) }
     /// STAT of @p messageIds (UsenetQueue::checkArticles); the answer comes to
     /// Ed3kUsenetJoin::onArticlesChecked. false: nobody to ask.
     virtual bool checkArticles(const QString& checkId, const QStringList& messageIds, const QStringList& groups, qint64 date)
@@ -128,6 +131,8 @@ public slots:
     /// @p deleteFiles: the user removed it with its files: its deleted rows end too (alias.md §3)
     void onItemRemoved(const QString& itemId, bool deleteFiles = false);
     void onItemFinished(const QString& itemId, bool success, const QString& message);
+    /// Its unfinished files moved: the blocks refused meanwhile are asked for again.
+    void onItemMoved(const QString& itemId);
     void onArticleDecoded(const QString& itemId, int fileIndex, qint64 offset, qint64 length, bool crcOk,
                           int partNumber, const QByteArray& rawYbeginLine, const QString& serverKey,
                           const QString& messageId);

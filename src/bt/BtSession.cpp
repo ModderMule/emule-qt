@@ -1248,6 +1248,7 @@ struct BtSession::Impl {
     /// the app's filter, set again at each start (session state does not keep it)
     lt::ip_filter ipFilter;
     quint64 ipFilterGen = 0;   ///< the newest setIpFilter()
+    quint64 uploadListGen = 0;   ///< the newest setUploadBlockList()
     quint64 blockedPeers = 0;
 
     [[nodiscard]] QString resumePath(const QString& id) const { return QDir(settings.stateDir).filePath(kResumeDir + QLatin1Char('/') + resumeName(id)); }
@@ -2017,6 +2018,7 @@ void BtSession::stop()
     d->lastFileError.clear();
     d->lastFileErrorAt.invalidate();
     d->i2pNameMisses.clear();
+    d->i2pEndpointWaits.clear();
     d->outstandingResume = 0;
     d->listening = false;
     d->listenPort = 0;
@@ -2149,7 +2151,19 @@ void BtSession::setIpFilter(const std::vector<BtIpRange4>& v4, const std::vector
 
 void BtSession::setUploadBlockList(const std::vector<BtIpRange4>& v4, const std::vector<BtIpRange6>& v6)
 {
-    d->uploadGuard->setList(BtAddressSet(v4, v6));
+    const quint64 gen = ++d->uploadListGen;
+    constexpr std::size_t kInlineRanges = 10'000;
+    if (v4.size() + v6.size() > kInlineRanges) {
+        // joined and sorted on a worker, the old list holds until then
+        QThreadPool::globalInstance()->start([guard = d->alive, this, gen, v4, v6] {
+            Impl::postToSession(guard, this, [gen, set = BtAddressSet(v4, v6)](BtSession* self) mutable {
+                if (gen == self->d->uploadListGen)
+                    self->d->uploadGuard->setList(std::move(set));
+            });
+        });
+    } else {
+        d->uploadGuard->setList(BtAddressSet(v4, v6));
+    }
     logTorrentDebug([&]() -> QString { return QStringLiteral("BitTorrent: upload IP filter of %1 range(s)").arg(v4.size() + v6.size()); });
 }
 
@@ -2446,6 +2460,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     d->pendingPriorities.erase(id);
     d->details.erase(id);
     d->i2pNameMisses.erase(id);
+    d->i2pEndpointWaits.erase(id);
     if (d->links.erase(id) > 0)
         d->saveLinks();
     if (d->stopAtMeta.remove(id))
@@ -4590,7 +4605,7 @@ void BtSession::noteUploadBan(const BtUploadBan& ban)
     case BtUploadBan::Reason::Client: reason = QStringLiteral("known leecher client (%1)").arg(ban.detail); break;
     case BtUploadBan::Reason::Behaviour: reason = ban.detail; break;
     }
-    const QString id = BtTorrentView::idOf(ban.hashes);
+    const QString id = d->resolveId(ban.hashes);
     logTorrentDebug([&]() -> QString {
         const auto row = torrent(id);
         return QStringLiteral("BitTorrent: no upload to %1 (%2), \"%3\": %4")

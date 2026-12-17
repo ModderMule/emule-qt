@@ -216,7 +216,10 @@ Ed3kHosterUploadPage::Ed3kHosterUploadPage(IpcClient* ipc, QWidget* parent)
 
     connect(upButton, &QPushButton::clicked, this, [this] { moveHost(-1); });
     connect(downButton, &QPushButton::clicked, this, [this] { moveHost(1); });
-    connect(m_hostsList, &QListWidget::itemChanged, this, &Ed3kHosterUploadPage::changed);
+    connect(m_hostsList, &QListWidget::itemChanged, this, [this] {
+        m_hostsEdited = true;
+        emit changed();
+    });
     for (QCheckBox* c : {m_enabledCheck, m_keepCheck, m_reuploadCheck, m_withdrawCheck, m_directCheck, m_autoChosenCheck, m_autoPopularCheck})
         connect(c, &QCheckBox::toggled, this, &Ed3kHosterUploadPage::changed);
     connect(m_autoGroup, &QGroupBox::toggled, this, &Ed3kHosterUploadPage::changed);
@@ -248,6 +251,7 @@ void Ed3kHosterUploadPage::load(const QCborMap& prefs)
         if (const QString host = a.toMap().value(QStringLiteral("host")).toString(); !host.isEmpty() && !m_accounts.contains(host))
             m_accounts.append(host);
     const QStringList chosen = listOf(prefs.value(key("Hosts")));
+    m_hostsEdited = false;
     fillHosts(chosen);
     m_copiesSpin->setValue(num("Copies", d.copies));
     m_partSpin->setValue(num("PartSize", d.partSize));
@@ -284,9 +288,9 @@ void Ed3kHosterUploadPage::load(const QCborMap& prefs)
                 return;
             self->m_catalogue = resp.fieldMap(1).value(QStringLiteral("hosts")).toArray();
             // keeps what was checked or moved meanwhile; an untouched list keeps the saved choice
-            const QStringList now = self->chosenHosts();
+            const QStringList now = self->m_hostsEdited ? self->chosenHosts() : chosen;
             const QSignalBlocker block(self->m_hostsList);
-            self->fillHosts(now.isEmpty() ? chosen : now);
+            self->fillHosts(now);
         });
 }
 
@@ -417,6 +421,7 @@ void Ed3kHosterUploadPage::moveHost(int delta)
     QListWidgetItem* item = m_hostsList->takeItem(row);
     m_hostsList->insertItem(to, item);
     m_hostsList->setCurrentRow(to);
+    m_hostsEdited = true;
     emit changed();
 }
 

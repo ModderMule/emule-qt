@@ -52,6 +52,7 @@ private:
     QCheckBox* m_listCheck = nullptr;
     QLineEdit* m_urlEdit = nullptr;
     QPushButton* m_loadBtn = nullptr;
+    bool m_loading = false;   ///< the core downloads the list
     QPushButton* m_reloadBtn = nullptr;
     QPushButton* m_editBtn = nullptr;
     QCheckBox* m_autoCheck = nullptr;

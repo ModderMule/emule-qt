@@ -6,6 +6,7 @@
 #include "Ed3kSession.h"
 #include "Ed3kStore.h"
 
+#include "protocol/ED2KLink.h"
 #include "utils/Log.h"
 
 #include <QDateTime>
@@ -34,10 +35,9 @@ QString hexOf(std::span<const std::uint8_t> bytes)
 /// The query of an `ed3k:friend?...` link; empty for anything else.
 QUrlQuery linkQuery(const QString& link)
 {
-    const qsizetype q = link.indexOf(QLatin1Char('?'));
-    if (q < 0 || !link.startsWith(QLatin1String("ed3k:friend"), Qt::CaseInsensitive))
+    if (!link.startsWith(QLatin1String("ed3k:friend"), Qt::CaseInsensitive))
         return {};
-    return QUrlQuery(link.mid(q + 1));
+    return ed3kLinkQuery(link);
 }
 
 /// base32 of Protocol.md §13.2 (RFC 4648 alphabet, no padding, either case).

@@ -5,12 +5,13 @@
 ///
 /// Own threads, never deleted: what is stuck there neither takes the global pool's threads
 /// nor holds up the exit (a QThreadPool's destructor waits). The app object can be gone when
-/// a job ends: check QCoreApplication::instance() before posting back.
+/// a job ends: post back with postToMainThread().
 
 #include <QThread>
 #include <QThreadPool>
 
 #include <algorithm>
+#include <functional>
 
 namespace eMule {
 
@@ -23,5 +24,9 @@ namespace eMule {
     }();
     return *pool;
 }
+
+/// Runs @p fn on the main thread, queued. For threads that outlive the app object (this pool,
+/// other leaked ones); dropped, with its captures, once that goes. False: dropped.
+bool postToMainThread(std::function<void()> fn);
 
 } // namespace eMule

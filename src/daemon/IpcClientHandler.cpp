@@ -166,9 +166,7 @@ void offCoreThread(IpcClientHandler* handler, Work work, Reply reply)
 {
     diskPool().start([self = QPointer<IpcClientHandler>(handler), work, reply] {
         auto result = work();
-        if (!QCoreApplication::instance())
-            return;
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, reply, result = std::move(result)] {
+        postToMainThread([self, reply, result = std::move(result)] {
             if (self)
                 reply(*self, result);
         });
@@ -182,9 +180,7 @@ void offCoreThread(IpcClientHandler* handler, Work work, Land land, Reply reply)
 {
     diskPool().start([self = QPointer<IpcClientHandler>(handler), work, land, reply] {
         auto result = work();
-        if (!QCoreApplication::instance())
-            return;
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, land, reply, result = std::move(result)]() mutable {
+        postToMainThread([self, land, reply, result = std::move(result)]() mutable {
             land(result);   // may note what it did in the result
             if (self)
                 reply(*self, result);
@@ -567,8 +563,13 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
         sendMessage(IpcMessage::makeError(msg.seqId(), 403, QStringLiteral("A hoster password is not taken from a remote client")));
         return;
     }
+    // some answers come minutes later: the client may be gone by then
+    const auto reply = [self = QPointer<IpcClientHandler>(this)](const IpcMessage& r) {
+        if (self)
+            self->sendMessage(r);
+    };
     // hiding (1047-1048, batch 15): before the rest of the ed3k block
-    if (Ed3kHideBridge::handleRequest(msg, [this](const IpcMessage& reply) { sendMessage(reply); }))
+    if (Ed3kHideBridge::handleRequest(msg, reply))
         return;
     // toolbar Connect / Disconnect of the node: the daemon starts or stops it
     if (msg.type() == IpcMsgType::SetEd3kConnected) {
@@ -582,16 +583,16 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
         sendMessage(IpcMessage::makeResult(msg.seqId(), true));
         return;
     }
-    if (Ed3kBridge::handleRequest(msg, [this](const IpcMessage& reply) { sendMessage(reply); }))
+    if (Ed3kBridge::handleRequest(msg, reply))
         return;
     // remote streaming + pairing (1230-1232): a phone reads file bytes over this link
-    if (IpcStreamBridge::handleRequest(msg, this, [this](const IpcMessage& reply) { sendMessage(reply); }))
+    if (IpcStreamBridge::handleRequest(msg, this, reply))
         return;
     // Archive Preview of every network (1236-1238)
-    if (ArchiveListingBridge::handleRequest(msg, this, [this](const IpcMessage& reply) { sendMessage(reply); }))
+    if (ArchiveListingBridge::handleRequest(msg, this, reply))
         return;
     // phones paired for the ed3k tunnel (1233-1235)
-    if (Ed3kTunnelBridge::handleRequest(msg, [this](const IpcMessage& reply) { sendMessage(reply); }))
+    if (Ed3kTunnelBridge::handleRequest(msg, reply))
         return;
 
     switch (msg.type()) {
@@ -4351,7 +4352,7 @@ void IpcClientHandler::handleListFolders(const IpcMessage& msg)
             for (const FolderEntry& e : subfolders(path))
                 rows.append(QCborArray{e.label, e.path, e.hasSubfolders});
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, seqId, found, rows = std::move(rows)] {
+        postToMainThread([self, seqId, found, rows = std::move(rows)] {
             if (!self)
                 return;
             if (!found) {
@@ -4381,7 +4382,7 @@ void IpcClientHandler::handleCheckFolders(const IpcMessage& msg)
         QCborArray states;
         for (const QString& p : paths)
             states.append(static_cast<int>(pathState(p)));
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, seqId, states = std::move(states)] {
+        postToMainThread([self, seqId, states = std::move(states)] {
             if (self)
                 self->sendMessage(IpcMessage::makeResult(seqId, true, states));
         });
@@ -4444,10 +4445,7 @@ void IpcClientHandler::handleListenIpcAddress(const IpcMessage& msg)
     const QPointer<IpcClientHandler> self(this);
     diskPool().start([self, value, apply, reply, temporary = thePrefs.ipcListenTemporaryIpv6()] {
         const auto own = OwnAddress::ownBindAddressesOf(value, temporary);
-        QCoreApplication* const app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [self, value, own, apply, reply] {
+        postToMainThread([self, value, own, apply, reply] {
             if (!self)
                 return;
             if (!own)
@@ -4506,7 +4504,7 @@ void IpcClientHandler::handleBrowseDirectory(const IpcMessage& msg)
                 rows->append({name, path, fi.size(), checkFile(path, name)});
             }
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, seqId, dirPath, rows = std::move(rows)] {
+        postToMainThread([self, seqId, dirPath, rows = std::move(rows)] {
             if (!self)
                 return;
             if (!rows || !theApp.sharedFileList) {

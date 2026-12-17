@@ -138,6 +138,7 @@ void IpFilterUpdater::onDownloaded(const QString& source, bool keepNewer,
                          : QStringLiteral("%1 updated: %2 ranges (unpacked \"%3\")")
                                .arg(self->label()).arg(entries).arg(entryName));
     };
+    m_staging = true;   // still running until finish()
     if (m_filter)
         m_filter->loadFromDefaultFileAsync(m_configDir, loaded);   // parsed on a worker
     else
@@ -146,6 +147,7 @@ void IpFilterUpdater::onDownloaded(const QString& source, bool keepNewer,
 
 void IpFilterUpdater::finish(bool ok, int entries, const QString& message)
 {
+    m_staging = false;
     noteOutcome(ok);
     if (ok)
         logInfo(message);

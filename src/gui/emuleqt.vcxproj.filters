@@ -703,6 +703,8 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\ArchivePreviewPage.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <QtMoc Include="dialogs\ArchivePreviewLoader.h">
       <Filter>Header Files</Filter>
     </QtMoc>
@@ -715,6 +717,9 @@
     <QtMoc Include="dialogs\SimilarFilesPanel.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <ClInclude Include="utils\SearchMethods.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="app\AutoStart.h">
       <Filter>Header Files</Filter>
     </ClInclude>

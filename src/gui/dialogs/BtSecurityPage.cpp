@@ -20,6 +20,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
+#include <QTimer>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -156,6 +157,7 @@ void BtSecurityPage::updateEnabled()
     const bool on = m_listCheck->isChecked();
     for (QWidget* w : std::initializer_list<QWidget*>{m_urlEdit, m_loadBtn, m_reloadBtn, m_autoCheck})
         w->setEnabled(on);
+    m_loadBtn->setEnabled(on && !m_loading);
     m_daysSpin->setEnabled(on && m_autoCheck->isChecked());
     // the file is the core's: not here with a remote one
     const bool local = !m_ipc || m_ipc->isLocalConnection();
@@ -167,6 +169,7 @@ void BtSecurityPage::downloadList()
 {
     if (!m_ipc || !m_ipc->isConnected())
         return;
+    m_loading = true;
     m_loadBtn->setEnabled(false);
     m_loadBtn->setText(tr("Loading..."));
     IpcMessage req(IpcMsgType::UpdateIpFilterNow);
@@ -175,18 +178,22 @@ void BtSecurityPage::downloadList()
     m_ipc->sendRequest(std::move(req), [this, self = QPointer<BtSecurityPage>(this)](const IpcMessage& resp) {
         if (!self)
             return;
+        m_loading = false;
         m_loadBtn->setText(tr("Load"));
         updateEnabled();
         const bool answered = resp.isValid() && resp.type() == IpcMsgType::Result && resp.fieldBool(0);
         const QCborArray out = answered ? resp.field(1).toArray() : QCborArray();
-        if (!out.at(0).toBool()) {
-            QMessageBox::warning(this, tr("IP Filter"),
-                                 tr("Failed to download IP filter: %1")
-                                     .arg(answered ? out.at(2).toString() : tr("the core did not answer")));
-            return;
-        }
-        QMessageBox::information(this, tr("IP Filter"),
-                                 tr("IP filter updated and reloaded (%n range(s)).", nullptr, int(out.at(1).toInteger())));
+        // the box runs its own event loop: not inside the reply's dispatch
+        QTimer::singleShot(0, this, [this, answered, out] {
+            if (!out.at(0).toBool()) {
+                QMessageBox::warning(this, tr("IP Filter"),
+                                     tr("Failed to download IP filter: %1")
+                                         .arg(answered ? out.at(2).toString() : tr("the core did not answer")));
+                return;
+            }
+            QMessageBox::information(this, tr("IP Filter"),
+                                     tr("IP filter updated and reloaded (%n range(s)).", nullptr, int(out.at(1).toInteger())));
+        });
     });
 }
 

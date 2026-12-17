@@ -5,6 +5,7 @@
 #include "stats/SaveFolderSpace.h"
 
 #include "prefs/Preferences.h"
+#include "utils/DiskPool.h"
 #include "utils/PathUtils.h"
 
 #include <QCborMap>
@@ -14,7 +15,6 @@
 #include <QJsonObject>
 #include <QMutex>
 #include <QStringList>
-#include <QThreadPool>
 
 namespace eMule {
 
@@ -61,7 +61,7 @@ std::vector<SaveFolderSpace> saveFolderSpace()
         bool running = false;
     };
     static constexpr qint64 kRefreshMs = 5000;
-    static Cache cache;
+    static Cache& cache = *new Cache;   // leaked: a hung job may outlive the statics
 
     const std::vector<WantedFolder> wanted = wantedFolders();
 
@@ -70,7 +70,7 @@ std::vector<SaveFolderSpace> saveFolderSpace()
     if (stale && !cache.running) {
         cache.running = true;
         // all disk reads here: exists() and statfs may block on a network mount
-        QThreadPool::globalInstance()->start([wanted] {
+        diskPool().start([wanted] {
             QHash<QString, SaveFolderSpace> resolved;
             QHash<QString, std::optional<qint64>> byPath;
             for (const auto& w : wanted) {

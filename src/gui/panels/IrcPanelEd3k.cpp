@@ -17,6 +17,7 @@
 #include "utils/ChatEditDialogs.h"
 #include "utils/MediaSniff.h"
 #include "utils/ModalHost.h"
+#include "protocol/ED2KLink.h"
 #include "IpcMessage.h"
 #include "prefs/Preferences.h"
 #include "app/SkinIcons.h"
@@ -242,7 +243,7 @@ QString errorText(qint64 error)
 /// `dn` of an ed3k:room link, else a short form of its key (never `s`).
 QString linkName(const QString& link)
 {
-    const QUrlQuery q(link.mid(link.indexOf(QLatin1Char('?')) + 1));
+    const QUrlQuery q = ed3kLinkQuery(link);
     const QString dn = q.queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
     return dn.isEmpty() ? IrcPanel::tr("room %1").arg(q.queryItemValue(QStringLiteral("key")).left(8)) : dn;
 }
@@ -251,7 +252,7 @@ QString linkName(const QString& link)
 bool sameRoomLink(const QString& a, const QString& b)
 {
     const auto ident = [](const QString& link) {
-        const QUrlQuery q(link.mid(link.indexOf(QLatin1Char('?')) + 1));
+        const QUrlQuery q = ed3kLinkQuery(link);
         return std::pair{q.queryItemValue(QStringLiteral("key")).toLower(), q.queryItemValue(QStringLiteral("id")).toLower()};
     };
     const auto x = ident(a);

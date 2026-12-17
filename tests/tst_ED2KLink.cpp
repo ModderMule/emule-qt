@@ -105,6 +105,7 @@ private slots:
     void httpCacheLink_optionsAndCase();
     void httpCacheLink_rejectsControlCharacters();
     void httpCacheLink_rejectsOversizedLink();
+    void ed3kLinkQuery_skipsParametersWithoutEquals();
     void redactLinkSecret_hidesTheSecret();
 
     // linkType helper
@@ -1230,6 +1231,16 @@ void tst_ED2KLink::ownIPv4Source_onlyWhenReachable()
     link.size = 100;
     link.hostnameSources.push_back(*src);
     QVERIFY(link.toLink({.sources = true}).endsWith(QStringLiteral("|/|sources,88.77.66.55:5662|/")));
+}
+
+void tst_ED2KLink::ed3kLinkQuery_skipsParametersWithoutEquals()
+{
+    const QUrlQuery q = ed3kLinkQuery(QStringLiteral("ed3k:room?s&dn&key=abc&&id=x&dn=a%20b&p="));
+    QVERIFY(!q.hasQueryItem(QStringLiteral("s")));
+    QCOMPARE(q.queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded), QStringLiteral("a b"));
+    QCOMPARE(q.queryItemValue(QStringLiteral("key")), QStringLiteral("abc"));
+    QVERIFY(q.hasQueryItem(QStringLiteral("p")));   // empty, but with `=`
+    QVERIFY(ed3kLinkQuery(QStringLiteral("ed3k:room")).isEmpty());
 }
 
 QTEST_MAIN(tst_ED2KLink)

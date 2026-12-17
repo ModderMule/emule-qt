@@ -15,7 +15,7 @@ namespace eMule {
 
 namespace {
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
 constexpr bool kCaseSensitive = false;
 #else
 constexpr bool kCaseSensitive = true;
@@ -72,9 +72,10 @@ VolumeId volumeOf(const QString& path)
     return id;
 }
 
-// Walks from the drive root down; stops at the first mount (nothing below it is read)
+// Walks from the drive root down; stops at the first mount (nothing below it is read).
+// @p unsure: folders that did not answer, no word on whether a mount is there
 std::optional<FolderMount> findMount(const QString& dir, QHash<QString, std::optional<FolderMount>>& seen,
-                                     QHash<QString, VolumeId>& drives)
+                                     QHash<QString, VolumeId>& drives, QSet<QString>& unsure)
 {
     const QString clean = cleanRoot(dir);
     if (clean.size() < 3 || clean.at(1) != u':' || clean.at(2) != u'/')
@@ -95,7 +96,8 @@ std::optional<FolderMount> findMount(const QString& dir, QHash<QString, std::opt
         const DWORD attrs = GetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(prefix).utf16()));
         if (attrs == INVALID_FILE_ATTRIBUTES) {
             seen.insert(key, std::nullopt);
-            return std::nullopt;   // not there (yet)
+            unsure.insert(key);
+            return std::nullopt;   // not there (yet), or the mount is down
         }
         std::optional<FolderMount> found;
         if ((attrs & FILE_ATTRIBUTE_DIRECTORY) && (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) {
@@ -106,6 +108,8 @@ std::optional<FolderMount> findMount(const QString& dir, QHash<QString, std::opt
             // a junction to another folder of the same drive is no mount
             if (root.ok && here.ok && (here.serial != root.serial || here.fsName != root.fsName))
                 found = FolderMount{prefix, here.fsName, remoteFileSystemType(here.fsName)};
+            else if (!root.ok || !here.ok)
+                unsure.insert(key);
         }
         seen.insert(key, found);
         if (found)
@@ -160,14 +164,15 @@ void detectFolderMounts(const QStringList& dirs)
     QHash<QString, VolumeId> drives;   // per call: a drive letter may hold another disk later
     QList<FolderMount> found;
     QSet<QString> cleared;   // walked past a former mount: it is gone
+    QSet<QString> unsure;
     for (const QString& dir : dirs) {
-        if (const auto m = findMount(dir, seen, drives)) {
+        if (const auto m = findMount(dir, seen, drives, unsure)) {
             if (std::ranges::find(found, m->root, &FolderMount::root) == found.end())
                 found.append(*m);
         }
     }
     for (auto it = seen.cbegin(); it != seen.cend(); ++it)
-        if (!it.value())
+        if (!it.value() && !unsure.contains(it.key()))
             cleared.insert(it.key());
     QWriteLocker locker(&registry().lock);
     auto& detected = registry().detected;

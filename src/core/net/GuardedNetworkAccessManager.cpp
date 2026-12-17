@@ -66,7 +66,10 @@ QNetworkProxy GuardedNetworkAccessManager::i2pProxy()
 
 bool GuardedNetworkAccessManager::isI2pHost(const QString& host)
 {
-    return host.endsWith(QLatin1StringView(".i2p"), Qt::CaseInsensitive);
+    QStringView h(host);
+    while (h.endsWith(u'.'))   // "x.i2p." names the same site
+        h.chop(1);
+    return h.endsWith(QLatin1StringView(".i2p"), Qt::CaseInsensitive);
 }
 
 int GuardedNetworkAccessManager::timeoutFor(const QUrl& url, int ms)

@@ -22,6 +22,8 @@ Workflow after running lupdate:
     6. scripts/localize.sh compile                  # generate .qm binaries
 """
 
+from __future__ import annotations
+
 import json
 import sys
 import xml.etree.ElementTree as ET

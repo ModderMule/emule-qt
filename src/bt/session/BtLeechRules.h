@@ -74,6 +74,7 @@ private:
     struct Live {
         quint64 conn = 0;
         std::optional<qint64> have;
+        qint64 belowSince = -1;   ///< reports less than the one before it at this address
     };
     struct Record {
         qint64 sent = 0;
@@ -85,7 +86,7 @@ private:
         std::size_t peak = 0;   ///< most peers at once
         std::vector<Live> live;
     };
-    void setHave(Record& r, Live& live, qint64 have) const;
+    void setHave(Record& r, Live& live, qint64 have, qint64 nowMs) const;
     [[nodiscard]] std::optional<Finding> judge(Record& r, qint64 nowMs) const;
     void prune(qint64 nowMs);
 

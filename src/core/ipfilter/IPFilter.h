@@ -218,6 +218,7 @@ private:
     mutable const IPFilterEntry6* m_lastHit6 = nullptr;
     mutable Address m_lastHitAddress;
     bool m_modified = false;
+    quint64 m_loadGen = 0;   ///< newest loadFromDefaultFileAsync or clear
 };
 
 } // namespace eMule

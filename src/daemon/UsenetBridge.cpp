@@ -21,7 +21,9 @@
 #include "net/HttpDefaults.h"
 #include "net/ProxySettings.h"
 #include "prefs/Preferences.h"
+#include "utils/DiskPool.h"
 #include "utils/Log.h"
+#include "utils/PathUtils.h"
 
 #include <QCborArray>
 #include <QCryptographicHash>
@@ -236,7 +238,7 @@ qint64 publishedSize(const QString& path)
         QSet<QString> pending;
         bool running = false;
     };
-    static Cache c;
+    static Cache& c = *new Cache;   // leaked: a hung job may outlive the statics
 
     const qint64 now = QDateTime::currentSecsSinceEpoch();
     QMutexLocker lock(&c.mutex);
@@ -247,7 +249,7 @@ qint64 publishedSize(const QString& path)
     c.pending.insert(path);
     if (!c.running) {
         c.running = true;
-        QThreadPool::globalInstance()->start([] {
+        diskPool().start([] {
             for (;;) {
                 QSet<QString> batch;
                 {
@@ -377,7 +379,7 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
     QList<QPair<QDir, QString>> roots;
     if (const auto cat = thePrefs.category(item.category); item.category > 0 && !cat.incomingPath.isEmpty())
         roots.append({QDir(cat.incomingPath), QStringLiteral("!%1/").arg(item.category)});
-    if (const QString un = thePrefs.usenetDownloadDir(); !un.isEmpty())
+    if (const QString un = thePrefs.usenetDownloadDir(); !un.isEmpty() && !samePath(un, thePrefs.incomingDir()))   // as WebServer
         roots.append({QDir(un), QStringLiteral("!u/")});
     roots.append({QDir(thePrefs.incomingDir()), QString()});
     QCborArray publishedFiles;

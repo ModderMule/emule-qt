@@ -285,10 +285,10 @@ bool ClientCreditsList::loadList(const QString& filePath)
 void ClientCreditsList::loadListAsync(const QString& filePath, QObject* context, std::function<void(bool)> done)
 {
     QPointer<QObject> alive(context);
-    QThreadPool::globalInstance()->start([this, alive, filePath, done = std::move(done)]() mutable {
+    QThreadPool::globalInstance()->start([this, life = std::weak_ptr<int>(m_life), alive, filePath, done = std::move(done)]() mutable {
         auto records = std::make_shared<std::optional<std::vector<CreditStruct>>>(readRecords(filePath));
-        QMetaObject::invokeMethod(qApp, [this, alive, records, done = std::move(done)] {
-            if (!alive)
+        QMetaObject::invokeMethod(qApp, [this, life, alive, records, done = std::move(done)] {
+            if (!alive || life.expired())   // the list can go before the context
                 return;
             if (*records)
                 takeRecords(**records);

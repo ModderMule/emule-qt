@@ -93,8 +93,15 @@ void BackgroundFileWriter::discard(const QString& path)
     std::unique_lock lock(m_mutex);
     dropQueued(path);
     // the caller may save it itself next, with a new .bak
-    laneOf(path).late.forgetIf([beside = path + u'.'](const QString& p) { return p.startsWith(beside); });
-    waitNotWriting(lock, [&path](const QString& p) { return p == path; });
+    const QString beside = path + u'.';
+    Lane& lane = laneOf(path);
+    lane.late.forgetIf([&beside](const QString& p) { return p.startsWith(beside); });
+    // such a removal being tried right now: waited for, not tried again
+    if (lane.writing && lane.writingJob.removesPath && lane.writing->startsWith(beside))
+        lane.dropped = true;
+    waitNotWriting(lock, [&](const QString& p) {
+        return p == path || (p.startsWith(beside) && lane.writing == p && lane.writingJob.removesPath);
+    });
 }
 
 void BackgroundFileWriter::removeLater(const QString& path, QStringList others)

@@ -12,6 +12,7 @@
 #include "Ed3kRooms.h"
 
 #include "prefs/Preferences.h"
+#include "protocol/ED2KLink.h"
 
 #include <QDateTime>
 #include <QObject>
@@ -119,7 +120,7 @@ std::optional<ffi::PostId> replyOf(const QString& hex, bool* bad)
 /// `dn` of a room link (room.md §1.3), empty without.
 QString linkName(const QString& link)
 {
-    return QUrlQuery(link.mid(link.indexOf(QLatin1Char('?')) + 1)).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded).trimmed();
+    return ed3kLinkQuery(link).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded).trimmed();
 }
 
 QCborMap roomToCbor(const Rooms& rooms, const Rooms::Room& r)

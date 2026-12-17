@@ -337,7 +337,8 @@ int IPFilter::loadFromDefaultFile(const QString& configDir)
 void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<void(int entries)> done)
 {
     QPointer<IPFilter> self(this);
-    QThreadPool::globalInstance()->start([self, configDir, done = std::move(done)]() mutable {
+    const quint64 gen = ++m_loadGen;
+    QThreadPool::globalInstance()->start([self, gen, configDir, done = std::move(done)]() mutable {
         // parsed into a filter of the worker's own; its ranges are moved over
         struct Parsed {
             std::vector<IPFilterEntry> v4;
@@ -354,15 +355,20 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
             parsed->v6 = std::move(tmp.m_entries6);
             parsed->modified = tmp.m_modified;
         }
-        QMetaObject::invokeMethod(qApp, [self, parsed, done = std::move(done)] {
+        QMetaObject::invokeMethod(qApp, [self, gen, parsed, done = std::move(done)] {
             if (!self)
                 return;
-            self->removeAllFilters();
-            self->m_entries = std::move(parsed->v4);
-            self->m_entries6 = std::move(parsed->v6);
-            self->m_modified = parsed->modified;
-            if (parsed->loaded) {
-                emit self->filterLoaded(self->entryCount());
+            if (gen == self->m_loadGen) {   // else a newer load or a clear decides
+                // swapped, not cleared first: peers would go unfiltered until the list is back
+                self->m_entries = std::move(parsed->v4);
+                self->m_entries6 = std::move(parsed->v6);
+                self->m_lastHit = nullptr;
+                self->m_lastHit6 = nullptr;
+                self->m_modified = parsed->modified;
+                if (parsed->loaded)
+                    emit self->filterLoaded(self->entryCount());
+                else
+                    emit self->filterCleared();   // no file, or not readable
                 emit self->filterChanged();
             }
             if (done)
@@ -858,6 +864,7 @@ bool IPFilter::removeFilter(int index)
 
 void IPFilter::removeAllFilters()
 {
+    ++m_loadGen;   // a load still out must not bring them back
     m_entries.clear();
     m_entries6.clear();
     m_lastHit = nullptr;
@@ -1008,6 +1015,11 @@ bool IPFilter::parseIPv6Line(const std::string& line, std::array<uint8, 16>& sta
     }
 
     if (parseV6RangeSpec(spec, start, end))
+        return true;
+
+    // "<range> # note"; a PeerGuardian description may hold a '#' too, so only when this parses
+    if (const auto hash = spec.find('#'); hash != std::string::npos
+        && parseV6RangeSpec(trimmed(spec.substr(0, hash)), start, end))
         return true;
 
     // PeerGuardian style, "description:<range>". The description itself may contain

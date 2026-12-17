@@ -54,8 +54,7 @@ namespace {
 /// The query of an ed3k link (after '?')
 QUrlQuery ed3kQuery(const QString& link)
 {
-    const qsizetype q = link.indexOf(QLatin1Char('?'));
-    return QUrlQuery(q < 0 ? QString() : link.mid(q + 1));
+    return ed3kLinkQuery(link);
 }
 
 using Ed3kLinkActions::errorText;
@@ -501,7 +500,7 @@ void ExternalLinkHandler::openEd3kSet(const QString& link, bool noWebsite)
     }
     // a paid one is followed first: its files open with a pass (Ed3kSetsDialog)
     QPointer<MainWindow> window = m_mainWindow;
-    const QString name = QUrlQuery(link.mid(link.indexOf(QLatin1Char('?')) + 1)).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
+    const QString name = query.queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
     // file-set.md §2.3: nothing downloads before the user says so
     const QString text = noWebsite ? tr("This ed3k set is no website. Follow it?")
                                    : tr("Follow this ed3k set%1?\n\nIts files go to a folder of the set's own, below the incoming folder.")
@@ -740,7 +739,7 @@ void ExternalLinkHandler::addEd3kFileLink(const QString& link, bool alwaysAsk)
         return;
     }
     // #119: asked as an eD2K link is
-    const QString dn = QUrlQuery(link.mid(link.indexOf(QLatin1Char('?')) + 1))
+    const QString dn = ed3kQuery(link)
                            .queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
     if (!confirmClickedDownload(tr("ed3k link"), dn, alwaysAsk))
         return;

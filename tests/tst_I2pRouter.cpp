@@ -276,6 +276,7 @@ void tst_I2pRouter::i2pHostsTakeTheRouterProxy()
     QVERIFY(Nam::isI2pHost(QStringLiteral("insulaocculta.i2p")));
     QVERIFY(Nam::isI2pHost(QStringLiteral("ABC.b32.I2P")));
     QVERIFY(!Nam::isI2pHost(QStringLiteral("i2p.example.org")));
+    QVERIFY(Nam::isI2pHost(QStringLiteral("insulaocculta.i2p.")));
     QCOMPARE(Nam::timeoutFor(QUrl(QStringLiteral("http://x.i2p/a")), 30000), Nam::kI2pMinTimeoutMs);
     QCOMPARE(Nam::timeoutFor(QUrl(QStringLiteral("http://example.org/a")), 30000), 30000);
 

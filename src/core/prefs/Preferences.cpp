@@ -5754,6 +5754,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
         p.value(QStringLiteral("usenetMetaSelectedFileOnly")).toBool(true);
     m_data->usenetShareFiles          = p.value(QStringLiteral("usenetShareFiles")).toBool(true);
     m_data->usenetDownloadDir         = p.value(QStringLiteral("usenetDownloadDir")).toString();
+    m_data->usenetDirect              = p.value(QStringLiteral("usenetDirect")).toBool(false);
 
     // BitTorrent. Defaults for a key an older daemon does not send.
     {
@@ -5767,6 +5768,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
         m_data->btListenPort  = static_cast<uint16>(
             num("btListenPort", kDefaultBtListenPort, 1, 65535));
         m_data->btDownloadDir = p.value(QStringLiteral("btDownloadDir")).toString();
+        m_data->btWatchDir = p.value(QStringLiteral("btWatchDir")).toString();
         m_data->btMaxDownloadKb = static_cast<uint32>(num("btMaxDownloadKb", 0, 0, kMaxU32));
         m_data->btMaxUploadKb   = static_cast<uint32>(num("btMaxUploadKb", 0, 0, kMaxU32));
         m_data->btStopAfterMetadata = p.value(QStringLiteral("btStopAfterMetadata")).toBool(false);

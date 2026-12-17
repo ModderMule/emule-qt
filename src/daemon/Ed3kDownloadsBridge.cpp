@@ -719,10 +719,7 @@ void detailsOf(const QString& hexRoot, bool generalOnly, QObject* guard,
         MediaInfo mi;
         if (media && extractMediaInfo(path, mi))
             insertMediaInfoFields(m, mi);
-        QCoreApplication* const app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [m = std::optional(std::move(m)), reply, guard] {
+        postToMainThread([m = std::optional(std::move(m)), reply, guard] {
             if (guard)
                 reply(m);
         });

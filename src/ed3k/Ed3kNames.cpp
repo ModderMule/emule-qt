@@ -10,6 +10,7 @@
 #include "Ed3kStore.h"
 
 #include "net/DohResolver.h"
+#include "protocol/ED2KLink.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
@@ -392,7 +393,7 @@ std::optional<Ed3kNames::SetRef> Ed3kNames::parseSetLink(const QString& link)
     const QString l = link.trimmed();
     if (!l.startsWith(QLatin1String("ed3k:set?"), Qt::CaseInsensitive))
         return std::nullopt;
-    const QUrlQuery q(l.mid(9));
+    const QUrlQuery q = ed3kLinkQuery(l);
     // file-set.md §5.4: key, id, path once each; a hidden (s) or paid set is no website here
     for (const char* once : {"key", "id", "path"})
         if (q.allQueryItemValues(QString::fromLatin1(once)).size() > 1)

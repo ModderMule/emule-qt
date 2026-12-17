@@ -1149,13 +1149,16 @@ void SearchResultsModel::updateParGroups()
     }
 
     // owners gone with their rows: their child rows went with them
+    bool ownerRemoved = false;   // its PAR2 rows are listed on their own again
     for (auto it = m_parKids.begin(); it != m_parKids.end();) {
-        if (rowOfUid(it.key()) < 0)
+        if (rowOfUid(it.key()) < 0) {
             it = m_parKids.erase(it);
-        else
+            ownerRemoved = true;
+        } else {
             ++it;
+        }
     }
-    if (groups == m_parKids)
+    if (!ownerRemoved && groups == m_parKids)
         return;
 
     QSet<quintptr> owners;

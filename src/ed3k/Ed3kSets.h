@@ -314,6 +314,7 @@ private:
         bool whole = false;
         /// pinned here from a file or a search row, not by its author's link
         bool fromFile = false;
+        bool startPaused = false;   ///< taken paused before its list of files was here
         bool fetching = false;    ///< fileOnly: its manifest is on the way
         int category = 0;
         int priority = 1;

@@ -4,6 +4,7 @@
 
 #include "app/VersionManifest.h"
 #include "app/AppConfig.h"   // version bump recompiles this file: fresh buildDate()
+#include "protocol/ED2KLink.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -188,7 +189,8 @@ VersionManifestInfo parse(const QByteArray& json)
     // only a well-formed source link; the core checks it again
     const QJsonObject nodes = obj.value(QStringLiteral("ed3kNodes")).toObject();
     if (const QString link = nodes.value(QStringLiteral("link")).toString().trimmed();
-        link.startsWith(QLatin1String("ed3k:nodes?"), Qt::CaseInsensitive) && link.contains(QLatin1String("url=https"))) {
+        link.startsWith(QLatin1String("ed3k:nodes?"), Qt::CaseInsensitive)
+        && QUrl(ed3kLinkQuery(link).queryItemValue(QStringLiteral("url"), QUrl::FullyDecoded)).scheme() == QLatin1String("https")) {
         info.ed3kNodes.link = link;
         info.ed3kNodes.created = QDateTime::fromString(nodes.value(QStringLiteral("created")).toString(), Qt::ISODate);
         info.ed3kNodes.nodes = int(nodes.value(QStringLiteral("nodes4")).toInteger(0) + nodes.value(QStringLiteral("nodes6")).toInteger(0));

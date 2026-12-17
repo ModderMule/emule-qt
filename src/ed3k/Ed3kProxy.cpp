@@ -1846,18 +1846,12 @@ void Ed3kProxy::readDiskFree()
     diskPool().start([self = QPointer<Ed3kProxy>(this), dir = m_storeDir, state = stateDir(m_configDir)] {
         const QStorageInfo disk(QFileInfo::exists(dir) ? dir : state);
         const std::uint64_t free = disk.isValid() ? std::uint64_t(disk.bytesAvailable()) : std::numeric_limits<std::uint64_t>::max();
-        auto* app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(
-            app,
-            [self, dir, free] {
-                if (!self || self->m_diskFreeReading != dir)
-                    return;   // another folder meanwhile
-                self->m_diskFreeReading.reset();
-                self->m_diskFree = free;
-            },
-            Qt::QueuedConnection);
+        postToMainThread([self, dir, free] {
+            if (!self || self->m_diskFreeReading != dir)
+                return;   // another folder meanwhile
+            self->m_diskFreeReading.reset();
+            self->m_diskFree = free;
+        });
     });
 }
 

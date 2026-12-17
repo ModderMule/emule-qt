@@ -943,6 +943,11 @@ private:
     [[nodiscard]] static QString hashPathOf(const QString& partFile);
     void count(uint64 HosterCounters::* field, uint64 n = 1);
     [[nodiscard]] QString itemsFile() const;
+    /// <temp>/ed3k-hoster: the resolver's scratch, a folder per run below it
+    [[nodiscard]] QString scratchDir() const;
+    [[nodiscard]] static const QString& scratchRun();
+    /// Any thread: the scratch of earlier runs
+    static void removeOldScratch(const QString& dir);
     [[nodiscard]] QString workDir(quint32 id) const;
     /// an ask's jd-/tail-/sample- dir, then its item's work dir when that is empty
     static void dropAskDir(const QString& dir, bool whenFree = false);

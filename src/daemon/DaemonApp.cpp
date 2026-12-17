@@ -1007,8 +1007,9 @@ bool DaemonApp::start()
             std::memcpy(h.data(), hash, h.size());
             hint = ::ed3k::userHashHint(h);
         }
+        // a place in either direction: the peer here, or this client there
         if (hint)
-            return u->hasNodeStarting(*hint);
+            return u->hasNodeStarting(*hint) || u->hasPlaceAtNodeStarting(*hint);
         // no derived hash: same public IP queued on ed3k for the same file
         return root && std::ranges::any_of(addrs, [&](const Address& a) { return u->hasPeerAt(a.toQHostAddress(), *root); });
     };

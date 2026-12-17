@@ -203,6 +203,9 @@ struct UsenetPostResult {
 
     UsenetUnpackOutcome unpackOutcome = UsenetUnpackOutcome::NotRun;
 
+    /// A publish cut off by a stop, going on: a staged file may have its name already.
+    bool resumed = false;
+
     /// A media release carrying files it must not, bare names. Not a failure:
     /// the queue decides, from the user's setting, whether that pauses or fails
     /// the item, and nothing was published.

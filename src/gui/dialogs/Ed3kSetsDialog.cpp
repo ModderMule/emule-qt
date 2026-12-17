@@ -9,6 +9,7 @@
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
+#include "protocol/ED2KLink.h"
 #include "utils/Clipboard.h"
 #include "utils/FileTypeFilter.h"
 #include "utils/Log.h"
@@ -1225,8 +1226,7 @@ QCborMap Ed3kSetsDialog::saleOfLink(const QString& link) const
 {
     // ed3k:live?key=…&id=…: the channel key and id name the sale
     const auto keyId = [](const QString& l) {
-        const qsizetype q = l.indexOf(QLatin1Char('?'));
-        const QUrlQuery query(q < 0 ? QString() : l.mid(q + 1));
+        const QUrlQuery query = ed3kLinkQuery(l);
         return std::pair{query.queryItemValue(QStringLiteral("key")), query.queryItemValue(QStringLiteral("id"))};
     };
     const auto want = keyId(link);

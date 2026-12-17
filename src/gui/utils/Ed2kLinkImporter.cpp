@@ -65,7 +65,7 @@ Ed2kLinkImporter::Ed3kLinkHandler s_ed3kLinkHandler;
 /// The dn= of an ed3k link, decoded; empty without one.
 QString ed3kLinkName(const QString& link)
 {
-    return QUrlQuery(link.mid(link.indexOf(u'?') + 1)).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
+    return ed3kLinkQuery(link).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
 }
 
 /// Clipboard ed3k file links: asks the core which it has (GetKnownTypes, as for eD2K) and
@@ -400,10 +400,7 @@ bool Ed2kLinkImporter::isEd3kClipboardFileLink(const QString& link)
 
 QString Ed2kLinkImporter::ed3kKnownKey(const QString& link)
 {
-    const qsizetype q = link.indexOf(u'?');
-    if (q < 0)
-        return {};
-    const QUrlQuery query(link.mid(q + 1));
+    const QUrlQuery query = ed3kLinkQuery(link);
     QString b3 = query.queryItemValue(QStringLiteral("b3"));
     while (b3.endsWith(u'='))
         b3.chop(1);   // padding allowed (spec 13.2)
@@ -419,7 +416,8 @@ QString Ed2kLinkImporter::ed3kKnownKey(const QString& link)
 
 bool Ed2kLinkImporter::hasEd3kClipboardFileLink(const QString& text)
 {
-    if (!text.contains(QStringLiteral("ed3k:file?"), Qt::CaseInsensitive))
+    // a web share link has its '?' encoded
+    if (!text.contains(QStringLiteral("ed3k:file?"), Qt::CaseInsensitive) && !text.contains(QStringLiteral("/open/#"), Qt::CaseInsensitive))
         return false;
     return std::ranges::any_of(splitLinks(text), [](const QString& l) { return isEd3kClipboardFileLink(l); });
 }

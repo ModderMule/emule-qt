@@ -236,6 +236,25 @@ bool UsenetQueueStore::save(const UsenetQueueItem& item)
             out.endLine();
         }
     }
+    if (!item.pendingPublish.isEmpty()) {
+        // optional like publishedPaths; three lines per file
+        out.raw("pendingPublish:\n");
+        for (const auto& [source, staged, finalPath] : item.pendingPublish) {
+            for (const QString* path : {&source, &staged, &finalPath}) {
+                out.raw("  - ");
+                out.str(*path);
+                out.endLine();
+            }
+        }
+        if (!item.pendingConsumed.isEmpty()) {
+            out.raw("pendingConsumed:\n");
+            for (const QString& path : item.pendingConsumed) {
+                out.raw("  - ");
+                out.str(path);
+                out.endLine();
+            }
+        }
+    }
     if (!item.requestedPar2.isEmpty()) {
         QList<int> requested(item.requestedPar2.cbegin(), item.requestedPar2.cend());
         std::sort(requested.begin(), requested.end());   // stable file, readable diffs
@@ -663,6 +682,19 @@ bool UsenetQueueStore::load(const QString& path, UsenetQueueItem& out, QString& 
                 if (!published.isEmpty())
                     out.publishedPaths.append(published);
             }
+        }
+
+        const auto pathList = [&root](const char* key) {
+            QStringList paths;
+            if (const auto list = root[key]; list && list.IsSequence())
+                for (const auto& entry : list)
+                    paths.append(QString::fromStdString(entry.as<std::string>(std::string{})));
+            return paths;
+        };
+        if (const QStringList pending = pathList("pendingPublish"); pending.size() % 3 == 0) {
+            for (qsizetype i = 0; i < pending.size(); i += 3)
+                out.pendingPublish.append({pending.at(i), pending.at(i + 1), pending.at(i + 2)});
+            out.pendingConsumed = pathList("pendingConsumed");
         }
 
         if (const auto requested = root["requestedPar2"]; requested && requested.IsSequence()) {

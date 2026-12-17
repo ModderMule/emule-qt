@@ -7,6 +7,7 @@
 #include "Ed3kSession.h"
 
 #include "prefs/Preferences.h"
+#include "protocol/ED2KLink.h"
 #include "utils/Log.h"
 
 #include <QCborArray>
@@ -1293,7 +1294,7 @@ Ed3kRooms::Room& Ed3kRooms::track(const ffi::Room& room, const QString& link, co
     r.link = link;
     r.nick = nick;
     r.key = key;
-    r.isPrivate = QUrlQuery(link.mid(link.indexOf(QLatin1Char('?')) + 1)).hasQueryItem(QStringLiteral("s"));
+    r.isPrivate = ed3kLinkQuery(link).hasQueryItem(QStringLiteral("s"));
     // a restart: the posts of the last run before the network's history comes
     if (added)
         loadPosts(r);
@@ -1361,7 +1362,7 @@ void Ed3kRooms::setChatPeer(const ffi::Room& chat, const ffi::Room& from, const 
 
 QString Ed3kRooms::linkIdent(const QString& link)
 {
-    const QUrlQuery q(link.mid(link.indexOf(QLatin1Char('?')) + 1));
+    const QUrlQuery q = ed3kLinkQuery(link);
     return q.queryItemValue(QStringLiteral("key")).toLower() + QLatin1Char('/') + q.queryItemValue(QStringLiteral("id")).toLower();
 }
 
@@ -1955,8 +1956,7 @@ QString Ed3kRooms::linkWithName(const QString& link, const QString& title)
 bool Ed3kRooms::sameRoomLink(const QString& a, const QString& b)
 {
     const auto ident = [](const QString& link) {
-        const qsizetype q = link.indexOf(QLatin1Char('?'));
-        const QUrlQuery query(q < 0 ? QString() : link.mid(q + 1));
+        const QUrlQuery query = ed3kLinkQuery(link);
         return std::pair{query.queryItemValue(QStringLiteral("key")).toLower(), query.queryItemValue(QStringLiteral("id")).toLower()};
     };
     const auto x = ident(a);
@@ -1965,10 +1965,7 @@ bool Ed3kRooms::sameRoomLink(const QString& a, const QString& b)
 
 std::optional<ffi::Key32> Ed3kRooms::linkKey(const QString& link)
 {
-    const qsizetype q = link.indexOf(QLatin1Char('?'));
-    if (q < 0)
-        return std::nullopt;
-    return keyFromText(QUrlQuery(link.mid(q + 1)).queryItemValue(QStringLiteral("key")));
+    return keyFromText(ed3kLinkQuery(link).queryItemValue(QStringLiteral("key")));
 }
 
 void Ed3kRooms::dialDevPeer()

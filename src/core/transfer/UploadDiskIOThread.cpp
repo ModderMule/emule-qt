@@ -359,13 +359,18 @@ void UploadDiskIOThread::releaseFile(const QString& path)
 #ifndef Q_OS_WIN
     // Open or being read does not stop a rename or delete here: run() closes them, no wait
     // on a drive that may hang.
-    std::lock_guard lock(m_readerMutex);
-    for (auto& reader : open) {
-        reader->retired = true;
-        m_closing.push_back(std::move(reader));
-    }
-    if (!m_closing.empty())
+    {
+        std::lock_guard lock(m_readerMutex);
+        for (auto& reader : open) {
+            reader->retired = true;
+            m_closing.push_back(std::move(reader));
+        }
+        if (m_closing.empty())
+            return;
         m_haveReaders.store(true);
+    }
+    { std::lock_guard lock(m_mutex); }   // run() is before its check or already waiting
+    m_condition.notify_one();
 #else
     // The caller renames or deletes next: wait for a read in progress, then close
     for (const auto& reader : open) {

@@ -123,6 +123,8 @@ public:
 
     bool on_handshake(lt::span<char const>) override
     {
+        if (m_gone || m_pc.is_disconnecting())
+            return true;   // refused already (BtPeerGate)
         m_handshakeMs = nowMs();
         judge(m_handshakeMs);   // before it can ask for anything
         return true;
@@ -170,6 +172,9 @@ public:
         if (m_generation != m_torrent->state->generation.load() || m_seeding != m_torrent->seeding
             || m_private != m_torrent->isPrivate() || (m_banUntil != 0 && now >= m_banUntil))
             judge(now);
+        // letting it in again can drop it as redundant: a count now would stay for good
+        if (m_gone || m_pc.is_disconnecting())
+            return;
         if (m_reason == Reason::None && m_config.behaviour && watched())
             compare(now);
         if (m_reason != Reason::None && !m_pc.is_choked())
@@ -179,12 +184,14 @@ public:
     void on_disconnect(lt::error_code const&) override
     {
         m_gone = true;
-        if (!m_torrent->ledger || m_handshakeMs == 0)
+        if (m_handshakeMs == 0)
             return;
         const qint64 now = nowMs();
-        if (m_reason == Reason::None && m_config.behaviour && watched())
+        // gone before the first tick: what it took starts the ledger
+        if ((m_torrent->ledger || m_sent > 0) && m_reason == Reason::None && m_config.behaviour && watched())
             compare(now);
-        m_torrent->ledger->closed(m_net, m_conn, now);
+        if (m_torrent->ledger)
+            m_torrent->ledger->closed(m_net, m_conn, now);
     }
 
 private:

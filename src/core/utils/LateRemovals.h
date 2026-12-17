@@ -33,6 +33,8 @@ public:
         QDateTime born;        ///< tells it from a new file under the same name
         QStringList rmdirs;    ///< folders removed after it when empty
         int left = kRemoveRetries;
+        QDateTime modified;    ///< with size: the same where the file system has no birth time
+        qint64 size = 0;
     };
 
     /// Deletes @p path now; else what to add(): it is still held. Blocking, no lock held.
@@ -40,7 +42,9 @@ public:
     {
         if (!QFile::remove(path) && QFile::exists(path)) {
             logDebug([&]() -> QString { return QStringLiteral("%1 is still in use, removing it later").arg(path); });
-            return Item{.path = path, .born = QFileInfo(path).birthTime(), .rmdirs = std::move(rmdirs)};
+            const QFileInfo fi(path);
+            return Item{.path = path, .born = fi.birthTime(), .rmdirs = std::move(rmdirs),
+                        .modified = fi.lastModified(), .size = fi.size()};
         }
         for (const QString& dir : std::as_const(rmdirs))
             QDir().rmdir(dir);   // only an empty one
@@ -51,7 +55,9 @@ public:
     [[nodiscard]] static std::optional<Item> retry(Item item)
     {
         const QFileInfo fi(item.path);
-        if (fi.exists() && fi.birthTime() != item.born)
+        const bool same = item.born.isValid() ? fi.birthTime() == item.born
+                                              : fi.lastModified() == item.modified && fi.size() == item.size;
+        if (fi.exists() && !same)
             return std::nullopt;   // a new file took the name
         if (!QFile::remove(item.path) && QFile::exists(item.path)) {
             if (--item.left > 0)

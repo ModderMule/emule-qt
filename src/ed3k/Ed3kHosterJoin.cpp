@@ -413,6 +413,8 @@ QString Ed3kHosterJoin::setViaProxy(quint32 id, bool on)
         return QStringLiteral("already complete");
     if (e->moving)
         return QStringLiteral("being moved");
+    if (e->settling)   // whole, its last writes land
+        return QStringLiteral("already complete");
     if (on && (!m_buyer || m_prefs.proxyBuy == 0))
         return QStringLiteral("downloading through proxies is off");
     if (on && Ed3kProxyBuyer::publicLink(e->item.url).isEmpty())
@@ -536,7 +538,7 @@ void Ed3kHosterJoin::start()
     }
     beginStart();
     // the resolver's scratch of the last run; nothing of it is used again
-    removeDirTree(QFileInfo(workDir(0)).path());
+    removeOldScratch(scratchDir());
     scanTempDirs();
     finishStart();
 }
@@ -769,6 +771,8 @@ void Ed3kHosterJoin::pause(quint32 id)
         e->resumeAfterMove = false;
         return;
     }
+    if (e->settling)
+        return;   // whole: completes once its last writes landed, dropping them would lose those
     release(*e, true);
     setState(*e, State::Paused);
     save();
@@ -796,7 +800,7 @@ QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir, QString* folder, 
     Entry* e = find(id);
     if (!e || e->item.retired)
         return QStringLiteral("unknown item");
-    if (e->moving || e->hashing)
+    if (e->moving || e->hashing || e->settling)
         return QStringLiteral("busy");
     if (e->item.state == State::Complete) {
         if (folder)
@@ -865,6 +869,10 @@ QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir, QString* folder, 
         }
         changed(*e);
         save();
+        if (const auto del = std::exchange(e->removeAfterMove, std::nullopt)) {
+            remove(id, *del);
+            return;
+        }
         // stopped meanwhile: finishStart() resumes it
         if (m_started && std::exchange(e->resumeAfterMove, false))
             resume(id);
@@ -1279,8 +1287,7 @@ quint64 Ed3kHosterJoin::openContainer(const QByteArray& data, const QString& fil
     // the plugin goes by the extension; JD reads a file
     const QString name = safeName(QFileInfo(fileName).fileName(), QStringLiteral("links.dlc"));
     const quint64 token = m_nextContainer++;
-    const QString dir = QDir(m_tempDirs.isEmpty() ? joinDir(QStringLiteral("hoster")) : m_tempDirs.first())
-                            .filePath(QStringLiteral("ed3k-hoster/containers"));
+    const QString dir = QDir(scratchDir()).filePath(scratchRun() + QStringLiteral("/containers"));
     QDir().mkpath(dir);
     const QString path = QDir(dir).filePath(QStringLiteral("%1-%2").arg(token).arg(name));
     QFile f(path);
@@ -4786,10 +4793,30 @@ void Ed3kHosterJoin::forgetRemoved(const QStringList& urls)
         m_removed.save();
 }
 
-QString Ed3kHosterJoin::workDir(quint32 id) const
+QString Ed3kHosterJoin::scratchDir() const
 {
     return QDir(m_tempDirs.isEmpty() ? joinDir(QStringLiteral("hoster")) : m_tempDirs.first())
-        .filePath(QStringLiteral("ed3k-hoster/%1").arg(id));
+        .filePath(QStringLiteral("ed3k-hoster"));
+}
+
+const QString& Ed3kHosterJoin::scratchRun()
+{
+    static const QString run = QStringLiteral("run-%1-%2").arg(QCoreApplication::applicationPid()).arg(QDateTime::currentMSecsSinceEpoch());
+    return run;
+}
+
+void Ed3kHosterJoin::removeOldScratch(const QString& dir)
+{
+    // this run's may be in use already: a container opened, a start right after a stop
+    const QDir d(dir);
+    for (const QString& name : d.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot))
+        if (name != scratchRun())
+            removeDirTree(d.filePath(name));
+}
+
+QString Ed3kHosterJoin::workDir(quint32 id) const
+{
+    return QDir(scratchDir()).filePath(QStringLiteral("%1/%2").arg(scratchRun()).arg(id));
 }
 
 void Ed3kHosterJoin::dropAskDir(const QString& dir, bool whenFree)
@@ -4858,11 +4885,11 @@ void Ed3kHosterJoin::launchScan()
     if (forStart)
         m_startState = StartState::Scanning;
     // the resolver's scratch of the last run; nothing of it is used again (no ask before finishStart)
-    const QString scratch = forStart ? QFileInfo(workDir(0)).path() : QString();
+    const QString scratch = forStart ? scratchDir() : QString();
     QPointer<Ed3kHosterJoin> self(this);
     QThreadPool::globalInstance()->start([self, gen = m_scanGen, forStart, scratch, dirs = m_tempDirs, keys = itemKeys()] {
         if (!scratch.isEmpty())
-            removeDirTree(scratch);
+            removeOldScratch(scratch);
         flushBlobWrites();   // a .met still queued is listed too
         auto found = std::make_shared<ScanFound>();
         for (const QString& metPath : metFilesIn(dirs, kMetSuffix, /*subfolders*/ true))

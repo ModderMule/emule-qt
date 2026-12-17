@@ -66,6 +66,7 @@ private slots:
     void frozenProgress();
     void coldStartOnBigTorrent();
     void restartedProgress();
+    void slowHavesAfterReconnect();
     void excessiveDownload();
     void startsOverAfterAFinding();
 };
@@ -285,6 +286,26 @@ void tst_BtLeechRules::restartedProgress()
         ledger.closed(kPeer, conn, now);
     }
     QFAIL("never found");
+}
+
+void tst_BtLeechRules::slowHavesAfterReconnect()
+{
+    // no bitfield, what it has comes piece by piece after each handshake: no new start
+    BtProgressLedger ledger(kSize, kPiece, {});
+    qint64 now = 0;
+    qint64 have = 0;
+    for (quint64 conn = 1; conn <= 10; ++conn) {
+        for (qint64 told = std::min<qint64>(have, 1); told < have; told += 30) {
+            now += kSec;
+            QVERIFY(!ledger.update(kPeer, conn, 0, told * kMiB, now));
+        }
+        for (int i = 0; i < 9; ++i) {
+            now += kSec;
+            have += 10;
+            QVERIFY(!ledger.update(kPeer, conn, 10 * kMiB, have * kMiB, now));
+        }
+        ledger.closed(kPeer, conn, now);
+    }
 }
 
 void tst_BtLeechRules::excessiveDownload()

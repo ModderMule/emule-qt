@@ -185,13 +185,10 @@ void UploadQueue::onReadError(UpDownClient* client, const QString& filePath,
     diskPool().start([self = QPointer<UploadQueue>(this), served] {
         if (QFileInfo::exists(served))
             return;
-        QCoreApplication* const app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [self, served] {
+        postToMainThread([self, served] {
             if (self && self->m_sharedFiles)
                 self->m_sharedFiles->rescanDirectory(QFileInfo(served).absolutePath());
-        }, Qt::QueuedConnection);
+        });
     });
 }
 
@@ -553,13 +550,13 @@ bool UploadQueue::acceptNewClient(int curUploadSlots, uint32 datarate) const
         return false;
     // MFC lets UNLIMITED * 1024 wrap and relies on the ~1.4M result being out of reach
     // (srchybrid/UploadQueue.cpp:410); say it outright instead.
-    if (maxSpeed != UNLIMITED && static_cast<uint32>(curUploadSlots) >= maxSpeed * 1024 / tgtRate)
+    if (maxSpeed != UNLIMITED && static_cast<uint64>(curUploadSlots) >= uint64{maxSpeed} * 1024 / tgtRate)
         return false;
 
     // MFC's capacity test for an unlimited line (srchybrid/UploadQueue.cpp:413-416): an entered
     // capacity is in maxSpeed already (uploadLineKB), this is for the shipped default
     const uint32 capacity = thePrefs.maxGraphUploadRate();
-    return maxSpeed != UNLIMITED || capacity == 0 || static_cast<uint32>(curUploadSlots) < capacity * 1024 / tgtRate;
+    return maxSpeed != UNLIMITED || capacity == 0 || static_cast<uint64>(curUploadSlots) < uint64{capacity} * 1024 / tgtRate;
 }
 
 // ===========================================================================
@@ -691,15 +688,16 @@ uint32 UploadQueue::ladderSlotCount(uint32 datarate) const
         return datarate / upPerClient;
 
     // eMule 2026 bandwidth: higher slot floors for broadband. MFC default: max tier at >25 KB/s.
+    const auto bySpeed = static_cast<uint32>(std::min<uint64>(uint64{maxSpeed} * 1024 / upPerClient, UINT32_MAX));
     uint32 nMaxSlots;
     if (maxSpeed > 200)
-        nMaxSlots = std::max((maxSpeed * 1024) / upPerClient,
+        nMaxSlots = std::max(bySpeed,
                              static_cast<uint32>(MIN_UP_CLIENTS_ALLOWED + 5));
     else if (maxSpeed > 100)
-        nMaxSlots = std::max((maxSpeed * 1024) / upPerClient,
+        nMaxSlots = std::max(bySpeed,
                              static_cast<uint32>(MIN_UP_CLIENTS_ALLOWED + 4));
     else if (maxSpeed > 25)
-        nMaxSlots = std::max((maxSpeed * 1024) / upPerClient,
+        nMaxSlots = std::max(bySpeed,
                              static_cast<uint32>(MIN_UP_CLIENTS_ALLOWED + 3));
     else if (maxSpeed > 16)
         nMaxSlots = MIN_UP_CLIENTS_ALLOWED + 2;

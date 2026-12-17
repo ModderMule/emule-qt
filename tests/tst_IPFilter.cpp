@@ -192,6 +192,7 @@ void tst_IPFilter::loadFromFile_cidrAndSingleIPv4()
             "9.0.0.0/8 , 50 , big one\n"
             "20.1.1.1 # note\n"
             "2001:db8::/32\n"
+            "2001:db9::/32 # note\n"
             "030.000.000.000 - 030.000.000.009 , 100 , a range\n"
             "1.2.3.4/33\n"           // no such prefix
             "300.1.1.1\n"
@@ -200,8 +201,8 @@ void tst_IPFilter::loadFromFile_cidrAndSingleIPv4()
     f.close();
 
     IPFilter filter;
-    QCOMPARE(filter.loadFromFile(path), 6);
-    QCOMPARE(filter.entryCountV6(), 1);
+    QCOMPARE(filter.loadFromFile(path), 7);
+    QCOMPARE(filter.entryCountV6(), 2);
     const auto& e = filter.entries();
     QCOMPARE(e.size(), std::size_t{5});
     QCOMPARE(e[0].start, 0x01020300u);

@@ -32,6 +32,7 @@
 #include "server/ServerList.h"
 #include "server/Server.h"
 #include "stats/Statistics.h"
+#include "utils/DiskPool.h"
 #include "utils/Log.h"
 #include "utils/Opcodes.h"
 #include "utils/PathUtils.h"
@@ -380,7 +381,7 @@ PartFile* DownloadQueue::fileByID(const uint8* hash) const
 
     std::array<uint8, 16> key;
     std::memcpy(key.data(), hash, key.size());
-    // the hash may have changed since it was listed
+    // checked against the file itself: a stale entry must not answer for another hash
     if (const auto it = m_byHash.find(key); it != m_byHash.end() && md4equ(it->second->fileHash(), hash))
         return it->second;
     if (m_unindexed == 0)
@@ -2765,14 +2766,11 @@ void DownloadQueue::measureVolume(const QString& key, const QString& dir, bool s
     }();
     pool->start([self = QPointer<DownloadQueue>(this), key, dir] {
         const std::optional<uint64> free = eMule::tryFreeDiskSpace(dir);
-        // to the app, not to self: that may be gone by now
-        QCoreApplication* const app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [self, key, free] {
+        // by the app, not self: that may be gone by now
+        postToMainThread([self, key, free] {
             if (self)
                 self->onVolumeMeasured(key, free);
-        }, Qt::QueuedConnection);
+        });
     });
 }
 
