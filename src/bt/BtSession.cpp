@@ -5,6 +5,7 @@
 #include "session/BtLocateFiles.h"
 #include "session/BtPeerGate.h"
 #include "session/BtSettingsMap.h"
+#include "session/BtUploadGuard.h"
 #include "session/BtStorageCheck.h"
 #include "torrent/BtTorrentView.h"
 #include "app/AppContext.h"
@@ -551,6 +552,8 @@ struct BtSession::Impl {
     std::atomic<BtJoinDiskIo*> io{nullptr};
     /// drops I2P / direct peers after a torrent's I2P mode changed
     BtPeerGate peerGate;
+    /// no upload to leechers; set up in the constructor
+    std::unique_ptr<BtUploadGuard> uploadGuard;
     QTimer* timer = nullptr;
     std::map<QString, lt::torrent_handle> handles;
     std::map<QString, BtTorrentRow> rows;
@@ -1807,6 +1810,9 @@ BtSession::BtSession(QObject* parent)
     d->timer = new QTimer(this);
     d->timer->setInterval(kTickMs);
     connect(d->timer, &QTimer::timeout, this, &BtSession::tick);
+    d->uploadGuard = std::make_unique<BtUploadGuard>([guard = d->alive, this](const BtUploadBan& ban) {
+        Impl::postToSession(guard, this, [ban](BtSession* self) { self->noteUploadBan(ban); });
+    });
 }
 
 BtSession::~BtSession()
@@ -1852,6 +1858,8 @@ void BtSession::start(const BtSettings& settings)
     params.extensions = extensions(settings, d->peerGate);
     params.extensions.push_back(BtJoinDiskIo::pumpPlugin([impl = d.get()] { return impl->io.load(); }));
     params.extensions.push_back(d->peerGate.plugin());
+    d->uploadGuard->configure({settings.antiLeech, settings.banLeecherClients, settings.leechLimits});
+    params.extensions.push_back(d->uploadGuard->plugin());
     params.disk_io_constructor = BtJoinDiskIo::constructor([this](BtJoinDiskIo* io) { d->io = io; });
     try {
         d->ses = std::make_unique<lt::session>(std::move(params));
@@ -2052,6 +2060,7 @@ void BtSession::applySettings(const BtSettings& settings)
         || d->settings.seedMinSeeds != settings.seedMinSeeds)
         d->limitOverride.clear();
     d->settings = settings;
+    d->uploadGuard->configure({settings.antiLeech, settings.banLeecherClients, settings.leechLimits});
     if (!d->ses)
         return;
     if (settings.networkBlocked && !wasBlocked) {
@@ -2134,6 +2143,12 @@ void BtSession::setIpFilter(const std::vector<BtIpRange4>& v4, const std::vector
             d->ses->set_ip_filter(d->ipFilter);
     }
     logTorrentDebug([&]() -> QString { return QStringLiteral("BitTorrent: IP filter of %1 range(s)").arg(v4.size() + v6.size()); });
+}
+
+void BtSession::setUploadBlockList(const std::vector<BtIpRange4>& v4, const std::vector<BtIpRange6>& v6)
+{
+    d->uploadGuard->setList(BtAddressSet(v4, v6));
+    logTorrentDebug([&]() -> QString { return QStringLiteral("BitTorrent: upload IP filter of %1 range(s)").arg(v4.size() + v6.size()); });
 }
 
 quint64 BtSession::blockedPeers() const
@@ -4562,6 +4577,24 @@ void BtSession::locateLink(const QString& id)
         w->second.links.clear();
         self->d->finishLocate(id);
     });
+}
+
+void BtSession::noteUploadBan(const BtUploadBan& ban)
+{
+    QString reason;
+    switch (ban.reason) {
+    case BtUploadBan::Reason::None: return;
+    case BtUploadBan::Reason::IpList: reason = QStringLiteral("in the IP filter"); break;
+    case BtUploadBan::Reason::Client: reason = QStringLiteral("known leecher client (%1)").arg(ban.detail); break;
+    case BtUploadBan::Reason::Behaviour: reason = ban.detail; break;
+    }
+    const QString id = BtTorrentView::idOf(ban.hashes);
+    logTorrentDebug([&]() -> QString {
+        const auto row = torrent(id);
+        return QStringLiteral("BitTorrent: no upload to %1 (%2), \"%3\": %4")
+            .arg(ban.peer, ban.client, row ? row->name : id, reason);
+    });
+    emit uploadBanned(id, ban.peer, reason);
 }
 
 } // namespace eMule::bt

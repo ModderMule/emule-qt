@@ -97,6 +97,7 @@ SOURCES += \
     ApiEventFeeder.cpp \
     BtBridge.cpp \
     BtShareGuard.cpp \
+    BtUploadFilter.cpp \
     BtCreateBridge.cpp \
     BtFileIndex.cpp \
     LandedFiles.cpp \
@@ -158,6 +159,7 @@ HEADERS += \
     ApiEventFeeder.h \
     BtBridge.h \
     BtShareGuard.h \
+    BtUploadFilter.h \
     BtCreateBridge.h \
     BtFileIndex.h \
     LandedFiles.h \

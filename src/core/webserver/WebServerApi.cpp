@@ -2151,11 +2151,14 @@ QFuture<Result> WebServer::apiSearchDownload(const Call& c)
             return Registry::finished(error(404, s("No such result in this search")));
         if (!m_metaGrabBackend)
             return Registry::finished(error(503, s("Grabbing releases is not available")));
+        const qint64 category = c.integer(L("category"));
+        if (category >= qint64(thePrefs.categoryCount()))
+            return Registry::finished(error(400, s("Unknown category")));
         auto promise = std::make_shared<QPromise<Result>>();
         promise->start();
         QFuture<Result> future = promise->future();
         const QString name = result->fileName();
-        m_metaGrabBackend->grab(searchID, {raw}, [promise, hash, name](bool done, const QString& message) {
+        m_metaGrabBackend->grab(searchID, {raw}, int(category), [promise, hash, name](bool done, const QString& message) {
             promise->addResult(done ? ok(QJsonObject{{s("hash"), hash}, {s("fileName"), name}, {s("grabbed"), true}})
                                     : error(409, message.isEmpty() ? s("Could not be grabbed") : message));
             promise->finish();

@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <functional>
 #include <map>
 #include <mutex>
 
@@ -161,6 +162,9 @@ private slots:
     void resumeAfterRestart();
     void peersTrackersAndOptions();
     void ipFilterBlocksPeer();
+    void uploadBlockListStopsUploadsOnly();
+    void leecherClientGetsNoUpload();
+    void hiddenProgressIsBanned();
     void i2pOnlyDropsDirectPeers_data();
     void i2pOnlyDropsDirectPeers();
     void stopAfterMetadata();
@@ -176,7 +180,8 @@ private slots:
 private:
     void runJoin(bool spoil, bool deferred);
     /// Starts a seeder of a torrent of the payload; its port to `port`.
-    void startSeeder(BtSession& seeder, const Torrent& torrent, quint16& port, bool i2pMixed = false);
+    void startSeeder(BtSession& seeder, const Torrent& torrent, quint16& port, bool i2pMixed = false,
+                     const std::function<void(BtSettings&)>& tweak = {});
     static QString magnet(const Torrent& torrent, quint16 port);
     QByteArray readDownloaded(const BtSession& s, const QString& id) const;
 
@@ -537,6 +542,110 @@ void tst_BtLocalSwarm::ipFilterBlocksPeer()
     QTest::qWait(1000);
     QVERIFY(finished.isEmpty());
     QCOMPARE(leecher.torrent(added.id)->done, 0);
+    leecher.stop();
+    seeder.stop();
+}
+
+// #336: a listed peer stays connected and may serve us, but gets nothing until it is let in
+void tst_BtLocalSwarm::uploadBlockListStopsUploadsOnly()
+{
+    const auto watchLoopback = [](BtSettings& s) { s.leechLimits.localPeers = true; };
+    BtSession seeder;
+    quint16 port = 0;
+    seeder.setUploadBlockList({{0x7F000000u, 0x7FFFFFFFu}}, {});
+    startSeeder(seeder, m_v1, port, false, watchLoopback);
+    QVERIFY(port != 0);
+    const QString seedId = seeder.torrents().first().id;
+    QSignalSpy banned(&seeder, &BtSession::uploadBanned);
+
+    BtSession leecher;
+    BtSettings ls = settingsIn(m_dir, QStringLiteral("blockedLeech"));
+    watchLoopback(ls);
+    leecher.setUploadBlockList({{0x7F000000u, 0x7FFFFFFFu}}, {});   // its own list: downloads go on
+    leecher.start(ls);
+    QSignalSpy finished(&leecher, &BtSession::torrentFinished);
+    const BtAddResult added = leecher.addMagnet(magnet(m_v1, port));
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(!banned.isEmpty(), kTimeoutMs);
+    QCOMPARE(banned.first().at(0).toString(), seedId);
+    QVERIFY(banned.first().at(1).toString().startsWith(QStringLiteral("127.0.0.1:")));
+    QTest::qWait(4000);
+    QVERIFY(finished.isEmpty());
+    QCOMPARE(leecher.torrent(added.id)->done, 0);
+    QTRY_VERIFY(!seeder.peers(seedId).isEmpty());   // still connected
+    QCOMPARE(banned.count(), 1);
+
+    seeder.setUploadBlockList({}, {});
+    QTRY_VERIFY_WITH_TIMEOUT(!finished.isEmpty(), kTimeoutMs);
+    QCOMPARE(readDownloaded(leecher, added.id), m_payload);
+    leecher.stop();
+    seeder.stop();
+}
+
+void tst_BtLocalSwarm::leecherClientGetsNoUpload()
+{
+    const auto tweak = [](BtSettings& s) {
+        s.leechLimits.localPeers = true;
+        s.banLeecherClients = true;
+    };
+    BtSession seeder;
+    quint16 port = 0;
+    startSeeder(seeder, m_v1, port, false, tweak);
+    const QString seedId = seeder.torrents().first().id;
+    QSignalSpy banned(&seeder, &BtSession::uploadBanned);
+
+    BtSession leecher;
+    BtSettings ls = settingsIn(m_dir, QStringLiteral("xunleiLeech"));
+    ls.userAgent = QStringLiteral("Xunlei/0.0.1.2");
+    leecher.start(ls);
+    QSignalSpy finished(&leecher, &BtSession::torrentFinished);
+    const BtAddResult added = leecher.addMagnet(magnet(m_v1, port));
+    QTRY_VERIFY_WITH_TIMEOUT(!banned.isEmpty(), kTimeoutMs);
+    QVERIFY2(banned.first().at(2).toString().contains(QStringLiteral("xunlei")), qPrintable(banned.first().at(2).toString()));
+    QTest::qWait(3000);
+    QVERIFY(finished.isEmpty());
+    QTRY_VERIFY(!seeder.peers(seedId).isEmpty());   // still connected
+
+    // switched off: served again
+    BtSettings off = settingsIn(m_dir, QStringLiteral("seeder%1").arg(m_seeders));
+    seeder.applySettings(off);
+    QTRY_VERIFY_WITH_TIMEOUT(!finished.isEmpty(), kTimeoutMs);
+    QCOMPARE(readDownloaded(leecher, added.id), m_payload);
+    leecher.stop();
+    seeder.stop();
+}
+
+// a held piece is never reported: to the seeder the peer takes and takes and has nothing
+void tst_BtLocalSwarm::hiddenProgressIsBanned()
+{
+    const auto tweak = [](BtSettings& s) {
+        s.leechLimits = {.minTorrentSize = 1024 * 1024, .graceMs = 1000, .banMs = 60'000, .localPeers = true};
+        s.antiLeech = true;
+    };
+    BtSession seeder;
+    quint16 port = 0;
+    startSeeder(seeder, m_v1, port, false, tweak);
+    const QString seedId = seeder.torrents().first().id;
+    QSignalSpy banned(&seeder, &BtSession::uploadBanned);
+
+    BtSession honest;
+    honest.start(settingsIn(m_dir, QStringLiteral("honestLeech")));
+    QSignalSpy honestDone(&honest, &BtSession::torrentFinished);
+    honest.addMagnet(magnet(m_v1, port));
+    QTRY_VERIFY_WITH_TIMEOUT(!honestDone.isEmpty(), kTimeoutMs);
+    QTest::qWait(2500);   // past the grace time
+    QVERIFY(banned.isEmpty());
+    honest.stop();
+
+    BtSession leecher;
+    leecher.start(settingsIn(m_dir, QStringLiteral("hidingLeech")));
+    auto hook = std::make_shared<HoldHook>();
+    leecher.diskIo()->attach(m_v1.hashes, hook);
+    leecher.addMagnet(magnet(m_v1, port));
+    QTRY_VERIFY_WITH_TIMEOUT(!banned.isEmpty(), kTimeoutMs);
+    QTRY_VERIFY(!seeder.peers(seedId).isEmpty());   // still connected
+    qInfo("reason: %s", qPrintable(banned.first().at(2).toString()));
+    hook->release();
     leecher.stop();
     seeder.stop();
 }
@@ -998,7 +1107,8 @@ void tst_BtLocalSwarm::magnetDefaultTrackersWaitForMetadata()
     seeder.stop();
 }
 
-void tst_BtLocalSwarm::startSeeder(BtSession& seeder, const Torrent& torrent, quint16& port, bool i2pMixed)
+void tst_BtLocalSwarm::startSeeder(BtSession& seeder, const Torrent& torrent, quint16& port, bool i2pMixed,
+                                   const std::function<void(BtSettings&)>& tweak)
 {
     port = 0;
     // a state dir of its own: one of an earlier test would resume the torrent
@@ -1008,6 +1118,8 @@ void tst_BtLocalSwarm::startSeeder(BtSession& seeder, const Torrent& torrent, qu
         s.i2pEnabled = true;
         s.i2pMixed = true;
     }
+    if (tweak)
+        tweak(s);
     seeder.start(s);
     const BtAddResult r = seeder.addTorrentFile(torrent.bytes, m_seedDir);
     QCOMPARE(r.outcome, BtAddOutcome::Added);

@@ -153,6 +153,14 @@ public:
         scheduleSave();   // a session that never exits cleanly still keeps it
     }
 
+    /// Epoch seconds of the last "newer peers" notice (thePrefs.newerPeersNotice()); 0 = never.
+    [[nodiscard]] int64_t lastPeerNotice() const { return m_lastPeerNotice; }
+    void setLastPeerNotice(int64_t secs)
+    {
+        m_lastPeerNotice = secs;
+        scheduleSave();
+    }
+
     /// Claim .nzb with the desktop at every start, and give it up when off.
     ///
     /// GUI-only, and here rather than in preferences.yml for exactly the reason
@@ -711,6 +719,7 @@ private:
     bool m_windowMaximized = false;
     int  m_optionsLastPage = 0;
     int64_t m_lastVersionCheck = 0;
+    int64_t m_lastPeerNotice = 0;
     bool m_associateNzbFiles = true;
     bool m_associateTorrentFiles = true;
     bool m_associateDlcFiles = false;

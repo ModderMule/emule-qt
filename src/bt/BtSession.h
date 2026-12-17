@@ -28,6 +28,7 @@
 namespace eMule::bt {
 
 class BtJoinDiskIo;
+struct BtUploadBan;
 
 class BtSession : public QObject {
     Q_OBJECT
@@ -62,6 +63,9 @@ public:
     /// The app's IP filter (research doc §7.6): peers in these ranges are refused.
     /// Kept across stop/start; replaces the previous one. Empty = no filter.
     void setIpFilter(const std::vector<BtIpRange4>& v4, const std::vector<BtIpRange6>& v6);
+    /// Peers in these ranges get no upload; they stay connected and may serve us. Kept
+    /// across stop/start; empty = none.
+    void setUploadBlockList(const std::vector<BtIpRange4>& v4, const std::vector<BtIpRange6>& v6);
     /// peers refused by the filter since start
     [[nodiscard]] quint64 blockedPeers() const;
 
@@ -232,6 +236,9 @@ signals:
     void candidateMetadata(const QString& id);
     /// Every block written before the last flushCache (or finish) is on disk.
     void cacheFlushed(const QString& id);
+    /// A peer ("ip:port") gets no upload (antiLeech, banLeecherClients, setUploadBlockList);
+    /// once an hour per address and reason. @p reason: English
+    void uploadBanned(const QString& id, const QString& peer, const QString& reason);
 
 private slots:
     void drainAlerts();
@@ -244,6 +251,7 @@ private:
     void locateCopyNext(const QString& id);
     /// Locate Files: stopped, then the found files linked (linkLocated)
     void locateLink(const QString& id);
+    void noteUploadBan(const BtUploadBan& ban);
 
     struct Impl;
     std::unique_ptr<Impl> d;

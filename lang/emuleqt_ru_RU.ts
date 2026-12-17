@@ -501,7 +501,7 @@
 <context>
     <name>Ed3kKadModels</name>
     <message>
-        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+36"/>
+        <location filename="../src/gui/controls/Ed3kKadModels.cpp" line="+37"/>
         <source>%1 s</source>
         <translation>%1 с</translation>
     </message>
@@ -1536,7 +1536,7 @@ Trust the new certificate?</source>
         <translation type="vanished">Добавлен новый файл на приём.</translation>
     </message>
     <message>
-        <location line="+403"/>
+        <location line="+402"/>
         <source>Message from %1</source>
         <translation>Сообщение от %1</translation>
     </message>
@@ -1680,7 +1680,7 @@ Trust the new certificate?</source>
         <translation>Нормальный</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+3970"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+3979"/>
         <source>Test</source>
         <translation>Проверить</translation>
     </message>
@@ -2002,7 +2002,7 @@ Has comments</source>
         <translation type="vanished">Запуск BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1473"/>
+        <location filename="../src/gui/app/main.cpp" line="-1472"/>
         <source>Connecting to the core...</source>
         <translation>Подключение к ядру...</translation>
     </message>
@@ -2114,7 +2114,7 @@ Has comments</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5818"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+5836"/>
         <source>Bytes</source>
         <translation>байт</translation>
     </message>
@@ -3794,6 +3794,125 @@ M	сжатые данные ещё не полностью приняты
         <location line="+1"/>
         <source>SAM bridge error: %1</source>
         <translation>Ошибка SAM-моста: %1</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::BtSecurityPage</name>
+    <message>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
+        <source>Peers found here get no uploads from you. They stay connected, so you can still download from them. Bans show in the Torrent Verbose log.</source>
+        <translation>Найденные здесь пиры не получают от вас отдачу. Они остаются подключёнными, поэтому вы можете и дальше скачивать у них. Блокировки видны в журнале «Torrent подробно».</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Anti-Leecher</source>
+        <translation>Анти-личер</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Detect leechers by their behaviour</source>
+        <translation>Определять личеров по поведению</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Compares what a peer took from you with the progress it reports. Peers that hide or reset their progress, or take a torrent more than 1.5 times, get no uploads for 24 hours. Torrents under 50 MB are not checked.</source>
+        <translation>Сравнивает, сколько пир получил от вас, с прогрессом, о котором он сообщает. Пиры, которые скрывают или сбрасывают прогресс либо скачивают торрент более 1,5 раза, не получают отдачу 24 часа. Торренты меньше 50 МБ не проверяются.</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Ban known leecher clients</source>
+        <translation>Блокировать известные личер-клиенты</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>By peer ID and client name: offline downloaders and traffic burners such as Xunlei, QQDownload or hp/torrent. A client can fake both.</source>
+        <translation>По ID пира и имени клиента: офлайн-загрузчики и накрутчики трафика, такие как Xunlei, QQDownload или hp/torrent. Клиент может подделать и то, и другое.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>IP Filter (torrents only)</source>
+        <translation>IP-фильтр (только торренты)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Use the BTN IP filter</source>
+        <translation>Использовать IP-фильтр BTN</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>A public list of leecher addresses by the PeerBanHelper community (BTN-Collected-Rules, CC BY 4.0). Most of it bans whole cities in China, so it also hits honest peers there. The IP filter of the Security page is not changed.</source>
+        <translation>Открытый список адресов личеров от сообщества PeerBanHelper (BTN-Collected-Rules, CC BY 4.0). Большая его часть блокирует целые города в Китае, поэтому задевает и честных пиров. IP-фильтр на странице «Безопасность» не меняется.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Reload</source>
+        <translation>Перезагрузить</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Edit...</source>
+        <translation>Изменить...</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Update from URL: (filter.dat-, PeerGuardian- or CIDR-format, .gz/.zip accepted)</source>
+        <translation>Обновить по URL: (формат filter.dat, PeerGuardian или CIDR, можно .gz/.zip)</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+86"/>
+        <source>Load</source>
+        <translation>Нагрузка</translation>
+    </message>
+    <message>
+        <location line="-80"/>
+        <source>Update automatically every</source>
+        <translation>Обновлять автоматически каждые</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The list changes several times a day.</source>
+        <translation>Список меняется несколько раз в день.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source> hours</source>
+        <translation> ч</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <source>The list is on the core&apos;s computer: BT/ipfilter.dat in its config folder</source>
+        <translation>Список находится на компьютере ядра: BT/ipfilter.dat в его папке конфигурации</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Loading...</source>
+        <translation>Загрузка...</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location line="+5"/>
+        <source>IP Filter</source>
+        <translation>IP фильтр</translation>
+    </message>
+    <message>
+        <location line="-4"/>
+        <source>Failed to download IP filter: %1</source>
+        <translation>Не удалось загрузить IP фильтр: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>the core did not answer</source>
+        <translation>ядро не ответило</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+4"/>
+        <source>IP filter updated and reloaded (%n range(s)).</source>
+        <translation>
+            <numerusform>IP-фильтр обновлён и перезагружен (%n диапазон).</numerusform>
+            <numerusform>IP-фильтр обновлён и перезагружен (%n диапазона).</numerusform>
+            <numerusform>IP-фильтр обновлён и перезагружен (%n диапазонов).</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -8382,7 +8501,7 @@ Make a new anonymous key?</source>
 <context>
     <name>eMule::Ed3kKadLookupsModel</name>
     <message>
-        <location line="+36"/>
+        <location line="+30"/>
         <source>Number</source>
         <translation>Номер</translation>
     </message>
@@ -21752,12 +21871,12 @@ You are running %2. Open the eMule Qt website?</source>
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1376"/>
+        <location line="+1421"/>
         <source>Version Check</source>
         <translation>Проверка версии</translation>
     </message>
     <message>
-        <location line="-1382"/>
+        <location line="-1427"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>У вас последняя версия eMule Qt (v%1).</translation>
     </message>
@@ -21816,12 +21935,12 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1907"/>
+        <location line="+1952"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Отсоединён</translation>
     </message>
     <message>
-        <location line="-1898"/>
+        <location line="-1943"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>eD2K сервер: %1  (%2 пользователей)</translation>
     </message>
@@ -21862,12 +21981,12 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1812"/>
+        <location line="+1857"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Отсоединён</translation>
     </message>
     <message>
-        <location line="-1763"/>
+        <location line="-1808"/>
         <source>ed3k: Connected</source>
         <translation>ed3k: Соединён</translation>
     </message>
@@ -21947,7 +22066,32 @@ IPv6: %5
         <translation>Приём: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+686"/>
+        <location line="+506"/>
+        <source>Newer Version in Use</source>
+        <translation>Используется более новая версия</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Other nodes on the ed3k network run eMule Qt %1 or newer. You are running %2, and there was no version check in the last %3 days.</source>
+        <translation>Другие узлы сети ed3k используют eMule Qt %1 или новее. У вас версия %2, и за последние %3 дн. проверки версии не было.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Check for a new version now?</source>
+        <translation>Проверить наличие новой версии сейчас?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Check Now</source>
+        <translation>Проверить сейчас</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Later</source>
+        <translation>Позже</translation>
+    </message>
+    <message>
+        <location line="+216"/>
         <source>Backup Config...</source>
         <translation>Резервная копия настроек...</translation>
     </message>
@@ -22071,19 +22215,19 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="vanished">Приём: %1(%2)</translation>
     </message>
     <message>
-        <location line="-2813"/>
-        <location line="+1618"/>
+        <location line="-2858"/>
+        <location line="+1663"/>
         <source>Up: %1</source>
         <translation>Отдача: %1</translation>
     </message>
     <message>
-        <location line="-1617"/>
-        <location line="+1622"/>
+        <location line="-1662"/>
+        <location line="+1667"/>
         <source>Down: %1</source>
         <translation>Приём: %1</translation>
     </message>
     <message>
-        <location line="-1576"/>
+        <location line="-1621"/>
         <source>Connected</source>
         <translation>Соединён</translation>
     </message>
@@ -22192,7 +22336,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>Запись журнала</translation>
     </message>
     <message>
-        <location line="+234"/>
+        <location line="+279"/>
         <source>eMule Log</source>
         <translation>Журнал eMule</translation>
     </message>
@@ -22222,7 +22366,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>Помощник первого запуска eMule...</translation>
     </message>
     <message>
-        <location line="-972"/>
+        <location line="-1017"/>
         <source>Unlimited</source>
         <translation>Без ограничений</translation>
     </message>
@@ -22251,7 +22395,7 @@ Double-click to change</source>
         <translation>Проверка порта не пройдена: зонд не дошёл</translation>
     </message>
     <message>
-        <location line="+756"/>
+        <location line="+801"/>
         <source>IP Filter...</source>
         <translation>IP-фильтр...</translation>
     </message>
@@ -24662,37 +24806,37 @@ Download it again?</source>
         <translation>Остановить раздачу торрента, когда трекер сообщит о таком количестве других сидов.</translation>
     </message>
     <message>
-        <location line="-6339"/>
+        <location line="-6347"/>
         <location line="+518"/>
         <source>Options</source>
         <translation>Настройки</translation>
     </message>
     <message>
         <location line="-437"/>
-        <location line="+2653"/>
+        <location line="+2661"/>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
-        <location line="-2652"/>
-        <location line="+2653"/>
+        <location line="-2660"/>
+        <location line="+2661"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="-2652"/>
-        <location line="+7174"/>
+        <location line="-2660"/>
+        <location line="+7182"/>
         <source>Apply</source>
         <translation>Применить</translation>
     </message>
     <message>
-        <location line="-7173"/>
+        <location line="-7181"/>
         <source>Help</source>
         <translation>Помощь</translation>
     </message>
     <message>
         <location line="+323"/>
-        <location line="+2627"/>
+        <location line="+2635"/>
         <location line="+58"/>
         <location line="+6"/>
         <location line="+4"/>
@@ -24704,7 +24848,7 @@ Download it again?</source>
         <translation>IP фильтр</translation>
     </message>
     <message>
-        <location line="-2741"/>
+        <location line="-2749"/>
         <source>IP filter reloaded: %1 entries.</source>
         <translation>IP фильтр перезагружен: %1 записей.</translation>
     </message>
@@ -24714,7 +24858,7 @@ Download it again?</source>
         <translation>Настройки -&gt; %1 -&gt; %2</translation>
     </message>
     <message>
-        <location line="+173"/>
+        <location line="+174"/>
         <source>I2P</source>
         <translation>I2P</translation>
     </message>
@@ -24729,15 +24873,15 @@ Download it again?</source>
         <translation>Расширенные настройки</translation>
     </message>
     <message>
-        <location line="-72"/>
-        <location line="+73"/>
-        <location line="+3115"/>
+        <location line="-73"/>
+        <location line="+74"/>
+        <location line="+3122"/>
         <location line="+3655"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-7497"/>
+        <location line="-7505"/>
         <source>Search options</source>
         <translation>Поиск в настройках</translation>
     </message>
@@ -24770,20 +24914,20 @@ Enter: следующая страница, Esc: очистить</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+71"/>
-        <location line="+4530"/>
+        <location line="+72"/>
+        <location line="+4537"/>
         <location line="+2240"/>
-        <location line="+3028"/>
+        <location line="+3031"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
     <message>
-        <location line="-9855"/>
+        <location line="-9865"/>
         <source>Hoster Upload</source>
         <translation>Загрузка на хостеры</translation>
     </message>
     <message>
-        <location line="+199"/>
+        <location line="+206"/>
         <source>User Name</source>
         <translation>Имя клиента</translation>
     </message>
@@ -24874,8 +25018,8 @@ Enter: следующая страница, Esc: очистить</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>When off, eMule Qt still checks once a week, but only tells you about an update that is required.</source>
-        <translation>Если выключено, eMule Qt всё равно проверяет раз в неделю, но сообщает только об обязательном обновлении.</translation>
+        <source>When off, eMule Qt never checks by itself, not even for a required update. You can still check from the Tools menu.</source>
+        <translation>Если выключено, eMule Qt никогда не проверяет сам, даже обязательное обновление. Проверить можно вручную через меню «Сервис».</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -25170,12 +25314,12 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
 Авто зависит от пропускной способности отдачи: 4 ниже 4 Мбит/с, 8 ниже 20 Мбит/с, 16 ниже 100 Мбит/с, 32 ниже 500 Мбит/с, 64 ниже 1 Гбит/с, иначе 128.</translation>
     </message>
     <message>
-        <location line="+3934"/>
+        <location line="+3937"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation>База данных поставляется с каждым выпуском. Необязательная бесплатная учётная запись &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; поддерживает её актуальность между выпусками. Этот продукт включает данные GeoLite2, созданные MaxMind.</translation>
     </message>
     <message>
-        <location line="-9203"/>
+        <location line="-9206"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation>Экономить CPU &amp;&amp; память</translation>
     </message>
@@ -25355,12 +25499,12 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     </message>
     <message>
         <location line="-4841"/>
-        <location line="+8955"/>
+        <location line="+8958"/>
         <source>TCP</source>
         <translation>TCP</translation>
     </message>
     <message>
-        <location line="-8949"/>
+        <location line="-8952"/>
         <source>UDP</source>
         <translation>UDP</translation>
     </message>
@@ -25392,22 +25536,22 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
     <message>
         <location line="+4"/>
         <location line="+1893"/>
-        <location line="+6529"/>
+        <location line="+6531"/>
         <source>Any</source>
         <translation>Любой</translation>
     </message>
     <message>
-        <location line="-8420"/>
+        <location line="-8422"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation>Использовать только этот сетевой интерфейс, например VPN-туннель. Выберите из списка или введите IP-адрес либо подсеть, например 10.64.0.0/10 (интерфейс с адресом из неё). Соединения через прокси не привязываются.</translation>
     </message>
     <message>
-        <location line="+8317"/>
+        <location line="+8319"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation>Пока выбранный интерфейс недоступен, все P2P-, Usenet- и update-соединения остаются закрытыми.</translation>
     </message>
     <message>
-        <location line="-8303"/>
+        <location line="-8305"/>
         <source>Max. Sources/File</source>
         <translation>Макс. источников/файл</translation>
     </message>
@@ -25481,8 +25625,8 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation>Подключаться к IPv6-пирам и серверам с ротируемого временного адреса (RFC 4941). Выкл.: всегда использовать постоянный адрес, чтобы пиры могли достучаться до объявленного адреса.</translation>
     </message>
     <message>
-        <location line="-1049"/>
-        <location line="+1149"/>
+        <location line="-1057"/>
+        <location line="+1157"/>
         <location line="+1681"/>
         <source>General</source>
         <translation>Основные</translation>
@@ -25706,13 +25850,13 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>Временные файлы</translation>
     </message>
     <message>
-        <location line="+8858"/>
+        <location line="+8861"/>
         <location line="+14"/>
         <source>Select Temporary Directory</source>
         <translation>Выбор папки для временных файлов</translation>
     </message>
     <message>
-        <location line="-8840"/>
+        <location line="-8843"/>
         <source>Shared Directories (Ctrl+Click includes subdirectories)</source>
         <translation>Папки обмена (Ctrl+щелчок — вместе с подпапками)</translation>
     </message>
@@ -25990,15 +26134,15 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>Настройки сервера SMTP</translation>
     </message>
     <message>
-        <location line="-2031"/>
+        <location line="-2039"/>
         <location line="+28"/>
-        <location line="+7"/>
-        <location line="+1999"/>
+        <location line="+8"/>
+        <location line="+2006"/>
         <source>Connection</source>
         <translation>Соединение</translation>
     </message>
     <message>
-        <location line="-2000"/>
+        <location line="-2007"/>
         <location line="+67"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
@@ -26015,12 +26159,12 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="-3"/>
-        <location line="+598"/>
+        <location line="+605"/>
         <source>Hoster</source>
         <translation>Хостер</translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-601"/>
         <source>Filters</source>
         <translation>Фильтры</translation>
     </message>
@@ -26029,7 +26173,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation type="vanished">Продажа</translation>
     </message>
     <message>
-        <location line="+254"/>
+        <location line="+261"/>
         <source>Open eD2K and ed3k links with eMule Qt</source>
         <translation>Открывать ссылки eD2K и ed3k в eMule Qt</translation>
     </message>
@@ -26209,7 +26353,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
 Работает с прокси SOCKS4a, SOCKS5 и HTTP, разрешающими HTTPS (CONNECT).</translation>
     </message>
     <message>
-        <location line="+9019"/>
+        <location line="+9022"/>
         <source>Remove %1</source>
         <translation>Удалить %1</translation>
     </message>
@@ -26218,7 +26362,7 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation type="vanished">Предпросмотр незавершённой загрузки (eD2K, ed3k, веб-источники, BitTorrent): при перемотке в плеере части в этом месте загружаются первыми, и плеер ждёт их. Выкл.: файл воспроизводится как есть на диске. Предпросмотр Usenet и хостингов всегда загружает то, что читает плеер.</translation>
     </message>
     <message>
-        <location line="-8180"/>
+        <location line="-8183"/>
         <source>Server:</source>
         <translation>Сервер:</translation>
     </message>
@@ -26336,13 +26480,13 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <translation>Включить UTF-8</translation>
     </message>
     <message>
-        <location line="-2148"/>
-        <location line="+2179"/>
+        <location line="-2156"/>
+        <location line="+2187"/>
         <source>Server</source>
         <translation>Сервер</translation>
     </message>
     <message>
-        <location line="-2181"/>
+        <location line="-2189"/>
         <source>Display</source>
         <translation>Отображение</translation>
     </message>
@@ -26363,11 +26507,12 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+23"/>
         <source>Security</source>
         <translation>Безопасность</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-19"/>
         <source>IRC</source>
         <translation>IRC</translation>
     </message>
@@ -26384,12 +26529,12 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
     <message>
         <location line="+6"/>
         <location line="+4"/>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>Extended</source>
         <translation>Расширенные</translation>
     </message>
     <message>
-        <location line="+845"/>
+        <location line="+852"/>
         <source>More slots while below the upload limit</source>
         <translation>Больше слотов ниже лимита отдачи</translation>
     </message>
@@ -27112,12 +27257,12 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <location line="+1134"/>
         <location line="+169"/>
         <location line="+2289"/>
-        <location line="+2713"/>
+        <location line="+2715"/>
         <source>Add</source>
         <translation>Добавить</translation>
     </message>
     <message>
-        <location line="-9154"/>
+        <location line="-9156"/>
         <location line="+30"/>
         <location line="+763"/>
         <location line="+2057"/>
@@ -27125,12 +27270,12 @@ Works with SOCKS4a, SOCKS5 and HTTP proxies that allow HTTPS (CONNECT).</source>
         <location line="+169"/>
         <location line="+1948"/>
         <location line="+406"/>
-        <location line="+2653"/>
+        <location line="+2655"/>
         <source>Remove</source>
         <translation>Удалить</translation>
     </message>
     <message>
-        <location line="-7922"/>
+        <location line="-7924"/>
         <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
         <translation>Предпросмотр незавершённой загрузки (eD2K, ed3k, веб-источники): при перемотке в плеере части в этом месте загружаются первыми, и плеер ждёт их. Выкл.: файл воспроизводится как есть на диске. Предпросмотр BitTorrent, Usenet и хостингов всегда загружает то, что читает плеер.</translation>
     </message>
@@ -27755,12 +27900,12 @@ The Details window lets you choose the files either way.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6412"/>
+        <location line="+6415"/>
         <source>Off</source>
         <translation>Выключено</translation>
     </message>
     <message>
-        <location line="-6410"/>
+        <location line="-6413"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation>Релиз, опубликованный всего несколько минут назад, мог ещё не дойти до вашего провайдера, поэтому его статьи кажутся отсутствующими. Он ждёт в очереди, пока его последней публикации не исполнится столько, а затем загружается.</translation>
     </message>
@@ -28672,7 +28817,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>Отладочный вывод узла ed3k. Вкладка видна, пока ed3k включён.</translation>
     </message>
     <message>
-        <location line="+3079"/>
+        <location line="+3081"/>
         <source>This interface has no default route (split-tunnel VPN?): servers and peers outside its subnets are unreachable. Route all traffic through it, or choose another interface.</source>
         <translation>У этого интерфейса нет маршрута по умолчанию (VPN с раздельным туннелем?): серверы и пиры вне его подсетей недоступны. Направьте через него весь трафик или выберите другой интерфейс.</translation>
     </message>
@@ -28692,7 +28837,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>База данных: нет — нажмите «Обновить сейчас», чтобы загрузить</translation>
     </message>
     <message>
-        <location line="+323"/>
+        <location line="+324"/>
         <source>TCP/UDP</source>
         <translation>TCP/UDP</translation>
     </message>
@@ -28755,7 +28900,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation type="vanished">Используется для TCP и UDP. Должен отличаться от портов eD2K.</translation>
     </message>
     <message>
-        <location line="-4138"/>
+        <location line="-4141"/>
         <source>Listen port (TCP/UDP):</source>
         <translation>Порт (TCP/UDP):</translation>
     </message>
@@ -28901,12 +29046,12 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>Загрузки всегда проверяются и записываются в журнал. Общие файлы проверяются заново при каждом запуске.</translation>
     </message>
     <message>
-        <location line="+2208"/>
+        <location line="+2209"/>
         <source>Could not update the file associations: %1</source>
         <translation>Не удалось обновить связи файлов: %1</translation>
     </message>
     <message>
-        <location line="+1367"/>
+        <location line="+1369"/>
         <source>UDP is disabled in the config file (udpPort: 0)</source>
         <translation>UDP отключён в файле конфигурации (udpPort: 0)</translation>
     </message>
@@ -28940,14 +29085,14 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation type="vanished">Открыть страницу роутера</translation>
     </message>
     <message>
-        <location line="-9839"/>
-        <location line="+9698"/>
+        <location line="-9850"/>
+        <location line="+9709"/>
         <location line="+105"/>
         <source>Directories</source>
         <translation>Папки</translation>
     </message>
     <message>
-        <location line="-4237"/>
+        <location line="-4240"/>
         <source>Private tracker torrents (ALT) and I2P torrents are not shared.</source>
         <translation>Торренты приватных трекеров (ALT) и торренты I2P не раздаются.</translation>
     </message>
@@ -28967,7 +29112,7 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation>Закрывает TCP-порт eD2K и отбрасывает все пакеты eD2K, никогда не подключается к серверам eD2K, Kad и пирам eD2K и закрывает все открытые соединения eD2K. UDP-порт остаётся открытым, только если ed3k использует тот же порт. ed3k, BitTorrent и Usenet продолжают работать.</translation>
     </message>
     <message>
-        <location line="+3654"/>
+        <location line="+3657"/>
         <source>Please enter the incoming folder.</source>
         <translation>Укажите папку для входящих файлов.</translation>
     </message>
@@ -29032,7 +29177,7 @@ Create it?</source>
 %1</translation>
     </message>
     <message>
-        <location line="-3840"/>
+        <location line="-3843"/>
         <source>Disabled</source>
         <translation>Отключено</translation>
     </message>
@@ -30218,7 +30363,7 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation>«%1» не является URL DNS поверх HTTPS (https://host/path). Вместо него используется URL по умолчанию %2.</translation>
     </message>
     <message>
-        <location line="+2709"/>
+        <location line="+2712"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation>Без запросов за прокси: нет флагов для имён</translation>
     </message>
@@ -30373,8 +30518,8 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation>Удалить эту временную папку</translation>
     </message>
     <message>
-        <location line="-10356"/>
-        <location line="+7225"/>
+        <location line="-10367"/>
+        <location line="+7233"/>
         <location line="+7"/>
         <source>Proxy</source>
         <translation>Прокси</translation>
@@ -30431,8 +30576,8 @@ News server connections switch over immediately.</source>
         <translation>Смена размера шрифта вступит в силу после перезапуска приложения.</translation>
     </message>
     <message>
-        <location line="-7388"/>
-        <location line="+7857"/>
+        <location line="-7396"/>
+        <location line="+7866"/>
         <source>Web Interface</source>
         <translation>Web интерфейс</translation>
     </message>
@@ -30461,7 +30606,7 @@ News server connections switch over immediately.</source>
         <translation>Библиотека specialdlp не найдена, проверки неактивны</translation>
     </message>
     <message>
-        <location line="+583"/>
+        <location line="+584"/>
         <source>Port forwarding: %1</source>
         <translation>Проброс портов: %1</translation>
     </message>
@@ -40512,15 +40657,15 @@ A password is set for this release.</source>
 <context>
     <name>eMule::WebServer</name>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4791"/>
-        <location line="+4589"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-4809"/>
+        <location line="+4609"/>
         <location line="+49"/>
         <location line="+10"/>
         <source>Session expired — log in again</source>
         <translation>Сессия истекла — войдите снова</translation>
     </message>
     <message>
-        <location line="-4644"/>
+        <location line="-4664"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+116"/>
         <source>Guests cannot add downloads</source>
         <translation>Гости не могут добавлять загрузки</translation>
@@ -40657,9 +40802,9 @@ A password is set for this release.</source>
         <translation>Ошибка входа</translation>
     </message>
     <message numerus="yes">
-        <location line="+294"/>
-        <location line="+1306"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+609"/>
+        <location line="+297"/>
+        <location line="+1313"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+625"/>
         <source>%n download(s) added</source>
         <translation>
             <numerusform>Добавлена %n загрузка</numerusform>
@@ -40668,20 +40813,20 @@ A password is set for this release.</source>
         </translation>
     </message>
     <message>
-        <location line="-1261"/>
+        <location line="-1262"/>
         <source>Not sent yet — the search is waiting (%1) and starts by itself.</source>
         <translation>Ещё не отправлен — поиск ожидает (%1) и начнётся сам.</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-200"/>
-        <location line="+605"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-216"/>
+        <location line="+622"/>
         <source>Nothing was saved: a value is missing or out of range.</source>
         <translation>Ничего не сохранено: значение отсутствует или вне допустимого диапазона.</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-589"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-606"/>
         <source>Not saved: %1</source>
         <translation>Не сохранено: %1</translation>
     </message>
@@ -40709,32 +40854,32 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+2741"/>
+        <location line="+2750"/>
         <source>Web Control Panel</source>
         <translation>Панель веб-управления</translation>
     </message>
     <message>
-        <location line="-2733"/>
-        <location line="+834"/>
+        <location line="-2742"/>
+        <location line="+835"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-104"/>
         <source>Not connected</source>
         <translation>Нет соединения</translation>
     </message>
     <message>
-        <location line="-833"/>
+        <location line="-834"/>
         <source>Blocked: network interface not available</source>
         <translation>Заблокировано: сетевой интерфейс недоступен</translation>
     </message>
     <message>
         <location line="+340"/>
-        <location line="+487"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+487"/>
+        <location line="+488"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+504"/>
         <source>Connected</source>
         <translation>Соединён</translation>
     </message>
     <message>
-        <location line="-487"/>
-        <location line="+372"/>
+        <location line="-488"/>
+        <location line="+373"/>
         <source>Disconnected</source>
         <translation>Отсоединён</translation>
     </message>
@@ -40824,7 +40969,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-298"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-299"/>
         <source>Running</source>
         <translation>Работает</translation>
     </message>
@@ -40843,12 +40988,12 @@ A password is set for this release.</source>
         <location line="+45"/>
         <location line="+20"/>
         <location line="+609"/>
-        <location line="+1249"/>
+        <location line="+1257"/>
         <source>Queued</source>
         <translation>В очереди</translation>
     </message>
     <message>
-        <location line="-1920"/>
+        <location line="-1928"/>
         <source>Downloading metadata</source>
         <translation>Загрузка метаданных</translation>
     </message>
@@ -40856,14 +41001,14 @@ A password is set for this release.</source>
         <location line="+1"/>
         <location line="+43"/>
         <location line="+628"/>
-        <location line="+1247"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-518"/>
+        <location line="+1255"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-534"/>
         <location line="+135"/>
         <source>Downloading</source>
         <translation>Приём</translation>
     </message>
     <message>
-        <location line="-1924"/>
+        <location line="-1932"/>
         <location line="+9"/>
         <location line="+42"/>
         <location line="+627"/>
@@ -40875,7 +41020,7 @@ A password is set for this release.</source>
     <message>
         <location line="-626"/>
         <location line="+627"/>
-        <location line="+1076"/>
+        <location line="+1084"/>
         <location line="+168"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-133"/>
         <location line="+135"/>
@@ -40883,7 +41028,7 @@ A password is set for this release.</source>
         <translation>Готово</translation>
     </message>
     <message>
-        <location line="-1867"/>
+        <location line="-1875"/>
         <location line="+624"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-134"/>
         <source>Failed</source>
@@ -41017,7 +41162,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+389"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+405"/>
         <source>Down: %1, up: %2</source>
         <translation>Приём: %1, отдача: %2</translation>
     </message>
@@ -41096,14 +41241,16 @@ A password is set for this release.</source>
         </translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-221"/>
-        <location line="+64"/>
+        <location line="-1230"/>
+        <location line="+1260"/>
+        <location line="+1070"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-215"/>
+        <location line="+58"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-1070"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-37"/>
         <location line="+8"/>
         <location line="+12"/>
@@ -41136,7 +41283,7 @@ A password is set for this release.</source>
     <message>
         <location line="+6"/>
         <location line="+10"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+158"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+159"/>
         <source>%1 of %2 download(s) did not take it.</source>
         <translation>%1 из %2 загрузок не приняли это.</translation>
     </message>
@@ -41248,7 +41395,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+72"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-168"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-169"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+36"/>
         <source>Usenet engine unavailable</source>
         <translation>Модуль Usenet недоступен</translation>
@@ -41266,7 +41413,7 @@ A password is set for this release.</source>
     <message>
         <location line="-926"/>
         <location line="+927"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-438"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-454"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-186"/>
         <source>High</source>
         <translation>Высокий</translation>
@@ -41305,20 +41452,20 @@ A password is set for this release.</source>
     <message>
         <location line="+11"/>
         <location line="+110"/>
-        <location line="+174"/>
+        <location line="+184"/>
         <source>priority must be a number from -2 to 2</source>
         <translation>приоритет должен быть числом от -2 до 2</translation>
     </message>
     <message>
-        <location line="-278"/>
+        <location line="-288"/>
         <location line="+110"/>
         <location line="+71"/>
-        <location line="+90"/>
+        <location line="+100"/>
         <source>Unknown category</source>
         <translation>Неизвестная категория</translation>
     </message>
     <message>
-        <location line="-259"/>
+        <location line="-269"/>
         <location line="+4"/>
         <source>files must be a list of file numbers</source>
         <translation>files должен быть списком номеров файлов</translation>
@@ -41329,7 +41476,7 @@ A password is set for this release.</source>
         <translation>Неизвестное действие</translation>
     </message>
     <message>
-        <location line="+228"/>
+        <location line="+238"/>
         <source>Post the .nzb as the request body, or give a url</source>
         <translation>Отправьте .nzb в теле запроса или укажите url</translation>
     </message>
@@ -41344,25 +41491,25 @@ A password is set for this release.</source>
         <translation>Ничего не выбрано</translation>
     </message>
     <message>
-        <location line="-1962"/>
-        <location line="+2102"/>
+        <location line="-1973"/>
+        <location line="+2112"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-133"/>
         <source>All</source>
         <translation>Все</translation>
     </message>
     <message>
-        <location line="-1432"/>
+        <location line="-1441"/>
         <source>Via credit proxy</source>
         <translation>Через прокси за кредиты</translation>
     </message>
     <message>
-        <location line="+1433"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+320"/>
+        <location line="+1442"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+328"/>
         <source>No category</source>
         <translation>Без категории</translation>
     </message>
     <message numerus="yes">
-        <location line="+114"/>
+        <location line="+113"/>
         <location line="+168"/>
         <source>%n article(s) missing</source>
         <translation>
@@ -41524,7 +41671,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Назад к очереди</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-322"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-330"/>
         <source>Very High</source>
         <translation>Очень высокий</translation>
     </message>
@@ -41685,12 +41832,14 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Ограничения скорости изменены.</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-2926"/>
+        <location line="+2330"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+65"/>
         <source>category not created</source>
         <translation>категория не создана</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+24"/>
         <location line="+45"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>BitTorrent is off.</source>
@@ -41745,7 +41894,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Лист (через ретранслятор)</translation>
     </message>
     <message>
-        <location line="+171"/>
+        <location line="+172"/>
         <source>Offline</source>
         <translation>Недоступна</translation>
     </message>
@@ -42050,7 +42199,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Состояние:</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-2270"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1682"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
         <source>Hoster</source>
         <translation>Хостер</translation>
@@ -42200,7 +42349,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Друзья</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-487"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-488"/>
         <location line="+35"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+12"/>
         <source>Hoster downloads are off.</source>
@@ -42367,7 +42516,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Сеть</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+442"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+443"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>New Schedule</source>
         <translation>Новое расписание</translation>
@@ -43102,10 +43251,10 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Время работы</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-2003"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-2013"/>
         <location line="+680"/>
         <location line="+20"/>
-        <location line="+1305"/>
+        <location line="+1315"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
@@ -43176,7 +43325,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Сеть ed3k</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-520"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-521"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>ed3k is off.</source>
         <translation>ed3k выключен.</translation>

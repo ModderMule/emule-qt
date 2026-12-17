@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "controls/Ed3kKadModels.h"
 
+#include "app/VersionManifest.h"   // src/core
 #include "search/SearchExprParser.h"
 #include "utils/CountryFlags.h"
 #include "app/SkinIcons.h"
@@ -190,14 +191,8 @@ QVariant Ed3kKadContactsModel::data(const QModelIndex& index, int role) const
 QString Ed3kKadContactsModel::versionOf(const QString& agent)
 {
     // other clients keep their name: "OctoMX 5.10", "packmule-node 0.1.0"
-    if (!agent.startsWith(QLatin1String("eMuleQt "), Qt::CaseInsensitive))
-        return agent;
-    // eMuleQt: last word that starts with a digit, "eMuleQt 0.7.25" → "0.7.25"
-    const QStringList words = agent.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    for (auto it = words.crbegin(); it != words.crend(); ++it)
-        if (it->front().isDigit())
-            return *it;
-    return agent;
+    const QString version = VersionManifest::versionOfAgent(agent);
+    return version.isEmpty() ? agent : version;
 }
 
 int Ed3kKadContactsModel::contactImage(const QCborMap& m) const

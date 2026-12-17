@@ -25,6 +25,11 @@
 #include "dialogs/PortChangeNotice.h"
 #include "dialogs/PortMapStatusText.h"
 #include "dialogs/UploadsPage.h"
+#ifdef EMULE_HAVE_BITTORRENT
+#include "dialogs/BtSecurityPage.h"
+#endif
+#include "IpcMessage.h"
+#include "prefs/Preferences.h"
 #include "prefs/Preferences.h"
 #include "utils/DialogSizing.h"
 
@@ -82,7 +87,7 @@ namespace {
 /// got a scroll area at all, not to police layout by a few pixels.
 constexpr int kPageBudget = 460;
 
-/// The stack has every Page; without EMULE_HAVE_BITTORRENT the two BitTorrent slots are
+/// The stack has every Page; without EMULE_HAVE_BITTORRENT the four BitTorrent slots are
 /// empty and not in the sidebar. ed3k Credits/Selling are built but hidden for now, Feeds
 /// is a slot only (a tab of Indexers/RSS) -- OptionsDialog hasPage
 constexpr int kBuiltPages = int(OptionsDialog::PageCount);
@@ -94,7 +99,7 @@ constexpr int kNoUploadPage = 1;   // Hoster Upload: empty slot without lockerup
 #ifdef EMULE_HAVE_BITTORRENT
 constexpr int kSidebarPages = kBuiltPages - 3 - kNoUploadPage;   // ed3k Credits + Selling, Feeds
 #else
-constexpr int kSidebarPages = kBuiltPages - 5 - kNoUploadPage;
+constexpr int kSidebarPages = kBuiltPages - 7 - kNoUploadPage;
 #endif
 /// A page the sidebar lists in this build.
 constexpr bool listed(int page)
@@ -109,7 +114,8 @@ constexpr bool listed(int page)
 #ifdef EMULE_HAVE_BITTORRENT
     return true;
 #else
-    return page != OptionsDialog::PageBitTorrent && page != OptionsDialog::PageBtConnection;
+    return page != OptionsDialog::PageBitTorrent && page != OptionsDialog::PageBtConnection
+           && page != OptionsDialog::PageBtI2p && page != OptionsDialog::PageBtSecurity;
 #endif
 }
 
@@ -215,6 +221,7 @@ private slots:
     void ctrlClickSharesTheSubdirectories();
     void sharedDirsMenuSharesTheSubdirectories();
     void uploadsPageIsLeftAlignedAndMirrored();
+    void btSecurityPageLoadsAndSaves();
 };
 
 /// The regression this file exists for. Named per page, because "the dialog is too tall"
@@ -1892,6 +1899,41 @@ void TestOptionsDialogSizing::uploadsPageIsLeftAlignedAndMirrored()
         if (const QString dir = qEnvironmentVariable("EMULE_TEST_GRABS"); !dir.isEmpty())
             dlg.grab().save(dir + (rtl ? QStringLiteral("/uploads-rtl.png") : QStringLiteral("/uploads.png")));
     }
+}
+
+/// #336: an empty answer shows all off and the URL filled in; what is set goes out again
+void TestOptionsDialogSizing::btSecurityPageLoadsAndSaves()
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    const auto sent = [](const BtSecurityPage& page) {
+        Ipc::IpcMessage req(Ipc::IpcMsgType::SetPreferences);
+        page.appendTo(req);
+        QCborMap out;
+        for (int i = 0; i + 1 < req.fieldCount(); i += 2)
+            out.insert(req.field(i).toString(), req.field(i + 1));
+        return out;
+    };
+    BtSecurityPage page(nullptr, nullptr);
+    QSignalSpy changed(&page, &BtSecurityPage::changed);
+    page.load({});
+    const QCborMap off = sent(page);
+    QCOMPARE(off.size(), 6);
+    for (const auto* key : {"btAntiLeech", "btBanLeecherClients", "btIpFilter", "btIpFilterAutoUpdate"})
+        QCOMPARE(off.value(QLatin1StringView(key)), QCborValue(false));
+    QCOMPARE(off.value(QStringLiteral("btIpFilterUrl")).toString(), QString(Preferences::kDefaultBtIpFilterUrl));
+    QCOMPARE(off.value(QStringLiteral("btIpFilterUpdateHours")).toInteger(), Preferences::kDefaultBtIpFilterUpdateHours);
+
+    const QCborMap on{{QStringLiteral("btAntiLeech"), true}, {QStringLiteral("btBanLeecherClients"), true},
+                      {QStringLiteral("btIpFilter"), true}, {QStringLiteral("btIpFilterAutoUpdate"), true},
+                      {QStringLiteral("btIpFilterUrl"), QStringLiteral("https://example.org/l.txt")},
+                      {QStringLiteral("btIpFilterUpdateHours"), 48}};
+    page.load(on);
+    QCOMPARE(sent(page), on);
+    QVERIFY(changed.isEmpty());   // loading is no edit
+    for (auto* box : page.findChildren<QCheckBox*>())
+        box->click();
+    QCOMPARE(changed.count(), 4);
+#endif
 }
 
 QTEST_MAIN(TestOptionsDialogSizing)

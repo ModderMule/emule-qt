@@ -32,6 +32,7 @@ private slots:
     void loadFromFile_peerGuardian();
     void loadFromFile_nonexistent();
     void loadFromFile_commentsIgnored();
+    void loadFromFile_cidrAndSingleIPv4();
     void sortAndMerge_overlapping();
     void sortAndMerge_adjacent_sameLevel();
     void sortAndMerge_adjacent_differentLevel();
@@ -176,6 +177,43 @@ void tst_IPFilter::loadFromFile_commentsIgnored()
     IPFilter filter;
     const int count = filter.loadFromFile(path);
     QCOMPARE(count, 1);
+}
+
+// CIDR lists (BTN-Collected-Rules), alone and mixed with ranges
+void tst_IPFilter::loadFromFile_cidrAndSingleIPv4()
+{
+    eMule::testing::TempDir tmpDir;
+    const QString path = tmpDir.filePath(QStringLiteral("cidr.txt"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+    f.write("# Generated at 2026-12-11 14:31:14 UTC.\n"
+            "1.2.3.77/24\n"          // host bits are cut
+            "5.6.7.8\n"
+            "9.0.0.0/8 , 50 , big one\n"
+            "20.1.1.1 # note\n"
+            "2001:db8::/32\n"
+            "030.000.000.000 - 030.000.000.009 , 100 , a range\n"
+            "1.2.3.4/33\n"           // no such prefix
+            "300.1.1.1\n"
+            "1.2.3\n"
+            "40.0.0.1 words\n");
+    f.close();
+
+    IPFilter filter;
+    QCOMPARE(filter.loadFromFile(path), 6);
+    QCOMPARE(filter.entryCountV6(), 1);
+    const auto& e = filter.entries();
+    QCOMPARE(e.size(), std::size_t{5});
+    QCOMPARE(e[0].start, 0x01020300u);
+    QCOMPARE(e[0].end, 0x010203FFu);
+    QCOMPARE(e[0].level, kDefaultFilterLevel);
+    QCOMPARE(e[1].start, 0x05060708u);
+    QCOMPARE(e[1].end, 0x05060708u);
+    QCOMPARE(e[2].end, 0x09FFFFFFu);
+    QCOMPARE(e[2].level, uint32{50});
+    QCOMPARE(e[2].desc, std::string("big one"));
+    QCOMPARE(e[3].start, 0x14010101u);
+    QCOMPARE(e[4].end, 0x1E000009u);
 }
 
 void tst_IPFilter::sortAndMerge_overlapping()

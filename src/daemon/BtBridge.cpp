@@ -1099,7 +1099,7 @@ bt::BtSettings settingsFromPrefs()
     if (theApp.connectionOffline)
         s.networkBlocked = true;
     s.downloadDir = thePrefs.btDownloadDir().isEmpty() ? thePrefs.incomingDir() : thePrefs.btDownloadDir();
-    s.stateDir = QDir(thePrefs.configDir()).filePath(QStringLiteral("BT"));
+    s.stateDir = thePrefs.btStateDir();
     s.maxDownloadKb = thePrefs.btMaxDownloadKb();
     s.maxUploadKb = thePrefs.btMaxUploadKb();
     s.dht = thePrefs.btDht();
@@ -1116,6 +1116,8 @@ bt::BtSettings settingsFromPrefs()
     s.maxUploadsPerTorrent = thePrefs.btMaxUploadsPerTorrent();
     s.seedChokingAlgorithm = thePrefs.btSeedChokingAlgorithm();
     s.mixedModeAlgorithm = thePrefs.btMixedModeAlgorithm();
+    s.antiLeech = thePrefs.btAntiLeech();
+    s.banLeecherClients = thePrefs.btBanLeecherClients();
     s.seedRatioPercent = thePrefs.btSeedRatioPercent();
     s.seedTimeLimitMinutes = thePrefs.btSeedTimeLimitMinutes();
     s.seedMinSeeds = thePrefs.btSeedMinSeeds();

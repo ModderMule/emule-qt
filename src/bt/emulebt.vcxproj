@@ -166,6 +166,8 @@
     <ClCompile Include="session\BtLocateFiles.cpp" />
     <ClCompile Include="session\BtStorageCheck.cpp" />
     <ClCompile Include="session\BtPeerGate.cpp" />
+    <ClCompile Include="session\BtUploadGuard.cpp" />
+    <ClCompile Include="session\BtLeechRules.cpp" />
     <ClCompile Include="session\BtSettingsMap.cpp" />
     <ClCompile Include="torrent\BtTorrentView.cpp" />
   </ItemGroup>
@@ -180,6 +182,8 @@
     <ClInclude Include="session\BtLocateFiles.h" />
     <ClInclude Include="session\BtStorageCheck.h" />
     <ClInclude Include="session\BtPeerGate.h" />
+    <ClInclude Include="session\BtUploadGuard.h" />
+    <ClInclude Include="session\BtLeechRules.h" />
     <ClInclude Include="session\BtSettingsMap.h" />
     <ClInclude Include="torrent\BtTorrentView.h" />
   </ItemGroup>

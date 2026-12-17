@@ -9,6 +9,7 @@
 #include "utils/PathUtils.h"
 #include "dialogs/OptionsDialog.h"
 #include "dialogs/BtI2pPage.h"
+#include "dialogs/BtSecurityPage.h"
 #include "dialogs/TrackerListDialog.h"
 #include "utils/Log.h"
 #include "utils/MenuUtils.h"
@@ -828,6 +829,7 @@ void OptionsDialog::setupSidebar()
     static constexpr PageDef kBitTorrentPages[] = {
         {PageBitTorrent,    QT_TR_NOOP("BitTorrent"),    QStyle::SP_DriveNetIcon,           "Torrent.ico"},
         {PageBtConnection,  QT_TR_NOOP("Connection"), QStyle::SP_DirLinkIcon,           "Connection.ico"},
+        {PageBtSecurity,    QT_TR_NOOP("Security"),   QStyle::SP_CustomBase,            "Security.ico"},
         // own icon in both modes (no MFC original, no standard one)
         {PageBtI2p,         QT_TR_NOOP("I2P"),        QStyle::SP_CustomBase,            "I2P.ico"},
     };
@@ -1000,6 +1002,13 @@ void OptionsDialog::setupPages()
 #else
     addPage(PageEd3kHosterUpload, new QWidget(this));   // empty slot, not in the sidebar (hasPage)
 #endif
+#ifdef EMULE_HAVE_BITTORRENT
+    m_btSecurityPage = new BtSecurityPage(m_ipc, this);
+    connect(m_btSecurityPage, &BtSecurityPage::changed, this, &OptionsDialog::markDirty);
+    addPage(PageBtSecurity,     m_btSecurityPage);
+#else
+    addPage(PageBtSecurity,     new QWidget(this));
+#endif
     connect(m_ed3kPages, &Ed3kOptionsPages::changed, this, &OptionsDialog::markDirty);
     // single transfer mode (ed3k only): greyed while ed3k or the network is off
     for (QCheckBox* check : {m_ed3kPages->nodeEnabledCheck(), m_usenetEnabledCheck, m_btEnabledCheck})
@@ -1134,8 +1143,8 @@ QWidget* OptionsDialog::createGeneralPage()
 
     auto* versionCheckRow = new QHBoxLayout;
     m_versionCheckBox = new QCheckBox(tr("Check for new version"), startupGroup);
-    m_versionCheckBox->setToolTip(tr("When off, eMule Qt still checks once a week, but only "
-                                     "tells you about an update that is required."));
+    m_versionCheckBox->setToolTip(tr("When off, eMule Qt never checks by itself, not even for a "
+                                     "required update. You can still check from the Tools menu."));
     versionCheckRow->addWidget(m_versionCheckBox);
     m_versionCheckDaysSpin = new QSpinBox(startupGroup);
     m_versionCheckDaysSpin->setRange(1, 14);
@@ -8642,6 +8651,7 @@ void OptionsDialog::saveSettings()
         req.append(QStringLiteral("btUploadSharePercent"));
         req.append(static_cast<qint64>(m_btUpShareSpin->value()));
         m_btI2pPage->appendTo(req);
+        m_btSecurityPage->appendTo(req);
 #endif
 
         m_integrationsPage->appendTo(req);
@@ -9707,6 +9717,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_btSeedMinSeedsSpin->setValue(int(prefs.value(QStringLiteral("btSeedMinSeeds")).toInteger(0)));
     m_btPortMappingCheck->setChecked(prefs.value(QStringLiteral("btPortMapping")).toBool(true));
     m_btI2pPage->load(prefs);
+    m_btSecurityPage->load(prefs);
 #endif
     m_integrationsPage->load(prefs);
     m_uploadsPage->load(prefs);
@@ -10470,7 +10481,8 @@ bool OptionsDialog::hasPage(int page) const
     // The stack, not PageCount: a stored or --options index may name a page this
     // build leaves out
 #ifndef EMULE_HAVE_BITTORRENT
-    if (page == PageBitTorrent || page == PageBtConnection || page == PageBtI2p)
+    if (page == PageBitTorrent || page == PageBtConnection || page == PageBtI2p
+        || page == PageBtSecurity)
         return false;   // empty slots
 #endif
     // ToDo: credits page hidden until it is decided how credits are used

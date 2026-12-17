@@ -198,6 +198,7 @@
     <ClCompile Include="..\..\src\gui\utils\HosterIcons.cpp" />
     <ClCompile Include="..\..\src\gui\controls\OptionsTree.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\BtI2pPage.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\BtSecurityPage.cpp" />
     <ClCompile Include="..\..\src\gui\utils\ClientIcons.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kFilterPage.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kSellPage.cpp" />
@@ -233,6 +234,7 @@
     <ClCompile Include="..\..\src\gui\dialogs\CoreConnectDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\DetailDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FileDetailDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\LinkPage.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FindInListDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\ImportDownloadsDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\MetadataPage.cpp" />
@@ -245,6 +247,7 @@
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kSetsDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\UsenetArchiveEntryDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\UsenetDetailsDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\FileMissingNotice.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\WebLinksDialog.cpp" />
     <ClCompile Include="..\..\src\gui\utils\Ed2kLinkImporter.cpp" />
     <ClCompile Include="..\..\src\gui\utils\TorrentLinks.cpp" />
@@ -330,6 +333,9 @@
     <QtMoc Include="..\..\src\gui\dialogs\BtI2pPage.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\BtSecurityPage.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\Ed3kFilterPage.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
@@ -409,6 +415,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\FileDetailDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\LinkPage.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\ImportDownloadsDialog.h">

@@ -153,7 +153,7 @@ enum class IpcMsgType : int {
     GetKadLookupHistory  = 217,  ///< [searchId: int] — lookup history for a search
     GetNetworkInfo       = 218,  ///< [] — all network info for the Network Information dialog
     RecheckFirewall      = 219,  ///< [] — restart TCP + UDP firewall checks
-    ReloadIPFilter       = 220,  ///< [] — reload IP filter from ipfilter.dat
+    ReloadIPFilter       = 220,  ///< [bt: bool] — reload IP filter from ipfilter.dat; bt = the torrents-only one, BT/ipfilter.dat
     GetSchedules         = 221,  ///< [] — returns schedulerEnabled + full schedule list
     GetNetworkInterfaces = 223,  ///< [] → CborArray of {name, friendlyName, index, addresses[], internetRoute?} — the daemon's active interfaces, for the bind selection
     /// [network: int (1 BitTorrent, 2 ed3k)] → [ok, {network, tcpPort?, udpPort,
@@ -395,9 +395,9 @@ enum class IpcMsgType : int {
     /// to it (Source Handling > Swap All A4AF Sources to This File).
     SwapA4AFToFile          = 290,
 
-    /// [url: string] -> [ok, [success: bool, entries: int, message: string]] when done.
+    /// [url: string, bt: bool] -> [ok, [success: bool, entries: int, message: string]] when done.
     /// The daemon downloads ipfilter.dat (empty url = the configured one), saves and
-    /// reloads it. Security page "Load" button.
+    /// reloads it. Security page "Load" button. bt = the torrents-only list.
     UpdateIpFilterNow       = 291,
 
     /// [] -> [ok, queued: int]. Hash every shared file again and rebuild known.met

@@ -202,6 +202,7 @@
     <ClCompile Include="PowerManager.cpp" />
     <ClCompile Include="BtBridge.cpp" />
     <ClCompile Include="BtShareGuard.cpp" />
+    <ClCompile Include="BtUploadFilter.cpp" />
     <ClCompile Include="BtCreateBridge.cpp" />
     <ClCompile Include="BtFileIndex.cpp" />
     <ClCompile Include="LandedFiles.cpp" />
@@ -241,6 +242,7 @@
     <ClCompile Include="WinShutdownHandler.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <QtMoc Include="BtUploadFilter.h" />
     <QtMoc Include="ApiEventFeeder.h" />
     <QtMoc Include="ArchiveFill.h" />
     <QtMoc Include="CliIpcClient.h" />

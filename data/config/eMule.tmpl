@@ -200,13 +200,29 @@ function liveApply(html){
   var neu=doc.querySelector('[data-live="'+old.getAttribute('data-live')+'"]');if(!neu)return;
   var ticked={};old.querySelectorAll('input[type=checkbox]').forEach(function(c){if(c.name&&c.value)ticked[c.name+'\n'+c.value]=c.checked;});
   var sc=old.scrollTop,atEnd=old.scrollHeight-old.scrollTop-old.clientHeight<8;
+  var kept=[].map.call(old.querySelectorAll('[data-keep]'),function(k){return {name:k.name,value:k.value,text:k.options&&k.selectedIndex>=0?k.options[k.selectedIndex].text:null};});
   old.innerHTML=neu.innerHTML;
+  kept.forEach(function(k){
+   var x=old.querySelector('[data-keep][name="'+k.name+'"]');if(!x)return;
+   if(!x.options){x.value=k.value;return;}
+   // by its name: the indexes move when a category goes
+   var all=[].slice.call(x.options),o=all.find(function(p){return p.value===k.value&&p.text===k.text;})||all.find(function(p){return p.text===k.text;});
+   if(o)x.value=o.value;
+  });
+  catSync(old);
   old.querySelectorAll('input[type=checkbox]').forEach(function(c){var k=c.name+'\n'+c.value;if(k in ticked)c.checked=ticked[k];});
   old.scrollTop=old.hasAttribute('data-stick-end')&&atEnd?old.scrollHeight:sc;
  });
  doc.querySelectorAll('#ui-notice,[data-notice] p').forEach(function(n){toast(n.textContent,n.classList.contains('failed'));});
  document.dispatchEvent(new Event('emq:live'));
 }
+// The category picker: "New category..." opens the name box beside it.
+function catPick(sel,focus){
+ var n=sel.closest('.catpick').querySelector('[name=newcat]');
+ n.hidden=sel.value!=='-1';n.required=!n.hidden;n.pattern='.*\\S.*';if(focus&&!n.hidden)n.focus();
+}
+function catSync(root){root.querySelectorAll('.catpick select').forEach(function(s){catPick(s);});}
+window.addEventListener('pageshow',function(){catSync(document);});   // the browser may restore the fields
 function liveRefresh(){
  if(LIVE.busy||!liveRegions().length)return;
  LIVE.busy=true;
@@ -238,7 +254,7 @@ document.addEventListener('submit',function(e){
  if(b&&b.name)fd.set(b.name,b.value);
  if(f.classList.contains('bulk')&&!f.querySelector('tbody input[type=checkbox]:checked')){toast('{{js:Tick one or more rows first.}}',true);return;}
  var files=f.querySelector('input[type=file]');
- ajaxPost(files?fd:new URLSearchParams(fd)).then(function(){if(f.hasAttribute('data-reset'))f.reset();});
+ ajaxPost(files?fd:new URLSearchParams(fd)).then(function(){if(f.hasAttribute('data-reset')){f.reset();catSync(f);}});
 });
 // A bulk menu (priority, category): its option value is "op" or "op:cat".
 function bulkSelect(sel){
@@ -1158,6 +1174,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
   [TransferCategoryOptions]
  </select>
  <button type="button" onclick="ajaxPost({w:'transfer',op:'clearcompleted'})">{{Clear Completed}}</button>
+ <button type="button" onclick="location.href='?w=addlink'">{{Add Links…}}</button>
 </div>
 <div data-live="downloads">
 <table class="data-table" data-filter="downloads">
@@ -1336,7 +1353,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
   <tr><td>{{NZB files:}}</td><td><input type="file" id="un-files" accept=".nzb" multiple></td></tr>
   <tr><td>{{NZB URLs:}}</td><td><textarea id="un-urls" placeholder="{{Paste one or more http(s) links to .nzb files here, one per line...}}"></textarea></td></tr>
   <tr><td>{{Password:}}</td><td><input type="password" id="un-pw" autocomplete="off"></td></tr>
-  <tr><td>{{Category:}}</td><td><select id="un-cat">[UsenetCategoryOptions]</select>
+  <tr><td>{{Category:}}</td><td>[CategoryPicker]
    &nbsp; {{Priority:}} <select id="un-prio">[UsenetPriorityOptions]</select>
    &nbsp; <label><input type="checkbox" id="un-paused"> {{Add paused}}</label></td></tr>
   <tr><td></td><td><button type="button" onclick="unAddSubmit()">{{Add}}</button> <button type="button" onclick="unAddPanel(false)">{{Cancel}}</button></td></tr>
@@ -1582,10 +1599,12 @@ function unPassword(){
 // --- Add NZB: files and links, with the same options the Qt dialogs ask for
 function unAddPanel(show,urlFirst){var p=document.getElementById('un-addpanel');p.hidden=!show;if(show)document.getElementById(urlFirst?'un-urls':'un-files').focus();}
 function unAddOne(job,force){
- var o={category:document.getElementById('un-cat').value,priority:document.getElementById('un-prio').value,
+ var cat=document.querySelector('#un-addpanel [name=cat]').value;
+ var o={category:cat,priority:document.getElementById('un-prio').value,
         paused:document.getElementById('un-paused').checked?'1':'0'};
  var pw=document.getElementById('un-pw').value;
  if(force)o.force='1';
+ if(cat==='-1')o.newcat=document.querySelector('#un-addpanel [name=newcat]').value;
  if(job.url){o.url=job.url;o.password=pw;return unPost('/usenet/add',unForm(o));}
  // The body is the .nzb, so the passphrase rides a header rather than the URL.
  o.name=job.file.name;
@@ -1595,6 +1614,8 @@ function unAddSubmit(){
  var files=Array.prototype.slice.call(document.getElementById('un-files').files||[]);
  var urls=document.getElementById('un-urls').value.split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean);
  if(!files.length&&!urls.length){unNotice('{{js:Choose .nzb files or paste links first.}}',true);return;}
+ var newCat=document.querySelector('#un-addpanel [name=newcat]');
+ if(!newCat.reportValidity())return;
  if(urls.length>UN.maxUrls){unNotice(unFmt('{{js:Please add at most %1 links at a time.}}',UN.maxUrls),true);return;}
  var jobs=files.map(function(f){return {file:f,label:f.name};}).concat(urls.map(function(u){return {url:u,label:u};}));
  var added=0,failed=[],again=[],chain=Promise.resolve();
@@ -1611,6 +1632,8 @@ function unAddSubmit(){
   });});});
   return more;
  }).then(function(){
+  // the tabs and menus learn of the new category
+  if(added&&!failed.length&&!newCat.hidden){['un-files','un-urls','un-pw'].forEach(function(i){document.getElementById(i).value='';});location.reload();return;}
   var msg=added?unFmt('{{js:Queued %1 NZB(s).}}',added):'';
   if(failed.length)msg+=(added?' ':'')+unFmt('{{js:These could not be added: %1}}',failed.join('; '));
   unNotice(msg,failed.length>0);
@@ -2130,7 +2153,8 @@ function hosterProxy(f){
   <thead>[ResultHeader]</thead>
   <tbody>[ResultLines]</tbody>
  </table>
- <br><input type="submit" value="{{Download}}" [FormOff]>
+ <br><span title="{{eD2K, ed3k, Usenet and collections}}">{{Category:}} [CategoryPicker]</span>&nbsp;
+ <input type="submit" value="{{Download}}" [FormOff]>
 </form>
 <--TMPL_SEARCH_RESULTS_END-->
 
@@ -2525,6 +2549,7 @@ function hosterProxy(f){
   <input type="hidden" name="op" value="add">
   {{ed3k links, one per line:}}<br>
   <textarea name="links" rows="2" cols="70"></textarea><br>
+  {{Category:}} <span data-live="ed3k-cat">[CategoryPicker]</span>&nbsp;
   <input type="checkbox" name="paused" value="1"> {{Add paused}}&nbsp;
   <input type="submit" value="{{Add}}" [FormOff]>
  </form>
@@ -2730,6 +2755,13 @@ function hosterProxy(f){
 <-- ########################## ADD LINK ############################# -->
 <-- ################################################################# -->
 
+<-- the category of an add form: cat=N, or cat=-1 with newcat= -->
+<--TMPL_CATEGORY_PICKER-->
+<span class="catpick"><select name="cat" data-keep onchange="catPick(this,true)" aria-label="{{Category}}" [FormOff]>[CategoryOptions]<option value="-1">{{New category...}}</option></select>
+ <input type="text" name="newcat" data-keep maxlength="100" placeholder="{{New category name}}" aria-label="{{New category name}}" hidden></span>
+<--TMPL_CATEGORY_PICKER_END-->
+
+
 <--TMPL_ADDLINK-->
 <div class="section-header">
  <span class="icon icon-l_add" style="vertical-align:middle"></span>&nbsp; <b>{{Add Links}}</b>
@@ -2740,8 +2772,7 @@ function hosterProxy(f){
   {{ed2k, ed3k, magnet and web links, one per line:}}<br>
   <textarea name="links">[AddLinkText]</textarea><br>
   {{Files (.torrent, .nzb, .emulecollection, DLC, RSDF, CCF):}} <input type="file" name="files" multiple accept=".torrent,.nzb,.emulecollection,.dlc,.rsdf,.ccf"><br>
-  <label title="{{eD2K, ed3k, Usenet and collections}}">{{Category:}} <select name="cat" onchange="var n=document.getElementById('addlink-newcat');n.hidden=this.value!=='-1';if(!n.hidden)n.focus()">[AddLinkCategoryOptions]<option value="-1">{{New category...}}</option></select></label>
-  <input type="text" id="addlink-newcat" name="newcat" maxlength="100" placeholder="{{New category name}}" aria-label="{{New category name}}" hidden>&nbsp;
+  <span title="{{eD2K, ed3k, Usenet and collections}}">{{Category:}} [CategoryPicker]</span>&nbsp;
   <label [AddLinkPackageHidden] title="{{Groups hoster links into one package}}">{{Package:}} <input type="text" name="package" maxlength="200"></label><br>
   <input type="checkbox" name="paused" value="1"> {{Add paused}}&nbsp;
   <input type="submit" value="{{Add}}" [FormOff]>

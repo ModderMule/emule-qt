@@ -22,6 +22,18 @@ namespace eMule::bt {
     return QDir::toNativeSeparators(dir).toStdString();
 }
 
+/// When the behaviour check calls a peer a leecher (BtProgressLedger).
+struct BtLeechLimits {
+    /// smaller torrents are not checked, bytes
+    qint64 minTorrentSize = 50'000'000;
+    /// time a peer gets to report what it took
+    qint64 graceMs = 30'000;
+    /// how long its address gets no upload
+    qint64 banMs = 24 * 3600 * 1000;
+    /// peers of the local network too (tests)
+    bool localPeers = false;
+};
+
 /// The session's settings, resolved by the daemon from Preferences.
 struct BtSettings {
     quint16 listenPort = 6881;
@@ -104,6 +116,13 @@ struct BtSettings {
     /// "Download preview parts first": the first and last pieces of each wanted file
     /// that needs its tail to play (video, archives, ...) at top priority
     bool previewPiecesFirst = false;
+
+    // -- Anti-leech (BtUploadGuard): no upload to a hit, the connection stays --
+    /// compare what a peer took with the progress it reports
+    bool antiLeech = false;
+    /// known leecher clients by peer ID and client name
+    bool banLeecherClients = false;
+    BtLeechLimits leechLimits;
 
     /// A SAM bridge to use now: I2P on and the router reachable.
     [[nodiscard]] bool hasSam() const { return i2pEnabled && i2pSamPort != 0 && !i2pSamHost.isEmpty(); }

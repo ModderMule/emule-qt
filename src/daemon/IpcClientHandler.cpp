@@ -2271,12 +2271,14 @@ void IpcClientHandler::handleGetEd2kLink(const IpcMessage& msg)
 
 void IpcClientHandler::handleReloadIPFilter(const IpcMessage& msg)
 {
-    if (!theApp.ipFilter) {
+    const bool bt = msg.fieldBool(0);
+    IPFilter* filter = bt ? theApp.btIpFilter : theApp.ipFilter;
+    if (!filter) {
         sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(qint64{0})));
         return;
     }
     // a big list takes a while to parse: on a worker
-    theApp.ipFilter->loadFromDefaultFileAsync(thePrefs.configDir(),
+    filter->loadFromDefaultFileAsync(bt ? thePrefs.btStateDir() : thePrefs.configDir(),
         [self = QPointer<IpcClientHandler>(this), seqId = msg.seqId()](int entries) {
             if (self)
                 self->sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(qint64(entries))));
@@ -2285,13 +2287,14 @@ void IpcClientHandler::handleReloadIPFilter(const IpcMessage& msg)
 
 void IpcClientHandler::handleUpdateIpFilterNow(const IpcMessage& msg)
 {
-    if (!theApp.ipFilterUpdater) {
+    IpFilterUpdater* updater = msg.fieldBool(1) ? theApp.btIpFilterUpdater : theApp.ipFilterUpdater;
+    if (!updater) {
         sendMessage(IpcMessage::makeError(msg.seqId(), 503, QStringLiteral("IP filter not running")));
         return;
     }
     const QPointer<IpcClientHandler> self(this);
     const int seqId = msg.seqId();
-    theApp.ipFilterUpdater->updateNow(msg.fieldString(0),
+    updater->updateNow(msg.fieldString(0),
         [self, seqId](bool ok, int entries, const QString& message) {
             if (!self)
                 return;
@@ -2913,6 +2916,8 @@ void IpcClientHandler::handleGetPreferences(const IpcMessage& msg)
     prefs.insert(QStringLiteral("usenetEnginePaused"), UsenetBridge::enginePaused());
     // Read-only: the core's own file, for Extended > Open preferences.yml
     prefs.insert(QStringLiteral("preferencesFile"), thePrefs.filePath());
+    // Read-only: YAML only
+    prefs.insert(QStringLiteral("newerPeersNotice"), thePrefs.newerPeersNotice());
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(prefs)));
 }
 
@@ -2956,6 +2961,7 @@ void IpcClientHandler::handleReloadPreferences(const IpcMessage& msg)
     // Stamps the core moves on its own: the file copy is only older
     static const QSet<QString> kSkip = {
         QStringLiteral("ipFilterLastUpdate"), QStringLiteral("geoIpLastCheck"),
+        QStringLiteral("btIpFilterLastUpdate"),
         QStringLiteral("webServerAdminPasswordSet"), QStringLiteral("webServerGuestPasswordSet"),
     };
     // a port the file leaves unset was drawn at random by peek(): not an edit
@@ -6087,6 +6093,18 @@ bool IpcClientHandler::applyPreferenceBt(const QString& key, const QCborValue& v
         thePrefs.setBtMaxUploadsPerTorrent(int(val.toInteger()));
     else if (key == QStringLiteral("btPortMapping"))
         thePrefs.setBtPortMapping(val.toBool());
+    else if (key == QStringLiteral("btAntiLeech"))
+        thePrefs.setBtAntiLeech(val.toBool());
+    else if (key == QStringLiteral("btBanLeecherClients"))
+        thePrefs.setBtBanLeecherClients(val.toBool());
+    else if (key == QStringLiteral("btIpFilter"))
+        thePrefs.setBtIpFilter(val.toBool());
+    else if (key == QStringLiteral("btIpFilterUrl"))
+        thePrefs.setBtIpFilterUrl(val.toString());
+    else if (key == QStringLiteral("btIpFilterAutoUpdate"))
+        thePrefs.setBtIpFilterAutoUpdate(val.toBool());
+    else if (key == QStringLiteral("btIpFilterUpdateHours"))
+        thePrefs.setBtIpFilterUpdateHours(int(val.toInteger()));
     else if (key == QStringLiteral("btI2pMode"))
         thePrefs.setBtI2pMode(int(val.toInteger()));
     else if (key == QStringLiteral("btI2pHost"))

@@ -739,7 +739,7 @@ private:
     /// Uploaded link containers: opened, all their links added (the notice says how it went).
     void openWebContainers(const QList<WebUpload>& containers);
     /// The ticked meta rows of the web search: fetched and handed to their engines.
-    void grabWebMetaRows(const QList<std::array<uint8, 16>>& hashes);
+    void grabWebMetaRows(const QList<std::array<uint8, 16>>& hashes, int category);
 
     // Template page builders
     [[nodiscard]] QString buildTransferPage(bool isAdmin, const QString& sessionId);
@@ -773,6 +773,11 @@ private:
     [[nodiscard]] QString buildSchedulerPage(bool isAdmin);
     /// What a magnet (protocol handler) or a pasted link would add; a GET only shows.
     [[nodiscard]] QString buildAddLinkPage(bool isAdmin, const QUrlQuery& query);
+    /// The category menu of the add forms, with "New category..." and its name box.
+    [[nodiscard]] QString categoryPicker(bool isAdmin) const;
+    /// What it sent: cat=N, or cat=-1&newcat=Name (reused or created). 0: none, or
+    /// @p notCreated names the one that failed.
+    [[nodiscard]] int pickedCategory(const QUrlQuery& form, QString& notCreated);
     void webEd3kAction(const QUrlQuery& form);
     void webMessagesAction(const QUrlQuery& form);
     void webSchedulerAction(const QUrlQuery& form);

@@ -446,18 +446,40 @@ QString WebServer::buildAddLinkPage(bool isAdmin, const QUrlQuery& query)
     QHash<QString, QString> vars;
     vars[QStringLiteral("AddLinkText")] = htmlText(query.queryItemValue(QStringLiteral("link"), QUrl::FullyDecoded));
     vars[QStringLiteral("FormOff")] = isAdmin ? QString() : QStringLiteral("disabled");
-    // #93: category to file the downloads in; index 0 = none (auto-categorisation still runs)
-    QString catOptions = QStringLiteral("<option value=\"0\">%1</option>").arg(htmlText(tr("No category")));
-    if (m_preferences) {
-        const QList<DownloadCategory> cats = m_preferences->categories();
-        for (qsizetype i = 1; i < cats.size(); ++i)
-            catOptions += QStringLiteral("<option value=\"%1\">%2</option>")
-                              .arg(argStr(i), argStr(htmlText(cats.at(i).displayName())));
-    }
-    vars[QStringLiteral("AddLinkCategoryOptions")] = catOptions;
+    vars[QStringLiteral("CategoryPicker")] = categoryPicker(isAdmin);
     vars[QStringLiteral("AddLinkPackageHidden")] =
         m_hosterBackend && m_hosterBackend->available() ? QString() : QStringLiteral("hidden");
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("ADDLINK")), vars);
+}
+
+QString WebServer::categoryPicker(bool isAdmin) const
+{
+    // index 0 = none (auto-categorisation still runs)
+    QString options = QStringLiteral("<option value=\"0\">%1</option>").arg(htmlText(tr("No category")));
+    if (m_preferences) {
+        const QList<DownloadCategory> cats = m_preferences->categories();
+        for (qsizetype i = 1; i < cats.size(); ++i)
+            options += QStringLiteral("<option value=\"%1\">%2</option>")
+                           .arg(argStr(i), argStr(htmlText(cats.at(i).displayName())));
+    }
+    return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("CATEGORY_PICKER")),
+                                         {{QStringLiteral("CategoryOptions"), options},
+                                          {QStringLiteral("FormOff"), isAdmin ? QString() : QStringLiteral("disabled")}});
+}
+
+int WebServer::pickedCategory(const QUrlQuery& form, QString& notCreated)
+{
+    const int picked = form.queryItemValue(QStringLiteral("cat")).toInt();
+    if (picked != -1)
+        return picked > 0 && m_preferences && picked < m_preferences->categoryCount() ? picked : 0;
+    const QString name = form.queryItemValue(QStringLiteral("newcat"), QUrl::FullyDecoded).simplified().left(100);
+    if (name.isEmpty())
+        return 0;
+    // an existing one of that name is reused
+    if (const int index = qbitCategoryIndex(name, true); index > 0)
+        return index;
+    notCreated = name;
+    return 0;
 }
 
 void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uploads)
@@ -472,18 +494,12 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
 
     // #93: category (eD2K, ed3k, Usenet, collections) and hoster package; absent = none,
     // so a paste or drop onto a page adds as before
-    const int pickedCat = form.queryItemValue(QStringLiteral("cat")).toInt();   // -1: "New category..."
-    int category = pickedCat;
-    if (category < 0 || !m_preferences || category >= m_preferences->categoryCount())
-        category = 0;
-    const QString newCat = pickedCat != -1 ? QString()
-        : form.queryItemValue(QStringLiteral("newcat"), QUrl::FullyDecoded).simplified().left(100);
-    if (!newCat.isEmpty() && (!formLinks(form).isEmpty() || !uploads.isEmpty())) {
-        // an existing one of that name is reused
-        if (const int index = qbitCategoryIndex(newCat, true); index > 0)
-            category = index;
-        else
-            refuse(newCat, tr("category not created"));
+    int category = 0;
+    if (!formLinks(form).isEmpty() || !uploads.isEmpty()) {
+        QString notCreated;
+        category = pickedCategory(form, notCreated);
+        if (!notCreated.isEmpty())
+            refuse(notCreated, tr("category not created"));
     }
     const QString package = form.queryItemValue(QStringLiteral("package"), QUrl::FullyDecoded)
                                 .simplified().left(200);
@@ -690,6 +706,7 @@ QString WebServer::buildEd3kPage(bool isAdmin)
     vars[QStringLiteral("Ed3kSummary")] = htmlText(
         tr("%n download(s)", nullptr, int(rows.size())) + QStringLiteral(" — ") + formatByteRate(double(rate)));
     vars[QStringLiteral("FormOff")] = isAdmin ? QString() : QStringLiteral("disabled");
+    vars[QStringLiteral("CategoryPicker")] = categoryPicker(isAdmin);
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("ED3K")), vars);
 }
 

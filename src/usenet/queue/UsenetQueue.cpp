@@ -6165,28 +6165,35 @@ bool UsenetQueue::itemDiskBlocked(const ItemRuntime& rt)
     if (root.isEmpty())
         return m_diskBlocked;
     RootRoom& room = m_rootRoom[root];
-    if (!room.clock.isValid() || room.clock.elapsed() >= kDiskCheckIntervalMs) {
-        const bool first = !room.clock.isValid();
-        room.clock.start();
-        if (first) {
-            room.blocked = rootBlocked(probeDisk(root));
-        } else if (!std::exchange(room.probing, true)) {
-            diskPool().start([self = QPointer(this), root] {
-                const DiskProbe probe = probeDisk(root);
-                QCoreApplication* const app = QCoreApplication::instance();
-                if (!app)
-                    return;
-                QMetaObject::invokeMethod(app, [self, root, probe] {
-                    if (!self)
-                        return;
-                    RootRoom& r = self->m_rootRoom[root];
-                    r.probing = false;
-                    r.blocked = rootBlocked(probe);
-                });
+    // was: the first measure ran here; a cloud mount that took 80 s to answer held the
+    // whole core start. Blocked until the pool answers.
+    if (!room.probing && (!room.clock.isValid() || room.clock.elapsed() >= kDiskCheckIntervalMs)) {
+        room.probing = true;
+        diskPool().start([self = QPointer(this), root] {
+            const DiskProbe probe = probeDisk(root);
+            QCoreApplication* const app = QCoreApplication::instance();
+            if (!app)
+                return;
+            QMetaObject::invokeMethod(app, [self, root, probe] {
+                if (self)
+                    self->applyRootProbe(root, probe);
             });
-        }
+        });
     }
     return room.blocked;
+}
+
+void UsenetQueue::applyRootProbe(const QString& root, const DiskProbe& probe)
+{
+    RootRoom& room = m_rootRoom[root];
+    const bool first = !room.clock.isValid();
+    const bool was = room.blocked;
+    room.probing = false;
+    room.clock.start();   // from the answer: a slow drive is not asked back to back
+    room.blocked = rootBlocked(probe);
+    // the next tick dispatches what this let go
+    if (m_running && (first || was != room.blocked))
+        noteWaitReasons();
 }
 
 bool UsenetQueue::rootBlocked(const DiskProbe& probe)
@@ -6521,7 +6528,10 @@ bool UsenetQueue::noteWaitReason(ItemRuntime& rt)
     else if (m_networkHold)
         text = networkHoldText();
     else if (rt.item->workRoot.isEmpty() ? m_diskBlocked : itemDiskBlocked(rt))
-        text = rt.item->workRoot.isEmpty() ? m_diskStallReason : tr("waiting for disk space in %1").arg(rt.item->workRoot);
+        text = rt.item->workRoot.isEmpty() ? m_diskStallReason
+            : m_rootRoom.value(rt.item->workRoot).clock.isValid()
+                ? tr("waiting for disk space in %1").arg(rt.item->workRoot)
+                : tr("waiting for the drive of %1 to answer").arg(rt.item->workRoot);
     else if (!m_proxyStallReason.isEmpty())
         text = m_proxyStallReason;
     else if (const qint64 wait = propagationWaitSecs(rt); wait > 0)

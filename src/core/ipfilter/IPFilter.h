@@ -196,6 +196,11 @@ signals:
 private:
     static bool parseFilterDatLine(const std::string& line, uint32& ip1,
                                    uint32& ip2, uint32& level, std::string& desc);
+    /// "1.2.3.0/24" or a bare "1.2.3.4", optionally ", level , description" after it.
+    static bool parseIPv4SpecLine(const std::string& line, uint32& ip1,
+                                  uint32& ip2, uint32& level, std::string& desc);
+    /// " , level , description" from @p from on; kDefaultFilterLevel without one.
+    static void parseLevelTail(const std::string& line, size_t from, uint32& level, std::string& desc);
     static bool parsePeerGuardianLine(const std::string& line, uint32& ip1,
                                       uint32& ip2, uint32& level, std::string& desc);
     /// Recognises an IPv6 entry in any of the shapes real lists use — `2001:db8::/32`,

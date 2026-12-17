@@ -281,6 +281,28 @@ struct LineScan {
         return true;
     }
 
+    /// "a.b.c.d" or "a.b.c.d/n" → an inclusive range
+    bool v4Spec(uint32& ip1, uint32& ip2)
+    {
+        uint32 ip = 0;
+        for (int i = 0; i < 4; ++i) {
+            unsigned u = 0;
+            if ((i > 0 && !lit('.')) || !num3(u) || u > 255)
+                return false;
+            ip = (ip << 8) | u;
+        }
+        unsigned bits = 32;
+        if (*p == '/') {
+            ++p;
+            if (!num3(bits) || bits > 32)
+                return false;
+        }
+        const uint32 host = bits == 0 ? UINT32_MAX : (uint32{1} << (32 - bits)) - 1;
+        ip1 = ip & ~host;
+        ip2 = ip | host;
+        return true;
+    }
+
     [[nodiscard]] size_t pos() const { return static_cast<size_t>(p - begin); }
 };
 
@@ -463,6 +485,18 @@ int IPFilter::loadFromFile(const QString& filePath)
                 std::string v6Desc;
                 if (parseIPv6Line(line, v6Start, v6End, v6Level, v6Desc)) {
                     addIPRange6(v6Start, v6End, v6Level, v6Desc);
+                    ++foundRanges;
+                    continue;
+                }
+            }
+
+            // "1.2.3.0/24" or "1.2.3.4", alone or with ", level , description" or a comment:
+            // any list may hold them, they decide no format
+            {
+                uint32 start = 0, end = 0, level = 0;
+                std::string desc;
+                if (parseIPv4SpecLine(line, start, end, level, desc)) {
+                    addIPRange(start, end, level, desc);
                     ++foundRanges;
                     continue;
                 }
@@ -897,12 +931,33 @@ bool IPFilter::parseFilterDatLine(const std::string& line, uint32& ip1,
     // Store in host byte order (big-endian IP to uint32)
     if (!sc.v4Range(ip1, ip2))
         return false;
+    parseLevelTail(line, sc.pos(), level, desc);
+    return true;
+}
+
+bool IPFilter::parseIPv4SpecLine(const std::string& line, uint32& ip1,
+                                 uint32& ip2, uint32& level, std::string& desc)
+{
+    LineScan sc(line.c_str());
+    if (!sc.v4Spec(ip1, ip2))
+        return false;
+    sc.skipWs();
+    if (*sc.p != '\0' && *sc.p != ',' && *sc.p != '#')
+        return false;   // "a - b", or text
+    parseLevelTail(line, sc.pos(), level, desc);
+    return true;
+}
+
+void IPFilter::parseLevelTail(const std::string& line, size_t from, uint32& level, std::string& desc)
+{
+    LineScan sc(line.c_str());
+    sc.p += from;
 
     unsigned uLevel = kDefaultFilterLevel;
     sc.skipWs();
     if (!sc.lit(',') || !sc.num3(uLevel)) {
         level = kDefaultFilterLevel;
-        return true;
+        return;
     }
 
     level = uLevel;
@@ -920,8 +975,6 @@ bool IPFilter::parseFilterDatLine(const std::string& line, uint32& ip1,
         while (!desc.empty() && static_cast<unsigned char>(desc.back()) < ' ')
             desc.pop_back();
     }
-
-    return true;
 }
 
 bool IPFilter::parseIPv6Line(const std::string& line, std::array<uint8, 16>& start,

@@ -91,6 +91,9 @@ struct AppContext {
     IP2Country*      ip2Country     = nullptr;
     GeoIpUpdater*    geoIpUpdater   = nullptr;
     IpFilterUpdater* ipFilterUpdater = nullptr;
+    /// Torrents only, uploads only (daemon's BtUploadFilter); null without BitTorrent.
+    IPFilter*        btIpFilter     = nullptr;
+    IpFilterUpdater* btIpFilterUpdater = nullptr;
     ListenSocket*    listenSocket   = nullptr;
     FriendList*      friendList     = nullptr;
     ServerConnect*   serverConnect  = nullptr;

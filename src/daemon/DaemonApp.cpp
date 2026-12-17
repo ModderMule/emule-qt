@@ -1514,6 +1514,11 @@ bool DaemonApp::start()
     // libtorrent drops the connected peers the new filter blocks (TCP and uTP alike)
     if (theApp.ipFilter)
         connect(theApp.ipFilter, &IPFilter::filterChanged, this, [] { BtBridge::applyIpFilter(); });
+    m_btUploadFilter = std::make_unique<BtUploadFilter>(thePrefs.btStateDir(), [this](const auto& v4, const auto& v6) {
+        if (m_btSession)
+            m_btSession->setUploadBlockList(v4, v6);
+    });
+    m_btUploadFilter->applyPreferences();
     steps.mark("hoster resolver and link grabber");
     if (thePrefs.btEnabled() && !m_enginesHeld)
         m_btSession->start(BtBridge::settingsFromPrefs());
@@ -1894,6 +1899,7 @@ void DaemonApp::stop()
     BtBridge::setSession(nullptr);
 #ifdef EMULE_HAVE_BITTORRENT
     m_btWatchFolder.reset();
+    m_btUploadFilter.reset();
     if (m_btSession)
         m_btSession->stop();
     if (theApp.sharedFileList)
@@ -2222,6 +2228,8 @@ void DaemonApp::applyBtConfig()
     }
 #endif
     BtBridge::applyIpFilter(true);
+    if (m_btUploadFilter)
+        m_btUploadFilter->applyPreferences();
     // btShareMode: narrower drops the shared torrent files now, wider scans them in again
     const auto oldShareMode = m_btShareGuard.shareMode();
     if (m_btShareGuard.setShareMode(static_cast<BtShareMode>(thePrefs.btShareMode())) && theApp.sharedFileList) {

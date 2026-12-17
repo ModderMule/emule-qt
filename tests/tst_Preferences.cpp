@@ -802,6 +802,13 @@ private slots:
             prefs.setBtSeedRatioPercent(250);
             prefs.setBtSeedTimeLimitMinutes(1440);
             prefs.setBtSeedMinSeeds(2);
+            prefs.setBtAntiLeech(true);
+            prefs.setBtBanLeecherClients(true);
+            prefs.setBtIpFilter(true);
+            prefs.setBtIpFilterUrl(QStringLiteral(" https://example.org/bt.txt "));
+            prefs.setBtIpFilterAutoUpdate(true);
+            prefs.setBtIpFilterUpdateHours(12);
+            prefs.setBtIpFilterLastUpdate(1'700'000'000);
             prefs.setBtI2pMode(Preferences::kBtI2pExternal);
             prefs.setBtI2pHost(QStringLiteral("10.0.0.5"));
             prefs.setBtI2pPort(7660);
@@ -847,6 +854,13 @@ private slots:
             QCOMPARE(p.btSeedRatioPercent(), 250);
             QCOMPARE(p.btSeedTimeLimitMinutes(), 1440);
             QCOMPARE(p.btSeedMinSeeds(), 2);
+            QCOMPARE(p.btAntiLeech(), true);
+            QCOMPARE(p.btBanLeecherClients(), true);
+            QCOMPARE(p.btIpFilter(), true);
+            QCOMPARE(p.btIpFilterUrl(), QStringLiteral("https://example.org/bt.txt"));
+            QCOMPARE(p.btIpFilterAutoUpdate(), true);
+            QCOMPARE(p.btIpFilterUpdateHours(), 12);
+            QCOMPARE(p.btIpFilterLastUpdate(), qint64{1'700'000'000});
             QCOMPARE(p.btI2pMode(), Preferences::kBtI2pExternal);
             QCOMPARE(p.btI2pHost(), QStringLiteral("10.0.0.5"));
             QCOMPARE(p.btI2pPort(), uint16{7660});
@@ -892,6 +906,12 @@ private slots:
         QCOMPARE(gui.btMaxActiveDownloads(), 3);
         QCOMPARE(gui.btSeedRatioPercent(), 100);
         QCOMPARE(gui.btI2pMode(), Preferences::kBtI2pOff);
+        // anti-leech: all off, the list's URL filled in
+        QCOMPARE(gui.btAntiLeech(), false);
+        QCOMPARE(gui.btBanLeecherClients(), false);
+        QCOMPARE(gui.btIpFilter(), false);
+        QCOMPARE(gui.btIpFilterAutoUpdate(), false);
+        QCOMPARE(gui.btIpFilterUrl(), QString(Preferences::kDefaultBtIpFilterUrl));
         QCOMPARE(gui.btI2pEd3kJoin(), true);
         QCOMPARE(gui.btI2pTrackers(), Preferences::defaultBtI2pTrackers());
         QCOMPARE(gui.btPublicTrackers(), Preferences::defaultBtPublicTrackers());
@@ -2510,6 +2530,8 @@ private slots:
         QCOMPARE(prefs.verbose(), true);                     // MFC off
         QCOMPARE(prefs.showExtControls(), true);             // MFC off
         QCOMPARE(prefs.versionCheckDays(), 2);               // MFC 5
+        QCOMPARE(prefs.versionCheckEnabled(), true);
+        QCOMPARE(prefs.newerPeersNotice(), true);            // YAML only
         QCOMPARE(prefs.enableUPnP(), true);                  // MFC off
         QCOMPARE(prefs.notifyEmailSmtpPort(), uint16{25});   // MFC 0
         QCOMPARE(prefs.viewSharedFilesAccess(), 1);          // friends; MFC nobody

@@ -98,5 +98,7 @@ sha256 on their next update check. Only the `skins` key of the live manifest is 
   - an open Options dialog follows, so its OK does not undo it
 - installed bundles carry `.skinrelease.json` (sha256, date); each manifest fetch re-installs a
   bundle whose sha256 changed (`SkinInstaller::updateInstalled`), the active one is re-applied
-- update checks only run with version checks on (Options → General)
+- automatic manifest fetches only run with version checks on (Options → General); off = only
+  Browse Skins and Tools → Links → Version Check fetch it ("Check Now" of the newer-nodes
+  notice, `ed3k-module.md`, is the same manual check)
 - Skin Profiles / Toolbar Skins submenus also list bundles in `skins/<id>/`

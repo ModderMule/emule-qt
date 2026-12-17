@@ -131,6 +131,7 @@ void UiState::load(const QString& configDir)
             legacy.width() > 0 && legacy.height() > 0 && !m_dialogSizes.contains(QStringLiteral("OptionsDialog")))
             m_dialogSizes.insert(QStringLiteral("OptionsDialog"), legacy);
         m_lastVersionCheck = root["lastVersionCheck"].as<int64_t>(m_lastVersionCheck);
+        m_lastPeerNotice = root["lastPeerNotice"].as<int64_t>(m_lastPeerNotice);
         m_associateNzbFiles = root["associateNzbFiles"].as<bool>(m_associateNzbFiles);
         m_associateTorrentFiles = root["associateTorrentFiles"].as<bool>(m_associateTorrentFiles);
         m_associateDlcFiles = root["associateDlcFiles"].as<bool>(m_associateDlcFiles);
@@ -293,6 +294,7 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "windowMaximized"  << YAML::Value << m_windowMaximized;
     out << YAML::Key << "optionsLastPage"  << YAML::Value << m_optionsLastPage;
     out << YAML::Key << "lastVersionCheck" << YAML::Value << m_lastVersionCheck;
+    out << YAML::Key << "lastPeerNotice" << YAML::Value << m_lastPeerNotice;
     out << YAML::Key << "associateNzbFiles" << YAML::Value << m_associateNzbFiles;
     out << YAML::Key << "associateTorrentFiles" << YAML::Value << m_associateTorrentFiles;
     out << YAML::Key << "associateDlcFiles" << YAML::Value << m_associateDlcFiles;

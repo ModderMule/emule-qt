@@ -469,6 +469,12 @@ endif()
 # BitTorrent module (libtorrent)
 if(EMULE_BITTORRENT)
     emule_add_test(tst_BtSmoke      FOLDER "BitTorrent" LIBRARIES eMule::Bt)
+    # anti-leech rules and the torrents-only IP list (#336)
+    emule_add_test(tst_BtLeechRules FOLDER "BitTorrent" LIBRARIES eMule::Bt)
+    emule_add_test(tst_BtUploadFilter FOLDER "BitTorrent"
+        SOURCES tst_BtUploadFilter.cpp "${CMAKE_SOURCE_DIR}/src/daemon/BtUploadFilter.cpp"
+        LIBRARIES eMule::Bt)
+    target_include_directories(tst_BtUploadFilter PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
     # Torrent Creator (#191)
     emule_add_test(tst_BtTorrentCreator FOLDER "BitTorrent" LIBRARIES eMule::Bt)
     # two sessions on loopback: no network, so no "live" label
@@ -1645,6 +1651,7 @@ emule_add_test(tst_OptionsDialogSizing FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/HosterIcons.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/OptionsTree.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/BtI2pPage.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/BtSecurityPage.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ClientIcons.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kFilterPage.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSellPage.cpp"
@@ -1922,6 +1929,7 @@ emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/HosterIcons.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/OptionsTree.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/BtI2pPage.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/BtSecurityPage.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ClientIcons.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kFilterPage.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kSellPage.cpp"

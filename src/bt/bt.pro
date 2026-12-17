@@ -31,6 +31,8 @@ SOURCES += \
     create/BtTorrentCreator.cpp \
     session/BtJoinDiskIo.cpp \
     session/BtPeerGate.cpp \
+    session/BtUploadGuard.cpp \
+    session/BtLeechRules.cpp \
     session/BtSettingsMap.cpp \
     torrent/BtTorrentView.cpp
 
@@ -44,5 +46,7 @@ HEADERS += \
     create/BtTorrentCreator.h \
     session/BtJoinDiskIo.h \
     session/BtPeerGate.h \
+    session/BtUploadGuard.h \
+    session/BtLeechRules.h \
     session/BtSettingsMap.h \
     torrent/BtTorrentView.h

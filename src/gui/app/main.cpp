@@ -1494,14 +1494,13 @@ int main(int argc, char* argv[])
                 mainWindow.sharedFilesPanel()->applyDisplayOptions();
                 mainWindow.transferPanel()->applyExtColumns();
                 mainWindow.searchPanel()->applyDisplayOptions();
-            });
 
-            // Automatic version check: one now if the interval has elapsed, then
-            // hourly for as long as the app runs. Started here rather than at
-            // construction so the preferences reload just above has landed first;
-            // idempotent, because connected() fires again on every reconnect.
-            QTimer::singleShot(2000, &mainWindow, [&mainWindow]() {
-                mainWindow.startVersionChecks();
+                // Automatic version check: one now if the interval has elapsed, then
+                // hourly. Only once the daemon's prefs are here: versionCheckEnabled off
+                // must send nothing. Idempotent, connected() fires on every reconnect.
+                QTimer::singleShot(2000, &mainWindow, [&mainWindow]() {
+                    mainWindow.startVersionChecks();
+                });
             });
         });
 

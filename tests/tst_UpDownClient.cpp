@@ -126,6 +126,7 @@ private slots:
     void processHelloPacket_kadRouteHashMustMatch();
     void outOfPartReqs_onlyEndsARunningTransfer();
     void leavingDownloading_releasesTheBlockReservations();
+    void newSession_finishesTheNearlyDonePartFirst();
     void playerWaiting_asksLittleAheadAndFromItsWindow();
     void unaskedBlockData_endsTheTransferAfterTooMuchOfIt();
     void twoFruitlessSessions_pauseTheSource();
@@ -4143,6 +4144,34 @@ void tst_UpDownClient::leavingDownloading_releasesTheBlockReservations()
     QCOMPARE(p.client.downloadState(), DownloadState::OnQueue);
     QVERIFY(p.client.pendingBlocks().empty());
     QVERIFY2(p.file.requestedBlockList().empty(), "the blocks are free for other sources");
+}
+
+// Issue #337: the last session ended with part 1's tail and a new part's first blocks
+// asked for. The next one ranks the parts afresh (MFC StartDownload) instead of going on
+// in the new part.
+void tst_UpDownClient::newSession_finishesTheNearlyDonePartFirst()
+{
+    DownloadingPair p;
+    p.file.setStatus(PartFileStatus::Ready);
+    p.client.setClientSoft(ClientSoftware::eMule);   // only eMule >= 0.43.1 goes on in a part
+    p.client.setClientVersion(makeClientVersion(0, 50, 0));
+    const uint64 tail = PARTSIZE + 44 * EMBLOCKSIZE;   // 9 blocks left
+    p.file.fillGap(PARTSIZE, tail - 1);
+
+    p.client.setDownloadState(DownloadState::OnQueue);
+    p.client.processAcceptUpload();
+    p.client.createBlockRequests(12);
+    QCOMPARE(p.client.pendingBlocks().size(), size_t{12});
+    QCOMPARE(p.client.pendingBlocks().front()->block->startOffset, tail);
+    QVERIFY(p.client.lastPartAsked() != 1);   // on to the next part
+
+    p.client.setDownloadState(DownloadState::OnQueue);   // nothing came
+    QVERIFY(p.file.requestedBlockList().empty());
+    p.client.processAcceptUpload();
+    QCOMPARE(p.client.downloadState(), DownloadState::Downloading);
+    p.client.createBlockRequests(3);
+    QCOMPARE(p.client.pendingBlocks().size(), size_t{3});
+    QCOMPARE(p.client.pendingBlocks().front()->block->startOffset, tail);
 }
 
 void tst_UpDownClient::unaskedBlockData_endsTheTransferAfterTooMuchOfIt()

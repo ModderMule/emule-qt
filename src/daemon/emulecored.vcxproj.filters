@@ -96,6 +96,9 @@
     <ClCompile Include="BtShareGuard.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="BtUploadFilter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="BtCreateBridge.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -188,6 +191,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <QtMoc Include="BtUploadFilter.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <QtMoc Include="ApiEventFeeder.h">
       <Filter>Header Files</Filter>
     </QtMoc>

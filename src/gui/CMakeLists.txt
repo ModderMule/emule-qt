@@ -40,6 +40,7 @@ if(NOT EMULE_BITTORRENT)
         "controls/TorrentOptionsForm"
         "dialogs/AddTorrentDialog"
         "dialogs/BtI2pPage"
+        "dialogs/BtSecurityPage"
         "dialogs/EditTrackersDialog"
         "dialogs/TorrentCreatorDialog"
         "dialogs/TorrentDetailsDialog"

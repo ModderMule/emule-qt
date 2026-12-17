@@ -98,6 +98,13 @@ namespace VersionManifest {
 /// True when @p remote is a strictly higher version than @p local (numeric compare).
 [[nodiscard]] bool isNewer(const QString& remote, const QString& local);
 
+/// Version in an ed3k Hello.agent: "eMuleQt 0.7.25" -> "0.7.25". Empty for other clients.
+/// Self-declared by the peer: a hint, never a proof.
+[[nodiscard]] QString versionOfAgent(const QString& agent);
+
+/// Day this build was compiled.
+[[nodiscard]] QDate buildDate();
+
 /// "mac-arm64", "windows-x64", ... Empty on an OS/CPU combination with no entry.
 [[nodiscard]] QString platformKey();
 

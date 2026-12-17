@@ -38,15 +38,14 @@ IpFilterUpdater::IpFilterUpdater(IPFilter* filter, const QString& configDir, QOb
 
 void IpFilterUpdater::checkSchedule()
 {
-    if (isRunning() || !thePrefs.ipFilterAutoUpdate() || backingOff())
+    if (isRunning() || !automatic() || backingOff())
         return;
 
-    const qint64 last = thePrefs.ipFilterLastUpdate();
-    const qint64 every = static_cast<qint64>(std::max(1, thePrefs.ipFilterUpdateDays())) * kDaySecs;
-    if (last > 0 && QDateTime::currentSecsSinceEpoch() - last < every)
+    const qint64 last = lastUpdate();
+    if (last > 0 && QDateTime::currentSecsSinceEpoch() - last < intervalSecs())
         return;
 
-    run(thePrefs.ipFilterUpdateUrl(), true, true);
+    run(listUrl(), true, true);
 }
 
 void IpFilterUpdater::updateNow(const QString& url, Callback done)
@@ -56,7 +55,7 @@ void IpFilterUpdater::updateNow(const QString& url, Callback done)
     if (isRunning())
         return;   // joins the running download
     // A list from another URL is the user's pick, even when it states an older date
-    const QString configured = thePrefs.ipFilterUpdateUrl();
+    const QString configured = listUrl();
     const QString source = url.trimmed().isEmpty() ? configured : url.trimmed();
     run(source, false, source == configured);
 }
@@ -77,14 +76,12 @@ void IpFilterUpdater::run(const QString& source, bool conditional, bool keepNewe
                            QStringLiteral("guardian.p2p")};
     opts.timeoutMs = kTimeoutMs;
     // Only skip the download while the list it would replace is on disk (or queued)
-    const QString listPath = QDir(m_configDir).filePath(QStringLiteral("ipfilter.dat"));
-    if (conditional
-        && (QFileInfo::exists(listPath) || BackgroundFileWriter::instance().pending(listPath)))
-        opts.validators = thePrefs.downloadValidators(QString::fromLatin1(kValidatorKey), source);
+    if (conditional && hasList())
+        opts.validators = thePrefs.downloadValidators(validatorKey(), source);
 
     logInfo(opts.validators.isEmpty()
-                ? QStringLiteral("IP filter: downloading %1").arg(source)
-                : QStringLiteral("IP filter: checking %1 for changes").arg(source));
+                ? QStringLiteral("%1: downloading %2").arg(label(), source)
+                : QStringLiteral("%1: checking %2 for changes").arg(label(), source));
     m_job = HttpFileDownload::fetch(this, qurl, opts,
         [this, source, keepNewer](const HttpFileDownload::Result& r) {
             onDownloaded(source, keepNewer, r);
@@ -99,10 +96,10 @@ void IpFilterUpdater::onDownloaded(const QString& source, bool keepNewer,
         return;
     }
     if (r.notModified) {
-        thePrefs.setIpFilterLastUpdate(QDateTime::currentSecsSinceEpoch());
+        setLastUpdate(QDateTime::currentSecsSinceEpoch());
         // No range count: at startup the list on disk may still be loading
         finish(true, m_filter ? m_filter->entryCount() : 0,
-               QStringLiteral("IP filter is up to date"));
+               QStringLiteral("%1 is up to date").arg(label()));
         return;
     }
     if (r.data.isEmpty()) {
@@ -111,35 +108,35 @@ void IpFilterUpdater::onDownloaded(const QString& source, bool keepNewer,
     }
 
     // Newest stated version wins: a stale mirror must not roll the list back
-    const QString listPath = QDir(m_configDir).filePath(QStringLiteral("ipfilter.dat"));
+    const QString path = listPath();
     if (keepNewer) {
-        const IPFilterListStamp have = IPFilter::listStampOf(listPath);
+        const IPFilterListStamp have = IPFilter::listStampOf(path);
         const IPFilterListStamp got = IPFilter::listStamp(r.data);
         if (IPFilter::compareListStamps(got, have) < 0) {
-            thePrefs.setIpFilterLastUpdate(QDateTime::currentSecsSinceEpoch());
-            thePrefs.setDownloadValidators(QString::fromLatin1(kValidatorKey), source,
+            setLastUpdate(QDateTime::currentSecsSinceEpoch());
+            thePrefs.setDownloadValidators(validatorKey(), source,
                                            r.validators);
             finish(true, m_filter ? m_filter->entryCount() : 0,
-                   QStringLiteral("IP filter is up to date (the download is older: %1 < %2)")
-                       .arg(stampText(got), stampText(have)));
+                   QStringLiteral("%1 is up to date (the download is older: %2 < %3)")
+                       .arg(label(), stampText(got), stampText(have)));
             return;
         }
     }
 
     // Atomic write off the main thread (#169); the load below reads the queued bytes
-    BackgroundFileWriter::instance().write(listPath, r.data, {});
+    BackgroundFileWriter::instance().write(path, r.data, {});
 
     const auto loaded = [self = QPointer<IpFilterUpdater>(this), source, validators = r.validators,
                          entryName = r.entryName](int entries) {
         if (!self)
             return;
-        thePrefs.setIpFilterLastUpdate(QDateTime::currentSecsSinceEpoch());
-        thePrefs.setDownloadValidators(QString::fromLatin1(kValidatorKey), source, validators);
+        self->setLastUpdate(QDateTime::currentSecsSinceEpoch());
+        thePrefs.setDownloadValidators(self->validatorKey(), source, validators);
         self->finish(true, entries,
                      entryName.isEmpty()
-                         ? QStringLiteral("IP filter updated: %1 ranges").arg(entries)
-                         : QStringLiteral("IP filter updated: %1 ranges (unpacked \"%2\")")
-                               .arg(entries).arg(entryName));
+                         ? QStringLiteral("%1 updated: %2 ranges").arg(self->label()).arg(entries)
+                         : QStringLiteral("%1 updated: %2 ranges (unpacked \"%3\")")
+                               .arg(self->label()).arg(entries).arg(entryName));
     };
     if (m_filter)
         m_filter->loadFromDefaultFileAsync(m_configDir, loaded);   // parsed on a worker
@@ -153,11 +150,34 @@ void IpFilterUpdater::finish(bool ok, int entries, const QString& message)
     if (ok)
         logInfo(message);
     else
-        logWarning(QStringLiteral("IP filter: %1").arg(message));
+        logWarning(QStringLiteral("%1: %2").arg(label(), message));
     auto waiting = std::exchange(m_waiting, {});
     for (const auto& cb : waiting)
         cb(ok, entries, message);
     emit updateFinished(ok, entries, message);
+}
+
+QString IpFilterUpdater::listPath() const
+{
+    return QDir(m_configDir).filePath(QString::fromLatin1(kDefaultIPFilterFilename));
+}
+
+// ---------------------------------------------------------------------------
+// Protected: the eMule list
+// ---------------------------------------------------------------------------
+
+QString IpFilterUpdater::listUrl() const { return thePrefs.ipFilterUpdateUrl(); }
+QString IpFilterUpdater::validatorKey() const { return QString::fromLatin1(kValidatorKey); }
+QString IpFilterUpdater::label() const { return QStringLiteral("IP filter"); }
+bool IpFilterUpdater::automatic() const { return thePrefs.ipFilterAutoUpdate(); }
+qint64 IpFilterUpdater::intervalSecs() const { return qint64(std::max(1, thePrefs.ipFilterUpdateDays())) * kDaySecs; }
+qint64 IpFilterUpdater::lastUpdate() const { return thePrefs.ipFilterLastUpdate(); }
+void IpFilterUpdater::setLastUpdate(qint64 secs) { thePrefs.setIpFilterLastUpdate(secs); }
+
+bool IpFilterUpdater::hasList() const
+{
+    const QString path = listPath();
+    return QFileInfo::exists(path) || BackgroundFileWriter::instance().pending(path).has_value();
 }
 
 } // namespace eMule

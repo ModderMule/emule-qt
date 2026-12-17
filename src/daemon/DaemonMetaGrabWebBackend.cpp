@@ -89,7 +89,7 @@ QCborArray wantedTorrentFiles(const QByteArray& content, const std::vector<MetaR
 }
 
 void addFetched(const MetaRow& row, const std::vector<MetaRow>& picked, const QString& name,
-                const enodemeta::pb::MetaFile& file, const std::function<void(bool, const QString&)>& done)
+                int category, const enodemeta::pb::MetaFile& file, const std::function<void(bool, const QString&)>& done)
 {
     using enodemeta::Kind;
     const QByteArray& content = file.content();
@@ -97,6 +97,7 @@ void addFetched(const MetaRow& row, const std::vector<MetaRow>& picked, const QS
     case Kind::Nzb: {
         usenet::UsenetAddOptions options;
         options.keptFiles = keptNzbFiles(content, picked);
+        options.category = category;
         const UsenetBridge::AddResult r =
             UsenetBridge::addNzbData(content, name, options, usenet::UsenetAddOrigin::IndexerGrab);
         done(!r.itemId.isEmpty(), r.error);
@@ -162,7 +163,7 @@ bool addViaMagnet(const MetaRow& row, const QString& reason, const std::function
 
 } // namespace
 
-void DaemonMetaGrabWebBackend::grab(uint32 searchID, const QList<std::array<uint8, 16>>& rows,
+void DaemonMetaGrabWebBackend::grab(uint32 searchID, const QList<std::array<uint8, 16>>& rows, int category,
                                     std::function<void(bool ok, const QString& message)> done)
 {
     // the first row is fetched; all of them say which files to keep
@@ -190,7 +191,7 @@ void DaemonMetaGrabWebBackend::grab(uint32 searchID, const QList<std::array<uint
         picked.clear();
     const QString name = row.isNzb() ? releaseName(row, searchID) : row.name;
     MetaSearchService::instance().fetch(*row.target, row.hash16, row.catalogId, 0,
-              [row, picked, name, done = std::move(done)](Ipc::MetaStatus status, const QString& error,
+              [row, picked, name, category, done = std::move(done)](Ipc::MetaStatus status, const QString& error,
                                                           const QCborMap& /*meta*/,
                                                           const enodemeta::pb::MetaFile& file) {
         if (status != Ipc::MetaStatus::Ok) {
@@ -198,7 +199,7 @@ void DaemonMetaGrabWebBackend::grab(uint32 searchID, const QList<std::array<uint
                 done(false, error);
             return;
         }
-        addFetched(row, picked, name, file, done);
+        addFetched(row, picked, name, category, file, done);
     });
 }
 

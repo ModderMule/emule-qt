@@ -242,6 +242,7 @@
     <ClCompile Include="friends\FriendList.cpp" />
     <ClCompile Include="net\HttpClientReqSocket.cpp" />
     <ClCompile Include="ipfilter\IPFilter.cpp" />
+    <ClCompile Include="ipfilter\BtIpFilterUpdater.cpp" />
     <ClCompile Include="ipfilter\IpFilterUpdater.cpp" />
     <ClCompile Include="geo\CdnRanges.cpp" />
     <ClCompile Include="geo\GeoIpUpdater.cpp" />
@@ -572,6 +573,7 @@
     <QtMoc Include="portmap\UPnPWorker.h" />
     <QtMoc Include="net\HttpClientReqSocket.h" />
     <QtMoc Include="ipfilter\IPFilter.h" />
+    <QtMoc Include="ipfilter\BtIpFilterUpdater.h" />
     <QtMoc Include="ipfilter\IpFilterUpdater.h" />
     <QtMoc Include="net\ScheduledUpdater.h" />
     <QtMoc Include="geo\GeoIpUpdater.h" />

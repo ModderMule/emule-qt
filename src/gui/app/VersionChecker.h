@@ -5,6 +5,7 @@
 
 #include "app/VersionManifest.h"   // src/core
 
+#include <QCborArray>
 #include <QDate>
 #include <QObject>
 #include <QString>
@@ -32,6 +33,19 @@ public:
         return VersionManifest::isNewer(remote, local);
     }
 
+    /// No version check and no notice for this long -> newerPeersNotice may show.
+    static constexpr int kPeerNoticeDays = 30;
+    /// Distinct addresses that must run a newer version: one node may lie or be a test build.
+    static constexpr int kPeerNoticeNodes = 2;
+
+    /// Version that kPeerNoticeNodes nodes of @p contacts (GetEd3kKadContacts rows) run or
+    /// exceed, if newer than @p current; else empty. Pure, sends nothing.
+    [[nodiscard]] static QString newerPeerVersion(const QCborArray& contacts, const QString& current);
+
+    /// True when build, last completed check and last notice are all kPeerNoticeDays old.
+    /// Epoch seconds, 0 = never.
+    [[nodiscard]] static bool isPeerNoticeDue(const QDate& built, int64_t lastCheck, int64_t lastNotice, int64_t now);
+
     /// Key this build looks itself up under in the manifest's "downloads" map.
     [[nodiscard]] static QString platformKey() { return VersionManifest::platformKey(); }
 
@@ -52,8 +66,8 @@ public:
     void checkNow();
 
     /// Check when the configured interval has elapsed since the last completed check.
-    /// Silent unless there is a new version. With versionCheckEnabled off it still
-    /// checks weekly, but announces only a required update (below "minVersion").
+    /// Silent unless there is a new version. With versionCheckEnabled off it sends
+    /// nothing, so a required update (below "minVersion") is only seen by checkNow().
     void checkIfDue();
 
     /// Run checkIfDue() now and once an hour after that. Idempotent — safe to call on
@@ -88,7 +102,7 @@ signals:
     void manifestFetchFailed(const QString& reason);
 
 private:
-    enum class Mode { Auto, Manual, Quiet, RequiredOnly };
+    enum class Mode { Auto, Manual, Quiet };
     void start(Mode mode);
     void onReplyFinished(QNetworkReply* reply);
 

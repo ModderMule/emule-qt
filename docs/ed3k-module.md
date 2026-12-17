@@ -689,6 +689,13 @@ The GUI's Kad tab has a page per network (`KadPanel` → `Ed2kKadPanel`, `Ed3kKa
 
 Connect/Disconnect on the page switches `ed3kEnabled`. `--subtab 2`/`3` shows the ed3k page.
 
+**Newer-nodes notice** (GUI, `MainWindow::checkPeerVersions`; `general: newerPeersNotice` in
+`preferences.yml`, default true, YAML only, read at core start). Sends nothing by itself: every 10 min the
+GUI reads the contacts' `agent` (1200), but only while build date, last completed version check
+and last notice are all ≥ 30 days old. Shown when 2 distinct IPs run a newer `eMuleQt x.y.z`; names
+the version both reach. "Check Now" = the manual version check. Agents are self-declared: a hint
+only, never the `minVersion` dialog. Not with a core on `--autoupdate`.
+
 ## Declined records (Protocol.md §10.3, `Ed3kDecline`)
 
 `Config/ed3k/decline.txt`, read at start and on every change (`QFileSystemWatcher` on the file

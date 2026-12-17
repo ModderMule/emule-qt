@@ -1562,6 +1562,51 @@ void MainWindow::startVersionChecks()
     // may have been rewritten since the last tick.
     m_versionChecker->setLastCheck(theUiState.lastVersionCheck());
     m_versionChecker->startPeriodicChecks();
+
+    // Not now: the core learns peers' versions as it connects to them
+    if (!m_peerNoticeTimer) {
+        constexpr int kPeerNoticeTickMs = 10 * 60 * 1000;
+        m_peerNoticeTimer = new QTimer(this);
+        connect(m_peerNoticeTimer, &QTimer::timeout, this, &MainWindow::checkPeerVersions);
+        m_peerNoticeTimer->start(kPeerNoticeTickMs);
+    }
+}
+
+void MainWindow::checkPeerVersions()
+{
+    const auto due = [this] {
+        return thePrefs.newerPeersNotice() && thePrefs.ed3kEnabled() && m_ipc && m_ipc->isConnected()
+            && !m_ipc->coreAutoUpdates() && !m_peerNoticeBox
+            && VersionChecker::isPeerNoticeDue(VersionManifest::buildDate(), theUiState.lastVersionCheck(),
+                                               theUiState.lastPeerNotice(), QDateTime::currentSecsSinceEpoch());
+    };
+    if (!due())
+        return;
+    m_ipc->sendPoll(this, Ipc::IpcMessage(Ipc::IpcMsgType::GetEd3kKadContacts), [this, due](const Ipc::IpcMessage& resp) {
+        if (resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0) || !due())
+            return;
+        const QString current = QCoreApplication::applicationVersion();
+        const QString newer = VersionChecker::newerPeerVersion(resp.fieldArray(1), current);
+        if (newer.isEmpty())
+            return;
+        theUiState.setLastPeerNotice(QDateTime::currentSecsSinceEpoch());
+        logInfo(QStringLiteral("ed3k nodes run eMule Qt %1 or newer (current: %2)").arg(newer, current));
+
+        // Peers name their own version: only a hint, never the "Update Required" dialog
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Newer Version in Use"),
+                                    tr("Other nodes on the ed3k network run eMule Qt %1 or newer. You are running %2, "
+                                       "and there was no version check in the last %3 days.")
+                                        .arg(newer, current, argStr(VersionChecker::kPeerNoticeDays)),
+                                    QMessageBox::NoButton, this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setModal(false);
+        box->setInformativeText(tr("Check for a new version now?"));
+        auto* check = box->addButton(tr("Check Now"), QMessageBox::AcceptRole);
+        box->setEscapeButton(box->addButton(tr("Later"), QMessageBox::RejectRole));
+        connect(check, &QAbstractButton::clicked, this, [this] { checkForUpdates(true); });
+        m_peerNoticeBox = box;
+        ModalHost::show(box);
+    });
 }
 
 #ifdef Q_OS_WIN

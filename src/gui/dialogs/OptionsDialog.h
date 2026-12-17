@@ -51,6 +51,7 @@ class FolderTreeModel;
 class DiskWaitWatch;
 class Ed3kOptionsPages;
 class BtI2pPage;
+class BtSecurityPage;
 class IntegrationsPage;
 class UploadsPage;
 class Ed3kHosterUploadPage;
@@ -115,7 +116,8 @@ public:
         PageIntegrations,   // Sonarr/Radarr bridge, Gluetun (IntegrationsPage)
         PageUsenetExtended, // engine-wide Usenet settings (was the Usenet "Advanced" tab)
         PageUploads,        // PowerShare (UploadsPage)
-        PageEd3kHosterUpload, // uploads to hosters (Ed3kHosterUploadPage); empty slot without EMULE_HAVE_HOSTER_UPLOAD; last: stored indices stay put
+        PageEd3kHosterUpload, // uploads to hosters (Ed3kHosterUploadPage); empty slot without EMULE_HAVE_HOSTER_UPLOAD
+        PageBtSecurity,     // torrent anti-leech (BtSecurityPage); empty slot without EMULE_HAVE_BITTORRENT; last: stored indices stay put
         PageCount
     };
 
@@ -728,6 +730,7 @@ private:
     QCheckBox*      m_btPexCheck = nullptr;
     QCheckBox*      m_btAnnounceToAllCheck = nullptr;
     BtI2pPage*      m_btI2pPage = nullptr;
+    BtSecurityPage* m_btSecurityPage = nullptr;
     QButtonGroup*   m_btEncryptionGroup = nullptr; // id = btEncryption
     QSpinBox*       m_btMaxActiveDownSpin = nullptr;
     QSpinBox*       m_btMaxActiveSeedSpin = nullptr;

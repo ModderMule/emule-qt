@@ -1795,6 +1795,36 @@ public:
     /// YAML only (bittorrent.mixedModeAlgorithm): TCP next to uTP; 0 prefer TCP, 1 peer proportional
     [[nodiscard]] int btMixedModeAlgorithm() const;
 
+    /// <config>/BT: session state, resume files, the torrents-only IP list
+    [[nodiscard]] QString btStateDir() const;
+
+    // -- Anti-leech: a hit gets no upload, its connection stays
+
+    /// Ban peers that take much more than the progress they report
+    [[nodiscard]] bool btAntiLeech() const;
+    void setBtAntiLeech(bool val);
+    /// Ban known leecher clients (peer ID, client name)
+    [[nodiscard]] bool btBanLeecherClients() const;
+    void setBtBanLeecherClients(bool val);
+    /// Torrents-only IP list, <config>/BT/ipfilter.dat. YAML `bittorrent: ipFilter:`
+    [[nodiscard]] bool btIpFilter() const;
+    void setBtIpFilter(bool val);
+    /// Never empty: falls back to kDefaultBtIpFilterUrl
+    [[nodiscard]] QString btIpFilterUrl() const;
+    void setBtIpFilterUrl(const QString& val);
+    static constexpr QLatin1StringView kDefaultBtIpFilterUrl{
+        "https://raw.githubusercontent.com/PBH-BTN/BTN-Collected-Rules/main/combine/all.txt"};
+    [[nodiscard]] bool btIpFilterAutoUpdate() const;
+    void setBtIpFilterAutoUpdate(bool val);
+    /// 1..720
+    static constexpr int kDefaultBtIpFilterUpdateHours = 6;
+    static constexpr int kMaxBtIpFilterUpdateHours = 720;
+    [[nodiscard]] int btIpFilterUpdateHours() const;
+    void setBtIpFilterUpdateHours(int val);
+    /// Secs since epoch of the last successful check, 0 = never. Written by the core.
+    [[nodiscard]] qint64 btIpFilterLastUpdate() const;
+    void setBtIpFilterLastUpdate(qint64 val);
+
     /// Map the listen port through the app's PortMapper (needs enableUPnP).
     [[nodiscard]] bool btPortMapping() const;
     void setBtPortMapping(bool val);
@@ -2700,6 +2730,10 @@ public:
 
     [[nodiscard]] uint32 startVersion() const;
     void setStartVersion(uint32 val);
+
+    /// YAML only (general: newerPeersNotice): hint when ed3k nodes run a newer eMule Qt
+    /// and no version check worked for 30 days. Sends nothing.
+    [[nodiscard]] bool newerPeersNotice() const;
 
     [[nodiscard]] bool versionCheckEnabled() const;
     void setVersionCheckEnabled(bool val);

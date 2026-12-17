@@ -28,16 +28,19 @@
 #include "files/KnownFileList.h"
 #include "files/SharedFileList.h"
 #include "prefs/Preferences.h"
+#include "utils/DiskPool.h"
 
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QNetworkProxy>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTest>
 
+#include <memory>
 #include <numeric>
 
 using namespace eMule;
@@ -245,6 +248,7 @@ private slots:
     void leavesNoScratchBehind();
     void persistedStateResumesInsteadOfRefetching();
     void moveItemTakesTheWorkFolderAndGoesOn();
+    void aSilentDriveHoldsItsItemsNotTheStart();
     void moveItemOfACompleteReleaseMovesItsFiles();
     void queuedItemChangesItsExtraction();
     void addingWhileStoppedNeverDuplicates();
@@ -660,6 +664,71 @@ void tst_UsenetQueue::moveItemTakesTheWorkFolderAndGoesOn()
     QVERIFY(UsenetQueueStore::load(UsenetQueueStore::statePath(id), loaded, error));
     QCOMPARE(loaded.workRoot, root);
     QCOMPARE(loaded.workDir(thePrefs.usenetTempDir()), QDir(root).filePath(id));
+}
+
+// A moved item's drive that does not answer (cloud mount, 80 s) held the core's start:
+// the first measure ran on the main thread. A full disk pool stands in for the drive.
+void tst_UsenetQueue::aSilentDriveHoldsItsItemsNotTheStart()
+{
+    ScopedStatistics stats;
+    const QByteArray whole = payload(kPartSize * 4);
+    FakeNntpServer server;
+    server.addGroup(QStringLiteral("alt.binaries.test"), 4, 1, 4);
+    for (int p = 1; p <= 4; ++p)
+        server.addArticle(messageIdFor(p), makeArticle(whole, p, 4, QStringLiteral("silent.bin")));
+    const quint16 port = server.start();
+    QVERIFY(port != 0);
+
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({});
+
+    const QString root = tmp.filePath(QStringLiteral("elsewhere"));
+    QString error;
+    QString id;
+    {
+        UsenetQueue queue;   // no servers: nothing is fetched yet
+        queue.start();
+        id = queue.addNzb(makeNzb(QStringLiteral("silent.bin"), 4), QStringLiteral("silent"), error);
+        QVERIFY2(!id.isEmpty(), qPrintable(error));
+        QCOMPARE(queue.moveItem(id, root), QString());
+        QTRY_COMPARE(queue.findItem(id)->workRoot, root);
+        queue.stop();
+    }
+
+    // every pool thread held until the drive "answers"
+    QVERIFY(eMule::diskPool().waitForDone(5000));
+    const int threads = eMule::diskPool().maxThreadCount();
+    const auto gate = std::make_shared<QSemaphore>();
+    for (int i = 0; i < threads; ++i)
+        eMule::diskPool().start([gate] { gate->acquire(); });
+    auto answer = qScopeGuard([gate, threads] { gate->release(threads); });
+
+    UsenetQueue again;
+    again.applyServers({serverConfig(port, 4)}, 60);
+    again.setBackgroundRestore(true);   // as the daemon does
+    QSignalSpy finished(&again, &UsenetQueue::itemFinished);
+    again.start();
+    QTRY_COMPARE(again.items().size(), 1);
+    QTest::qWait(700);   // some ticks
+
+    const UsenetQueueItem* item = again.findItem(id);
+    QVERIFY(item != nullptr);
+    QCOMPARE(item->workRoot, root);
+    QVERIFY2(item->stalledReason.contains(root), qPrintable(item->stalledReason));
+    QVERIFY2(!item->stalledReason.contains(QStringLiteral("disk space")), "an unmeasured drive was called full");
+    QVERIFY(item->status != UsenetItemStatus::Failed);
+    QVERIFY2(server.receivedCommands().filter(QStringLiteral("BODY")).isEmpty(), "fetched for a silent drive");
+
+    // it answers: the item goes on by itself
+    answer.dismiss();
+    gate->release(threads);
+    QVERIFY2(finished.wait(30000), "the item never went on after the drive answered");
+    QVERIFY2(finished.at(0).at(1).toBool(), qPrintable(finished.at(0).at(2).toString()));
+    QVERIFY(again.findItem(id)->stalledReason.isEmpty());
+    again.stop();
 }
 
 void tst_UsenetQueue::moveItemOfACompleteReleaseMovesItsFiles()

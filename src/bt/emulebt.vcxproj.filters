@@ -42,6 +42,12 @@
     <ClCompile Include="session\BtStorageCheck.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="session\BtLeechRules.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="session\BtUploadGuard.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="session\BtPeerGate.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -75,6 +81,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="session\BtStorageCheck.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="session\BtLeechRules.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="session\BtUploadGuard.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="session\BtPeerGate.h">

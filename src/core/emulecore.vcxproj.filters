@@ -252,6 +252,9 @@
     <ClCompile Include="ipfilter\IPFilter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ipfilter\BtIpFilterUpdater.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ipfilter\IpFilterUpdater.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1092,6 +1095,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="ipfilter\IPFilter.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="ipfilter\BtIpFilterUpdater.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="ipfilter\IpFilterUpdater.h">

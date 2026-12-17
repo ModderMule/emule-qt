@@ -13,10 +13,14 @@
 
 #include <libtorrent/extensions.hpp>
 #include <libtorrent/info_hash.hpp>
+#include <libtorrent/peer_connection_handle.hpp>
 
 #include <memory>
 
 namespace eMule::bt {
+
+/// Network thread, also inside new_connection().
+[[nodiscard]] bool isI2pPeer(const lt::peer_connection_handle& pc);
 
 class BtPeerGate {
 public:

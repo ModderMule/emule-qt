@@ -23,8 +23,9 @@ public:
 
     /// Fetch the metafile of @p rows (ticked rows of one release, the first fetched) and
     /// hand it to its engine: with the selected-file-only prefs, file rows keep their own
-    /// files. A container's links go to Hoster. @p done runs once, later.
-    virtual void grab(uint32 searchID, const QList<std::array<uint8, 16>>& rows,
+    /// files. @p category files an NZB (0 = none). A container's links go to Hoster.
+    /// @p done runs once, later.
+    virtual void grab(uint32 searchID, const QList<std::array<uint8, 16>>& rows, int category,
                       std::function<void(bool ok, const QString& message)> done) = 0;
 };
 

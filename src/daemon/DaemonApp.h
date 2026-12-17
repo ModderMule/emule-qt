@@ -7,6 +7,7 @@
 /// Manages startup and shutdown sequence.
 
 #include "BtShareGuard.h"
+#include "BtUploadFilter.h"
 #include "LandedFiles.h"
 #include "LogRelay.h"
 #include "SharedFileOrigins.h"
@@ -271,6 +272,8 @@ private:
     std::unique_ptr<bt::BtWatchFolder> m_btWatchFolder;
     /// files of unfinished torrents stay out of the share (#124)
     BtShareGuard m_btShareGuard;
+    /// the torrents-only IP list (btIpFilter); before the session goes
+    std::unique_ptr<BtUploadFilter> m_btUploadFilter;
     /// the bundled i2pd (btI2pMode 1); stopped after the session
     std::unique_ptr<I2pRouter> m_i2pRouter;
 #endif

@@ -667,11 +667,9 @@ void UpDownClient::processAcceptUpload()
                 sendCancelTransfer();
                 return;
             }
-            setDownloadState(DownloadState::Downloading);
-            m_downStartTime = getTickCount();
-
             logDebug(QStringLiteral("processAcceptUpload: state → Downloading, sending block requests"));
-            sendBlockRequests();
+            // also forgets the last part asked: a part left nearly done goes first (#337)
+            startDownload();
         }
     } else {
         // File is stopped or invalid — cancel the transfer

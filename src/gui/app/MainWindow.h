@@ -325,6 +325,9 @@ public:
     /// IPC connected handler can call it again on every reconnect.
     void startVersionChecks();
 
+    /// newerPeersNotice: no request to anyone, reads the core's ed3k routing table.
+    void checkPeerVersions();
+
 signals:
     /// "Retry" in the box showCoreStartProblem() puts up.
     void coreRetryRequested();
@@ -569,6 +572,8 @@ private:
 
     // Version checker
     VersionChecker* m_versionChecker = nullptr;
+    QTimer* m_peerNoticeTimer = nullptr;       ///< checkPeerVersions() every 10 min
+    QPointer<QMessageBox> m_peerNoticeBox;
     // Manifest skins: install/auto-update, Browse Skins window
     SkinInstaller* m_skinInstaller = nullptr;
     QPointer<SkinBrowserDialog> m_skinBrowser;

@@ -3214,6 +3214,8 @@ void WebServer::webSearchAction(const QUrlQuery& form)
     const QStringList picks = form.allQueryItemValues(QStringLiteral("downloads"));
     if (!picks.isEmpty()) {
         int added = 0;
+        QString notCreated;
+        const int category = pickedCategory(form, notCreated);
         QList<std::array<uint8, 16>> metaRows;
         for (const QString& pick : picks) {
             std::array<uint8, 16> hash{};
@@ -3229,7 +3231,8 @@ void WebServer::webSearchAction(const QUrlQuery& form)
             if (!m_downloadQueue)
                 continue;
             if (m_downloadQueue->addDownloadFromED2KLink(result->getED2kLink(),
-                                                         DownloadQueue::defaultTempDir()))
+                                                         DownloadQueue::defaultTempDir(uint32(category)),
+                                                         uint32(category)))
                 ++added;
             if (PartFile* file = m_downloadQueue->fileByID(hash.data()))
                 m_downloadQueue->seedFromSearchResult(file, *result);
@@ -3237,8 +3240,14 @@ void WebServer::webSearchAction(const QUrlQuery& form)
         notices().searchFailed = false;
         if (metaRows.isEmpty() || added > 0)
             notices().search = tr("%n download(s) added", nullptr, added);
+        if (!notCreated.isEmpty()) {
+            QString& notice = notices().search;
+            notices().searchFailed = true;
+            notice += (notice.isEmpty() ? QString() : QStringLiteral(" — "))
+                + tr("%1: %2").arg(notCreated, tr("category not created"));
+        }
         if (!metaRows.isEmpty())
-            grabWebMetaRows(metaRows);
+            grabWebMetaRows(metaRows, category);
         return;
     }
 
@@ -3797,6 +3806,7 @@ QString WebServer::buildSearchPage(bool isAdmin)
 
         QHash<QString, QString> list;
         list[QStringLiteral("FormOff")] = vars[QStringLiteral("FormOff")];
+        list[QStringLiteral("CategoryPicker")] = categoryPicker(isAdmin);
         list[QStringLiteral("SearchSummary")] = htmlText(
             tr("\"%1\": %n result(s)", nullptr, static_cast<int>(total)).arg(m_webSearchTitle));
         list[QStringLiteral("ResultHeader")] = m_templateEngine->section(QStringLiteral("SEARCH_RESULT_HEADER"));
@@ -4637,7 +4647,7 @@ void WebServer::openWebContainers(const QList<WebUpload>& containers)
     }
 }
 
-void WebServer::grabWebMetaRows(const QList<std::array<uint8, 16>>& hashes)
+void WebServer::grabWebMetaRows(const QList<std::array<uint8, 16>>& hashes, int category)
 {
     if (!m_metaGrabBackend || !m_searchList)
         return;
@@ -4666,7 +4676,7 @@ void WebServer::grabWebMetaRows(const QList<std::array<uint8, 16>>& hashes)
         const SearchFile* row = m_searchList->searchFileByHash(rows.front().data(), m_webSearchID);
         const QString name = row ? row->fileName() : QString();
         QPointer<WebServer> self(this);
-        m_metaGrabBackend->grab(m_webSearchID, rows, [self, name, fetching, session = m_noticeSession](bool ok, const QString& message) {
+        m_metaGrabBackend->grab(m_webSearchID, rows, category, [self, name, fetching, session = m_noticeSession](bool ok, const QString& message) {
             if (!self)
                 return;
             const QString line = ok ? tr("\"%1\" grabbed").arg(name)
@@ -5556,6 +5566,16 @@ QFuture<QHttpServerResponse> WebServer::handleUsenetAdd(const QHttpServerRequest
         options.paused = queryFlag(field("paused"));
         categoryText = field("category");
         priorityText = field("priority");
+        // the page's "New category..."
+        if (!restApi && categoryText == u"-1") {
+            QString notCreated;
+            categoryText = QString::number(pickedCategory(
+                QUrlQuery{{QStringLiteral("cat"), categoryText},
+                          {QStringLiteral("newcat"), QString::fromLatin1(QUrl::toPercentEncoding(field("newcat")))}},
+                notCreated));
+            if (!notCreated.isEmpty())
+                return finishedResponse(jsonError(409, tr("%1: %2").arg(notCreated, tr("category not created"))));
+        }
 
         // Beside a raw body the passphrase rides a header, not the URL.
         const QByteArray pwHeader = req.headers().combinedValue(QByteArrayLiteral("X-Nzb-Password"));
@@ -5775,7 +5795,6 @@ QString WebServer::buildUsenetPage(bool isAdmin, const QString& sessionId, const
     const int catCount = qMax(1, int(cats.size()));
 
     QString tabs;
-    QString catOptions;
     QStringList catNames;
     for (int i = 0; i < catCount; ++i) {
         const bool known = i < cats.size();
@@ -5789,7 +5808,6 @@ QString WebServer::buildUsenetPage(bool isAdmin, const QString& sessionId, const
                          argStr(known ? htmlText(cats.at(i).comment) : QString()),
                          argStr(known && i > 0 ? categoryCssColor(cats.at(i).color) : QString()),
                          argStr(htmlText(title)));
-        catOptions += QStringLiteral("<option value=\"%1\">%2</option>").arg(i).arg(htmlText(assign));
         catNames << jsString(assign);
     }
 
@@ -5823,7 +5841,7 @@ QString WebServer::buildUsenetPage(bool isAdmin, const QString& sessionId, const
     }.join(QLatin1Char(',')));
     vars[QStringLiteral("IsAdmin")] = isAdmin ? QStringLiteral("1") : QStringLiteral("0");
     vars[QStringLiteral("UsenetCategoryTabs")] = tabs;
-    vars[QStringLiteral("UsenetCategoryOptions")] = catOptions;
+    vars[QStringLiteral("CategoryPicker")] = categoryPicker(isAdmin);
     vars[QStringLiteral("UsenetPriorityOptions")] = prioOptions;
     vars[QStringLiteral("UsenetCategoriesJson")] = QStringLiteral("{\"list\":") + QLatin1Char('[')
         + catNames.join(QLatin1Char(',')) + QStringLiteral("]}");

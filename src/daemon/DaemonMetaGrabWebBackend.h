@@ -15,7 +15,7 @@ class DaemonMetaGrabWebBackend final : public MetaGrabWebBackend {
 public:
     DaemonMetaGrabWebBackend() = default;
 
-    void grab(uint32 searchID, const QList<std::array<uint8, 16>>& rows,
+    void grab(uint32 searchID, const QList<std::array<uint8, 16>>& rows, int category,
               std::function<void(bool ok, const QString& message)> done) override;
 };
 

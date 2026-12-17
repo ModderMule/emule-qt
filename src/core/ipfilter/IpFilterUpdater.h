@@ -47,11 +47,26 @@ public:
 signals:
     void updateFinished(bool ok, int entries, const QString& message);
 
+protected:
+    // -- which list this is; here the eMule one ------------------------------
+    [[nodiscard]] virtual QString listUrl() const;
+    [[nodiscard]] virtual QString validatorKey() const;
+    /// In the log and in messages.
+    [[nodiscard]] virtual QString label() const;
+    /// Scheduled checks are on.
+    [[nodiscard]] virtual bool automatic() const;
+    [[nodiscard]] virtual qint64 intervalSecs() const;
+    [[nodiscard]] virtual qint64 lastUpdate() const;
+    virtual void setLastUpdate(qint64 secs);
+    /// The list is on disk, or queued for it.
+    [[nodiscard]] bool hasList() const;
+
 private:
     /// @p keepNewer: keep the list on disk when it states a newer version/date
     void run(const QString& url, bool conditional, bool keepNewer);
     void onDownloaded(const QString& source, bool keepNewer, const HttpFileDownload::Result& r);
     void finish(bool ok, int entries, const QString& message);
+    [[nodiscard]] QString listPath() const;
 
     IPFilter* m_filter = nullptr;
     QString m_configDir;

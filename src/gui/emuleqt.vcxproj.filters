@@ -373,6 +373,9 @@
     <ClCompile Include="dialogs\BtI2pPage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\BtSecurityPage.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\TorrentDetailsDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1310,6 +1313,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\BtI2pPage.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\BtSecurityPage.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\TorrentDetailsDialog.h">

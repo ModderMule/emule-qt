@@ -3,12 +3,14 @@
 /// @brief emuleqt-version.json parsing.
 
 #include "app/VersionManifest.h"
+#include "app/AppConfig.h"   // version bump recompiles this file: fresh buildDate()
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QUrl>
 #include <QVersionNumber>
@@ -205,6 +207,24 @@ bool isNewer(const QString& remote, const QString& local)
     if (r.isNull() || l.isNull())
         return false;
     return r > l;
+}
+
+QString versionOfAgent(const QString& agent)
+{
+    if (!agent.startsWith(QLatin1String("eMuleQt "), Qt::CaseInsensitive))
+        return {};
+    // last word that starts with a digit
+    const QStringList words = agent.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (auto it = words.crbegin(); it != words.crend(); ++it)
+        if (it->front().isDigit())
+            return *it;
+    return {};
+}
+
+QDate buildDate()
+{
+    // "Dec  7 2026": the day is space padded
+    return QLocale::c().toDate(QString::fromLatin1(__DATE__).simplified(), QStringLiteral("MMM d yyyy"));
 }
 
 QString platformKey()

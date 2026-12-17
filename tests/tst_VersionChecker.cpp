@@ -15,7 +15,12 @@
 
 #include "prefs/Preferences.h"
 
+#include "app/VersionManifest.h"
+
+#include <QCborArray>
+#include <QCborMap>
 #include <QDateTime>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QtTest>
@@ -45,7 +50,10 @@ private slots:
     void isNewerComparesNumerically();
     void belowMinimumVersionRequiresUpdate();
     void manifestUrlHonoursTheEnvironmentOverride();
-    void disabledCheckRunsWeeklyForRequiredOnly();
+    void disabledCheckSendsNothing();
+    void checkSettingsFollowTheCore();
+    void peerNoticeNeedsTwoNewerNodes();
+    void peerNoticeWaitsThirtyDays();
 };
 
 // The fixtures sit BELOW the class on purpose: CMake's AUTOMOC scanner does not
@@ -346,8 +354,8 @@ void TestVersionChecker::manifestUrlHonoursTheEnvironmentOverride()
     QCOMPARE(VersionChecker::manifestUrl(), QStringLiteral("file:///tmp/fake-version.json"));
 }
 
-// Check turned off: still due after 7 days, and only a minVersion miss is announced
-void TestVersionChecker::disabledCheckRunsWeeklyForRequiredOnly()
+// Check turned off: no request however overdue; minVersion is enforced when on or by hand
+void TestVersionChecker::disabledCheckSendsNothing()
 {
     const QByteArray savedUrl = qgetenv("EMULEQT_VERSION_MANIFEST_URL");
     const QString savedVersion = QCoreApplication::applicationVersion();
@@ -375,41 +383,120 @@ void TestVersionChecker::disabledCheckRunsWeeklyForRequiredOnly()
     QCoreApplication::setApplicationVersion(QStringLiteral("0.7.20"));
     eMule::thePrefs.setVersionCheckEnabled(false);
 
+    writeManifest("0.7.35", "0.7.31");   // below minVersion
     const qint64 now = QDateTime::currentSecsSinceEpoch();
 
-    // 3 days ago: due when on (1-14 days), not yet when off
-    {
+    // off: never checked and long overdue both send nothing
+    for (const qint64 last : {qint64(0), now - 400 * 86400}) {
         VersionChecker checker;
-        QSignalSpy completed(&checker, &VersionChecker::checkCompleted);
-        checker.setLastCheck(now - 3 * 86400);
+        checker.setLastCheck(last);
         checker.checkIfDue();
         QVERIFY(!checker.isFetching());
-        QCOMPARE(completed.count(), 0);
+        checker.startPeriodicChecks();
+        QVERIFY(!checker.isFetching());
     }
 
-    // newer release, no minVersion miss: checked, but silent
-    writeManifest("0.7.35", "0.7.10");
+    // off, checked by hand: the required update is announced
     {
         VersionChecker checker;
-        QSignalSpy completed(&checker, &VersionChecker::checkCompleted);
         QSignalSpy announced(&checker, &VersionChecker::newVersionAvailable);
-        checker.setLastCheck(now - 8 * 86400);
+        checker.checkNow();
+        QVERIFY(announced.wait(5000));
+        QCOMPARE(announced.first().at(1).toBool(), true);
+    }
+
+    // on: the due check announces it
+    eMule::thePrefs.setVersionCheckEnabled(true);
+    {
+        VersionChecker checker;
+        QSignalSpy announced(&checker, &VersionChecker::newVersionAvailable);
+        checker.setLastCheck(now - 400 * 86400);
         checker.checkIfDue();
-        QVERIFY(completed.wait(5000));
-        QCOMPARE(announced.count(), 0);
-    }
-
-    // below minVersion: announced
-    writeManifest("0.7.35", "0.7.31");
-    {
-        VersionChecker checker;
-        QSignalSpy completed(&checker, &VersionChecker::checkCompleted);
-        QSignalSpy announced(&checker, &VersionChecker::newVersionAvailable);
-        checker.checkIfDue();   // never checked = due
-        QVERIFY(completed.wait(5000));
-        QCOMPARE(announced.count(), 1);
+        QVERIFY(announced.wait(5000));
         QCOMPARE(announced.first().at(1).toBool(), false);   // not manual
     }
+}
+
+// A GUI on a remote core: "off" comes with the core's settings
+void TestVersionChecker::checkSettingsFollowTheCore()
+{
+    eMule::Preferences core, gui;
+    QVERIFY(gui.versionCheckEnabled());   // default on
+    core.setVersionCheckEnabled(false);
+    core.setVersionCheckDays(7);
+    QCborMap map = core.toIpcMap();
+    gui.updateFromCbor(map);
+    QVERIFY(!gui.versionCheckEnabled());
+    QCOMPARE(gui.versionCheckDays(), 7);
+
+    // keys missing: kept
+    map.remove(QStringLiteral("versionCheckEnabled"));
+    map.remove(QStringLiteral("versionCheckDays"));
+    gui.updateFromCbor(map);
+    QVERIFY(!gui.versionCheckEnabled());
+    QCOMPARE(gui.versionCheckDays(), 7);
+
+    // YAML only: default on, off survives load, save and the way to the GUI
+    QVERIFY(gui.newerPeersNotice());
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("preferences.yml"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("general:\n  newerPeersNotice: false\n");
+    f.close();
+    eMule::Preferences loaded, again;
+    QVERIFY(loaded.load(path));
+    QVERIFY(!loaded.newerPeersNotice());
+    QVERIFY(loaded.saveTo(path));
+    QVERIFY(again.load(path));
+    QVERIFY(!again.newerPeersNotice());
+    map.insert(QStringLiteral("newerPeersNotice"), false);
+    gui.updateFromCbor(map);
+    QVERIFY(!gui.newerPeersNotice());
+}
+
+void TestVersionChecker::peerNoticeNeedsTwoNewerNodes()
+{
+    const auto nodes = [](std::initializer_list<std::pair<const char*, const char*>> rows) {
+        QCborArray out;
+        for (const auto& [ip, agent] : rows)
+            out.append(QCborMap{{QStringLiteral("ip"), QLatin1String(ip)}, {QStringLiteral("agent"), QLatin1String(agent)}});
+        return out;
+    };
+    const auto newer = [&](std::initializer_list<std::pair<const char*, const char*>> rows) {
+        return VersionChecker::newerPeerVersion(nodes(rows), QStringLiteral("0.8.21"));
+    };
+    QCOMPARE(newer({}), QString());
+    QCOMPARE(newer({{"1.1.1.1", "eMuleQt 0.8.21"}, {"2.2.2.2", "eMuleQt 0.8.3"}, {"3.3.3.3", ""}}), QString());
+    // other clients, hidden nodes and garbage do not count
+    QCOMPARE(newer({{"1.1.1.1", "OctoMX 5.10"}, {"2.2.2.2", "packmule anon"}, {"3.3.3.3", "eMuleQt banana"}}), QString());
+    // one node, or many on one address, is not enough
+    QCOMPARE(newer({{"1.1.1.1", "eMuleQt 99.0.0"}, {"1.1.1.1", "eMuleQt 98.0.0"}, {"2.2.2.2", "eMuleQt 0.8.21"}}), QString());
+    QCOMPARE(newer({{"1.1.1.1", "eMuleQt 0.9.0"}, {"2.2.2.2", "eMuleQt 0.10.0"}}), QStringLiteral("0.9.0"));
+    // a made-up version does not name itself
+    QCOMPARE(newer({{"1.1.1.1", "eMuleQt 99.0.0"}, {"2.2.2.2", "eMuleQt 0.8.22"}, {"3.3.3.3", "eMuleQt 0.8.22"}}),
+             QStringLiteral("0.8.22"));
+    QCOMPARE(VersionChecker::newerPeerVersion(nodes({{"1.1.1.1", "eMuleQt 9.0.0"}, {"2.2.2.2", "eMuleQt 9.0.0"}}), QString()),
+             QString());
+}
+
+void TestVersionChecker::peerNoticeWaitsThirtyDays()
+{
+    constexpr qint64 day = 86400;
+    const QDate built(2026, 1, 1);
+    const qint64 start = built.startOfDay().toSecsSinceEpoch();
+    const qint64 now = start + 100 * day;
+    QVERIFY(!VersionChecker::isPeerNoticeDue(built, 0, 0, start + 29 * day));
+    QVERIFY(VersionChecker::isPeerNoticeDue(built, 0, 0, start + 30 * day));
+    QVERIFY(!VersionChecker::isPeerNoticeDue(built, now - 29 * day, 0, now));   // checked
+    QVERIFY(!VersionChecker::isPeerNoticeDue(built, 0, now - 29 * day, now));   // shown
+    QVERIFY(VersionChecker::isPeerNoticeDue(built, now - 30 * day, now - 30 * day, now));
+    QVERIFY(VersionChecker::isPeerNoticeDue(built, now + day, 0, now));         // clock moved back
+    QVERIFY(!VersionChecker::isPeerNoticeDue(QDate(), 0, 0, now));
+
+    const QDate own = eMule::VersionManifest::buildDate();
+    QVERIFY(own.isValid());
+    QVERIFY(own <= QDate::currentDate().addDays(1));
 }
 
 QTEST_GUILESS_MAIN(TestVersionChecker)

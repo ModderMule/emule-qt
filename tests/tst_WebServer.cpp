@@ -25,6 +25,7 @@
 #include "friends/FriendList.h"
 #include "prefs/Preferences.h"
 #include "search/SearchFile.h"
+#include "search/SearchStarter.h"
 #include "search/SearchList.h"
 #include "protocol/Tag.h"
 #include "utils/Opcodes.h"
@@ -433,8 +434,10 @@ public:
         calls << QStringLiteral("add:%1:%2:%3:%4:%5").arg(hexRoot).arg(size).arg(name).arg(category).arg(paused);
         return {hexRoot, {}};
     }
-    AddResult addLink(const QString& link, int, bool) override
+    int lastCategory = -1;
+    AddResult addLink(const QString& link, int category, bool) override
     {
+        lastCategory = category;
         calls << QStringLiteral("link:") + link;
         if (!link.startsWith(QStringLiteral("ed3k:")))
             return {{}, QStringLiteral("not an ed3k link")};
@@ -4374,6 +4377,17 @@ void tst_WebServer::usenetAddFromThePageCarriesBytesAndOptions()
     QVERIFY(fake.lastOptions.force);
     QCOMPARE(fake.lastOptions.password, QStringLiteral("s3cret"));
 
+    // "New category..." with an existing name reuses it
+    const QList<DownloadCategory> savedCats = m_preferences->categories();
+    const auto restore = qScopeGuard([&] { m_preferences->setCategories(savedCats); });
+    DownloadCategory tv;
+    tv.title = QStringLiteral("TV & more");
+    m_preferences->setCategories({DownloadCategory{}, tv});
+    sendRaw(port, QByteArrayLiteral("POST"),
+            QStringLiteral("/usenet/add?ses=%1&name=R.nzb&category=-1&newcat=tv%20%26%20more").arg(admin),
+            QByteArrayLiteral("<nzb/>"), QByteArrayLiteral("application/x-nzb"));
+    QCOMPARE(fake.lastOptions.category, 1);
+
     const qsizetype before = fake.calls.size();
     QCOMPARE(sendRaw(port, QByteArrayLiteral("POST"),
                      QStringLiteral("/usenet/add?ses=%1&category=7").arg(admin),
@@ -5392,6 +5406,29 @@ void tst_WebServer::webUi_addLinksFilesIntoCategory()
     // "New category..." with an existing name reuses that one
     QCOMPARE(add(c, "&cat=-1&newcat=movies"), 1);
     QCOMPARE(m_preferences->categoryCount(), 2);
+
+    // ticked search results file into it too
+    clearAllSearches(*m_searchList);   // earlier tests leave the queue full
+    const uint32 before = m_searchList->newSearch({}, SearchParams{});
+    m_searchList->removeResults(before);
+    sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), "w=search&tosearch=holiday&method=server", kForm);
+    const uint32 id = before + 1;   // one counter; the page keeps its id to itself
+    QVERIFY(m_searchList->hasSearch(id));
+    const auto cleanup = qScopeGuard([&] { m_searchList->removeResults(id); });
+    const uint8 d[16] = {0x74, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    auto* result = new SearchFile;
+    result->setFileName(QStringLiteral("holiday.avi"));
+    result->setFileSize(1000);
+    result->setFileHash(d);
+    result->setSearchID(id);
+    m_searchList->addMetaSearchResult(id, result);
+    const QString found = rawGetBody(port, QStringLiteral("/?ses=%1&w=search").arg(ses));
+    QVERIFY(found.contains(QStringLiteral("holiday.avi")));
+    QVERIFY(found.contains(QStringLiteral("<option value=\"1\">Movies</option>")));
+    sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), "w=search&cat=1&downloads=" + md4str(d).toLatin1(), kForm);
+    const PartFile* picked = m_downloadQueue->fileByID(d);
+    QVERIFY(picked);
+    QCOMPARE(int(picked->category()), 1);
     server->stop();
 }
 
@@ -5543,6 +5580,26 @@ void tst_WebServer::webUi_ed3kPageListsAndActs()
     sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses),
             (QStringLiteral("w=ed3k&op=priohigh&ids=") + FakeEd3kBackend::root()).toLatin1(), kForm);
     QCOMPARE(ed3k.calls, QStringList{QStringLiteral("control:%1:3:2").arg(FakeEd3kBackend::root())});
+
+    // the add form files into a category
+    const QList<DownloadCategory> savedCats = m_preferences->categories();
+    const auto restore = qScopeGuard([&] { m_preferences->setCategories(savedCats); });
+    DownloadCategory movies;
+    movies.title = QStringLiteral("<b>Movies</b>");
+    m_preferences->setCategories({DownloadCategory{}, movies});
+    page = rawGetBody(port, QStringLiteral("/?ses=%1&w=ed3k").arg(ses));
+    QVERIFY(page.contains(QStringLiteral("<option value=\"1\">&lt;b&gt;Movies&lt;/b&gt;</option>")));
+    QVERIFY(page.contains(QStringLiteral("name=\"newcat\"")) && !page.contains(QStringLiteral("[Category")));
+    const auto add = [&](const QByteArray& extra) {
+        ed3k.lastCategory = -1;
+        sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), "w=ed3k&op=add&links=ed3k%3A%2F%2Fx" + extra, kForm);
+        return ed3k.lastCategory;
+    };
+    QCOMPARE(add("&cat=1"), 1);
+    QCOMPARE(add("&cat=0&newcat=stale"), 0);
+    QCOMPARE(add("&cat=9"), 0);
+    QCOMPARE(add("&cat=-1&newcat=" + QUrl::toPercentEncoding(QStringLiteral("<B>movies</B>"))), 1);
+    QCOMPARE(m_preferences->categoryCount(), 2);
 
     ed3k.on = false;
     page = rawGetBody(port, QStringLiteral("/?ses=%1&w=ed3k").arg(ses));

@@ -437,6 +437,7 @@ credit_download_menu: DEFINES += EMULE_CREDIT_DOWNLOAD_MENU=1
         controls/TorrentOptionsForm.cpp \
         dialogs/AddTorrentDialog.cpp \
         dialogs/BtI2pPage.cpp \
+        dialogs/BtSecurityPage.cpp \
         dialogs/EditTrackersDialog.cpp \
         dialogs/TorrentCreatorDialog.cpp \
         dialogs/TorrentDetailsDialog.cpp \
@@ -452,6 +453,7 @@ credit_download_menu: DEFINES += EMULE_CREDIT_DOWNLOAD_MENU=1
         controls/TorrentOptionsForm.h \
         dialogs/AddTorrentDialog.h \
         dialogs/BtI2pPage.h \
+        dialogs/BtSecurityPage.h \
         dialogs/EditTrackersDialog.h \
         dialogs/TorrentCreatorDialog.h \
         dialogs/TorrentDetailsDialog.h \

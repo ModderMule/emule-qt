@@ -17,15 +17,15 @@
 
 namespace eMule::bt {
 
-namespace {
-
 /// socket type only: get_peer_info() of an incoming peer inside new_connection()
 /// derefs its not-yet-assigned torrent (download_queue_time) -> SIGSEGV
-[[nodiscard]] bool isI2p(const lt::peer_connection_handle& pc)
+bool isI2pPeer(const lt::peer_connection_handle& pc)
 {
     const auto conn = pc.native_handle();
     return conn && std::get_if<lt::i2p_stream>(&conn->get_socket()) != nullptr;
 }
+
+namespace {
 
 void close(lt::peer_connection_handle& pc)
 {
@@ -57,7 +57,7 @@ public:
     std::shared_ptr<lt::peer_plugin> new_connection(lt::peer_connection_handle const& pc) override
     {
         m_peers.push_back(pc);
-        if (m_strict->load() && !isI2p(pc))
+        if (m_strict->load() && !isI2pPeer(pc))
             return std::make_shared<Refuse>(pc);
         return {};
     }
@@ -72,7 +72,7 @@ public:
         if (which == BtPeerGate::Drop::None)
             return;
         for (lt::peer_connection_handle& pc : m_peers)
-            if (!pc.is_disconnecting() && isI2p(pc) == (which == BtPeerGate::Drop::I2p))
+            if (!pc.is_disconnecting() && isI2pPeer(pc) == (which == BtPeerGate::Drop::I2p))
                 close(pc);
     }
 

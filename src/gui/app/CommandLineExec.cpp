@@ -181,6 +181,7 @@ void CommandLineExec::parse(QApplication& app)
             {QStringLiteral("btconnection"), OptionsDialog::PageBtConnection},
             {QStringLiteral("btbandwidth"),  OptionsDialog::PageBtConnection},
             {QStringLiteral("i2p"),          OptionsDialog::PageBtI2p},
+            {QStringLiteral("btsecurity"),   OptionsDialog::PageBtSecurity},
 #endif
             {QStringLiteral("ed3k"),           OptionsDialog::PageEd3k},
             {QStringLiteral("ed3kconnection"), OptionsDialog::PageEd3kConnection},

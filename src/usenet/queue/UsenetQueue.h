@@ -1013,8 +1013,10 @@ private:
     /// nobody can measure is not one to copy gigabytes onto.
     [[nodiscard]] std::optional<bool> volumeHasRoom(const QString& dir) const;   ///< nullopt: not measured yet
     /// The disk floor for one item: the shared stall for the default folder, a measured
-    /// (cached) answer for a folder it was moved to (#187).
+    /// (cached) answer for a folder it was moved to (#187). Measured on the pool only;
+    /// blocked until the first answer.
     [[nodiscard]] bool itemDiskBlocked(const ItemRuntime& rt);
+    void applyRootProbe(const QString& root, const DiskProbe& probe);
     [[nodiscard]] static bool rootBlocked(const DiskProbe& probe);
     /// Ends @p rt's extractions without waiting for them and, with @p dir, deletes that folder
     /// on the pool once they are out of it. The folder is renamed aside now.
@@ -1600,8 +1602,8 @@ private:
     QElapsedTimer m_diskCheckClock;
     /// itemDiskBlocked() for moved items: per folder, measured each kDiskCheckIntervalMs.
     struct RootRoom {
-        QElapsedTimer clock;
-        bool blocked = false;
+        QElapsedTimer clock;    ///< last answer; invalid: none yet
+        bool blocked = true;
         bool probing = false;   ///< a measure is on the pool
     };
     QHash<QString, RootRoom> m_rootRoom;

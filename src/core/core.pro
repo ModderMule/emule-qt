@@ -126,6 +126,7 @@ SOURCES += \
     friends/Friend.cpp \
     friends/FriendList.cpp \
     ipfilter/IPFilter.cpp \
+    ipfilter/BtIpFilterUpdater.cpp \
     ipfilter/IpFilterUpdater.cpp \
     geo/GeoIpUpdater.cpp \
     geo/HostCountryResolver.cpp \
@@ -339,6 +340,7 @@ HEADERS += \
     friends/FriendConnectProgress.h \
     friends/FriendList.h \
     ipfilter/IPFilter.h \
+    ipfilter/BtIpFilterUpdater.h \
     ipfilter/IpFilterUpdater.h \
     geo/GeoIpUpdater.h \
     geo/HostCountryResolver.h \
