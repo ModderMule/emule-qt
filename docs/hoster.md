@@ -474,6 +474,10 @@ PinnedRelay, no source address). Proxy still wins. Why: measured 2026-12-08 over
 ~200 ms to the k2s CDN: 0.63 MB/s per connection vs 10.2 MB/s direct. `DaemonApp::hosterBind()`.
 Core-side `Ed3kHttp` (generic/ws fetches) stays pinned.
 
+Plain http uploads: `hoster.upload.plainHttp` (`ed3kHosterUploadPlainHttp`, YAML only for now, default
+on) lets lockerup send a file to an `http://` server a hoster names (k2s: `http://…:8000`); off = https
+only. Local and LAN addresses stay refused, as does a redirect from https to http.
+
 ## Captcha solvers
 
 Options › ed3k › Hoster has two tabs, like Usenet: *General* and *Captcha solvers*. The solver tab

@@ -5,9 +5,11 @@
 
 #include "files/SharedDirWatcher.h"
 
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QHash>
 #include <QSignalSpy>
 #include <QTest>
 #include <QThread>
@@ -32,6 +34,13 @@ private slots:
     void aZeroIntervalNeverPolls();
     void aMoveReportsBothDirectories();
     void aSlowOsWatchDoesNotBlockTheCaller();
+    void aRootMadeBetweenItsPollAndItsWatchIsReported();
+    void aRootMadeWhileFirstWatchedIsReported();
+    void aRootMadeBeforeItsFirstListingIsReported();
+    void aRootMadeBeforeTheFirstPresenceCheckIsReported();
+    void aRootMadeAgainWhileRewatchedIsReported();
+    void aRootMadeAgainBeforeThePollIsReported();
+    void aChangeAfterTheListingIsNotLost();
 };
 
 namespace {
@@ -42,6 +51,37 @@ void touch(const QString& dir, const QString& name)
     QVERIFY(f.open(QIODevice::WriteOnly));
     f.write("x");
 }
+
+void make(const QString& dir, const QString& name)
+{
+    QDir().mkpath(dir);
+    touch(dir, name);
+}
+
+/// Reads a directory like SharedFileList: the listing handed over, else the disk.
+class Owner {
+public:
+    explicit Owner(SharedDirWatcher& watcher)
+    {
+        QObject::connect(&watcher, &SharedDirWatcher::directoryListed, &watcher,
+                         [this](const QString& dir, const DirListing& listing) {
+            QStringList names;
+            for (const ListedFile& f : listing)
+                names.append(f.info.fileName());
+            names.sort();
+            m_listed.insert(dir, names);
+        });
+        QObject::connect(&watcher, &SharedDirWatcher::directoryChanged, &watcher,
+                         [this](const QString& dir) {
+            files = m_listed.contains(dir) ? m_listed.take(dir) : QDir(dir).entryList(QDir::Files);
+        });
+    }
+
+    QStringList files;   // as of the last report
+
+private:
+    QHash<QString, QStringList> m_listed;
+};
 
 } // namespace
 
@@ -196,27 +236,39 @@ void tst_SharedDirWatcher::aPollOverflowMayResetTheRoots()
     for (int i = 0; i <= SharedDirWatcher::kMaxPending + 10; ++i)
         dirs.append(tmp.filePath(QStringLiteral("missing%1").arg(i)));
 
+    // one budget for all waits below
+    const QDeadlineTimer deadline(10000);
+    const auto left = [&] { return int(deadline.remainingTime()); };
+
+    std::atomic<int> probes = 0;
     SharedDirWatcher watcher;
-    watcher.setTimings(100, 1000, 50);
+    watcher.setBeforeProbeHook([&](const QString&) { ++probes; });
+    // Nothing settles meanwhile, and no poll runs while the directories are made:
+    // on a loaded machine the changes else trickle in and never pile up.
+    watcher.setTimings(60000, 60000, 60000);
     watcher.setRoots(dirs);
-    QTRY_VERIFY(!watcher.watchesPending());
+    QTRY_VERIFY_WITH_TIMEOUT(!watcher.watchesPending(), left());
     QCOMPARE(watcher.polledRoots().size(), dirs.size());
     int overflows = 0;
     connect(&watcher, &SharedDirWatcher::overflow, &watcher, [&] {
-        ++overflows;
+        // once: late watches report all roots too, resetting each time may never end
+        if (++overflows > 1)
+            return;
         watcher.setRoots({});        // what SharedFileList::reload() may do
         watcher.setRoots(dirs);
     });
-    QTest::qWait(300);   // first listings taken: all missing
+    // first listings taken: all missing
+    QTRY_COMPARE_WITH_TIMEOUT(probes.load(), int(dirs.size()), left());
     QCOMPARE(overflows, 0);
 
     for (const QString& dir : dirs) {
         QDir().mkpath(dir);
         touch(dir, QStringLiteral("f"));
     }
-    QTRY_VERIFY_WITH_TIMEOUT(overflows >= 1, 5000);
+    watcher.setPollInterval(50);   // the next round finds them all
+    QTRY_VERIFY_WITH_TIMEOUT(overflows >= 1, left());
     // the reset roots are asked for again and exist now: watched
-    QTRY_VERIFY_WITH_TIMEOUT(watcher.polledRoots().isEmpty(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!watcher.watchesPending() && watcher.polledRoots().isEmpty(), left());
 }
 
 // A watch on a network share is accepted and then tells little; such a root is
@@ -365,6 +417,157 @@ void tst_SharedDirWatcher::aSlowOsWatchDoesNotBlockTheCaller()
     QVERIFY(watcher.polledRoots().isEmpty());
     QTRY_COMPARE_WITH_TIMEOUT(changed.count(), 1, 5000);
     QCOMPARE(changed.first().first().toString(), dir);
+}
+
+// The next tests put a change into one exact moment from the worker's hooks, and have
+// no presence check that would find it a minute later.
+
+// The poll finds the root missing, then the watch is set up on a root made in between:
+// neither the listing nor the OS tells about it.
+void tst_SharedDirWatcher::aRootMadeBetweenItsPollAndItsWatchIsReported()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("later"));
+
+    std::atomic<int> adds = 0;
+    SharedDirWatcher watcher;
+    watcher.setPresenceInterval(0);
+    watcher.setBeforeAddHook([&](const QString&) {
+        if (++adds == 2)   // 1: setRoots()
+            make(dir, QStringLiteral("f"));
+    });
+    watcher.setTimings(50, 500, 50);
+    Owner owner(watcher);
+    watcher.setRoots({dir});
+
+    QTRY_COMPARE_WITH_TIMEOUT(owner.files, QStringList{QStringLiteral("f")}, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!watcher.watchesPending() && watcher.polledRoots().isEmpty(), 10000);
+}
+
+void tst_SharedDirWatcher::aRootMadeWhileFirstWatchedIsReported()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("later"));
+
+    SharedDirWatcher watcher;
+    watcher.setPresenceInterval(0);
+    watcher.setBeforeAddHook([&](const QString&) { make(dir, QStringLiteral("f")); });
+    watcher.setTimings(50, 500, 60000);
+    Owner owner(watcher);
+    watcher.setRoots({dir});
+
+    QTRY_COMPARE_WITH_TIMEOUT(owner.files, QStringList{QStringLiteral("f")}, 10000);
+    QVERIFY(watcher.polledRoots().isEmpty());
+}
+
+void tst_SharedDirWatcher::aRootMadeBeforeItsFirstListingIsReported()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("later"));
+
+    std::atomic<int> probes = 0;
+    SharedDirWatcher watcher;
+    watcher.setPresenceInterval(0);
+    watcher.setBeforeProbeHook([&](const QString&) {
+        if (++probes == 1)
+            make(dir, QStringLiteral("f"));
+    });
+    watcher.setTimings(50, 500, 60000);
+    Owner owner(watcher);
+    watcher.setRoots({dir});
+
+    QTRY_COMPARE_WITH_TIMEOUT(owner.files, QStringList{QStringLiteral("f")}, 10000);
+}
+
+// Polling off: only the presence check can find the root.
+void tst_SharedDirWatcher::aRootMadeBeforeTheFirstPresenceCheckIsReported()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("later"));
+
+    SharedDirWatcher watcher;
+    watcher.setPresenceInterval(0);
+    watcher.setTimings(50, 500, 0);
+    Owner owner(watcher);
+    watcher.setRoots({dir});
+    QTRY_VERIFY(!watcher.watchesPending());
+    QCOMPARE(watcher.polledRoots(), QStringList{dir});
+
+    make(dir, QStringLiteral("f"));
+    watcher.setPresenceInterval(50);
+    QTRY_COMPARE_WITH_TIMEOUT(owner.files, QStringList{QStringLiteral("f")}, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!watcher.watchesPending() && watcher.polledRoots().isEmpty(), 10000);
+}
+
+// Deleted, reported, and made again just before the lost watch is set up anew.
+void tst_SharedDirWatcher::aRootMadeAgainWhileRewatchedIsReported()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("share"));
+    make(dir, QStringLiteral("old"));
+
+    std::atomic<int> adds = 0;
+    SharedDirWatcher watcher;
+    watcher.setPresenceInterval(0);
+    watcher.setBeforeAddHook([&](const QString&) {
+        if (++adds == 2) {
+            QThread::msleep(500);   // the report is read first
+            make(dir, QStringLiteral("f"));
+        }
+    });
+    watcher.setTimings(50, 500, 60000);
+    Owner owner(watcher);
+    watcher.setRoots({dir});
+    QTRY_VERIFY(!watcher.watchesPending());
+
+    QVERIFY(QDir(dir).removeRecursively());
+    QTRY_COMPARE_WITH_TIMEOUT(owner.files, QStringList{QStringLiteral("f")}, 10000);
+    QVERIFY(watcher.polledRoots().isEmpty());
+}
+
+// Deleted and found gone: what the first poll lists is new, not its baseline.
+void tst_SharedDirWatcher::aRootMadeAgainBeforeThePollIsReported()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("share"));
+    make(dir, QStringLiteral("old"));
+
+    std::atomic<int> probes = 0;
+    SharedDirWatcher watcher;
+    watcher.setPresenceInterval(0);
+    watcher.setBeforeProbeHook([&](const QString&) {
+        if (++probes == 1)
+            make(dir, QStringLiteral("f"));
+    });
+    watcher.setTimings(50, 500, 300);
+    Owner owner(watcher);
+    watcher.setRoots({dir});
+    QTRY_VERIFY(!watcher.watchesPending());
+    QVERIFY(watcher.polledRoots().isEmpty());
+
+    QVERIFY(QDir(dir).removeRecursively());
+    QTRY_COMPARE_WITH_TIMEOUT(owner.files, QStringList{QStringLiteral("f")}, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!watcher.watchesPending() && watcher.polledRoots().isEmpty(), 10000);
+}
+
+// A file that arrives while a listing waits to settle: the old listing is not handed over.
+void tst_SharedDirWatcher::aChangeAfterTheListingIsNotLost()
+{
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("later"));
+
+    SharedDirWatcher watcher;
+    watcher.setPresenceInterval(0);
+    watcher.setTimings(1500, 20000, 50);
+    Owner owner(watcher);
+    watcher.setRoots({dir});
+    QTRY_VERIFY(!watcher.watchesPending());
+
+    make(dir, QStringLiteral("f"));
+    QTRY_VERIFY_WITH_TIMEOUT(!watcher.watchesPending() && watcher.polledRoots().isEmpty(), 10000);
+    QTest::qWait(300);   // listed and watched by now
+    touch(dir, QStringLiteral("g"));
+    QTRY_COMPARE_WITH_TIMEOUT(owner.files, (QStringList{QStringLiteral("f"), QStringLiteral("g")}), 10000);
 }
 
 QTEST_GUILESS_MAIN(tst_SharedDirWatcher)

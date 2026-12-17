@@ -217,6 +217,7 @@ struct Ed3kHosterUploadPrefs {
     bool reupload = true;          ///< ed3kHosterUploadReupload: dead own links uploaded again
     bool withdraw = true;          ///< ed3kHosterUploadWithdraw: links withdrawn when the file is unshared
     bool direct = false;           ///< ed3kHosterUploadDirect: lockerup skips the bound interface (VPN)
+    bool plainHttp = true;         ///< ed3kHosterUploadPlainHttp: http:// upload servers a hoster names; off = https only (YAML only for now)
     bool autoUpload = false;       ///< ed3kHosterUploadAuto: automatic uploads
     bool autoChosen = true;        ///< ed3kHosterUploadAutoChosen: files marked "Keep on hosters"
     QStringList autoCategories;    ///< ed3kHosterUploadAutoCategories: files completing there are uploaded

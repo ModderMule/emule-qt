@@ -4,6 +4,7 @@
 /// a piece makes libtorrent fetch it again, with a verdict at once or later from another
 /// thread; and the resume data of a restart.
 
+#include "LiveCore.h"
 #include "utils/BackgroundFileWriter.h"
 #include "BtSession.h"
 #include "session/BtJoinDiskIo.h"
@@ -943,6 +944,8 @@ void tst_BtLocalSwarm::previewFetchesWhatIsRead()
     // no more of it comes: told, not waited for
     QList<int> prio(leecher.files(added.id).size(), 4);
     prio[skipped] = 0;
+    // libtorrent applies the file priorities later, on top of the preview's: those come back
+    QVERIFY(leecher.filePreview(added.id, zip, true).has_value());
     QVERIFY(leecher.setFilePriorities(added.id, prio));
     QTRY_VERIFY_WITH_TIMEOUT(leecher.filePreview(added.id, skipped, false)->skipped
                                  || leecher.filePreview(added.id, skipped, false)->complete, kTimeoutMs);
@@ -1243,7 +1246,11 @@ void tst_BtLocalSwarm::uploadSlotLimitsHold()
 {
     constexpr int kPeers = 8;
     const auto packOf = [this](const QString& name) {
-        lt::settings_pack p = BtSettingsMap::toPack(settingsIn(m_dir, name));
+        BtSettings s = settingsIn(m_dir, name);
+        // not 0: libtorrent wants the OS's TCP port for UDP too and gives up where Windows
+        // reserves it (Hyper-V/WinNAT port ranges). BtSession picks one itself
+        s.listenPort = quint16(eMule::testing::freePort());
+        lt::settings_pack p = BtSettingsMap::toPack(s);
         p.set_bool(lt::settings_pack::allow_multiple_connections_per_ip, true);
         return p;
     };

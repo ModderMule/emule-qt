@@ -467,6 +467,7 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kHosterUploadWithdraw", "Withdraw the links of a file that is no longer shared.");
     t << flag("ed3kHosterUploadDirect", "Hoster uploads skip the bound network interface (e.g. a VPN) and leave "
                                        "directly. The hoster sees this computer's own address.");
+    t << flag("ed3kHosterUploadPlainHttp", "Upload to unencrypted http:// servers when a hoster names one; off = https only.");
     t << flag("ed3kHosterUploadAuto", "Upload files automatically by the rules below.");
     t << flag("ed3kHosterUploadAutoChosen", "Automatic: files marked Keep on hosters.");
     t << flag("ed3kHosterUploadAutoPopular", "Automatic: often requested files with few complete sources.");

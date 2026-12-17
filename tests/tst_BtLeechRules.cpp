@@ -279,7 +279,7 @@ void tst_BtLeechRules::restartedProgress()
     qint64 now = 0;
     for (quint64 conn = 1; conn <= 20; ++conn) {
         Taker t{ledger, conn, now};
-        t.take(90, 0, 1.0);
+        t.take(400, 0, 1.0);   // below its old progress for longer than the grace time
         if (t.finding) {
             QCOMPARE(t.finding->kind, Cheat::Rewind);
             QCOMPARE(conn, quint64{3});

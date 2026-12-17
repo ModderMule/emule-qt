@@ -16,6 +16,10 @@
 /// unmounted and mounted again sends no event and keeps its watch, so a root
 /// that went or came back is reported by that check (files rejoin from known.met).
 ///
+/// No change is lost while a watch is set up: a root is compared with what it was
+/// before, once the OS watches it. Every platform reports what comes after that
+/// (inotify and Windows at once; macOS from a snapshot of its own).
+///
 /// The OS calls run on a worker thread: on macOS QFileSystemWatcher::addPath()
 /// waits for fseventsd, which took 19-38 s at startup and froze the core. A root
 /// counts as neither watched nor polled until the worker answers.
@@ -29,6 +33,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <optional>
 
 class QFileSystemWatcher;
 class QThread;
@@ -72,14 +77,16 @@ public:
     std::function<bool(const QString&)> exists;
 
 signals:
-    void watched(const QString& dir, bool ok, bool remote, quint64 request);
-    void rewatched(const QString& dir, bool ok, quint64 request);
+    /// @p missing: not there just before the watch was tried (first requests only).
+    void watched(const QString& dir, bool ok, bool remote, bool missing, quint64 request);
+    void rewatched(const QString& dir, bool ok, bool missing, quint64 request);
     void probed(const QString& dir, quint64 fingerprint, const eMule::DirListing& listing,
                 quint64 request);
     void directoryChanged(const QString& dir);
     void presenceChecked(const QString& dir, bool exists);
 
 private:
+    [[nodiscard]] bool isThere(const QString& dir) const;
     /// Plain files, stat cached; used when no lister is set.
     [[nodiscard]] static DirListing listFiles(const QString& dir);
 
@@ -135,7 +142,8 @@ public:
     static constexpr int kSlowWatchMs = 1000;
 
 signals:
-    /// A polled directory changed: what the worker found, just before its report.
+    /// What the worker found in a changed directory, just before its report. Left out
+    /// when the directory changed again since: the owner reads it then.
     void directoryListed(const QString& dir, const eMule::DirListing& listing);
     void directoryChanged(const QString& dir);
     /// Everything that settled in one go; emitted with directoryChanged().
@@ -161,17 +169,18 @@ private:
     struct Pending {
         qint64 firstMs = 0;
         qint64 lastMs = 0;
+        std::optional<DirListing> listing;   // handed over unless a later event outdates it
     };
 
-    /// False when the event overflowed (overflow() was emitted).
-    bool onDirectoryEvent(const QString& dir);
+    /// False when the event overflowed (overflow() was emitted); m_roots may be new then.
+    bool onDirectoryEvent(const QString& dir, std::optional<DirListing> listing = std::nullopt);
     void flush();
     void poll();
     /// Marks the root pending and queues it; sendWatches() hands the batch over.
     void requestWatch(const QString& dir, Root& root, bool catchUp);
     void sendWatches(bool checkRemote);
-    void onWatched(const QString& dir, bool ok, bool remote, quint64 request);
-    void onRewatched(const QString& dir, bool ok, quint64 request);
+    void onWatched(const QString& dir, bool ok, bool remote, bool missing, quint64 request);
+    void onRewatched(const QString& dir, bool ok, bool missing, quint64 request);
     void sendProbe(const QString& dir, Root& root);
     void onProbed(const QString& dir, quint64 fingerprint, const DirListing& listing,
                   quint64 request);

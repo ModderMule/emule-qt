@@ -233,6 +233,7 @@ void readHosterUpload(const YAML::Node& up, Ed3kHosterUploadPrefs& u)
     u.reupload = up["reupload"].as<bool>(u.reupload);
     u.withdraw = up["withdraw"].as<bool>(u.withdraw);
     u.direct = up["direct"].as<bool>(u.direct);
+    u.plainHttp = up["plainHttp"].as<bool>(u.plainHttp);
     u.autoUpload = up["auto"].as<bool>(u.autoUpload);
     u.autoChosen = up["autoChosen"].as<bool>(u.autoChosen);
     u.autoCategories = yamlStrings(up["autoCategories"], u.autoCategories);
@@ -272,6 +273,7 @@ void writeHosterUpload(YAML::Emitter& out, const Ed3kHosterUploadPrefs& u)
     out << YAML::Key << "reupload" << YAML::Value << u.reupload;
     out << YAML::Key << "withdraw" << YAML::Value << u.withdraw;
     out << YAML::Key << "direct" << YAML::Value << u.direct;
+    out << YAML::Key << "plainHttp" << YAML::Value << u.plainHttp;
     out << YAML::Key << "auto" << YAML::Value << u.autoUpload;
     out << YAML::Key << "autoChosen" << YAML::Value << u.autoChosen;
     strings("autoCategories", u.autoCategories);
@@ -3562,6 +3564,8 @@ bool applyHosterUploadKey(Ed3kHosterUploadPrefs& u, QStringView key, const QCbor
         u.withdraw = val.toBool(u.withdraw);
     else if (key == u"Direct")
         u.direct = val.toBool(u.direct);
+    else if (key == u"PlainHttp")
+        u.plainHttp = val.toBool(u.plainHttp);
     else if (key == u"Auto")
         u.autoUpload = val.toBool(u.autoUpload);
     else if (key == u"AutoChosen")
@@ -3612,6 +3616,7 @@ void insertHosterUploadPrefs(QCborMap& prefs, const Ed3kHosterUploadPrefs& u)
     put("Reupload", u.reupload);
     put("Withdraw", u.withdraw);
     put("Direct", u.direct);
+    put("PlainHttp", u.plainHttp);
     put("Auto", u.autoUpload);
     put("AutoChosen", u.autoChosen);
     put("AutoCategories", stringsToCbor(u.autoCategories));

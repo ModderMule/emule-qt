@@ -256,7 +256,7 @@ void Ed3kHosterUpload::setNetwork(const QString& proxy, const QString& bind, boo
     m_blocked = blocked;
     // UA for API uploads; a JD session UA overrides it per request
     if (m_worker)
-        m_worker->configure({m_proxy, m_bind, kUserAgent, m_rate});
+        m_worker->configure({m_proxy, m_bind, kUserAgent, m_rate, m_prefs.plainHttp});
 }
 
 void Ed3kHosterUpload::setRate(std::uint64_t bytesPerSecond)
@@ -1343,7 +1343,7 @@ void Ed3kHosterUpload::ensureWorker()
     if (!m_worker->isRunning()) {
         if (!m_worker->start())
             return;
-        m_worker->configure({m_proxy, m_bind, kUserAgent, m_rate});
+        m_worker->configure({m_proxy, m_bind, kUserAgent, m_rate, m_prefs.plainHttp});
         m_hostsAsked = false;
     }
     if (!m_hostsAsked) {

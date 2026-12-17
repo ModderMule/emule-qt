@@ -70,6 +70,7 @@ private:
     QCheckBox* m_reuploadCheck = nullptr;
     QCheckBox* m_withdrawCheck = nullptr;
     QCheckBox* m_directCheck = nullptr;   ///< ed3kHosterUploadDirect
+    // QCheckBox* m_plainHttpCheck = nullptr;   ///< ed3kHosterUploadPlainHttp: YAML only for now
     QGroupBox* m_autoGroup = nullptr;
     QCheckBox* m_autoChosenCheck = nullptr;
     QLineEdit* m_autoCategoriesEdit = nullptr;

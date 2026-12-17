@@ -173,6 +173,11 @@ Ed3kHosterUploadPage::Ed3kHosterUploadPage(IpcClient* ipc, QWidget* parent)
     m_directCheck->setToolTip(tr("Uploads leave directly, not over the interface chosen in Connection. "
                                  "The hoster then sees this computer's own address."));
     limitForm->addRow(m_directCheck);
+    // plain http uploads: YAML only for now (hoster.upload.plainHttp), kept as it is
+    // m_plainHttpCheck = new QCheckBox(tr("Allow unencrypted uploads (http://)"), limitGroup);
+    // m_plainHttpCheck->setToolTip(tr("Some hosters name an http:// server for the upload. Others on the way can then read "
+    //                                 "the file and the login sent with it. Off: uploads to such servers fail."));
+    // limitForm->addRow(m_plainHttpCheck);
     settingsLayout->addWidget(limitGroup);
 
     // --- automatic ---
@@ -220,7 +225,7 @@ Ed3kHosterUploadPage::Ed3kHosterUploadPage(IpcClient* ipc, QWidget* parent)
         m_hostsEdited = true;
         emit changed();
     });
-    for (QCheckBox* c : {m_enabledCheck, m_keepCheck, m_reuploadCheck, m_withdrawCheck, m_directCheck, m_autoChosenCheck, m_autoPopularCheck})
+    for (QCheckBox* c : {m_enabledCheck, m_keepCheck, m_reuploadCheck, m_withdrawCheck, m_directCheck, /*m_plainHttpCheck,*/ m_autoChosenCheck, m_autoPopularCheck})
         connect(c, &QCheckBox::toggled, this, &Ed3kHosterUploadPage::changed);
     connect(m_autoGroup, &QGroupBox::toggled, this, &Ed3kHosterUploadPage::changed);
     for (QSpinBox* s : {m_copiesSpin, m_partSpin, m_parallelSpin, m_shareSpin, m_dayCapSpin, m_minRequestsSpin,
@@ -266,6 +271,7 @@ void Ed3kHosterUploadPage::load(const QCborMap& prefs)
     m_reuploadCheck->setChecked(flag("Reupload", d.reupload));
     m_withdrawCheck->setChecked(flag("Withdraw", d.withdraw));
     m_directCheck->setChecked(flag("Direct", d.direct));
+    // m_plainHttpCheck->setChecked(flag("PlainHttp", d.plainHttp));
     m_autoGroup->setChecked(flag("Auto", d.autoUpload));
     m_autoChosenCheck->setChecked(flag("AutoChosen", d.autoChosen));
     m_autoCategoriesEdit->setText(listOf(prefs.value(key("AutoCategories"))).join(QStringLiteral("; ")));
@@ -316,6 +322,7 @@ void Ed3kHosterUploadPage::appendTo(Ipc::IpcMessage& req) const
     put("Reupload", m_reuploadCheck->isChecked());
     put("Withdraw", m_withdrawCheck->isChecked());
     put("Direct", m_directCheck->isChecked());
+    // put("PlainHttp", m_plainHttpCheck->isChecked());
     put("Auto", m_autoGroup->isChecked());
     put("AutoChosen", m_autoChosenCheck->isChecked());
     put("AutoCategories", strings(splitList(m_autoCategoriesEdit->text())));

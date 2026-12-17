@@ -215,7 +215,7 @@ void tst_IPFilter::loadFromFile_cidrAndSingleIPv4()
             "9.0.0.0/8 , 50 , big one\n"
             "20.1.1.1 # note\n"
             "2001:db8::/32\n"
-            "2001:dba::/32 # note\n"
+            "2001:dba::/32 # note\n"   // not adjacent: would be merged
             "030.000.000.000 - 030.000.000.009 , 100 , a range\n"
             "1.2.3.4/33\n"           // no such prefix
             "300.1.1.1\n"

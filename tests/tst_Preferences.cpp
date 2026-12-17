@@ -1122,6 +1122,24 @@ private slots:
         QVERIFY(mirror.toIpcMap().value(QStringLiteral("ed3kHosterUploadDirect")).toBool());
     }
 
+    // http:// upload servers: allowed unless switched off
+    void hosterUploadPlainHttp_roundTrip()
+    {
+        QVERIFY(Ed3kHosterPrefs{}.upload.plainHttp);
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("plain.yaml"));
+        Preferences prefs;
+        QCborMap off;
+        off.insert(QStringLiteral("ed3kHosterUploadPlainHttp"), false);
+        prefs.updateFromCbor(off);
+        QVERIFY(!prefs.ed3kHoster().upload.plainHttp);
+        QVERIFY(prefs.saveTo(file));
+        Preferences loaded;
+        QVERIFY(loaded.load(file));
+        QVERIFY(!loaded.ed3kHoster().upload.plainHttp);
+        QVERIFY(!loaded.toIpcMap().value(QStringLiteral("ed3kHosterUploadPlainHttp")).toBool(true));
+    }
+
     // buying through hoster proxies: nothing is spent by itself unless the user says so
     void hosterProxyBuy_roundTrip()
     {

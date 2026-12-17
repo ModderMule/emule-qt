@@ -181,6 +181,12 @@ void SharedDirWatchWorker::watch(const QList<Request>& requests, bool checkRemot
     for (const Request& r : requests)
         if (!have.contains(r.dir) && !add.contains(r.dir))
             add.append(r.dir);
+    // Looked at before the watch: one that turns up in between is new to the owner.
+    QSet<QString> missing;
+    if (checkRemote)
+        for (const QString& dir : add)
+            if (!isThere(dir))
+                missing.insert(dir);
     for (const QString& dir : add)
         if (beforeAdd)
             beforeAdd(dir);
@@ -196,7 +202,7 @@ void SharedDirWatchWorker::watch(const QList<Request>& requests, bool checkRemot
     for (const Request& r : requests) {
         const bool remote = checkRemote
             && (isRemote ? isRemote(r.dir) : SharedDirWatcher::isOnNetworkShare(r.dir));
-        emit watched(r.dir, !failed.contains(r.dir), remote, r.id);
+        emit watched(r.dir, !failed.contains(r.dir), remote, missing.contains(r.dir), r.id);
     }
 }
 
@@ -210,9 +216,10 @@ void SharedDirWatchWorker::rewatchIfLost(const QString& dir, quint64 request)
 {
     if (watcher()->directories().contains(dir))
         return;
+    const bool missing = !isThere(dir);
     if (beforeAdd)
         beforeAdd(dir);
-    emit rewatched(dir, m_watcher->addPath(dir), request);
+    emit rewatched(dir, m_watcher->addPath(dir), missing, request);
 }
 
 void SharedDirWatchWorker::probe(const QString& dir, quint64 request)
@@ -240,12 +247,17 @@ void SharedDirWatchWorker::probe(const QString& dir, quint64 request)
 void SharedDirWatchWorker::checkPresence(const QStringList& dirs)
 {
     for (const QString& dir : dirs)
-        emit presenceChecked(dir, exists ? exists(dir) : QFileInfo::exists(dir));
+        emit presenceChecked(dir, isThere(dir));
 }
 
 // ---------------------------------------------------------------------------
 // Private
 // ---------------------------------------------------------------------------
+
+bool SharedDirWatchWorker::isThere(const QString& dir) const
+{
+    return exists ? exists(dir) : QFileInfo::exists(dir);
+}
 
 DirListing SharedDirWatchWorker::listFiles(const QString& dir)
 {
@@ -274,7 +286,7 @@ QFileSystemWatcher* SharedDirWatchWorker::watcher()
     return m_watcher;
 }
 
-bool SharedDirWatcher::onDirectoryEvent(const QString& dir)
+bool SharedDirWatcher::onDirectoryEvent(const QString& dir, std::optional<DirListing> listing)
 {
     if (!m_roots.contains(dir))
         return true;
@@ -282,13 +294,17 @@ bool SharedDirWatcher::onDirectoryEvent(const QString& dir)
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     auto it = m_pending.find(dir);
     if (it == m_pending.end())
-        it = m_pending.insert(dir, Pending{now, now});
+        it = m_pending.insert(dir, Pending{now, now, std::nullopt});
     else
         it->lastMs = now;
+    it->listing = std::move(listing);   // any other event outdates the one held
 
     if (m_pending.size() > kMaxPending) {
-        m_pending.clear();
+        const auto pending = std::exchange(m_pending, {});
         m_flushTimer.stop();
+        for (auto p = pending.constBegin(); p != pending.constEnd(); ++p)
+            if (p->listing)
+                emit directoryListed(p.key(), *p->listing);
         emit overflow();
         return false;
     }
@@ -301,9 +317,12 @@ void SharedDirWatcher::flush()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QStringList due;
+    QHash<QString, DirListing> listings;
     for (auto it = m_pending.begin(); it != m_pending.end(); ) {
         if (now - it->lastMs >= m_settleMs || now - it->firstMs >= m_maxHoldMs) {
             due.append(it.key());
+            if (it->listing)
+                listings.insert(it.key(), *std::move(it->listing));
             it = m_pending.erase(it);
         } else {
             ++it;
@@ -319,6 +338,8 @@ void SharedDirWatcher::flush()
             QMetaObject::invokeMethod(m_worker, [w = m_worker, dir, req = it->request] {
                 w->rewatchIfLost(dir, req);
             });
+        if (const auto it = listings.constFind(dir); it != listings.constEnd())
+            emit directoryListed(dir, *it);
         emit directoryChanged(dir);
     }
     if (!due.isEmpty())
@@ -378,9 +399,7 @@ void SharedDirWatcher::onProbed(const QString& dir, quint64 fingerprint, const D
     // The file dates count, so a file rewritten in place is a change too.
     if (first || same)
         return;
-    if (fingerprint != 0)
-        emit directoryListed(dir, listing);
-    onDirectoryEvent(dir);
+    onDirectoryEvent(dir, fingerprint != 0 ? std::optional(listing) : std::nullopt);
 }
 
 void SharedDirWatcher::sendWatches(bool checkRemote)
@@ -392,7 +411,7 @@ void SharedDirWatcher::sendWatches(bool checkRemote)
     });
 }
 
-void SharedDirWatcher::onWatched(const QString& dir, bool ok, bool remote, quint64 request)
+void SharedDirWatcher::onWatched(const QString& dir, bool ok, bool remote, bool missing, quint64 request)
 {
     const auto it = m_roots.find(dir);
     if (it == m_roots.end() || it->request != request)
@@ -404,6 +423,13 @@ void SharedDirWatcher::onWatched(const QString& dir, bool ok, bool remote, quint
     it->watched = ok;
     if (first)
         it->remote = remote;
+    if (missing) {   // what the first listing and presence check compare with
+        it->listed = true;
+        it->fingerprint = 0;
+        it->present = 0;
+    }
+    if (ok)
+        it->present = 1;
 
     if (first) {
         if (!ok)
@@ -414,21 +440,39 @@ void SharedDirWatcher::onWatched(const QString& dir, bool ok, bool remote, quint
     if (tookMs > kSlowWatchMs)
         logDebug([&]() -> QString { return QStringLiteral("Watching shared directory took %1 ms: %2").arg(tookMs).arg(dir); });
     // first listing of a polled root, the one later polls compare with
-    if (first && isPolled(*it) && !it->listed && !it->probing && m_pollMs > 0)
+    if (first && isPolled(*it) && !it->probing && m_pollMs > 0)
         sendProbe(dir, *it);
+    // Polls end here: list once more, what came between the last listing and the watch
+    // is in neither. A listing still out was asked for after the watch and does it too.
+    const bool pollsEnd = !first && ok && !isPolled(*it);
+    if (pollsEnd && it->listed && !it->probing)
+        sendProbe(dir, *it);
+    const bool report = first ? ok && (missing || tookMs > kSlowWatchMs)   // changes meanwhile were not seen
+                              : pollsEnd && !it->listed && !it->probing;   // nothing to compare with
     updatePollTimer();
-    // changes made while the OS was busy setting up the watch were not seen
-    if (first && ok && tookMs > kSlowWatchMs)
+    if (report)
         onDirectoryEvent(dir);
 }
 
-void SharedDirWatcher::onRewatched(const QString& dir, bool ok, quint64 request)
+void SharedDirWatcher::onRewatched(const QString& dir, bool ok, bool missing, quint64 request)
 {
     const auto it = m_roots.find(dir);
     if (it == m_roots.end() || it->request != request || it->pending)
         return;
     it->watched = ok;
+    if (ok) {
+        it->present = 1;
+    } else if (!it->remote) {
+        // gone for the owner: whatever a poll or presence check finds there is new
+        it->listed = true;
+        it->fingerprint = 0;
+        if (missing)
+            it->present = 0;
+    }
     updatePollTimer();
+    // made again after its report, which may have been read before that
+    if (ok && !it->remote)
+        onDirectoryEvent(dir);
 }
 
 void SharedDirWatcher::updatePollTimer()
