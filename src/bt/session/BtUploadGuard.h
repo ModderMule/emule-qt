@@ -5,8 +5,9 @@
 ///
 /// A peer plugin judges each peer by the IP list, its client and the progress it reports
 /// (BtLeechRules). A hit is choked and its "interested" kept from libtorrent: it takes no
-/// upload slot, and is let in again when the hit ends. Peers over I2P, web seeds and the
-/// local network are left alone. Judged on libtorrent's network thread.
+/// upload slot, and is let in again when the hit ends. Peers over I2P, web seeds, the local
+/// network and (skipPrivate) private tracker torrents are left alone. Judged on libtorrent's
+/// network thread.
 
 #include "BtTypes.h"
 #include "session/BtLeechRules.h"
@@ -34,6 +35,7 @@ public:
     struct Config {
         bool behaviour = false;
         bool clients = false;
+        bool skipPrivate = true;   ///< private tracker torrents (ALT): nothing is judged
         BtLeechLimits limits;
     };
     /// Called on libtorrent's network thread, at most once an hour per address and reason.

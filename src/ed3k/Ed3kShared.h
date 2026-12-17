@@ -390,6 +390,7 @@ private:
     void compactHashes();
     /// The values in use of shared-hashes.dat copied aside on a worker, then swapped in.
     struct Compaction {
+        QString tmp;
         struct Value {
             qint64 from = 0;
             quint32 len = 0;

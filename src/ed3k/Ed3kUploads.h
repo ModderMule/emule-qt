@@ -93,6 +93,8 @@ public:
     /// Download speed from @p node in B/s (10 s average).
     [[nodiscard]] std::uint64_t downRate(::ed3k::KeyKind key, const ::ed3k::NodeId& node) const;
     [[nodiscard]] bool hasNodeStarting(const std::array<std::uint8_t, 12>& prefix) const;
+    /// The other direction (§14.4): this client waits or holds a slot at such a node, for any file.
+    [[nodiscard]] bool hasPlaceAtNodeStarting(const std::array<std::uint8_t, 12>& prefix) const;
     /// A node at @p address waits or holds a slot at the node key for @p root (§14.4 fallback
     /// for a peer without derived user hash). Reads the engine's queueList, cached 1 s;
     /// no engine: false (event rows have no address).
@@ -111,6 +113,8 @@ private:
     bool appendListed(::ed3k::KeyKind key, std::vector<Row>& out) const;
     void onEventPolled(const ::ed3k::Event& event, ::ed3k::KeyKind key, bool* handled);
     void onSessionStatus();
+    /// m_places by the events of the own downloads.
+    void notePlace(const ::ed3k::Event& event);
     [[nodiscard]] static qint64 nowMs();
     /// fileName, fileSize and proxy of @p row's root
     void nameRow(Row& row) const;
@@ -122,6 +126,9 @@ private:
     NameLookup m_proxies;
     /// by (key, node): the two nodes' queues may hold the same downloader ID
     std::map<std::pair<::ed3k::KeyKind, ::ed3k::NodeId>, Row> m_rows;
+    /// Own download streams of the node key that hold a place at their node; false: none now
+    /// (connection lost), the stream may come back.
+    std::map<std::uint64_t, std::pair<::ed3k::NodeId, bool>> m_places;
     /// sampleUpRate(): (ms, turn bytes) per holder, and when it was last asked
     struct UpSamples {
         std::deque<std::pair<qint64, std::uint64_t>> at;

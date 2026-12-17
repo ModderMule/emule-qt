@@ -15,6 +15,7 @@
 #include <chrono>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <utility>
 
 namespace eMule::bt {
@@ -80,6 +81,19 @@ struct GuardedTorrent {
     std::unique_ptr<BtProgressLedger> ledger;
     quint32 ledgerGeneration = 0;
     quint64 nextConn = 0;
+    std::optional<bool> privacy;
+
+    /// The private flag (ALT); nullopt: no metadata yet
+    std::optional<bool> isPrivate()
+    {
+        if (!privacy) {
+            if (const auto t = handle.native_handle(); t && t->valid_metadata())
+                privacy = t->torrent_file().priv();
+        }
+        return privacy;
+    }
+    /// Not judged. Without metadata neither: nothing to upload yet, and maybe private.
+    bool exempt(const BtUploadGuard::Config& config) { return config.skipPrivate && isPrivate().value_or(true); }
 
     /// nullptr: no metadata yet
     BtProgressLedger* progress(const BtLeechLimits& limits)
@@ -109,6 +123,8 @@ public:
 
     bool on_handshake(lt::span<char const>) override
     {
+        if (m_gone || m_pc.is_disconnecting())
+            return true;   // refused already (BtPeerGate)
         m_handshakeMs = nowMs();
         judge(m_handshakeMs);   // before it can ask for anything
         return true;
@@ -154,8 +170,11 @@ public:
             return;
         const qint64 now = nowMs();
         if (m_generation != m_torrent->state->generation.load() || m_seeding != m_torrent->seeding
-            || (m_banUntil != 0 && now >= m_banUntil))
+            || m_private != m_torrent->isPrivate() || (m_banUntil != 0 && now >= m_banUntil))
             judge(now);
+        // letting it in again can drop it as redundant: a count now would stay for good
+        if (m_gone || m_pc.is_disconnecting())
+            return;
         if (m_reason == Reason::None && m_config.behaviour && watched())
             compare(now);
         if (m_reason != Reason::None && !m_pc.is_choked())
@@ -165,12 +184,14 @@ public:
     void on_disconnect(lt::error_code const&) override
     {
         m_gone = true;
-        if (!m_torrent->ledger || m_handshakeMs == 0)
+        if (m_handshakeMs == 0)
             return;
         const qint64 now = nowMs();
-        if (m_reason == Reason::None && m_config.behaviour && watched())
+        // gone before the first tick: what it took starts the ledger
+        if ((m_torrent->ledger || m_sent > 0) && m_reason == Reason::None && m_config.behaviour && watched())
             compare(now);
-        m_torrent->ledger->closed(m_net, m_conn, now);
+        if (m_torrent->ledger)
+            m_torrent->ledger->closed(m_net, m_conn, now);
     }
 
 private:
@@ -201,7 +222,7 @@ private:
         {
             std::scoped_lock lock(s.mutex);
             // turned off meanwhile: no ban left behind
-            if (!s.config.behaviour)
+            if (!s.config.behaviour || m_torrent->exempt(s.config))
                 return;
             constexpr std::size_t kMaxBans = 20'000;
             if (s.bans.size() >= kMaxBans)
@@ -220,12 +241,16 @@ private:
         QString detail;
         m_generation = s.generation.load();
         m_seeding = m_torrent->seeding;
+        m_private = m_torrent->isPrivate();
         m_banUntil = 0;
         bool behaviourWasOn = m_config.behaviour;
         {
             std::scoped_lock lock(s.mutex);
             m_config = s.config;
-            if (watched()) {
+            const bool exempt = m_torrent->exempt(m_config);
+            if (exempt)
+                m_config.behaviour = m_config.clients = false;
+            if (!exempt && watched()) {
                 if (s.list && s.list->contains(m_address)) {
                     reason = Reason::IpList;
                 } else if (const QString rule = m_config.clients ? clientRule() : QString(); !rule.isEmpty()) {
@@ -308,11 +333,12 @@ private:
     BtPeerAddress m_address;
     BtPeerAddress m_net;
     quint64 m_conn;
-    BtUploadGuard::Config m_config;   ///< as of m_generation
+    BtUploadGuard::Config m_config;   ///< as of m_generation; checks off if exempt
     QString m_client;
     Reason m_reason = Reason::None;
     quint32 m_generation = 0;
     bool m_seeding = false;
+    std::optional<bool> m_private;   ///< as judged
     bool m_wants = false;     ///< it is interested in us
     bool m_cutting = false;   ///< our own "not interested"
     bool m_bitfield = false;
@@ -344,7 +370,8 @@ public:
             return;
         m_torrent->ledgerGeneration = g;
         std::scoped_lock lock(m_torrent->state->mutex);
-        if (!m_torrent->state->config.behaviour)
+        const auto& config = m_torrent->state->config;
+        if (!config.behaviour || m_torrent->exempt(config))
             m_torrent->ledger.reset();
     }
 
@@ -386,7 +413,7 @@ void BtUploadGuard::configure(const Config& config) const
     {
         std::scoped_lock lock(m_state->mutex);
         const Config& old = m_state->config;
-        if (old.behaviour == config.behaviour && old.clients == config.clients
+        if (old.behaviour == config.behaviour && old.clients == config.clients && old.skipPrivate == config.skipPrivate
             && old.limits.localPeers == config.limits.localPeers && old.limits.graceMs == config.limits.graceMs
             && old.limits.banMs == config.limits.banMs && old.limits.minTorrentSize == config.limits.minTorrentSize)
             return;

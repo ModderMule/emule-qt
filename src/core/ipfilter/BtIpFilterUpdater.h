@@ -3,8 +3,8 @@
 /// @file BtIpFilterUpdater.h
 /// @brief Downloads the torrents-only IP list (btIpFilterUrl) to <config>/BT/ipfilter.dat.
 ///
-/// As IpFilterUpdater, but in hours (the BTN list changes through the day) and only while
-/// btIpFilter is on. Switched on without a list on disk: fetched once, auto-update or not.
+/// As IpFilterUpdater, but only while btIpFilter is on. Switched on without a
+/// list on disk: fetched once, auto-update or not.
 
 #include "ipfilter/IpFilterUpdater.h"
 

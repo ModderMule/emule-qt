@@ -358,6 +358,17 @@ public:
     /// still openable after a restart.
     QStringList publishedPaths;
 
+    /// A publish under way: {source, staged, final} per file, and the volumes that go after.
+    /// Persisted: post-processing cannot run again once some of them are gone.
+    struct PendingPublish {
+        QString source;
+        QString staged;
+        QString finalPath;
+        bool operator==(const PendingPublish&) const = default;
+    };
+    QList<PendingPublish> pendingPublish;
+    QStringList pendingConsumed;
+
     /// Indices into nzb.files of the PAR2 recovery volumes actually asked for.
     ///
     /// Persisted, and it has to be: the download plan is rebuilt from scratch on

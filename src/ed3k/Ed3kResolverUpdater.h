@@ -109,7 +109,8 @@ private:
     void onZipChecked(const QString& path, const Ed3kJdResolver::ZipInfo& zi);
     void finish(bool ok, const QString& message);
     void loadState();
-    void saveState() const;
+    /// @p lock, the fetch lock: let go once the file is on disk, the next instance reads it
+    void saveState(std::shared_ptr<QLockFile> lock = {}) const;
     /// update.json again (another instance may have fetched). True: zipToUse() changed
     bool reloadState();
     /// False: another instance fetches; retried after kLockRetryMs

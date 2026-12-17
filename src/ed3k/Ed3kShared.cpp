@@ -1674,6 +1674,9 @@ void Ed3kShared::compactHashes()
     const qint64 size = QFileInfo(hashesPath()).size();
     auto job = std::make_shared<Compaction>();
     job->srcSize = size;
+    // one per job: the job of an instance gone before must not take the file of this one
+    static std::atomic<int> s_jobs = 0;
+    job->tmp = hashesPath() + kTmpSuffix + QString::number(++s_jobs);
     qint64 liveBytes = 0;
     for (const auto& [md4, h] : m_cache)
         if (h.diskOffset >= kHashesMagicLen && h.diskOffset + qint64(h.diskLen) <= size) {
@@ -1694,7 +1697,7 @@ void Ed3kShared::compactHashes()
                 if (self)
                     self->m_compacting = false;
                 if (!ok || !self || !self->takeCompacted(*job))
-                    QFile::remove(src + kTmpSuffix);
+                    QFile::remove(job->tmp);
             },
             Qt::QueuedConnection);
     });
@@ -1703,7 +1706,7 @@ void Ed3kShared::compactHashes()
 bool Ed3kShared::copyLiveHashes(Compaction& job, const QString& path)
 {
     QFile src(path);
-    QFile dst(path + kTmpSuffix);
+    QFile dst(job.tmp);
     if (!src.open(QIODevice::ReadOnly) || !dst.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
     dst.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
@@ -1735,7 +1738,7 @@ bool Ed3kShared::copyRange(QFile& src, qint64 from, qint64 len, QFile& dst)
 
 bool Ed3kShared::takeCompacted(const Compaction& job)
 {
-    const QString tmpPath = hashesPath() + kTmpSuffix;
+    const QString& tmpPath = job.tmp;
     qint64 shift = 0;
     {
         // values stored while it was copied: at the end, few

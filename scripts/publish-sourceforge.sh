@@ -215,7 +215,7 @@ run rsync -tv --chmod=F644 -e "${ssh_cmd[*]}" \
 # --- default download per OS (Release API) -----------------------------------
 set_default() {   # file, default...
   local file="$1"; shift
-  local args=(-d "api_key=${SF_API_KEY}")
+  local args=()
   for os in "$@"; do args+=(-d "default=${os}"); done
   local url="https://sourceforge.net/projects/${SF_PROJECT}/files/${TAG}/${file}"
   if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -224,7 +224,8 @@ set_default() {   # file, default...
   fi
   # file listing lags the upload a little
   for attempt in 1 2 3 4 5 6; do
-    if curl -fsS -X PUT -H "Accept: application/json" "${args[@]}" "$url" >/dev/null; then
+    # the key over stdin, not in the process list
+    if printf '%s' "$SF_API_KEY" | curl -fsS -X PUT -H "Accept: application/json" --data-urlencode "api_key@-" "${args[@]}" "$url" >/dev/null; then
       echo "default for $* -> ${file}"
       return
     fi

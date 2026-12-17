@@ -65,6 +65,8 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   if [[ ${#val} -ge 2 && ( "$val" == \"*\" || "$val" == \'*\' ) ]]; then val="${val:1:${#val}-2}"; fi
   printf -v "$key" '%s' "$val"
 done < "$ENV_FILE"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"; if [[ "$(type -t publish_ssh_close)" == function ]]; then publish_ssh_close; fi' EXIT
 if [[ "$DRY" -eq 0 ]]; then
   for key in PUBLISH_SSH_USER PUBLISH_SSH_HOST PUBLISH_REMOTE_PATH; do
     [[ -n "${!key}" ]] || die "missing/empty in ${ENV_FILE}: ${key}"
@@ -75,8 +77,6 @@ if [[ "$DRY" -eq 0 ]]; then
 fi
 command -v jq >/dev/null || die "jq not installed"
 
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"; [[ "$(type -t publish_ssh_close)" == function ]] && publish_ssh_close' EXIT
 
 # --- signing key ---------------------------------------------------------------
 if [[ -z "$ED3K_NODELIST_KEY" ]]; then

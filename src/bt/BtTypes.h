@@ -122,6 +122,8 @@ struct BtSettings {
     bool antiLeech = false;
     /// known leecher clients by peer ID and client name
     bool banLeecherClients = false;
+    /// none of it, the IP list included, for private tracker torrents (ALT)
+    bool antiLeechSkipPrivate = true;
     BtLeechLimits leechLimits;
 
     /// A SAM bridge to use now: I2P on and the router reachable.

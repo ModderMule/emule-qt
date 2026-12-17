@@ -23,6 +23,7 @@
 #include "prefs/Preferences.h"
 #include "stats/Statistics.h"
 #include "transfer/DownloadQueue.h"
+#include "utils/DiskPool.h"
 #include "utils/Log.h"
 #include "utils/TimeUtils.h"
 #include "utils/ArgStr.h"
@@ -2669,10 +2670,7 @@ bool UpDownClient::canServeAICHRecovery(const uint8* fileHash, uint16 part,
             ok = recoveryHashSet.createPartRecoveryData(static_cast<uint64>(part) * PARTSIZE, *response);
         } catch (const std::exception&) {
         }
-        QCoreApplication* const app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [self, hash, response, ok] {
+        postToMainThread([self, hash, response, ok] {
             if (!self)
                 return;
             --self->m_aichAnswersPending;
@@ -2685,7 +2683,7 @@ bool UpDownClient::canServeAICHRecovery(const uint8* fileHash, uint16 part,
                 return;
             }
             self->safeConnectAndSendPacket(std::make_unique<Packet>(*response, OP_EMULEPROT, OP_AICHANSWER));
-        }, Qt::QueuedConnection);
+        });
     });
     return true;
 }

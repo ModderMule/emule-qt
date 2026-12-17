@@ -393,6 +393,12 @@ bool Ed3kLinkGrabber::cleanup(const QString& mode)
     for (const auto& [id, k] : m_links)
         if (pick(k))
             ids << id;
+    if (mode == QLatin1StringView("all") && m_loading) {
+        // the saved ones go too: the read still out must not bring them back
+        m_loading = false;
+        ++m_loadGen;
+        m_save.start();
+    }
     remove(ids, {});
     if (mode == QLatin1StringView("all"))
         abortCrawls();

@@ -57,6 +57,13 @@ bool Ed3kUploads::hasNodeStarting(const std::array<std::uint8_t, 12>& prefix) co
         && std::equal(prefix.begin(), prefix.end(), it->first.second.bytes.begin());
 }
 
+bool Ed3kUploads::hasPlaceAtNodeStarting(const std::array<std::uint8_t, 12>& prefix) const
+{
+    return std::ranges::any_of(m_places, [&](const auto& p) {
+        return p.second.second && std::equal(prefix.begin(), prefix.end(), p.second.first.bytes.begin());
+    });
+}
+
 bool Ed3kUploads::hasPeerAt(const QHostAddress& address, const ffi::Root& root) const
 {
     if (address.isNull())
@@ -201,6 +208,8 @@ void Ed3kUploads::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* ha
 {
     Q_UNUSED(handled)   // never set: others answer these
     namespace e = ffi::event;
+    if (key == ffi::KeyKind::Node)
+        notePlace(ev);
     if (const auto* r = std::get_if<e::FileRequested>(&ev)) {
         auto [it, added] = m_rows.try_emplace({key, r->node});
         Row& row = it->second;
@@ -271,10 +280,30 @@ void Ed3kUploads::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* ha
 
 void Ed3kUploads::onSessionStatus()
 {
-    if (m_session.isRunning() || m_rows.empty())
+    if (m_session.isRunning())
+        return;
+    m_places.clear();
+    if (m_rows.empty())
         return;
     m_rows.clear();
     emit changed();
+}
+
+void Ed3kUploads::notePlace(const ffi::Event& ev)
+{
+    namespace e = ffi::event;
+    if (const auto* s = std::get_if<e::FileStatus>(&ev)) {
+        // the first one: the uploader has the file, an entry or a slot came with it
+        if (s->usable)
+            m_places.insert_or_assign(s->stream, std::pair{s->node, true});
+        else
+            m_places.erase(s->stream);
+    } else if (const auto* q = std::get_if<e::QueueRank>(&ev)) {
+        if (const auto it = m_places.find(q->stream); it != m_places.end())
+            it->second.second = q->rank != UINT32_MAX;
+    } else if (const auto* c = std::get_if<e::StreamClosed>(&ev)) {
+        m_places.erase(c->stream);
+    }
 }
 
 qint64 Ed3kUploads::nowMs()

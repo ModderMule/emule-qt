@@ -52,6 +52,7 @@ private:
     void moveHost(int delta);
 
     QPointer<IpcClient> m_ipc;
+    bool m_hostsEdited = false;   ///< checked or moved by the user since load()
     QStringList m_accounts;   ///< account domains (Options › ed3k › Hoster)
     QCborArray m_catalogue;   ///< GetHosterUploadHosts' hosts; empty until the core answers
     QCheckBox* m_enabledCheck = nullptr;

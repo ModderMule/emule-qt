@@ -13,6 +13,7 @@
 #include "crypto/AICHData.h"
 
 #include <QString>
+#include <QUrlQuery>
 
 #include <array>
 #include <memory>
@@ -144,6 +145,10 @@ using ED2KLink = std::variant<ED2KFileLink, ED2KServerLink,
 /// Deliberately works on the raw `|` split rather than on a parsed link: the only
 /// links that reach an error path are the malformed ones.
 [[nodiscard]] QString redactLinkSecret(const QString& uri);
+
+/// The parameters of an `ed3k:` link, still percent-encoded. One without `=` is left out
+/// (ed3k Protocol.md §13.2), as in the engine's reader. Empty: no `?`.
+[[nodiscard]] QUrlQuery ed3kLinkQuery(const QString& link);
 
 /// Plain `ed2k://|file|name|size|hash|/` from a hex hash, name stripped + percent-encoded
 /// like ED2KFileLink::toLink (MFC CreateED2kLink), so '|' or '%' can't corrupt it.

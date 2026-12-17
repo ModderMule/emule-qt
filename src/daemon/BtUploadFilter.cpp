@@ -63,6 +63,8 @@ void BtUploadFilter::push()
         v6.reserve(m_filter.entries6().size());
         for (const IPFilterEntry6& e : m_filter.entries6())
             v6.push_back({e.start, e.end});
+    } else if (m_filter.entryCount() > 0) {
+        m_filter.removeAllFilters();   // loaded by hand while off: not kept in memory
     }
     m_apply(v4, v6);
 }

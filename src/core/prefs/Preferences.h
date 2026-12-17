@@ -1806,6 +1806,9 @@ public:
     /// Ban known leecher clients (peer ID, client name)
     [[nodiscard]] bool btBanLeecherClients() const;
     void setBtBanLeecherClients(bool val);
+    /// Private tracker torrents (ALT): none of the checks, the IP list included. Default on.
+    [[nodiscard]] bool btAntiLeechSkipPrivate() const;
+    void setBtAntiLeechSkipPrivate(bool val);
     /// Torrents-only IP list, <config>/BT/ipfilter.dat. YAML `bittorrent: ipFilter:`
     [[nodiscard]] bool btIpFilter() const;
     void setBtIpFilter(bool val);
@@ -1816,11 +1819,11 @@ public:
         "https://raw.githubusercontent.com/PBH-BTN/BTN-Collected-Rules/main/combine/all.txt"};
     [[nodiscard]] bool btIpFilterAutoUpdate() const;
     void setBtIpFilterAutoUpdate(bool val);
-    /// 1..720
-    static constexpr int kDefaultBtIpFilterUpdateHours = 6;
-    static constexpr int kMaxBtIpFilterUpdateHours = 720;
-    [[nodiscard]] int btIpFilterUpdateHours() const;
-    void setBtIpFilterUpdateHours(int val);
+    /// 1..365
+    static constexpr int kDefaultBtIpFilterUpdateDays = 7;
+    static constexpr int kMaxBtIpFilterUpdateDays = 365;
+    [[nodiscard]] int btIpFilterUpdateDays() const;
+    void setBtIpFilterUpdateDays(int val);
     /// Secs since epoch of the last successful check, 0 = never. Written by the core.
     [[nodiscard]] qint64 btIpFilterLastUpdate() const;
     void setBtIpFilterLastUpdate(qint64 val);

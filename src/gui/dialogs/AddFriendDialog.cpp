@@ -7,6 +7,7 @@
 #include "net/Address.h"
 
 #include <QPointer>
+#include "protocol/ED2KLink.h"
 #include "utils/DialogSizing.h"
 
 #include <QDateTime>
@@ -152,14 +153,12 @@ void AddFriendDialog::setEd3kLink(const QString& link)
 
 bool AddFriendDialog::isOpenFriendLink(const QString& link)
 {
-    const qsizetype q = link.indexOf(QLatin1Char('?'));
-    return q >= 0 && QUrlQuery(link.mid(q + 1)).hasQueryItem(QStringLiteral("s"));
+    return ed3kLinkQuery(link).hasQueryItem(QStringLiteral("s"));
 }
 
 bool AddFriendDialog::hasFriendRequest(const QString& link)
 {
-    const qsizetype q = link.indexOf(QLatin1Char('?'));
-    return q >= 0 && QUrlQuery(link.mid(q + 1)).hasQueryItem(QStringLiteral("r"));
+    return ed3kLinkQuery(link).hasQueryItem(QStringLiteral("r"));
 }
 
 bool AddFriendDialog::parseEndpoint(const QString& ipText, const QString& portText,

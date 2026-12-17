@@ -8,6 +8,7 @@
 #include "Ed3kSession.h"
 #include "Ed3kStore.h"
 
+#include "protocol/ED2KLink.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
@@ -554,7 +555,7 @@ std::optional<Ed3kPaid::ChannelLink> Ed3kPaid::channelOfLink(const QString& link
     const QString text = link.trimmed();
     if (!text.startsWith(kPrefix, Qt::CaseInsensitive))
         return std::nullopt;
-    const QUrlQuery q(text.mid(kPrefix.size()));
+    const QUrlQuery q = ed3kLinkQuery(text);
     if (q.queryItemValue(QStringLiteral("paid")) != QLatin1String("1"))
         return std::nullopt;
     const auto key = fromBase32(q.queryItemValue(QStringLiteral("key")));

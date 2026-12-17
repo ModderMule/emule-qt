@@ -68,9 +68,9 @@ void Ed3kResolverUpdater::setDir(const QString& dir)
     clearFetched();
     loadState();
     // the zip fetched before goes along when the new folder has nothing as new
-    QLockFile lock(QDir(m_dir).filePath(QLatin1StringView(kFetchLock)));
-    lock.setStaleLockTime(0);
-    if (oldRev > haveRevision() && QDir().mkpath(m_dir) && lock.tryLock(5000) && (reloadState(), oldRev > haveRevision())) {
+    auto lock = std::make_shared<QLockFile>(QDir(m_dir).filePath(QLatin1StringView(kFetchLock)));
+    lock->setStaleLockTime(0);
+    if (oldRev > haveRevision() && QDir().mkpath(m_dir) && lock->tryLock(5000) && (reloadState(), oldRev > haveRevision())) {
         const QString name = zipName(oldRev);
         const QString to = QDir(m_dir).filePath(name);
         const QString part = to + QStringLiteral(".part");
@@ -81,11 +81,11 @@ void Ed3kResolverUpdater::setDir(const QString& dir)
             m_fetchedRevision = oldRev;
             m_fetchedApi = Ed3kJdResolver::kProtocol;
             m_fetchedSha = oldSha;
-            saveState();
+            saveState(lock);
         }
         QFile::remove(part);
     }
-    lock.unlock();
+    lock.reset();
     logHosterDebug([&]() -> QString { return QStringLiteral("hoster: resolver plugin updates in %1").arg(m_dir); });
     // a first fetch a link waits for goes on in the new folder
     if (wasBusy && zipToUse().isEmpty())
@@ -367,8 +367,7 @@ void Ed3kResolverUpdater::finish(bool ok, const QString& message)
     noteOutcome(ok);
     if (ok)
         m_checked = QDateTime::currentDateTimeUtc();
-    saveState();
-    m_fetchLock.reset();
+    saveState(std::shared_ptr<QLockFile>(std::move(m_fetchLock)));
     if (ok)
         logHosterDebug([&]() -> QString { return QStringLiteral("hoster: plugin update check: %1").arg(message); });
     else
@@ -435,7 +434,7 @@ void Ed3kResolverUpdater::clearFetched()
     m_fetchedSha.clear();
 }
 
-void Ed3kResolverUpdater::saveState() const
+void Ed3kResolverUpdater::saveState(std::shared_ptr<QLockFile> lock) const
 {
     QJsonObject o{{QStringLiteral("checked"), m_checked.toString(Qt::ISODate)}};
     if (!m_fetched.isEmpty()) {
@@ -445,7 +444,10 @@ void Ed3kResolverUpdater::saveState() const
         o.insert(QStringLiteral("sha256"), m_fetchedSha);
     }
     // off the main thread (report 43); the writer makes the folder
-    BackgroundFileWriter::instance().write(QDir(m_dir).filePath(QLatin1StringView(kStateFile)), QJsonDocument(o).toJson(), {});
+    BackgroundFileWriter::instance().write(QDir(m_dir).filePath(QLatin1StringView(kStateFile)), QJsonDocument(o).toJson(),
+                                           [lock = std::move(lock)](const QString& path, const QByteArray& data) {
+                                               return BackgroundFileWriter::saveFile(path, data);
+                                           });
 }
 
 void Ed3kResolverUpdater::pruneZips(const QString& keep) const

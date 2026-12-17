@@ -3799,9 +3799,23 @@ M	сжатые данные ещё не полностью приняты
 <context>
     <name>eMule::BtSecurityPage</name>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
         <source>Peers found here get no uploads from you. They stay connected, so you can still download from them. Bans show in the Torrent Verbose log.</source>
-        <translation>Найденные здесь пиры не получают от вас отдачу. Они остаются подключёнными, поэтому вы можете и дальше скачивать у них. Блокировки видны в журнале «Torrent подробно».</translation>
+        <translation type="vanished">Найденные здесь пиры не получают от вас отдачу. Они остаются подключёнными, поэтому вы можете и дальше скачивать у них. Блокировки видны в журнале «Torrent подробно».</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
+        <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
+        <translation>Найденные здесь пиры не получают от вас отдачу. Блокировки видны в журнале «Torrent подробно».</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Disable for anti-leech trackers (ALT)</source>
+        <translation>Отключить для анти-лич-трекеров (ALT)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Torrents of private trackers are left out of everything on this page. These trackers deal with leechers themselves, and your uploads there count for your ratio.</source>
+        <translation>На торренты приватных трекеров ничего на этой странице не действует. Такие трекеры сами борются с личерами, а ваша отдача там идёт в ваш рейтинг.</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -3824,12 +3838,16 @@ M	сжатые данные ещё не полностью приняты
         <translation>Блокировать известные личер-клиенты</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>By peer ID and client name: offline downloaders and traffic burners such as Xunlei, QQDownload or hp/torrent. A client can fake both.</source>
-        <translation>По ID пира и имени клиента: офлайн-загрузчики и накрутчики трафика, такие как Xunlei, QQDownload или hp/torrent. Клиент может подделать и то, и другое.</translation>
+        <translation type="vanished">По ID пира и имени клиента: офлайн-загрузчики и накрутчики трафика, такие как Xunlei, QQDownload или hp/torrent. Клиент может подделать и то, и другое.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+1"/>
+        <source>By peer ID and client name: offline downloaders and traffic burners.</source>
+        <translation>По ID пира и имени клиента: офлайн-загрузчики и накрутчики трафика.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>IP Filter (torrents only)</source>
         <translation>IP-фильтр (только торренты)</translation>
     </message>
@@ -3860,27 +3878,30 @@ M	сжатые данные ещё не полностью приняты
     </message>
     <message>
         <location line="+9"/>
-        <location line="+86"/>
+        <location line="+87"/>
         <source>Load</source>
         <translation>Нагрузка</translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-81"/>
         <source>Update automatically every</source>
         <translation>Обновлять автоматически каждые</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The list changes several times a day.</source>
-        <translation>Список меняется несколько раз в день.</translation>
-    </message>
-    <message>
         <location line="+5"/>
-        <source> hours</source>
-        <translation> ч</translation>
+        <source> days</source>
+        <translation> дн.</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <source>The list changes several times a day.</source>
+        <translation type="vanished">Список меняется несколько раз в день.</translation>
+    </message>
+    <message>
+        <source> hours</source>
+        <translation type="vanished"> ч</translation>
+    </message>
+    <message>
+        <location line="+61"/>
         <source>The list is on the core&apos;s computer: BT/ipfilter.dat in its config folder</source>
         <translation>Список находится на компьютере ядра: BT/ipfilter.dat в его папке конфигурации</translation>
     </message>

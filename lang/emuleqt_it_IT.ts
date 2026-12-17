@@ -3902,9 +3902,23 @@ M	i dati compressi non sono ancora stati scaricati del tutto
 <context>
     <name>eMule::BtSecurityPage</name>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
         <source>Peers found here get no uploads from you. They stay connected, so you can still download from them. Bans show in the Torrent Verbose log.</source>
-        <translation>I peer rilevati qui non ricevono upload da te. Restano connessi, quindi puoi continuare a scaricare da loro. I ban compaiono nel registro «Torrent dettagliato».</translation>
+        <translation type="vanished">I peer rilevati qui non ricevono upload da te. Restano connessi, quindi puoi continuare a scaricare da loro. I ban compaiono nel registro «Torrent dettagliato».</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
+        <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
+        <translation>I peer rilevati qui non ricevono upload da te. I ban compaiono nel registro «Torrent dettagliato».</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Disable for anti-leech trackers (ALT)</source>
+        <translation>Disattiva per i tracker anti-leech (ALT)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Torrents of private trackers are left out of everything on this page. These trackers deal with leechers themselves, and your uploads there count for your ratio.</source>
+        <translation>I torrent dei tracker privati sono esclusi da tutto ciò che è in questa pagina. Questi tracker si occupano da soli dei leecher e lì i tuoi upload contano per il tuo rapporto.</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -3927,12 +3941,16 @@ M	i dati compressi non sono ancora stati scaricati del tutto
         <translation>Banna i client leecher noti</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>By peer ID and client name: offline downloaders and traffic burners such as Xunlei, QQDownload or hp/torrent. A client can fake both.</source>
-        <translation>In base a ID del peer e nome del client: downloader offline e bruciatori di traffico come Xunlei, QQDownload o hp/torrent. Un client può falsificare entrambi.</translation>
+        <translation type="vanished">In base a ID del peer e nome del client: downloader offline e bruciatori di traffico come Xunlei, QQDownload o hp/torrent. Un client può falsificare entrambi.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+1"/>
+        <source>By peer ID and client name: offline downloaders and traffic burners.</source>
+        <translation>In base a ID del peer e nome del client: downloader offline e bruciatori di traffico.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>IP Filter (torrents only)</source>
         <translation>Filtro IP (solo torrent)</translation>
     </message>
@@ -3963,27 +3981,30 @@ M	i dati compressi non sono ancora stati scaricati del tutto
     </message>
     <message>
         <location line="+9"/>
-        <location line="+86"/>
+        <location line="+87"/>
         <source>Load</source>
         <translation>Carica</translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-81"/>
         <source>Update automatically every</source>
         <translation>Aggiorna automaticamente ogni</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The list changes several times a day.</source>
-        <translation>L&apos;elenco cambia più volte al giorno.</translation>
-    </message>
-    <message>
         <location line="+5"/>
-        <source> hours</source>
-        <translation> ore</translation>
+        <source> days</source>
+        <translation> giorni</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <source>The list changes several times a day.</source>
+        <translation type="vanished">L&apos;elenco cambia più volte al giorno.</translation>
+    </message>
+    <message>
+        <source> hours</source>
+        <translation type="vanished"> ore</translation>
+    </message>
+    <message>
+        <location line="+61"/>
         <source>The list is on the core&apos;s computer: BT/ipfilter.dat in its config folder</source>
         <translation>L&apos;elenco si trova sul computer del core: BT/ipfilter.dat nella sua cartella di configurazione</translation>
     </message>

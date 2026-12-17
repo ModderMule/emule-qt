@@ -234,7 +234,7 @@ using Kind = PrefSpec::Kind;
     t << flag("usenetAutoAddPaused", "Add automatically grabbed releases paused.");
     t << flag("usenetMetaSelectedFileOnly", "A search result row for one file of an NZB downloads only that file.");
     t << text("usenetDownloadDir", 4096, "Folder finished Usenet downloads are saved to. Empty = the "
-              "incoming folder. A category's own folder wins. Always shared like incoming.");
+              "incoming folder. A category's own folder wins. Shared like incoming unless usenetShareFiles is off.");
     t << flag("usenetShareFiles", "Share finished Usenet downloads on eD2K/Kad (and ed3k). Off keeps them out, also ones already done.");
     t << number("usenetDownloadSharePercent", 1, 99, "%", "Share of the download limit Usenet may "
                 "use while eD2K is downloading too.");
@@ -290,9 +290,11 @@ using Kind = PrefSpec::Kind;
     t << flag("btAntiLeech", "Stop uploading for a day to torrent peers that take much more than the progress they report. "
               "They stay connected.");
     t << flag("btBanLeecherClients", "No upload to known torrent leecher clients (peer ID, client name).");
+    t << flag("btAntiLeechSkipPrivate", "Private tracker torrents (ALT): none of these checks, btIpFilter included.");
     t << flag("btIpFilter", "No upload to torrent peers in the list of btIpFilterUrl. Torrents only.");
-    t << flag("btIpFilterAutoUpdate", "Check btIpFilterUrl every btIpFilterUpdateHours hours.");
-    t << number("btIpFilterUpdateHours", 1, Preferences::kMaxBtIpFilterUpdateHours, "h",
+    t << text("btIpFilterUrl", 2048, "Address of the torrent IP filter list. Empty = the default list.");
+    t << flag("btIpFilterAutoUpdate", "Check btIpFilterUrl every btIpFilterUpdateDays days.");
+    t << number("btIpFilterUpdateDays", 1, Preferences::kMaxBtIpFilterUpdateDays, "days",
                 "How often the torrent IP filter is checked automatically.");
     t << flag("btPortMapping", "Map the BitTorrent port with UPnP/NAT-PMP (needs port mapping on).");
     t << number("btI2pMode", 0, 2, "", "I2P for BitTorrent: 0 = off, 1 = bundled i2pd router, "

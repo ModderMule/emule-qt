@@ -4,6 +4,7 @@
 
 #include "PathUtils.h"
 #include "FolderMounts.h"
+#include "utils/DiskPool.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -368,7 +369,7 @@ std::optional<T> cachedAnswer(DiskAnswers<T>& cache, const QString& key, qint64 
     auto& e = cache.map[key];
     if ((!e.known || QDateTime::currentMSecsSinceEpoch() - e.atMs >= maxAgeMs)
         && !std::exchange(e.running, true)) {
-        QThreadPool::globalInstance()->start([&cache, key, probe] {
+        diskPool().start([&cache, key, probe] {
             const T v = probe(key);   // may take seconds on a stuck network drive
             QMutexLocker l(&cache.mutex);
             auto& done = cache.map[key];
@@ -424,6 +425,9 @@ bool onSlowVolume(const QString& path)
     if (path.isEmpty())
         return false;
     const QString abs = QFileInfo(path).absoluteFilePath();
+    // listed by the user, or a cloud mount in a folder of a local drive
+    if (const auto mount = folderMountOf(abs); mount && mount->remote)
+        return true;
 #if defined(Q_OS_WIN)
     // no mount table there: a share, mapped drive, USB stick or disc is the slow case
     if (abs.startsWith(QLatin1String("//")))
@@ -476,6 +480,9 @@ QString volumeRootOfPath(const QString& path)
 {
     if (path.isEmpty())
         return {};
+    // a folder mount first, as cachedVolumeRoot(): the mount table only knows what it sits on
+    if (const auto mount = folderMountOf(path))
+        return volumeMissing(path) ? QString() : mount->root;
     // the mount table answers for an external disk: no stat on the main thread
     if (QString mp = mountedVolumeOf(QFileInfo(path).absoluteFilePath()); !mp.isEmpty())
         return mp;

@@ -474,9 +474,15 @@ void tst_Ed3kProxyLoopback::aProxyThatComesBackIsGoneOnWith()
         QVERIFY(r.proxyUp());
     }
     // noticed: no stream, what is here stays and streams
-    QVERIFY2(r.down.wait(id, 180000, [&] { return r.down.join->item(id)->state != Ed3kHosterJoin::State::Downloading; }), qPrintable(r.down.text(id)));
-    QCOMPARE(here(), 2 * kProxyPiece);
-    QVERIFY(r.down.preview(id, 1000, 100000) == r.hoster.data.mid(1000, 100000));
+    // back at once: the stream may move to the new connection before that shows (Protocol.md §4.6)
+    const auto movedOn = [&] { return atOnce && r.hoster.opens > opens; };
+    QVERIFY2(r.down.wait(id, 180000, [&] {
+        return movedOn() || r.down.join->item(id)->state != Ed3kHosterJoin::State::Downloading;
+    }), qPrintable(r.down.text(id)));
+    if (!movedOn()) {
+        QCOMPARE(here(), 2 * kProxyPiece);
+        QVERIFY(r.down.preview(id, 1000, 100000) == r.hoster.data.mid(1000, 100000));
+    }
     r.hoster.hold = ~std::uint64_t(0);
     if (!atOnce) {
         r.down.skip(61);   // tried while away

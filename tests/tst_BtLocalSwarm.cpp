@@ -4,6 +4,7 @@
 /// a piece makes libtorrent fetch it again, with a verdict at once or later from another
 /// thread; and the resume data of a restart.
 
+#include "LiveCore.h"
 #include "utils/BackgroundFileWriter.h"
 #include "BtSession.h"
 #include "session/BtJoinDiskIo.h"
@@ -22,9 +23,12 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QRandomGenerator>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -134,10 +138,13 @@ struct Torrent {
     lt::info_hash_t hashes;
 };
 
-Torrent makeTorrent(const QString& file, const QString& root, lt::create_flags_t flags, bool isPrivate = false)
+Torrent makeTorrent(const QString& file, const QString& root, lt::create_flags_t flags, bool isPrivate = false,
+                    const QString& tracker = {})
 {
     lt::create_torrent t(lt::list_files(file.toStdString()), kPieceLength, flags);
     t.set_priv(isPrivate);
+    if (!tracker.isEmpty())
+        t.add_tracker(tracker.toStdString());
     lt::set_piece_hashes(t, root.toStdString());
     const std::vector<char> buf = t.generate_buf();
     Torrent out;
@@ -165,6 +172,8 @@ private slots:
     void uploadBlockListStopsUploadsOnly();
     void leecherClientGetsNoUpload();
     void hiddenProgressIsBanned();
+    void privateTorrentIsLeftAlone_data();
+    void privateTorrentIsLeftAlone();
     void i2pOnlyDropsDirectPeers_data();
     void i2pOnlyDropsDirectPeers();
     void stopAfterMetadata();
@@ -650,6 +659,88 @@ void tst_BtLocalSwarm::hiddenProgressIsBanned()
     seeder.stop();
 }
 
+void tst_BtLocalSwarm::privateTorrentIsLeftAlone_data()
+{
+    QTest::addColumn<bool>("list");
+    QTest::addColumn<bool>("clients");
+    QTest::addColumn<bool>("behaviour");
+    QTest::newRow("IP list") << true << false << false;
+    QTest::newRow("client") << false << true << false;
+    QTest::newRow("behaviour") << false << false << true;
+}
+
+// private tracker (ALT): each check bans with the switch off and none of it counts with it on
+void tst_BtLocalSwarm::privateTorrentIsLeftAlone()
+{
+    QFETCH(const bool, list);
+    QFETCH(const bool, clients);
+    QFETCH(const bool, behaviour);
+
+    // private seeds serve no metadata, so no magnet: the .torrent, and a tracker naming the seeder
+    quint16 port = 0;
+    QTcpServer tracker;
+    QVERIFY(tracker.listen(QHostAddress::LocalHost));
+    connect(&tracker, &QTcpServer::newConnection, this, [&tracker, &port] {
+        QTcpSocket* s = tracker.nextPendingConnection();
+        connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+        connect(s, &QTcpSocket::readyRead, s, [s, &port] {
+            if (!s->peek(64 * 1024).contains("\r\n\r\n"))
+                return;
+            s->readAll();
+            const char peer[] = {127, 0, 0, 1, char(port >> 8), char(port & 0xff)};
+            s->write("HTTP/1.0 200 OK\r\n\r\nd8:intervali60e5:peers" + (port ? "6:" + QByteArray(peer, 6) : QByteArray("0:")) + "e");
+            s->disconnectFromHost();
+        });
+    });
+    const Torrent priv = makeTorrent(m_seedDir + QStringLiteral("/payload.bin"), m_seedDir, lt::create_torrent::v1_only, true,
+                                     QStringLiteral("http://127.0.0.1:%1/announce").arg(tracker.serverPort()));
+
+    const auto tweak = [&](BtSettings& s) {
+        s.leechLimits = {.minTorrentSize = 1024 * 1024, .graceMs = 1000, .banMs = 600'000, .localPeers = true};
+        s.banLeecherClients = clients;
+        s.antiLeech = behaviour;
+    };
+    BtSession seeder;
+    if (list)
+        seeder.setUploadBlockList({{0x7F000000u, 0x7FFFFFFFu}}, {});
+    startSeeder(seeder, priv, port, false, [&tweak](BtSettings& s) {
+        tweak(s);
+        s.antiLeechSkipPrivate = false;
+    });
+    QVERIFY(port != 0);
+    QSignalSpy banned(&seeder, &BtSession::uploadBanned);
+    const auto leech = [&](BtSession& s, const QString& name) {
+        BtSettings ls = settingsIn(m_dir, name + QString::fromLatin1(QTest::currentDataTag()));
+        ls.userAgent = QStringLiteral("Xunlei/0.0.1.2");
+        s.start(ls);
+    };
+
+    BtSession bannedLeech;
+    leech(bannedLeech, QStringLiteral("privBanned"));
+    auto hook = std::make_shared<HoldHook>();
+    bannedLeech.diskIo()->attach(priv.hashes, hook);
+    QCOMPARE(bannedLeech.addTorrentFile(priv.bytes).outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(!banned.isEmpty(), kTimeoutMs);
+    hook->release();
+    bannedLeech.stop();
+
+    // on, the default; a ban of its address by behaviour is still running
+    BtSettings on = settingsIn(m_dir, QStringLiteral("seeder%1").arg(m_seeders));
+    tweak(on);
+    QVERIFY(on.antiLeechSkipPrivate);
+    seeder.applySettings(on);
+    BtSession served;
+    leech(served, QStringLiteral("privServed"));
+    QSignalSpy finished(&served, &BtSession::torrentFinished);
+    const BtAddResult added = served.addTorrentFile(priv.bytes);
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(!finished.isEmpty(), kTimeoutMs);
+    QCOMPARE(readDownloaded(served, added.id), m_payload);
+    QCOMPARE(banned.count(), 1);
+    served.stop();
+    seeder.stop();
+}
+
 void tst_BtLocalSwarm::i2pOnlyDropsDirectPeers_data()
 {
     QTest::addColumn<bool>("mixed");
@@ -853,6 +944,8 @@ void tst_BtLocalSwarm::previewFetchesWhatIsRead()
     // no more of it comes: told, not waited for
     QList<int> prio(leecher.files(added.id).size(), 4);
     prio[skipped] = 0;
+    // libtorrent applies the file priorities later, on top of the preview's: those come back
+    QVERIFY(leecher.filePreview(added.id, zip, true).has_value());
     QVERIFY(leecher.setFilePriorities(added.id, prio));
     QTRY_VERIFY_WITH_TIMEOUT(leecher.filePreview(added.id, skipped, false)->skipped
                                  || leecher.filePreview(added.id, skipped, false)->complete, kTimeoutMs);
@@ -1153,7 +1246,11 @@ void tst_BtLocalSwarm::uploadSlotLimitsHold()
 {
     constexpr int kPeers = 8;
     const auto packOf = [this](const QString& name) {
-        lt::settings_pack p = BtSettingsMap::toPack(settingsIn(m_dir, name));
+        BtSettings s = settingsIn(m_dir, name);
+        // not 0: libtorrent wants the OS's TCP port for UDP too and gives up where Windows
+        // reserves it (Hyper-V/WinNAT port ranges). BtSession picks one itself
+        s.listenPort = quint16(eMule::testing::freePort());
+        lt::settings_pack p = BtSettingsMap::toPack(s);
         p.set_bool(lt::settings_pack::allow_multiple_connections_per_ip, true);
         return p;
     };

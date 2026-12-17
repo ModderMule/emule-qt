@@ -57,6 +57,7 @@
 #include <QObject>
 #include <QSet>
 #include <QPair>
+#include <QSemaphore>
 #include <QString>
 
 #include <algorithm>
@@ -295,6 +296,11 @@ public:
     void setSealHold(SealHold hold) { m_sealHold = std::move(hold); }
     /// The hold on @p fileIndex is over: seal it now if every article resolved.
     void releaseSealHold(const QString& itemId, int fileIndex);
+
+    /// Asked before a move to another folder copies an item's files: true while writes of
+    /// ed3k blocks to them are still queued. No new ones while item.movePermille >= 0.
+    using MoveHold = std::function<bool(const QString& itemId)>;
+    void setMoveHold(MoveHold hold) { m_moveHold = std::move(hold); }
 
     /// Move @p id into category @p category, or out of one with 0.
     bool setItemCategory(const QString& id, int category);
@@ -605,6 +611,8 @@ signals:
     /// can broadcast it *uncoalesced*: this is a transition, not a latest value,
     /// and collapsing it inside a coalescing window loses it entirely.
     void itemFinished(const QString& id, bool success, const QString& message);
+    /// A move of its unfinished files ended, also one that failed.
+    void itemMoved(const QString& id);
     /// checkArticles() done: @p present held by an account, @p missing refused by every
     /// account, @p unknown no answer (transport, nothing leasable for long).
     void articlesChecked(const QString& checkId, int present, int missing, int unknown);
@@ -733,6 +741,8 @@ private:
         bool rerunWanted = false;
     };
 
+    struct PublishJob;
+
     struct ItemRuntime {
         std::unique_ptr<UsenetQueueItem> item;
         QHash<quint64, SegmentAttempt> attempts;
@@ -758,6 +768,7 @@ private:
         /// The job is back and its files are being renamed into place on the
         /// disk pool. postRunning stays set; the processor is free already.
         bool publishing = false;
+        std::shared_ptr<PublishJob> publishJob;   ///< set while publishing
 
         /// The stage the running job last reported, and since when — the
         /// statistics' time per stage. Runtime only.
@@ -1268,14 +1279,29 @@ private:
                        const QList<bool>& renamed);
 
     /// The disk side of a publish, run on the disk pool: renames, then which of
-    /// @p probe exist, then the consumed volumes removed.
+    /// the probe exist, then the consumed volumes removed.
     struct PublishDisk {
         QList<bool> renamed;      ///< per result.staged
         QSet<QString> existing;   ///< of probe
     };
-    [[nodiscard]] static PublishDisk publishOnDisk(const eMule::usenet::UsenetPostResult& result,
-                                                   const QStringList& probe);
-    void onPublished(const eMule::usenet::UsenetPostResult& result, const PublishDisk& disk);
+    struct PublishJob {
+        eMule::usenet::UsenetPostResult result;
+        QStringList probe;
+        std::atomic<bool> cancel = false;   ///< item removed with its files: undo
+        QSemaphore done;                    ///< released once `disk` is filled
+        PublishDisk disk;
+        bool undone = false;
+    };
+    /// Puts the staged files in place on the disk pool; onPublished() completes the item.
+    void startPublish(ItemRuntime& rt, const eMule::usenet::UsenetPostResult& result, const QStringList& probe);
+    /// A restored item whose publish a stop cut off: goes on with it.
+    void resumePublish(ItemRuntime& rt);
+    /// stop(): takes in the publishes under way, with a bounded wait.
+    void finishPublishes();
+    static void publishOnDisk(PublishJob& job);
+    /// Any thread: removes what @p job put into incoming.
+    static void undoPublish(PublishJob& job);
+    void onPublished(const std::shared_ptr<PublishJob>& job);
 
     void failItem(ItemRuntime& rt, const QString& message);
 
@@ -1543,6 +1569,7 @@ private:
     UsenetPostProcessor* m_postProcessor = nullptr;
     /// ed3k join: keeps a file unsealed while ed3k fills its holes
     SealHold m_sealHold;
+    MoveHold m_moveHold;
 
     bool m_par2Enabled    = true;
     bool m_renameEnabled  = true;

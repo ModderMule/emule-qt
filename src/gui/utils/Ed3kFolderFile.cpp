@@ -3,6 +3,7 @@
 /// @brief What names an ed3k folder — implementation.
 
 #include "utils/Ed3kFolderFile.h"
+#include "protocol/ED2KLink.h"
 
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -41,7 +42,7 @@ bool isEd3kFolderLink(const QString& link)
         return true;
     if (!link.startsWith(QStringLiteral("ed3k:file?"), Qt::CaseInsensitive))
         return false;
-    const QUrlQuery query(link.mid(link.indexOf(QLatin1Char('?')) + 1));
+    const QUrlQuery query = ed3kLinkQuery(link);
     return isEd3kFolderPath(query.queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded));
 }
 

@@ -158,12 +158,15 @@ bool SearchResultsProxy::lessThan(const QModelIndex& left, const QModelIndex& ri
         return SortValueProxy::lessThan(left, right);
 
     // PAR2 rows under their main row: by name, the index file first
-    if (left.parent().isValid()
-        && !left.data(SearchResultsModel::ChildRole).toBool() && !right.data(SearchResultsModel::ChildRole).toBool()) {
+    const bool leftName = left.data(SearchResultsModel::ChildRole).toBool();
+    const bool rightName = right.data(SearchResultsModel::ChildRole).toBool();
+    if (left.parent().isValid() && leftName != rightName)   // name rows before them, either direction
+        return leftName == (sortOrder() == Qt::AscendingOrder);
+    if (left.parent().isValid() && !leftName) {
         const QString l = left.siblingAtColumn(SearchResultsModel::ColFileName).data(Qt::UserRole).toString();
         const QString r = right.siblingAtColumn(SearchResultsModel::ColFileName).data(Qt::UserRole).toString();
-        const bool asc = sortOrder() == Qt::AscendingOrder;
-        return (QString::compare(l, r, Qt::CaseInsensitive) < 0) == asc;
+        const int cmp = QString::compare(l, r, Qt::CaseInsensitive);
+        return sortOrder() == Qt::AscendingOrder ? cmp < 0 : cmp > 0;
     }
     // Name rows: by name or AICH when that is the sort column, otherwise the most
     // available first (MFC CompareChild, SearchListCtrl.cpp:604-618).

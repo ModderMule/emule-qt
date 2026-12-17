@@ -119,17 +119,17 @@ void tst_BtUploadFilter::autoUpdateChecksAgain()
 {
     thePrefs.setBtIpFilter(true);
     thePrefs.setBtIpFilterAutoUpdate(true);
-    thePrefs.setBtIpFilterUpdateHours(2);
+    thePrefs.setBtIpFilterUpdateDays(2);
     make();
     QTRY_COMPARE(m_v4.size(), std::size_t{2});
     QVERIFY(thePrefs.btIpFilterLastUpdate() > 0);
     BackgroundFileWriter::instance().flush();
     const qint64 now = QDateTime::currentSecsSinceEpoch();
-    thePrefs.setBtIpFilterLastUpdate(now - 3600);
+    thePrefs.setBtIpFilterLastUpdate(now - 24 * 3600);
     m_filter->applyPreferences();
     QTest::qWait(100);
     QCOMPARE(m_server->requestCount(), 1);
-    thePrefs.setBtIpFilterLastUpdate(now - 2 * 3600 - 1);
+    thePrefs.setBtIpFilterLastUpdate(now - 2 * 24 * 3600 - 1);
     m_filter->applyPreferences();
     QTRY_COMPARE(m_server->requestCount(), 2);
     QTRY_VERIFY(!theApp.btIpFilterUpdater->isRunning());

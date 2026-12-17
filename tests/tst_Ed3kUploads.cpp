@@ -111,6 +111,7 @@ class tst_Ed3kUploads : public QObject {
 private slots:
     void cleanup();
     void eventsBecomeRowsAndStayUnhandled();
+    void aPlaceAtThePeerCountsToo();
     void proxyRowsAreMarked();
     void aQueueOfRealNodesShowsAndEnds();
     void anonymousRowsAreKeptApart();
@@ -232,6 +233,47 @@ void tst_Ed3kUploads::eventsBecomeRowsAndStayUnhandled()
     const auto high = Ed3kUploadsBridge::details(QStringLiteral("ed3k:") + QStringLiteral("e2").repeated(16));
     QVERIFY(high);
     QCOMPARE(high->value(QStringLiteral("nodeId")).toString(), QStringLiteral("e2").repeated(16));
+}
+
+// Protocol.md §14.4: this client waits or holds a slot at the peer (the other direction)
+void tst_Ed3kUploads::aPlaceAtThePeerCountsToo()
+{
+    namespace e = ::ed3k::event;
+    Ed3kSession s;
+    Ed3kUploads up(s);
+    const auto send = [&s](const ::ed3k::Event& ev) {
+        bool handled = false;
+        emit s.eventPolled(ev, &handled);
+        return handled;
+    };
+    std::array<std::uint8_t, 12> five{};
+    five.fill(5);
+    std::array<std::uint8_t, 12> six{};
+    six.fill(6);
+    e::FileStatus st{};
+    st.stream = 40;
+    st.node = node(5);
+    st.usable = true;
+    QVERIFY(!up.hasPlaceAtNodeStarting(five));
+    QVERIFY(!send(st));
+    QVERIFY(up.hasPlaceAtNodeStarting(five));
+    QVERIFY(!up.hasPlaceAtNodeStarting(six) && !up.hasNodeStarting(five));
+    // a second file there: the place goes with the last stream
+    st.stream = 41;
+    send(st);
+    send(e::StreamClosed{40, {}, node(5), ::ed3k::Closed::Replaced, 0});
+    QVERIFY(up.hasPlaceAtNodeStarting(five));
+    // connection lost: eD2K is the fallback meanwhile
+    send(e::QueueRank{41, UINT32_MAX, 5});
+    QVERIFY(!up.hasPlaceAtNodeStarting(five));
+    send(e::QueueRank{41, 3, 0});
+    QVERIFY(up.hasPlaceAtNodeStarting(five));
+    send(e::StreamClosed{41, {}, node(5), ::ed3k::Closed::Lost, 0});
+    QVERIFY(!up.hasPlaceAtNodeStarting(five));
+    // the peer lacks the file
+    st.usable = false;
+    send(st);
+    QVERIFY(!up.hasPlaceAtNodeStarting(five));
 }
 
 // a hoster proxy stream (root = link id): marked, named by the proxy when no shared file is

@@ -3862,9 +3862,23 @@ M	圧縮データがまだ完全にダウンロードされていない
 <context>
     <name>eMule::BtSecurityPage</name>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
         <source>Peers found here get no uploads from you. They stay connected, so you can still download from them. Bans show in the Torrent Verbose log.</source>
-        <translation>ここで検出されたピアにはアップロードしません。接続は維持されるため、そのピアからのダウンロードは続けられます。禁止は「Torrent 詳細」ログに表示されます。</translation>
+        <translation type="vanished">ここで検出されたピアにはアップロードしません。接続は維持されるため、そのピアからのダウンロードは続けられます。禁止は「Torrent 詳細」ログに表示されます。</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
+        <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
+        <translation>ここで検出されたピアにはアップロードしません。禁止は「Torrent 詳細」ログに表示されます。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Disable for anti-leech trackers (ALT)</source>
+        <translation>アンチリーチトラッカー（ALT）では無効にする</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Torrents of private trackers are left out of everything on this page. These trackers deal with leechers themselves, and your uploads there count for your ratio.</source>
+        <translation>プライベートトラッカーの Torrent は、このページのすべての機能の対象外になります。これらのトラッカーは自らリーチャーに対処し、そこでのアップロードはあなたの共有比に加算されます。</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -3887,12 +3901,16 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation>既知のリーチャークライアントを禁止する</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>By peer ID and client name: offline downloaders and traffic burners such as Xunlei, QQDownload or hp/torrent. A client can fake both.</source>
-        <translation>ピア ID とクライアント名で判定します。Xunlei、QQDownload、hp/torrent などのオフラインダウンローダーやトラフィック消費ツールが対象です。どちらもクライアントが偽装できます。</translation>
+        <translation type="vanished">ピア ID とクライアント名で判定します。Xunlei、QQDownload、hp/torrent などのオフラインダウンローダーやトラフィック消費ツールが対象です。どちらもクライアントが偽装できます。</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+1"/>
+        <source>By peer ID and client name: offline downloaders and traffic burners.</source>
+        <translation>ピア ID とクライアント名で判定します。オフラインダウンローダーやトラフィック消費ツールが対象です。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>IP Filter (torrents only)</source>
         <translation>IP フィルター（Torrent のみ）</translation>
     </message>
@@ -3923,27 +3941,30 @@ M	圧縮データがまだ完全にダウンロードされていない
     </message>
     <message>
         <location line="+9"/>
-        <location line="+86"/>
+        <location line="+87"/>
         <source>Load</source>
         <translation>読み込み</translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-81"/>
         <source>Update automatically every</source>
         <translation>自動更新の間隔</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The list changes several times a day.</source>
-        <translation>リストは 1 日に何度も変わります。</translation>
-    </message>
-    <message>
         <location line="+5"/>
-        <source> hours</source>
-        <translation> 時間</translation>
+        <source> days</source>
+        <translation> 日</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <source>The list changes several times a day.</source>
+        <translation type="vanished">リストは 1 日に何度も変わります。</translation>
+    </message>
+    <message>
+        <source> hours</source>
+        <translation type="vanished"> 時間</translation>
+    </message>
+    <message>
+        <location line="+61"/>
         <source>The list is on the core&apos;s computer: BT/ipfilter.dat in its config folder</source>
         <translation>リストはコアのコンピューター上にあります：設定フォルダーの BT/ipfilter.dat</translation>
     </message>

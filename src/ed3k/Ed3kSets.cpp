@@ -12,6 +12,7 @@
 #include "Ed3kSession.h"
 #include "Ed3kStore.h"
 
+#include "protocol/ED2KLink.h"
 #include "utils/FileTypeFilter.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
@@ -25,6 +26,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
+#include <QRandomGenerator>
 #include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
@@ -256,7 +258,14 @@ std::expected<void, QString> Ed3kSets::accept(std::uint32_t id, const Choice& ch
     if (choice.keepUpdated) {
         s->policy = Policy::Download;
         s->exts = QStringList();   // every file: this is a folder, not a feed of one type
-        if (s->parsed.b3 && !s->parsed.fileOnly) {
+        const bool followed = std::ranges::any_of(m_sets, [s](const auto& kv) {
+            const Set& o = kv.second;
+            return o.id != s->id && !o.draft && !o.parsed.b3 && !o.parsed.hidden && o.parsed.key == s->parsed.key
+                   && o.parsed.id == s->parsed.id;
+        });
+        if (followed)   // newer versions come to that one; this stays the version it is
+            logEd3k(QStringLiteral("ed3k: folder %1 is followed already, this one stays at its version").arg(id));
+        if (s->parsed.b3 && !s->parsed.fileOnly && !followed) {
             // from a file or a search row: its newer versions too
             unfollowOnEngine(*s);
             s->topic.reset();
@@ -273,6 +282,10 @@ std::expected<void, QString> Ed3kSets::accept(std::uint32_t id, const Choice& ch
     if (s->pending || s->applied) {
         (void)setSkipped(id, choice.skipped);
         apply(*s, choice.paused);
+    } else {
+        // its list of files is not here yet: onManifest() goes by this
+        s->skipped = QSet<QString>(choice.skipped.begin(), choice.skipped.end());
+        s->startPaused = choice.paused;
     }
     if (m_attached && !s->topic)
         (void)followOnEngine(*s);
@@ -823,8 +836,10 @@ void Ed3kSets::onManifest(Set& s, const ffi::Root& root, const ffi::Bytes& file,
         if (s.pending)
             dropManifest(s, s.pending->root);
         s.pending = std::move(v);
+        const QSet<QString> leftOut = awaited ? s.skipped : QSet<QString>();
         decideNew(s);
-        applyVersion(s.id);
+        s.skipped.unite(leftOut);   // the user's choice stands
+        apply(s, std::exchange(s.startPaused, false));
         followPaid(s);
         return;
     }
@@ -1207,7 +1222,7 @@ std::optional<Ed3kSets::Link> Ed3kSets::parseLink(const QString& link)
     }
     if (!link.startsWith(kPrefix, Qt::CaseInsensitive))
         return std::nullopt;
-    const QUrlQuery q(link.mid(kPrefix.size()));
+    const QUrlQuery q = ed3kLinkQuery(link);
     const auto items = q.queryItems(QUrl::FullyDecoded);
     // §5.4: key, id, dn, path (and s, paid) at most once
     for (const QString& k : {QStringLiteral("key"), QStringLiteral("id"), QStringLiteral("dn"), QStringLiteral("path"),
@@ -1381,6 +1396,7 @@ void Ed3kSets::load()
         s.key = o.value(QStringLiteral("anon")).toBool() ? ffi::KeyKind::Anon : ffi::KeyKind::Node;
         s.whole = o.value(QStringLiteral("whole")).toBool();
         s.fromFile = o.value(QStringLiteral("fromFile")).toBool();
+        s.startPaused = o.value(QStringLiteral("startPaused")).toBool();
         s.category = o.value(QStringLiteral("category")).toInt();
         s.priority = std::clamp(o.value(QStringLiteral("priority")).toInt(1), 0, 4);
         s.title = o.value(QStringLiteral("title")).toString();
@@ -1449,6 +1465,7 @@ void Ed3kSets::save() const
             {QStringLiteral("title"), s.title},
             {QStringLiteral("whole"), s.whole},
             {QStringLiteral("fromFile"), s.fromFile},
+            {QStringLiteral("startPaused"), s.startPaused},
             {QStringLiteral("category"), s.category},
             {QStringLiteral("priority"), s.priority},
             {QStringLiteral("dir"), s.dir},
@@ -1682,8 +1699,8 @@ void Ed3kSets::copyTwins(const Set& s, const std::optional<ffi::Root>& of)
                 if (QFileInfo::exists(to))
                     continue;   // never overwritten (§5.3)
                 QDir().mkpath(QFileInfo(to).absolutePath());
-                const QString tmp = to + QStringLiteral(".tmp");
-                QFile::remove(tmp);
+                // own name per task: two may copy the same twin
+                const QString tmp = to + QStringLiteral(".%1.tmp").arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0'));
                 if (!QFile::copy(*from, tmp) || !QFile::rename(tmp, to))
                     QFile::remove(tmp);
             }

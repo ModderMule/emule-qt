@@ -8,10 +8,10 @@
 /// what the pool read ahead and asks for more; while nothing is buffered a read returns 0 and
 /// readyRead says when to try again. Not sequential, so size() goes out as Content-Length.
 
+#include "utils/DiskPool.h"
 #include "utils/Log.h"
 
 #include <QByteArray>
-#include <QCoreApplication>
 #include <QFile>
 #include <QIODevice>
 #include <QPointer>
@@ -75,13 +75,10 @@ private:
         const qint64 want = std::min(kChunk, m_length - m_fetched);
         m_pool->start([self = QPointer<QObject>(this), file = m_file, want] {
             QByteArray data = file->read(want);
-            QCoreApplication* const app = QCoreApplication::instance();
-            if (!app)
-                return;
-            QMetaObject::invokeMethod(app, [self, data = std::move(data), want] {
+            postToMainThread([self, data = std::move(data), want] {
                 if (self)
                     static_cast<PrefetchFileDevice*>(self.data())->onRead(data, want);
-            }, Qt::QueuedConnection);
+            });
         });
     }
 

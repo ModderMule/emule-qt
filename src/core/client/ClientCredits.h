@@ -211,6 +211,7 @@ private:
     EvpKeyPtr m_signKey;
     std::array<uint8, kMaxPubKeySize> m_myPublicKey{};
     uint8 m_myPublicKeyLen = 0;
+    std::shared_ptr<int> m_life = std::make_shared<int>(0);   ///< for loadListAsync
 };
 
 } // namespace eMule

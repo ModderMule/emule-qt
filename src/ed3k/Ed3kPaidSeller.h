@@ -83,7 +83,7 @@ public:
         QString terms;            ///< for display, ≤ 1024 B UTF-8
         std::uint32_t freeAfter = 0;   ///< epochs; 0 = never released (§4.3)
         std::uint32_t devices = 0;     ///< 1..63; 0 = 3 (§5.3)
-        std::uint32_t period = 0;      ///< s, 60..2678400; 0 = the kind's (1 h channel, 1 day set)
+        std::uint32_t period = 0;      ///< s, 600..2678400; 0 = the kind's (1 h channel, 1 day set)
         std::uint32_t seasonLength = 0;   ///< epochs; 0 = the kind's (720 / 30)
         std::uint32_t passDays = 30;   ///< the default end of a pass issued by hand
     };

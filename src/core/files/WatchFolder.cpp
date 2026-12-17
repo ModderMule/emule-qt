@@ -5,6 +5,7 @@
 #include "files/WatchFolder.h"
 
 #include "files/SharedDirWatcher.h"
+#include "utils/DiskPool.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -119,10 +120,10 @@ void WatchFolder::scanLater()
         return;
     }
     m_listing = true;
-    QThreadPool::globalInstance()->start([self = QPointer(this), dir = m_dir, filter = pattern()] {
+    diskPool().start([self = QPointer(this), dir = m_dir, filter = pattern()] {
         const QDateTime now = QDateTime::currentDateTimeUtc();
         QFileInfoList entries = listDrops(dir, filter);
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, dir, now, entries = std::move(entries)] {
+        postToMainThread([self, dir, now, entries = std::move(entries)] {
             if (!self)
                 return;
             self->m_listing = false;

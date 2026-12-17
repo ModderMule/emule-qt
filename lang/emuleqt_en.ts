@@ -3504,7 +3504,17 @@ M	compressed data not completely downloaded yet
     <name>eMule::BtSecurityPage</name>
     <message>
         <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+41"/>
-        <source>Peers found here get no uploads from you. They stay connected, so you can still download from them. Bans show in the Torrent Verbose log.</source>
+        <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Disable for anti-leech trackers (ALT)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Torrents of private trackers are left out of everything on this page. These trackers deal with leechers themselves, and your uploads there count for your ratio.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3529,11 +3539,11 @@ M	compressed data not completely downloaded yet
     </message>
     <message>
         <location line="+1"/>
-        <source>By peer ID and client name: offline downloaders and traffic burners such as Xunlei, QQDownload or hp/torrent. A client can fake both.</source>
+        <source>By peer ID and client name: offline downloaders and traffic burners.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
         <source>IP Filter (torrents only)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3564,27 +3574,22 @@ M	compressed data not completely downloaded yet
     </message>
     <message>
         <location line="+9"/>
-        <location line="+86"/>
+        <location line="+87"/>
         <source>Load</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-81"/>
         <source>Update automatically every</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>The list changes several times a day.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+5"/>
-        <source> hours</source>
+        <source> days</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+61"/>
         <source>The list is on the core&apos;s computer: BT/ipfilter.dat in its config folder</source>
         <translation type="unfinished"></translation>
     </message>

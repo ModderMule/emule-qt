@@ -1118,6 +1118,7 @@ bt::BtSettings settingsFromPrefs()
     s.mixedModeAlgorithm = thePrefs.btMixedModeAlgorithm();
     s.antiLeech = thePrefs.btAntiLeech();
     s.banLeecherClients = thePrefs.btBanLeecherClients();
+    s.antiLeechSkipPrivate = thePrefs.btAntiLeechSkipPrivate();
     s.seedRatioPercent = thePrefs.btSeedRatioPercent();
     s.seedTimeLimitMinutes = thePrefs.btSeedTimeLimitMinutes();
     s.seedMinSeeds = thePrefs.btSeedMinSeeds();

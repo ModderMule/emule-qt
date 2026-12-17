@@ -804,7 +804,8 @@ void PartFile::applyFlushResult(PartFileWriteResult& result, bool forceICH, bool
     m_flushingBytes = 0;
 
     verifyChangedParts(forceICH, noAICH, &result.digests);
-    if (std::exchange(m_verifyAgain, false))   // flagged while the worker was out (hashsetReceived)
+    const bool verifyAgain = std::exchange(m_verifyAgain, false);
+    if (verifyAgain)   // flagged while the worker was out (hashsetReceived)
         QTimer::singleShot(0, &m_partNotifier, [this] { flushBufferAsync(/*verifyToo*/ true); });
 
     // A part came back bad: the sources that were held on the verdict take it up.
@@ -819,9 +820,11 @@ void PartFile::applyFlushResult(PartFileWriteResult& result, bool forceICH, bool
 
     if (m_gapList.empty() && !m_destroying) {
         // Blocks that arrived while this one was out still have to land first.
-        if (m_bufferedData.empty())
-            completeIfVerified();
-        else if (status() == PartFileStatus::Ready || status() == PartFileStatus::Empty)
+        // Parts still to be read are for the flush queued above: it finishes the file.
+        if (m_bufferedData.empty()) {
+            if (!verifyAgain)
+                completeIfVerified();
+        } else if (status() == PartFileStatus::Ready || status() == PartFileStatus::Empty)
             flushBufferAsync();
         return;
     }
@@ -3127,6 +3130,8 @@ void PartFile::completeFile(bool alreadyVerified)
     if (m_completionRunning || m_candidate)
         return;
     m_completionRunning = true;
+    m_completionError = false;   // of an earlier try
+    m_completionFailure = CompletionFailure::None;
 
     if (theApp.downloadQueue)
         theApp.downloadQueue->removeLocalServerRequest(this);

@@ -180,13 +180,10 @@ void answerFromPool(QObject* owner, const Reply& reply, Make make)
 {
     diskPool().start([guard = QPointer(owner), reply, make = std::move(make)] {
         auto answer = make();
-        QCoreApplication* const app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [guard, reply, answer = std::move(answer)] {
+        postToMainThread([guard, reply, answer = std::move(answer)] {
             if (guard)
                 reply(answer);
-        }, Qt::QueuedConnection);
+        });
     });
 }
 

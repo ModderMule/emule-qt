@@ -194,6 +194,8 @@ bool abandonOrDelete(QThread* t)
                          .arg(t->objectName())
                          .arg(kStopWaitMs / 1000));
     QObject::connect(t, &QThread::finished, t, &QObject::deleteLater);
+    if (t->isFinished())   // ended between the wait and the connect
+        delete t;
     return false;
 }
 
@@ -303,6 +305,7 @@ void UsenetQueue::stop()
 
     stopWorkers();
     stopPostProcessor();
+    finishPublishes();
 
     for (auto& rt : m_items) {
         cancelDirectUnpack(*rt);
@@ -694,6 +697,9 @@ bool UsenetQueue::removeItem(const QString& id, bool deleteFiles)
         if (m_items.at(size_t(i))->postRunning && !m_items.at(size_t(i))->publishing
             && m_postProcessor)
             m_postProcessor->requestStop();
+        // Being published: the worker takes back what it put into incoming
+        if (deleteFiles && m_items.at(size_t(i))->publishJob)
+            m_items.at(size_t(i))->publishJob->cancel = true;
 
         // Same reasoning for an extraction still following this item's volumes,
         // except it is ours to join: it blocks in a read of a directory that is
@@ -2051,6 +2057,7 @@ void UsenetQueue::adoptRestored(std::vector<std::unique_ptr<UsenetQueueItem>> it
             noteWaitReason(*rt);
         ids << rt->item->id;
         m_items.push_back(std::move(rt));
+        resumePublish(*m_items.back());
     }
 
     if (!ids.isEmpty()) {
@@ -2282,12 +2289,14 @@ void UsenetQueue::stopPostProcessor()
     // thread for minutes inside one Process() call, so a queued message would
     // not be looked at until it finished. requestStop() is atomic for exactly
     // this — it is the one piece of state the module shares across threads.
-    if (m_postProcessor)
+    if (m_postProcessor) {
         m_postProcessor->requestStop();
+        // its late answer is not ours. Before quit(): the thread deletes it on its way out
+        disconnect(m_postProcessor, nullptr, this, nullptr);
+    }
 
     m_postThread->quit();
-    if (!abandonOrDelete(m_postThread) && m_postProcessor)
-        disconnect(m_postProcessor, nullptr, this, nullptr);   // its late answer is not ours
+    (void)abandonOrDelete(m_postThread);
 
     m_postThread = nullptr;
     m_postProcessor = nullptr;   // deleted by the finished -> deleteLater above
@@ -4475,52 +4484,120 @@ void UsenetQueue::onPostFinished(const UsenetPostResult& result)
 
     // Renames and deletes on the disk pool: on a slow mount one rename held the
     // main thread for seconds. postRunning keeps the item still meanwhile.
-    rt->postRunning = true;
-    rt->publishing = true;
-    diskPool().start([self = QPointer(this), result, probe] {
-        const PublishDisk disk = publishOnDisk(result, probe);
-        QCoreApplication* const app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [self, result, disk] {
+    startPublish(*rt, result, probe);
+}
+
+void UsenetQueue::startPublish(ItemRuntime& rt, const UsenetPostResult& result, const QStringList& probe)
+{
+    rt.postRunning = true;
+    rt.publishing = true;
+    // On record first: a stop in the middle goes on from here, the volumes may be gone by then
+    rt.item->pendingPublish.clear();
+    for (const auto& [source, stagedPath, finalPath] : result.staged)
+        rt.item->pendingPublish.append({source, stagedPath, finalPath});
+    rt.item->pendingConsumed = result.consumed;
+    persist(rt);
+
+    auto job = std::make_shared<PublishJob>();
+    job->result = result;
+    job->probe = probe;
+    rt.publishJob = job;
+    diskPool().start([self = QPointer(this), job] {
+        publishOnDisk(*job);
+        job->done.release();
+        postToMainThread([self, job] {
             if (self)
-                self->onPublished(result, disk);
+                self->onPublished(job);
         });
     });
 }
 
-UsenetQueue::PublishDisk UsenetQueue::publishOnDisk(const UsenetPostResult& result,
-                                                    const QStringList& probe)
+void UsenetQueue::resumePublish(ItemRuntime& rt)
 {
-    PublishDisk disk;
+    if (rt.item->pendingPublish.isEmpty())
+        return;
+    logUsenet(QStringLiteral("Usenet: \"%1\" was being published at the last stop, finishing that").arg(rt.item->name));
+    UsenetPostResult result;
+    result.itemId = rt.item->id;
+    result.success = true;
+    result.resumed = true;
+    for (const auto& [source, stagedPath, finalPath] : std::as_const(rt.item->pendingPublish))
+        result.staged.append({source, stagedPath, finalPath});
+    result.consumed = rt.item->pendingConsumed;
+    rt.item->status = UsenetItemStatus::Verifying;
+    startPublish(rt, result, {});
+}
+
+void UsenetQueue::finishPublishes()
+{
+    std::vector<std::shared_ptr<PublishJob>> jobs;
+    for (const auto& rt : m_items)
+        if (rt->publishJob)
+            jobs.push_back(rt->publishJob);
+    // Renames, normally done in no time. A hung mount is not waited for: pendingPublish
+    // is on record, the next start goes on.
+    const QDeadlineTimer deadline(5000);
+    for (const auto& job : jobs)
+        if (job->done.tryAcquire(1, deadline))
+            onPublished(job);
+}
+
+void UsenetQueue::publishOnDisk(PublishJob& job)
+{
+    const UsenetPostResult& result = job.result;
+    PublishDisk& disk = job.disk;
     disk.renamed.reserve(result.staged.size());
     for (const auto& [source, stagedPath, finalPath] : result.staged) {
+        if (job.cancel)
+            break;
         // The staged file already sits in the incoming directory carrying the
         // .usenetpart suffix, which the share scan skips by name. This rename is
         // in-place and therefore atomic: there is no instant at which a
         // half-written file is visible under a shareable name.
-        const bool ok = QFile::rename(stagedPath, finalPath);
+        // Cut off by a stop: named already then.
+        const bool ok = (result.resumed && !QFileInfo::exists(stagedPath) && QFileInfo::exists(finalPath))
+                        || QFile::rename(stagedPath, finalPath);
         if (!ok)
             QFile::remove(stagedPath);
         disk.renamed.append(ok);
     }
+    if (job.cancel) {
+        undoPublish(job);
+        return;
+    }
     // before the consumed volumes go
-    for (const QString& path : probe) {
+    for (const QString& path : job.probe) {
         if (QFileInfo::exists(path))
             disk.existing.insert(path);
     }
     for (const QString& path : result.consumed)
         QFile::remove(path);
-    return disk;
 }
 
-void UsenetQueue::onPublished(const UsenetPostResult& result, const PublishDisk& disk)
+void UsenetQueue::undoPublish(PublishJob& job)
 {
+    const auto& staged = job.result.staged;
+    for (qsizetype i = 0; i < staged.size(); ++i)
+        QFile::remove(job.disk.renamed.value(i) ? staged.at(i).finalPath : staged.at(i).stagedPath);
+    job.undone = true;
+}
+
+void UsenetQueue::onPublished(const std::shared_ptr<PublishJob>& job)
+{
+    const UsenetPostResult& result = job->result;
+    const PublishDisk& disk = job->disk;
     ItemRuntime* const rt = runtimeFor(result.itemId);
-    if (!rt || !rt->publishing)
-        return;   // removed meanwhile
+    if (!rt || rt->publishJob != job) {
+        // removed with its files after the worker was through: nobody owns them
+        if (job->cancel && !job->undone)
+            diskPool().start([job] { undoPublish(*job); });
+        return;
+    }
+    rt->publishJob.reset();
     rt->publishing = false;
     rt->postRunning = false;
+    rt->item->pendingPublish.clear();
+    rt->item->pendingConsumed.clear();
 
     publishStaged(*rt, result, disk.renamed);
 
@@ -5821,10 +5898,7 @@ void UsenetQueue::learnPar2Names(ItemRuntime& rt)
     rt.par2NamesState = ItemRuntime::Par2NamesState::Reading;
     diskPool().start([self = QPointer(this), id = rt.item->id, candidates] {
         const Par2NamesRead read = readPar2Names(candidates);
-        QCoreApplication* const app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [self, id, read] {
+        postToMainThread([self, id, read] {
             if (self)
                 self->onPar2NamesRead(id, read);
         });
@@ -6086,10 +6160,7 @@ void UsenetQueue::refreshDiskState(bool force)
         return;
     diskPool().start([self = QPointer(this), dir, gen = m_diskProbeGen] {
         const DiskProbe probe = probeDisk(dir);
-        QCoreApplication* const app = QCoreApplication::instance();
-        if (!app)
-            return;
-        QMetaObject::invokeMethod(app, [self, dir, gen, probe] {
+        postToMainThread([self, dir, gen, probe] {
             if (!self)
                 return;
             self->m_diskProbing = false;
@@ -6171,10 +6242,7 @@ bool UsenetQueue::itemDiskBlocked(const ItemRuntime& rt)
         room.probing = true;
         diskPool().start([self = QPointer(this), root] {
             const DiskProbe probe = probeDisk(root);
-            QCoreApplication* const app = QCoreApplication::instance();
-            if (!app)
-                return;
-            QMetaObject::invokeMethod(app, [self, root, probe] {
+            postToMainThread([self, root, probe] {
                 if (self)
                     self->applyRootProbe(root, probe);
             });
@@ -6266,6 +6334,15 @@ void UsenetQueue::continueMove(const QString& id, int attempt)
         QTimer::singleShot(250, this, [this, id, attempt] { continueMove(id, attempt + 1); });
         return;
     }
+    // Blocks of ed3k queued for its files: a copy would miss them while they count as there
+    constexpr int kHoldTicks = 4 * 600;   // 10 min, a stuck disk
+    if (m_moveHold && m_moveHold(id)) {
+        if (attempt >= kHoldTicks)
+            finishMove(id, {}, {}, QStringLiteral("writes to its files do not end"));
+        else
+            QTimer::singleShot(250, this, [this, id, attempt] { continueMove(id, attempt + 1); });
+        return;
+    }
     const QString from = QDir::cleanPath(rt->item->workDir(thePrefs.usenetTempDir()));
     const QString to = QDir(rt->moveTarget).filePath(id);
     const qint64 floor = thePrefs.checkDiskspace() ? qint64(thePrefs.minFreeDiskSpace()) : 0;
@@ -6273,10 +6350,11 @@ void UsenetQueue::continueMove(const QString& id, int attempt)
     QPointer<UsenetQueue> self(this);
     QThread* worker = QThread::create([self, id, from, to, floor, progress = rt->moveProgress] {
         const QString error = relocateDir(from, to, std::uint64_t(floor), progress.get());
-        QMetaObject::invokeMethod(self.data(), [self, id, from, to, error] {
+        // by the app, not self: that may be going on the main thread
+        postToMainThread([self, id, from, to, error] {
             if (self)
                 self->finishMove(id, from, to, error);
-        }, Qt::QueuedConnection);
+        });
     });
     connect(worker, &QThread::finished, worker, &QObject::deleteLater);
     worker->start();
@@ -6325,6 +6403,7 @@ void UsenetQueue::finishMove(const QString& id, const QString& from, const QStri
         m_stateWriter.flush();   // the old folder is gone: the sidecar must name the new one now
     const bool resume = std::exchange(rt->resumeAfterMove, false);
     emit itemChanged(id);
+    emit itemMoved(id);
     if (resume)
         resumeItem(id, ResumeIntent::User);
     dispatch();
@@ -6385,10 +6464,10 @@ QString UsenetQueue::moveCompleted(ItemRuntime& rt, const QString& dir)
                 if (!QDir().rmdir(d))
                     break;
         }
-        QMetaObject::invokeMethod(self.data(), [self, id, moved, error] {
+        postToMainThread([self, id, moved, error] {
             if (self)
                 self->finishCompletedMove(id, moved, error);
-        }, Qt::QueuedConnection);
+        });
     });
     connect(worker, &QThread::finished, worker, &QObject::deleteLater);
     worker->start();

@@ -77,6 +77,7 @@ public:
     }
     void setSealHold(SealHold hold) override { m_q.setSealHold(std::move(hold)); }
     void releaseSealHold(const QString& itemId, int fileIndex) override { m_q.releaseSealHold(itemId, fileIndex); }
+    void setMoveHold(MoveHold hold) override { m_q.setMoveHold(std::move(hold)); }
     bool checkArticles(const QString& checkId, const QStringList& messageIds, const QStringList& groups, qint64 date) override
     {
         return m_q.checkArticles(checkId, messageIds, groups, date);
@@ -149,6 +150,7 @@ void Ed3kUsenetJoin::connectQueue(usenet::UsenetQueue& queue)
     connect(&queue, &Q::itemAdded, this, &Ed3kUsenetJoin::onItemAdded);
     connect(&queue, &Q::itemRemoved, this, &Ed3kUsenetJoin::onItemRemoved);
     connect(&queue, &Q::itemFinished, this, &Ed3kUsenetJoin::onItemFinished);
+    connect(&queue, &Q::itemMoved, this, &Ed3kUsenetJoin::onItemMoved);
     connect(&queue, &Q::articleDecoded, this, &Ed3kUsenetJoin::onArticleDecoded);
     connect(&queue, &Q::filesRepaired, this, &Ed3kUsenetJoin::onFilesRepaired);
     connect(&queue, &Q::articlesChecked, this, &Ed3kUsenetJoin::onArticlesChecked);
@@ -161,6 +163,10 @@ void Ed3kUsenetJoin::start()
     beginStart();
     QDir().mkpath(usenetDir());
     m_queue.setSealHold([this](const QString& itemId, int fileIndex) { return sealHold(itemId, fileIndex); });
+    m_queue.setMoveHold([this](const QString& itemId) {
+        const auto post = findPost(itemId);
+        return post && std::ranges::any_of(post->members, [](const Post::Member& m) { return !m.writing.empty(); });
+    });
     for (const QString& id : m_queue.itemIds())
         (void)ensurePost(id);
     // deleted volumes first: their records go out with the kept ones
@@ -203,6 +209,7 @@ void Ed3kUsenetJoin::stop()
     m_deletedChecking.clear();
     m_deletedRetryAt.clear();
     m_queue.setSealHold({});
+    m_queue.setMoveHold({});
     for (const auto& [id, f] : held)
         m_queue.releaseSealHold(id, f);
     pumpSession();
@@ -387,6 +394,17 @@ void Ed3kUsenetJoin::onItemRemoved(const QString& itemId, bool deleteFiles)
     // its files are gone or the user does not want them: not shared any more
     unshareOwner(itemId);
     dropKept(itemId);
+    pumpSession();
+}
+
+void Ed3kUsenetJoin::onItemMoved(const QString& itemId)
+{
+    const auto post = findPost(itemId);
+    if (!post)
+        return;
+    for (std::size_t f = 0; f < post->members.size(); ++f)
+        if (const auto m = post->join.member(f); m && m->root && downloading(*m->root))
+            requestBlocks(*m->root);
     pumpSession();
 }
 
@@ -1310,6 +1328,8 @@ std::vector<std::uint64_t> Ed3kUsenetJoin::wantedBlocks(const Download& d) const
     const auto* item = m_queue.findItem(d.owner);
     if (!post || !item || d.member >= item->files.size() || item->files.at(d.member).finalized)
         return {};
+    if (item->movePermille >= 0)
+        return {};   // being moved: asked again from onItemMoved()
     const auto missing = post->join.missing(std::uint64_t(d.member));
     if (!missing)
         return {};
@@ -1345,7 +1365,8 @@ bool Ed3kUsenetJoin::writeBlock(QString itemId, int fileIndex, std::uint64_t off
         return false;
     const auto& st = item->files.at(fileIndex);
     // a sealed file is the queue's and post-processing's now
-    if (st.finalized || st.tempPath.isEmpty())
+    // being moved: the copy would miss it; still wanted afterwards
+    if (st.finalized || st.tempPath.isEmpty() || item->movePermille >= 0)
         return false;
     if (fileIndex >= int(post->members.size()))
         return false;

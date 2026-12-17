@@ -20,6 +20,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
+#include <QTimer>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -38,10 +39,14 @@ BtSecurityPage::BtSecurityPage(IpcClient* ipc, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(4, 4, 4, 4);
 
-    auto* note = new QLabel(tr("Peers found here get no uploads from you. They stay connected, so you can still "
-                               "download from them. Bans show in the Torrent Verbose log."), this);
+    auto* note = new QLabel(tr("Peers found here get no uploads from you. Bans show in the Torrent Verbose log."), this);
     note->setWordWrap(true);
     layout->addWidget(note);
+    m_skipPrivateCheck = new QCheckBox(tr("Disable for anti-leech trackers (ALT)"), this);
+    m_skipPrivateCheck->setToolTip(tr("Torrents of private trackers are left out of everything on this page. These trackers "
+                                      "deal with leechers themselves, and your uploads there count for your ratio."));
+    m_skipPrivateCheck->setChecked(true);
+    layout->addWidget(m_skipPrivateCheck);
 
     // --- Anti-Leecher ---
     auto* leechGroup = new QGroupBox(tr("Anti-Leecher"), this);
@@ -52,8 +57,7 @@ BtSecurityPage::BtSecurityPage(IpcClient* ipc, QWidget* parent)
                                     "for 24 hours. Torrents under 50 MB are not checked."));
     leechLayout->addWidget(m_antiLeechCheck);
     m_clientsCheck = new QCheckBox(tr("Ban known leecher clients"), leechGroup);
-    m_clientsCheck->setToolTip(tr("By peer ID and client name: offline downloaders and traffic burners such as Xunlei, "
-                                  "QQDownload or hp/torrent. A client can fake both."));
+    m_clientsCheck->setToolTip(tr("By peer ID and client name: offline downloaders and traffic burners."));
     leechLayout->addWidget(m_clientsCheck);
     layout->addWidget(leechGroup);
 
@@ -92,39 +96,39 @@ BtSecurityPage::BtSecurityPage(IpcClient* ipc, QWidget* parent)
 
     auto* autoRow = new QHBoxLayout;
     m_autoCheck = new QCheckBox(tr("Update automatically every"), listGroup);
-    m_autoCheck->setToolTip(tr("The list changes several times a day."));
     autoRow->addWidget(m_autoCheck);
-    m_hoursSpin = new QSpinBox(listGroup);
-    m_hoursSpin->setRange(1, Preferences::kMaxBtIpFilterUpdateHours);
-    m_hoursSpin->setValue(Preferences::kDefaultBtIpFilterUpdateHours);
-    m_hoursSpin->setSuffix(tr(" hours"));
-    autoRow->addWidget(m_hoursSpin);
+    m_daysSpin = new QSpinBox(listGroup);
+    m_daysSpin->setRange(1, Preferences::kMaxBtIpFilterUpdateDays);
+    m_daysSpin->setValue(Preferences::kDefaultBtIpFilterUpdateDays);
+    m_daysSpin->setSuffix(tr(" days"));
+    autoRow->addWidget(m_daysSpin);
     autoRow->addStretch();
     listLayout->addLayout(autoRow);
     layout->addWidget(listGroup);
     layout->addStretch();
 
-    for (QCheckBox* box : {m_antiLeechCheck, m_clientsCheck, m_listCheck, m_autoCheck})
+    for (QCheckBox* box : {m_skipPrivateCheck, m_antiLeechCheck, m_clientsCheck, m_listCheck, m_autoCheck})
         connect(box, &QCheckBox::toggled, this, &BtSecurityPage::changed);
     for (QCheckBox* box : {m_listCheck, m_autoCheck})
         connect(box, &QCheckBox::toggled, this, &BtSecurityPage::updateEnabled);
     connect(m_urlEdit, &QLineEdit::textEdited, this, &BtSecurityPage::changed);
-    connect(m_hoursSpin, &QSpinBox::valueChanged, this, &BtSecurityPage::changed);
+    connect(m_daysSpin, &QSpinBox::valueChanged, this, &BtSecurityPage::changed);
     updateEnabled();
 }
 
 void BtSecurityPage::load(const QCborMap& prefs)
 {
     const QSignalBlocker b1(m_antiLeechCheck), b2(m_clientsCheck), b3(m_listCheck), b4(m_urlEdit), b5(m_autoCheck),
-        b6(m_hoursSpin);
+        b6(m_daysSpin), b7(m_skipPrivateCheck);
+    m_skipPrivateCheck->setChecked(prefs.value(QStringLiteral("btAntiLeechSkipPrivate")).toBool(true));
     m_antiLeechCheck->setChecked(prefs.value(QStringLiteral("btAntiLeech")).toBool(false));
     m_clientsCheck->setChecked(prefs.value(QStringLiteral("btBanLeecherClients")).toBool(false));
     m_listCheck->setChecked(prefs.value(QStringLiteral("btIpFilter")).toBool(false));
     const QString saved = prefs.value(QStringLiteral("btIpFilterUrl")).toString().trimmed();
     showUrlPref(m_urlEdit, saved.isEmpty() ? QString(Preferences::kDefaultBtIpFilterUrl) : saved);
     m_autoCheck->setChecked(prefs.value(QStringLiteral("btIpFilterAutoUpdate")).toBool(false));
-    m_hoursSpin->setValue(int(prefs.value(QStringLiteral("btIpFilterUpdateHours"))
-                                  .toInteger(Preferences::kDefaultBtIpFilterUpdateHours)));
+    m_daysSpin->setValue(int(prefs.value(QStringLiteral("btIpFilterUpdateDays"))
+                                  .toInteger(Preferences::kDefaultBtIpFilterUpdateDays)));
     updateEnabled();
 }
 
@@ -134,11 +138,12 @@ void BtSecurityPage::appendTo(IpcMessage& req) const
         req.append(QString::fromLatin1(key));
         req.append(v);
     };
+    put("btAntiLeechSkipPrivate", m_skipPrivateCheck->isChecked());
     put("btAntiLeech", m_antiLeechCheck->isChecked());
     put("btBanLeecherClients", m_clientsCheck->isChecked());
     // the URL first: switching the list on may fetch it
     put("btIpFilterUrl", url());
-    put("btIpFilterUpdateHours", qint64(m_hoursSpin->value()));
+    put("btIpFilterUpdateDays", qint64(m_daysSpin->value()));
     put("btIpFilterAutoUpdate", m_autoCheck->isChecked());
     put("btIpFilter", m_listCheck->isChecked());
 }
@@ -152,7 +157,8 @@ void BtSecurityPage::updateEnabled()
     const bool on = m_listCheck->isChecked();
     for (QWidget* w : std::initializer_list<QWidget*>{m_urlEdit, m_loadBtn, m_reloadBtn, m_autoCheck})
         w->setEnabled(on);
-    m_hoursSpin->setEnabled(on && m_autoCheck->isChecked());
+    m_loadBtn->setEnabled(on && !m_loading);
+    m_daysSpin->setEnabled(on && m_autoCheck->isChecked());
     // the file is the core's: not here with a remote one
     const bool local = !m_ipc || m_ipc->isLocalConnection();
     m_editBtn->setEnabled(on && local);
@@ -163,6 +169,7 @@ void BtSecurityPage::downloadList()
 {
     if (!m_ipc || !m_ipc->isConnected())
         return;
+    m_loading = true;
     m_loadBtn->setEnabled(false);
     m_loadBtn->setText(tr("Loading..."));
     IpcMessage req(IpcMsgType::UpdateIpFilterNow);
@@ -171,18 +178,22 @@ void BtSecurityPage::downloadList()
     m_ipc->sendRequest(std::move(req), [this, self = QPointer<BtSecurityPage>(this)](const IpcMessage& resp) {
         if (!self)
             return;
+        m_loading = false;
         m_loadBtn->setText(tr("Load"));
         updateEnabled();
         const bool answered = resp.isValid() && resp.type() == IpcMsgType::Result && resp.fieldBool(0);
         const QCborArray out = answered ? resp.field(1).toArray() : QCborArray();
-        if (!out.at(0).toBool()) {
-            QMessageBox::warning(this, tr("IP Filter"),
-                                 tr("Failed to download IP filter: %1")
-                                     .arg(answered ? out.at(2).toString() : tr("the core did not answer")));
-            return;
-        }
-        QMessageBox::information(this, tr("IP Filter"),
-                                 tr("IP filter updated and reloaded (%n range(s)).", nullptr, int(out.at(1).toInteger())));
+        // the box runs its own event loop: not inside the reply's dispatch
+        QTimer::singleShot(0, this, [this, answered, out] {
+            if (!out.at(0).toBool()) {
+                QMessageBox::warning(this, tr("IP Filter"),
+                                     tr("Failed to download IP filter: %1")
+                                         .arg(answered ? out.at(2).toString() : tr("the core did not answer")));
+                return;
+            }
+            QMessageBox::information(this, tr("IP Filter"),
+                                     tr("IP filter updated and reloaded (%n range(s)).", nullptr, int(out.at(1).toInteger())));
+        });
     });
 }
 

@@ -728,6 +728,20 @@ std::optional<ED2KLink> parseED2KLink(const QString& rawUri)
 }
 
 // ---------------------------------------------------------------------------
+// ed3kLinkQuery
+// ---------------------------------------------------------------------------
+
+QUrlQuery ed3kLinkQuery(const QString& link)
+{
+    const qsizetype q = link.indexOf(QChar(u'?'));
+    if (q < 0)
+        return {};
+    QStringList params = link.mid(q + 1).split(QChar(u'&'), Qt::SkipEmptyParts);
+    params.removeIf([](const QString& p) { return !p.contains(QChar(u'=')); });
+    return QUrlQuery(params.join(QChar(u'&')));
+}
+
+// ---------------------------------------------------------------------------
 // redactLinkSecret
 // ---------------------------------------------------------------------------
 

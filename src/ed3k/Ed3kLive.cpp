@@ -9,6 +9,7 @@
 #include "Ed3kSession.h"
 #include "Ed3kSiteServer.h"
 
+#include "protocol/ED2KLink.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
@@ -200,10 +201,8 @@ std::expected<QString, QString> Ed3kLive::watch(const QString& link)
     Watched& w = m_streams[*stream];
     w.stream = *stream;
     w.key = key;
-    if (w.title.isEmpty()) {
-        const qsizetype q = link.indexOf(QLatin1Char('?'));
-        w.title = q < 0 ? QString() : QUrlQuery(link.mid(q + 1)).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
-    }
+    if (w.title.isEmpty())
+        w.title = ed3kLinkQuery(link).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
     // subscription.md §7: `paid=1` (the core follows the scope; the pass comes through Ed3kPaid)
     if (const auto paid = Ed3kPaid::channelOfLink(link))
         followPaid(w, paid->key, paid->scope);

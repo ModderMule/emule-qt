@@ -91,10 +91,10 @@ echo "new entry: ${ENTRY}"
 # --- upload ----------------------------------------------------------------------
 # ssh key first, PUBLISH_SSH_PASS as the fallback: sets SSH_CMD
 source "$ROOT/scripts/lib/publish-ssh.sh"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"; if [[ "$(type -t publish_ssh_close)" == function ]]; then publish_ssh_close; fi' EXIT
 publish_ssh_setup || exit 1
 REMOTE="${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}:${PUBLISH_REMOTE_PATH%/}"
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"; [[ "$(type -t publish_ssh_close)" == function ]] && publish_ssh_close' EXIT
 
 echo "Pulling the live manifest ..."
 rsync -az -e "$SSH_CMD" "${REMOTE}/emuleqt-version.json" "$WORK/manifest.json" \

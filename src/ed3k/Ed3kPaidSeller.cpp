@@ -176,8 +176,8 @@ QString termsProblem(const Ed3kPaidSeller::Terms& t)
         return Ed3kPaidSeller::tr("A web shop needs both the payment and the pass address.");
     if (t.devices > 63)
         return Ed3kPaidSeller::tr("At most 63 devices per pass.");
-    if (t.period != 0 && (t.period < 60 || t.period > 2678400))
-        return Ed3kPaidSeller::tr("An epoch lasts 1 minute to 31 days.");
+    if (t.period != 0 && (t.period < 600 || t.period > 2678400))
+        return Ed3kPaidSeller::tr("An epoch lasts 10 minutes to 31 days.");
     return {};
 }
 
