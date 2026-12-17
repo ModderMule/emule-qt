@@ -178,6 +178,7 @@
   <ItemGroup>
     <ClCompile Include="..\tst_HosterPanel.cpp" />
     <ClCompile Include="..\..\src\gui\panels\HosterPanel.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\FileMissingNotice.cpp" />
     <ClCompile Include="..\..\src\gui\panels\Ed3kProxyCacheView.cpp" />
     <ClCompile Include="..\..\src\gui\panels\LinkGrabberPanel.cpp" />
     <ClCompile Include="..\..\src\gui\panels\HosterUploadsPanel.cpp" />

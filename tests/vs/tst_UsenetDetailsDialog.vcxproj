@@ -180,6 +180,7 @@
     <ClCompile Include="..\..\src\gui\app\SkinColors.cpp" />
     <ClCompile Include="..\..\src\gui\utils\Appearance.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\UsenetDetailsDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\FileMissingNotice.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewPage.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\ArchivePreviewLoader.cpp" />
     <ClCompile Include="..\..\src\gui\utils\ArchivePreviewFile.cpp" />

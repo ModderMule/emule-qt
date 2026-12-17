@@ -178,6 +178,7 @@
   <ItemGroup>
     <ClCompile Include="..\tst_SharedHashingView.cpp" />
     <ClCompile Include="..\..\src\gui\panels\SharedHashingView.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\FileMissingNotice.cpp" />
     <ClCompile Include="..\..\src\gui\utils\StatusBarNotifier.cpp" />
     <ClCompile Include="..\..\src\gui\app\SkinColors.cpp" />
     <ClCompile Include="..\..\src\gui\utils\Appearance.cpp" />

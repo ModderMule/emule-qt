@@ -179,10 +179,14 @@
     <ClCompile Include="..\tst_DiskWaitWatch.cpp" />
     <ClCompile Include="..\..\src\gui\utils\DiskWaitWatch.cpp" />
     <ClCompile Include="..\..\src\gui\utils\FolderLister.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\TreeLoadSpinner.cpp" />
     <ClCompile Include="..\..\src\gui\app\SkinIcons.cpp" />
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="..\..\src\gui\utils\DiskWaitWatch.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\TreeLoadSpinner.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\app\SkinIcons.h">

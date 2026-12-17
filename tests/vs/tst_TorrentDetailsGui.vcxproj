@@ -189,6 +189,7 @@
     <ClCompile Include="..\..\src\gui\dialogs\EditTrackersDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\TorrentCreatorDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FolderPickerDialog.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\TreeLoadSpinner.cpp" />
     <ClCompile Include="..\..\src\gui\controls\FolderTreeModel.cpp" />
     <ClCompile Include="..\..\src\gui\utils\FolderLister.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\TorrentOptionsDialog.cpp" />
@@ -237,6 +238,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\FolderPickerDialog.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\TreeLoadSpinner.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\FolderTreeModel.h">
