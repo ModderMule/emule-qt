@@ -621,7 +621,7 @@ void FirstStartWizard::fillFromSettings(const QCborMap& prefs)
     m_ed3kCheck->setChecked(prefs.value(QLatin1StringView("ed3kEnabled")).toBool(true));
     m_hosterCheck->setChecked(prefs.value(QLatin1StringView("ed3kHosterEnabled")).toBool(true));
     m_hosterCheck->setEnabled(m_ed3kCheck->isChecked());
-    m_extControlsCheck->setChecked(prefs.value(QLatin1StringView("showExtControls")).toBool(true));
+    m_extControlsCheck->setChecked(prefs.value(QLatin1StringView("showExtControls")).toBool(false));
     syncFileTypeBoxes();
 
     m_currentMaxConnections = number(QLatin1StringView("maxConnections"));

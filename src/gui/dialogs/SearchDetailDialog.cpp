@@ -79,16 +79,13 @@ void SearchDetailDialog::buildPages(const QCborMap& details, Page pageToSelect)
         connect(m_tabs, &QTabWidget::currentChanged, this, &SearchDetailDialog::fetchFolderFiles);
     }
 
-    // MFC adds Metadata first and only under extended controls
-    // (srchybrid/SearchListCtrl.cpp:121-124).
-    QWidget* metadataPage = nullptr;
-    if (thePrefs.showExtControls()) {
-        metadataPage = createMetadataPage(details, QStringLiteral("searchDetailTags"));
-        if (useIcons)
-            m_tabs->addTab(metadataPage, skinIcon(QStringLiteral(":/icons/MetaData.ico")), tr("Metadata"));
-        else
-            m_tabs->addTab(metadataPage, tr("Metadata"));
-    }
+    // Metadata first, as MFC; MFC adds it only under extended controls
+    // (srchybrid/SearchListCtrl.cpp:121-124), we always do (deliberate, 2026-12)
+    QWidget* metadataPage = createMetadataPage(details, QStringLiteral("searchDetailTags"));
+    if (useIcons)
+        m_tabs->addTab(metadataPage, skinIcon(QStringLiteral(":/icons/MetaData.ico")), tr("Metadata"));
+    else
+        m_tabs->addTab(metadataPage, tr("Metadata"));
 
     m_commentsPanel = new CommentsPanel(QStringLiteral("searchDetailComments"));
     connect(m_commentsPanel, &CommentsPanel::searchKadNotes,

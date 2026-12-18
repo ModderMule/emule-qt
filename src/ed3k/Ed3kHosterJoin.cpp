@@ -812,7 +812,19 @@ void Ed3kHosterJoin::pause(quint32 id)
     release(*e, true);
     setState(*e, State::Paused);
     save();
-    pumpSession();
+    pumpAfterAction();
+}
+
+void Ed3kHosterJoin::batch(const std::function<void()>& fn)
+{
+    ++m_batch;
+    fn();
+    if (--m_batch > 0)
+        return;
+    if (std::exchange(m_batchSave, false))
+        save();
+    if (std::exchange(m_batchPump, false))
+        pumpSession();
 }
 
 void Ed3kHosterJoin::resume(quint32 id)
@@ -830,7 +842,7 @@ void Ed3kHosterJoin::resume(quint32 id)
     if (m_started)
         begin(*e);
     save();
-    pumpSession();
+    pumpAfterAction();
 }
 
 QString Ed3kHosterJoin::moveTo(quint32 id, const QString& dir, QString* folder, const QString& dest)
@@ -1064,7 +1076,7 @@ void Ed3kHosterJoin::retry(quint32 id)
     if (m_started)
         begin(*e);
     save();
-    pumpSession();
+    pumpAfterAction();
 }
 
 void Ed3kHosterJoin::remove(quint32 id, bool deleteFile)
@@ -1118,7 +1130,7 @@ void Ed3kHosterJoin::remove(quint32 id, bool deleteFile)
     m_items.erase(id);
     emit itemRemoved(id);
     save();
-    pumpSession();
+    pumpAfterAction();
 }
 
 bool Ed3kHosterJoin::wasRemoved(const QString& url) const
@@ -4846,6 +4858,10 @@ void Ed3kHosterJoin::load()
 
 void Ed3kHosterJoin::save()
 {
+    if (m_batch > 0) {
+        m_batchSave = true;
+        return;
+    }
     QJsonArray list;
     for (const auto& [id, e] : m_items) {
         const Item& it = e->item;
@@ -4866,6 +4882,14 @@ void Ed3kHosterJoin::save()
     for (auto& [id, e] : m_items)
         if ((e->metDirty || blobWriteFailed(metPathOf(*e))) && e->item.state != State::Complete)
             writeMet(*e);   // a failed background write: again
+}
+
+void Ed3kHosterJoin::pumpAfterAction()
+{
+    if (m_batch > 0)
+        m_batchPump = true;
+    else
+        pumpSession();
 }
 
 QString Ed3kHosterJoin::itemsFile() const

@@ -46,6 +46,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCborArray>
+#include <QSet>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QElapsedTimer>
@@ -1501,12 +1502,17 @@ void HosterPanel::act(const QString& op)
 {
     if (!m_ipc)
         return;
-    for (const qint64 id : selectedIds()) {
-        IpcMessage req(IpcMsgType::HosterAction);
-        req.append(id);
-        req.append(op);
-        m_ipc->sendRequest(std::move(req));
-    }
+    const QList<qint64> ids = selectedIds();
+    if (ids.isEmpty())
+        return;
+    // one request for all: per item, a package of thousands took minutes, queued ones started meanwhile
+    QCborArray list;
+    for (const qint64 id : ids)
+        list.append(id);
+    IpcMessage req(IpcMsgType::HosterAction);
+    req.append(list);
+    req.append(op);
+    m_ipc->sendRequest(std::move(req));
 }
 
 void HosterPanel::proxyDownload(const QList<qint64>& ids)
@@ -1832,11 +1838,14 @@ QList<qint64> HosterPanel::selectedIds() const
 {
     // a package row stands for its items; an item selected with its package counts once
     QList<qint64> out;
+    QSet<qint64> seen;   // a package of thousands: no list scan per item
     // fetched for an ed3k node: no action takes it
-    const auto take = [&out](const QTreeWidgetItem* row) {
+    const auto take = [&out, &seen](const QTreeWidgetItem* row) {
         if (const qint64 id = row->data(ColName, kItemIdRole).toLongLong();
-            id != 0 && !row->data(ColName, kServedRole).toBool() && !out.contains(id))
+            id != 0 && !row->data(ColName, kServedRole).toBool() && !seen.contains(id)) {
+            seen.insert(id);
             out << id;
+        }
     };
     for (QTreeWidgetItem* row : m_tree->selectedItems()) {
         take(row);

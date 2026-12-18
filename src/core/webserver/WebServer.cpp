@@ -4590,9 +4590,11 @@ void WebServer::webHosterAction(const QUrlQuery& form, const QList<WebUpload>& u
         }
         return;
     }
-    int done = 0;
+    QList<quint32> idList;
+    idList.reserve(ids.size());
     for (const QString& id : ids)
-        done += m_hosterBackend->action(id.toUInt(), op) ? 1 : 0;
+        idList << id.toUInt();
+    const int done = idList.isEmpty() ? 0 : m_hosterBackend->actionMany(idList, op);
     if (!ids.isEmpty() && done < ids.size()) {
         notices().hosterFailed = true;
         notices().hoster = tr("%1 of %2 download(s) did not take it.").arg(ids.size() - done).arg(ids.size());

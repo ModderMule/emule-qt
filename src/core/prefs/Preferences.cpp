@@ -482,7 +482,7 @@ struct Preferences::Data {
     bool autoArchivePreviewStart = true; // Auto-scan archive contents in file details
     QString ed2kHostname;            // Hostname (or IPv6 literal) for own eD2K links
     bool ed2kLinkAdvertiseIPv6 = true; // Add our public IPv6 as an s6= source hint
-    bool showExtControls = true;     // Show advanced mode controls in context menus. MFC off; deliberate, 2026-10
+    bool showExtControls = false;    // Show advanced mode controls in context menus. MFC off
     int commitFiles = 1;             // 0=never, 1=on shutdown, 2=always
     int hashingDiskLoad = 80;        // % of the time hashing may keep a disk busy (10-100, 100 = no limit)
     int extractMetaData = 1;         // 0=never, 1=MediaInfo library

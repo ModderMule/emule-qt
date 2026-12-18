@@ -30,6 +30,14 @@ public:
     virtual int addLinks(const QString& text, const QString& package) = 0;
     /// "pause", "resume", "retry", "remove" or "delete" (HosterAction).
     virtual bool action(quint32 id, const QString& op) = 0;
+    /// action() on many ids at once (a package): one save, one queue pass. Returns the count done.
+    virtual int actionMany(const QList<quint32>& ids, const QString& op)
+    {
+        int done = 0;
+        for (const quint32 id : ids)
+            done += action(id, op) ? 1 : 0;
+        return done;
+    }
     /// A link container (DLC, RSDF, CCF): all its links added. @p done runs once, mostly later,
     /// with the count added, else 0 and why.
     virtual void openContainer(const QByteArray& data, const QString& fileName,

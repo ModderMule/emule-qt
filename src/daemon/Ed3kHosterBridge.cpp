@@ -977,6 +977,37 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         break;
     }
     case IpcMsgType::HosterAction: {
+        // field 0 an array: many items (a package) at once, one save and pump
+        if (msg.field(0).isArray()) {
+            const QString op = msg.fieldString(1);
+            static const QStringList batchOps{QStringLiteral("pause"), QStringLiteral("resume"), QStringLiteral("retry"),
+                                              QStringLiteral("remove"), QStringLiteral("delete")};
+            if (!batchOps.contains(op)) {
+                reply(failure(seq, QStringLiteral("unknown op")));
+                break;
+            }
+            const QCborArray idList = msg.field(0).toArray();
+            qint64 done = 0;
+            s_join->batch([&] {
+                for (const QCborValue& v : idList) {
+                    const qint64 raw = v.toInteger();
+                    if (isServedId(raw) || !s_join->item(quint32(raw)))
+                        continue;   // read-only, or gone meanwhile
+                    const auto id = quint32(raw);
+                    if (op == QLatin1StringView("pause"))
+                        s_join->pause(id);
+                    else if (op == QLatin1StringView("resume"))
+                        s_join->resume(id);
+                    else if (op == QLatin1StringView("retry"))
+                        s_join->retry(id);
+                    else
+                        s_join->remove(id, op == QLatin1StringView("delete"));
+                    ++done;
+                }
+            });
+            reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("done"), done}}));
+            break;
+        }
         // fetched for an ed3k node: nothing to change
         if (isServedId(msg.field(0).toInteger())) {
             reply(failure(seq, QStringLiteral("read-only")));

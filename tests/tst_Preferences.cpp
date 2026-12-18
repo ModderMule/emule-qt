@@ -2552,7 +2552,7 @@ private slots:
         QCOMPARE(prefs.msgSecure(), false);                  // MFC on, other meaning
         QCOMPARE(prefs.checkDiskspace(), true);              // MFC off
         QCOMPARE(prefs.verbose(), true);                     // MFC off
-        QCOMPARE(prefs.showExtControls(), true);             // MFC off
+        QCOMPARE(prefs.showExtControls(), false);
         QCOMPARE(prefs.versionCheckDays(), 2);               // MFC 5
         QCOMPARE(prefs.versionCheckEnabled(), true);
         QCOMPARE(prefs.newerPeersNotice(), true);            // YAML only

@@ -343,6 +343,9 @@ public:
     [[nodiscard]] static QString dummyCnlUrl(const ClickNLoad& post);
     void pause(quint32 id);
     void resume(quint32 id);
+    /// Runs @p fn (pause/resume/retry/remove of many items, a package): one save and one
+    /// pump at the end. Per item, thousands took minutes and queued items started meanwhile.
+    void batch(const std::function<void()>& fn);
     /// "Move to" (#187): the unfinished file (+ .met) to @p dir (a package's: dir/<package>),
     /// one of the temp dirs from then on; running or failed (disk full) items go on there.
     /// It completes into @p dest (empty: @p dir) from then on. A done file goes to @p dest
@@ -920,6 +923,8 @@ private:
     void onTick();
     void load();
     void save();
+    /// pumpSession(), once at the end of a batch()
+    void pumpAfterAction();
     /// The .met of @p e is to be written (debounced).
     void touch(Entry& e);
     /// Items of .met files in the temp dirs not known yet (copied in) are taken up.
@@ -1072,6 +1077,9 @@ private:
         qint64 at = 0;
     };
     std::map<std::uint64_t, Opening> m_opening;
+    int m_batch = 0;               ///< batch() depth: save/pump wait for its end
+    bool m_batchSave = false;
+    bool m_batchPump = false;
     QHash<QString, QString> m_fullSites;   ///< siteOf() → a host of it: no free stream at the last look
     /// puzzle → item and siteOf(host), to clear the state on answer
     struct AskedPuzzle {

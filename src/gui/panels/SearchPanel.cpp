@@ -1703,8 +1703,8 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                         metaActions()->copyIndexerMagnets(tab->searchID, rows);
                     });
 
-        // Details: the fetched .torrent/.nzb. Extended controls only, like the eD2K sheet.
-        if (thePrefs.showExtControls()) {
+        // Details: the fetched .torrent/.nzb. Always shown, like the eD2K sheet.
+        {
             bool hasFile = false;
             if (singleSel) {
                 const auto src = indexerTab->proxy->mapToSource(selection.first());
@@ -1749,7 +1749,6 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     bool anyUsenet = false;
     bool anyTorrent = false;    ///< with a .torrent to fetch
     bool anyTorrentMagnet = false;   ///< torrent rows with a magnet
-    bool anyWeb = false;
     bool allWeb = !selection.isEmpty();
     bool anyContainer = false;
     bool anyMagnet = false;
@@ -1781,7 +1780,6 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         anyUsenet |= result->isUsenet();
         anyTorrent |= result->isTorrent() && !result->isMagnetOnly();
         anyTorrentMagnet |= result->isTorrent() && !result->magnet.isEmpty();
-        anyWeb |= result->isWeb();
         allWeb &= result->isWeb();
         anyContainer |= result->isContainer();
         anyMagnet |= !result->ed2kHash().isEmpty() || !result->magnet.isEmpty();
@@ -1870,12 +1868,11 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     }
     setMenuDefaultAction(m_contextMenu, defaultAction);
 
-    // Details... — extended controls only, exactly as MFC gates it, because the
-    // sheet's Metadata page is itself an extended-controls feature. Torrent and
-    // Usenet rows show their fetched file, web rows their links (also without
-    // extended controls: the only way to them, one window per selected row); a
-    // magnet-only torrent or a link container has nothing to show.
-    if (thePrefs.showExtControls() || anyWeb) {
+    // Details... — always shown (MFC: extended controls only; deliberate, 2026-12),
+    // with every sheet page. Torrent and Usenet rows show their fetched file, web
+    // rows their links (one window per selected row); a magnet-only torrent or a
+    // link container has nothing to show.
+    {
         auto* detailsAction = m_contextMenu->addAction(menuIcon("FileInfo.ico"), tr("Details..."));
         detailsAction->setEnabled(tab && ((singleSel && singleHasDetails) || allWeb));
         connect(detailsAction, &QAction::triggered, this, [this] {
@@ -1897,7 +1894,8 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
 
     // Comments... — the same sheet, forced onto its Comments page (MFC passes
     // IDD_COMMENTLST for MP_CMT, SearchListCtrl.cpp:817-824). ed3k rows: their NOTE records.
-    {
+    // Advanced mode only: without it the Comments tab is reached from Details...
+    if (thePrefs.showExtControls()) {
         auto* commentsAction = m_contextMenu->addAction(menuIcon("FileComments.ico"), tr("Comments..."));
         commentsAction->setEnabled(singleSel && tab && singleSheet);
         const uint32_t searchID = tab ? tab->searchID : 0;
@@ -2117,21 +2115,16 @@ void SearchPanel::showResultDetails(const QModelIndex& index)
     if (!tab || !index.isValid())
         return;
 
-    // Same extended-controls gate as the "Details..." entry: the sheet opens on its
-    // Metadata page, which is itself an extended-controls feature. Web rows open
-    // their links window, the only way to them.
-    const bool ext = thePrefs.showExtControls();
-
     // An indexer row has no SearchFile: its Details is the fetched file
     if (tab->isIndexer()) {
         const auto src = tab->proxy->mapToSource(tab->proxy->index(index.row(), 0));
-        if (const auto* row = tab->indexerModel->resultAt(src.row()); ext && row && row->hasFile)
+        if (const auto* row = tab->indexerModel->resultAt(src.row()); row && row->hasFile)
             showIndexerRowDetails(tab->searchID, *row, QPointer(tab->indexerModel));
         return;
     }
 
     const auto* result = refAt(index).row;
-    if (!result || !hasDetails(*result) || (!ext && !result->isWeb() && !result->isEd3kFolder()))
+    if (!result || !hasDetails(*result))
         return;
     if (!hasDetailSheet(*result)) {
         showMetaRowDetails(tab->searchID, *result, QPointer(tab->model));

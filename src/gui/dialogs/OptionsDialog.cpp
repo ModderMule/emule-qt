@@ -9793,7 +9793,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
         prefs.value(QStringLiteral("rememberUploadQueue")).toBool(true));
     m_filterLANIPsCheck->setChecked(prefs.value(QStringLiteral("filterLANIPs")).toBool(true));
     m_disableEd2kCheck->setChecked(prefs.value(QStringLiteral("disableEd2k")).toBool());
-    m_showExtControlsCheck->setChecked(prefs.value(QStringLiteral("showExtControls")).toBool(true));
+    m_showExtControlsCheck->setChecked(prefs.value(QStringLiteral("showExtControls")).toBool(false));
     m_a4afSaveCpuCheck->setChecked(prefs.value(QStringLiteral("a4afSaveCpu")).toBool());
     m_disableArchPreviewCheck->setChecked(!prefs.value(QStringLiteral("autoArchivePreviewStart")).toBool(true));
     m_ed2kHostnameEdit->setText(prefs.value(QStringLiteral("ed2kHostname")).toString());

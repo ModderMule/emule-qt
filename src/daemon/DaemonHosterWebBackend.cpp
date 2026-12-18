@@ -38,6 +38,15 @@ bool DaemonHosterWebBackend::action(quint32 id, const QString& op)
     return ask(IpcMsgType::HosterAction, {qint64(id), op}).has_value();
 }
 
+int DaemonHosterWebBackend::actionMany(const QList<quint32>& ids, const QString& op)
+{
+    QCborArray list;
+    for (const quint32 id : ids)
+        list.append(qint64(id));
+    const auto r = ask(IpcMsgType::HosterAction, {list, op});
+    return r ? int(r->toMap().value(QStringLiteral("done")).toInteger()) : 0;
+}
+
 void DaemonHosterWebBackend::openContainer(const QByteArray& data, const QString& fileName,
                                            std::function<void(int added, const QString& error)> done)
 {

@@ -2550,6 +2550,47 @@ private slots:
         QCOMPARE(queued(), 9);
     }
 
+    /// a package paused in one batch: the freed streams start none of its queued links, all
+    /// end Paused at once
+    void streams_batchPauseStartsNone()
+    {
+        Rig r;
+        const QString host = QStringLiteral("prem.example");
+        r.resolver.hosts += host;
+        r.resolver.premiumHosts = {host};
+        r.resolver.maxDownloads = {{host, 2}};
+        r.resolver.openSteps = {QStringLiteral("hoster")};
+        r.resolver.holdAfterSteps = true;
+        r.prefs.maxStreams = 8;
+        r.prefs.accounts = {{host, QStringLiteral("u"), QStringLiteral("p")}};
+        QVERIFY(r.start(true));
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->accountTier(host), 2, 10000);
+        QString links;
+        for (int i = 0; i < 12; ++i)
+            links += QStringLiteral("https://prem.example/s/%1 ").arg(i);
+        const auto ids = r.join->addLinks(links);
+        QCOMPARE(ids.size(), 12);
+        QTRY_COMPARE_WITH_TIMEOUT(int(r.resolver.opened.size()), 2, 60000);
+        // the queued first, then the running: per item, a freed stream would start the rest
+        QList<quint32> order;
+        for (const quint32 id : ids)
+            if (r.state(id) != Ed3kHosterJoin::State::Downloading)
+                order << id;
+        for (const quint32 id : ids)
+            if (r.state(id) == Ed3kHosterJoin::State::Downloading)
+                order << id;
+        r.join->batch([&] {
+            for (const quint32 id : order)
+                r.join->pause(id);
+        });
+        for (const quint32 id : ids)
+            QCOMPARE(r.state(id), Ed3kHosterJoin::State::Paused);
+        QTest::qWait(1500);
+        QCOMPARE(int(r.resolver.opened.size()), 2);
+        for (const quint32 id : ids)
+            QCOMPARE(r.state(id), Ed3kHosterJoin::State::Paused);
+    }
+
     /// maxPerHoster: off, a premium hoster first in the list takes every global slot (JD
     /// default); on, it takes that many and links of another hoster start too
     void streams_perHosterLimit()
