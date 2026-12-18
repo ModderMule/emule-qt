@@ -375,6 +375,9 @@
     <ClCompile Include="net\DefaultGateway.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="net\ProxiedPeerCheck.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="net\RouterLocator.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1344,6 +1347,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="net\DefaultGateway.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="net\ProxiedPeerCheck.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="net\RouterLocator.h">

@@ -50,11 +50,13 @@
 #include <QLayout>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QScreen>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTreeWidget>
 
 #include <functional>
 #include <memory>
@@ -219,6 +221,7 @@ class TestSmallScreenDialogs : public QObject {
     Q_OBJECT
 
 private slots:
+    void aCollectionFileFromDiskOpensInTheViewer();
     void everyDialogFits();
     void everyDialogShrinks();
     void fitDialogWraps();
@@ -499,6 +502,29 @@ void TestSmallScreenDialogs::pasteNewCategory()
     QCOMPARE(box->count(), 4);
     QCOMPARE(box->currentText(), QStringLiteral("Anime"));
     QCOMPARE(dlg.queueCategory(), 2);
+}
+
+void TestSmallScreenDialogs::aCollectionFileFromDiskOpensInTheViewer()
+{
+    // what a double-click in Finder/Explorer ends in
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("My Files.emulecollection"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("ed2k://|file|one.avi|1000|0123456789ABCDEF0123456789ABCDEF|/\n"
+               "ed2k://|file|two.avi|2000|FEDCBA9876543210FEDCBA9876543210|/\n");
+    file.close();
+
+    QWidget owner;
+    CollectionViewDialog::showForPath(nullptr, path, &owner);
+    QPointer<CollectionViewDialog> dlg = owner.findChild<CollectionViewDialog*>();
+    QVERIFY(dlg);
+    QVERIFY(dlg->windowTitle().contains(QStringLiteral("My Files")));
+    const auto* tree = dlg->findChild<QTreeWidget*>();
+    QVERIFY(tree);
+    QCOMPARE(tree->topLevelItemCount(), 2);
+    dlg->close();   // deletes itself and its collection
+    QTRY_VERIFY(!dlg);
 }
 
 int main(int argc, char* argv[])

@@ -2,6 +2,7 @@
 /// @brief A torrent joined with ed3k — implementation.
 
 #include "Ed3kTorrentJoin.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/ArgStr.h"
 
 #ifdef EMULE_HAVE_BITTORRENT
@@ -758,10 +759,8 @@ void Ed3kTorrentJoin::dropJoin(const QString& id, bool keepBlob)
         m_joins.erase(it);
     }
     dropDirty(id);
-    if (!keepBlob) {
-        forgetBlobWrites(joinPath(id));
-        QFile::remove(joinPath(id));
-    }
+    if (!keepBlob)   // was: forgetBlobWrites + remove; it waited for a save under way (fsync)
+        BackgroundFileWriter::instance().removeLater(joinPath(id));
 }
 
 void Ed3kTorrentJoin::onPieceHashed(const QString& id, int piece, const QByteArray& data, std::function<void(bool)> done)

@@ -1262,6 +1262,16 @@ void tst_KnownFile::publishSrc_timing()
     // Simulate time passing beyond the republish interval
     kf.setLastPublishTimeKadSrc(std::time(nullptr) - 1);
     QVERIFY(kf.publishSrc());
+
+    // sent 2 h ago: due only when our address changed since
+    const time_t now = std::time(nullptr);
+    kf.setLastPublishTimeKadSrc(now - 7200 + KADEMLIAREPUBLISHTIMES);
+    QVERIFY(!kf.publishSrc(now - 8000));
+    QVERIFY(kf.publishSrc(now - 3600));
+    QVERIFY(!kf.publishSrc(now - 3600));
+    // a time no publish can have set: the clock was ahead
+    kf.setLastPublishTimeKadSrc(now + 10 * KADEMLIAREPUBLISHTIMES);
+    QVERIFY(kf.publishSrc());
 }
 
 // Firewalled and UDP state unproven: a record without a buddy leads nowhere. The file

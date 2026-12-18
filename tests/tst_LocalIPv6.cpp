@@ -206,6 +206,14 @@ void tst_LocalIPv6::select_labMode_fallsBackToLoopback()
     const auto r = makeReport({makeEntry("::1", IPv6AddressKind::Stable, false, false, "lo0"),
                                makeEntry(kStable, IPv6AddressKind::Stable, false, true)});
     QCOMPARE(selectPreferredIPv6(r).toString(), QStringLiteral("::1"));
+    // link-local is never advertised, even here
+    QVERIFY(selectPreferredIPv6(makeReport({makeEntry(kLinkLocal, IPv6AddressKind::Stable)})).isNull());
+    QCOMPARE(selectPreferredIPv6(makeReport({makeEntry(kLinkLocal, IPv6AddressKind::Stable),
+                                             makeEntry(kUla, IPv6AddressKind::Stable)})).toString(),
+             QString::fromLatin1(kUla));
+    theApp.setPublicIPv6Local(Address::fromString(QString::fromLatin1(kLinkLocal)));
+    QVERIFY(theApp.publicIPv6().isNull());
+    theApp.setPublicIPv6Local(Address{});
 }
 
 void tst_LocalIPv6::select_preservesOsOrderAmongStable()

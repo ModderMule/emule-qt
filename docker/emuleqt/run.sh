@@ -19,11 +19,19 @@ is_on() {
     esac
 }
 
+# value of "  key:" under top-level "section:" of a preferences.yml
+yml_get() {
+    awk -v s="$2:" -v k="$3:" '$0 == s {f = 1; next} /^[^ #]/ {f = 0} f && $1 == k {gsub(/"/, "", $2); print $2; exit}' "$1" 2>/dev/null
+}
+
 GUI_PIDS=""
 
 start_gui() {
-    export DISPLAY=:0
-    rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
+    # the core's IPC port (EMULEQT_IPC_PORT, or changed later in the GUI)
+    IPC_PORT="$(yml_get "$CONFIG_DIR/preferences.yml" ipc port)"
+    IPC_PORT="${IPC_PORT:-4712}"
+    GUI_PORT="${EMULEQT_GUI_PORT:-5800}"
+    VNC_PORT="${EMULEQT_VNC_PORT:-5900}"
 
     if [ ! -f "$GUI_CONFIG_DIR/preferences.yml" ]; then
         mkdir -p "$GUI_CONFIG_DIR"
@@ -33,34 +41,64 @@ general:
 
 ipc:
   enabled: true
-  port: 4712
+  port: ${IPC_PORT}
   listenAddress: "127.0.0.1"
   daemonPath: "local"
 EOF
+    elif [ "$(yml_get "$GUI_CONFIG_DIR/preferences.yml" ipc port)" != "$IPC_PORT" ]; then
+        awk -v p="$IPC_PORT" '/^[^ #]/ {f = ($0 == "ipc:")} f && $1 == "port:" {sub(/port:.*/, "port: " p)} {print}' \
+            "$GUI_CONFIG_DIR/preferences.yml" > "$GUI_CONFIG_DIR/preferences.yml.tmp" \
+            && mv "$GUI_CONFIG_DIR/preferences.yml.tmp" "$GUI_CONFIG_DIR/preferences.yml"
     fi
 
-    Xvfb :0 -screen 0 "${EMULEQT_GUI_RES:-1600x1000x24}" -nolisten tcp &
+    # First free display: with host networking X's abstract socket lives in the
+    # host's network namespace, so :0 may be taken there
+    rm -f /tmp/.X*-lock /tmp/.X11-unix/X*
+    DISPLAY_FILE="$(mktemp)"
+    Xvfb -displayfd 3 -screen 0 "${EMULEQT_GUI_RES:-1600x1000x24}" -nolisten tcp 3>"$DISPLAY_FILE" &
     GUI_PIDS="$GUI_PIDS $!"
     i=0
-    while [ ! -e /tmp/.X11-unix/X0 ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+    while [ ! -s "$DISPLAY_FILE" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+    DISPLAY_NUM="$(tr -dc 0-9 < "$DISPLAY_FILE")"
+    rm -f "$DISPLAY_FILE"
+    if [ -z "$DISPLAY_NUM" ]; then
+        log "ERROR: Xvfb did not start"
+        DISPLAY_NUM=0
+    fi
+    export DISPLAY=":$DISPLAY_NUM"
+    i=0
+    while [ ! -e "/tmp/.X11-unix/X$DISPLAY_NUM" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
 
     openbox &
     GUI_PIDS="$GUI_PIDS $!"
 
-    VNC_ARGS="-display :0 -forever -shared -quiet -rfbport 5900"
+    VNC_ARGS="-display $DISPLAY -forever -shared -quiet"
     if [ -n "${EMULEQT_VNC_PASSWORD:-}" ]; then
         x11vnc -storepasswd "$EMULEQT_VNC_PASSWORD" "${HOME:-/tmp}/.vncpass" >/dev/null
         VNC_ARGS="$VNC_ARGS -rfbauth ${HOME:-/tmp}/.vncpass"
     else
         VNC_ARGS="$VNC_ARGS -nopw"
-        log "WARNING: EMULEQT_VNC_PASSWORD not set - the GUI on :5800 is open to anyone who can reach it"
+        log "WARNING: EMULEQT_VNC_PASSWORD not set - the GUI on :$GUI_PORT is open to anyone who can reach it"
     fi
-    is_on "${EMULEQT_VNC_EXPOSE:-0}" || VNC_ARGS="$VNC_ARGS -localhost"
+    # noVNC talks to x11vnc over a unix socket: no TCP port that could clash on
+    # the host with host networking (TrueNAS VM displays use 5900+)
+    VNC_SOCK=/tmp/.x11vnc.sock
+    rm -f "$VNC_SOCK"
+    if is_on "${EMULEQT_VNC_EXPOSE:-0}"; then
+        VNC_ARGS="$VNC_ARGS -rfbport $VNC_PORT"
+        VNC_UNIX=""
+        VNC_TCP="localhost:$VNC_PORT"
+    else
+        VNC_ARGS="$VNC_ARGS -rfbport 0 -unixsock $VNC_SOCK"
+        VNC_UNIX="--unix-target=$VNC_SOCK"
+        VNC_TCP=""
+    fi
     # shellcheck disable=SC2086
     x11vnc $VNC_ARGS &
     GUI_PIDS="$GUI_PIDS $!"
 
-    websockify --web /usr/share/novnc 5800 localhost:5900 >/dev/null 2>&1 &
+    # shellcheck disable=SC2086
+    websockify --web /usr/share/novnc $VNC_UNIX "$GUI_PORT" $VNC_TCP >/dev/null 2>&1 &
     GUI_PIDS="$GUI_PIDS $!"
 
     # Restart the GUI whenever the user closes it
@@ -72,7 +110,7 @@ EOF
     ) &
     GUI_PIDS="$GUI_PIDS $!"
 
-    log "GUI on http://<host>:5800"
+    log "GUI on http://<host>:$GUI_PORT"
 }
 
 stop_gui() {

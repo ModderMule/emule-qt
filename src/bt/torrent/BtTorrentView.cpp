@@ -487,6 +487,64 @@ QByteArray BtTorrentView::pieceMap(const lt::typed_bitfield<lt::piece_index_t>& 
     return out;
 }
 
+QByteArray BtTorrentView::lackMap(const lt::typed_bitfield<lt::piece_index_t>& have, const std::vector<int>& avail,
+                                  int buckets)
+{
+    const int n = have.size();
+    if (n <= 0 || buckets <= 0 || static_cast<int>(avail.size()) != n)
+        return {};
+    const int count = std::min(n, buckets);   // the buckets of pieceMap()
+    QByteArray out(count, '\0');
+    bool any = false;
+    for (int b = 0; b < count; ++b) {
+        const int from = static_cast<int>(static_cast<qint64>(b) * n / count);
+        const int to = static_cast<int>(static_cast<qint64>(b + 1) * n / count);
+        int missing = 0;
+        int lacking = 0;
+        for (int i = from; i < to; ++i) {
+            if (have.get_bit(lt::piece_index_t{i}))
+                continue;
+            ++missing;
+            lacking += avail[static_cast<std::size_t>(i)] <= 0 ? 1 : 0;
+        }
+        if (lacking > 0 && lacking * 2 >= missing) {
+            out[b] = 1;
+            any = true;
+        }
+    }
+    return any ? out : QByteArray();
+}
+
+bool BtTorrentView::fileLacks(const lt::file_storage& fs, lt::file_index_t file, const QBitArray& have,
+                              const std::vector<int>& avail)
+{
+    if (fs.file_size(file) <= 0 || avail.empty() || have.size() != static_cast<qsizetype>(avail.size()))
+        return false;
+    const int from = static_cast<int>(fs.map_file(file, 0, 1).piece);
+    const int to = static_cast<int>(fs.map_file(file, fs.file_size(file) - 1, 1).piece);
+    for (int p = from; p <= to && p < static_cast<int>(avail.size()); ++p)
+        if (!have.testBit(p) && avail[static_cast<std::size_t>(p)] <= 0)
+            return true;
+    return false;
+}
+
+void BtTorrentView::filePieces(BtFileRow& f, const lt::file_storage& fs, const QBitArray& have,
+                               const std::vector<int>& avail)
+{
+    if (f.size <= 0 || have.size() != fs.num_pieces())
+        return;
+    const lt::file_index_t file{f.index};
+    const int from = static_cast<int>(fs.map_file(file, 0, 1).piece);
+    const int to = static_cast<int>(fs.map_file(file, f.size - 1, 1).piece);
+    lt::typed_bitfield<lt::piece_index_t> own(to - from + 1, false);
+    for (int p = from; p <= to; ++p)
+        if (have.testBit(p))
+            own.set_bit(lt::piece_index_t{p - from});
+    f.pieceMap = pieceMap(own);
+    if (static_cast<qsizetype>(avail.size()) == have.size())
+        f.lackMap = lackMap(own, {avail.begin() + from, avail.begin() + to + 1});
+}
+
 double BtTorrentView::fileAvailability(const lt::file_storage& fs, lt::file_index_t file,
                                        const std::vector<int>& avail)
 {

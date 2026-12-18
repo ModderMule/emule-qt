@@ -1663,7 +1663,7 @@ Trust the new certificate?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/FileAssociation.cpp" line="+698"/>
+        <location filename="../src/gui/utils/FileAssociation.cpp" line="+716"/>
         <source>Not started from the app bundle.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1673,17 +1673,17 @@ Trust the new certificate?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+126"/>
+        <location line="+129"/>
         <source>Could not write the file association to the registry.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+113"/>
         <source>No writable data directory.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+137"/>
+        <location line="+139"/>
         <source>Could not create %1.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3207,7 +3207,7 @@ M	compressed data not completely downloaded yet
 <context>
     <name>eMule::BtI2pPage</name>
     <message>
-        <location filename="../src/gui/dialogs/BtI2pPage.cpp" line="+359"/>
+        <location filename="../src/gui/dialogs/BtI2pPage.cpp" line="+367"/>
         <source>I2P Trackers</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3222,18 +3222,18 @@ M	compressed data not completely downloaded yet
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-315"/>
+        <location line="-323"/>
         <source>Downloads torrents over the I2P network: peers see an I2P address, never your IP. Slower than direct connections, and needs no open port.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+313"/>
+        <location line="+321"/>
         <source>Off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-313"/>
+        <location line="-321"/>
         <source>Torrents use direct connections only.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3295,7 +3295,7 @@ M	compressed data not completely downloaded yet
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+151"/>
         <source>I2P router is on, but no torrent uses it: check &quot;Add new torrents as I2P only&quot; or &quot;Mixed mode&quot; in Options &gt; BitTorrent &gt; I2P.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3310,7 +3310,7 @@ M	compressed data not completely downloaded yet
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-252"/>
+        <location line="-260"/>
         <source>TCP and UDP port of the bundled router. Mapped with UPnP when the BitTorrent port is.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3445,7 +3445,12 @@ M	compressed data not completely downloaded yet
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+4"/>
+        <source>I2P finds fewer sources. Candidate files of other networks are never used for I2P torrents, and files are only joined by ALIAS while &quot;I2P torrents may also download over ed3k&quot; is checked.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>The I2P router status page listens on the core&apos;s computer, on 127.0.0.1 by default: browsers on this computer cannot reach it. To use it from here, set bittorrent &gt; i2p &gt; browserProxyAddress in the core&apos;s preferences.yml to an address this computer can reach, and set a password.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5461,7 +5466,7 @@ The pause is on its side, for example its own speed limit or no needed parts. It
 <context>
     <name>eMule::CollectionViewDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+47"/>
         <source>Collection: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5518,6 +5523,16 @@ The pause is on its side, for example its own speed limit or no needed parts. It
     <message>
         <location line="+10"/>
         <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+61"/>
+        <source>eMule Collection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>&quot;%1&quot; is not a valid eMule collection or is empty.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -11825,19 +11840,19 @@ Buyers see it is no longer sold; passes held still work until they end. The file
 <context>
     <name>eMule::Ed3kRoomList</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomList.cpp" line="+32"/>
-        <location line="+106"/>
+        <location filename="../src/gui/panels/Ed3kRoomList.cpp" line="+34"/>
+        <location line="+117"/>
         <source>Join by link...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-105"/>
-        <location line="+111"/>
+        <location line="-116"/>
+        <location line="+122"/>
         <source>Create...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-101"/>
+        <location line="-112"/>
         <source>Room</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11862,7 +11877,7 @@ Buyers see it is no longer sold; passes held still work until they end. The file
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+109"/>
         <source>Paste room link</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14042,12 +14057,12 @@ Go on?</source>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+233"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+236"/>
         <source>Magnet Link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+511"/>
+        <location line="+519"/>
         <location line="+8"/>
         <source>ed3k link</source>
         <translation type="unfinished"></translation>
@@ -14058,7 +14073,7 @@ Go on?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-414"/>
+        <location line="-422"/>
         <source>Invalid eD2K link, not added: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14071,7 +14086,7 @@ Go on?</source>
         </translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+140"/>
         <source>ed3k node list</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15075,12 +15090,7 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>ed2k:// and ed3k: links in the browser</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Torrents</source>
         <translation type="unfinished"></translation>
     </message>
@@ -15232,7 +15242,12 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-164"/>
+        <source>ed2k:// and ed3k: links in the browser, .emulecollection files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+166"/>
         <source>Help</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17752,7 +17767,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2024"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2035"/>
         <source>Select an IRC nick.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17763,7 +17778,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1782"/>
+        <location line="-1793"/>
         <source>Connecting</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17773,7 +17788,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+222"/>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17815,7 +17830,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
     </message>
     <message>
         <location line="+34"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+518"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+547"/>
         <source>* %1 is now known as %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17937,13 +17952,13 @@ Please choose another:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+72"/>
         <source>* Private chat session started</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+544"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+538"/>
         <source>Nick : %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18003,7 +18018,7 @@ Please choose another:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-927"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-938"/>
         <location line="+63"/>
         <source>Public: anyone with the link</source>
         <translation type="unfinished"></translation>
@@ -18153,9 +18168,9 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+301"/>
+        <location line="+314"/>
         <location line="+77"/>
-        <location line="+145"/>
+        <location line="+143"/>
         <location line="+47"/>
         <location line="+5"/>
         <location line="+13"/>
@@ -18165,14 +18180,14 @@ Please choose another:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1318"/>
+        <location line="-1329"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+66"/>
         <source>Rooms (ed3k)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18182,7 +18197,7 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+135"/>
         <source>* %1 has left the room</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18237,7 +18252,7 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+31"/>
         <source>Leave this room? The room goes on for its other members. To come back you need its link and you join as a new member.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18312,12 +18327,12 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+46"/>
         <source>The file was not fetched</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+79"/>
+        <location line="+81"/>
         <location line="+100"/>
         <source>* Not posted: %1</source>
         <translation type="unfinished"></translation>
@@ -18360,7 +18375,7 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-710"/>
+        <location line="-721"/>
         <source>Also allow small files: text, NZB, DLC and torrent</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18370,7 +18385,7 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+710"/>
+        <location line="+721"/>
         <source>Images, videos and small files (*.png *.jpg *.jpeg *.gif *.webp *.mp4 *.webm *.txt *.nzb *.dlc *.torrent)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23033,12 +23048,7 @@ Download it again?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Makes eMule Qt the handler for ed2k:// and ed3k: links.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Startup</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25195,12 +25205,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Makes eMule Qt the default app for ed2k:// and ed3k: links. Turning it off hands them to another app that opens them, if there is one.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+79"/>
+        <location line="+81"/>
         <source>Running:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26648,7 +26653,17 @@ Enter: next page, Esc: clear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-218"/>
+        <location line="-1233"/>
+        <source>Makes eMule Qt the default app for ed2k:// and ed3k: links and .emulecollection files. Turning it off hands them to another app that opens them, if there is one.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Makes eMule Qt the handler for ed2k:// and ed3k: links and .emulecollection files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1009"/>
         <source>Server List URLs</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35100,12 +35115,12 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
     </message>
     <message>
         <location line="+1"/>
-        <location line="+262"/>
+        <location line="+263"/>
         <source>Completed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-261"/>
+        <location line="-262"/>
         <source>Seeding</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35142,7 +35157,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+220"/>
         <source>Private torrent (no DHT, PEX or LSD)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35232,7 +35247,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+366"/>
+        <location line="+368"/>
         <source>%1 (#%2)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35240,7 +35255,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
 <context>
     <name>eMule::TorrentListsPane</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+112"/>
+        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+115"/>
         <source>Tracker</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35270,7 +35285,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-605"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-608"/>
         <source>Skip</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35341,13 +35356,13 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
     </message>
     <message>
         <location line="+1"/>
-        <location line="+111"/>
-        <location line="+146"/>
+        <location line="+113"/>
+        <location line="+148"/>
         <source>Encrypted connection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-260"/>
         <source>Connected through a holepunch</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35373,12 +35388,12 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
     </message>
     <message>
         <location line="+41"/>
-        <location line="+104"/>
+        <location line="+107"/>
         <source>Select a torrent to see its peers, trackers and files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-42"/>
+        <location line="-43"/>
         <source>Up</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35394,12 +35409,12 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
     </message>
     <message>
         <location line="+0"/>
-        <location line="+55"/>
+        <location line="+56"/>
         <source>Status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-56"/>
         <source>Address</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35410,12 +35425,12 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
     </message>
     <message>
         <location line="+0"/>
-        <location line="+55"/>
+        <location line="+56"/>
         <source>Downloaded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-56"/>
         <source>Uploaded</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35426,12 +35441,12 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
     </message>
     <message>
         <location line="+13"/>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>Peers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-40"/>
+        <location line="-41"/>
         <source>Trackers</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35452,18 +35467,18 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
     </message>
     <message>
         <location line="+0"/>
-        <location line="+443"/>
+        <location line="+451"/>
         <source>Download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-443"/>
-        <location line="+434"/>
+        <location line="-451"/>
+        <location line="+442"/>
         <source>Priority</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-433"/>
+        <location line="-441"/>
         <source>Availability</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35473,7 +35488,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Files</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35518,7 +35533,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>This torrent is no longer in the list.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35579,7 +35594,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+112"/>
         <source>Files (%1)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35787,7 +35802,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+150"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+151"/>
         <source>Torrent download completed: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35809,12 +35824,12 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <location line="+11"/>
         <location line="+14"/>
         <location line="+11"/>
-        <location line="+890"/>
+        <location line="+892"/>
         <source>Not connected to the eMule core.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-996"/>
+        <location line="-998"/>
         <location line="+116"/>
         <source>Cannot read %1.</source>
         <translation type="unfinished"></translation>
@@ -35839,7 +35854,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+124"/>
         <source>Add Torrent…</source>
         <translation type="unfinished"></translation>
     </message>

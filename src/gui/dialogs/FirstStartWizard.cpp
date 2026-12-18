@@ -350,7 +350,7 @@ QWidget* FirstStartWizard::setupDesktopRow(QWidget* parent)
     layout->addWidget(new QLabel(tr("Open with eMule Qt:"), group));
 
     m_assocEd2kCheck = new QCheckBox(tr("eD2K/ed3k links"), group);
-    m_assocEd2kCheck->setToolTip(tr("ed2k:// and ed3k: links in the browser"));
+    m_assocEd2kCheck->setToolTip(tr("ed2k:// and ed3k: links in the browser, .emulecollection files"));
     m_assocTorrentCheck = new QCheckBox(tr("Torrents"), group);
     m_assocTorrentCheck->setToolTip(tr(".torrent files and magnet: links"));
     m_assocNzbCheck = new QCheckBox(tr("NZB files"), group);

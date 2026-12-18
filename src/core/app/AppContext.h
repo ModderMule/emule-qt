@@ -436,8 +436,6 @@ private:
     std::optional<uint16> m_listenUdpPort;
     /// Last effective address reported by noteEffectiveIPv6Change().
     Address m_publicIPv6Announced;
-    /// The IPv6 the Kad source records went out with, as noteKadSourceIPv6() saw it.
-    Address m_kadSourceIPv6;
 
     /// Peer-corroboration (tier 3): a candidate v6 is adopted once the number of distinct
     /// fresh peers claiming it reaches the configured threshold. Reelect mode — peer hellos

@@ -255,8 +255,10 @@ void IrcPanel::closeChannel(const QString& key)
         return;
     // an ed3k room stays joined: its tab goes, the "Rooms (ed3k)" list opens it again
     if (it->type == IrcChannel::Ed3kRoom) {
-        if (it->room && !m_roomTabsClosed.contains(it->room->room()))
-            m_roomTabsClosed << it->room->room();
+        if (it->room) {
+            theUiState.setRoomTabClosed(it->room->room(), true);   // kept over a restart
+            m_closedRooms.insert(it->room->room(), {});            // its posts still alert
+        }
         removeChannelTab(key);
         return;
     }
@@ -300,6 +302,7 @@ void IrcPanel::onTabChanged(int /*index*/)
         for (auto it = m_channels.cbegin(); it != m_channels.cend(); ++it)
             if (it->widget && it->widget == m_tabWidget->currentWidget())
                 markRead(it.key());
+    updateRoomListUnread();
 }
 
 void IrcPanel::showEvent(QShowEvent* event)
@@ -1520,6 +1523,14 @@ void IrcPanel::showFirstUnread()
             }
         }
     }
+    // a room whose tab was closed: opened to be read
+    for (auto it = m_closedRooms.cbegin(); it != m_closedRooms.cend(); ++it) {
+        if (m_unread.contains(Ed3kRoomTab::keyOf(it.key()))) {
+            const QString room = it.key();   // the entry goes with the tab's creation
+            ensureRoomTab(room, true);
+            return;
+        }
+    }
 }
 
 void IrcPanel::applyChatPrefs()
@@ -2053,6 +2064,8 @@ bool IrcPanel::markUnread(const QString& key)
     // red tab = unread, like the toolbar "!"
     if (idx >= 0 && idx != m_tabWidget->currentIndex())
         m_tabWidget->tabBar()->setTabTextColor(idx, roleColor(TextRole::Error));
+    else if (idx < 0)
+        updateRoomListUnread();
     return onScreen;
 }
 
@@ -2060,6 +2073,7 @@ void IrcPanel::markRead(const QString& key)
 {
     if (m_unread.remove(key) && m_unread.isEmpty())
         emit unreadChanged(false);
+    updateRoomListUnread();
     rememberRoomRead(key);
 }
 

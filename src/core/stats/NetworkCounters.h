@@ -501,6 +501,39 @@ struct Ed3kCounters {
     bool operator==(const Ed3kCounters&) const = default;
 };
 
+/// Adds the node's running totals to an Ed3kCounters block. The engine counts from 0 again
+/// after each of its restarts. `recvOther` alone may fall while it runs: a block counts as
+/// "other" until it is complete, so it is taken as a signed change.
+class Ed3kCounterSampler {
+public:
+    /// @p now: the node's totals; its time, rate and peak fields are ignored.
+    void sample(Ed3kCounters& c, const Ed3kCounters& now)
+    {
+        const bool restarted = now.recvFile < m_last.recvFile || now.sentFile < m_last.sentFile
+                               || now.sentOther < m_last.sentOther;
+        for (uint64 Ed3kCounters::* const f : {&Ed3kCounters::wireRecv, &Ed3kCounters::wireSent, &Ed3kCounters::recvFile,
+                                               &Ed3kCounters::sentFile, &Ed3kCounters::sentOther, &Ed3kCounters::forwarded,
+                                               &Ed3kCounters::punchRounds, &Ed3kCounters::punchOk, &Ed3kCounters::punchFailed})
+            c.*f += now.*f >= m_last.*f ? now.*f - m_last.*f : now.*f;
+        const uint64 before = restarted ? 0 : m_last.recvOther;
+        if (now.recvOther >= before)
+            c.recvOther += now.recvOther - before;
+        else
+            c.recvOther -= std::min(c.recvOther, before - now.recvOther);
+        m_last = now;
+    }
+
+    /// Totals stored while each fall of `recvOther` was added as a restart (10x the wire):
+    /// other data is at most what came in beside the files.
+    static void heal(Ed3kCounters& c)
+    {
+        c.recvOther = std::min(c.recvOther, c.wireRecv > c.recvFile ? c.wireRecv - c.recvFile : 0);
+    }
+
+private:
+    Ed3kCounters m_last;
+};
+
 template<class C>
 concept CounterBlock = requires {
     C::forEachField([](const char*, uint64 C::*, CounterAgg) {});

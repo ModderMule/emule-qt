@@ -1107,13 +1107,13 @@ QWidget* OptionsDialog::createGeneralPage()
     // no MFC original to match here, and LaunchServices can give the scheme back
     m_associateEd2kCheck = new QCheckBox(tr("Open eD2K and ed3k links with eMule Qt"), miscGroup);
     m_associateEd2kCheck->setToolTip(
-        tr("Makes eMule Qt the default app for ed2k:// and ed3k: links. Turning it off "
+        tr("Makes eMule Qt the default app for ed2k:// and ed3k: links and .emulecollection files. Turning it off "
            "hands them to another app that opens them, if there is one."));
     miscLayout->addWidget(m_associateEd2kCheck);
     connect(m_associateEd2kCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
 #else
     auto* ed2kLinksBtn = new QPushButton(tr("Handle eD2K Links"), miscGroup);
-    ed2kLinksBtn->setToolTip(tr("Makes eMule Qt the handler for ed2k:// and ed3k: links."));
+    ed2kLinksBtn->setToolTip(tr("Makes eMule Qt the handler for ed2k:// and ed3k: links and .emulecollection files."));
     connect(ed2kLinksBtn, &QPushButton::clicked, this, [] {
         eMule::registerEd2kUrlScheme();
     });

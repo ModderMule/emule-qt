@@ -9,7 +9,10 @@
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
 #include "controls/TorrentFileTree.h"
+#include "controls/TorrentListModel.h"
+#include "controls/TorrentProgressDelegate.h"
 #include "net/GuardedNetworkAccessManager.h"   // src/core
+#include "prefs/Preferences.h"
 #include "utils/ClientIcons.h"
 #include "utils/Clipboard.h"
 #include "utils/CountryFlags.h"
@@ -144,6 +147,27 @@ void forEachFile(QTreeWidgetItem* item, const std::function<void(QTreeWidgetItem
         forEachFile(item->child(i), fn);
 }
 
+/// Length of "Root/" when one root folder holds every file, else 0
+qsizetype commonRootLength(const QCborArray& files)
+{
+    QString root;
+    for (const auto& v : files) {
+        const QCborMap f = v.toMap();
+        if (f.value(QStringLiteral("pad")).toBool())
+            continue;
+        const QString path = f.value(QStringLiteral("path")).toString();
+        if (root.isEmpty()) {
+            const qsizetype slash = path.indexOf(QLatin1Char('/'));
+            if (slash <= 0)
+                return 0;
+            root = path.left(slash + 1);
+        } else if (!path.startsWith(root)) {
+            return 0;
+        }
+    }
+    return root.size();
+}
+
 } // namespace
 
 QString torrentPeerFlagsTooltip(const QString& flags)
@@ -222,10 +246,12 @@ void TorrentListsPane::refresh()
 void TorrentListsPane::applyDetails(const QCborMap& details)
 {
     m_stack->setCurrentWidget(m_tabs);
-    applyPeers(details.value(QStringLiteral("peers")).toArray(), details.value(QStringLiteral("ed3kPeers")).toArray(),
+    const QCborArray peers = details.value(QStringLiteral("peers")).toArray();
+    applyPeers(peers, details.value(QStringLiteral("ed3kPeers")).toArray(),
                details.value(QStringLiteral("candidates")).toArray());
     applyTrackers(details.value(QStringLiteral("trackers")).toArray());
-    applyFiles(details.value(QStringLiteral("files")).toArray());
+    applyFiles(details.value(QStringLiteral("files")).toArray(), !peers.isEmpty(),
+               details.value(QStringLiteral("paused")).toBool());
 }
 
 QList<int> TorrentListsPane::prioritiesFromChecks() const
@@ -298,6 +324,7 @@ void TorrentListsPane::buildUi()
     files->setSortingEnabled(true);
     files->setContextMenuPolicy(Qt::CustomContextMenu);
     files->setDescendingFirst({FileSize, FileProgress, FileAvailability});
+    files->setItemDelegateForColumn(FileProgress, new TorrentFileProgressDelegate(files));
     files->bindColumns(QStringLiteral("torrentPaneFiles"), {360, 90, 80, 70, 80, 80});
     connect(files, &QWidget::customContextMenuRequested, this,
             &TorrentListsPane::onFilesContextMenu);
@@ -372,6 +399,7 @@ void TorrentListsPane::poll()
         return;
     Ipc::IpcMessage msg(Ipc::IpcMsgType::GetTorrentDetails);
     msg.append(m_id);
+    msg.append(thePrefs.showExtControls());   // piece maps for the Files bars
     m_ipc->sendPoll(this, std::move(msg), [this, id = m_id](const Ipc::IpcMessage& resp) {
         if (!resp.isValid() || id != m_id)
             return;   // the selection moved on meanwhile
@@ -564,10 +592,10 @@ void TorrentListsPane::updateTrackerVisibility()
     }
 }
 
-void TorrentListsPane::applyFiles(const QCborArray& files)
+void TorrentListsPane::applyFiles(const QCborArray& files, bool hasPeers, bool paused)
 {
     // a seeding torrent of thousands of files: the same list every poll
-    const size_t shown = qHash(files, 0x5eed);
+    const size_t shown = qHashMulti(0x5eed, files, hasPeers, paused);
     if (m_shownFiles == shown)
         return;
     m_shownFiles = shown;
@@ -596,6 +624,8 @@ void TorrentListsPane::applyFiles(const QCborArray& files)
     m_files->setSortingEnabled(false);
     QSet<QTreeWidgetItem*> usedFolders;
     QSet<int> seen;
+    // the torrent's own folder as the only row says nothing: show what is in it
+    const qsizetype rootLength = commonRootLength(files);
     for (const auto& v : files) {
         const QCborMap f = v.toMap();
         const int index = int(f.value(QStringLiteral("index")).toInteger());
@@ -605,7 +635,8 @@ void TorrentListsPane::applyFiles(const QCborArray& files)
         if (f.value(QStringLiteral("pad")).toBool())
             continue;   // alignment padding, not a real file
 
-        const QString path = f.value(QStringLiteral("path")).toString();
+        const QString fullPath = f.value(QStringLiteral("path")).toString();
+        const QString path = fullPath.mid(rootLength);
         const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
         QTreeWidgetItem* parent = slash > 0 ? folderItem(path.left(slash), folders) : nullptr;
         for (auto* p = parent; p; p = p->parent())
@@ -627,7 +658,7 @@ void TorrentListsPane::applyFiles(const QCborArray& files)
         const qint64 done = std::clamp<qint64>(f.value(QStringLiteral("done")).toInteger(), 0, std::max<qint64>(size, 0));
         const double share = size > 0 ? double(done) / double(size) : 1.0;
         setCell(item, FileName, slash >= 0 ? path.mid(slash + 1) : path);
-        item->setToolTip(FileName, path);
+        item->setToolTip(FileName, fullPath);
         item->setData(FileSize, kKeyRole, size);
         item->setData(FileProgress, kKeyRole, done);
         const double avail = f.value(QStringLiteral("availability")).toDouble(-1.0);
@@ -635,6 +666,12 @@ void TorrentListsPane::applyFiles(const QCborArray& files)
         setCell(item, FileAvailability, availabilityText(avail), avail, true);
         setCell(item, FileSize, formatByteSize(size), QVariant::fromValue(size), true);
         setCell(item, FileProgress, percentText(share), share, true);
+        item->setData(FileProgress, kTorrentBarRole, f.value(QStringLiteral("pieceMap")).toByteArray());
+        item->setData(FileProgress, kTorrentBarLackRole, f.value(QStringLiteral("lackMap")).toByteArray());
+        item->setData(FileProgress, kTorrentBarPercentRole, share * 100.0);
+        item->setData(FileProgress, kTorrentBarPausedRole, paused || priority == 0);
+        item->setData(FileProgress, kTorrentBarCompleteRole, done >= size);
+        item->setData(FileProgress, kTorrentBarSourcesRole, hasPeers ? 1 : 0);
         item->setCheckState(FileDownload, priority > 0 ? Qt::Checked : Qt::Unchecked);
         item->setData(FileDownload, SortRole, priority > 0 ? 1 : 0);
         setCell(item, FilePriority, priority > 0 ? torrentFilePriorityName(priority) : QString(),

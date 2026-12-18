@@ -39,6 +39,7 @@ class QTabWidget;
 class QTextBrowser;
 class QToolButton;
 class QTreeWidget;
+class TestIrcTabActivity;
 
 namespace eMule {
 
@@ -281,6 +282,7 @@ private:
     // ed3k rooms (IrcPanelEd3k.cpp)
     void connectEd3kRooms();
     void refreshEd3kRooms();
+    friend class ::TestIrcTabActivity;
     void onEd3kRooms(const Ipc::IpcMessage& reply);
     void onEd3kRoomPost(const Ipc::IpcMessage& msg);
     void onEd3kRoomPostsRemoved(const Ipc::IpcMessage& msg);
@@ -292,6 +294,14 @@ private:
     [[nodiscard]] Ed3kRoomTab* roomTab(const QString& room) const;
     /// After the first posts of a tab: those after the read mark (uistate) are unread.
     void noteUnreadRoomPosts(Ed3kRoomTab* tab);
+    /// The list row (GetEd3kRooms) of @p room; empty when unknown.
+    [[nodiscard]] QCborMap roomRow(const QString& room) const;
+    /// A post of a joined room whose tab the user closed: the alerts a tab gives.
+    void noteClosedRoomPost(const QString& room, const QCborMap& map);
+    /// Once per node start: posts of a closed room after its read mark are unread.
+    void checkClosedRoom(const QString& room);
+    /// Closed rooms with unread posts: red row and red "Rooms (ed3k)" tab.
+    void updateRoomListUnread();
     /// Room tab @p key read: its newest post is the read mark.
     void rememberRoomRead(const QString& key);
     /// Posts @p text in the active room tab.
@@ -393,7 +403,7 @@ private:
     bool m_roomListShownOnce = false;   ///< first "Rooms (ed3k)" tab of this GUI run gets the focus
     QHash<QString, QPointer<QWidget>> m_inviteBoxes;   ///< invite id -> its question (§2.7); null: closed
     QSet<QString> m_chatsNotAlone;   ///< private chats whose third member was told
-    QStringList m_roomTabsClosed;   ///< rooms whose tab the user closed: a post opens it again
+    QHash<QString, QSet<QString>> m_closedRooms;   ///< joined room without a tab -> its unread post ids
 
     // CTCP SOUND playback, created on first use
     QMediaPlayer* m_soundPlayer = nullptr;

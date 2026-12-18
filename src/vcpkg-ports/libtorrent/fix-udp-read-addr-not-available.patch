@@ -1,0 +1,13 @@
+diff --git a/src/session_impl.cpp b/src/session_impl.cpp
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -2860,6 +2860,9 @@
+ 					&& err != boost::asio::error::operation_aborted
+ 					&& err != boost::asio::error::network_reset
+ 					&& err != boost::asio::error::network_unreachable
++					// a send to an address this socket cannot reach (a v4-mapped one from an
++					// IPv6 socket) leaves this error for the next read on macOS
++					&& err != boost::system::errc::address_not_available
+ #ifdef _WIN32
+ 					// ERROR_MORE_DATA means the same thing as EMSGSIZE
+ 					&& err != error_code(ERROR_MORE_DATA, system_category())

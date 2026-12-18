@@ -70,6 +70,8 @@ struct BtSettings {
     int seedChokingAlgorithm = 1;
     /// TCP next to uTP: 0 prefer TCP, 1 peer proportional (throttles TCP)
     int mixedModeAlgorithm = 0;
+    /// longest wait for trackers to answer "stopped" when the session ends; 0 = not told
+    int stopTrackerTimeoutSecs = 2;
     /// stop seeding at this ratio, percent; 0 = no limit
     int seedRatioPercent = 100;
     /// stop seeding after this long; 0 = no limit
@@ -220,6 +222,9 @@ struct BtTorrentRow {
     int queuePosition = -1;
     /// part map: up to 256 buckets, each 0..255 = share of its pieces done
     QByteArray pieceMap;
+    /// per bucket of pieceMap: 1 = (most of) its missing pieces are with no connected peer.
+    /// Empty: none lack, or unknown
+    QByteArray lackMap;
     int pieces = 0;
     int pieceLength = 0;
     int numFiles = 0;
@@ -266,6 +271,12 @@ struct BtFileRow {
     /// share of the file's pieces some connected peer has, 0..1 (qBittorrent's
     /// Availability); -1 = N/A (libtorrent sends no piece counts while seeding)
     double availability = -1.0;
+    /// some piece missing here is with no connected peer
+    bool lacking = false;
+    /// BtTorrentRow::pieceMap / lackMap of the file's own pieces: BtSession::filesWithPieces()
+    /// only, for unfinished files
+    QByteArray pieceMap;
+    QByteArray lackMap;
 };
 
 /// A torrent of the last run, read from its resume data without a session (BT off)

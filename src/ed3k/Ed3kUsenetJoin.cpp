@@ -10,6 +10,7 @@
 #include "queue/UsenetQueue.h"
 #include "queue/UsenetQueueItem.h"
 
+#include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
@@ -857,10 +858,8 @@ void Ed3kUsenetJoin::dropPost(const QString& itemId, bool keepBlob)
         m_posts.erase(it);
     }
     dropDirty(itemId);
-    if (!keepBlob) {
-        forgetBlobWrites(joinPath(itemId));
-        QFile::remove(joinPath(itemId));
-    }
+    if (!keepBlob)   // was: forgetBlobWrites + remove; it waited for a save under way (fsync, ~1 s on a busy disk)
+        BackgroundFileWriter::instance().removeLater(joinPath(itemId));
 }
 
 void Ed3kUsenetJoin::serveReads(const QString& itemId, std::vector<ffi::TorrentRead> reads)

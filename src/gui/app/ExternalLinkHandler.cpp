@@ -15,6 +15,7 @@
 #include "app/Ed3kLiveWatch.h"
 #include "app/Ed3kNameOpener.h"
 #include "dialogs/AddEd3kFolderDialog.h"
+#include "dialogs/CollectionViewDialog.h"
 #include "dialogs/Ed3kJoinFilesDialog.h"
 #include "dialogs/Ed3kSetsDialog.h"
 #include "app/IpcClient.h"
@@ -23,6 +24,7 @@
 #include "panels/MessagesPanel.h"
 #include "panels/SearchPanel.h"
 #include "protocol/ED2KLink.h"
+#include "files/Collection.h"
 #include "prefs/Preferences.h"
 #include "utils/Ed2kLinkImporter.h"
 #include "utils/Log.h"
@@ -176,7 +178,8 @@ bool ExternalLinkHandler::eventFilter(QObject* watched, QEvent* event)
         // this code path has been bitten by that before.
         const QString path = static_cast<QFileOpenEvent*>(event)->file();
         if ((path.endsWith(QStringLiteral(".nzb"), Qt::CaseInsensitive) || Ed3kLinkActions::isNodeListPath(path) || gui::isEd3kFolderPath(path)
-             || (gui::kBitTorrentBuilt && gui::isTorrentFilePath(path)) || gui::isContainerFilePath(path))
+             || (gui::kBitTorrentBuilt && gui::isTorrentFilePath(path)) || gui::isContainerFilePath(path)
+             || Collection::hasCollectionExtension(path))
             && QFileInfo(path).isFile()) {
             // Off the Apple Event's call stack, then through the same queue a link
             // uses. Acting here directly dropped the file when this arrived during
@@ -382,6 +385,14 @@ void ExternalLinkHandler::openFileNow(const QString& path, bool askKnown)
         if (m_mainWindow && thePrefs.bringToFrontOnLinkClick())
             m_mainWindow->restoreWindow();
         Ed3kLinkActions::sendNodeListFile(m_mainWindow, m_ipc, path);
+        return;
+    }
+    // MFC OP_COLLECTION (EmuleDlg.cpp:1327-1349): always to the front, then the viewer
+    if (Collection::hasCollectionExtension(path)) {
+        if (!m_mainWindow)
+            return;
+        m_mainWindow->restoreWindow();
+        CollectionViewDialog::showForPath(m_ipc, path, m_mainWindow);
         return;
     }
     // a .ed3kset: the files of a folder, as a .torrent is opened

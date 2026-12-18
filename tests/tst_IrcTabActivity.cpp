@@ -2,10 +2,16 @@
 /// @brief Chat tab colours: joins/leaves/notices = soft (Info), someone's message = red,
 ///   the same moment the toolbar "!" (unreadChanged) goes on.
 
+#include "app/UiState.h"
+#include "IpcMessage.h"
+#include "panels/Ed3kRoomList.h"
 #include "panels/IrcPanel.h"
 #include "prefs/Preferences.h"
 #include "utils/Appearance.h"
 
+#include <QCborArray>
+#include <QCborMap>
+#include <QDateTime>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -14,6 +20,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
+#include <QTreeWidget>
 
 using namespace eMule;
 
@@ -23,6 +30,7 @@ class TestIrcTabActivity : public QObject {
 private slots:
     void joinIsSoftMessageIsRed();
     void sendOnlyWhereItGoes();
+    void closedRoomStillAlerts();
 };
 
 namespace {
@@ -135,6 +143,89 @@ void TestIrcTabActivity::sendOnlyWhereItGoes()
 
     QVERIFY(QMetaObject::invokeMethod(&panel, "onConnectClicked"));   // disconnects
     QVERIFY(!send->isEnabled());
+}
+
+// an ed3k room whose tab was closed: same "!" and sound, red in the rooms list, read once opened
+void TestIrcTabActivity::closedRoomStillAlerts()
+{
+    const QString room(32, u'a');
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    theUiState.setRoomReadUpTo(room, now - 5);
+    IrcPanel panel;
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    const auto sendList = [&](bool joined) {
+        QCborArray rooms;
+        if (joined)
+            rooms.append(QCborMap{{QStringLiteral("room"), room}, {QStringLiteral("title"), QStringLiteral("Den")},
+                                  {QStringLiteral("nick"), QStringLiteral("tester")}, {QStringLiteral("memberKey"), QStringLiteral("me")},
+                                  {QStringLiteral("muted"), QCborArray{QStringLiteral("0f")}}});
+        const auto msg = Ipc::IpcMessage::makeResult(1, true, QCborMap{{QStringLiteral("running"), true}, {QStringLiteral("rooms"), rooms}});
+        panel.onEd3kRooms(msg);
+    };
+    const auto post = [&](const QString& id, const QString& author, const QString& authorId, const QString& text, bool edited = false) {
+        Ipc::IpcMessage msg(Ipc::IpcMsgType::PushEd3kRoomPost, 0);
+        msg.append(room);
+        msg.append(QCborMap{{QStringLiteral("id"), id}, {QStringLiteral("author"), author}, {QStringLiteral("authorId"), authorId},
+                            {QStringLiteral("at"), now}, {QStringLiteral("text"), text}, {QStringLiteral("edited"), edited}});
+        panel.onEd3kRoomPost(msg);
+    };
+    sendList(true);
+    auto* list = panel.findChild<Ed3kRoomList*>();
+    QVERIFY(list);
+    auto* tabs = qobject_cast<QTabWidget*>(list->parentWidget()->parentWidget());
+    QVERIFY(tabs);
+    const int tab = tabOf(tabs, QStringLiteral("Den"));
+    QVERIFY(tab >= 0);
+    emit tabs->tabCloseRequested(tab);
+    QCOMPARE(tabOf(tabs, QStringLiteral("Den")), -1);
+    QVERIFY(theUiState.roomTabClosed(room));
+    tabs->setCurrentIndex(0);
+
+    QSignalSpy unread(&panel, &IrcPanel::unreadChanged);
+    QSignalSpy arrived(&panel, &IrcPanel::messageArrived);
+    const auto rowColor = [&] {
+        return list->findChild<QTreeWidget*>()->topLevelItem(0)->foreground(0).color();
+    };
+
+    post(QStringLiteral("1"), QStringLiteral("bob"), QStringLiteral("0F"), QStringLiteral("muted"));
+    QCOMPARE(arrived.count(), 0);
+
+    theUiState.setRoomReadUpTo(room, now - 5);
+    post(QStringLiteral("2"), QStringLiteral("eve"), QStringLiteral("01"), QStringLiteral("hi Tester"));
+    QCOMPARE(arrived.count(), 1);
+    QCOMPARE(arrived.first().first().toBool(), true);   // names us
+    QCOMPARE(unread.count(), 1);
+    QCOMPARE(rowColor(), roleColor(TextRole::Error));
+    QCOMPARE(tabs->tabBar()->tabTextColor(tabs->indexOf(list)), roleColor(TextRole::Error));
+    QCOMPARE(tabOf(tabs, QStringLiteral("Den")), -1);   // no tab comes back
+
+    // an edit is no new message; the next one is
+    post(QStringLiteral("2"), QStringLiteral("eve"), QStringLiteral("01"), QStringLiteral("hi"), true);
+    QCOMPARE(arrived.count(), 1);
+    post(QStringLiteral("3"), QStringLiteral("eve"), QStringLiteral("01"), QStringLiteral("again"));
+    QCOMPARE(arrived.count(), 2);
+    QCOMPARE(arrived.last().first().toBool(), false);
+    sendList(true);
+    QCOMPARE(rowColor(), roleColor(TextRole::Error));
+
+    // the status bar icon opens it: read
+    panel.showFirstUnread();
+    QVERIFY(tabOf(tabs, QStringLiteral("Den")) >= 0);
+    QCOMPARE(unread.count(), 2);
+    QCOMPARE(unread.last().first().toBool(), false);
+    QVERIFY(rowColor() != roleColor(TextRole::Error));
+    QVERIFY(!theUiState.roomTabClosed(room));
+
+    // left while closed and unread: nothing stays lit
+    emit tabs->tabCloseRequested(tabOf(tabs, QStringLiteral("Den")));
+    theUiState.setRoomReadUpTo(room, now - 5);
+    post(QStringLiteral("4"), QStringLiteral("eve"), QStringLiteral("01"), QStringLiteral("bye"));
+    QCOMPARE(unread.last().first().toBool(), true);
+    sendList(false);
+    QCOMPARE(unread.last().first().toBool(), false);
+    QVERIFY(!theUiState.roomTabClosed(room));
+    QCOMPARE(theUiState.roomReadUpTo(room), 0);
 }
 
 QTEST_MAIN(TestIrcTabActivity)

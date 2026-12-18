@@ -61,6 +61,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
+#include "utils/Appearance.h"
 #include "utils/DateTimeFormat.h"
 
 namespace eMule {
@@ -101,17 +102,28 @@ struct RoomForm {
 };
 
 /// Someone else's post, not muted: one that can be unread.
-bool countsAsUnread(const Ed3kRoomTab* tab, const Ed3kRoomTab::Post& p)
+/// @p row: the room's list row, so it works without a tab too.
+bool countsAsUnread(const QCborMap& row, const Ed3kRoomTab::Post& p)
 {
-    return !p.retracted && p.author != tab->memberKey() && !tab->isMuted(p.authorId.toLower());
+    if (p.retracted || p.author == row.value(QStringLiteral("memberKey")).toString())
+        return false;
+    const QCborArray muted = row.value(QStringLiteral("muted")).toArray();
+    return std::ranges::none_of(muted, [&](const QCborValue& v) {
+        return v.toString().compare(p.authorId, Qt::CaseInsensitive) == 0;
+    });
+}
+
+bool namesMe(const QCborMap& row, const Ed3kRoomTab::Post& p)
+{
+    const QString me = row.value(QStringLiteral("nick")).toString().trimmed();
+    return !me.isEmpty() && p.text.contains(me, Qt::CaseInsensitive);
 }
 
 /// @p p answers us or names our nick.
 bool mentionsMe(const Ed3kRoomTab* tab, const Ed3kRoomTab::Post& p)
 {
-    const QString me = tab->row().value(QStringLiteral("nick")).toString().trimmed();
     const Ed3kRoomTab::Post* answered = p.replyTo.isEmpty() ? nullptr : tab->post(p.replyTo);
-    return (answered && answered->author == tab->memberKey()) || (!me.isEmpty() && p.text.contains(me, Qt::CaseInsensitive));
+    return (answered && answered->author == tab->memberKey()) || namesMe(tab->row(), p);
 }
 
 /// keep_posts for a history of @p days (§2.1: 1,000 to 10,000)
@@ -295,7 +307,7 @@ bool IrcPanel::openEd3kRoomLink(const QString& link)
         if (!sameRoomLink(row.value(QStringLiteral("link")).toString(), link))
             continue;
         const QString room = row.value(QStringLiteral("room")).toString();
-        m_roomTabsClosed.removeAll(room);
+        theUiState.setRoomTabClosed(room, false);
         ensureRoomTab(room, true);
         const QString title = row.value(QStringLiteral("title")).toString();
         appendInfo(Ed3kRoomTab::keyOf(room), tr("* You are already a member of the room \"%1\"")
@@ -358,6 +370,9 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
                 keys << it.key();
         for (const QString& k : keys)
             removeChannelTab(k);
+        // closed rooms: the read mark stays, so they are unread again at the next node start
+        for (const QString& room : std::exchange(m_closedRooms, {}).keys())
+            markRead(Ed3kRoomTab::keyOf(room));
         updateNickList();
         return;
     }
@@ -398,6 +413,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         m_tabWidget->tabBar()->setTabButton(idx, QTabBar::LeftSide, nullptr);
         m_channels[kRoomFinderKey] = ch;
     }
+    const QCborArray before = m_roomList->rooms();
     m_roomList->setRooms(rooms);
     m_roomFinder->refreshMembership();
 
@@ -407,10 +423,12 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         const QString room = row.value(QStringLiteral("room")).toString();
         present << room;
         Ed3kRoomTab* tab = roomTab(room);
-        if (!tab && !m_roomTabsClosed.contains(room))
+        if (!tab && !theUiState.roomTabClosed(room))
             tab = ensureRoomTab(room);
-        if (!tab)
+        if (!tab) {
+            checkClosedRoom(room);
             continue;
+        }
         tab->setRow(row);
         const QString key = Ed3kRoomTab::keyOf(room);
         updateAttachButton();
@@ -434,7 +452,16 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         }
     for (const QString& k : gone)
         removeChannelTab(k);
-    m_roomTabsClosed.removeIf([&](const QString& r) { return !present.contains(r); });
+    // left while we watched: a later join shows its tab. A room only missing in the first
+    // list (node still joining, another core) stays closed
+    for (const QCborValue& v : before)
+        if (const QString room = v.toMap().value(QStringLiteral("room")).toString(); !present.contains(room)) {
+            theUiState.setRoomTabClosed(room, false);
+            m_closedRooms.remove(room);
+            markRead(Ed3kRoomTab::keyOf(room));
+            theUiState.forgetRoomRead(room);
+        }
+    updateRoomListUnread();   // rows made anew
     updateNickList();
     showEd3kInvites(state.value(QStringLiteral("invites")).toArray());
 
@@ -452,8 +479,10 @@ void IrcPanel::onEd3kRoomPost(const IpcMessage& msg)
 {
     const QString room = msg.fieldString(0);
     Ed3kRoomTab* tab = roomTab(room);
-    if (!tab)
-        return;   // a closed tab: opening it fetches the posts
+    if (!tab) {
+        noteClosedRoomPost(room, msg.fieldMap(1));   // opening it fetches the posts
+        return;
+    }
     const Ed3kRoomTab::Post p = Ed3kRoomTab::postFrom(msg.fieldMap(1));
     if (!tab->addPost(p))
         return;
@@ -463,7 +492,7 @@ void IrcPanel::onEd3kRoomPost(const IpcMessage& msg)
     // mark yet, history a join brings (older than 10 min) stay quiet
     const qint64 readUpTo = theUiState.roomReadUpTo(room);
     const qint64 recent = QDateTime::currentSecsSinceEpoch() - 600;
-    if (!countsAsUnread(tab, p) || (readUpTo > 0 ? p.sent <= readUpTo : p.sent < recent)) {
+    if (!countsAsUnread(tab->row(), p) || (readUpTo > 0 ? p.sent <= readUpTo : p.sent < recent)) {
         if (!m_unread.contains(key))
             rememberRoomRead(key);
         return;
@@ -582,11 +611,7 @@ void IrcPanel::onEd3kRoomAction(int action, const QString& room)
 {
     using A = Ed3kRoomList::Action;
     Ed3kRoomTab* tab = roomTab(room);
-    QCborMap row;
-    if (m_roomList)
-        for (const QCborValue& v : m_roomList->rooms())
-            if (v.toMap().value(QStringLiteral("room")).toString() == room)
-                row = v.toMap();
+    const QCborMap row = roomRow(room);
     switch (A(action)) {
     case A::Open:
         ensureRoomTab(room, true);
@@ -698,11 +723,7 @@ Ed3kRoomTab* IrcPanel::ensureRoomTab(const QString& room, bool show)
 {
     Ed3kRoomTab* tab = roomTab(room);
     if (!tab) {
-        QCborMap row;
-        if (m_roomList)
-            for (const QCborValue& v : m_roomList->rooms())
-                if (v.toMap().value(QStringLiteral("room")).toString() == room)
-                    row = v.toMap();
+        const QCborMap row = roomRow(room);
         if (row.isEmpty())
             return nullptr;
         // a post: "[sent] <@nick#abcd> text", a reply names its post first
@@ -767,7 +788,9 @@ Ed3kRoomTab* IrcPanel::ensureRoomTab(const QString& room, bool show)
         tab->fillNicks(ch.nicks);
         m_tabWidget->addTab(tab, skinIcon(QStringLiteral(":/icons/SearchKad.ico")), ch.name);
         m_channels[Ed3kRoomTab::keyOf(room)] = ch;
-        m_roomTabsClosed.removeAll(room);
+        theUiState.setRoomTabClosed(room, false);
+        m_closedRooms.remove(room);
+        updateRoomListUnread();
         if (m_ipc)
             m_ipc->requestEd3kRoomPosts(room, [self = QPointer<IrcPanel>(this),
                                                tab = QPointer<Ed3kRoomTab>(tab)](const IpcMessage& r) {
@@ -1209,7 +1232,7 @@ void IrcPanel::showEd3kInvites(const QCborArray& invites)
                 m_ipc->declineEd3kRoomInvite(id);
         });
         m_inviteBoxes.insert(id, box);
-        if (const QString room = m.value(QStringLiteral("room")).toString(); roomTab(room))
+        if (const QString room = m.value(QStringLiteral("room")).toString(); roomTab(room) || m_closedRooms.contains(room))
             noteMessage(Ed3kRoomTab::keyOf(room), true);
         else
             emit messageArrived(true);
@@ -1229,7 +1252,7 @@ void IrcPanel::showEd3kInvites(const QCborArray& invites)
 
 void IrcPanel::showEd3kRoom(const QString& room)
 {
-    m_roomTabsClosed.removeAll(room);
+    theUiState.setRoomTabClosed(room, false);
     ensureRoomTab(room, true);
 }
 
@@ -1288,7 +1311,7 @@ void IrcPanel::createEd3kRoom()
                               if (listed)
                                   self->setEd3kRoomListed(room, true);
                               // the list comes with PushEd3kRoomsChanged; then the tab opens
-                              self->m_roomTabsClosed.removeAll(room);
+                              theUiState.setRoomTabClosed(room, false);
                               self->appendInfo(self->m_statusKey,
                                                tr("* ed3k room created. Copy its link from the Rooms (ed3k) tab to invite members"));
                           });
@@ -1321,7 +1344,7 @@ void IrcPanel::joinEd3kRoom(const QString& link)
             return;
         }
         const QString room = r.fieldMap(1).value(QStringLiteral("room")).toString();
-        self->m_roomTabsClosed.removeAll(room);
+        theUiState.setRoomTabClosed(room, false);
         // the row comes with the list; then the tab shows
         self->m_ipc->requestEd3kRooms(self, [self, room](const IpcMessage& list) {
             if (!self)
@@ -1648,11 +1671,113 @@ void IrcPanel::noteUnreadRoomPosts(Ed3kRoomTab* tab)
         return;
     }
     const bool unread = std::ranges::any_of(tab->posts(), [&](const Ed3kRoomTab::Post& p) {
-        return p.sent > readUpTo && countsAsUnread(tab, p);
+        return p.sent > readUpTo && countsAsUnread(tab->row(), p);
     });
     // no sound: these came while the GUI was off
     if (!unread || markUnread(key))
         rememberRoomRead(key);
+}
+
+QCborMap IrcPanel::roomRow(const QString& room) const
+{
+    if (m_roomList)
+        for (const QCborValue& v : m_roomList->rooms())
+            if (const QCborMap row = v.toMap(); row.value(QStringLiteral("room")).toString() == room)
+                return row;
+    return {};
+}
+
+void IrcPanel::noteClosedRoomPost(const QString& room, const QCborMap& map)
+{
+    const auto closed = m_closedRooms.find(room);
+    const QCborMap row = roomRow(room);
+    if (closed == m_closedRooms.end() || row.isEmpty())
+        return;
+    const Ed3kRoomTab::Post p = Ed3kRoomTab::postFrom(map);
+    if (closed->contains(p.id))
+        return;   // edited or taken back (§2.8): told already
+    const QString key = Ed3kRoomTab::keyOf(room);
+    // the rules of onEd3kRoomPost
+    const qint64 readUpTo = theUiState.roomReadUpTo(room);
+    const qint64 recent = QDateTime::currentSecsSinceEpoch() - 600;
+    if (!countsAsUnread(row, p) || (readUpTo > 0 ? p.sent <= readUpTo : p.sent < recent)) {
+        if (!m_unread.contains(key) && p.sent > readUpTo)
+            theUiState.setRoomReadUpTo(room, p.sent);
+        return;
+    }
+    closed->insert(p.id);
+    if (p.sent < recent) {
+        markUnread(key);
+        return;
+    }
+    if (p.replyTo.isEmpty() || namesMe(row, p) || !m_ipc) {
+        noteMessage(key, namesMe(row, p));
+        return;
+    }
+    // a reply: to us? Only the core holds the answered post
+    markUnread(key);
+    m_ipc->requestEd3kRoomPosts(room, [self = QPointer<IrcPanel>(this), key, replyTo = p.replyTo,
+                                       me = row.value(QStringLiteral("memberKey")).toString()](const IpcMessage& r) {
+        if (!self)
+            return;
+        const QCborArray posts = r.isValid() && r.fieldBool(0) ? r.fieldArray(1) : QCborArray();
+        const bool mine = std::ranges::any_of(posts, [&](const QCborValue& v) {
+            const QCborMap m = v.toMap();
+            return m.value(QStringLiteral("id")).toString() == replyTo && m.value(QStringLiteral("author")).toString() == me;
+        });
+        emit self->messageArrived(mine);
+    });
+}
+
+void IrcPanel::checkClosedRoom(const QString& room)
+{
+    if (m_closedRooms.contains(room))
+        return;
+    m_closedRooms.insert(room, {});
+    if (!m_ipc)
+        return;
+    // the mark of now: a post coming meanwhile may move it
+    m_ipc->requestEd3kRoomPosts(room, [self = QPointer<IrcPanel>(this), room,
+                                       readUpTo = theUiState.roomReadUpTo(room)](const IpcMessage& r) {
+        if (!self)
+            return;
+        const auto closed = self->m_closedRooms.find(room);
+        if (closed == self->m_closedRooms.end())
+            return;   // opened or left since
+        if (!r.isValid() || !r.fieldBool(0)) {
+            self->m_closedRooms.erase(closed);   // again with the next list
+            return;
+        }
+        const QCborMap row = self->roomRow(room);
+        qint64 newest = 0;
+        bool unread = false;
+        for (const QCborValue& v : r.fieldArray(1)) {
+            const Ed3kRoomTab::Post p = Ed3kRoomTab::postFrom(v.toMap());
+            newest = std::max(newest, p.sent);
+            if (readUpTo > 0 && p.sent > readUpTo && countsAsUnread(row, p)) {
+                closed->insert(p.id);
+                unread = true;
+            }
+        }
+        // as noteUnreadRoomPosts: no sound, and a room without a mark starts read
+        if (unread)
+            self->markUnread(Ed3kRoomTab::keyOf(room));
+        else if (readUpTo <= 0 && closed->isEmpty())
+            theUiState.setRoomReadUpTo(room, std::max(newest, QDateTime::currentSecsSinceEpoch()));
+    });
+}
+
+void IrcPanel::updateRoomListUnread()
+{
+    if (!m_roomList)
+        return;
+    QSet<QString> unread;
+    for (auto it = m_closedRooms.cbegin(); it != m_closedRooms.cend(); ++it)
+        if (m_unread.contains(Ed3kRoomTab::keyOf(it.key())))
+            unread.insert(it.key());
+    m_roomList->setUnread(unread);
+    if (const int idx = findTab(kRoomListKey); idx >= 0 && idx != m_tabWidget->currentIndex())
+        m_tabWidget->tabBar()->setTabTextColor(idx, unread.isEmpty() ? QColor() : roleColor(TextRole::Error));
 }
 
 void IrcPanel::rememberRoomRead(const QString& key)

@@ -7,6 +7,7 @@
 /// Installs a Qt message handler to capture qCInfo/qCWarning/qCDebug output
 /// from the core logging categories and routes them to the appropriate tabs.
 
+#include "LogChannels.h"
 #include "server/ServerMsgType.h"
 
 #include <QSet>
@@ -137,6 +138,16 @@ public:
     /// Show or hide the three ed3k tabs; ed3k Verbose needs @p verbose too.
     void setEd3kTabsVisible(bool visible, bool verbose);
 
+    /// The core's channels (Ipc::LogChannel bits) this view needs now: Log and Server Info
+    /// always, another tab's only while it is the one on screen.
+    [[nodiscard]] int wantedChannels() const;
+
+    /// The widget came on screen or left it (tray, other panel).
+    void setOnScreen(bool on);
+
+    /// @p channels got lines that were not sent: highlight their tabs.
+    void noteActivity(int channels);
+
     /// Clear all tabs.
     void clearAll();
 
@@ -171,6 +182,9 @@ public:
     static void applyLogFileSettings();
 
 signals:
+    /// wantedChannels() changed.
+    void channelsWanted(int channels);
+
     /// A link in one of the panes was clicked. Emitted instead of letting
     /// QTextBrowser open it, so ed2k:// can be routed to the in-app importer
     /// rather than handed to the OS.
@@ -206,6 +220,13 @@ private:
     /// @p browser got text: if its tab is not the selected one, mark it unseen
     /// and highlight the tab.
     void noteAppended(QTextBrowser* browser);
+
+    /// The pane the lines of @p channel go to with the tabs shown now; null: dropped.
+    /// Warnings of a hidden tab go to Verbose all the same.
+    [[nodiscard]] LogTextView* browserOf(Ipc::LogChannel channel) const;
+
+    /// Emit channelsWanted() if wantedChannels() changed.
+    void updateChannels();
 
     /// Drop every tab's highlight and unseen mark.
     void clearHighlights();
@@ -249,6 +270,9 @@ private:
 
     /// Tabs with text the user has not looked at yet — the highlighted ones.
     QSet<int> m_unseenTabs;
+
+    bool m_onScreen = false;
+    int m_wantedChannels = 0;   ///< last channelsWanted()
 
     /// Parallel sequence-ID lists (one per sorted browser) for ordered insertion.
     QList<qint64> m_logSeqIds;

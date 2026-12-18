@@ -1198,7 +1198,7 @@ void KnownFile::setFileRating(uint32 rating)
     markUploadersCommentDirty();
 }
 
-bool KnownFile::publishSrc()
+bool KnownFile::publishSrc(time_t addressChangedAt)
 {
     if (isEd3kOnly())
         return false;   // no eD2K hash to publish
@@ -1228,7 +1228,10 @@ bool KnownFile::publishSrc()
         }
     }
 
-    if (tNow < m_lastPublishTimeKadSrc)
+    // was: if (tNow < m_lastPublishTimeKadSrc); the value is the next due time. Beyond the
+    // interval: the clock was ahead when it was saved
+    const time_t sentAt = m_lastPublishTimeKadSrc - KADEMLIAREPUBLISHTIMES;
+    if (tNow < m_lastPublishTimeKadSrc && sentAt <= tNow && (addressChangedAt == 0 || sentAt >= addressChangedAt))
         return false;
 
     setLastPublishTimeKadSrc(tNow + KADEMLIAREPUBLISHTIMES, buddyIP, buddyPort);

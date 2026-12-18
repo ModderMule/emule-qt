@@ -8,6 +8,7 @@
 
 #include "IpcMessage.h"
 #include "IpcTls.h"
+#include "LogRelay.h"
 
 #include <QHostAddress>
 #include <QList>
@@ -59,6 +60,9 @@ public:
 
     /// The same without the push tap: for news the tap has already seen.
     void sendToClients(const Ipc::IpcMessage& msg);
+
+    /// New log lines: each client gets those of the channels it follows.
+    void sendLogs(const std::vector<Ipc::LogEntry>& entries);
 
     /// The core has finished loading: every client gets the answers it was kept
     /// waiting for.

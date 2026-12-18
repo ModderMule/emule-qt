@@ -9,6 +9,7 @@
 
 #include "IpcConnection.h"
 #include "IpcMessage.h"
+#include "LogChannels.h"
 
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
@@ -62,6 +63,12 @@ public:
     [[nodiscard]] bool coreAutoUpdates() const { return m_coreAutoUpdate; }
     /// The connected core's app version, from the handshake; empty = older core.
     [[nodiscard]] QString coreVersion() const { return m_coreVersion; }
+    /// Take the log lines of @p channels (Ipc::LogChannel bits) from now on; one that was
+    /// not followed gets its missed lines first.
+    void followLogChannels(int channels);
+    /// Fetch the missed lines of every channel once (bug report).
+    void fetchAllLogs();
+
     /// A list that needs the row-update pushes of @p group (Ipc::PushGroup bits) came
     /// on screen (@p on) or left it. The core sends a group while anyone holds it;
     /// once any list has called this, a group nobody holds is dropped — the tray
@@ -442,6 +449,8 @@ signals:
     /// A search was queued, sent, finished or failed — see PushSearchState.
     void searchStateChanged(const Ipc::IpcMessage& msg);
     void logMessageReceived(const Ipc::IpcMessage& msg);
+    /// Channels not followed (Ipc::LogChannel bits) have lines not shown yet.
+    void logActivity(int channels);
     void sharedFileUpdated(const Ipc::IpcMessage& msg);
     void sharedFileRemoved(const Ipc::IpcMessage& msg);
     /// @p secondsLeft -1: not known yet
@@ -617,12 +626,10 @@ private slots:
 private:
     void performHandshake();
     void dispatchPushEvent(const Ipc::IpcMessage& msg);
-    void requestLogSync();
+    /// Fetch what @p channels miss and tell the core the followed ones (SyncLogs).
+    void requestLogs(int channels);
     /// Send Subscribe if the mask changed since the last one the core got.
     void sendSubscription();
-    /// The last line id shown of the tab a log line of @p cat / @p severity goes to.
-    int64_t& lastLogId(const QString& cat, QtMsgType severity);
-
     /// Emit the lines of a SyncLogs reply or a PushLogBatch not yet shown.
     void replayLogEntries(const QCborArray& entries);
     void setCoreLink(CoreLink link);
@@ -690,20 +697,10 @@ private:
     QElapsedTimer m_busySince;          // since that first timeout
     QDeadlineTimer m_restartDeadline;   // expired = no restart pending
     QDeadlineTimer m_startDeadline;     // expired = no launched core awaited
-    int64_t m_lastKadId     = 0;
-    int64_t m_lastUsenetId  = 0;
-    int64_t m_lastTorrentId = 0;   // Torrent tab
-    int64_t m_lastHosterId  = 0;    // Hoster tab
-    int64_t m_lastTorrentVerboseId = 0;   // Torrent Verbose / Hoster Verbose tabs
-    int64_t m_lastHosterVerboseId = 0;
-    int64_t m_lastHosterUploadId = 0;    // Hoster Uploads tab
-    int64_t m_lastServerId  = 0;
-    int64_t m_lastLogId     = 0;  // Log tab
-    int64_t m_lastVerboseId = 0;
-    int64_t m_lastEd3kId = 0;         // ed3k tabs
-    int64_t m_lastEd3kVerboseId = 0;
-    int64_t m_lastEd3kKadId = 0;
-    int64_t m_lastLeecherId = 0;      // Leecher tab
+    /// Last line id shown per LogChannel, so a tab fetches only what it misses
+    std::array<int64_t, Ipc::kLogChannelCount> m_lastLogIds{};
+    int m_logChannels = Ipc::kAllLogChannels;   ///< followed ones; all until a log view says otherwise
+    bool m_logsSynced = false;                  ///< first SyncLogs of this connection answered
     /// Highest Server Info line id displayed, so a reconnect replays only the gap.
     int64_t m_lastServerMsgId = 0;
     QString m_daemonToken;

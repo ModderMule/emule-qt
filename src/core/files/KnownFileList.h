@@ -145,6 +145,11 @@ private:
     uint32 m_dirtySince = 0;   ///< first unsaved record's time, 0 = clean
     QString m_configDir;
     bool m_loading = false;   ///< initAsync() read not back: no save
+    /// memoryBytes(): the records as last walked, scaled to the count meanwhile
+    mutable std::size_t m_walkedBytes = 0;
+    mutable std::size_t m_walkedCount = 0;
+    mutable uint64 m_walkedTick = 0;
+    static constexpr uint64 kMemoryWalkMs = 60 * 1000;
     std::vector<std::array<uint8, 16>> m_cancelledWhileLoading;   ///< added before cancelled.met was back
     std::shared_ptr<int> m_life = std::make_shared<int>(0);   ///< a worker's post-back checks it
 };

@@ -7,6 +7,7 @@
 #include "controls/TorrentListsPane.h"
 #include "controls/CheckComboBox.h"
 #include "controls/TorrentPieceGrid.h"
+#include "controls/TorrentProgressDelegate.h"
 #include "controls/TorrentOptionsForm.h"
 #include "dialogs/EditTrackersDialog.h"
 #include "dialogs/TorrentCreatorDialog.h"
@@ -25,12 +26,15 @@
 #include <QDropEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QTimer>
+#include <QPainter>
 #include <QPlainTextEdit>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -139,6 +143,7 @@ private slots:
     void filterBuckets();
     void filterProxyHidesRows();
     void filesTree();
+    void filesPieceBars();
     void filesTreeDropsGoneFolders();
     void filesChecksToPriorities();
     void peersAndFlags();
@@ -201,16 +206,15 @@ void tst_TorrentDetailsGui::filesTree()
     TorrentListsPane pane;
     pane.applyDetails(details());
     QTreeWidget* tree = pane.filesTree();
-    // one top folder; the pad file is not shown
-    QCOMPARE(tree->topLevelItemCount(), 1);
-    QTreeWidgetItem* show = tree->topLevelItem(0);
-    QCOMPARE(show->text(TorrentListsPane::FileName), QStringLiteral("Show"));
-    QCOMPARE(show->childCount(), 2);   // S01 + readme.txt
-    QCOMPARE(show->data(TorrentListsPane::FileSize, Qt::UserRole + 100).toLongLong(), 450);
-    QTreeWidgetItem* s01 = nullptr;
-    for (int i = 0; i < show->childCount(); ++i)
-        if (show->child(i)->text(TorrentListsPane::FileName) == QLatin1String("S01"))
-            s01 = show->child(i);
+    // the content of the torrent's own folder, not that folder; the pad file is not shown
+    QCOMPARE(tree->topLevelItemCount(), 2);   // S01 + readme.txt
+    const auto topItem = [tree](const QString& name) -> QTreeWidgetItem* {
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            if (tree->topLevelItem(i)->text(TorrentListsPane::FileName) == name)
+                return tree->topLevelItem(i);
+        return nullptr;
+    };
+    QTreeWidgetItem* s01 = topItem(QStringLiteral("S01"));
     QVERIFY(s01);
     QCOMPARE(s01->childCount(), 2);
     QCOMPARE(s01->data(TorrentListsPane::FileSize, Qt::UserRole + 100).toLongLong(), 400);
@@ -220,28 +224,78 @@ void tst_TorrentDetailsGui::filesTree()
     // Availability as qBittorrent: per file, folders size-weighted, N/A without counts
     QCOMPARE(tree->headerItem()->text(TorrentListsPane::FileAvailability), QStringLiteral("Availability"));
     QTreeWidgetItem* e2 = nullptr;
-    QTreeWidgetItem* readme = nullptr;
+    QTreeWidgetItem* readme = topItem(QStringLiteral("readme.txt"));
     for (int i = 0; i < s01->childCount(); ++i)
         if (s01->child(i)->text(TorrentListsPane::FileName) == QLatin1String("e2.mkv"))
             e2 = s01->child(i);
-    for (int i = 0; i < show->childCount(); ++i)
-        if (show->child(i)->text(TorrentListsPane::FileName) == QLatin1String("readme.txt"))
-            readme = show->child(i);
     QVERIFY(e2 && readme);
+    QCOMPARE(e2->toolTip(TorrentListsPane::FileName), QStringLiteral("Show/S01/e2.mkv"));
     QCOMPARE(e2->text(TorrentListsPane::FileAvailability), QStringLiteral("25.0%"));
     QCOMPARE(readme->text(TorrentListsPane::FileAvailability), QStringLiteral("N/A"));
     QCOMPARE(s01->text(TorrentListsPane::FileAvailability), QStringLiteral("81.3%"));   // (300 + 25) / 400
-    QCOMPARE(show->text(TorrentListsPane::FileAvailability), QStringLiteral("81.3%"));   // readme has none
 
     // a second poll updates in place: same items
     QTreeWidgetItem* before = s01->child(0);
     pane.applyDetails(details());
-    QCOMPARE(tree->topLevelItem(0)->childCount(), 2);
-    bool same = false;
-    for (int i = 0; i < tree->topLevelItem(0)->childCount(); ++i)
-        for (int j = 0; j < tree->topLevelItem(0)->child(i)->childCount(); ++j)
-            same = same || tree->topLevelItem(0)->child(i)->child(j) == before;
-    QVERIFY(same);
+    QCOMPARE(tree->topLevelItemCount(), 2);
+    QCOMPARE(topItem(QStringLiteral("S01")), s01);
+    QCOMPARE(s01->child(0), before);
+
+    // files in two top folders: both stay
+    QCborMap two = details();
+    two.insert(QStringLiteral("files"), QCborArray{file(0, QStringLiteral("A/a.bin"), 10, 0, 4),
+                                                   file(1, QStringLiteral("B/b.bin"), 10, 0, 4)});
+    pane.applyDetails(two);
+    QCOMPARE(tree->topLevelItemCount(), 2);
+    QVERIFY(topItem(QStringLiteral("A")) && topItem(QStringLiteral("B")));
+}
+
+void tst_TorrentDetailsGui::filesPieceBars()
+{
+    const bool ext = thePrefs.showExtControls();
+    const auto restore = qScopeGuard([ext] { thePrefs.setShowExtControls(ext); });
+    QCborMap f = file(0, QStringLiteral("Show/e1.mkv"), 300, 150, 4);
+    f.insert(QStringLiteral("pieceMap"), QByteArray("\xff\x00", 2));
+    QCborMap d{{QStringLiteral("files"), QCborArray{f, file(1, QStringLiteral("Show/Extras/x.mkv"), 10, 0, 4)}},
+               {QStringLiteral("peers"), details().value(QStringLiteral("peers"))}};
+    TorrentListsPane pane;
+    pane.applyDetails(d);
+    QTreeWidget* tree = pane.filesTree();
+    QCOMPARE(tree->topLevelItemCount(), 2);   // e1.mkv + Extras
+    const int fileRow = tree->topLevelItem(0)->childCount() == 0 ? 0 : 1;
+    const QPersistentModelIndex folder = tree->model()->index(1 - fileRow, TorrentListsPane::FileProgress);
+    const QPersistentModelIndex cell = tree->model()->index(fileRow, TorrentListsPane::FileProgress);
+    QCOMPARE(cell.data(kTorrentBarRole).toByteArray().size(), 2);
+    QVERIFY(!cell.data(kTorrentBarPausedRole).toBool());
+
+    const auto paint = [&] {
+        QImage img(200, 20, QImage::Format_RGB32);
+        img.fill(Qt::white);
+        QPainter p(&img);
+        QStyleOptionViewItem opt;
+        opt.rect = img.rect();
+        opt.widget = tree;
+        tree->itemDelegateForIndex(cell)->paint(&p, opt, cell);
+        p.end();
+        return std::pair{img.pixelColor(20, 12), img.pixelColor(180, 12)};
+    };
+    // first half here (grey), second with a peer (blue)
+    thePrefs.setShowExtControls(true);
+    QVERIFY(TorrentFileProgressDelegate::drawsBar(cell));
+    QVERIFY(!TorrentFileProgressDelegate::drawsBar(folder));
+    const auto [left, right] = paint();
+    QCOMPARE(left.red(), left.blue());
+    QVERIFY(right.blue() > right.red() + 50);
+    // without ext controls: the percentage as text
+    thePrefs.setShowExtControls(false);
+    QVERIFY(!TorrentFileProgressDelegate::drawsBar(cell));
+    const QColor text = paint().second;   // may hit an antialiased glyph
+    QVERIFY(std::abs(text.blue() - text.red()) < 50);
+
+    // the pause alone redraws the same files
+    d.insert(QStringLiteral("paused"), true);
+    pane.applyDetails(d);
+    QVERIFY(cell.data(kTorrentBarPausedRole).toBool());
 }
 
 void tst_TorrentDetailsGui::filesTreeDropsGoneFolders()
@@ -254,11 +308,16 @@ void tst_TorrentDetailsGui::filesTreeDropsGoneFolders()
                 QCborArray{QCborMap{{QStringLiteral("index"), 0},
                                     {QStringLiteral("path"), QStringLiteral("other.bin")},
                                     {QStringLiteral("size"), 10}}});
+    QCborMap nested = details();
+    nested.insert(QStringLiteral("files"),
+                  QCborArray{file(0, QStringLiteral("Show/S01/CD1/e1.mkv"), 300, 0, 4),
+                             file(1, QStringLiteral("Show/S01/e2.mkv"), 100, 0, 4)});
     QTreeWidget* tree = pane.filesTree();
     for (int round = 0; round < 20; ++round) {
-        pane.applyDetails(details());
+        pane.applyDetails(nested);
         QCOMPARE(tree->topLevelItemCount(), 1);
-        QCOMPARE(tree->topLevelItem(0)->text(TorrentListsPane::FileName), QStringLiteral("Show"));
+        QCOMPARE(tree->topLevelItem(0)->text(TorrentListsPane::FileName), QStringLiteral("S01"));
+        QCOMPARE(tree->topLevelItem(0)->childCount(), 2);
         pane.applyDetails(flat);
         QCOMPARE(tree->topLevelItemCount(), 1);
         QCOMPARE(tree->topLevelItem(0)->text(TorrentListsPane::FileName), QStringLiteral("other.bin"));
@@ -272,12 +331,13 @@ void tst_TorrentDetailsGui::filesChecksToPriorities()
     pane.applyDetails(details());
     // as reported: 4, 0, pad 4, 7
     QCOMPARE(pane.prioritiesFromChecks(), (QList<int>{4, 0, 4, 7}));
-    QTreeWidgetItem* show = pane.filesTree()->topLevelItem(0);
-    // unchecking the whole folder skips every file in it, the pad keeps its value
-    show->setCheckState(TorrentListsPane::FileDownload, Qt::Unchecked);
-    QCOMPARE(pane.prioritiesFromChecks(), (QList<int>{0, 0, 4, 0}));
+    QTreeWidget* tree = pane.filesTree();
+    QTreeWidgetItem* s01 = tree->topLevelItem(0)->childCount() > 0 ? tree->topLevelItem(0) : tree->topLevelItem(1);
+    // unchecking a folder skips every file in it, the rest keep their value
+    s01->setCheckState(TorrentListsPane::FileDownload, Qt::Unchecked);
+    QCOMPARE(pane.prioritiesFromChecks(), (QList<int>{0, 0, 4, 7}));
     // checking it again: skipped files come back at Normal, others keep theirs
-    show->setCheckState(TorrentListsPane::FileDownload, Qt::Checked);
+    s01->setCheckState(TorrentListsPane::FileDownload, Qt::Checked);
     QCOMPARE(pane.prioritiesFromChecks(), (QList<int>{4, 4, 4, 7}));
 }
 

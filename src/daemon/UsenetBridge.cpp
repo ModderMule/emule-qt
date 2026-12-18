@@ -343,6 +343,9 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
         const usenet::UsenetQueue::FileView view =
             i < views.size() ? views.at(i) : usenet::UsenetQueue::FileView{};
         fileMap.insert(QStringLiteral("state"), int(view.state));
+        // finished release: a file made whole without all its articles is at 100 %, too
+        if (item.status == usenet::UsenetItemStatus::Complete && view.state == usenet::UsenetFileWireState::Complete)
+            fileMap.insert(QStringLiteral("percent"), 100);
         fileMap.insert(QStringLiteral("skipped"), st.skipped);
         if (!view.segmentMap.isEmpty())
             fileMap.insert(QStringLiteral("segmentMap"), view.segmentMap);
@@ -358,9 +361,11 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
     }
     if (progress.isEmpty())
         progressBytes = item.doneEncodedBytes();
-    progressBytes = std::min(progressBytes, totalBytes);
-    const double percent = totalBytes > 0 ? double(progressBytes) * 100.0 / double(totalBytes)
-                           : item.status == usenet::UsenetItemStatus::Complete ? 100.0 : 0.0;
+    // Complete = verified, unpacked, published: recovery volumes nobody needed are not left to do
+    const bool complete = item.status == usenet::UsenetItemStatus::Complete;
+    progressBytes = complete ? totalBytes : std::min(progressBytes, totalBytes);
+    const double percent = complete         ? 100.0
+                           : totalBytes > 0 ? double(progressBytes) * 100.0 / double(totalBytes) : 0.0;
 
     int missing = 0;
     for (const auto& st : item.files) {

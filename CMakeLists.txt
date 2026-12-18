@@ -590,6 +590,10 @@ vcpkg, or set BOOST_ROOT) or pass -DEMULE_BITTORRENT=OFF")
             COMMAND ${CMAKE_COMMAND}
                 -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-outgoing-interface-family.patch
                 -P ${CMAKE_SOURCE_DIR}/cmake/ApplyPatch.cmake
+            # macOS: one failed IPv6 send ended all reads of that UDP socket (DHT, uTP)
+            COMMAND ${CMAKE_COMMAND}
+                -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-udp-read-addr-not-available.patch
+                -P ${CMAKE_SOURCE_DIR}/cmake/ApplyPatch.cmake
         )
         FetchContent_MakeAvailable(libtorrent)
         set(BUILD_SHARED_LIBS ${_emule_saved_shared})

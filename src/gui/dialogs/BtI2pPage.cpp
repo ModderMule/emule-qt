@@ -204,6 +204,14 @@ BtI2pPage::BtI2pPage(IpcClient* ipc, QWidget* parent)
     tunnelForm->addRow(tr("Tunnels each way:"), m_quantitySpin);
     mainLayout->addWidget(tunnelGroup);
 
+    // candidates skip I2P torrents (Ed3kCandidates::collect), ALIAS set searches follow btI2pEd3kJoin
+    auto* sourcesNote = new QLabel(tr("I2P finds fewer sources. Candidate files of other networks are never used for "
+                                      "I2P torrents, and files are only joined by ALIAS while \"I2P torrents may also "
+                                      "download over ed3k\" is checked."),
+                                   this);
+    sourcesNote->setWordWrap(true);
+    mainLayout->addWidget(sourcesNote);
+
     mainLayout->addStretch();
 
     connect(m_modeGroup, &QButtonGroup::idToggled, this, [this](int id, bool on) {

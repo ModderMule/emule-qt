@@ -173,6 +173,7 @@ TorrentRow torrentRowFromCbor(const QCborMap& m)
     r.seedingSeconds = i64("seedingSeconds");
     r.queuePosition = i32("queuePosition", -1);
     r.pieceMap = m.value(QLatin1StringView("pieceMap")).toByteArray();
+    r.lackMap = m.value(QLatin1StringView("lackMap")).toByteArray();
     r.pieces = i32("pieces");
     r.pieceLength = i32("pieceLength");
     r.numFiles = i32("numFiles");
@@ -515,6 +516,7 @@ void TorrentListModel::setFiles(const QString& id, const QCborArray& files)
         f.path = m.value(QStringLiteral("path")).toString();
         f.size = m.value(QStringLiteral("size")).toInteger();
         f.done = m.value(QStringLiteral("done")).toInteger();
+        f.lacking = m.value(QStringLiteral("lacking")).toBool();
         set.files.push_back(std::move(f));
     }
 
@@ -636,6 +638,7 @@ QVariant TorrentListModel::barData(const TorrentRow& r, int role) const
                                          || r.state == TorrentState::Error;
     case kTorrentBarCompleteRole: return r.isComplete();
     case kTorrentBarSourcesRole:  return r.peers + r.seeds;
+    case kTorrentBarLackRole:     return r.lackMap;
     case kTorrentBarMoveRole:
         if (r.state != TorrentState::Moving)
             return {};
@@ -671,7 +674,7 @@ QVariant TorrentListModel::fileData(const TorrentRow& r, const TorrentFileRow& f
         case kTorrentBarPausedRole:   return r.state == TorrentState::Paused
                                              || r.state == TorrentState::Error || f.priority == 0;
         case kTorrentBarCompleteRole: return complete;
-        case kTorrentBarSourcesRole:  return r.peers + r.seeds;
+        case kTorrentBarSourcesRole:  return f.lacking ? 0 : r.peers + r.seeds;   // red: cannot complete now
         default: break;
         }
     }

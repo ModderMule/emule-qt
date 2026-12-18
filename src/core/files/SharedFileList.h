@@ -15,6 +15,7 @@
 #include "files/SharedDirWatcher.h"   // ListedFile
 #include "files/SideHasher.h"
 #include "protocol/Tag.h"
+#include "net/Address.h"
 #include "utils/EntityMap.h"
 
 #include <QMutex>
@@ -379,6 +380,9 @@ public:
 
     /// Thread-safe iteration over all shared files. Lock is held during callback.
     void forEachFile(const std::function<void(KnownFile*)>& callback) const;
+    /// The same for the files directly in folders of these pathKey()s: one pathKey() per
+    /// folder, not per file (60 ms with 18,000 files at each finished download).
+    void forEachFileIn(const QSet<QString>& dirKeys, const std::function<void(KnownFile*)>& callback) const;
 
     /// Number of files currently queued for hashing.
     int getHashingCount() const;
@@ -427,8 +431,16 @@ public:
 
     /// Reset publishedED2K flag on all files (e.g., on server reconnect).
     void clearED2KPublishFlags();
-    /// Every file is due for a Kad source publish at once (our advertised IPv6 changed).
+    /// Every file is due for a Kad source publish at once (our own address changed), also one
+    /// that joins the share later with an older publish time.
     void clearKadSourcePublish();
+    /// Kad says our IPv4 changed: clearKadSourcePublish().
+    void kadIPv4Changed();
+    /// The IPv6 the source records are sent with now, null = none. One other than the records
+    /// out there name, also of the run before: clearKadSourcePublish(). After a start a
+    /// missing one is waited for kKadIPv6SettleSecs first.
+    void noteKadSourceIPv6(const Address& published, time_t now);
+    static constexpr time_t kKadIPv6SettleSecs = 10 * 60;
 
 signals:
     void fileAdded(eMule::KnownFile* file);
@@ -456,6 +468,12 @@ private:
     /// Least time between two OP_OFFERFILES to @p srv, in ms: the legacy minute, or what
     /// an OFFERFILES v1 server advertised, but never under 500 ms.
     [[nodiscard]] static uint64 offerIntervalMs(const Server* srv);
+    /// offerIntervalMs(), longer after a packet that was not full: files shared meanwhile are
+    /// gathered into one (server.offerBatchSecs).
+    [[nodiscard]] static uint64 offerSpacingMs(const Server* srv, bool lastWasFull);
+
+    /// The confirmed IPv4 against the one the source records name (the run before included).
+    void noteKadSourceIPv4(const Address& confirmed);
 
     /// Mark every file unpublished for the server and arm the republish. The files offered
     /// on this connection are forgotten too: the next ones are offered again.
@@ -722,6 +740,9 @@ private:
     QString m_hashFailureStorePath;        // empty = not persisted
     QString m_duplicateStorePath;          // empty = not persisted
     time_t m_publishStoreSavedAt = 0;
+    bool m_kadIPv4Moved = false;           // cleared for it, its confirmed value not stored yet
+    bool m_kadIPv6Settled = false;         // an IPv6 was seen in this run, or given up on
+    time_t m_kadIPv6MissingSince = 0;
     KnownFileList* m_knownFiles = nullptr;
 
     /// One sequential worker per physical disk, disks in parallel: two files on the
@@ -875,6 +896,7 @@ private:
     /// (srchybrid/SharedFileList.cpp:1229-1236). Main thread only.
     bool m_republishED2K = false;
     uint64 m_lastPublishED2KMs = 0;     ///< getTickCount() of the last OP_OFFERFILES
+    bool m_lastOfferFull = false;       ///< it was a full packet: more waits behind it
     /// OFFERFILES v1 state of the current server connection, reset on every connect.
     uint64 m_ed2kConnectedAtMs = 0;     ///< when the ID was assigned; the ident wait starts here
     uint32 m_largestOfferThisConn = 0;  ///< most records in one packet sent on this connection

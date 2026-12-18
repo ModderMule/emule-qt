@@ -146,7 +146,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-; .nzb, .torrent and magnet: associations the GUI registered under HKCU
+; .nzb, .torrent, .emulecollection, magnet:, ed2k: and other associations the GUI registered under HKCU
 Filename: "{app}\{#AppExe}"; Parameters: "--unregister-file-types"; Flags: runhidden; RunOnceId: "UnregisterFileTypes"
 
 [UninstallDelete]

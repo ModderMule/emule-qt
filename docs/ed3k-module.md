@@ -560,8 +560,8 @@ node stops. `applyEd3kConfig` switches it with the pref.
   start and again after the share list's first full scan, progress once a minute, a summary
   when the run ends, "block hash RAM budget N MiB (auto|set|low RAM)" when it changes.
 - **Kad record store:** records kept for other nodes are capped by `ed3k.kadStoreMiB`
-  (`ed3k_config.store_mib`, 0 = packmule default 128 MiB; YAML only, no GUI;
-  next node start). Over it a store is answered `BUSY`. The cap is the real heap:
+  (`ed3k_config.store_mib`; YAML only, no GUI; next node start). 0 = not chosen yet: the first
+  node start writes 256 with more than 40 GiB of RAM, else 128. Over it a store is answered `BUSY`. The cap is the real heap:
   packmule counts each record's allocations plus a calibrated overhead (~1 KiB per keyword
   record, ~1.5 KiB alone in its target), checked by `packmule-ffi/tests/store_heap.rs`
   against the counting allocator. Statistics › Memory "ed3k Kad Records" is that count.

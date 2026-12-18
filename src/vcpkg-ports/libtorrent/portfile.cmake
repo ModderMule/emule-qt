@@ -52,6 +52,8 @@ vcpkg_from_github(
         fix-upload-slot-limits.patch
         # emuleqt: outgoing_interfaces round robin bound IPv4 peers to the IPv6 address and back
         fix-outgoing-interface-family.patch
+        # emuleqt: macOS, EADDRNOTAVAIL from a failed send ended all reads of that UDP socket
+        fix-udp-read-addr-not-available.patch
         # emuleqt: BtUploadGuard calls incoming_(not_)interested; a Windows DLL hides them (LNK2019)
         fix-export-peer-interest.patch
 )

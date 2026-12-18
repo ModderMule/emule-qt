@@ -1823,7 +1823,7 @@ Contient des commentaires</translation>
         <translation>Test</translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/FileAssociation.cpp" line="+869"/>
+        <location filename="../src/gui/utils/FileAssociation.cpp" line="+890"/>
         <source>Could not write the file association to the registry.</source>
         <translation>Impossible d&apos;écrire l&apos;association de fichier dans le registre.</translation>
     </message>
@@ -1832,7 +1832,7 @@ Contient des commentaires</translation>
         <translation type="vanished">Impossible de supprimer l&apos;association de fichier du registre.</translation>
     </message>
     <message>
-        <location line="-171"/>
+        <location line="-174"/>
         <source>Not started from the app bundle.</source>
         <translation>Non lancé depuis le paquet de l&apos;application.</translation>
     </message>
@@ -1842,12 +1842,12 @@ Contient des commentaires</translation>
         <translation>LaunchServices a refusé %1.</translation>
     </message>
     <message>
-        <location line="+215"/>
+        <location line="+242"/>
         <source>No writable data directory.</source>
         <translation>Aucun répertoire de données accessible en écriture.</translation>
     </message>
     <message>
-        <location line="+137"/>
+        <location line="+139"/>
         <source>Could not create %1.</source>
         <translation>Impossible de créer %1.</translation>
     </message>
@@ -3550,7 +3550,7 @@ M	les données compressées ne sont pas encore entièrement téléchargées
 <context>
     <name>eMule::BtI2pPage</name>
     <message>
-        <location filename="../src/gui/dialogs/BtI2pPage.cpp" line="+359"/>
+        <location filename="../src/gui/dialogs/BtI2pPage.cpp" line="+367"/>
         <source>I2P Trackers</source>
         <translation>Trackers I2P</translation>
     </message>
@@ -3573,18 +3573,18 @@ M	les données compressées ne sont pas encore entièrement téléchargées
         <translation type="vanished">I2P</translation>
     </message>
     <message>
-        <location line="-315"/>
+        <location line="-323"/>
         <source>Downloads torrents over the I2P network: peers see an I2P address, never your IP. Slower than direct connections, and needs no open port.</source>
         <translation>Télécharge les torrents via le réseau I2P : les pairs voient une adresse I2P, jamais votre IP. Plus lent que les connexions directes, aucun port ouvert requis.</translation>
     </message>
     <message>
         <location line="+28"/>
-        <location line="+313"/>
+        <location line="+321"/>
         <source>Off</source>
         <translation>Désactivé</translation>
     </message>
     <message>
-        <location line="-313"/>
+        <location line="-321"/>
         <source>Torrents use direct connections only.</source>
         <translation>Les torrents n&apos;utilisent que des connexions directes.</translation>
     </message>
@@ -3678,7 +3678,12 @@ M	les données compressées ne sont pas encore entièrement téléchargées
         <translation>Les torrents I2P utilisent aussi la DHT, les trackers normaux et des pairs directs, et les torrents normaux reçoivent aussi les trackers I2P, ainsi les deux essaims partagent les fichiers. Pas avec « Ajouter les nouveaux torrents en I2P uniquement ».</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+33"/>
+        <source>I2P finds fewer sources. Candidate files of other networks are never used for I2P torrents, and files are only joined by ALIAS while &quot;I2P torrents may also download over ed3k&quot; is checked.</source>
+        <translation>I2P trouve moins de sources. Les fichiers candidats des autres réseaux ne sont jamais utilisés pour les torrents I2P, et les fichiers ne sont associés par ALIAS que si « Les torrents I2P peuvent aussi télécharger via ed3k » est coché.</translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>The I2P router status page listens on the core&apos;s computer, on 127.0.0.1 by default: browsers on this computer cannot reach it. To use it from here, set bittorrent &gt; i2p &gt; browserProxyAddress in the core&apos;s preferences.yml to an address this computer can reach, and set a password.</source>
         <translation>La page d&apos;état du routeur I2P écoute sur l&apos;ordinateur du cœur, sur 127.0.0.1 par défaut : les navigateurs de cet ordinateur ne peuvent pas l&apos;atteindre. Pour l&apos;utiliser d&apos;ici, réglez bittorrent &gt; i2p &gt; browserProxyAddress dans le preferences.yml du cœur sur une adresse que cet ordinateur peut atteindre, et définissez un mot de passe.</translation>
     </message>
@@ -3721,7 +3726,7 @@ M	les données compressées ne sont pas encore entièrement téléchargées
         <translation type="vanished">Routeur :</translation>
     </message>
     <message>
-        <location line="-180"/>
+        <location line="-188"/>
         <source>Host of the external router&apos;s SAM bridge</source>
         <translation>Hôte du pont SAM du routeur externe</translation>
     </message>
@@ -3860,7 +3865,7 @@ M	les données compressées ne sont pas encore entièrement téléchargées
         <translation type="vanished">Cette version n&apos;inclut pas de routeur I2P intégré (emuleqt-i2pd).</translation>
     </message>
     <message>
-        <location line="+187"/>
+        <location line="+195"/>
         <source>BitTorrent is off</source>
         <translation>BitTorrent est désactivé</translation>
     </message>
@@ -6077,7 +6082,7 @@ La pause vient de son côté, par exemple sa propre limite de vitesse ou aucune 
 <context>
     <name>eMule::CollectionViewDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+47"/>
         <source>Collection: %1</source>
         <translation>Collection : %1</translation>
     </message>
@@ -6127,11 +6132,21 @@ La pause vient de son côté, par exemple sa propre limite de vitesse ou aucune 
         <translation>Ajouter les nouveaux téléchargements à la catégorie de la collection</translation>
     </message>
     <message>
+        <location line="+78"/>
+        <source>eMule Collection</source>
+        <translation>Collection eMule</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>&quot;%1&quot; is not a valid eMule collection or is empty.</source>
+        <translation>« %1 » n&apos;est pas une collection eMule valide ou est vide.</translation>
+    </message>
+    <message>
         <source>Add to new category</source>
         <translation type="vanished">Ajouter à une nouvelle catégorie</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-72"/>
         <source>Download</source>
         <translation>Téléchargement</translation>
     </message>
@@ -13235,19 +13250,19 @@ Ses fichiers ne sont plus partagés ici ; ce que le réseau en conserve expire. 
 <context>
     <name>eMule::Ed3kRoomList</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomList.cpp" line="+32"/>
-        <location line="+106"/>
+        <location filename="../src/gui/panels/Ed3kRoomList.cpp" line="+34"/>
+        <location line="+117"/>
         <source>Join by link...</source>
         <translation>Rejoindre par lien...</translation>
     </message>
     <message>
-        <location line="-105"/>
-        <location line="+111"/>
+        <location line="-116"/>
+        <location line="+122"/>
         <source>Create...</source>
         <translation>Créer...</translation>
     </message>
     <message>
-        <location line="-101"/>
+        <location line="-112"/>
         <source>Room</source>
         <translation>Salon</translation>
     </message>
@@ -13272,7 +13287,7 @@ Ses fichiers ne sont plus partagés ici ; ce que le réseau en conserve expire. 
         <translation>État</translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+109"/>
         <source>Paste room link</source>
         <translation>Coller le lien du salon</translation>
     </message>
@@ -15570,12 +15585,12 @@ Continuer ?</translation>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+233"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+236"/>
         <source>Magnet Link</source>
         <translation>Lien magnet</translation>
     </message>
     <message>
-        <location line="+511"/>
+        <location line="+519"/>
         <location line="+8"/>
         <source>ed3k link</source>
         <translation>Lien ed3k</translation>
@@ -15586,7 +15601,7 @@ Continuer ?</translation>
         <translation>Impossible d&apos;ajouter le lien ed3k.</translation>
     </message>
     <message>
-        <location line="-414"/>
+        <location line="-422"/>
         <source>Invalid eD2K link, not added: %1</source>
         <translation>Lien eD2K invalide, non ajouté : %1</translation>
     </message>
@@ -15599,7 +15614,7 @@ Continuer ?</translation>
         </translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+140"/>
         <source>ed3k node list</source>
         <translation>Liste de nœuds ed3k</translation>
     </message>
@@ -16577,12 +16592,11 @@ Ses fichiers vont dans le dossier d&apos;arrivée, dans un dossier propre au set
         <translation>Liens eD2K/ed3k</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>ed2k:// and ed3k: links in the browser</source>
-        <translation>Liens ed2k:// et ed3k: dans le navigateur</translation>
+        <translation type="vanished">Liens ed2k:// et ed3k: dans le navigateur</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Torrents</source>
         <translation>Torrents</translation>
     </message>
@@ -16919,7 +16933,12 @@ Si votre FAI tente de brider ou de bloquer eMule, l&apos;obfuscation aide à con
         <translation>Annuler</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-164"/>
+        <source>ed2k:// and ed3k: links in the browser, .emulecollection files</source>
+        <translation>Liens ed2k:// et ed3k: dans le navigateur, fichiers .emulecollection</translation>
+    </message>
+    <message>
+        <location line="+166"/>
         <source>Help</source>
         <translation>Aide</translation>
     </message>
@@ -19696,7 +19715,7 @@ Indexeur : Torznab, URL http://&lt;host&gt;:%1/torznab, clé API = la même clé
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2024"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2035"/>
         <source>Select an IRC nick.</source>
         <translation>Choisissez un pseudo IRC.</translation>
     </message>
@@ -19708,7 +19727,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 Le pseudo peut être modifié dans Options-&gt;IRC.</translation>
     </message>
     <message>
-        <location line="-1782"/>
+        <location line="-1793"/>
         <source>Connecting</source>
         <translation>Connexion</translation>
     </message>
@@ -19718,7 +19737,7 @@ Le pseudo peut être modifié dans Options-&gt;IRC.</translation>
         <translation>Modérateur</translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+222"/>
         <source>Connected</source>
         <translation>Connecté</translation>
     </message>
@@ -19760,7 +19779,7 @@ Le pseudo peut être modifié dans Options-&gt;IRC.</translation>
     </message>
     <message>
         <location line="+34"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+518"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+547"/>
         <source>* %1 is now known as %2</source>
         <translation>* %1 s&apos;appelle maintenant %2</translation>
     </message>
@@ -19883,13 +19902,13 @@ Veuillez en choisir un autre :</translation>
         <translation>Pseudo (%1)</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+72"/>
         <source>* Private chat session started</source>
         <translation>* Session de discussion privée démarrée</translation>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+544"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+538"/>
         <source>Nick : %1</source>
         <translation>Pseudo : %1</translation>
     </message>
@@ -19949,7 +19968,7 @@ Veuillez en choisir un autre :</translation>
         <translation>%1 vous a ajouté comme ami !</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-927"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-938"/>
         <location line="+63"/>
         <source>Public: anyone with the link</source>
         <translation>Public : toute personne ayant le lien</translation>
@@ -20079,9 +20098,9 @@ Veuillez en choisir un autre :</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+301"/>
+        <location line="+314"/>
         <location line="+77"/>
-        <location line="+145"/>
+        <location line="+143"/>
         <location line="+47"/>
         <location line="+5"/>
         <location line="+13"/>
@@ -20091,7 +20110,7 @@ Veuillez en choisir un autre :</translation>
         <translation>Salon ed3k</translation>
     </message>
     <message>
-        <location line="-1318"/>
+        <location line="-1329"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -20100,7 +20119,7 @@ Other members see your nick and posts; your node takes part in passing the room&
 Les autres membres voient votre pseudo et vos messages ; votre nœud participe au relais des messages du salon.</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+66"/>
         <source>Rooms (ed3k)</source>
         <translation>Salons (ed3k)</translation>
     </message>
@@ -20110,7 +20129,7 @@ Les autres membres voient votre pseudo et vos messages ; votre nœud participe a
         <translation>Trouver des salons (ed3k)</translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+135"/>
         <source>* %1 has left the room</source>
         <translation>* %1 a quitté le salon</translation>
     </message>
@@ -20176,7 +20195,7 @@ Les autres membres voient votre pseudo et vos messages ; votre nœud participe a
         <translation>* Vous avez rejoint le salon en tant que %1</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+64"/>
         <source>Leave this room? The room goes on for its other members. To come back you need its link and you join as a new member.</source>
         <translation>Quitter ce salon ? Le salon continue pour ses autres membres. Pour revenir, il vous faut son lien et vous entrez comme nouveau membre.</translation>
     </message>
@@ -20251,7 +20270,7 @@ Les autres membres voient votre pseudo et vos messages ; votre nœud participe a
         <translation>Le pseudo n&apos;a pas été changé</translation>
     </message>
     <message>
-        <location line="+129"/>
+        <location line="+127"/>
         <location line="+100"/>
         <source>* Not posted: %1</source>
         <translation>* Non publié : %1</translation>
@@ -20333,7 +20352,7 @@ Envoyer quand même ?</translation>
         <translation>Retirer le modérateur</translation>
     </message>
     <message>
-        <location line="-964"/>
+        <location line="-975"/>
         <source>Allow images and videos, up to</source>
         <translation>Autoriser images et vidéos, jusqu&apos;à</translation>
     </message>
@@ -20363,17 +20382,17 @@ Envoyer quand même ?</translation>
         <translation>Historique conservé :</translation>
     </message>
     <message>
-        <location line="+333"/>
+        <location line="+350"/>
         <source>* You re-joined the room as %1</source>
         <translation>* Vous avez rejoint à nouveau le salon en tant que %1</translation>
     </message>
     <message>
-        <location line="+200"/>
+        <location line="+192"/>
         <source>The file was not fetched</source>
         <translation>Le fichier n&apos;a pas été récupéré</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+133"/>
         <source>Send an image or video</source>
         <translation>Envoyer une image ou une vidéo</translation>
     </message>
@@ -28942,7 +28961,17 @@ This folder is shared like the incoming folder.</source>
 Ce dossier est partagé comme le dossier de réception.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-3273"/>
+        <source>Makes eMule Qt the default app for ed2k:// and ed3k: links and .emulecollection files. Turning it off hands them to another app that opens them, if there is one.</source>
+        <translation>Fait d&apos;eMule Qt l&apos;application par défaut pour les liens ed2k:// et ed3k: et les fichiers .emulecollection. Désactivé, ils sont confiés à une autre application capable de les ouvrir, s&apos;il y en a une.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Makes eMule Qt the handler for ed2k:// and ed3k: links and .emulecollection files.</source>
+        <translation>Fait d&apos;eMule Qt le gestionnaire des liens ed2k:// et ed3k: et des fichiers .emulecollection.</translation>
+    </message>
+    <message>
+        <location line="+3277"/>
         <source>Usenet download folder</source>
         <translation>Dossier de téléchargement Usenet</translation>
     </message>
@@ -30062,17 +30091,15 @@ Le créer ?</translation>
         <translation>Ouvrir les liens eD2K et ed3k avec eMule Qt</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Makes eMule Qt the default app for ed2k:// and ed3k: links. Turning it off hands them to another app that opens them, if there is one.</source>
-        <translation>Fait d&apos;eMule Qt l&apos;application par défaut pour les liens ed2k:// et ed3k:. Désactivé, ils sont confiés à une autre application capable de les ouvrir, s&apos;il y en a une.</translation>
+        <translation type="vanished">Fait d&apos;eMule Qt l&apos;application par défaut pour les liens ed2k:// et ed3k:. Désactivé, ils sont confiés à une autre application capable de les ouvrir, s&apos;il y en a une.</translation>
     </message>
     <message>
-        <location line="+6"/>
         <source>Makes eMule Qt the handler for ed2k:// and ed3k: links.</source>
-        <translation>Fait d&apos;eMule Qt le gestionnaire des liens ed2k:// et ed3k:.</translation>
+        <translation type="vanished">Fait d&apos;eMule Qt le gestionnaire des liens ed2k:// et ed3k:.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+17"/>
         <source>Add clicked links without asking</source>
         <translation>Ajouter les liens cliqués sans demander</translation>
     </message>
@@ -38530,12 +38557,12 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
     </message>
     <message>
         <location line="+1"/>
-        <location line="+262"/>
+        <location line="+263"/>
         <source>Completed</source>
         <translation>Terminé</translation>
     </message>
     <message>
-        <location line="-261"/>
+        <location line="-262"/>
         <source>Seeding</source>
         <translation>En partage</translation>
     </message>
@@ -38572,7 +38599,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
         <translation>En attente</translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+220"/>
         <source>Private torrent (no DHT, PEX or LSD)</source>
         <translation>Torrent privé (sans DHT, PEX ni LSD)</translation>
     </message>
@@ -38666,7 +38693,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
         <translation>Réseaux</translation>
     </message>
     <message>
-        <location line="+366"/>
+        <location line="+368"/>
         <source>%1 (#%2)</source>
         <translation>%1 (n° %2)</translation>
     </message>
@@ -38674,7 +38701,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
 <context>
     <name>eMule::TorrentListsPane</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+112"/>
+        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+115"/>
         <source>Tracker</source>
         <translation>Tracker</translation>
     </message>
@@ -38704,7 +38731,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
         <translation>Reçus</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-605"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-608"/>
         <source>Skip</source>
         <translation>Ignorer</translation>
     </message>
@@ -38775,13 +38802,13 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
     </message>
     <message>
         <location line="+1"/>
-        <location line="+111"/>
-        <location line="+146"/>
+        <location line="+113"/>
+        <location line="+148"/>
         <source>Encrypted connection</source>
         <translation>Connexion chiffrée</translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-260"/>
         <source>Connected through a holepunch</source>
         <translation>Connecté via perçage NAT (holepunch)</translation>
     </message>
@@ -38807,12 +38834,12 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
     </message>
     <message>
         <location line="+41"/>
-        <location line="+104"/>
+        <location line="+107"/>
         <source>Select a torrent to see its peers, trackers and files.</source>
         <translation>Sélectionnez un torrent pour voir ses pairs, trackers et fichiers.</translation>
     </message>
     <message>
-        <location line="-42"/>
+        <location line="-43"/>
         <source>Up</source>
         <translation>Envoi</translation>
     </message>
@@ -38828,12 +38855,12 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
     </message>
     <message>
         <location line="+0"/>
-        <location line="+55"/>
+        <location line="+56"/>
         <source>Status</source>
         <translation>Statut</translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-56"/>
         <source>Address</source>
         <translation>Adresse</translation>
     </message>
@@ -38844,12 +38871,12 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
     </message>
     <message>
         <location line="+0"/>
-        <location line="+55"/>
+        <location line="+56"/>
         <source>Downloaded</source>
         <translation>Téléchargé</translation>
     </message>
     <message>
-        <location line="-55"/>
+        <location line="-56"/>
         <source>Uploaded</source>
         <translation>Envoyé</translation>
     </message>
@@ -38860,12 +38887,12 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
     </message>
     <message>
         <location line="+13"/>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>Peers</source>
         <translation>Pairs</translation>
     </message>
     <message>
-        <location line="-40"/>
+        <location line="-41"/>
         <source>Trackers</source>
         <translation>Trackers</translation>
     </message>
@@ -38886,18 +38913,18 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
     </message>
     <message>
         <location line="+0"/>
-        <location line="+443"/>
+        <location line="+451"/>
         <source>Download</source>
         <translation>Téléchargement</translation>
     </message>
     <message>
-        <location line="-443"/>
-        <location line="+434"/>
+        <location line="-451"/>
+        <location line="+442"/>
         <source>Priority</source>
         <translation>Priorité</translation>
     </message>
     <message>
-        <location line="-433"/>
+        <location line="-441"/>
         <source>Availability</source>
         <translation>Disponibilité</translation>
     </message>
@@ -38907,7 +38934,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
         <translation>Part des pièces du fichier que possèdent les pairs connectés</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Files</source>
         <translation>Fichiers</translation>
     </message>
@@ -38952,7 +38979,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
         <translation>Afficher les trackers de secours</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>This torrent is no longer in the list.</source>
         <translation>Ce torrent n&apos;est plus dans la liste.</translation>
     </message>
@@ -39013,7 +39040,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
         <translation>Trackers (%1)</translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+112"/>
         <source>Files (%1)</source>
         <translation>Fichiers (%1)</translation>
     </message>
@@ -39225,7 +39252,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+150"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+151"/>
         <source>Torrent download completed: %1</source>
         <translation>Téléchargement du torrent terminé : %1</translation>
     </message>
@@ -39247,12 +39274,12 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
         <location line="+11"/>
         <location line="+14"/>
         <location line="+11"/>
-        <location line="+890"/>
+        <location line="+892"/>
         <source>Not connected to the eMule core.</source>
         <translation>Non connecté au noyau eMule.</translation>
     </message>
     <message>
-        <location line="-996"/>
+        <location line="-998"/>
         <location line="+116"/>
         <source>Cannot read %1.</source>
         <translation>Impossible de lire %1.</translation>
@@ -39277,7 +39304,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
         <translation>Fichiers torrent (*.torrent);;Tous les fichiers (*)</translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+124"/>
         <source>Add Torrent…</source>
         <translation>Ajouter un torrent…</translation>
     </message>

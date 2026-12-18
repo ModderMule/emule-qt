@@ -14,6 +14,7 @@
 #include "app/IpcClient.h"
 #include "app/SingleInstance.h"
 #include "dialogs/DetailDialog.h"
+#include "files/Collection.h"
 #include "dialogs/Ed3kSetsDialog.h"
 #include "dialogs/FileDetailDialog.h"
 #include "panels/SharedFilesPanel.h"
@@ -427,7 +428,7 @@ void CommandLineExec::openArguments(QStringList args, ExternalLinkHandler& linkH
 
         const bool isTorrent = gui::kBitTorrentBuilt && gui::isTorrentFilePath(path);
         if (!path.endsWith(QStringLiteral(".nzb"), Qt::CaseInsensitive) && !isTorrent && !gui::isContainerFilePath(path)
-            && !gui::isEd3kFolderPath(path))
+            && !gui::isEd3kFolderPath(path) && !Collection::hasCollectionExtension(path))
             continue;
         if (!QFileInfo(path).isFile())
             continue;

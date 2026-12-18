@@ -10,6 +10,7 @@
 #include "DeferredRequests.h"
 #include "IpcConnection.h"
 #include "IpcMessage.h"
+#include "LogRelay.h"
 #include "app/CoreOps.h"
 #include "prefs/PreferenceSchema.h"
 #include "utils/Types.h"
@@ -20,6 +21,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <vector>
 
 namespace eMule {
 
@@ -45,6 +47,9 @@ public:
 
     /// Send a push. A state push is held back while this client is not reading.
     void sendPush(const Ipc::IpcMessage& msg);
+
+    /// New log lines, cut to the channels this client follows (SyncLogs).
+    void sendLogs(const std::vector<Ipc::LogEntry>& entries);
 
     /// Returns true if handshake has completed.
     [[nodiscard]] bool isHandshaked() const;
@@ -405,6 +410,7 @@ private:
     static constexpr int kMaxNzbUrlFetches = 4;
 
     int m_subscriptionMask = Ipc::PushGroupAll;   ///< until the client subscribes
+    Ipc::LogFeed m_logFeed;
 };
 
 } // namespace eMule

@@ -20,6 +20,7 @@
 
 #include <memory>
 #include <utility>
+#include <limits>
 
 
 namespace eMule {
@@ -143,6 +144,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::PushSearchResult:     return QStringLiteral("PushSearchResult");
     case T::PushLogMessage:       return QStringLiteral("PushLogMessage");
     case T::PushLogBatch:         return QStringLiteral("PushLogBatch");
+    case T::PushLogActivity:      return QStringLiteral("PushLogActivity");
     case T::PushCoreLoading:      return QStringLiteral("PushCoreLoading");
     case T::PushCoreRestarting:   return QStringLiteral("PushCoreRestarting");
     case T::PushCoreUpdating:     return QStringLiteral("PushCoreUpdating");
@@ -611,6 +613,22 @@ int IpcClient::subscriptionMask() const
             mask |= 1 << bit;
     }
     return mask;
+}
+
+void IpcClient::followLogChannels(int channels)
+{
+    const int opened = channels & ~m_logChannels;
+    if (channels == m_logChannels)
+        return;
+    m_logChannels = channels;
+    if (m_handshaked && m_logsSynced)   // else the sync after the handshake carries it
+        requestLogs(opened);
+}
+
+void IpcClient::fetchAllLogs()
+{
+    if (m_handshaked && m_logsSynced)
+        requestLogs(Ipc::kAllLogChannels);
 }
 
 void IpcClient::setRemotePollingMs(int ms)
@@ -1607,18 +1625,16 @@ void IpcClient::onMessageReceived(const IpcMessage& msg)
         // session (same token), IDs are kept so only missed events are fetched.
         const QString newToken = msg.fieldString(2);
         if (newToken != m_daemonToken) {
-            m_lastKadId = m_lastUsenetId = m_lastServerId = m_lastLogId = m_lastVerboseId = 0;
-            m_lastEd3kId = m_lastEd3kVerboseId = m_lastEd3kKadId = m_lastLeecherId = 0;
-            m_lastTorrentId = m_lastHosterId = m_lastTorrentVerboseId = m_lastHosterVerboseId = 0;
-            m_lastHosterUploadId = 0;
+            m_lastLogIds.fill(0);
             m_lastServerMsgId = 0;
             m_daemonToken = newToken;
         }
         // Delay the initial log sync by 500 ms so any brief startup instability
-        // has settled before we fetch the buffer.
+        // has settled before we fetch the buffer. Lines pushed until then are in it.
+        m_logsSynced = false;
         QTimer::singleShot(500, this, [this]() {
             if (m_handshaked) {
-                requestLogSync();
+                requestLogs(m_logChannels);
                 requestServerMessages();
             }
         });
@@ -1770,20 +1786,14 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
         emit coreUpdating(msg.fieldString(0), msg.fieldBool(1));
         break;
     case IpcMsgType::PushLogBatch:
-        replayLogEntries(msg.fieldArray(0));
+        // Before the first sync: the reply brings them too, with the older ones in front
+        if (m_logsSynced)
+            replayLogEntries(msg.fieldArray(0));
         break;
-    case IpcMsgType::PushLogMessage: {
-        const qint64 logId  = msg.fieldInt(0);
-        const QString cat    = msg.fieldString(1);
-        const auto severity  = static_cast<QtMsgType>(msg.fieldInt(2));
-
-        int64_t& typeId = lastLogId(cat, severity);
-        if (logId > typeId)
-            typeId = logId;
-
-        emit logMessageReceived(msg);
+    case IpcMsgType::PushLogActivity:
+        if (m_logsSynced)
+            emit logActivity(static_cast<int>(msg.fieldInt(0)));
         break;
-    }
     case IpcMsgType::PushIndexerResults:   emit indexerResultsReceived(msg); break;
     case IpcMsgType::PushIndexerProgress:  emit indexerSearchProgress(msg); break;
     case IpcMsgType::PushIndexerSearchDone: emit indexerSearchFinished(msg); break;
@@ -1889,23 +1899,32 @@ void IpcClient::sendSubscription()
     m_connection->sendMessage(sub);
 }
 
-void IpcClient::requestLogSync()
+void IpcClient::requestLogs(int channels)
 {
-    // Request from the minimum of all per-type IDs:
-    //  - Fresh GUI start: all IDs == currentMax → min == currentMax → empty response.
-    //  - Daemon restart: all IDs == 0 → min == 0 → full new-daemon buffer shown.
-    //  - Reconnect within session: min of per-type IDs → only missed events fetched.
-    const int64_t fromId = std::min({m_lastKadId, m_lastUsenetId, m_lastServerId,
-                                     m_lastLogId,  m_lastVerboseId, m_lastEd3kId,
-                                     m_lastEd3kVerboseId, m_lastEd3kKadId, m_lastLeecherId,
-                                     m_lastTorrentId, m_lastHosterId,
-                                     m_lastTorrentVerboseId, m_lastHosterVerboseId,
-                                     m_lastHosterUploadId});
+    // From the oldest checkpoint of the channels asked for; replayLogEntries() skips what
+    // a channel has shown already. 0 (new core or GUI): the whole buffer.
+    int64_t fromId = std::numeric_limits<int64_t>::max();
+    for (size_t c = 0; c < m_lastLogIds.size(); ++c) {
+        if (channels & (1 << c))
+            fromId = std::min(fromId, m_lastLogIds[c]);
+    }
     IpcMessage req(IpcMsgType::SyncLogs);
     req.append(static_cast<qint64>(fromId));
+    req.append(static_cast<qint64>(channels));
+    req.append(static_cast<qint64>(m_logChannels));
 
     sendRequest(std::move(req), [this](const IpcMessage& resp) {
+        m_logsSynced = true;
         replayLogEntries(resp.fieldArray(1));
+        // Tabs not followed that hold lines never shown
+        const QCborArray newest = resp.fieldArray(2);
+        int unseen = 0;
+        for (size_t c = 0; c < m_lastLogIds.size() && qsizetype(c) < newest.size(); ++c) {
+            if (!(m_logChannels & (1 << c)) && newest[qsizetype(c)].toInteger() > m_lastLogIds[c])
+                unseen |= 1 << c;
+        }
+        if (unseen != 0)
+            emit logActivity(unseen);
     });
 }
 
@@ -1926,7 +1945,7 @@ void IpcClient::replayLogEntries(const QCborArray& entries)
         const auto severity   = static_cast<QtMsgType>(entry[2].toInteger());
 
         // Select per-type checkpoint; skip if already seen for this type
-        int64_t& typeId = lastLogId(cat, severity);
+        int64_t& typeId = m_lastLogIds[static_cast<size_t>(Ipc::logChannelOf(cat, severity))];
         if (logId <= typeId)
             continue;   // already displayed
         typeId = logId;
@@ -2208,29 +2227,6 @@ void IpcClient::expectRestart()
     // Time for a graceful stop (saving part files) plus the start
     constexpr int kRestartGraceMs = 60'000;
     m_restartDeadline = QDeadlineTimer(kRestartGraceMs);
-}
-
-int64_t& IpcClient::lastLogId(const QString& cat, QtMsgType severity)
-{
-    if (cat == QStringLiteral("emule.kad"))
-        return m_lastKadId;
-    if (cat == QStringLiteral("emule.usenet"))
-        return m_lastUsenetId;
-    if (cat == QStringLiteral("emule.torrent"))
-        return severity == QtDebugMsg ? m_lastTorrentVerboseId : m_lastTorrentId;
-    if (cat == QStringLiteral("emule.hoster.upload"))
-        return m_lastHosterUploadId;
-    if (cat == QStringLiteral("emule.hoster"))
-        return severity == QtDebugMsg ? m_lastHosterVerboseId : m_lastHosterId;
-    if (cat == QStringLiteral("emule.server"))
-        return m_lastServerId;
-    if (cat == QStringLiteral("emule.ed3k.kad"))
-        return m_lastEd3kKadId;
-    if (cat == QStringLiteral("emule.leecher"))
-        return m_lastLeecherId;
-    if (cat == QStringLiteral("emule.ed3k"))
-        return severity == QtDebugMsg ? m_lastEd3kVerboseId : m_lastEd3kId;
-    return severity == QtDebugMsg ? m_lastVerboseId : m_lastLogId;
 }
 
 } // namespace eMule

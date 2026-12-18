@@ -5,6 +5,9 @@
 /// empty sum with no engine running.
 
 #include "DownloadProgress.h"
+#include "UsenetBridge.h"
+
+#include "queue/UsenetQueueItem.h"
 
 #include <QCborMap>
 #include <QTest>
@@ -36,6 +39,7 @@ private slots:
     void add_errorCounted();
     void add_doneClampedToSize();
     void insert_noEnginesIsEmpty();
+    void usenetRow_completeIsHundredPercent();
 };
 
 void tst_DownloadProgress::add_runningCounts()
@@ -92,6 +96,32 @@ void tst_DownloadProgress::insert_noEnginesIsEmpty()
     QCOMPARE(stats.value(QStringLiteral("progressDownDone")).toInteger(), 0);
     QCOMPARE(stats.value(QStringLiteral("progressTransferring")).toInteger(), 0);
     QCOMPARE(stats.value(QStringLiteral("progressErrors")).toInteger(), 0);
+}
+
+/// A recovery volume nobody needed is in the total, yet a finished release reads 100 %.
+void tst_DownloadProgress::usenetRow_completeIsHundredPercent()
+{
+    usenet::UsenetQueueItem item;
+    for (const bool fetched : {true, false}) {
+        usenet::NzbSegment segment;
+        segment.bytes = fetched ? 900 : 100;
+        usenet::NzbFileInfo file;
+        file.segments.append(segment);
+        item.nzb.files.append(file);
+        usenet::UsenetFileState state;
+        state.done = QBitArray(1, fetched);
+        item.files.append(state);
+    }
+
+    item.status = usenet::UsenetItemStatus::Downloading;
+    QCborMap row = UsenetBridge::itemToCbor(item);
+    QCOMPARE(row.value(QStringLiteral("percent")).toDouble(), 90.0);
+    QCOMPARE(row.value(QStringLiteral("progressBytes")).toInteger(), 900);
+
+    item.status = usenet::UsenetItemStatus::Complete;
+    row = UsenetBridge::itemToCbor(item);
+    QCOMPARE(row.value(QStringLiteral("percent")).toDouble(), 100.0);
+    QCOMPARE(row.value(QStringLiteral("progressBytes")).toInteger(), 1000);
 }
 
 QTEST_GUILESS_MAIN(tst_DownloadProgress)

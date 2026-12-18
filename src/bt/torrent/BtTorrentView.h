@@ -15,6 +15,8 @@
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
 
+#include <QBitArray>
+
 #include <vector>
 
 namespace eMule::bt {
@@ -53,6 +55,17 @@ public:
 
     /// The part map of a row: up to `buckets` values 0..255.
     static QByteArray pieceMap(const libtorrent::typed_bitfield<libtorrent::piece_index_t>& pieces, int buckets = 256);
+
+    /// BtTorrentRow::lackMap of @p have and the peers per piece; empty when no piece lacks.
+    static QByteArray lackMap(const libtorrent::typed_bitfield<libtorrent::piece_index_t>& have,
+                              const std::vector<int>& avail, int buckets = 256);
+    /// A piece of @p file is neither here nor with a peer.
+    static bool fileLacks(const libtorrent::file_storage& fs, libtorrent::file_index_t file, const QBitArray& have,
+                          const std::vector<int>& avail);
+    /// Fills pieceMap and lackMap of @p f from the pieces it spans (edge pieces are shared
+    /// with its neighbours). @p avail empty: no lackMap.
+    static void filePieces(BtFileRow& f, const libtorrent::file_storage& fs, const QBitArray& have,
+                           const std::vector<int>& avail);
 
 private:
     /// share of @p file's pieces with a peer count > 0; -1 when @p avail is empty

@@ -1542,8 +1542,9 @@ private slots:
         QVERIFY(defaults.load(file));
         QCOMPARE(defaults.btSeedChokingAlgorithm(), 1);
         QCOMPARE(defaults.btMixedModeAlgorithm(), 0);
+        QCOMPARE(defaults.btStopTrackerTimeoutSecs(), 2);
 
-        QVERIFY(write("bittorrent:\n  seedChokingAlgorithm: 2\n  mixedModeAlgorithm: 1\n"));
+        QVERIFY(write("bittorrent:\n  seedChokingAlgorithm: 2\n  mixedModeAlgorithm: 1\n  stopTrackerTimeoutSecs: 7\n"));
         Preferences edited;
         QVERIFY(edited.load(file));
         QVERIFY(edited.saveTo(file));
@@ -1551,12 +1552,14 @@ private slots:
         QVERIFY(again.load(file));
         QCOMPARE(again.btSeedChokingAlgorithm(), 2);
         QCOMPARE(again.btMixedModeAlgorithm(), 1);
+        QCOMPARE(again.btStopTrackerTimeoutSecs(), 7);
 
-        QVERIFY(write("bittorrent:\n  seedChokingAlgorithm: 9\n  mixedModeAlgorithm: -4\n"));
+        QVERIFY(write("bittorrent:\n  seedChokingAlgorithm: 9\n  mixedModeAlgorithm: -4\n  stopTrackerTimeoutSecs: 999\n"));
         Preferences bad;
         QVERIFY(bad.load(file));
         QCOMPARE(bad.btSeedChokingAlgorithm(), 2);
         QCOMPARE(bad.btMixedModeAlgorithm(), 0);
+        QCOMPARE(bad.btStopTrackerTimeoutSecs(), 30);
     }
 
     // usenetDownloadDir: category > Usenet folder > incoming; a share root; temp refused; YAML

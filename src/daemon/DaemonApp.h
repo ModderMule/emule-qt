@@ -19,6 +19,7 @@
 #include <QSet>
 #include <QTimer>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -121,7 +122,10 @@ public:
     }
 
     /// Return all buffered log entries with id > @p lastLogId.
-    [[nodiscard]] static std::vector<Ipc::LogEntry> logsSince(int64_t lastLogId);
+    [[nodiscard]] static std::vector<Ipc::LogEntry> logsSince(int64_t lastLogId,
+                                                              int channels = Ipc::kAllLogChannels);
+    /// Id of the newest line per Ipc::LogChannel.
+    [[nodiscard]] static std::array<int64_t, Ipc::kLogChannelCount> newestLogIds();
 
     /// Random token generated once per daemon process. GUI uses this to detect
     /// daemon restarts and reset its log checkpoints accordingly.

@@ -189,9 +189,20 @@ std::size_t KnownFileList::memoryBytes() const
     std::size_t n = (m_filesMap.size() + m_bySize.size()) * kNode
                   + (m_filesMap.bucket_count() + m_bySize.bucket_count()) * sizeof(void*)
                   + m_cancelled.memoryBytes();
-    for (const auto& [key, file] : m_filesMap)
-        n += file->memoryBytes();
-    return n;
+    if (m_filesMap.empty())
+        return n;
+    // A walk touches every record: with them swapped out it held the core 11 s. Seldom,
+    // and again at once when the list doubled (start)
+    const uint64 now = getTickCount();
+    if (m_walkedCount == 0 || now - m_walkedTick >= kMemoryWalkMs || m_filesMap.size() >= m_walkedCount * 2) {
+        m_walkedBytes = 0;
+        for (const auto& [key, file] : m_filesMap)
+            m_walkedBytes += file->memoryBytes();
+        m_walkedCount = m_filesMap.size();
+        m_walkedTick = now;
+    }
+    return n + static_cast<std::size_t>(static_cast<double>(m_walkedBytes) / static_cast<double>(m_walkedCount)
+                                        * static_cast<double>(m_filesMap.size()));
 }
 
 void KnownFileList::clear()

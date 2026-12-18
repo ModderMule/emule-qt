@@ -10,6 +10,7 @@
 #include "controls/SortableItems.h"
 #include "files/Collection.h"
 #include "files/CollectionFile.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/StringUtils.h"
 #include "utils/DialogSizing.h"
 
@@ -18,6 +19,7 @@
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QFileInfo>
 #include <QGroupBox>
 #include <QHeaderView>
 #include <QLabel>
@@ -26,6 +28,8 @@
 #include <QPushButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+
+#include <utility>
 
 namespace eMule {
 
@@ -154,7 +158,7 @@ void CollectionViewDialog::showForFile(IpcClient* ipc, const QString& hash, QWid
         const QCborMap data = resp.fieldMap(1);
 
         // Temporary Collection from the IPC data, owned by the dialog
-        auto* coll = new Collection;
+        auto coll = std::make_unique<Collection>();
         coll->m_name = data.value(QStringLiteral("name")).toString();
         coll->m_authorName = data.value(QStringLiteral("authorName")).toString();
 
@@ -171,11 +175,32 @@ void CollectionViewDialog::showForFile(IpcClient* ipc, const QString& hash, QWid
             coll->addFile(cf.get(), true);
         }
 
-        auto* dlg = new CollectionViewDialog(*coll, ipc, owner);
-        dlg->setAttribute(Qt::WA_DeleteOnClose);
-        connect(dlg, &QDialog::destroyed, dlg, [coll]() { delete coll; });
-        dlg->show();
+        showOwned(std::move(coll), ipc, owner);
     });
+}
+
+// ---------------------------------------------------------------------------
+// showForPath
+// ---------------------------------------------------------------------------
+
+void CollectionViewDialog::showForPath(IpcClient* ipc, const QString& path, QWidget* parent)
+{
+    const QString name = QFileInfo(path).fileName();
+    auto coll = std::make_unique<Collection>();
+    if (!coll->initFromFile(path, name)) {
+        AsyncMessageBox::warning(parent, tr("eMule Collection"),
+                                 tr("\"%1\" is not a valid eMule collection or is empty.").arg(name));
+        return;
+    }
+    showOwned(std::move(coll), ipc, parent);
+}
+
+void CollectionViewDialog::showOwned(std::unique_ptr<Collection> collection, IpcClient* ipc, QWidget* parent)
+{
+    auto* dlg = new CollectionViewDialog(*collection, ipc, parent);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dlg, &QObject::destroyed, [coll = std::shared_ptr<Collection>(std::move(collection))] {});
+    dlg->show();
 }
 
 // ---------------------------------------------------------------------------

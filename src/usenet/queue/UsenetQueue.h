@@ -50,6 +50,7 @@
 #include "stream/UsenetStreamIndex.h"
 #include "utils/Types.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QList>
@@ -162,6 +163,11 @@ public:
     void waitForRestore();
     /// start() reads the stored items on a worker (the daemon); off: inline (tests).
     void setBackgroundRestore(bool on) { m_backgroundRestore = on; }
+
+    /// Deletes the `.usenetpart` files no item has any more (a crash, a removed sidecar), in
+    /// the Usenet folders and the work folders; untouched since @p before. Off this thread;
+    /// tried again later while an item is being finished. start() does it once, some minutes in.
+    void sweepOrphanedParts(const QDateTime& before);
 
     /// Block until every posted `.nzbstate` write is on disk. stop() does this;
     /// tests that read a sidecar mid-run call it first.
@@ -930,6 +936,14 @@ private:
     /// @p items into the queue (m_itemsRestored). @p announce: itemAdded each, and dispatched
     /// when running (start()'s read, done after the queue started).
     void adoptRestored(std::vector<std::unique_ptr<UsenetQueueItem>> items, bool announce);
+    struct PartLeftover {
+        QString path;
+        qint64 size = 0;
+        QDateTime modified;
+    };
+    /// Those of @p found without an item are deleted on a pool thread. @p stateIds: the items
+    /// on disk before the listing.
+    void removeOrphanedParts(std::vector<PartLeftover> found, const QSet<QString>& stateIds, const QDateTime& before);
     /// start()'s read of generation @p gen is done: adoptRestored().
     void finishRestore(quint64 gen);
     void startWorkers();
@@ -1664,6 +1678,7 @@ private:
 
     bool m_running = false;
     bool m_itemsRestored = false;   ///< m_items holds what is on disk
+    bool m_partsSwept = false;      ///< sweepOrphanedParts() is planned, once a run
     /// start()'s read of the stored items (was: on this thread, a YAML parse per item)
     std::thread m_restoreThread;
     std::vector<std::unique_ptr<UsenetQueueItem>> m_restored;   ///< its result, read after the join

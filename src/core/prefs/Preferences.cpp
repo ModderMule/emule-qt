@@ -315,6 +315,7 @@ struct Preferences::Data {
     bool useServerPriorities = true;    // Sort servers by priority before connecting
     bool addServersFromServer = true;   // Request server list from connected server. MFC off; deliberate, 2026-10: a new install knows few servers
     bool useUserSortedServerList = false; // Honor the user's manual server order at auto-connect
+    uint32 serverOfferBatchSecs = 30;   // s, YAML only
     uint32 serverKeepAliveTimeout = 0;  // Keep-alive interval (ms), 0 = disabled
 
     // Network
@@ -979,6 +980,7 @@ struct Preferences::Data {
     int btMaxUploadsPerTorrent = Preferences::kDefaultBtMaxUploadsPerTorrent;     // 0 = no limit
     int btSeedChokingAlgorithm = 1;    // YAML only: 0 round robin, 1 fastest upload, 2 anti-leech
     int btMixedModeAlgorithm = 0;      // YAML only: 0 prefer TCP, 1 peer proportional
+    int btStopTrackerTimeoutSecs = 2;  // YAML only: wait for trackers at stop, 0 = tell none
     bool btAntiLeech = false;
     bool btBanLeecherClients = false;
     bool btAntiLeechSkipPrivate = true;
@@ -1018,7 +1020,7 @@ struct Preferences::Data {
     bool ed3kShareFiles = true;        // eMule's shared files over ed3k
     int ed3kHashCacheLowRamPercent = 20;  // free RAM below: the engine keeps only block hashes in use
     int ed3kHashRamMiB = 0;               // the engine's RAM for block hashes; 0 = auto
-    int ed3kKadStoreMiB = 0;              // the engine's RAM for Kad records of others; 0 = default (128)
+    int ed3kKadStoreMiB = 0;              // the engine's RAM for Kad records of others; 0 = by RAM at the node start
     int ed3kDeletedFileDays = 365;        // deleted volumes' ALIAS records kept out (alias.md §3)
     bool ed3kRoomHistoryStore = true;     // recent room posts kept on disk across restarts
     int ed3kRoomHistoryMax = 5000;        // posts kept per room (memory + disk)
@@ -1202,6 +1204,7 @@ bool Preferences::useUserSortedServerList() const { return get(&Data::useUserSor
 
 void Preferences::setUseUserSortedServerList(bool val) { set(&Data::useUserSortedServerList, val); }
 
+uint32 Preferences::serverOfferBatchSecs() const { return get(&Data::serverOfferBatchSecs); }
 uint32 Preferences::serverKeepAliveTimeout() const { return get(&Data::serverKeepAliveTimeout); }
 
 void Preferences::setServerKeepAliveTimeout(uint32 val) { set(&Data::serverKeepAliveTimeout, val); }
@@ -2971,6 +2974,7 @@ void Preferences::setBtMaxUploadsPerTorrent(int val)
 
 int Preferences::btSeedChokingAlgorithm() const { return get(&Data::btSeedChokingAlgorithm); }
 int Preferences::btMixedModeAlgorithm() const { return get(&Data::btMixedModeAlgorithm); }
+int Preferences::btStopTrackerTimeoutSecs() const { return get(&Data::btStopTrackerTimeoutSecs); }
 
 bool Preferences::btPortMapping() const { return get(&Data::btPortMapping); }
 void Preferences::setBtPortMapping(bool val) { set(&Data::btPortMapping, val); }
@@ -6156,6 +6160,7 @@ void Preferences::validate()
     m_data->powerShareStopCopies = std::min<uint32>(m_data->powerShareStopCopies, 1000);
     m_data->powerShareSlotPercent = std::clamp<uint32>(m_data->powerShareSlotPercent, 10, 100);
 
+    m_data->serverOfferBatchSecs = std::min<uint32>(m_data->serverOfferBatchSecs, 600);
     // deadServerRetries: max 99 (the Options spin box); 0 = never disable, left alone
     m_data->deadServerRetries = std::min<uint32>(m_data->deadServerRetries, 99);
 
@@ -6373,6 +6378,7 @@ bool Preferences::load(const QString& filePath)
             m_data->useServerPriorities = s["useServerPriorities"].as<bool>(m_data->useServerPriorities);
             m_data->addServersFromServer = s["addServersFromServer"].as<bool>(m_data->addServersFromServer);
             m_data->useUserSortedServerList = s["useUserSortedServerList"].as<bool>(m_data->useUserSortedServerList);
+            m_data->serverOfferBatchSecs = s["offerBatchSecs"].as<uint32>(m_data->serverOfferBatchSecs);
             m_data->serverKeepAliveTimeout = s["serverKeepAliveTimeout"].as<uint32>(m_data->serverKeepAliveTimeout);
             m_data->addServersFromClients = s["addServersFromClients"].as<bool>(m_data->addServersFromClients);
             m_data->filterServerByIP = s["filterServerByIP"].as<bool>(m_data->filterServerByIP);
@@ -7392,6 +7398,8 @@ bool Preferences::load(const QString& filePath)
                 bt["seedChokingAlgorithm"].as<int>(m_data->btSeedChokingAlgorithm), 0, 2);
             m_data->btMixedModeAlgorithm = std::clamp(
                 bt["mixedModeAlgorithm"].as<int>(m_data->btMixedModeAlgorithm), 0, 1);
+            m_data->btStopTrackerTimeoutSecs = std::clamp(
+                bt["stopTrackerTimeoutSecs"].as<int>(m_data->btStopTrackerTimeoutSecs), 0, 30);
             m_data->btPortMapping = bt["portMapping"].as<bool>(m_data->btPortMapping);
             m_data->btAntiLeech = bt["antiLeech"].as<bool>(m_data->btAntiLeech);
             m_data->btBanLeecherClients = bt["banLeecherClients"].as<bool>(m_data->btBanLeecherClients);
@@ -8302,6 +8310,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "useServerPriorities" << YAML::Value << m_data->useServerPriorities;
     out << YAML::Key << "addServersFromServer" << YAML::Value << m_data->addServersFromServer;
     out << YAML::Key << "useUserSortedServerList" << YAML::Value << m_data->useUserSortedServerList;
+    out << YAML::Key << "offerBatchSecs" << YAML::Value << m_data->serverOfferBatchSecs;
     out << YAML::Key << "serverKeepAliveTimeout" << YAML::Value << m_data->serverKeepAliveTimeout;
     out << YAML::Key << "addServersFromClients" << YAML::Value << m_data->addServersFromClients;
     out << YAML::Key << "filterServerByIP" << YAML::Value << m_data->filterServerByIP;
@@ -9159,6 +9168,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "maxUploadsPerTorrent" << YAML::Value << m_data->btMaxUploadsPerTorrent;
     out << YAML::Key << "seedChokingAlgorithm" << YAML::Value << m_data->btSeedChokingAlgorithm;
     out << YAML::Key << "mixedModeAlgorithm" << YAML::Value << m_data->btMixedModeAlgorithm;
+    out << YAML::Key << "stopTrackerTimeoutSecs" << YAML::Value << m_data->btStopTrackerTimeoutSecs;
     out << YAML::Key << "portMapping" << YAML::Value << m_data->btPortMapping;
     out << YAML::Key << "antiLeech" << YAML::Value << m_data->btAntiLeech;
     out << YAML::Key << "banLeecherClients" << YAML::Value << m_data->btBanLeecherClients;

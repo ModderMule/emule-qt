@@ -226,6 +226,7 @@
     <ClCompile Include="utils\MetaResultActions.cpp" />
     <ClCompile Include="utils\ArchiveContentsIpc.cpp" />
     <ClCompile Include="utils\NzbDrop.cpp" />
+    <ClCompile Include="utils\LinkDrop.cpp" />
     <ClCompile Include="utils\ContainerDrop.cpp" />
     <ClCompile Include="utils\Ed3kFolderFile.cpp" />
     <ClCompile Include="utils\TorrentLinks.cpp" />
@@ -481,6 +482,7 @@
     <QtMoc Include="utils\MetaResultActions.h" />
     <ClInclude Include="utils\ArchiveContentsIpc.h" />
     <ClInclude Include="utils\NzbDrop.h" />
+    <ClInclude Include="utils\LinkDrop.h" />
     <ClInclude Include="utils\ContainerDrop.h" />
     <ClInclude Include="utils\Ed3kFolderFile.h" />
     <ClInclude Include="utils\TorrentLinks.h" />

@@ -89,6 +89,26 @@
 			<string>Owner</string>
 		</dict>
 		<dict>
+			<!-- Goes with the ed2k links (Options → General). Alternate: another
+			     eMule on the same machine keeps it until the user asks. -->
+			<key>CFBundleTypeName</key>
+			<string>eMule Collection</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>Mule.icns</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>emulecollection</string>
+			</array>
+			<key>CFBundleTypeMIMETypes</key>
+			<array>
+				<string>application/x-emulecollection</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
 			<!-- Link container (JDownloader's DLC): the Hoster tab. Claimed only when
 			     Options → ed3k → Hoster asks for it (default off). -->
 			<key>CFBundleTypeName</key>

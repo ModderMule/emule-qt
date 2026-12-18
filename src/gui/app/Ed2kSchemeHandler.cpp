@@ -33,6 +33,10 @@ namespace eMule {
 
 namespace {
 int toBits(gui::FileAssociation::FileTypes t);
+
+/// appliedFileTypes() bit: the ed2k claim included .emulecollection. Not a type of its
+/// own, fromBits() ignores it; missing = claimed by an older build.
+constexpr int kCollectionBit = 16;
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -205,13 +209,18 @@ void applyDesktopIntegration(bool createLauncher)
         applyFileTypesNow(/*setDefault*/ true);
     else if (gui::FileAssociation::isStale(wanted))
         applyFileTypesNow(/*setDefault*/ false);   // moved install: new path, same claim
+    else if (wanted.ed2k && !(*applied & kCollectionBit)) {
+        // once: ed2k was claimed before .emulecollection went with it
+        gui::FileAssociation::claimFreeCollections();
+        theUiState.setAppliedFileTypes(*applied | kCollectionBit);
+    }
     // not taken back by itself (#121): say where to
     if (const auto taken = gui::FileAssociation::takenTypes(wanted); taken.any()) {
         QStringList names;
         if (taken.torrent)
             names << QStringLiteral(".torrent/magnet:");
         if (taken.ed2k)
-            names << QStringLiteral("ed2k:/ed3k:");
+            names << QStringLiteral("ed2k:/ed3k:/.emulecollection");
         if (taken.nzb)
             names << QStringLiteral(".nzb");
         if (taken.dlc)
@@ -237,7 +246,7 @@ void adoptClaimedFileTypes()
     theUiState.setAssociateTorrentFiles(claimed.torrent);
     theUiState.setAssociateEd2kLinks(claimed.ed2k);
     theUiState.setAssociateDlcFiles(claimed.dlc);
-    theUiState.setAppliedFileTypes(toBits(claimed));
+    theUiState.setAppliedFileTypes(toBits(claimed) & ~kCollectionBit);   // an older build's claim
 }
 
 void claimNoFileTypes()
@@ -285,7 +294,7 @@ namespace {
 
 int toBits(gui::FileAssociation::FileTypes t)
 {
-    return (t.nzb ? 1 : 0) | (t.torrent ? 2 : 0) | (t.ed2k ? 4 : 0) | (t.dlc ? 8 : 0);
+    return (t.nzb ? 1 : 0) | (t.torrent ? 2 : 0) | (t.ed2k ? 4 | kCollectionBit : 0) | (t.dlc ? 8 : 0);
 }
 
 } // namespace

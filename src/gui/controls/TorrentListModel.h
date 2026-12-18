@@ -57,6 +57,7 @@ enum TorrentBarRoles : int {
     kTorrentBarPausedRole,                   ///< muted palette
     kTorrentBarCompleteRole,                 ///< solid green
     kTorrentBarSourcesRole,                  ///< peers + seeds connected; 0 = red missing parts
+    kTorrentBarLackRole,                     ///< QByteArray lackMap: buckets no peer has, red
     kTorrentBarMoveRole,                     ///< moving: 0-100 moved, -1 = unknown; invalid = not moving
 };
 
@@ -96,6 +97,7 @@ struct TorrentRow {
     qint64 seedingSeconds = 0;
     int queuePosition = -1;
     QByteArray pieceMap;
+    QByteArray lackMap;      ///< per bucket: 1 = missing and with no peer; empty = none
     int pieces = 0;
     int pieceLength = 0;
     int numFiles = 0;
@@ -131,6 +133,7 @@ struct TorrentFileRow {
     qint64 size = 0;
     qint64 done = 0;
     int priority = 4;    ///< 0 skip .. 7 maximum
+    bool lacking = false;   ///< a missing piece no connected peer has
 
     [[nodiscard]] bool operator==(const TorrentFileRow&) const = default;
 };

@@ -26,6 +26,28 @@ public:
 
     /// Colour of one bucket. Public for tests.
     [[nodiscard]] static QColor bucketColor(quint8 share, bool hasSources, bool paused);
+
+protected:
+    /// The percentage on the bar: Display > show percentage
+    [[nodiscard]] virtual bool showsPercent() const;
+};
+
+/// Progress of the pane's Files tab: the same bar with its percentage always on it. Plain
+/// text without ext controls and for folders (no kTorrentBarRole data).
+class TorrentFileProgressDelegate : public TorrentProgressDelegate {
+    Q_OBJECT
+
+public:
+    using TorrentProgressDelegate::TorrentProgressDelegate;
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override;
+
+    /// Whether @p index is drawn as a bar. Public for tests.
+    [[nodiscard]] static bool drawsBar(const QModelIndex& index);
+
+protected:
+    [[nodiscard]] bool showsPercent() const override { return true; }
 };
 
 } // namespace eMule

@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file FileAssociation.h
-/// @brief Registering .nzb, .torrent, .dlc, magnet:, ed3k: and ed2k: with the desktop, on all three platforms.
+/// @brief Registering .nzb, .torrent, .dlc, .emulecollection, magnet:, ed3k: and ed2k: with the desktop, on all three platforms.
 ///
 /// The application registers *itself*, because there is nothing else to do it
 /// with: bundle-win.ps1 produces a bare zip and bundle-linux.sh a bare tarball,
@@ -44,7 +44,7 @@ struct FileTypes {
     bool nzb = false;
     /// .torrent (application/x-bittorrent) and the magnet: scheme
     bool torrent = false;
-    /// the ed2k: scheme, and ed3k: with it (wizard, Options → General)
+    /// the ed2k: scheme, with it ed3k:, .ed3kset and .emulecollection (wizard, Options → General)
     bool ed2k = false;
     /// .dlc link containers (the Hoster tab; Options → ed3k → Hoster, default off)
     bool dlc = false;
@@ -145,6 +145,11 @@ void setMenuEntry(bool on);
 /// or updated install). False when nothing is written, and on macOS.
 [[nodiscard]] bool isStale(FileTypes types);
 
+/// For an install that claimed ed2k: before .emulecollection went with it: takes the
+/// extension when no other app opens it. Windows only: on Linux isStale() sees the old
+/// entry, on macOS Info.plist declares it.
+void claimFreeCollections();
+
 /// Claims @p types for this executable and gives up the others (only while still
 /// ours). Idempotent. @p setDefault false rewrites the entries only, without making
 /// us the default app again (Linux `xdg-mime default`). On macOS giving up hands the
@@ -159,6 +164,9 @@ inline constexpr auto kNzbMimeType = "application/x-nzb";
 inline constexpr auto kTorrentMimeType = "application/x-bittorrent";
 /// No registration either; the name other Linux download managers use for .dlc.
 inline constexpr auto kDlcMimeType = "application/x-dlc";
+
+/// eMule's own file list; no registration.
+inline constexpr auto kCollectionMimeType = "application/x-emulecollection";
 
 /// An ed3k folder (a set's manifest); ours alone.
 inline constexpr auto kEd3kSetMimeType = "application/x-ed3kset";

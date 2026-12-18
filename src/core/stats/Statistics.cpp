@@ -747,6 +747,7 @@ void Statistics::rebaseCumulative(const Preferences& prefs)
     b.bt = prefs.cumBt();
     b.hoster = prefs.cumHoster();
     b.ed3k = prefs.cumEd3k();
+    Ed3kCounterSampler::heal(b.ed3k);
 
     m_connAvgDownBase = prefs.connAvgDownRate();
     m_connAvgUpBase = prefs.connAvgUpRate();

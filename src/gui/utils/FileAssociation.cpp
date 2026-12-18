@@ -1,5 +1,5 @@
 /// @file FileAssociation.cpp
-/// @brief Registering .nzb, .torrent, .dlc, magnet:, ed3k: and ed2k: with the desktop — implementation.
+/// @brief Registering .nzb, .torrent, .dlc, .emulecollection, magnet:, ed3k: and ed2k: with the desktop — implementation.
 
 #include "utils/FileAssociation.h"
 
@@ -41,6 +41,10 @@ constexpr auto kDlcMimeFileName = "emuleqt-dlc.xml";
 /// .ed3kset, an ed3k folder: goes with the ed2k/ed3k links
 constexpr auto kEd3kSetProgId = "eMuleQt.ed3kset";
 constexpr auto kEd3kSetMimeFileName = "emuleqt-ed3kset.xml";
+/// .emulecollection: goes with the ed2k/ed3k links too
+constexpr auto kCollectionExt = ".emulecollection";
+constexpr auto kCollectionProgId = "eMuleQt.emulecollection";
+constexpr auto kCollectionMimeFileName = "emuleqt-collection.xml";
 
 /// setMenuEntry(): off writes the claims entry hidden, and no bare launcher
 bool s_menuEntry = true;
@@ -106,7 +110,8 @@ QStringList xdgMimeTypes(FileTypes types)
         out << QLatin1String(kTorrentMimeType) << QStringLiteral("x-scheme-handler/magnet");
     // ed3k goes with ed2k; each switch on its own (#111)
     if (types.ed2k)
-        out << QStringLiteral("x-scheme-handler/ed2k") << QStringLiteral("x-scheme-handler/ed3k") << QLatin1String(kEd3kSetMimeType);
+        out << QStringLiteral("x-scheme-handler/ed2k") << QStringLiteral("x-scheme-handler/ed3k") << QLatin1String(kEd3kSetMimeType)
+            << QLatin1String(kCollectionMimeType);
     if (types.dlc)
         out << QLatin1String(kDlcMimeType);
     return out;
@@ -278,6 +283,17 @@ QList<DesktopFile> desktopFiles(const QString& exePath, const QString& dataHome,
                           .arg(QLatin1String(kTorrentMimeType), QLatin1String(kDesktopId))});
     }
     if (types.ed2k) {
+        files.append({QDir(dataHome).filePath(QStringLiteral("mime/packages/%1").arg(kCollectionMimeFileName)),
+                      QStringLiteral(
+                          "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                          "<mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\n"
+                          "  <mime-type type=\"%1\">\n"
+                          "    <comment>eMule collection</comment>\n"
+                          "    <icon name=\"%2\"/>\n"
+                          "    <glob pattern=\"*.emulecollection\"/>\n"
+                          "  </mime-type>\n"
+                          "</mime-info>\n")
+                          .arg(QLatin1String(kCollectionMimeType), QLatin1String(kDesktopId))});
         files.append({QDir(dataHome).filePath(QStringLiteral("mime/packages/%1").arg(kEd3kSetMimeFileName)),
                       QStringLiteral(
                           "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -477,6 +493,7 @@ QList<RegistryValue> registryValues(const QString& exePath, FileTypes types)
         urlScheme(QStringLiteral("ed2k"), QStringLiteral("URL:eD2K Protocol"));
         urlScheme(QStringLiteral("ed3k"), QStringLiteral("URL:eD3K Protocol"));
         fileType(QStringLiteral(".ed3kset"), QLatin1String(kEd3kSetProgId), QStringLiteral("ed3k Folder"));
+        fileType(QLatin1String(kCollectionExt), QLatin1String(kCollectionProgId), QStringLiteral("eMule Collection File"));
     }
     if (types.dlc)
         fileType(QStringLiteral(".dlc"), QLatin1String(kDlcProgId), QStringLiteral("DLC Link Container"));
@@ -567,6 +584,7 @@ QList<Target> targetsOf(FileTypes types)
     if (types.ed2k) {
         out.append({true, QStringLiteral("ed2k")});
         out.append({true, QStringLiteral("ed3k")});
+        out.append({false, QStringLiteral("emulecollection")});   // other eMule builds declare it too
         // .ed3kset: ours by Info.plist (rank Owner), nobody else's
     }
     if (types.dlc)
@@ -753,6 +771,8 @@ bool isStale(FileTypes)
     return false;
 }
 
+void claimFreeCollections() {}
+
 bool unregisterFileTypes(QString& error)
 {
     return applyFileTypes({}, error);
@@ -856,6 +876,7 @@ QList<std::pair<QString, QString>> choiceTargets(FileTypes types)
         out.emplaceBack(QStringLiteral("ed2k"), QString());
         out.emplaceBack(QStringLiteral("ed3k"), QString());
         out.emplaceBack(QStringLiteral(".ed3kset"), QLatin1String(kEd3kSetProgId));
+        out.emplaceBack(QLatin1String(kCollectionExt), QLatin1String(kCollectionProgId));
     }
     if (types.dlc)
         out.emplaceBack(QStringLiteral(".dlc"), QLatin1String(kDlcProgId));
@@ -905,6 +926,29 @@ bool isStale(FileTypes types)
     return false;
 }
 
+void claimFreeCollections()
+{
+    const QString ext = QLatin1String(kCollectionExt);
+    const QString ownProgId = QLatin1String(kCollectionProgId);
+    QSettings classes(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes"), QSettings::NativeFormat);
+    if (!isOurs(openCommand(classes, QStringLiteral("ed2k"))) || !foreignUserChoice(ext, ownProgId).isEmpty())
+        return;
+    // the merged view: an original eMule may be registered for the whole machine. A ProgId
+    // without a command is what an uninstalled one left behind
+    const QSettings root(QStringLiteral("HKEY_CLASSES_ROOT"), QSettings::NativeFormat);
+    const QString progId = root.value(ext + QStringLiteral("/.")).toString();
+    if (!progId.isEmpty() && !openCommand(root, progId).isEmpty())
+        return;
+    for (const auto& value : registryValues(exePath(), {.ed2k = true})) {
+        if (value.key != ext && !value.key.startsWith(ownProgId))
+            continue;
+        const QString path = value.key + QStringLiteral("/.");   // default values only
+        classes.setValue(path, value.value);
+    }
+    if (QString error; !finish(classes, error))
+        logWarning(error);
+}
+
 bool applyFileTypes(FileTypes types, QString& error, bool setDefault)
 {
     QSettings classes(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes"),
@@ -920,6 +964,7 @@ bool applyFileTypes(FileTypes types, QString& error, bool setDefault)
         dropScheme(classes, QStringLiteral("ed2k"));
         dropScheme(classes, QStringLiteral("ed3k"));
         dropFileType(classes, QStringLiteral(".ed3kset"), QLatin1String(kEd3kSetProgId));
+        dropFileType(classes, QLatin1String(kCollectionExt), QLatin1String(kCollectionProgId));
     }
     if (!types.dlc)
         dropFileType(classes, QStringLiteral(".dlc"), QLatin1String(kDlcProgId));
@@ -1066,6 +1111,8 @@ bool isStale(FileTypes types)
         return file.open(QIODevice::ReadOnly) && file.readAll() != want.contents.toUtf8();
     });
 }
+
+void claimFreeCollections() {}
 
 bool applyFileTypes(FileTypes types, QString& error, bool setDefault)
 {

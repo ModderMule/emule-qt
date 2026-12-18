@@ -346,7 +346,8 @@ public:
                                                          uint8 version, uint16 options) const;
 
     // Kad publishing
-    bool publishSrc();
+    /// @p addressChangedAt: a record sent before it names an old address of ours, due at once.
+    bool publishSrc(time_t addressChangedAt = 0);
     bool publishNotes();
 
     void updateFileRatingCommentAvail(bool forceUpdate = false) override;

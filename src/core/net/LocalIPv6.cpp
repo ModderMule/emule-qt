@@ -46,7 +46,7 @@ namespace {
 void filterToGlobalUnicast(std::vector<LocalIPv6Address>& addrs)
 {
     std::erase_if(addrs, [](const LocalIPv6Address& a) {
-        return !a.address.isIPv6() || !a.address.isPublicIP();
+        return !a.address.isIPv6() || !a.address.isPublicIP() || a.address.isIPv6LinkLocal();
     });
 }
 
@@ -458,7 +458,7 @@ void classifyByPrefixLifetime(std::vector<LocalIPv6Address>& addrs)
 
 Address selectPreferredIPv6(const IPv6PrivacyReport& report, bool preferTemporary)
 {
-    // Lab mode passes ::1, ULA and link-local as "public": a real global address still
+    // Lab mode passes ::1 and ULA as "public": a real global address still
     // wins, or a session dialed from ::1 to a global server fails with host unreachable.
     if (Address::labNetworkMode()) {
         IPv6PrivacyReport global = report;
@@ -492,7 +492,7 @@ Address resolveIPv6Override(const QString& overrideLiteral,
         return fail(QStringLiteral("publicIPv6Override '%1' is not a valid IPv6 literal — ignoring")
                         .arg(trimmed));
 
-    if (!wanted.isPublicIP())
+    if (!wanted.isPublicIP() || wanted.isIPv6LinkLocal())
         return fail(QStringLiteral("publicIPv6Override %1 is not a global-unicast address — ignoring")
                         .arg(wanted.toString()));
 
@@ -659,7 +659,7 @@ Address selectPreferredIPv6Pass(const IPv6PrivacyReport& report, bool preferTemp
 {
     const auto pick = [&report](auto&& predicate) -> Address {
         for (const auto& a : report.addresses) {
-            if (a.tentative || !a.address.isPublicIP())
+            if (a.tentative || !a.address.isPublicIP() || a.address.isIPv6LinkLocal())
                 continue;
             if (predicate(a))
                 return a.address;

@@ -8,6 +8,7 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QIcon>
+#include <QSet>
 #include <QWidget>
 
 class QPushButton;
@@ -44,6 +45,8 @@ public:
     /// The rows of GetEd3kRooms.
     void setRooms(const QCborArray& rooms);
     [[nodiscard]] const QCborArray& rooms() const { return m_rooms; }
+    /// Rooms (hex) with unread posts and no tab: red rows, as a tab would be.
+    void setUnread(const QSet<QString>& rooms);
 
 signals:
     /// @p room hex; empty for Join and Create; the link for Paste.

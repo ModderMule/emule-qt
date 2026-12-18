@@ -33,6 +33,7 @@ public:
     bool answerPing = true;
     bool answerRequests = true;  ///< everything but Handshake/Subscribe/Ping
     std::function<void(const IpcMessage&)> onRequest;
+    std::function<IpcMessage(const IpcMessage&)> syncLogs;   ///< the SyncLogs reply; unset: no lines
 
     MockCore()
     {
@@ -114,6 +115,8 @@ private:
                 reply(msg);
             return;
         case IpcMsgType::SyncLogs:
+            push(syncLogs ? syncLogs(msg) : IpcMessage::makeResult(msg.seqId(), true, QCborArray{}));
+            return;
         case IpcMsgType::GetServerMessages:
             reply(msg, QCborArray{});
             return;

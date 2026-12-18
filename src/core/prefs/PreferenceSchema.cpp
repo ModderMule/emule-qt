@@ -331,7 +331,8 @@ using Kind = PrefSpec::Kind;
                          "again when needed. 0 = auto (2 % of RAM, 64-512 MiB)."));
     t << advanced(number("ed3kKadStoreMiB", 0, Preferences::kMaxEd3kKadStoreMiB, "MiB",
                          "RAM for the Kad records this node stores for other nodes; over it new ones are "
-                         "refused (BUSY). 0 = default (128 MiB). Applies at the next node start."));
+                         "refused (BUSY). 0 = chosen at the next node start: 256 MiB with more than 40 GiB of RAM, "
+                         "else 128. Applies at the next node start."));
     t << flag("ed3kRoomHistoryStore", "Keep the recent posts of ed3k rooms on disk, shown again after a restart.");
     t << advanced(number("ed3kRoomHistoryMax", Preferences::kMinEd3kRoomHistoryMax, Preferences::kMaxEd3kRoomHistoryMax, "",
                          "Posts kept per ed3k room, in memory and on disk."));

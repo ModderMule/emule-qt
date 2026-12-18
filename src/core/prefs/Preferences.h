@@ -416,6 +416,10 @@ public:
     void setConnectionChecker(bool val);
     [[nodiscard]] QString connectionCheckerUrl() const;
     void setConnectionCheckerUrl(const QString& val);
+    /// New shared files are gathered this long before the next OFFERFILES, 0 = off.
+    /// YAML only (server.offerBatchSecs), no GUI.
+    [[nodiscard]] uint32 serverOfferBatchSecs() const;
+
     /// Seconds between URL checks. YAML only (network.connectionCheckInterval), no GUI.
     [[nodiscard]] uint32 connectionCheckInterval() const;
     void setConnectionCheckInterval(uint32 val);
@@ -1795,6 +1799,9 @@ public:
     [[nodiscard]] int btSeedChokingAlgorithm() const;
     /// YAML only (bittorrent.mixedModeAlgorithm): TCP next to uTP; 0 prefer TCP, 1 peer proportional
     [[nodiscard]] int btMixedModeAlgorithm() const;
+    /// YAML only (bittorrent.stopTrackerTimeoutSecs): a stop waits this long (0–30 s) for trackers
+    /// to answer "stopped"; 0 = they are not told.
+    [[nodiscard]] int btStopTrackerTimeoutSecs() const;
 
     /// <config>/BT: session state, resume files, the torrents-only IP list
     [[nodiscard]] QString btStateDir() const;
@@ -1956,7 +1963,8 @@ public:
     void setEd3kHashRamMiB(int val);
     static constexpr int kMaxEd3kHashRamMiB = 65536;
     /// RAM of the ed3k engine for the Kad records it stores for other nodes, MiB; over it a
-    /// store is answered BUSY. 0 = default (128 MiB). Next node start (ed3k.kadStoreMiB).
+    /// store is answered BUSY. 0 = not chosen yet: the node start sets it by the RAM (256 over
+    /// 40 GiB, else 128). Next node start (ed3k.kadStoreMiB, no GUI).
     [[nodiscard]] int ed3kKadStoreMiB() const;
     void setEd3kKadStoreMiB(int val);
     static constexpr int kMaxEd3kKadStoreMiB = 65536;

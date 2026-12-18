@@ -64,6 +64,7 @@
 #include "utils/PanelPoller.h"
 #include "utils/PreviewLauncher.h"
 #include "utils/NzbDrop.h"
+#include "utils/LinkDrop.h"
 #ifdef EMULE_HAVE_BITTORRENT
 #include "utils/TorrentLinks.h"
 #endif
@@ -1216,6 +1217,33 @@ void MainWindow::dropEvent(QDropEvent* event)
         });
         return;
     }
+    if (const QStringList collections = gui::collectionDropFiles(event->mimeData()); !collections.isEmpty()) {
+        event->acceptProposedAction();
+        QTimer::singleShot(0, this, [this, collections] {
+            for (const QString& path : collections)
+                emit fileDropped(path);
+        });
+        return;
+    }
+    if (QStringList links = droppedLinks(event->mimeData()); !links.isEmpty()) {
+        event->acceptProposedAction();
+        // eD2K links in one go: one question for the lot
+        QStringList ed2k;
+        links.removeIf([&ed2k](const QString& link) {
+            const bool isEd2k = link.startsWith(QStringLiteral("ed2k:"), Qt::CaseInsensitive);
+            if (isEd2k)
+                ed2k << link;
+            return isEd2k;
+        });
+        if (!ed2k.isEmpty())
+            links.prepend(ed2k.join(QLatin1Char('\n')));
+        // not modal inside the drop: the drag source waits for it
+        QTimer::singleShot(0, this, [this, links] {
+            for (const QString& link : links)
+                emit linkDropped(link);
+        });
+        return;
+    }
 #ifdef EMULE_HAVE_HOSTER_JD
     // Hoster downloads off: the drop is taken, and the prompt names the switch
     if (m_hosterPanel && !gui::containerDropFiles(event->mimeData()).isEmpty() && !thePrefs.hosterDownloadsOn()) {
@@ -2105,6 +2133,7 @@ void MainWindow::onSubmitBugReport()
             if (resp.isValid())
                 *netInfo = RichTextCopy::plainText(NetworkInfoDialog::infoHtml(resp.fieldMap(1), true, false));
         });
+        m_ipc->fetchAllLogs();   // tabs not on screen hold no new lines
     }
     BugReportDialog dlg(m_serverPanel->logWidget(), m_ipc ? m_ipc->coreVersion() : QString(),
                         [stats] { return stats ? stats->treeText(false) : QString(); },
@@ -3551,8 +3580,18 @@ void MainWindow::setStatusRole(QLabel* label, int role)
         : QStringLiteral("color: %1;").arg(roleColorName(static_cast<TextRole>(role))));
 }
 
+QStringList MainWindow::droppedLinks(const QMimeData* mime)
+{
+    QStringList links = gui::linkDropLinks(mime);
+    if (!thePrefs.ed3kEnabled())
+        links.removeIf([](const QString& link) { return link.startsWith(QStringLiteral("ed3k:"), Qt::CaseInsensitive); });
+    return links;
+}
+
 bool MainWindow::isOurDrop(const QMimeData* mime)
 {
+    if (!gui::collectionDropFiles(mime).isEmpty() || !droppedLinks(mime).isEmpty())
+        return true;
     if (!gui::nzbDropCandidates(mime).isEmpty())
         return true;
     if (thePrefs.ed3kEnabled() && !gui::ed3kFolderDropFiles(mime).isEmpty())

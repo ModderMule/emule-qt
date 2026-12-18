@@ -185,6 +185,8 @@
     <ClCompile Include="..\..\src\gui\utils\ClientIcons.cpp" />
     <ClCompile Include="..\..\src\gui\controls\TorrentFileTree.cpp" />
     <ClCompile Include="..\..\src\gui\controls\TorrentPieceGrid.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\TorrentProgressDelegate.cpp" />
+    <ClCompile Include="..\..\src\gui\controls\BarShader.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\TorrentDetailsDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\EditTrackersDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\TorrentCreatorDialog.cpp" />
@@ -226,6 +228,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\controls\TorrentPieceGrid.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\controls\TorrentProgressDelegate.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\TorrentDetailsDialog.h">

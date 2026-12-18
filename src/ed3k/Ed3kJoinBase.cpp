@@ -1986,12 +1986,8 @@ void Ed3kJoinBase::keepBlob(const QString& owner, const QByteArray& data, const 
     Kept kept = readKept(owner);
     if (std::ranges::any_of(kept.blobs, [&](const Kept::Blob& b) { return b.root == *root; }))
         return;
-    const QString dir = keptDir(owner);
-    QDir().mkpath(dir);
-    if (!writeBlob(QDir(dir).filePath(blobFile(*root)), spanOf(data))) {
-        logWarning(QStringLiteral("cannot keep \"%1\" in %2").arg(name, dir));
-        return;
-    }
+    // was: writeBlob; its fsync on the main thread took as long as a busy disk does
+    writeBlobLater(QDir(keptDir(owner)).filePath(blobFile(*root)), spanOf(data));
     kept.blobs.push_back({*root, name});
     writeKept(owner, kept);
 }

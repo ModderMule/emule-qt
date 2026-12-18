@@ -269,6 +269,7 @@ public:
     void setPublishedHook(std::function<void(const QStringList&)> hook) { m_published = std::move(hook); }
     /// Tests: caps Busy/EndedEarly retry waits at @p seconds (0: none); hoster-told waits stay.
     void setRetryCapForTests(int seconds) { m_retryCap = seconds; }
+    void setTrafficTtlForTests(qint64 ms) { m_trafficTtlMs = ms; }
 
     /// Ed3kShared shares @p root now (eMule's share list hashed the file): it serves it from
     /// here on, the join lets go without closing it. Like Ed3kDownloads::releaseShare.
@@ -656,6 +657,8 @@ private:
     [[nodiscard]] static bool isActive(State s);
     /// Checks the stored login @p a in the background when its last check is @p ttlMs old.
     void checkInBackground(const Ed3kHosterAccount& a, qint64 ttlMs);
+    /// True while the traffic left of @p host's own limited login is being asked: a start waits.
+    [[nodiscard]] bool awaitTraffic(const QString& host);
     /// Its last check (or failure) is younger than @p ttlMs: no new check due.
     [[nodiscard]] bool accountFresh(const Ed3kHosterAccount& a, qint64 ttlMs) const;
     /// The hoster @p host belongs to: its plugin's main domain once the resolver named its
@@ -678,6 +681,12 @@ private:
     void startRootless(Entry& e);
     /// linkAsk when a stream is free; else Queued and tried by the tick.
     void askOpen(Entry& e);
+    /// Queued until a stream of its hoster is free; a peer's link elsewhere goes meanwhile.
+    void queueBusy(Entry& e);
+    /// Every stream streamsAt(@p host) allows is in use at @p site (siteOf()).
+    [[nodiscard]] bool siteFull(const QString& site, const QString& host) const;
+    /// Queued links of hosters with a free stream again are asked in this tick.
+    void wakeFreeSites(qint64 now);
     [[nodiscard]] int activeStreams() const;
 
     /// The core asks the resolver.
@@ -1057,6 +1066,13 @@ private:
     std::map<std::uint64_t, PeerLink> m_peerLinks;
     /// opens waiting for their part file to be prefilled, by link
     std::map<std::uint64_t, Ask> m_preparing;
+    /// links the core took to open, its Resolve not here yet
+    struct Opening {
+        QString site;
+        qint64 at = 0;
+    };
+    std::map<std::uint64_t, Opening> m_opening;
+    QHash<QString, QString> m_fullSites;   ///< siteOf() → a host of it: no free stream at the last look
     /// puzzle → item and siteOf(host), to clear the state on answer
     struct AskedPuzzle {
         quint32 item = 0;
@@ -1071,6 +1087,8 @@ private:
     std::map<const void*, std::function<bool(Ed3kResolver::TaskId)>> m_foreignTasks;   ///< setForeignTasksOf
     bool m_resolverReady = false;   ///< last resolver available(), for retryNotReady
     int m_retryCap = 0;             ///< setRetryCapForTests
+    /// A limited login's traffic left counts this long for new downloads, then it is asked again
+    qint64 m_trafficTtlMs = 5 * 60 * 1000;
     /// block writes off the main thread; last: its worker stops before the rest goes
     BlockFileWriter m_writer{this};
 };

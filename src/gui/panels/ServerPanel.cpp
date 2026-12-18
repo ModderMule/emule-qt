@@ -33,6 +33,7 @@
 #include "app/SkinIcons.h"
 #include "utils/ArgStr.h"
 
+#include <QPointer>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCborArray>
@@ -703,6 +704,12 @@ void ServerPanel::setupUi()
 
     // Left column: server list (top) + log tabs (bottom)
     m_logWidget = new LogWidget;
+    // No polling, only whether the log is on screen: the core sends just the tab shown
+    auto* logPoller = new PanelPoller(m_logWidget, {});
+    logPoller->setOnScreenHook([log = QPointer<LogWidget>(m_logWidget)](bool on) {
+        if (log)   // the poller, its child, goes after it
+            log->setOnScreen(on);
+    });
 
     m_vertSplitter->addWidget(createServerListPanel());
     m_vertSplitter->addWidget(m_logWidget);

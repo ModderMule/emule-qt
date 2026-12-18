@@ -20,6 +20,17 @@ yml_bool() {
     esac
 }
 
+# Host networking: the container sees the host's own NICs (ethernet type, not a
+# veth/macvlan peer whose iflink points elsewhere). In a bridge only eth0 = veth.
+host_network() {
+    for d in /sys/class/net/*; do
+        [ "${d##*/}" = lo ] && continue
+        [ "$(cat "$d/type" 2>/dev/null)" = 1 ] || continue
+        [ "$(cat "$d/iflink" 2>/dev/null)" = "$(cat "$d/ifindex" 2>/dev/null)" ] && return 0
+    done
+    return 1
+}
+
 # -- PUID/PGID ---------------------------------------------------------------
 if [ "$(id -u)" = "0" ]; then
     PUID="${PUID:-1000}"
@@ -65,6 +76,22 @@ if [ ! -f "$PREFS" ]; then
     TCP_PORT="${EMULEQT_TCP_PORT:-4662}"
     UDP_PORT="${EMULEQT_UDP_PORT:-$TCP_PORT}"
 
+    BT_PORT="${EMULEQT_BT_PORT:-6881}"
+    WEB_PORT="${EMULEQT_WEB_PORT:-4711}"
+    IPC_PORT="${EMULEQT_IPC_PORT:-4712}"
+
+    # UPnP: auto = on with host networking only. In a bridge the router would map
+    # the host's port to the container's private address, never reaching it; behind
+    # Gluetun all traffic goes through the VPN.
+    UPNP="${EMULEQT_UPNP:-auto}"
+    if [ "$(echo "$UPNP" | tr '[:upper:]' '[:lower:]')" = auto ]; then
+        UPNP=0
+        if [ "$(yml_bool "${EMULEQT_GLUETUN:-0}")" = false ] && host_network; then
+            UPNP=1
+            log "Host networking detected: UPnP/NAT-PMP port mapping on"
+        fi
+    fi
+
     NICK_LINE=""
     [ -z "${EMULEQT_NICK:-}" ] || NICK_LINE="  nick: \"${EMULEQT_NICK}\""
 
@@ -81,7 +108,10 @@ ed3k:
   udpPort: ${TCP_PORT}
 
 upnp:
-  enableUPnP: false
+  enableUPnP: $(yml_bool "$UPNP")
+
+bittorrent:
+  listenPort: ${BT_PORT}
 
 directories:
   incomingDir: "${DATA_DIR}/incoming"
@@ -90,14 +120,14 @@ directories:
 
 ipc:
   enabled: true
-  port: 4712
-  listenAddress: "0.0.0.0"
+  port: ${IPC_PORT}
+  listenAddress: "${EMULEQT_IPC_LISTEN:-0.0.0.0}"
   tokens:
     - "${IPC_TOKEN}"
 
 webserver:
   enabled: $(yml_bool "${EMULEQT_WEB:-1}")
-  port: 4711
+  port: ${WEB_PORT}
   listenAddress: ""
   adminPassword: "${ADMIN_HASH}"
   restApiEnabled: $(yml_bool "${EMULEQT_REST:-0}")

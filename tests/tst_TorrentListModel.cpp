@@ -262,6 +262,12 @@ void tst_TorrentListModel::barRoles()
     QVERIFY(a.data(kTorrentBarPausedRole).toBool());
     QVERIFY(!a.data(kTorrentBarCompleteRole).toBool());
     QVERIFY(b.data(kTorrentBarCompleteRole).toBool());
+    // parts no peer has
+    QCborMap lacking = row(QStringLiteral("a"), QStringLiteral("A"), 100, 0.25, 3);
+    lacking.insert(QStringLiteral("lackMap"), QByteArray("\x01\x00\x00", 3));
+    model.upsertRow(torrentRowFromCbor(lacking));
+    QCOMPARE(a.data(kTorrentBarLackRole).toByteArray(), QByteArray("\x01\x00\x00", 3));
+    QVERIFY(b.data(kTorrentBarLackRole).toByteArray().isEmpty());
     // bar roles belong to the Progress column only
     QVERIFY(!model.index(0, TorrentListModel::ColName).data(kTorrentBarRole).isValid());
 }

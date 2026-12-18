@@ -289,9 +289,10 @@ void AppContext::recordServerObservedIP(const Address& candidate, const Address&
 namespace {
 
 /// A value is only usable as our own public IPv6 if it is genuinely global-unicast.
+/// Lab mode (filterLANIPs off) widens that, but link-local reaches no peer even there.
 [[nodiscard]] bool isUsablePublicIPv6(const Address& a)
 {
-    return a.isIPv6() && a.isPublicIP();
+    return a.isIPv6() && a.isPublicIP() && !a.isIPv6LinkLocal();
 }
 
 } // namespace
@@ -707,16 +708,8 @@ void AppContext::noteIPv6GateChange()
 void AppContext::noteKadSourceIPv6()
 {
     const Address published = shouldAdvertisePublicIPv6() ? publicIPv6() : Address{};
-    if (published == m_kadSourceIPv6)
-        return;
-    m_kadSourceIPv6 = published;
-    // the records out there name the old address (or none): republish them all now, as aMule
-    // does (AdvertisedIPv6.h ShouldRepublishKadSources); the publish budget spreads them
-    if (sharedFileList) {
-        sharedFileList->clearKadSourcePublish();
-        logInfo(QStringLiteral("Kad: advertised IPv6 now %1, republishing sources")
-                    .arg(published.isNull() ? QStringLiteral("none") : published.toString()));
-    }
+    if (sharedFileList)   // compares with what the records name, over a restart too
+        sharedFileList->noteKadSourceIPv6(published, std::time(nullptr));
 }
 
 void AppContext::recordPeerObservedIPv6(const Address& candidate, const QByteArray& peerKey)

@@ -155,6 +155,7 @@
 #include "utils/OtherFunctions.h"
 #include "utils/Log.h"
 #include "utils/SafeRemove.h"
+#include "utils/SystemMemory.h"
 #include "utils/ArgStr.h"
 
 #include <QCoreApplication>
@@ -2051,7 +2052,11 @@ void DaemonApp::startWebServer()
     m_webServer->setEventHub(m_eventHub);
 
     m_webServer->setLogProvider([] {
+        // One flat page: the newest lines of all channels together
+        constexpr size_t kMaxLines = 500;
         auto entries = DaemonApp::logsSince(0);
+        if (entries.size() > kMaxLines)
+            entries.erase(entries.begin(), entries.end() - kMaxLines);
         QString text;
         for (const auto& e : entries) {
             text += QDateTime::fromSecsSinceEpoch(e.timestamp).toString(QStringLiteral("HH:mm:ss"));
@@ -2407,6 +2412,12 @@ void DaemonApp::applyEd3kConfig()
         settings.lan = thePrefs.ed3kLan();
         settings.forceOpen = thePrefs.ed3kForceOpen();
         settings.network = network;
+        if (thePrefs.ed3kKadStoreMiB() == 0) {   // first start (or reset to 0): by this machine's RAM
+            const auto mem = systemMemory();
+            thePrefs.setEd3kKadStoreMiB(ed3k::Ed3kSettings::storeMiBFor(mem ? mem->total : 0));
+            thePrefs.saveInBackground();
+            logInfo(QStringLiteral("ed3k: Kad record store set to %1 MiB").arg(thePrefs.ed3kKadStoreMiB()));
+        }
         settings.storeMiB = static_cast<std::uint32_t>(thePrefs.ed3kKadStoreMiB());
         if (bind) {
             settings.bindAddress = *bind;
@@ -3279,9 +3290,9 @@ void DaemonApp::installLogForwarder()
     // First touch, so the relay is created here on the main thread -- it forwards
     // from the thread it lives on. Lines logged before the IPC server exists reach
     // nobody and stay buffered for SyncLogs.
-    connect(s_logRelay(), &Ipc::LogRelay::ready, this, [this](const IpcMessage& msg) {
+    connect(s_logRelay(), &Ipc::LogRelay::ready, this, [this](const std::vector<Ipc::LogEntry>& entries) {
         if (m_ipcServer)
-            m_ipcServer->broadcast(msg);
+            m_ipcServer->sendLogs(entries);
     });
     s_previousHandler = qInstallMessageHandler(logMessageHandler);
 }
@@ -3298,10 +3309,16 @@ void DaemonApp::removeLogForwarder()
     }
 }
 
-std::vector<Ipc::LogEntry> DaemonApp::logsSince(int64_t lastLogId)
+std::vector<Ipc::LogEntry> DaemonApp::logsSince(int64_t lastLogId, int channels)
 {
     auto* relay = s_logRelay();
-    return relay ? relay->since(lastLogId) : std::vector<Ipc::LogEntry>{};
+    return relay ? relay->since(lastLogId, channels) : std::vector<Ipc::LogEntry>{};
+}
+
+std::array<int64_t, Ipc::kLogChannelCount> DaemonApp::newestLogIds()
+{
+    auto* relay = s_logRelay();
+    return relay ? relay->newestIds() : std::array<int64_t, Ipc::kLogChannelCount>{};
 }
 
 QString DaemonApp::sessionToken()
@@ -3457,7 +3474,10 @@ void DaemonApp::noteSharedOriginsOf(const QSet<QString>& pathKeys)
         return;
     // told after the list's lock (re-entry)
     std::vector<MD4Key> hashes;
-    theApp.sharedFileList->forEachFile([&](KnownFile* f) {
+    QSet<QString> dirs;
+    for (const QString& key : pathKeys)
+        dirs.insert(key.left(std::max<qsizetype>(key.lastIndexOf(u'/'), 0)));
+    theApp.sharedFileList->forEachFileIn(dirs, [&](KnownFile* f) {
         if (!pathKeys.contains(SharedFileList::pathKey(f->filePath())))
             return;
         noteSharedOrigin(f);

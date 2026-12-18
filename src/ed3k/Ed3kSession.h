@@ -73,6 +73,11 @@ struct Ed3kSettings {
     bool forceOpen = false;      ///< operator/tests: address open, no NAT tests (§9.2 first nodes)
     std::uint32_t smallNetS = 0; ///< tests: Kad of a few nodes connected this long after the first answer; 0 = default (45 s)
     std::uint32_t storeMiB = 0;  ///< RAM for Kad records of others (pref ed3k.kadStoreMiB); 0 = default (128 MiB)
+    /// The first start's kadStoreMiB for a machine with @p totalRam bytes (0 = unknown).
+    [[nodiscard]] static constexpr int storeMiBFor(std::uint64_t totalRam)
+    {
+        return totalRam > (40ull << 30) ? 256 : 128;
+    }
     /// contacts before a Kad store/publish runs (bootstrap.md §4.1); 0 = default: 10, or 1 on a
     /// named network (tests, live rigs of a few nodes)
     std::uint32_t storeMinContacts = 0;
@@ -410,6 +415,7 @@ private:
     QTimer m_timer;
     QTimer m_badSaveTimer;
     QTimer m_roomsSaveTimer;   ///< rooms blob after posts (held history)
+    QTimer m_publishSaveTimer;   ///< publish.dat every kPublishSaveEvery
     QTimer m_clockSaveTimer;   ///< clock.dat every kClockSaveEvery (a crash keeps the times)
     QByteArray m_clockSaved;   ///< clock blob last written
     QTimer m_pinTimer;   ///< looks at IPv6SourcePin (LocalIPv6 moves it on a rescan)

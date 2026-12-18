@@ -53,6 +53,9 @@
     <QtMoc Include="IpcTls.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <ClInclude Include="LogChannels.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <QtMoc Include="LogRelay.h">
       <Filter>Header Files</Filter>
     </QtMoc>

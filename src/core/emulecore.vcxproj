@@ -287,6 +287,7 @@
     <ClCompile Include="net\LastCommonRouteFinder.cpp" />
     <ClCompile Include="net\ListenSocket.cpp" />
     <ClCompile Include="net\DefaultGateway.cpp" />
+    <ClCompile Include="net\ProxiedPeerCheck.cpp" />
     <ClCompile Include="net\RouterLocator.cpp" />
     <ClCompile Include="portmap\PortMapTypes.cpp" />
     <ClCompile Include="portmap\PortMapWire.cpp" />
@@ -666,6 +667,7 @@
     <ClInclude Include="utils\BlockRuns.h" />
     <ClInclude Include="utils\OtherFunctions.h" />
     <ClInclude Include="net\DefaultGateway.h" />
+    <ClInclude Include="net\ProxiedPeerCheck.h" />
     <ClInclude Include="net\RouterLocator.h" />
     <ClInclude Include="portmap\PortMapTypes.h" />
     <ClInclude Include="portmap\PortMapWire.h" />

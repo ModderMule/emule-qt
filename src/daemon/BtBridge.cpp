@@ -198,6 +198,7 @@ QCborMap toCbor(const bt::BtTorrentRow& r)
         {QStringLiteral("seedingSeconds"), r.seedingSeconds},
         {QStringLiteral("queuePosition"), r.queuePosition},
         {QStringLiteral("pieceMap"), r.pieceMap},
+        {QStringLiteral("lackMap"), r.lackMap},
         {QStringLiteral("pieces"), r.pieces},
         {QStringLiteral("pieceLength"), r.pieceLength},
         {QStringLiteral("numFiles"), r.numFiles},
@@ -318,11 +319,11 @@ QCborMap addResultToCbor(const bt::BtAddResult& r)
     };
 }
 
-QCborMap detailsToCbor(const QString& id)
+QCborMap detailsToCbor(const QString& id, bool withPieces)
 {
     QCborArray files;
-    for (const auto& f : s_session->files(id))
-        files.append(QCborMap{
+    for (const auto& f : withPieces ? s_session->filesWithPieces(id) : s_session->files(id)) {
+        QCborMap m{
             {QStringLiteral("index"), f.index},
             {QStringLiteral("path"), f.path},
             {QStringLiteral("size"), f.size},
@@ -330,7 +331,14 @@ QCborMap detailsToCbor(const QString& id)
             {QStringLiteral("priority"), f.priority},
             {QStringLiteral("pad"), f.pad},
             {QStringLiteral("availability"), f.availability},
-        });
+            {QStringLiteral("lacking"), f.lacking},
+        };
+        if (!f.pieceMap.isEmpty())
+            m.insert(QStringLiteral("pieceMap"), f.pieceMap);
+        if (!f.lackMap.isEmpty())
+            m.insert(QStringLiteral("lackMap"), f.lackMap);
+        files.append(m);
+    }
     QCborArray peers;
     for (const auto& p : s_session->peers(id))
         peers.append(QCborMap{
@@ -1117,6 +1125,7 @@ bt::BtSettings settingsFromPrefs()
     s.maxUploadsPerTorrent = thePrefs.btMaxUploadsPerTorrent();
     s.seedChokingAlgorithm = thePrefs.btSeedChokingAlgorithm();
     s.mixedModeAlgorithm = thePrefs.btMixedModeAlgorithm();
+    s.stopTrackerTimeoutSecs = thePrefs.btStopTrackerTimeoutSecs();
     s.antiLeech = thePrefs.btAntiLeech();
     s.banLeecherClients = thePrefs.btBanLeecherClients();
     s.antiLeechSkipPrivate = thePrefs.btAntiLeechSkipPrivate();
@@ -1244,10 +1253,13 @@ void dispatchRequest(const IpcMessage& msg, const std::function<void(const IpcMe
     }
     case IpcMsgType::ReannounceTorrent: boolResult(s_session->reannounce(id)); break;
     case IpcMsgType::GetTorrentDetails:
-        if (!s_session->torrent(id))
+        if (const auto t = s_session->torrent(id)) {
+            QCborMap details = detailsToCbor(id, msg.fieldBool(1));
+            details.insert(QStringLiteral("paused"), t->paused);
+            reply(IpcMessage::makeResult(seq, true, details));
+        } else {
             boolResult(false);
-        else
-            reply(IpcMessage::makeResult(seq, true, detailsToCbor(id)));
+        }
         break;
     case IpcMsgType::SetTorrentFilePriorities: {
         QList<int> prio;

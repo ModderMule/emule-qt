@@ -16,11 +16,14 @@
 #include <libtorrent/version.hpp>
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
@@ -45,6 +48,7 @@ private slots:
     void proxySettingsMap();
     void uploadSlotsMap();
     void chokingAndMixedModeMap();
+    void stopWaitsShortlyForTrackers();
     void i2pAddPolicy();
     void defaultTrackersPolicy();
     void defaultTrackersOnAdd();
@@ -150,6 +154,54 @@ void tst_BtSmoke::chokingAndMixedModeMap()
     QCOMPARE(BtSettingsMap::toPack(s).get_int(sp::mixed_mode_algorithm), int(sp::peer_proportional));
     s.seedChokingAlgorithm = 2;
     QCOMPARE(BtSettingsMap::toPack(s).get_int(sp::seed_choking_algorithm), int(sp::anti_leech));
+}
+
+// a tracker that never answers "stopped" holds the stop for stopTrackerTimeoutSecs, not 5 s
+void tst_BtSmoke::stopWaitsShortlyForTrackers()
+{
+    using sp = libtorrent::settings_pack;
+    BtSettings s;
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(sp::stop_tracker_timeout), 2);
+    s.stopTrackerTimeoutSecs = 0;
+    QCOMPARE(BtSettingsMap::toPack(s).get_int(sp::stop_tracker_timeout), 0);
+
+    // answers "started"; "stopped" comes while stop() blocks this thread, so never answered
+    QTcpServer tracker;
+    QVERIFY(tracker.listen(QHostAddress::LocalHost));
+    int answered = 0;
+    connect(&tracker, &QTcpServer::newConnection, this, [&] {
+        QTcpSocket* c = tracker.nextPendingConnection();
+        connect(c, &QTcpSocket::readyRead, c, [c, &answered] {
+            if (!c->readAll().contains("\r\n\r\n"))
+                return;
+            c->write("HTTP/1.0 200 OK\r\nContent-Length: 27\r\n\r\nd8:intervali1800e5:peers0:e");
+            c->disconnectFromHost();
+            ++answered;
+        });
+    });
+
+    QTemporaryDir dir;
+    s.stopTrackerTimeoutSecs = 1;
+    s.listenPort = 0;
+    s.dht = false;
+    s.lsd = false;
+    s.bindAddresses = {QStringLiteral("127.0.0.1")};
+    s.stateDir = dir.filePath(QStringLiteral("BT"));
+    s.downloadDir = dir.filePath(QStringLiteral("Incoming"));
+    BtSession session;
+    session.start(s);
+    const auto added = session.addMagnet(
+        QStringLiteral("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&tr=http://127.0.0.1:%1/announce")
+            .arg(tracker.serverPort()));
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(answered > 0, 10000);
+    QTest::qWait(500);   // libtorrent takes the answer
+    QElapsedTimer took;
+    took.start();
+    session.stop();
+    const qint64 ms = took.elapsed();
+    QVERIFY2(ms >= 500, qPrintable(QStringLiteral("no wait for the tracker: %1 ms").arg(ms)));
+    QVERIFY2(ms < 3500, qPrintable(QStringLiteral("stop took %1 ms").arg(ms)));
 }
 
 // blocked at start: the session comes up paused, unblocking resumes it
@@ -279,6 +331,23 @@ void tst_BtSmoke::fileAvailability()
     QCOMPARE(rows.size(), 2);
     QCOMPARE(rows.at(0).availability, 1.0);
     QCOMPARE(rows.at(1).availability, 0.5);   // piece 1 missing, piece 2 has a peer
+
+    // the torrent's red buckets: piece 1 is with nobody
+    libtorrent::typed_bitfield<libtorrent::piece_index_t> here(3, false);
+    here.set_bit(libtorrent::piece_index_t{2});
+    QCOMPARE(BtTorrentView::lackMap(here, {2, 0, 1}), QByteArray("\x00\x01\x00", 3));
+    QVERIFY(BtTorrentView::lackMap(here, {2, 1, 0}).isEmpty());   // ours lacks nowhere
+    QVERIFY(BtTorrentView::lackMap(here, {}).isEmpty());          // counts unknown
+
+    // each file's own pieces: piece 2 is here, piece 1 with nobody
+    QBitArray have(3);
+    have.setBit(2);
+    for (BtFileRow& f : rows)
+        BtTorrentView::filePieces(f, atp.ti->layout(), have, {2, 0, 1});
+    QCOMPARE(rows.at(0).pieceMap, QByteArray(1, '\0'));
+    QVERIFY(rows.at(0).lackMap.isEmpty());
+    QCOMPARE(rows.at(1).pieceMap, QByteArray("\x00\xff", 2));
+    QCOMPARE(rows.at(1).lackMap, QByteArray("\x01\x00", 2));
 
     // seeding: libtorrent sends no counts → N/A
     rows = BtTorrentView::files(*atp.ti, {}, {}, {});

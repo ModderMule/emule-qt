@@ -81,6 +81,9 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
   slot after a minute and 20 pieces), 1 = fastest upload (default), 2 = anti-leech;
   `bittorrent.mixedModeAlgorithm` 0 = prefer TCP (default), 1 = peer proportional (TCP
   throttled while uTP peers are active).
+- Stop: trackers are told "stopped" and waited for at most `bittorrent.stopTrackerTimeoutSecs`
+  (YAML only, default 2, 0–30; libtorrent's own default is 5). 0 = not told, no wait: they list
+  us as a peer until they time us out.
 - LSD while `bindAddress` selects an interface: off, as libtorrent binds LSD to
   `0.0.0.0:6771` regardless. YAML only: `bittorrent.lsdWhenBound: true` keeps it on.
 

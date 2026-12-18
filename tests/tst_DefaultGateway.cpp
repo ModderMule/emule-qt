@@ -9,6 +9,7 @@
 #include "TestHelpers.h"
 #include "net/DefaultGateway.h"
 #include "net/RouterLocator.h"
+#include "net/ProxiedPeerCheck.h"
 
 #include <QTest>
 
@@ -104,6 +105,11 @@ private slots:
     // -- platform backend --------------------------------------------------
     void platform_lookupIsSaneOrEmpty();
     void platform_allGatewaysIncludeBestRoute();
+
+    // ProxiedPeerCheck (docker-proxy hides peer addresses)
+    void proxied_gatewayOnlyWarnsOnce();
+    void proxied_otherPeerClearsSuspicion();
+    void proxied_sameNonGatewayPeerStaysQuiet();
 };
 
 // ---------------------------------------------------------------------------
@@ -483,6 +489,46 @@ void tst_DefaultGateway::coverInternet_defaultOrBothHalves()
     QVERIFY(!routesCoverInternet({route("10.128.0.0", 10, "40"), route("10.128.0.1", 32, "40")}, vpn));
     QVERIFY(!routesCoverInternet({route("0.0.0.0", 1, "40"), route("::", 1, "40")}, vpn));
     QVERIFY(!routesCoverInternet({route("0.0.0.0", 0, "11")}, vpn));
+}
+
+namespace {
+ProxiedPeerCheck::GatewayLookup dockerBridge()
+{
+    return [] { return std::vector<Address>{Address::fromString(QStringLiteral("172.17.0.1"))}; };
+}
+} // namespace
+
+void tst_DefaultGateway::proxied_gatewayOnlyWarnsOnce()
+{
+    ProxiedPeerCheck check(dockerBridge());
+    const Address gw = Address::fromString(QStringLiteral("172.17.0.1"));
+    for (int i = 1; i < ProxiedPeerCheck::kThreshold; ++i)
+        QVERIFY(!check.notePeer(gw));
+    QVERIFY(check.notePeer(gw));
+    QVERIFY(check.done());
+    QVERIFY(!check.notePeer(gw));   // once only
+}
+
+void tst_DefaultGateway::proxied_otherPeerClearsSuspicion()
+{
+    ProxiedPeerCheck check(dockerBridge());
+    const Address gw = Address::fromString(QStringLiteral("172.17.0.1"));
+    QVERIFY(!check.notePeer(Address::fromString(QStringLiteral("2001:db8::5"))));   // v6 ignored
+    QVERIFY(!check.notePeer(gw));
+    QVERIFY(!check.notePeer(Address::fromString(QStringLiteral("93.184.216.34"))));
+    QVERIFY(check.done());
+    for (int i = 0; i < ProxiedPeerCheck::kThreshold; ++i)
+        QVERIFY(!check.notePeer(gw));
+}
+
+void tst_DefaultGateway::proxied_sameNonGatewayPeerStaysQuiet()
+{
+    // one LAN test client dialling again and again is no proxy
+    ProxiedPeerCheck check(dockerBridge());
+    const Address lan = Address::fromString(QStringLiteral("192.168.1.20"));
+    for (int i = 0; i < ProxiedPeerCheck::kThreshold; ++i)
+        QVERIFY(!check.notePeer(lan));
+    QVERIFY(check.done());
 }
 
 #include "tst_DefaultGateway.moc"

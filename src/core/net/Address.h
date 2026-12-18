@@ -101,6 +101,9 @@ public:
     /// True if this is a private/LAN/loopback/link-local address.
     [[nodiscard]] bool isLan() const;
 
+    /// fe80::/10: valid on one link only and useless without a scope id, so never advertised.
+    [[nodiscard]] bool isIPv6LinkLocal() const;
+
     // -- Conversion ------------------------------------------------------------
 
     /// Convert between IPv4 and IPv4-mapped IPv6.

@@ -29,6 +29,7 @@
 #include <QElapsedTimer>
 #include <QDir>
 #include <QPointer>
+#include <QRandomGenerator>
 #include <QFile>
 #include <QFileInfo>
 #include <QThread>
@@ -68,6 +69,9 @@ constexpr int kMaxWriteFailures = 3;
 constexpr int kDiskCheckIntervalMs = 2000;
 /// A work folder on its way out (releaseWorkDir)
 constexpr QLatin1StringView kRemovingSuffix{".removing"};
+/// The sweep of part files without an item waits this long after the start, at random
+constexpr int kPartSweepMinSecs = 2 * 60;
+constexpr int kPartSweepMaxSecs = 10 * 60;
 /// Marks the work folders this run put aside: start()'s sweep leaves them to deleteWorkDir(),
 /// an extraction may still read them.
 const QString& runTag()
@@ -263,6 +267,13 @@ void UsenetQueue::start()
                 removeDirTree(dir.filePath(name));
     });
 
+    // part files without an item: not while the app opens
+    if (!m_partsSwept) {
+        m_partsSwept = true;
+        QTimer::singleShot(std::chrono::seconds(QRandomGenerator::global()->bounded(kPartSweepMinSecs, kPartSweepMaxSecs)),
+                           this, [this, started = QDateTime::currentDateTime()] { sweepOrphanedParts(started); });
+    }
+
     // The counter is process-wide and monotonic, so the first tick's delta must
     // not include everything read before this start.
     m_lastWireBytes = NntpSocket::totalWireBytesRead();
@@ -276,6 +287,44 @@ void UsenetQueue::start()
     m_tickTimer->start();
 
     dispatch();
+}
+
+void UsenetQueue::sweepOrphanedParts(const QDateTime& before)
+{
+    if (!m_running)
+        return;
+    QSet<QString> landing;
+    for (int i = 0; i < std::max(1, thePrefs.categoryCount()); ++i)
+        landing.insert(QDir::cleanPath(thePrefs.usenetDirForCategory(i)));
+    QStringList work;
+    for (const QString& temp : thePrefs.tempDirs())
+        if (!temp.isEmpty())
+            work << QDir(temp).filePath(QStringLiteral("Usenet"));
+    landing.remove(QDir::cleanPath(QString()));
+
+    // the folders and one level below: package folders, an item's work folder
+    QThreadPool::globalInstance()->start([self = QPointer(this), before, dirs = QStringList(landing.values()) + work] {
+        QSet<QString> stateIds;
+        for (const QString& path : UsenetQueueStore::listStateFiles())
+            stateIds.insert(QFileInfo(path).completeBaseName());
+        std::vector<PartLeftover> found;
+        const QStringList mask{u'*' + QString(Preferences::kUsenetPartSuffix)};
+        const auto list = [&](const QString& dir) {
+            for (const QFileInfo& fi : QDir(dir).entryInfoList(mask, QDir::Files | QDir::Hidden | QDir::NoSymLinks))
+                if (fi.lastModified() < before)
+                    found.push_back({fi.absoluteFilePath(), fi.size(), fi.lastModified()});
+        };
+        for (const QString& dir : dirs) {
+            list(dir);
+            for (const QString& sub : QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks))
+                list(QDir(dir).filePath(sub));
+        }
+        if (!found.empty() && self)
+            QMetaObject::invokeMethod(self, [self, found = std::move(found), stateIds, before]() mutable {
+                if (self)
+                    self->removeOrphanedParts(std::move(found), stateIds, before);
+            }, Qt::QueuedConnection);
+    });
 }
 
 void UsenetQueue::waitForRestore()
@@ -2077,6 +2126,63 @@ void UsenetQueue::finishRestore(quint64 gen)
         return;   // stopped, or an add took it up first
     m_restoreThread.join();
     adoptRestored(std::exchange(m_restored, {}), true);
+}
+
+void UsenetQueue::removeOrphanedParts(std::vector<PartLeftover> found, const QSet<QString>& stateIds,
+                                      const QDateTime& before)
+{
+    if (!m_running)
+        return;
+    // an item being finished has part files in the Usenet folder that it has not named yet
+    if (!m_itemsRestored || std::ranges::any_of(m_items, [](const auto& rt) { return rt->postRunning; })) {
+        QTimer::singleShot(std::chrono::seconds(kPartSweepMaxSecs), this, [this, before] { sweepOrphanedParts(before); });
+        return;
+    }
+    // listed names come composed on macOS
+    const auto nfc = [](const QString& path) { return QDir::cleanPath(path).normalized(QString::NormalizationForm_C); };
+    QSet<QString> ids;
+    QSet<QString> keep;
+    QStringList workDirs;
+    for (const auto& rt : m_items) {
+        const UsenetQueueItem& item = *rt->item;
+        ids.insert(item.id);
+        workDirs << QDir::cleanPath(item.workDir(thePrefs.usenetTempDir())) + u'/';
+        for (const auto& st : item.files)
+            keep.insert(nfc(st.tempPath));
+        for (const auto& pending : item.pendingPublish)
+            keep.insert(nfc(pending.staged));
+    }
+    // a sidecar that could not be read: its parts cannot be told from leftovers
+    if (!std::ranges::all_of(stateIds, [&](const QString& id) { return ids.contains(id); })) {
+        logUsenetDebug(QStringLiteral("Usenet: part files not cleaned up, a stored item is not in the queue"));
+        return;
+    }
+    std::erase_if(found, [&](const PartLeftover& f) {
+        return keep.contains(nfc(f.path))
+               || std::ranges::any_of(workDirs, [&](const QString& dir) { return f.path.startsWith(dir); });
+    });
+    if (found.empty())
+        return;
+    QThreadPool::globalInstance()->start([found = std::move(found)] {
+        int removed = 0;
+        qint64 bytes = 0;
+        for (const PartLeftover& f : found) {
+            const QFileInfo now(f.path);
+            if (!now.exists() || now.size() != f.size || now.lastModified() != f.modified)
+                continue;   // in use again
+            if (!QFile::remove(f.path))
+                continue;
+            ++removed;
+            bytes += f.size;
+            // an item's own work folder goes with its last part; a folder with more in it stays
+            const QDir dir = now.dir();
+            if (QFileInfo(dir.absolutePath()).dir().dirName() == QLatin1StringView("Usenet"))
+                (void)QDir().rmdir(dir.absolutePath());
+        }
+        if (removed > 0)
+            logUsenet(QStringLiteral("Usenet: removed %1 part file(s) of downloads no longer in the queue (%2)")
+                          .arg(argStr(removed), argStr(formatByteSize(static_cast<uint64>(bytes)))));
+    });
 }
 
 void UsenetQueue::startWorkers()

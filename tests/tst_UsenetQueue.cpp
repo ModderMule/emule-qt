@@ -240,6 +240,7 @@ private slots:
     void aPar2NameSurvivesARestart();
     void aSidecarWithNoPar2NameKeyReadsAsUnknown();
     void theStateWriterCoalescesAndDebounces();
+    void partFilesWithoutAnItemAreSwept();
     void aRemoveBeatsAPendingStateSave();
     void anOldSidecarWithNoCategoryKeyLoadsAsAll();
     void deletingACategoryRemapsTheLiveQueue();
@@ -625,6 +626,59 @@ void tst_UsenetQueue::anAddRightAfterABackgroundStartSeesTheStoredItems()
     QCOMPARE(again.items().size(), 1);
     QCOMPARE(added.count(), 1);
     again.stop();
+}
+
+// `.usenetpart` files nothing in the queue owns go, those of a queued item and fresh ones stay
+void tst_UsenetQueue::partFilesWithoutAnItemAreSwept()
+{
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({});
+
+    UsenetQueue queue;
+    queue.start();
+    QString error;
+    const QString id = queue.addNzb(makeNzb(QStringLiteral("first.bin"), 2), QStringLiteral("first"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+
+    const QDateTime old = QDateTime::currentDateTime().addDays(-2);
+    const auto put = [&](const QString& path, bool fresh = false) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly) || f.write("x") != 1 || !f.flush())
+            return QString();
+        if (!fresh && !f.setFileTime(old, QFileDevice::FileModificationTime))
+            return QString();
+        return path;
+    };
+    const QString incoming = thePrefs.usenetDirForCategory(0);
+    const QString work = thePrefs.usenetTempDir();
+    const QString staged = put(incoming + QStringLiteral("/movie.mkv.usenetpart"));
+    const QString nested = put(incoming + QStringLiteral("/Release/a.mkv.usenetpart"));
+    const QString orphan = put(work + QStringLiteral("/gone-item/b.bin.usenetpart"));
+    const QString owned = put(work + u'/' + id + QStringLiteral("/first.bin.usenetpart"));
+    const QString fresh = put(incoming + QStringLiteral("/new.mkv.usenetpart"), true);
+    const QString finished = put(incoming + QStringLiteral("/Release/done.mkv"));
+    for (const QString& path : {staged, nested, orphan, owned, fresh, finished})
+        QVERIFY(!path.isEmpty());
+
+    // a stored item that is not in the queue (unreadable): nothing is deleted
+    const QString broken = put(QFileInfo(UsenetQueueStore::statePath(id)).absolutePath() + QStringLiteral("/broken.nzbstate"));
+    QVERIFY(!broken.isEmpty());
+    queue.sweepOrphanedParts(old.addDays(1));
+    QTest::qWait(300);
+    QVERIFY(QFile::exists(staged));
+    QVERIFY(QFile::remove(broken));
+
+    queue.sweepOrphanedParts(old.addDays(1));
+    QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(staged) && !QFile::exists(nested) && !QFile::exists(orphan), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QFileInfo(orphan).absolutePath()), 10000);
+    QVERIFY(QFile::exists(owned));
+    QVERIFY(QFile::exists(fresh));
+    QVERIFY(QFile::exists(finished));
+    queue.stop();
 }
 
 // #187: a queued job's work folder moves; its paths follow, it goes on, a restart keeps it

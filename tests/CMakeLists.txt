@@ -1247,6 +1247,8 @@ if(EMULE_BITTORRENT)
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/ClientIcons.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentFileTree.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentPieceGrid.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentProgressDelegate.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/controls/BarShader.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/dialogs/TorrentDetailsDialog.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/dialogs/EditTrackersDialog.cpp"
                 # Torrent Creator (#191) and the folder picker it opens
@@ -1741,6 +1743,15 @@ target_include_directories(tst_NzbDrop PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_link_libraries(tst_NzbDrop PRIVATE Qt6::Widgets)
 
+# Links and collections in a drop.
+emule_add_test(tst_LinkDrop FOLDER "Gui"
+    SOURCES tst_LinkDrop.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/LinkDrop.cpp")
+target_include_directories(tst_LinkDrop PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
+target_link_libraries(tst_LinkDrop PRIVATE eMule::Core Qt6::Widgets)
+
 # What waits for the daemon on a cold start. ExternalLinkHandler owns one of these
 # but cannot be tested itself — it reaches MainWindow — so the waiting rules were
 # split out into a header the test can compile against on its own.
@@ -2037,6 +2048,7 @@ emule_add_test(tst_LogWidget FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp")
 target_include_directories(tst_LogWidget PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui"
+    "${CMAKE_SOURCE_DIR}/src/ipc"
     "${CMAKE_SOURCE_DIR}/src/core"
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_link_libraries(tst_LogWidget PRIVATE eMule::Core Qt6::Widgets)
@@ -2088,7 +2100,8 @@ target_link_libraries(tst_TaskbarProgress PRIVATE Qt6::Widgets)
 # Its numbers, summed over every network by the daemon
 emule_add_test(tst_DownloadProgress FOLDER "Ipc"
     SOURCES tst_DownloadProgress.cpp "${CMAKE_SOURCE_DIR}/src/daemon/DownloadProgress.cpp"
-    LIBRARIES eMule::Core)
+            "${CMAKE_SOURCE_DIR}/src/daemon/UsenetBridge.cpp"
+    LIBRARIES eMule::Core eMule::Usenet)
 target_include_directories(tst_DownloadProgress PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
 
 # Link codec shared by the Server Info, chat and IRC panes — header-only, so nothing

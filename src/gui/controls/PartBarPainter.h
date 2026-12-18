@@ -76,7 +76,7 @@ inline void paintMoveBar(QPainter& painter, const QRect& rect, double percent)
 }
 
 /// Fill @p rect with one slice per byte of @p parts, each coloured by
-/// @p colorOf(byte). With @p fileSize a slice is one @p partSize of the file (the
+/// @p colorOf(byte), or colorOf(byte, index). With @p fileSize a slice is one @p partSize of the file (the
 /// last one shorter), as MFC draws; without, the slices are equal.
 template <class ColorOf>
 void paintPartBar(QPainter& painter, const QRect& rect, const QByteArray& parts, ColorOf colorOf,
@@ -92,7 +92,10 @@ void paintPartBar(QPainter& painter, const QRect& rect, const QByteArray& parts,
         // was: uint64_t(i) * PARTSIZE, start + PARTSIZE
         const uint64_t start = bySize ? uint64_t(i) * partSize : uint64_t(i);
         const uint64_t end = bySize ? start + partSize : start + 1;
-        shader.fillRange(start, end, colorOf(quint8(parts.at(i))));
+        if constexpr (std::is_invocable_v<ColorOf&, quint8, qsizetype>)
+            shader.fillRange(start, end, colorOf(quint8(parts.at(i)), i));
+        else
+            shader.fillRange(start, end, colorOf(quint8(parts.at(i))));
     }
     shader.draw(painter, rect);
 }

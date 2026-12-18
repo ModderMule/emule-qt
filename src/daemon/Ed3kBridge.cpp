@@ -592,8 +592,7 @@ int portTestSeen(quint64 nonce)
 void sampleCounters()
 {
 #ifdef EMULE_HAVE_ED3K
-    // last raw totals: the engine's own reset with each restart, a drop counts from 0
-    static std::array<std::uint64_t, 10> last{};
+    static Ed3kCounterSampler sampler;
     Statistics* stats = theApp.statistics;
     if (!s_session || !stats)
         return;
@@ -603,20 +602,19 @@ void sampleCounters()
     if (auto* e = s_session->engine())
         if (const auto sum = e->hopsTotals(s_session->now()))
             forwarded = sum->bytes;
-    const std::array<std::uint64_t, 10> now{t.recv, t.sent, st.stats.recv_file, st.stats.recv_other,
-                                            st.stats.sent_file, st.stats.sent_other, forwarded,
-                                            st.stats.punch_rounds, st.stats.punch_ok, st.stats.punch_failed};
+    Ed3kCounters now;
+    now.wireRecv = t.recv;
+    now.wireSent = t.sent;
+    now.recvFile = st.stats.recv_file;
+    now.recvOther = st.stats.recv_other;
+    now.sentFile = st.stats.sent_file;
+    now.sentOther = st.stats.sent_other;
+    now.forwarded = forwarded;
+    now.punchRounds = st.stats.punch_rounds;
+    now.punchOk = st.stats.punch_ok;
+    now.punchFailed = st.stats.punch_failed;
     Ed3kCounters& c = stats->ed3kSession();
-    uint64 Ed3kCounters::* const fields[] = {&Ed3kCounters::wireRecv, &Ed3kCounters::wireSent,
-                                             &Ed3kCounters::recvFile, &Ed3kCounters::recvOther,
-                                             &Ed3kCounters::sentFile, &Ed3kCounters::sentOther,
-                                             &Ed3kCounters::forwarded, &Ed3kCounters::punchRounds,
-                                             &Ed3kCounters::punchOk, &Ed3kCounters::punchFailed};
-    static_assert(std::size(fields) == std::tuple_size_v<decltype(now)>);
-    for (size_t i = 0; i < now.size(); ++i) {
-        c.*fields[i] += now[i] >= last[i] ? now[i] - last[i] : now[i];
-        last[i] = now[i];
-    }
+    sampler.sample(c, now);
     if (const auto* bw = BandwidthCoordinator::instance()) {
         const auto snap = bw->snapshot();
         // file rates: the wire never stops while the node runs

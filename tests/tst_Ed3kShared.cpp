@@ -1085,6 +1085,10 @@ void tst_Ed3kShared::theHashRamBudgetFollowsRamAndPrefs()
 {
     constexpr std::uint64_t MiB = 1ull << 20;
     QCOMPARE(Ed3kShared::autoHashRam(0), 256 * MiB);
+    // the Kad record store: more only above 40 GiB
+    QCOMPARE(Ed3kSettings::storeMiBFor(0), 128);
+    QCOMPARE(Ed3kSettings::storeMiBFor(40ull << 30), 128);
+    QCOMPARE(Ed3kSettings::storeMiBFor(48ull << 30), 256);
     QCOMPARE(Ed3kShared::autoHashRam(2048 * MiB), 64 * MiB);
     QCOMPARE(Ed3kShared::autoHashRam(16384 * MiB), 16384 * MiB / 100 * 2);
     QCOMPARE(Ed3kShared::autoHashRam(32768 * MiB), 512 * MiB);

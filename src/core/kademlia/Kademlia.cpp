@@ -406,7 +406,7 @@ void Kademlia::onAddressChanged()
     // address, so all are due again now (keyword/notes records carry no IP). Not in MFC
     // or aMule (aMule does it for IPv6 only); the publish budget spreads them.
     if (theApp.sharedFileList) {
-        theApp.sharedFileList->clearKadSourcePublish();
+        theApp.sharedFileList->kadIPv4Changed();
         logKad(QStringLiteral("Kad: external IPv4 changed, republishing sources"));
     }
 }

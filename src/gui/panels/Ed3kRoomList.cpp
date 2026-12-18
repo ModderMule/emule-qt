@@ -7,9 +7,11 @@
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
 #include "app/SkinIcons.h"
+#include "utils/Appearance.h"
 #include "utils/Clipboard.h"
 #include "utils/ListActivation.h"
 
+#include <QBrush>
 #include <QCborMap>
 #include <QHash>
 #include <QHBoxLayout>
@@ -89,6 +91,17 @@ void Ed3kRoomList::setRooms(const QCborArray& rooms)
             fillItem(new SortableTreeItem(m_tree), r);
     }
     m_tree->setSortingEnabled(true);
+}
+
+void Ed3kRoomList::setUnread(const QSet<QString>& rooms)
+{
+    for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
+        QTreeWidgetItem* item = m_tree->topLevelItem(i);
+        const bool unread = rooms.contains(item->data(0, Qt::UserRole).toString());
+        const QVariant color = unread ? QVariant(QBrush(roleColor(TextRole::Error))) : QVariant();
+        for (int c = 0; c < m_tree->columnCount(); ++c)
+            item->setData(c, Qt::ForegroundRole, color);
+    }
 }
 
 QIcon Ed3kRoomList::actionIcon(Action action)

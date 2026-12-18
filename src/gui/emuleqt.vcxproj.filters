@@ -343,6 +343,9 @@
     <ClCompile Include="utils\ContainerDrop.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\LinkDrop.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\Ed3kFolderFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -970,6 +973,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\ContainerDrop.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\LinkDrop.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\Ed3kFolderFile.h">

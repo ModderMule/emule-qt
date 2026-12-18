@@ -56,6 +56,7 @@ private slots:
     void cumulativeNatt_isBasePlusSessionAndFlushIsIdempotent();
     void cumulativeHoster_isBasePlusSessionAndFlushIsIdempotent();
     void cumulativeEd3k_isBasePlusSessionAndFlushIsIdempotent();
+    void ed3kSampler_otherFallsWithoutARestart();
     void overheadStatsUpdated_signal();
     void uptimeSecs_countsFromTheStartTick();
     void init_stampsStartTickOnceOnly();
@@ -666,6 +667,39 @@ void tst_Statistics::cumulativeEd3k_isBasePlusSessionAndFlushIsIdempotent()
     stats.flushCumulativeToPrefs(prefs, {});
     QCOMPARE(prefs.cumEd3k(), total);
     QCOMPARE(stats.cumulativeEd3k(), total);
+}
+
+// "Other" counts a block until it is complete, then the block is file data: the fall was
+// taken for an engine restart and the whole total added again
+void tst_Statistics::ed3kSampler_otherFallsWithoutARestart()
+{
+    Ed3kCounterSampler sampler;
+    Ed3kCounters c;
+    Ed3kCounters now;
+    now.wireRecv = 1000;
+    now.recvOther = 1000;
+    sampler.sample(c, now);
+    now.wireRecv = 1100;
+    now.recvFile = 900;
+    now.recvOther = 200;
+    sampler.sample(c, now);
+    QCOMPARE(c.recvOther, uint64{200});
+    QCOMPARE(c.recvFile, uint64{900});
+    QCOMPARE(c.wireRecv, uint64{1100});
+
+    // the engine starts again: its counts from 0 are added
+    now.recvFile = 100;
+    now.recvOther = 50;
+    now.wireRecv = 1250;
+    sampler.sample(c, now);
+    QCOMPARE(c.recvOther, uint64{250});
+    QCOMPARE(c.recvFile, uint64{1000});
+    QCOMPARE(c.wireRecv, uint64{1250});
+
+    // what was stored too high goes back under the wire total
+    c.recvOther = 1'000'000;
+    Ed3kCounterSampler::heal(c);
+    QCOMPARE(c.recvOther, uint64{250});
 }
 
 void tst_Statistics::overheadStatsUpdated_signal()

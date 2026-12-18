@@ -8,8 +8,11 @@
 /// the next due time and a fingerprint of the files published under it. A
 /// stored time is honoured only while the fingerprint still matches: a file
 /// added or removed while we were offline makes the keyword due at once.
+/// The source times themselves are in known.met; here is the own address those
+/// records name, so one that changed while we were offline is seen at the start.
 
 #include "kademlia/KadUInt128.h"
+#include "net/Address.h"
 #include "utils/Types.h"
 #include "utils/VersionedRecordFile.h"
 
@@ -23,7 +26,7 @@
 namespace eMule {
 
 inline constexpr auto kKadPublishFileName = "kadpublish.dat";
-inline constexpr uint8 kKadPublishFileVersion = 1;
+inline constexpr uint8 kKadPublishFileVersion = 2;   // 1: no addresses, still read
 /// Resave cadence while something changed.
 inline constexpr time_t kKadPublishResaveSecs = 600;
 /// More keywords than any share produces; a larger file is not ours.
@@ -45,6 +48,15 @@ public:
 
     void note(const kad::UInt128& keywordID, time_t due, const Fingerprint& files);
 
+    /// Our addresses as the source records out there name them; null: none, or not known.
+    [[nodiscard]] const Address& sourceIPv4() const { return m_sourceIPv4; }
+    [[nodiscard]] const Address& sourceIPv6() const { return m_sourceIPv6; }
+    /// Source records sent before this name an old address; 0: none.
+    [[nodiscard]] time_t sourcesChangedAt() const { return m_sourcesChangedAt; }
+    void setSourceIPv4(const Address& addr);
+    void setSourceIPv6(const Address& addr);
+    void setSourcesChangedAt(time_t at);
+
     [[nodiscard]] bool isDirty() const { return m_dirty; }
     [[nodiscard]] size_t count() const { return m_records.size(); }
 
@@ -58,6 +70,9 @@ private:
     };
 
     std::map<kad::UInt128, Record> m_records;
+    Address m_sourceIPv4;
+    Address m_sourceIPv6;
+    time_t m_sourcesChangedAt = 0;
     bool m_dirty = false;
 };
 

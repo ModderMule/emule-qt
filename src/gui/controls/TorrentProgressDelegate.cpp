@@ -77,14 +77,16 @@ void TorrentProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIte
             BarShader::fillBarRect(*painter, bar, bucketColor(0, sources, paused), useFlatBar(),
                                    barDepth3D());
         } else {
-            paintPartBar(*painter, bar, map, [sources, paused](quint8 share) {
-                return bucketColor(share, sources, paused);
+            const QByteArray lack = index.data(kTorrentBarLackRole).toByteArray();
+            paintPartBar(*painter, bar, map, [&](quint8 share, qsizetype bucket) {
+                const bool lacking = bucket < lack.size() && lack.at(bucket) != 0;
+                return bucketColor(share, sources && !lacking, paused);
             });
         }
         paintProgressStrip(*painter, bar, index.data(kTorrentBarPercentRole).toDouble());
     }
 
-    if (thePrefs.showDwlPercentage())
+    if (showsPercent())
         paintPercentText(*painter, bar, opt.font, index.data(Qt::DisplayRole).toString());
 
     painter->restore();
@@ -95,6 +97,25 @@ QSize TorrentProgressDelegate::sizeHint(const QStyleOptionViewItem& option,
 {
     Q_UNUSED(index);
     return {option.rect.width(), std::max(option.fontMetrics.height() + 4, 16)};
+}
+
+bool TorrentProgressDelegate::showsPercent() const
+{
+    return thePrefs.showDwlPercentage();
+}
+
+void TorrentFileProgressDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
+                                        const QModelIndex& index) const
+{
+    if (drawsBar(index))
+        TorrentProgressDelegate::paint(painter, option, index);
+    else
+        QStyledItemDelegate::paint(painter, option, index);
+}
+
+bool TorrentFileProgressDelegate::drawsBar(const QModelIndex& index)
+{
+    return thePrefs.showExtControls() && index.data(kTorrentBarRole).isValid();
 }
 
 } // namespace eMule

@@ -11,7 +11,10 @@
 ///   - defer even an own-thread append, so a line logged inside a broadcast
 ///     cannot re-enter it;
 ///   - cost one wakeup per burst, not one per line;
-///   - keep the newest kMaxBuffered lines for SyncLogs.
+///   - keep the newest kMaxBuffered lines of each channel for SyncLogs, so a busy
+///     tab cannot push out the main log.
+///
+/// LogFeed cuts the lines to the channels one client follows.
 
 #include "LogRelay.h"
 
@@ -40,13 +43,11 @@ class Recorder {
 public:
     explicit Recorder(QThread* owner) : m_owner(owner) {}
 
-    void record(const IpcMessage& msg)
+    void record(const std::vector<LogEntry>& entries)
     {
         std::lock_guard lock(m_mutex);
-        // One frame per flush, a row per line
-        const QCborArray rows = msg.fieldArray(0);
-        for (const auto& row : rows)
-            m_ids.push_back(row.toArray().at(0).toInteger());
+        for (const auto& entry : entries)
+            m_ids.push_back(entry.id);
         if (QThread::currentThread() != m_owner)
             ++m_offThread;
     }
@@ -95,6 +96,15 @@ void appendLine(LogRelay& relay, const QString& text)
     relay.append(QStringLiteral("emule.usenet"), QtInfoMsg, text);
 }
 
+std::vector<LogEntry> linesOf(const QSignalSpy& spy, int emission)
+{
+    return spy.at(emission).at(0).value<std::vector<LogEntry>>();
+}
+
+constexpr int kLog = logChannelBit(LogChannel::Log);
+constexpr int kKad = logChannelBit(LogChannel::Kad);
+constexpr int kEd3kKad = logChannelBit(LogChannel::Ed3kKad);
+
 } // namespace
 
 class tst_LogRelay : public QObject {
@@ -109,12 +119,15 @@ private slots:
     void burst_isOneFrame();
     void ring_capsAtMaxAndKeepsNewest();
     void push_carriesWireFields();
+    void channels_followTheTabs();
+    void busyChannel_keepsTheMainLog();
+    void feed_sendsFollowedLinesAndOneNoteForTheRest();
 };
 
 void tst_LogRelay::initTestCase()
 {
-    // QSignalSpy stores the IpcMessage argument as a QVariant.
-    qRegisterMetaType<IpcMessage>();
+    // QSignalSpy stores the argument as a QVariant.
+    qRegisterMetaType<std::vector<LogEntry>>();
 }
 
 void tst_LogRelay::workerThreads_forwardOnOwnerThreadOnly()
@@ -125,7 +138,7 @@ void tst_LogRelay::workerThreads_forwardOnOwnerThreadOnly()
     // Direct, so the lambda runs wherever ready() is emitted. An auto connection
     // would queue a stray worker-thread emit back to this thread and hide it.
     connect(&relay, &LogRelay::ready, &relay,
-            [&recorder](const IpcMessage& msg) { recorder.record(msg); },
+            [&recorder](const std::vector<LogEntry>& entries) { recorder.record(entries); },
             Qt::DirectConnection);
 
     std::vector<std::jthread> workers;
@@ -181,14 +194,14 @@ void tst_LogRelay::burst_coalescesIntoOneWakeup()
     QCoreApplication::sendPostedEvents(&relay, QEvent::MetaCall);
     QCOMPARE(wakeups.count, 1);
     QCOMPARE(spy.count(), 1);
-    QCOMPARE(spy.at(0).at(0).value<IpcMessage>().fieldArray(0).size(), 40);
+    QCOMPARE(linesOf(spy, 0).size(), size_t(40));
 
     // The flush re-armed: the next line posts its own instead of being stranded.
     appendLine(relay, QStringLiteral("NNTP: connected"));
     QCoreApplication::sendPostedEvents(&relay, QEvent::MetaCall);
     QCOMPARE(wakeups.count, 2);
     QCOMPARE(spy.count(), 2);
-    QCOMPARE(spy.at(1).at(0).value<IpcMessage>().fieldArray(0).size(), 1);
+    QCOMPARE(linesOf(spy, 1).size(), size_t(1));
 }
 
 void tst_LogRelay::burst_isOneFrame()
@@ -203,7 +216,9 @@ void tst_LogRelay::burst_isOneFrame()
     QCoreApplication::sendPostedEvents(&relay, QEvent::MetaCall);
 
     QCOMPARE(spy.count(), 1);
-    const auto msg = spy.at(0).at(0).value<IpcMessage>();
+    const auto frames = LogFeed().frames(linesOf(spy, 0));
+    QCOMPARE(frames.size(), size_t(1));
+    const IpcMessage& msg = frames.front();
     QCOMPARE(msg.type(), IpcMsgType::PushLogBatch);
     const QCborArray rows = msg.fieldArray(0);
     QCOMPARE(rows.size(), 300);
@@ -242,7 +257,9 @@ void tst_LogRelay::push_carriesWireFields()
     QCOMPARE(spy.count(), 1);
 
     // The row layout IpcClient::replayLogEntries reads, same as a SyncLogs entry.
-    const auto msg = spy.at(0).at(0).value<IpcMessage>();
+    const auto frames = LogFeed().frames(linesOf(spy, 0));
+    QCOMPARE(frames.size(), size_t(1));
+    const IpcMessage& msg = frames.front();
     QCOMPARE(msg.type(), IpcMsgType::PushLogBatch);
     QCOMPARE(msg.seqId(), 0);
     QCOMPARE(msg.fieldArray(0).size(), 1);
@@ -252,6 +269,84 @@ void tst_LogRelay::push_carriesWireFields()
     QCOMPARE(row.at(2).toInteger(), qint64(QtWarningMsg));
     QCOMPARE(row.at(3).toString(), QStringLiteral("Kad: firewalled"));
     QVERIFY(qAbs(row.at(4).toInteger() - QDateTime::currentSecsSinceEpoch()) <= 2);
+}
+
+void tst_LogRelay::channels_followTheTabs()
+{
+    const auto of = [](const char* cat, QtMsgType type) { return logChannelOf(QString::fromLatin1(cat), type); };
+    QCOMPARE(of("emule.general", QtInfoMsg), LogChannel::Log);
+    QCOMPARE(of("emule.general", QtCriticalMsg), LogChannel::Log);
+    QCOMPARE(of("emule.general", QtWarningMsg), LogChannel::Verbose);
+    QCOMPARE(of("emule.serverv", QtDebugMsg), LogChannel::Verbose);
+    QCOMPARE(of("emule.net", QtInfoMsg), LogChannel::Verbose);
+    // The status bar's lines must come whatever tab is open
+    QCOMPARE(of("emule.status", QtWarningMsg), LogChannel::Log);
+    QCOMPARE(of("emule.ed3k", QtWarningMsg), LogChannel::Ed3k);
+    QCOMPARE(of("emule.ed3k", QtDebugMsg), LogChannel::Ed3kVerbose);
+    QCOMPARE(of("emule.ed3k.kad", QtDebugMsg), LogChannel::Ed3kKad);
+    QCOMPARE(of("emule.hoster", QtDebugMsg), LogChannel::HosterVerbose);
+    QCOMPARE(of("emule.hoster.upload", QtDebugMsg), LogChannel::HosterUpload);
+    QCOMPARE(of("emule.torrent", QtDebugMsg), LogChannel::TorrentVerbose);
+}
+
+void tst_LogRelay::busyChannel_keepsTheMainLog()
+{
+    LogRelay relay;
+    relay.append(QStringLiteral("emule.general"), QtInfoMsg, QStringLiteral("first"));
+    for (int i = 0; i < 3 * LogRelay::kMaxBuffered; ++i)
+        relay.append(QStringLiteral("emule.ed3k.kad"), QtDebugMsg, QStringLiteral("lookup"));
+    relay.append(QStringLiteral("emule.general"), QtInfoMsg, QStringLiteral("last"));
+
+    const auto log = relay.since(0, kLog);
+    QCOMPARE(log.size(), size_t(2));
+    QCOMPARE(log.front().message, QStringLiteral("first"));
+    QCOMPARE(relay.since(0, kEd3kKad).size(), size_t(LogRelay::kMaxBuffered));
+    QCOMPARE(relay.since(log.front().id, kLog).size(), size_t(1));
+    QVERIFY(relay.since(0, kKad).empty());
+
+    // All channels together come back in id order
+    const auto all = relay.since(0);
+    QCOMPARE(all.size(), size_t(LogRelay::kMaxBuffered + 2));
+    for (size_t i = 1; i < all.size(); ++i)
+        QVERIFY(all[i - 1].id < all[i].id);
+
+    const auto newest = relay.newestIds();
+    QCOMPARE(newest[size_t(LogChannel::Log)], log.back().id);
+    QCOMPARE(newest[size_t(LogChannel::Ed3kKad)], log.back().id - 1);
+    QCOMPARE(newest[size_t(LogChannel::Kad)], int64_t(0));
+}
+
+void tst_LogRelay::feed_sendsFollowedLinesAndOneNoteForTheRest()
+{
+    LogRelay relay;
+    relay.append(QStringLiteral("emule.general"), QtInfoMsg, QStringLiteral("main"));
+    relay.append(QStringLiteral("emule.kad"), QtDebugMsg, QStringLiteral("kad"));
+    relay.append(QStringLiteral("emule.ed3k.kad"), QtDebugMsg, QStringLiteral("ed3k kad"));
+    const auto mixed = relay.since(0);
+    const auto kadOnly = relay.since(0, kKad);
+
+    LogFeed feed;
+    feed.setChannels(kLog);
+    auto frames = feed.frames(mixed);
+    QCOMPARE(frames.size(), size_t(2));
+    QCOMPARE(frames[0].type(), IpcMsgType::PushLogBatch);
+    QCOMPARE(frames[0].fieldArray(0).size(), 1);
+    QCOMPARE(frames[0].fieldArray(0).first().toArray().at(3).toString(), QStringLiteral("main"));
+    QCOMPARE(frames[1].type(), IpcMsgType::PushLogActivity);
+    QCOMPARE(frames[1].fieldInt(0), int64_t(kKad | kEd3kKad));
+
+    // The flood behind it costs nothing
+    QVERIFY(feed.frames(kadOnly).empty());
+
+    // Kad opened: its lines come; left again: the next one is news once more
+    feed.setChannels(kLog | kKad);
+    frames = feed.frames(kadOnly);
+    QCOMPARE(frames.size(), size_t(1));
+    QCOMPARE(frames[0].type(), IpcMsgType::PushLogBatch);
+    feed.setChannels(kLog);
+    frames = feed.frames(kadOnly);
+    QCOMPARE(frames.size(), size_t(1));
+    QCOMPARE(frames[0].fieldInt(0), int64_t(kKad));
 }
 
 QTEST_GUILESS_MAIN(tst_LogRelay)

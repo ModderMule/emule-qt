@@ -342,6 +342,15 @@ void ListenSocket::admitAccepted(ClientReqSocket* reqSocket)
     }
     const Address peer = Address::fromQHostAddress(reqSocket->peerAddress());
 
+    // before the ban check: a proxied gateway address ends up banned for all peers
+    if (m_proxiedPeers.notePeer(peer)) {
+        logWarning(QStringLiteral("ListenSocket: the first %1 incoming peers all came from the default "
+                                  "gateway %2. A NAT or proxy (Docker's docker-proxy) hides the peers' "
+                                  "addresses, which breaks per-IP limits, bans and LowID callbacks. "
+                                  "In Docker use host networking (network_mode: host).")
+                       .arg(QString::number(ProxiedPeerCheck::kThreshold), ipstr(peer)));
+    }
+
     // Address-typed, so both families are checked against their own range table.  A v4
     // peer arriving on the dual-stack listener as ::ffff:a.b.c.d is normalised back to
     // Family::IPv4 by Address::fromQHostAddress, so it is matched against the v4 table

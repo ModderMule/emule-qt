@@ -331,6 +331,10 @@ public:
 signals:
     /// "Retry" in the box showCoreStartProblem() puts up.
     void coreRetryRequested();
+    /// Dropped on the window: a link (or lines of eD2K links) / an .emulecollection file.
+    /// For ExternalLinkHandler, as a clicked link or a double-clicked file.
+    void linkDropped(const QString& link);
+    void fileDropped(const QString& path);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -340,10 +344,8 @@ protected:
     void showEvent(QShowEvent* event) override;
 
     // A .nzb dropped anywhere on the window switches to the Usenet tab and is
-    // queued there. Narrow on purpose — nzbDropCandidates() accepts only .nzb
-    // files and http(s) .nzb links, so a future ed2k or collection drop is still
-    // free to be handled separately rather than swallowed here. A .torrent
-    // drop goes to the Torrents tab the same way, a .dlc/.rsdf/.ccf to the Hoster tab.
+    // queued there. A .torrent drop goes to the Torrents tab the same way, a
+    // .dlc/.rsdf/.ccf to the Hoster tab. Links and collections: linkDropped/fileDropped.
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
@@ -480,7 +482,9 @@ private:
     /// switch can recolour it.
     static void setStatusRole(QLabel* label, int role);
 
-    /// A drop the window takes: .nzb, or .torrent when built with BitTorrent.
+    /// The links of a drop we take now: ed3k ones only while ed3k is on.
+    [[nodiscard]] static QStringList droppedLinks(const QMimeData* mime);
+    /// A drop the window takes: links, collections, .nzb, .ed3kset, containers, .torrent.
     [[nodiscard]] static bool isOurDrop(const QMimeData* mime);
 
     /// Version, connection state and both rates, as MFC's tray tooltip carries.

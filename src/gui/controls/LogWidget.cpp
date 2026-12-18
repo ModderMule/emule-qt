@@ -209,6 +209,7 @@ LogWidget::LogWidget(QWidget* parent)
         auto* view = qobject_cast<LogTextView*>(m_stack->widget(index));
         if (m_unseenTabs.remove(index) && view && view->autoScroll())
             view->scrollToBottom();
+        updateChannels();
     });
 
     // Initial info message
@@ -501,6 +502,7 @@ void LogWidget::setUsenetTabVisible(bool visible)
     m_usenetTabVisible = visible;
     if (m_usenetTabIndex >= 0)
         m_tabBar->setTabVisible(m_usenetTabIndex, visible);
+    updateChannels();
 }
 
 void LogWidget::setTorrentTabVisible(bool visible, bool verbose)
@@ -511,6 +513,7 @@ void LogWidget::setTorrentTabVisible(bool visible, bool verbose)
         m_tabBar->setTabVisible(m_torrentTabIndex, visible);
     if (m_torrentVerboseTabIndex >= 0)
         m_tabBar->setTabVisible(m_torrentVerboseTabIndex, m_torrentVerboseVisible);
+    updateChannels();
 }
 
 void LogWidget::setHosterTabVisible(bool visible, bool verbose)
@@ -521,6 +524,7 @@ void LogWidget::setHosterTabVisible(bool visible, bool verbose)
         m_tabBar->setTabVisible(m_hosterTabIndex, visible);
     if (m_hosterVerboseTabIndex >= 0)
         m_tabBar->setTabVisible(m_hosterVerboseTabIndex, m_hosterVerboseVisible);
+    updateChannels();
 }
 
 void LogWidget::setLeecherTabVisible(bool visible)
@@ -528,6 +532,7 @@ void LogWidget::setLeecherTabVisible(bool visible)
     m_leecherTabVisible = visible;
     if (m_leecherTabIndex >= 0)
         m_tabBar->setTabVisible(m_leecherTabIndex, visible);
+    updateChannels();
 }
 
 void LogWidget::setEd3kTabsVisible(bool visible, bool verbose)
@@ -539,6 +544,36 @@ void LogWidget::setEd3kTabsVisible(bool visible, bool verbose)
             m_tabBar->setTabVisible(i, visible);
     if (m_ed3kVerboseTabIndex >= 0)
         m_tabBar->setTabVisible(m_ed3kVerboseTabIndex, m_ed3kVerboseVisible);
+    updateChannels();
+}
+
+int LogWidget::wantedChannels() const
+{
+    const QWidget* current = m_onScreen ? m_stack->widget(m_tabBar->currentIndex()) : nullptr;
+    int channels = 0;
+    for (int c = 0; c < Ipc::kLogChannelCount; ++c) {
+        const auto channel = static_cast<Ipc::LogChannel>(c);
+        const LogTextView* view = browserOf(channel);
+        if (view && (view == m_logBrowser || view == m_serverInfoBrowser || view == current))
+            channels |= Ipc::logChannelBit(channel);
+    }
+    return channels;
+}
+
+void LogWidget::setOnScreen(bool on)
+{
+    m_onScreen = on;
+    updateChannels();
+}
+
+void LogWidget::noteActivity(int channels)
+{
+    for (int c = 0; c < Ipc::kLogChannelCount; ++c) {
+        if (!(channels & (1 << c)))
+            continue;
+        if (LogTextView* view = browserOf(static_cast<Ipc::LogChannel>(c)))
+            noteAppended(view);
+    }
 }
 
 void LogWidget::clearAll()
@@ -766,6 +801,38 @@ void LogWidget::noteAppended(QTextBrowser* browser)
         return;
     m_unseenTabs.insert(index);
     m_tabBar->setTabTextColor(index, QColor(Qt::red));
+}
+
+LogTextView* LogWidget::browserOf(Ipc::LogChannel channel) const
+{
+    using enum Ipc::LogChannel;
+    switch (channel) {
+    case Log:            return m_logBrowser;
+    case Verbose:        return m_verboseBrowser;
+    case Leecher:        return m_leecherTabVisible ? m_leecherBrowser : m_verboseBrowser;
+    case Kad:            return m_kadBrowser;
+    case Usenet:         return m_usenetTabVisible ? m_usenetBrowser : m_logBrowser;
+    case Torrent:        return m_torrentTabVisible ? m_torrentBrowser : m_logBrowser;
+    case TorrentVerbose: return m_torrentVerboseVisible ? m_torrentVerboseBrowser : nullptr;
+    case Hoster:         return m_hosterTabVisible ? m_hosterBrowser : m_logBrowser;
+    case HosterVerbose:  return m_hosterVerboseVisible ? m_hosterVerboseBrowser : nullptr;
+    case HosterUpload:   return m_hosterUploadVisible ? m_hosterUploadBrowser : m_logBrowser;
+    case Ed3k:           return m_ed3kTabsVisible ? m_ed3kBrowser : m_logBrowser;
+    case Ed3kVerbose:    return m_ed3kVerboseVisible ? m_ed3kVerboseBrowser : nullptr;
+    case Ed3kKad:        return m_ed3kTabsVisible ? m_ed3kKadBrowser : m_logBrowser;
+    case Server:         return m_serverInfoBrowser;
+    case Count:          break;
+    }
+    return nullptr;
+}
+
+void LogWidget::updateChannels()
+{
+    const int wanted = wantedChannels();
+    if (wanted == m_wantedChannels)
+        return;
+    m_wantedChannels = wanted;
+    emit channelsWanted(wanted);
 }
 
 void LogWidget::clearHighlights()

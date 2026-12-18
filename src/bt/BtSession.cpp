@@ -115,6 +115,8 @@ constexpr qint64 kRateWindowMs = 2000;
 constexpr qint64 kRecentWindowMs = 500;
 /// a detail query asks libtorrent again at most this often (the GUI polls each second)
 constexpr qint64 kDetailAskMs = 500;
+/// peers per piece of a download no swarm copy of which is complete (red parts of its bar)
+constexpr qint64 kLackAskMs = 5000;
 /// libtorrent reports "no limit" on max_connections as (1 << 24) - 1
 constexpr int kLtNoLimit = (1 << 24) - 1;
 
@@ -1116,6 +1118,8 @@ struct BtSession::Impl {
         int trackerAsks = 0;            ///< post_trackers without their alert yet
         int staleTrackerAsks = 0;       ///< of those, asked before our last edit: ignored
         std::vector<int> availability;
+        bool lackWanted = false;        ///< the row shows its lackMap (noteLacking)
+        lt::typed_bitfield<lt::piece_index_t> pieces;   ///< here at the last status, for that map
         std::array<QElapsedTimer, 4> asked;
     };
     enum class Ask { Files, Peers, Trackers, Availability };
@@ -1241,6 +1245,10 @@ struct BtSession::Impl {
         if (!ti)
             return {};
         QList<BtFileRow> out = BtTorrentView::files(*ti, dt.progress, dt.priorities, dt.availability);
+        if (const auto hv = have.find(id); hv != have.end() && dt.lackWanted)
+            for (BtFileRow& f : out)
+                f.lacking = f.done < f.size
+                    && BtTorrentView::fileLacks(ti->layout(), lt::file_index_t{f.index}, hv->second, dt.availability);
         // report what was asked for until libtorrent has applied it
         if (auto it = pendingPriorities.find(id); it != pendingPriorities.end()) {
             constexpr qint64 kPendingCapMs = 10'000;   // no alert (unchanged / failed): trust libtorrent again
@@ -1751,6 +1759,25 @@ struct BtSession::Impl {
             meta[id] = {QString::fromStdString(p.comment), QString::fromStdString(p.created_by),
                         static_cast<qint64>(p.creation_date)};
     }
+    /// Parts no connected peer has: red in the bar. Counts are asked only while the swarm holds
+    /// less than one copy; the answer redraws the row (piece_availability_alert).
+    void noteLacking(BtTorrentRow& r, const lt::torrent_status& st)
+    {
+        const bool partial = st.has_metadata && !r.paused && st.num_peers > 0
+            && st.state == lt::torrent_status::downloading && st.distributed_copies >= 0.f && st.distributed_copies < 1.f;
+        const auto dt = details.find(r.id);
+        if (!partial) {
+            if (dt != details.end())
+                dt->second.lackWanted = false;
+            return;
+        }
+        Detail& detail = dt != details.end() ? dt->second : details[r.id];
+        detail.lackWanted = true;
+        detail.pieces = st.pieces;
+        r.lackMap = BtTorrentView::lackMap(st.pieces, detail.availability);
+        if (const QElapsedTimer& t = detail.asked[static_cast<std::size_t>(Ask::Availability)]; !t.isValid() || t.elapsed() >= kLackAskMs)
+            ask(r.id, Ask::Availability, true);
+    }
     /// BtTorrentView::row() plus what torrent_info no longer has, and the session upload
     [[nodiscard]] BtTorrentRow row(const lt::torrent_status& st)
     {
@@ -1762,6 +1789,7 @@ struct BtSession::Impl {
         CounterRate& up = torrentUp[r.id];
         up.add(rateNow(), st.total_payload_upload);
         r.rateUp = fastRate(up, r.rateUp);
+        noteLacking(r, st);
         if (storageHeld.contains(r.id)) {
             r.state = BtState::Error;
             r.error = QStringLiteral("Save folder not available: %1").arg(r.savePath);
@@ -2991,6 +3019,23 @@ QList<BtFileRow> BtSession::files(const QString& id) const
     return d->fileRows(id, d->ask(id, Impl::Ask::Files));
 }
 
+QList<BtFileRow> BtSession::filesWithPieces(const QString& id) const
+{
+    QList<BtFileRow> out = files(id);
+    const auto hv = d->have.find(id);
+    const auto ti = out.isEmpty() || hv == d->have.end() ? nullptr : d->torrentFile(id);
+    if (!ti)
+        return out;
+    // peer counts are kept fresh only while the row shows its lackMap
+    const auto dt = d->details.find(id);
+    const std::vector<int> none;
+    const std::vector<int>& avail = dt != d->details.end() && dt->second.lackWanted ? dt->second.availability : none;
+    for (BtFileRow& f : out)
+        if (!f.pad && f.done < f.size)
+            BtTorrentView::filePieces(f, ti->layout(), hv->second, avail);
+    return out;
+}
+
 std::optional<QList<BtFileRow>> BtSession::currentFiles(const QString& id) const
 {
     if (!d->handle(id).is_valid())
@@ -3661,8 +3706,18 @@ void BtSession::drainAlerts()
                     detail.trackers = tl->trackers;
             }
         } else if (auto* pa = lt::alert_cast<lt::piece_availability_alert>(a)) {
-            if (auto dt = d->details.find(d->resolveId(pa->handle.info_hashes())); dt != d->details.end())
+            const QString id = d->resolveId(pa->handle.info_hashes());
+            if (auto dt = d->details.find(id); dt != d->details.end()) {
                 dt->second.availability = pa->piece_availability;
+                if (auto row = d->rows.find(id); row != d->rows.end() && dt->second.lackWanted) {
+                    QByteArray map = BtTorrentView::lackMap(dt->second.pieces, dt->second.availability);
+                    if (map != row->second.lackMap) {
+                        row->second.lackMap = std::move(map);
+                        if (!d->candidates.contains(id))
+                            emit torrentChanged(id);
+                    }
+                }
+            }
         } else if (auto* ls = lt::alert_cast<lt::listen_succeeded_alert>(a)) {
             // one per interface and transport: the port is in the start line
             d->listening = true;

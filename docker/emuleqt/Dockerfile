@@ -153,13 +153,14 @@ ENV LANG=C.UTF-8 \
 
 VOLUME ["/config", "/data"]
 
-# eD2K TCP + eD2K/Kad UDP on one port (EMULEQT_UDP_PORT unset), web UI/REST/MCP, GUI IPC,
+# eD2K TCP + eD2K/Kad UDP on one port (EMULEQT_UDP_PORT unset), BitTorrent, web UI/REST/MCP, GUI IPC,
 # noVNC, raw VNC
-EXPOSE 4662/tcp 4662/udp 4711/tcp 4712/tcp 5800/tcp 5900/tcp
+EXPOSE 4662/tcp 4662/udp 6881/tcp 6881/udp 4711/tcp 4712/tcp 5800/tcp 5900/tcp
 
-# IPC port 4712 (0x1268) in LISTEN; a connect probe would log as an IPC client
+# IPC port (4712 = 0x1268) in LISTEN; a connect probe would log as an IPC client
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
-    CMD grep -qE ':1268 [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6 || exit 1
+    CMD p=$(printf %04X "${EMULEQT_IPC_PORT:-4712}") \
+        && grep -qE ":$p [0-9A-F]+:0000 0A" /proc/net/tcp /proc/net/tcp6 || exit 1
 
 # The daemon saves part files on SIGTERM; give it time (docker stop -t 60)
 STOPSIGNAL SIGTERM

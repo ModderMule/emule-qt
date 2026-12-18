@@ -171,6 +171,7 @@
     <ClInclude Include="IpcMessage.h" />
     <ClInclude Include="IpcProtocol.h" />
     <QtMoc Include="IpcTls.h" />
+    <ClInclude Include="LogChannels.h" />
     <QtMoc Include="LogRelay.h" />
     <QtMoc Include="PushCoalescer.h" />
   </ItemGroup>

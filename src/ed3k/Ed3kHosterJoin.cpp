@@ -107,6 +107,10 @@ constexpr qint64 kProbeQueueMs = 2 * 60 * 1000;
 constexpr std::size_t kMaxChecks = 4096;
 /// the same while the user looks at the accounts (checkStaleAccounts)
 constexpr qint64 kShownAccountTtlMs = 3600 * 1000;
+/// A start waiting for the traffic left (awaitTraffic) looks again after this
+constexpr qint64 kTrafficRecheckMs = 1000;
+/// a link the core took to open counts as a stream this long until it asks the resolver
+constexpr qint64 kOpeningMs = 5000;
 /// after a check that got no answer
 constexpr qint64 kFailedAccountTtlMs = 30 * 60 * 1000;
 /// what the last answer said counts this long while later checks fail
@@ -599,6 +603,8 @@ void Ed3kHosterJoin::stop()
     for (const auto& [link, a] : m_preparing)
         dropAskDir(a.dir);
     m_preparing.clear();
+    m_opening.clear();
+    m_fullSites.clear();
     m_matches.clear();
     m_searches.clear();
     m_peerLinks.clear();
@@ -2410,18 +2416,26 @@ void Ed3kHosterJoin::askOpen(Entry& e)
         setState(e, State::Queued);
         return;
     }
+    // every stream of its hoster in use: the core is not asked, the tick wakes the queue
+    // once one is free (a thousand queued links asked it every 15 s)
+    if (const QString site = siteOf(e.item.host); m_fullSites.contains(site) || siteFull(site, e.item.host)) {
+        m_fullSites.insert(site, e.item.host);
+        queueBusy(e);
+        return;
+    }
+    // the traffic left, as the hoster counts it: asked before a start, once for many
+    if (awaitTraffic(e.item.host)) {
+        e.nextAskAt = nowMs() + kTrafficRecheckMs;
+        setState(e, State::Queued);
+        return;
+    }
     // the account's streams at its hoster (1 without a premium one)
     (void)eng->linkStreams(e.link, std::uint32_t(streamsAt(e.item.host)));
     // a rootless link resumes where its hash stands (the core picks the offset); a rooted
     // one after the blocks held from 0
     if (auto ok = eng->linkAsk(m_session.now(), e.link, ED3K_LINK_OPEN, resumeOffset(e)); !ok) {
         if (ok.error() == ffi::Error::Busy) {
-            logDebug([&]() -> QString { return QStringLiteral("%1: queued, the core has %2 busy").arg(argStr(e.item.name), argStr(e.item.host)); });
-            // the hoster's streams in use: a peer's link elsewhere may go now
-            if (tryPeerLink(e))
-                return;
-            e.nextAskAt = nowMs() + qint64(cappedWait(15)) * 1000;
-            setState(e, State::Queued);
+            queueBusy(e);
         } else if (ok.error() == ffi::Error::Denied) {
             setState(e, State::NeedsUser, Reason::HostersOff);
         } else {
@@ -2429,7 +2443,53 @@ void Ed3kHosterJoin::askOpen(Entry& e)
         }
         return;
     }
+    m_opening[e.link] = {siteOf(e.item.host), nowMs()};
     setState(e, State::Downloading);
+}
+
+void Ed3kHosterJoin::queueBusy(Entry& e)
+{
+    if (e.item.state != State::Queued)   // asked again until a stream is free: log the first only
+        logDebug([&]() -> QString { return QStringLiteral("%1: queued, %2 has no free stream").arg(argStr(e.item.name), argStr(e.item.host)); });
+    // the hoster's streams in use: a peer's link elsewhere may go now
+    if (tryPeerLink(e))
+        return;
+    e.nextAskAt = nowMs() + qint64(cappedWait(15)) * 1000;
+    setState(e, State::Queued);
+}
+
+bool Ed3kHosterJoin::siteFull(const QString& site, const QString& host) const
+{
+    const qint64 now = nowMs();
+    const auto siteOfAsk = [this](const Ask& a) {
+        const Entry* e = find(a.item);
+        return siteOf(e && e->link == a.link ? e->item.host : QUrl(a.url).host());
+    };
+    int open = 0;
+    for (const auto& [task, a] : m_asks)
+        open += a.kind == ED3K_LINK_OPEN && !a.ended && siteOfAsk(a) == site;
+    for (const auto& [link, a] : m_preparing)
+        open += siteOfAsk(a) == site;
+    for (const auto& [link, o] : m_opening)
+        open += o.site == site && now - o.at < kOpeningMs;
+    return open >= streamsAt(host);
+}
+
+void Ed3kHosterJoin::wakeFreeSites(qint64 now)
+{
+    std::erase_if(m_opening, [now](const auto& o) { return now - o.second.at >= kOpeningMs; });
+    QSet<QString> freed;
+    m_fullSites.removeIf([&](QHash<QString, QString>::iterator it) {
+        if (siteFull(it.key(), it.value()))
+            return false;
+        freed.insert(it.key());
+        return true;
+    });
+    if (freed.isEmpty())
+        return;
+    for (auto& [id, e] : m_items)   // in list order: the first takes it, the rest see it full again
+        if (e->item.state == State::Queued && e->nextAskAt > now && freed.contains(siteOf(e->item.host)))
+            e->nextAskAt = now;
 }
 
 int Ed3kHosterJoin::activeStreams() const
@@ -2440,6 +2500,7 @@ int Ed3kHosterJoin::activeStreams() const
 void Ed3kHosterJoin::onResolve(const ev::LinkResolve& r)
 {
     Entry* e = byLink(r.link);
+    m_opening.erase(r.link);   // counted as an ask from here
     const QString url = QString::fromStdString(r.url);
     if (!m_resolver || !m_resolver->available()) {
         answer(r.link, ED3K_RESOLVER_NO_RESOLVER);
@@ -3958,6 +4019,7 @@ void Ed3kHosterJoin::release(Entry& e, bool keepFile)
         return true;
     });
     ownCancel(e.item.id);
+    m_opening.erase(e.link);
     if (e.search) {
         if (eng)
             (void)eng->aliasSearchEnd(*e.search);
@@ -4033,6 +4095,7 @@ void Ed3kHosterJoin::onTick()
         m_accountsRefreshedAt = now;
         refreshAccounts();
     }
+    wakeFreeSites(now);
     std::uint64_t totalSpeed = 0;
     for (auto& [id, ep] : m_items) {
         Entry& e = *ep;
@@ -6556,6 +6619,22 @@ bool Ed3kHosterJoin::failIfTempGone(Entry& e)
     release(e, true);
     setState(e, State::Failed, Reason::WriteFailed, QStringLiteral("temp folder not available: %1").arg(dir));
     return true;
+}
+
+bool Ed3kHosterJoin::awaitTraffic(const QString& host)
+{
+    const Ed3kHosterAccount* a = accountEntry(host);
+    if (!a || a->password.isEmpty() || m_prefs.accountCheckHours <= 0)
+        return false;
+    const auto it = m_accountStatus.find(keyOf(*a));
+    if (it == m_accountStatus.end() || !it->second.known || !it->second.valid || !it->second.premium
+        || it->second.unlimited || it->second.trafficLeft < 0)
+        return false;   // nothing to run out of
+    checkInBackground(*a, m_trafficTtlMs);   // no-op while fresh or already asked
+    // a check waiting for a captcha may take minutes: not waited for
+    return std::ranges::any_of(m_accountChecks, [a](const auto& c) {
+        return c.second.host == a->host && c.second.user == a->user && !c.second.captcha;
+    });
 }
 
 bool Ed3kHosterJoin::accountFresh(const Ed3kHosterAccount& a, qint64 ttlMs) const

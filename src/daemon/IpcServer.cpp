@@ -174,6 +174,22 @@ void IpcServer::sendToClients(const Ipc::IpcMessage& msg)
     }
 }
 
+void IpcServer::sendLogs(const std::vector<Ipc::LogEntry>& entries)
+{
+    if (m_closing)
+        return;
+    // A snapshot, as in sendToClients()
+    std::vector<IpcClientHandler*> clients;
+    clients.reserve(m_clients.size());
+    for (const auto& handler : m_clients)
+        clients.push_back(handler.get());
+
+    for (auto* handler : clients) {
+        if (handler->isHandshaked())
+            handler->sendLogs(entries);
+    }
+}
+
 void IpcServer::replayDeferred()
 {
     // A snapshot, as in sendToClients(): a replayed request may drop its client

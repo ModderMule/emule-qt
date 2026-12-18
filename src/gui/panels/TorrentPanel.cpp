@@ -27,6 +27,7 @@
 #include "utils/FileMissingNotice.h"
 #include "utils/CountryFlags.h"
 #include "utils/Ed3kFolderFile.h"
+#include "utils/LinkDrop.h"
 #include "utils/IpcFeedback.h"
 #include "utils/ListActivation.h"
 #include "utils/Log.h"
@@ -69,6 +70,7 @@
 #include <QSplitter>
 #include <QStandardPaths>
 #include <QToolBar>
+#include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -342,6 +344,8 @@ void TorrentPanel::applyDisplayOptions()
     m_filterBar->setRowOn(theUiState.showTorrentStatusFilter());
     m_textFilter->setShown(thePrefs.showExtControls());
     updateSummary();   // DHT v4/v6 split follows ext controls
+    m_pane->filesTree()->viewport()->update();   // bars or text
+    m_pane->refresh();
 }
 
 void TorrentPanel::dragEnterEvent(QDragEnterEvent* event)
@@ -1268,6 +1272,11 @@ bool TorrentPanel::takesDrop(const QMimeData* mime) const
 {
     // ed3k folders: the main window's
     if (!gui::ed3kFolderDropFiles(mime).isEmpty())
+        return false;
+    // collections alone and link shortcuts too; a collection among other files may become a torrent
+    if (const auto collections = gui::collectionDropFiles(mime); !collections.isEmpty() && collections.size() == mime->urls().size())
+        return false;
+    if (!gui::linkDropLinks(mime).isEmpty())
         return false;
     return !gui::torrentDropFiles(mime).isEmpty() || TorrentCreatorDialog::acceptsDrop(m_ipc, mime);
 }

@@ -7,6 +7,7 @@
 /// rate limiting, and connection state statistics.
 
 #include "net/ListenAddressSet.h"
+#include "net/ProxiedPeerCheck.h"
 #include "utils/Types.h"
 
 #include <QTcpServer>
@@ -164,6 +165,7 @@ private:
     uint16 m_connectionStates[3]{0, 0, 0};
 
     QElapsedTimer m_elapsedTimer;
+    ProxiedPeerCheck m_proxiedPeers;   ///< docker-proxy hides peer addresses
 };
 
 } // namespace eMule

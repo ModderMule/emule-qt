@@ -510,6 +510,12 @@ void IpcClientHandler::sendPush(const IpcMessage& msg)
     m_connection->sendPush(msg);
 }
 
+void IpcClientHandler::sendLogs(const std::vector<Ipc::LogEntry>& entries)
+{
+    for (const IpcMessage& msg : m_logFeed.frames(entries))
+        sendPush(msg);
+}
+
 bool IpcClientHandler::isHandshaked() const
 {
     return m_handshaked;
@@ -3438,20 +3444,19 @@ void IpcClientHandler::handleTestPorts(const IpcMessage& msg)
 
 void IpcClientHandler::handleSyncLogs(const IpcMessage& msg)
 {
-    const int64_t lastLogId = msg.fieldInt(0);
-    auto entries = DaemonApp::logsSince(lastLogId);
+    // Both masks or none: a client that sends only the id keeps getting every line
+    const bool masked = msg.fieldCount() >= 3;
+    const int fetch = masked ? static_cast<int>(msg.fieldInt(1)) : Ipc::kAllLogChannels;
+    if (masked)
+        m_logFeed.setChannels(static_cast<int>(msg.fieldInt(2)));
 
-    QCborArray arr;
-    for (const auto& e : entries) {
-        QCborArray entry;
-        entry.append(static_cast<qint64>(e.id));
-        entry.append(e.category);
-        entry.append(static_cast<qint64>(e.severity));
-        entry.append(e.message);
-        entry.append(e.timestamp);
-        arr.append(entry);
-    }
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(arr)));
+    QCborArray newest;
+    for (const int64_t id : DaemonApp::newestLogIds())
+        newest.append(static_cast<qint64>(id));
+    IpcMessage reply = IpcMessage::makeResult(
+        msg.seqId(), true, QCborValue(Ipc::LogRelay::toRows(DaemonApp::logsSince(msg.fieldInt(0), fetch))));
+    reply.append(newest);
+    sendMessage(reply);
 }
 
 void IpcClientHandler::handleShutdown(const IpcMessage& msg)

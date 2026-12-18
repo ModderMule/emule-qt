@@ -1290,11 +1290,17 @@ int main(int argc, char* argv[])
         mainWindow.hosterPanel()->setIpcClient(&ipcClient);
 #endif
 
-        // Wire daemon log messages to the LogWidget
+        // Wire daemon log messages to the LogWidget: the core sends the main log and the
+        // tab on screen, for the others only that there is something new
         // PushLogMessage format: [logId(0), category(1), severity(2), message(3), timestamp(4)]
         auto* logWidget = mainWindow.serverPanel()->logWidget();
         QObject::connect(&ipcClient, &eMule::IpcClient::ipcLogMessage,
                          logWidget, &eMule::LogWidget::appendIpcMessage);
+        QObject::connect(logWidget, &eMule::LogWidget::channelsWanted,
+                         &ipcClient, &eMule::IpcClient::followLogChannels);
+        ipcClient.followLogChannels(logWidget->wantedChannels());
+        QObject::connect(&ipcClient, &eMule::IpcClient::logActivity,
+                         logWidget, &eMule::LogWidget::noteActivity);
         // A remote core shows another TLS certificate than the pinned one: ask.
         // Queued: the signal comes from inside the socket's encrypted() slot.
         QObject::connect(&ipcClient, &eMule::IpcClient::certificateChanged, &mainWindow,
@@ -1326,6 +1332,10 @@ int main(int argc, char* argv[])
         // handed to us by the OS or the command line.
         const auto onLink = [&linkHandler](const QString& link) { linkHandler.open(link); };
         QObject::connect(logWidget, &eMule::LogWidget::linkActivated, &mainWindow, onLink);
+        // dropped on the window: same door
+        QObject::connect(&mainWindow, &eMule::MainWindow::linkDropped, &mainWindow, onLink);
+        QObject::connect(&mainWindow, &eMule::MainWindow::fileDropped, &mainWindow,
+                         [&linkHandler](const QString& path) { linkHandler.openFile(path); });
         QObject::connect(mainWindow.messagesPanel(), &eMule::MessagesPanel::linkActivated,
                          &mainWindow, onLink);
         QObject::connect(mainWindow.ircPanel(), &eMule::IrcPanel::linkActivated,

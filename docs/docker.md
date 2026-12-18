@@ -11,18 +11,32 @@ browser. It is built for `linux/amd64` and `linux/arm64` on every release.
 
 ## Quick start
 
+On a NAS or a Linux host, use host networking:
+
 ```bash
 docker run -d --name emuleqt \
-  --stop-timeout 60 \
+  --stop-timeout 60 --network host \
   -e EMULEQT_WEB_PASSWORD=change-me \
-  -p 4662:4662/tcp -p 4662:4662/udp \
-  -p 4711:4711 -p 4712:4712 \
   -v ./config:/config -v ./data:/data \
   ghcr.io/moddermule/emuleqt:latest
 ```
 
-The web UI is at `http://<host>:4711`. A compose example is in
-[`docker/emuleqt/compose.yml`](../docker/emuleqt/compose.yml).
+The web UI is at `http://<host>:4711`. Compose examples:
+[`compose.yml`](../docker/emuleqt/compose.yml) (host networking, NAS/Linux) and
+[`compose.bridge.yml`](../docker/emuleqt/compose.bridge.yml) (published ports, Docker
+Desktop). See [Networking](#networking) for why host networking is the default.
+
+Docker Desktop on Mac/Windows, or a host whose ports are taken:
+
+```bash
+docker run -d --name emuleqt \
+  --stop-timeout 60 \
+  -e EMULEQT_WEB_PASSWORD=change-me \
+  -p 4662:4662/tcp -p 4662:4662/udp -p 6881:6881/tcp -p 6881:6881/udp \
+  -p 4711:4711 -p 4712:4712 \
+  -v ./config:/config -v ./data:/data \
+  ghcr.io/moddermule/emuleqt:latest
+```
 
 Give the container time to stop (`--stop-timeout 60` or `stop_grace_period:
 60s`). On `SIGTERM` the core saves its part files before it exits.
@@ -60,27 +74,56 @@ mount bound without it. Mount with rclone's `--vfs-cache-mode full`, so peers'
 scattered block requests are served from the cache. The first hash reads each file
 once, in full.
 
-## Ports
+## Networking
 
-| Port | Use | Expose |
-|---|---|---|
-| 4662/tcp | eD2K client connections | yes, same port on host and container |
-| 4662/udp | eD2K + Kad UDP (and ed3k) | yes, same port on host and container |
-| 4711/tcp | web UI, REST API, MCP | LAN or reverse proxy |
-| 4712/tcp | GUI IPC (token, TLS) | LAN only |
-| 5800/tcp | GUI via noVNC (`EMULEQT_GUI=1`) | LAN only |
-| 5900/tcp | raw VNC (`EMULEQT_VNC_EXPOSE=1`) | optional |
+**Host networking** (`network_mode: host`, `--network host`) is the default for a
+NAS or a Linux host. The core then uses the host's own addresses:
 
-Peers are told the P2P ports, so the host side must match. To use other ports,
-change both sides together: `-e EMULEQT_TCP_PORT=5662 -p 5662:5662/tcp -p 5662:5662/udp`.
-TCP and UDP use one port number (eD2K compat, ed3k Protocol.md §14.1). Forward
-both on your router for a HighID. UPnP is off in the container.
+- peers connect straight to the core. Docker's bridge NAT has two failure modes
+  that look like a bad router setup:
+  - Kad stays firewalled while TCP works. After a container restart a stale UDP
+    conntrack entry can catch incoming UDP before Docker's port forward does
+    (moby #8795), until the entry times out or is flushed.
+  - HighID and LowID alternate, peers drop the source, no uploads. When Docker's
+    iptables rules are missing (Synology after a DSM firewall reload) the userland
+    `docker-proxy` relays each peer, and every peer then comes from the bridge
+    gateway (`172.17.0.1`). Per-IP limits and bans, LowID callbacks and source
+    exchange break. The core logs a warning when the first 20 incoming peers
+    all come from the default gateway.
+- IPv6 works (eD2K, Kad, ed3k, BitTorrent).
+- UPnP/NAT-PMP can map the ports on the router. With `EMULEQT_UPNP=auto` (the
+  default) the entrypoint turns it on when it sees host networking.
 
-Containers created before this keep their `preferences.yml` and with it the old
-UDP port (4672): keep mapping `4672:4672/udp` for them.
+Every port is then opened on the host itself, so pick free ones with the
+`EMULEQT_*_PORT` variables. Host networking does not work with Gluetun (that
+setup uses Gluetun's network) and on Docker Desktop for Mac/Windows. Use the
+bridge network with published ports there
+([`compose.bridge.yml`](../docker/emuleqt/compose.bridge.yml)).
 
-`--network host` works too. It avoids the Docker NAT and gives the core the
-host's IPv6 addresses. Then the `-p` flags are not needed.
+### Ports
+
+| Port | Variable | Use | Bridge network: expose |
+|---|---|---|---|
+| 4662/tcp | `EMULEQT_TCP_PORT` | eD2K client connections | yes, same port on host and container |
+| 4662/udp | `EMULEQT_TCP_PORT` | eD2K + Kad UDP (and ed3k) | yes, same port on host and container |
+| 6881/tcp+udp | `EMULEQT_BT_PORT` | BitTorrent peers | yes, same port on host and container |
+| 4711/tcp | `EMULEQT_WEB_PORT` | web UI, REST API, MCP | LAN or reverse proxy |
+| 4712/tcp | `EMULEQT_IPC_PORT` | GUI IPC (token, TLS) | LAN only |
+| 5800/tcp | `EMULEQT_GUI_PORT` | GUI via noVNC (`EMULEQT_GUI=1`) | LAN only |
+| 5900/tcp | `EMULEQT_VNC_PORT` | raw VNC (`EMULEQT_VNC_EXPOSE=1`; else noVNC uses a unix socket) | optional |
+
+Peers are told the P2P ports, so on a bridge network the host side must match. To
+use other ports, change both sides together: `-e EMULEQT_TCP_PORT=5662 -p
+5662:5662/tcp -p 5662:5662/udp`. TCP and UDP use one port number (eD2K compat,
+ed3k Protocol.md §14.1). Without UPnP, forward the eD2K and BitTorrent ports, TCP
+and UDP, on your router for a HighID and incoming torrent peers.
+
+Existing containers keep their `preferences.yml`: the port variables, UPnP and the
+BitTorrent port only apply to a new `/config`. After switching an existing
+container to host networking, turn on "Use UPnP to Setup Ports" in Options → Connection
+if your router supports it. Containers created before the single port keep the
+old UDP port (4672): keep mapping `4672:4672/udp` for them. The BitTorrent port of
+an older container is the core default, 6881, unless it was changed.
 
 ## Environment
 
@@ -94,6 +137,11 @@ file.
 | `PUID` / `PGID` | `1000` | owner of `/config` and `/data` (applied every start) |
 | `EMULEQT_TCP_PORT` | `4662` | eD2K TCP port |
 | `EMULEQT_UDP_PORT` | = TCP port | eD2K/Kad UDP port; one port for TCP and UDP unless set |
+| `EMULEQT_BT_PORT` | `6881` | BitTorrent port, TCP and UDP |
+| `EMULEQT_WEB_PORT` | `4711` | web UI, REST API, MCP |
+| `EMULEQT_IPC_PORT` | `4712` | GUI IPC; the health check follows it |
+| `EMULEQT_IPC_LISTEN` | `0.0.0.0` | IPC bind address; `127.0.0.1` with host networking and no outside GUI |
+| `EMULEQT_UPNP` | `auto` | UPnP/NAT-PMP port mapping: `auto` = on with host networking (off behind Gluetun), `1`, `0` |
 | `EMULEQT_NICK` | core default | user nick |
 | `EMULEQT_IPC_TOKEN` | random | GUI IPC token; a generated one is printed in `docker logs` |
 | `EMULEQT_WEB` | `1` | web server on :4711 |
@@ -103,6 +151,8 @@ file.
 | `EMULEQT_API_KEY` | – | key for REST/MCP (`X-Api-Key` or `Authorization: Bearer`) |
 | `EMULEQT_GUI` | `0` | run the GUI on a virtual display (applied every start) |
 | `EMULEQT_GUI_RES` | `1600x1000x24` | virtual display size |
+| `EMULEQT_GUI_PORT` | `5800` | noVNC port (applied every start) |
+| `EMULEQT_VNC_PORT` | `5900` | raw VNC port with `EMULEQT_VNC_EXPOSE=1` (applied every start) |
 | `EMULEQT_VNC_PASSWORD` | – | password for noVNC/VNC; without it the GUI is open |
 | `EMULEQT_VNC_EXPOSE` | `0` | also listen for raw VNC on 5900 |
 | `EMULEQT_ARR` | `0` | Sonarr/Radarr bridge: qBittorrent API and Torznab on :4711 (needs `EMULEQT_API_KEY`) |
@@ -206,6 +256,9 @@ Sonarr's indexer test fails on an empty feed.
 - For HTTPS on the web server, mount a cert and set `webserver.httpsEnabled`,
   `certPath` and `keyPath` in `/config/preferences.yml`.
 - Always set `EMULEQT_VNC_PASSWORD` with `EMULEQT_GUI=1`.
+- With host networking these ports listen on every host address. UPnP maps
+  only the P2P ports; `ipc.upnp` and `webserver.upnp` stay off. Without a GUI on
+  another computer set `EMULEQT_IPC_LISTEN=127.0.0.1`.
 
 ## Building locally
 

@@ -85,7 +85,8 @@ PLATFORM_ASSETS=(
   "eMuleQt-v${VERSION}-win64.zip"
   "eMuleQt-v${VERSION}-win64-setup.exe"
 )
-LINK_LISTS=(ED2K-LINKS.txt ED3K-LINKS.txt)
+# second pair: names up to v0.8.22
+LINK_LISTS=(LINKS-ED2K.txt LINKS-ED3K.txt ED2K-LINKS.txt ED3K-LINKS.txt)
 SRC_TARBALL="eMuleQt-v${VERSION}-src.tar.gz"
 
 WORK="$(mktemp -d)"

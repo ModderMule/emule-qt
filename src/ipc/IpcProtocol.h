@@ -147,7 +147,10 @@ enum class IpcMsgType : int {
     GetKadStatus         = 211,
     BootstrapKad         = 212,  ///< [ip: string, port: int]  (empty = from nodes.dat)
     DisconnectKad        = 213,
-    SyncLogs             = 214,  ///< [lastLogId: int64]  — request buffered logs since ID
+    /// [lastLogId: int64, fetch: int, follow: int] -> [ok, entries, newest: [id per LogChannel]]
+    /// — buffered lines after lastLogId of the LogChannel bits `fetch`; from now on only
+    /// lines of `follow` are pushed. Without the masks: all lines, the pushes stay as they are.
+    SyncLogs             = 214,
     Shutdown             = 215,  ///< [restart?: bool] — graceful daemon shutdown; restart = start again with the same arguments
     GetKadSearches       = 216,
     GetKadLookupHistory  = 217,  ///< [searchId: int] — lookup history for a search
@@ -872,7 +875,7 @@ enum class IpcMsgType : int {
     ///         peers, seeds, peersTotal, seedsTotal, downloaded, uploaded,
     ///         sessionUploaded, failedBytes, error,
     ///         hashV1, hashV2, paused, hasMetadata, private, addedAt, completedAt,
-    ///         seedingSeconds, queuePosition, pieceMap, pieces, pieceLength,
+    ///         seedingSeconds, queuePosition, pieceMap, lackMap, pieces, pieceLength,
     ///         numFiles, eta, comment, creator, createdAt, lastActivity,
     ///         activeSeconds, haveBytes, totalSize, availability}]
     GetTorrents             = 800,
@@ -892,14 +895,18 @@ enum class IpcMsgType : int {
     PauseTorrent            = 804,
     /// [id: string] -> bool
     ResumeTorrent           = 805,
-    /// [id: string] -> {files: [{index, path, size, done, priority, pad}],
+    /// [id: string, withPieces: bool = false] ->
+    ///                 {files: [{index, path, size, done, priority, pad,
+    ///                           availability, lacking, pieceMap?, lackMap?}],
     ///                  peers: [{address, client, progress, rateDown, rateUp,
     ///                           downloaded, uploaded, seed, encrypted, utp, source,
     ///                           flags}],
     ///                  trackers: [{url, tier, working, message, seeds, peers,
     ///                              downloaded, nextAnnounce, updating, fails,
     ///                              hasError}],
-    ///                  availabilityMap: bytes, options: {see SetTorrentOptions}}
+    ///                  availabilityMap: bytes, options: {see SetTorrentOptions},
+    ///                  paused: bool}
+    /// pieceMap/lackMap: as GetTorrents, of the file's own pieces; withPieces and unfinished only
     /// flags: Transmission's peer letters; nextAnnounce: seconds, -1 = none
     /// ed3kPeers: [GetDownloadSources ed3k row + fileName] of a torrent joined with ed3k
     GetTorrentDetails       = 806,
@@ -1698,10 +1705,14 @@ enum class IpcMsgType : int {
     /// [stage: string] — the core is stopping and on this step: begin, ed3k, usenet,
     /// bt, ed2k, files. The IPC server goes last, so the connection's end is the core's.
     PushCoreStopping     = 443,
+    /// One line as the GUI hands it on inside; the core sends PushLogBatch.
     PushLogMessage       = 450,  ///< [logId, category, severity: QtMsgType, message, timestamp: unix s]
     /// [entries: array of [logId, category, severity, message, timestamp]] — every
     /// line of one relay flush in a single frame, same entry shape as SyncLogs.
     PushLogBatch         = 451,
+    /// [channels: int] — LogChannel bits the client does not follow that got new lines.
+    /// Once per channel until its next SyncLogs.
+    PushLogActivity      = 452,
     /// [rows: array] — rows of shared files that were added or changed, same shape as
     /// a GetSharedFiles row. Batched; a file is sent at most a few times a second.
     PushSharedFileUpdate = 460,

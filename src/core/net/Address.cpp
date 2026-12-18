@@ -194,7 +194,7 @@ bool Address::isGlobalIP() const
             return false;
 
         // fe80::/10 link-local
-        if (m_v6[0] == 0xFE && (m_v6[1] & 0xC0) == 0x80)
+        if (isIPv6LinkLocal())
             return false;
 
         // fc00::/7 unique local (ULA)
@@ -256,6 +256,11 @@ bool Address::isRoutable(bool allowLan) const
         return true;
     }
     return isPublicIP();
+}
+
+bool Address::isIPv6LinkLocal() const
+{
+    return m_family == Family::IPv6 && m_v6[0] == 0xFE && (m_v6[1] & 0xC0) == 0x80;
 }
 
 bool Address::isLan() const

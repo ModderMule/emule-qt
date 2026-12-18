@@ -155,8 +155,10 @@ const QStringList& actionNames()
         insertRemaining(o, isComplete(row), known ? std::max<qint64>(size - row.value(L("done")).toInteger(), 0) : -1,
                         eta);
     }
-    if (!withMaps)
+    if (!withMaps) {
         o.remove(L("pieceMap"));
+        o.remove(L("lackMap"));
+    }
     return o;
 }
 

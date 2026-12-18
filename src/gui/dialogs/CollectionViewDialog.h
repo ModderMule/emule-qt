@@ -7,6 +7,8 @@
 
 #include "dialogs/RememberedSizeDialog.h"
 
+#include <memory>
+
 class QCheckBox;
 class QLineEdit;
 class QTreeWidget;
@@ -32,7 +34,13 @@ public:
     /// it in a non-modal viewer. Silently does nothing if it isn't a collection.
     static void showForFile(IpcClient* ipc, const QString& hash, QWidget* parent);
 
+    /// Parse the local .emulecollection at @p path and show it in a non-modal viewer;
+    /// a warning when it is none.
+    static void showForPath(IpcClient* ipc, const QString& path, QWidget* parent);
+
 private:
+    /// Show @p collection in a non-modal viewer that keeps it until closed.
+    static void showOwned(std::unique_ptr<Collection> collection, IpcClient* ipc, QWidget* parent);
     void downloadSelected();
 
     const Collection& m_collection;

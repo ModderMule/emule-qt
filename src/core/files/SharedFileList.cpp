@@ -14,6 +14,7 @@
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadFirewallTester.h"
 #include "kademlia/KadPointerRoute.h"
+#include "kademlia/KadPrefs.h"
 #include "kademlia/KadSearch.h"
 #include "kademlia/KadSearchManager.h"
 #include "net/Packet.h"
@@ -58,6 +59,16 @@
 
 
 namespace eMule {
+
+namespace {
+
+/// Lookup by view, no QString per file
+struct DirHash {
+    using is_transparent = void;
+    size_t operator()(QStringView dir) const noexcept { return qHash(dir); }
+};
+
+} // namespace
 
 /// Minimum spacing between two OP_OFFERFILES sends. MFC ED2KREPUBLISHTIME,
 /// srchybrid/Opcodes.h:88 — one minute.
@@ -1139,7 +1150,8 @@ std::vector<KnownFile*> SharedFileList::takeFilesToOffer(const Server* srv)
         uint32 limit = srv ? srv->softFiles() : 0;
         if (limit == 0 || limit > kMaxOfferedFiles)
             limit = kMaxOfferedFiles;
-        if (sortedFiles.size() > limit)
+        m_lastOfferFull = sortedFiles.size() > limit;
+        if (m_lastOfferFull)
             sortedFiles.resize(limit);
     } else {
         // OFFERFILES v1 (aMule docs/ED2K_EXTENSIONS.md). Limits from later UDP status
@@ -1156,11 +1168,14 @@ std::vector<KnownFile*> SharedFileList::takeFilesToOffer(const Server* srv)
         // (after a rename or a completion) takes a packet slot but no budget.
         const auto offered = static_cast<uint32>(m_offeredThisConn.size());
         uint32 budget = soft > offered ? soft - offered : 0;
+        m_lastOfferFull = false;
         std::vector<KnownFile*> picked;
         picked.reserve(std::min<size_t>(sortedFiles.size(), limit));
         for (KnownFile* file : sortedFiles) {
-            if (picked.size() >= limit)
+            if (picked.size() >= limit) {
+                m_lastOfferFull = true;
                 break;
+            }
             if (!m_offeredThisConn.contains(hashKey(file))) {
                 if (budget == 0)
                     continue;
@@ -1268,7 +1283,7 @@ void SharedFileList::processServerPublish()
     // MFC gates on a dirty flag plus a one-minute spacing (ED2KREPUBLISHTIME,
     // srchybrid/SharedFileList.cpp:1229-1236) rather than walking the whole share on
     // every tick; a v1 server sets a shorter spacing.
-    if (m_lastPublishED2KMs != 0 && now < m_lastPublishED2KMs + offerIntervalMs(srv))
+    if (m_lastPublishED2KMs != 0 && now < m_lastPublishED2KMs + offerSpacingMs(srv, m_lastOfferFull))
         return;
     sendListToServer();
     m_lastPublishED2KMs = now;
@@ -1279,6 +1294,14 @@ uint64 SharedFileList::offerIntervalMs(const Server* srv)
     if (srv && srv->offerFilesV1())
         return std::max<uint64>(srv->offerFilesV1()->minIntervalMs, kMinOfferV1IntervalMs);
     return static_cast<uint64>(kEd2kRepublishSecs) * 1000u;
+}
+
+uint64 SharedFileList::offerSpacingMs(const Server* srv, bool lastWasFull)
+{
+    // More waits behind a full packet: at the server's pace. Else new files are gathered, a
+    // v1 server got one packet per finished file (server.offerBatchSecs)
+    const uint64 interval = offerIntervalMs(srv);
+    return lastWasFull ? interval : std::max<uint64>(interval, uint64{thePrefs.serverOfferBatchSecs()} * 1000u);
 }
 
 // ---------------------------------------------------------------------------
@@ -1323,6 +1346,62 @@ void SharedFileList::clearKadSourcePublish()
     }
     for (KnownFile* file : files)
         file->setLastPublishTimeKadSrc(0, 0);
+    m_publishStore.setSourcesChangedAt(std::time(nullptr));
+    m_srcProbeRestUntil = 0;
+}
+
+void SharedFileList::kadIPv4Changed()
+{
+    clearKadSourcePublish();
+    m_kadIPv4Moved = true;
+}
+
+void SharedFileList::noteKadSourceIPv6(const Address& published, time_t now)
+{
+    const Address& sent = m_publishStore.sourceIPv6();
+    if (published == sent) {
+        // back after a while: what went out meanwhile lacks it
+        if (m_kadIPv6MissingSince != 0 && !published.isNull()) {
+            std::vector<KnownFile*> files;
+            forEach([&](KnownFile* file) {
+                if (file->lastPublishTimeKadSrc() - KADEMLIAREPUBLISHTIMES >= m_kadIPv6MissingSince)
+                    files.push_back(file);
+            });
+            for (KnownFile* file : files)   // outside the lock: it emits fileChanged
+                file->setLastPublishTimeKadSrc(0, 0);
+            m_srcProbeRestUntil = 0;
+        }
+        m_kadIPv6MissingSince = 0;
+        m_kadIPv6Settled |= !published.isNull();
+        return;
+    }
+    if (published.isNull() && !m_kadIPv6Settled) {
+        // just started: it takes a moment to be found and proven
+        if (m_kadIPv6MissingSince == 0)
+            m_kadIPv6MissingSince = now;
+        if (now < m_kadIPv6MissingSince + kKadIPv6SettleSecs)
+            return;
+    }
+    m_kadIPv6MissingSince = 0;
+    m_kadIPv6Settled = true;
+    m_publishStore.setSourceIPv6(published);
+    // the records out there name the old address (or none): republish them all now, as aMule
+    // does (AdvertisedIPv6.h ShouldRepublishKadSources); the publish budget spreads them
+    clearKadSourcePublish();
+    logInfo(QStringLiteral("Kad: advertised IPv6 now %1, republishing sources")
+                .arg(published.isNull() ? QStringLiteral("none") : published.toString()));
+}
+
+void SharedFileList::noteKadSourceIPv4(const Address& confirmed)
+{
+    if (confirmed.toUint32() == 0 || confirmed == m_publishStore.sourceIPv4())
+        return;
+    if (!m_publishStore.sourceIPv4().isNull() && !m_kadIPv4Moved) {
+        clearKadSourcePublish();
+        kad::logKad(QStringLiteral("Kad: external IPv4 is another one than the published sources name, republishing"));
+    }
+    m_kadIPv4Moved = false;
+    m_publishStore.setSourceIPv4(confirmed);
 }
 
 void SharedFileList::unpublishAllED2K()
@@ -1374,6 +1453,9 @@ void SharedFileList::publish()
     }
 
     const time_t tProbe = std::time(nullptr);
+    // an address that changed since the last records, also while we were off
+    noteKadSourceIPv4(Address::fromHostOrder(kad->getPrefs() ? kad->getPrefs()->confirmedIPAddress() : 0));
+    noteKadSourceIPv6(theApp.shouldAdvertisePublicIPv6() ? theApp.publicIPv6() : Address{}, tProbe);
     publishDueSource(tProbe);
     publishDueNotes(tProbe);
     publishDueKeyword(tProbe);
@@ -2279,11 +2361,11 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
     // moving instead of one leaving now and one arriving later.
     if (!full && follow.probeMoves) {
         std::vector<MoveCandidate> gone;
-        forEach([&](KnownFile* file) {
-            if (!file || file->isPartFile())
+        forEachFileIn(scope, [&](KnownFile* file) {
+            if (file->isPartFile())
                 return;
             const QString key = pathKey(file->filePath());
-            if (scope.contains(key.left(key.lastIndexOf(u'/'))) && !present.contains(key) && !keep.contains(key))
+            if (!present.contains(key) && !keep.contains(key))
                 gone.push_back({file->filePath(), file->fileName(),
                                 static_cast<uint64>(file->fileSize()), file->utcFileDate()});
         });
@@ -2301,12 +2383,10 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
     // Part files are not found by a scan and are not its business.
     std::vector<KnownFile*> leaving;
     std::vector<std::pair<QString, DiskEntry>> ed2kDue;   // ed3k-only, eD2K on again
-    forEach([&](KnownFile* file) {
+    const auto judge = [&](KnownFile* file) {
         if (!file || file->isPartFile())
             return;
         const QString key = pathKey(file->filePath());
-        if (!full && !scope.contains(key.left(key.lastIndexOf(u'/'))))
-            return;
         const auto it = onDisk.constFind(key);
         if (it != onDisk.constEnd() && it->size == static_cast<uint64>(file->fileSize())
             && sameFileDate(file->utcFileDate(), it->mtime, isLocalTimeVolume(it->directory))) {
@@ -2318,7 +2398,11 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
         }
         if (!keep.contains(key))
             leaving.push_back(file);
-    });
+    };
+    if (full)
+        forEach(judge);
+    else
+        forEachFileIn(scope, judge);
 
     // 3. One file went and one came with the same size and date, and nothing else
     // fits: it was renamed. Keep the record and its hash.
@@ -2601,6 +2685,26 @@ void SharedFileList::noteFileRelocated(KnownFile* file, const QString& oldPath)
 void SharedFileList::forEachFile(const std::function<void(KnownFile*)>& callback) const
 {
     forEach(callback);
+}
+
+void SharedFileList::forEachFileIn(const QSet<QString>& dirKeys, const std::function<void(KnownFile*)>& callback) const
+{
+    std::unordered_map<QString, bool, DirHash, std::equal_to<>> wanted;   // per folder as spelled
+    forEach([&](KnownFile* file) {
+        if (!file)
+            return;
+        const QString& path = file->filePath();
+        qsizetype slash = path.lastIndexOf(u'/');
+#ifdef Q_OS_WIN
+        slash = std::max(slash, path.lastIndexOf(u'\\'));
+#endif
+        const QStringView dir = QStringView(path).left(std::max<qsizetype>(slash, 0));
+        auto it = wanted.find(dir);
+        if (it == wanted.end())
+            it = wanted.emplace(dir.toString(), dirKeys.contains(pathKey(dir.toString()))).first;
+        if (it->second)
+            callback(file);
+    });
 }
 
 int SharedFileList::getHashingCount() const
@@ -3246,7 +3350,7 @@ void SharedFileList::publishDueSource(time_t tProbe)
 
     m_lastPublishKadSrc = tProbe + budget.spacingSecs;
     for (int i = 0; i < budget.startsPerProbe && running < budget.maxSearches; ++i) {
-        KnownFile* file = nextDueFile(m_currFileSrc, [](KnownFile* f) { return f->publishSrc(); });
+        KnownFile* file = nextDueFile(m_currFileSrc, [at = m_publishStore.sourcesChangedAt()](KnownFile* f) { return f->publishSrc(at); });
         if (!file) {
             m_srcProbeRestUntil = tProbe + kPublishProbeRestSecs;
             return;

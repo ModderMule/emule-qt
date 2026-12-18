@@ -87,7 +87,8 @@ private:
     /// @p candidates: candidate files feeding its files (#320), as peers
     void applyPeers(const QCborArray& peers, const QCborArray& ed3kPeers = {}, const QCborArray& candidates = {});
     void applyTrackers(const QCborArray& trackers);
-    void applyFiles(const QCborArray& files);
+    /// @p hasPeers: missing pieces can come, @p paused: muted bars
+    void applyFiles(const QCborArray& files, bool hasPeers, bool paused);
     QTreeWidgetItem* folderItem(const QString& path, QHash<QString, QTreeWidgetItem*>& folders);
     void sumFolders();
     void updateTrackerVisibility();

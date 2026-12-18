@@ -98,6 +98,7 @@ private slots:
     // A flood from the core
     void flood_ofStatePushesReachesTheHandlerAFewTimes();
     void logBatch_isBracketedAndNeverShownTwice();
+    void logs_openedTabFetchesWhatItMissed();
 
     // What the status bar is told
     void link_namesEveryStageOfASlowStart();
@@ -458,6 +459,82 @@ void tst_IpcBusyStates::logBatch_isBracketedAndNeverShownTwice()
     core.push(logBatch({2, 3, 4}));
     QTRY_COMPARE_WITH_TIMEOUT(endSpy.count(), 2, 3000);
     QCOMPARE(lineSpy.count(), 4);
+}
+
+void tst_IpcBusyStates::logs_openedTabFetchesWhatItMissed()
+{
+    constexpr int kLog = logChannelBit(LogChannel::Log);
+    constexpr int kKad = logChannelBit(LogChannel::Kad);
+    const auto row = [](int id, const char* cat) {
+        return QCborArray{qint64(id), QString::fromLatin1(cat), qint64(QtInfoMsg),
+                          QStringLiteral("line %1").arg(id), qint64(1'700'000'000)};
+    };
+    const auto batch = [](const QCborArray& line) {
+        QCborArray rows;   // not {line}: that copies the line instead of nesting it
+        rows.append(line);
+        IpcMessage msg(IpcMsgType::PushLogBatch, 0);
+        msg.append(rows);
+        return msg;
+    };
+
+    MockCore core;
+    QVERIFY(core.listen());
+    core.syncLogs = [&](const IpcMessage& msg) {
+        // Lines 1 (main log), 2 and 3 (Kad) are buffered
+        QCborArray rows;
+        if (msg.fieldInt(1) & kLog)
+            rows.append(row(1, "emule.general"));
+        if (msg.fieldInt(1) & kKad) {
+            rows.append(row(2, "emule.kad"));
+            rows.append(row(3, "emule.kad"));
+        }
+        QCborArray newest;
+        for (int c = 0; c < kLogChannelCount; ++c)
+            newest.append(qint64(c == int(LogChannel::Log) ? 1 : c == int(LogChannel::Kad) ? 3 : 0));
+        IpcMessage reply = IpcMessage::makeResult(msg.seqId(), true, rows);
+        reply.append(newest);
+        return reply;
+    };
+
+    IpcClient client;
+    QSignalSpy lines(&client, &IpcClient::logMessageReceived);
+    QSignalSpy activity(&client, &IpcClient::logActivity);
+    client.followLogChannels(kLog);
+    client.connectToDaemon(QHostAddress(QHostAddress::LocalHost), core.port());
+    QTRY_VERIFY_WITH_TIMEOUT(client.isConnected(), 3000);
+    // Pushed before the first sync: dropped, or it would hide the older lines
+    core.push(batch(row(1, "emule.general")));
+
+    QTRY_COMPARE_WITH_TIMEOUT(core.count(IpcMsgType::SyncLogs), 1, 3000);
+    QCOMPARE(core.last(IpcMsgType::SyncLogs).fieldInt(1), int64_t(kLog));
+    QCOMPARE(core.last(IpcMsgType::SyncLogs).fieldInt(2), int64_t(kLog));
+    QTRY_COMPARE_WITH_TIMEOUT(activity.count(), 1, 3000);   // Kad holds lines nobody saw
+    QCOMPARE(activity.at(0).at(0).toInt(), kKad);
+    QCOMPARE(lines.count(), 1);
+
+    // Kad tab opened: only its lines are asked for, and followed from now on
+    client.followLogChannels(kLog | kKad);
+    QTRY_COMPARE_WITH_TIMEOUT(lines.count(), 3, 3000);
+    const IpcMessage opened = core.last(IpcMsgType::SyncLogs);
+    QCOMPARE(opened.fieldInt(0), int64_t(0));
+    QCOMPARE(opened.fieldInt(1), int64_t(kKad));
+    QCOMPARE(opened.fieldInt(2), int64_t(kLog | kKad));
+    QCOMPARE(activity.count(), 1);
+
+    // Left again: nothing fetched, and nothing new to tell
+    client.followLogChannels(kLog);
+    QTRY_COMPARE_WITH_TIMEOUT(core.count(IpcMsgType::SyncLogs), 3, 3000);
+    QCOMPARE(core.last(IpcMsgType::SyncLogs).fieldInt(1), int64_t(0));
+    QCOMPARE(core.last(IpcMsgType::SyncLogs).fieldInt(2), int64_t(kLog));
+
+    // Opened once more: asked from its own last line, shown ones are not repeated
+    client.followLogChannels(kLog | kKad);
+    QTRY_COMPARE_WITH_TIMEOUT(core.count(IpcMsgType::SyncLogs), 4, 3000);
+    QCOMPARE(core.last(IpcMsgType::SyncLogs).fieldInt(0), int64_t(3));
+    core.push(batch(row(4, "emule.kad")));
+    QTRY_COMPARE_WITH_TIMEOUT(lines.count(), 4, 3000);
+    QCOMPARE(lines.last().at(0).value<IpcMessage>().fieldInt(0), int64_t(4));
+    QCOMPARE(activity.count(), 1);
 }
 
 // ---------------------------------------------------------------------------

@@ -94,6 +94,8 @@ private slots:
     // Incremental reload, hashing retries, the watcher
     void kadPublishTimes_surviveARestartUntilTheFilesChange();
     void kadPublishStore_roundTripAndDamage();
+    void kadSourcePublish_addressChangeSeenOverARestart();
+    void forEachFileIn_onlyFilesOfTheFolders();
     void kadSourcePublish_dueAgainWhenAdvertisedIPv6Changes();
     void kadSourcePublish_dueAgainWhenKadIPv4Changes();
     void hashing_aFileChangedSinceTheScanIsNotAFailure();
@@ -140,6 +142,7 @@ private slots:
     void offer_v1BatchHardAndSoftBudget();
     void offer_v1ReofferUsesNoBudget();
     void offer_v1IntervalHasAFloor();
+    void offer_newFilesAreGathered();
     void offer_skipsLargeFilesForServersThatCannotIndexThem();
     void offer_marksPublishedSoTheNextPassIsEmpty();
     void republishFile_offersACompletedFileAgain();
@@ -1279,6 +1282,10 @@ void tst_SharedFileList::kadPublishStore_roundTripAndDamage()
     QCOMPARE(store.count(), size_t{0});
     store.note(a, now + 500, one);
     store.note(b, now - 5, both);           // already due: not worth keeping
+    const Address v6 = Address::fromString(QStringLiteral("2606:4700::42"));
+    store.setSourceIPv4(Address::fromHostOrder(0x2D010101));
+    store.setSourceIPv6(v6);
+    store.setSourcesChangedAt(now - 100);
     QVERIFY(store.isDirty());
     QVERIFY(store.save(path, now));
     QVERIFY(!store.isDirty());
@@ -1286,6 +1293,9 @@ void tst_SharedFileList::kadPublishStore_roundTripAndDamage()
     KadPublishStore loaded;
     loaded.load(path);
     QCOMPARE(loaded.count(), size_t{1});
+    QCOMPARE(loaded.sourceIPv4().toUint32(), 0x2D010101u);
+    QCOMPARE(loaded.sourceIPv6(), v6);
+    QCOMPARE(loaded.sourcesChangedAt(), now - 100);
     QCOMPARE(loaded.dueTime(a, one), std::optional<time_t>(now + 500));
     QVERIFY(!loaded.dueTime(a, both));      // other files behind the keyword
     QVERIFY(!loaded.dueTime(b, both));
@@ -1303,6 +1313,98 @@ void tst_SharedFileList::kadPublishStore_roundTripAndDamage()
     file.close();
     loaded.load(path);
     QCOMPARE(loaded.count(), size_t{0});
+}
+
+// The addresses the source records name are kept: the same ones after a restart leave the
+// publish times alone, another one makes every file due, also one that joins later
+void tst_SharedFileList::kadSourcePublish_addressChangeSeenOverARestart()
+{
+    ShareEnv env;
+    const QString path = env.put(QStringLiteral("alpha.bin"), QByteArray(700, 'a'));
+    const QString storePath = env.tmp.filePath(QStringLiteral("kadpublish.dat"));
+    const time_t now = std::time(nullptr);
+    const time_t later = now - 3600 + KADEMLIAREPUBLISHTIMES;   // sent an hour ago
+    const Address v4 = Address::fromHostOrder(0x2D010101);
+    const Address v6 = Address::fromString(QStringLiteral("2606:4700::42"));
+
+    KnownFileList knownFiles;
+    KnownFile* file = nullptr;
+    {
+        SharedFileList shared(&knownFiles);
+        shared.setKadPublishStorePath(storePath);
+        RESCAN(shared, reload());
+        QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
+        file = sharedAt(shared, path);
+        shared.noteKadSourceIPv4(v4);
+        shared.noteKadSourceIPv6(v6, now);
+    }
+    QVERIFY(file);
+    file->setLastPublishTimeKadSrc(later);
+    {
+        SharedFileList shared(&knownFiles);
+        shared.setKadPublishStorePath(storePath);
+        RESCAN(shared, reload());
+        QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
+        // the IPv6 takes a moment to be found again
+        shared.noteKadSourceIPv6(Address{}, now);
+        shared.noteKadSourceIPv4(v4);
+        shared.noteKadSourceIPv6(v6, now + 30);
+        QCOMPARE(file->lastPublishTimeKadSrc(), later);
+    }
+    {
+        // gone for good
+        SharedFileList shared(&knownFiles);
+        shared.setKadPublishStorePath(storePath);
+        RESCAN(shared, reload());
+        QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
+        shared.noteKadSourceIPv6(Address{}, now);
+        shared.noteKadSourceIPv6(Address{}, now + 60);
+        QCOMPARE(file->lastPublishTimeKadSrc(), later);
+        shared.noteKadSourceIPv6(Address{}, now + SharedFileList::kKadIPv6SettleSecs);
+        QCOMPARE(file->lastPublishTimeKadSrc(), time_t{0});
+    }
+    file->setLastPublishTimeKadSrc(later);
+    {
+        // another IPv4: seen before the share is read, the file that joins after it is due too
+        SharedFileList shared(&knownFiles);
+        shared.setKadPublishStorePath(storePath);
+        shared.noteKadSourceIPv4(Address::fromHostOrder(0x2D010102));
+        RESCAN(shared, reload());
+        QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 1, 10000);
+        QCOMPARE(file->lastPublishTimeKadSrc(), later);
+        QVERIFY(file->publishSrc(shared.m_publishStore.sourcesChangedAt()));
+    }
+}
+
+void tst_SharedFileList::forEachFileIn_onlyFilesOfTheFolders()
+{
+    ShareEnv env;
+    const QString sub = env.shareDir + QStringLiteral("/Sub");
+    const QString other = env.shareDir + QStringLiteral("/Sub2");
+    QVERIFY(QDir().mkpath(sub) && QDir().mkpath(other));
+    thePrefs.setSharedDirs({env.shareDir, sub, other});
+    env.put(QStringLiteral("top.bin"), QByteArray(700, 'a'));
+    writeFile(sub, QStringLiteral("one.bin"), QByteArray(800, 'b'));
+    writeFile(sub, QStringLiteral("two.bin"), QByteArray(900, 'c'));
+    writeFile(other, QStringLiteral("three.bin"), QByteArray(950, 'd'));
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 4, 10000);
+
+    const auto names = [&](const QStringList& dirs) {
+        QSet<QString> keys;
+        for (const QString& dir : dirs)
+            keys.insert(SharedFileList::pathKey(dir));
+        QStringList out;
+        shared.forEachFileIn(keys, [&](KnownFile* f) { out << f->fileName(); });
+        out.sort();
+        return out;
+    };
+    QCOMPARE(names({sub}), (QStringList{QStringLiteral("one.bin"), QStringLiteral("two.bin")}));
+    QCOMPARE(names({env.shareDir}), QStringList{QStringLiteral("top.bin")});
+    QCOMPARE(names({sub, other}).size(), 3);
+    QVERIFY(names({}).isEmpty());
 }
 
 void tst_SharedFileList::reload_leavesUnchangedFilesAlone()
@@ -2937,6 +3039,23 @@ void tst_SharedFileList::offer_v1IntervalHasAFloor()
     Server slow(0x01020306u, 4661);
     slow.setOfferFilesV1({10000, 20000, 200, 2000});
     QCOMPARE(SharedFileList::offerIntervalMs(&slow), uint64{2000});
+}
+
+void tst_SharedFileList::offer_newFilesAreGathered()
+{
+    Server fast(0x01020305u, 4661);
+    fast.setOfferFilesV1({10000, 20000, /*batch*/ 10, 500});
+    QCOMPARE(SharedFileList::offerSpacingMs(&fast, true), uint64{500});      // more waits: its pace
+    QCOMPARE(SharedFileList::offerSpacingMs(&fast, false), uint64{30000});   // one packet for 30 s
+    QCOMPARE(SharedFileList::offerSpacingMs(nullptr, false), uint64{60000});
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    addNumberedFiles(knownFiles, shared, 15);
+    QCOMPARE(static_cast<int>(shared.takeFilesToOffer(&fast).size()), 10);
+    QVERIFY(shared.m_lastOfferFull);
+    QCOMPARE(static_cast<int>(shared.takeFilesToOffer(&fast).size()), 5);
+    QVERIFY(!shared.m_lastOfferFull);
 }
 
 void tst_SharedFileList::offer_skipsLargeFilesForServersThatCannotIndexThem()

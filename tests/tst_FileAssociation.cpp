@@ -271,10 +271,14 @@ void tst_FileAssociation::typesSwitchedOffAreLeftOut()
     // files (.ed3kset, ours alone) go with it, nothing else
     const auto ed2k = FileAssociation::desktopFiles(QStringLiteral("/opt/emuleqt"),
                                                     QStringLiteral("/home/u/.local/share"), {.ed2k = true});
-    QCOMPARE(ed2k.size(), 2);
+    QCOMPARE(ed2k.size(), 3);
     QVERIFY(contentsOf(ed2k, QStringLiteral("emuleqt.desktop"))
-                .contains(QStringLiteral("MimeType=x-scheme-handler/ed2k;x-scheme-handler/ed3k;application/x-ed3kset;\n")));
+                .contains(QStringLiteral("MimeType=x-scheme-handler/ed2k;x-scheme-handler/ed3k;application/x-ed3kset;"
+                                     "application/x-emulecollection;\n")));
     QVERIFY(contentsOf(ed2k, QStringLiteral("emuleqt-ed3kset.xml")).contains(QStringLiteral("*.ed3kset")));
+    const QString collection = contentsOf(ed2k, QStringLiteral("emuleqt-collection.xml"));
+    QVERIFY(collection.contains(QStringLiteral("*.emulecollection")));
+    QVERIFY(collection.contains(QLatin1String(FileAssociation::kCollectionMimeType)));
 
     QVERIFY(FileAssociation::registryValues(QStringLiteral("C:\\e.exe"), {}).isEmpty());
     for (const auto& value : FileAssociation::registryValues(QStringLiteral("C:\\e.exe"), kNzb))
@@ -320,17 +324,25 @@ void tst_FileAssociation::theEd2kSwitchClaimsBothLinkSchemes()
                    && v.value == QStringLiteral("\"C:\\Apps\\emuleqt.exe\" --shell-open \"%1\"");
         }));
     }
-    // ed3k folder files (.ed3kset) come with it, nothing else
+    // ed3k folder files (.ed3kset) and eMule collections come with it, nothing else
+    QVERIFY(std::ranges::any_of(values, [](const FileAssociation::RegistryValue& v) {
+        return v.key == QStringLiteral(".emulecollection") && v.value == QStringLiteral("eMuleQt.emulecollection");
+    }));
+    QVERIFY(std::ranges::any_of(values, [](const FileAssociation::RegistryValue& v) {
+        return v.key == QStringLiteral("eMuleQt.emulecollection/shell/open/command")
+               && v.value == QStringLiteral("\"C:\\Apps\\emuleqt.exe\" --shell-open \"%1\"");
+    }));
     QVERIFY(std::ranges::any_of(values, [](const FileAssociation::RegistryValue& v) {
         return v.key == QStringLiteral(".ed3kset") && v.value == QStringLiteral("eMuleQt.ed3kset");
     }));
     QVERIFY(std::ranges::none_of(values, [](const FileAssociation::RegistryValue& v) {
         return v.key.startsWith(QStringLiteral("magnet"))
-               || (v.key.startsWith(QLatin1Char('.')) && !v.key.startsWith(QStringLiteral(".ed3kset")));
+               || (v.key.startsWith(QLatin1Char('.')) && !v.key.startsWith(QStringLiteral(".ed3kset"))
+                   && v.key != QStringLiteral(".emulecollection"));
     }));
     QCOMPARE(FileAssociation::xdgMimeTypes({.ed2k = true}),
              QStringList({QStringLiteral("x-scheme-handler/ed2k"), QStringLiteral("x-scheme-handler/ed3k"),
-                          QStringLiteral("application/x-ed3kset")}));
+                          QStringLiteral("application/x-ed3kset"), QStringLiteral("application/x-emulecollection")}));
 }
 
 void tst_FileAssociation::aSwitchedOffNetworkClaimsNothing()

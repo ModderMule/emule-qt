@@ -155,6 +155,8 @@ public:
     /// Detail queries answer from the last libtorrent answer and ask for a new one: the
     /// first call may be empty, the next (≤ 1 s) has it. Never waits for libtorrent's thread.
     [[nodiscard]] QList<BtFileRow> files(const QString& id) const;
+    /// files() plus the piece maps of the unfinished ones
+    [[nodiscard]] QList<BtFileRow> filesWithPieces(const QString& id) const;
     /// files() with progress newer than the last change of the torrent; nullopt: asked,
     /// torrentChanged follows with it
     [[nodiscard]] std::optional<QList<BtFileRow>> currentFiles(const QString& id) const;
