@@ -77,6 +77,7 @@
 #include "utils/TrayIconWin.h"
 
 #include "dialogs/PasteLinksDialog.h"
+#include "dialogs/TextFileEditDialog.h"
 #include "dialogs/ToolbarCustomizeDialog.h"
 #include "app/SkinIcons.h"
 #include "utils/ModalHost.h"
@@ -638,6 +639,7 @@ void MainWindow::setIpcClient(IpcClient* ipc)
     // ed3k node label: asked once per connection, then pushed
     if (ipc) {
         connect(ipc, &IpcClient::connected, this, &MainWindow::requestEd3kStatus, Qt::UniqueConnection);
+        connect(ipc, &IpcClient::connected, this, &MainWindow::loadCoreWebServices, Qt::UniqueConnection);
         connect(ipc, &IpcClient::disconnected, this, [this] { setEd3kStatus({}); });
         connect(ipc, &IpcClient::ed3kStatusChanged, this,
                 [this](const Ipc::IpcMessage& msg) { setEd3kStatus(msg.fieldMap(0)); });
@@ -1904,10 +1906,7 @@ void MainWindow::buildToolsMenu()
     linksMenu->addSeparator();
     WebServices::instance().populateGeneralMenu(linksMenu);
     linksMenu->addAction(tr("Edit Web Services..."), this, [this] {
-        if (!WebServices::edit()) {
-            QMessageBox::warning(this, tr("Web Services"),
-                                 tr("webservices.dat was not found in the config folder."));
-        }
+        TextFileEditDialog::editWebServices(m_ipc, this);
     });
 
     // Scheduler submenu
@@ -4083,6 +4082,22 @@ void MainWindow::applyAlwaysOnTop()
             liftAbovePinned(w, on);
     }
     logDebug(QStringLiteral("Main window always on top: %1").arg(on ? QStringLiteral("on") : QStringLiteral("off")));
+}
+
+void MainWindow::loadCoreWebServices()
+{
+    // the core's webservices.dat: what Edit Web Services edits, also on a remote core
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    Ipc::IpcMessage req(Ipc::IpcMsgType::ReadConfigFile);
+    req.append(QString::fromLatin1(Ipc::ConfigFileName::WebServices));
+    m_ipc->sendRequest(std::move(req), [](const Ipc::IpcMessage& resp) {
+        if (!resp.isValid() || resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0))
+            return;   // older core or unreadable: the local file stays
+        const QByteArray text = qUncompress(resp.fieldMap(1).value(QStringLiteral("text")).toByteArray());
+        if (!text.isEmpty())
+            WebServices::instance().setCoreText(QString::fromUtf8(text));
+    });
 }
 
 } // namespace eMule

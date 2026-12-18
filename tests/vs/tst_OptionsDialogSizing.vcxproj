@@ -192,6 +192,7 @@
     <ClCompile Include="..\..\src\gui\controls\OptionsTree.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\BtI2pPage.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\BtSecurityPage.cpp" />
+    <ClCompile Include="..\..\src\gui\dialogs\TextFileEditDialog.cpp" />
     <ClCompile Include="..\..\src\gui\utils\ClientIcons.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kFilterPage.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kSellPage.cpp" />
@@ -256,6 +257,9 @@
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\BtSecurityPage.h">
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+    <QtMoc Include="..\..\src\gui\dialogs\TextFileEditDialog.h">
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
     <QtMoc Include="..\..\src\gui\dialogs\Ed3kFilterPage.h">

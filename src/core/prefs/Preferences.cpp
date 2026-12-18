@@ -634,6 +634,7 @@ struct Preferences::Data {
     // ships 127 here (srchybrid/Preferences.cpp:2040); at 100 the test `level < 127`
     // would read `100 < 100` for every level-less entry and block nothing.
     uint32 ipFilterLevel = 127;  // lower = more restrictive
+    bool ipFilterEnabled = true;  // off: eD2K ipfilter.dat not loaded
     bool useSafeKad = true;
     bool useFastKad = true;
     QString ipFilterUpdateUrl = Preferences::kDefaultIpFilterUpdateUrl;
@@ -1021,6 +1022,7 @@ struct Preferences::Data {
     int ed3kHashCacheLowRamPercent = 20;  // free RAM below: the engine keeps only block hashes in use
     int ed3kHashRamMiB = 0;               // the engine's RAM for block hashes; 0 = auto
     int ed3kKadStoreMiB = 0;              // the engine's RAM for Kad records of others; 0 = by RAM at the node start
+    bool ed3kKadFarEvict = true;          // full Kad store: a Store evicts far out-of-zone records first
     int ed3kDeletedFileDays = 365;        // deleted volumes' ALIAS records kept out (alias.md §3)
     bool ed3kRoomHistoryStore = true;     // recent room posts kept on disk across restarts
     int ed3kRoomHistoryMax = 5000;        // posts kept per room (memory + disk)
@@ -3207,6 +3209,8 @@ int Preferences::ed3kHashRamMiB() const { return get(&Data::ed3kHashRamMiB); }
 void Preferences::setEd3kHashRamMiB(int val) { set(&Data::ed3kHashRamMiB, std::clamp(val, 0, kMaxEd3kHashRamMiB)); }
 int Preferences::ed3kKadStoreMiB() const { return get(&Data::ed3kKadStoreMiB); }
 void Preferences::setEd3kKadStoreMiB(int val) { set(&Data::ed3kKadStoreMiB, std::clamp(val, 0, kMaxEd3kKadStoreMiB)); }
+bool Preferences::ed3kKadFarEvict() const { return get(&Data::ed3kKadFarEvict); }
+void Preferences::setEd3kKadFarEvict(bool val) { set(&Data::ed3kKadFarEvict, val); }
 int Preferences::ed3kDeletedFileDays() const { return get(&Data::ed3kDeletedFileDays); }
 void Preferences::setEd3kDeletedFileDays(int val) { set(&Data::ed3kDeletedFileDays, std::clamp(val, -1, kMaxEd3kDeletedFileDays)); }
 bool Preferences::ed3kRoomHistoryStore() const { return get(&Data::ed3kRoomHistoryStore); }
@@ -3940,6 +3944,10 @@ void Preferences::setHttpCacheMaxConcurrentFetches(uint32 val)
 uint32 Preferences::ipFilterLevel() const { return get(&Data::ipFilterLevel); }
 
 void Preferences::setIpFilterLevel(uint32 val) { set(&Data::ipFilterLevel, val); }
+
+bool Preferences::ipFilterEnabled() const { return get(&Data::ipFilterEnabled); }
+
+void Preferences::setIpFilterEnabled(bool val) { set(&Data::ipFilterEnabled, val); }
 
 
 bool Preferences::useSafeKad() const { return get(&Data::useSafeKad); }
@@ -5200,6 +5208,7 @@ QCborMap Preferences::toIpcMap() const
     // Security
     prefs.insert(QStringLiteral("filterServerByIP"), filterServerByIP());
     prefs.insert(QStringLiteral("ipFilterLevel"), static_cast<qint64>(ipFilterLevel()));
+    prefs.insert(QStringLiteral("ipFilterEnabled"), ipFilterEnabled());
     prefs.insert(QStringLiteral("viewSharedFilesAccess"), viewSharedFilesAccess());
     prefs.insert(QStringLiteral("cryptLayerSupported"), cryptLayerSupported());
     prefs.insert(QStringLiteral("cryptLayerRequested"), cryptLayerRequested());
@@ -5343,6 +5352,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kHashCacheLowRamPercent"), static_cast<qint64>(ed3kHashCacheLowRamPercent()));
     prefs.insert(QStringLiteral("ed3kHashRamMiB"), static_cast<qint64>(ed3kHashRamMiB()));
     prefs.insert(QStringLiteral("ed3kKadStoreMiB"), static_cast<qint64>(ed3kKadStoreMiB()));
+    prefs.insert(QStringLiteral("ed3kKadFarEvict"), ed3kKadFarEvict());
     prefs.insert(QStringLiteral("ed3kRoomHistoryStore"), ed3kRoomHistoryStore());
     prefs.insert(QStringLiteral("chatRoomPrivateMessages"), chatRoomPrivateMessages());
     prefs.insert(QStringLiteral("ed3kRoomHistoryMax"), static_cast<qint64>(ed3kRoomHistoryMax()));
@@ -5727,6 +5737,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     // Security
     m_data->filterServerByIP          = p.value(QStringLiteral("filterServerByIP")).toBool();
     m_data->ipFilterLevel             = static_cast<uint32>(p.value(QStringLiteral("ipFilterLevel")).toInteger());
+    m_data->ipFilterEnabled           = p.value(QStringLiteral("ipFilterEnabled")).toBool(true);
     m_data->viewSharedFilesAccess     = static_cast<int>(p.value(QStringLiteral("viewSharedFilesAccess")).toInteger());
     m_data->cryptLayerSupported       = p.value(QStringLiteral("cryptLayerSupported")).toBool();
     m_data->cryptLayerRequested       = p.value(QStringLiteral("cryptLayerRequested")).toBool();
@@ -5854,6 +5865,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
         static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kHashRamMiB")).toInteger(0), 0, kMaxEd3kHashRamMiB));
     m_data->ed3kKadStoreMiB =
         static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kKadStoreMiB")).toInteger(0), 0, kMaxEd3kKadStoreMiB));
+    m_data->ed3kKadFarEvict = p.value(QStringLiteral("ed3kKadFarEvict")).toBool(true);
     m_data->ed3kRoomHistoryStore = p.value(QStringLiteral("ed3kRoomHistoryStore")).toBool(true);
     m_data->chatRoomPrivateMessages = p.value(QStringLiteral("chatRoomPrivateMessages")).toBool(false);
     m_data->ed3kRoomHistoryMax = static_cast<int>(std::clamp<qint64>(
@@ -6818,6 +6830,7 @@ bool Preferences::load(const QString& filePath)
         // Security
         if (auto sec = root["security"]) {
             m_data->ipFilterLevel = sec["ipFilterLevel"].as<uint32>(m_data->ipFilterLevel);
+            m_data->ipFilterEnabled = sec["ipFilterEnabled"].as<bool>(m_data->ipFilterEnabled);
             m_data->useSecureIdent = sec["useSecureIdent"].as<bool>(m_data->useSecureIdent);
             m_data->antiLeecher = sec["antiLeecher"].as<bool>(m_data->antiLeecher);
             m_data->antiLeecherLevel = std::clamp(sec["antiLeecherLevel"].as<int>(m_data->antiLeecherLevel), 0, 2);
@@ -7486,6 +7499,7 @@ bool Preferences::load(const QString& filePath)
                 std::clamp(e3["hashCacheLowRamPercent"].as<int>(m_data->ed3kHashCacheLowRamPercent), 0, 100);
             m_data->ed3kHashRamMiB = std::clamp(e3["hashRamMiB"].as<int>(m_data->ed3kHashRamMiB), 0, kMaxEd3kHashRamMiB);
             m_data->ed3kKadStoreMiB = std::clamp(e3["kadStoreMiB"].as<int>(m_data->ed3kKadStoreMiB), 0, kMaxEd3kKadStoreMiB);
+            m_data->ed3kKadFarEvict = e3["kadFarEvict"].as<bool>(m_data->ed3kKadFarEvict);
             if (e3["deletedFileDays"])
                 m_data->ed3kDeletedFileDays = std::clamp(e3["deletedFileDays"].as<int>(m_data->ed3kDeletedFileDays), -1, kMaxEd3kDeletedFileDays);
             m_data->ed3kRoomHistoryStore = e3["roomHistoryStore"].as<bool>(m_data->ed3kRoomHistoryStore);
@@ -8708,6 +8722,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     // Security
     out << YAML::Key << "security" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "ipFilterLevel" << YAML::Value << m_data->ipFilterLevel;
+    out << YAML::Key << "ipFilterEnabled" << YAML::Value << m_data->ipFilterEnabled;
     out << YAML::Key << "useSecureIdent" << YAML::Value << m_data->useSecureIdent;
     out << YAML::Key << "antiLeecher" << YAML::Value << m_data->antiLeecher;
     out << YAML::Key << "antiLeecherLevel" << YAML::Value << m_data->antiLeecherLevel;
@@ -9224,6 +9239,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "hashCacheLowRamPercent" << YAML::Value << m_data->ed3kHashCacheLowRamPercent;
     out << YAML::Key << "hashRamMiB" << YAML::Value << m_data->ed3kHashRamMiB;
     out << YAML::Key << "kadStoreMiB" << YAML::Value << m_data->ed3kKadStoreMiB;
+    out << YAML::Key << "kadFarEvict" << YAML::Value << m_data->ed3kKadFarEvict;
     out << YAML::Key << "deletedFileDays" << YAML::Value << m_data->ed3kDeletedFileDays;
     out << YAML::Key << "roomHistoryStore" << YAML::Value << m_data->ed3kRoomHistoryStore;
     out << YAML::Key << "roomHistoryMax" << YAML::Value << m_data->ed3kRoomHistoryMax;

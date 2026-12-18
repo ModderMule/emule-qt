@@ -337,6 +337,17 @@ int IPFilter::loadFromDefaultFile(const QString& configDir)
 void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<void(int entries)> done)
 {
     QPointer<IPFilter> self(this);
+    if (m_followsSwitch && !thePrefs.ipFilterEnabled()) {   // switched off: not in memory
+        if (!isEmpty())
+            removeAllFilters();
+        else
+            ++m_loadGen;   // a load still out must not bring them back
+        QMetaObject::invokeMethod(this, [self, done = std::move(done)] {
+            if (self && done)
+                done(0);
+        }, Qt::QueuedConnection);
+        return;
+    }
     const quint64 gen = ++m_loadGen;
     QThreadPool::globalInstance()->start([self, gen, imports = m_imports, configDir, done = std::move(done)]() mutable {
         // parsed into a filter of the worker's own; its ranges are moved over
@@ -772,7 +783,7 @@ bool IPFilter::isFiltered(const Address& addr, uint32 filterLevel) const
 
 bool IPFilter::isFilteredV6(const Address& addr, uint32 filterLevel) const
 {
-    if (m_entries6.empty())
+    if (m_entries6.empty() || (m_followsSwitch && !thePrefs.ipFilterEnabled()))
         return false;
 
     const std::array<uint8, 16> key = addr.ipv6Bytes();
@@ -808,7 +819,7 @@ bool IPFilter::isFiltered(const Address& addr) const
 
 bool IPFilter::isFiltered(uint32 ip, uint32 filterLevel) const
 {
-    if (m_entries.empty() || ip == 0)
+    if (m_entries.empty() || ip == 0 || (m_followsSwitch && !thePrefs.ipFilterEnabled()))
         return false;
 
     // Convert from network byte order to host byte order

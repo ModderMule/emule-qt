@@ -439,6 +439,8 @@ private:
     void updateAttachIndicator();   ///< status bar core attach/detach icon
     /// GetEd3kStatus once per connection; pushes keep it current.
     void requestEd3kStatus();
+    /// Web Services menus from the core's webservices.dat
+    void loadCoreWebServices();
     /// Every 5 s: a HighSpeed Credits counter on screen sends WatchEd3kCredits (at once, then every 30 s).
     void checkCreditsWatch();
     void setupPages();

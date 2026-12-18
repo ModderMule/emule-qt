@@ -565,6 +565,14 @@ node stops. `applyEd3kConfig` switches it with the pref.
   packmule counts each record's allocations plus a calibrated overhead (~1 KiB per keyword
   record, ~1.5 KiB alone in its target), checked by `packmule-ffi/tests/store_heap.rs`
   against the counting allocator. Statistics › Memory "ed3k Kad Records" is that count.
+- **Far eviction** (`ed3k.kadFarEvict`, default on; `ED3K_CFG_NO_FAR_EVICT` off; YAML/REST only,
+  next node start): a `Store` arriving while the store is within 256 KiB of its cap first evicts
+  up to 256 records of targets far outside the zone, furthest first (`packmule src/kad/store/far.rs`).
+  Far = beyond 16× the zone radius (distance own routing ID → K-th closest contact in the table
+  ≥ 1 h) from every family's routing ID; a family with fewer than K such contacts stops it. Never
+  `HEAD`/`HIDDEN`/`PART`/`NAME`/`MAIL`; never at an index node; no timer (records otherwise
+  expire); 60 s pause after a scan that found too few. Mostly frees records left behind by an IP
+  change, which the node no longer answers for (§10.3: not responsible → searches ignored).
 - **Sharing:** `shareMember` with `SharedFile{root, size, name, ed2k = MD4, no note, complete,
   block values}`, `publish(Both)` (keywords too, so ed3k search finds it; `Source` while
   holding back), and an `ed2k` ALIAS record (alias.md §2: id = MD4 ‖ size

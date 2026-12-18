@@ -641,6 +641,26 @@ private slots:
         QCOMPARE(mirror.ed3kKadStoreMiB(), 256);
     }
 
+    // ed3k far eviction of a full Kad store: default on; YAML and IPC round trip
+    void ed3kKadFarEvict_roundTrips()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("prefs.yaml"));
+
+        Preferences prefs;
+        QVERIFY(prefs.ed3kKadFarEvict());
+        prefs.setEd3kKadFarEvict(false);
+        QVERIFY(prefs.saveTo(file));
+
+        Preferences loaded;
+        loaded.load(file);
+        QVERIFY(!loaded.ed3kKadFarEvict());
+
+        Preferences mirror;
+        mirror.updateFromCbor(loaded.toIpcMap());
+        QVERIFY(!mirror.ed3kKadFarEvict());
+    }
+
     // -- BitTorrent -----------------------------------------------------------
 
     void bittorrent_defaults()

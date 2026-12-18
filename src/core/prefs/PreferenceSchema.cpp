@@ -182,7 +182,7 @@ using Kind = PrefSpec::Kind;
     t << flag("archiveRecursiveExtract", "Unpack archives found inside an unpacked archive too "
               "(Usenet and hoster downloads).");
     t << flag("useSaveLoadSources", "Save the sources of rare files and reload them at start.");
-    t << readOnly(text("incomingDir", 4096, "Directory completed downloads are moved to."));
+    t << text("incomingDir", 4096, "Directory completed downloads are moved to. Created when missing.");
 
     // --- Disk ---
     t << flag("checkDiskspace", "Pause downloads when free disk space runs low.");
@@ -204,6 +204,7 @@ using Kind = PrefSpec::Kind;
     t << number("antiLeecherLevel", 0, 2, "", "Anti-leecher level: 0 = lite (soft hits only reduce the "
                 "queue score), 1 = strict (soft hits are banned too), 2 = strict + Chinese VeryCD/easyMule mods.");
     t << flag("clientAnalyzer", "Score peers by their behaviour (reasks, source exchange, spam, faked file status, failed sessions, transfer balance); the score multiplies the credit ratio in the upload queue.");
+    t << flag("ipFilterEnabled", "Use the eD2K IP filter (ipfilter.dat). Off: the list is not loaded.");
     t << flag("filterServerByIP", "Apply the IP filter to servers too.");
     t << number("ipFilterLevel", 0, 255, "", "IP filter entries with a level below this are blocked.");
     t << flag("ipFilterAutoUpdate", "Check the IP filter update URL every ipFilterUpdateDays days; an unchanged list is not downloaded again.");
@@ -333,6 +334,9 @@ using Kind = PrefSpec::Kind;
                          "RAM for the Kad records this node stores for other nodes; over it new ones are "
                          "refused (BUSY). 0 = chosen at the next node start: 256 MiB with more than 40 GiB of RAM, "
                          "else 128. Applies at the next node start."));
+    t << advanced(flag("ed3kKadFarEvict", "When the Kad record store is full, a new store first evicts records of targets "
+                                          "far outside this node's zone (left behind by an IP change), furthest first. "
+                                          "Applies at the next node start."));
     t << flag("ed3kRoomHistoryStore", "Keep the recent posts of ed3k rooms on disk, shown again after a restart.");
     t << advanced(number("ed3kRoomHistoryMax", Preferences::kMinEd3kRoomHistoryMax, Preferences::kMaxEd3kRoomHistoryMax, "",
                          "Posts kept per ed3k room, in memory and on disk."));

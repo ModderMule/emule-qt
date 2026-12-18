@@ -702,20 +702,14 @@ void TestOptionsDialogSizing::aLargeQueueSizeSurvivesTheSlider()
     thePrefs.setQueueSize(5000);
 }
 
-/// Extended: the handshake padding and the Search page's methods load; one method always stays.
+/// Extended: no handshake padding row (YAML only); the Search page's methods load, one always stays.
 void TestOptionsDialogSizing::extendedPagePaddingAndSearchMethods()
 {
-    thePrefs.setCryptTCPPaddingLength(254);
     theUiState.setHiddenSearchMethods({0, 5});
-    const auto restore = qScopeGuard([] {
-        thePrefs.setCryptTCPPaddingLength(128);
-        theUiState.setHiddenSearchMethods({});
-    });
+    const auto restore = qScopeGuard([] { theUiState.setHiddenSearchMethods({}); });
     OptionsDialog dlg(nullptr, nullptr);
     const QWidget* page = stackOf(dlg)->widget(OptionsDialog::PageExtended);
-    const auto* padding = page->findChild<QSpinBox*>(QStringLiteral("cryptPadding"));
-    QVERIFY(padding);
-    QCOMPARE(padding->value(), 254);
+    QVERIFY(!dlg.findChild<QSpinBox*>(QStringLiteral("cryptPadding")));
 
     QList<QCheckBox*> checks;
     for (int id : {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11}) {
@@ -1842,6 +1836,11 @@ void TestOptionsDialogSizing::searchEnterStepsPagesNotOk()
 /// text matches elsewhere; a word found only in tooltips still finds the control.
 void TestOptionsDialogSizing::searchTooltipOnlyAsFallback()
 {
+    // the Randomize ports row is an extended control
+    const bool extControls = thePrefs.showExtControls();
+    const auto restore = qScopeGuard([extControls] { thePrefs.setShowExtControls(extControls); });
+    thePrefs.setShowExtControls(true);
+
     OptionsDialog dlg(nullptr, nullptr);
     auto* search = dlg.findChild<OptionsSearch*>();
     const auto randomPorts = [&] {

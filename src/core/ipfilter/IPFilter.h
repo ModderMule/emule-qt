@@ -109,6 +109,10 @@ public:
 
     // -- Filtering ------------------------------------------------------------
 
+    /// The app's eD2K filter obeys thePrefs.ipFilterEnabled(); other lists (BitTorrent) don't.
+    /// Off: loadFromDefaultFileAsync() drops the ranges instead of reading the file.
+    void setFollowsEnableSwitch(bool on) { m_followsSwitch = on; }
+
     /// Check if an IP (network byte order) is filtered at the given level.
     /// Returns true if the IP falls in a range with level < filterLevel.
     [[nodiscard]] bool isFiltered(uint32 ip, uint32 filterLevel) const;
@@ -218,6 +222,7 @@ private:
     mutable const IPFilterEntry6* m_lastHit6 = nullptr;
     mutable Address m_lastHitAddress;
     bool m_modified = false;
+    bool m_followsSwitch = false;
     quint64 m_loadGen = 0;   ///< newest loadFromDefaultFileAsync or clear
     quint64 m_imports = 0;   ///< loadFromFile() that read ranges: a load still out keeps them
 };

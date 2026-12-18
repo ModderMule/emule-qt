@@ -210,6 +210,8 @@ private:
     void handleGetPreferences(const Ipc::IpcMessage& msg);
     void handleSetPreferences(const Ipc::IpcMessage& msg);
     void handleReloadPreferences(const Ipc::IpcMessage& msg);
+    void handleReadConfigFile(const Ipc::IpcMessage& msg);
+    void handleWriteConfigFile(const Ipc::IpcMessage& msg);
     /// Tells the daemon what a preference apply moved (engines, web server, standby).
     void emitPrefOutcome(const PrefApplyOutcome& outcome);
     void handleSubscribe(const Ipc::IpcMessage& msg);

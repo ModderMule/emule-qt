@@ -129,8 +129,8 @@ void insertRates(QCborMap& stats);
 [[nodiscard]] QCborMap inspectTorrent(const QByteArray& data, QString& error);
 
 /// Hands the app's IP filter (ranges below ipFilterLevel(), the rule of
-/// IPFilter::isFiltered) to the session. `onlyIfLevelChanged`: skip when the level is the
-/// one applied last (options saves). No-op without a session or filter.
+/// IPFilter::isFiltered) to the session; empty while ipFilterEnabled() is off.
+/// `onlyIfLevelChanged`: skip when level and switch are the ones applied last (options saves). No-op without a session or filter.
 void applyIpFilter(bool onlyIfLevelChanged = false);
 
 #ifdef EMULE_HAVE_BITTORRENT

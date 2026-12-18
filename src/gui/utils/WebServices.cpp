@@ -65,6 +65,8 @@ QString WebServices::servicesFilePath() const
 
 void WebServices::reload()
 {
+    if (m_fromCore)
+        return;   // the core's copy stands in for the file
     const QString path = servicesFilePath();
     const QFileInfo fi(path);
     if (!fi.exists())
@@ -87,49 +89,17 @@ bool WebServices::loadFromFile(const QString& path)
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
         return false;
-
-    m_services.clear();
-
-    static constexpr std::array kFileMacros = {
-        QStringView(u"#hashid"),
-        QStringView(u"#ed3kroot"),
-        QStringView(u"#filesize"),
-        QStringView(u"#filename"),
-        QStringView(u"#name"),
-        QStringView(u"#cleanfilename"),
-        QStringView(u"#cleanname"),
-    };
-
     QTextStream in(&file);
-    while (!in.atEnd()) {
-        QString line = in.readLine().trimmed();
-
-        // Skip comments and short lines
-        if (line.isEmpty() || line.startsWith(QLatin1Char('#'))
-            || line.startsWith(QLatin1Char('/')) || line.size() < 5)
-            continue;
-
-        const auto comma = line.indexOf(QLatin1Char(','));
-        if (comma <= 0)
-            continue;
-
-        const QString label = line.left(comma).trimmed();
-        const QString urlTemplate = line.mid(comma + 1).trimmed();
-        if (urlTemplate.isEmpty())
-            continue;
-
-        bool hasFileMacros = false;
-        for (const auto& macro : kFileMacros) {
-            if (urlTemplate.contains(macro)) {
-                hasFileMacros = true;
-                break;
-            }
-        }
-
-        m_services.push_back({label, urlTemplate, hasFileMacros});
-    }
-
+    parse(in);
     return true;
+}
+
+void WebServices::setCoreText(const QString& text)
+{
+    QString copy = text;
+    QTextStream in(&copy, QIODevice::ReadOnly);
+    parse(in);
+    m_fromCore = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,7 +146,7 @@ int WebServices::populateGeneralMenu(QMenu* menu)
     return static_cast<int>(general.size());
 }
 
-bool WebServices::edit()
+QString WebServices::editablePath()
 {
     // webservices.dat, not eMule.tmpl -- that one is the web *server* template.
     // MFC opens <configdir>webservices.dat (srchybrid/OtherFunctions.cpp:1071).
@@ -186,9 +156,9 @@ bool WebServices::edit()
         // open the shipped one directly -- edits there are lost on the next sync.
         const QString shipped = instance().servicesFilePath();
         if (shipped == path || !QFile::copy(shipped, path))
-            return false;
+            return {};
     }
-    return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    return path;
 }
 
 // ---------------------------------------------------------------------------
@@ -251,6 +221,53 @@ QString WebServices::cleanupFilename(const QString& name, bool keepExtension)
     result.replace(multiSpace, QStringLiteral(" "));
 
     return result.trimmed();
+}
+
+// ---------------------------------------------------------------------------
+// Private
+// ---------------------------------------------------------------------------
+
+void WebServices::parse(QTextStream& in)
+{
+    m_services.clear();
+
+    static constexpr std::array kFileMacros = {
+        QStringView(u"#hashid"),
+        QStringView(u"#ed3kroot"),
+        QStringView(u"#filesize"),
+        QStringView(u"#filename"),
+        QStringView(u"#name"),
+        QStringView(u"#cleanfilename"),
+        QStringView(u"#cleanname"),
+    };
+
+    while (!in.atEnd()) {
+        QString line = in.readLine().trimmed();
+
+        // Skip comments and short lines
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#'))
+            || line.startsWith(QLatin1Char('/')) || line.size() < 5)
+            continue;
+
+        const auto comma = line.indexOf(QLatin1Char(','));
+        if (comma <= 0)
+            continue;
+
+        const QString label = line.left(comma).trimmed();
+        const QString urlTemplate = line.mid(comma + 1).trimmed();
+        if (urlTemplate.isEmpty())
+            continue;
+
+        bool hasFileMacros = false;
+        for (const auto& macro : kFileMacros) {
+            if (urlTemplate.contains(macro)) {
+                hasFileMacros = true;
+                break;
+            }
+        }
+
+        m_services.push_back({label, urlTemplate, hasFileMacros});
+    }
 }
 
 } // namespace eMule

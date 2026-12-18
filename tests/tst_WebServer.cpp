@@ -6915,6 +6915,10 @@ void tst_WebServer::api_preferenceSchemaHoldsNoSecrets()
     QCOMPARE(patch("{\"ed3kMediaBind\":\"0.0.0.0\"}"), 400);
     QCOMPARE(patch("{\"ed3kMediaToken\":\"\"}"), 400);
     QVERIFY(!values.contains(QStringLiteral("ed3kMediaToken")));
+    // download folders are set remotely on purpose
+    const PrefSpec* incoming = findPreferenceSpec(u"incomingDir");
+    QVERIFY(incoming);
+    QVERIFY(incoming->writable);
 
     // The same table holds the IPC setter to its ranges.
     const PrefSpec* spec = findPreferenceSpec(u"maxSourcesPerFile");

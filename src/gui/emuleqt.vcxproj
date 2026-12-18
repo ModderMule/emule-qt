@@ -270,6 +270,7 @@
     <ClCompile Include="controls\ContentScrollArea.cpp" />
     <ClCompile Include="dialogs\CoreConnectDialog.cpp" />
     <ClCompile Include="dialogs\CoreScriptDialog.cpp" />
+    <ClCompile Include="dialogs\TextFileEditDialog.cpp" />
     <ClCompile Include="dialogs\PhonePairDialog.cpp" />
     <ClCompile Include="utils\qrcodegen\qrcodegen.cpp" />
     <ClCompile Include="utils\CoreConnectScript.cpp" />
@@ -583,6 +584,7 @@
     <QtMoc Include="controls\ContentScrollArea.h" />
     <QtMoc Include="dialogs\CoreConnectDialog.h" />
     <QtMoc Include="dialogs\CoreScriptDialog.h" />
+    <QtMoc Include="dialogs\TextFileEditDialog.h" />
     <QtMoc Include="dialogs\PhonePairDialog.h" />
     <QtMoc Include="controls\CategoryFilterProxy.h" />
     <QtMoc Include="controls\CategoryTabBar.h" />

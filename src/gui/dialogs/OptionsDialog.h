@@ -631,6 +631,7 @@ private:
 
     // Security page controls
     QPushButton*  m_reloadIPFilterBtn = nullptr;
+    QCheckBox*    m_ipFilterEnabledCheck = nullptr;
     QCheckBox*    m_filterServersByIPCheck = nullptr;
     QSpinBox*     m_ipFilterLevelSpin = nullptr;
     QButtonGroup* m_viewSharedGroup = nullptr;
@@ -850,7 +851,6 @@ private:
     QSpinBox*     m_maxHalfOpenSpin = nullptr;
     QSpinBox*     m_maxServedBuddiesSpin = nullptr;
     QSpinBox*     m_serverKeepAliveSpin = nullptr;
-    QSpinBox*     m_cryptPaddingSpin = nullptr;
     QList<std::pair<int, QCheckBox*>> m_searchMethodChecks;   ///< SearchType value → box
     QSpinBox*     m_minFreeDiskSpaceSpin = nullptr;
     QCheckBox*    m_useCreditSystemCheck = nullptr;

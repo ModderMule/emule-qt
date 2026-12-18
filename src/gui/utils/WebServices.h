@@ -13,6 +13,7 @@
 #include <vector>
 
 class QMenu;
+class QTextStream;
 
 namespace eMule {
 
@@ -33,6 +34,9 @@ public:
     /// Returns true if the file was opened and parsed successfully.
     bool loadFromFile(const QString& path);
 
+    /// The core's webservices.dat (IPC ReadConfigFile): used instead of the local file from now on
+    void setCoreText(const QString& text);
+
     /// Populate a QMenu with web service entries that use file macros.
     /// Each action opens the URL in the default browser after macro expansion.
     /// @param menu     Target menu to add actions to.
@@ -52,10 +56,9 @@ public:
     /// @return how many were added.
     int populateGeneralMenu(QMenu* menu);
 
-    /// Open the user's webservices.dat in the system editor, restoring it from the
-    /// shipped copy when it is missing (MFC CWebServices::Edit). False if there is
-    /// no file to open.
-    static bool edit();
+    /// The user's webservices.dat to edit, restored from the shipped copy when it is
+    /// missing (MFC CWebServices::Edit). Empty if there is no file to edit.
+    [[nodiscard]] static QString editablePath();
 
     [[nodiscard]] const std::vector<WebServiceEntry>& services() const { return m_services; }
 
@@ -70,6 +73,7 @@ public:
     WebServices() = default;
 
 private:
+    void parse(QTextStream& in);
 
     static QString expandMacros(const QString& urlTemplate, const QString& hash,
                                 const QString& fileName, uint64_t fileSize, const QString& ed3kRoot);
@@ -77,6 +81,7 @@ private:
 
     std::vector<WebServiceEntry> m_services;
     QDateTime m_lastModified;
+    bool m_fromCore = false;
 };
 
 } // namespace eMule

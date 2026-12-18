@@ -3,6 +3,7 @@
 /// @brief Options > BitTorrent > Security — implementation.
 
 #include "dialogs/BtSecurityPage.h"
+#include "dialogs/TextFileEditDialog.h"
 
 #include "app/IpcClient.h"
 #include "prefs/Preferences.h"
@@ -159,10 +160,7 @@ void BtSecurityPage::updateEnabled()
         w->setEnabled(on);
     m_loadBtn->setEnabled(on && !m_loading);
     m_daysSpin->setEnabled(on && m_autoCheck->isChecked());
-    // the file is the core's: not here with a remote one
-    const bool local = !m_ipc || m_ipc->isLocalConnection();
-    m_editBtn->setEnabled(on && local);
-    m_editBtn->setToolTip(local ? QString() : tr("The list is on the core's computer: BT/ipfilter.dat in its config folder"));
+    // Edit stays on while off: fix the list before turning it on (the core's file over IPC)
 }
 
 void BtSecurityPage::downloadList()
@@ -208,15 +206,13 @@ void BtSecurityPage::reloadList()
 
 void BtSecurityPage::editList()
 {
-    const QDir dir(thePrefs.btStateDir());
-    const QString path = dir.filePath(QStringLiteral("ipfilter.dat"));
-    if (!QFile::exists(path)) {
-        // an empty file, so the editor can open it
-        QFile f(path);
-        if (!dir.mkpath(QStringLiteral(".")) || !f.open(QIODevice::WriteOnly))
-            return;
-    }
-    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    // own editor: the OS may hand .dat to a media player; the core's file over IPC
+    TextFileEditDialog::editConfig(m_ipc, Ipc::ConfigFileName::BtIpFilter,
+        QDir(thePrefs.btStateDir()).filePath(QStringLiteral("ipfilter.dat")), tr("Edit BitTorrent IP Filter"), this,
+        [self = QPointer<BtSecurityPage>(this)](const QString&) {
+            if (self && self->m_listCheck->isChecked())
+                self->reloadList();   // off: read when switched on
+        });
 }
 
 QString BtSecurityPage::url() const

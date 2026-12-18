@@ -989,6 +989,7 @@ void CoreSession::initClientInfra()
     // IP filter; loadStep() reads the file
     if (!theApp.ipFilter) {
         m_ipFilter = std::make_unique<IPFilter>();
+        m_ipFilter->setFollowsEnableSwitch(true);
         theApp.ipFilter = m_ipFilter.get();
     }
     // Scheduled "Update from URL"; loadStep() reads the file first

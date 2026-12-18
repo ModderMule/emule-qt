@@ -50,6 +50,7 @@
 #include <QTemporaryDir>
 #include <QHostInfo>
 
+#include "app/AppConfig.h"
 #include "app/AppContext.h"
 #include "net/ReachabilityWatch.h"
 #include "app/CoreInfo.h"
@@ -105,6 +106,7 @@
 #include "app/ConfigBackup.h"
 #include "utils/DiskPool.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/OwnerOnly.h"
 #include "net/Packet.h"
 #include "protocol/ED2KLink.h"
 #include "search/GlobalSearchScheduler.h"
@@ -678,6 +680,8 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::GetPreferences:       handleGetPreferences(msg); break;
     case IpcMsgType::SetPreferences:       handleSetPreferences(msg); break;
     case IpcMsgType::ReloadPreferences:    handleReloadPreferences(msg); break;
+    case IpcMsgType::ReadConfigFile:       handleReadConfigFile(msg); break;
+    case IpcMsgType::WriteConfigFile:      handleWriteConfigFile(msg); break;
     case IpcMsgType::Subscribe:            handleSubscribe(msg); break;
     case IpcMsgType::GetKadContacts:       handleGetKadContacts(msg); break;
     case IpcMsgType::GetKadStatus:         handleGetKadStatus(msg); break;
@@ -3000,6 +3004,121 @@ void IpcClientHandler::handleReloadPreferences(const IpcMessage& msg)
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, result));
 }
 
+namespace {
+
+/// ReadConfigFile/WriteConfigFile name -> path; empty: not one of them
+QString configFilePath(const QString& name)
+{
+    namespace F = Ipc::ConfigFileName;
+    if (name == QLatin1String(F::IpFilter))
+        return QDir(thePrefs.configDir()).filePath(QStringLiteral("ipfilter.dat"));
+    if (name == QLatin1String(F::BtIpFilter))
+        return QDir(thePrefs.btStateDir()).filePath(QStringLiteral("ipfilter.dat"));
+    if (name == QLatin1String(F::Preferences))
+        return thePrefs.filePath();
+    if (name == QLatin1String(F::WebServices))
+        return QDir(thePrefs.configDir()).filePath(QStringLiteral("webservices.dat"));
+    return {};
+}
+
+/// Room left in a reply frame for the text
+constexpr qsizetype kMaxConfigText = qsizetype(Ipc::MaxPayloadSize) - 64 * 1024;
+/// Uncompressed cap of a written file (qCompress header = size, big-endian)
+constexpr quint32 kMaxConfigFileSize = 256u * 1024 * 1024;
+
+} // namespace
+
+void IpcClientHandler::handleReadConfigFile(const IpcMessage& msg)
+{
+    const QString name = msg.fieldString(0);
+    const QString path = configFilePath(name);
+    if (path.isEmpty()) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Unknown config file: %1").arg(name)));
+        return;
+    }
+    // webservices.dat not seeded yet: the shipped copy, saved as the user's
+    QString shipped;
+    if (name == QLatin1String(Ipc::ConfigFileName::WebServices))
+        if (const QString dir = AppConfig::bundledDataDir(); !dir.isEmpty())
+            shipped = QDir(dir).filePath(QStringLiteral("webservices.dat"));
+
+    // off the main thread: lists run to MBs, the folder may be on a NAS
+    QThreadPool::globalInstance()->start([self = QPointer<IpcClientHandler>(this), seqId = msg.seqId(),
+                                          path, shipped] {
+        const bool exists = QFileInfo::exists(path) || BackgroundFileWriter::instance().pending(path);
+        const QString from = exists || shipped.isEmpty() ? path : shipped;
+        const std::optional<QByteArray> data = BackgroundFileWriter::readFile(from);
+        const bool unreadable = !data && QFileInfo::exists(from);
+        const QByteArray packed = qCompress(data.value_or(QByteArray()));
+        QMetaObject::invokeMethod(self, [self, seqId, path, exists, unreadable, packed] {
+            if (!self)
+                return;
+            if (unreadable) {
+                self->sendMessage(IpcMessage::makeError(seqId, 500, QStringLiteral("Cannot read %1").arg(path)));
+                return;
+            }
+            if (packed.size() > kMaxConfigText) {
+                self->sendMessage(IpcMessage::makeError(seqId, 413,
+                    QStringLiteral("%1 is too large to edit over IPC").arg(path)));
+                return;
+            }
+            QCborMap out;
+            out[QStringLiteral("path")] = path;
+            out[QStringLiteral("text")] = packed;
+            out[QStringLiteral("exists")] = exists;
+            self->sendMessage(IpcMessage::makeResult(seqId, true, out));
+        }, Qt::QueuedConnection);
+    });
+}
+
+void IpcClientHandler::handleWriteConfigFile(const IpcMessage& msg)
+{
+    const QString name = msg.fieldString(0);
+    const QString path = configFilePath(name);
+    if (path.isEmpty()) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Unknown config file: %1").arg(name)));
+        return;
+    }
+    const QByteArray packed = msg.field(1).toByteArray();
+    if (packed.size() < 4 || qFromBigEndian<quint32>(packed.constData()) > kMaxConfigFileSize) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Bad or too large text")));
+        return;
+    }
+    const bool ownerOnly = name == QLatin1String(Ipc::ConfigFileName::Preferences);   // holds secrets
+
+    QThreadPool::globalInstance()->start([self = QPointer<IpcClientHandler>(this), seqId = msg.seqId(),
+                                          path, packed, ownerOnly] {
+        const QByteArray text = qUncompress(packed);
+        bool ok = !text.isEmpty() || qFromBigEndian<quint32>(packed.constData()) == 0;
+        QString error = ok ? QString() : QStringLiteral("Bad compressed text");
+        if (ok) {
+            // the user's text wins over a save the core still has queued
+            BackgroundFileWriter::instance().discard(path);
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            ok = BackgroundFileWriter::saveFile(path, text);
+            if (!ok)
+                error = QStringLiteral("Cannot write %1").arg(path);
+            else if (ownerOnly)
+                makeOwnerOnly(path);
+        }
+        QMetaObject::invokeMethod(self, [self, seqId, path, ok, error] {
+            if (ok)
+                logInfo(QStringLiteral("Config file saved by the GUI: %1").arg(path));
+            else
+                logWarning(error);
+            if (!self)
+                return;
+            if (!ok) {
+                self->sendMessage(IpcMessage::makeError(seqId, 500, error));
+                return;
+            }
+            QCborMap out;
+            out[QStringLiteral("path")] = path;
+            self->sendMessage(IpcMessage::makeResult(seqId, true, out));
+        }, Qt::QueuedConnection);
+    });
+}
+
 void IpcClientHandler::emitPrefOutcome(const PrefApplyOutcome& outcome)
 {
     if (outcome.categoriesChanged)
@@ -3040,6 +3159,7 @@ IpcClientHandler::PrefApplyOutcome IpcClientHandler::applyPreferenceChanges(cons
     const QString oldBind = thePrefs.bindAddress().trimmed();
     const bool oldFilterServers = thePrefs.filterServerByIP();
     const uint32 oldFilterLevel = thePrefs.ipFilterLevel();
+    const bool oldFilterOn = thePrefs.ipFilterEnabled();
     // Usenet switches are copied into the session: tell it only when one moved
     const QCborMap before = thePrefs.toIpcMap();
 
@@ -3105,7 +3225,8 @@ IpcClientHandler::PrefApplyOutcome IpcClientHandler::applyPreferenceChanges(cons
         if (key.startsWith(QLatin1StringView("ed3k")) && before.value(key) != after.value(key))
             outcome.ed3kChanged = true;
         // the filter level also shapes BitTorrent's IP filter; preview parts its pieces
-        if ((key == QLatin1StringView("ipFilterLevel") || key == QLatin1StringView("previewPrio"))
+        if ((key == QLatin1StringView("ipFilterLevel") || key == QLatin1StringView("ipFilterEnabled")
+             || key == QLatin1StringView("previewPrio"))
             && before.value(key) != after.value(key))
             outcome.btChanged = true;
         // the proxy covers every network: each engine picks the new one up (report 34)
@@ -3117,9 +3238,12 @@ IpcClientHandler::PrefApplyOutcome IpcClientHandler::applyPreferenceChanges(cons
     }
 
     // MFC PPgSecurity::OnApply: a stricter server filter prunes the list at once
-    if (thePrefs.filterServerByIP() && theApp.serverList
-        && (!oldFilterServers || oldFilterLevel != thePrefs.ipFilterLevel()))
+    if (thePrefs.filterServerByIP() && thePrefs.ipFilterEnabled() && theApp.serverList
+        && (!oldFilterServers || !oldFilterOn || oldFilterLevel != thePrefs.ipFilterLevel()))
         theApp.serverList->removeFilteredServers();
+    // off: the list leaves memory; on: read again (the server prune follows filterLoaded)
+    if (oldFilterOn != thePrefs.ipFilterEnabled() && theApp.ipFilter)
+        theApp.ipFilter->loadFromDefaultFileAsync(thePrefs.configDir());
 
     outcome.saved = thePrefs.save();
 
@@ -5432,6 +5556,12 @@ bool IpcClientHandler::applyPreferenceNotify(const QString& key, const QCborValu
         thePrefs.setFilterServerByIP(val.toBool());
     else if (key == QStringLiteral("ipFilterLevel"))
         thePrefs.setIpFilterLevel(static_cast<uint32>(val.toInteger()));
+    else if (key == QStringLiteral("ipFilterEnabled")) {
+        thePrefs.setIpFilterEnabled(val.toBool());
+        // back on: an update missed while off is due now
+        if (theApp.ipFilterUpdater)
+            QTimer::singleShot(0, theApp.ipFilterUpdater, &IpFilterUpdater::checkSchedule);
+    }
     else if (key == QStringLiteral("viewSharedFilesAccess"))
         thePrefs.setViewSharedFilesAccess(static_cast<int>(val.toInteger()));
     else if (key == QStringLiteral("cryptLayerSupported"))
@@ -6162,6 +6292,8 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
         thePrefs.setEd3kHashRamMiB(static_cast<int>(val.toInteger()));
     else if (key == QStringLiteral("ed3kKadStoreMiB"))
         thePrefs.setEd3kKadStoreMiB(static_cast<int>(val.toInteger()));
+    else if (key == QStringLiteral("ed3kKadFarEvict"))
+        thePrefs.setEd3kKadFarEvict(val.toBool());
     else if (key == QStringLiteral("ed3kRoomHistoryStore"))
         thePrefs.setEd3kRoomHistoryStore(val.toBool());
     else if (key == QStringLiteral("ed3kRoomHistoryMax"))

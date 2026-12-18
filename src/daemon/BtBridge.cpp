@@ -1076,22 +1076,27 @@ QCborMap inspectTorrent(const QByteArray& data, QString& error)
 void applyIpFilter(bool onlyIfLevelChanged)
 {
 #ifdef EMULE_HAVE_BITTORRENT
-    static std::optional<uint32> appliedLevel;
+    static std::optional<qint64> appliedLevel;
     if (!s_session || !theApp.ipFilter)
         return;
     const uint32 level = thePrefs.ipFilterLevel();
-    if (onlyIfLevelChanged && appliedLevel == level)
+    const bool on = thePrefs.ipFilterEnabled();
+    // -1: switched off, empty filter
+    const qint64 key = on ? qint64(level) : -1;
+    if (onlyIfLevelChanged && appliedLevel == key)
         return;
-    appliedLevel = level;
+    appliedLevel = key;
     // already merged into disjoint segments, strictest level per segment
     std::vector<bt::BtIpRange4> v4;
-    for (const IPFilterEntry& e : theApp.ipFilter->entries())
-        if (e.level < level)
-            v4.push_back({e.start, e.end});
     std::vector<bt::BtIpRange6> v6;
-    for (const IPFilterEntry6& e : theApp.ipFilter->entries6())
-        if (e.level < level)
-            v6.push_back({e.start, e.end});
+    if (on) {
+        for (const IPFilterEntry& e : theApp.ipFilter->entries())
+            if (e.level < level)
+                v4.push_back({e.start, e.end});
+        for (const IPFilterEntry6& e : theApp.ipFilter->entries6())
+            if (e.level < level)
+                v6.push_back({e.start, e.end});
+    }
     s_session->setIpFilter(v4, v6);
 #else
     Q_UNUSED(onlyIfLevelChanged)

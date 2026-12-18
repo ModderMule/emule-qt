@@ -2419,6 +2419,7 @@ void DaemonApp::applyEd3kConfig()
             logInfo(QStringLiteral("ed3k: Kad record store set to %1 MiB").arg(thePrefs.ed3kKadStoreMiB()));
         }
         settings.storeMiB = static_cast<std::uint32_t>(thePrefs.ed3kKadStoreMiB());
+        settings.farEvict = thePrefs.ed3kKadFarEvict();
         if (bind) {
             settings.bindAddress = *bind;
             m_ed3kBind = BindAddress::current();

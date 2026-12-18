@@ -73,6 +73,7 @@ struct Ed3kSettings {
     bool forceOpen = false;      ///< operator/tests: address open, no NAT tests (§9.2 first nodes)
     std::uint32_t smallNetS = 0; ///< tests: Kad of a few nodes connected this long after the first answer; 0 = default (45 s)
     std::uint32_t storeMiB = 0;  ///< RAM for Kad records of others (pref ed3k.kadStoreMiB); 0 = default (128 MiB)
+    bool farEvict = true;        ///< full Kad store: a Store evicts far out-of-zone records first (pref ed3k.kadFarEvict)
     /// The first start's kadStoreMiB for a machine with @p totalRam bytes (0 = unknown).
     [[nodiscard]] static constexpr int storeMiBFor(std::uint64_t totalRam)
     {

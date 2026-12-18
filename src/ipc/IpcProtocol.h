@@ -142,6 +142,13 @@ enum class IpcMsgType : int {
     /// [] → [ok, {changed: [key...], prefs: map, path, ports, network, tcpPort, udpPort}]
     /// Re-reads preferences.yml and applies what differs, as SetPreferences would.
     ReloadPreferences    = 192,
+    /// [name: string] -> [ok, {path, text: bytes, exists: bool}] or Error. A config file
+    /// of the core for the GUI's text editor; name: ConfigFileName below. text = qCompress'd
+    /// UTF-8; a missing file reads empty (webservices.dat: the shipped copy).
+    ReadConfigFile       = 193,
+    /// [name: string, text: bytes] -> [ok, {path}] or Error. text = qCompress'd UTF-8,
+    /// written atomically. Nothing reloads: the GUI sends ReloadIPFilter/ReloadPreferences.
+    WriteConfigFile      = 194,
     Subscribe            = 200,  ///< [eventMask: int] — PushGroup bits; pushes outside a group always go
     GetKadContacts       = 210,
     GetKadStatus         = 211,
@@ -2006,6 +2013,14 @@ inline constexpr uint32_t MaxPayloadSize = 16 * 1024 * 1024;
 /// the IPC connection (IpcConnection::onReadyRead) — so both ends clamp instead of
 /// trusting how much the user selected.
 inline constexpr int MaxEd2kLinkBatch = 1000;
+
+/// ReadConfigFile/WriteConfigFile names: the only files they reach
+namespace ConfigFileName {
+inline constexpr const char* IpFilter = "ipfilter";       ///< <config>/ipfilter.dat (eD2K)
+inline constexpr const char* BtIpFilter = "btIpfilter";   ///< <btState>/ipfilter.dat
+inline constexpr const char* Preferences = "preferences"; ///< preferences.yml
+inline constexpr const char* WebServices = "webservices"; ///< <config>/webservices.dat
+} // namespace ConfigFileName
 
 /// AddServer Error code: the address is LAN/loopback and filterLANIPs is on. Distinct
 /// from a duplicate (Result false), so the GUI can tell the user instead of staying quiet.

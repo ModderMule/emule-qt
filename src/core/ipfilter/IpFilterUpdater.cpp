@@ -171,7 +171,7 @@ QString IpFilterUpdater::listPath() const
 QString IpFilterUpdater::listUrl() const { return thePrefs.ipFilterUpdateUrl(); }
 QString IpFilterUpdater::validatorKey() const { return QString::fromLatin1(kValidatorKey); }
 QString IpFilterUpdater::label() const { return QStringLiteral("IP filter"); }
-bool IpFilterUpdater::automatic() const { return thePrefs.ipFilterAutoUpdate(); }
+bool IpFilterUpdater::automatic() const { return thePrefs.ipFilterEnabled() && thePrefs.ipFilterAutoUpdate(); }
 qint64 IpFilterUpdater::intervalSecs() const { return qint64(std::max(1, thePrefs.ipFilterUpdateDays())) * kDaySecs; }
 qint64 IpFilterUpdater::lastUpdate() const { return thePrefs.ipFilterLastUpdate(); }
 void IpFilterUpdater::setLastUpdate(qint64 secs) { thePrefs.setIpFilterLastUpdate(secs); }

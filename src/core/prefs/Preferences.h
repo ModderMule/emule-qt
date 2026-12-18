@@ -1968,6 +1968,11 @@ public:
     [[nodiscard]] int ed3kKadStoreMiB() const;
     void setEd3kKadStoreMiB(int val);
     static constexpr int kMaxEd3kKadStoreMiB = 65536;
+    /// Full Kad record store: a Store arriving first evicts records of targets far outside
+    /// this node's zone (e.g. left behind by an IP change), furthest first; else BUSY. Never
+    /// on a timer. Default on. Next node start (ed3k.kadFarEvict, no GUI).
+    [[nodiscard]] bool ed3kKadFarEvict() const;
+    void setEd3kKadFarEvict(bool val);
     /// alias.md §3 "Deleted file": days volumes deleted after unpacking keep their ALIAS
     /// records out (checked against their network; the age limit is a MAY). Default 365,
     /// 0 = no age limit, -1 = none kept. YAML only (ed3k.deletedFileDays).
@@ -2234,6 +2239,9 @@ public:
 
     [[nodiscard]] uint32 ipFilterLevel() const;
     void setIpFilterLevel(uint32 val);
+    /// eD2K ipfilter.dat on/off (MFC had none: an empty list was the off switch)
+    [[nodiscard]] bool ipFilterEnabled() const;
+    void setIpFilterEnabled(bool val);
 
 
     /// ipfilter source for the Security page's "Update from URL".
