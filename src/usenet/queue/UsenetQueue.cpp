@@ -2138,15 +2138,21 @@ void UsenetQueue::removeOrphanedParts(std::vector<PartLeftover> found, const QSe
         QTimer::singleShot(std::chrono::seconds(kPartSweepMaxSecs), this, [this, before] { sweepOrphanedParts(before); });
         return;
     }
-    // listed names come composed on macOS
-    const auto nfc = [](const QString& path) { return QDir::cleanPath(path).normalized(QString::NormalizationForm_C); };
+    // listed names come composed on macOS; Windows/macOS paths are case-insensitive
+    const auto nfc = [](const QString& path) {
+        QString key = QDir::cleanPath(path).normalized(QString::NormalizationForm_C);
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        key = key.toCaseFolded();
+#endif
+        return key;
+    };
     QSet<QString> ids;
     QSet<QString> keep;
     QStringList workDirs;
     for (const auto& rt : m_items) {
         const UsenetQueueItem& item = *rt->item;
         ids.insert(item.id);
-        workDirs << QDir::cleanPath(item.workDir(thePrefs.usenetTempDir())) + u'/';
+        workDirs << nfc(item.workDir(thePrefs.usenetTempDir())) + u'/';
         for (const auto& st : item.files)
             keep.insert(nfc(st.tempPath));
         for (const auto& pending : item.pendingPublish)
@@ -2159,7 +2165,7 @@ void UsenetQueue::removeOrphanedParts(std::vector<PartLeftover> found, const QSe
     }
     std::erase_if(found, [&](const PartLeftover& f) {
         return keep.contains(nfc(f.path))
-               || std::ranges::any_of(workDirs, [&](const QString& dir) { return f.path.startsWith(dir); });
+               || std::ranges::any_of(workDirs, [&](const QString& dir) { return nfc(f.path).startsWith(dir); });
     });
     if (found.empty())
         return;
