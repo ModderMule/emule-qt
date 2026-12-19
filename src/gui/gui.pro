@@ -158,6 +158,7 @@ SOURCES += \
     dialogs/CommentsPanel.cpp \
     dialogs/CoreConnectDialog.cpp \
     dialogs/CoreScriptDialog.cpp \
+    dialogs/TextFileEditDialog.cpp \
     dialogs/PhonePairDialog.cpp \
     utils/qrcodegen/qrcodegen.cpp \
     utils/ArchivePreviewFile.cpp \
@@ -329,6 +330,7 @@ HEADERS += \
     dialogs/CommentsPanel.h \
     dialogs/CoreConnectDialog.h \
     dialogs/CoreScriptDialog.h \
+    dialogs/TextFileEditDialog.h \
     dialogs/PhonePairDialog.h \
     utils/qrcodegen/qrcodegen.hpp \
     utils/ArchivePreviewFile.h \

@@ -244,6 +244,7 @@ SOURCES += \
     utils/DiskLoadLimiter.cpp \
     utils/ReadOnceHint.cpp \
     utils/StallWatchdog.cpp \
+    utils/BuildId.cpp \
     utils/FileDate.cpp \
     utils/Log.cpp \
     utils/MassRename.cpp \
@@ -483,6 +484,7 @@ HEADERS += \
     utils/DiskLoadLimiter.h \
     utils/ReadOnceHint.h \
     utils/StallWatchdog.h \
+    utils/BuildId.h \
     utils/FileDate.h \
     utils/Exceptions.h \
     utils/Log.h \
