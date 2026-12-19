@@ -42,8 +42,14 @@ public:
     void start(const BtSettings& settings);
 
     /// Saves resume data of every torrent and the session state, then stops libtorrent.
-    /// Blocks for at most a few seconds. Idempotent.
+    /// Waits for libtorrent's disk jobs too: a slow network mount may hold it. Idempotent.
     void stop();
+    /// stop() without the wait for the disk jobs: waitStopped(), start() or the destructor
+    /// takes it. Keep this object until then.
+    void stopInBackground();
+    /// The disk jobs of the last stopInBackground() still run.
+    [[nodiscard]] bool isClosing() const;
+    void waitStopped();
 
     [[nodiscard]] bool isRunning() const;
     /// A torrent of the last run, still on its way in (async add at start): no row yet.

@@ -143,6 +143,10 @@ public:
 
     /// Renames packages (@p name not empty) and replaces their passwords (@p passwords set).
     bool editPackages(const QList<quint32>& ids, const QString& name, const std::optional<QStringList>& passwords);
+    /// "Download to" of @p packageIds and of the packages of @p linkIds: @p dir, absolute. Only some
+    /// links of a package given: they (with the other volumes of their archives) go to a package of
+    /// the same name there, the rest stays. False: nothing found or no absolute folder.
+    bool setDestDir(const QList<quint32>& packageIds, const QList<quint32>& linkIds, const QString& dir);
     void setLinksEnabled(const QList<quint32>& linkIds, bool on);
     /// Moves links into package @p packageId; 0: a new package @p newName. The package id.
     quint32 moveLinks(const QList<quint32>& linkIds, quint32 packageId, const QString& newName);

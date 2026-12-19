@@ -267,7 +267,9 @@ and no file). Running crawls are not saved; a check running at exit loads as unk
   the file name: archive volumes of one set share one (`.partN.rar`, `.rNN`/`.zNN`, `.7z.001`,
   `.NNN`), else the name without extension. Same name (any case) = same package; passwords merge.
   A link without a name (crawler gave none) moves to its name's package once checked.
-- Edits: rename package, set passwords (replace), enable/disable links (check box), merge into a new
+- Edits: rename package, set passwords (replace), *Download to...* (`setDestDir`: a package, or single
+  files: these, with the other volumes of their archives, go to a package of the same name with that
+  folder), enable/disable links (check box), merge into a new
   package, split by hoster (`<name> (<host>)`), remove links/packages, remove offline / disabled /
   dupes, check again, stop crawling, clear (`all`).
 - Start (`confirm`): per package the enabled links that are not offline (unless asked) and not dupes
@@ -279,7 +281,7 @@ and no file). Running crawls are not saved; a check running at exit loads as unk
   removed ids, crawling count; `all` = whole list). Status map `hoster`: `clipboard`,
   `linkGrabber`, `grabAll`, `deepCrawl`; a change of the three switches pushes the status.
 - GUI: `LinkGrabberPanel` (tab of `HosterPanel`): package rows *name (n)* with size, hosters and
-  online/offline counts, link rows with check box, size, hoster, status dot, URL. Enter = start
+  online/offline counts, link rows with check box, size, hoster, status dot, URL; *Download folder* column (hidden by default). Enter = start
   selection, Del, F2 = rename, Ctrl+C/V; *Start All*, *Clear*.
 
 Deep crawl (*Add Links › Deep crawl*): the sidecar's `expand` with `deep: true` runs

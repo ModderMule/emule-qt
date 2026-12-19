@@ -21489,23 +21489,23 @@ Wysłać mimo to?</translation>
 <context>
     <name>eMule::LinkGrabberPanel</name>
     <message>
-        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+107"/>
+        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+107"/>
+        <location line="+109"/>
         <location line="+9"/>
-        <location line="+379"/>
+        <location line="+393"/>
         <location line="+2"/>
-        <location line="+111"/>
+        <location line="+134"/>
         <source>Link Grabber</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-601"/>
-        <location line="+363"/>
+        <location line="-640"/>
+        <location line="+376"/>
         <source>Add Links...</source>
         <translation>Dodaj linki...</translation>
     </message>
     <message>
-        <location line="-362"/>
+        <location line="-375"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>Linki do przeanalizowania na listę, jeden w wierszu</translation>
     </message>
@@ -21521,12 +21521,12 @@ Wysłać mimo to?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+37"/>
+        <location line="+39"/>
         <source>Clear</source>
         <translation>Wyczyść</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-38"/>
         <source>Removes every link and stops the crawling</source>
         <translation>Usuwa wszystkie linki i zatrzymuje analizę</translation>
     </message>
@@ -21562,8 +21562,18 @@ Wysłać mimo to?</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>Download folder</source>
+        <translation>Folder pobierania</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>The order the links were added in</source>
         <translation>Kolejność dodania linków</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Empty: the default download folder</source>
+        <translation>Puste: domyślny folder pobierania</translation>
     </message>
     <message>
         <location line="+29"/>
@@ -21626,7 +21636,7 @@ Wysłać mimo to?</translation>
         <translation type="vanished">Brak nowych linków: nie znaleziono żadnych w tekście lub wszystkie są już na liście.</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+171"/>
         <source>Archive passwords: %1</source>
         <translation>Hasła archiwów: %1</translation>
     </message>
@@ -21711,6 +21721,11 @@ Wysłać mimo to?</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>Download to...</source>
+        <translation>Pobierz do...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Merge into New Package...</source>
         <translation>Połącz w nową paczkę...</translation>
     </message>
@@ -21766,17 +21781,17 @@ Wysłać mimo to?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+226"/>
+        <location line="+252"/>
         <source>Open in Browser</source>
         <translation>Otwórz w przeglądarce</translation>
     </message>
     <message>
-        <location line="-221"/>
+        <location line="-247"/>
         <source>Stop Crawling</source>
         <translation>Zatrzymaj analizę</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+128"/>
         <source>Nothing to start: the links are disabled, offline or downloading already.</source>
         <translation>Nie ma czego uruchomić: linki są wyłączone, niedostępne lub już pobierane.</translation>
     </message>
@@ -21787,12 +21802,12 @@ Wysłać mimo to?</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+39"/>
+        <location line="+62"/>
         <source>Package name:</source>
         <translation>Nazwa paczki:</translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="-43"/>
         <source>Set Passwords</source>
         <translation>Ustaw hasła</translation>
     </message>
@@ -21806,7 +21821,12 @@ Wysłać mimo to?</translation>
         </translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
+        <source>Download to</source>
+        <translation>Pobierz do</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Merge into New Package</source>
         <translation>Połącz w nową paczkę</translation>
     </message>

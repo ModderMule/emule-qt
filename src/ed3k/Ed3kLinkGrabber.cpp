@@ -70,6 +70,21 @@ QString urlFileName(const QString& url)
     return QUrl(url).fileName();
 }
 
+/// The set's name when @p n is a volume of an archive (JD's archive packagizer), else empty.
+QString volumeSetName(const QString& n)
+{
+    static const QList<QRegularExpression> volume{
+        QRegularExpression(QStringLiteral(R"(\.part\d+\.rar$)"), QRegularExpression::CaseInsensitiveOption),
+        QRegularExpression(QStringLiteral(R"(\.(rar|zip|7z|tar|gz|bz2|xz)\.\d{2,4}$)"), QRegularExpression::CaseInsensitiveOption),
+        QRegularExpression(QStringLiteral(R"(\.[rz]\d{2,3}$)"), QRegularExpression::CaseInsensitiveOption),
+        QRegularExpression(QStringLiteral(R"(\.\d{3}$)")),
+    };
+    for (const QRegularExpression& re : volume)
+        if (const auto m = re.match(n); m.hasMatch())
+            return cleanName(n.left(m.capturedStart()));
+    return {};
+}
+
 } // namespace
 
 Ed3kLinkGrabber::Ed3kLinkGrabber(const QString& configDir, QObject* parent)
@@ -268,6 +283,83 @@ bool Ed3kLinkGrabber::editPackages(const QList<quint32>& ids, const QString& nam
         any = true;
     }
     return any;
+}
+
+bool Ed3kLinkGrabber::setDestDir(const QList<quint32>& packageIds, const QList<quint32>& linkIds, const QString& dir)
+{
+    if (!QDir::isAbsolutePath(dir.trimmed()))
+        return false;
+    const QString dest = QDir::cleanPath(dir.trimmed());
+    const QSet<quint32> whole(packageIds.cbegin(), packageIds.cend());
+    const QSet<quint32> picked(linkIds.cbegin(), linkIds.cend());
+    QSet<quint32> pids;
+    for (const quint32 id : whole)
+        if (m_packages.contains(id))
+            pids.insert(id);
+    for (const quint32 id : picked)
+        if (const Link* k = link(id))
+            pids.insert(k->packageId);
+    // by the name shown; .rar of an old-style set (.rar, .r00, ...) counts as its volume
+    const auto setOf = [](const Link& k) {
+        const QString n = k.name.isEmpty() ? urlFileName(k.url) : k.name;
+        const QString set = volumeSetName(n);
+        return (set.isEmpty() && n.endsWith(QLatin1StringView(".rar"), Qt::CaseInsensitive) ? cleanName(n.chopped(4)) : set)
+            .toLower();
+    };
+    for (const quint32 pid : std::as_const(pids)) {
+        const auto pit = m_packages.find(pid);
+        if (pit == m_packages.end())
+            continue;
+        QList<quint32> move;
+        bool all = whole.contains(pid);
+        if (!all) {
+            // one folder per archive, else it cannot be unpacked
+            QSet<QString> sets;
+            for (const auto& [id, k] : m_links)
+                if (k.packageId == pid && picked.contains(id))
+                    if (const QString s = setOf(k); !s.isEmpty())
+                        sets.insert(s);
+            all = true;
+            for (const auto& [id, k] : m_links) {
+                if (k.packageId != pid)
+                    continue;
+                if (picked.contains(id) || sets.contains(setOf(k)))
+                    move << id;
+                else
+                    all = false;
+            }
+        }
+        if (all) {
+            pit->second.destDir = dest;
+            touchPackage(pid);
+            continue;
+        }
+        if (pit->second.destDir == dest)
+            continue;
+        // files sent there before: their package takes these too
+        const Package base = pit->second;
+        const auto there = std::ranges::find_if(m_packages, [&base, &dest](const auto& e) {
+            const Package& p = e.second;
+            return p.id != base.id && p.destDir == dest && p.paused == base.paused && p.passwords == base.passwords
+                && p.name == base.name;
+        });
+        quint32 target = there != m_packages.end() ? there->first : 0;
+        if (target == 0) {
+            Package p = base;
+            p.id = target = m_nextPackage++;
+            p.destDir = dest;
+            p.added = nowMs();
+            m_packages[target] = p;
+        }
+        for (const quint32 id : std::as_const(move)) {
+            m_links[id].packageId = target;
+            m_links[id].autoNamed = false;
+            touchLink(id);
+        }
+        touchPackage(target);
+        touchPackage(pid);
+    }
+    return !pids.isEmpty();
 }
 
 void Ed3kLinkGrabber::setLinksEnabled(const QList<quint32>& linkIds, bool on)
@@ -518,16 +610,9 @@ QString Ed3kLinkGrabber::packageNameFor(const QString& fileName)
     QString n = fileName.trimmed();
     if (n.isEmpty())
         return {};
-    // volumes of one archive set: the set's name (JD's archive packagizer)
-    static const QList<QRegularExpression> volume{
-        QRegularExpression(QStringLiteral(R"(\.part\d+\.rar$)"), QRegularExpression::CaseInsensitiveOption),
-        QRegularExpression(QStringLiteral(R"(\.(rar|zip|7z|tar|gz|bz2|xz)\.\d{2,4}$)"), QRegularExpression::CaseInsensitiveOption),
-        QRegularExpression(QStringLiteral(R"(\.[rz]\d{2,3}$)"), QRegularExpression::CaseInsensitiveOption),
-        QRegularExpression(QStringLiteral(R"(\.\d{3}$)")),
-    };
-    for (const QRegularExpression& re : volume)
-        if (const auto m = re.match(n); m.hasMatch())
-            return cleanName(n.left(m.capturedStart()));
+    // volumes of one archive set: the set's name
+    if (const QString set = volumeSetName(n); !set.isEmpty())
+        return set;
     // a single file: its name without the extension
     if (const qsizetype dot = n.lastIndexOf(QLatin1Char('.')); dot > 0 && n.size() - dot <= 6)
         n.truncate(dot);

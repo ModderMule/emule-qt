@@ -32,6 +32,12 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#ifndef Q_OS_WIN
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <functional>
@@ -185,6 +191,7 @@ private slots:
     void moveStorageTakesTheFiles();
     void moveStorageClearsAWriteError();
     void uploadSlotLimitsHold();
+    void stopDoesNotWaitForAHungRead();
 
 private:
     void runJoin(bool spoil, bool deferred);
@@ -1323,6 +1330,67 @@ void tst_BtLocalSwarm::uploadSlotLimitsHold()
     QTRY_COMPARE_WITH_TIMEOUT(open(), 2, 5'000);
     h.set_max_uploads(4);
     QTRY_COMPARE_WITH_TIMEOUT(open(), 4, 5'000);
+}
+
+// a read that hangs (a slow network mount) holds neither the stop nor, once it returns, the
+// reads queued behind it. A FIFO in the file's place: its open() blocks until a writer comes
+void tst_BtLocalSwarm::stopDoesNotWaitForAHungRead()
+{
+#ifdef Q_OS_WIN
+    QSKIP("needs a FIFO");
+#else
+    const QString seedFile = m_seedDir + QStringLiteral("/payload.bin");
+    const QString aside = m_dir.filePath(QStringLiteral("payload.aside"));
+    BtSession seeder;
+    quint16 port = 0;
+    startSeeder(seeder, m_v1, port);
+    if (QTest::currentTestFailed())
+        return;
+    const BtSettings settings = settingsIn(m_dir, QStringLiteral("seeder%1").arg(m_seeders));
+    // a restart from resume data: no file open yet
+    seeder.stop();
+    QSignalSpy back(&seeder, &BtSession::torrentAdded);
+    seeder.start(settings);
+    QTRY_VERIFY_WITH_TIMEOUT(back.count() > 0, 10'000);
+    const QString id = back.first().first().toString();
+    QTRY_VERIFY_WITH_TIMEOUT(seeder.torrent(id) && seeder.torrent(id)->state == BtState::Seeding, 10'000);
+    QTRY_VERIFY_WITH_TIMEOUT(seeder.status().listenPort != 0, 10'000);
+    port = quint16(seeder.status().listenPort);
+
+    QVERIFY(QFile::rename(seedFile, aside));
+    const QByteArray fifo = QFile::encodeName(seedFile);
+    QCOMPARE(::mkfifo(fifo.constData(), 0600), 0);
+    int writer = -1;
+    const auto release = [&] {
+        if (writer < 0)
+            writer = ::open(fifo.constData(), O_RDWR | O_NONBLOCK);
+    };
+    const auto restore = qScopeGuard([&] {
+        release();   // before the destructors wait for the hung read
+        seeder.waitStopped();
+        ::close(writer);
+        QFile::remove(seedFile);
+        QFile::rename(aside, seedFile);
+    });
+
+    BtSession leecher;
+    leecher.start(settingsIn(m_dir, QStringLiteral("hungLeech")));
+    QCOMPARE(leecher.addMagnet(magnet(m_v1, port)).outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(seeder.torrent(id)->peers > 0, 20'000);
+    QTest::qWait(1500);   // unchoked, blocks asked for
+
+    QElapsedTimer took;
+    took.start();
+    seeder.stopInBackground();
+    QVERIFY2(took.elapsed() < 8000, qPrintable(QString::number(took.elapsed())));
+    QVERIFY(!seeder.isRunning());
+    QTest::qWait(3000);   // trackers and peers are done by now
+    QVERIFY(seeder.isClosing());   // the hung read
+
+    release();
+    QTRY_VERIFY_WITH_TIMEOUT(!seeder.isClosing(), 10'000);
+    leecher.stop();
+#endif
 }
 
 QTEST_GUILESS_MAIN(tst_BtLocalSwarm)

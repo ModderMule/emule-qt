@@ -69,6 +69,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <thread>
 
 namespace lt = libtorrent;
 
@@ -552,6 +553,9 @@ struct BtSession::Impl {
 
     BtSettings settings;
     std::unique_ptr<lt::session> ses;
+    /// waits for libtorrent's threads of the last session (stopInBackground())
+    std::thread closer;
+    std::atomic<bool> closing{false};
     /// written on this thread at start/stop, read by the pump on libtorrent's thread
     std::atomic<BtJoinDiskIo*> io{nullptr};
     /// drops I2P / direct peers after a torrent's I2P mode changed
@@ -1867,6 +1871,7 @@ void BtSession::start(const BtSettings& settings)
 {
     if (d->ses)
         return;
+    waitStopped();   // the last session's threads still use our plugins
     d->settings = settings;
     // the sidecars of the last run fill these: what a stop left is not merged in again
     d->seedLimits.clear();
@@ -1945,6 +1950,23 @@ void BtSession::start(const BtSettings& settings)
 
 void BtSession::stop()
 {
+    stopInBackground();
+    waitStopped();
+}
+
+bool BtSession::isClosing() const
+{
+    return d->closing;
+}
+
+void BtSession::waitStopped()
+{
+    if (d->closer.joinable())
+        d->closer.join();
+}
+
+void BtSession::stopInBackground()
+{
     if (!d->ses)
         return;
     while (!d->locating.empty())
@@ -2009,9 +2031,17 @@ void BtSession::stop()
     d->ses->set_alert_notify([] {});
     // the pump stops before the disk I/O goes
     d->io = nullptr;
-    // the proxy's destructor waits for libtorrent's threads, away from the session's
+    // the proxy's destructor waits for libtorrent's threads, the last disk job included:
+    // a read on a slow mount takes half a minute. On a thread of its own
     lt::session_proxy proxy = d->ses->abort();
     d->ses.reset();
+    d->closing = true;
+    d->closer = std::thread([proxy = std::move(proxy), &closing = d->closing]() mutable {
+        {
+            const lt::session_proxy last = std::move(proxy);
+        }
+        closing = false;
+    });
     d->handles.clear();
     d->adding.clear();
     d->resuming.clear();

@@ -21683,23 +21683,23 @@ Post anyway?</source>
 <context>
     <name>eMule::LinkGrabberPanel</name>
     <message>
-        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+107"/>
+        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+107"/>
+        <location line="+109"/>
         <location line="+9"/>
-        <location line="+379"/>
+        <location line="+393"/>
         <location line="+2"/>
-        <location line="+111"/>
+        <location line="+134"/>
         <source>Link Grabber</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-601"/>
-        <location line="+363"/>
+        <location line="-640"/>
+        <location line="+376"/>
         <source>Add Links...</source>
         <translation>添加链接...</translation>
     </message>
     <message>
-        <location line="-362"/>
+        <location line="-375"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>要解析到列表中的链接，每行一个</translation>
     </message>
@@ -21715,12 +21715,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+37"/>
+        <location line="+39"/>
         <source>Clear</source>
         <translation>清除</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-38"/>
         <source>Removes every link and stops the crawling</source>
         <translation>删除所有链接并停止解析</translation>
     </message>
@@ -21756,8 +21756,18 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+1"/>
+        <source>Download folder</source>
+        <translation>下载文件夹</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>The order the links were added in</source>
         <translation>链接的添加顺序</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Empty: the default download folder</source>
+        <translation>留空：默认下载文件夹</translation>
     </message>
     <message>
         <location line="+29"/>
@@ -21820,7 +21830,7 @@ Post anyway?</source>
         <translation type="vanished">没有新链接：文本中未找到链接，或全部已在列表中。</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+171"/>
         <source>Archive passwords: %1</source>
         <translation>压缩包密码：%1</translation>
     </message>
@@ -21901,6 +21911,11 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+1"/>
+        <source>Download to...</source>
+        <translation>下载到...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Merge into New Package...</source>
         <translation>合并到新包...</translation>
     </message>
@@ -21956,17 +21971,17 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+226"/>
+        <location line="+252"/>
         <source>Open in Browser</source>
         <translation>在浏览器中打开</translation>
     </message>
     <message>
-        <location line="-221"/>
+        <location line="-247"/>
         <source>Stop Crawling</source>
         <translation>停止解析</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+128"/>
         <source>Nothing to start: the links are disabled, offline or downloading already.</source>
         <translation>没有可开始的内容：链接已禁用、离线或已在下载。</translation>
     </message>
@@ -21977,12 +21992,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+39"/>
+        <location line="+62"/>
         <source>Package name:</source>
         <translation>包名称：</translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="-43"/>
         <source>Set Passwords</source>
         <translation>设置密码</translation>
     </message>
@@ -21994,7 +22009,12 @@ Post anyway?</source>
         </translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
+        <source>Download to</source>
+        <translation>下载到</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Merge into New Package</source>
         <translation>合并到新包</translation>
     </message>

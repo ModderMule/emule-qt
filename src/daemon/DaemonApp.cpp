@@ -1909,16 +1909,14 @@ void DaemonApp::stop()
 #ifdef EMULE_HAVE_BITTORRENT
     m_btWatchFolder.reset();
     m_btUploadFilter.reset();
+    // its last disk jobs run on while the rest stops: waited for at the end
     if (m_btSession)
-        m_btSession->stop();
+        m_btSession->stopInBackground();
     if (theApp.sharedFileList)
         theApp.sharedFileList->setStillWriting({});
-    m_btSession.reset();
-    // after libtorrent: its SAM sessions close first. SIGTERM, then a kill after 2 s
     BtBridge::setI2pRouter(nullptr);
     if (m_i2pRouter)
         m_i2pRouter->disconnect(this);
-    m_i2pRouter.reset();
 #endif
 
     // stopWorkers() delivers its last results after the flush at the top, and
@@ -1942,6 +1940,17 @@ void DaemonApp::stop()
     // resume data and ed3k joins written in the background land before exit
     announce("files");
     BackgroundFileWriter::instance().flush();
+#ifdef EMULE_HAVE_BITTORRENT
+    // last: a slow network mount may hold it up to the quit deadline, all else is saved by now
+    if (m_btSession && m_btSession->isClosing()) {
+        thePrefs.save();
+        logInfo(QStringLiteral("Waiting for BitTorrent's last disk reads and writes..."));
+        announce("bt");
+    }
+    m_btSession.reset();
+    // after libtorrent: its SAM sessions close first. SIGTERM, then a kill after 2 s
+    m_i2pRouter.reset();
+#endif
     if (m_ipcServer)
         m_ipcServer->stop();
     m_ipcServer.reset();

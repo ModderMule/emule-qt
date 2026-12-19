@@ -1,0 +1,18 @@
+diff --git a/src/pread_disk_io.cpp b/src/pread_disk_io.cpp
+--- a/src/pread_disk_io.cpp
++++ b/src/pread_disk_io.cpp
+@@ -468,6 +468,14 @@
+ 	{
+ 		j->flags |= aux::disk_job::aborted;
+ 	});
++	// queued reads too: the peers they were for are gone, and on a slow network mount
++	// each one held the session's end for seconds. Writes and flushes still run
++	m_generic_threads.visit_jobs([](aux::disk_job* j)
++	{
++		if (j->get_type() == aux::job_action_t::read
++			|| j->get_type() == aux::job_action_t::partial_read)
++			j->flags |= aux::disk_job::aborted;
++	});
+ 	l.unlock();
+ 
+ 	// no maintenance once teardown has started. The destructor joins the

@@ -7,6 +7,7 @@
 #include "app/IpcClient.h"
 #include "app/UiState.h"
 #include "dialogs/AddLinksDialog.h"
+#include "dialogs/FolderPickerDialog.h"
 #include "utils/Clipboard.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/HosterLinkStatus.h"
@@ -14,6 +15,7 @@
 #include "utils/MenuUtils.h"
 #include "utils/StringUtils.h"
 #include "IpcMessage.h"
+#include "prefs/Preferences.h"
 #include "utils/ArgStr.h"
 #include "utils/AddedOrderColumn.h"
 
@@ -44,7 +46,7 @@ using Ipc::IpcMsgType;
 
 namespace {
 
-enum Column { ColName, ColSize, ColHoster, ColStatus, ColSource, ColNumber, ColCount };   // append only: saved layouts
+enum Column { ColName, ColSize, ColHoster, ColStatus, ColSource, ColNumber, ColFolder, ColCount };   // append only: saved layouts
 
 /// ColName data: the link id (0 on a package row) and the package id of a package row
 constexpr int kLinkIdRole = Qt::UserRole + 1;
@@ -122,8 +124,10 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
 
     m_tree = new ListTreeWidget(this);
     m_tree->setColumnCount(ColCount);
-    m_tree->setHeaderLabels({tr("File Name"), tr("Size"), tr("Hoster"), tr("Status"), tr("Link"), tr("Number")});
+    m_tree->setHeaderLabels({tr("File Name"), tr("Size"), tr("Hoster"), tr("Status"), tr("Link"), tr("Number"),
+                             tr("Download folder")});
     m_tree->headerItem()->setToolTip(ColNumber, tr("The order the links were added in"));
+    m_tree->headerItem()->setToolTip(ColFolder, tr("Empty: the default download folder"));
     m_tree->setRootIsDecorated(true);
     m_tree->setUniformRowHeights(true);
     m_tree->setSortingEnabled(true);
@@ -133,7 +137,7 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     layout->addWidget(m_tree, 1);
     const int savedColumns = theUiState.headerStateSectionCount(QStringLiteral("linkGrabberList"));
-    m_tree->bindColumns(QStringLiteral("linkGrabberList"), {320});
+    m_tree->bindColumns(QStringLiteral("linkGrabberList"), {320, 0, 0, 0, 0, 0, 220}, {ColFolder});
     placeAddedOrderColumn(m_tree, QStringLiteral("linkGrabberList"), ColNumber, ColStatus, savedColumns);
     m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
     m_tree->header()->setStretchLastSection(true);
@@ -366,13 +370,23 @@ void LinkGrabberPanel::updatePackage(qint64 id)
     }
     const bool was = m_filling;
     m_filling = true;
+    const QString folder = QDir::toNativeSeparators(p.value(QStringLiteral("destDir")).toString());
+    const auto setFolder = [&folder](QTreeWidgetItem* r) {
+        if (r->text(ColFolder) == folder)
+            return;
+        r->setText(ColFolder, folder);
+        r->setToolTip(ColFolder, folder);
+    };
+    setFolder(row);
+    for (int i = 0; i < row->childCount(); ++i)
+        setFolder(row->child(i));
     row->setText(ColName, QStringLiteral("%1 (%2)").arg(argStr(p.value(QStringLiteral("name")).toString()), argStr(row->childCount())));
     const QStringList pw = p.value(QStringLiteral("passwords")).toVariant().toStringList();
     QStringList tip;
     if (!pw.isEmpty())
         tip << tr("Archive passwords: %1").arg(pw.join(QStringLiteral(", ")));
-    if (const QString dest = p.value(QStringLiteral("destDir")).toString(); !dest.isEmpty())
-        tip << tr("Download to: %1").arg(QDir::toNativeSeparators(dest));
+    if (!folder.isEmpty())
+        tip << tr("Download to: %1").arg(folder);
     row->setToolTip(ColName, tip.join(QLatin1Char('\n')));
     row->setText(ColSize, size > 0 ? formatByteSize(size) : QString());
     row->setData(ColSize, Qt::UserRole, size);
@@ -456,6 +470,7 @@ void LinkGrabberPanel::showContextMenu(const QPoint& pos)
     menu.addSeparator();
     QAction* rename = menu.addAction(menuIcon("Rename.ico"), tr("Rename Package..."));
     QAction* password = menu.addAction(menuIcon("Security.ico"), tr("Set Passwords..."));
+    QAction* folder = menu.addAction(menuIcon("Folders.ico"), tr("Download to..."));
     QAction* merge = menu.addAction(menuIcon("ListAdd.ico"), tr("Merge into New Package..."));
     QAction* split = menu.addAction(menuIcon("SplitWindow.ico"), tr("Split by Hoster"));
     menu.addSeparator();
@@ -480,6 +495,7 @@ void LinkGrabberPanel::showContextMenu(const QPoint& pos)
         a->setEnabled(!links.isEmpty());
     rename->setEnabled(pkgs.size() == 1);
     password->setEnabled(!pkgs.isEmpty());
+    folder->setEnabled(!pkgs.isEmpty());
     split->setEnabled(!pkgs.isEmpty());
 
     QAction* chosen = menu.exec(m_tree->viewport()->mapToGlobal(pos));
@@ -491,6 +507,8 @@ void LinkGrabberPanel::showContextMenu(const QPoint& pos)
         renamePackage();
     } else if (chosen == password) {
         setPasswords();
+    } else if (chosen == folder) {
+        setDownloadDir();
     } else if (chosen == merge) {
         mergeSelection();
     } else if (chosen == split) {
@@ -638,6 +656,29 @@ void LinkGrabberPanel::setPasswords()
     req.append(toCbor(pkgs));
     req.append(QString());
     req.append(QCborArray::fromStringList(lines(text)));
+    send(std::move(req));
+}
+
+void LinkGrabberPanel::setDownloadDir()
+{
+    const QList<qint64> touched = touchedPackageIds();
+    if (touched.isEmpty())
+        return;
+    // taken before the dialog: pushes change the selection meanwhile
+    const QList<qint64> pkgs = selectedPackageIds();
+    const QList<qint64> links = selectedLinkIds();
+    const QString now = m_packages.value(touched.first()).value(QStringLiteral("destDir")).toString();
+    const QString dir = QDir::fromNativeSeparators(
+        FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Download to"), now.isEmpty() ? thePrefs.incomingDir() : now)
+            .trimmed());
+    if (dir.isEmpty())
+        return;
+    IpcMessage req(IpcMsgType::EditGrabberPackages);
+    req.append(toCbor(pkgs));
+    req.append(QString());
+    req.append(QCborValue(nullptr));   // passwords kept
+    req.append(dir);
+    req.append(toCbor(links));
     send(std::move(req));
 }
 

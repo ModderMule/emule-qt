@@ -21683,23 +21683,23 @@ Post anyway?</source>
 <context>
     <name>eMule::LinkGrabberPanel</name>
     <message>
-        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+107"/>
+        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+107"/>
+        <location line="+109"/>
         <location line="+9"/>
-        <location line="+379"/>
+        <location line="+393"/>
         <location line="+2"/>
-        <location line="+111"/>
+        <location line="+134"/>
         <source>Link Grabber</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-601"/>
-        <location line="+363"/>
+        <location line="-640"/>
+        <location line="+376"/>
         <source>Add Links...</source>
         <translation>링크 추가...</translation>
     </message>
     <message>
-        <location line="-362"/>
+        <location line="-375"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>목록으로 분석할 링크, 한 줄에 하나씩</translation>
     </message>
@@ -21715,12 +21715,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+37"/>
+        <location line="+39"/>
         <source>Clear</source>
         <translation>지우기</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-38"/>
         <source>Removes every link and stops the crawling</source>
         <translation>모든 링크를 제거하고 분석을 중지합니다</translation>
     </message>
@@ -21756,8 +21756,18 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+1"/>
+        <source>Download folder</source>
+        <translation>다운로드 폴더</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>The order the links were added in</source>
         <translation>링크가 추가된 순서</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Empty: the default download folder</source>
+        <translation>비어 있음: 기본 다운로드 폴더</translation>
     </message>
     <message>
         <location line="+29"/>
@@ -21820,7 +21830,7 @@ Post anyway?</source>
         <translation type="vanished">새 링크 없음: 텍스트에서 찾지 못했거나 모두 이미 목록에 있습니다.</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+171"/>
         <source>Archive passwords: %1</source>
         <translation>압축 파일 비밀번호: %1</translation>
     </message>
@@ -21901,6 +21911,11 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+1"/>
+        <source>Download to...</source>
+        <translation>다운로드 위치...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Merge into New Package...</source>
         <translation>새 패키지로 병합...</translation>
     </message>
@@ -21956,17 +21971,17 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+226"/>
+        <location line="+252"/>
         <source>Open in Browser</source>
         <translation>브라우저에서 열기</translation>
     </message>
     <message>
-        <location line="-221"/>
+        <location line="-247"/>
         <source>Stop Crawling</source>
         <translation>분석 중지</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+128"/>
         <source>Nothing to start: the links are disabled, offline or downloading already.</source>
         <translation>시작할 항목이 없습니다: 링크가 비활성화되었거나 오프라인이거나 이미 다운로드 중입니다.</translation>
     </message>
@@ -21977,12 +21992,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+39"/>
+        <location line="+62"/>
         <source>Package name:</source>
         <translation>패키지 이름:</translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="-43"/>
         <source>Set Passwords</source>
         <translation>비밀번호 설정</translation>
     </message>
@@ -21994,7 +22009,12 @@ Post anyway?</source>
         </translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
+        <source>Download to</source>
+        <translation>다운로드 위치</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Merge into New Package</source>
         <translation>새 패키지로 병합</translation>
     </message>

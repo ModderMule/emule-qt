@@ -84,6 +84,10 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
 - Stop: trackers are told "stopped" and waited for at most `bittorrent.stopTrackerTimeoutSecs`
   (YAML only, default 2, 0–30; libtorrent's own default is 5). 0 = not told, no wait: they list
   us as a peer until they time us out.
+- Stop and slow disks: libtorrent ends only after its last disk job. `fix-abort-queued-reads.patch`
+  drops the reads still queued for gone peers (writes still run). The core does not wait in place:
+  `BtSession::stopInBackground()`, then eD2K/Kad stop and save, `waitStopped()` comes last, so the
+  90 s quit deadline costs only what the slow disk still held.
 - LSD while `bindAddress` selects an interface: off, as libtorrent binds LSD to
   `0.0.0.0:6771` regardless. YAML only: `bittorrent.lsdWhenBound: true` keeps it on.
 

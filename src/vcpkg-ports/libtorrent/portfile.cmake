@@ -54,6 +54,8 @@ vcpkg_from_github(
         fix-outgoing-interface-family.patch
         # emuleqt: macOS, EADDRNOTAVAIL from a failed send ended all reads of that UDP socket
         fix-udp-read-addr-not-available.patch
+        # emuleqt: a stop ran every queued read for gone peers, minutes on a slow network mount
+        fix-abort-queued-reads.patch
         # emuleqt: BtUploadGuard calls incoming_(not_)interested; a Windows DLL hides them (LNK2019)
         fix-export-peer-interest.patch
 )

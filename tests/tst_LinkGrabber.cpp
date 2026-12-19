@@ -437,6 +437,57 @@ private slots:
         QCOMPARE(b.addedDirs, (QStringList{dir, QString()}));
     }
 
+    /// "Download to..." on packages and single files: part of a package gets one of the same name,
+    /// volumes of one archive stay together
+    void changeDownloadDir()
+    {
+        QTemporaryDir tmp;
+        Ed3kLinkGrabber g(tmp.path());
+        Backend b;
+        b.grabber = &g;
+        g.setBackend(b.make());
+        const QString pkg = QStringLiteral("Set");
+        g.add({link(QStringLiteral("a.mkv")), link(QStringLiteral("b.mkv")), link(QStringLiteral("c.mkv")),
+               link(QStringLiteral("v.part1.rar")), link(QStringLiteral("v.part2.rar")),
+               link(QStringLiteral("o.rar")), link(QStringLiteral("o.r00"))},
+              {}, pkg, {QStringLiteral("pw")});
+        const auto idOf = [&g](const char* n) { return byName(g, QString::fromLatin1(n))->id; };
+        const auto pkgOf = [&g](const char* n) { return g.package(byName(g, QString::fromLatin1(n))->packageId); };
+        const quint32 pid = pkgOf("a.mkv")->id;
+        const QString one = QDir::rootPath() + QStringLiteral("one");
+        const QString two = QDir::rootPath() + QStringLiteral("two");
+
+        QVERIFY(!g.setDestDir({pid}, {}, QStringLiteral("relative")));
+        QVERIFY(!g.setDestDir({999}, {999}, one));
+        QVERIFY(g.package(pid)->destDir.isEmpty());
+
+        // a whole package
+        QVERIFY(g.setDestDir({pid}, {}, one));
+        QCOMPARE(g.packages().size(), 1);
+        QCOMPARE(g.package(pid)->destDir, one);
+
+        // one file: split off, name and passwords kept
+        QVERIFY(g.setDestDir({}, {idOf("a.mkv")}, two));
+        QCOMPARE(g.packages().size(), 2);
+        QVERIFY(pkgOf("a.mkv")->id != pid);
+        QCOMPARE(pkgOf("a.mkv")->name, pkg);
+        QCOMPARE(pkgOf("a.mkv")->passwords, QStringList{QStringLiteral("pw")});
+        QCOMPARE(pkgOf("a.mkv")->destDir, two);
+        QCOMPARE(pkgOf("b.mkv")->destDir, one);
+
+        // the next ones join it, with their volumes
+        QVERIFY(g.setDestDir({}, {idOf("v.part2.rar"), idOf("o.r00")}, two));
+        QCOMPARE(g.packages().size(), 2);
+        for (const char* n : {"v.part1.rar", "v.part2.rar", "o.rar", "o.r00"})
+            QCOMPARE(pkgOf(n)->destDir, two);
+        QCOMPARE(pkgOf("c.mkv")->id, pid);
+
+        // every file of a package: no split
+        QVERIFY(g.setDestDir({}, {idOf("b.mkv"), idOf("c.mkv")}, two));
+        QCOMPARE(g.packages().size(), 2);
+        QCOMPARE(g.package(pid)->destDir, two);
+    }
+
     /// The remembered "Download to": new packages without a folder take it; a package without
     /// one (made before) gets it at Start Downloads; one given wins
     void defaultDownloadDir()

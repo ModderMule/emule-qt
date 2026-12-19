@@ -1172,7 +1172,9 @@ enum class IpcMsgType : int {
     /// remembered one, ed3k.hoster.grabberAddDir); remember: the Add Links dialog's, kept as that.
     /// Failure while hoster downloads or the resolver are off, or with no links
     GrabLinks               = 1211,
-    /// [packageIds: [int], name: string (empty: kept), passwords?: [string]] -> [ok]
+    /// [packageIds: [int], name: string (empty: kept), passwords?: [string]] -> [ok];
+    /// [packageIds, "", null, destDir: string (absolute), linkIds: [int]]: "Download to" of the packages
+    /// and the links; only some links of a package: they move to one of the same name there
     EditGrabberPackages     = 1212,
     /// [linkIds: [int], enabled: bool] -> [ok]
     SetGrabberLinksEnabled  = 1213,

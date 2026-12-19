@@ -20,6 +20,7 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QJsonObject>
+#include <QDir>
 #include <QFileInfo>
 #include <QHash>
 #include <QElapsedTimer>
@@ -220,6 +221,13 @@ QCborValue grabberRequest(const IpcMessage& msg, QString* error)
         return QCborMap{{QStringLiteral("token"), qint64(token)}};
     }
     case IpcMsgType::EditGrabberPackages: {
+        if (const QString dir = msg.fieldString(3); !dir.isEmpty()) {
+            if (!QDir::isAbsolutePath(dir.trimmed()))
+                *error = QStringLiteral("the download folder needs its full path");
+            else if (!g.setDestDir(idsOf(msg.field(0)), idsOf(msg.field(4)), dir))
+                *error = QStringLiteral("no such package");
+            return QCborValue{};
+        }
         std::optional<QStringList> pw;
         if (msg.field(2).isArray()) {
             pw = QStringList{};

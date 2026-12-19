@@ -79,6 +79,8 @@ private:
     void confirm(const QList<qint64>& packageIds, const QList<qint64>& linkIds);
     void renamePackage();
     void setPasswords();
+    /// Asks for the folder the selection downloads to.
+    void setDownloadDir();
     void mergeSelection();
     void removeSelection();
     void cleanup(const QString& mode);
