@@ -2058,10 +2058,12 @@ void DaemonApp::startWebServer()
     m_webServer->setApiBackend(m_apiBackend.get());
     m_webServer->setEventHub(m_eventHub);
 
-    m_webServer->setLogProvider([] {
+    m_webServer->setLogProvider([](bool debug) {
         // One flat page: the newest lines of all channels together
         constexpr size_t kMaxLines = 500;
         auto entries = DaemonApp::logsSince(0);
+        if (!debug)
+            std::erase_if(entries, [](const auto& e) { return e.severity == QtDebugMsg; });
         if (entries.size() > kMaxLines)
             entries.erase(entries.begin(), entries.end() - kMaxLines);
         QString text;

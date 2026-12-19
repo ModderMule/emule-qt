@@ -160,7 +160,6 @@ SOURCES += \
     dialogs/CoreScriptDialog.cpp \
     dialogs/PhonePairDialog.cpp \
     utils/qrcodegen/qrcodegen.cpp \
-    utils/CoreConnectScript.cpp \
     utils/ArchivePreviewFile.cpp \
     dialogs/DetailDialog.cpp \
     dialogs/RememberedSizeDialog.cpp \
@@ -332,7 +331,6 @@ HEADERS += \
     dialogs/CoreScriptDialog.h \
     dialogs/PhonePairDialog.h \
     utils/qrcodegen/qrcodegen.hpp \
-    utils/CoreConnectScript.h \
     utils/ArchivePreviewFile.h \
     dialogs/DetailDialog.h \
     dialogs/RememberedSizeDialog.h \

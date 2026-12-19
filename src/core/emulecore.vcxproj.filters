@@ -489,6 +489,9 @@
     <ClCompile Include="utils\AtomicFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\CoreConnectScript.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\OwnerOnly.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -799,6 +802,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="webserver\WebServerTorrents.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="webserver\WebServerBridge.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="webserver\WebServerUi.cpp">
@@ -1431,6 +1437,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\MediaSniff.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\CoreConnectScript.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\OwnerOnly.h">

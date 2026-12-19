@@ -9,6 +9,8 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QHeaderView>
+#include <QMainWindow>
+#include <QScreen>
 #include <QStandardItemModel>
 #include <QTreeView>
 #include <QSettings>
@@ -32,6 +34,9 @@ private slots:
     void legacyStore_importedThenRemoved();
     void legacyStore_yamlValueWins();
     void headerState_newColumnsStayMovable();
+    void mainWindowPosition_roundTrip();
+    void mainWindowPosition_neverShownKeepsSaved();
+    void mainWindowPosition_staysReachable();
     void dialogSizes_roundTripAndClear();
     void dialogSizes_legacyOptionsKeysImported();
     void lowIdHintDisabled_reachesDiskWithoutExplicitSave();
@@ -177,6 +182,71 @@ void tst_UiState::mainAlwaysOnTop_roundTrip()
     UiState r;
     r.load(cfg.path());
     QVERIFY(r.mainAlwaysOnTop());
+}
+
+// #339: the window reopens where it was closed
+void tst_UiState::mainWindowPosition_roundTrip()
+{
+    QTemporaryDir cfg;
+    const QRect avail = QGuiApplication::primaryScreen()->availableGeometry();
+    const QRect wanted(avail.topLeft() + QPoint(60, 90), QSize(420, 310));
+    QRect closedAt;
+    {
+        UiState s;
+        s.load(cfg.path());
+        QMainWindow w;
+        s.bindMainWindow(&w);
+        w.setGeometry(wanted);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        closedAt = w.geometry();
+        s.captureMainWindow(&w);
+        s.save();
+    }
+    UiState r;
+    r.load(cfg.path());
+    QMainWindow w;
+    r.bindMainWindow(&w);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QCOMPARE(w.geometry(), closedAt);
+}
+
+// Started in the tray and quit there: no position of its own to save
+void tst_UiState::mainWindowPosition_neverShownKeepsSaved()
+{
+    QTemporaryDir cfg;
+    {
+        UiState s;
+        s.load(cfg.path());
+        QMainWindow w;
+        s.bindMainWindow(&w);
+        s.captureMainWindow(&w);
+        s.save();
+    }
+    BackgroundFileWriter::instance().flush();
+    QFile f(cfg.filePath(QStringLiteral("uistate.yml")));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QVERIFY(!f.readAll().contains("windowX"));
+}
+
+void tst_UiState::mainWindowPosition_staysReachable()
+{
+    const QRect left(-1920, 0, 1920, 1080);
+    const QRect main(0, 0, 1440, 900);
+    const auto at = [](const QRect& saved, const QList<QRect>& screens) {
+        return UiState::reachableWindowRect(saved, screens, 30);
+    };
+    const QRect second(-1500, 100, 900, 600);
+    QCOMPARE(at(second, {main, left}), std::optional(second));
+    QCOMPARE(at(second, {main}), std::nullopt);              // screen unplugged
+    const QRect halfOut(1200, 100, 900, 600);
+    QCOMPARE(at(halfOut, {main}), std::optional(halfOut));   // put there on purpose
+    // Title bar out of reach: moved in
+    QCOMPARE(at({100, -200, 900, 600}, {main}), std::optional(QRect(100, 30, 900, 600)));
+    QCOMPARE(at({1420, 100, 900, 600}, {main}), std::optional(QRect(540, 100, 900, 600)));
+    // Larger than the screen: top left stays visible
+    QCOMPARE(at({-50, -100, 2000, 1500}, {main}), std::optional(QRect(0, 30, 2000, 1500)));
 }
 
 // #107: every resizable dialog reopens at the size it was left at

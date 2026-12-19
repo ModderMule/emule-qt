@@ -121,11 +121,17 @@ public:
     /// QSortFilterProxyModel::parent(). Safe to call repeatedly on the same view.
     void guardSelectionOnReset(QAbstractItemView* view);
 
-    /// Restore the main window size. Call in the constructor before show().
+    /// Restore the main window size and position. Call in the constructor before show().
     void bindMainWindow(QMainWindow* window);
 
     /// Capture current window geometry. Call from closeEvent().
     void captureMainWindow(QMainWindow* window);
+
+    /// Where a saved window rect (client area) opens on these screens: unchanged while its
+    /// title bar can be grabbed, else moved into the nearest fitting screen. Empty = no
+    /// screen there any more, let the window manager place it.
+    [[nodiscard]] static std::optional<QRect> reachableWindowRect(
+        const QRect& saved, const QList<QRect>& screens, int titleBarHeight);
 
     /// True if the window should be restored maximized.
     [[nodiscard]] bool isWindowMaximized() const { return m_windowMaximized; }
@@ -729,6 +735,7 @@ private:
     QList<int> m_statsGraphSplitSizes;
     int  m_windowWidth     = 0;
     int  m_windowHeight    = 0;
+    std::optional<QPoint> m_windowPos;   // client area, unset = never saved
     bool m_windowMaximized = false;
     int  m_optionsLastPage = 0;
     int64_t m_lastVersionCheck = 0;

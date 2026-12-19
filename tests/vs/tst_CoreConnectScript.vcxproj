@@ -177,7 +177,6 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\tst_CoreConnectScript.cpp" />
-    <ClCompile Include="..\..\src\gui\utils\CoreConnectScript.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\CoreScriptDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />

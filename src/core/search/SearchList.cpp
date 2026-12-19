@@ -904,6 +904,16 @@ std::vector<uint32> SearchList::searchIDs() const
     return ids;
 }
 
+std::vector<std::pair<uint32, QString>> SearchList::clientLists() const
+{
+    std::vector<std::pair<uint32, QString>> out;
+    for (const SearchListEntry& entry : m_fileLists) {
+        if (entry.clientSharedFiles)
+            out.emplace_back(entry.searchID, entry.title);
+    }
+    return out;
+}
+
 uint32 SearchList::resultCount(uint32 searchID) const
 {
     const auto* entry = findEntry(searchID);

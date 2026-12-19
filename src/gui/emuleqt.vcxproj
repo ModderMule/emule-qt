@@ -273,7 +273,6 @@
     <ClCompile Include="dialogs\TextFileEditDialog.cpp" />
     <ClCompile Include="dialogs\PhonePairDialog.cpp" />
     <ClCompile Include="utils\qrcodegen\qrcodegen.cpp" />
-    <ClCompile Include="utils\CoreConnectScript.cpp" />
     <ClCompile Include="controls\CategoryFilterProxy.cpp" />
     <ClCompile Include="controls\CategoryTabBar.cpp" />
     <ClCompile Include="controls\FitTextTabBar.cpp" />
@@ -532,7 +531,6 @@
     <ClInclude Include="utils\MessageBoxButtonOrder.h" />
     <ClInclude Include="utils\MenuUtils.h" />
     <ClInclude Include="utils\Appearance.h" />
-    <ClInclude Include="utils\CoreConnectScript.h" />
     <ClInclude Include="utils\qrcodegen\qrcodegen.hpp" />
     <ClInclude Include="utils\BadgeIcons.h" />
     <ClInclude Include="utils\ChatEditDialogs.h" />

@@ -236,6 +236,7 @@ SOURCES += \
     utils/BlockRuns.cpp \
     utils/DebugUtils.cpp \
     utils/AtomicFile.cpp \
+    utils/CoreConnectScript.cpp \
     utils/OwnerOnly.cpp \
     utils/SystemMemory.cpp \
     utils/BackgroundFileWriter.cpp \
@@ -266,6 +267,7 @@ SOURCES += \
     webserver/WebServerApi.cpp \
     webserver/WebServerMcp.cpp \
     webserver/WebServerTorrents.cpp \
+    webserver/WebServerBridge.cpp \
     webserver/WebServerUi.cpp \
     webserver/WebServerEd3k.cpp \
     webserver/WebServerIndexer.cpp \
@@ -472,6 +474,7 @@ HEADERS += \
     utils/DebugUtils.h \
     utils/AtomicFile.h \
     utils/MediaSniff.h \
+    utils/CoreConnectScript.h \
     utils/OwnerOnly.h \
     utils/SystemMemory.h \
     utils/BackgroundFileWriter.h \

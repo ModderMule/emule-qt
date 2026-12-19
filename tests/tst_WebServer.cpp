@@ -885,6 +885,7 @@ private slots:
     void webUi_speedMenuSetsTheLimits();
     void webUi_messagesShowTheConversationEscaped();
     void webUi_friendsAddAndRemove();
+    void webUi_remoteGuiScriptForAdminsWithoutToken();
     void webUi_schedulerAddsTogglesAndRemoves();
     void webUi_ed3kPageListsAndActs();
     // Operation table: new routes, validation, OpenAPI, events, MCP
@@ -3447,10 +3448,10 @@ void tst_WebServer::incomingListingShowsFilesAndFolders()
     QVERIFY(html.contains(QStringLiteral(">Play<")));
     QVERIFY(html.contains(QStringLiteral("play=clip.mp4")));
     QVERIFY(!html.contains(QStringLiteral(">Stream<")));
-    QVERIFY(!html.contains(QStringLiteral("/api/v1/incoming/stream")));
+    QVERIFY(!html.contains(QStringLiteral("incoming/stream")));
     // &amp;, not &: the href is HTML-escaped, which is what keeps a release name
     // containing an ampersand from ending the attribute early.
-    QVERIFY(html.contains(QStringLiteral("/api/v1/incoming?token=%1&amp;play=movie.mkv")
+    QVERIFY(html.contains(QStringLiteral("\"incoming?token=%1&amp;play=movie.mkv")
                               .arg(m_webServer->streamToken())));
 
     // A plain file has exactly one action.
@@ -3966,7 +3967,7 @@ void tst_WebServer::incomingPlayerWarnsAboutAnUnplayableContainer()
     QVERIFY(mkv.contains(QStringLiteral("<video controls autoplay")));
     QVERIFY(mkv.contains(QStringLiteral("cannot decode")));
     QVERIFY(mkv.contains(QStringLiteral(".mkv")));
-    QVERIFY(mkv.contains(QStringLiteral("/api/v1/incoming/stream?token=%1&amp;file=movie.mkv")
+    QVERIFY(mkv.contains(QStringLiteral("\"incoming/stream?token=%1&amp;file=movie.mkv")
                              .arg(m_webServer->streamToken())));
 
     const auto playable = sendRanged(
@@ -4428,7 +4429,7 @@ void tst_WebServer::webSession_isACookieNotAUrlParameter()
     const Response login = sendRaw(port, QByteArrayLiteral("POST"), QStringLiteral("/"),
                                    QByteArrayLiteral("p=admin-pw"), form);
     QCOMPARE(login.statusCode, 303);
-    QCOMPARE(login.headers.value(QStringLiteral("location")), QStringLiteral("/?w=transfer"));
+    QCOMPARE(login.headers.value(QStringLiteral("location")), QStringLiteral("?w=transfer"));
     const QString cookie = login.headers.value(QStringLiteral("set-cookie"));
     QVERIFY(cookie.contains(QStringLiteral("HttpOnly")));
     QVERIFY(cookie.contains(QStringLiteral("SameSite=Strict")));
@@ -4722,7 +4723,7 @@ void tst_WebServer::webActions_needAPostFromOurOwnPages()
                 QByteArrayLiteral("w=transfer&ed2k=") + link, form,
                 {{QByteArrayLiteral("Origin"), QByteArrayLiteral("http://127.0.0.1:") + QByteArray::number(port)}});
     QCOMPARE(r.statusCode, 303);
-    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("/?w=transfer"));
+    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("?w=transfer"));
     QCOMPARE(m_downloadQueue->fileCount(), 1);
 
     // Cancel takes the download out of the queue, not just its files off the disk —
@@ -4843,7 +4844,7 @@ void tst_WebServer::webOptionsForm_savesOrChangesNothing()
     // All good: applied.
     r = submit(admin, "nick=Web+Nick&maxdown=500&maxup=50&port=4000&udpport=4001");
     QCOMPARE(r.statusCode, 303);
-    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("/?w=options"));
+    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("?w=options"));
     QCOMPARE(m_preferences->nick(), QStringLiteral("Web Nick"));
     QCOMPARE(m_preferences->maxDownload(), uint32{500});
     QCOMPARE(m_preferences->maxUpload(), uint32{50});
@@ -4887,7 +4888,7 @@ void tst_WebServer::webSearchForm_offlineSaysItWaits()
                                QByteArrayLiteral("w=search&tosearch=holiday&type=Video&method=server"),
                                QByteArrayLiteral("application/x-www-form-urlencoded"));
     QCOMPARE(r.statusCode, 303);
-    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("/?w=search"));
+    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("?w=search"));
 
     // Nothing is connected in this fixture: the search is kept and the page says
     // what it waits for — as a notice, not as a failure.
@@ -5028,10 +5029,10 @@ void tst_WebServer::webTorrentsPage_listsAndActs()
     QVERIFY(page.contains(QStringLiteral(">N/A<")));
     QVERIFY(!page.contains(QStringLiteral("[TorrentFile")));
     // each file row links its preview stream with a working page token
-    const QRegularExpression previewHref(QStringLiteral("href=\"(/api/v1/torrents/[^\"]+/1/preview\\?token=[0-9a-f]+)\""));
+    const QRegularExpression previewHref(QStringLiteral("href=\"(api/v1/torrents/[^\"]+/1/preview\\?token=[0-9a-f]+)\""));
     const QRegularExpressionMatch previewMatch = previewHref.match(page);
     QVERIFY2(previewMatch.hasMatch(), qPrintable(page));
-    QVERIFY(previewMatch.captured(1).startsWith(QStringLiteral("/api/v1/torrents/")
+    QVERIFY(previewMatch.captured(1).startsWith(QStringLiteral("api/v1/torrents/")
                                                 + QString::fromLatin1(QUrl::toPercentEncoding(FakeTorrentBackend::idA(), ":"))
                                                 + QLatin1Char('/')));
     fake.calls.clear();
@@ -5231,12 +5232,12 @@ void tst_WebServer::webUi_addLinkSurvivesTheLogin()
 
     Response r = sendRaw(port, "POST", QStringLiteral("/"),
                          "p=admin-pw&next=" + QUrl::toPercentEncoding(next), kForm);
-    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("/?w=") + next);
+    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("?w=") + next);
     // anything else goes to Transfer as before
     r = sendRaw(port, "POST", QStringLiteral("/"), "p=admin-pw&next=" + QUrl::toPercentEncoding(QStringLiteral("//evil.test")), kForm);
-    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("/?w=transfer"));
+    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("?w=transfer"));
     r = sendRaw(port, "POST", QStringLiteral("/"), "p=admin-pw&next=" + QUrl::toPercentEncoding(QStringLiteral("addlink&link=a\r\nX: y")), kForm);
-    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("/?w=transfer"));
+    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("?w=transfer"));
 
     // logged in: the page shows the link, escaped, and adds nothing by itself
     const QString ses = webLogin(port, QStringLiteral("admin-pw"));
@@ -5275,7 +5276,7 @@ void tst_WebServer::webUi_addRoutesEachLinkToItsNetwork()
                                               {"files", "readme.txt", "hello"}}),
                                "multipart/form-data; boundary=" + boundary);
     // back to the page it came from
-    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("/?w=hoster"));
+    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("?w=hoster"));
     QVERIFY(hoster.calls.contains(QStringLiteral("add:https://files.test/a:")));
     QVERIFY(hoster.calls.contains(QStringLiteral("container:list.dlc:ok")));
     QVERIFY(ed3k.calls.contains(QStringLiteral("link:ed3k://|file|x|1|") + QString(64, u'b') + QStringLiteral("|/")));
@@ -5293,7 +5294,7 @@ void tst_WebServer::webUi_addRoutesEachLinkToItsNetwork()
     // a ret that is not a page is ignored
     const Response bad = sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses),
                                  "w=add&ret=" + QUrl::toPercentEncoding(QStringLiteral("x\r\nLocation: //evil")), kForm);
-    QCOMPARE(bad.headers.value(QStringLiteral("location")), QStringLiteral("/?w=transfer"));
+    QCOMPARE(bad.headers.value(QStringLiteral("location")), QStringLiteral("?w=transfer"));
     server->stop();
 }
 
@@ -5443,7 +5444,7 @@ void tst_WebServer::webUi_speedMenuSetsTheLimits()
     const uint16 port = server->port();
     const QString ses = webLogin(port, QStringLiteral("admin-pw"));
     Response r = sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), "w=speed&maxdown=321&maxup=45&ret=stats", kForm);
-    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("/?w=stats"));
+    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("?w=stats"));
     QCOMPARE(m_preferences->configuredMaxDownload(), 321u);
     QCOMPARE(m_preferences->configuredMaxUpload(), 45u);
     QVERIFY(rawGetBody(port, QStringLiteral("/?ses=%1&w=stats").arg(ses)).contains(QStringLiteral("data-down=\"321\"")));
@@ -5476,7 +5477,7 @@ void tst_WebServer::webUi_messagesShowTheConversationEscaped()
     // nobody of that hash is connected in a test core: the page says so
     const Response r = sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses),
                                QString(QStringLiteral("w=messages&op=send&text=hello&peer=") + peer + QStringLiteral("&ret=messages%26peer%3D") + peer).toLatin1(), kForm);
-    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("/?w=messages&peer=") + peer);
+    QCOMPARE(r.headers.value(QStringLiteral("location")), QStringLiteral("?w=messages&peer=") + peer);
     page = rawGetBody(port, QStringLiteral("/?ses=%1&w=messages&peer=%2").arg(ses, peer));
     QVERIFY(page.contains(QStringLiteral("Not sent:")));
 
@@ -5507,6 +5508,61 @@ void tst_WebServer::webUi_friendsAddAndRemove()
     QCOMPARE(m_friendList->count(), before + 1);
     sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), (QStringLiteral("w=messages&op=removefriend&peer=") + hash).toLatin1(), kForm);
     QCOMPARE(m_friendList->count(), before);
+    server->stop();
+}
+
+void tst_WebServer::webUi_remoteGuiScriptForAdminsWithoutToken()
+{
+    const QStringList savedTokens = m_preferences->ipcTokens();
+    const QString savedListen = m_preferences->ipcListenAddress();
+    const auto restore = qScopeGuard([&] {
+        m_preferences->setIpcTokens(savedTokens);
+        m_preferences->setIpcListenAddress(savedListen);
+    });
+    const QString secret = QStringLiteral("5ec7e70123456789abcdef");
+    m_preferences->setIpcTokens({secret});
+    m_preferences->setIpcListenAddress(QStringLiteral("127.0.0.1"));
+    auto server = startUsenetUi(nullptr);
+    const uint16 port = server->port();
+    const QString path = QStringLiteral("/remotegui/script?ses=%1&os=%2&host=%3&port=%4");
+
+    QCOMPARE(sendRaw(port, "GET", path.arg(QString(), QStringLiteral("linux"), QStringLiteral("a.test"), QStringLiteral("4712"))).statusCode, 401);
+    const QString guest = webLogin(port, QStringLiteral("guest-pw"));
+    QVERIFY(!guest.isEmpty());
+    QCOMPARE(sendRaw(port, "GET", path.arg(guest, QStringLiteral("linux"), QStringLiteral("a.test"), QStringLiteral("4712"))).statusCode, 403);
+    QVERIFY(rawGetBody(port, QStringLiteral("/?ses=%1&w=transfer").arg(guest)).contains(QStringLiteral("<code></code>")));
+
+    const QString ses = webLogin(port, QStringLiteral("admin-pw"));
+    QString page = rawGetBody(port, QStringLiteral("/?ses=%1&w=transfer").arg(ses));
+    QVERIFY(page.contains(QStringLiteral("onclick=\"return remoteGui()\"")));
+    QVERIFY(page.contains(QStringLiteral("value=\"%1\"").arg(m_preferences->ipcPort())));
+    QVERIFY(page.contains(QStringLiteral("data-local=\"1\"")));
+    QVERIFY(!page.contains(secret) && !page.contains(QStringLiteral("[Ipc")));
+    m_preferences->setIpcListenAddress(QStringLiteral("*"));
+    QVERIFY(rawGetBody(port, QStringLiteral("/?ses=%1&w=transfer").arg(ses)).contains(QStringLiteral("data-local=\"0\"")));
+
+    // the line the page puts the token into: start of a line, empty quotes
+    for (const auto& [os, line, ext] : {std::tuple{"windows", "\n$CoreToken = ''\r\n", ".ps1"},
+                                        std::tuple{"macos", "\nCORE_TOKEN=''\n", ".command"},
+                                        std::tuple{"linux", "\nCORE_TOKEN=''\n", ".sh"}}) {
+        const Response r = sendRaw(port, "GET", path.arg(ses, QLatin1StringView(os), QStringLiteral("%5B2001:db8::1%5D"), QStringLiteral("4799")));
+        QCOMPARE(r.statusCode, 200);
+        const QJsonObject o = QJsonDocument::fromJson(r.rawBody).object();
+        const QString script = o.value(QStringLiteral("script")).toString();
+        QCOMPARE(script.count(QLatin1StringView(line)), 1);
+        QVERIFY(script.contains(QStringLiteral("'2001:db8::1'")) && script.contains(QStringLiteral("4799")));
+        QVERIFY(!script.contains(secret));
+        QCOMPARE(script.startsWith(QChar(0xFEFF)), os == std::string_view("windows"));
+        QVERIFY(o.value(QStringLiteral("name")).toString().endsWith(QLatin1StringView(ext)));
+    }
+    const auto status = [&](const char* os, const char* host, const char* p) {
+        return sendRaw(port, "GET", path.arg(ses, QLatin1StringView(os), QLatin1StringView(host), QLatin1StringView(p))).statusCode;
+    };
+    QCOMPARE(status("beos", "a.test", "4712"), 400);
+    QCOMPARE(status("linux", "a%27b", "4712"), 400);
+    QCOMPARE(status("linux", "", "4712"), 400);
+    QCOMPARE(status("linux", "a.test", "0"), 400);
+    QCOMPARE(status("linux", "a.test", "70000"), 400);
     server->stop();
 }
 
@@ -6480,7 +6536,7 @@ void tst_WebServer::pagesEscapeHostileServerLogAndShareText()
     auto server = startServer(/*webUiEnabled*/ true, /*restApiEnabled*/ false,
                               eMule::testing::projectDataDir() + QStringLiteral("/config/eMule.tmpl"),
                               [hostile](WebServer& s, WebServerConfig& config) {
-        s.setLogProvider([hostile] { return QStringLiteral("12:00:00 ") + hostile + QLatin1Char('\n'); });
+        s.setLogProvider([hostile](bool) { return QStringLiteral("12:00:00 ") + hostile + QLatin1Char('\n'); });
         config.adminPasswordHash = sha256Hex(QStringLiteral("admin-pw"));
     });
     const uint16 port = server->port();

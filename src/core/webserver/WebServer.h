@@ -206,7 +206,8 @@ public:
     /// The bundled config dir assets and the default template come from (tests);
     /// unset: AppConfig::bundledDataDir(). Read by start().
     void setBundleDir(const QString& dir) { m_bundleDirOverride = dir; }
-    void setLogProvider(std::function<QString()> provider) { m_logProvider = std::move(provider); }
+    /// @c debug: with the debug lines, for the Debug page.
+    void setLogProvider(std::function<QString(bool debug)> provider) { m_logProvider = std::move(provider); }
 
     /// Resolve one file of one Usenet queue item for streaming. Optional:
     /// without it the Usenet preview route answers 503 and everything else is
@@ -286,6 +287,9 @@ public:
     /// One chat line for the web UI's Messages page. The daemon calls it for every
     /// message received, and for every one the GUI or the page sent. Ring of kChatLogMax.
     void noteChatMessage(const QString& userHash, const QString& name, const QString& text, bool incoming);
+    /// A peer's captcha picture, answered with an ordinary chat line; and whether the answer was right.
+    void noteChatCaptcha(const QString& userHash, const QString& name, const QByteArray& png);
+    void noteChatCaptchaResult(const QString& userHash, const QString& name, bool solved);
     /// Lines kept for the Messages page.
     static constexpr qsizetype kChatLogMax = 500;
 
@@ -370,8 +374,21 @@ private:
 #endif
     void addIndexerOperations();   // WebServerIndexer.cpp: newznab/torznab searches
     void addIndexerAccountOperations();   // WebServerIndexer.cpp: add/edit/remove/test accounts
+    void addDetailOperations();       // WebServerBridge.cpp: file details, A4AF, Kad comments
+    void addClientOperations();       // same file: known clients, friend slot, end chat
+    void addMaintenanceOperations();  // same file: servers, statistics, IP filter, GeoIP
     void registerApiRoutes();
     void registerEventRoute();
+    /// Hub to streams, plus the heartbeat. Once per start; the REST and the web route share it.
+    void startEventFeed();
+    /// Opens the stream of an authorised request; a web page's ends with its @p sessionId.
+    void openEventStream(const QHttpServerRequest& req, QHttpServerResponder& responder,
+                         const QString& sessionId = {});
+    void registerBridgeRoutes();
+    /// POST /ui/api {op, args}: an allowlisted table operation for a web session.
+    [[nodiscard]] QFuture<QHttpServerResponse> handleBridgeCall(const QHttpServerRequest& req);
+    /// GET /ui/strings.js: webui.js' texts in the session's language.
+    [[nodiscard]] QHttpServerResponse handleUiStrings(const QHttpServerRequest& req);
     void registerDocsRoutes();
     void registerMcpRoute();
 
@@ -787,12 +804,17 @@ private:
     void webAddAction(const QUrlQuery& form, const QList<WebUpload>& uploads);
     /// GET /ui/status: speeds, limits and the finished/failed downloads of every network.
     QHttpServerResponse handleUiStatus(const QHttpServerRequest& request);
+    /// GET /remotegui/script?os=&host=&port=: the script that starts eMule Qt against this core, as
+    /// {name, script}. Admin session. Never holds the token: the page fills it in, in the browser.
+    QHttpServerResponse handleRemoteGuiScript(const QHttpServerRequest& request);
     /// GET /manifest.webmanifest: install the web UI as an app; magnet links open Add Link.
     [[nodiscard]] static QHttpServerResponse webManifest();
     /// Header vars of the speed menu and the notices of the pages in WebServerUi.cpp.
-    void addUiHeaderVars(QHash<QString, QString>& vars);
+    void addUiHeaderVars(QHash<QString, QString>& vars, bool isAdmin);
     /// The status name a transfer row's filter offers (translated).
     [[nodiscard]] static QString downloadStatusText(const QString& statusKey);
+    /// A priority column's text (kPr* values).
+    [[nodiscard]] static QString priorityText(uint8 priority, bool isAuto);
 
     /// The Usenet page: toolbar, category tabs, the queue and the page script.
     [[nodiscard]] QString buildUsenetPage(bool isAdmin, const QString& sessionId,
@@ -882,12 +904,13 @@ private:
         QString text;
         QDateTime when;
         bool incoming = true;
+        QByteArray imagePng = {};   ///< a captcha to answer in the chat
     };
     std::vector<WebChatLine> m_chatLog;   ///< oldest first, at most kChatLogMax
     quint64 m_chatIncoming = 0;           ///< messages received so far: the unread badge
 
     // Log provider callback (injected by DaemonApp)
-    std::function<QString()> m_logProvider;
+    std::function<QString(bool)> m_logProvider;
 
     // Usenet stream resolver (injected by DaemonApp; null in a core-only build)
     UsenetStreamResolver m_usenetStreamResolver;
@@ -925,6 +948,7 @@ private:
         QPointer<QTcpSocket> socket;                    ///< its backlog is watched (sendEvent)
         std::unique_ptr<QHttpServerResponder> responder;
         QSet<QString> topics;                           ///< empty = all
+        QString sessionId;                              ///< web page's stream; empty: API key
     };
     std::vector<EventClient> m_eventClients;
     QTimer* m_eventHeartbeat = nullptr;

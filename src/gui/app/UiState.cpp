@@ -13,7 +13,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QCoreApplication>
+#include <QGuiApplication>
+#include <QMainWindow>
+#include <QScreen>
 #include <QSettings>
+#include <QStyle>
 
 #include <yaml-cpp/yaml.h>
 
@@ -31,6 +35,12 @@ UiState theUiState;
 // ---------------------------------------------------------------------------
 // YAML helpers
 // ---------------------------------------------------------------------------
+
+/// Wayland: a client neither knows nor sets its position, the compositor places it.
+static bool canPlaceWindows()
+{
+    return !QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
+}
 
 static QList<int> readIntList(const YAML::Node& node, const char* key)
 {
@@ -107,6 +117,8 @@ void UiState::load(const QString& configDir)
 
         m_windowWidth      = root["windowWidth"].as<int>(m_windowWidth);
         m_windowHeight     = root["windowHeight"].as<int>(m_windowHeight);
+        if (root["windowX"] && root["windowY"])
+            m_windowPos = QPoint(root["windowX"].as<int>(0), root["windowY"].as<int>(0));
         m_windowMaximized  = root["windowMaximized"].as<bool>(m_windowMaximized);
         m_optionsLastPage  = root["optionsLastPage"].as<int>(m_optionsLastPage);
         if (auto ds = root["dialogSizes"]; ds && ds.IsMap()) {
@@ -296,6 +308,10 @@ void UiState::save(const QString& configDir)
 
     out << YAML::Key << "windowWidth"      << YAML::Value << m_windowWidth;
     out << YAML::Key << "windowHeight"     << YAML::Value << m_windowHeight;
+    if (m_windowPos) {
+        out << YAML::Key << "windowX"      << YAML::Value << m_windowPos->x();
+        out << YAML::Key << "windowY"      << YAML::Value << m_windowPos->y();
+    }
     out << YAML::Key << "windowMaximized"  << YAML::Value << m_windowMaximized;
     out << YAML::Key << "optionsLastPage"  << YAML::Value << m_optionsLastPage;
     out << YAML::Key << "lastVersionCheck" << YAML::Value << m_lastVersionCheck;
@@ -651,16 +667,78 @@ void UiState::bindMainWindow(QMainWindow* window)
 {
     if (m_windowWidth > 0 && m_windowHeight > 0)
         window->resize(m_windowWidth, m_windowHeight);
+
+    if (!m_windowPos || !canPlaceWindows())
+        return;
+    QList<QRect> screens;
+    for (const QScreen* screen : QGuiApplication::screens())
+        screens.append(screen->availableGeometry());
+    const int titleBar = window->style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, window);
+    // setGeometry, not move(): the frame size is unknown before the first show
+    if (const auto rect = reachableWindowRect({*m_windowPos, window->size()}, screens, titleBar))
+        window->setGeometry(*rect);
 }
 
 void UiState::captureMainWindow(QMainWindow* window)
 {
     m_windowMaximized = window->isMaximized();
-    if (!m_windowMaximized) {
+    const bool normal = !m_windowMaximized && !window->isFullScreen();
+    if (normal) {
         m_windowWidth  = window->width();
         m_windowHeight = window->height();
     }
     // When maximized, keep the last saved normal size so it restores correctly.
+
+    // Never shown (started in the tray): not placed yet, keep what was saved
+    if (!canPlaceWindows() || window->testAttribute(Qt::WA_PendingMoveEvent))
+        return;
+    if (normal) {
+        m_windowPos = window->geometry().topLeft();
+        return;
+    }
+    // Maximized: the normal rect must be on this screen, or it reopens on another one
+    const QScreen* screen = window->screen();
+    if (!screen)
+        return;
+    const QRect avail = screen->availableGeometry();
+    if (const QRect rect = window->normalGeometry(); rect.isValid() && avail.contains(rect.center())) {
+        m_windowPos = rect.topLeft();
+    } else if (const QSize size(m_windowWidth, m_windowHeight);
+               !m_windowPos || !avail.contains(QRect(*m_windowPos, size).center())) {
+        QRect centred({}, size.isEmpty() ? window->minimumSizeHint() : size);
+        centred.moveCenter(avail.center());
+        m_windowPos = centred.topLeft();
+    }
+}
+
+std::optional<QRect> UiState::reachableWindowRect(const QRect& saved, const QList<QRect>& screens,
+                                                  int titleBarHeight)
+{
+    constexpr int kGrabWidth = 100;   // title bar left on screen to drag the window by
+    const QRect titleBar(saved.x(), saved.y() - titleBarHeight, saved.width(), titleBarHeight);
+
+    const QRect* best = nullptr;
+    qint64 bestArea = 0;
+    for (const QRect& screen : screens) {
+        const QRect grab = titleBar & screen;
+        if (grab.height() >= titleBarHeight / 2 && grab.width() >= std::min(kGrabWidth, saved.width()))
+            return saved;
+        const QRect part = saved & screen;
+        const qint64 area = part.isEmpty() ? 0 : qint64{part.width()} * part.height();
+        if (area > bestArea) {
+            bestArea = area;
+            best = &screen;
+        }
+    }
+    if (!best)
+        return std::nullopt;
+
+    // Top left last: the title bar wins when the window is larger than the screen
+    QRect rect = saved;
+    const int top = best->top() + titleBarHeight;
+    rect.moveLeft(std::max(best->left(), std::min(rect.left(), best->right() + 1 - rect.width())));
+    rect.moveTop(std::max(top, std::min(rect.top(), best->bottom() + 1 - rect.height())));
+    return rect;
 }
 
 void UiState::setDialogSize(const QString& key, QSize size)

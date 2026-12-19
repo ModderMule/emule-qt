@@ -265,7 +265,7 @@ MainWindow::MainWindow(QWidget* parent)
 
     switchToTab(TabKad);
 
-    // Restore saved window size (default 900×620 if no saved state).
+    // Restore saved window size and position (default 900×620 if no saved state).
     theUiState.bindMainWindow(this);
 
     // System tray icon for popup notifications

@@ -182,7 +182,6 @@
     <ClCompile Include="..\..\src\gui\utils\SpinBoxWidth.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\OptionsDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\CoreScriptDialog.cpp" />
-    <ClCompile Include="..\..\src\gui\utils\CoreConnectScript.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\OptionsSearch.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\RememberedSizeDialog.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\FitDialog.cpp" />

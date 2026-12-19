@@ -64,8 +64,17 @@ using Kind = PrefSpec::Kind;
 {
     constexpr double kMaxU32 = 4294967295.0;
     QList<PrefSpec> t;
+    // names the rows added since the last call's section, then opens the next one
+    QString current;
+    qsizetype first = 0;
+    const auto section = [&t, &current, &first](const char* name) {
+        for (; first < t.size(); ++first)
+            t[first].section = current;
+        current = QString::fromLatin1(name);
+    };
 
     // --- Identity and ports ---
+    section("identity");
     PrefSpec nick = text("nick", 50, "User name shown to other clients.");
     nick.min = 1;
     t << nick;
@@ -90,6 +99,7 @@ using Kind = PrefSpec::Kind;
               "connects.");
 
     // --- Speed and connection limits ---
+    section("connection");
     t << number("maxUpload", 0, kMaxU32, "KiB/s", "Upload limit. 0 = unlimited.");
     t << number("maxDownload", 0, kMaxU32, "KiB/s", "Download limit. 0 = unlimited.");
     t << flag("altSpeed", "Alternative speed (turtle): the two limits below replace the upload and "
@@ -126,6 +136,7 @@ using Kind = PrefSpec::Kind;
                 "always stays for them.");
 
     // --- Networks ---
+    section("networks");
     t << flag("networkED2K", "Use the eD2K server network. Gates the automatic connect at start only.");
     t << flag("disableEd2k", "Not recommended. Close the eD2K TCP and server UDP ports (the client UDP port too "
               "unless ed3k shares it), drop every eD2K packet and never connect to eD2K servers, "
@@ -137,6 +148,7 @@ using Kind = PrefSpec::Kind;
     t << advanced(flag("filterLANIPs", "Ignore servers and clients with private (LAN) addresses."));
 
     // --- Servers ---
+    section("servers");
     t << flag("safeServerConnect", "Try one server at a time instead of several in parallel.");
     t << flag("natTraversal", "Let two Low ID clients find each other through a server or Kad buddy.");
     t << flag("natDialUnlistedServers", "NAT callback: also use a source's server that is not in the server list (pinged once first, never added).");
@@ -160,6 +172,7 @@ using Kind = PrefSpec::Kind;
     t << flag("manualServerHighPriority", "Give manually added servers high priority.");
 
     // --- Downloads ---
+    section("downloads");
     t << flag("addNewFilesPaused", "Add new downloads in the paused state.");
     t << flag("autoDownloadPriority", "New downloads get automatic priority.");
     t << flag("autoSharedFilesPriority", "New shared files get automatic upload priority.");
@@ -185,10 +198,12 @@ using Kind = PrefSpec::Kind;
     t << text("incomingDir", 4096, "Directory completed downloads are moved to. Created when missing.");
 
     // --- Disk ---
+    section("disk");
     t << flag("checkDiskspace", "Pause downloads when free disk space runs low.");
     t << number("minFreeDiskSpace", 0, 1e15, "bytes", "Free space to keep on the download volume.");
 
     // --- Security ---
+    section("security");
     t << readOnly(flag("cryptLayerSupported", "Protocol obfuscation is supported. Most peers "
                        "require it."));
     t << flag("cryptLayerRequested", "Ask for obfuscated connections when the peer supports them.");
@@ -217,11 +232,13 @@ using Kind = PrefSpec::Kind;
     t << flag("enableSpamFilter", "Filter chat spam.");
 
     // --- Upload ---
+    section("upload");
     t << flag("useCreditSystem", "Reward clients that uploaded to us with a better queue position.");
     t << flag("rememberUploadQueue", "Keep the upload queue and the automatic PowerShare state of the files across a restart.");
     t << flag("dynUpEnabled", "Adjust the upload limit to the measured line latency.");
 
     // --- Usenet ---
+    section("usenet");
     t << flag("usenetEnabled", "Enable the Usenet download engine.");
     t << flag("usenetSingleTransfer", "Single transfer mode (ed3k only): no Usenet window; downloads joined with "
                                       "ed3k show in Transfers, the others are paused. Needs ed3k.");
@@ -249,6 +266,7 @@ using Kind = PrefSpec::Kind;
                 "0 = allow, 1 = refuse, 2 = add paused. PROPER/REPACK releases pass.");
 
     // --- BitTorrent ---
+    section("bittorrent");
     t << flag("btEnabled", "Enable the BitTorrent engine.");
     t << flag("btSingleTransfer", "Single transfer mode (ed3k only): no Torrents window; torrents joined with "
                                   "ed3k show in Transfers, the others are paused. Needs ed3k.");
@@ -324,6 +342,7 @@ using Kind = PrefSpec::Kind;
     t << advanced(number("btI2pStatusPagePort", 1, 65535, "", "Port of the bundled I2P router's status page."));
 
     // --- ed3k (packmule) ---
+    section("ed3k");
     t << flag("ed3kEnabled", "Enable the ed3k node (packmule).");
     t << number("ed3kUdpPort", 1, 65535, "", "UDP port of the ed3k node. Equal to the eD2K UDP port: one shared socket (ed3k Protocol.md §14.1).");
     // ed3kShareFiles: YAML only (ed3k.shareFiles), no GUI/REST
@@ -507,6 +526,7 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kHosterAutoUpdate", "Fetch newer hoster resolver plugins (resolver.zip) from the update manifest; swapped in while the resolver is idle.");
 
     // --- Logging ---
+    section("logging");
     t << flag("verbose", "Write verbose (debug) log lines.");
     t << advanced(flag("btVerboseLog", "Log BitTorrent details (Torrent Verbose tab)."));
     t << advanced(flag("btPeerConnectLog", "With btVerboseLog: log peer connect failures and disconnects."));
@@ -519,6 +539,7 @@ using Kind = PrefSpec::Kind;
     t << advanced(flag("logWebServer", "Log web server requests."));
 
     // --- Web server (shown; changing the API's own access is left to the GUI) ---
+    section("webserver");
     t << readOnly(flag("webServerEnabled", "The template web interface is enabled."));
     t << readOnly(flag("ipcUPnP", "The GUI/phone port (IPC) is mapped by UPnP when the core listens "
                        "beyond this computer. Set by a GUI or the phone app only."));
@@ -538,6 +559,7 @@ using Kind = PrefSpec::Kind;
     t << advanced(text("gluetunUrl", 2048, "Gluetun control server, e.g. http://127.0.0.1:8000."));
     t << advanced(text("gluetunPortTarget", 4, "Which port follows Gluetun's forwarded port: "
                        "ed2k (TCP and UDP) or bt."));
+    section("");   // closes the last one
     return t;
 }
 
@@ -571,6 +593,7 @@ QJsonArray preferenceSchemaJson()
                                    : spec.kind == Kind::Int ? QStringLiteral("integer")
                                                             : QStringLiteral("string")},
             {QStringLiteral("description"), spec.description},
+            {QStringLiteral("section"), spec.section},
             {QStringLiteral("restartRequired"), spec.restartRequired},
             {QStringLiteral("advanced"), spec.advanced},
             {QStringLiteral("writable"), spec.writable},

@@ -226,7 +226,10 @@ void WebServer::registerEventRoute()
         [this](const QHttpServerRequest& req, QHttpServerResponder& responder) {
             handleEventStream(req, responder);
         });
+}
 
+void WebServer::startEventFeed()
+{
     if (!m_eventHub)
         return;
     // Context is the server object: the connections go when it is rebuilt.
@@ -250,6 +253,12 @@ void WebServer::handleEventStream(const QHttpServerRequest& req, QHttpServerResp
         responder.sendResponse(std::move(auth.response));
         return;
     }
+    openEventStream(req, responder);
+}
+
+void WebServer::openEventStream(const QHttpServerRequest& req, QHttpServerResponder& responder,
+                                const QString& sessionId)
+{
     if (!m_eventHub) {
         responder.sendResponse(toResponse(error(503, QStringLiteral("Events not available"))));
         return;
@@ -291,6 +300,7 @@ void WebServer::handleEventStream(const QHttpServerRequest& req, QHttpServerResp
     EventClient client;
     client.key = reinterpret_cast<quintptr>(socket);
     client.socket = socket;
+    client.sessionId = sessionId;
     const QStringList topics = query.queryItemValue(QStringLiteral("topics"), QUrl::FullyDecoded)
                                    .split(u',', Qt::SkipEmptyParts);
     for (const QString& topic : topics)

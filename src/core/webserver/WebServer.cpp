@@ -643,6 +643,14 @@ bool WebServer::start(const WebServerConfig& config)
     m_sessionManager->setSessionEndedHandler([this](const QString& sessionId) {
         m_streamTokens.revokeScope(webTokenScope(sessionId));
         m_notices.erase(sessionId);
+        // its event stream too; queued, this may run inside a request
+        for (const EventClient& client : m_eventClients) {
+            if (client.sessionId == sessionId && client.socket)
+                QMetaObject::invokeMethod(client.socket.data(), [socket = client.socket] {
+                    if (socket)
+                        socket->abort();
+                }, Qt::QueuedConnection);
+        }
     });
 
     // Initialize template engine
@@ -994,6 +1002,9 @@ void WebServer::registerRoutes()
             [] { return webManifest(); });
         m_server->route(QStringLiteral("/ui/status"), QHttpServerRequest::Method::Get,
             [this](const QHttpServerRequest& req) { return handleUiStatus(req); });
+        registerBridgeRoutes();
+        m_server->route(QStringLiteral("/remotegui/script"), QHttpServerRequest::Method::Get,
+            [this](const QHttpServerRequest& req) { return handleRemoteGuiScript(req); });
 
         // Favicon
         m_server->route(QStringLiteral("/favicon.ico"), QHttpServerRequest::Method::Get,
@@ -1100,6 +1111,9 @@ void WebServer::registerRoutes()
                QHttpServerResponder& responder) {
             handleTorrentPreviewStream(id, fileIndex, req, responder);
         });
+
+    if (m_config.restApiEnabled || m_config.webUiEnabled)
+        startEventFeed();
 
     // --- REST API (/api/v1/*), from the operation table ---
     if (m_config.restApiEnabled) {
@@ -1851,7 +1865,8 @@ bool isBrowserPlayable(const QString& fileName)
     return kExt.contains(QFileInfo(fileName).suffix().toLower());
 }
 
-/// One link back into these routes, with every value percent-encoded.
+/// One link back into these routes, with every value percent-encoded. @p path is relative to
+/// /api/v1/, where the pages live, so a reverse proxy may put the server under a folder.
 QString incomingHref(const QString& path, const QString& token, const QString& lang,
                      const QString& key, const QString& value)
 {
@@ -2621,7 +2636,7 @@ QByteArray WebServer::renderIncomingListing(const IncomingLookup& found, const Q
     for (const auto& [address, title] : categoryRoots) {
         html += QStringLiteral("<tr><td><a href=\"%1\">%2/</a></td><td class=\"n\"></td>"
                                "<td class=\"n\"></td><td class=\"a\"></td></tr>")
-                    .arg(incomingHref(QStringLiteral("/api/v1/incoming"), token, lang,
+                    .arg(incomingHref(QStringLiteral("incoming"), token, lang,
                                       QStringLiteral("path"), address),
                          htmlText(title));
     }
@@ -2633,7 +2648,7 @@ QByteArray WebServer::renderIncomingListing(const IncomingLookup& found, const Q
         const QString up = cut < 0 ? QString{} : relPath.left(cut);
         html += QStringLiteral("<tr><td><a href=\"%1\">../</a></td><td></td><td></td>"
                                "<td></td></tr>")
-                    .arg(incomingHref(QStringLiteral("/api/v1/incoming"), token, lang,
+                    .arg(incomingHref(QStringLiteral("incoming"), token, lang,
                                       QStringLiteral("path"), up));
     }
 
@@ -2646,14 +2661,14 @@ QByteArray WebServer::renderIncomingListing(const IncomingLookup& found, const Q
         if (entry.dir) {
             html += QStringLiteral("<tr><td><a href=\"%1\">%2/</a></td><td class=\"n\"></td>"
                                    "<td class=\"n\">%3</td><td class=\"a\"></td></tr>")
-                        .arg(incomingHref(QStringLiteral("/api/v1/incoming"), token, lang,
+                        .arg(incomingHref(QStringLiteral("incoming"), token, lang,
                                           QStringLiteral("path"), rel),
                              htmlText(name), modified);
             continue;
         }
 
         QString actions = QStringLiteral("<a href=\"%1\">%2</a>")
-                              .arg(incomingHref(QStringLiteral("/api/v1/incoming/download"), token, lang,
+                              .arg(incomingHref(QStringLiteral("incoming/download"), token, lang,
                                                 QStringLiteral("file"), rel),
                                    htmlText(tr("Download")));
 
@@ -2666,7 +2681,7 @@ QByteArray WebServer::renderIncomingListing(const IncomingLookup& found, const Q
         const bool media = type == ED2KFileType::Video || type == ED2KFileType::Audio;
         if (media) {
             actions += QStringLiteral("<a href=\"%1\">%2</a>")
-                           .arg(incomingHref(QStringLiteral("/api/v1/incoming"), token, lang,
+                           .arg(incomingHref(QStringLiteral("incoming"), token, lang,
                                              QStringLiteral("play"), rel),
                                 htmlText(tr("Play")));
         }
@@ -2728,7 +2743,7 @@ QByteArray WebServer::renderIncomingPlayer(const QString& relPath, const QString
 {
     const qsizetype cut = relPath.lastIndexOf(QLatin1Char('/'));
     const QString folder = cut < 0 ? QString{} : relPath.left(cut);
-    const QString src = incomingHref(QStringLiteral("/api/v1/incoming/stream"), token, lang,
+    const QString src = incomingHref(QStringLiteral("incoming/stream"), token, lang,
                                      QStringLiteral("file"), relPath);
     // A file whose magic contradicts its name decides its own element -- the fake
     // .wmv that prompted this is an MP3, and a <video> tag can only ever show a
@@ -2740,7 +2755,7 @@ QByteArray WebServer::renderIncomingPlayer(const QString& relPath, const QString
 
     QString html = pageHead(fileName);
     html += QStringLiteral("<h1><a href=\"%1\">&larr;</a> %2</h1>")
-                .arg(incomingHref(QStringLiteral("/api/v1/incoming"), token, lang,
+                .arg(incomingHref(QStringLiteral("incoming"), token, lang,
                                   QStringLiteral("path"), folder),
                      htmlText(fileName));
     html += QStringLiteral("<%1 controls autoplay src=\"%2\"></%1>")
@@ -2808,7 +2823,7 @@ QByteArray WebServer::renderIncomingPlayer(const QString& relPath, const QString
     }
 
     html += QStringLiteral("<p><a href=\"%1\">%2</a></p>")
-                .arg(incomingHref(QStringLiteral("/api/v1/incoming/download"), token, lang,
+                .arg(incomingHref(QStringLiteral("incoming/download"), token, lang,
                                   QStringLiteral("file"), relPath),
                      htmlText(tr("Download this file")));
     html += QStringLiteral("</body></html>");
@@ -2887,11 +2902,11 @@ QHttpServerResponse WebServer::handlePost(const QHttpServerRequest& request)
     // the action came from (speed menu, drag and drop), plus at most one hex argument.
     static const QRegularExpression retRe(QStringLiteral("^[a-z0-9]+(&[a-z]+=[0-9A-Za-z]{0,64})?$"));
     if (const QString ret = form.queryItemValue(QStringLiteral("ret"), QUrl::FullyDecoded); retRe.match(ret).hasMatch())
-        return redirectTo(QStringLiteral("/?w=") + ret);
+        return redirectTo(QStringLiteral("?w=") + ret);
     // pseudo pages that only act
     const QString shown = activePage == QStringLiteral("speed") || activePage == QStringLiteral("add")
         ? QStringLiteral("transfer") : activePage;
-    return redirectTo(QStringLiteral("/?w=%1").arg(QString::fromLatin1(QUrl::toPercentEncoding(shown))));
+    return redirectTo(QStringLiteral("?w=%1").arg(QString::fromLatin1(QUrl::toPercentEncoding(shown))));
 }
 
 QHttpServerResponse WebServer::handleLogin(const QHttpServerRequest& request, const QUrlQuery& form)
@@ -2948,7 +2963,7 @@ QHttpServerResponse WebServer::handleLogin(const QHttpServerRequest& request, co
 
     // The session travels in a cookie the page's scripts cannot read and other
     // sites cannot send; it never appears in a URL or in the page.
-    QHttpServerResponse resp = redirectTo(next.isEmpty() ? QStringLiteral("/?w=transfer") : QStringLiteral("/?w=") + next);
+    QHttpServerResponse resp = redirectTo(next.isEmpty() ? QStringLiteral("?w=transfer") : QStringLiteral("?w=") + next);
     QHttpHeaders hdrs = resp.headers();
     hdrs.append(QHttpHeaders::WellKnownHeader::SetCookie, sessionCookie(sessionId, isHttps()));
     resp.setHeaders(std::move(hdrs));
@@ -3261,8 +3276,14 @@ void WebServer::webSearchAction(const QUrlQuery& form)
     params.searchTitle = expression;
     params.fileType = form.queryItemValue(QStringLiteral("type"), QUrl::FullyDecoded);
     const QString method = form.queryItemValue(QStringLiteral("method"));
-    params.type = method == QStringLiteral("kademlia") ? SearchType::Kademlia
-                : method == QStringLiteral("global")   ? SearchType::Ed2kGlobal
+    // the short names are those of older and MFC templates
+    params.type = method == QStringLiteral("kademlia") || method == QStringLiteral("kad") ? SearchType::Kademlia
+                : method == QStringLiteral("global") || method == QStringLiteral("ed2kGlobal") ? SearchType::Ed2kGlobal
+                : method == QStringLiteral("automatic") ? SearchType::Automatic
+                : method == QStringLiteral("ed3k") ? SearchType::Ed3k
+                : method == QStringLiteral("usenetServer") ? SearchType::MetaUsenet
+                : method == QStringLiteral("torrentServer") ? SearchType::MetaTorrent
+                : method == QStringLiteral("webServer") ? SearchType::MetaWeb
                                                        : SearchType::Ed2kServer;
     // the ticked networks: their servers' catalogues are asked too
     if (canBlendMetaSearch(params.type)) {
@@ -3412,7 +3433,7 @@ QHttpServerResponse WebServer::renderPage(const QString& page, const QString& se
     if (m_downloadQueue)
         headerVars[QStringLiteral("TransferCount")] = QString::number(m_downloadQueue->fileCount());
 
-    addUiHeaderVars(headerVars);
+    addUiHeaderVars(headerVars, isAdmin);
 
     // Admin controls
     headerVars[QStringLiteral("IsAdmin")] = isAdmin ? QStringLiteral("1") : QStringLiteral("0");
@@ -3427,7 +3448,7 @@ QHttpServerResponse WebServer::renderPage(const QString& page, const QString& se
         QStringLiteral("debuglog"), QStringLiteral("kad"), QStringLiteral("myinfo"),
         QStringLiteral("usenet"), QStringLiteral("torrents"), QStringLiteral("hoster"),
         QStringLiteral("ed3k"), QStringLiteral("messages"), QStringLiteral("scheduler"),
-        QStringLiteral("addlink")
+        QStringLiteral("addlink"), QStringLiteral("clients")
     };
     for (const auto& p : pages) {
         headerVars[QStringLiteral("Page_") + p] = (p == page)
@@ -3474,6 +3495,8 @@ QHttpServerResponse WebServer::renderPage(const QString& page, const QString& se
         content = buildSchedulerPage(isAdmin);
     else if (page == QStringLiteral("addlink"))
         content = buildAddLinkPage(isAdmin, query);
+    else if (page == QStringLiteral("clients"))
+        content = WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("CLIENTS")));
     else
         content = buildTransferPage(isAdmin, sessionId);
     m_reuseStreamToken.clear();
@@ -3534,6 +3557,7 @@ QString WebServer::buildTransferPage(bool isAdmin, const QString& sessionId)
     QString downLines;
     if (m_downloadQueue) {
         const QString lineTmpl = m_templateEngine->section(QStringLiteral("TRANSFER_DOWN_LINE"));
+        const QList<DownloadCategory> categories = m_preferences ? m_preferences->categories() : QList<DownloadCategory>{};
         int index = 0;
         for (const auto* file : m_downloadQueue->files()) {
             QHash<QString, QString> lineVars;
@@ -3569,7 +3593,16 @@ QString WebServer::buildTransferPage(bool isAdmin, const QString& sessionId)
                     ? QString()
                     : formatRemaining(file->shownTimeRemaining(), qint64(file->fileSize() - file->completedSize()));
             lineVars[QStringLiteral("DownloadSources")] = QString::number(file->sourceCount());
-            lineVars[QStringLiteral("DownloadPriority")] = QString::number(file->downPriority());
+            lineVars[QStringLiteral("DownloadPriority")] =
+                htmlText(priorityText(file->downPriority(), file->isAutoDownPriority()));
+            // the number behind a formatted cell: what the browser sorts by
+            lineVars[QStringLiteral("DownloadSizeV")] = QString::number(file->fileSize());
+            lineVars[QStringLiteral("DownloadCompletedV")] = QString::number(file->completedSize());
+            lineVars[QStringLiteral("DownloadSpeedV")] = QString::number(file->shownDatarate());
+            lineVars[QStringLiteral("DownloadRemainingV")] = QString::number(file->shownTimeRemaining());
+            lineVars[QStringLiteral("DownloadPriorityV")] = QString::number(file->downPriority());
+            lineVars[QStringLiteral("DownloadCatText")] = htmlText(file->category() < quint32(categories.size())
+                    && file->category() > 0 ? categories.at(qsizetype(file->category())).displayName() : tr("No category"));
 
             double progress = file->fileSize() > 0
                 ? static_cast<double>(file->completedSize()) * 100.0 / static_cast<double>(file->fileSize())
@@ -3643,6 +3676,8 @@ QString WebServer::buildTransferPage(bool isAdmin, const QString& sessionId)
 
             lineVars[QStringLiteral("3")] = formatByteSize(transferred);
             lineVars[QStringLiteral("4")] = formatByteRate(speed);
+            lineVars[QStringLiteral("UpTransferredV")] = QString::number(transferred);
+            lineVars[QStringLiteral("UpSpeedV")] = QString::number(speed, 'f', 0);
 
             auto softToIcon = [](ClientSoftware soft) -> QString {
                 switch (soft) {
@@ -3727,6 +3762,12 @@ QString WebServer::buildServerListPage(bool /*isAdmin*/, const QString& /*sessio
             lineVars[QStringLiteral("ServerPing")] = QString::number(srv->ping());
             lineVars[QStringLiteral("ServerUsers")] = QString::number(srv->users());
             lineVars[QStringLiteral("ServerFiles")] = QString::number(srv->files());
+            lineVars[QStringLiteral("ServerPriority")] = htmlText(srv->preference() == ServerPriority::High ? tr("High")
+                : srv->preference() == ServerPriority::Low ? tr("Low") : tr("Normal"));
+            lineVars[QStringLiteral("ServerStatic")] = srv->isStaticMember() ? htmlText(tr("Yes")) : QString();
+            lineVars[QStringLiteral("ServerFailed")] = srv->isDisabled() ? htmlText(tr("Disabled"))
+                                                                         : QString::number(srv->failedCount());
+            lineVars[QStringLiteral("ServerDisabled")] = srv->isDisabled() ? QStringLiteral("1") : QStringLiteral("0");
 
             // currentServer() is the socket's copy; the id is shared with the list entry.
             const Server* cur = m_serverConnect ? m_serverConnect->currentServer() : nullptr;
@@ -3780,6 +3821,7 @@ QString WebServer::buildSearchPage(bool isAdmin)
             line[QStringLiteral("ResultFileType")] = webFileTypeToken(f->fileName());
             line[QStringLiteral("ResultNetwork")] = htmlText(webResultNetwork(*f));
             line[QStringLiteral("ResultSize")] = formatByteSize(f->fileSize());
+            line[QStringLiteral("ResultSizeV")] = QString::number(f->fileSize());
             line[QStringLiteral("ResultHash")] = md4str(f->fileHash());
             line[QStringLiteral("ResultSources")] = QString::number(f->sourceCount());
             // for the row menu: data attributes, never script literals. Meta rows have no
@@ -3847,7 +3889,13 @@ QString WebServer::buildSharedFilesPage(bool /*isAdmin*/, const QString& session
             lineVars[QStringLiteral("SharedRequests")] = QString::number(file->statistic.requests());
             lineVars[QStringLiteral("SharedAccepted")] = QString::number(file->statistic.accepts());
             lineVars[QStringLiteral("SharedTransferred")] = formatByteSize(file->statistic.transferred());
-            lineVars[QStringLiteral("SharedPriority")] = QString::number(file->upPriority());
+            lineVars[QStringLiteral("SharedPriority")] =
+                htmlText(priorityText(file->upPriority(), file->isAutoUpPriority()));
+            // very low is 4: below low for the browser's sort
+            lineVars[QStringLiteral("SharedPriorityV")] =
+                QString::number(file->upPriority() == kPrVeryLow ? -1 : int(file->upPriority()));
+            lineVars[QStringLiteral("SharedSizeV")] = QString::number(file->fileSize());
+            lineVars[QStringLiteral("SharedTransferredV")] = QString::number(file->statistic.transferred());
             // For Copy ED2K Link. A data attribute, so the name never lands in a
             // script literal, and the core's own builder encodes it.
             // With our own IP as source when reachable (MFC WebServer.cpp:2840-2843).
@@ -4085,7 +4133,7 @@ QString WebServer::buildLogPage()
 {
     QHash<QString, QString> vars;
     // Log lines quote peers, servers and file names.
-    vars[QStringLiteral("Log")] = htmlText(m_logProvider ? m_logProvider() : QString());
+    vars[QStringLiteral("Log")] = htmlText(m_logProvider ? m_logProvider(false) : QString());
     return WebTemplateEngine::substitute(
         m_templateEngine->section(QStringLiteral("LOG")), vars);
 }
@@ -4093,7 +4141,7 @@ QString WebServer::buildLogPage()
 QString WebServer::buildDebugLogPage()
 {
     QHash<QString, QString> vars;
-    vars[QStringLiteral("DebugLog")] = htmlText(m_logProvider ? m_logProvider() : QString());
+    vars[QStringLiteral("DebugLog")] = htmlText(m_logProvider ? m_logProvider(true) : QString());
     return WebTemplateEngine::substitute(
         m_templateEngine->section(QStringLiteral("DEBUGLOG")), vars);
 }
@@ -5173,6 +5221,10 @@ bool WebServer::sameOrigin(const QHttpServerRequest& request)
     if (source.isEmpty())
         return true;
     const QByteArray host = request.headers().combinedValue(QHttpHeaders::WellKnownHeader::Host);
+    // a reverse proxy that puts its own Host in names the browser's here; a form on another
+    // site cannot add the header
+    const QByteArray proxied = request.headers().combinedValue(QByteArrayLiteral("X-Forwarded-Host"))
+                                   .split(',').constFirst().trimmed();
     const QUrl url(QString::fromLatin1(source));
     if (!url.isValid() || url.host().isEmpty())
         return false;
@@ -5181,7 +5233,8 @@ bool WebServer::sameOrigin(const QHttpServerRequest& request)
         authority = QLatin1Char('[') + authority + QLatin1Char(']');
     if (url.port() != -1)
         authority += QLatin1Char(':') + QString::number(url.port());
-    return authority.compare(QString::fromLatin1(host), Qt::CaseInsensitive) == 0;
+    return authority.compare(QString::fromLatin1(host), Qt::CaseInsensitive) == 0
+        || (!proxied.isEmpty() && authority.compare(QString::fromLatin1(proxied), Qt::CaseInsensitive) == 0);
 }
 
 void WebServer::addCorsHeaders(const QStringList& allowed, const QHttpServerRequest& request,
@@ -5234,6 +5287,7 @@ void WebServer::addCorsHeaders(const QStringList& allowed, const QHttpServerRequ
 
 QHttpServerResponse WebServer::redirectTo(const QString& location)
 {
+    // relative: a reverse proxy may serve this under a folder
     QHttpServerResponse resp(QHttpServerResponse::StatusCode::SeeOther);
     QHttpHeaders hdrs = resp.headers();
     hdrs.append(QHttpHeaders::WellKnownHeader::Location, location);
@@ -6192,7 +6246,7 @@ QString WebServer::buildTorrentFiles(const QString& id, const QString& streamTok
 
     const QString lineTmpl = m_templateEngine->section(QStringLiteral("TORRENT_FILE_LINE"));
     // Same route the GUI's Preview opens; ':' kept so the id stays readable in the URL
-    const QString previewBase = QStringLiteral("/api/v1/torrents/")
+    const QString previewBase = QStringLiteral("api/v1/torrents/")
         + QString::fromLatin1(QUrl::toPercentEncoding(id, QByteArrayLiteral(":"))) + QLatin1Char('/');
     const QString tokenQuery = QStringLiteral("/preview?token=")
         + QString::fromLatin1(QUrl::toPercentEncoding(streamToken));

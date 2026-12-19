@@ -29,6 +29,7 @@ struct PrefSpec {
     QString key;
     Kind kind = Kind::Bool;
     QString description;
+    QString section;                ///< page it belongs to: "identity", "connection", ...
     std::optional<double> min;      ///< Int: value; String: length
     std::optional<double> max;
     QString unit;

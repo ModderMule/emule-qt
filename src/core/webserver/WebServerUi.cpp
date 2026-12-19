@@ -10,6 +10,7 @@
 
 #include "app/AppContext.h"
 #include "app/CoreOps.h"
+#include "app/TranslationRouter.h"
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
 #include "files/Collection.h"
@@ -27,12 +28,15 @@
 #include "transfer/DownloadQueue.h"
 #include "transfer/Scheduler.h"
 #include "utils/ArgStr.h"
+#include "utils/CoreConnectScript.h"
 #include "utils/OtherFunctions.h"
 #include "utils/StringUtils.h"
 #include "utils/UsenetDisplay.h"
 
 #include <QCborArray>
 #include <QCborMap>
+#include <QDir>
+#include <QHostAddress>
 #include <QHttpServerRequest>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -62,6 +66,14 @@ using L = QLatin1StringView;
                                             QJsonObject{{QStringLiteral("code"), code},
                                                         {QStringLiteral("message"), message}}}},
                                static_cast<QHttpServerResponse::StatusCode>(code));
+}
+
+/// The core's IPC listener is out of reach for other computers. A name is taken as reachable:
+/// looking it up would hold up the page.
+[[nodiscard]] bool ipcLocalOnly(const QString& listenAddress)
+{
+    const QString v = listenAddress.trimmed();
+    return v.isEmpty() || v.compare(u"localhost", Qt::CaseInsensitive) == 0 || QHostAddress(v).isLoopback();
 }
 
 /// "12.3" for a percentage bar.
@@ -254,8 +266,27 @@ QString WebServer::downloadStatusText(const QString& statusKey)
     return tr("Waiting");
 }
 
-void WebServer::addUiHeaderVars(QHash<QString, QString>& vars)
+QString WebServer::priorityText(uint8 priority, bool isAuto)
 {
+    if (isAuto)
+        return tr("Auto");
+    switch (priority) {
+    case kPrVeryLow:  return tr("Very Low");
+    case kPrLow:      return tr("Low");
+    case kPrHigh:     return tr("High");
+    case kPrVeryHigh: return tr("Release");
+    default:          return tr("Normal");
+    }
+}
+
+void WebServer::addUiHeaderVars(QHash<QString, QString>& vars, bool isAdmin)
+{
+    // Remote GUI dialog; a guest's page learns nothing of it
+    vars[QStringLiteral("IpcPort")] = isAdmin && m_preferences ? QString::number(m_preferences->ipcPort()) : QString();
+    vars[QStringLiteral("IpcPrefsFile")] = isAdmin && m_preferences
+        ? htmlText(QDir::toNativeSeparators(m_preferences->filePath())) : QString();
+    vars[QStringLiteral("IpcLocalOnly")] = isAdmin && m_preferences
+        && ipcLocalOnly(m_preferences->ipcListenAddress()) ? QStringLiteral("1") : QStringLiteral("0");
     if (m_preferences) {
         vars[QStringLiteral("LimitDown")] = QString::number(m_preferences->configuredMaxDownload());
         vars[QStringLiteral("LimitUp")] = QString::number(m_preferences->configuredMaxUpload());
@@ -269,6 +300,40 @@ void WebServer::addUiHeaderVars(QHash<QString, QString>& vars)
     vars[QStringLiteral("ChatIn")] = QString::number(m_chatIncoming);
     vars[QStringLiteral("Ed3kTabHidden")] =
         m_ed3kBackend && m_ed3kBackend->available() ? QString() : QStringLiteral("hidden");
+}
+
+QHttpServerResponse WebServer::handleRemoteGuiScript(const QHttpServerRequest& request)
+{
+    const WebSessionCheck ses = webSession(request);
+    const TranslationRouter::Scope language(m_translations, webLanguage(ses.id));
+    if (!ses.valid)
+        return uiJsonError(401, tr("Session expired — log in again"));
+    if (!ses.admin)
+        return uiJsonError(403, tr("Admin login required"));
+
+    using Script = CoreConnectScript;
+    const QUrlQuery query(request.url());
+    const QString os = query.queryItemValue(QStringLiteral("os"));
+    const auto target = os == u"windows" ? Script::Target::Windows
+                      : os == u"macos"   ? Script::Target::MacOS
+                                         : Script::Target::Linux;
+    if (target == Script::Target::Linux && os != u"linux")
+        return uiJsonError(400, QStringLiteral("os: windows, macos or linux"));
+    const QString host = Script::normalizedHost(query.queryItemValue(QStringLiteral("host"), QUrl::FullyDecoded));
+    if (!Script::isValidHost(host))
+        return uiJsonError(400, tr("Not a valid IP address or domain."));
+    const uint port = query.queryItemValue(QStringLiteral("port")).toUInt();
+    if (port == 0 || port > 65535)
+        return uiJsonError(400, tr("Not a valid port."));
+
+    // no token, no program path: this computer's means nothing on the other one
+    const QByteArray bytes = Script::generate(Script::kindOf(target),
+                                              {.host = host, .port = static_cast<uint16_t>(port), .token = {}, .appPath = {}});
+    QString script = QString::fromUtf8(bytes);
+    if (target == Script::Target::Windows && !script.startsWith(QChar(0xFEFF)))
+        script.prepend(QChar(0xFEFF));   // fromUtf8 drops the BOM PowerShell 5.1 needs
+    return QHttpServerResponse(QJsonObject{{QStringLiteral("name"), Script::suggestedFileName(host, target)},
+                                           {QStringLiteral("script"), script}});
 }
 
 QHttpServerResponse WebServer::webManifest()
@@ -842,7 +907,10 @@ QString WebServer::buildMessagesPage(bool isAdmin, const QUrlQuery& query)
             v[QStringLiteral("ChatTime")] = line.when.toString(QStringLiteral("HH:mm:ss"));
             v[QStringLiteral("ChatName")] = htmlText(line.incoming ? (line.name.isEmpty() ? peerName : line.name)
                                                                    : (m_preferences ? m_preferences->nick() : tr("Me")));
-            v[QStringLiteral("ChatText")] = htmlText(line.text);
+            v[QStringLiteral("ChatText")] = line.imagePng.isEmpty() ? htmlText(line.text)
+                : QStringLiteral("<img alt=\"captcha\" src=\"data:image/png;base64,%1\"> %2").arg(
+                      QString::fromLatin1(line.imagePng.toBase64()),
+                      htmlText(tr("Type what the picture shows and send it, or your message is not delivered.")));
             chatLines += WebTemplateEngine::substitute(chatTmpl, v);
         }
     }

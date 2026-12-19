@@ -97,9 +97,6 @@
     <ClCompile Include="utils\qrcodegen\qrcodegen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="utils\CoreConnectScript.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="controls\CategoryFilterProxy.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -937,9 +934,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\Appearance.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="utils\CoreConnectScript.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\qrcodegen\qrcodegen.hpp">

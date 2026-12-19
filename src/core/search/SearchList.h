@@ -244,6 +244,8 @@ public:
     /// Our own searches that still hold a result list, oldest first. Not the lists
     /// of a peer's shared files.
     [[nodiscard]] std::vector<uint32> searchIDs() const;
+    /// Browsed peers' file lists, which searchIDs() leaves out: id and tab title.
+    [[nodiscard]] std::vector<std::pair<uint32, QString>> clientLists() const;
 
     /// Get the current search ID.
     [[nodiscard]] uint32 currentSearchID() const { return m_currentSearchID; }

@@ -3,7 +3,9 @@
 
 #include "DaemonApiBackend.h"
 
+#include "CoreNotifierBridge.h"
 #include "DaemonApp.h"
+#include "Ed3kFriendsBridge.h"
 #include "IpcClientHandler.h"
 #include "IpcServer.h"
 #include "app/AppContext.h"
@@ -79,6 +81,23 @@ ApiBackend::PrefApplyReport DaemonApiBackend::applyPreferences(const PrefChanges
             emit server->ed3kConfigChanged();
     });
     return report;
+}
+
+QJsonArray DaemonApiBackend::serverMessages(qint64 sinceId) const
+{
+    QJsonArray out;
+    for (const auto& m : CoreNotifierBridge::serverMessageHistory()) {
+        if (m.id > sinceId)
+            out.append(QJsonObject{{QStringLiteral("id"), m.id},
+                                   {QStringLiteral("kind"), static_cast<int>(m.type)},
+                                   {QStringLiteral("text"), m.text}});
+    }
+    return out;
+}
+
+void DaemonApiBackend::clearEd3kFriendSlot()
+{
+    Ed3kFriendsBridge::clearFriendSlot();
 }
 
 void DaemonApiBackend::requestShutdown()

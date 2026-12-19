@@ -661,6 +661,9 @@ void WebServer::buildApiTable()
             bodyStr(s("artist"), s("Media artist.")).range(0, 255),
             bodyInt(s("minBitrate"), s("Minimum bitrate in kbit/s.")).atLeast(0),
             bodyInt(s("minLength"), s("Minimum media length in seconds.")).atLeast(0),
+            bodyArray(s("alsoAsk"), s("With an ed2kServer, ed2kGlobal or kad search: also ask the servers' "
+                                      "catalogues of these networks (usenet, torrent, web). Their rows show "
+                                      "only with withMeta.")).range(0, 3),
         };
         op.handler = [this](const Call& c) { return apiSearchStart(c); };
         add(op);
@@ -674,7 +677,9 @@ void WebServer::buildApiTable()
                             "fakeReasons say how far a result can be trusted.");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("search_results");
-        op.params = {pathInt(s("searchID"), s("Id returned by POST /search.")).atLeast(1)};
+        op.params = {pathInt(s("searchID"), s("Id returned by POST /search.")).atLeast(1),
+                     queryBool(s("withMeta"), s("Also the Usenet, torrent and web rows that came with an "
+                                                "eD2K or Kad search (alsoAsk).")).def(false)};
         op.resultSchema = schemaPage(s("SearchResult"));
         op.handler = [this](const Call& c) { return apiSearchResults(c); };
         add(op);
@@ -694,6 +699,7 @@ void WebServer::buildApiTable()
             bodyStr(s("hash"), s("Hash of the result to download.")).req().range(32, 32),
             bodyInt(s("category"), s("Category index from GET /categories; 0 = none.")).atLeast(0).def(0),
             bodyBool(s("paused"), s("Add paused; default: the \"add new files paused\" option.")),
+            bodyBool(s("withMeta"), s("The hash is of a row that only withMeta lists.")).def(false),
         };
         op.asyncHandler = [this](const Call& c) { return apiSearchDownload(c); };
         add(op);
@@ -1429,6 +1435,9 @@ void WebServer::buildApiTable()
     addEd3kOperations();
     addHosterOperations();
     addIndexerOperations();
+    addDetailOperations();
+    addClientOperations();
+    addMaintenanceOperations();
 
     // --- Streams (token in the query, not the API key; routed outside the table) ---
     {
@@ -2053,6 +2062,18 @@ Result WebServer::apiSearchStart(const Call& call)
                 : type == L("ed2kServer") ? SearchType::Ed2kServer
                                           : SearchType::Automatic;
 
+    if (canBlendMetaSearch(params.type)) {
+        for (const QJsonValue& v : call.args.value(L("alsoAsk")).toArray()) {
+            const QString network = v.toString();
+            const uint8 bit = network == L("usenet") ? kBlendMetaUsenet
+                            : network == L("torrent") ? kBlendMetaTorrent
+                            : network == L("web") ? kBlendMetaWeb : uint8{0};
+            if (bit == 0)
+                return error(400, s("alsoAsk takes usenet, torrent and web"));
+            params.blendMeta |= bit;
+        }
+    }
+
     // The same entry point the GUI uses, so a search here really goes out.
     const SearchStartResult outcome = startSearch(*m_searchList, params);
     if (!outcome.ok)
@@ -2079,9 +2100,9 @@ Result WebServer::apiSearchResults(const Call& call) const
         return unavailable("Search list");
 
     const auto searchID = static_cast<uint32>(call.integer(L("searchID")));
-    // rows blended into an eD2K / Kad search (web page, GUI) stay out of the API
+    // rows blended into an eD2K / Kad search show only when asked for
     const auto status = m_searchList->queue().status(searchID);
-    const bool keepMeta = status && isMetaSearchType(status->type);
+    const bool keepMeta = call.flag(L("withMeta")) || (status && isMetaSearchType(status->type));
     std::vector<const SearchFile*> files;
     qint64 hidden = 0;
     if (!m_searchList->forEachResult(searchID, [&files, &hidden, keepMeta](const SearchFile* file) {
@@ -2146,8 +2167,8 @@ QFuture<Result> WebServer::apiSearchDownload(const Call& c)
     }
 
     if (result->isMetaResult()) {
-        // rows blended into an eD2K / Kad search are not in the API
-        if (!status || !isMetaSearchType(status->type))
+        // rows blended into an eD2K / Kad search: only when the caller asked to see them
+        if (!c.flag(L("withMeta")) && (!status || !isMetaSearchType(status->type)))
             return Registry::finished(error(404, s("No such result in this search")));
         if (!m_metaGrabBackend)
             return Registry::finished(error(503, s("Grabbing releases is not available")));
@@ -2182,7 +2203,17 @@ Result WebServer::apiSearchList(const Call& call) const
         return unavailable("Search list");
 
     const std::vector<uint32> ids = m_searchList->searchIDs();
-    return page(call, static_cast<qsizetype>(ids.size()), [this, &ids](qsizetype i) {
+    const auto searches = static_cast<qsizetype>(ids.size());
+    const auto peers = m_searchList->clientLists();   // after the searches, so their places stay
+    return page(call, searches + static_cast<qsizetype>(peers.size()), [this, &ids, &peers, searches](qsizetype i) {
+        if (i >= searches) {
+            const auto& [peerID, title] = peers[static_cast<size_t>(i - searches)];
+            return QJsonValue(QJsonObject{
+                {s("searchID"), static_cast<qint64>(peerID)},
+                {s("resultCount"), static_cast<qint64>(m_searchList->resultCount(peerID))},
+                {s("type"), s("client")},
+                {s("title"), title}});
+        }
         const uint32 id = ids[static_cast<size_t>(i)];
         QJsonObject row{
             {s("searchID"), static_cast<qint64>(id)},

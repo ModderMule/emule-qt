@@ -782,9 +782,11 @@ void CoreNotifierBridge::onCaptchaRequestReceived(const QString& fromUser,
     msg.append(fromUser);
     msg.append(QString::fromLatin1(png.toBase64()));
     m_ipcServer->broadcast(msg);
+    if (auto* da = DaemonApp::instance(); da && da->webServer())
+        da->webServer()->noteChatCaptcha(md4str(client->userHash()).toUpper(), fromUser, png);
 }
 
-void CoreNotifierBridge::onCaptchaResultReceived(const QString& /*fromUser*/, bool solved)
+void CoreNotifierBridge::onCaptchaResultReceived(const QString& fromUser, bool solved)
 {
     auto* client = qobject_cast<UpDownClient*>(sender());
     if (!client)
@@ -793,6 +795,8 @@ void CoreNotifierBridge::onCaptchaResultReceived(const QString& /*fromUser*/, bo
     msg.append(md4str(client->userHash()));
     msg.append(solved);
     m_ipcServer->broadcast(msg);
+    if (auto* da = DaemonApp::instance(); da && da->webServer())
+        da->webServer()->noteChatCaptchaResult(md4str(client->userHash()).toUpper(), fromUser, solved);
 }
 
 // These are transitions, not a latest value, so they go out uncoalesced — a swallowed

@@ -127,6 +127,18 @@ A network that is off answers `503`. `PATCH /shared/{hash}` renames a shared fil
 upload priority or your comment and rating; `POST /downloads/{hash}/move` moves an unfinished
 download to another temp folder.
 
+Added for the web pages, open to any API client:
+
+- `GET /downloads/{hash}/details`, `GET /shared/{hash}/details`: part map, sources, names, comments, media
+- `POST /downloads/{hash}/a4af`: swap sources to or from a file
+- `GET /clients`, `GET /clients/{hash}`, and browse and unban below it
+- `PATCH /servers/{address}/{port}`: `priority`, `static`, `enabled`; `GET /servers/messages`
+- `PATCH /friends/{hash}`: `friendSlot`; `POST /friends/{hash}/end-chat`
+- `POST /search/{id}/stop`; `alsoAsk` on `POST /search` adds Usenet, torrent and web rows, which
+  `withMeta=true` on the results shows
+- `GET /stats/snapshot`, `GET /stats/history`; reload and update of the IP filter, update of the
+  country database
+
 `POST /search` takes `"type": "ed3k"` too. `POST /search/{id}/download` takes any row of its
 search: an eD2K file is queued; an ed3k file (`metaKind` `"ed3k"`, `ed3kRoot`) goes to the ed3k
 downloads; a Usenet, torrent or web release of a `usenetServer` / `torrentServer` / `webServer`

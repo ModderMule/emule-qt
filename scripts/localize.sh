@@ -48,6 +48,7 @@ TRANSLATIONS_DIR="$PROJECT_DIR/lang"
 # class declaration and files tr() under eMule::WebServer.
 SOURCE_DIRS=(
     "$PROJECT_DIR/src/gui"
+    "$PROJECT_DIR/src/core/utils/CoreConnectScript.cpp"
     "$PROJECT_DIR/src/core/utils/OtherFunctions.cpp"
     "$PROJECT_DIR/src/core/utils/StringUtils.cpp"
     "$PROJECT_DIR/src/core/media/ContainerSniffer.cpp"
@@ -56,6 +57,7 @@ SOURCE_DIRS=(
     "$PROJECT_DIR/src/core/webserver/WebServer.h"
     "$PROJECT_DIR/src/core/webserver/WebServer.cpp"
     "$PROJECT_DIR/src/core/webserver/WebServerUi.cpp"
+    "$PROJECT_DIR/src/core/webserver/WebServerBridge.cpp"
     "$PROJECT_DIR/src/core/webserver/WebTemplateStrings.h"
 )
 

@@ -52,6 +52,12 @@ public:
     /// Stores @p changes exactly as a GUI save does, side effects included.
     virtual PrefApplyReport applyPreferences(const PrefChanges& changes) = 0;
 
+    /// Server Info lines above @p sinceId as {id, kind, text}, oldest first.
+    [[nodiscard]] virtual QJsonArray serverMessages(qint64 sinceId) const { Q_UNUSED(sinceId); return {}; }
+
+    /// An eD2K friend took the one friend slot both networks share.
+    virtual void clearEd3kFriendSlot() {}
+
     /// Quits the daemon once the reply is out.
     virtual void requestShutdown() = 0;
     /// Quits once the reply is out, then starts again with the same arguments.

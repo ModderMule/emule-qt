@@ -128,7 +128,7 @@ covered here; it stays English and returns JSON.
 - A marker contains markup.
 - The shipped German catalogue does not translate the web context.
 
-## Pages and features beyond MFC (template version 10)
+## Pages and features beyond MFC (template version 12)
 
 - **Live updates.** Elements marked `data-live="name"` are fetched again every 3 s
   (same URL, plus `st=<stream token>`) and swapped by name. Ticked boxes, scroll
@@ -180,6 +180,14 @@ covered here; it stays English and returns JSON.
 - **Scheduler page** (`w=scheduler`): list, master switch, enable/remove per
   rule, add a rule with one action. Changes stop, save and re-check the scheduler
   like IPC `SaveSchedules`.
+- **Remote GUI** (toolbar, admins only): a dialog like Options › General › Core › *Create Connect
+  Script...*. Address = the host the page was opened by (empty for localhost), port = `ipc.port`,
+  system = the browser's.
+  - `GET /remotegui/script?os=&host=&port=` (admin session) answers `{name, script}` from
+    `CoreConnectScript`, the GUI dialog's generator, always without a token.
+  - The REST API never exposes the IPC token. The user types it in; the page puts it into the script in
+    the browser, so it is never sent. Empty: the script asks for it.
+  - Both button and dialog live in the template's `HEADER`: a custom or old MFC template has neither.
 - **Speed menu** (header "Limits"): presets of the line capacity
   (`maxGraph*Rate`), own values, alternative speed. `POST w=speed` goes through
   `ApiBackend::applyPreferences`.
@@ -193,3 +201,32 @@ covered here; it stays English and returns JSON.
   `app-icon-*.png`. Browser notifications for finished/failed downloads and new
   messages need HTTPS or localhost; in-page toasts always show. The first poll of a
   tab only learns what is already finished.
+
+## webui.js and the page bridge
+
+`data/config/webserver/webui.js` (loaded by the footer, admins and guests) adds what the server does
+not render: details dialogs, sorting, columns, paging, search tabs, the Clients page, the settings
+tabs, the statistics tree and the graphs with history. Without it every page still works in its
+server-rendered form. It is tied to this template; custom and MFC templates do not load it and stay
+as they were.
+
+- `POST /ui/api {"op", "args"}`: runs one REST operation on the **login cookie**. Same origin only,
+  JSON only, 256 KiB. `kBridgeOps` in `WebServerBridge.cpp` is the allow list; anything else is 404.
+  Guests reach only the rows marked so there. No API key is involved, and the REST API does not
+  accept the cookie in return.
+- `GET /ui/strings.js`: the script's texts in the page's language.
+- `GET /ui/events?topics=`: the REST event stream on an admin's cookie; ends with the session. The
+  3 s poll stays, events only make it react sooner.
+- Texts: `T('English')` with a literal. `extract_web_strings.py` collects them into
+  `kWebScriptStrings`; a test fails when that list is stale.
+- Lists: give a formatted cell its number in `data-v`, and the row a `data-cat`/`data-hash`.
+- Descriptions on the Preferences page come from the REST schema and are English.
+
+Admin logins can therefore change everything `preferences.patch` takes, shared folders, and category
+folders. The REST key could do that before; the web login could not.
+
+## Behind a reverse proxy
+
+Every URL in the pages is relative, so the server may sit under a folder (`https://nas/emule/`,
+**with** the trailing slash). The proxy has to strip the folder and to pass `X-Forwarded-Host`;
+otherwise the same-origin check refuses every change. nginx: `proxy_buffering off` for `ui/events`.

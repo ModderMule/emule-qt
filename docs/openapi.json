@@ -379,7 +379,7 @@
     "info": {
         "description": "Control and observe an eMuleQt core: eD2K and Kad file sharing plus Usenet downloads.\n\n**Authentication.** Send the API key in the `X-Api-Key` header (or as `Authorization: Bearer <key>`). `/health`, `/openapi.json` and `/docs` need none. The stream routes take `?token=` instead.\n\n**Errors.** Every failure is `{\"error\": {\"code\": <HTTP status>, \"message\": \"...\"}}`. An unknown field or query parameter is a 400, never silently ignored. 409 means the request is fine but the core is in the wrong state for it; 503 that a part of the core is not running.\n\n**Lists.** Answer `{items, total, offset, limit}`; page with `?limit=` (1-1000, default 100) and `?offset=`.\n\n**Destructive calls** need `\"confirm\": true` (in the body, or `?confirm=true` on DELETE).\n\n**Identifiers.** A file is named by its eD2K hash, 32 hexadecimal digits. Sizes are bytes. A category is an index into `GET /categories`.\n\n**Terms.** *HighID*: reachable from outside, the normal state. *LowID* / *firewalled*: not reachable, so fewer sources and slower transfers — check port forwarding. *Kad*: the serverless network; it works alongside the eD2K servers. *Source*: a peer that has (part of) a file.\n\n**Typical flow.** `GET /snapshot` → `POST /search` → `GET /search/{id}/results` until `state` is `finished` → `POST /search/{id}/download` → watch `GET /downloads/{hash}` or the `/events` stream.\n\n**Changes.** Every response carries `X-Contract-Version`. `GET /events` pushes changes so clients need not poll.",
         "title": "eMuleQt REST API",
-        "version": "0.8.20",
+        "version": "0.8.23",
         "x-contract-version": 1
     },
     "openapi": "3.1.0",
@@ -1032,6 +1032,76 @@
                 ]
             }
         },
+        "/api/v1/clients": {
+            "get": {
+                "description": "Sources, uploads, the queue and anyone who connected lately, with credits, country and identity check.",
+                "operationId": "clients.list",
+                "parameters": [
+                    {
+                        "description": "Rows per page.",
+                        "in": "query",
+                        "name": "limit",
+                        "required": false,
+                        "schema": {
+                            "default": 100,
+                            "description": "Rows per page.",
+                            "maximum": 1000,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Rows to skip.",
+                        "in": "query",
+                        "name": "offset",
+                        "required": false,
+                        "schema": {
+                            "default": 0,
+                            "description": "Rows to skip.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Every peer the core knows",
+                "tags": [
+                    "Clients"
+                ],
+                "x-mcp-tool": "clients_list"
+            }
+        },
         "/api/v1/clients/stats": {
             "get": {
                 "description": "How many different eD2K clients said hello, by user hash, this session and in total, split by country. identified is the part that proved its hash with SecureIdent. Estimates (about 2 %).",
@@ -1073,6 +1143,202 @@
                     "Diagnostics"
                 ],
                 "x-mcp-tool": "client_stats"
+            }
+        },
+        "/api/v1/clients/{hash}": {
+            "get": {
+                "operationId": "clients.get",
+                "parameters": [
+                    {
+                        "description": "eD2K user hash: 32 hexadecimal digits.",
+                        "in": "path",
+                        "name": "hash",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K user hash: 32 hexadecimal digits.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "One peer in full",
+                "tags": [
+                    "Clients"
+                ]
+            }
+        },
+        "/api/v1/clients/{hash}/browse": {
+            "post": {
+                "description": "The answer, if the peer allows it, arrives as a search (GET /search) titled with its name. An offline friend is dialled first.",
+                "operationId": "clients.browse",
+                "parameters": [
+                    {
+                        "description": "eD2K user hash: 32 hexadecimal digits.",
+                        "in": "path",
+                        "name": "hash",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K user hash: 32 hexadecimal digits.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Ask a peer or friend for its shared files",
+                "tags": [
+                    "Clients"
+                ]
+            }
+        },
+        "/api/v1/clients/{hash}/unban": {
+            "post": {
+                "operationId": "clients.unban",
+                "parameters": [
+                    {
+                        "description": "eD2K user hash: 32 hexadecimal digits.",
+                        "in": "path",
+                        "name": "hash",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K user hash: 32 hexadecimal digits.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Lift the ban on a peer",
+                "tags": [
+                    "Clients"
+                ]
             }
         },
         "/api/v1/connection": {
@@ -1642,6 +1908,100 @@
                 "x-mcp-tool": "download_edit"
             }
         },
+        "/api/v1/downloads/{hash}/a4af": {
+            "post": {
+                "description": "toThis: every such source is asked for this download. toOthers: this download's idle sources go to their other files. With client only that peer moves, to this download.",
+                "operationId": "downloads.a4af",
+                "parameters": [
+                    {
+                        "description": "eD2K file hash: 32 hexadecimal digits.",
+                        "in": "path",
+                        "name": "hash",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K file hash: 32 hexadecimal digits.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "client": {
+                                        "description": "User hash of one source.",
+                                        "maxLength": 32,
+                                        "minLength": 32,
+                                        "type": "string"
+                                    },
+                                    "direction": {
+                                        "default": "toThis",
+                                        "description": "Where the sources go.",
+                                        "enum": [
+                                            "toThis",
+                                            "toOthers"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": false
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Move sources that are asked for another file",
+                "tags": [
+                    "Downloads"
+                ]
+            }
+        },
         "/api/v1/downloads/{hash}/cancel": {
             "post": {
                 "description": "Removes the download and deletes what was downloaded of it.\n\nDestructive: needs `confirm: true`.",
@@ -1727,6 +2087,73 @@
                     "Downloads"
                 ],
                 "x-mcp-tool": "download_cancel"
+            }
+        },
+        "/api/v1/downloads/{hash}/details": {
+            "get": {
+                "description": "partMap has one number per part: 0 complete, 1 missing with no source, 2-254 missing with that many sources plus one, 255 downloading now.",
+                "operationId": "downloads.details",
+                "parameters": [
+                    {
+                        "description": "eD2K file hash: 32 hexadecimal digits.",
+                        "in": "path",
+                        "name": "hash",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K file hash: 32 hexadecimal digits.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Parts, file names, comments and history of one download",
+                "tags": [
+                    "Downloads"
+                ],
+                "x-mcp-tool": "download_details"
             }
         },
         "/api/v1/downloads/{hash}/move": {
@@ -3268,6 +3695,197 @@
                 "summary": "Remove a friend",
                 "tags": [
                     "Friends"
+                ]
+            },
+            "patch": {
+                "description": "One friend at a time holds it: giving it takes it from the one before.",
+                "operationId": "friends.edit",
+                "parameters": [
+                    {
+                        "description": "eD2K user hash: 32 hexadecimal digits.",
+                        "in": "path",
+                        "name": "hash",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K user hash: 32 hexadecimal digits.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "friendSlot": {
+                                        "description": "Whether this friend holds the slot.",
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "friendSlot"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Give a friend the friend slot, or take it back",
+                "tags": [
+                    "Friends"
+                ]
+            }
+        },
+        "/api/v1/friends/{hash}/end-chat": {
+            "post": {
+                "description": "Also gives up a connection attempt that a message started.",
+                "operationId": "chat.end",
+                "parameters": [
+                    {
+                        "description": "eD2K user hash: 32 hexadecimal digits.",
+                        "in": "path",
+                        "name": "hash",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K user hash: 32 hexadecimal digits.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "End the chat with a peer",
+                "tags": [
+                    "Friends"
+                ]
+            }
+        },
+        "/api/v1/geoip/update": {
+            "post": {
+                "operationId": "geoip.update",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Download the country database now",
+                "tags": [
+                    "Security"
                 ]
             }
         },
@@ -5397,6 +6015,89 @@
                 "x-mcp-tool": "indexer_edit"
             }
         },
+        "/api/v1/ipfilter/reload": {
+            "post": {
+                "operationId": "ipfilter.reload",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Load the IP filter list again",
+                "tags": [
+                    "Security"
+                ]
+            }
+        },
+        "/api/v1/ipfilter/update": {
+            "post": {
+                "description": "From the address set in the preferences.",
+                "operationId": "ipfilter.update",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Download the IP filter list now",
+                "tags": [
+                    "Security"
+                ]
+            }
+        },
         "/api/v1/kad": {
             "get": {
                 "description": "running: started; connected: has contacts and can search; firewalled: the UDP port is not reachable from outside.",
@@ -5639,6 +6340,74 @@
                     }
                 },
                 "summary": "Kad routing table contacts",
+                "tags": [
+                    "Kad"
+                ]
+            }
+        },
+        "/api/v1/kad/notes": {
+            "post": {
+                "description": "They arrive over the next seconds in the file's details; notesSearchRunning there says when the search is over.",
+                "operationId": "kad.notes",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "hash": {
+                                        "description": "eD2K file hash: 32 hexadecimal digits.",
+                                        "maxLength": 32,
+                                        "minLength": 32,
+                                        "type": "string"
+                                    },
+                                    "name": {
+                                        "description": "File name, shown in the Kad search list.",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "hash"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Ask Kad for the comments on a file",
                 "tags": [
                     "Kad"
                 ]
@@ -6245,6 +7014,15 @@
                                         "minLength": 0,
                                         "type": "string"
                                     },
+                                    "alsoAsk": {
+                                        "description": "With an ed2kServer, ed2kGlobal or kad search: also ask the servers' catalogues of these networks (usenet, torrent, web). Their rows show only with withMeta.",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "maxItems": 3,
+                                        "minItems": 0,
+                                        "type": "array"
+                                    },
                                     "artist": {
                                         "description": "Media artist.",
                                         "maxLength": 255,
@@ -6479,6 +7257,11 @@
                                     "paused": {
                                         "description": "Add paused; default: the \"add new files paused\" option.",
                                         "type": "boolean"
+                                    },
+                                    "withMeta": {
+                                        "default": false,
+                                        "description": "The hash is of a row that only withMeta lists.",
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
@@ -6622,6 +7405,17 @@
                         }
                     },
                     {
+                        "description": "Also the Usenet, torrent and web rows that came with an eD2K or Kad search (alsoAsk).",
+                        "in": "query",
+                        "name": "withMeta",
+                        "required": false,
+                        "schema": {
+                            "default": false,
+                            "description": "Also the Usenet, torrent and web rows that came with an eD2K or Kad search (alsoAsk).",
+                            "type": "boolean"
+                        }
+                    },
+                    {
                         "description": "Rows per page.",
                         "in": "query",
                         "name": "limit",
@@ -6714,6 +7508,70 @@
                     "Search"
                 ],
                 "x-mcp-tool": "search_results"
+            }
+        },
+        "/api/v1/search/{searchID}/stop": {
+            "post": {
+                "operationId": "search.stop",
+                "parameters": [
+                    {
+                        "description": "From the start of the search.",
+                        "in": "path",
+                        "name": "searchID",
+                        "required": true,
+                        "schema": {
+                            "description": "From the start of the search.",
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Stop a search and keep its results",
+                "tags": [
+                    "Search"
+                ]
             }
         },
         "/api/v1/servers": {
@@ -6947,6 +7805,61 @@
                 "x-mcp-tool": "servers_import"
             }
         },
+        "/api/v1/servers/messages": {
+            "get": {
+                "operationId": "servers.messages",
+                "parameters": [
+                    {
+                        "description": "Only lines with a higher id.",
+                        "in": "query",
+                        "name": "since",
+                        "required": false,
+                        "schema": {
+                            "default": 0,
+                            "description": "Only lines with a higher id.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "What the servers said: welcome text, warnings, status lines",
+                "tags": [
+                    "Servers"
+                ]
+            }
+        },
         "/api/v1/servers/{address}/{port}": {
             "delete": {
                 "operationId": "servers.remove",
@@ -7021,6 +7934,110 @@
                     "Servers"
                 ],
                 "x-mcp-tool": "server_remove"
+            },
+            "patch": {
+                "description": "A disabled server stays listed but is not connected to or asked.",
+                "operationId": "servers.edit",
+                "parameters": [
+                    {
+                        "description": "IP address or host name, as listed.",
+                        "in": "path",
+                        "name": "address",
+                        "required": true,
+                        "schema": {
+                            "description": "IP address or host name, as listed.",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "TCP port.",
+                        "in": "path",
+                        "name": "port",
+                        "required": true,
+                        "schema": {
+                            "description": "TCP port.",
+                            "maximum": 65535,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "enabled": {
+                                        "description": "false: never connect to it.",
+                                        "type": "boolean"
+                                    },
+                                    "priority": {
+                                        "description": "Order of connecting.",
+                                        "enum": [
+                                            "low",
+                                            "normal",
+                                            "high"
+                                        ],
+                                        "type": "string"
+                                    },
+                                    "static": {
+                                        "description": "Keep it across server list updates.",
+                                        "type": "boolean"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": false
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Change a server's priority, static mark or switch it off",
+                "tags": [
+                    "Servers"
+                ]
             }
         },
         "/api/v1/servers/{address}/{port}/connect": {
@@ -7430,6 +8447,72 @@
                 "x-mcp-tool": "shared_edit"
             }
         },
+        "/api/v1/shared/{hash}/details": {
+            "get": {
+                "operationId": "shared.details",
+                "parameters": [
+                    {
+                        "description": "eD2K file hash: 32 hexadecimal digits.",
+                        "in": "path",
+                        "name": "hash",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K file hash: 32 hexadecimal digits.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Statistics, file names and comments of one shared file",
+                "tags": [
+                    "Shared files"
+                ],
+                "x-mcp-tool": "shared_details"
+            }
+        },
         "/api/v1/snapshot": {
             "get": {
                 "description": "One bounded call for a dashboard: connection state of both networks, transfer rates and the size of every list. Start here.",
@@ -7514,6 +8597,117 @@
                     "Diagnostics"
                 ],
                 "x-mcp-tool": "stats_get"
+            }
+        },
+        "/api/v1/stats/history": {
+            "get": {
+                "description": "One array per series, oldest first; rates in KB/s. Ask again with since = the last seq for what is new, and start over when epoch changes or reset is true.",
+                "operationId": "stats.history",
+                "parameters": [
+                    {
+                        "description": "Sequence number of the last sample held.",
+                        "in": "query",
+                        "name": "since",
+                        "required": false,
+                        "schema": {
+                            "default": 0,
+                            "description": "Sequence number of the last sample held.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Most samples wanted, the newest ones.",
+                        "in": "query",
+                        "name": "points",
+                        "required": false,
+                        "schema": {
+                            "default": 600,
+                            "description": "Most samples wanted, the newest ones.",
+                            "maximum": 4096,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "The samples behind the statistics graphs",
+                "tags": [
+                    "Diagnostics"
+                ]
+            }
+        },
+        "/api/v1/stats/snapshot": {
+            "get": {
+                "description": "Session and all-time transfers, overhead, connections, clients, servers and memory. Byte counts are bytes, rates KB/s, times seconds.",
+                "operationId": "stats.snapshot",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Every counter of the Statistics window",
+                "tags": [
+                    "Diagnostics"
+                ]
             }
         },
         "/api/v1/upload-queue": {
@@ -8778,6 +9972,12 @@
         },
         {
             "name": "Indexers"
+        },
+        {
+            "name": "Clients"
+        },
+        {
+            "name": "Security"
         }
     ]
 }

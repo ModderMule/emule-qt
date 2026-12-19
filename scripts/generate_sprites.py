@@ -161,7 +161,7 @@ def generate_sprites():
 
             # Generate CSS rule
             css_rules.append(
-                f".icon-{name} {{ background: url({sprite_name}) -{x_offset}px 0; "
+                f".icon-{name} {{ background: url({sprite_name}) -{x_offset}px -{y_offset}px; "
                 f"width: {img.width}px; height: {img.height}px; }}"
             )
 

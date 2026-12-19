@@ -1654,6 +1654,9 @@ QTEST_GUILESS_MAIN(tst_Ed3kDownloads)
 void tst_Ed3kDownloads::previewPartsComeFirst()
 {
     // a film of three eD2K parts: the first and last part before the middle one
+    // the file's own switch counts with the extended controls on (off by default)
+    thePrefs.setShowExtControls(true);
+    const auto restore = qScopeGuard([] { thePrefs.setShowExtControls(false); });
     const QByteArray data = payload(int(3 * PARTSIZE - 1000), 7);
     Seeder a;
     QVERIFY(a.start(data, QStringLiteral("film.avi")));

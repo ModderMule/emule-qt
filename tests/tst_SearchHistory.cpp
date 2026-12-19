@@ -170,7 +170,7 @@ private slots:
         SearchPanel panel;
         QComboBox* combo = methodCombo(panel);
         QVERIFY(combo);
-        const QList<int> all{0, 3, 1, 2, 5, 11, 6, 7, 8};
+        const QList<int> all{0, 3, 1, 2, 6, 7, 8, 5, 11};
         QCOMPARE(methods(combo), all);
         QCOMPARE(combo->currentData().toInt(), 3);
 
@@ -195,9 +195,9 @@ private slots:
         // all that is left belongs to a switched-off network: never empty
         theUiState.setHiddenSearchMethods({0, 1, 2, 3, 5, 6, 8});
         panel.applyDisplayOptions();
-        QCOMPARE(methods(combo), (QList<int>{11, 7}));
+        QCOMPARE(methods(combo), (QList<int>{7, 11}));
         panel.setTorrentSearchVisible(false);
-        QCOMPARE(methods(combo), (QList<int>{0, 3, 1, 2, 5, 6, 8}));
+        QCOMPARE(methods(combo), (QList<int>{0, 3, 1, 2, 6, 8, 5}));
 
         theUiState.setHiddenSearchMethods({});
         panel.setTorrentSearchVisible(true);
