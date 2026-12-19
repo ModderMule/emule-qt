@@ -178,8 +178,8 @@ void KadBuddyNatPath::onRelayRefused(const Endpoint& requester, const uint8* dat
     // a stock reask has no failure frame; its requester waits as before
     if (!isRendezvousEnvelope(data, size))
         return;
-    log(QStringLiteral("rendezvous from %1 not relayed: %2")
-            .arg(requester.toString(), QLatin1StringView(failReasonName(static_cast<uint8>(reason)))));
+    noteRefused(requester, reason);
+    // as aMule: still a failure frame (at most one per address every 3 s), so the requester stops waiting
     // keyed with the requester's hash (data + 33) when its options take obfuscation
     hub().sendFailure(requester, data, reason, (data[49] & CONNECT_OPT_CRYPT_SUPPORTED) ? data + 33 : nullptr);
 }
@@ -304,6 +304,26 @@ void KadBuddyNatPath::pruneHints()
 {
     const uint64 now = env().now();
     std::erase_if(m_sentHints, [now](const SentHint& h) { return now - h.atMs > kRehintMs; });
+}
+
+void KadBuddyNatPath::noteRefused(const Endpoint& requester, FailReason reason)
+{
+    const uint64 now = env().now();
+    if (m_refusedSinceMs != 0 && now - m_refusedSinceMs < kRefusedLogMs) {
+        ++m_refusedCount;
+        if (m_refusedFrom.size() < 64)
+            m_refusedFrom.insert(requester.address().toString());
+        return;
+    }
+    if (m_refusedCount > 0)
+        log(QStringLiteral("%1 more rendezvous request(s) not relayed in the last %2 s, from %3 address(es)")
+                .arg(m_refusedCount).arg((now - m_refusedSinceMs) / 1000).arg(m_refusedFrom.size()));
+    log(QStringLiteral("rendezvous from %1 not relayed: %2 (a stale source record names us as buddy; "
+                       "repeats summed up per minute)")
+            .arg(requester.toString(), QLatin1StringView(failReasonName(static_cast<uint8>(reason)))));
+    m_refusedSinceMs = now;
+    m_refusedCount = 0;
+    m_refusedFrom.clear();
 }
 
 } // namespace eMule::natt

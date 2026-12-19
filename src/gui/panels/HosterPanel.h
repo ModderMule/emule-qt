@@ -167,6 +167,10 @@ private:
     [[nodiscard]] QList<qint64> selectedIds() const;
     /// http(s) links on the clipboard, one per line
     [[nodiscard]] static QStringList clipboardLinks();
+    /// The AddHosterLinks request of addLinks().
+    [[nodiscard]] static Ipc::IpcMessage addLinksRequest(const QList<QStringList>& files, const QString& package,
+                                                         qint64 packageId, const QStringList& passwords, bool paused,
+                                                         const QString& destDir, bool remember);
     /// Opens a complete item's folder.
     void openRow(QTreeWidgetItem* row);
     /// The core runs here: its paths can be checked on this disk

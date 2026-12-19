@@ -168,9 +168,9 @@ void Ed3kMediaSeeds::pump()
     std::vector<File> todo;
     for (const auto& [b3, s] : m_seeds) {
         const auto& files = knownFilesOf(b3, s);
-        // no manifest yet (none on disk, none from peers): followed pinned (key, id, size checked)
+        // no manifest yet (none on disk, none from peers): fetched by its root (key, id checked)
         if (!s.single() && !m_names.hasPinnedManifest(b3) && !m_names.pinnedPending(b3))
-            (void)m_names.followPinned(s.key, s.id, b3, s.sz);
+            (void)m_names.fetchPinned(s.key, s.id, b3, s.sz);
         for (const File& f : files) {
             pinned.insert(f.root);
             if (!media.held(f.root, f.size).isEmpty())

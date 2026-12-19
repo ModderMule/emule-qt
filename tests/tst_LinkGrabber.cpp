@@ -489,7 +489,39 @@ private slots:
         QCOMPARE(r.expanded.size(), 2);
         QVERIFY(r.deepExpanded.isEmpty());
         // nothing new in the text: no token
-        QCOMPARE(g.grab(QStringLiteral("no links here"), {}, false, {}, {}, Ed3kLinkGrabber::Mode::List), quint64(0));
+        QString why;
+        QCOMPARE(g.grab(QStringLiteral("no links here"), {}, false, {}, {}, Ed3kLinkGrabber::Mode::List, false, false,
+                        {}, &why),
+                 quint64(0));
+        QCOMPARE(why, QStringLiteral("no new links"));
+    }
+
+    void grabManyLinks()
+    {
+        QTemporaryDir tmp;
+        Ed3kLinkGrabber g(tmp.path());
+        FakeResolver r;
+        Backend b;
+        b.grabber = &g;
+        g.setResolver(&r);
+        g.setBackend(b.make());
+        g.setEnabled(true, false);
+        // a pasted list of thousands: crawled whole (was refused as "no new links" past 1000)
+        QStringList lines;
+        for (int i = 0; i < 3700; ++i)
+            lines << QStringLiteral("https://files.example/f/%1").arg(i);
+        QString why;
+        QVERIFY(g.grab(lines.join(QLatin1Char('\n')), QStringLiteral("test"), false, {}, {},
+                       Ed3kLinkGrabber::Mode::List, false, false, {}, &why) != 0);
+        QVERIFY(why.isEmpty());
+        // past the queue: refused with its own reason
+        lines.clear();
+        for (int i = 0; i < Ed3kLinkGrabber::kMaxQueuedCrawls; ++i)
+            lines << QStringLiteral("https://other.example/f/%1").arg(i);
+        QCOMPARE(g.grab(lines.join(QLatin1Char('\n')), QStringLiteral("test"), false, {}, {},
+                        Ed3kLinkGrabber::Mode::List, false, false, {}, &why),
+                 quint64(0));
+        QVERIFY2(why.startsWith(QStringLiteral("too many links")), qPrintable(why));
     }
 
     void grabDeep()

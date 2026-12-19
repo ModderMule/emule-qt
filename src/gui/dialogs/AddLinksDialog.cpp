@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "dialogs/AddLinksDialog.h"
 
+#include "app/IpcClient.h"
 #include "app/UiState.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/StringUtils.h"
@@ -16,9 +17,12 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QStyle>
 #include <QVBoxLayout>
+
+#include "IpcMessage.h"
 
 namespace eMule {
 
@@ -71,10 +75,18 @@ AddLinksDialog::AddLinksDialog(const QString& title, const QString& linksLabel, 
     m_paused->setChecked(paused);
     layout->addWidget(m_paused);
 
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    layout->addWidget(buttons);
+    // a refused submit: its error left of OK, the inputs kept for another try
+    auto* buttonRow = new QHBoxLayout;
+    m_error = new QLabel(this);
+    m_error->setWordWrap(true);
+    m_error->setStyleSheet(QStringLiteral("color: #c00000;"));
+    m_error->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    buttonRow->addWidget(m_error, 1);
+    m_buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    connect(m_buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(m_buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    buttonRow->addWidget(m_buttons);
+    layout->addLayout(buttonRow);
     resize(sizeHint().expandedTo(QSize(560, 0)));
 }
 
@@ -110,6 +122,9 @@ QString AddLinksDialog::downloadDir() const
 
 void AddLinksDialog::done(int result)
 {
+    // in flight: the reply decides
+    if (m_busy)
+        return;
     if (result == QDialog::Accepted) {
         // a folder the core cannot take: it would quietly use incoming
         if (const QString d = downloadDir(); !d.isEmpty() && !QDir::isAbsolutePath(d)) {
@@ -118,9 +133,34 @@ void AddLinksDialog::done(int result)
             QMessageBox::warning(this, windowTitle(), tr("Give the full path of the download folder."));
             return;
         }
+        if (m_request) {
+            submit();
+            return;
+        }
         remember(addPaused(), downloadDir());
     }
     FitDialog::done(result);
+}
+
+void AddLinksDialog::setSubmit(Request request, Refusal refusal)
+{
+    m_request = std::move(request);
+    m_refusal = refusal ? std::move(refusal) : Refusal(&AddLinksDialog::replyError);
+}
+
+QString AddLinksDialog::replyError(const Ipc::IpcMessage& reply)
+{
+    if (!reply.isValid())
+        return tr("The connection to the eMule core was lost.");
+    if (reply.fieldBool(0))
+        return {};
+    const QString error = reply.fieldMap(1).value(QStringLiteral("error")).toString();
+    return error == QLatin1String("no new links") ? noNewLinks() : error;
+}
+
+QString AddLinksDialog::noNewLinks()
+{
+    return tr("No new links: none found in the text, or all are in the list already.");
 }
 
 void AddLinksDialog::addOption(QWidget* w)
@@ -150,6 +190,36 @@ void AddLinksDialog::browseDir()
     const QString start = downloadDir().isEmpty() ? thePrefs.incomingDir() : downloadDir();
     if (const QString d = FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Download to"), start); !d.isEmpty())
         m_dir->setText(QDir::toNativeSeparators(d));
+}
+
+void AddLinksDialog::submit()
+{
+    if (!m_ipc || !m_ipc->isConnected()) {
+        m_error->setText(tr("Not connected to the eMule core."));
+        return;
+    }
+    setBusy(true);
+    // IpcClient answers every request, a dropped link with an invalid reply
+    QPointer<AddLinksDialog> self(this);
+    m_ipc->sendRequest(m_request(), [self](const Ipc::IpcMessage& r) {
+        if (!self)
+            return;
+        self->setBusy(false);
+        if (const QString error = self->m_refusal(r); !error.isEmpty()) {
+            self->m_error->setText(error);
+            return;
+        }
+        self->remember(self->addPaused(), self->downloadDir());
+        self->FitDialog::done(QDialog::Accepted);
+    });
+}
+
+void AddLinksDialog::setBusy(bool busy)
+{
+    m_busy = busy;
+    m_buttons->setEnabled(!busy);
+    if (busy)
+        m_error->clear();
 }
 
 QStringList AddLinksDialog::nonEmptyLines(const QString& text)

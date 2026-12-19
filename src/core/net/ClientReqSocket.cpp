@@ -73,7 +73,7 @@ void ClientReqSocket::disconnect(const QString& reason)
     if (m_deleteThis)
         return;
 
-    logDebug([&]() -> QString { return QStringLiteral("ClientReqSocket::disconnect: %1").arg(reason); });
+    logDebug([&]() -> QString { return QStringLiteral("Disconnecting %1: %2").arg(peerText(), reason); });
 
     // Accepted, then gone without a hello: garbage, a failed handshake or a bare
     // connect-and-drop. Counted per address before the socket loses its peer.
@@ -557,8 +557,19 @@ void ClientReqSocket::setPeerSocketState(PeerSocketState val)
 
 void ClientReqSocket::onError(int errorCode)
 {
-    logDebug([&]() -> QString { return QStringLiteral("ClientReqSocket error: %1").arg(errorCode); });
-    disconnect(QStringLiteral("Socket error %1").arg(errorCode));
+    // The int is a Qt socket error or one of ours (EncryptedStreamSocket.h): words, not a number
+    QString reason;
+    if (std::exchange(m_socketErrorInFlight, std::nullopt))
+        reason = errorString();
+    else if (errorCode == kErrWrongHeader)
+        reason = QStringLiteral("bad packet header");
+    else if (errorCode == kErrTooBig)
+        reason = QStringLiteral("packet too big");
+    else if (errorCode == kErrSendQueueOverflow)
+        reason = QStringLiteral("send queue overflow");
+    else
+        reason = QStringLiteral("protocol error %1").arg(errorCode);
+    disconnect(reason);
 }
 
 // ---------------------------------------------------------------------------
@@ -606,15 +617,10 @@ void ClientReqSocket::onSocketDisconnected()
 
 void ClientReqSocket::onSocketError(QAbstractSocket::SocketError error)
 {
-    logDebug([&]() -> QString { return QStringLiteral("ClientReqSocket::onSocketError — error=%1 (%2) peer=%3:%4 fd=%5")
-                 .arg(static_cast<int>(error)).arg(errorString())
-                 .arg(peerAddress().toString()).arg(peerPort()).arg(socketDescriptor()); });
-
+    // Usually onError() got there first (m_deleteThis); else the same words
     if (m_deleteThis)
         return;
-
-    QString reason = QStringLiteral("Socket error: %1 (%2)").arg(static_cast<int>(error)).arg(errorString());
-    disconnect(reason);
+    disconnect(QStringLiteral("%1 (socket error %2)").arg(errorString()).arg(static_cast<int>(error)));
 }
 
 // ---------------------------------------------------------------------------
@@ -623,11 +629,7 @@ void ClientReqSocket::onSocketError(QAbstractSocket::SocketError error)
 
 QString ClientReqSocket::debugClientInfo() const
 {
-    QString info;
-    if (peerAddress().isNull())
-        info = QStringLiteral("(not connected)");
-    else
-        info = QStringLiteral("%1:%2").arg(peerAddress().toString()).arg(peerPort());
+    QString info = peerText();
 
     if (m_client)
         info += QStringLiteral(" [client attached]");

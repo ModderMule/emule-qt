@@ -72,6 +72,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -142,7 +143,11 @@ public:
         bool draft = false;          ///< open in the add dialog, not taken yet
         bool canUpdate = false;      ///< newer versions may come, or could be asked for
         int category = 0;
+        int listState = 0;           ///< ListState
     };
+    /// Where the list of files (the first version) of a set is. NotFound: the last check had
+    /// none; the engine asks again after FOLLOW_MIN_S..FOLLOW_S (file-set.md §5.3).
+    enum class ListState : int { Here = 0, Searching = 1, NotFound = 2 };
     /// What the user chose in the add dialog.
     struct Choice {
         QStringList skipped;         ///< paths left out
@@ -164,6 +169,9 @@ public:
         int category = 0;
         int priority = 1;
         ::ed3k::KeyKind key = ::ed3k::KeyKind::Node;
+        ListState list = ListState::Here;
+        bool startPaused = false;    ///< its files come paused (list not here yet)
+        qint64 takenAt = 0;          ///< unix s; 0: not known
     };
     /// A draft nobody decided about goes after this
     static constexpr int kDraftMs = 30 * 60 * 1000;
@@ -193,6 +201,10 @@ public:
     /// way: all of them once it is there.
     std::expected<void, QString> accept(std::uint32_t id, const Choice& choice);
     [[nodiscard]] std::optional<Folder> folder(std::uint32_t id) const;
+    /// The sets taken for download whose list of files is not here yet.
+    [[nodiscard]] std::vector<std::uint32_t> awaited() const;
+    /// Pause/Resume of an awaited set: how its files are added once the list is here.
+    bool setStartPaused(std::uint32_t id, bool paused);
     /// The id of an owner tag (ownerOf); 0: none.
     [[nodiscard]] static std::uint32_t idOfOwner(const QString& owner);
     /// The user cancelled or deleted a member: left out from now on.
@@ -247,6 +259,10 @@ public:
     };
     [[nodiscard]] std::optional<HeldVersion> heldVersion(const ::ed3k::Key32& key, const QByteArray& id) const;
     [[nodiscard]] QString statePath() const;
+    /// Asked before an engine follow under the node key ends: true, someone else (a website,
+    /// Ed3kNames) uses it and keeps it. @p pinned: the set dropped was pinned to a version.
+    using FollowUser = std::function<bool(const ::ed3k::Topic& topic, bool pinned)>;
+    void setFollowUser(FollowUser user) { m_followUser = std::move(user); }
 
 signals:
     /// Something of the list changed (a version, a member's state); coalesced.
@@ -315,6 +331,7 @@ private:
         /// pinned here from a file or a search row, not by its author's link
         bool fromFile = false;
         bool startPaused = false;   ///< taken paused before its list of files was here
+        qint64 takenAt = 0;         ///< unix s
         bool fetching = false;    ///< fileOnly: its manifest is on the way
         int category = 0;
         int priority = 1;
@@ -344,6 +361,7 @@ private:
     void notePlainCopies(const Set& s);
     /// <set dir>/.sealed/<wire name> (hidden-set.md §4.3); empty: none
     [[nodiscard]] QString sealedPathOf(const Set& s, const Ed3kSetEntry& m) const;
+    [[nodiscard]] ListState listStateOf(const Set& s) const;
     void attach();
     bool followOnEngine(Set& s);
     // was: Set* setOfTopic(const ::ed3k::Topic& topic, QString* mountPath = nullptr);
@@ -421,6 +439,10 @@ private:
     std::uint32_t m_nextId = 1;
     /// mounted topics → (set id, path)
     std::map<::ed3k::Topic, std::pair<std::uint32_t, QString>> m_mountTopics;
+    /// Topics whose last head check had nothing newer, whoever asked: a website (Ed3kNames)
+    /// shares the engine's follow, a set taken after it gets no check of its own for hours.
+    std::set<std::pair<::ed3k::KeyKind, ::ed3k::Topic>> m_checkedHeads;
+    FollowUser m_followUser;
     std::unique_ptr<Ed3kManifestFiles> m_files;
     bool m_attached = false;
     bool m_changePending = false;

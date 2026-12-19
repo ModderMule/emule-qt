@@ -196,10 +196,12 @@ void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
 {
     // nothing handed in: the clipboard's http(s) links, if any
     GrabberAddLinksDialog dlg(prefill.isEmpty() ? Clipboard::httpLinksIn(Clipboard::text()) : prefill, m_deep, m_ipc, this);
-    if (dlg.exec() != QDialog::Accepted)
-        return;
-    grab(dlg.linksText(), tr("Add Links"), dlg.deepCrawl(), dlg.packageName(), dlg.passwords(), false,
-         dlg.addPaused(), dlg.downloadDir(), true);
+    // OK waits for the core: a refusal stays in the dialog, the inputs kept for another try
+    dlg.setSubmit([&dlg] {
+        return grabRequest(dlg.linksText(), tr("Add Links"), dlg.deepCrawl(), dlg.packageName(), dlg.passwords(),
+                           false, dlg.addPaused(), dlg.downloadDir(), true);
+    });
+    dlg.exec();
 }
 
 void LinkGrabberPanel::grab(const QString& text, const QString& source, bool deep, const QString& package,
@@ -210,23 +212,14 @@ void LinkGrabberPanel::grab(const QString& text, const QString& source, bool dee
         QMessageBox::warning(this, tr("Link Grabber"), tr("Not connected to the eMule core."));
         return;
     }
-    IpcMessage req(IpcMsgType::GrabLinks);
-    req.append(text);
-    req.append(source);
-    req.append(deep);
-    req.append(package.trimmed());
-    req.append(QCborArray::fromStringList(passwords));
-    req.append(false);   // into the list
-    req.append(clipboard);
-    req.append(paused);
-    req.append(destDir);   // empty: the remembered one
-    req.append(remember);
     QPointer<LinkGrabberPanel> self(this);
-    m_ipc->sendRequest(std::move(req), [self, clipboard](const IpcMessage& r) {
-        // the clipboard asks quietly: a copied text without new links is no error
-        if (self && r.isValid() && !r.fieldBool(0) && !clipboard)
-            QMessageBox::warning(self, tr("Link Grabber"), r.fieldMap(1).value(QStringLiteral("error")).toString());
-    });
+    m_ipc->sendRequest(grabRequest(text, source, deep, package, passwords, clipboard, paused, destDir, remember),
+                       [self, clipboard](const IpcMessage& r) {
+                           // the clipboard asks quietly: a copied text without new links is no error
+                           if (self && r.isValid() && !clipboard)
+                               if (const QString error = AddLinksDialog::replyError(r); !error.isEmpty())
+                                   QMessageBox::warning(self, tr("Link Grabber"), error);
+                       });
 }
 
 // ---- private ----
@@ -719,6 +712,24 @@ void LinkGrabberPanel::send(IpcMessage req)
         if (self && r.isValid() && !r.fieldBool(0))
             QMessageBox::warning(self, tr("Link Grabber"), r.fieldMap(1).value(QStringLiteral("error")).toString());
     });
+}
+
+IpcMessage LinkGrabberPanel::grabRequest(const QString& text, const QString& source, bool deep,
+                                         const QString& package, const QStringList& passwords, bool clipboard,
+                                         bool paused, const QString& destDir, bool remember)
+{
+    IpcMessage req(IpcMsgType::GrabLinks);
+    req.append(text);
+    req.append(source);
+    req.append(deep);
+    req.append(package.trimmed());
+    req.append(QCborArray::fromStringList(passwords));
+    req.append(false);   // into the list
+    req.append(clipboard);
+    req.append(paused);
+    req.append(destDir);   // empty: the remembered one
+    req.append(remember);
+    return req;
 }
 
 } // namespace eMule

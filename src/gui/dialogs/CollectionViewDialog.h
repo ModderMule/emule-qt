@@ -40,11 +40,14 @@ public:
 
 private:
     /// Show @p collection in a non-modal viewer that keeps it until closed.
-    static void showOwned(std::unique_ptr<Collection> collection, IpcClient* ipc, QWidget* parent);
+    /// @p sourceFile: the file it came from, named in the log; empty: the collection name
+    static void showOwned(std::unique_ptr<Collection> collection, IpcClient* ipc, QWidget* parent,
+                          const QString& sourceFile = {});
     void downloadSelected();
 
     const Collection& m_collection;
     IpcClient* m_ipc = nullptr;
+    QString m_sourceFile;   // file name for the log, empty: shared file
     QTreeWidget* m_tree = nullptr;
     QLineEdit* m_authorNameEdit = nullptr;
     QLineEdit* m_authorKeyHashEdit = nullptr;

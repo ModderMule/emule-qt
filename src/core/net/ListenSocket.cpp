@@ -215,13 +215,11 @@ void ListenSocket::process()
     while (it != m_socketList.end()) {
         ClientReqSocket* socket = *it;
         if (socket->checkTimeOut()) {
-            logDebug([&]() -> QString { return QStringLiteral("ListenSocket: Socket timed out: %1 "
-                                    "socketState=%2 qtState=%3 fd=%4 error=%5")
+            // a timeout is no socket error: errorString() only said "Unknown error"
+            logDebug([&]() -> QString { return QStringLiteral("ListenSocket: socket timed out: %1 (socketState=%2 qtState=%3)")
                          .arg(socket->debugClientInfo())
                          .arg(static_cast<int>(socket->peerSocketState()))
-                         .arg(static_cast<int>(socket->state()))
-                         .arg(socket->socketDescriptor())
-                         .arg(socket->errorString()); });
+                         .arg(static_cast<int>(socket->state())); });
             it = m_socketList.erase(it);
             socket->disconnect(QStringLiteral("Timeout"));
         } else {
@@ -359,7 +357,7 @@ void ListenSocket::admitAccepted(ClientReqSocket* reqSocket)
     if (theApp.ipFilter && !PortTestGate::isExempt(peer)
         && theApp.ipFilter->isFiltered(peer, thePrefs.ipFilterLevel())) {
         PortTestGate::noteFiltered(peer, theApp.ipFilter->lastHitDescription(), true);
-        if (thePrefs.logFilteredIPs()) {
+        if (thePrefs.logFilteredIPs() && theApp.ipFilter->shouldLogHit(peer)) {
             logDebug([&]() -> QString { return QStringLiteral("Rejecting connection attempt (IP=%1) - IP filter (%2)")
                            .arg(ipstr(peer), theApp.ipFilter->lastHitDescription()); });
         }

@@ -143,4 +143,9 @@ void CoreConnectDialog::setLastCoreAvailable(bool available)
     m_retryLastBtn->setFocus();
 }
 
+void CoreConnectDialog::setExitQuits(bool quits)
+{
+    m_exitBtn->setText(quits ? tr("Exit") : tr("Cancel"));
+}
+
 } // namespace eMule

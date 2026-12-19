@@ -476,7 +476,8 @@ void captureKad(QtMsgType, const QMessageLogContext& ctx, const QString& msg)
 } // namespace
 
 // Requests that trust the source IP log whether it was proven (audit 9c, aMule #2315).
-// "missing" (key 0) and "wrong" (some other key) are told apart.
+// "missing" (key 0) and "wrong" (some other key) are told apart. Counted in the minute's
+// tally line, not one line per packet.
 void tst_KadUDPListener::ipTrustingRequest_logsReceiverKeyState()
 {
     eMule::testing::KadFixture kadFixture;
@@ -511,8 +512,8 @@ void tst_KadUDPListener::ipTrustingRequest_logsReceiverKeyState()
         Kademlia::getInstanceUDPListener()->processPacket(
             reinterpret_cast<const uint8*>(packet.constData()), static_cast<uint32>(packet.size()),
             ip++, kNodeUdp, c.valid, KadUDPKey(c.senderKey, 0x0A000001), c.sent);
-        const QString want = QStringLiteral("CALLBACK_REQ from %1 — receiver key %2")
-                                 .arg(ipToString(ip - 1), QLatin1StringView(c.state));
+        flushKadTally(true);
+        const QString want = QStringLiteral("CALLBACK_REQ in, receiver key %1 ×1").arg(QLatin1StringView(c.state));
         QVERIFY2(std::ranges::any_of(g_kadLines, [&](const QString& l) { return l.contains(want); }),
                  qPrintable(want + QStringLiteral(" | got: ") + g_kadLines.join(u'|')));
     }

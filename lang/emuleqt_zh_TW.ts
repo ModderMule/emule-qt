@@ -1494,7 +1494,7 @@ Trust the new certificate?</source>
         <translation type="vanished">已加入新的下載。</translation>
     </message>
     <message>
-        <location line="+406"/>
+        <location line="+427"/>
         <source>Message from %1</source>
         <translation>來自 %1 的訊息</translation>
     </message>
@@ -1958,7 +1958,7 @@ Has comments</source>
         <translation type="vanished">正在啟動 BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1482"/>
+        <location filename="../src/gui/app/main.cpp" line="-1503"/>
         <source>Connecting to the core...</source>
         <translation>正在連線核心...</translation>
     </message>
@@ -2232,12 +2232,12 @@ Has comments</source>
         <location filename="../src/gui/dialogs/AddEd3kFolderDialog.cpp" line="+43"/>
         <location line="+35"/>
         <location line="+87"/>
-        <location line="+91"/>
+        <location line="+96"/>
         <source>Add ed3k Folder</source>
         <translation>新增 ed3k 資料夾</translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-216"/>
         <source>Files to download:</source>
         <translation>要下載的檔案：</translation>
     </message>
@@ -2292,12 +2292,21 @@ Has comments</source>
         <translation>此資料夾是固定的：只有一個版本。</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Reading the file list… Download works already and takes all files.</source>
-        <translation>正在讀取檔案清單… 現在就可以下載，將下載全部檔案。</translation>
+        <location line="+7"/>
+        <source>File list not found yet. Its author may be offline. It is searched for again every few hours: Download takes all files once it is found.</source>
+        <translation>尚未找到檔案清單。其作者可能不在線上。每隔幾小時會重新搜尋：按「下載」後，一旦找到就會下載所有檔案。</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+2"/>
+        <source>Searching for file list… Download takes all files once it is found.</source>
+        <translation>正在搜尋檔案清單… 按「下載」後，一旦找到就會下載所有檔案。</translation>
+    </message>
+    <message>
+        <source>Reading the file list… Download works already and takes all files.</source>
+        <translation type="vanished">正在讀取檔案清單… 現在就可以下載，將下載全部檔案。</translation>
+    </message>
+    <message>
+        <location line="+45"/>
         <source>Not Connected</source>
         <translation>未連線</translation>
     </message>
@@ -2505,7 +2514,7 @@ There is already a friend with same IP address and port available.</source>
 <context>
     <name>eMule::AddLinksDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+40"/>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+44"/>
         <source>Package Name:</source>
         <translation>套件名稱：</translation>
     </message>
@@ -2545,14 +2554,29 @@ There is already a friend with same IP address and port available.</source>
         <translation>下載將等待，直到您繼續它們</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+59"/>
         <source>Give the full path of the download folder.</source>
         <translation>請填寫下載資料夾的完整路徑。</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+21"/>
+        <source>The connection to the eMule core was lost.</source>
+        <translation>與 eMule 核心的連線已中斷。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>No new links: none found in the text, or all are in the list already.</source>
+        <translation>沒有新連結：文字中未找到連結，或全部已在清單中。</translation>
+    </message>
+    <message>
+        <location line="+28"/>
         <source>Download to</source>
         <translation>下載到</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Not connected to the eMule core.</source>
+        <translation>未連線到 eMule 核心。</translation>
     </message>
 </context>
 <context>
@@ -4365,18 +4389,18 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+37"/>
-        <location line="+331"/>
+        <location line="+332"/>
         <source>General</source>
         <translation>一般</translation>
     </message>
     <message>
-        <location line="-320"/>
-        <location line="+329"/>
+        <location line="-321"/>
+        <location line="+330"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <location line="-324"/>
+        <location line="-325"/>
         <source>Hash</source>
         <translation>切細值</translation>
     </message>
@@ -4397,18 +4421,18 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+7"/>
-        <location line="+335"/>
+        <location line="+336"/>
         <source>Software</source>
         <translation>軟體</translation>
     </message>
     <message>
-        <location line="-331"/>
-        <location line="+339"/>
+        <location line="-332"/>
+        <location line="+340"/>
         <source>Country</source>
         <translation>國家</translation>
     </message>
     <message>
-        <location line="-310"/>
+        <location line="-311"/>
         <source>Server IP</source>
         <translation>伺服器 IP</translation>
     </message>
@@ -4454,7 +4478,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation>支援</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <location line="+2"/>
         <source>Connected (%1)</source>
         <translation>已連線 (%1)</translation>
@@ -4487,7 +4511,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation>NAT-T</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-61"/>
         <source>Kad</source>
         <translation>Kad</translation>
     </message>
@@ -4530,12 +4554,12 @@ Low ID:它位於防火牆之後,只能透過回呼聯繫。</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+339"/>
+        <location line="+340"/>
         <source>Connected</source>
         <translation>已連線</translation>
     </message>
     <message>
-        <location line="-339"/>
+        <location line="-340"/>
         <source>Disconnected</source>
         <translation>已中斷連線</translation>
     </message>
@@ -4566,18 +4590,17 @@ Not supported or disabled: it cannot or will not obfuscate.</source>
         <translation>該伺服器的名稱(如在我們的伺服器清單中)。</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>Secure identification: the client proved with its public key that it owns its user hash.
 Successful: credits are given to it.
 Invalid: the proof failed, no credits.
 Not supported or disabled: no proof, credits are not used.</source>
-        <translation>安全識別:用戶端已用公開金鑰證明其擁有該使用者雜湊。
+        <translation type="vanished">安全識別:用戶端已用公開金鑰證明其擁有該使用者雜湊。
 成功:會給予積分。
 無效:證明失敗,無積分。
 不支援或已停用:無證明,不使用積分。</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+33"/>
         <source>NAT traversal: lets two firewalled (Low ID) clients connect directly.
 Connected: the route the current connection took.
 Supported: the routes the client offers (QUIC over a punched UDP hole, or a direct IPv6 connection).</source>
@@ -4927,7 +4950,18 @@ On queue: we wait in its upload queue.</source>
         <translation>是</translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-358"/>
+        <source>Secure identification: the client proved with its public key that it owns its user hash.
+Successful: credits are given to it.
+Invalid: the proof failed, no credits.
+Not supported or disabled: no proof, credits are still given, but the user hash is not protected.</source>
+        <translation>安全識別:用戶端已用公開金鑰證明其擁有該使用者雜湊。
+成功:會給予積分。
+無效:證明失敗,無積分。
+不支援或已停用:無證明,仍會給予積分,但使用者雜湊不受保護。</translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <location line="+288"/>
         <source>Buddy</source>
         <translation>夥伴</translation>
@@ -5805,7 +5839,7 @@ The pause is on its side, for example its own speed limit or no needed parts. It
 <context>
     <name>eMule::CollectionViewDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+47"/>
+        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+48"/>
         <source>Collection: %1</source>
         <translation>收藏集：%1</translation>
     </message>
@@ -6247,15 +6281,21 @@ Enter the address and authentication token of a remote core.</source>
     </message>
     <message>
         <location line="+5"/>
+        <location line="+73"/>
         <source>Exit</source>
         <translation>結束</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="-10"/>
         <source>Lost the connection to the eMule core.
 Retry the last core, or enter the address and authentication token of another one.</source>
         <translation>與 eMule 核心的連線已中斷。
 請重試上次的核心，或輸入另一個核心的位址和驗證權杖。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
     </message>
 </context>
 <context>
@@ -6501,12 +6541,12 @@ Listen on all addresses?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+883"/>
+        <location line="+888"/>
         <source>Asked for another file</source>
         <translation>已要求其他檔案</translation>
     </message>
     <message>
-        <location line="-877"/>
+        <location line="-882"/>
         <source>Swap blocked for %1: the client said it lacks this file</source>
         <translation>交換被阻擋 %1：用戶端表示沒有此檔案</translation>
     </message>
@@ -6731,7 +6771,17 @@ Uploaded:	%9</source>
         <translation>網路</translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+305"/>
+        <source>Searching for file list…</source>
+        <translation>正在搜尋檔案清單…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>File list not found yet</source>
+        <translation>尚未找到檔案清單</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Importing part</source>
         <translation>正在匯入部分</translation>
     </message>
@@ -16778,7 +16828,7 @@ Towards it: %2</source>
 <context>
     <name>eMule::GrabberAddLinksDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+85"/>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+108"/>
         <source>Add links to the Link Grabber</source>
         <translation>新增連結到 LinkGrabber</translation>
     </message>
@@ -17277,7 +17327,7 @@ Towards it: %2</source>
         <translation>下載的新增順序</translation>
     </message>
     <message>
-        <location line="+1652"/>
+        <location line="+1641"/>
         <source>Hoster proxy cache</source>
         <translation>託管代理快取</translation>
     </message>
@@ -17286,7 +17336,7 @@ Towards it: %2</source>
         <translation type="vanished">壓縮檔需要密碼</translation>
     </message>
     <message>
-        <location line="-1701"/>
+        <location line="-1690"/>
         <source>Hoster downloads</source>
         <translation>檔案空間下載</translation>
     </message>
@@ -17303,7 +17353,7 @@ Towards it: %2</source>
         <translation type="vanished">代理下載...</translation>
     </message>
     <message>
-        <location line="+1017"/>
+        <location line="+1006"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>代理會得知該連結和您的位址。繼續？</translation>
     </message>
@@ -17398,7 +17448,7 @@ Continue?</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location line="-1710"/>
+        <location line="-1699"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>找不到此檔案空間的進階帳號上傳者，將重試</translation>
     </message>
@@ -17419,7 +17469,7 @@ Continue?</source>
         <translation type="vanished">無法連線至代理，將重試</translation>
     </message>
     <message>
-        <location line="+1087"/>
+        <location line="+1076"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>啟用點數代理下載...</translation>
     </message>
@@ -17504,7 +17554,7 @@ Continue?</source>
         <translation type="vanished">選項...</translation>
     </message>
     <message>
-        <location line="-1274"/>
+        <location line="-1263"/>
         <source>File Name</source>
         <translation>檔案名稱</translation>
     </message>
@@ -17551,8 +17601,7 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+166"/>
-        <location line="+17"/>
+        <location line="+149"/>
         <source>Hoster links</source>
         <translation>檔案空間連結</translation>
     </message>
@@ -17577,8 +17626,7 @@ Continue?</source>
         <translation type="vanished">這些連結以一個項目下載到以此命名的資料夾中</translation>
     </message>
     <message>
-        <location line="+0"/>
-        <location line="+14"/>
+        <location line="+37"/>
         <location line="+16"/>
         <location line="+1206"/>
         <source>Not connected to the eMule core.</source>
@@ -17662,7 +17710,7 @@ Continue?</source>
         <translation>ed3k 已知:每個區塊均經驗證,有節點協助</translation>
     </message>
     <message>
-        <location line="-998"/>
+        <location line="-987"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>正在尋找此檔案空間的點數代理</translation>
     </message>
@@ -17745,7 +17793,7 @@ Continue?</source>
     </message>
     <message>
         <location line="+188"/>
-        <location line="+1626"/>
+        <location line="+1615"/>
         <source>Downloads (%1)</source>
         <translation>下載 (%1)</translation>
     </message>
@@ -17754,7 +17802,7 @@ Continue?</source>
         <translation type="vanished">顯示代理快取</translation>
     </message>
     <message>
-        <location line="-1582"/>
+        <location line="-1571"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>您的託管帳戶為 ed3k 節點取得的檔案（託管代理），唯讀</translation>
     </message>
@@ -17774,7 +17822,7 @@ Continue?</source>
         <translation>上傳 (%1)</translation>
     </message>
     <message>
-        <location line="+431"/>
+        <location line="+420"/>
         <source>Hoster proxy for %1</source>
         <translation>為 %1 的託管代理</translation>
     </message>
@@ -17834,13 +17882,13 @@ Continue?</source>
         <translation>繼續</translation>
     </message>
     <message>
-        <location line="-733"/>
-        <location line="+764"/>
+        <location line="-722"/>
+        <location line="+753"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location line="-1105"/>
+        <location line="-1094"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>壓縮檔需要密碼（設定密碼…）</translation>
     </message>
@@ -17953,34 +18001,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1413"/>
+        <location line="+1402"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1399"/>
-        <location line="+885"/>
+        <location line="-1388"/>
+        <location line="+874"/>
         <source>Add Links...</source>
         <translation>新增連結...</translation>
     </message>
     <message>
-        <location line="-884"/>
+        <location line="-873"/>
         <source>Links to files at hosters, one per line</source>
         <translation>檔案空間上檔案的連結，每行一個</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+883"/>
+        <location line="+872"/>
         <source>Open DLC...</source>
         <translation>開啟 DLC...</translation>
     </message>
     <message>
-        <location line="-882"/>
+        <location line="-871"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>新增連結容器（.dlc、.rsdf、.ccf）中的連結；也可以將其拖放到此處</translation>
     </message>
     <message>
-        <location line="+737"/>
+        <location line="+726"/>
         <location line="+44"/>
         <source>not verified</source>
         <translation>未驗證</translation>
@@ -21236,8 +21284,8 @@ Post anyway?</source>
     <name>eMule::LinkGrabberPanel</name>
     <message>
         <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+105"/>
-        <location line="+18"/>
+        <location line="+107"/>
+        <location line="+9"/>
         <location line="+379"/>
         <location line="+2"/>
         <location line="+111"/>
@@ -21245,13 +21293,13 @@ Post anyway?</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-608"/>
-        <location line="+370"/>
+        <location line="-601"/>
+        <location line="+363"/>
         <source>Add Links...</source>
         <translation>新增連結...</translation>
     </message>
     <message>
-        <location line="-369"/>
+        <location line="-362"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>要解析到清單中的連結，每行一個</translation>
     </message>
@@ -21359,12 +21407,20 @@ Post anyway?</source>
         <translation>新增連結</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>Not connected to the eMule core.</source>
         <translation>未連線到 eMule 核心。</translation>
     </message>
     <message>
-        <location line="+170"/>
+        <source>The connection to the eMule core was lost.</source>
+        <translation type="vanished">與 eMule 核心的連線已中斷。</translation>
+    </message>
+    <message>
+        <source>No new links: none found in the text, or all are in the list already.</source>
+        <translation type="vanished">沒有新連結：文字中未找到連結，或全部已在清單中。</translation>
+    </message>
+    <message>
+        <location line="+161"/>
         <source>Archive passwords: %1</source>
         <translation>壓縮檔密碼：%1</translation>
     </message>
@@ -21650,7 +21706,7 @@ Post anyway?</source>
         <translation>IPC</translation>
     </message>
     <message>
-        <location line="+624"/>
+        <location line="+627"/>
         <source>Click here to check if a new version is available</source>
         <translation>按一下這裡檢查是否有新版本</translation>
     </message>
@@ -21720,12 +21776,12 @@ You are running %2. Open the eMule Qt website?</source>
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1449"/>
+        <location line="+1453"/>
         <source>Version Check</source>
         <translation>版本檢查</translation>
     </message>
     <message>
-        <location line="-1455"/>
+        <location line="-1459"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>您正在執行最新版本的 eMule Qt (v%1)。</translation>
     </message>
@@ -21784,12 +21840,12 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1977"/>
+        <location line="+1992"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K：已中斷連線</translation>
     </message>
     <message>
-        <location line="-1968"/>
+        <location line="-1983"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>eD2K 伺服器：%1  (%2 位使用者)</translation>
     </message>
@@ -21830,12 +21886,12 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1882"/>
+        <location line="+1897"/>
         <source>Kad: Disconnected</source>
         <translation>Kad：已中斷連線</translation>
     </message>
     <message>
-        <location line="-1833"/>
+        <location line="-1848"/>
         <source>ed3k: Connected</source>
         <translation>ed3k：已連線</translation>
     </message>
@@ -21940,7 +21996,7 @@ IPv6：%5
         <translation>稍後</translation>
     </message>
     <message>
-        <location line="+216"/>
+        <location line="+220"/>
         <source>Backup Config...</source>
         <translation>備份設定...</translation>
     </message>
@@ -21983,7 +22039,14 @@ IPv6：%5
         <translation>還原方法：結束 eMule Qt 及其核心，然後將該資料夾的內容複製到設定資料夾中覆蓋。</translation>
     </message>
     <message>
-        <location line="+847"/>
+        <location line="+715"/>
+        <source>Not connected to the core
+Double-click to reconnect</source>
+        <translation>未連線到核心
+按兩下重新連線</translation>
+    </message>
+    <message>
+        <location line="+143"/>
         <source>ed3k folder added: %1</source>
         <translation>已新增 ed3k 資料夾：%1</translation>
     </message>
@@ -21993,7 +22056,7 @@ IPv6：%5
         <translation>建置時未包含網盤解析器，無法開啟 %1。</translation>
     </message>
     <message>
-        <location line="+691"/>
+        <location line="+698"/>
         <source>Usenet Disabled</source>
         <translation>Usenet 已停用</translation>
     </message>
@@ -22064,19 +22127,19 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="vanished">下載: %1(%2)</translation>
     </message>
     <message>
-        <location line="-2893"/>
-        <location line="+1688"/>
+        <location line="-2915"/>
+        <location line="+1692"/>
         <source>Up: %1</source>
         <translation>上傳: %1</translation>
     </message>
     <message>
-        <location line="-1687"/>
-        <location line="+1692"/>
+        <location line="-1691"/>
+        <location line="+1696"/>
         <source>Down: %1</source>
         <translation>下載: %1</translation>
     </message>
     <message>
-        <location line="-1646"/>
+        <location line="-1650"/>
         <source>Connected</source>
         <translation>已連線</translation>
     </message>
@@ -22190,7 +22253,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>eMule 記錄</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+116"/>
         <source>Clipboard</source>
         <translation>剪貼簿</translation>
     </message>
@@ -22215,7 +22278,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>eMule 首次執行精靈...</translation>
     </message>
     <message>
-        <location line="-1044"/>
+        <location line="-1048"/>
         <source>Unlimited</source>
         <translation>無限制</translation>
     </message>
@@ -22244,7 +22307,7 @@ Double-click to change</source>
         <translation>連接埠測試失敗：探測封包未能到達</translation>
     </message>
     <message>
-        <location line="+828"/>
+        <location line="+832"/>
         <source>IP Filter...</source>
         <translation>IP 過濾器...</translation>
     </message>
@@ -22337,12 +22400,12 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2060"/>
+        <location line="+2078"/>
         <source>Open Options</source>
         <translation>開啟選項</translation>
     </message>
     <message>
-        <location line="-1785"/>
+        <location line="-1803"/>
         <source>Main</source>
         <translation>主選單</translation>
     </message>
@@ -22482,7 +22545,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation type="vanished">下載：0.0</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+50"/>
         <source>Double-click for Network Information</source>
         <translation>按兩下以檢視網路資訊</translation>
     </message>
@@ -22504,7 +22567,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation type="vanished">網盤下載已關閉。請在選項中開啟以開啟 %1。</translation>
     </message>
     <message>
-        <location line="+683"/>
+        <location line="+690"/>
         <source>BitTorrent Disabled</source>
         <translation>BitTorrent 已停用</translation>
     </message>
@@ -22533,7 +22596,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>N/A</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-492"/>
         <source>eD2K Link</source>
         <translation>eD2K 連結</translation>
     </message>
@@ -22590,7 +22653,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>核心拒絕了連線：%1</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+16"/>
         <source>The core is still loading its files…</source>
         <translation>核心仍在載入檔案…</translation>
     </message>

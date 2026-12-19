@@ -171,6 +171,12 @@ QString NatRendezvous::peerKey(const PeerInfo& peer)
                                              argStr(peer.clientID));
 }
 
+QString NatRendezvous::buddyRouteKey(const PeerInfo& peer)
+{
+    return peer.buddyEndpoint.toString() + QLatin1Char('/')
+        + QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(peer.buddyID.data()), 16).toHex());
+}
+
 // ---------------------------------------------------------------------------
 // Client flow
 // ---------------------------------------------------------------------------
@@ -180,6 +186,11 @@ bool NatRendezvous::hasFailed(const PeerInfo& peer) const
     const QString key = peerKey(peer);
     if (m_failedPeers.contains(key))
         return true;
+    if (peer.buddyValid) {
+        const auto dead = m_deadBuddyRoutes.constFind(buddyRouteKey(peer));
+        if (dead != m_deadBuddyRoutes.cend() && m_env->now() - *dead < kRetryLaterMs)
+            return true;
+    }
     const auto it = m_retryLater.constFind(key);
     return it != m_retryLater.cend() && m_env->now() - *it < kRetryLaterMs;
 }
@@ -484,6 +495,7 @@ void NatRendezvous::process()
     const uint64 now = m_env->now();
     m_failureSent.removeIf([now](const auto& it) { return now - it.value() >= kFailurePerIpMs; });
     m_retryLater.removeIf([now](const auto& it) { return now - it.value() >= kRetryLaterMs; });
+    m_deadBuddyRoutes.removeIf([now](const auto& it) { return now - it.value() >= kRetryLaterMs; });
     // Index loop: paths may add attempts while we run.
     for (size_t i = 0; i < m_attempts.size(); ++i) {
         Attempt& a = *m_attempts[i];
@@ -1070,6 +1082,9 @@ void NatRendezvous::handleFailure(const uint8* data, uint32 size, const Endpoint
         }
     } else if (reason != static_cast<uint8>(FailReason::NoTransport)) {
         a->retryLater = true;   // gone buddy, or a reason we do not know
+        // as aMule: the step ends; here also every other source behind that buddy route
+        if (fromBuddy && reason == static_cast<uint8>(FailReason::UnknownTarget))
+            m_deadBuddyRoutes.insert(buddyRouteKey(a->peer), m_env->now());
     }
     failOrNext(*a, why);
 }

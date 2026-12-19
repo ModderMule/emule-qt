@@ -76,6 +76,7 @@ private slots:
     void excludeFile_refusedForIncomingDir();
     void excludeFile_refusedForCategoryIncomingDir();
     void sharedFilesConfig_roundTrips();
+    void addSingleSharedFiles_batchSharesAllAndReportsRefused();
     void purgeUnseenEntries_dropsLongMissing();
     void scan_skipsAFileStillBeingDelivered();
     void scan_skipsThumbsDbAndOversizedFiles();
@@ -846,6 +847,35 @@ void tst_SharedFileList::purgeUnseenEntries_dropsLongMissing()
     SharedFileList reloaded(&knownFiles);
     QVERIFY(reloaded.shouldBeShared(outside, kept, false));
     QVERIFY(!reloaded.shouldBeShared(outside, newSingle, false));
+}
+
+// a 10k-file hoster unpack: one batch, refused paths returned, the list saved once and complete
+void tst_SharedFileList::addSingleSharedFiles_batchSharesAllAndReportsRefused()
+{
+    eMule::testing::TempDir tmp;
+    const QString outside = tmp.filePath(QStringLiteral("unpacked"));
+    const QString shareDir = tmp.filePath(QStringLiteral("share"));
+    QStringList files;
+    for (int i = 0; i < 20; ++i)
+        files << writeFile(outside, QStringLiteral("f%1.bin").arg(i), QByteArray(256, char('a' + i)));
+    const QString inConfig = writeFile(tmp.path(), QStringLiteral("cfg.bin"), QByteArray(256, 'c'));
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({shareDir});
+
+    {
+        KnownFileList knownFiles;
+        SharedFileList shared(&knownFiles);
+        const QStringList refused = shared.addSingleSharedFiles(QStringList(files) << inConfig << QString());
+        QCOMPARE(refused, (QStringList{inConfig, QString()}));
+        for (const QString& f : std::as_const(files))
+            QVERIFY(shared.shouldBeShared(outside, f, false));
+        QTRY_VERIFY(!shared.diskJobsPending());
+    }
+    KnownFileList knownFiles;
+    SharedFileList reloaded(&knownFiles);
+    for (const QString& f : std::as_const(files))
+        QVERIFY(reloaded.shouldBeShared(outside, f, false));
 }
 
 void tst_SharedFileList::sharedFilesConfig_roundTrips()

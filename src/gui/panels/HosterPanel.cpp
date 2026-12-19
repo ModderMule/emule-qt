@@ -763,28 +763,11 @@ void HosterPanel::addLinks(const QStringList& links, const QString& package)
 void HosterPanel::addLinks(const QList<QStringList>& files, const QString& package, qint64 packageId,
                            const QStringList& passwords, bool paused, const QString& destDir, bool remember)
 {
-    if (!m_ipc || files.isEmpty())
+    if (!m_ipc)
         return;
-    QCborArray list;
-    QStringList firsts;
-    for (const QStringList& urls : files) {
-        if (urls.isEmpty())
-            continue;
-        list.append(QCborArray::fromStringList(urls));
-        firsts << urls.first();
-    }
-    if (list.isEmpty())
+    IpcMessage req = addLinksRequest(files, package, packageId, passwords, paused, destDir, remember);
+    if (req.field(1).toArray().isEmpty())
         return;
-    IpcMessage req(IpcMsgType::AddHosterLinks);
-    req.append(firsts.join(QLatin1Char('\n')));
-    req.append(list);
-    req.append(package.trimmed());
-    req.append(packageId);
-    req.append(QCborArray::fromStringList(passwords));
-    req.append(QCborMap{});   // archive entries: all
-    req.append(paused);
-    req.append(destDir);   // empty: the remembered one
-    req.append(remember);
     m_ipc->sendRequest(std::move(req), [this](const IpcMessage& r) {
         if (!r.fieldBool(0))
             QMessageBox::warning(this, tr("Hoster links"), r.fieldMap(1).value(QStringLiteral("error")).toString());
@@ -801,16 +784,22 @@ void HosterPanel::promptAddLinks(const QStringList& prefill)
     }
     // nothing handed in: the clipboard's http(s) links, if any
     HosterAddLinksDialog dlg(prefill.isEmpty() ? clipboardLinks() : prefill, m_ipc, this);
-    if (dlg.exec() != QDialog::Accepted)
-        return;
-    if (!m_ipc || !m_ipc->isConnected()) {
-        QMessageBox::warning(this, tr("Hoster links"), tr("Not connected to the eMule core."));
-        return;
-    }
-    QList<QStringList> files;
-    for (const QString& link : dlg.links())
-        files.append(QStringList{link});
-    addLinks(files, dlg.packageName(), 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir(), true);
+    // OK waits for the core: nothing added stays in the dialog, the inputs kept for another try
+    dlg.setSubmit(
+        [&dlg] {
+            QList<QStringList> files;
+            for (const QString& link : dlg.links())
+                files.append(QStringList{link});
+            return addLinksRequest(files, dlg.packageName(), 0, dlg.passwords(), dlg.addPaused(), dlg.downloadDir(),
+                                   true);
+        },
+        [](const IpcMessage& r) {
+            const QString error = AddLinksDialog::replyError(r);
+            return error.isEmpty() && r.fieldMap(1).value(QStringLiteral("ids")).toArray().isEmpty()
+                       ? AddLinksDialog::noNewLinks()
+                       : error;
+        });
+    dlg.exec();
 }
 
 void HosterPanel::openContainerFiles(const QStringList& paths, bool toGrabber)
@@ -2266,6 +2255,31 @@ void HosterPanel::updateBulkPackages()
         m_sortHold.hold();
     for (const qint64 id : std::exchange(m_bulkPackages, {}))
         updatePackage(id);
+}
+
+IpcMessage HosterPanel::addLinksRequest(const QList<QStringList>& files, const QString& package, qint64 packageId,
+                                        const QStringList& passwords, bool paused, const QString& destDir,
+                                        bool remember)
+{
+    QCborArray list;
+    QStringList firsts;
+    for (const QStringList& urls : files) {
+        if (urls.isEmpty())
+            continue;
+        list.append(QCborArray::fromStringList(urls));
+        firsts << urls.first();
+    }
+    IpcMessage req(IpcMsgType::AddHosterLinks);
+    req.append(firsts.join(QLatin1Char('\n')));
+    req.append(list);
+    req.append(package.trimmed());
+    req.append(packageId);
+    req.append(QCborArray::fromStringList(passwords));
+    req.append(QCborMap{});   // archive entries: all
+    req.append(paused);
+    req.append(destDir);   // empty: the remembered one
+    req.append(remember);
+    return req;
 }
 
 } // namespace eMule

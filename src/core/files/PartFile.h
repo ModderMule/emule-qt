@@ -906,7 +906,7 @@ private:
     [[nodiscard]] bool isPreviewPartNumber(uint32 part) const;
     /// Report — at most once per kKadSkipLogInterval — why process() wanted a Kad
     /// source search for this file but did not start one.
-    void logKadSourceSearchSkipped(uint64 curTick, const QString& reason);
+    void logKadSourceSearchSkipped(uint64 curTick, const char* reason, const QString& detail = {});
     /// Ask the blackbox who ruined  part and ban whoever is over the threshold.
     void punishCorruptionSenders(uint16 part);
     /// Condemn a whole part in EMBLOCKSIZE steps, which is the only granularity
@@ -1073,6 +1073,7 @@ private:
     uint64 m_lastSearchTimeKad = 0;
     uint8  m_totalSearchesKad = 0;
     uint64 m_lastKadSkipLogTime = 0;   // throttle for logKadSourceSearchSkipped()
+    const char* m_lastKadSkipReason = nullptr;   // its last reason (a literal)
     uint64 m_lastSwapForSourceExchangeTick = 0;
 };
 

@@ -195,6 +195,7 @@ struct DownloadRow {
     [[nodiscard]] bool isFolder() const { return isEd3k() && ed3kNetwork == QLatin1String("set"); }
     [[nodiscard]] bool isNetworkJob() const { return isEd3k() && !ed3kNetwork.isEmpty() && !isFolder(); }
     int folderFiles = 0;      ///< folder: files taken of it
+    int folderList = 0;       ///< folder: its list of files: 0 here, 1 searched for, 2 not found yet
     QString folderHash;       ///< a member: its folder's hash; empty: none
     QString folderPath;       ///< a member: its path in the folder
 

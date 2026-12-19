@@ -1073,6 +1073,11 @@ enum : int { OpNone = 0, OpHashing = 1, OpCopying = 2, OpUncompressing = 3, OpIm
 
 QString DownloadListModel::statusText(const DownloadRow& d) const
 {
+    // an ed3k folder taken before its list of files was found
+    if (d.folderList == 1)
+        return tr("Searching for file list…");
+    if (d.folderList == 2)
+        return tr("File list not found yet");
     if (d.fileOp == OpImportParts)
         return tr("Importing part");
     if (d.fileOp == OpMoving)

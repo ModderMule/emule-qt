@@ -530,7 +530,7 @@ void Ed3kMediaServer::serveSet(std::unique_ptr<Pending> p, const ffi::Root& b3, 
 {
     const QByteArray manifest = m_names.pinnedManifest(b3);
     if (manifest.isEmpty()) {
-        // a version not held: followed pinned to b3 (key, id, size of the link; the core checks them)
+        // a version not held: fetched by b3 (key, id, size of the link, checked)
         if (!m_names.pinnedPending(b3)) {
             const QUrlQuery q(QString::fromLatin1(p->query));
             const auto key = fromBase32(q.queryItemValue(QStringLiteral("key")));
@@ -550,7 +550,7 @@ void Ed3kMediaServer::serveSet(std::unique_ptr<Pending> p, const ffi::Root& b3, 
             bool counted = false;
             if (!k || setId.isEmpty()) {
                 // was: 404 without key and id. A b3-only lookup: the manifest is a file by its
-                // root (§3.2 step 2); its key and id say what to follow pinned
+                // root (§3.2 step 2); its key and id say whose version
                 if (waitForKept(p, b3))
                     return;
                 const auto file = m_names.siteMember(b3);
@@ -579,7 +579,7 @@ void Ed3kMediaServer::serveSet(std::unique_ptr<Pending> p, const ffi::Root& b3, 
                 reply(*p, 429, {}, kPlain + "Retry-After: 60\r\n");
                 return;
             }
-            if (!m_names.followPinned(*k, setId, b3, sz)) {
+            if (!m_names.fetchPinned(*k, setId, b3, sz)) {
                 reply(*p, 503, {}, kPlain);
                 return;
             }
@@ -850,9 +850,8 @@ void Ed3kMediaServer::onPinnedReady(const QByteArray& b3)
         resume(std::move(p));
 }
 
-void Ed3kMediaServer::onPinnedRefused(const QByteArray& b3, int why)
+void Ed3kMediaServer::onPinnedRefused(const QByteArray& b3)
 {
-    Q_UNUSED(why)
     for (auto& p : take([&](const Pending& x) { return x.pinned && Ed3kNames::toBytes(x.pinned->bytes) == b3; }))
         reply(*p, 404, "no such set version\n", kPlain);
 }

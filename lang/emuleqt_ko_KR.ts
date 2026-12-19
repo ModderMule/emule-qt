@@ -1518,7 +1518,7 @@ Trust the new certificate?</source>
         <translation type="vanished">새 다운로드가 추가되었습니다.</translation>
     </message>
     <message>
-        <location line="+406"/>
+        <location line="+427"/>
         <source>Message from %1</source>
         <translation>%1의 메시지</translation>
     </message>
@@ -2030,7 +2030,7 @@ Download it again?</source>
         <translation type="vanished">BitTorrent 시작 중...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1482"/>
+        <location filename="../src/gui/app/main.cpp" line="-1503"/>
         <source>Connecting to the core...</source>
         <translation>코어에 연결 중...</translation>
     </message>
@@ -2349,12 +2349,12 @@ Download it again?</source>
         <location filename="../src/gui/dialogs/AddEd3kFolderDialog.cpp" line="+43"/>
         <location line="+35"/>
         <location line="+87"/>
-        <location line="+91"/>
+        <location line="+96"/>
         <source>Add ed3k Folder</source>
         <translation>ed3k 폴더 추가</translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-216"/>
         <source>Files to download:</source>
         <translation>다운로드할 파일:</translation>
     </message>
@@ -2409,12 +2409,21 @@ Download it again?</source>
         <translation>이 폴더는 고정되어 있습니다: 버전이 하나뿐입니다.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Reading the file list… Download works already and takes all files.</source>
-        <translation>파일 목록을 읽는 중… 지금 다운로드할 수도 있으며, 모든 파일을 받습니다.</translation>
+        <location line="+7"/>
+        <source>File list not found yet. Its author may be offline. It is searched for again every few hours: Download takes all files once it is found.</source>
+        <translation>파일 목록을 아직 찾지 못했습니다. 작성자가 오프라인일 수 있습니다. 몇 시간마다 다시 검색합니다. 다운로드를 누르면 찾는 즉시 모든 파일을 받습니다.</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+2"/>
+        <source>Searching for file list… Download takes all files once it is found.</source>
+        <translation>파일 목록 검색 중… 다운로드를 누르면 찾는 즉시 모든 파일을 받습니다.</translation>
+    </message>
+    <message>
+        <source>Reading the file list… Download works already and takes all files.</source>
+        <translation type="vanished">파일 목록을 읽는 중… 지금 다운로드할 수도 있으며, 모든 파일을 받습니다.</translation>
+    </message>
+    <message>
+        <location line="+45"/>
         <source>Not Connected</source>
         <translation>연결되지 않음</translation>
     </message>
@@ -2634,7 +2643,7 @@ There is already a friend with same IP address and port available.</source>
 <context>
     <name>eMule::AddLinksDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+40"/>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+44"/>
         <source>Package Name:</source>
         <translation>패키지 이름:</translation>
     </message>
@@ -2674,14 +2683,29 @@ There is already a friend with same IP address and port available.</source>
         <translation>다시 시작할 때까지 다운로드가 대기합니다</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+59"/>
         <source>Give the full path of the download folder.</source>
         <translation>다운로드 폴더의 전체 경로를 입력하세요.</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+21"/>
+        <source>The connection to the eMule core was lost.</source>
+        <translation>eMule 코어와의 연결이 끊어졌습니다.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>No new links: none found in the text, or all are in the list already.</source>
+        <translation>새 링크 없음: 텍스트에서 찾지 못했거나 모두 이미 목록에 있습니다.</translation>
+    </message>
+    <message>
+        <location line="+28"/>
         <source>Download to</source>
         <translation>다운로드 위치</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Not connected to the eMule core.</source>
+        <translation>eMule 코어에 연결되지 않았습니다.</translation>
     </message>
 </context>
 <context>
@@ -4514,7 +4538,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+37"/>
-        <location line="+331"/>
+        <location line="+332"/>
         <source>General</source>
         <translation>일반</translation>
     </message>
@@ -4527,7 +4551,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation type="vanished">사용자 해시</translation>
     </message>
     <message>
-        <location line="-318"/>
+        <location line="-319"/>
         <source>ID</source>
         <translation>ID</translation>
     </message>
@@ -4547,7 +4571,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+11"/>
-        <location line="+339"/>
+        <location line="+340"/>
         <source>Country</source>
         <translation>국가</translation>
     </message>
@@ -4556,24 +4580,24 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation type="vanished">서버</translation>
     </message>
     <message>
-        <location line="-352"/>
-        <location line="+329"/>
+        <location line="-353"/>
+        <location line="+330"/>
         <source>Name</source>
         <translation>이름</translation>
     </message>
     <message>
-        <location line="-324"/>
+        <location line="-325"/>
         <source>Hash</source>
         <translation>해시</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+335"/>
+        <location line="+336"/>
         <source>Software</source>
         <translation>소프트웨어</translation>
     </message>
     <message>
-        <location line="-302"/>
+        <location line="-303"/>
         <source>Server IP</source>
         <translation>서버 IP</translation>
     </message>
@@ -4619,7 +4643,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation>지원됨</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <location line="+2"/>
         <source>Connected (%1)</source>
         <translation>연결됨 (%1)</translation>
@@ -4652,7 +4676,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation>NAT-T</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-61"/>
         <source>Kad</source>
         <translation>Kad</translation>
     </message>
@@ -4668,17 +4692,28 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+193"/>
-        <location line="+339"/>
+        <location line="+340"/>
         <source>Connected</source>
         <translation>연결됨</translation>
     </message>
     <message>
-        <location line="-339"/>
+        <location line="-340"/>
         <source>Disconnected</source>
         <translation>연결 해제됨</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+38"/>
+        <source>Secure identification: the client proved with its public key that it owns its user hash.
+Successful: credits are given to it.
+Invalid: the proof failed, no credits.
+Not supported or disabled: no proof, credits are still given, but the user hash is not protected.</source>
+        <translation>보안 식별: 클라이언트가 공개 키로 사용자 해시의 소유를 증명했습니다.
+성공: 크레딧이 부여됩니다.
+잘못됨: 증명 실패, 크레딧 없음.
+지원 안 함 또는 사용 안 함: 증명 없음, 크레딧은 부여되지만 사용자 해시가 보호되지 않습니다.</translation>
+    </message>
+    <message>
+        <location line="+164"/>
         <location line="+170"/>
         <source>Currently downloading</source>
         <translation>현재 다운로드 중</translation>
@@ -4836,7 +4871,7 @@ On queue: we wait in its upload queue.</source>
         <translation>아니오</translation>
     </message>
     <message>
-        <location line="-411"/>
+        <location line="-412"/>
         <source>User name the client sent in its hello. Anyone can pick any name.</source>
         <translation>클라이언트가 hello에서 보낸 사용자 이름. 누구나 아무 이름이나 정할 수 있습니다.</translation>
     </message>
@@ -4889,18 +4924,17 @@ Not supported or disabled: it cannot or will not obfuscate.</source>
         <translation>해당 서버의 이름(서버 목록에 있는 경우).</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>Secure identification: the client proved with its public key that it owns its user hash.
 Successful: credits are given to it.
 Invalid: the proof failed, no credits.
 Not supported or disabled: no proof, credits are not used.</source>
-        <translation>보안 식별: 클라이언트가 공개 키로 사용자 해시의 소유를 증명했습니다.
+        <translation type="vanished">보안 식별: 클라이언트가 공개 키로 사용자 해시의 소유를 증명했습니다.
 성공: 크레딧이 부여됩니다.
 잘못됨: 증명 실패, 크레딧 없음.
 지원 안 함 또는 사용 안 함: 증명 없음, 크레딧이 사용되지 않습니다.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+33"/>
         <source>NAT traversal: lets two firewalled (Low ID) clients connect directly.
 Connected: the route the current connection took.
 Supported: the routes the client offers (QUIC over a punched UDP hole, or a direct IPv6 connection).</source>
@@ -6045,7 +6079,7 @@ The pause is on its side, for example its own speed limit or no needed parts. It
 <context>
     <name>eMule::CollectionViewDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+47"/>
+        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+48"/>
         <source>Collection: %1</source>
         <translation>컬렉션: %1</translation>
     </message>
@@ -6491,15 +6525,21 @@ Enter the address and authentication token of a remote core.</source>
     </message>
     <message>
         <location line="+5"/>
+        <location line="+73"/>
         <source>Exit</source>
         <translation>종료</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="-10"/>
         <source>Lost the connection to the eMule core.
 Retry the last core, or enter the address and authentication token of another one.</source>
         <translation>eMule 코어와의 연결이 끊어졌습니다.
 마지막 코어를 재시도하거나 다른 코어의 주소와 인증 토큰을 입력하세요.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Cancel</source>
+        <translation>취소</translation>
     </message>
 </context>
 <context>
@@ -6694,7 +6734,7 @@ Listen on all addresses?</source>
 <context>
     <name>eMule::DownloadListModel</name>
     <message>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+1026"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+1031"/>
         <source>Downloading</source>
         <translation>다운로드 중</translation>
     </message>
@@ -6703,7 +6743,7 @@ Listen on all addresses?</source>
         <translation type="vanished">자동 [%1]</translation>
     </message>
     <message>
-        <location line="-689"/>
+        <location line="-694"/>
         <source>Queue Full</source>
         <translation>대기열 가득 참</translation>
     </message>
@@ -6929,7 +6969,17 @@ Uploaded:	%9</source>
         <translation>네트워크</translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+305"/>
+        <source>Searching for file list…</source>
+        <translation>파일 목록 검색 중…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>File list not found yet</source>
+        <translation>파일 목록을 아직 찾지 못함</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Importing part</source>
         <translation>파트 가져오는 중</translation>
     </message>
@@ -7046,13 +7096,13 @@ Uploaded:	%9</source>
         <translation>HTTP 캐시</translation>
     </message>
     <message>
-        <location line="-881"/>
-        <location line="+883"/>
+        <location line="-886"/>
+        <location line="+888"/>
         <source>Asked for another file</source>
         <translation>다른 파일 요청함</translation>
     </message>
     <message>
-        <location line="-916"/>
+        <location line="-921"/>
         <source>Available parts: %1</source>
         <translation>사용 가능한 파트: %1</translation>
     </message>
@@ -7129,7 +7179,7 @@ Uploaded:	%9</source>
         <translation type="vanished">%1 (ed3k)</translation>
     </message>
     <message>
-        <location line="+877"/>
+        <location line="+882"/>
         <source>Swap blocked</source>
         <translation>전환 차단됨</translation>
     </message>
@@ -17150,7 +17200,7 @@ Towards it: %2</source>
 <context>
     <name>eMule::GrabberAddLinksDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+85"/>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+108"/>
         <source>Add links to the Link Grabber</source>
         <translation>LinkGrabber에 링크 추가</translation>
     </message>
@@ -17649,7 +17699,7 @@ Towards it: %2</source>
         <translation>다운로드가 추가된 순서</translation>
     </message>
     <message>
-        <location line="+1652"/>
+        <location line="+1641"/>
         <source>Hoster proxy cache</source>
         <translation>호스터 프록시 캐시</translation>
     </message>
@@ -17658,7 +17708,7 @@ Towards it: %2</source>
         <translation type="vanished">압축 파일에 암호가 필요합니다</translation>
     </message>
     <message>
-        <location line="-1701"/>
+        <location line="-1690"/>
         <source>Hoster downloads</source>
         <translation>호스터 다운로드</translation>
     </message>
@@ -17675,7 +17725,7 @@ Towards it: %2</source>
         <translation type="vanished">프록시 다운로드...</translation>
     </message>
     <message>
-        <location line="+1017"/>
+        <location line="+1006"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>프록시가 링크와 당신의 주소를 알게 됩니다. 계속할까요?</translation>
     </message>
@@ -17770,7 +17820,7 @@ Continue?</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1710"/>
+        <location line="-1699"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>이 호스터의 프리미엄 업로더를 찾지 못함, 다시 시도함</translation>
     </message>
@@ -17791,7 +17841,7 @@ Continue?</source>
         <translation type="vanished">프록시에 연결할 수 없습니다. 다시 시도합니다</translation>
     </message>
     <message>
-        <location line="+1087"/>
+        <location line="+1076"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>크레딧 프록시 다운로드 사용...</translation>
     </message>
@@ -17876,7 +17926,7 @@ Continue?</source>
         <translation type="vanished">옵션...</translation>
     </message>
     <message>
-        <location line="-1274"/>
+        <location line="-1263"/>
         <source>File Name</source>
         <translation>파일 이름</translation>
     </message>
@@ -17923,8 +17973,7 @@ Continue?</source>
         </translation>
     </message>
     <message>
-        <location line="+166"/>
-        <location line="+17"/>
+        <location line="+149"/>
         <source>Hoster links</source>
         <translation>호스터 링크</translation>
     </message>
@@ -17949,8 +17998,7 @@ Continue?</source>
         <translation type="vanished">링크가 하나의 항목 아래 이 이름의 폴더로 다운로드됩니다</translation>
     </message>
     <message>
-        <location line="+0"/>
-        <location line="+14"/>
+        <location line="+37"/>
         <location line="+16"/>
         <location line="+1206"/>
         <source>Not connected to the eMule core.</source>
@@ -18034,7 +18082,7 @@ Continue?</source>
         <translation>ed3k에 알려짐: 모든 블록 검증, 피어 지원</translation>
     </message>
     <message>
-        <location line="-998"/>
+        <location line="-987"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>이 호스터의 크레딧 프록시를 찾는 중</translation>
     </message>
@@ -18117,7 +18165,7 @@ Continue?</source>
     </message>
     <message>
         <location line="+188"/>
-        <location line="+1626"/>
+        <location line="+1615"/>
         <source>Downloads (%1)</source>
         <translation>다운로드 (%1)</translation>
     </message>
@@ -18126,7 +18174,7 @@ Continue?</source>
         <translation type="vanished">프록시 캐시 표시</translation>
     </message>
     <message>
-        <location line="-1582"/>
+        <location line="-1571"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>호스터 계정이 ed3k 노드를 위해 가져온 파일(호스터 프록시), 읽기 전용</translation>
     </message>
@@ -18146,7 +18194,7 @@ Continue?</source>
         <translation>업로드 (%1)</translation>
     </message>
     <message>
-        <location line="+431"/>
+        <location line="+420"/>
         <source>Hoster proxy for %1</source>
         <translation>%1을(를) 위한 호스터 프록시</translation>
     </message>
@@ -18206,13 +18254,13 @@ Continue?</source>
         <translation>재개</translation>
     </message>
     <message>
-        <location line="-733"/>
-        <location line="+764"/>
+        <location line="-722"/>
+        <location line="+753"/>
         <source>Remove</source>
         <translation>제거</translation>
     </message>
     <message>
-        <location line="-1105"/>
+        <location line="-1094"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>압축 파일에 비밀번호가 필요합니다 (비밀번호 설정…)</translation>
     </message>
@@ -18325,34 +18373,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1413"/>
+        <location line="+1402"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1399"/>
-        <location line="+885"/>
+        <location line="-1388"/>
+        <location line="+874"/>
         <source>Add Links...</source>
         <translation>링크 추가...</translation>
     </message>
     <message>
-        <location line="-884"/>
+        <location line="-873"/>
         <source>Links to files at hosters, one per line</source>
         <translation>호스터의 파일 링크, 한 줄에 하나씩</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+883"/>
+        <location line="+872"/>
         <source>Open DLC...</source>
         <translation>DLC 열기...</translation>
     </message>
     <message>
-        <location line="-882"/>
+        <location line="-871"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>링크 컨테이너(.dlc, .rsdf, .ccf)의 링크를 추가합니다. 여기에 끌어다 놓을 수도 있습니다</translation>
     </message>
     <message>
-        <location line="+737"/>
+        <location line="+726"/>
         <location line="+44"/>
         <source>not verified</source>
         <translation>검증 안 됨</translation>
@@ -21636,8 +21684,8 @@ Post anyway?</source>
     <name>eMule::LinkGrabberPanel</name>
     <message>
         <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+105"/>
-        <location line="+18"/>
+        <location line="+107"/>
+        <location line="+9"/>
         <location line="+379"/>
         <location line="+2"/>
         <location line="+111"/>
@@ -21645,13 +21693,13 @@ Post anyway?</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-608"/>
-        <location line="+370"/>
+        <location line="-601"/>
+        <location line="+363"/>
         <source>Add Links...</source>
         <translation>링크 추가...</translation>
     </message>
     <message>
-        <location line="-369"/>
+        <location line="-362"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>목록으로 분석할 링크, 한 줄에 하나씩</translation>
     </message>
@@ -21759,12 +21807,20 @@ Post anyway?</source>
         <translation>링크 추가</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule 코어에 연결되지 않았습니다.</translation>
     </message>
     <message>
-        <location line="+170"/>
+        <source>The connection to the eMule core was lost.</source>
+        <translation type="vanished">eMule 코어와의 연결이 끊어졌습니다.</translation>
+    </message>
+    <message>
+        <source>No new links: none found in the text, or all are in the list already.</source>
+        <translation type="vanished">새 링크 없음: 텍스트에서 찾지 못했거나 모두 이미 목록에 있습니다.</translation>
+    </message>
+    <message>
+        <location line="+161"/>
         <source>Archive passwords: %1</source>
         <translation>압축 파일 비밀번호: %1</translation>
     </message>
@@ -22050,7 +22106,7 @@ Post anyway?</source>
         <translation>IPC</translation>
     </message>
     <message>
-        <location line="+624"/>
+        <location line="+627"/>
         <source>Click here to check if a new version is available</source>
         <translation>여기를 클릭하여 새 버전이 있는지 확인하세요</translation>
     </message>
@@ -22086,12 +22142,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1977"/>
+        <location line="+1992"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: 연결 해제됨</translation>
     </message>
     <message>
-        <location line="-1879"/>
+        <location line="-1894"/>
         <source>Kad: Connected</source>
         <translation>Kad: 연결됨</translation>
     </message>
@@ -22107,12 +22163,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1882"/>
+        <location line="+1897"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: 연결 해제됨</translation>
     </message>
     <message>
-        <location line="+877"/>
+        <location line="+884"/>
         <source>Usenet Disabled</source>
         <translation>Usenet 비활성화됨</translation>
     </message>
@@ -22175,7 +22231,7 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>사용자: %1 | 파일: %2</translation>
     </message>
     <message>
-        <location line="-2162"/>
+        <location line="-2180"/>
         <source>Open Incoming Folder...</source>
         <translation>수신 폴더 열기...</translation>
     </message>
@@ -22214,14 +22270,14 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>기능</translation>
     </message>
     <message>
-        <location line="-1453"/>
+        <location line="-1457"/>
         <location line="+7"/>
-        <location line="+1449"/>
+        <location line="+1453"/>
         <source>Version Check</source>
         <translation>버전 확인</translation>
     </message>
     <message>
-        <location line="-1563"/>
+        <location line="-1567"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt 종료</translation>
     </message>
@@ -22445,18 +22501,18 @@ IPv6: %5
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1688"/>
+        <location line="+1692"/>
         <source>Up: %1</source>
         <translation>업: %1</translation>
     </message>
     <message>
-        <location line="-1687"/>
-        <location line="+1692"/>
+        <location line="-1691"/>
+        <location line="+1696"/>
         <source>Down: %1</source>
         <translation>다운: %1</translation>
     </message>
     <message>
-        <location line="-1646"/>
+        <location line="-1650"/>
         <source>Connected</source>
         <translation>연결됨</translation>
     </message>
@@ -22595,7 +22651,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>eMule 로그</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+116"/>
         <source>Clipboard</source>
         <translation>클립보드</translation>
     </message>
@@ -22679,12 +22735,12 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2060"/>
+        <location line="+2078"/>
         <source>Open Options</source>
         <translation>옵션 열기</translation>
     </message>
     <message>
-        <location line="-1973"/>
+        <location line="-1991"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -22862,7 +22918,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation type="vanished">다운로드: 0.0</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+50"/>
         <source>Double-click for Network Information</source>
         <translation>네트워크 정보를 보려면 더블 클릭</translation>
     </message>
@@ -22884,7 +22940,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation type="vanished">호스터 다운로드가 꺼져 있습니다. %1을(를) 열려면 옵션에서 켜세요.</translation>
     </message>
     <message>
-        <location line="+683"/>
+        <location line="+690"/>
         <source>BitTorrent Disabled</source>
         <translation>BitTorrent 꺼짐</translation>
     </message>
@@ -22913,12 +22969,12 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>N/A</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-492"/>
         <source>eD2K Link</source>
         <translation>eD2K 링크</translation>
     </message>
     <message>
-        <location line="-2344"/>
+        <location line="-2359"/>
         <source>Up: %1 (%2)</source>
         <translation>업: %1 (%2)</translation>
     </message>
@@ -22928,7 +22984,14 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>다운: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+1848"/>
+        <location line="+1720"/>
+        <source>Not connected to the core
+Double-click to reconnect</source>
+        <translation>코어에 연결되지 않음
+두 번 클릭하여 다시 연결</translation>
+    </message>
+    <message>
+        <location line="+143"/>
         <source>ed3k folder added: %1</source>
         <translation>ed3k 폴더 추가됨: %1</translation>
     </message>
@@ -22990,7 +23053,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>코어가 연결을 거부했습니다: %1</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+16"/>
         <source>The core is still loading its files…</source>
         <translation>코어가 아직 파일을 불러오는 중입니다…</translation>
     </message>

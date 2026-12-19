@@ -617,6 +617,41 @@ for rel in emuleqt emulecored emuleqt-mcp emuleqt-updater lib/libspecialdlp.so \
 done
 [ "$MISSING" -eq 0 ] || exit 1
 
+# -- Split debug info ---------------------------------------------------------
+# DEBUG_SYMBOLS_DIR set (CI: KEEP_DEBUG_SYMBOLS): the DWARF of our own ELF files goes
+# there as <name>.debug; the shipped file keeps only a .gnu_debuglink and its build-id,
+# so the tarball stays small and a stack of "+0x" offsets still resolves (addr2line).
+
+if [ -n "${DEBUG_SYMBOLS_DIR:-}" ]; then
+    echo ""
+    echo "=== Splitting debug info into $DEBUG_SYMBOLS_DIR ==="
+    mkdir -p "$DEBUG_SYMBOLS_DIR"
+    DEBUG_SYMBOLS_DIR="$(cd "$DEBUG_SYMBOLS_DIR" && pwd)"
+    for elf in "$STAGE_DIR"/emuleqt "$STAGE_DIR"/emulecored "$STAGE_DIR"/emuleqt-mcp \
+               "$STAGE_DIR"/emuleqt.bin "$STAGE_DIR"/emulecored.bin "$STAGE_DIR"/emuleqt-mcp.bin \
+               "$STAGE_DIR"/emuleqt-updater "$STAGE_DIR"/lib/libspecialdlp.so; do
+        [ -f "$elf" ] || continue
+        readelf -h "$elf" >/dev/null 2>&1 || continue   # the wrapper scripts
+        name="$(basename "$elf")"
+        name="${name%.bin}"
+        if ! readelf -S "$elf" | grep -q '\.debug_info'; then
+            # the daemon's stacks are the point of this: no debug info there is a build error
+            if [ "$name" = emulecored ]; then
+                echo "Error: $elf has no debug info (build with RelWithDebInfo)" >&2
+                exit 1
+            fi
+            echo "  $name: no debug info, skipped"
+            continue
+        fi
+        dbg="$DEBUG_SYMBOLS_DIR/$name.debug"
+        objcopy --only-keep-debug --compress-debug-sections=zlib "$elf" "$dbg"
+        objcopy --strip-debug --add-gnu-debuglink="$dbg" "$elf"
+        build_id="$(readelf -n "$elf" | awk '/Build ID/ { print $3 }')"
+        echo "${build_id:-none}  $name" >> "$DEBUG_SYMBOLS_DIR/build-ids.txt"
+        echo "  $name: build-id ${build_id:-none}, $(du -h "$dbg" | cut -f1) of debug info"
+    done
+fi
+
 # -- Create tarball ----------------------------------------------------------
 
 TAR_NAME="eMuleQt-v${VERSION}-linux-${ARCH}.tar.gz"

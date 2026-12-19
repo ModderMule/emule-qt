@@ -227,11 +227,7 @@ bool SearchManager::startSearch(Search* search)
     default:                       countKad(&KadCounters::searchesNode); break;
     }
 
-    logKad(QStringLiteral("Kad: Started %1 search %2 for %3")
-               .arg(argStr(Search::getTypeName(search->getSearchType())),
-                    argStr(search->getSearchID()),
-                    argStr(search->getTarget().toHexString())));
-
+    // No start line: ~Search logs one line with type, target and outcome
     notifySearchesChanged();
     return true;
 }

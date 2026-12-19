@@ -24,6 +24,12 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # Debug symbols per OS (repo variable KEEP_DEBUG_SYMBOLS_{OS} = 'false' turns it off):
+  # build with debug info and keep it as a private artifact (debug-symbols-*), so a
+  # stall/crash stack from a released build can be symbolised. Default on.
+  # Linux: RelWithDebInfo, the DWARF split off into <name>.debug (bundle-linux.sh,
+  # DEBUG_SYMBOLS_DIR); the shipped ELF keeps a .gnu_debuglink and its build-id.
+  KEEP_DEBUG_SYMBOLS: ${{ vars.KEEP_DEBUG_SYMBOLS_LINUX || 'true' }}
 
 jobs:
   build:
@@ -171,7 +177,8 @@ jobs:
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_BUILD_TYPE=${{ env.KEEP_DEBUG_SYMBOLS == 'true' && 'RelWithDebInfo' || 'Release' }}
+          -DEMULE_RELEASE_DEBUG_INFO=${{ env.KEEP_DEBUG_SYMBOLS == 'true' && 'ON' || 'OFF' }}
           -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;$LINUX_DEPS"
           -DOPENSSL_ROOT_DIR="$LINUX_DEPS"
           -DOPENSSL_USE_STATIC_LIBS=OFF
@@ -225,6 +232,7 @@ jobs:
       - name: Bundle
         env:
           GLIBC_MAX: "2.35"   # Ubuntu 22.04, Linux Mint 21, Debian 12
+          DEBUG_SYMBOLS_DIR: ${{ env.KEEP_DEBUG_SYMBOLS == 'true' && 'build/symbols' || '' }}
         # ldd/linuxdeploy resolve libssl/libcrypto to the 3.5 build, not 22.04's 3.0
         run: LD_LIBRARY_PATH="$LINUX_DEPS/lib" scripts/bundle-linux.sh deploy-qt build
 
@@ -263,6 +271,19 @@ jobs:
           # Default is 'warn', which would leave the job green with no artifact
           # if the bundle script produced nothing.
           if-no-files-found: error
+
+      # Deliberately NOT named eMuleQt-v*: release.yml downloads that pattern and
+      # publishes everything it finds, and the symbols do not belong in the public
+      # release assets. A stall/crash frame "emulecored.bin(+0xaf1e59)" resolves with
+      # addr2line -f -C -e emulecored.debug 0xaf1e59 (match the build-id first).
+      - name: Upload debug symbols
+        if: env.KEEP_DEBUG_SYMBOLS == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: debug-symbols-linux-x86_64-v${{ env.APP_VERSION }}
+          path: build/symbols/**
+          if-no-files-found: error
+          retention-days: 90
 
   # The build host has every lib. A headless server does not: v0.7.46 cores died
   # there without libdrm.so.2. Fails the called workflow, so release.yml stops.

@@ -25,7 +25,7 @@ Six paths, tried in this order for a source we want to download from:
 
 | Path | Used when | Wire |
 | --- | --- | --- |
-| ed2k-server 0.9.84+ | our server sets `OP_IDCHANGE` flag `0x20000`, the peer is a LowID on it | TCP `0x60`/`0x61`/`0x62`, UDP keepalive `0x9F` |
+| ed2k-server 0.9.84+, eNode-go | our server sets `OP_IDCHANGE` flag `0x20000`, the peer is a LowID on it | TCP `0x60`/`0x61`/`0x62`, UDP keepalive `0x9F` |
 | Lugdunum eserver 17.x, eNode-go | flag `0x1000` **and** a 24-byte `OP_IDCHANGE`, plus the server UDP key, an odd target ID, and an IPv4 session | server UDP `0xA6` out, UDP `0xA7` / TCP `0x37` in |
 | eNode-go `PR_NAT` | flag `0x40000`, or `0x200000` when our login carried it; the peer is on our server and its user hash is known | UDP protocol `0xF1` to the `ST_NAT_PORT` (default 2004) |
 | Foreign callback | the peer is a LowID on **another** server, which announces UDP status flag `0x100000` | server UDP `0xA6` with our ID 0 to that server, UDP `0xA7` back |
@@ -36,7 +36,9 @@ All UDP leaves the client UDP socket, so every introducer sees the mapping the p
 
 eNode-go (since 2026-10-25) sets both `0x1000` and `0x40000`. There `PR_NAT` goes before
 Lugdunum whenever it can serve the peer, that is when the peer's hash is known: it is faster
-and not IPv4-only. Lugdunum serves the hashless `OP_FOUNDSOURCES` rows. On any server, a
+and not IPv4-only. A version that also sets `0x20000` (`natTraversal.holePunch`) is asked the
+ed2k-server way first, which aMule peers answer too; the two others remain the fallback.
+Lugdunum serves the hashless `OP_FOUNDSOURCES` rows. On any server, a
 requester whose path produced no endpoint within 45 s moves to the next path that can serve
 the peer; the peer is marked failed only when none is left.
 
@@ -94,6 +96,15 @@ together. Any other pair gets the plain flow above.
   Same rules as the token form (plain to TCP + 4, from any address), but the token never goes
   on UDP and a captured `0x9F` can't be replayed: the counter must rise within the login
   (ours rises for the whole run, never reset). Without the tag we keep the 32-byte token form.
+- IPv6 (ed2k-server#69, also eNode-go): tag `ST_NATT_IPV6` (`0xA7`, u8), used when bit `0x01`
+  is set next to the proof tag and the server's IPv6 (`0xAF` or `0xAE`), and we have a public
+  IPv6. The periodic proof `0x9F` then also goes to the server's IPv6, TCP + 4, plain, at least
+  3 s after an IPv4 one: both share the counter, and one overtaking the other would be taken as
+  a replay. It fills a slot of its own on the server. When both peers have one, the `0x61` has
+  54 bytes: the 36-byte form (own endpoint zero when unknown) `+ <peer ipv6 16><peer udp6 2>`.
+  We punch and arm QUIC on both families. An IPv6-only pair has peer IPv4 0 and uses the IPv6
+  endpoint alone, so an IPv6 session may send `0x60` without knowing the server's IPv4. Bit
+  `0x02` (obfuscated server UDP over IPv6) is not used: the proof goes plain, as on IPv4.
 - Requester: one `0x9F` right before each `0x60`, so the server has our fresh port.
 - Target: the server wakes us with Lugdunum's `0x37`, byte-identical. We punch towards its
   endpoint at once, send `0x9F` at 0, 0.5 and 1 s (100 ms timer) and do not dial yet.

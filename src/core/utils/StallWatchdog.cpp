@@ -7,6 +7,7 @@
 #include "app/AppConfig.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
+#include "utils/BuildId.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -422,6 +423,10 @@ void StallWatchdog::report(std::chrono::milliseconds stalledFor)
                 .arg(m_name.toLower(), QString(kAppVersion))
                 .arg(stalledFor.count())
                 .arg(QDateTime::currentDateTime().toString(Qt::ISODateWithMs));
+    // "+0x…" frames resolve against the debug file of exactly this build
+    static const QString s_buildId = executableBuildId();
+    if (!s_buildId.isEmpty())
+        text += QStringLiteral("Build-id: %1\n").arg(s_buildId);
     {
         const std::scoped_lock lock(m_mutex);
         if (!m_phase.isEmpty())

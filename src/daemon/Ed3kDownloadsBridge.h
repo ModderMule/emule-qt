@@ -107,6 +107,8 @@ void detailsOf(const QString& hexRoot, bool generalOnly, QObject* guard,
 /// while @p wanted says a client listens.
 void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const Ipc::IpcMessage&)> broadcast,
                    std::function<bool()> wanted);
+/// The same when a row of a set without its list of files changes (after setSets()).
+void connectSetPushes(ed3k::Ed3kSets& sets, std::function<void(const Ipc::IpcMessage&)> broadcast, std::function<bool()> wanted);
 
 } // namespace Ed3kDownloadsBridge
 } // namespace eMule

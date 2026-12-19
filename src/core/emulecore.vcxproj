@@ -340,6 +340,7 @@
     <ClCompile Include="utils\DiskPool.cpp" />
     <ClCompile Include="utils\ReadOnceHint.cpp" />
     <ClCompile Include="utils\StallWatchdog.cpp" />
+    <ClCompile Include="utils\BuildId.cpp" />
     <ClCompile Include="utils\FileDate.cpp" />
     <ClCompile Include="utils\CommandLine.cpp" />
     <ClCompile Include="utils\FileRelocate.cpp" />
@@ -699,6 +700,7 @@
     <ClInclude Include="utils\DiskLoadLimiter.h" />
     <ClInclude Include="utils\ReadOnceHint.h" />
     <ClInclude Include="utils\StallWatchdog.h" />
+    <ClInclude Include="utils\BuildId.h" />
     <ClInclude Include="utils\FileDate.h" />
     <ClInclude Include="utils\CommandLine.h" />
     <ClInclude Include="utils\FileRelocate.h" />

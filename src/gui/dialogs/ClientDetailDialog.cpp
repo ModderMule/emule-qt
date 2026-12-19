@@ -295,7 +295,8 @@ QWidget* ClientDetailDialog::buildContent(const QCborMap& d)
                       "its user hash.\n"
                       "Successful: credits are given to it.\n"
                       "Invalid: the proof failed, no credits.\n"
-                      "Not supported or disabled: no proof, credits are not used."));
+                      "Not supported or disabled: no proof, credits are still given, "
+                      "but the user hash is not protected."));
 
         // Not in MFC: NAT-T for LowID peers — the route in use, else what the peer supports
         const QString natRoute = str(d, QLatin1StringView("natRoute"));

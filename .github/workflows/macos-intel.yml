@@ -35,6 +35,10 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # Debug symbols per OS (repo variable KEEP_DEBUG_SYMBOLS_{OS} = 'false' turns it off):
+  # build with debug info and keep it as a private artifact (debug-symbols-*), so a
+  # stall/crash stack from a released build can be symbolised. Default on.
+  KEEP_DEBUG_SYMBOLS: ${{ vars.KEEP_DEBUG_SYMBOLS_MACOS || 'true' }}
   # ed3k: packmule is the private ModderMule/packmule; without the secret
   # (forks, 3rd party) it is skipped and EMULE_ED3K turns itself off
   HAS_PACKMULE_TOKEN: ${{ secrets.PACKMULE_TOKEN != '' }}
@@ -150,7 +154,8 @@ jobs:
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_BUILD_TYPE=${{ env.KEEP_DEBUG_SYMBOLS == 'true' && 'RelWithDebInfo' || 'Release' }}
+          -DEMULE_RELEASE_DEBUG_INFO=${{ env.KEEP_DEBUG_SYMBOLS == 'true' && 'ON' || 'OFF' }}
           -DCMAKE_OSX_ARCHITECTURES="$BUILD_ARCH"
           -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;$RUNNER_TEMP/macos-deps"
           -DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local"
@@ -262,6 +267,7 @@ jobs:
       # re-signs them.  Only those copies ship, so they -- not the build outputs
       # -- are what the dSYMs must be generated from.
       - name: Generate dSYMs
+        if: env.KEEP_DEBUG_SYMBOLS == 'true'
         run: |
           set -euo pipefail
 
@@ -292,8 +298,10 @@ jobs:
       # publishes everything it finds, and the symbols do not belong in the public
       # release assets.
       - name: Upload debug symbols
+        if: env.KEEP_DEBUG_SYMBOLS == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: debug-symbols-macos-${{ env.BUILD_ARCH }}-v${{ env.APP_VERSION }}
           path: build/symbols/**
           if-no-files-found: error
+          retention-days: 90

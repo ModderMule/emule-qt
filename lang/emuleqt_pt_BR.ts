@@ -1539,7 +1539,7 @@ Confiar no novo certificado?</translation>
         <translation type="vanished">Um novo download foi adicionado.</translation>
     </message>
     <message>
-        <location line="+406"/>
+        <location line="+427"/>
         <source>Message from %1</source>
         <translation>Mensagem de %1</translation>
     </message>
@@ -2052,7 +2052,7 @@ Baixar novamente?</translation>
         <translation type="vanished">Iniciando BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1482"/>
+        <location filename="../src/gui/app/main.cpp" line="-1503"/>
         <source>Connecting to the core...</source>
         <translation>Conectando ao núcleo...</translation>
     </message>
@@ -2373,12 +2373,12 @@ Baixar novamente?</translation>
         <location filename="../src/gui/dialogs/AddEd3kFolderDialog.cpp" line="+43"/>
         <location line="+35"/>
         <location line="+87"/>
-        <location line="+91"/>
+        <location line="+96"/>
         <source>Add ed3k Folder</source>
         <translation>Adicionar pasta ed3k</translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-216"/>
         <source>Files to download:</source>
         <translation>Arquivos para baixar:</translation>
     </message>
@@ -2433,12 +2433,21 @@ Baixar novamente?</translation>
         <translation>Esta pasta é fixa: tem apenas uma versão.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Reading the file list… Download works already and takes all files.</source>
-        <translation>Lendo a lista de arquivos… Já é possível baixar; todos os arquivos serão incluídos.</translation>
+        <location line="+7"/>
+        <source>File list not found yet. Its author may be offline. It is searched for again every few hours: Download takes all files once it is found.</source>
+        <translation>Lista de arquivos ainda não encontrada. O autor pode estar offline. Ela é procurada novamente a cada poucas horas: “Download” pega todos os arquivos assim que for encontrada.</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+2"/>
+        <source>Searching for file list… Download takes all files once it is found.</source>
+        <translation>Procurando a lista de arquivos… “Download” pega todos os arquivos assim que for encontrada.</translation>
+    </message>
+    <message>
+        <source>Reading the file list… Download works already and takes all files.</source>
+        <translation type="vanished">Lendo a lista de arquivos… Já é possível baixar; todos os arquivos serão incluídos.</translation>
+    </message>
+    <message>
+        <location line="+45"/>
         <source>Not Connected</source>
         <translation>Não conectado</translation>
     </message>
@@ -2658,7 +2667,7 @@ Já existe um amigo com o mesmo endereço IP e a mesma porta.</translation>
 <context>
     <name>eMule::AddLinksDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+40"/>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+44"/>
         <source>Package Name:</source>
         <translation>Nome do pacote:</translation>
     </message>
@@ -2698,14 +2707,29 @@ Já existe um amigo com o mesmo endereço IP e a mesma porta.</translation>
         <translation>Os downloads aguardam até que você os retome</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+59"/>
         <source>Give the full path of the download folder.</source>
         <translation>Informe o caminho completo da pasta de download.</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+21"/>
+        <source>The connection to the eMule core was lost.</source>
+        <translation>A conexão com o núcleo do eMule foi perdida.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>No new links: none found in the text, or all are in the list already.</source>
+        <translation>Nenhum link novo: nenhum encontrado no texto, ou todos já estão na lista.</translation>
+    </message>
+    <message>
+        <location line="+28"/>
         <source>Download to</source>
         <translation>Baixar em</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Not connected to the eMule core.</source>
+        <translation>Não conectado ao núcleo do eMule.</translation>
     </message>
 </context>
 <context>
@@ -4555,7 +4579,7 @@ Outros clientes a ocultam, mas quem já a recebeu pode mantê-la. Clientes mais 
     </message>
     <message>
         <location line="+37"/>
-        <location line="+331"/>
+        <location line="+332"/>
         <source>General</source>
         <translation>Geral</translation>
     </message>
@@ -4568,7 +4592,7 @@ Outros clientes a ocultam, mas quem já a recebeu pode mantê-la. Clientes mais 
         <translation type="vanished">Hash do usuário</translation>
     </message>
     <message>
-        <location line="-318"/>
+        <location line="-319"/>
         <source>ID</source>
         <translation>ID</translation>
     </message>
@@ -4588,7 +4612,7 @@ Outros clientes a ocultam, mas quem já a recebeu pode mantê-la. Clientes mais 
     </message>
     <message>
         <location line="+11"/>
-        <location line="+339"/>
+        <location line="+340"/>
         <source>Country</source>
         <translation>País</translation>
     </message>
@@ -4597,24 +4621,24 @@ Outros clientes a ocultam, mas quem já a recebeu pode mantê-la. Clientes mais 
         <translation type="vanished">Servidor</translation>
     </message>
     <message>
-        <location line="-352"/>
-        <location line="+329"/>
+        <location line="-353"/>
+        <location line="+330"/>
         <source>Name</source>
         <translation>Nome</translation>
     </message>
     <message>
-        <location line="-324"/>
+        <location line="-325"/>
         <source>Hash</source>
         <translation>Hash</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+335"/>
+        <location line="+336"/>
         <source>Software</source>
         <translation>Software</translation>
     </message>
     <message>
-        <location line="-302"/>
+        <location line="-303"/>
         <source>Server IP</source>
         <translation>IP do servidor</translation>
     </message>
@@ -4660,7 +4684,7 @@ Outros clientes a ocultam, mas quem já a recebeu pode mantê-la. Clientes mais 
         <translation>Suportada</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <location line="+2"/>
         <source>Connected (%1)</source>
         <translation>Conectado (%1)</translation>
@@ -4693,7 +4717,7 @@ Outros clientes a ocultam, mas quem já a recebeu pode mantê-la. Clientes mais 
         <translation>NAT-T</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-61"/>
         <source>Kad</source>
         <translation>Kad</translation>
     </message>
@@ -4709,17 +4733,28 @@ Outros clientes a ocultam, mas quem já a recebeu pode mantê-la. Clientes mais 
     </message>
     <message>
         <location line="+193"/>
-        <location line="+339"/>
+        <location line="+340"/>
         <source>Connected</source>
         <translation>Conectado</translation>
     </message>
     <message>
-        <location line="-339"/>
+        <location line="-340"/>
         <source>Disconnected</source>
         <translation>Desconectado</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+38"/>
+        <source>Secure identification: the client proved with its public key that it owns its user hash.
+Successful: credits are given to it.
+Invalid: the proof failed, no credits.
+Not supported or disabled: no proof, credits are still given, but the user hash is not protected.</source>
+        <translation>Identificação segura: o cliente provou com sua chave pública que é dono do seu hash de usuário.
+Bem-sucedida: ele recebe créditos.
+Inválida: a prova falhou, sem créditos.
+Não suportada ou desativada: sem prova, os créditos ainda são dados, mas o hash de usuário não está protegido.</translation>
+    </message>
+    <message>
+        <location line="+164"/>
         <location line="+170"/>
         <source>Currently downloading</source>
         <translation>Baixando no momento</translation>
@@ -4877,7 +4912,7 @@ Na fila: aguardamos na fila de upload dele.</translation>
         <translation>Não</translation>
     </message>
     <message>
-        <location line="-411"/>
+        <location line="-412"/>
         <source>User name the client sent in its hello. Anyone can pick any name.</source>
         <translation>Nome de usuário que o cliente enviou no hello. Qualquer um pode escolher qualquer nome.</translation>
     </message>
@@ -4930,18 +4965,17 @@ Não suportada ou desativada: ele não pode ou não quer ofuscar.</translation>
         <translation>Nome desse servidor, quando está na nossa lista de servidores.</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>Secure identification: the client proved with its public key that it owns its user hash.
 Successful: credits are given to it.
 Invalid: the proof failed, no credits.
 Not supported or disabled: no proof, credits are not used.</source>
-        <translation>Identificação segura: o cliente provou com sua chave pública que é dono do seu hash de usuário.
+        <translation type="vanished">Identificação segura: o cliente provou com sua chave pública que é dono do seu hash de usuário.
 Bem-sucedida: ele recebe créditos.
 Inválida: a prova falhou, sem créditos.
 Não suportada ou desativada: sem prova, créditos não são usados.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+33"/>
         <source>NAT traversal: lets two firewalled (Low ID) clients connect directly.
 Connected: the route the current connection took.
 Supported: the routes the client offers (QUIC over a punched UDP hole, or a direct IPv6 connection).</source>
@@ -6086,7 +6120,7 @@ A pausa é do lado dele, por exemplo o próprio limite de velocidade ou nenhuma 
 <context>
     <name>eMule::CollectionViewDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+47"/>
+        <location filename="../src/gui/dialogs/CollectionViewDialog.cpp" line="+48"/>
         <source>Collection: %1</source>
         <translation>Coleção: %1</translation>
     </message>
@@ -6532,15 +6566,21 @@ Insira o endereço e o token de autenticação de um núcleo remoto.</translatio
     </message>
     <message>
         <location line="+5"/>
+        <location line="+73"/>
         <source>Exit</source>
         <translation>Sair</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="-10"/>
         <source>Lost the connection to the eMule core.
 Retry the last core, or enter the address and authentication token of another one.</source>
         <translation>A conexão com o núcleo do eMule foi perdida.
 Tente o último núcleo novamente ou informe o endereço e o token de autenticação de outro.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
     </message>
 </context>
 <context>
@@ -6735,7 +6775,7 @@ Escutar em todos os endereços?</translation>
 <context>
     <name>eMule::DownloadListModel</name>
     <message>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+1026"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+1031"/>
         <source>Downloading</source>
         <translation>Baixando</translation>
     </message>
@@ -6744,7 +6784,7 @@ Escutar em todos os endereços?</translation>
         <translation type="vanished">Auto [%1]</translation>
     </message>
     <message>
-        <location line="-689"/>
+        <location line="-694"/>
         <source>Queue Full</source>
         <translation>Fila cheia</translation>
     </message>
@@ -6970,7 +7010,17 @@ Enviado:	%9</translation>
         <translation>Redes</translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+305"/>
+        <source>Searching for file list…</source>
+        <translation>Procurando a lista de arquivos…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>File list not found yet</source>
+        <translation>Lista de arquivos ainda não encontrada</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Importing part</source>
         <translation>Importando parte</translation>
     </message>
@@ -7087,13 +7137,13 @@ Enviado:	%9</translation>
         <translation>Cache HTTP</translation>
     </message>
     <message>
-        <location line="-881"/>
-        <location line="+883"/>
+        <location line="-886"/>
+        <location line="+888"/>
         <source>Asked for another file</source>
         <translation>Pediu outro arquivo</translation>
     </message>
     <message>
-        <location line="-916"/>
+        <location line="-921"/>
         <source>Available parts: %1</source>
         <translation>Partes disponíveis: %1</translation>
     </message>
@@ -7170,7 +7220,7 @@ Enviado:	%9</translation>
         <translation type="vanished">%1 (ed3k)</translation>
     </message>
     <message>
-        <location line="+877"/>
+        <location line="+882"/>
         <source>Swap blocked</source>
         <translation>Troca bloqueada</translation>
     </message>
@@ -17224,7 +17274,7 @@ Para ele: %2</translation>
 <context>
     <name>eMule::GrabberAddLinksDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+85"/>
+        <location filename="../src/gui/dialogs/AddLinksDialog.cpp" line="+108"/>
         <source>Add links to the Link Grabber</source>
         <translation>Adicionar links ao LinkGrabber</translation>
     </message>
@@ -17724,7 +17774,7 @@ Para ele: %2</translation>
         <translation>A ordem em que os downloads foram adicionados</translation>
     </message>
     <message>
-        <location line="+1652"/>
+        <location line="+1641"/>
         <source>Hoster proxy cache</source>
         <translation>Cache do proxy de hoster</translation>
     </message>
@@ -17733,7 +17783,7 @@ Para ele: %2</translation>
         <translation type="vanished">O arquivo compactado precisa de uma senha</translation>
     </message>
     <message>
-        <location line="-1701"/>
+        <location line="-1690"/>
         <source>Hoster downloads</source>
         <translation>Downloads de hospedagens</translation>
     </message>
@@ -17750,7 +17800,7 @@ Para ele: %2</translation>
         <translation type="vanished">Download por proxy...</translation>
     </message>
     <message>
-        <location line="+1017"/>
+        <location line="+1006"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>O proxy fica sabendo do link e do seu endereço. Continuar?</translation>
     </message>
@@ -17845,7 +17895,7 @@ Continuar?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1710"/>
+        <location line="-1699"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Nenhum uploader premium encontrado para esta hospedagem, será tentado de novo</translation>
     </message>
@@ -17866,7 +17916,7 @@ Continuar?</translation>
         <translation type="vanished">O proxy não pode ser alcançado, nova tentativa em seguida</translation>
     </message>
     <message>
-        <location line="+1087"/>
+        <location line="+1076"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Ativar download por proxy com créditos...</translation>
     </message>
@@ -17954,7 +18004,7 @@ Continuar?</translation>
         <translation type="vanished">Opções...</translation>
     </message>
     <message>
-        <location line="-1274"/>
+        <location line="-1263"/>
         <source>File Name</source>
         <translation>Nome do arquivo</translation>
     </message>
@@ -18002,8 +18052,7 @@ Continuar?</translation>
         </translation>
     </message>
     <message>
-        <location line="+166"/>
-        <location line="+17"/>
+        <location line="+149"/>
         <source>Hoster links</source>
         <translation>Links de hospedagem</translation>
     </message>
@@ -18028,8 +18077,7 @@ Continuar?</translation>
         <translation type="vanished">Os links são baixados em uma única entrada, em uma pasta com este nome</translation>
     </message>
     <message>
-        <location line="+0"/>
-        <location line="+14"/>
+        <location line="+37"/>
         <location line="+16"/>
         <location line="+1206"/>
         <source>Not connected to the eMule core.</source>
@@ -18115,7 +18163,7 @@ Continuar?</translation>
         <translation>Conhecido no ed3k: cada bloco é verificado, pares ajudam</translation>
     </message>
     <message>
-        <location line="-998"/>
+        <location line="-987"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Procurando proxies com créditos desta hospedagem</translation>
     </message>
@@ -18199,7 +18247,7 @@ Continuar?</translation>
     </message>
     <message>
         <location line="+188"/>
-        <location line="+1626"/>
+        <location line="+1615"/>
         <source>Downloads (%1)</source>
         <translation>Downloads (%1)</translation>
     </message>
@@ -18208,7 +18256,7 @@ Continuar?</translation>
         <translation type="vanished">Mostrar cache do proxy</translation>
     </message>
     <message>
-        <location line="-1582"/>
+        <location line="-1571"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>Arquivos que suas contas de hoster buscaram para nós ed3k (proxy de hoster), somente leitura</translation>
     </message>
@@ -18228,7 +18276,7 @@ Continuar?</translation>
         <translation>Envios (%1)</translation>
     </message>
     <message>
-        <location line="+431"/>
+        <location line="+420"/>
         <source>Hoster proxy for %1</source>
         <translation>Proxy de hoster para %1</translation>
     </message>
@@ -18288,13 +18336,13 @@ Continuar?</translation>
         <translation>Retomar</translation>
     </message>
     <message>
-        <location line="-733"/>
-        <location line="+764"/>
+        <location line="-722"/>
+        <location line="+753"/>
         <source>Remove</source>
         <translation>Remover</translation>
     </message>
     <message>
-        <location line="-1105"/>
+        <location line="-1094"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>O arquivo compactado precisa de uma senha (Definir senha…)</translation>
     </message>
@@ -18408,34 +18456,34 @@ Continuar?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1413"/>
+        <location line="+1402"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1399"/>
-        <location line="+885"/>
+        <location line="-1388"/>
+        <location line="+874"/>
         <source>Add Links...</source>
         <translation>Adicionar links...</translation>
     </message>
     <message>
-        <location line="-884"/>
+        <location line="-873"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Links para arquivos em hospedagens, um por linha</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+883"/>
+        <location line="+872"/>
         <source>Open DLC...</source>
         <translation>Abrir DLC...</translation>
     </message>
     <message>
-        <location line="-882"/>
+        <location line="-871"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Adiciona os links de um contêiner de links (.dlc, .rsdf, .ccf); você também pode soltá-lo aqui</translation>
     </message>
     <message>
-        <location line="+737"/>
+        <location line="+726"/>
         <location line="+44"/>
         <source>not verified</source>
         <translation>não verificado</translation>
@@ -21740,8 +21788,8 @@ Enviar mesmo assim?</translation>
     <name>eMule::LinkGrabberPanel</name>
     <message>
         <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+105"/>
-        <location line="+105"/>
-        <location line="+18"/>
+        <location line="+107"/>
+        <location line="+9"/>
         <location line="+379"/>
         <location line="+2"/>
         <location line="+111"/>
@@ -21749,13 +21797,13 @@ Enviar mesmo assim?</translation>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-608"/>
-        <location line="+370"/>
+        <location line="-601"/>
+        <location line="+363"/>
         <source>Add Links...</source>
         <translation>Adicionar links...</translation>
     </message>
     <message>
-        <location line="-369"/>
+        <location line="-362"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>Links a analisar para a lista, um por linha</translation>
     </message>
@@ -21863,12 +21911,20 @@ Enviar mesmo assim?</translation>
         <translation>Adicionar links</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>Not connected to the eMule core.</source>
         <translation>Não conectado ao núcleo do eMule.</translation>
     </message>
     <message>
-        <location line="+170"/>
+        <source>The connection to the eMule core was lost.</source>
+        <translation type="vanished">A conexão com o núcleo do eMule foi perdida.</translation>
+    </message>
+    <message>
+        <source>No new links: none found in the text, or all are in the list already.</source>
+        <translation type="vanished">Nenhum link novo: nenhum encontrado no texto, ou todos já estão na lista.</translation>
+    </message>
+    <message>
+        <location line="+161"/>
         <source>Archive passwords: %1</source>
         <translation>Senhas de arquivos compactados: %1</translation>
     </message>
@@ -22158,7 +22214,7 @@ Enviar mesmo assim?</translation>
         <translation>IPC</translation>
     </message>
     <message>
-        <location line="+624"/>
+        <location line="+627"/>
         <source>Click here to check if a new version is available</source>
         <translation>Clique aqui para verificar se há uma nova versão</translation>
     </message>
@@ -22194,12 +22250,12 @@ Enviar mesmo assim?</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1977"/>
+        <location line="+1992"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Desconectado</translation>
     </message>
     <message>
-        <location line="-1879"/>
+        <location line="-1894"/>
         <source>Kad: Connected</source>
         <translation>Kad: Conectado</translation>
     </message>
@@ -22215,12 +22271,12 @@ Enviar mesmo assim?</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1882"/>
+        <location line="+1897"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Desconectado</translation>
     </message>
     <message>
-        <location line="+877"/>
+        <location line="+884"/>
         <source>Usenet Disabled</source>
         <translation>Usenet desativado</translation>
     </message>
@@ -22283,7 +22339,7 @@ Ative-os em Opções → ed3k → Hoster e tente novamente.</translation>
         <translation>Usuários: %1 | Arquivos: %2</translation>
     </message>
     <message>
-        <location line="-2162"/>
+        <location line="-2180"/>
         <source>Open Incoming Folder...</source>
         <translation>Abrir pasta de entrada...</translation>
     </message>
@@ -22322,14 +22378,14 @@ Ative-os em Opções → ed3k → Hoster e tente novamente.</translation>
         <translation>Recursos</translation>
     </message>
     <message>
-        <location line="-1453"/>
+        <location line="-1457"/>
         <location line="+7"/>
-        <location line="+1449"/>
+        <location line="+1453"/>
         <source>Version Check</source>
         <translation>Verificar versão</translation>
     </message>
     <message>
-        <location line="-1563"/>
+        <location line="-1567"/>
         <source>Quit eMule Qt</source>
         <translation>Sair do eMule Qt</translation>
     </message>
@@ -22553,18 +22609,18 @@ Roteador: %6</translation>
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1688"/>
+        <location line="+1692"/>
         <source>Up: %1</source>
         <translation>Up: %1</translation>
     </message>
     <message>
-        <location line="-1687"/>
-        <location line="+1692"/>
+        <location line="-1691"/>
+        <location line="+1696"/>
         <source>Down: %1</source>
         <translation>Down: %1</translation>
     </message>
     <message>
-        <location line="-1646"/>
+        <location line="-1650"/>
         <source>Connected</source>
         <translation>Conectado</translation>
     </message>
@@ -22703,7 +22759,7 @@ O núcleo está desvinculado: ele continua em execução com todos os downloads 
         <translation>Registro do eMule</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+116"/>
         <source>Clipboard</source>
         <translation>Área de transferência</translation>
     </message>
@@ -22787,12 +22843,12 @@ Ative-a em Opções → Interface web e tente novamente.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2060"/>
+        <location line="+2078"/>
         <source>Open Options</source>
         <translation>Abrir Opções</translation>
     </message>
     <message>
-        <location line="-1973"/>
+        <location line="-1991"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -22970,7 +23026,7 @@ Ative-a em Opções → Interface web e tente novamente.</translation>
         <translation type="vanished">Download: 0.0</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+50"/>
         <source>Double-click for Network Information</source>
         <translation>Clique duplo para informações de rede</translation>
     </message>
@@ -22992,7 +23048,7 @@ Ative-a em Opções → Interface web e tente novamente.</translation>
         <translation type="vanished">Os downloads de hosters estão desativados. Ative-os em Opções para abrir %1.</translation>
     </message>
     <message>
-        <location line="+683"/>
+        <location line="+690"/>
         <source>BitTorrent Disabled</source>
         <translation>BitTorrent desativado</translation>
     </message>
@@ -23021,12 +23077,12 @@ Ative-o em Opções → BitTorrent e tente novamente.</translation>
         <translation>N/D</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-492"/>
         <source>eD2K Link</source>
         <translation>Link eD2K</translation>
     </message>
     <message>
-        <location line="-2344"/>
+        <location line="-2359"/>
         <source>Up: %1 (%2)</source>
         <translation>Up: %1 (%2)</translation>
     </message>
@@ -23036,7 +23092,14 @@ Ative-o em Opções → BitTorrent e tente novamente.</translation>
         <translation>Down: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+1848"/>
+        <location line="+1720"/>
+        <source>Not connected to the core
+Double-click to reconnect</source>
+        <translation>Não conectado ao núcleo
+Clique duas vezes para reconectar</translation>
+    </message>
+    <message>
+        <location line="+143"/>
         <source>ed3k folder added: %1</source>
         <translation>Pasta ed3k adicionada: %1</translation>
     </message>
@@ -23098,7 +23161,7 @@ Ative-o em Opções → BitTorrent e tente novamente.</translation>
         <translation>O núcleo recusou a conexão: %1</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+16"/>
         <source>The core is still loading its files…</source>
         <translation>O núcleo ainda está carregando seus arquivos…</translation>
     </message>

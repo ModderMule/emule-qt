@@ -123,7 +123,7 @@ private:
     void sendVerifyHello(const UInt128& contactID, uint32 ip, uint16 udpPort, uint8 version);
     /// Logs whether the current request echoed our key for its IP (audit 9c).
     /// For requests that trust the source IP; see kad-publish-udp-key.md.
-    void logReceiverKey(const char* request, uint32 ip, uint16 udpPort) const;
+    void logReceiverKey(const char* request) const;
 
     void process_KADEMLIA2_BOOTSTRAP_REQ(uint32 ip, uint16 udpPort, const KadUDPKey& senderKey);
     void process_KADEMLIA2_BOOTSTRAP_RES(const uint8* data, uint32 len, uint32 ip, uint16 udpPort,

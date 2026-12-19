@@ -11,6 +11,8 @@
 #include "utils/Types.h"
 
 #include <QDateTime>
+#include <QHash>
+#include <QMutex>
 #include <QObject>
 #include <QString>
 
@@ -130,7 +132,14 @@ public:
 
     /// Verbose-log the hit the last isFiltered() reported, if logFilteredIPs is on.
     /// @p context says what was dropped ("UDP packet", "Kad contact", ...).
+    /// One line per address per kHitLogMs, whatever the protocol or port.
     void logLastHit(QStringView context) const;
+
+    /// True once per @p addr per kHitLogMs: a filtered address is logged that often,
+    /// whatever protocol, port or context it shows up on.
+    [[nodiscard]] bool shouldLogHit(const Address& addr) const;
+
+    static constexpr qint64 kHitLogMs = 15 * 60 * 1000;
 
     // -- Modification ---------------------------------------------------------
 
@@ -221,6 +230,8 @@ private:
     mutable const IPFilterEntry* m_lastHit = nullptr;
     mutable const IPFilterEntry6* m_lastHit6 = nullptr;
     mutable Address m_lastHitAddress;
+    mutable QMutex m_loggedHitsLock;   // ed3k's peer filter runs off the main thread
+    mutable QHash<QString, qint64> m_loggedHits;   ///< address → last logged (ms)
     bool m_modified = false;
     bool m_followsSwitch = false;
     quint64 m_loadGen = 0;   ///< newest loadFromDefaultFileAsync or clear

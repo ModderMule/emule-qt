@@ -823,6 +823,9 @@
 #define ST_IPV6_CALLBACK            0xAA    // uint8 (see IPV6CB_* above): IPv6 LowID callback offered (OP_SERVERIDENT tag; CT_MOD_MISCOPTIONS is the hello tag)
 #define ST_IPV6_STATUS              0xAB    // uint8 bitfield (see IPV6ST_* above): server's IPv6 verdict (OP_SERVERIDENT)
 #define ST_NATT_PROOF               0xA9    // u32 = 1: ed2k-server 0.9.88 takes the 36-byte proof 0x9F (OP_SERVERIDENT tag, not the c2c opcode)
+#define ST_NATT_IPV6                0xA7    // uint8 (NATTIPV6_*): ed2k-server#69 IPv6 hole punch (OP_SERVERIDENT tag)
+#define NATTIPV6_KEEPALIVE          0x01    // proof 0x9F taken over IPv6, 0x61 may carry the peer's IPv6 UDP endpoint
+#define NATTIPV6_OBFUSCATED         0x02    // server-key UDP over IPv6, key per /64 (unused: our proof 0x9F goes plain)
 #define ST_ED3K                     0xE3    // string: the server's index node as an ed3k:node link (ed3k ed2k-signals.md §3; OP_SERVERIDENT, OP_SERVER_DESC_RES)
 #define ST_NATT_TOKEN               0xAC    // hash16: ed2k-server 0.9.87 per-login 0x9F token (OP_SERVERIDENT tag, not the c2c opcode below); eNode-go: sent back in a login to the same server, it takes the live session over without a gap
 // c2c opcode, NOT a tag: 16 raw IPv6 bytes, no tag wrapper. Sent under OP_EDONKEYPROT (0xE3),

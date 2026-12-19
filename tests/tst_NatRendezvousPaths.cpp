@@ -208,6 +208,7 @@ private slots:
 
     // failure frame (OP_NATT_FRAME_FAILED, aMule)
     void failure_buddyUnknownTargetEndsAttempt();
+    void failure_buddyUnknownTargetSkipsItsRoute();
     void failure_refusedRepeatsThenRetriesLater();
     void failure_noTransportFromTargetIsSessionLong();
     void failure_directRefusedEndsAtOnce();
@@ -2020,6 +2021,29 @@ void tst_NatRendezvousPaths::failure_buddyUnknownTargetEndsAttempt()
     f.advance(NatRendezvous::kRetryLaterMs + 1);
     QVERIFY(!f.hub->hasFailed(peer));
     QVERIFY(f.hub->canStart(peer));
+}
+
+// The buddy serves no such node: every other source naming that buddy and ID (one stale
+// record, many files) waits out kRetryLaterMs too, instead of one request each
+void tst_NatRendezvousPaths::failure_buddyUnknownTargetSkipsItsRoute()
+{
+    HubFixture f;
+    f.env->isKadConnected = true;
+    f.env->quic = true;
+    const PeerInfo peer = kadPeer();
+    QVERIFY(f.hub->start(peer));
+    deliverFailure(f, failureFrame(peer.buddyID, FailReason::UnknownTarget), peer.buddyEndpoint);
+    QVERIFY(f.hub->attempts().front()->finished);
+
+    PeerInfo sibling = peer;
+    sibling.hash.fill(0x5A);
+    QVERIFY(f.hub->hasFailed(sibling));
+    PeerInfo otherBuddy = sibling;
+    otherBuddy.buddyID.fill(0x6B);
+    QVERIFY(!f.hub->hasFailed(otherBuddy));
+
+    f.advance(NatRendezvous::kRetryLaterMs + 1);
+    QVERIFY(!f.hub->hasFailed(sibling));
 }
 
 void tst_NatRendezvousPaths::failure_refusedRepeatsThenRetriesLater()

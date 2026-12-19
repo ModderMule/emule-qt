@@ -708,6 +708,7 @@ if(EMULE_ED3K)
     emule_add_test(tst_Ed3kSets FOLDER "Ed3k"
         SOURCES tst_Ed3kSets.cpp
                 "${CMAKE_SOURCE_DIR}/src/daemon/Ed3kSetsBridge.cpp"
+                "${CMAKE_SOURCE_DIR}/src/daemon/Ed3kDownloadsBridge.cpp"
         LIBRARIES eMule::Ed3k eMule::Ipc OpenSSL::Crypto)
     target_include_directories(tst_Ed3kSets PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
     set_tests_properties(tst_Ed3kSets PROPERTIES TIMEOUT 600)

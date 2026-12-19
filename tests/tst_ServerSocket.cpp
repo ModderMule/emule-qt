@@ -36,6 +36,8 @@ private slots:
     void processServerStatus();
     void processServerIdent_keepsTheSessionAddress();
     void processServerIdent_learnsIPv6FromLegacyTag();
+    void serverIdent_nattIPv6_data();
+    void serverIdent_nattIPv6();
     void processServerIdent_specTagWinsOverLegacyTag_data();
     void processServerIdent_specTagWinsOverLegacyTag();
     void shortPacket_doesNotDesyncTheStream();
@@ -415,6 +417,63 @@ void tst_ServerSocket::natRendezvous_serverIdentNatPort()
     QTRY_COMPARE_WITH_TIMEOUT(identSpy.count(), 1, 3000);
     QVERIFY(clientSocket.currentServer());
     QCOMPARE(clientSocket.currentServer()->natPort(), uint16{2010});
+
+    serverSide->close();
+    clientSocket.close();
+}
+
+// ST_NATT_IPV6 (0xA7, ed2k-server#69): only with the token's proof and the server's IPv6
+void tst_ServerSocket::serverIdent_nattIPv6_data()
+{
+    QTest::addColumn<uint32>("bits");
+    QTest::addColumn<bool>("proof");
+    QTest::addColumn<bool>("address");
+    QTest::addColumn<bool>("offered");
+    QTest::newRow("offered") << uint32{0x03} << true << true << true;
+    QTest::newRow("bit 0x01 clear") << uint32{0x02} << true << true << false;
+    QTest::newRow("no proof") << uint32{0x01} << false << true << false;
+    QTest::newRow("no address") << uint32{0x01} << true << false << false;
+}
+
+void tst_ServerSocket::serverIdent_nattIPv6()
+{
+    QFETCH(uint32, bits);
+    QFETCH(bool, proof);
+    QFETCH(bool, address);
+    QFETCH(bool, offered);
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    ServerSocket clientSocket;
+    QSignalSpy identSpy(&clientSocket, &ServerSocket::serverIdentReceived);
+    Server srv(htonl(0x7F000001), server.serverPort());
+    clientSocket.connectTo(srv);
+    QVERIFY(server.waitForNewConnection(5000));
+    auto* serverSide = server.nextPendingConnection();
+    QVERIFY(serverSide != nullptr);
+    QVERIFY(clientSocket.waitForConnected(5000));
+
+    const Address v6 = Address::fromString(QStringLiteral("2a00:1450:4001:801::53"));
+    const uint8 hash[16] = {1, 2, 3};
+    SafeMemFile data;
+    data.writeHash16(hash);
+    data.writeUInt32(htonl(0x0A010203));
+    data.writeUInt16(4661);
+    data.writeUInt32(2 + (proof ? 1 : 0) + (address ? 1 : 0));
+    Tag(static_cast<uint8>(ST_NATT_TOKEN), hash).writeTagToFile(data);
+    if (proof)
+        Tag(static_cast<uint8>(ST_NATT_PROOF), uint32{1}).writeTagToFile(data);
+    Tag(static_cast<uint8>(ST_NATT_IPV6), bits).writeTagToFile(data);
+    if (address)
+        Tag(static_cast<uint8>(CT_MOD_IP_V6), v6.ipv6Bytes().data()).writeTagToFile(data);
+    const QByteArray payload = data.takeBuffer();
+    writeRawPacket(serverSide, OP_EDONKEYPROT, OP_SERVERIDENT, payload.constData(),
+                   static_cast<uint32>(payload.size()));
+
+    QTRY_COMPARE_WITH_TIMEOUT(identSpy.count(), 1, 3000);
+    QVERIFY(clientSocket.currentServer());
+    QVERIFY(clientSocket.currentServer()->hasNatToken());
+    QCOMPARE(clientSocket.currentServer()->nattIPv6(), offered ? v6 : Address());
 
     serverSide->close();
     clientSocket.close();

@@ -7,6 +7,7 @@
 
 #include <QString>
 
+#include <string_view>
 #include <utility>
 
 namespace eMule::kad {
@@ -25,6 +26,13 @@ inline void logKadLazy(MakeMsg&& makeMsg)
     if (detail::g_kadLoggingEnabled)
         logKadLine(std::forward<MakeMsg>(makeMsg)());
 }
+
+/// Counts one occurrence of a per-packet event (`key`: its text) instead of a
+/// line of its own; one summary line per minute lists the counts. Off with Kad logging.
+void tallyKad(std::string_view key);
+
+/// Writes the summary line when its minute is up (`force`: now). Kademlia::process() calls it.
+void flushKadTally(bool force = false);
 
 /// Enable/disable Kad-specific debug logging.
 void setKadLogging(bool enabled);

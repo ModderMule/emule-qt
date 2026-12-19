@@ -22,6 +22,8 @@
 #include "utils/Log.h"
 #include "utils/TimeUtils.h"
 #include "utils/ArgStr.h"
+#include "utils/StringUtils.h"
+#include "files/SharedFileList.h"
 
 #include <QDateTime>
 #include <QHostAddress>
@@ -108,6 +110,10 @@ void ServerConnect::tryAnotherConnectionRequest()
             Server* candidate = m_serverList.nextServer(m_tryObfuscated);
             if (!candidate)
                 break;
+            // refused our login lately (banned, full): asking again every pass only
+            // gets the same answer (and keeps a ban alive)
+            if (candidate->autoConnectHoldUntil() > getTickCount())
+                continue;
 
             bool alreadyConnecting = false;
             for (const auto& [ts, sock] : m_connectionAttempts) {
@@ -130,12 +136,30 @@ void ServerConnect::tryAnotherConnectionRequest()
                     m_tryObfuscated = false;
                     connectToAnyServer(0, true, true, true);
                 } else if (!m_retryTimer.isActive()) {
-                    // A short list would be hammered without the pause (MFC ServerConnect.cpp:55-59)
-                    logInfo(QStringLiteral("Failed to connect to all servers listed."));
-                    logInfo(QStringLiteral("Automatic connection to server will retry in %1 seconds")
-                               .arg(kRetryConnectTimeSec));
+                    // A short list would be hammered without the pause (MFC ServerConnect.cpp:55-59).
+                    // Not MFC: every server on hold (refused our login) → wait for the first
+                    // hold to end, not 30 s
+                    const uint64 now = getTickCount();
+                    uint64 firstHoldEnd = 0;
+                    bool allHeld = m_serverList.serverCount() > 0;
+                    for (size_t i = 0; i < m_serverList.serverCount() && allHeld; ++i) {
+                        const Server* srv = m_serverList.serverAt(i);
+                        if (srv->isDisabled())
+                            continue;
+                        if (srv->autoConnectHoldUntil() <= now)
+                            allHeld = false;
+                        else if (firstHoldEnd == 0 || srv->autoConnectHoldUntil() < firstHoldEnd)
+                            firstHoldEnd = srv->autoConnectHoldUntil();
+                    }
+                    allHeld = allHeld && firstHoldEnd != 0;   // not all just disabled
+                    const int retrySec = allHeld
+                        ? std::max(kRetryConnectTimeSec, static_cast<int>((firstHoldEnd - now + 999) / 1000))
+                        : kRetryConnectTimeSec;
+                    logInfo(allHeld ? QStringLiteral("Every listed server refused our login lately.")
+                                    : QStringLiteral("Failed to connect to all servers listed."));
+                    logInfo(QStringLiteral("Automatic connection to server will retry in %1 seconds").arg(retrySec));
                     m_startAutoConnectPos = 0;
-                    m_retryTimer.start(kRetryConnectTimeSec * 1000);
+                    m_retryTimer.start(retrySec * 1000);
                 }
             }
         } else {
@@ -370,10 +394,10 @@ void ServerConnect::connectionEstablished(ServerSocket* sender)
         // TCP connected, send login request
         const Server* cserver = sender->currentServer();
         if (cserver) {
-            logInfo(QStringLiteral("Connected to %1 (%2), sending login request (obfuscating=%3 encReady=%4)")
-                       .arg(argStr(cserver->name()), argStr(Endpoint(sender->sessionAddress(), cserver->port()).toString()),
-                            argStr(sender->isObfuscating()),
-                            argStr(sender->isEncryptionLayerReady())));
+            // not "Connected to" yet: that line comes with the login answer (MFC wording)
+            logInfo(QStringLiteral("Reached %1 (%2), sending login request%3")
+                       .arg(argStr(cserver->name()), argStr(sender->dialEndpoint().toString()),
+                            argStr(sender->isObfuscating() ? QStringLiteral(" (obfuscated)") : QString())));
 
         }
 
@@ -393,7 +417,7 @@ void ServerConnect::connectionEstablished(ServerSocket* sender)
         const Server* cserver = sender->currentServer();
         if (cserver) {
             logInfo(QStringLiteral("Connected to %1 (%2)")
-                       .arg(cserver->name(), Endpoint(sender->sessionAddress(), cserver->port()).toString()));
+                       .arg(cserver->name(), sender->dialEndpoint().toString()));
         }
 
         // Stop other connection attempts now that we're connected
@@ -494,6 +518,7 @@ void ServerConnect::connectionFailed(ServerSocket* sender)
     const bool lostLiveConnection = m_connected && sender == m_connectedSocket;
     const Server* lostServer = lostLiveConnection ? currentServer() : nullptr;
     const QString lostServerName = lostServer ? lostServer->name() : QString();
+    const qint64 loginAtMs = lostLiveConnection ? m_loginAtMs : 0;
 
     const Server* cserver = sender->currentServer();
     Server* listServer = cserver ? listEntryFor(cserver) : nullptr;
@@ -519,18 +544,17 @@ void ServerConnect::connectionFailed(ServerSocket* sender)
         break;
 
     case ServerConnState::Disconnected:
-        if (cserver) {
-            logInfo(QStringLiteral("Lost connection to %1 (%2)")
-                        .arg(cserver->name(), Endpoint(sender->sessionAddress(), cserver->port()).toString()));
-        }
+        if (cserver)
+            logInfo(lostConnectionText(*sender, *cserver, loginAtMs));
         break;
 
     case ServerConnState::ServerDead:
         if (cserver) {
-            logInfo(QStringLiteral("Server %1 (%2) is dead (obfuscating=%3 encReady=%4)")
-                        .arg(argStr(cserver->name()), argStr(Endpoint(sender->sessionAddress(), cserver->port()).toString()),
-                             argStr(sender->isObfuscating()),
-                             argStr(sender->isEncryptionLayerReady())));
+            const ServerFailure& f = sender->lastFailure();
+            logInfo(QStringLiteral("Server %1 (%2) is dead%3")
+                        .arg(argStr(cserver->name()), argStr(sender->dialEndpoint().toString()),
+                             argStr(f.isSet() ? QStringLiteral(": %1 at %2").arg(failureText(f), f.phaseName())
+                                              : QString())));
         }
         if (listServer && otherFamily.isNull())
             countFailure(listServer);
@@ -543,11 +567,20 @@ void ServerConnect::connectionFailed(ServerSocket* sender)
         if (cserver) {
             // eMule reads any close before the login answer as "full"; show the
             // server's own reason when it sent one.
-            const QString endpoint = Endpoint(sender->sessionAddress(), cserver->port()).toString();
-            if (const QString& reason = sender->loginRejectReason(); !reason.isEmpty())
-                logInfo(QStringLiteral("Server %1 (%2) refused the login: %3").arg(cserver->name(), endpoint, reason));
+            const QString endpoint = sender->dialEndpoint().toString();
+            const QString& reason = sender->loginRejectReason();
+            // Not MFC: held out of auto-connect for a while, else a short list
+            // dials the same refusing servers every ~40 s for hours (report 85)
+            const bool banned = reason.contains(QLatin1StringView("ban"), Qt::CaseInsensitive);
+            const uint32 holdMin = banned ? kBannedHoldMin : kFullHoldMin;
+            if (listServer)
+                listServer->setAutoConnectHoldUntil(getTickCount() + MIN2MS(uint64{holdMin}));
+            const QString hold = QStringLiteral(" — auto-connect skips it for %1 min").arg(holdMin);
+            // the reason is the server's ERROR/WARNING line, logged just above
+            if (!reason.isEmpty())
+                logInfo(QStringLiteral("Server %1 (%2) refused the login (its message above)%3").arg(cserver->name(), endpoint, hold));
             else
-                logInfo(QStringLiteral("Server %1 (%2) is full").arg(cserver->name(), endpoint));
+                logInfo(QStringLiteral("Server %1 (%2) is full%3").arg(cserver->name(), endpoint, hold));
         }
         break;
 
@@ -778,7 +811,7 @@ void ServerConnect::checkForTimeout()
             const Server* cserver = socket->currentServer();
             if (cserver) {
                 logInfo(QStringLiteral("Connection attempt timed out: %1 (%2)")
-                           .arg(cserver->name(), Endpoint(socket->sessionAddress(), cserver->port()).toString()));
+                           .arg(cserver->name(), socket->dialEndpoint().toString()));
             }
 
             Server* listServer = cserver ? listEntryFor(cserver) : nullptr;
@@ -2185,6 +2218,44 @@ const std::array<uint8, 16>* ServerConnect::parkedTokenFor(const ServerSocket* s
     if (it->second.obfuscated && !socket->isObfuscating())
         return nullptr;
     return &it->second.token;
+}
+
+QString ServerConnect::failureText(const ServerFailure& failure)
+{
+    using Reason = ServerFailure::Reason;
+    switch (failure.reason) {
+    case Reason::ConnectionRefused:     return QStringLiteral("connection refused");
+    case Reason::DnsResolution:         return QStringLiteral("name not resolved");
+    case Reason::LocalBindInterface:    return QStringLiteral("network problem on our side (interface, route or proxy)");
+    case Reason::TimeoutUnreachable:    return QStringLiteral("no answer (timeout)");
+    case Reason::ProtocolRejection:     return QStringLiteral("closed by the server");
+    case Reason::EstablishedDisconnect: return QStringLiteral("connection dropped");
+    case Reason::TransportOther:        return QStringLiteral("network error");
+    case Reason::None:                  break;
+    }
+    return QStringLiteral("unknown reason");
+}
+
+QString ServerConnect::lostConnectionText(const ServerSocket& socket, const Server& server, qint64 loginAtMs)
+{
+    QString text = QStringLiteral("Lost connection to %1 (%2)").arg(server.name(), socket.dialEndpoint().toString());
+    const qint64 upMs = loginAtMs > 0 ? QDateTime::currentMSecsSinceEpoch() - loginAtMs : -1;
+    if (upMs >= 0)
+        text += QStringLiteral(" after %1").arg(formatDuration(std::chrono::seconds(upMs / 1000)));
+    const ServerFailure& failure = socket.lastFailure();
+    if (failure.isSet())
+        text += QStringLiteral(": ") + failureText(failure);
+    // Closed by the server soon after our OP_OFFERFILES: the usual reason is the list itself
+    const uint64 offerTick = theApp.sharedFileList ? theApp.sharedFileList->lastServerOfferMs() : 0;
+    if (failure.reason == ServerFailure::Reason::ProtocolRejection && upMs >= 0 && offerTick != 0) {
+        const uint64 sinceOfferMs = getTickCount() - offerTick;
+        if (sinceOfferMs <= static_cast<uint64>(upMs) && sinceOfferMs < 2 * 60 * 1000)
+            text += QStringLiteral(", %1 s after we sent our shared files list. Servers close on clients sharing "
+                                   "files they do not accept, and some ban them for a while (see the server's "
+                                   "messages)")
+                        .arg(sinceOfferMs / 1000);
+    }
+    return text;
 }
 
 } // namespace eMule

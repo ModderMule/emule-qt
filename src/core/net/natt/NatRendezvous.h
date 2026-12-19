@@ -210,6 +210,8 @@ public:
     void setPath(std::unique_ptr<NatPath> path);
 
     static QString peerKey(const PeerInfo& peer);
+    /// Key of the Kad buddy route of @p peer (buddy endpoint + buddy ID).
+    static QString buddyRouteKey(const PeerInfo& peer);
 
 signals:
     /// Both mappings should be open now: the hook for a UDP transport.
@@ -257,6 +259,9 @@ private:
     std::vector<std::unique_ptr<Attempt>> m_attempts;
     QHash<QString, uint64> m_failedPeers;       ///< requester side, per session
     QHash<QString, uint64> m_retryLater;        ///< requester side, for kRetryLaterMs
+    /// requester side: buddy endpoint + ID that said "serves no such node", for kRetryLaterMs.
+    /// Every source naming that route skips it (one stale record ≠ one request per file).
+    QHash<QString, uint64> m_deadBuddyRoutes;
     QHash<QString, uint64> m_failureSent;       ///< failure frames sent, per address
     uint64 m_lastFailureDropLogMs = 0;
     QHash<QString, uint64> m_noticeFailed;      ///< target side, retry after kNoticeRetryMs

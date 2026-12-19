@@ -248,6 +248,7 @@ std::expected<void, QString> Ed3kSets::accept(std::uint32_t id, const Choice& ch
     const bool fresh = s->draft;
     s->draft = false;
     s->whole = true;
+    s->takenAt = QDateTime::currentSecsSinceEpoch();
     if (fresh && !choice.parentDir.trimmed().isEmpty()) {
         // <folder>/<title>, as a torrent's own folder
         const QString own = ed3kSafeName(s->title.isEmpty() ? s->parsed.name : s->title);
@@ -300,7 +301,28 @@ std::optional<Ed3kSets::Folder> Ed3kSets::folder(std::uint32_t id) const
     if (!s || s->draft)
         return std::nullopt;
     const Wanted& w = wantedOf(*s);
-    return Folder{s->title.isEmpty() ? tr("ed3k set %1").arg(s->id) : s->title, setDir(*s), w.files, w.size, s->category, s->priority, s->key};
+    return Folder{s->title.isEmpty() ? tr("ed3k set %1").arg(s->id) : s->title, setDir(*s), w.files, w.size, s->category, s->priority, s->key,
+                  listStateOf(*s), s->startPaused, s->takenAt};
+}
+
+std::vector<std::uint32_t> Ed3kSets::awaited() const
+{
+    std::vector<std::uint32_t> out;
+    for (const auto& [id, s] : m_sets)
+        if (!s.draft && !s.applied && !s.pending && (s.whole || s.policy == Policy::Download))
+            out.push_back(id);
+    return out;
+}
+
+bool Ed3kSets::setStartPaused(std::uint32_t id, bool paused)
+{
+    Set* s = find(id);
+    if (!s || s->applied || s->pending)
+        return false;
+    s->startPaused = paused;
+    save();
+    markChanged();
+    return true;
 }
 
 std::uint32_t Ed3kSets::idOfOwner(const QString& owner)
@@ -586,7 +608,21 @@ void Ed3kSets::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool* ha
     const auto setOfTopic = [this, key](const ffi::Topic& topic, QString* mountPath = nullptr) {
         return this->setOfTopic(topic, key, mountPath);
     };
-    if (const auto* h = std::get_if<e::SetHead>(&event)) {
+    if (const auto* hc = std::get_if<e::SetHeadChecked>(&event)) {
+        // kept for a set not followed here too (a website's): one taken later shows it
+        if (hc->newer)
+            m_checkedHeads.erase({key, hc->set});
+        else
+            m_checkedHeads.insert({key, hc->set});
+        if (Set* s = setOfTopic(hc->set)) {
+            *handled = true;
+            if (!s->applied && !s->pending) {
+                if (!hc->newer)
+                    logEd3k(QStringLiteral("ed3k: set %1: list of files not found yet, searched again later").arg(s->id));
+                markChanged();
+            }
+        }
+    } else if (const auto* h = std::get_if<e::SetHead>(&event)) {
         if (Set* s = setOfTopic(h->set)) {
             *handled = true;
             logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: set %1 has version %2, fetching it").arg(argStr(s->id), argStr(h->seq)); });
@@ -664,6 +700,7 @@ void Ed3kSets::onSessionStatus()
         for (auto& [id, s] : m_sets)
             s.topic.reset();
         m_mountTopics.clear();
+        m_checkedHeads.clear();
         markChanged();
     }
 }
@@ -697,6 +734,16 @@ void Ed3kSets::releaseOrphan(const ffi::Root& root)
         return;
     logEd3k(QStringLiteral("ed3k: \"%1\" belongs to a set not followed here: a plain download").arg(d->name));
     m_downloads.setOwner(root, Ed3kDownloads::kOwner);
+}
+
+Ed3kSets::ListState Ed3kSets::listStateOf(const Set& s) const
+{
+    if (s.applied || s.pending)
+        return ListState::Here;
+    if (s.parsed.fileOnly)   // fetchManifest() gave up, tries again
+        return s.error.isEmpty() ? ListState::Searching : ListState::NotFound;
+    // a pinned one is fetched by its root: its head says nothing about that
+    return !s.parsed.b3 && s.topic && m_checkedHeads.contains({s.key, *s.topic}) ? ListState::NotFound : ListState::Searching;
 }
 
 bool Ed3kSets::followOnEngine(Set& s)
@@ -780,12 +827,18 @@ void Ed3kSets::unfollowOnEngine(Set& s)
     // the anonymous node's topic only while it runs (gone with it otherwise)
     if (s.key == ffi::KeyKind::Anon && !m_session.hide().hiding())
         return;
+    // one follow per set in the engine: an open website keeps it (and what its last check gave)
+    if (s.key == ffi::KeyKind::Node && m_followUser && m_followUser(*s.topic, s.parsed.b3.has_value()))
+        return;
     (void)e->setUnfollow(m_session.now(), *s.topic, s.key);
+    m_checkedHeads.erase({s.key, *s.topic});   // followed anew: checked anew
 }
 
 void Ed3kSets::onHideChanged(bool hiding)
 {
     bool any = false;
+    if (!hiding)
+        std::erase_if(m_checkedHeads, [](const auto& k) { return k.first == ffi::KeyKind::Anon; });
     for (auto& [id, s] : m_sets) {
         if (s.key != ffi::KeyKind::Anon)
             continue;
@@ -1084,6 +1137,7 @@ Ed3kSets::Info Ed3kSets::infoOf(const Set& s) const
     i.draft = s.draft;
     i.canUpdate = !s.parsed.b3 || s.fromFile;
     i.category = s.category;
+    i.listState = int(listStateOf(s));
     i.policy = s.policy;
     i.exts = filterOf(s);
     i.extsByUser = s.exts.has_value();
@@ -1397,6 +1451,7 @@ void Ed3kSets::load()
         s.whole = o.value(QStringLiteral("whole")).toBool();
         s.fromFile = o.value(QStringLiteral("fromFile")).toBool();
         s.startPaused = o.value(QStringLiteral("startPaused")).toBool();
+        s.takenAt = o.value(QStringLiteral("takenAt")).toInteger();
         s.category = o.value(QStringLiteral("category")).toInt();
         s.priority = std::clamp(o.value(QStringLiteral("priority")).toInt(1), 0, 4);
         s.title = o.value(QStringLiteral("title")).toString();
@@ -1466,6 +1521,7 @@ void Ed3kSets::save() const
             {QStringLiteral("whole"), s.whole},
             {QStringLiteral("fromFile"), s.fromFile},
             {QStringLiteral("startPaused"), s.startPaused},
+            {QStringLiteral("takenAt"), s.takenAt},
             {QStringLiteral("category"), s.category},
             {QStringLiteral("priority"), s.priority},
             {QStringLiteral("dir"), s.dir},

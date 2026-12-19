@@ -10,7 +10,7 @@
 /// - `GET /ed3k/v1/status`: `{"v":1,"node":bool}` for probing.
 /// - `GET|HEAD /ed3k/v1/set/<b3>/<path>`: a member of set version `b3` (manifest root, base32
 ///   lower case) at its manifest path; `<path>` = `ed3k/set`: the manifest. A version not held
-///   is followed pinned (Ed3kNames::followPinned: key, id, root, size checked by the core) with
+///   is fetched by its root (Ed3kNames::fetchPinned: key, id checked) with
 ///   `?key=&id=&sz=` of the link; the request waits for it (504 after 60 s, 404 when refused).
 ///   Another version of the set is never served for `b3`.
 /// - `GET|HEAD /ed3k/v1/set/<b3>/ed3k/<root>`: the hash body (http-source.md §3.1) of a member
@@ -147,7 +147,7 @@ private:
     /// A member with its type from its first bytes; those fetched first when not here.
     void serveTyped(std::unique_ptr<Pending> p, const ::ed3k::Root& root, std::uint64_t size);
     void onPinnedReady(const QByteArray& b3);
-    void onPinnedRefused(const QByteArray& b3, int why);
+    void onPinnedRefused(const QByteArray& b3);
     /// A new pinned follow within followsPerMinute (counts it).
     bool takeFollowSlot();
     /// The first @p n bytes of a member in memory or the cache.

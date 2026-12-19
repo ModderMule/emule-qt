@@ -244,6 +244,11 @@ public:
         return true;
     }
 
+    /// Not MFC: a server that refused our login (banned, full) is left out of
+    /// auto-connect until this tick (getTickCount ms, 0 = not held). Session only.
+    [[nodiscard]] uint64 autoConnectHoldUntil() const   { return m_autoConnectHoldUntil; }
+    void setAutoConnectHoldUntil(uint64 tick)           { m_autoConnectHoldUntil = tick; }
+
     // -- Timing -----------------------------------------------------------
 
     [[nodiscard]] uint32 lastPingedTime() const         { return m_lastPingedTime; }
@@ -353,6 +358,10 @@ public:
     /// ed2k-server 0.9.88 ST_NATT_PROOF: 0x9F carries an HMAC proof of the token, not the token.
     [[nodiscard]] bool natProof() const                 { return m_natProof; }
     void setNatProof(bool on)                           { m_natProof = on; }
+    /// ed2k-server#69 ST_NATT_IPV6 bit 0x01: where this session's IPv6 proof 0x9F goes, the
+    /// server's own IPv6 from the same ident. Null = not offered.
+    [[nodiscard]] const Address& nattIPv6() const       { return m_nattIPv6; }
+    void setNattIPv6(const Address& ipv6)               { m_nattIPv6 = ipv6; }
 
     /// OFFERFILES v1: the publishing limits the server advertised to this connection in its
     /// post-login OP_SERVERIDENT. Runtime only, on the session's own copy of the server.
@@ -475,6 +484,7 @@ private:
     uint32  m_ping = 0;
     uint32  m_failedCount = 0;
     bool    m_disabled = false;
+    uint64  m_autoConnectHoldUntil = 0;
 
     // Timing
     uint32  m_lastPingedTime = 0;
@@ -512,6 +522,7 @@ private:
     std::array<uint8, 16> m_natToken{};   // transient, never saved
     bool    m_hasNatToken = false;
     bool    m_natProof = false;           // transient, never saved
+    Address m_nattIPv6;                   // transient, never saved
     std::optional<OfferFilesV1> m_offerFilesV1;   // transient, never saved
     bool    m_identReceived = false;      // transient, never saved
     bool    m_ipv6CallbackOffered = false; // transient, never saved

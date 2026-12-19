@@ -399,6 +399,11 @@ signals:
     void candidateRemoved(const QByteArray& md4);
 
 private:
+    /// Downloads whose .part is gone: their .met is renamed *.orphan once, so the error
+    /// does not repeat every start. Only where another download of the same folder
+    /// loaded: a folder on an absent drive is left alone.
+    void retireMissingDataMets();
+
     /// Filters both source-add paths share: stopped download, obfuscation compatibility,
     /// a usable High ID, the IP filter and the global dead list.
     [[nodiscard]] bool sourceFiltersPass(PartFile* file, UpDownClient* source,
@@ -546,6 +551,8 @@ private:
     // arrives after the pass moved on still counts.
     struct UdpSourceRequest { Address server; uint64 tick = 0; };
     std::vector<UdpSourceRequest> m_udpSourceRequests;
+    /// .met paths and names of downloads whose .part was missing at load (retireMissingDataMets)
+    std::vector<std::pair<QString, QString>> m_missingDataMets;
     [[nodiscard]] bool wasAskedForUdpSources(const Address& server) const;
 };
 

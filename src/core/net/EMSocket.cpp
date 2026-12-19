@@ -206,11 +206,11 @@ void EMSocket::onDisconnected()
 
 void EMSocket::onSocketError(QAbstractSocket::SocketError socketError)
 {
-    logDebug([&]() -> QString { return QStringLiteral("EMSocket::onSocketError — error=%1 (%2) cryptState=%3 bytesAvail=%4 peer=%5:%6")
-                 .arg(static_cast<int>(error())).arg(errorString())
-                 .arg(static_cast<int>(m_streamCryptState))
-                 .arg(bytesAvailable())
-                 .arg(peerAddress().toString()).arg(peerPort()); });
+    // The usual close and timeout are told once, by the owner's disconnect line
+    if (error() != QAbstractSocket::RemoteHostClosedError && error() != QAbstractSocket::SocketTimeoutError)
+        logDebug([&]() -> QString { return QStringLiteral("EMSocket: %1 with %2 (error %3, cryptState=%4, %5 bytes unread)")
+                     .arg(errorString(), peerText()).arg(static_cast<int>(error()))
+                     .arg(static_cast<int>(m_streamCryptState)).arg(bytesAvailable()); });
     switch (error()) {
     case QAbstractSocket::ProxyAuthenticationRequiredError:
     case QAbstractSocket::ProxyConnectionRefusedError:
@@ -1194,8 +1194,16 @@ void EMSocket::initProxySupport(const ProxySettings& settings)
         setProxy(proxy);
 }
 
+QString EMSocket::peerText() const
+{
+    if (const QHostAddress live = peerAddress(); !live.isNull())
+        m_peerText = Endpoint(Address::fromQHostAddress(live), peerPort()).toString();
+    return m_peerText.isEmpty() ? QStringLiteral("unknown peer") : m_peerText;
+}
+
 void EMSocket::connectToPeer(const Address& addr, uint16 port)
 {
+    m_peerText = Endpoint(addr, port).toString();
     if (BindAddress::isConfigured()) {
         // A proxied socket connects to the proxy, which the user chose as the route;
         // Qt cannot bind one anyway.

@@ -13,6 +13,7 @@
 #include "utils/AsyncMessageBox.h"
 #include "utils/StringUtils.h"
 #include "utils/DialogSizing.h"
+#include "utils/Log.h"
 
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
@@ -192,12 +193,14 @@ void CollectionViewDialog::showForPath(IpcClient* ipc, const QString& path, QWid
                                  tr("\"%1\" is not a valid eMule collection or is empty.").arg(name));
         return;
     }
-    showOwned(std::move(coll), ipc, parent);
+    showOwned(std::move(coll), ipc, parent, name);
 }
 
-void CollectionViewDialog::showOwned(std::unique_ptr<Collection> collection, IpcClient* ipc, QWidget* parent)
+void CollectionViewDialog::showOwned(std::unique_ptr<Collection> collection, IpcClient* ipc, QWidget* parent,
+                                     const QString& sourceFile)
 {
     auto* dlg = new CollectionViewDialog(*collection, ipc, parent);
+    dlg->m_sourceFile = sourceFile;
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     connect(dlg, &QObject::destroyed, [coll = std::shared_ptr<Collection>(std::move(collection))] {});
     dlg->show();
@@ -221,6 +224,9 @@ void CollectionViewDialog::downloadSelected()
                         item->data(0, Qt::UserRole).toString()});
     if (entries.isEmpty())
         return;
+    logInfo(QStringLiteral("Added %1 link(s) from %2")
+                .arg(entries.size())
+                .arg(m_sourceFile.isEmpty() ? m_collection.m_name : m_sourceFile));
 
     const QPointer<IpcClient> ipc(m_ipc);
     const QString collectionName = m_collection.m_name;

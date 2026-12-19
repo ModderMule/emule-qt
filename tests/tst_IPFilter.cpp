@@ -24,6 +24,7 @@ class tst_IPFilter : public QObject {
     Q_OBJECT
 
 private slots:
+    void shouldLogHit_oncePerAddress();
     void construct_default();
     void addIPRange_basic();
     void removeRanges_byStart();
@@ -46,6 +47,18 @@ private slots:
     void loadFromFile_realWorld_peerGuardian();
     void logLastHit_followsLogFilteredIPs();
 };
+
+// One log line per filtered address and window, whatever protocol or port it came on
+void tst_IPFilter::shouldLogHit_oncePerAddress()
+{
+    IPFilter filter;
+    const Address a = Address::fromString(QStringLiteral("203.0.113.7"));
+    const Address b = Address::fromString(QStringLiteral("203.0.113.8"));
+    QVERIFY(filter.shouldLogHit(a));
+    QVERIFY(!filter.shouldLogHit(a));
+    QVERIFY(filter.shouldLogHit(b));
+    QVERIFY(!filter.shouldLogHit(b));
+}
 
 void tst_IPFilter::construct_default()
 {
@@ -445,7 +458,7 @@ void tst_IPFilter::logLastHit_followsLogFilteredIPs()
 
     QCOMPARE(captured.size(), 1);
     QCOMPARE(captured.first(),
-             QStringLiteral("IPFilter(unit test): Filtered IP=10.20.30.40 - IP filter (test range)"));
+             QStringLiteral("IPFilter: filtered 10.20.30.40 (test range) — unit test; more from it are not logged for 15 min"));
 }
 
 QTEST_GUILESS_MAIN(tst_IPFilter)

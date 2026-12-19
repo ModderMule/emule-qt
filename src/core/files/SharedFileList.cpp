@@ -898,43 +898,69 @@ bool SharedFileList::addFileInSharedLocation(const QString& filePath)
 
 bool SharedFileList::shareCompletedFile(const QString& filePath)
 {
-    return addFileInSharedLocation(filePath) || addSingleSharedFile(filePath);
+    return shareCompletedFiles({filePath}).isEmpty();
+}
+
+QStringList SharedFileList::shareCompletedFiles(const QStringList& filePaths)
+{
+    QStringList singles;
+    for (const QString& f : filePaths)
+        if (!addFileInSharedLocation(f))
+            singles.append(f);
+    return singles.isEmpty() ? QStringList{} : addSingleSharedFiles(singles);
 }
 
 bool SharedFileList::addSingleSharedFile(const QString& filePath)
 {
-    if (filePath.isEmpty())
-        return false;
+    return addSingleSharedFiles({filePath}).isEmpty();
+}
 
-    const QString dirPath = QFileInfo(filePath).absolutePath();
-    if (!thePrefs.isShareableDirectory(dirPath)) {
-        logWarning(QStringLiteral("Cannot share \"%1\": its directory is not shareable")
-                       .arg(filePath));
-        return false;
+QStringList SharedFileList::addSingleSharedFiles(const QStringList& filePaths)
+{
+    QStringList refused;
+    QStringList accepted;
+    for (const QString& filePath : filePaths) {
+        if (filePath.isEmpty()) {
+            refused.append(filePath);
+            continue;
+        }
+
+        const QString dirPath = QFileInfo(filePath).absolutePath();
+        if (!thePrefs.isShareableDirectory(dirPath)) {
+            logWarning(QStringLiteral("Cannot share \"%1\": its directory is not shareable")
+                           .arg(filePath));
+            refused.append(filePath);
+            continue;
+        }
+
+        // shouldBeShared() would refuse this anyway, but silently: the entry would go
+        // into m_singleSharedFiles, persist to sharedfiles.dat, and never share
+        // anything. Refuse here so the caller — and the log — get a straight answer.
+        if (thePrefs.isUsenetTempPath(filePath)) {
+            logWarning(QStringLiteral("Cannot share \"%1\": Usenet downloads are shared "
+                                      "when they complete, not while in progress")
+                           .arg(filePath));
+            refused.append(filePath);
+            continue;
+        }
+
+        // Un-excluding is enough when the directory already covers it.
+        const QString fileKey = pathKey(filePath);
+        const bool wasExcluded = m_singleExcludedFiles.remove(fileKey);
+
+        if (!wasExcluded && !shouldBeShared(dirPath, filePath, false))
+            m_singleSharedFiles.insert(fileKey, filePath);   // the directory is not shared, so it needs its own entry
+        accepted.append(filePath);
     }
+    if (accepted.isEmpty())
+        return refused;
 
-    // shouldBeShared() would refuse this anyway, but silently: the entry would go
-    // into m_singleSharedFiles, persist to sharedfiles.dat, and never share
-    // anything. Refuse here so the caller — and the log — get a straight answer.
-    if (thePrefs.isUsenetTempPath(filePath)) {
-        logWarning(QStringLiteral("Cannot share \"%1\": Usenet downloads are shared "
-                                  "when they complete, not while in progress")
-                       .arg(filePath));
-        return false;
-    }
-
-    // Un-excluding is enough when the directory already covers it.
-    const QString fileKey = pathKey(filePath);
-    const bool wasExcluded = m_singleExcludedFiles.remove(fileKey);
-
-    if (!wasExcluded && !shouldBeShared(dirPath, filePath, false))
-        m_singleSharedFiles.insert(fileKey, filePath);   // the directory is not shared, so it needs its own entry
     if (m_watcher)
         m_watcher->setRoots(watchRoots());
-
-    checkAndAddSingleFile(filePath);
+    for (const QString& filePath : std::as_const(accepted))
+        checkAndAddSingleFile(filePath);
     saveSharedFilesConfig();
-    return true;
+    return refused;
 }
 
 bool SharedFileList::containsSingleSharedFiles(const QString& dirPath) const
@@ -1205,6 +1231,12 @@ void SharedFileList::sendListToServer()
     if (sortedFiles.empty()) {
         // Nothing left to offer — stop re-entering until something changes.
         m_republishED2K = false;
+        // One line per offer round; an OFFERFILES v1 server takes it in many small packets
+        if (m_offerRoundPackets > 0)
+            logDebug([&]() -> QString { return QStringLiteral("Offered %1 shared files to the server in %2 packet(s)")
+                         .arg(argStr(m_offerRoundFiles), argStr(m_offerRoundPackets)); });
+        m_offerRoundFiles = 0;
+        m_offerRoundPackets = 0;
         return;
     }
 
@@ -1252,8 +1284,10 @@ void SharedFileList::sendListToServer()
 
     m_serverConnect->sendPacket(std::move(packet));
     m_largestOfferThisConn = std::max(m_largestOfferThisConn, static_cast<uint32>(sortedFiles.size()));
-
-    logDebug([&]() -> QString { return QStringLiteral("Sent %1 shared files to server").arg(sortedFiles.size()); });
+    m_lastOfferSentMs = getTickCount();
+    m_offerRoundFiles += static_cast<uint32>(sortedFiles.size());
+    ++m_offerRoundPackets;
+    // the round's total is logged when it ends (above), not one line per packet
 }
 
 void SharedFileList::processServerPublish()
@@ -1332,6 +1366,8 @@ void SharedFileList::clearED2KPublishFlags()
     m_offerV1Applied = false;
     m_ed2kConnectedAtMs = getTickCount();
     m_lastPublishED2KMs = 0;
+    m_offerRoundFiles = 0;
+    m_offerRoundPackets = 0;
 }
 
 void SharedFileList::clearKadSourcePublish()

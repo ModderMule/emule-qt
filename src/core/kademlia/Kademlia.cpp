@@ -184,6 +184,7 @@ void Kademlia::stop()
     if (!m_running)
         return;
 
+    flushKadTally(true);
     logKad(QStringLiteral("Kad: Stopping Kademlia"));
 
     m_running = false;
@@ -545,6 +546,8 @@ void Kademlia::process()
 {
     if (!m_running)
         return;
+
+    flushKadTally();
 
     time_t now = time(nullptr);
 

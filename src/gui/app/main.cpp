@@ -1527,94 +1527,115 @@ int main(int argc, char* argv[])
             ipcClient.setStartGraceMs(kAfterUpdateGraceMs);
             ipcClient.expectDaemonStart();
         }
+        // Connect dialog (address, port, token): local mode on a failed dial, and in
+        // every mode from the status bar's reconnect icon
+        struct LastCore {
+            QString host;
+            uint16_t port = 0;
+            QString token;
+        };
+        auto lastCore = std::make_shared<LastCore>();
+        auto connectDlg = std::make_shared<QPointer<eMule::CoreConnectDialog>>();
+        // Local core gone (nothing on its port): dialing alone can never succeed,
+        // so the dialog's buttons start one: the configured binary, else the bundled one
+        const auto startLocalCoreIfDown = [&ipcClient, weOwnDaemon, daemonLost, daemonPid, daemonPath] {
+            if (ipcClient.daemonStarting()
+                || !ipcPortFree(eMule::thePrefs.ipcListenAddress(), eMule::thePrefs.ipcPort()))
+                return;
+            const bool ownBinary = !daemonPath.isEmpty() && daemonPath != QStringLiteral("local");
+            const QString path = ownBinary ? daemonPath : bundledDaemonPath();
+            if (path.isEmpty()) {
+                eMule::logWarning(QStringLiteral("No local emulecored binary found to start."));
+                return;
+            }
+            if (launchDaemon(path, false, *daemonPid)) {
+                *weOwnDaemon = true;
+                *daemonLost = false;
+                eMule::CoreAttachment::instance().noteLaunched();
+                ipcClient.expectDaemonStart();
+            }
+        };
+        // quitOnCancel: the automatic one (local mode, nothing else to fall back on);
+        // opened from the status bar, Cancel only closes it
+        const auto openConnectDialog = [&mainWindow, &ipcClient, lastCore, connectDlg,
+                                        startLocalCoreIfDown](bool quitOnCancel) {
+            if (auto open = *connectDlg) {
+                open->show();
+                open->raise();
+                open->activateWindow();
+                return;
+            }
+            // open(), not exec(): this runs inside the socket's error signal, and
+            // a nested event loop there keeps the retry timer waiting on the dialog
+            auto* dlg = new eMule::CoreConnectDialog(&mainWindow);
+            dlg->setAttribute(Qt::WA_DeleteOnClose);
+            dlg->setExitQuits(quitOnCancel);
+            *connectDlg = dlg;
+            const bool haveLast = lastCore->port != 0;
+            if (haveLast)
+                dlg->setTarget(lastCore->host, lastCore->port, lastCore->token);
+            else
+                dlg->setTarget(ipcClient.daemonHost(), ipcClient.daemonPort(),
+                               ipcClient.authToken());
+            dlg->setLastCoreAvailable(haveLast);
+            // Repeatable; auto-reconnect keeps trying meanwhile, connected() closes it
+            QObject::connect(dlg, &eMule::CoreConnectDialog::retryLastCoreRequested,
+                             &mainWindow, [&ipcClient, lastCore, startLocalCoreIfDown] {
+                eMule::logInfo(QStringLiteral("Retrying last core at %1:%2...")
+                                   .arg(eMule::argStr(lastCore->host), eMule::argStr(lastCore->port)));
+                const bool remote = eMule::CoreAttachment::isRemoteAddress(lastCore->host);
+                eMule::CoreAttachment::instance().setTarget(lastCore->host, lastCore->port, remote);
+                ipcClient.setAuthToken(lastCore->token);
+                if (!remote)
+                    startLocalCoreIfDown();
+                ipcClient.connectToDaemon(lastCore->host, lastCore->port);
+            });
+            QObject::connect(dlg, &QDialog::accepted, &mainWindow, [dlg, &ipcClient, startLocalCoreIfDown] {
+                eMule::thePrefs.setIpcListenAddress(dlg->address());
+                eMule::thePrefs.setIpcPort(dlg->port());
+                const bool remote = eMule::CoreAttachment::isRemoteAddress(dlg->address());
+                eMule::CoreAttachment::instance().setTarget(dlg->address(), dlg->port(), remote);
+                ipcClient.setAuthToken(dlg->token());
+                if (dlg->saveToken() && !dlg->token().isEmpty())
+                    eMule::thePrefs.setIpcTokens({dlg->token()});
+                if (!remote)
+                    startLocalCoreIfDown();
+                // QString overload: a remote hostname is no QHostAddress
+                ipcClient.connectToDaemon(eMule::CoreAttachment::dialHost(dlg->address()), dlg->port());
+            });
+            if (quitOnCancel)
+                QObject::connect(dlg, &QDialog::rejected, &mainWindow, &eMule::MainWindow::forceQuit);
+            eMule::ModalHost::open(dlg);   // usable over Options too
+        };
+        QObject::connect(&ipcClient, &eMule::IpcClient::connected,
+                         &mainWindow, [&ipcClient, lastCore, connectDlg]() {
+            *lastCore = {ipcClient.daemonHost(), ipcClient.daemonPort(), ipcClient.authToken()};
+            // Back by auto-reconnect or retry: the dialog has nothing left to ask
+            if (auto dlg = *connectDlg) {
+                QObject::disconnect(dlg, &QDialog::rejected, nullptr, nullptr);
+                dlg->close();
+                eMule::logInfo(QStringLiteral("Core reachable again — connect dialog closed."));
+            }
+            *connectDlg = nullptr;
+        });
+        QObject::connect(&mainWindow, &eMule::MainWindow::coreConnectRequested, &mainWindow,
+                         [openConnectDialog] {
+            eMule::logInfo(QStringLiteral("Connect dialog opened from the status bar."));
+            openConnectDialog(false);
+        });
+
         if (!isRemote && daemonPath == QStringLiteral("local")) {
             // "local" mode: daemon should already be running; show dialog on failure
-            struct LastCore {
-                QString host;
-                uint16_t port = 0;
-                QString token;
-            };
-            auto lastCore = std::make_shared<LastCore>();
-            auto connectDlg = std::make_shared<QPointer<eMule::CoreConnectDialog>>();
-            // Local core gone (nothing on its port): dialing alone can never succeed,
-            // so the dialog's buttons start the bundled one, if there is one
-            const auto startLocalCoreIfDown = [&ipcClient, weOwnDaemon, daemonLost, daemonPid] {
-                if (ipcClient.daemonStarting()
-                    || !ipcPortFree(eMule::thePrefs.ipcListenAddress(), eMule::thePrefs.ipcPort()))
-                    return;
-                const QString path = bundledDaemonPath();
-                if (path.isEmpty()) {
-                    eMule::logWarning(QStringLiteral("No local emulecored binary found to start."));
-                    return;
-                }
-                if (launchDaemon(path, false, *daemonPid)) {
-                    *weOwnDaemon = true;
-                    *daemonLost = false;
-                    eMule::CoreAttachment::instance().noteLaunched();
-                    ipcClient.expectDaemonStart();
-                }
-            };
             QObject::connect(&ipcClient, &eMule::IpcClient::connectionFailed,
-                             &mainWindow, [&mainWindow, &ipcClient, lastCore, connectDlg,
-                                           startLocalCoreIfDown](const QString& error) {
+                             &mainWindow, [&ipcClient, connectDlg, openConnectDialog](const QString& error) {
                 if (ipcClient.daemonStarting())
                     return;   // launched, still loading
                 eMule::logWarning(QStringLiteral("Daemon not reachable (%1)").arg(error));
                 // A requested restart comes back by itself; auto-reconnect picks it up
                 if (ipcClient.daemonRestarting() || *connectDlg)
                     return;
-
-                // open(), not exec(): this runs inside the socket's error signal, and
-                // a nested event loop there keeps the retry timer waiting on the dialog
-                auto* dlg = new eMule::CoreConnectDialog(&mainWindow);
-                dlg->setAttribute(Qt::WA_DeleteOnClose);
-                *connectDlg = dlg;
-                const bool haveLast = lastCore->port != 0;
-                if (haveLast)
-                    dlg->setTarget(lastCore->host, lastCore->port, lastCore->token);
-                else
-                    dlg->setTarget(ipcClient.daemonHost(), ipcClient.daemonPort(),
-                                   ipcClient.authToken());
-                dlg->setLastCoreAvailable(haveLast);
                 eMule::logInfo(QStringLiteral("Core not reachable — showing connect dialog."));
-                // Repeatable; auto-reconnect keeps trying meanwhile, connected() closes it
-                QObject::connect(dlg, &eMule::CoreConnectDialog::retryLastCoreRequested,
-                                 &mainWindow, [&ipcClient, lastCore, startLocalCoreIfDown] {
-                    eMule::logInfo(QStringLiteral("Retrying last core at %1:%2...")
-                                       .arg(eMule::argStr(lastCore->host), eMule::argStr(lastCore->port)));
-                    const bool remote = eMule::CoreAttachment::isRemoteAddress(lastCore->host);
-                    eMule::CoreAttachment::instance().setTarget(lastCore->host, lastCore->port, remote);
-                    ipcClient.setAuthToken(lastCore->token);
-                    if (!remote)
-                        startLocalCoreIfDown();
-                    ipcClient.connectToDaemon(lastCore->host, lastCore->port);
-                });
-                QObject::connect(dlg, &QDialog::accepted, &mainWindow, [dlg, &ipcClient, startLocalCoreIfDown] {
-                    eMule::thePrefs.setIpcListenAddress(dlg->address());
-                    eMule::thePrefs.setIpcPort(dlg->port());
-                    const bool remote = eMule::CoreAttachment::isRemoteAddress(dlg->address());
-                    eMule::CoreAttachment::instance().setTarget(dlg->address(), dlg->port(), remote);
-                    ipcClient.setAuthToken(dlg->token());
-                    if (dlg->saveToken() && !dlg->token().isEmpty())
-                        eMule::thePrefs.setIpcTokens({dlg->token()});
-                    if (!remote)
-                        startLocalCoreIfDown();
-                    // QString overload: a remote hostname is no QHostAddress
-                    ipcClient.connectToDaemon(eMule::CoreAttachment::dialHost(dlg->address()), dlg->port());
-                });
-                QObject::connect(dlg, &QDialog::rejected, &mainWindow, &eMule::MainWindow::forceQuit);
-                eMule::ModalHost::open(dlg);   // usable over Options too
-            });
-            QObject::connect(&ipcClient, &eMule::IpcClient::connected,
-                             &mainWindow, [&ipcClient, lastCore, connectDlg]() {
-                *lastCore = {ipcClient.daemonHost(), ipcClient.daemonPort(), ipcClient.authToken()};
-                // Back by auto-reconnect or retry: the dialog has nothing left to ask
-                if (auto dlg = *connectDlg) {
-                    QObject::disconnect(dlg, &QDialog::rejected, nullptr, nullptr);
-                    dlg->close();
-                    eMule::logInfo(QStringLiteral("Core reachable again — connect dialog closed."));
-                }
-                *connectDlg = nullptr;
+                openConnectDialog(true);
             });
         } else if (!isRemote && !daemonPath.isEmpty()) {
             QObject::connect(&ipcClient, &eMule::IpcClient::connectionFailed,

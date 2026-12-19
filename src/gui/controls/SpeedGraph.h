@@ -58,8 +58,8 @@ private:
     std::deque<double> m_upData;
     int m_maxPoints = 900; // 15 min * 60s
 
-    double m_minUpScale = 100.0;   // minimum Y scale for upload (KB/s)
-    double m_minDownScale = 300.0; // minimum Y scale for download (KB/s)
+    double m_minUpScale = 50.0;    // minimum Y scale for upload (KB/s)
+    double m_minDownScale = 100.0; // minimum Y scale for download (KB/s)
 
     /// Both curves as drawn last. The grid scrolls 5 times a second, the curves (two
     /// antialiased polygons of 900 points) change once.

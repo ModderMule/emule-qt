@@ -213,6 +213,9 @@ public:
     /// ED2K server publishing: send the next OP_OFFERFILES when it is due. Called on every
     /// 100 ms tick, since an OFFERFILES v1 server may allow a packet every 500 ms.
     void processServerPublish();
+    /// getTickCount() of the last OP_OFFERFILES sent (0 = none); kept over a disconnect,
+    /// so the log can tell a server that drops us right after our list.
+    [[nodiscard]] uint64 lastServerOfferMs() const { return m_lastOfferSentMs; }
 
     /// Re-read the media tags of every shared file that is not a part file, a few per
     /// tick; known.met is saved when the pass ends. MFC RebuildMetaData
@@ -298,6 +301,9 @@ public:
     /// Share one file that no shared directory covers. Returns false if its directory
     /// is not shareable at all. Port of srchybrid/SharedFileList.cpp:610-638.
     bool addSingleSharedFile(const QString& filePath);
+    /// Batch of the above: watch roots and sharedfiles.dat updated once, not per file
+    /// (a 10k-file unpack rewrote the list 10k times). Returns the refused paths.
+    QStringList addSingleSharedFiles(const QStringList& filePaths);
 
     /// Pick up a file that has just appeared in a location the share already
     /// covers — a finished Usenet download landing in the incoming directory.
@@ -316,6 +322,8 @@ public:
     /// shared file. Downloads land in incoming subfolders (sets, packages, jobs), which only
     /// the incoming tree shares; MFC shares every completed download wherever it is.
     bool shareCompletedFile(const QString& filePath);
+    /// Batch of the above; returns the paths not shared.
+    QStringList shareCompletedFiles(const QStringList& filePaths);
 
     /// Does this directory hold any individually-shared file?
     /// Port of srchybrid/SharedFileList.cpp:1420-1427.
@@ -897,6 +905,9 @@ private:
     bool m_republishED2K = false;
     uint64 m_lastPublishED2KMs = 0;     ///< getTickCount() of the last OP_OFFERFILES
     bool m_lastOfferFull = false;       ///< it was a full packet: more waits behind it
+    uint64 m_lastOfferSentMs = 0;       ///< lastServerOfferMs()
+    uint32 m_offerRoundFiles = 0;       ///< files / packets of the offer round under way, for its log line
+    uint32 m_offerRoundPackets = 0;
     /// OFFERFILES v1 state of the current server connection, reset on every connect.
     uint64 m_ed2kConnectedAtMs = 0;     ///< when the ID was assigned; the ident wait starts here
     uint32 m_largestOfferThisConn = 0;  ///< most records in one packet sent on this connection

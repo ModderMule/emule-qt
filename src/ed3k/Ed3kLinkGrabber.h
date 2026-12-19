@@ -101,7 +101,7 @@ public:
 
     static constexpr int kMaxLinks = 10000;
     static constexpr int kMaxCrawls = 3;          ///< expand tasks at once
-    static constexpr int kMaxQueuedCrawls = 1000;
+    static constexpr int kMaxQueuedCrawls = kMaxLinks;   ///< a pasted list of thousands crawls whole
     static constexpr qsizetype kMaxTextBytes = 1024 * 1024;
 
     /// @p configDir: the list goes to <configDir>/ed3k/hoster/linkgrabber.json.
@@ -129,10 +129,10 @@ public:
     /// first (no network). @p deep: every hoster link on the pages. @p package, @p passwords:
     /// given to what is found. @p paused: their packages start their downloads paused.
     /// @p destDir: their packages download there (empty: Backend::defaultDestDir).
-    /// A token; 0: nothing to do (no links, too much, no resolver).
+    /// A token; 0: nothing to do (no links, too much, no resolver), @p why says which.
     quint64 grab(const QString& text, const QString& source, bool deep, const QString& package,
                  const QStringList& passwords, Mode mode, bool clipboard = false, bool paused = false,
-                 const QString& destDir = {});
+                 const QString& destDir = {}, QString* why = nullptr);
     /// Adds links found elsewhere (their own package and passwords win over @p package).
     /// The number added (dupes of the list skipped).
     int add(const QList<ResolverLink>& links, const QString& source, const QString& package = {},

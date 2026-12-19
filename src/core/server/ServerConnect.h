@@ -36,6 +36,9 @@ class ServerList;
 // ---------------------------------------------------------------------------
 
 inline constexpr int kRetryConnectTimeSec = 30;
+/// Not MFC: auto-connect leaves out a server that refused the login for this long
+inline constexpr uint32 kBannedHoldMin = 60;
+inline constexpr uint32 kFullHoldMin = 5;
 
 // ---------------------------------------------------------------------------
 // Configuration struct — replaces thePrefs coupling
@@ -302,6 +305,11 @@ private:
 
     void connectionEstablished(ServerSocket* sender);
     void connectionFailed(ServerSocket* sender);
+    /// A failure's reason in words, for the log.
+    [[nodiscard]] static QString failureText(const ServerFailure& failure);
+    /// "Lost connection to …" with how long it lasted and who closed it; names our
+    /// shared-files list when the server closed right after it (report 85).
+    [[nodiscard]] static QString lostConnectionText(const ServerSocket& socket, const Server& server, qint64 loginAtMs);
 
     void tryAnotherConnectionRequest();
     void destroySocket(ServerSocket* socket);

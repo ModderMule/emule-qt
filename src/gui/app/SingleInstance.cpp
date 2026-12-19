@@ -175,8 +175,6 @@ void SingleInstance::onNewConnection()
             socket->putChar(kAck);
             socket->flush();
             socket->disconnectFromServer();
-            logInfo(QStringLiteral("Another start of this profile handed over %1 argument(s)")
-                        .arg(args.size()));
             emit activationRequested(args, token);
         });
     }

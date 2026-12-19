@@ -1011,14 +1011,10 @@ void Ed3kSession::dispatch(ffi::Event& ev, ffi::KeyKind key)
     } else if (const auto* b = std::get_if<e::KadBootstrapped>(&ev)) {
         logEd3kKad(QStringLiteral("ed3k: Kad bootstrap (IPv%1): %2 contacts").arg(b->family).arg(b->contacts));
         emit statusChanged();
-    } else if (const auto* ks = std::get_if<e::KadStored>(&ev)) {
-        logEd3kKadDebug([&]() -> QString { return QStringLiteral("ed3k: Kad store %1 (%2): %3 nodes")
-                            .arg(argStr(ks->lookup), kindName(std::uint32_t(ks->kind)), argStr(ks->nodes)); });
-    } else if (std::get_if<e::SourcesPublished>(&ev)) {
-        // packmule logs the batch itself ("sources published <target>: N nodes, x of y along")
-    } else if (const auto* kp = std::get_if<e::KeywordsPublished>(&ev)) {
-        logEd3kKadDebug([&]() -> QString { return QStringLiteral("ed3k: keywords of %1 file(s) published: %2 stored, %3 full, %4 rejected, %5 unanswered")
-                            .arg(argStr(kp->files), argStr(kp->stored), argStr(kp->full), argStr(kp->rejected), argStr(kp->unanswered)); });
+    } else if (std::get_if<e::KadStored>(&ev) || std::get_if<e::SourcesPublished>(&ev)
+               || std::get_if<e::KeywordsPublished>(&ev)) {
+        // packmule logs these itself ("lookup N store … done", "sources published …",
+        // "keyword published …"): a line here only repeated it
     } else if (const auto* n = std::get_if<e::NatClass>(&ev)) {
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: IPv%1 class %2").arg(n->family).arg(n->natClass); });
         emit statusChanged();

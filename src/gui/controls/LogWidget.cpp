@@ -454,13 +454,16 @@ void LogWidget::insertSorted(LogTextView* browser, QList<qint64>& seqIds,
     QTextCursor cursor(doc);
 
     if (pos == 0) {
+        // Text first, then split: insertBlock() first left an empty top line
+        // and glued html onto the old first line
         cursor.movePosition(QTextCursor::Start);
-    } else {
-        // Move to the end of the block before insertion point
-        QTextBlock block = doc->findBlockByNumber(pos - 1);
-        cursor.setPosition(block.position() + block.length() - 1);
+        cursor.insertHtml(html);
+        cursor.insertBlock();
+        return;
     }
-
+    // Move to the end of the block before insertion point
+    QTextBlock block = doc->findBlockByNumber(pos - 1);
+    cursor.setPosition(block.position() + block.length() - 1);
     cursor.insertBlock();
     cursor.insertHtml(html);
 }

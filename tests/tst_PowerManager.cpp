@@ -69,7 +69,18 @@ void tst_PowerManager::prefOn_followsActivity()
         QSKIP("no logind or ScreenSaver D-Bus service");
     QVERIFY(pm.isPreventingStandby());
 
+    // released only after several idle checks in a row: a short pause keeps the hold
     active = false;
+    for (int i = 1; i < PowerManager::kReleaseAfterChecks; ++i) {
+        pm.evaluate();
+        QVERIFY(pm.isPreventingStandby());
+    }
+    active = true;
+    pm.evaluate();   // activity again restarts the count
+    active = false;
+    for (int i = 1; i < PowerManager::kReleaseAfterChecks; ++i)
+        pm.evaluate();
+    QVERIFY(pm.isPreventingStandby());
     pm.evaluate();
     QVERIFY(!pm.isPreventingStandby());
 }

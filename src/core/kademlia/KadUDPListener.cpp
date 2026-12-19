@@ -216,8 +216,7 @@ void KademliaUDPListener::sendMyDetails(uint8 opcode, uint32 ip, uint16 udpPort,
     if (opcode == KADEMLIA2_HELLO_REQ) {
         m_hellosSent.fetch_add(1, std::memory_order_relaxed);
         countKad(&KadCounters::hellosSent);
-        logKad(QStringLiteral("Kad: [diag] sending HELLO_REQ to %1:%2")
-                   .arg(ipToString(ip)).arg(udpPort));
+        tallyKad("HELLO_REQ sent");
     }
 
     // sendPacket() tracks HELLO_REQ / HELLO_RES for us — see
@@ -384,9 +383,11 @@ void KademliaUDPListener::processPacket(const uint8* data, uint32 len, uint32 ip
             process_KADEMLIA2_FIREWALLUDP(payload, payloadLen, ip, senderKey);
             break;
         default:
-            logKad(QStringLiteral("Kad: Unknown opcode 0x%1 from %2:%3")
-                       .arg(opcode, 2, 16, QChar(u'0'))
-                       .arg(ipToString(ip)).arg(udpPort));
+            // Counted: mostly 0x20, Kad1 KADEMLIA_REQ from very old clients (MFC drops it silently)
+            if (isKadLoggingEnabled())
+                tallyKad(opcode == 0x20 ? std::string("Kad1 KADEMLIA_REQ (0x20, old client) ignored")
+                                        : QStringLiteral("unknown opcode 0x%1 ignored")
+                                              .arg(opcode, 2, 16, QChar(u'0')).toStdString());
             break;
         }
     } catch (const FileException& ex) {
@@ -1052,10 +1053,10 @@ void KademliaUDPListener::process_KADEMLIA2_HELLO_RES(const uint8* data, uint32 
         addContact_KADEMLIA2(data, len, ip, udpPort, &version, senderKey,
                              ipVerified, true, false, &sendACK, &contactID);
 
-    // Pairs with "[diag] sending HELLO_REQ" — shows which pings get answered (issue #64)
-    logKad(QStringLiteral("Kad: [diag] HELLO_RES from %1:%2 v%3 keyOK=%4 added=%5")
-               .arg(ipToString(ip)).arg(udpPort).arg(version)
-               .arg(int(validReceiverKey)).arg(int(addedOrUpdated)));
+    // Pairs with "HELLO_REQ sent" in the tally — shows which pings get answered (issue #64)
+    tallyKad(addedOrUpdated ? "HELLO_RES (added)" : "HELLO_RES (not added)");
+    if (!validReceiverKey)
+        tallyKad("HELLO_RES without valid key");
 
     if (sendACK) {
         // The remote asked us to prove we are not a spoofed contact. Reply with
@@ -1269,8 +1270,7 @@ void KademliaUDPListener::process_KADEMLIA2_RES(const uint8* data, uint32 len, u
                    .arg(ipToString(ip)).arg(udpPort));
         return;
     }
-    logKad(QStringLiteral("Kad: KADEMLIA2_RES from %1:%2, %3 bytes")
-               .arg(ipToString(ip)).arg(udpPort).arg(len));
+    tallyKad("KADEMLIA2_RES");   // the search's end line counts its answers
     countKad(&KadCounters::lookupResponses);
 
     if (len < 17) // 16 (target) + 1 (count)
@@ -1529,9 +1529,7 @@ void KademliaUDPListener::process_KADEMLIA2_SEARCH_RES(const uint8* data, uint32
     UInt128 target = io::readUInt128(io);
     uint16 count = io.readUInt16();
 
-    logKad(QStringLiteral("Kad: SEARCH_RES from %1:%2, target=%3, count=%4")
-               .arg(ipToString(ip)).arg(udpPort)
-               .arg(target.toHexString()).arg(count));
+    tallyKad("SEARCH_RES");   // the search's end line counts its results
 
     // The target is public, so matching on it alone lets any host feed a running
     // search. Take results only from a node this search sent its request to.
@@ -1566,7 +1564,7 @@ void KademliaUDPListener::process_KADEMLIA2_PUBLISH_KEY_REQ(const uint8* data, u
         return;
 
     // The IP is the publisher's vote: trust value, name popularity, AICH hash.
-    logReceiverKey("PUBLISH_KEY_REQ", ip, udpPort);
+    logReceiverKey("PUBLISH_KEY_REQ");
 
     SafeMemFile io(data, len);
     UInt128 keyID = io::readUInt128(io);
@@ -1660,7 +1658,7 @@ void KademliaUDPListener::process_KADEMLIA2_PUBLISH_SOURCE_REQ(const uint8* data
     // ToDo: refuse without a valid receiver key (audit 9c) once most publishers
     // echo our key. Stock clients send key 0 to RES-learned nodes; logged to
     // measure the share.
-    logReceiverKey("PUBLISH_SOURCE_REQ", ip, udpPort);
+    logReceiverKey("PUBLISH_SOURCE_REQ");
 
     SafeMemFile io(data, len);
     uint8 load = 0;
@@ -1845,8 +1843,7 @@ void KademliaUDPListener::process_KADEMLIA2_PUBLISH_RES(const uint8* data, uint3
     UInt128 target = io::readUInt128(io);
     uint8 load = io.readUInt8();
 
-    logKad(QStringLiteral("Kad: PUBLISH_RES from %1:%2, target=%3, load=%4")
-               .arg(ipToString(ip)).arg(udpPort).arg(target.toHexString()).arg(load));
+    tallyKad("PUBLISH_RES");   // the search's end line has count and load
     SearchManager::processPublishResult(target, load, true);
 
     // Check if the remote node requests an ACK
@@ -1889,7 +1886,7 @@ void KademliaUDPListener::process_KADEMLIA2_PUBLISH_NOTES_REQ(const uint8* data,
         return;
 
     // Notes collapse per IP: a forged IP replaces that host's note.
-    logReceiverKey("PUBLISH_NOTES_REQ", ip, udpPort);
+    logReceiverKey("PUBLISH_NOTES_REQ");
 
     SafeMemFile io(data, len);
     uint8 load = 0;
@@ -1987,7 +1984,7 @@ void KademliaUDPListener::process_KADEMLIA_FIREWALLED_REQ(const uint8* data, uin
     // pass that, and v7+ peers have no reason to send 0x50 unkeyed.
     // ToDo: stop answering unkeyed FIREWALLED_REQ altogether around 2027-12, when
     // pre-v7 Kad peers have gone (check the census share first).
-    logReceiverKey("FIREWALLED_REQ", ip, udpPort);
+    logReceiverKey("FIREWALLED_REQ");
     if (!m_rxKeyValid) {
         const auto* rz = Kademlia::getInstanceRoutingZone();
         const Contact* c = rz ? rz->getContact(ip, udpPort, false) : nullptr;
@@ -2030,7 +2027,7 @@ void KademliaUDPListener::process_KADEMLIA_FIREWALLED2_REQ(const uint8* data, ui
         return;
 
     // As FIREWALLED_REQ: the TCP check dials the claimed IP.
-    logReceiverKey("FIREWALLED2_REQ", ip, udpPort);
+    logReceiverKey("FIREWALLED2_REQ");
 
     // Every sender (MFC, aMule, eMuleAI, us) sends this only from a hello handler,
     // keyed with the key from that hello, and only to v7+ (which have keys). No
@@ -2128,7 +2125,7 @@ void KademliaUDPListener::process_KADEMLIA_FINDBUDDY_REQ(const uint8* data, uint
     }
 
     // A forged claim takes a pending claim slot (oldest evicted) for the claimed IP.
-    logReceiverKey("FINDBUDDY_REQ", ip, udpPort);
+    logReceiverKey("FINDBUDDY_REQ");
 
     auto* prefs = Kademlia::getInstancePrefs();
     auto* clientList = Kademlia::getClientList();
@@ -2288,7 +2285,7 @@ void KademliaUDPListener::process_KADEMLIA_CALLBACK_REQ(const uint8* data, uint3
         return;
 
     // The IP is relayed as the dial target: a forged one makes our buddy dial it.
-    logReceiverKey("CALLBACK_REQ", ip, 0);
+    logReceiverKey("CALLBACK_REQ");
 
     auto* clientList = Kademlia::getClientList();
     if (!clientList)
@@ -2306,8 +2303,7 @@ void KademliaUDPListener::process_KADEMLIA_CALLBACK_REQ(const uint8* data, uint3
     checkID.toByteArray(buddyIDBytes);
     auto* buddy = clientList->findServedBuddy(buddyIDBytes);
     if (!buddy) {
-        logKad(QStringLiteral("Kad: CALLBACK_REQ from %1 — no connected buddy with that ID, ignoring")
-                   .arg(ipToString(ip)));
+        tallyKad("CALLBACK_REQ for no buddy of ours (ignored)");
         return;
     }
     // Per sender and buddy: the buddy dials the sender's address, which UDP can forge.
@@ -2453,21 +2449,19 @@ void KademliaUDPListener::sendVerifyHello(const UInt128& contactID, uint32 ip, u
         sendMyDetails(KADEMLIA2_HELLO_REQ, ip, udpPort, version, KadUDPKey(), nullptr, false);
 }
 
-void KademliaUDPListener::logReceiverKey(const char* request, uint32 ip, uint16 udpPort) const
+void KademliaUDPListener::logReceiverKey(const char* request) const
 {
     if (!isKadLoggingEnabled())
         return;
     // valid: echoed our key for this IP. missing: key 0 (no key for us, e.g. stock
     // client to a RES-learned node). wrong: a key, not ours for this IP (sender's IP
     // changed since, or forged). unencrypted: no keys at all (Kad < 6 or plain).
+    // Counted, not one line per packet: the minute's tally line lists them.
     const char* state = m_rxKeyValid ? "valid"
                       : m_rxKeySent  ? "wrong"
                       : m_rxEncrypted ? "missing"
                                       : "unencrypted";
-    const QString from = udpPort ? QStringLiteral("%1:%2").arg(ipToString(ip)).arg(udpPort)
-                                 : ipToString(ip);
-    logKad(QStringLiteral("Kad: %1 from %2 — receiver key %3")
-               .arg(QLatin1StringView(request), from, QLatin1StringView(state)));
+    tallyKad(std::string(request) + " in, receiver key " + state);
 }
 
 void KademliaUDPListener::chargeOutbound(uint32 destIP, uint8 opcode)

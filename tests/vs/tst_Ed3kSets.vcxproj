@@ -178,6 +178,7 @@
   <ItemGroup>
     <ClCompile Include="..\tst_Ed3kSets.cpp" />
     <ClCompile Include="..\..\src\daemon\Ed3kSetsBridge.cpp" />
+    <ClCompile Include="..\..\src\daemon\Ed3kDownloadsBridge.cpp" />
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="..\tst_Ed3kSets.cpp.moc.cbt">

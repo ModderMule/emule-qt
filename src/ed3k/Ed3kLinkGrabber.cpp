@@ -123,10 +123,17 @@ bool Ed3kLinkGrabber::canDeepCrawl() const
 
 quint64 Ed3kLinkGrabber::grab(const QString& text, const QString& source, bool deep, const QString& package,
                               const QStringList& passwords, Mode mode, bool clipboard, bool paused,
-                              const QString& destDir)
+                              const QString& destDir, QString* why)
 {
-    if (!m_resolver || text.size() > kMaxTextBytes)
+    const auto refuse = [why](QString reason) -> quint64 {
+        if (why)
+            *why = std::move(reason);
         return 0;
+    };
+    if (!m_resolver)
+        return refuse(QStringLiteral("no resolver"));
+    if (text.size() > kMaxTextBytes)
+        return refuse(QStringLiteral("the text is too long (over %1 characters)").arg(kMaxTextBytes));
     QStringList urls = Ed3kHosterJoin::linksIn(text);
     // already in the list: nothing to crawl (a folder link is crawled again: it may have grown)
     if (mode == Mode::List)
@@ -134,8 +141,13 @@ quint64 Ed3kLinkGrabber::grab(const QString& text, const QString& source, bool d
     // the clipboard (also at start: a link copied before the restart): not what is or was a download
     if (clipboard)
         urls.removeIf([this](const QString& u) { return knownToBackend(u); });
-    if (urls.isEmpty() || m_queue.size() + urls.size() > kMaxQueuedCrawls)
-        return 0;
+    if (urls.isEmpty())
+        return refuse(QStringLiteral("no new links"));
+    if (m_queue.size() + urls.size() > kMaxQueuedCrawls)
+        return refuse(QStringLiteral("too many links: %1 new, %2 still waiting to be crawled, at most %3")
+                          .arg(urls.size())
+                          .arg(m_queue.size())
+                          .arg(kMaxQueuedCrawls));
     const quint64 token = m_nextToken++;
     Grab g;
     g.source = source.left(1024);

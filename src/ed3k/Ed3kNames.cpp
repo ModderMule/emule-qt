@@ -3,9 +3,11 @@
 
 #include "Ed3kNames.h"
 
+#include "Ed3kManifestFiles.h"
 #include "Ed3kMediaFiles.h"
 #include "Ed3kPlumbing.h"
 #include "Ed3kSession.h"
+#include "Ed3kSetManifest.h"
 #include "Ed3kSets.h"
 #include "Ed3kStore.h"
 
@@ -37,6 +39,7 @@ namespace {
 const QString kListOwner = QStringLiteral("list");
 const QString kSiteOwner = QStringLiteral("site");
 const QString kMediaOwner = QStringLiteral("media");
+const QString kPinnedOwner = QStringLiteral("pinned");   // set versions of the media server
 /// host-side mirrors (not credentials): followed lists, petnames
 const QString kListsFile = QStringLiteral("name-lists.dat");
 const QString kPetnamesFile = QStringLiteral("name-petnames.dat");
@@ -134,12 +137,7 @@ void Ed3kNames::stop()
         for (const auto& [topic, key] : m_siteTopics)
             if (!user.sites.contains(key))
                 (void)e->setUnfollow(topic);
-    if (auto* e = m_session.engine())
-        for (const auto& [topic, roots] : m_pinnedTopics)
-            if (!m_siteTopics.contains(topic))
-                (void)e->setUnfollow(topic);
-    m_pinnedTopics.clear();
-    m_pinnedFollow.clear();
+    m_pinned.clear();   // closeAll() ends their fetches
     closeAll();
     m_dnsGen.reset();   // late DNS answers of this run are dropped
     m_resolved.clear();
@@ -556,7 +554,13 @@ void Ed3kNames::expireSites()
 
 void Ed3kNames::keepUserSets(Ed3kSets* sets)
 {
+    if (m_userSets)
+        m_userSets->setFollowUser({});
     m_userSets = sets;
+    if (sets)
+        sets->setFollowUser([self = QPointer<Ed3kNames>(this)](const ffi::Topic& topic, bool pinned) {
+            return self && self->keepFollow(topic, pinned);
+        });
 }
 
 void Ed3kNames::setSiteManifest(const ffi::Key32& key, const QByteArray& id, const QByteArray& manifest)
@@ -671,21 +675,26 @@ bool Ed3kNames::hasPinnedManifest(const ffi::Root& b3) const
     return m_mediaCache->hasManifest(pinnedKey(b3));
 }
 
-bool Ed3kNames::followPinned(const ffi::Key32& key, const QByteArray& id, const ffi::Root& b3, std::uint64_t sz)
+bool Ed3kNames::fetchPinned(const ffi::Key32& key, const QByteArray& id, const ffi::Root& b3, std::uint64_t sz)
 {
-    if (m_mediaCache->hasManifest(pinnedKey(b3)) || m_pinnedFollow.contains(b3))
+    if (m_mediaCache->hasManifest(pinnedKey(b3)) || m_pinned.contains(b3))
         return true;
-    auto* e = m_session.engine();
-    if (!e || !m_started || id.isEmpty() || sz == 0)
+    if (!m_session.engine() || !m_started || id.isEmpty() || sz == 0 || sz > Ed3kManifestFiles::kFileMax)
         return false;
-    // chaintube.md §3.2: the core takes only this version, signed by key, with this id
-    const auto topic = e->setFollowPinned(m_session.now(), key, spanOf(id), b3, sz, ffi::SetPolicy::Ask);
-    if (!topic) {
-        logDebug([&]() -> QString { return QStringLiteral("pinned set version not followed (error %1)").arg(errorName(topic.error())); });
+    // was: e->setFollowPinned(...): the engine has one follow per set, so this one pinned (and
+    // then ended) the follow of the user's set or website. The version is a file by its root.
+    // here already (a b3-only lookup fetched it as a member)
+    if (const auto file = siteMember(b3)) {
+        m_pinned[b3] = Pinned{key, id};
+        onPinnedFile(b3, *file);
+        return true;
+    }
+    // on its way as a member: taken when it is in
+    if (!downloading(b3) && !fetchBlob(b3, sz, kPinnedOwner, 0, Ed3kManifestFiles::kFileMax)) {
+        logDebug(QStringLiteral("pinned set version not fetched"));
         return false;
     }
-    m_pinnedTopics[*topic].insert(b3);
-    m_pinnedFollow[b3] = *topic;
+    m_pinned[b3] = Pinned{key, id};
     pumpSession();
     return true;
 }
@@ -693,7 +702,7 @@ bool Ed3kNames::followPinned(const ffi::Key32& key, const QByteArray& id, const 
 void Ed3kNames::setPinnedManifest(const ffi::Root& b3, const QByteArray& manifest)
 {
     m_mediaCache->putManifest(pinnedKey(b3), manifest);
-    dropPinned(b3);
+    m_pinned.erase(b3);
     emit pinnedReady(toBytes(b3.bytes));
 }
 
@@ -714,6 +723,8 @@ bool Ed3kNames::fetchMediaMember(const ffi::Root& root, std::uint64_t size)
 
 void Ed3kNames::dropMemberFetch(const ffi::Root& root)
 {
+    if (m_pinned.contains(root))
+        return;   // a set version waits for it too
     if (const Download* d = downloadOf(root); d && d->inMemory && (d->owner == kSiteOwner || d->owner == kMediaOwner)) {
         logDebug([&]() -> QString { return QStringLiteral("member fetch of %1 B ended: nobody waits for it").arg(d->size); });
         stopDownload(root);
@@ -771,6 +782,8 @@ void Ed3kNames::onBlobFetched(const QString& owner, int member, const ffi::Root&
         pumpSession();
         return;
     }
+    if (m_pinned.contains(root))
+        onPinnedFile(root, data);
     if (owner == kSiteOwner || owner == kMediaOwner) {
         keepMember(root, data, false, owner == kMediaOwner);
         emit siteMemberReady(toBytes(root.bytes));
@@ -802,11 +815,6 @@ void Ed3kNames::saveOwner(const QString& owner)
 void Ed3kNames::onNameEvent(const ffi::Event& ev, bool* handled)
 {
     namespace e = ffi::event;
-    // a pinned version first: a site may follow the same set (then both see it)
-    if (onPinnedEvent(ev)) {
-        *handled = true;
-        return;
-    }
     if (const auto* q = std::get_if<e::NameDns>(&ev)) {
         *handled = true;
         onDns(*q);
@@ -962,35 +970,25 @@ void Ed3kNames::onSiteManifest(const ffi::Topic& topic, const ffi::Bytes& file)
     emit siteChanged(toBytes(it->second.key), it->second.id);
 }
 
-bool Ed3kNames::onPinnedEvent(const ffi::Event& ev)
+bool Ed3kNames::isPinnedVersion(const QByteArray& file, const ffi::Key32& key, const QByteArray& id)
 {
-    namespace e = ffi::event;
-    if (const auto* sm = std::get_if<e::SetManifest>(&ev)) {
-        const auto t = m_pinnedTopics.find(sm->set);
-        if (t == m_pinnedTopics.end() || !t->second.contains(sm->root))
-            return false;
-        const bool site = m_siteTopics.contains(sm->set);
-        // the core checked key, id, root and size (chaintube.md §3.2)
-        setPinnedManifest(sm->root, QByteArray(reinterpret_cast<const char*>(sm->file.data()), qsizetype(sm->file.size())));
-        return !site;
+    // chaintube.md §3.2 step 3: signed by key, with this id (the root: checked by the fetch)
+    if (!Ed3kManifestFiles::isValid(file))
+        return false;
+    const auto m = Ed3kSetManifest::parse(file);
+    return m && m->id == id && keyFrom(m->key) == key;
+}
+
+void Ed3kNames::onPinnedFile(const ffi::Root& b3, const QByteArray& file)
+{
+    const Pinned p = m_pinned.at(b3);
+    if (isPinnedVersion(file, p.key, p.id)) {
+        setPinnedManifest(b3, file);
+        return;
     }
-    if (const auto* sr = std::get_if<e::SetManifestRefused>(&ev)) {
-        const auto t = m_pinnedTopics.find(sr->set);
-        if (t == m_pinnedTopics.end())
-            return false;
-        const bool site = m_siteTopics.contains(sr->set);
-        // Unavailable: the core tries again; the media server's wait ends it
-        if (sr->why == ffi::ManifestRefusal::Unavailable)
-            return !site;
-        logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: a pinned set version was refused (%1)").arg(int(sr->why)); });
-        const std::set<ffi::Root> roots = t->second;
-        for (const ffi::Root& b3 : roots) {
-            dropPinned(b3);
-            emit pinnedRefused(toBytes(b3.bytes), int(sr->why));
-        }
-        return !site;
-    }
-    return false;
+    logEd3kDebug(QStringLiteral("ed3k: a pinned set version was refused: not of its set"));
+    m_pinned.erase(b3);
+    emit pinnedRefused(toBytes(b3.bytes));
 }
 
 bool Ed3kNames::memberFetchFits(std::uint64_t size, std::uint64_t max) const
@@ -1002,26 +1000,24 @@ bool Ed3kNames::memberFetchFits(std::uint64_t size, std::uint64_t max) const
     return false;
 }
 
-void Ed3kNames::dropPinned(const ffi::Root& b3)
+bool Ed3kNames::keepFollow(const ffi::Topic& topic, bool pinned)
 {
-    const auto f = m_pinnedFollow.find(b3);
-    if (f == m_pinnedFollow.end())
-        return;
-    const ffi::Topic topic = f->second;
-    m_pinnedFollow.erase(f);
-    auto& roots = m_pinnedTopics[topic];
-    roots.erase(b3);
-    if (!roots.empty())
-        return;
-    m_pinnedTopics.erase(topic);
-    // the version is held (or refused): no head to follow (a website's follow stays); after
-    // the engine's poll this may run in
-    QTimer::singleShot(0, this, [this, topic] {
-        if (m_pinnedTopics.contains(topic) || m_siteTopics.contains(topic))
-            return;
-        if (auto* e = m_session.engine())
-            (void)e->setUnfollow(topic);
-    });
+    const auto t = m_siteTopics.find(topic);
+    if (t == m_siteTopics.end())
+        return false;
+    auto* e = m_session.engine();
+    const auto it = m_sites.find(t->second);
+    if (!pinned || !e || it == m_sites.end())
+        return true;
+    // a pinned follow never takes a newer head: followed anew for the website
+    (void)e->setUnfollow(topic);
+    m_siteTopics.erase(t);
+    Site& s = it->second;
+    s.topic.reset();
+    const qint64 shownAt = s.shownAt;
+    (void)followSite(s.key, s.id);
+    s.shownAt = shownAt;   // no request came
+    return true;
 }
 
 void Ed3kNames::keepMember(const ffi::Root& root, const QByteArray& data, bool fromDisk, bool media)

@@ -919,10 +919,23 @@ int IPFilter::removeRanges(std::vector<uint32> starts4, std::vector<std::array<u
 
 void IPFilter::logLastHit(QStringView context) const
 {
-    if (!thePrefs.logFilteredIPs())
+    if (!thePrefs.logFilteredIPs() || !shouldLogHit(m_lastHitAddress))
         return;
-    logDebug([&]() -> QString { return QStringLiteral("IPFilter(%1): Filtered IP=%2 - IP filter (%3)")
-                 .arg(context, ipstr(m_lastHitAddress), lastHitDescription()); });
+    logDebug([&]() -> QString { return QStringLiteral("IPFilter: filtered %1 (%2) — %3; more from it are not logged for %4 min")
+                 .arg(ipstr(m_lastHitAddress), lastHitDescription(), context.toString(), QString::number(kHitLogMs / 60000)); });
+}
+
+bool IPFilter::shouldLogHit(const Address& addr) const
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QMutexLocker locker(&m_loggedHitsLock);
+    if (m_loggedHits.size() > 4096)
+        m_loggedHits.removeIf([now](const auto& it) { return now - it.value() >= kHitLogMs; });
+    qint64& at = m_loggedHits[addr.toString()];
+    if (at != 0 && now - at < kHitLogMs)
+        return false;
+    at = now;
+    return true;
 }
 
 QString IPFilter::lastHitDescription() const

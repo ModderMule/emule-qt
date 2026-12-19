@@ -211,9 +211,10 @@ QCborValue grabberRequest(const IpcMessage& msg, QString* error)
         const quint64 token = g.grab(msg.fieldString(0), msg.fieldString(1), msg.field(2).toBool(), msg.fieldString(3),
                                      pw, ask ? ed3k::Ed3kLinkGrabber::Mode::Ask : ed3k::Ed3kLinkGrabber::Mode::List,
                                      msg.field(6).toBool(), msg.field(7).toBool(),
-                                     addDir(msg.fieldString(8), msg.field(9).toBool(), true));
+                                     addDir(msg.fieldString(8), msg.field(9).toBool(), true), error);
         if (token == 0) {
-            *error = QStringLiteral("no new links");
+            if (error->isEmpty())
+                *error = QStringLiteral("no new links");
             return {};
         }
         return QCborMap{{QStringLiteral("token"), qint64(token)}};

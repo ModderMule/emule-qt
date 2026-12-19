@@ -2697,20 +2697,6 @@ void UpDownClient::connect(std::shared_ptr<StreamTransport> transport)
     QObject::connect(reqSocket, &ClientReqSocket::socketConnected,
                      this, &UpDownClient::connectionEstablished);
 
-    // Monitor all QAbstractSocket state changes for debugging
-    QObject::connect(reqSocket, &QAbstractSocket::stateChanged,
-                     this, [reqSocket](QAbstractSocket::SocketState state) {
-        static const char* stateNames[] = {
-            "UnconnectedState", "HostLookupState", "ConnectingState",
-            "ConnectedState", "BoundState", "ListeningState", "ClosingState"
-        };
-        const char* name = (state >= 0 && state <= 6) ? stateNames[state] : "Unknown";
-        logDebug([&]() -> QString { return QStringLiteral("Socket state → %1 for %2:%3 (fd=%4)")
-                     .arg(QLatin1String(name),
-                          argStr(reqSocket->peerAddress().toString()),
-                          argStr(reqSocket->peerPort()),
-                          argStr(reqSocket->socketDescriptor())); });
-    });
 
     // Set up connection encryption if the peer supports/requests it and we have their hash.
     // MFC BaseClient.cpp:1487-1491.
@@ -2883,7 +2869,7 @@ void UpDownClient::connectionEstablished()
             kad::logKad(QStringLiteral("Kad: serving buddy %1").arg(kadBuddyInfo()));
         break;
     case KadState::ConnectingFwCheckUDP:
-        logDebug(QStringLiteral("connectionEstablished: KadState → FwCheckUDP, sending FW check request"));
+        kad::logKad(QStringLiteral("Kad: connected to %1 for the UDP firewall check, sending request").arg(argStr(userAddress().toString())));
         setKadState(KadState::FwCheckUDP);
         sendFirewallCheckUDPRequest();
         break;
@@ -6888,9 +6874,9 @@ void UpDownClient::sendKadCallback()
                                      Endpoint(m_buddyAddress, m_buddyPort),
                                      false, nullptr, true, 0);
     setDownloadState(DownloadState::WaitCallbackKad);
-    logDebug([&]() -> QString { return QStringLiteral("tryToConnect: KAD CALLBACK via buddy %1:%2%3")
-                 .arg(argStr(m_buddyAddress.toQHostAddress().toString()), argStr(m_buddyPort),
-                      argStr(send ? QString() : QStringLiteral(" — not sent, relay limit"))); });
+    kad::logKad(QStringLiteral("Kad: callback request via buddy %1:%2%3")
+                    .arg(argStr(m_buddyAddress.toQHostAddress().toString()), argStr(m_buddyPort),
+                         argStr(send ? QString() : QStringLiteral(" — not sent, relay limit"))));
 }
 
 bool UpDownClient::serverCallbackKnownStale() const

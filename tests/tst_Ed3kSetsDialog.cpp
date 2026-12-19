@@ -22,6 +22,8 @@
 #include <QTest>
 #include <QTreeWidget>
 
+#include <algorithm>
+
 using namespace eMule;
 
 namespace {
@@ -252,6 +254,14 @@ void tst_Ed3kSetsDialog::addingAFolder()
     QVERIFY(tree);
     QCOMPARE(tree->topLevelItemCount(), 0);
     QVERIFY(dlg.windowTitle().contains(QStringLiteral("Season one")));
+    const auto says = [&dlg](const QString& text) {
+        return std::ranges::any_of(dlg.findChildren<QLabel*>(), [&](const QLabel* l) { return l->text().startsWith(text); });
+    };
+    QVERIFY(says(QStringLiteral("Searching for file list")));
+    set.insert(QStringLiteral("listState"), 2);
+    dlg.setSet(set);
+    QVERIFY(says(QStringLiteral("File list not found yet")));
+    set.insert(QStringLiteral("listState"), 0);
 
     set.insert(QStringLiteral("members"), members);
     dlg.setSet(set);

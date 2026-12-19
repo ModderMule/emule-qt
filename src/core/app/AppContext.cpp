@@ -268,7 +268,7 @@ void AppContext::recordServerObservedIP(const Address& candidate, const Address&
 
     const std::size_t bestCount = recomputeServerCorroboratedIP();
     const std::size_t threshold = serverConfirmThreshold();
-    logDebug([&]() -> QString { return QStringLiteral("Public IPv4: server %1 observes us at %2 (%3/%4 distinct servers)")
+    logDebug([&]() -> QString { return QStringLiteral("Public IPv4: server %1 observes us at %2 (%3 server(s) agree, %4 needed)")
                  .arg(argStr(who), argStr(candidate.toString()),
                       argStr(m_ipv4ServerVotes.voterCount(candidate)),
                       argStr(threshold)); });
@@ -388,13 +388,17 @@ void AppContext::setPublicIPv6Local(const Address& addr)
 
 void AppContext::setLocalIPv6Addresses(std::vector<Address> addrs)
 {
+    // the refresh runs every few minutes: a line at the first and when the set changed
+    static bool s_logged = false;
+    const bool changed = !std::exchange(s_logged, true) || addrs != m_localIPv6;
     m_localIPv6 = std::move(addrs);
 
     QStringList names;
     names.reserve(static_cast<qsizetype>(m_localIPv6.size()));
     for (const Address& a : m_localIPv6)
         names.append(a.toString());
-    logDebug([&]() -> QString { return QStringLiteral("IPv6: local interface set refreshed: %1 global address(es)%2")
+    if (changed)
+        logDebug([&]() -> QString { return QStringLiteral("IPv6: local interface set changed: %1 global address(es)%2")
                  .arg(m_localIPv6.size())
                  .arg(names.isEmpty() ? QString()
                                       : QStringLiteral(" (%1)").arg(names.join(QStringLiteral(", ")))); });

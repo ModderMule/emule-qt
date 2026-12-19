@@ -6,6 +6,7 @@
 
 #include "net/natt/NatEnv.h"
 #include "net/natt/NatRendezvous.h"
+#include "kademlia/KadLog.h"
 #include "server/Server.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
@@ -49,7 +50,11 @@ uint32 NatPath::ourID() const
 
 void NatPath::log(const QString& text) const
 {
-    logDebug([&]() -> QString { return QStringLiteral("NAT-T %1: %2").arg(QLatin1StringView(pathName(kind())), text); });
+    // the Kad buddy path is Kad traffic: the Kad log, not the verbose one
+    if (kind() == PathKind::KadBuddy)
+        kad::logKad(QStringLiteral("NAT-T %1: %2").arg(QLatin1StringView(pathName(kind())), text));
+    else
+        logDebug([&]() -> QString { return QStringLiteral("NAT-T %1: %2").arg(QLatin1StringView(pathName(kind())), text); });
 }
 
 bool NatPath::repeatDue(const Attempt& attempt, uint64 intervalMs, uint32 maxCount) const

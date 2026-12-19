@@ -3,6 +3,7 @@
 
 #include "utils/CrashHandler.h"
 
+#include "utils/BuildId.h"
 #include "utils/Log.h"
 
 #include <QDir>
@@ -24,6 +25,7 @@ static char s_crashDir[PATH_MAX] = {};
 static char s_crashDirQString[PATH_MAX] = {};
 // Why std::terminate / abort ran, for the crash file; empty = a plain signal/exception
 static char s_fatalReason[512] = {};
+static char s_buildId[80] = {};   // executableBuildId(), set at install
 
 static void setFatalReason(const char* reason)
 {
@@ -166,6 +168,10 @@ void crashSignalHandler(int sig)
 
     writeStr(fd, "Time: ");
     writeStr(fd, ts);
+    if (s_buildId[0]) {
+        writeStr(fd, "\nBuild-id: ");
+        writeStr(fd, s_buildId);
+    }
     if (s_fatalReason[0]) {
         writeStr(fd, "\nReason: ");
         writeStr(fd, s_fatalReason);
@@ -360,6 +366,12 @@ void CrashHandler::install(const QString& crashDir)
     if (dirBytes.size() < PATH_MAX) {
         memcpy(s_crashDir, dirBytes.constData(), static_cast<size_t>(dirBytes.size()));
         s_crashDir[dirBytes.size()] = '\0';
+    }
+
+    // the stack's "+0x…" frames resolve against the debug file of exactly this build
+    if (const QByteArray id = executableBuildId().toLatin1(); id.size() < qsizetype(sizeof(s_buildId))) {
+        memcpy(s_buildId, id.constData(), static_cast<size_t>(id.size()));
+        s_buildId[id.size()] = '\0';
     }
 
     // Store for QString accessor

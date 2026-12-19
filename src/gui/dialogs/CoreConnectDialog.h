@@ -30,6 +30,8 @@ public:
     void setTarget(const QString& address, uint16_t port, const QString& token);
     /// Lost-connection mode: other header text and a Retry Last Core button.
     void setLastCoreAvailable(bool available);
+    /// false: opened by hand while the GUI runs on, so the button reads Cancel, not Exit.
+    void setExitQuits(bool quits);
 
 signals:
     /// Retry Last Core clicked; the dialog stays open until connected.

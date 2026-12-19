@@ -91,6 +91,8 @@ Search::~Search()
     if (m_pointerDone)
         finishPointerLookup(std::nullopt);
 
+    logEnd();
+
     // Feed the experimental user estimate with the closest node that answered us.
     // Only lookups that converge on a target count. MFC Search.cpp:96-111.
     switch (m_type) {
@@ -591,9 +593,7 @@ void Search::go(uint32 maxToSend)
         const UInt128 kthResponded = std::next(m_responded.begin(), needed - 1)->first;
         const UInt128 closestPossible = m_possible.begin()->first;
         if (!(closestPossible < kthResponded)) {
-            logKad(QStringLiteral("Kad search %1: converged — best=%2 responded=%3 possible=%4 tried=%5")
-                       .arg(argStr(m_searchID), argStr(m_best.size()), argStr(m_responded.size()),
-                            argStr(m_possible.size()), argStr(m_tried.size())));
+            m_endReason = "converged";
             prepareToStop();
             return;
         }
@@ -696,10 +696,11 @@ void Search::processResponse(uint32 fromIP, uint16 fromPort, const ContactArray&
             theApp.kadNodeCensus->noteContacted(pFromContact->getClientID(), pFromContact->address());
     }
 
-    logKad(QStringLiteral("Kad search %1: response from %2:%3 — sender %4, +%5 contacts, best=%6 responded=%7 possible=%8")
-               .arg(argStr(m_searchID), argStr(ipToString(fromIP)), argStr(fromPort),
-                    argStr(pFromContact ? QStringLiteral("found") : QStringLiteral("NOT found")),
-                    argStr(results.size()), argStr(m_best.size()), argStr(m_responded.size()), argStr(m_possible.size())));
+    // One summary line at the end (~Search), not one per answer
+    ++m_logResponses;
+    m_logContacts += static_cast<uint32>(results.size());
+    if (!pFromContact)
+        ++m_logStrangers;
 
     // Firewall-check responses are handed to the UDP firewall tester by the
     // listener (process_KADEMLIA2_RES). The search itself must NOT query these
@@ -1066,11 +1067,7 @@ void Search::processResultFile(const UInt128& answer, TagList& info)
 
         cb(result);
     }
-
-    logKad(QStringLiteral("Kad search %1: got file source %2, type=%3 IP=%4:%5 buddy=%6:%7")
-               .arg(argStr(m_searchID), argStr(answer.toHexString()), argStr(sourceType),
-                    argStr(ipToString(sourceIP)), argStr(sourcePort),
-                    argStr(ipToString(buddyIP)), argStr(buddyPort)));
+    // counted in m_answers; the search's end line has the total
 }
 
 std::vector<eMule::HttpCacheOffer>
@@ -1289,9 +1286,7 @@ void Search::processResultKeyword(const UInt128& answer, TagList& info, uint32 f
         }
     }
 
-    ++m_answers;
-    logKad(QStringLiteral("Kad: keyword result #%1 from %2:%3, %4 tags (%5 meta)")
-               .arg(m_answers).arg(fromIP).arg(fromPort).arg(info.size()).arg(metaTags.size()));
+    ++m_answers;   // the search's end line has the total
 
     // Report via callback to SearchList
     const auto& cb = Kademlia::kadKeywordResultCallback();
@@ -1390,9 +1385,7 @@ void Search::jumpStart()
     // Check if search has expired
     time_t lifetime = static_cast<time_t>(getLifetime());
     if ((now - m_created) > lifetime) {
-        logKad(QStringLiteral("Kad search %1: lifetime expired (%2s) — best=%3 responded=%4 possible=%5")
-                   .arg(argStr(m_searchID), argStr(now - m_created),
-                        argStr(m_best.size()), argStr(m_responded.size()), argStr(m_possible.size())));
+        m_endReason = "lifetime over";
         prepareToStop();
         return;
     }
@@ -1694,10 +1687,7 @@ void Search::storePacket(bool flushRemaining)
         switch (m_type) {
         case SearchType::Keyword: {
             // Action phase: send KADEMLIA2_SEARCH_KEY_REQ to closest responded contacts
-            logKad(QStringLiteral("Kad search %1: SEARCH_KEY_REQ → %2:%3 dist=%4")
-                       .arg(argStr(m_searchID),
-                            argStr(contact->address().toString()), argStr(contact->getUDPPort()),
-                            argStr(dist.toHexString())));
+            ++m_logActions;
             SafeMemFile packet;
             io::writeUInt128(packet, m_target);
             // Position marker with 0x8000 flag indicating search terms follow
@@ -1796,10 +1786,7 @@ void Search::storePacket(bool flushRemaining)
                 packet.writeUInt16(packetFileCount);
                 packet.seek(endPos, 0);
 
-                logKad(QStringLiteral("Kad search %1: PUBLISH_KEY_REQ → %2:%3, %4 files")
-                           .arg(argStr(m_searchID),
-                                argStr(contact->address().toString()), argStr(contact->getUDPPort()),
-                                argStr(packetFileCount)));
+                ++m_logActions;
                 UInt128 pubKeyClientID = contact->getClientID();
                 udpListener->sendPacket(packet, KADEMLIA2_PUBLISH_KEY_REQ,
                                         contact->address().toUint32(), contact->getUDPPort(),
@@ -1837,8 +1824,7 @@ void Search::storePacket(bool flushRemaining)
                 }
                 io::writeUInt128(packet, prefs->clientHash());
                 io::writeKadTagList(packet, tags);
-                logKad(QStringLiteral("Kad search %1: pointer PUBLISH_SOURCE_REQ → %2:%3")
-                           .arg(argStr(m_searchID), argStr(contact->address().toString()), argStr(contact->getUDPPort())));
+                ++m_logActions;
                 UInt128 pubPtrClientID = contact->getClientID();
                 udpListener->sendPacket(packet, KADEMLIA2_PUBLISH_SOURCE_REQ,
                                         contact->address().toUint32(), contact->getUDPPort(),
@@ -1917,12 +1903,7 @@ void Search::storePacket(bool flushRemaining)
             }
 
             io::writeKadTagList(packet, tags);
-            logKad(QStringLiteral("Kad search %1: PUBLISH_SOURCE_REQ → %2:%3, pktLen=%4 tags=%5 srcType=%6")
-                       .arg(argStr(m_searchID),
-                            argStr(contact->address().toString()), argStr(contact->getUDPPort()),
-                            argStr(packet.length()),
-                            argStr(tags.size()),
-                            argStr(tags.empty() ? 0 : tags[0].intValue())));
+            ++m_logActions;
             {
                 UInt128 pubSrcClientID = contact->getClientID();
                 udpListener->sendPacket(packet, KADEMLIA2_PUBLISH_SOURCE_REQ,
@@ -1964,9 +1945,7 @@ void Search::storePacket(bool flushRemaining)
             }
 
             io::writeKadTagList(packet, tags);
-            logKad(QStringLiteral("Kad search %1: PUBLISH_NOTES_REQ → %2:%3")
-                       .arg(argStr(m_searchID),
-                            argStr(contact->address().toString()), argStr(contact->getUDPPort())));
+            ++m_logActions;
             {
                 UInt128 pubNotesClientID = contact->getClientID();
                 udpListener->sendPacket(packet, KADEMLIA2_PUBLISH_NOTES_REQ,
@@ -1986,10 +1965,7 @@ void Search::storePacket(bool flushRemaining)
             // Crypt target as MFC: without it the packet goes out in clear
             // unless the contact already gave us a UDP key.
             UInt128 clientID = contact->getClientID();
-            logKad(QStringLiteral("Kad search %1: FINDBUDDY_REQ → %2:%3 v%4 dist=%5")
-                       .arg(argStr(m_searchID),
-                            argStr(contact->address().toString()), argStr(contact->getUDPPort()),
-                            argStr(contact->getVersion()), argStr(dist.toHexString())));
+            ++m_logActions;
             udpListener->sendFindBuddyReq(contact->address().toUint32(), contact->getUDPPort(),
                                           contact->getUDPKey(), &clientID);
             // Offers come later by TCP, so each request counts as an answer (MFC Search.cpp:838)
@@ -2204,6 +2180,30 @@ void Search::finishSizeProbe(uint64 size)
     m_sizeProbeDone = nullptr;
     if (done)
         done(size);
+}
+
+void Search::logEnd() const
+{
+    // One line per search: per-answer and per-packet lines folded in here
+    logKad([&]() {
+        QString line = QStringLiteral("Kad search %1 (%2 %3) ended after %4 s%5: %6 asked, %7 answered (+%8 contacts)")
+                           .arg(argStr(m_searchID), getTypeName(m_type), m_target.toHexString().left(8),
+                                argStr(m_created ? time(nullptr) - m_created : 0),
+                                m_endReason ? QStringLiteral(", ") + QLatin1StringView(m_endReason) : QString(),
+                                argStr(m_tried.size()), argStr(m_logResponses), argStr(m_logContacts));
+        if (m_logStrangers)
+            line += QStringLiteral(", %1 from unknown senders").arg(m_logStrangers);
+        if (m_logActions)
+            line += QStringLiteral(", %1 %2 sent").arg(m_logActions)
+                        .arg(m_type == SearchType::StoreFile || m_type == SearchType::StoreKeyword
+                                     || m_type == SearchType::StoreNotes
+                                 ? QStringLiteral("publish requests") : QStringLiteral("requests"));
+        if (m_answers)
+            line += QStringLiteral(", %1 results").arg(m_answers);
+        if (m_totalLoadResponses)
+            line += QStringLiteral(", %1 publish replies (load %2 %)").arg(m_totalLoadResponses).arg(m_totalLoad / m_totalLoadResponses);
+        return line;
+    }());
 }
 
 } // namespace eMule::kad

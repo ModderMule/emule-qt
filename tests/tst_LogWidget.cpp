@@ -51,6 +51,7 @@ private slots:
     void leecherLinesFallBackWhenHidden();
     void onlyTheTabOnScreenIsWanted();
     void activityHighlightsTheTab();
+    void lateLineSortsInAsItsOwnLine();
 };
 
 void tst_LogWidget::ed3kLinesLandInTheirTabs()
@@ -206,6 +207,19 @@ void tst_LogWidget::activityHighlightsTheTab()
 
     bar->setCurrentIndex(kadTab);
     QVERIFY(bar->tabTextColor(kadTab) != QColor(Qt::red));
+}
+
+// A line arriving after newer ones goes where its seqId says, as a line of its own: at the
+// top it was glued onto the old first line, with an empty line above (bug reports 79, 97)
+void tst_LogWidget::lateLineSortsInAsItsOwnLine()
+{
+    LogWidget w;
+    w.appendLog(QStringLiteral("second"), QStringLiteral("t2"), 20);
+    w.appendLog(QStringLiteral("fourth"), QStringLiteral("t4"), 40);
+    w.appendLog(QStringLiteral("first"), QStringLiteral("t1"), 10);
+    w.appendLog(QStringLiteral("third"), QStringLiteral("t3"), 30);
+    // the widget's own "ready" line (seqId = now) sorts after these
+    QVERIFY2(w.logText().startsWith(QStringLiteral("t1 first\nt2 second\nt3 third\nt4 fourth\n")), qPrintable(w.logText()));
 }
 
 QTEST_MAIN(tst_LogWidget)

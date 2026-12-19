@@ -149,6 +149,10 @@ public:
     /// pinned stable address (IPv6SourcePin) unless privacy addressing or a proxy is on.
     void connectToPeer(const Address& addr, uint16 port);
 
+    /// "ip:port" of the peer for the log. Kept from the dial or the connect: once the
+    /// socket errors out Qt reports a null peer (was "peer=:0").
+    [[nodiscard]] QString peerText() const;
+
     /// How many times the send-retry timer has fired on this socket. Exposed for
     /// tests and wakeup diagnostics: a socket that cannot send must back off rather
     /// than retry at a fixed 10 ms. Only touched on the socket's own thread.
@@ -185,6 +189,7 @@ protected:
 
     /// Set while onError() is called for a Qt socket error; the handler takes it.
     std::optional<QAbstractSocket::SocketError> m_socketErrorInFlight;
+    mutable QString m_peerText;   ///< peerText()
 
 private:
     // --- Internal send implementation ---

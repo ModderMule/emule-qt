@@ -97,6 +97,7 @@ QCborMap toCbor(const ed3k::Ed3kSets::Info& i)
         {QStringLiteral("draft"), i.draft},
         {QStringLiteral("canUpdate"), i.canUpdate},
         {QStringLiteral("category"), i.category},
+        {QStringLiteral("listState"), i.listState},   // 0 here, 1 searching, 2 not found yet
         {QStringLiteral("followed"), i.followed},
         {QStringLiteral("policy"), int(i.policy)},
         {QStringLiteral("exts"), strings(i.exts)},

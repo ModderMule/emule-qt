@@ -947,6 +947,10 @@ bool DaemonApp::start()
             m_ipcServer->broadcast(msg);
     });
     Ed3kDownloadsBridge::setSets(m_ed3kSets.get());
+    Ed3kDownloadsBridge::connectSetPushes(*m_ed3kSets, [this](const IpcMessage& msg) {
+        if (m_ipcServer)
+            m_ipcServer->broadcast(msg);
+    }, [this] { return m_ipcServer && m_ipcServer->hasSubscriber(IpcMsgType::PushEd3kDownloads); });
     Ed3kSetsBridge::setSets(m_ed3kSets.get(), m_ed3kLive.get(), m_ed3kSites.get());
     Ed3kSetsBridge::connectPushes(*m_ed3kSets, *m_ed3kLive, m_ed3kSites.get(), [this](const IpcMessage& msg) {
         if (m_ipcServer)
@@ -1203,9 +1207,9 @@ bool DaemonApp::start()
             syncEd3kAliasOnly();   // their ed2k ALIAS alone
         if (!theApp.sharedFileList || m_hosterLanded.blocking())
             return;
-        for (const QString& f : files)
-            if (!theApp.sharedFileList->shareCompletedFile(f))
-                logDebug([&]() -> QString { return QStringLiteral("hoster: %1 is not shared").arg(f); });
+        // one batch: an unpack can land 10k files (per-file adds rewrote sharedfiles.dat each time)
+        for (const QString& f : theApp.sharedFileList->shareCompletedFiles(files))
+            logDebug([&]() -> QString { return QStringLiteral("hoster: %1 is not shared").arg(f); });
     });
     // Move to folder of a done file: its share follows (same name, size and date: no rehash)
     m_hosterJoin->setRelocatedHook([this](const QString& from, const QString& to) {
@@ -1441,9 +1445,12 @@ bool DaemonApp::start()
                 theApp.sharedFileList->dropNeverShared();
             if (!change.released.isEmpty())
                 theApp.sharedFileList->rescanTrees(change.released);
+            QStringList singles;
             for (const QString& f : std::as_const(change.finished))
-                if (!m_btShareGuard.blocks(f) && !theApp.sharedFileList->shouldBeShared(QFileInfo(f).absolutePath(), f, false)
-                    && !theApp.sharedFileList->addSingleSharedFile(f))
+                if (!m_btShareGuard.blocks(f) && !theApp.sharedFileList->shouldBeShared(QFileInfo(f).absolutePath(), f, false))
+                    singles.append(f);
+            if (!singles.isEmpty())   // one batch: a big torrent's files
+                for (const QString& f : theApp.sharedFileList->addSingleSharedFiles(singles))
                     logDebug([&]() -> QString { return QStringLiteral("BitTorrent: %1 is not shared").arg(f); });
             // complete files of an unfinished torrent (a restart): where a shared folder covers them
             for (const QString& f : std::as_const(change.completed))

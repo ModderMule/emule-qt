@@ -58,6 +58,7 @@
 #include <QFileInfo>
 
 #include <algorithm>
+#include <cstring>
 #include <tuple>
 
 
@@ -2960,7 +2961,8 @@ PartFileLoadResult PartFile::loadPartFile(const QString& directory,
         partPath.chop(4);
 
     if (preload ? !preload->partExists : !QFile::exists(partPath)) {
-        logError(QStringLiteral("PartFile::loadPartFile: .part file missing: %1").arg(partPath));
+        // DownloadQueue tells the user once, by name (retireMissingDataMets)
+        logDebug([&]() -> QString { return QStringLiteral("PartFile::loadPartFile: .part file missing: %1").arg(partPath); });
         return PartFileLoadResult::FailedNoAccess;
     }
 
@@ -3505,10 +3507,10 @@ uint32 PartFile::process(uint32 reduceDownload, uint32 counter)
                 setKadFileSearchID(search->getSearchID());
             } else {
                 setKadFileSearchID(0);
-                logKadSourceSearchSkipped(curTick, QStringLiteral("prepareLookup failed"));
+                logKadSourceSearchSkipped(curTick, "prepareLookup failed");
             }
         } else {
-            logKadSourceSearchSkipped(curTick, QString::fromLatin1(skipReason) + skipDetail);
+            logKadSourceSearchSkipped(curTick, skipReason, skipDetail);
         }
     } else if (kadFileSearchID()) {
         kad::SearchManager::stopSearch(kadFileSearchID(), true);
@@ -4866,21 +4868,22 @@ bool PartFile::dropCorruptedPart(uint32 partNumber)
 // logKadSourceSearchSkipped (private)
 // ===========================================================================
 
-void PartFile::logKadSourceSearchSkipped(uint64 curTick, const QString& reason)
+void PartFile::logKadSourceSearchSkipped(uint64 curTick, const char* reason, const QString& detail)
 {
     // process() runs at 10 Hz, so the interesting part is *which* condition is
-    // blocking, not how often. One line per file per interval keeps the Kad tab usable.
-    static constexpr uint32 kKadSkipLogInterval = SEC2MS(30);
+    // blocking, not how often: a line when the reason changes (at most every 30 s),
+    // the same reason again only after 30 min. Was one line per file every 30 s.
+    static constexpr uint64 kChangeInterval = SEC2MS(30);
+    static constexpr uint64 kRepeatInterval = MIN2MS(30);
 
-    if (m_lastKadSkipLogTime != 0 && curTick - m_lastKadSkipLogTime < kKadSkipLogInterval)
+    const bool same = m_lastKadSkipReason && std::strcmp(m_lastKadSkipReason, reason) == 0;
+    if (m_lastKadSkipLogTime != 0 && curTick - m_lastKadSkipLogTime < (same ? kRepeatInterval : kChangeInterval))
         return;
     m_lastKadSkipLogTime = curTick;
+    m_lastKadSkipReason = reason;
 
-    kad::logKad(QStringLiteral("Kad: no source search for %1 — %2 (sources=%3 searchId=%4)")
-                    .arg(argStr(fileName()),
-                         argStr(reason),
-                         argStr(sourceCount()),
-                         argStr(kadFileSearchID())));
+    kad::logKad(QStringLiteral("Kad: no source search for %1 — %2%3 (%4 sources)")
+                    .arg(argStr(fileName()), QLatin1StringView(reason), argStr(detail), argStr(sourceCount())));
 }
 
 // ===========================================================================

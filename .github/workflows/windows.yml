@@ -23,6 +23,12 @@ permissions:
   contents: read
 
 env:
+  # Debug symbols per OS (repo variable KEEP_DEBUG_SYMBOLS_{OS} = 'false' turns it off):
+  # build with debug info and keep it as a private artifact (debug-symbols-*), so a
+  # stall/crash stack from a released build can be symbolised. Default on.
+  # Windows stays Release: /Z7 + /DEBUG (CompilerSettings.cmake) already give full PDBs,
+  # and RelWithDebInfo's /Zi would make ccache miss every compile.
+  KEEP_DEBUG_SYMBOLS: ${{ vars.KEEP_DEBUG_SYMBOLS_WINDOWS || 'true' }}
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   # Release-only triplet: identical to x64-windows (dynamic CRT, dynamic library
   # linkage, same DLL names) except that it skips the debug variant of every
@@ -248,6 +254,7 @@ jobs:
         shell: pwsh
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DEMULE_RELEASE_DEBUG_INFO=${{ env.KEEP_DEBUG_SYMBOLS == 'true' && 'ON' || 'OFF' }} `
             -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
             -DVCPKG_MANIFEST_MODE=ON `
@@ -607,8 +614,10 @@ jobs:
       # publishes everything it finds, and the symbols do not belong in the public
       # release assets.
       - name: Upload debug symbols
+        if: env.KEEP_DEBUG_SYMBOLS == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: debug-symbols-win64-v${{ env.APP_VERSION }}
           path: build/**/*.pdb
           if-no-files-found: error
+          retention-days: 90

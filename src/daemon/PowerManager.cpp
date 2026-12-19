@@ -47,7 +47,19 @@ void PowerManager::start()
 
 void PowerManager::evaluate()
 {
-    hold(thePrefs.preventStandby() && m_isActive && m_isActive());
+    if (!thePrefs.preventStandby()) {
+        m_idleChecks = 0;
+        hold(false);
+        return;
+    }
+    // Not MFC: released only after kReleaseAfterChecks idle checks in a row, else a
+    // download pausing between two sources flips it every few minutes (report 74)
+    if (m_isActive && m_isActive()) {
+        m_idleChecks = 0;
+        hold(true);
+    } else if (++m_idleChecks >= kReleaseAfterChecks) {
+        hold(false);
+    }
 }
 
 void PowerManager::hold(bool prevent)
@@ -126,7 +138,7 @@ void PowerManager::hold(bool prevent)
     }
     m_active = prevent;
     logInfo(prevent ? QStringLiteral("Standby prevented: connected or transferring")
-                    : QStringLiteral("Standby allowed again"));
+                    : QStringLiteral("Standby allowed again: idle for %1 min").arg(kReleaseAfterChecks));
 }
 
 } // namespace eMule

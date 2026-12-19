@@ -41,6 +41,9 @@ public:
     /// True while idle-sleep prevention is held.
     [[nodiscard]] bool isPreventingStandby() const { return m_active; }
 
+    /// Idle checks (1 min each) in a row before standby is allowed again
+    static constexpr int kReleaseAfterChecks = 5;
+
 private:
     /// Platform hold/release. Idempotent.
     void hold(bool prevent);
@@ -49,6 +52,7 @@ private:
     QTimer m_timer;
     bool m_active = false;
     bool m_failureLogged = false;
+    int m_idleChecks = 0;
 #ifdef Q_OS_MACOS
     uint32_t m_assertionId = 0;
 #elif defined(Q_OS_LINUX)

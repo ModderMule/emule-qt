@@ -18,6 +18,7 @@
 #include "Ed3kSets.h"
 #include "utils/FileTypeFilter.h"
 #include "Ed3kSetsBridge.h"
+#include "Ed3kDownloadsBridge.h"
 #include "Ed3kShared.h"
 #include "Ed3kSiteServer.h"
 #include "Ed3kStore.h"
@@ -336,6 +337,9 @@ private slots:
     void aSetThatIsNoWebsiteIsOffered();
     void aSealedMemberOfAPaidCatalogueIsOpened();
     void theFilterChoosesNewFilesUnderDownload();
+    void aTakenSetWithoutItsListHasARow();
+    void aDroppedSetStaysFollowedForItsWebsite();
+    void aVersionForTheMediaServerLeavesTheFollowAlone();
     void cleanupTestCase();
     void cleanup() { QTest::qWait(10); }
 
@@ -446,6 +450,182 @@ void tst_Ed3kSets::theFilterChoosesNewFilesUnderDownload()
     QTRY_COMPARE(m_c.sets->info(m_cSet)->pendingSeq, std::optional<std::uint64_t>(6));
     QCOMPARE(skippedOf(QStringLiteral("g.bin")), std::optional<bool>(true));
     QCOMPARE(skippedOf(QStringLiteral("f.bin")), std::optional<bool>(false));
+}
+
+// A set taken whose head nobody has: a row in Transfers that says so, also when a website
+// followed it before (one follow in the engine: no check of its own for hours)
+void tst_Ed3kSets::aTakenSetWithoutItsListHasARow()
+{
+    QTemporaryDir dir;
+    Follower f;
+    QVERIFY(f.start(dir.path(), nodeOf(m_b), sourceOf(m_a)));
+    Ed3kDownloadsBridge::setDownloads(f.downloads.get());
+    Ed3kDownloadsBridge::setSets(f.sets.get());
+    const auto reset = qScopeGuard([&] {
+        Ed3kDownloadsBridge::setSets(nullptr);
+        Ed3kDownloadsBridge::setDownloads(nullptr);
+        f.stop();
+    });
+    int pushes = 0, checks = 0;
+    Ed3kDownloadsBridge::connectSetPushes(*f.sets, [&](const Ipc::IpcMessage&) { ++pushes; }, {});
+    connect(f.session.get(), &Ed3kSession::eventPolled, this, [&](const ::ed3k::Event& ev, bool*) {
+        checks += std::holds_alternative<::ed3k::event::SetHeadChecked>(ev);
+    }, Qt::DirectConnection);
+    const auto rows = [] { return Ed3kDownloadsBridge::listToCbor().value(QStringLiteral("downloads")).toArray(); };
+    const auto control = [](const QString& key, int action) {
+        Ipc::IpcMessage m(Ipc::IpcMsgType::Ed3kDownloadControl, 1);
+        m.append(key);
+        m.append(qint64(action));
+        bool ok = false;
+        Ed3kDownloadsBridge::handleRequest(m, [&](const Ipc::IpcMessage& r) { ok = r.fieldBool(0); });
+        return ok;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 0, 20000);
+
+    // the website's follow, its check without an answer
+    const QByteArray id("nobody has it");
+    f.session->post([&](::ed3k::Engine& e, ::ed3k::Now now) {
+        (void)e.setFollow(now, m_author.key(), {reinterpret_cast<const std::byte*>(id.constData()), std::size_t(id.size())}, {}, nullptr,
+                          ::ed3k::SetPolicy::Ask);
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(checks > 0, 60000);
+    const int before = checks;
+
+    const auto opened = f.sets->open(Ed3kSets::setLink(m_author.key(), id, QStringLiteral("Nobody")));
+    QVERIFY(opened);
+    QTRY_VERIFY(f.sets->info(opened->id)->followed);   // just after the first contact
+    QCOMPARE(f.sets->info(opened->id)->listState, int(Ed3kSets::ListState::NotFound));
+    QVERIFY(rows().isEmpty());   // a draft
+    QVERIFY(f.sets->accept(opened->id, {}));
+    QCOMPARE(rows().size(), 1);
+    QCborMap row = rows().at(0).toMap();
+    const QString key = row.value(QStringLiteral("root")).toString();
+    QCOMPARE(row.value(QStringLiteral("name")).toString(), QStringLiteral("Nobody"));
+    QCOMPARE(row.value(QStringLiteral("listState")).toInteger(), 2);
+    QCOMPARE(row.value(QStringLiteral("state")).toInteger(), 0);
+    QVERIFY(row.value(QStringLiteral("addedOn")).toInteger() > 0);
+    QTRY_COMPARE(pushes, 1);
+    QCOMPARE(checks, before);   // hourly at most: not searched again
+
+    QVERIFY(control(key, 0));
+    QCOMPARE(rows().at(0).toMap().value(QStringLiteral("state")).toInteger(), 1);
+    QVERIFY(control(key, 1));
+    QVERIFY(control(key, 2));
+    QVERIFY(rows().isEmpty());
+    QVERIFY(!f.sets->info(opened->id));
+
+    // one of its own: searched for, then not found
+    const auto own = f.sets->open(Ed3kSets::setLink(m_author.key(), QByteArray("nor this"), QStringLiteral("Nor this")));
+    QVERIFY(own);
+    QVERIFY(f.sets->accept(own->id, {}));
+    QCOMPARE(rows().at(0).toMap().value(QStringLiteral("listState")).toInteger(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(rows().at(0).toMap().value(QStringLiteral("listState")).toInteger(), 2, 60000);
+}
+
+// The engine has one follow per set: a set dropped while its website is open keeps it, until
+// the website is neither shown nor held (name.md §6.1)
+void tst_Ed3kSets::aDroppedSetStaysFollowedForItsWebsite()
+{
+    QTemporaryDir dir;
+    Follower f;
+    QVERIFY(f.start(dir.path(), nodeOf(m_b), sourceOf(m_a)));
+    const auto stop = qScopeGuard([&] { f.stop(); });
+    Ed3kNames names(*f.session, dir.path());
+    names.keepUserSets(f.sets.get());
+    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 0, 20000);
+    const auto key = m_author.key();
+    // the engine tells only by ending it
+    const auto endFollow = [&](const ::ed3k::Topic& topic) { return f.session->engine()->setUnfollow(topic).has_value(); };
+    const auto take = [&](const QByteArray& id, ::ed3k::Topic& topic) {
+        const auto set = f.sets->follow(Ed3kSets::setLink(key, id), Ed3kSets::Policy::Browse);
+        if (!set || !QTest::qWaitFor([&] { return f.sets->info(*set)->followed; }, 30000))   // joins with the next status
+            return 0U;
+        // following again only names its topic
+        const auto t = f.session->engine()->setFollow(f.session->now(), key,
+                                                      {reinterpret_cast<const std::byte*>(id.constData()), std::size_t(id.size())}, {},
+                                                      nullptr, ::ed3k::SetPolicy::Ask);
+        if (t)
+            topic = *t;
+        return t ? *set : 0U;
+    };
+
+    // no website: gone with the set
+    ::ed3k::Topic plain{}, open{}, closed{};
+    const std::uint32_t plainSet = take("no website", plain);
+    QVERIFY(plainSet != 0);
+    QVERIFY(f.sets->unfollow(plainSet));
+    QVERIFY(!endFollow(plain));
+
+    // open as a website: stays
+    const std::uint32_t openSet = take("open", open);
+    QVERIFY(openSet != 0);
+    QVERIFY(names.followSite(key, "open"));
+    QVERIFY(f.sets->unfollow(openSet));
+    names.expireSites();   // shown a moment ago
+    QVERIFY(names.siteFollowed(key, "open"));
+    QVERIFY(endFollow(open));
+
+    // closed since: goes
+    const std::uint32_t closedSet = take("closed", closed);
+    QVERIFY(closedSet != 0);
+    QVERIFY(names.followSite(key, "closed"));
+    QVERIFY(f.sets->unfollow(closedSet));
+    names.setSiteShownMs(1);
+    QTRY_VERIFY_WITH_TIMEOUT(!names.siteFollowed(key, "closed"), 5000);
+    QVERIFY(!endFollow(closed));
+
+    // pinned to a version nobody has: followed anew, the website gets the newest
+    names.setSiteShownMs(Ed3kNames::kSiteShownMs);
+    const auto pinned = f.sets->follow(Ed3kSets::pinnedLink(key, m_id, rootOf("no such version"), 100), Ed3kSets::Policy::Browse);
+    QVERIFY(pinned);
+    QVERIFY(f.sets->info(*pinned)->followed);
+    QVERIFY(names.followSite(key, m_id));
+    QVERIFY(f.sets->unfollow(*pinned));
+    QVERIFY(names.siteFollowed(key, m_id));
+    QTRY_VERIFY_WITH_TIMEOUT(!names.siteManifest(key, m_id).isEmpty(), 60000);
+    names.stop();
+}
+
+// the media server fetches one version of a set the user follows: the engine's one follow per
+// set stays the user's, neither pinned meanwhile nor ended after
+void tst_Ed3kSets::aVersionForTheMediaServerLeavesTheFollowAlone()
+{
+    QTemporaryDir dir;
+    Follower f;
+    QVERIFY(f.start(dir.path(), nodeOf(m_b), sourceOf(m_a)));
+    const auto stop = qScopeGuard([&] { f.stop(); });
+    Ed3kNames names(*f.session, dir.path());
+    names.keepUserSets(f.sets.get());
+    QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 0, 20000);
+    const auto key = m_author.key();
+
+    // a version nobody has, waited for: the set still gets its newest
+    const auto nobody = rootOf("no such version");
+    QVERIFY(names.fetchPinned(key, m_id, nobody, 100));
+    QVERIFY(names.pinnedPending(nobody));
+    const auto set = f.sets->follow(Ed3kSets::setLink(key, m_id), Ed3kSets::Policy::Download);
+    QVERIFY(set);
+    QTRY_VERIFY_WITH_TIMEOUT(f.sets->heldVersion(key, m_id).has_value(), 60000);
+    QVERIFY(names.pinnedPending(nobody));
+
+    // one that comes: the follow is still there after
+    const auto held = *f.sets->heldVersion(key, m_id);
+    QSignalSpy ready(&names, &Ed3kNames::pinnedReady);
+    QSignalSpy refused(&names, &Ed3kNames::pinnedRefused);
+    const auto fetched = [&](const QByteArray& id, QSignalSpy& spy) {
+        if (!names.fetchPinned(key, id, held.root, held.size))
+            return false;
+        names.addSiteSource(held.root, sourceOf(m_a));
+        return QTest::qWaitFor([&] { return spy.count() == 1; }, 30000);
+    };
+    QVERIFY(fetched("another set", refused));
+    QVERIFY(!names.hasPinnedManifest(held.root));
+    QVERIFY(fetched(m_id, ready));
+    QVERIFY(names.hasPinnedManifest(held.root));
+    QTest::qWait(50);   // was ended from the event loop
+    QVERIFY(f.topic);
+    QVERIFY(f.session->engine()->setUnfollow(*f.topic).has_value());
+    names.stop();
 }
 
 void tst_Ed3kSets::cleanupTestCase()

@@ -25,11 +25,12 @@ bool Ed2kServerHolePunchPath::canServe(const PeerInfo& peer) const
 {
     const Server* server = env().currentServer();
     // An IPv6 session has no IPv4 endpoint to hand out (0x62 reason 5), unless our token
-    // 0x9F goes to the server's IPv4 (ed2k-server 0.9.87).
+    // 0x9F goes to the server's IPv4 (ed2k-server 0.9.87) or it pairs over IPv6 too (#69).
     // No ID parity test: an even LowID only lacks 0x1000, it may still have sent its UDP
     // port (0xF9) and be punchable. The server says no with 0x62 reason 4 (emule-qt#245).
     return server && server->supportsLowIdHolePunch() && env().ourUdpPort() != 0
-        && !keepaliveAddress(*server).isNull() && peerOnOurServer(peer);
+        && (!keepaliveAddress(*server).isNull() || !keepaliveAddressIPv6(*server).isNull())
+        && peerOnOurServer(peer);
 }
 
 bool Ed2kServerHolePunchPath::request(Attempt& attempt)
@@ -103,6 +104,10 @@ void Ed2kServerHolePunchPath::tick()
     // The ident's token arrived after login: the proof counts from any address, send now
     const bool tokenArrived = server->hasNatToken() && !m_hadToken;
     m_hadToken = server->hasNatToken();
+    if (fresh || tokenArrived)
+        m_lastKeepalive6Ms = 0;
+    else
+        sendKeepaliveIPv6(*server);
     if (!fresh && !tokenArrived && env().now() - m_lastKeepaliveMs < kKeepaliveMs)
         return;
     // Carrier NAT with one public IPv4 for TCP and another for UDP: the server drops
@@ -189,17 +194,16 @@ bool Ed2kServerHolePunchPath::sendKeepalive(const Server& server, bool foreignWa
         log(QStringLiteral("0x9F skipped: no server key"));
         return false;
     }
-    // <user hash 16>[<token 16> | <counter 4><mac 16>]
-    const bool proof = token && server.natProof();
-    const uint32 size = proof ? 36 : token ? 32 : 16;
+    if (token && server.natProof()) {
+        sendProof(server, address);
+        return true;
+    }
+    // <user hash 16>[<token 16>]
+    const uint32 size = token ? 32 : 16;
     auto packet = std::make_unique<Packet>(OP_SERVER_NATT_KEEPALIVE, size, OP_EDONKEYPROT);
     const Hash16 hash = env().ourHash();
     std::memcpy(packet->pBuffer, hash.data(), 16);
-    if (proof) {
-        const uint32 counter = ++m_proofCounter;
-        pokeUInt32(packet->pBuffer + 16, counter);
-        std::memcpy(packet->pBuffer + 20, proofMac(server.natToken(), hash, counter).constData(), 16);
-    } else if (token) {
+    if (token) {
         std::memcpy(packet->pBuffer + 16, server.natToken().data(), 16);
     }
     if (obfuscate) {
@@ -209,6 +213,41 @@ bool Ed2kServerHolePunchPath::sendKeepalive(const Server& server, bool foreignWa
         env().sendServerUdp(std::move(packet), Endpoint(address, static_cast<uint16>(server.port() + 4)), 0);
     }
     return true;
+}
+
+void Ed2kServerHolePunchPath::sendKeepaliveIPv6(const Server& server)
+{
+    const uint64 now = env().now();
+    // Without an IPv4 address the normal 0x9F goes over IPv6 already.
+    if (keepaliveAddress(server).isNull() || now - m_lastKeepaliveMs < kIPv6GapMs
+        || (m_lastKeepalive6Ms != 0 && now - m_lastKeepalive6Ms < kKeepaliveMs) || env().serverReloginPending())
+        return;
+    const Address to = keepaliveAddressIPv6(server);
+    if (to.isNull())
+        return;
+    m_lastKeepalive6Ms = now;
+    sendProof(server, to);
+}
+
+void Ed2kServerHolePunchPath::sendProof(const Server& server, const Address& to)
+{
+    // <user hash 16><counter 4><mac 16>
+    auto packet = std::make_unique<Packet>(OP_SERVER_NATT_KEEPALIVE, 36, OP_EDONKEYPROT);
+    const Hash16 hash = env().ourHash();
+    const uint32 counter = ++m_proofCounter;
+    std::memcpy(packet->pBuffer, hash.data(), 16);
+    pokeUInt32(packet->pBuffer + 16, counter);
+    std::memcpy(packet->pBuffer + 20, proofMac(server.natToken(), hash, counter).constData(), 16);
+    env().sendServerUdp(std::move(packet), Endpoint(to, static_cast<uint16>(server.port() + 4)), 0);
+}
+
+Address Ed2kServerHolePunchPath::keepaliveAddressIPv6(const Server& server) const
+{
+    const Address& v6 = server.nattIPv6();
+    // The server named it itself: filtered like a peer's.
+    if (!v6.isIPv6() || !server.natProof() || env().ourPublicIPv6().isNull() || !env().admit(v6))
+        return {};
+    return v6;
 }
 
 Address Ed2kServerHolePunchPath::keepaliveAddress(const Server& server) const
@@ -262,7 +301,12 @@ void Ed2kServerHolePunchPath::onInfo(const uint8* data, uint32 size)
         log(QStringLiteral("short 0x61 (%1 bytes)").arg(size));
         return;
     }
-    const Endpoint udp(Address::fromNetworkOrder(peekUInt32(data)), peekUInt16(data + 6));
+    const Endpoint udp4(Address::fromNetworkOrder(peekUInt32(data)), peekUInt16(data + 6));
+    const Endpoint udp6 = size >= kInfoIPv6Size
+        ? Endpoint(Address::fromIPv6Bytes(data + 36), peekUInt16(data + 52)) : Endpoint();
+    // No IPv4 endpoint: the pair meets over IPv6 only
+    const bool only6 = udp6.port() != 0 && (peekUInt32(data) == 0 || udp4.port() == 0);
+    const Endpoint udp = only6 ? udp6 : udp4;
     const uint16 tcpPort = peekUInt16(data + 4);
     Hash16 hash{};
     std::memcpy(hash.data(), data + 8, 16);
@@ -310,6 +354,8 @@ void Ed2kServerHolePunchPath::onInfo(const uint8* data, uint32 size)
                 return;
         }
         hub().endpointKnown(a, udp, tcpPort);
+        if (udp6.port() != 0 && !only6)
+            hub().addPeerUdp6(a, udp6);
     };
 
     // Woken by 0x37 (extension): the 0x61 that releases us names the requester's ID.
@@ -347,8 +393,12 @@ void Ed2kServerHolePunchPath::onInfo(const uint8* data, uint32 size)
         log(QStringLiteral("0x61 dropped: crypt mismatch"));
         return;
     }
-    if (Attempt* a = hub().acceptNotice(kind(), peer, udp, tcpPort); a && extended)
-        a->serverRole = role == 0 ? 0 : 1;
+    if (Attempt* a = hub().acceptNotice(kind(), peer, udp, tcpPort)) {
+        if (extended)
+            a->serverRole = role == 0 ? 0 : 1;
+        if (udp6.port() != 0 && !only6)
+            hub().addPeerUdp6(*a, udp6);
+    }
 }
 
 void Ed2kServerHolePunchPath::onFail(const uint8* data, uint32 size)

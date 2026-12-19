@@ -11,6 +11,7 @@
 #include "client/ClientList.h"
 #include "prefs/CategoryView.h"
 #include "kademlia/Kademlia.h"
+#include "kademlia/KadLog.h"
 #include "kademlia/KadPointerRoute.h"
 #include "client/DeadSourceList.h"
 #include "client/UpDownClient.h"
@@ -82,6 +83,7 @@ void DownloadQueue::init(const QStringList& tempDirs)
 {
     for (const QString& metPath : partMetFiles(tempDirs))
         loadPartMet(metPath);
+    retireMissingDataMets();
 
     sortByPriority();
 }
@@ -149,9 +151,15 @@ void DownloadQueue::loadPartMet(const QString& metFile, const PartMetPreload* pr
     }
 
     if (result != PartFileLoadResult::LoadSuccess) {
-        logWarning(QStringLiteral("Failed to load part file: %1 (result=%2)")
-                       .arg(argStr(filename),
-                            argStr(static_cast<int>(result))));
+        const QString metPath = directory + QDir::separator() + filename;
+        const bool partMissing = result == PartFileLoadResult::FailedNoAccess
+            && (preload ? !preload->partExists : !QFile::exists(QStringView{metPath}.chopped(4).toString()));
+        if (partMissing)
+            m_missingDataMets.emplace_back(metPath, partFile->fileName());
+        else
+            logWarning(QStringLiteral("Failed to load part file: %1 (result=%2)")
+                           .arg(argStr(filename),
+                                argStr(static_cast<int>(result))));
         delete partFile;
         return;
     }
@@ -202,6 +210,7 @@ int DownloadQueue::takeUpPartMets(const std::vector<PartMetPreload>& mets)
     for (const PartMetPreload& pre : mets)
         if (!loaded.contains(key(pre.metPath)))
             loadPartMet(pre.metPath, &pre);
+    retireMissingDataMets();
     const int added = static_cast<int>(m_items.size() - before);
     if (added > 0)
         sortByPriority();
@@ -506,6 +515,17 @@ bool DownloadQueue::isFileExisting(const uint8* hash, bool logWarnings) const
 
 namespace {
 
+/// A source for the log: its address, else (a LowID has none) its ID and server
+QString sourceLogText(const UpDownClient& s)
+{
+    if (!s.userAddress().isNull())
+        return Endpoint(s.userAddress(), s.userPort()).toString();
+    if (s.userIDHybrid() != 0 && isLowID(s.userIDHybrid()))
+        return QStringLiteral("LowID %1 via server %2").arg(argStr(s.userIDHybrid()),
+                                                            Endpoint(s.serverAddress(), s.serverPort()).toString());
+    return QStringLiteral("ID %1, port %2").arg(argStr(s.userIDHybrid()), argStr(s.userPort()));
+}
+
 /// True when the candidate source describes this very client. Sources arrive from
 /// three directions (source exchange, Kad, and server answers) and every one of them
 /// can hand us back our own address, so this is checked for all of them.
@@ -572,8 +592,7 @@ UpDownClient* DownloadQueue::checkAndAddSource(PartFile* file, UpDownClient* sou
     // Never add ourselves as a source for our own download.
     if (isSelf(source->userIDHybrid(), source->userPort(),
                source->serverAddress(), source->serverPort())) {
-        logDebug([&]() -> QString { return QStringLiteral("Source rejected — that is us: %1:%2")
-                     .arg(ipstr(source->userAddress())).arg(source->userPort()); });
+        logDebug([&]() -> QString { return QStringLiteral("Source rejected — that is us: %1").arg(sourceLogText(*source)); });
         return nullptr;
     }
 
@@ -752,7 +771,8 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         return;
 
     // Common finalization: checkAndAddSource + tryToConnect or delete
-    auto finalizeSource = [&](UpDownClient* client) {
+    // One Kad-log line per added source; rejected ones (mostly known already) only counted
+    auto finalizeSource = [&](UpDownClient* client, const auto& describe) {
         // Attach any IPv6 the Kad result carried so the connection logic can prefer it.
         if (sourceIPv6) {
             client->setUserIPv6(Address::fromIPv6Bytes(sourceIPv6));
@@ -761,11 +781,10 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         if (buddyIPv6)
             client->setBuddyIPv6(Address::fromIPv6Bytes(buddyIPv6));
         if (addSourceAndConnect(file, client)) {
-            logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: source ADDED type=%1 file=%2 totalSources=%3")
-                         .arg(argStr(sourceType), argStr(file->fileName()), argStr(file->sourceCount())); });
+            kad::logKad(QStringLiteral("Kad: source added for %1: %2, now %3 sources")
+                            .arg(argStr(file->fileName()), describe(), argStr(file->sourceCount())));
         } else {
-            logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: source REJECTED type=%1 IP=%2:%3")
-                         .arg(sourceType).arg(ip).arg(tcpPort); });
+            kad::tallyKad("source result not added (known or filtered)");
         }
     };
 
@@ -774,8 +793,8 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
     case 1: {
         // Non-firewalled users (MFC DownloadQueue.cpp:1530-1548)
         if (tcpPort == 0) {
-            logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: ignored type %1 — no TCP port, IP=%2")
-                         .arg(sourceType).arg(ip); });
+            kad::logKad(QStringLiteral("Kad: source result ignored type %1 — no TCP port, IP=%2")
+                         .arg(argStr(sourceType), Address::fromHostOrder(ip).toString()));
             return;
         }
         auto* client = new UpDownClient(tcpPort, ip, 0, 0, file);
@@ -788,10 +807,11 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         // a source that is reachable on TCP has no callback to offer, and a publisher
         // that is not firewalled never sets bit 3 in the first place.
         client->setConnectOptions(buddyCrypt, true, false);
-        logDebug([&]() -> QString { return QStringLiteral("Kad HighID source for %1: type=%2 IP=%3:%4 crypt=0x%5")
-                     .arg(argStr(file->fileName()), argStr(sourceType), argStr(ip), argStr(tcpPort),
-                          argFmt(buddyCrypt, 2, 16, QLatin1Char('0'))); });
-        finalizeSource(client);
+        finalizeSource(client, [&] {
+            return QStringLiteral("type %1 at %2:%3, crypt 0x%4")
+                .arg(argStr(sourceType), Address::fromHostOrder(ip).toString(), argStr(tcpPort),
+                     argFmt(buddyCrypt, 2, 16, QLatin1Char('0')));
+        });
         break;
     }
 
@@ -813,8 +833,8 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
             natPeer.kadEndpoint = Endpoint(Address::fromHostOrder(ip), udpPort);
         if (theApp.isFirewalled() && !(sourceIPv6 && theApp.hasConfidentPublicIPv6())
             && !natt::NatRendezvous::keepLowIdSource(natPeer)) {
-            logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: skipping FW source type %1 — we are firewalled")
-                         .arg(sourceType); });
+            kad::logKad(QStringLiteral("Kad: source result skipping FW source type %1 — we are firewalled")
+                         .arg(sourceType));
             return;
         }
         // buddyIP is FT_SERVERIP, which travels in network order — unlike the source
@@ -827,7 +847,7 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         }
         // buddyIP 0: an IPv6-only record without a buddy
         if (buddyIP != 0 && m_clientList && m_clientList->isBannedClient(Address::fromNetworkOrder(buddyIP))) {
-            logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: buddy IP %1 banned").arg(ipstr(buddyIP)); });
+            kad::logKad(QStringLiteral("Kad: source result buddy IP %1 banned").arg(ipstr(buddyIP)));
             return;
         }
         // clientID=1: "We set the clientID to 1 as a Kad user only has 1 buddy" (MFC:1570)
@@ -852,17 +872,18 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         if (result.pointerVersion == KAD_POINTER_VERSION && ip != 0)
             client->setKadPointerSource(ip);
         client->setConnectOptions(buddyCrypt, true, true);
-        logDebug([&]() -> QString { return QStringLiteral("Kad FW source for %1: type=%2 buddy=%3:%4")
-                     .arg(argStr(file->fileName()), argStr(sourceType), argStr(buddyIP), argStr(buddyPort)); });
-        finalizeSource(client);
+        finalizeSource(client, [&] {
+            return QStringLiteral("type %1, firewalled, buddy %2:%3")
+                .arg(argStr(sourceType), Address::fromNetworkOrder(buddyIP).toString(), argStr(buddyPort));
+        });
         break;
     }
 
     case 6: {
         // Direct UDP callback (MFC DownloadQueue.cpp:1584-1601)
         if ((buddyCrypt & 0x08) == 0) {
-            logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: type 6 direct callback flag not set (crypt=0x%1)")
-                         .arg(buddyCrypt, 2, 16, QLatin1Char('0')); });
+            kad::logKad(QStringLiteral("Kad: source result type 6 direct callback flag not set (crypt=0x%1)")
+                         .arg(buddyCrypt, 2, 16, QLatin1Char('0')));
             return;
         }
         // Not MFC: kept while we are firewalled when the source speaks QUIC NAT-T (0x40 or TAG_NATT);
@@ -877,7 +898,7 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
                 natPeer.kadEndpoint = Endpoint(Address::fromHostOrder(ip), udpPort);
             natPeer.directUdp = nattQuic;
             if (!natPeer.directUdp || !natt::NatRendezvous::keepLowIdSource(natPeer)) {
-                logDebug(QStringLiteral("addKadSourceResult: skipping type 6 — we are firewalled"));
+                kad::logKad(QStringLiteral("Kad: source result skipping type 6 — we are firewalled"));
                 return;
             }
         }
@@ -895,9 +916,9 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         // argument (srchybrid/DownloadQueue.cpp:1605). supportsDirectUDPCallback()
         // still needs the user hash and the Kad port set above, so all three are here.
         client->setConnectOptions(buddyCrypt, true, true);
-        logDebug([&]() -> QString { return QStringLiteral("Kad UDP callback source for %1: type=6 IP=%2:%3")
-                     .arg(argStr(file->fileName()), argStr(ip), argStr(tcpPort)); });
-        finalizeSource(client);
+        finalizeSource(client, [&] {
+            return QStringLiteral("type 6, UDP callback via %1:%2").arg(Address::fromHostOrder(ip).toString(), argStr(udpPort));
+        });
         break;
     }
 
@@ -914,8 +935,8 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
                 kad::PointerRoute::resolve(result);
                 return;
             }
-            logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: type 7 without a usable route, IP=%1")
-                         .arg(ipstr(ed2kIP)); });
+            kad::logKad(QStringLiteral("Kad: source result type 7 without a usable route, IP=%1")
+                         .arg(ipstr(ed2kIP)));
             return;
         }
         if (m_clientList && m_clientList->isBannedClient(v6))
@@ -929,14 +950,14 @@ void DownloadQueue::addKadSourceResult(const kad::Kademlia::KadSourceResult& res
         }
         // callback=false: bit 3 must not turn this into a type-6 source
         client->setConnectOptions(buddyCrypt, true, false);
-        logDebug([&]() -> QString { return QStringLiteral("Kad IPv6 route source for %1: type=7 [%2]:%3")
-                     .arg(argStr(file->fileName()), argStr(v6.toString()), argStr(tcpPort)); });
-        finalizeSource(client);
+        finalizeSource(client, [&] {
+            return QStringLiteral("type 7, IPv6 route [%1]:%2").arg(v6.toString(), argStr(tcpPort));
+        });
         break;
     }
 
     default:
-        logDebug([&]() -> QString { return QStringLiteral("addKadSourceResult: unknown source type %1").arg(sourceType); });
+        kad::logKad(QStringLiteral("Kad: source result unknown source type %1").arg(sourceType));
         return;
     }
 }
@@ -2837,7 +2858,7 @@ bool DownloadQueue::sourceFiltersPass(PartFile* file, UpDownClient* source,
     if (m_clientList && !ignoreGlobalDeadList
         && m_clientList->globalDeadSourceList.isDeadSource(deadKey))
     {
-        logDebug([&]() -> QString { return QStringLiteral("Source rejected — dead source: %1").arg(ipstr(source->userAddress())); });
+        logDebug([&]() -> QString { return QStringLiteral("Source rejected — dead source: %1").arg(sourceLogText(*source)); });
         return false;
     }
     // It told us it does not have this file; asking us for it changes nothing about that.
@@ -2891,6 +2912,33 @@ void DownloadQueue::dropCandidate(const uint8* hash)
 {
     if (PartFile* file = m_candidates > 0 ? fileByID(hash) : nullptr; file && file->isCandidate())
         removeCandidate(file);
+}
+
+void DownloadQueue::retireMissingDataMets()
+{
+    const auto missing = std::exchange(m_missingDataMets, {});
+    for (const auto& [metPath, name] : missing) {
+        const QString dir = QFileInfo(metPath).absolutePath();
+        const bool folderLoaded = std::ranges::any_of(m_items, [&](const PartFile* f) {
+            return f && QFileInfo(f->fullName()).absolutePath() == dir;
+        });
+        const QString partName = QFileInfo(metPath).completeBaseName();   // "123.part"
+        if (!folderLoaded) {
+            logWarning(QStringLiteral("Download \"%1\" not loaded: its data file %2 is missing from %3 "
+                                      "(drive not mounted?)").arg(name, partName, dir));
+            continue;
+        }
+        const QString orphan = metPath + QStringLiteral(".orphan");
+        QFile::remove(orphan);
+        if (!QFile::rename(metPath, orphan)) {
+            logWarning(QStringLiteral("Download \"%1\" not loaded: its data file %2 is missing from %3")
+                           .arg(name, partName, dir));
+            continue;
+        }
+        logWarning(QStringLiteral("Download \"%1\" removed: its data file %2 is gone from %3 (deleted outside "
+                                  "eMule Qt?). Its .met is kept as %4")
+                       .arg(name, partName, dir, QFileInfo(orphan).fileName()));
+    }
 }
 
 } // namespace eMule

@@ -74,6 +74,9 @@ public:
     /// The address this session dialed — decides the session family, which a
     /// dual-stack Server copy can no longer tell by itself.
     [[nodiscard]] const Address& sessionAddress() const { return m_sessionAddress; }
+    /// Address and port this session dialed (the obfuscation port when obfuscating),
+    /// for the log: the server's plain port is not where we are.
+    [[nodiscard]] Endpoint dialEndpoint() const;
 
     /// True when this attempt is the dual-stack retry on the other family.
     [[nodiscard]] bool isFamilyFallback() const { return m_familyFallback; }
@@ -245,6 +248,7 @@ private:
     // --- State ---
     std::unique_ptr<Server> m_curServer;
     Address m_sessionAddress;
+    uint16 m_dialPort = 0;   ///< dialEndpoint()
     HostResolver* m_resolver = nullptr;     // created at the first dynIP lookup
     std::vector<Address> m_nextAddresses;
     ServerConnState m_connectionState = ServerConnState::NotConnected;

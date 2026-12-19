@@ -18,6 +18,8 @@
 
 #include "net/natt/NatPath.h"
 
+#include <QSet>
+
 #include <array>
 #include <vector>
 
@@ -92,8 +94,16 @@ private:
     void onEndpointHint(const uint8* data, uint32 size, const Endpoint& from);
     void sendHint(const SentHint& h, uint8 connectOptions);
     void pruneHints();
+    /// One line per kRefusedLogMs for refused relays, not one per request (a stale source
+    /// record naming us as buddy is re-asked every few s).
+    void noteRefused(const Endpoint& requester, FailReason reason);
+
+    static constexpr uint64 kRefusedLogMs = 60 * 1000;
 
     std::vector<SentHint> m_sentHints;
+    uint64 m_refusedSinceMs = 0;
+    uint32 m_refusedCount = 0;          ///< suppressed since m_refusedSinceMs
+    QSet<QString> m_refusedFrom;        ///< their addresses, for the summary
 };
 
 } // namespace natt

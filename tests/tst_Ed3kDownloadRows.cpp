@@ -49,6 +49,7 @@ private slots:
     void candidatesShowAsNetworksAndSources();
     void aFolderHoldsItsFiles();
     void aFolderIsFoundByItsFiles();
+    void aFolderWithoutItsListSaysSo();
 };
 
 namespace {
@@ -164,6 +165,22 @@ void tst_Ed3kDownloadRows::aFolderIsFoundByItsFiles()
     QCOMPARE(shown.rowCount(), 1);
     shown.setTextFilter({QStringLiteral("nothing")}, 0);
     QCOMPARE(shown.rowCount(), 0);
+}
+
+void tst_Ed3kDownloadRows::aFolderWithoutItsListSaysSo()
+{
+    DownloadListModel model;
+    QCborMap row = folderRow();
+    row.insert(QStringLiteral("size"), 0);
+    row.insert(QStringLiteral("files"), 0);
+    const auto status = [&](int list) {
+        row.insert(QStringLiteral("listState"), list);
+        model.setDownloads(rowsOf({row}));
+        return model.index(0, DownloadListModel::ColStatus).data().toString();
+    };
+    QCOMPARE(status(1), QStringLiteral("Searching for file list…"));
+    QCOMPARE(status(2), QStringLiteral("File list not found yet"));
+    QCOMPARE(status(0), QStringLiteral("Waiting"));
 }
 
 void tst_Ed3kDownloadRows::aCompletingRowShowsItsStep()

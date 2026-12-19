@@ -66,6 +66,17 @@ QByteArray infoOwn(const Hash16& hash, uint32 peerId, const Address& ownIP, uint
     return b;
 }
 
+/// 54-byte 0x61 (ed2k-server#69) from a 30-byte one: no own endpoint, + the peer's IPv6 one.
+QByteArray infoIPv6(QByteArray ext, const Endpoint& peer6)
+{
+    ext.append(6, '\0');
+    ext.append(reinterpret_cast<const char*>(peer6.address().ipv6Bytes().data()), 16);
+    char port[2];
+    pokeUInt16(port, peer6.port());
+    ext.append(port, 2);
+    return ext;
+}
+
 /// OP_NATT_ADDR_ECHO payload <ip 4><port 2>.
 QByteArray addrEcho(const Address& ip, uint16 port)
 {
@@ -130,6 +141,9 @@ private slots:
     void keepalive_tokenSentWhileUdpAddressDiffers();
     void keepalive_proofReplacesToken();
     void keepalive_heldDuringRelogin();
+    void keepalive_ipv6Proof();
+    void info_ipv6Endpoint();
+    void info_ipv6Only();
     void ext_ipv6SessionWithToken_punchesOverIPv4();
     void connected_finishesAttempt();
     void info_repeatAfterConnect_ignored();
@@ -661,6 +675,118 @@ void tst_NatRendezvous::keepalive_proofReplacesToken()
         QCOMPARE(counter, static_cast<uint32>(i + 1));
         QCOMPARE(p.mid(20), Ed2kServerHolePunchPath::proofMac(token, f.env->hash, counter));
     }
+}
+
+void tst_NatRendezvous::keepalive_ipv6Proof()
+{
+    const Address serverV6 = Address::fromString(QStringLiteral("2a00:1450:4001:801::53"));
+    std::array<uint8, 16> token{};
+    token.fill(0x33);
+    const auto sentTo = [](HubFixture& f, const Address& to) {
+        auto all = f.env->udpWith(OP_EDONKEYPROT, OP_SERVER_NATT_KEEPALIVE);
+        std::erase_if(all, [&](const SentUdp& u) { return u.to.address() != to; });
+        return all;
+    };
+    HubFixture f;
+    Server& s = logInExtension(f);
+    s.setNatToken(token.data());
+    s.setNatProof(true);
+    s.setNattIPv6(serverV6);
+    f.hub->process();
+    f.advance(1000);
+    QCOMPARE(sentTo(f, kServerIP).size(), size_t{1});
+    QCOMPARE(sentTo(f, serverV6).size(), size_t{0});    // too close to the IPv4 one
+    f.advance(2000);
+    auto v6 = sentTo(f, serverV6);
+    QCOMPARE(v6.size(), size_t{1});
+    QCOMPARE(v6[0].to.port(), uint16(kServerPort + 4));
+    QCOMPARE(v6[0].serverKey, 0u);
+    QCOMPARE(v6[0].payload.size(), 36);
+    // one counter for both families
+    QCOMPARE(peekUInt32(v6[0].payload.constData() + 16), 2u);
+    QCOMPARE(v6[0].payload.mid(20), Ed2kServerHolePunchPath::proofMac(token, f.env->hash, 2));
+    f.advance(1000);
+    QCOMPARE(sentTo(f, serverV6).size(), size_t{1});
+    for (int i = 0; i < 62; ++i)
+        f.advance(1000);
+    QCOMPARE(sentTo(f, serverV6).size(), size_t{2});
+    QCOMPARE(sentTo(f, kServerIP).size(), size_t{2});
+
+    // not offered, or no public IPv6 of ours: IPv4 only
+    for (const bool offered : {false, true}) {
+        HubFixture g;
+        Server& t = logInExtension(g);
+        t.setNatToken(token.data());
+        t.setNatProof(true);
+        t.setNattIPv6(offered ? serverV6 : Address());
+        if (offered)
+            g.env->publicIPv6 = {};
+        g.hub->process();
+        for (int i = 0; i < 5; ++i)
+            g.advance(1000);
+        QCOMPARE(g.env->udpWith(OP_EDONKEYPROT, OP_SERVER_NATT_KEEPALIVE).size(), size_t{1});
+    }
+}
+
+void tst_NatRendezvous::info_ipv6Endpoint()
+{
+    const Endpoint peer6(Address::fromString(QStringLiteral("2a00:1450:4001:802::7")), 6005);
+    for (const bool requester : {true, false}) {
+        HubFixture f;
+        logInExtension(f);
+        const PeerInfo peer = f.peerOnServer(79);
+        if (requester)
+            QVERIFY(f.hub->start(peer));
+        // no own endpoint: zeros, the IPv6 stays at offset 36
+        const QByteArray body = infoIPv6(infoExt(peer.hash, 79, 0, CONNECT_OPT_CRYPT_SUPPORTED), peer6);
+        QCOMPARE(body.size(), 54);
+        f.hub->handleServerTcp(OP_LOWID_HOLEPUNCH_INFO, body);
+        const Attempt* a = f.hub->findForPeer(peer);
+        QVERIFY(a);
+        QCOMPARE(a->role, requester ? Role::Requester : Role::Target);
+        QCOMPARE(a->peerUdp, Endpoint(kPeerIP, kPeerUdp));
+        QCOMPARE(a->peerUdp6, peer6);
+        QVERIFY(f.env->keyIps.empty());
+        const auto punches = f.env->udpWith(OP_EMULEPROT, OP_HOLEPUNCH);
+        QVERIFY(std::ranges::any_of(punches, [](const SentUdp& u) { return u.to == Endpoint(kPeerIP, kPeerUdp); }));
+        QVERIFY(std::ranges::any_of(punches, [&](const SentUdp& u) { return u.to == peer6; }));
+    }
+}
+
+void tst_NatRendezvous::info_ipv6Only()
+{
+    const Address serverV6 = Address::fromString(QStringLiteral("2a00:1450:4001:801::53"));
+    const Endpoint peer6(Address::fromString(QStringLiteral("2a00:1450:4001:802::7")), 6005);
+    std::array<uint8, 16> token{};
+    token.fill(0x33);
+    HubFixture f;
+    // IPv6 session, server IPv4 unknown
+    Server& s = f.env->logIn(serverV6, kServerPort,
+                             SrvTcpFlag::LowIdHolePunch | SrvTcpFlag::LugdunumNat | SrvTcpFlag::HolePunchExtension);
+    s.setIdChangeLength(24);
+    s.setNatToken(token.data());
+    s.setNatProof(true);
+    const PeerInfo peer = f.peerOnServer(79);
+    Ed2kServerHolePunchPath path(*f.hub);
+    QVERIFY(!path.canServe(peer));
+    s.setNattIPv6(serverV6);
+    QVERIFY(path.canServe(peer));
+
+    QVERIFY(f.hub->start(peer));
+    const auto ka = f.env->udpWith(OP_EDONKEYPROT, OP_SERVER_NATT_KEEPALIVE);
+    QVERIFY(!ka.empty());
+    QCOMPARE(ka[0].to, Endpoint(serverV6, kServerPort + 4));
+    QCOMPARE(ka[0].payload.size(), 36);
+
+    QByteArray body = infoIPv6(infoExt(peer.hash, 79, 0, CONNECT_OPT_CRYPT_SUPPORTED), peer6);
+    pokeUInt32(body.data(), 0);
+    pokeUInt16(body.data() + 6, 0);
+    f.hub->handleServerTcp(OP_LOWID_HOLEPUNCH_INFO, body);
+    const Attempt* a = f.hub->findForPeer(peer);
+    QVERIFY(a);
+    QCOMPARE(a->peerUdp, peer6);
+    QCOMPARE(a->peerUdp6, peer6);
+    QVERIFY(!f.env->udpWith(OP_EMULEPROT, OP_HOLEPUNCH).empty());
 }
 
 void tst_NatRendezvous::keepalive_heldDuringRelogin()

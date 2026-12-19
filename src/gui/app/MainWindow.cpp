@@ -1708,6 +1708,10 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
             CoreAttachment::instance().toggle();
             return true;
         }
+        if (obj == m_statusReconnect) {
+            emit coreConnectRequested();
+            return true;
+        }
     }
     return QMainWindow::eventFilter(obj, event);
 }
@@ -2800,6 +2804,17 @@ void MainWindow::setupStatusBar()
             this, &MainWindow::updateAttachIndicator);
     updateAttachIndicator();
 
+    // Core not connected: double-click brings the connect dialog back (the problem
+    // box closes on Open Log, and then nothing offered a reconnect)
+    m_statusReconnect = new QLabel(this);
+    m_statusReconnect->setFixedSize(16, 16);
+    m_statusReconnect->setScaledContents(true);
+    setSkinPixmap(m_statusReconnect, QStringLiteral(":/icons/ConnectDo.ico"));
+    m_statusReconnect->setToolTip(tr("Not connected to the core\nDouble-click to reconnect"));
+    m_statusReconnect->installEventFilter(this);
+    m_statusReconnect->hide();
+    sb->addPermanentWidget(m_statusReconnect);
+
     // World icon with eD2K/Kad connection arrows
     m_connStatus = new ConnectionStatusWidget(this);
     m_connStatus->setFixedSize(16, 16);
@@ -3495,6 +3510,13 @@ void MainWindow::onCoreLinkChanged()
     }
     statusBar()->clearMessage();
     setStatusMessage(text);
+
+    // The first dial of a start or reconnect passes in a blink: no icon for it
+    if (m_statusReconnect) {
+        const bool down = link == Link::Offline || link == Link::NotResponding || link == Link::Refused
+                          || (link == Link::Connecting && attempts > 1);
+        m_statusReconnect->setVisible(down);
+    }
 
     // The lists the core holds back until its files are read would otherwise sit
     // empty without a word. The server and Kad lists are answered meanwhile.

@@ -245,6 +245,9 @@ QCborMap folderRow(std::uint32_t id, const ed3k::Ed3kSets::Folder& f, const Fold
                     : sum.paused > 0    ? S::Paused
                     : sum.failed > 0    ? S::Failed
                                         : S::Complete;
+    // taken before its list of files was found: no members yet
+    const bool awaited = f.list != ed3k::Ed3kSets::ListState::Here;
+    const S shown = !awaited ? state : f.startPaused ? S::Paused : S::Downloading;
     // files that left the list are here already
     const std::uint64_t done = f.size - std::min(f.size, sum.missing);
     return QCborMap{
@@ -258,14 +261,26 @@ QCborMap folderRow(std::uint32_t id, const ed3k::Ed3kSets::Folder& f, const Fold
         {QStringLiteral("transferred"), qint64(sum.transferred)},
         {QStringLiteral("sources"), sum.sources},
         {QStringLiteral("transferring"), sum.transferring},
-        {QStringLiteral("state"), int(state)},
+        {QStringLiteral("state"), int(shown)},
+        {QStringLiteral("listState"), int(f.list)},
         {QStringLiteral("priority"), f.priority},
         {QStringLiteral("category"), f.category},
         {QStringLiteral("path"), f.dir},
-        {QStringLiteral("addedOn"), sum.addedOn},
-        {QStringLiteral("completedOn"), state == S::Complete ? sum.completedOn : 0},
+        {QStringLiteral("addedOn"), awaited ? f.takenAt : sum.addedOn},
+        {QStringLiteral("completedOn"), shown == S::Complete ? sum.completedOn : 0},
         {QStringLiteral("key"), ed3k::Ed3kHide::keyName(f.key)},
     };
+}
+
+/// The rows of the sets taken whose list of files is not here yet.
+QCborArray awaitedRows()
+{
+    QCborArray rows;
+    if (s_sets)
+        for (const auto id : s_sets->awaited())
+            if (const auto f = s_sets->folder(id))
+                rows.append(folderRow(id, *f, {}));
+    return rows;
 }
 
 /// An action on a set's row: all its members in the list; cancelled, the set goes too.
@@ -274,6 +289,18 @@ bool controlFolder(ed3k::Ed3kDownloads& d, std::uint32_t id, int action, int val
     using S = ed3k::Ed3kDownloadInfo::State;
     if (!s_sets || !s_sets->folder(id))
         return false;
+    if (s_sets->folder(id)->list != ed3k::Ed3kSets::ListState::Here) {
+        // no members yet: the set alone
+        switch (action) {
+        case 0: return s_sets->setStartPaused(id, true);
+        case 1: return s_sets->setStartPaused(id, false);
+        case 2:
+        case 7: return s_sets->unfollow(id);
+        case 3: return s_sets->setPriority(id, value);
+        case 4: return s_sets->setCategory(id, value);
+        default: return false;
+        }
+    }
     const QString owner = ed3k::Ed3kSets::ownerOf(id);
     std::vector<std::pair<ffi::Root, S>> members;
     for (const auto& i : d.list())
@@ -927,6 +954,9 @@ QCborMap listToCbor()
         for (const auto& [id, sum] : folders)
             if (const auto f = s_sets->folder(id))
                 list.append(folderRow(id, *f, sum));
+        for (const auto& row : awaitedRows())
+            if (!folders.contains(row.toMap().value(QStringLiteral("root")).toString().mid(kSetKey.size()).toUInt()))
+                list.append(row);
     }
 #endif
     SingleTransfer::appendRows(list);
@@ -972,6 +1002,28 @@ void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const IpcM
     });
 #else
     (void)downloads;
+    (void)broadcast;
+    (void)wanted;
+#endif
+}
+
+void connectSetPushes(ed3k::Ed3kSets& sets, std::function<void(const IpcMessage&)> broadcast, std::function<bool()> wanted)
+{
+#ifdef EMULE_HAVE_ED3K
+    // only when an awaited row came, went or changed: members tell by Ed3kDownloads::changed
+    QObject::connect(&sets, &ed3k::Ed3kSets::changed, &sets, [broadcast, wanted, last = awaitedRows()]() mutable {
+        QCborArray rows = awaitedRows();
+        if (rows == last)
+            return;
+        last = std::move(rows);
+        if (wanted && !wanted())
+            return;
+        IpcMessage m(IpcMsgType::PushEd3kDownloads, 0);
+        m.append(listToCbor());
+        broadcast(m);
+    });
+#else
+    (void)sets;
     (void)broadcast;
     (void)wanted;
 #endif

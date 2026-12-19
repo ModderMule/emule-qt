@@ -146,12 +146,10 @@ void ServerSocket::connectTo(const Server& server, bool noCrypt, const Address& 
         port = m_curServer->obfuscationPortTCP();
     }
 
-    logInfo(QStringLiteral("Connecting to server %1 (%2) noCrypt=%3 supportsObfuTCP=%4 obfuPort=%5")
-                .arg(argStr(m_curServer->name()),
-                     argStr(Endpoint(m_sessionAddress, port).toString()),
-                     argStr(noCrypt),
-                     argStr(m_curServer->supportsObfuscationTCP()),
-                     argStr(m_curServer->obfuscationPortTCP())));
+    m_dialPort = port;
+    logInfo(QStringLiteral("Connecting to server %1 (%2%3)")
+                .arg(argStr(m_curServer->name()), argStr(Endpoint(m_sessionAddress, port).toString()),
+                     argStr(port != m_curServer->port() ? QStringLiteral(", obfuscated") : QString())));
 
     connectToPeer(m_sessionAddress, port);
 }
@@ -282,7 +280,15 @@ bool ServerSocket::processPacket(const uint8* packet, uint32 size, uint8 opcode)
             m_curServer->setIdChangeLength(size);
         }
 
-        logInfo(QStringLiteral("New client ID is %1").arg(clientID));
+        // MFC logs it on every login; a reconnect handing out the same ID is no news
+        static uint32 s_lastLoggedID = 0;
+        if (clientID != s_lastLoggedID) {
+            s_lastLoggedID = clientID;
+            logInfo(QStringLiteral("New client ID is %1 (%2)")
+                        .arg(argStr(clientID), argStr(isLowID(clientID) ? QStringLiteral("LowID") : QStringLiteral("HighID"))));
+        } else {
+            logDebug([&]() -> QString { return QStringLiteral("Client ID unchanged: %1").arg(clientID); });
+        }
 
         // The smart-LowID decision is made by ServerConnect BEFORE we promote the
         // connection, faithfully matching srchybrid CServerSocket::ProcessPacket
@@ -388,6 +394,7 @@ bool ServerSocket::processPacket(const uint8* packet, uint32 size, uint8 opcode)
         QString ed3kLink;               // ST_ED3K: an ident without it clears the copy's
         std::optional<std::array<uint8, 16>> natToken;   // ST_NATT_TOKEN (ed2k-server 0.9.87)
         bool natProof = false;                           // ST_NATT_PROOF (0.9.88)
+        uint32 nattIPv6 = 0;                             // ST_NATT_IPV6 (ed2k-server#69)
         uint32 ipv6Callback = 0;                         // ST_IPV6_CALLBACK (ed2k-server#62)
         // OFFERFILES v1: each of the five uint32 tags must come exactly once.
         Server::OfferFilesV1 offerV1;
@@ -471,6 +478,9 @@ bool ServerSocket::processPacket(const uint8* packet, uint32 size, uint8 opcode)
                 else if (tag.nameId() == ST_NATT_PROOF && tag.isInt()) {
                     natProof = tag.intValue() == 1;
                 }
+                else if (tag.nameId() == ST_NATT_IPV6 && tag.isInt()) {
+                    nattIPv6 = static_cast<uint32>(tag.intValue());
+                }
                 else if (tag.nameId() == ST_IPV6_CALLBACK && tag.isInt()) {
                     // Any int width: the feature byte is a uint8 today.
                     ipv6Callback = static_cast<uint32>(tag.intValue());
@@ -529,8 +539,12 @@ bool ServerSocket::processPacket(const uint8* packet, uint32 size, uint8 opcode)
             if (natToken) {
                 m_curServer->setNatToken(natToken->data());
                 m_curServer->setNatProof(natProof);
-                logServerVerbose([&]() -> QString { return QStringLiteral("<<< OP_SERVERIDENT: 0x9F session token%1")
-                                     .arg(natProof ? QStringLiteral(" (proof)") : QString()); });
+                // the IPv6 0x9F is taken in proof form only
+                const bool v6 = natProof && (nattIPv6 & NATTIPV6_KEEPALIVE) && serverIPv6.isPublicIP();
+                m_curServer->setNattIPv6(v6 ? serverIPv6 : Address());
+                logServerVerbose([&]() -> QString { return QStringLiteral("<<< OP_SERVERIDENT: 0x9F session token%1%2")
+                                     .arg(natProof ? QStringLiteral(" (proof)") : QString(),
+                                          v6 ? QStringLiteral(", IPv6") : QString()); });
             }
             // The ident body has a 4-byte IP field, so a dual-stack server always reports
             // its IPv4 there. It never replaces the address we are connected to (MFC
@@ -687,6 +701,11 @@ bool ServerSocket::processPacket(const uint8* packet, uint32 size, uint8 opcode)
 // ---------------------------------------------------------------------------
 // Connection state management
 // ---------------------------------------------------------------------------
+
+Endpoint ServerSocket::dialEndpoint() const
+{
+    return Endpoint(m_sessionAddress, m_dialPort ? m_dialPort : (m_curServer ? m_curServer->port() : uint16{0}));
+}
 
 bool ServerSocket::failMalformed()
 {
@@ -1021,6 +1040,7 @@ void ServerSocket::dialResolved(const Address& resolved)
         port = m_curServer->obfuscationPortTCP();
     }
 
+    m_dialPort = port;
     logInfo(QStringLiteral("Connecting to server %1 (%2), resolved from %3")
                 .arg(m_curServer->name(), Endpoint(resolved, port).toString(), m_curServer->dynIP()));
     connectToPeer(resolved, port);

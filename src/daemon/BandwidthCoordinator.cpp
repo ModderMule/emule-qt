@@ -35,6 +35,8 @@ constexpr uint32 kRecentWindowMs = 500;
 /// noise; and never more often than kLogMinIntervalMs.
 constexpr qint64 kLogChangePercent = 10;
 constexpr qint64 kLogMinIntervalMs = 5000;
+/// A split that only drifted (same contention) is logged at most this often (was every 5-7 s)
+constexpr qint64 kLogDriftIntervalMs = 60'000;
 /// ed3k upload slots: KiB/s each, and the count's bounds (Protocol.md §12.5: 9 KiB/s to 5 MiB/s
 /// per slot, at least 2)
 constexpr qint64 kEd3kSlotKb = 25;   // Options' slot speed automatic (0)
@@ -426,7 +428,8 @@ void BandwidthCoordinator::logChange()
         || movedMaterially(m_logged.hosterUpKb, s.hosterUpKb);
     if (!changed)
         return;
-    if (m_logClock.isValid() && m_logClock.elapsed() < kLogMinIntervalMs)
+    const qint64 minMs = s.contended != m_logged.contended ? kLogMinIntervalMs : kLogDriftIntervalMs;
+    if (m_logClock.isValid() && m_logClock.elapsed() < minMs)
         return;
 
     // Verbose: flips with every busy/idle change of the engines (#139)

@@ -244,6 +244,8 @@ private:
     [[nodiscard]] std::pair<uint8, uint32> actionRequest() const;
     [[nodiscard]] uint8 getRequestContactCount() const;
     [[nodiscard]] uint32 getLifetime() const;
+    /// The one summary line of the search, from the destructor.
+    void logEnd() const;
 
     WordList m_words;
     UIntList m_fileIDs;
@@ -294,6 +296,12 @@ private:
     uint32 m_searchID = 0;
     bool m_stopping = false;
     time_t m_storePhaseStarted = 0;  // When prepareToStop() triggered storePacket()
+    // Counts for logEnd()
+    uint32 m_logResponses = 0;
+    uint32 m_logContacts = 0;
+    uint32 m_logStrangers = 0;
+    uint32 m_logActions = 0;
+    const char* m_endReason = nullptr;
     std::map<UInt128, std::chrono::steady_clock::time_point> m_requestSentTimes;
 };
 

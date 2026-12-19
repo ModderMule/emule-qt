@@ -171,7 +171,12 @@ void AddEd3kFolderDialog::setSet(const QCborMap& set)
     const QCborArray members = set.value(QStringLiteral("members")).toArray();
     if (members.isEmpty()) {
         const QString error = set.value(QStringLiteral("error")).toString();
-        m_total->setText(error.isEmpty() ? tr("Reading the file list… Download works already and takes all files.") : error);
+        // not found yet: the core asks again by itself, every 1 to 6 h (file-set.md §5.3)
+        const bool notFound = set.value(QStringLiteral("listState")).toInteger() == 2;
+        m_total->setText(notFound ? tr("File list not found yet. Its author may be offline. It is searched for again every few hours: "
+                                       "Download takes all files once it is found.")
+                         : error.isEmpty() ? tr("Searching for file list… Download takes all files once it is found.")
+                                           : error);
         return;
     }
     m_pollTimer->stop();
