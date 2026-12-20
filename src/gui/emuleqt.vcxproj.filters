@@ -91,6 +91,9 @@
     <ClCompile Include="dialogs\CoreScriptDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\TextFileEditDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="dialogs\PhonePairDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1024,6 +1027,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\CoreScriptDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\TextFileEditDialog.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\PhonePairDialog.h">
