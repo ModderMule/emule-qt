@@ -191,6 +191,7 @@
     <ClCompile Include="..\..\src\gui\controls\OptionsTree.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\BtI2pPage.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\BtSecurityPage.cpp" />
+    <ClCompile Include="..\..\src\gui\utils\IpcFeedback.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\TextFileEditDialog.cpp" />
     <ClCompile Include="..\..\src\gui\utils\ClientIcons.cpp" />
     <ClCompile Include="..\..\src\gui\dialogs\Ed3kFilterPage.cpp" />

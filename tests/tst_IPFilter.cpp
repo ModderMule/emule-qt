@@ -31,6 +31,7 @@ private slots:
     void loadFromFile_filterDat();
     void loadFromDefaultFileAsync_parsesOnAWorker();
     void importWhileTheDefaultFileLoads();
+    void listAboveTheLimitIsRefused();
     void loadFromFile_peerGuardian();
     void loadFromFile_nonexistent();
     void loadFromFile_commentsIgnored();
@@ -137,6 +138,52 @@ void tst_IPFilter::importWhileTheDefaultFileLoads()
     QTRY_COMPARE(entries, 4);
     QCOMPARE(filter.entryCount(), 4);
     QVERIFY(filter.isFiltered(htonl(0x0B162105), 127));
+}
+
+// a file put into the config folder by hand has the limit of a downloaded one
+void tst_IPFilter::listAboveTheLimitIsRefused()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("ipfilter.dat"));
+    const auto put = [&path](const QByteArray& data) {
+        QFile f(path);
+        return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
+    };
+    const QByteArray small = "11.22.33.0/24\n";
+    const QByteArray large = "44.55.66.0/24\n" + QByteArray(1024, '\n');
+
+    IPFilter filter;
+    filter.setListLimit(256);
+    QVERIFY(put(large));
+    QCOMPARE(filter.loadFromFile(path), 0);
+    QCOMPARE(filter.loadFromDefaultFile(dir.path()), 0);
+    int entries = -1;
+    filter.loadFromDefaultFileAsync(dir.path(), [&entries](int n) { entries = n; });
+    QTRY_COMPARE(entries, 0);
+    QCOMPARE(filter.refusedBytes(), uint64(large.size()));
+
+    // exactly at the limit it loads
+    QVERIFY(put(small + QByteArray(256 - small.size(), '\n')));
+    QCOMPARE(filter.loadFromDefaultFile(dir.path()), 1);
+    QCOMPARE(filter.refusedBytes(), uint64(0));
+
+    // refused on a reload: the ranges in use stay, nothing is reported as changed
+    QVERIFY(put(large));
+    QSignalSpy changed(&filter, &IPFilter::filterChanged);
+    entries = -1;
+    filter.loadFromDefaultFileAsync(dir.path(), [&entries](int n) { entries = n; });
+    QTRY_COMPARE(entries, 1);
+    QCOMPARE(filter.refusedBytes(), uint64(large.size()));
+    QCOMPARE(filter.loadFromDefaultFile(dir.path()), 1);
+    QCOMPARE(changed.count(), 0);
+    QVERIFY(filter.isFiltered(htonl(0x0B162105), 127));
+    QVERIFY(!filter.isFiltered(htonl(0x2C374205), 127));
+
+    // nor is a list saved that the next start would refuse
+    filter.setListLimit(16);
+    QVERIFY(!filter.saveToFile(path));
+    QCOMPARE(QFileInfo(path).size(), large.size());
 }
 
 void tst_IPFilter::loadFromFile_filterDat()

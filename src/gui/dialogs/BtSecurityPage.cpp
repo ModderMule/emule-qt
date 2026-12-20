@@ -7,6 +7,7 @@
 
 #include "app/IpcClient.h"
 #include "prefs/Preferences.h"
+#include "utils/IpcFeedback.h"
 #include "utils/UrlPrefField.h"
 #include "IpcMessage.h"
 
@@ -201,7 +202,10 @@ void BtSecurityPage::reloadList()
         return;
     IpcMessage req(IpcMsgType::ReloadIPFilter);
     req.append(true);
-    m_ipc->sendRequest(std::move(req));
+    m_ipc->sendRequest(std::move(req), [self = QPointer<BtSecurityPage>(this)](const IpcMessage& resp) {
+        if (self)
+            IpcFeedback::checkIpFilterReload(resp, self, tr("IP Filter"));
+    });
 }
 
 void BtSecurityPage::editList()

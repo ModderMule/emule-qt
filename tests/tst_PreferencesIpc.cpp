@@ -9,7 +9,9 @@
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
 #include "net/OwnAddress.h"
+#include "prefs/PreferenceSchema.h"
 #include "prefs/Preferences.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QCborMap>
 #include <QElapsedTimer>
@@ -20,6 +22,9 @@
 #include <QTest>
 
 #include <yaml-cpp/yaml.h>
+
+#include <fstream>
+#include <functional>
 
 using namespace eMule::Ipc;
 
@@ -275,6 +280,106 @@ private slots:
         QVERIFY(!prefs.isEmpty());
         auto actual = static_cast<uint16_t>(prefs.value(QStringLiteral("maxConnections")).toInteger());
         QCOMPARE(actual, uint16_t(1000));
+    }
+
+    // a hand-edited preferences.yml is held to the ranges of IPC and REST
+    void load_outOfRangeYamlIsHeld_data()
+    {
+        QTest::addColumn<QString>("bad");
+        for (const char* bad : {"2147483647", "-2147483647", "-1", "0", "65535", "65537", "4000000000"})
+            QTest::newRow(bad) << QString::fromLatin1(bad);
+    }
+
+    void load_outOfRangeYamlIsHeld()
+    {
+        QFETCH(QString, bad);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("preferences.yml"));
+        {
+            eMule::Preferences prefs;
+            prefs.load(path);
+            QVERIFY(prefs.save());
+        }
+        YAML::Node root = YAML::LoadFile(path.toStdString());
+        int edited = 0;
+        const std::function<void(YAML::Node)> spoil = [&](YAML::Node map) {
+            for (auto it : map) {
+                YAML::Node value = it.second;
+                const auto key = it.first.as<std::string>();
+                double number = 0;
+                if (value.IsMap()) {
+                    spoil(value);
+                } else if (value.IsScalar() && key != "startVersion"
+                           && YAML::convert<double>::decode(value, number)) {
+                    map[key] = bad.toStdString();
+                    ++edited;
+                }
+            }
+        };
+        spoil(root);
+        QVERIFY(edited > 200);
+        {
+            std::ofstream out(path.toStdString(), std::ios::trunc);
+            out << root;
+        }
+
+        eMule::Preferences prefs;
+        QVERIFY(prefs.load(path));
+        const QCborMap map = prefs.toIpcMap();
+        // 0 has a meaning of its own there: never disable, any free port
+        const QStringList zeroAllowed{QStringLiteral("deadServerRetries"), QStringLiteral("webServerPort")};
+        QStringList problems;
+        for (auto it = map.begin(); it != map.end(); ++it) {
+            const QString key = it.key().toString();
+            const eMule::PrefSpec* spec = eMule::findPreferenceSpec(key);
+            if (!spec || spec->kind != eMule::PrefSpec::Kind::Int)
+                continue;
+            const double v = it.value().toDouble();
+            if (v == 0 && zeroAllowed.contains(key))
+                continue;
+            if (v < spec->min.value_or(v) || v > spec->max.value_or(v))
+                problems << QStringLiteral("%1=%2").arg(key).arg(v);
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QStringLiteral(", "))));
+
+        // not in the schema, held to the Options pages
+        QVERIFY(prefs.fileBufferSize() >= 16u * 1024 && prefs.fileBufferSize() <= 64u * 1024 * 1024);
+        QVERIFY(prefs.usenetRetryIntervalSeconds() >= 0 && prefs.usenetRetryIntervalSeconds() <= 3600);
+        QVERIFY(prefs.dynUpNumberOfPings() >= 1 && prefs.dynUpNumberOfPings() <= 100);
+        QVERIFY(prefs.portMapLeaseSecs() <= 86400);
+        QVERIFY(prefs.commitFiles() >= 0 && prefs.commitFiles() <= 2);
+        eMule::BackgroundFileWriter::instance().flush();
+    }
+
+    void load_newsServersAreSanitized()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("preferences.yml"));
+        {
+            std::ofstream out(path.toStdString());
+            out << "network:\n  port: 70000\n  udpPort: 70000\n"
+                   "usenet:\n  servers:\n"
+                   "    - {host: a.example, port: 70000, tls: 256, certVerification: 256, quotaKind: 9,"
+                   " maxConnections: 100000, retention: -5, quotaBytes: -1}\n";
+        }
+        eMule::Preferences prefs;
+        QVERIFY(prefs.load(path));
+        QVERIFY(prefs.port() != 4464);      // not wrapped
+        QVERIFY(prefs.udpPort() != 4464);
+        QVERIFY(prefs.udpPort() != 0);      // nor taken for "UDP off"
+        QCOMPARE(prefs.usenetServers().size(), 1);
+        const eMule::NewsServer s = prefs.usenetServers().first();
+        QCOMPARE(s.port, eMule::kDefaultNntpTlsPort);
+        QCOMPARE(s.tlsMode, eMule::NntpTlsMode::Implicit);
+        QCOMPARE(s.certVerification, eMule::NntpCertVerification::Strict);
+        QCOMPARE(s.quotaKind, eMule::NntpQuotaKind::None);
+        QCOMPARE(s.maxConnections, eMule::Preferences::kMaxUsenetConnections);
+        QCOMPARE(s.retention, 0);
+        QCOMPARE(s.quotaBytes, 0);
+        QVERIFY(!s.accountId.isEmpty());
+        eMule::BackgroundFileWriter::instance().flush();
     }
 };
 

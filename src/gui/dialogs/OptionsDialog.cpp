@@ -22,6 +22,7 @@
 #include "dialogs/PortChangeNotice.h"
 #include "dialogs/PortMapStatusText.h"
 #include "utils/AsyncMessageBox.h"
+#include "utils/IpcFeedback.h"
 
 #include "app/AppConfig.h"
 #include "app/AutoStart.h"
@@ -552,7 +553,7 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
                 if (!self)
                     return;
                 m_reloadIPFilterBtn->setEnabled(m_ipFilterEnabledCheck->isChecked());
-                if (resp.fieldBool(0)) {
+                if (IpcFeedback::checkIpFilterReload(resp, this, tr("IP Filter"))) {
                     auto count = resp.fieldInt(1);
                     AsyncMessageBox::information(this, tr("IP Filter"),
                         tr("IP filter reloaded: %1 entries.").arg(count));
@@ -4153,7 +4154,7 @@ QWidget* OptionsDialog::createUsenetPage()
     form->addRow(tr("Password:"), m_usenetPassEdit);
 
     m_usenetConnSpin = new QSpinBox(details);
-    m_usenetConnSpin->setRange(1, 100);
+    m_usenetConnSpin->setRange(1, Preferences::kMaxUsenetConnections);
     m_usenetConnSpin->setValue(kDefaultMaxConnections);
     m_usenetConnSpin->setToolTip(
         tr("Never set this above what your provider allows — exceeding the limit "

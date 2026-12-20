@@ -18,6 +18,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -82,19 +83,38 @@ public:
 
     // -- Loading & persistence ------------------------------------------------
 
+    /// Largest list accepted, however it got here (download, import, file put into the
+    /// config folder), on a machine with @p totalRam bytes: 64 MB below 4 GB, else 512 MB.
+    /// MFC has no limit; ours keeps a huge list from eating the RAM.
+    [[nodiscard]] static uint64 maxListBytes(std::optional<uint64> totalRam);
+    /// The same for this machine.
+    [[nodiscard]] static uint64 maxListBytes();
+    /// Another limit for this filter (tests); 0 = maxListBytes().
+    void setListLimit(uint64 bytes) { m_listLimit = bytes; }
+
     /// Load filter entries from a file. Returns number of entries loaded.
     /// Supports FilterDat (.dat/.prefix), PeerGuardian text (.p2p),
-    /// and PeerGuardian2 binary formats.
+    /// and PeerGuardian2 binary formats. A list above the limit is refused: 0.
     int loadFromFile(const QString& filePath);
 
-    /// Clear and reload from the default ipfilter.dat in configDir.
+    /// Clear and reload from the default ipfilter.dat in configDir. A list above the limit
+    /// is refused, the ranges in use stay.
     int loadFromDefaultFile(const QString& configDir);
     /// The same with the parse on a worker (was: the core thread, a list of MBs); the ranges
     /// go in on this thread, then @p done(entries). Not at all once this filter is gone.
     void loadFromDefaultFileAsync(const QString& configDir, std::function<void(int entries)> done = {});
 
+    /// Size of the file the last load refused as above the limit; 0: it was not refused.
+    [[nodiscard]] uint64 refusedBytes() const { return m_refusedBytes; }
+    /// English reason for refusedBytes(), for the log and API errors.
+    [[nodiscard]] QString refusedText() const;
+    /// Megabytes of a refused size, rounded up: always above the limit shown next to it.
+    [[nodiscard]] static uint64 refusedMB(uint64 bytes) { return (bytes + 0xFFFFF) >> 20; }
+    /// The limit in force.
+    [[nodiscard]] uint64 listLimit() const { return m_listLimit > 0 ? m_listLimit : maxListBytes(); }
+
     /// Save current filter list to a file in FilterDat format, atomically (no disk sync);
-    /// false: not written, the old file stays.
+    /// false: not written (also when it would be above the load limit), the old file stays.
     bool saveToFile(const QString& filePath) const;
 
     /// Stamp in the comment lines at the top of a list (text formats only).
@@ -207,6 +227,9 @@ signals:
     void ipBlocked(const Address& addr, const QString& description);
 
 private:
+    /// Size of @p filePath (or its queued copy) when above @p limit, logged; else 0.
+    [[nodiscard]] static uint64 tooLargeBytes(const QString& filePath, uint64 limit);
+
     static bool parseFilterDatLine(const std::string& line, uint32& ip1,
                                    uint32& ip2, uint32& level, std::string& desc);
     /// "1.2.3.0/24" or a bare "1.2.3.4", optionally ", level , description" after it.
@@ -234,6 +257,8 @@ private:
     mutable QHash<QString, qint64> m_loggedHits;   ///< address → last logged (ms)
     bool m_modified = false;
     bool m_followsSwitch = false;
+    uint64 m_listLimit = 0;   ///< 0 = maxListBytes()
+    uint64 m_refusedBytes = 0;
     quint64 m_loadGen = 0;   ///< newest loadFromDefaultFileAsync or clear
     quint64 m_imports = 0;   ///< loadFromFile() that read ranges: a load still out keeps them
 };

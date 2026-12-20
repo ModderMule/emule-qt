@@ -10,6 +10,7 @@
 #include "utils/AtomicFile.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/ArgStr.h"
+#include "utils/SystemMemory.h"
 
 #include <QCoreApplication>
 #include <QBuffer>
@@ -36,6 +37,12 @@ namespace {
 // ---------------------------------------------------------------------------
 
 using V6Key = std::array<uint8, 16>;
+
+constexpr uint64 kMiB = 1024 * 1024;
+constexpr uint64 kMaxListBytes = 512 * kMiB;
+constexpr uint64 kMaxListBytesLowRam = 64 * kMiB;
+/// A "4 GB" machine reports less: firmware and graphics keep some
+constexpr uint64 kLowRamBytes = 3584 * kMiB;
 
 /// std::array compares lexicographically, which for network-order bytes is numeric
 /// order, so the keys need no conversion — only successor/predecessor.
@@ -321,12 +328,30 @@ IPFilter::IPFilter(QObject* parent)
 // Loading — public API
 // ---------------------------------------------------------------------------
 
+uint64 IPFilter::maxListBytes(std::optional<uint64> totalRam)
+{
+    // unknown RAM: the small limit
+    return totalRam.value_or(0) < kLowRamBytes ? kMaxListBytesLowRam : kMaxListBytes;
+}
+
+uint64 IPFilter::maxListBytes()
+{
+    static const uint64 limit = [] {
+        const auto ram = systemMemory();
+        return maxListBytes(ram ? std::optional<uint64>(ram->total) : std::nullopt);
+    }();
+    return limit;
+}
+
 int IPFilter::loadFromDefaultFile(const QString& configDir)
 {
-    removeAllFilters();
-    m_modified = false;
     const QString path = QDir(configDir).filePath(
         QString::fromLatin1(kDefaultIPFilterFilename));
+    m_refusedBytes = tooLargeBytes(path, listLimit());
+    if (m_refusedBytes > 0)
+        return entryCount();
+    removeAllFilters();
+    m_modified = false;
     if (!QFileInfo::exists(path) && !BackgroundFileWriter::instance().pending(path)) {
         logInfo(QStringLiteral("IP filter not loaded: \"%1\" not found, 0 entries").arg(path));
         return 0;
@@ -342,6 +367,7 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
             removeAllFilters();
         else
             ++m_loadGen;   // a load still out must not bring them back
+        m_refusedBytes = 0;
         QMetaObject::invokeMethod(this, [self, done = std::move(done)] {
             if (self && done)
                 done(0);
@@ -349,17 +375,21 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
         return;
     }
     const quint64 gen = ++m_loadGen;
-    QThreadPool::globalInstance()->start([self, gen, imports = m_imports, configDir, done = std::move(done)]() mutable {
+    QThreadPool::globalInstance()->start([self, gen, imports = m_imports, limit = listLimit(), configDir, done = std::move(done)]() mutable {
         // parsed into a filter of the worker's own; its ranges are moved over
         struct Parsed {
             std::vector<IPFilterEntry> v4;
             std::vector<IPFilterEntry6> v6;
             bool loaded = false;
             bool modified = false;
+            uint64 refused = 0;
         };
         auto parsed = std::make_shared<Parsed>();
-        {
+        const QString path = QDir(configDir).filePath(QString::fromLatin1(kDefaultIPFilterFilename));
+        parsed->refused = tooLargeBytes(path, limit);
+        if (parsed->refused == 0) {
             IPFilter tmp;
+            tmp.setListLimit(limit);
             QObject::connect(&tmp, &IPFilter::filterLoaded, &tmp, [&parsed] { parsed->loaded = true; }, Qt::DirectConnection);
             tmp.loadFromDefaultFile(configDir);
             parsed->v4 = std::move(tmp.m_entries);
@@ -369,7 +399,9 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
         QMetaObject::invokeMethod(qApp, [self, gen, imports, parsed, done = std::move(done)] {
             if (!self)
                 return;
-            if (gen == self->m_loadGen) {   // else a newer load or a clear decides
+            self->m_refusedBytes = parsed->refused;   // done() asks for it
+            // else a newer load or a clear decides; refused: the ranges in use stay
+            if (gen == self->m_loadGen && parsed->refused == 0) {
                 // a list imported meanwhile stays (was: lost with the swap)
                 const bool imported = imports != self->m_imports;
                 if (imported) {
@@ -399,6 +431,9 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
 
 int IPFilter::loadFromFile(const QString& filePath)
 {
+    m_refusedBytes = tooLargeBytes(filePath, listLimit());
+    if (m_refusedBytes > 0)
+        return 0;
     const auto startTime = getTickCount();
 
     // A fresh download may still sit in the writer queue: read those bytes
@@ -710,6 +745,12 @@ int IPFilter::compareListFiles(const QString& a, const QString& b)
 // Saving
 // ---------------------------------------------------------------------------
 
+QString IPFilter::refusedText() const
+{
+    return QStringLiteral("The IP filter file is too large (%1 MB, the limit is %2 MB); it was not loaded")
+        .arg(refusedMB(m_refusedBytes)).arg(listLimit() / kMiB);
+}
+
 bool IPFilter::saveToFile(const QString& filePath) const
 {
     QByteArray out;
@@ -741,6 +782,13 @@ bool IPFilter::saveToFile(const QString& filePath) const
                       startStr.constData(), endStr.constData(),
                       entry.level, entry.desc.c_str());
         out += buf;
+    }
+
+    // a binary list grows as text: one the next start refuses must not replace the file
+    if (const uint64 limit = listLimit(); static_cast<uint64>(out.size()) > limit) {
+        logError(QStringLiteral("IP filter not saved to %1: %2 MB, the limit is %3 MB")
+                     .arg(argStr(filePath), argStr(static_cast<uint64>(out.size()) / kMiB), argStr(limit / kMiB)));
+        return false;
     }
 
     // the caller wants the result (IPC reply): written here, no disk sync (AtomicFile),
@@ -958,6 +1006,21 @@ void IPFilter::sortAndMerge()
     // The tables are rebuilt, so any cached hit pointer now dangles.
     m_lastHit = nullptr;
     m_lastHit6 = nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// Private
+// ---------------------------------------------------------------------------
+
+uint64 IPFilter::tooLargeBytes(const QString& filePath, uint64 limit)
+{
+    const auto queued = BackgroundFileWriter::instance().pending(filePath);
+    const auto size = static_cast<uint64>(queued ? queued->size() : QFileInfo(filePath).size());
+    if (size <= limit)
+        return 0;
+    logWarning(QStringLiteral("IP filter not loaded: \"%1\" is too large (%2 MB, the limit is %3 MB)")
+                   .arg(argStr(filePath), argStr(refusedMB(size)), argStr(limit / kMiB)));
+    return size;
 }
 
 // ---------------------------------------------------------------------------

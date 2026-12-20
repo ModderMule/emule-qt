@@ -1406,6 +1406,8 @@ public:
     /// Ceiling on the account list, for the same reason the HTTP Cache list has
     /// one: nothing else bounds what a config file can accumulate.
     static constexpr int kMaxUsenetServers = 16;
+    /// Connections to one news server at most (the Options spin box)
+    static constexpr int kMaxUsenetConnections = 100;
 
     /// Where in-progress Usenet articles are written: a "Usenet" subdirectory of
     /// the first temp dir. Derived, not stored — it follows tempDirs() so there
@@ -3054,6 +3056,14 @@ private:
     /// the list. Shared by setIndexerFeeds() and the YAML loader — a hand-edited
     /// file is exactly as capable of writing nonsense as an IPC client is.
     [[nodiscard]] static QList<IndexerFeed> sanitizeFeeds(const QList<IndexerFeed>& feeds);
+
+    /// Drop unusable news servers, hold each field to its range, mint missing account
+    /// ids, cap the list. Shared by setUsenetServers() and the YAML loader.
+    [[nodiscard]] static QList<NewsServer> sanitizeUsenetServers(const QList<NewsServer>& servers);
+
+    /// Drop unusable and duplicate indexers, cap the list. Shared by setIndexers() and
+    /// the YAML loader.
+    [[nodiscard]] static QList<IndexerConfig> sanitizeIndexers(const QList<IndexerConfig>& indexers);
 
     /// Drop what is structurally unusable, de-duplicate on key(), cap the list.
     ///

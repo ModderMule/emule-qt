@@ -773,9 +773,19 @@ Se activará la Caché HTTP y se guardará esta clave para las subidas.</transla
 <context>
     <name>IpcFeedback</name>
     <message>
-        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+28"/>
+        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+29"/>
         <source>The request was rejected by eMule.</source>
         <translation>La solicitud fue rechazada por eMule.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. The ranges loaded before stay in use.</source>
+        <translation>El archivo del filtro IP es demasiado grande (%1 MB, el límite es %2 MB) y no se ha cargado. Los rangos cargados antes siguen en uso.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. No IP ranges are blocked now.</source>
+        <translation>El archivo del filtro IP es demasiado grande (%1 MB, el límite es %2 MB) y no se ha cargado. Ahora no se bloquea ningún rango de IP.</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -1845,7 +1855,7 @@ Tiene comentarios</translation>
         <translation type="vanished">%1 Bytes</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4005"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4006"/>
         <source>Test</source>
         <translation>Probar</translation>
     </message>
@@ -3963,7 +3973,7 @@ M	los datos comprimidos aún no se han descargado por completo
         <translation type="vanished">Los pares detectados aquí no reciben subidas tuyas. Siguen conectados, así que puedes seguir descargando de ellos. Los bloqueos aparecen en el registro «Torrent detallado».</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+44"/>
         <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
         <translation>Los pares detectados aquí no reciben subidas tuyas. Los bloqueos aparecen en el registro «Torrent detallado».</translation>
     </message>
@@ -4053,7 +4063,7 @@ M	los datos comprimidos aún no se han descargado por completo
         <translation> días</translation>
     </message>
     <message>
-        <location line="+107"/>
+        <location line="+110"/>
         <source>Edit BitTorrent IP Filter</source>
         <translation>Editar filtro IP de BitTorrent</translation>
     </message>
@@ -4070,18 +4080,19 @@ M	los datos comprimidos aún no se han descargado por completo
         <translation type="vanished">La lista está en el equipo del núcleo: BT/ipfilter.dat en su carpeta de configuración</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-42"/>
         <source>Loading...</source>
         <translation>Cargando...</translation>
     </message>
     <message>
         <location line="+15"/>
         <location line="+5"/>
+        <location line="+14"/>
         <source>IP Filter</source>
         <translation>Filtro IP</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-18"/>
         <source>Failed to download IP filter: %1</source>
         <translation>Error al descargar el filtro IP: %1</translation>
     </message>
@@ -25320,7 +25331,8 @@ Download it again?</source>
         <translation>Ayuda</translation>
     </message>
     <message>
-        <location line="+327"/>
+        <location line="+325"/>
+        <location line="+2"/>
         <location line="+2641"/>
         <location line="+68"/>
         <location line="+6"/>
@@ -41718,7 +41730,7 @@ Esta publicación tiene una contraseña establecida.</translation>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+768"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+771"/>
         <source>Session expired — log in again</source>
         <translation>Sesión caducada — vuelva a iniciar sesión</translation>
     </message>
@@ -45986,7 +45998,7 @@ La red que esté inactiva cede su parte a la otra.</translation>
         <translation>esta descarga</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-362"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-365"/>
         <source>Kad is not connected.</source>
         <translation>Kad no está conectado.</translation>
     </message>
@@ -45996,7 +46008,7 @@ La red que esté inactiva cede su parte a la otra.</translation>
         <translation>Ya hay otra búsqueda en curso. ¡Inténtalo más tarde!</translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+394"/>
         <source>The answer was right: your message was delivered.</source>
         <translation>La respuesta era correcta: tu mensaje se ha entregado.</translation>
     </message>

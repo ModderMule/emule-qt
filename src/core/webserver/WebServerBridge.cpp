@@ -684,7 +684,10 @@ void WebServer::addMaintenanceOperations()
             auto promise = std::make_shared<QPromise<Result>>();
             promise->start();
             theApp.ipFilter->loadFromDefaultFileAsync(thePrefs.configDir(), [promise](int entries) {
-                promise->addResult(ok(QJsonObject{{s("entries"), entries}}));
+                const IPFilter* filter = theApp.ipFilter;
+                promise->addResult(filter && filter->refusedBytes() > 0
+                                       ? error(413, filter->refusedText())
+                                       : ok(QJsonObject{{s("entries"), entries}}));
                 promise->finish();
             });
             return promise->future();

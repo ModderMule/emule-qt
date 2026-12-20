@@ -782,9 +782,19 @@ HTTP Cache zostanie włączony, a ten klucz zapisany do wysyłania.</translation
 <context>
     <name>IpcFeedback</name>
     <message>
-        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+28"/>
+        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+29"/>
         <source>The request was rejected by eMule.</source>
         <translation>eMule odrzucił żądanie.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. The ranges loaded before stay in use.</source>
+        <translation>Plik filtra IP jest za duży (%1 MB, limit wynosi %2 MB) i nie został wczytany. Wcześniej wczytane zakresy pozostają w użyciu.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. No IP ranges are blocked now.</source>
+        <translation>Plik filtra IP jest za duży (%1 MB, limit wynosi %2 MB) i nie został wczytany. Obecnie żadne zakresy IP nie są blokowane.</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -1707,7 +1717,7 @@ Zaufać nowemu certyfikatowi?</translation>
         <translation>Normalny</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4005"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4006"/>
         <source>Test</source>
         <translation>Test</translation>
     </message>
@@ -3860,7 +3870,7 @@ M	skompresowane dane nie zostały jeszcze w pełni pobrane
         <translation type="vanished">Wykryte tu peery nie otrzymują od ciebie danych. Pozostają połączone, więc nadal możesz od nich pobierać. Blokady są widoczne w dzienniku „Torrent szczegółowo”.</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+44"/>
         <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
         <translation>Wykryte tu peery nie otrzymują od ciebie danych. Blokady są widoczne w dzienniku „Torrent szczegółowo”.</translation>
     </message>
@@ -3950,7 +3960,7 @@ M	skompresowane dane nie zostały jeszcze w pełni pobrane
         <translation> dni</translation>
     </message>
     <message>
-        <location line="+107"/>
+        <location line="+110"/>
         <source>Edit BitTorrent IP Filter</source>
         <translation>Edytuj filtr IP BitTorrent</translation>
     </message>
@@ -3967,18 +3977,19 @@ M	skompresowane dane nie zostały jeszcze w pełni pobrane
         <translation type="vanished">Lista jest na komputerze rdzenia: BT/ipfilter.dat w jego folderze konfiguracji</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-42"/>
         <source>Loading...</source>
         <translation>Ładowanie...</translation>
     </message>
     <message>
         <location line="+15"/>
         <location line="+5"/>
+        <location line="+14"/>
         <source>IP Filter</source>
         <translation>Filtr IP</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-18"/>
         <source>Failed to download IP filter: %1</source>
         <translation>Nie udało się pobrać filtra IP: %1</translation>
     </message>
@@ -25027,7 +25038,8 @@ Pobrać ponownie?</translation>
         <translation>Pomoc</translation>
     </message>
     <message>
-        <location line="+327"/>
+        <location line="+325"/>
+        <location line="+2"/>
         <location line="+2641"/>
         <location line="+68"/>
         <location line="+6"/>
@@ -41000,7 +41012,7 @@ Dla tego wydania ustawiono hasło.</translation>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+768"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+771"/>
         <source>Session expired — log in again</source>
         <translation>Sesja wygasła — zaloguj się ponownie</translation>
     </message>
@@ -45327,7 +45339,7 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>tego pobierania</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-362"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-365"/>
         <source>Kad is not connected.</source>
         <translation>Kad nie jest połączony.</translation>
     </message>
@@ -45337,7 +45349,7 @@ Sieć, która jest bezczynna, oddaje swój udział drugiej.</translation>
         <translation>Trwa już inne wyszukiwanie. Spróbuj ponownie później!</translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+394"/>
         <source>The answer was right: your message was delivered.</source>
         <translation>Odpowiedź była poprawna: wiadomość została dostarczona.</translation>
     </message>

@@ -169,7 +169,11 @@ void Ed3kDeclineUrls::reload()
         }
         if (!m_dir.isEmpty()) {
             QFile f(cachePath(n));
-            if (f.open(QIODevice::ReadOnly)) {
+            // the fetch's limit, plus the URL line: the cache file may be edited by hand
+            if (f.size() > qint64(kMaxBytes) + 64 * 1024) {
+                logEd3kWarning(QStringLiteral("ed3k: decline list %1 not used: %2 is larger than %3 MiB")
+                                   .arg(n + 1).arg(cacheName(n)).arg(kMaxBytes >> 20));
+            } else if (f.open(QIODevice::ReadOnly)) {
                 const QString text = QString::fromUtf8(f.readAll());
                 const qsizetype eol = text.indexOf(QLatin1Char('\n'));
                 if (eol > 0 && text.left(eol).trimmed() == QString(kUrlHeader + s.url).trimmed()) {

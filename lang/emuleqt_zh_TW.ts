@@ -764,9 +764,19 @@ HTTP Cache will be enabled and this key stored for uploads.</source>
 <context>
     <name>IpcFeedback</name>
     <message>
-        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+28"/>
+        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+29"/>
         <source>The request was rejected by eMule.</source>
         <translation>請求被 eMule 拒絕。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. The ranges loaded before stay in use.</source>
+        <translation>IP 過濾器檔案過大（%1 MB，上限為 %2 MB），未載入。先前載入的範圍仍在使用。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. No IP ranges are blocked now.</source>
+        <translation>IP 過濾器檔案過大（%1 MB，上限為 %2 MB），未載入。目前沒有封鎖任何 IP 範圍。</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -1663,7 +1673,7 @@ Trust the new certificate?</source>
         <translation>普通</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4005"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4006"/>
         <source>Test</source>
         <translation>測試</translation>
     </message>
@@ -3782,7 +3792,7 @@ M	壓縮資料尚未完全下載
         <translation type="vanished">在此發現的節點不會獲得您的上傳。它們保持連線，因此您仍可從它們下載。封鎖記錄顯示在「Torrent 詳細」日誌中。</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+44"/>
         <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
         <translation>在此發現的節點不會獲得您的上傳。封鎖記錄顯示在「Torrent 詳細」日誌中。</translation>
     </message>
@@ -3872,7 +3882,7 @@ M	壓縮資料尚未完全下載
         <translation> 天</translation>
     </message>
     <message>
-        <location line="+107"/>
+        <location line="+110"/>
         <source>Edit BitTorrent IP Filter</source>
         <translation>編輯 BitTorrent IP 過濾器</translation>
     </message>
@@ -3889,18 +3899,19 @@ M	壓縮資料尚未完全下載
         <translation type="vanished">該清單位於核心所在的電腦上：其設定資料夾中的 BT/ipfilter.dat</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-42"/>
         <source>Loading...</source>
         <translation>載入中...</translation>
     </message>
     <message>
         <location line="+15"/>
         <location line="+5"/>
+        <location line="+14"/>
         <source>IP Filter</source>
         <translation>IP 過濾器</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-18"/>
         <source>Failed to download IP filter: %1</source>
         <translation>下載 IP 過濾器失敗：%1</translation>
     </message>
@@ -24803,7 +24814,8 @@ Download it again?</source>
         <translation>說明</translation>
     </message>
     <message>
-        <location line="+327"/>
+        <location line="+325"/>
+        <location line="+2"/>
         <location line="+2641"/>
         <location line="+68"/>
         <location line="+6"/>
@@ -40656,7 +40668,7 @@ A password is set for this release.</source>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+768"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+771"/>
         <source>Session expired — log in again</source>
         <translation>工作階段已過期 — 請重新登入</translation>
     </message>
@@ -44949,7 +44961,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>此下載</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-362"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-365"/>
         <source>Kad is not connected.</source>
         <translation>Kad 未連線。</translation>
     </message>
@@ -44959,7 +44971,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>已有另一個搜尋正在進行。請稍後再試！</translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+394"/>
         <source>The answer was right: your message was delivered.</source>
         <translation>回答正確：您的訊息已送達。</translation>
     </message>
