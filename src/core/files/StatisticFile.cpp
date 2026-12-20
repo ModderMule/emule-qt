@@ -19,6 +19,7 @@ void StatisticFile::mergeFileStats(const StatisticFile& other)
     m_allTimeAccepted += other.m_allTimeAccepted;
     m_allTimeTransferred += other.m_allTimeTransferred;
     m_lastRequested = std::max(m_lastRequested, other.m_lastRequested);
+    m_rowSerial.touch();
 }
 
 void StatisticFile::addRequest()
@@ -26,18 +27,21 @@ void StatisticFile::addRequest()
     ++m_requested;
     ++m_allTimeRequested;
     m_lastRequested = static_cast<uint32>(QDateTime::currentSecsSinceEpoch());
+    m_rowSerial.touch();
 }
 
 void StatisticFile::addAccepted()
 {
     ++m_accepted;
     ++m_allTimeAccepted;
+    m_rowSerial.touch();
 }
 
 void StatisticFile::addTransferred(uint64 bytes)
 {
     m_transferred += bytes;
     m_allTimeTransferred += bytes;
+    m_rowSerial.touch();
 }
 
 } // namespace eMule

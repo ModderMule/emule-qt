@@ -29,10 +29,12 @@ SOURCES += \
     BtTrackerList.cpp \
     add/BtAddSource.cpp \
     create/BtTorrentCreator.cpp \
+    session/BtDiskJobs.cpp \
     session/BtJoinDiskIo.cpp \
     session/BtPeerGate.cpp \
     session/BtUploadGuard.cpp \
     session/BtLeechRules.cpp \
+    session/BtListenSockets.cpp \
     session/BtSettingsMap.cpp \
     torrent/BtTorrentView.cpp
 
@@ -44,9 +46,11 @@ HEADERS += \
     BtTypes.h \
     add/BtAddSource.h \
     create/BtTorrentCreator.h \
+    session/BtDiskJobs.h \
     session/BtJoinDiskIo.h \
     session/BtPeerGate.h \
     session/BtUploadGuard.h \
     session/BtLeechRules.h \
+    session/BtListenSockets.h \
     session/BtSettingsMap.h \
     torrent/BtTorrentView.h

@@ -7,6 +7,7 @@
 /// without it (EMULE_BITTORRENT=OFF), and then every request answers 503.
 
 #include "IpcMessage.h"
+#include "RowDelta.h"
 #include "SingleTransfer.h"
 #include "archive/ArchiveListing.h"
 #include "stats/StatsHistory.h"
@@ -72,6 +73,9 @@ void setI2pRouter(I2pRouter* router);
 /// The port the engine listens on (TCP and UDP); 0 when it is not listening.
 [[nodiscard]] quint16 listenPort();
 
+/// The open listen sockets as [{address, port, tcp}] (PortTestApi.h).
+[[nodiscard]] QCborArray listenSockets();
+
 /// Whether an opcode is one of the BitTorrent block (800-899).
 [[nodiscard]] bool isBtRequest(Ipc::IpcMsgType type);
 
@@ -102,6 +106,10 @@ bool transferControl(const QString& id, int action, qint64 value);
 /// One GetTorrents row, also what PushTorrentAdded/Update carry. Empty when the id
 /// is unknown.
 [[nodiscard]] QCborMap rowToCbor(const QString& id);
+
+/// GetTorrents [since]: only the rows changed since (RowDelta::end); none while the engine is
+/// off. @p nowMs: monotonic. nullopt: libtorrent refused, ask again.
+[[nodiscard]] std::optional<QCborMap> changesToCbor(RowDelta<QString>& delta, uint64 since, qint64 nowMs);
 
 /// GetBtStatus, also what PushBtStatus carries.
 [[nodiscard]] QCborMap statusToCbor();

@@ -154,6 +154,7 @@ bool anyHasPrio(const std::vector<const DownloadRow*>& rows, QStringView prio)
 ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
 {
     ClientRow row;
+    row.rowId           = m.value(QStringLiteral("rowId")).toInteger();
     row.userName        = m.value(QStringLiteral("userName")).toString();
     row.software        = m.value(QStringLiteral("software")).toString();
     row.userHash        = m.value(QStringLiteral("userHash")).toString();
@@ -342,6 +343,7 @@ void TransferPanel::setIpcClient(IpcClient* client)
     auto clearAll = [this] {
         m_ed2kRows.clear();
         m_ed3kRows.clear();
+        m_knownRows.clear();
         m_downloadModel->clear();
         for (const auto& slot : m_clients)
             if (slot.model)
@@ -382,9 +384,10 @@ void TransferPanel::setIpcClient(IpcClient* client)
     connect(m_ipc, &IpcClient::downloadUpdated,     this, nudge);
     connect(m_ipc, &IpcClient::uploadUpdated,       this, nudge);
     connect(m_ipc, &IpcClient::knownClientsChanged, this, nudge);
-    // the ed3k list comes whole with its push
-    connect(m_ipc, &IpcClient::ed3kDownloadsChanged, this, [this](const IpcMessage& msg) {
-        takeEd3kDownloads(msg.fieldMap(0));
+    // was: the whole ed3k list with its push; now its changes are asked for
+    connect(m_ipc, &IpcClient::ed3kDownloadsChanged, this, [this] {
+        if (m_poller->isPolling() && m_topView == TopView::Downloads)
+            requestEd3kDownloads();
     });
     // batch 15: a download moved key, or hiding moved (the ed3k Key column)
     connect(m_ipc, &IpcClient::ed3kHideChanged, this, [this] { requestEd3kDownloads(); });
@@ -1758,26 +1761,23 @@ void TransferPanel::requestEd3kDownloads()
 {
     if (!m_ipc || !m_ipc->isConnected())
         return;
-    m_ipc->requestEd3kDownloads(this, [this](const IpcMessage& resp) {
+    m_ipc->requestEd3kDownloads(this, m_ed3kRows.serial(), [this](const IpcMessage& resp) {
         if (resp.type() == IpcMsgType::Result && resp.fieldBool(0))
             takeEd3kDownloads(resp.fieldMap(1));
     });
 }
 
-void TransferPanel::takeEd3kDownloads(const QCborMap& list)
+void TransferPanel::takeEd3kDownloads(const QCborMap& changes)
 {
     // was: the rows built here, the bar one run from the start (now Ed3kDownloadRows: the blocks)
-    std::vector<DownloadRow> rows = ed3kDownloadRows(list);
-    if (rows == m_ed3kRows)
-        return;
-    m_ed3kRows = std::move(rows);
-    applyDownloadRows();
+    if (m_ed3kRows.apply(changes, ed3kDownloadRows(changes)))
+        applyDownloadRows();
 }
 
 void TransferPanel::applyDownloadRows()
 {
-    std::vector<DownloadRow> all = m_ed2kRows;
-    all.insert(all.end(), m_ed3kRows.begin(), m_ed3kRows.end());
+    std::vector<DownloadRow> all = m_ed2kRows.rows();
+    all.insert(all.end(), m_ed3kRows.rows().begin(), m_ed3kRows.rows().end());
     m_downloadModel->setDownloads(std::move(all));
     updateStatusFilterCounts();
 }
@@ -1846,6 +1846,8 @@ void TransferPanel::requestDownloads()
 
     requestEd3kDownloads();
     IpcMessage req(IpcMsgType::GetDownloads);
+    req.append(false);
+    req.append(m_ed2kRows.serial());   // only what changed since
     m_ipc->sendPoll(this, std::move(req), [this](const IpcMessage& resp) {
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0)) {
             m_ed2kRows.clear();
@@ -1855,7 +1857,8 @@ void TransferPanel::requestDownloads()
             return;
         }
 
-        const QCborArray arr = resp.fieldArray(1);
+        const QCborMap reply = resp.fieldMap(1);
+        const QCborArray arr = reply.value(QStringLiteral("rows")).toArray();
         std::vector<DownloadRow> rows;
         rows.reserve(static_cast<size_t>(arr.size()));
 
@@ -1934,10 +1937,8 @@ void TransferPanel::requestDownloads()
 
         // Incremental update preserves selection, expansion, and scroll natively
         // m_downloadModel->setDownloads(std::move(rows));   (was: eD2K only; now with the ed3k rows)
-        if (rows != m_ed2kRows) {
-            m_ed2kRows = std::move(rows);
+        if (m_ed2kRows.apply(reply, std::move(rows)))
             applyDownloadRows();
-        }
         updateCategoryTabInfo();
         updateToolbarLabels();
         // No category rebuild here: the tabs only ever change when the list
@@ -2111,18 +2112,21 @@ void TransferPanel::requestKnownClients()
         return;
 
     IpcMessage req(IpcMsgType::GetKnownClients);
+    req.append(m_knownRows.serial());   // only what changed since
     m_ipc->sendPoll(this, std::move(req), [this](const IpcMessage& resp) {
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0))
             return;
 
-        const QCborArray arr = resp.fieldArray(1);
+        const QCborMap reply = resp.fieldMap(1);
+        const QCborArray arr = reply.value(QStringLiteral("rows")).toArray();
         std::vector<ClientRow> rows;
         rows.reserve(static_cast<size_t>(arr.size()));
 
         for (const auto& val : arr)
             rows.push_back(parseClient(val.toMap()));
 
-        applyClients(Known, std::move(rows));
+        if (m_knownRows.apply(reply, std::move(rows)))
+            applyClients(Known, m_knownRows.rows());
         updateToolbarLabels();
     });
 }

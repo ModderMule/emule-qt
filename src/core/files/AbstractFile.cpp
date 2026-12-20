@@ -164,6 +164,7 @@ void AbstractFile::setFileName(const QString& name,
                                bool removeControlChars)
 {
     m_fileName = name;
+    noteRowChanged();
     if (replaceInvalidChars) {
         static constexpr QChar badChars[] = {
             u'\"', u'*', u'<', u'>', u'?', u'|', u'\\', u'/', u':'
@@ -183,6 +184,7 @@ void AbstractFile::setFileName(const QString& name,
 void AbstractFile::setFileType(const QString& type)
 {
     m_fileType = type;
+    noteRowChanged();
 }
 
 QString AbstractFile::fileTypeDisplayStr() const
@@ -320,6 +322,7 @@ void AbstractFile::setKadCommentSearchRunning(bool val)
 {
     if (val != m_kadCommentSearchRunning) {
         m_kadCommentSearchRunning = val;
+        noteRowChanged();
         updateFileRatingCommentAvail(true);
     }
 }

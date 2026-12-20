@@ -24,6 +24,9 @@ public:
     /// GetEd3kStatus (running, nodeId, contacts, router, users, rates, endpoints…); empty: unknown.
     [[nodiscard]] virtual QCborMap status() const { return {}; }
 
+    /// The GetEd3kKadContacts rows (id, ip, port, family, dual, cc, distance, fails, agent…).
+    [[nodiscard]] virtual QCborArray kadContacts() const { return {}; }
+
     /// The connected peers that stated a credit address: [{node (hex), address (0x…), queued, proved}].
     /// Read live, kept nowhere (credit.md §9).
     [[nodiscard]] virtual QCborArray creditPeers() const { return {}; }

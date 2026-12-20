@@ -47,6 +47,7 @@
 #include <QSet>
 #include <QString>
 
+#include <atomic>
 #include <memory>
 
 namespace eMule::usenet {
@@ -147,6 +148,8 @@ public:
     /// pool and the call answers NeedBytes; asked again, it is there. For polled callers:
     /// an open on a stuck network drive stalled the core.
     void setPassive(bool on) { m_passive = on; }
+    /// Counts passive reads done: what resolve() answers may differ now.
+    [[nodiscard]] quint64 passiveReads() const { return m_reads->finished.load(std::memory_order_relaxed); }
 
 private:
     /// What a volume's headers told us. Keyed by NZB file index.
@@ -276,6 +279,7 @@ private:
         QMutex mutex;
         QHash<QString, QByteArray> done;   ///< "path|offset|length" -> bytes, taken once
         QSet<QString> pending;
+        std::atomic<quint64> finished = 0;
     };
     std::shared_ptr<PassiveReads> m_reads = std::make_shared<PassiveReads>();
     bool m_passive = false;

@@ -21,6 +21,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -86,6 +87,12 @@ public:
 
     /// Stop the IPC server and core session.
     void stop();
+    /// stop() left libtorrent threads behind in reads on a slow disk, all data is written:
+    /// the process must end with _Exit, not by returning from main()
+    [[nodiscard]] bool leftThreads() const { return m_leftThreads; }
+    /// Called with true before stop() waits for BitTorrent's last writes, false after: a
+    /// wait that is expected and logged, no stall. Before stop().
+    void setDiskWaitHook(std::function<void(bool waiting)> hook) { m_diskWaitHook = std::move(hook); }
 
     /// Returns true if both core session and IPC server are running.
     [[nodiscard]] bool isRunning() const;
@@ -413,6 +420,8 @@ private:
     std::unique_ptr<AutoUpdater> m_autoUpdater;
     TranslationRouter* m_translations = nullptr;
     bool m_running = false;
+    bool m_leftThreads = false;
+    std::function<void(bool)> m_diskWaitHook;
     QString m_startError;
 
     static DaemonApp* s_instance;

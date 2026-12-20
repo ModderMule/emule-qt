@@ -750,6 +750,7 @@ void KnownFile::setUpPriority(uint8 priority, bool /*save*/)
 
 void KnownFile::noteChanged()
 {
+    noteRowChanged();
     if (theApp.sharedFileList)
         theApp.sharedFileList->noteFileChanged(fileHash());
 }
@@ -2009,6 +2010,7 @@ void KnownFile::updateCompleteSourceCounts(std::vector<uint16>& peerCounts,
         m_completeSourcesCountHi = m_completeSourcesCount;
 
     m_completeSourcesTime = std::time(nullptr) + MIN2S(1);
+    noteRowChanged();
 }
 
 // ---------------------------------------------------------------------------

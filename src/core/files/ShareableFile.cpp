@@ -89,6 +89,7 @@ std::optional<QByteArray> ShareableFile::readContainerHead(const ContainerHeadSo
 void ShareableFile::applyContainerHead(const QByteArray& head) const
 {
     m_containerCheck = checkHead(head, fileName());
+    noteRowChanged();
     // Once per file: memoised from here on, and kept in known.met (FT_CONTAINERCHECK)
     // so a shared file is only read again after a rename or a sniffer version bump.
     // Shared files logged only on request.

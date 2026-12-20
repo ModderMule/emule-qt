@@ -7,8 +7,12 @@
 #include "DownloadProgress.h"
 #include "UsenetBridge.h"
 
+#include "TestHelpers.h"
+#include "prefs/Preferences.h"
+#include "queue/UsenetQueue.h"
 #include "queue/UsenetQueueItem.h"
 
+#include <QCborArray>
 #include <QCborMap>
 #include <QTest>
 
@@ -40,6 +44,7 @@ private slots:
     void add_doneClampedToSize();
     void insert_noEnginesIsEmpty();
     void usenetRow_completeIsHundredPercent();
+    void usenetQueue_sendsOnlyChanges();
 };
 
 void tst_DownloadProgress::add_runningCounts()
@@ -122,6 +127,67 @@ void tst_DownloadProgress::usenetRow_completeIsHundredPercent()
     row = UsenetBridge::itemToCbor(item);
     QCOMPARE(row.value(QStringLiteral("percent")).toDouble(), 100.0);
     QCOMPARE(row.value(QStringLiteral("progressBytes")).toInteger(), 1000);
+}
+
+/// GetUsenetQueue with a serial: an idle queue sends nothing, a change its one row.
+void tst_DownloadProgress::usenetQueue_sendsOnlyChanges()
+{
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+
+    usenet::UsenetQueue queue;   // not started: nothing is fetched
+    QStringList ids;
+    for (int i = 0; i < 20; ++i) {
+        const QByteArray nzb = QStringLiteral("<?xml version=\"1.0\"?><nzb xmlns=\"http://www.newzbin.com/DTD/2003/nzb\">"
+                                              "<file poster=\"p\" date=\"1700000000\" subject=\"&quot;f%1.bin&quot; yEnc (1/1)\">"
+                                              "<groups><group>a.b</group></groups><segments>"
+                                              "<segment bytes=\"3500\" number=\"1\">m%1@x</segment></segments></file></nzb>")
+                                   .arg(i).toUtf8();
+        QString error;
+        ids << queue.addNzb(nzb, QStringLiteral("release %1").arg(i), error);
+        QVERIFY2(!ids.last().isEmpty(), qPrintable(error));
+        QVERIFY(queue.pauseItem(ids.last()));
+    }
+
+    RowDelta<QString> delta;
+    uint64 since = 0;
+    qint64 now = 1000;
+    const auto ask = [&] {
+        const QCborMap r = UsenetBridge::changesToCbor(queue, delta, since, now);
+        since = static_cast<uint64>(r.value(QStringLiteral("serial")).toInteger());
+        return r;
+    };
+    const auto rowIds = [](const QCborMap& r) {
+        QStringList out;
+        for (const auto& v : r.value(QStringLiteral("rows")).toArray())
+            out << v.toMap().value(QStringLiteral("id")).toString();
+        return out;
+    };
+    QCborMap r = ask();
+    QVERIFY(r.value(QStringLiteral("full")).toBool());
+    QCOMPARE(rowIds(r).size(), 20);
+    QVERIFY(rowIds(ask()).isEmpty());
+
+    QVERIFY(queue.setItemPriority(ids[3], usenet::kUsenetPriorityHigh));
+    QCOMPARE(rowIds(ask()), QStringList{ids[3]});
+    QVERIFY(rowIds(ask()).isEmpty());
+
+    QVERIFY(queue.removeItem(ids[5], true));
+    r = ask();
+    QVERIFY(!r.value(QStringLiteral("full")).toBool());
+    QCOMPARE(r.value(QStringLiteral("count")).toInteger(), 19);
+    QCOMPARE(r.value(QStringLiteral("removed")).toArray(), QCborArray{ids[5]});
+
+    // each row once a minute, for a change nobody noticed
+    QSet<QString> seen;
+    for (int i = 0; i < 31; ++i) {
+        now += 2000;
+        for (const QString& id : rowIds(ask()))
+            seen.insert(id);
+    }
+    QCOMPARE(seen.size(), 19);
 }
 
 QTEST_GUILESS_MAIN(tst_DownloadProgress)

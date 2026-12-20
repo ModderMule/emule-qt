@@ -8,6 +8,10 @@
 #include "ipfilter/IpFilterUpdater.h"
 #include "utils/BackgroundFileWriter.h"
 #include "prefs/Preferences.h"
+#include "utils/SystemMemory.h"
+
+#include <archive.h>
+#include <archive_entry.h>
 
 #include <QDateTime>
 #include <QFile>
@@ -46,6 +50,8 @@ private slots:
     void scheduled_missingFileSendsNoValidators();
     void scheduled_notDueSendsNothing();
     void updateNow_alwaysDownloadsInFull();
+    void maxListBytes_followsRam();
+    void updateNow_listAbove64MB();
     void stamp_parsesHeaderComments();
     void stamp_olderDownloadKeepsNewerList();
     void stamp_otherUrlReplacesNewerList();
@@ -196,6 +202,55 @@ void tst_IpFilterUpdater::updateNow_alwaysDownloadsInFull()
     QCOMPARE(m_server->requestCount(), 2);
     QVERIFY(m_server->header("If-None-Match").isEmpty());
     QVERIFY(m_server->header("If-Modified-Since").isEmpty());
+}
+
+void tst_IpFilterUpdater::maxListBytes_followsRam()
+{
+    constexpr uint64 MiB = 1024 * 1024;
+    QCOMPARE(IpFilterUpdater::maxListBytes(2048 * MiB), 64 * MiB);
+    QCOMPARE(IpFilterUpdater::maxListBytes(std::nullopt), 64 * MiB);
+    QCOMPARE(IpFilterUpdater::maxListBytes(3900 * MiB), 512 * MiB);   // a "4 GB" machine
+    QCOMPARE(IpFilterUpdater::maxListBytes(16384 * MiB), 512 * MiB);
+}
+
+/// Public lists unpack to more than 64 MB (109 MB in 2026-12)
+void tst_IpFilterUpdater::updateNow_listAbove64MB()
+{
+    const auto ram = systemMemory();
+    if (!ram || IpFilterUpdater::maxListBytes(ram->total) <= kMaxUnpackedBytes)
+        QSKIP("needs a machine with 4 GB RAM");
+
+    const QByteArray plain = kList + QByteArray(qsizetype(kMaxUnpackedBytes) + 1024, '\n');
+    QByteArray zip(8 * 1024 * 1024, Qt::Uninitialized);
+    size_t used = 0;
+    auto* ar = archive_write_new();
+    archive_write_set_format_zip(ar);
+    QCOMPARE(archive_write_open_memory(ar, zip.data(), size_t(zip.size()), &used), ARCHIVE_OK);
+    auto* entry = archive_entry_new();
+    archive_entry_set_pathname(entry, "guarding.p2p");
+    archive_entry_set_size(entry, plain.size());
+    archive_entry_set_filetype(entry, AE_IFREG);
+    archive_entry_set_perm(entry, 0644);
+    QCOMPARE(archive_write_header(ar, entry), ARCHIVE_OK);
+    QCOMPARE(archive_write_data(ar, plain.constData(), size_t(plain.size())), la_ssize_t(plain.size()));
+    archive_entry_free(entry);
+    QCOMPARE(archive_write_close(ar), ARCHIVE_OK);
+    archive_write_free(ar);
+    zip.truncate(qsizetype(used));
+    m_server->handler = [zip](const QByteArray&, const QByteArray&) -> FakeHttpServer::Response {
+        return {200, zip, {}};
+    };
+
+    bool done = false, ok = false;
+    QString message;
+    m_updater->updateNow({}, [&](bool success, int, const QString& msg) {
+        done = true;
+        ok = success;
+        message = msg;
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(done, 60000);
+    QVERIFY2(ok, qPrintable(message));
+    QCOMPARE(m_filter->entryCount(), 1);
 }
 
 void tst_IpFilterUpdater::stamp_parsesHeaderComments()

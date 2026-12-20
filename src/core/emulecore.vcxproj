@@ -794,6 +794,7 @@
     <ClInclude Include="protocol\Tag.h" />
     <ClInclude Include="utils\ThreadUtils.h" />
     <ClInclude Include="net\ThrottledSocket.h" />
+    <ClInclude Include="utils\RowSerial.h" />
     <ClInclude Include="utils\TimeUtils.h" />
     <ClInclude Include="utils\Types.h" />
     <QtMoc Include="net\UDPSocket.h" />

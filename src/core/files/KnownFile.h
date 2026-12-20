@@ -18,6 +18,7 @@
 #include <QFile>
 #include <QObject>
 
+#include <algorithm>
 #include <atomic>
 #include <ctime>
 #include <functional>
@@ -186,6 +187,8 @@ public:
     void setKadFileSearchID(uint32 id);
     /// Tell the shared list that something a list row shows has changed.
     void noteChanged();
+    /// RowSerial of the last change a list row shows, the statistic's too.
+    [[nodiscard]] uint64 rowSerial() const { return std::max(m_rowSerial.value(), statistic.rowSerial()); }
 
     [[nodiscard]] time_t lastPublishTimeKadSrc() const { return m_lastPublishTimeKadSrc; }
     void setLastPublishTimeKadSrc(time_t t, uint32 buddyIP = 0, uint16 buddyPort = 0);
@@ -421,6 +424,7 @@ protected:
         if (m_completeSourcesCount == 0)
             m_completeSourcesCount = m_completeSourcesCountLo = m_completeSourcesCountHi = 1;
         m_completeSourcesTime = 0;
+        noteRowChanged();
     }
     [[nodiscard]] bool completeSourcesDue(time_t now) const { return now - m_completeSourcesTime > 0; }
 

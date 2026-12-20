@@ -23,10 +23,13 @@
 
 #include <QByteArray>
 #include <QCborArray>
+#include <QCborMap>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
 #include <QtGlobal>
+
+class QHostAddress;
 
 namespace eMule::BindAddress {
 struct Resolution;
@@ -63,6 +66,7 @@ enum class Failure : int {
     OldServer = 4007,      ///< the server ignored `proto`
     Ed2kNotListening = 4008, ///< no eD2K TCP listen port
     NoBoundAddress = 4009, ///< bound interface: no address of its families known to test (#246)
+    BtNotListening = 4010, ///< BitTorrent runs without a TCP listen socket (#340)
 };
 
 /// The reply of the server, reduced to what the GUI shows.
@@ -91,6 +95,13 @@ inline constexpr int kBothFamilies = kSeenIPv4 | kSeenIPv6;
 inline constexpr QLatin1StringView kReasonNoTarget{"no_target"};
 
 [[nodiscard]] QUrl url(const Request& request);
+
+/// One entry of the result's `listeners`: {address, port, tcp}. The wildcard of both families
+/// is "*".
+[[nodiscard]] QCborMap listener(const QHostAddress& address, quint16 port, bool tcp);
+
+/// @p listeners without loopback and link-local ones, unless there are no others.
+[[nodiscard]] QCborArray shownListeners(const QCborArray& listeners);
 
 /// `porttest/source` (plugin >= 1.9.0): the addresses the server dials from, so the core lets
 /// them past its IP filter for the test (#266).

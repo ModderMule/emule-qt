@@ -396,6 +396,11 @@ std::uint16_t Ed3kSession::udpPort() const
     return m_engine ? m_port : 0;
 }
 
+QList<QHostAddress> Ed3kSession::boundAddresses() const
+{
+    return m_engine && m_socket ? m_socket->boundAddresses() : QList<QHostAddress>();
+}
+
 std::optional<ffi::NodeId> Ed3kSession::nodeId() const
 {
     if (!m_engine)
@@ -517,6 +522,15 @@ Ed3kTraffic Ed3kSession::traffic() const
         t.recvFile += s->recv_file;
     }
     return t;
+}
+
+void Ed3kSession::setStallTimeout(std::uint64_t secs)
+{
+    if (!m_engine)
+        return;
+    if (auto ok = m_engine->setStallTimeout(now(), secs); !ok)
+        logEd3kWarning(QStringLiteral("ed3k: stall timeout not set (error %1)").arg(errorName(ok.error())));
+    pump();
 }
 
 void Ed3kSession::setLimits(std::uint64_t upBytesPerSec, std::uint64_t downBytesPerSec)

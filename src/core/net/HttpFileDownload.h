@@ -60,6 +60,8 @@ public:
         QStringList preferredNames;
         int    timeoutMs = 30000;
         uint64 maxBytes  = kMaxDownloadBytes;
+        /// Of the archive's content once expanded.
+        uint64 maxUnpackedBytes = kMaxUnpackedBytes;
         /// Sent on every hop.
         HttpHeaderList headers{};
         /// Sent only while a hop stays on the first URL's host (Authorization).

@@ -6,6 +6,7 @@
 #include "controls/SortableItems.h"
 #include "controls/UsenetFileCheckList.h"
 #include "controls/UsenetProgressDelegate.h"
+#include "controls/RowReply.h"
 #include "controls/UsenetQueueModel.h"
 #include "utils/FileMissingNotice.h"
 #include "utils/PanelPoller.h"
@@ -119,6 +120,7 @@ void UsenetPanel::setIpcClient(IpcClient* ipc)
     connect(m_ipc, &IpcClient::disconnected, this, [this] {
         m_poller->setEnabled(false);
         m_model->clear();
+        m_serial = 0;
         m_maxDownloadKb = m_usenetLimitKb = m_ed2kBudgetKb = 0;
         updateSummary();
         updateEngineAction();
@@ -505,28 +507,26 @@ void UsenetPanel::refresh()
     if (!m_ipc || !m_ipc->isConnected())
         return;
 
-    m_ipc->sendPoll(this, Ipc::IpcMessage(Ipc::IpcMsgType::GetUsenetQueue),
+    Ipc::IpcMessage req(Ipc::IpcMsgType::GetUsenetQueue);
+    req.append(m_serial);
+    m_ipc->sendPoll(this, std::move(req),
                        [this](const Ipc::IpcMessage& resp) {
         if (!resp.fieldBool(0))
             return;
-        applyQueue(resp.fieldArray(1));
+        applyQueue(resp.fieldMap(1));
     });
 }
 
-void UsenetPanel::applyQueue(const QCborArray& rows)
+void UsenetPanel::applyQueue(const QCborMap& reply)
 {
-    QList<UsenetItemRow> items;
-    items.reserve(rows.size());
-    for (const auto& v : rows) {
-        if (v.isMap())
-            items.append(usenetRowFromCbor(v.toMap()));
-    }
-
     // The model updates incrementally, so the view's own state usually survives.
     // Save and restore anyway: an arrival or a departure still moves rows, and a
     // sort on a changing column reorders them under the user.
-    const SelectionState state = saveSelection();
-    m_model->setItems(items);
+    const bool quiet = isQuietReply(reply);
+    const SelectionState state = quiet ? SelectionState{} : saveSelection();
+    m_serial = applyRowReply(*m_model, reply, usenetRowFromCbor);
+    if (quiet)
+        return;
     updateCategoryTabInfo();
     restoreSelection(state);
 

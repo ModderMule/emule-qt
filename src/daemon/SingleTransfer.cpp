@@ -106,9 +106,7 @@ void tick()
     if (rows.isEmpty() && !s_listed)
         return;
     s_listed = !rows.isEmpty();
-    IpcMessage m(IpcMsgType::PushEd3kDownloads, 0);
-    m.append(Ed3kDownloadsBridge::listToCbor());
-    s_broadcast(m);
+    s_broadcast(IpcMessage(IpcMsgType::PushEd3kDownloads, 0));
 }
 
 } // namespace

@@ -506,7 +506,7 @@ private:
     // IPC
     IpcClient* m_ipc = nullptr;
     /// ed3k downloads as "root:state" from the last push: known types asked again on a change
-    QSet<QString> m_ed3kDownloadKeys;
+    qint64 m_ed3kDownloadStates = 0;
     /// hoster items by id → complete, from the pushes: meta rows asked again on a change (#308)
     QHash<qint64, bool> m_hosterComplete;
     bool m_knownTypesQueued = false;   ///< scheduleKnownTypesRefresh() pending

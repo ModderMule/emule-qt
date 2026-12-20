@@ -15,10 +15,12 @@
 /// stating a newer one (stale mirror); a URL other than the configured one does.
 
 #include "net/ScheduledUpdater.h"
+#include "utils/Types.h"
 
 #include <QString>
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace eMule {
@@ -40,6 +42,13 @@ public:
     /// Download now, ignoring the schedule and the failure back-off. @p url empty =
     /// the configured update URL. @p done fires once with the outcome.
     void updateNow(const QString& url = {}, Callback done = {});
+
+    /// Largest list accepted, download and unpacked, on a machine with @p totalRam bytes:
+    /// 64 MB below 4 GB, else 512 MB. MFC has no limit; ours stops a decompression bomb.
+    [[nodiscard]] static uint64 maxListBytes(std::optional<uint64> totalRam);
+
+    /// Archive members to look for, timeout and size limits for this machine.
+    [[nodiscard]] static HttpFileDownload::Options downloadOptions();
 
     /// Check when automatic updates are on, the last one is due and not backing off.
     void checkSchedule() override;

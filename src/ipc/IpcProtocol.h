@@ -47,6 +47,8 @@ enum class IpcMsgType : int {
     Ping                 = 101,  ///< [] — keepalive probe; daemon responds with Result(true)
     /// [slim?: bool] — slim: only name, size, progress, rate, sources, state, priority and
     /// category fields (no part maps, sources or gaps: phones over a slow link)
+    /// [false, since: int] — only what changed: {serial, full, count, rows, removed: [hash]}.
+    /// since: serial of the last reply, 0 = all. full: rows is the whole list (DownloadDelta)
     GetDownloads         = 110,
     GetDownload          = 111,  ///< [hash: string]
     PauseDownload        = 112,  ///< [hash: string]
@@ -61,7 +63,9 @@ enum class IpcMsgType : int {
     /// lan, due and key ("Node" / "Anonymous": the anonymous node's queue, no addr, hops.md §1)
     GetUploads           = 120,
     GetDownloadClients   = 121,  ///< [] — source clients we are downloading from
-    GetKnownClients      = 122,  ///< [] — all known clients, and the ed3k relay partners ("buddy")
+    /// [] — all known clients, and the ed3k relay partners ("buddy")
+    /// [since: int] — only what changed, as GetDownloads; removed: [rowId]
+    GetKnownClients      = 122,
     /// [] -> [ok, {running, hiding, totals: {paths, streams, neighbours, bytes, speed, refused},
     ///   own: [{path, hops: [8 hex], answered, built, gate, streams, speed}],
     ///   neighbours: [client map + {paths, streams, speed, given, taken (7 days), limit (0 none),
@@ -168,7 +172,8 @@ enum class IpcMsgType : int {
     GetNetworkInterfaces = 223,  ///< [] → CborArray of {name, friendlyName, index, addresses[], internetRoute?} — the daemon's active interfaces, for the bind selection
     /// [network: int (1 BitTorrent, 2 ed3k)] → [ok, {network, tcpPort?, udpPort,
     /// targets: [{family: 4|6, ip, tcp?: {open, reason}, udp?: {open, reason}}]}] or an
-    /// Error [PortTestApi::Failure, English detail].
+    /// Error [PortTestApi::Failure, English detail, {listeners, ...}]. Always along:
+    /// listeners: [{address, port, tcp}], the sockets open now; BitTorrent: configuredPort.
     /// Runs the emule-qt.org port test from the daemon (PortTestRunner); takes up to ~20 s.
     TestPorts            = 224,
     /// [dir?: string] → [ok, [{kind: 0 eMule | 1 aMule, dir, wine?, nick, tempDirs: [string],
@@ -575,6 +580,8 @@ enum class IpcMsgType : int {
     /// sentence rather than leaving an unexplained greyed-out menu entry.
     /// The whole queue. The GUI polls this; individual changes arrive as
     /// PushUsenetQueueItem, which carries one item in the same shape.
+    /// [since: int64] -> {serial, full, count, rows, removed: [id]}, only the rows changed
+    /// since the reply with that serial (RowDelta.h); 0 = all. No field: [rows], all.
     GetUsenetQueue          = 723,
     /// [nzbBytes: bytes, name: string, automatic: bool] -> [ok, idOrError]
     /// The GUI sends the file's contents rather than a path: the daemon may be on
@@ -885,6 +892,7 @@ enum class IpcMsgType : int {
     ///         seedingSeconds, queuePosition, pieceMap, lackMap, pieces, pieceLength,
     ///         numFiles, eta, comment, creator, createdAt, lastActivity,
     ///         activeSeconds, haveBytes, totalSize, availability}]
+    /// [since: int64] -> {serial, full, count, rows, removed}, as GetUsenetQueue.
     GetTorrents             = 800,
     /// [data: bytes, savePath: string (empty = BT download dir), paused: bool,
     ///  i2pOnly: bool?, stopAfterMetadata: bool?, wantedFiles: [int]?] -> {outcome, id, message};
@@ -1384,6 +1392,7 @@ enum class IpcMsgType : int {
     // `path` itself. Failure: [false,
     // {error: string (localized)}]. (1100-1109 were taken by the hoster links: 1140-1149.)
     /// [] -> [ok, {running, downloads: [download]}]
+    /// [since: int] — only what changed, as GetDownloads, + running; removed: [root]
     GetEd3kDownloads        = 1140,
     /// [root, size, name, category, paused] -> [ok, {root}]
     AddEd3kDownload         = 1141,
@@ -1677,6 +1686,9 @@ enum class IpcMsgType : int {
     HandshakeOk          = 300,  ///< [version, motd, sessionToken, loading: bool, loadStage: string, pid, autoUpdate: bool, appVersion]
     Result               = 301,  ///< [success, data]
     Error                = 302,  ///< [code, message]
+    /// [last: bool, bytes] — either way: a piece of a message above MaxPayloadSize. The pieces
+    /// follow each other; joined they are the CBOR of the message. IpcConnection splits and joins.
+    MessagePart          = 303,
 
     // -- Push Events (Core -> GUI, seqId=0) ----------------------------------
 
@@ -1891,6 +1903,8 @@ enum class IpcMsgType : int {
 
     // -- ed3k downloads (batch 12), see GetEd3kDownloads (1150-1154 were taken by the hoster links)
     /// [{...GetEd3kDownloads...}] — the ed3k download list changed (a state push, at most once a second)
+    /// To a GUI: [{states: int}], it asks for the changes; states differs once a row came,
+    /// went or changed its state
     PushEd3kDownloads      = 1180,
 
     // -- Link Grabber, see GetLinkGrabber
@@ -2010,6 +2024,13 @@ inline constexpr int FrameHeaderSize = 4;
 /// Maximum allowed payload size (16 MiB).
 inline constexpr uint32_t MaxPayloadSize = 16 * 1024 * 1024;
 
+/// Largest message, sent as MessagePart frames above MaxPayloadSize (128 MiB): a list of
+/// 30000 downloads is about 30 MB.
+inline constexpr qint64 MaxMessageSize = 128LL * 1024 * 1024;
+
+/// Bytes of the message in one MessagePart.
+inline constexpr qint64 MessagePartSize = 4LL * 1024 * 1024;
+
 /// Maximum number of hashes one GetEd2kLink request may carry. A hashset link for a
 /// multi-GB file runs past 10 KB, and an oversized frame does not merely fail — it drops
 /// the IPC connection (IpcConnection::onReadyRead) — so both ends clamp instead of
@@ -2064,9 +2085,12 @@ enum PushGroup : int {
 /// Unsent bytes towards one client above which state pushes are held back (1 MiB).
 inline constexpr qint64 PushHoldBacklog = 1024 * 1024;
 
-/// Unsent bytes above which a client counts as stuck and is dropped (64 MiB). Well
-/// past MaxPayloadSize, so one large reply on an idle connection never trips it.
-inline constexpr qint64 MaxWriteBacklog = 64LL * 1024 * 1024;
+/// Unsent bytes above which a client counts as stuck and is dropped (256 MiB). Well
+/// past MaxMessageSize, so one large reply on an idle connection never trips it.
+inline constexpr qint64 MaxWriteBacklog = 2 * MaxMessageSize;
+
+/// Largest message and unread backlog the core takes from a client (64 MiB).
+inline constexpr qint64 MaxClientInput = 64LL * 1024 * 1024;
 
 /// Sent with Error when a held request was dropped for a newer identical one, or
 /// the core is too busy to hold more.

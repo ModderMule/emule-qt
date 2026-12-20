@@ -508,6 +508,7 @@ HEADERS += \
     utils/DateTimeText.h \
     utils/UsenetDisplay.h \
     utils/ThreadUtils.h \
+    utils/RowSerial.h \
     utils/TimeUtils.h \
     utils/Types.h \
     utils/WinCompat.h \

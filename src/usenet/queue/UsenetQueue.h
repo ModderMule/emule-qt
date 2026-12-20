@@ -373,6 +373,10 @@ public:
     [[nodiscard]] QList<const UsenetQueueItem*> items() const;
     [[nodiscard]] const UsenetQueueItem* findItem(const QString& id) const;
 
+    /// Every item with a count that rises on itemChanged() and once an archive header was
+    /// read (previewability()), and whether articles are in flight.
+    void forEachItem(const std::function<void(const UsenetQueueItem& item, quint64 changes, bool inFlight)>& fn) const;
+
     // -- Streaming ----------------------------------------------------------
 
     /// One run of the logical file, and the file on disk that holds it.
@@ -1329,6 +1333,7 @@ private:
     void persist(ItemRuntime& rt);
 
     [[nodiscard]] ItemRuntime* runtimeFor(const QString& id);
+    QHash<QString, quint64> m_changes;   ///< item id → itemChanged() count
     /// The configured account for @p serverKey, or null when it is gone.
     [[nodiscard]] const NewsServer* serverFor(const QString& serverKey) const;
 

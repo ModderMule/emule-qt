@@ -72,6 +72,8 @@ struct BtSettings {
     int mixedModeAlgorithm = 0;
     /// longest wait for trackers to answer "stopped" when the session ends; 0 = not told
     int stopTrackerTimeoutSecs = 2;
+    /// libtorrent's disk threads (aio_threads); 0 = its default. For tests.
+    int diskThreads = 0;
     /// stop seeding at this ratio, percent; 0 = no limit
     int seedRatioPercent = 100;
     /// stop seeding after this long; 0 = no limit
@@ -421,8 +423,18 @@ struct BtDemand {
     qint64 upRecent = 0;
 };
 
+/// One open listen socket; UDP carries uTP and DHT.
+struct BtListenEndpoint {
+    QString address;
+    quint16 port = 0;
+    bool tcp = false;
+
+    bool operator==(const BtListenEndpoint&) const = default;
+};
+
 struct BtStatus {
     bool running = false;
+    /// TCP; one of them when it differs per address (BtSession::listenSockets)
     quint16 listenPort = 0;
     bool listening = false;
     int dhtNodes = 0;

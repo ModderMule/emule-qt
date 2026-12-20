@@ -8,6 +8,7 @@
 /// `pending` (asked for; only while running), `avail` (a byte per `pieceSize` piece: sources
 /// holding it; only when one told its bitmap).
 
+#include "RowDelta.h"
 #include "IpcMessage.h"
 #include "SingleTransfer.h"
 #include "archive/ArchiveListing.h"
@@ -99,12 +100,17 @@ void detailsOf(const QString& hexRoot, bool generalOnly, QObject* guard,
 
 /// GetEd3kDownloads, also what PushEd3kDownloads carries.
 [[nodiscard]] QCborMap listToCbor();
+/// GetEd3kDownloads [since]: only the rows changed since (RowDelta::end), plus `running`.
+/// @p nowMs: monotonic.
+[[nodiscard]] QCborMap changesToCbor(RowDelta<QString>& delta, uint64 since, qint64 nowMs);
+/// Differs once a download came, went or changed its state.
+[[nodiscard]] qint64 statesStamp();
 
 /// The plain ed3k downloads as jobs (size, done, transferring, state) for DownloadProgress.
 [[nodiscard]] QList<SingleTransfer::Job> progressJobs();
 
-/// Broadcasts PushEd3kDownloads on every change of @p downloads for as long as it lives,
-/// while @p wanted says a client listens.
+/// Broadcasts an empty PushEd3kDownloads on every change of @p downloads for as long as it
+/// lives, while @p wanted says a client listens. IpcClientHandler fills it in per client.
 void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const Ipc::IpcMessage&)> broadcast,
                    std::function<bool()> wanted);
 /// The same when a row of a set without its list of files changes (after setSets()).

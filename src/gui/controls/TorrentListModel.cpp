@@ -12,6 +12,7 @@
 #include "utils/ArgStr.h"
 #include "utils/ClientIcons.h"
 
+#include <QSet>
 #include <QColor>
 #include <QCoreApplication>
 #include <QDateTime>
@@ -355,15 +356,19 @@ QVariant TorrentListModel::headerData(int section, Qt::Orientation orientation, 
     }
 }
 
-void TorrentListModel::setRows(const QList<TorrentRow>& rows)
+void TorrentListModel::applyRows(const QList<TorrentRow>& rows, const QStringList& removed, bool full)
 {
+    const QSet<QString> gone(removed.cbegin(), removed.cend());
     QHash<QString, qsizetype> incoming;
     incoming.reserve(rows.size());
     for (qsizetype i = 0; i < rows.size(); ++i)
         incoming.insert(rows[i].id, i);
 
     // Departed, bottom-up and a run at a time
-    const auto left = [&](int row) { return !incoming.contains(m_rows[size_t(row)].id); };
+    const auto left = [&](int row) {
+        const QString& id = m_rows[size_t(row)].id;
+        return (full || gone.contains(id)) && !incoming.contains(id);
+    };
     for (int last = count() - 1; last >= 0; --last) {
         if (!left(last))
             continue;
@@ -382,7 +387,11 @@ void TorrentListModel::setRows(const QList<TorrentRow>& rows)
     // Survivors in place; taken out of `incoming`, what stays there is new
     ChangedRows changed;
     for (int row = 0; row < count(); ++row) {
-        const TorrentRow& fresh = rows[incoming.take(m_rows[size_t(row)].id)];
+        const auto it = incoming.constFind(m_rows[size_t(row)].id);
+        if (it == incoming.cend())
+            continue;
+        const TorrentRow& fresh = rows[it.value()];
+        incoming.erase(it);
         if (m_rows[size_t(row)] == fresh)
             continue;
         m_rows[size_t(row)] = fresh;

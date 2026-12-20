@@ -128,7 +128,7 @@ covered here; it stays English and returns JSON.
 - A marker contains markup.
 - The shipped German catalogue does not translate the web context.
 
-## Pages and features beyond MFC (template version 12)
+## Pages and features beyond MFC (template version 14)
 
 - **Live updates.** Elements marked `data-live="name"` are fetched again every 3 s
   (same URL, plus `st=<stream token>`) and swapped by name. Ticked boxes, scroll
@@ -146,17 +146,24 @@ covered here; it stays English and returns JSON.
 - **Filters.** Every `table[data-filter=key]` gets a text box and a status menu
   built from the rows' `data-status` / `data-status-text`. Values are kept per tab
   (sessionStorage).
+- **Trees** (Hoster packages, torrent files). `tr[data-group=id]` holds the `tr[data-in=id]` rows
+  after it; they start collapsed, open ids are kept per tab (`tree:<key>`). Filter, sort and pages
+  work on the top rows; a hoster package shows while one of its items passes the filter, and its tick
+  box is its items'. Package rows have class `tree-head` (`HOSTER_PACKAGE_LINE`).
+  - Torrent files are fetched only while open: the poll adds `open=<id>` per expanded torrent (max. 100).
+- **No peer IP addresses** in the lists (Kad and ed3k nodes, clients, sources) or Client
+  Details; only Torrents and the server list show them. The REST API still returns them.
 - **Bulk actions.** Transfer rows tick `name="file"`; the transfer ops take
-  several `file=` values, plus `op=category&cat=N`. ed3k, Torrents and Hoster
-  tick `ids`.
+  several `file=` values (eD2K hash or ed3k root), plus `op=category&cat=N`.
+  Torrents and Hoster tick `ids`.
 - **Add anywhere.** Drop files or links on any page, or paste links (asks
   first). `POST w=add` routes each one:
-  - `ed2k://` → download queue, `ed3k://` → ed3k, `magnet:` → BitTorrent;
+  - `ed2k://` → download queue, `ed3k:` → ed3k, `magnet:` → BitTorrent;
   - `http(s)` → Usenet when the path ends in `.nzb`, else Hoster;
   - files: `.torrent`, `.nzb`, `.dlc/.rsdf/.ccf`, `.emulecollection` (each
     entry queued like a search result).
 - **Category picker** (`CATEGORY_PICKER`, `categoryPicker()` / `pickedCategory()`): the
-  Add Link, ed3k and Usenet add forms and the search results' Download. Fields marked
+  Add Link and Usenet add forms and the search results' Download. Fields marked
   `data-keep` keep their value when a live part is swapped.
 - **Add options** (report #93): `cat=N` files eD2K/ed3k/Usenet/collection adds in
   category N; `cat=-1&newcat=Name` reuses that name or creates it (`qbitCategoryIndex`);
@@ -167,9 +174,11 @@ covered here; it stays English and returns JSON.
   and "Open magnet links here" register it as the `magnet:` handler. Without a
   session the login form carries `next=addlink&link=…` (the SameSite cookie is not
   sent on that hop); `next` is accepted only in that shape.
-- **ed3k page** (`w=ed3k`): node status (`Ed3kWebBackend::status()`), the plain
-  ed3k downloads (64-hex roots only), add links, pause/resume/cancel/priority. The
-  nav tab is hidden while ed3k is off.
+- **ed3k downloads** are rows of the Transfer list, as in the Qt GUI (`ed3kTransferLines()`,
+  64-hex roots only), told apart by the Network column. Stop pauses them; they have no
+  automatic priority.
+- **ed3k page** (`w=ed3k`): node status (`Ed3kWebBackend::status()`) and, for admins, the
+  Kad nodes (`ed3k.nodes`). The nav tab is hidden while ed3k is off.
 - **Hoster proxy** (`w=hoster`): Enable / Disable Credit Proxy Download on ticked rows (a link that may
   carry a login is refused without `allowprivate=1`, set by the page after it asked), "Not verified" /
   "Via credit proxy" mark, `&id=N` lists the proxies of one item, and the proxy cache with seeding and remove.

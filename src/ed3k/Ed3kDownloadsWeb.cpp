@@ -208,6 +208,8 @@ void Ed3kDownloads::webDrive()
     const bool anonAllowed = anonWebAllowed();
     if (anonAllowed != m_anonWebAllowed) {
         m_anonWebAllowed = anonAllowed;
+        for (const auto& [root, e] : m_entries)
+            e.row.touch();
         markChanged();
     }
     for (auto& [root, e] : m_entries) {
@@ -388,7 +390,7 @@ void Ed3kDownloads::webUnverified(Entry& e, std::uint64_t offset, const ffi::Byt
     // was: counted here, all 4 MiB of a fetch in one tick; now as they come (onHttpSourceBytes)
     // e.received += std::uint64_t(data.size());
     // e.info.transferred += std::uint64_t(data.size());
-    markChanged();
+    markChanged(&e);
 }
 
 void Ed3kDownloads::onHttpSourceBytes(std::uint64_t source, std::uint64_t bytes)
@@ -401,7 +403,7 @@ void Ed3kDownloads::onHttpSourceBytes(std::uint64_t source, std::uint64_t bytes)
     const bool was = !e->web.active.hasExpired();
     e->web.active.setRemainingTime(kWebActiveMs);
     if (!was)
-        markChanged();   // bold now; the tick shows the rate
+        markChanged(e);   // bold now; the tick shows the rate
 }
 
 void Ed3kDownloads::webWhole(Entry& e, bool ok)
@@ -431,7 +433,7 @@ void Ed3kDownloads::webWhole(Entry& e, bool ok)
     e.info.done = e.info.size;
     emit progress(e.info.root, e.info.done);
     touch(e);
-    markChanged();
+    markChanged(&e);
     verify(e);   // hashed once more, then moved
 }
 
@@ -492,7 +494,7 @@ void Ed3kDownloads::webResumed(const ffi::Root& root, std::uint64_t source, cons
         e->wholeAt = 0;
         e->metDirty = true;
     }
-    markChanged();
+    markChanged(e);
     QTimer::singleShot(0, this, [this] { webDrive(); });
 }
 
@@ -599,7 +601,7 @@ void Ed3kDownloads::webPrefixChecked(const ffi::Root& root, std::uint64_t upTo, 
     e->metDirty = true;
     emit progress(e->info.root, e->info.done);
     touch(*e);
-    markChanged();
+    markChanged(e);
     if (std::ranges::all_of(e->have, [](bool h) { return h; })) {
         verify(*e);
         return;

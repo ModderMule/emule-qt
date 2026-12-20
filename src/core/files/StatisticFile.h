@@ -7,6 +7,7 @@
 /// session and all-time totals. Decoupled from theApp: callers aggregate
 /// totals externally.
 
+#include "utils/RowSerial.h"
 #include "utils/Types.h"
 
 namespace eMule {
@@ -28,15 +29,19 @@ public:
     [[nodiscard]] uint32 allTimeAccepts() const { return m_allTimeAccepted; }
     [[nodiscard]] uint64 allTimeTransferred() const { return m_allTimeTransferred; }
 
-    void setAllTimeRequests(uint32 val) { m_allTimeRequested = val; }
-    void setAllTimeAccepts(uint32 val) { m_allTimeAccepted = val; }
-    void setAllTimeTransferred(uint64 val) { m_allTimeTransferred = val; }
+    void setAllTimeRequests(uint32 val) { m_allTimeRequested = val; m_rowSerial.touch(); }
+    void setAllTimeAccepts(uint32 val) { m_allTimeAccepted = val; m_rowSerial.touch(); }
+    void setAllTimeTransferred(uint64 val) { m_allTimeTransferred = val; m_rowSerial.touch(); }
 
     /// UTC seconds of the last upload request, 0 = never. Persisted in known.met.
     [[nodiscard]] uint32 lastRequested() const { return m_lastRequested; }
     void setLastRequested(uint32 val) { m_lastRequested = val; }
 
+    /// Last change of a count (KnownFile::rowSerial)
+    [[nodiscard]] uint64 rowSerial() const { return m_rowSerial.value(); }
+
 private:
+    RowSerial m_rowSerial;
     uint64 m_allTimeTransferred = 0;
     uint64 m_transferred = 0;
     uint32 m_allTimeRequested = 0;

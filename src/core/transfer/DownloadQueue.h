@@ -11,6 +11,7 @@
 #include "kademlia/Kademlia.h"
 #include "net/Address.h"
 #include "utils/EntityList.h"
+#include "utils/RowSerial.h"
 #include "utils/Types.h"
 
 #include <QElapsedTimer>
@@ -139,6 +140,11 @@ public:
     [[nodiscard]] bool isFileExisting(const uint8* hash, bool logWarnings = false) const;
     /// The user's downloads; hidden candidates (PartFile::isCandidate) left out.
     [[nodiscard]] const std::vector<PartFile*>& files() const;
+    /// Hashes that left files() after serial @p since (RowSerial); nullopt: not known that far
+    /// back, the whole list is needed.
+    [[nodiscard]] std::optional<std::vector<std::array<uint8, 16>>> removedSince(uint64 since) const;
+    /// Anything about any row may have changed (preferences): removedSince() knows nothing older.
+    void resyncRows();
 
     // -- Hidden candidates (Ed3kCandidates) -------------------------------------
 
@@ -513,6 +519,10 @@ private:
     mutable std::vector<PartFile*> m_visible;
     mutable bool m_visibleDirty = true;
     int m_candidates = 0;
+    /// removedSince(): serial and hash, oldest first; complete after serial m_removedFrom
+    std::deque<std::pair<uint64, std::array<uint8, 16>>> m_removed;
+    uint64 m_removedFrom = RowSerial::next();
+    static constexpr std::size_t kMaxRemoved = 4096;
 
     HostResolver* m_hostResolver = nullptr;   // created on first hostname source
     SharedFileList* m_sharedFileList = nullptr;

@@ -51,6 +51,7 @@ enum class ClientNetwork { Ed2k, Ed3k, Bt, Usenet, Hoster, Candidate };
 
 /// Row data for one client displayed in any of the 4 bottom tabs.
 struct ClientRow {
+    int64_t rowId = 0;          ///< Known Clients: names the row in the core's changes
     QString userName;
     QString software;
     QString fileName;

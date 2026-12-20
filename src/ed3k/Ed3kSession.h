@@ -183,6 +183,8 @@ public:
     [[nodiscard]] bool isRunning() const { return m_engine != nullptr; }
     /// The bound UDP port; 0 when not running.
     [[nodiscard]] std::uint16_t udpPort() const;
+    /// The addresses that port is bound on; empty when not running.
+    [[nodiscard]] QList<QHostAddress> boundAddresses() const;
     /// A datagram from the shared socket (settings().sharedSocket): true = ed3k took it.
     /// A filtered sender's is false: the owner drops it (its own filter check).
     bool offerDatagram(const QNetworkDatagram& d);
@@ -218,6 +220,8 @@ public:
     /// its 16 KiB/s floor). Kept across restarts; set by BandwidthCoordinator.
     void setLimits(std::uint64_t upBytesPerSec, std::uint64_t downBytesPerSec);
     [[nodiscard]] ::ed3k::Limits limits() const { return m_limits; }
+    /// A silent source is given up after @p secs, 0 = 20 s; until stop(). Tests shorten it.
+    void setStallTimeout(std::uint64_t secs);
 
     /// Slots of the engine's upload queue policy (ed3k_queue_auto, on from start): 0 = from
     /// the upload limit. Kept across restarts; set by BandwidthCoordinator.

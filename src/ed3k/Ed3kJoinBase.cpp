@@ -780,6 +780,16 @@ int Ed3kJoinBase::waitingFor(const ffi::Root& root) const
     }));
 }
 
+std::set<ffi::Root> Ed3kJoinBase::waitingRoots() const
+{
+    std::set<ffi::Root> out;
+    for (const auto& [node, wants] : turns().waiting)
+        for (const NodeTurns::Want& w : wants)
+            if (w.join == this)
+                out.insert(w.root);
+    return out;
+}
+
 std::vector<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::sourcesAt(const Ed3kSession& session, const ffi::Root& root)
 {
     std::vector<SourceInfo> out;

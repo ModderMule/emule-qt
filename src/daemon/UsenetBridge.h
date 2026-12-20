@@ -12,6 +12,7 @@
 /// forward-declared with their fixed underlying type.
 
 #include "IpcMessage.h"
+#include "RowDelta.h"
 #include "SingleTransfer.h"
 #include "archive/ArchiveListing.h"
 #include "webserver/UsenetWebBackend.h"
@@ -68,6 +69,9 @@ bool transferControl(const QString& itemId, int action, qint64 value);
 
 /// One GetUsenetQueue row. Also what PushUsenetQueueItem carries.
 [[nodiscard]] QCborMap itemToCbor(const usenet::UsenetQueueItem& item);
+
+/// GetUsenetQueue [since]: only the rows changed since (RowDelta::end). @p nowMs: monotonic.
+[[nodiscard]] QCborMap changesToCbor(const usenet::UsenetQueue& queue, RowDelta<QString>& delta, uint64 since, qint64 nowMs);
 
 /// The row plus per-file detail: subjects, poster, groups, article tallies.
 [[nodiscard]] QCborMap itemDetailsToCbor(const usenet::UsenetQueueItem& item);

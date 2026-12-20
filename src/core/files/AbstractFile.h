@@ -13,6 +13,7 @@
 #include "protocol/Tag.h"
 #include "utils/OtherFunctions.h"
 #include "utils/Opcodes.h"
+#include "utils/RowSerial.h"
 #include "utils/Types.h"
 
 #include <QByteArray>
@@ -30,6 +31,10 @@ public:
     AbstractFile& operator=(const AbstractFile& other);
     virtual ~AbstractFile() = default;
 
+    /// Something a list row shows has changed: a GUI that polls for changes gets the row again.
+    /// Once too often costs one row, once too few leaves an old one on screen.
+    void noteRowChanged() const { m_rowSerial.touch(); }
+
     // Filename
     [[nodiscard]] const QString& fileName() const { return m_fileName; }
     virtual void setFileName(const QString& name,
@@ -46,7 +51,7 @@ public:
     [[nodiscard]] FileIdentifier& fileIdentifier() { return m_fileIdentifier; }
     [[nodiscard]] const FileIdentifier& fileIdentifier() const { return m_fileIdentifier; }
     [[nodiscard]] const uint8* fileHash() const { return m_fileIdentifier.getMD4Hash(); }
-    void setFileHash(const uint8* hash) { m_fileIdentifier.setMD4Hash(hash); }
+    void setFileHash(const uint8* hash) { m_fileIdentifier.setMD4Hash(hash); noteRowChanged(); }
     [[nodiscard]] bool hasNullHash() const;
     /// false: fileHash() is no eD2K hash (KnownFile::isEd3kOnly)
     [[nodiscard]] virtual bool hasEd2kHash() const { return true; }
@@ -59,7 +64,7 @@ public:
 
     // File size
     [[nodiscard]] EMFileSize fileSize() const { return m_fileSize; }
-    virtual void setFileSize(EMFileSize size) { m_fileSize = size; }
+    virtual void setFileSize(EMFileSize size) { m_fileSize = size; noteRowChanged(); }
     [[nodiscard]] bool isLargeFile() const { return static_cast<uint64>(m_fileSize) > OLD_MAX_EMULE_FILE_SIZE; }
     [[nodiscard]] virtual bool isPartFile() const { return false; }
 
@@ -90,14 +95,14 @@ public:
 
     // Comment / rating
     [[nodiscard]] bool hasComment() const { return m_hasComment; }
-    void setHasComment(bool val) { m_hasComment = val; }
+    void setHasComment(bool val) { m_hasComment = val; noteRowChanged(); }
     [[nodiscard]] uint32 userRating(bool kadSearchIndicator = false) const
     {
         return (kadSearchIndicator && m_kadCommentSearchRunning) ? 6 : m_userRating;
     }
     [[nodiscard]] bool hasRating() const { return m_userRating > 0; }
     [[nodiscard]] bool hasBadRating() const { return hasRating() && m_userRating < 2; }
-    void setUserRating(uint32 rating) { m_userRating = rating; }
+    void setUserRating(uint32 rating) { m_userRating = rating; noteRowChanged(); }
 
     const QString& getFileComment();
     uint32 getFileRating();
@@ -130,6 +135,7 @@ protected:
     /// and only it knows to re-arm the Kad publish and dirty the uploaders with it.
     void saveComment() const;
 
+    RowSerial m_rowSerial;
     std::vector<Tag> m_tags;
     EMFileSize m_fileSize = 0;              // must be before m_fileIdentifier (init order)
     FileIdentifier m_fileIdentifier;

@@ -56,6 +56,7 @@ private slots:
     void aReleaseBarLaysItsFilesOutBySize();
     void aCheckboxClickAsksAndChangesNothing();
     void hasCompletedFollowsTheRows();
+    void aReplyWithChangesOnly();
     void ed3kSourcesFollowTheFiles();
 };
 
@@ -151,6 +152,24 @@ void tst_UsenetQueueModel::hasCompletedFollowsTheRows()
 
     model.removeItem(QStringLiteral("a"));
     QVERIFY(!model.hasCompleted());
+}
+
+void tst_UsenetQueueModel::aReplyWithChangesOnly()
+{
+    UsenetQueueModel model;
+    const auto item = [](const QString& id, int status) {
+        QCborMap m = itemMap(status, {fileMap(QStringLiteral("f"), 10, UsenetFileRowState::Queued)});
+        m.insert(QStringLiteral("id"), id);
+        return usenetRowFromCbor(m);
+    };
+    const QString a = QStringLiteral("a"), b = QStringLiteral("b"), c = QStringLiteral("c"), d = QStringLiteral("d");
+    model.setItems({item(a, 0), item(b, 0), item(c, 0)});
+    model.applyRows({item(c, 3), item(d, 0)}, {a}, false);
+    QCOMPARE(model.itemCount(), 3);
+    QVERIFY(!model.findById(a));
+    QCOMPARE(model.findById(b)->status, UsenetRowStatus::Queued);
+    QCOMPARE(model.findById(c)->status, UsenetRowStatus::Complete);
+    QVERIFY(model.findById(d));
 }
 
 void tst_UsenetQueueModel::ed3kSourcesFollowTheFiles()

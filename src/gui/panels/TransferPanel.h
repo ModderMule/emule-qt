@@ -23,6 +23,7 @@
 
 #include "controls/AbstractListView.h"
 #include "controls/DownloadListModel.h"
+#include "controls/RowStore.h"
 #include "dialogs/FileDetailDialog.h"
 #include "prefs/DownloadCategory.h"
 #include "utils/Ed3kKeyText.h"
@@ -155,7 +156,7 @@ private:
     void requestDownloads();
     /// The ed3k downloads (GetEd3kDownloads), merged into the list after the eD2K ones.
     void requestEd3kDownloads();
-    void takeEd3kDownloads(const QCborMap& list);
+    void takeEd3kDownloads(const QCborMap& changes);
     /// m_ed2kRows + m_ed3kRows into the model.
     void applyDownloadRows();
     /// Splits the ed3k rows' hashes (roots) out of @p hashes.
@@ -401,8 +402,9 @@ private:
     // Hashes of currently expanded downloads (for source fetching)
     QSet<QString> m_expandedDownloads;
     /// the last lists of both networks (DownloadRow::network)
-    std::vector<DownloadRow> m_ed2kRows;
-    std::vector<DownloadRow> m_ed3kRows;
+    DownloadRowStore m_ed2kRows;
+    DownloadRowStore m_ed3kRows;
+    ClientRowStore m_knownRows;   ///< Known Clients
 
     // Stream token for preview HTTP streaming (from daemon web server)
     QString m_streamToken;

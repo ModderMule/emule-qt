@@ -51,6 +51,7 @@
 
 #include "Ed3kJoinBase.h"
 #include "files/DownloadHistory.h"
+#include "utils/RowSerial.h"
 
 #include <QDateTime>
 #include <QDeadlineTimer>
@@ -240,6 +241,15 @@ public:
     void clearCompleted();
 
     [[nodiscard]] std::vector<Ed3kDownloadInfo> list() const;
+    /// One row for a list that sends only what changed.
+    struct RowRef {
+        const Ed3kDownloadInfo& info;   ///< as kept: no blocks, sources or HTTP bytes (info() has them)
+        std::uint64_t serial = 0;       ///< raised by every change of the row
+        bool busy = false;              ///< sources, a move, a hash: it changes without a new serial
+    };
+    void forEachRow(const std::function<void(const RowRef&)>& visit) const;
+    /// Seconds without block values until a row shows waitingHashes. Tests shorten it.
+    void setHashWait(int seconds) { m_hashWaitTicks = std::max(1, seconds); }
     /// The Downloading ones by root, name and size: no row made (list() for a frequent caller).
     void forEachDownloading(const std::function<void(const ::ed3k::Root&, const QString&, std::uint64_t)>& visit) const;
     /// Ed3kDownloadInfo::sources alone; nullopt: not in the list.
@@ -266,7 +276,7 @@ public:
     /// The key @p root is downloaded or shared under (hops.md §1, shown to the user).
     [[nodiscard]] ::ed3k::KeyKind keyOfRoot(const ::ed3k::Root& root) const { return keyOf(root); }
     /// Moves a running download to @p key (the user was asked). false: none running, same key.
-    bool moveKey(const ::ed3k::Root& root, ::ed3k::KeyKind key) { return moveDownloadKey(root, key); }
+    bool moveKey(const ::ed3k::Root& root, ::ed3k::KeyKind key);
 
     // -- bytes from elsewhere (Ed3kCandidates) -----------------------------------
 
@@ -383,6 +393,7 @@ private:
         bool prefixWaiting = false;        ///< webCheckPrefix() waits for queued writes
         /// this entry, not a later one of the same root (a write landing after a cancel)
         std::shared_ptr<const bool> alive = std::make_shared<const bool>(true);
+        RowSerial row;                     ///< last change the list shows
     };
 
     Entry* entryOf(const ::ed3k::Root& root);
@@ -448,7 +459,8 @@ private:
     void webCheckPrefix(Entry& e);
     void webPrefixChecked(const ffi::Root& root, std::uint64_t upTo, const std::optional<HashCheckpoint>& cp);
     Entry* entryOfWebSource(std::uint64_t source);
-    void markChanged();
+    /// The list changed; @p e: that row (none: rows came or went).
+    void markChanged(const Entry* e = nullptr);
     /// The blocks of @p length from @p at before all else, for PartFile::kStreamFocusMs.
     void setFocus(Entry& e, std::uint64_t at, std::uint64_t length, bool player);
     /// The media rate of a played download from its container header (file size / length),
@@ -507,6 +519,7 @@ private:
     std::function<QString(int)> m_categoryDir;
     QTimer m_tick;
     bool m_changed = false;
+    int m_hashWaitTicks = 5;                  ///< ticks of 1 s (setHashWait)
     bool m_anonWebAllowed = false;   ///< last webDrive: anonymous HTTP sources allowed
 };
 

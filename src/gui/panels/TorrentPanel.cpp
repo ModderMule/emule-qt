@@ -12,6 +12,7 @@
 #include "controls/FilterEdit.h"
 #include "controls/StatusFilterBar.h"
 #include "controls/TorrentFilterProxy.h"
+#include "controls/RowReply.h"
 #include "controls/TorrentListModel.h"
 #include "controls/TorrentListsPane.h"
 #include "controls/TorrentOptionsForm.h"
@@ -126,6 +127,7 @@ void TorrentPanel::setIpcClient(IpcClient* ipc)
     connect(m_ipc, &IpcClient::disconnected, this, [this] {
         m_poller->setEnabled(false);
         m_model->clear();
+        m_serial = 0;
         m_status = {};
         m_statusKnown = false;
         updateSummary();
@@ -573,15 +575,12 @@ void TorrentPanel::refresh()
 {
     if (!m_ipc || !m_ipc->isConnected())
         return;
-    m_ipc->sendPoll(this, IpcMessage(IpcMsgType::GetTorrents), [this](const IpcMessage& resp) {
+    IpcMessage req(IpcMsgType::GetTorrents);
+    req.append(m_serial);
+    m_ipc->sendPoll(this, std::move(req), [this](const IpcMessage& resp) {
         if (!resp.isValid() || !resp.fieldBool(0))
             return;
-        QList<TorrentRow> rows;
-        for (const auto& v : resp.fieldArray(1)) {
-            if (v.isMap())
-                rows.append(torrentRowFromCbor(v.toMap()));
-        }
-        m_model->setRows(rows);
+        m_serial = applyRowReply(*m_model, resp.fieldMap(1), torrentRowFromCbor);
         for (auto it = m_expanded.begin(); it != m_expanded.end();) {
             if (!m_model->findById(*it)) {
                 it = m_expanded.erase(it);

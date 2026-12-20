@@ -771,11 +771,17 @@ private:
     [[nodiscard]] QString buildKadPage(const QString& sessionId);
     [[nodiscard]] QString buildMyInfoPage();
     [[nodiscard]] QString buildGraphsPage();
-    /// The torrent list; `id=` adds that torrent's file table below it.
+    /// The torrent list; `id=` adds that torrent's file table below it, each `open=` its file
+    /// rows under it (the tree's expanded ones).
     [[nodiscard]] QString buildTorrentsPage(bool isAdmin, const QString& sessionId, const QUrlQuery& query);
     /// One torrent's files with availability; empty for no or an unknown @p id.
     [[nodiscard]] QString buildTorrentFiles(const QString& id, const QString& streamToken);
+    /// One torrent's files through the template section @p section, one row each.
+    [[nodiscard]] QString torrentFileLines(const QString& id, const QString& streamToken, const QString& section);
+    /// The hoster list: packages with their items under them, then what has no package.
     [[nodiscard]] QString buildHosterPage(bool isAdmin, const QUrlQuery& query);
+    [[nodiscard]] QString hosterLine(const QCborMap& item, qint64 packageId) const;
+    [[nodiscard]] QString hosterPackageLine(qint64 packageId, const QList<QCborMap>& items) const;
     /// The proxies of the hoster item in ?id= (Proxy Details); empty without.
     [[nodiscard]] QString buildHosterProxies(const QString& id, const QCborArray& items);
     /// The hoster proxy's blob store; empty while not running and nothing in it.
@@ -783,8 +789,10 @@ private:
     void webProxyCacheAction(const QString& op, const QUrlQuery& form);
 
     // WebServerUi.cpp: ed3k, Messages, Scheduler, Add Link pages, speed menu, status poll
-    /// The ed3k page: node status and the plain ed3k downloads.
-    [[nodiscard]] QString buildEd3kPage(bool isAdmin);
+    /// The ed3k page: node status; its nodes are read by webui.js.
+    [[nodiscard]] QString buildEd3kPage();
+    /// The plain ed3k downloads as rows of the Transfer page's list; @p count grows by them.
+    [[nodiscard]] QString ed3kTransferLines(bool isAdmin, qsizetype& count) const;
     /// Friends and the chat log; `peer=` opens that conversation.
     [[nodiscard]] QString buildMessagesPage(bool isAdmin, const QUrlQuery& query);
     [[nodiscard]] QString buildSchedulerPage(bool isAdmin);
@@ -795,7 +803,8 @@ private:
     /// What it sent: cat=N, or cat=-1&newcat=Name (reused or created). 0: none, or
     /// @p notCreated names the one that failed.
     [[nodiscard]] int pickedCategory(const QUrlQuery& form, QString& notCreated);
-    void webEd3kAction(const QUrlQuery& form);
+    /// A Transfer page op on the ed3k downloads among its ticked rows (64-hex `file`).
+    void webEd3kTransferAction(const QUrlQuery& form, const QString& op);
     void webMessagesAction(const QUrlQuery& form);
     void webSchedulerAction(const QUrlQuery& form);
     /// The header's speed menu: new download/upload limits (KB/s, 0 = unlimited).

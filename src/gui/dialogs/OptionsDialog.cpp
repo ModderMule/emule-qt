@@ -38,6 +38,7 @@
 #include "controls/ContentScrollArea.h"
 #include "panels/StatisticsPanel.h"
 #include "net/DohResolver.h"
+#include "ipfilter/IpFilterUpdater.h"
 #include "net/HttpFileDownload.h"
 #include "prefs/Preferences.h"
 #include "prefs/SpeedRules.h"
@@ -124,6 +125,7 @@
 #include <QFileInfo>
 #include <QVBoxLayout>
 #include "utils/DateTimeFormat.h"
+#include "utils/SliderSpeedTip.h"
 
 namespace eMule {
 
@@ -323,6 +325,10 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     // Connection page
     connect(m_capacityDownloadSpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
     connect(m_capacityUploadSpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
+    // their value waits for the end of typing, Apply does not
+    for (QSpinBox* spin : {m_capacityDownloadSpin, m_capacityUploadSpin})
+        if (auto* edit = spin->findChild<QLineEdit*>())
+            connect(edit, &QLineEdit::textEdited, this, &OptionsDialog::markDirty);
     connect(m_downloadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_uploadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_downloadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::markDirty);
@@ -679,6 +685,9 @@ void OptionsDialog::checkAndSave(bool close)
 {
     if (m_checking)
         return;
+    // macOS: a button click leaves the focus, so typed text may still be pending
+    m_capacityDownloadSpin->interpretText();
+    m_capacityUploadSpin->interpretText();
     if (m_folderTreeModel->walking()) {
         // "with subdirectories" still reads the disk: saving now would share the top folder only
         m_checking = true;
@@ -1172,6 +1181,8 @@ QWidget* OptionsDialog::createGeneralPage()
     // --- Core group ---
     auto* coreGroup = new QGroupBox(tr("Core"), page);
     auto* coreLayout = new QFormLayout(coreGroup);
+    // macOS keeps fields at their size hint: too short for the token
+    coreLayout->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
 
     // The core this GUI uses now, and whether it stops with the GUI (#106).
     // Acts at once, like Shutdown below: runtime state, not a preference.
@@ -1636,12 +1647,14 @@ QWidget* OptionsDialog::createConnectionPage()
     m_capacityDownloadSpin = new QSpinBox(capGroup);
     m_capacityDownloadSpin->setRange(1, 1000000);
     m_capacityDownloadSpin->setSuffix(tr(" KB/s"));
+    m_capacityDownloadSpin->setKeyboardTracking(false);   // typing "125000" must not pass through 1: it cut the limit to 1
     capLayout->addWidget(m_capacityDownloadSpin, 0, 1);
 
     capLayout->addWidget(new QLabel(tr("Upload"), capGroup), 1, 0);
     m_capacityUploadSpin = new QSpinBox(capGroup);
     m_capacityUploadSpin->setRange(1, 1000000);
     m_capacityUploadSpin->setSuffix(tr(" KB/s"));
+    m_capacityUploadSpin->setKeyboardTracking(false);
     capLayout->addWidget(m_capacityUploadSpin, 1, 1);
 
     row1->addWidget(capGroup);
@@ -1895,9 +1908,11 @@ QWidget* OptionsDialog::createConnectionPage()
     // --- Wire slider ↔ label sync ---
     connect(m_downloadLimitSlider, &QSlider::valueChanged, this, [this](int val) {
         m_downloadLimitLabel->setText(limitText(val));
+        showDragSpeed(m_downloadLimitSlider, val);
     });
     connect(m_uploadLimitSlider, &QSlider::valueChanged, this, [this](int val) {
         m_uploadLimitLabel->setText(limitText(val));
+        showDragSpeed(m_uploadLimitSlider, val);
     });
 
     // --- Wire capacity spin → slider max ---
@@ -1921,7 +1936,10 @@ QWidget* OptionsDialog::createConnectionPage()
         m_slotRateSlider->setEnabled(on);
         updateSlotRateLabel();
     });
-    connect(m_slotRateSlider, &QSlider::valueChanged, this, &OptionsDialog::updateSlotRateLabel);
+    connect(m_slotRateSlider, &QSlider::valueChanged, this, [this] {
+        updateSlotRateLabel();
+        showDragSpeed(m_slotRateSlider, static_cast<int>(slotRateValue()));
+    });
     // The slider max follows the line: limit, capacity when unlimited
     connect(m_uploadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::updateSlotRateRange);
     connect(m_uploadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::updateSlotRateRange);
@@ -3262,14 +3280,7 @@ QWidget* OptionsDialog::createSecurityPage()
             return;
         }
 
-        // Most public lists ship compressed; the names are the ones MFC looks for inside
-        // an archive (srchybrid/PPgSecurity.cpp:246-250).
-        eMule::HttpFileDownload::Options opts;
-        opts.preferredNames = {QStringLiteral("ipfilter.dat"),
-                               QStringLiteral("guarding.p2p"),
-                               QStringLiteral("guardian.p2p")};
-
-        eMule::HttpFileDownload::fetch(this, QUrl(url), opts,
+        eMule::HttpFileDownload::fetch(this, QUrl(url), eMule::IpFilterUpdater::downloadOptions(),
             [this, loadBtn](const eMule::HttpFileDownload::Result& r) {
                 loadBtn->setEnabled(true);
                 loadBtn->setText(tr("Load"));
@@ -9367,8 +9378,6 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     auto tcpPort = static_cast<int>(prefs.value(QStringLiteral("port")).toInteger(5662));
     auto udpPort = static_cast<int>(prefs.value(QStringLiteral("udpPort")).toInteger(5672));
     m_tcpPortSpin->setValue(tcpPort);
-    m_loadedTcpPort = tcpPort;
-    m_loadedUdpPort = udpPort;
     if (udpPort != 0)
         m_udpPortSpin->setValue(udpPort);
     else if (m_udpPortSpin->value() <= 1)
@@ -10062,11 +10071,7 @@ void OptionsDialog::openPortTest(QPushButton* button)
     // IPv4 untested, and vice versa. The daemon is the authority here: it may run on a different
     // host than this GUI, in which case our own addresses would be the wrong ones to test.
     const auto browser = [this, tcp, udp] { PortTest::open(m_ipc, this, tcp, udp); };
-    // The core tests the ports it listens on (#156); edited, unsaved ones only the page can
-    if (tcp != m_loadedTcpPort || udp != m_loadedUdpPort) {
-        browser();
-        return;
-    }
+    // Always the ports the core listens on (#156, #340): nothing answers on edited, unsaved ones
     PortTest::NetworkTest::run(m_ipc, this, button, PortTest::Network::Ed2k, browser);
 }
 

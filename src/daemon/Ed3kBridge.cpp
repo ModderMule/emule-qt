@@ -390,6 +390,20 @@ void appendJointCounts([[maybe_unused]] QCborMap& row, [[maybe_unused]] const QB
 #endif
 }
 
+bool feedsDownload([[maybe_unused]] const QByteArray& md4)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_ed2kJoin && s_ed2kJoin->isEnabled())
+        if (const auto info = s_ed2kJoin->infoOf(md4); info && info->root)
+            return true;
+    bool any = false;
+    forCandidates(md4, {}, [&any](const QString&, const ed3k::CandidateInfo&) { any = true; });
+    return any;
+#else
+    return false;
+#endif
+}
+
 void appendSharedCounts([[maybe_unused]] QCborMap& shared)
 {
 #ifdef EMULE_HAVE_ED3K
@@ -566,6 +580,15 @@ quint16 udpPort()
     return s_session ? s_session->udpPort() : 0;
 #else
     return 0;
+#endif
+}
+
+QList<QHostAddress> boundAddresses()
+{
+#ifdef EMULE_HAVE_ED3K
+    return s_session ? s_session->boundAddresses() : QList<QHostAddress>();
+#else
+    return {};
 #endif
 }
 

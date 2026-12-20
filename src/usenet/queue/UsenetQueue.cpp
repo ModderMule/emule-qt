@@ -208,6 +208,9 @@ bool abandonOrDelete(QThread* t)
 UsenetQueue::UsenetQueue(QObject* parent)
     : QObject(parent)
 {
+    connect(this, &UsenetQueue::itemChanged, this, [this](const QString& id) { ++m_changes[id]; });
+    connect(this, &UsenetQueue::itemRemoved, this, [this](const QString& id) { m_changes.remove(id); });
+
     qRegisterMetaType<UsenetFetchRequest>("eMule::usenet::UsenetFetchRequest");
     qRegisterMetaType<UsenetFetchResult>("eMule::usenet::UsenetFetchResult");
     qRegisterMetaType<QList<eMule::NewsServer>>("QList<eMule::NewsServer>");
@@ -1930,6 +1933,13 @@ bool UsenetQueue::hasActiveDownloads() const
             return true;
     }
     return false;
+}
+
+void UsenetQueue::forEachItem(
+    const std::function<void(const UsenetQueueItem& item, quint64 changes, bool inFlight)>& fn) const
+{
+    for (const auto& rt : m_items)
+        fn(*rt->item, m_changes.value(rt->item->id) + rt->streamIndex.passiveReads(), !rt->inFlight.isEmpty());
 }
 
 qint64 UsenetQueue::itemRate(const QString& id) const

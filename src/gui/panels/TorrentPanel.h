@@ -158,6 +158,7 @@ private:
 
     QTreeView* m_view = nullptr;
     TorrentListModel* m_model = nullptr;
+    qint64 m_serial = 0;   ///< of the last GetTorrents reply, 0 = none
     TorrentFilterProxy* m_proxy = nullptr;
     StatusFilterBar* m_filterBar = nullptr;
     FilterEdit* m_textFilter = nullptr;   ///< #282: beside the toolbar, ext controls only

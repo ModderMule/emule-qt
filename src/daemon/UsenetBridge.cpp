@@ -461,6 +461,40 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
     };
 }
 
+namespace {
+
+/// Differs once the row of @p item does; far cheaper than the row. @p changes: UsenetQueue::forEachItem.
+size_t stampOf(const usenet::UsenetQueueItem& item, quint64 changes)
+{
+    size_t h = qHashMulti(0, changes, item.name, int(item.status), item.priority, item.category, item.error,
+                          item.passwordRequired, item.nzb.password.isEmpty(), item.stalledReason, item.movePermille);
+    h = qHashMulti(h, item.postPercent, item.postDetail, item.healthPercent, item.healthMissingBytes,
+                   item.healthRecoveryBytes, item.healthProbed, item.requestedPar2.size(), item.files.size());
+    for (const auto& st : item.files)
+        h = qHashMulti(h, st.decodedBytes, st.declaredSize, st.missingSegments, st.finalized, st.skipped,
+                       st.neededForRepair, st.finalPath);
+    for (const QString& path : item.publishedPaths)
+        h = qHashMulti(h, path, publishedSize(path));
+    return h;
+}
+
+} // namespace
+
+QCborMap changesToCbor(const usenet::UsenetQueue& queue, RowDelta<QString>& delta, uint64 since, qint64 nowMs)
+{
+    QCborArray rows;
+    delta.begin(since, nowMs);
+    queue.forEachItem([&](const usenet::UsenetQueueItem& item, quint64 changes, bool inFlight) {
+        using U = usenet::UsenetItemStatus;
+        // ed3k sources come and go without a signal
+        const bool busy = inFlight || item.status == U::Downloading || item.status == U::Checking || item.isPostProcessing()
+            || item.movePermille >= 0 || !Ed3kUploadsBridge::jobSources(QStringLiteral("usenet"), item.id).isEmpty();
+        if (delta.wants(item.id, stampOf(item, changes), busy))
+            rows.append(itemToCbor(item));
+    });
+    return delta.end(rows);
+}
+
 QCborMap itemDetailsToCbor(const usenet::UsenetQueueItem& item)
 {
     // Built on itemToCbor() rather than beside it, so the details view and the

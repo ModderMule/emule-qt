@@ -5,6 +5,7 @@
 #include "app/SkinIcons.h"
 #include "IpcMessage.h"
 #include "prefs/Preferences.h"
+#include "utils/SliderSpeedTip.h"
 
 #include <QCborMap>
 #include <QGridLayout>
@@ -117,6 +118,7 @@ void SpeedLimitWidget::onUpMoved(int value)
     Limits l{static_cast<uint32>(value), static_cast<uint32>(m_downSlider->value())};
     l.down = SpeedRules::clampDownForUp(l.up, l.down, capDown());
     showLimits(l);
+    showDragSpeed(m_upSlider, m_upSlider->value());
     commit();
 }
 
@@ -127,6 +129,7 @@ void SpeedLimitWidget::onDownMoved(int value)
     l.up = SpeedRules::raiseUpForDown(l.up, l.down, capUp());
     l.down = SpeedRules::clampDownForUp(l.up, l.down, capDown());   // capacity held the upload
     showLimits(l);
+    showDragSpeed(m_downSlider, m_downSlider->value());
     commit();
 }
 

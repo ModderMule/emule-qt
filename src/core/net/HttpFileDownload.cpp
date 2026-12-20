@@ -227,7 +227,7 @@ void HttpDownloadJob::onReplyFinished()
         return;
     }
 
-    const UnwrapResult unwrapped = unwrapDownload(body, m_opts.preferredNames);
+    const UnwrapResult unwrapped = unwrapDownload(body, m_opts.preferredNames, m_opts.maxUnpackedBytes);
     if (!unwrapped.error.isEmpty()) {
         r.error = unwrapped.error;
         complete(std::move(r));

@@ -22,6 +22,7 @@
 #include "prefs/LegacyConfigImport.h"
 #include "prefs/LegacyIdentityImport.h"
 #include "prefs/Preferences.h"
+#include "utils/BackgroundFileWriter.h"
 #include "utils/BundleEnvironment.h"
 #include "utils/CrashHandler.h"
 #include "utils/OtherFunctions.h"
@@ -107,6 +108,19 @@ void armQuitDeadline()
         std::fflush(nullptr);
         std::_Exit(3);
     }).detach();
+}
+
+/// The end of a clean stop that left threads in reads on a slow disk (DaemonApp::leftThreads):
+/// what returning from main() would still do, without the destructors those threads need.
+[[noreturn]] void exitLeavingThreads(int result)
+{
+    QThreadPool::globalInstance()->waitForDone();   // as ~QCoreApplication
+    eMule::BackgroundFileWriter::instance().flush();
+    eMule::SidecarProcess::signalAll(false);
+    eMule::flushLogFileSink(1000);
+    eMule::flushAsyncConsole(1000);
+    std::fflush(nullptr);
+    std::_Exit(result);
 }
 
 /// Nothing listens on the IPC port: a bind probe, as the GUI's.
@@ -519,9 +533,19 @@ int main(int argc, char* argv[])
         // was: stallWatchdog.reset() here. The teardown runs outside the loop: a stop step
         // that hangs (a thread blocked on a dead network mount) leaves a stack each limit.
         // Over BT's blocking 5 s resume wait: a normal stop leaves none; before kQuitDeadline
-        stallWatchdog.emplace(eMule::CrashHandler::crashDir(), kStopStallLimit,
-                              std::chrono::seconds(eMule::thePrefs.stallSleepGapSecs()));
-        stallWatchdog->setPhase(QStringLiteral("core stop"));
+        const auto watchStop = [&stallWatchdog] {
+            stallWatchdog.emplace(eMule::CrashHandler::crashDir(), kStopStallLimit,
+                                  std::chrono::seconds(eMule::thePrefs.stallSleepGapSecs()));
+            stallWatchdog->setPhase(QStringLiteral("core stop"));
+        };
+        watchStop();
+        // BT's last writes: expected, and it logs what it waits for
+        daemon.setDiskWaitHook([&stallWatchdog, watchStop](bool waiting) {
+            if (waiting)
+                stallWatchdog.reset();
+            else
+                watchStop();
+        });
         armQuitDeadline();
         daemon.stop();
         stallWatchdog.reset();
@@ -571,6 +595,14 @@ int main(int argc, char* argv[])
         eMule::logError(QStringLiteral("Restart failed: could not start %1").arg(program));
         return 1;
 #endif
+    }
+
+    if (daemon.leftThreads()) {
+        // no destructor gives the locks back
+        if (userLockHolder && userLockHolder->isLocked())
+            userLockHolder->unlock();
+        coreLock.unlock();
+        exitLeavingThreads(result);
     }
 
     s_mainReturned.store(true);

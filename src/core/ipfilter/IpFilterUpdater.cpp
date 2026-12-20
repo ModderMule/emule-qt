@@ -7,6 +7,7 @@
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/SystemMemory.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -21,6 +22,12 @@ namespace {
 constexpr qint64 kDaySecs = 24 * 60 * 60;
 constexpr int kTimeoutMs = 120000;
 
+constexpr uint64 kMiB = 1024 * 1024;
+constexpr uint64 kMaxListBytes = 512 * kMiB;
+constexpr uint64 kMaxListBytesLowRam = 64 * kMiB;
+/// A "4 GB" machine reports less: firmware and graphics keep some
+constexpr uint64 kLowRamBytes = 3584 * kMiB;
+
 [[nodiscard]] QString stampText(const IPFilterListStamp& stamp)
 {
     return stamp.built.isValid() ? stamp.built.toString(Qt::ISODate)
@@ -34,6 +41,27 @@ IpFilterUpdater::IpFilterUpdater(IPFilter* filter, const QString& configDir, QOb
     , m_filter(filter)
     , m_configDir(configDir)
 {
+}
+
+uint64 IpFilterUpdater::maxListBytes(std::optional<uint64> totalRam)
+{
+    // unknown RAM: as before the check
+    return totalRam.value_or(0) < kLowRamBytes ? kMaxListBytesLowRam : kMaxListBytes;
+}
+
+HttpFileDownload::Options IpFilterUpdater::downloadOptions()
+{
+    // Most public lists ship compressed; the names are the ones MFC looks for inside
+    // an archive (srchybrid/PPgSecurity.cpp:246-250)
+    HttpFileDownload::Options opts;
+    opts.preferredNames = {QStringLiteral("ipfilter.dat"),
+                           QStringLiteral("guarding.p2p"),
+                           QStringLiteral("guardian.p2p")};
+    opts.timeoutMs = kTimeoutMs;
+    const auto ram = systemMemory();
+    opts.maxBytes = maxListBytes(ram ? std::optional<uint64>(ram->total) : std::nullopt);
+    opts.maxUnpackedBytes = opts.maxBytes;
+    return opts;
 }
 
 void IpFilterUpdater::checkSchedule()
@@ -68,13 +96,7 @@ void IpFilterUpdater::run(const QString& source, bool conditional, bool keepNewe
         return;
     }
 
-    // Most public lists ship compressed; the names are the ones MFC looks for inside
-    // an archive (srchybrid/PPgSecurity.cpp:246-250)
-    HttpFileDownload::Options opts;
-    opts.preferredNames = {QStringLiteral("ipfilter.dat"),
-                           QStringLiteral("guarding.p2p"),
-                           QStringLiteral("guardian.p2p")};
-    opts.timeoutMs = kTimeoutMs;
+    HttpFileDownload::Options opts = downloadOptions();
     // Only skip the download while the list it would replace is on disk (or queued)
     if (conditional && hasList())
         opts.validators = thePrefs.downloadValidators(validatorKey(), source);

@@ -4,7 +4,7 @@
 <-- ################################################################# -->
 
 <--TMPL_VERSION-->
-12
+14
 <--TMPL_VERSION_END-->
 
 
@@ -191,7 +191,7 @@ function curPage(){return new URLSearchParams(location.search).get('w')||'transf
 // where an action sends the page back to: this page, and the open conversation
 function curRet(){var q=new URLSearchParams(location.search),r=curPage();if(q.get('peer'))r+='&peer='+q.get('peer');return r;}
 function liveRegions(){return document.querySelectorAll('[data-live]');}
-function liveUrl(){var q=new URLSearchParams(location.search);q.delete('setlang');if(STREAM_TOKEN)q.set('st',STREAM_TOKEN);return '?'+q.toString();}
+function liveUrl(){var q=new URLSearchParams(location.search);q.delete('setlang');if(window.UI&&UI.openRows)UI.openRows().forEach(function(id){q.append('open',id);});if(STREAM_TOKEN)q.set('st',STREAM_TOKEN);return '?'+q.toString();}
 function liveApply(html){
  var doc=new DOMParser().parseFromString(html,'text/html');
  // the login page instead: the session ran out
@@ -270,7 +270,9 @@ function bulkSelect(sel){
 document.addEventListener('change',function(e){
  var c=e.target;if(!c.classList||!c.classList.contains('checkall'))return;
  var f=c.closest('form');if(!f)return;
- f.querySelectorAll('tbody tr:not([hidden]) input[type=checkbox]').forEach(function(x){x.checked=c.checked;});
+ // _kept: in a collapsed package that is listed
+ f.querySelectorAll('tbody input[type=checkbox]').forEach(function(x){var r=x.closest('tr');if(!r.hidden||r._kept)x.checked=c.checked;});
+ document.dispatchEvent(new Event('emq:ticked'));
 });
 
 // --- list filter: a text box and a status menu above every table marked data-filter
@@ -296,7 +298,12 @@ function filterApply(key){
  var t=document.querySelector('table[data-filter="'+key+'"]'),bar=document.querySelector('.filterbar[data-for="'+key+'"]');
  if(!t||!bar||!t.tBodies.length)return;
  var txt=bar.querySelector('.flt-text').value.trim().toLowerCase(),st=bar.dataset.status||'',sel=bar.querySelector('.flt-status');
- var rows=[].slice.call(t.tBodies[0].rows).filter(function(r){return !r.classList.contains('flt-skip');});
+ // a package row (data-group without a status) shows while one of its rows (data-in) does
+ var rows=[],heads={};
+ [].forEach.call(t.tBodies[0].rows,function(r){
+  if(r.classList.contains('flt-skip'))return;
+  if(r.classList.contains('tree-head'))heads[r.dataset.group]={row:r,hit:!!txt&&r.dataset.name.toLowerCase().indexOf(txt)>=0,n:0};else rows.push(r);
+ });
  // the status menu lists what the rows have
  var names={},order=[];
  rows.forEach(function(r){var s=r.getAttribute('data-status');if(s&&!(s in names)){names[s]=r.getAttribute('data-status-text')||s;order.push(s);}});
@@ -309,7 +316,11 @@ function filterApply(key){
  if(st&&!(st in names))st='';
  sel.value=st;
  var shown=0;
- rows.forEach(function(r){var ok=(!txt||r.textContent.toLowerCase().indexOf(txt)>=0)&&(!st||r.getAttribute('data-status')===st);r.hidden=!ok;if(ok)shown++;});
+ rows.forEach(function(r){
+  var h=heads[r.dataset.in],ok=(!txt||(h&&h.hit)||r.textContent.toLowerCase().indexOf(txt)>=0)&&(!st||r.getAttribute('data-status')===st);
+  r.hidden=!ok;if(ok){shown++;if(h)h.n++;}
+ });
+ Object.keys(heads).forEach(function(g){heads[g].row.hidden=!heads[g].n;});
  if(window.UI&&UI.rows)UI.rows(t,key,bar);
  bar.querySelector('.flt-count').textContent=(txt||st)?emqFmt('{{js:%1 of %2 shown}}',shown,rows.length):'';
 }
@@ -319,7 +330,7 @@ document.addEventListener('emq:live',filterInit);
 var DROP={on:false,depth:0};
 function dropHas(e){var t=e.dataTransfer&&e.dataTransfer.types;return !!t&&[].some.call(t,function(x){return x==='Files'||x==='text/uri-list'||x==='text/plain';});}
 function dropShow(on){DROP.on=on;var o=document.getElementById('dropzone');if(o)o.hidden=!on;}
-function isLink(s){return /^(ed2k|ed3k):\/\/|^magnet:\?|^https?:\/\//i.test(s);}
+function isLink(s){return /^ed2k:\/\/|^ed3k:|^magnet:\?|^https?:\/\//i.test(s);}
 function linksIn(text){return String(text||'').split(/[\s]+/).map(function(s){return s.trim();}).filter(isLink);}
 function addThings(files,links){
  if(!ADMIN){toast('{{js:Guests cannot add downloads}}',true);return;}
@@ -507,13 +518,14 @@ function downmenu(e,hash,st){
  var m=document.getElementById('downmenu');
  var h='';
  var u='w=transfer&file='+encodeURIComponent(hash)+'&op=';
+ var ed3k=hashKind(hash)==='ed3k';   // no Stop, no automatic priority
  h+=previewItem('api/v1/downloads/'+encodeURIComponent(hash)+'/preview');
  h+=contentsItem((e.currentTarget.dataset||{}).type,hashKind(hash),hash);
  if(st==='paused'||st==='stopped')
   h+=mi(u+'resume','l_resume','{{js:Resume}}');
  if(st==='downloading'||st==='waiting')
-  h+=mi(u+'pause','l_pause','{{js:Pause}}')+mi(u+'stop','l_stop','{{js:Stop}}');
- if(st==='paused')
+  h+=mi(u+'pause','l_pause','{{js:Pause}}')+(ed3k?'':mi(u+'stop','l_stop','{{js:Stop}}'));
+ if(st==='paused'&&!ed3k)
   h+=mi(u+'stop','l_stop','{{js:Stop}}');
  h+=SEP;
  h+=mi(u+'cancel','l_cancel','{{js:Cancel}}','{{js:Cancel this download?}}');
@@ -521,7 +533,7 @@ function downmenu(e,hash,st){
  h+=mi(u+'priolow','low','{{js:Priority: Low}}');
  h+=mi(u+'prionormal','l_none','{{js:Priority: Normal}}');
  h+=mi(u+'priohigh','high','{{js:Priority: High}}');
- h+=mi(u+'prioauto','l_none','{{js:Priority: Auto}}');
+ if(!ed3k)h+=mi(u+'prioauto','l_none','{{js:Priority: Auto}}');
  h+=SEP;
  h+=mi('w=transfer&op=clearcompleted','m_clearcompleted','{{js:Clear Completed}}');
  m.innerHTML=h;
@@ -917,6 +929,14 @@ img { border: 0; }
 .data-table tr.un-par2 td { color:#B8C8D4; }
 .data-table tr.tf-skip td { color:#888888; }
 .un-table .progress-bar { width:110px; }
+.tree-toggle { display:inline-block; width:16px; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:center; cursor:pointer; }
+.tree-toggle::before { content:"\25B8"; }
+.tree-toggle[aria-expanded="true"]::before { content:"\25BE"; }
+.tree-toggle:disabled { visibility:hidden; }
+.tree-toggle:focus-visible { outline:2px solid #FFC412; outline-offset:-2px; }
+.data-table tr.tree-head td { font-weight:bold; }
+.data-table tr.tree-child td { background:#2A86B8; }
+.data-table tr.tree-child td.tree-name { padding-left:34px; }
 .un-expander { display:inline-block; width:14px; text-align:center; cursor:pointer; }
 .un-lock { margin-right:3px; }
 .un-summary { background:#003C6E; padding:3px 8px; }
@@ -1093,6 +1113,7 @@ html[data-theme="dark"] .nav { background:#24272E; border-bottom-color:#121418; 
 html[data-theme="dark"] .nav-tab.active { background:#1B1D22; }
 html[data-theme="dark"] .data-table th { background:#2C3038; }
 html[data-theme="dark"] .data-table td { background:#24272E; border-bottom-color:#1B1D22; }
+html[data-theme="dark"] .data-table tr.tree-child td { background:#1F2228; }
 html[data-theme="dark"] .data-table tfoot td, html[data-theme="dark"] .pref-section,
 html[data-theme="dark"] .message, html[data-theme="dark"] .un-notice, html[data-theme="dark"] .ui-notice { background:#2C3038; }
 html[data-theme="dark"] .pref-row, html[data-theme="dark"] .kad-table td, html[data-theme="dark"] .search-form,
@@ -1132,6 +1153,7 @@ html[data-theme="light"] .section-header { background:#D7E2EE; color:#10253A; }
 html[data-theme="light"] .data-table th { background:#C9D7E6; color:#10253A; }
 html[data-theme="light"] .data-table th a { color:#10253A; }
 html[data-theme="light"] .data-table td { background:#FFFFFF; border-bottom-color:#E1E7EE; }
+html[data-theme="light"] .data-table tr.tree-child td { background:#F3F7FB; }
 html[data-theme="light"] .data-table tfoot td, html[data-theme="light"] .pref-section { background:#C9D7E6; color:#10253A; }
 html[data-theme="light"] .pref-row, html[data-theme="light"] .kad-table td { background:#FFFFFF; }
 html[data-theme="light"] .kad-table td[style] { color:#FFFFFF; }
@@ -1182,7 +1204,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
 <div id="searchmenu" class="popmenu"></div>
 <div id="usenetmenu" class="popmenu"></div>
 <script src="ui/strings.js"></script>
-<script src="webui.js?v=12"></script>
+<script src="webui.js?v=14"></script>
 </body>
 </html>
 <--TMPL_FOOTER_END-->
@@ -1338,6 +1360,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
    <th class="opt">{{Sources}}</th>
    <th class="opt">{{Priority}}</th>
    <th class="opt">{{Confidence}}</th>
+   <th class="opt">{{Network}}</th>
   </tr>
  </thead>
  <tbody>
@@ -1356,7 +1379,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
 <tr data-cat="[DownloadCat]" data-cat-text="[DownloadCatText]" data-hash="[DownloadFileHash]" data-status="[DownloadStatusKey]" data-status-text="[DownloadStatusText]" data-type="[DownloadFileType]" oncontextmenu="downmenu(event,'[DownloadFileHash]','[DownloadStatusKey]')">
  <td class="chk" [AdminHidden]><input type="checkbox" name="file" value="[DownloadFileHash]"></td>
  <td class="left">
-  <span class="icon icon-[DownloadStatus]" style="vertical-align:middle"></span>
+  <span class="icon icon-[DownloadStatus]" style="vertical-align:middle" title="[DownloadStatusTitle]"></span>
   &nbsp;
   <span class="icon icon-filetype_[DownloadFileType]" style="vertical-align:middle"></span>
   <span class="icon icon-rating_[DownloadFake]" style="vertical-align:middle" title="[DownloadFakeTitle]"></span>
@@ -1377,6 +1400,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
  <td class="center opt">[DownloadSources]</td>
  <td class="center opt" data-v="[DownloadPriorityV]">[DownloadPriority]</td>
  <td class="center opt confidence-[DownloadConfidenceKey]" title="[DownloadConfidenceTitle]">[DownloadConfidence]</td>
+ <td class="center opt">[DownloadNetwork]</td>
 </tr>
 <--TMPL_TRANSFER_DOWN_LINE_END-->
 
@@ -2024,9 +2048,9 @@ unRestore();
 
 
 <--TMPL_TORRENT_LINE-->
-<tr data-status="[TorrentStatusKey]" data-status-text="[TorrentStatusName]">
+<tr data-group="[TorrentGroup]" data-status="[TorrentStatusKey]" data-status-text="[TorrentStatusName]">
  <td class="center"><input type="checkbox" name="ids" value="[TorrentId]"></td>
- <td class="left" title="[TorrentTitle]"><a href="?w=torrents&amp;id=[TorrentIdUrl]">[TorrentName]</a></td>
+ <td class="left" title="[TorrentTitle]"><button type="button" class="tree-toggle" aria-expanded="false" aria-label="{{Show or hide the files}}" title="{{Show or hide the files}}" [TorrentTreeOff]></button><a href="?w=torrents&amp;id=[TorrentIdUrl]">[TorrentName]</a></td>
  <td class="right opt">[TorrentSize]</td>
  <td class="center">
   <div class="progress-bar">
@@ -2043,6 +2067,23 @@ unRestore();
  <td class="center opt">[TorrentRatio]</td>
 </tr>
 <--TMPL_TORRENT_LINE_END-->
+
+
+<--TMPL_TORRENT_TREE_LINE-->
+<tr class="flt-skip tree-child [TorrentFileClass]" data-in="[TorrentId]" hidden>
+ <td></td>
+ <td class="left tree-name" title="[TorrentFileTitle]"><span class="icon icon-filetype_[TorrentFileType]" style="vertical-align:middle"></span>&nbsp;[TorrentFileName] &nbsp;<a href="[TorrentFilePreviewUrl]" target="_blank" title="{{Open in the browser, or copy the link into a media player}}" [TorrentFilePreviewOff]>{{Preview}}</a> <a href="#" data-kind="torrent" data-id="[TorrentId]" data-file="[TorrentFileIndex]" onclick="return showContents(this)" [TorrentFileContentsOff]>{{Contents}}</a></td>
+ <td class="right opt">[TorrentFileSize]</td>
+ <td class="center">
+  <div class="progress-bar">
+   <div class="progress-fill" style="width:[TorrentFilePercent]%"></div>
+   <div class="progress-text">[TorrentFilePercent]%</div>
+  </div>
+ </td>
+ <td class="left" title="{{Priority}}">[TorrentFilePriority]</td>
+ <td></td><td class="opt"></td><td class="opt"></td><td class="opt"></td><td class="opt"></td><td class="opt"></td>
+</tr>
+<--TMPL_TORRENT_TREE_LINE_END-->
 
 
 <--TMPL_TORRENTS_UNAVAILABLE-->
@@ -2077,13 +2118,12 @@ unRestore();
  <input type="hidden" name="w" value="hoster">
  <div data-live="hoster">
  <p>[HosterSummary]</p>
- <table class="data-table" data-filter="hoster">
+ <table class="data-table" data-filter="hosterpkg">
   <thead>
    <tr>
     <th class="chk"><input type="checkbox" class="checkall" aria-label="{{All}}"></th>
     <th class="left">{{Name}}</th>
     <th class="left opt">{{Hoster}}</th>
-    <th class="left opt">{{Package}}</th>
     <th class="opt">{{Size}}</th>
     <th>{{Progress}}</th>
     <th>{{Speed}}</th>
@@ -2205,11 +2245,10 @@ function hosterProxy(f){
 
 
 <--TMPL_HOSTER_LINE-->
-<tr data-status="[HosterStatusKey]" data-status-text="[HosterStatus]" data-private="[HosterPrivate]">
+<tr class="[HosterRowClass]" data-in="[HosterIn]" data-status="[HosterStatusKey]" data-status-text="[HosterStatus]" data-private="[HosterPrivate]" [HosterRowHidden]>
  <td class="center"><input type="checkbox" name="ids" value="[HosterId]"></td>
- <td class="left" title="[HosterUrl]">[HosterName] <a href="?w=hoster&amp;id=[HosterId]" title="{{Credit Proxy Details}}" [HosterProxyOff]>({{Credit Proxies}})</a></td>
+ <td class="left tree-name" title="[HosterUrl]"><span class="icon icon-filetype_[HosterFileType]" style="vertical-align:middle"></span>&nbsp;[HosterName] <a href="?w=hoster&amp;id=[HosterId]" title="{{Credit Proxy Details}}" [HosterProxyOff]>({{Credit Proxies}})</a></td>
  <td class="left opt">[HosterHost]</td>
- <td class="left opt">[HosterPackage]</td>
  <td class="right opt">[HosterSize]</td>
  <td class="center">
   <div class="progress-bar">
@@ -2222,6 +2261,25 @@ function hosterProxy(f){
  <td class="left" title="[HosterStatusTitle]">[HosterStatus] <i title="[HosterMarkTitle]">[HosterMark]</i></td>
 </tr>
 <--TMPL_HOSTER_LINE_END-->
+
+
+<--TMPL_HOSTER_PACKAGE_LINE-->
+<tr class="tree-head" data-group="[HosterPackageId]" data-name="[HosterPackage]">
+ <td class="center"><input type="checkbox" class="tree-check" aria-label="[HosterPackage]"></td>
+ <td class="left" title="[HosterPackage]"><button type="button" class="tree-toggle" aria-expanded="false" aria-label="{{Show or hide the files}}" title="{{Show or hide the files}}"></button><span class="icon icon-l_shared" style="vertical-align:middle"></span>&nbsp;[HosterPackage]</td>
+ <td class="left opt" title="[HosterHost]">[HosterHost]</td>
+ <td class="right opt">[HosterSize]</td>
+ <td class="center">
+  <div class="progress-bar">
+   <div class="progress-fill" style="width:[HosterPercent]%"></div>
+   <div class="progress-text">[HosterPercent]%</div>
+  </div>
+ </td>
+ <td class="right">[HosterSpeed]</td>
+ <td class="right opt">[HosterRemaining]</td>
+ <td class="left">[HosterStatus]</td>
+</tr>
+<--TMPL_HOSTER_PACKAGE_LINE_END-->
 
 
 <--TMPL_HOSTER_UNAVAILABLE-->
@@ -2728,74 +2786,9 @@ function hosterProxy(f){
  <tr><td>{{Speed}}</td><td>[Ed3kRates]</td></tr>
 </table>
 </div>
-<div class="search-form admin-only">
- <form action="./" method="POST" class="ajax" data-reset>
-  <input type="hidden" name="w" value="ed3k">
-  <input type="hidden" name="op" value="add">
-  {{ed3k links, one per line:}}<br>
-  <textarea name="links" rows="2" cols="70"></textarea><br>
-  {{Category:}} <span data-live="ed3k-cat">[CategoryPicker]</span>&nbsp;
-  <input type="checkbox" name="paused" value="1"> {{Add paused}}&nbsp;
-  <input type="submit" value="{{Add}}" [FormOff]>
- </form>
-</div>
-<form action="./" method="POST" class="ajax bulk">
- <input type="hidden" name="w" value="ed3k">
- <div class="bulkbar admin-only">
-  <label><input type="checkbox" class="checkall"> {{All}}</label>
-  <button type="submit" name="op" value="resume" [FormOff]>{{Resume}}</button>
-  <button type="submit" name="op" value="pause" [FormOff]>{{Pause}}</button>
-  <button type="submit" name="op" value="cancel" [FormOff] onclick="return confirm('{{js:Cancel the ticked downloads?}}')">{{Cancel}}</button>
-  <select onchange="bulkSelect(this)" [FormOff] aria-label="{{Priority}}">
-   <option value="">{{Priority…}}</option>
-   <option value="priolow">{{Low}}</option>
-   <option value="prionormal">{{Normal}}</option>
-   <option value="priohigh">{{High}}</option>
-  </select>
-  <button type="button" [FormOff] onclick="ajaxPost({w:'ed3k',op:'clearcompleted'})">{{Clear Completed}}</button>
- </div>
- <div data-live="ed3k-list">
- <div class="un-summary">[Ed3kSummary]</div>
- <table class="data-table" data-filter="ed3k">
-  <thead>
-   <tr>
-    <th class="chk"></th>
-    <th class="left">{{File Name}}</th>
-    <th>{{Size}}</th>
-    <th>{{Progress}}</th>
-    <th class="left">{{Status}}</th>
-    <th>{{Speed}}</th>
-    <th class="opt">{{Remaining}}</th>
-    <th class="opt">{{Sources}}</th>
-    <th class="opt">{{Priority}}</th>
-   </tr>
-  </thead>
-  <tbody>[Ed3kLines]</tbody>
- </table>
- </div>
-</form>
-<script>if(!ADMIN)document.querySelectorAll('.page-content .admin-only').forEach(function(x){x.hidden=true;});</script>
+<div id="ui-ed3k" class="ui-wrap"></div>
+<br>
 <--TMPL_ED3K_END-->
-
-
-<--TMPL_ED3K_LINE-->
-<tr data-status="[Ed3kStatusKey]" data-status-text="[Ed3kStatusName]">
- <td class="chk"><input type="checkbox" name="ids" value="[Ed3kRoot]"></td>
- <td class="left" title="[Ed3kPath]"><span class="icon icon-filetype_[Ed3kFileType]" style="vertical-align:middle"></span>&nbsp;[Ed3kName]</td>
- <td class="right">[Ed3kSize]</td>
- <td class="center">
-  <div class="progress-bar">
-   <div class="progress-fill" style="width:[Ed3kPercent]%"></div>
-   <div class="progress-text">[Ed3kPercent]%</div>
-  </div>
- </td>
- <td class="left">[Ed3kStatus]</td>
- <td class="right">[Ed3kSpeed]</td>
- <td class="right opt">[Ed3kRemaining]</td>
- <td class="center opt">[Ed3kSources]</td>
- <td class="center opt">[Ed3kPriority]</td>
-</tr>
-<--TMPL_ED3K_LINE_END-->
 
 
 <--TMPL_ED3K_UNAVAILABLE-->

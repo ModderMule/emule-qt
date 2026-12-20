@@ -442,6 +442,8 @@
   <ItemGroup>
     <ClInclude Include="pch.h" />
     <ClInclude Include="controls\AbstractListView.h" />
+    <ClInclude Include="controls\RowReply.h" />
+    <ClInclude Include="controls\RowStore.h" />
     <ClInclude Include="controls\ElidedLabel.h" />
     <ClInclude Include="controls\HighSpeedCreditsLabel.h" />
     <ClInclude Include="controls\NoNeighbourSelect.h" />
@@ -536,6 +538,7 @@
     <ClInclude Include="utils\ChatEditDialogs.h" />
     <ClInclude Include="utils\ColorUtils.h" />
     <ClInclude Include="utils\SortHold.h" />
+    <ClInclude Include="utils\SliderSpeedTip.h" />
     <ClInclude Include="utils\AddedOrderColumn.h" />
     <ClInclude Include="utils\ViewNavigation.h" />
     <ClInclude Include="utils\MenuDump.h" />

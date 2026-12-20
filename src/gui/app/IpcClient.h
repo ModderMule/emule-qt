@@ -291,7 +291,8 @@ public:
 
     /// -> {running, downloads: [{root, name, size, done, rate, sources, transferring, state,
     ///     priority, category, owner, path, addedOn, completedOn, error}]}
-    void requestEd3kDownloads(const QObject* owner, ResponseCallback callback);
+    /// @p since: RowStore::serial(), the reply has the changes; 0: all rows
+    void requestEd3kDownloads(const QObject* owner, qint64 since, ResponseCallback callback);
     /// A search row's file -> {root}; @p md4 (hex) its eD2K hash if known: then one eD2K
     /// download fed from ed3k too -> {root, ed2k}
     int addEd3kDownload(const QString& root, qint64 size, const QString& name, int category, bool paused,

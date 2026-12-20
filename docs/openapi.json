@@ -3358,6 +3358,75 @@
                 "x-mcp-tool": "ed3k_download_action"
             }
         },
+        "/api/v1/ed3k/nodes": {
+            "get": {
+                "description": "One row per node: id, ip, port, family (4 or 6, the one dialled first), dual (known over both), cc, distance (hex), fails, checkInS (seconds to the next check) and agent (empty: not connected since the start).",
+                "operationId": "ed3k.nodes",
+                "parameters": [
+                    {
+                        "description": "Rows per page.",
+                        "in": "query",
+                        "name": "limit",
+                        "required": false,
+                        "schema": {
+                            "default": 100,
+                            "description": "Rows per page.",
+                            "maximum": 1000,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Rows to skip.",
+                        "in": "query",
+                        "name": "offset",
+                        "required": false,
+                        "schema": {
+                            "default": 0,
+                            "description": "Rows to skip.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "ed3k Kad routing table contacts",
+                "tags": [
+                    "ed3k"
+                ]
+            }
+        },
         "/api/v1/events": {
             "get": {
                 "description": "text/event-stream. Each event has an id, a type such as \"downloads.changed\" and a JSON object. Most events only say that a list changed: fetch it again. Send Last-Event-ID to resume; a \"sync.reset\" event means the gap could not be replayed and everything has to be fetched again. A comment line arrives every 15 seconds as a heartbeat.",

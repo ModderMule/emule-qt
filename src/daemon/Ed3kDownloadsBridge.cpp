@@ -465,6 +465,69 @@ void answer(const IpcMessage& msg, ed3k::Ed3kDownloads& d, const std::function<v
 }
 #endif
 
+/// Asked per row: its key, a stamp that differs once the row does, busy; true: it is built.
+using WantsRow = std::function<bool(const QString& key, size_t stamp, bool busy)>;
+
+/// Every row of the list (GetEd3kDownloads) that @p wants takes.
+QCborArray rowsToCbor(const WantsRow& wants, [[maybe_unused]] bool& running)
+{
+    QCborArray list;
+    // rows without a change counter (few): by what they show
+    const auto appendWhole = [&](const QCborValue& row) {
+        if (wants(row.toMap().value(QStringLiteral("root")).toString(), qHash(row), false))
+            list.append(row);
+    };
+#ifdef EMULE_HAVE_ED3K
+    if (s_downloads) {
+        running = s_downloads->isStarted();
+        std::map<std::uint32_t, FolderSum> folders;
+        s_downloads->forEachRow([&](const ed3k::Ed3kDownloads::RowRef& r) {
+            std::optional<ed3k::Ed3kDownloadInfo> info;
+            if (r.busy)
+                info = s_downloads->info(r.info.root);   // sources and the like, for the folder too
+            FolderSum* folder = nullptr;
+            const auto id = s_sets ? ed3k::Ed3kSets::idOfOwner(r.info.owner) : 0;
+            if (id) {
+                const auto [it, fresh] = folders.try_emplace(id);
+                folder = &it->second;
+                if (fresh)
+                    if (const auto f = s_sets->folder(id))
+                        folder->dir = f->dir + QLatin1Char('/');
+                addTo(*folder, info ? *info : r.info);
+            }
+            const QByteArray root(reinterpret_cast<const char*>(r.info.root.bytes.data()), qsizetype(r.info.root.bytes.size()));
+            const size_t stamp = qHashMulti(0, r.serial, int(s_downloads->keyOfRoot(r.info.root)), id,
+                                            folder ? folder->dir : QString());
+            if (!wants(hexOf(r.info.root), stamp, r.busy || Ed3kBridge::feedsDownload(root)))
+                return;
+            if (!info)
+                info = s_downloads->info(r.info.root);
+            if (!info)
+                return;
+            QCborMap row = toCbor(*info);
+            if (folder) {
+                row.insert(QStringLiteral("set"), QString(kSetKey + QString::number(id)));   // its folder's row
+                const QString& at = info->targetPath.isEmpty() ? info->path : info->targetPath;
+                if (folder->dir.size() > 1 && at.startsWith(folder->dir))
+                    row.insert(QStringLiteral("setPath"), at.mid(folder->dir.size()));
+            }
+            list.append(row);
+        });
+        for (const auto& [id, sum] : folders)
+            if (const auto f = s_sets->folder(id))
+                appendWhole(folderRow(id, *f, sum));
+        for (const auto& row : awaitedRows())
+            if (!folders.contains(row.toMap().value(QStringLiteral("root")).toString().mid(kSetKey.size()).toUInt()))
+                appendWhole(row);
+    }
+#endif
+    QCborArray jobs;
+    SingleTransfer::appendRows(jobs);
+    for (const auto& row : std::as_const(jobs))
+        appendWhole(row);
+    return list;
+}
+
 } // namespace
 
 void setDownloads(ed3k::Ed3kDownloads* downloads)
@@ -930,37 +993,36 @@ std::optional<QCborMap> webSourceRow([[maybe_unused]] const QByteArray& root, [[
 
 QCborMap listToCbor()
 {
-    QCborArray list;
     bool running = false;
+    const QCborArray rows = rowsToCbor([](const QString&, size_t, bool) { return true; }, running);
+    return QCborMap{{QStringLiteral("running"), running}, {QStringLiteral("downloads"), rows}};
+}
+
+QCborMap changesToCbor(RowDelta<QString>& delta, uint64 since, qint64 nowMs)
+{
+    bool running = false;
+    delta.begin(since, nowMs);
+    const QCborArray rows = rowsToCbor(
+        [&delta](const QString& key, size_t stamp, bool busy) { return delta.wants(key, stamp, busy); }, running);
+    QCborMap reply = delta.end(rows);
+    reply.insert(QStringLiteral("running"), running);
+    return reply;
+}
+
+qint64 statesStamp()
+{
+    size_t stamp = 0;
 #ifdef EMULE_HAVE_ED3K
-    if (s_downloads) {
-        running = s_downloads->isStarted();
-        std::map<std::uint32_t, FolderSum> folders;
-        for (const auto& i : s_downloads->list()) {
-            QCborMap row = toCbor(i);
-            if (const auto id = s_sets ? ed3k::Ed3kSets::idOfOwner(i.owner) : 0) {
-                const auto [it, fresh] = folders.try_emplace(id);
-                if (fresh)
-                    if (const auto f = s_sets->folder(id))
-                        it->second.dir = f->dir + QLatin1Char('/');
-                addTo(it->second, i);
-                row.insert(QStringLiteral("set"), QString(kSetKey + QString::number(id)));   // its folder's row
-                const QString& at = i.targetPath.isEmpty() ? i.path : i.targetPath;
-                if (it->second.dir.size() > 1 && at.startsWith(it->second.dir))
-                    row.insert(QStringLiteral("setPath"), at.mid(it->second.dir.size()));
-            }
-            list.append(row);
-        }
-        for (const auto& [id, sum] : folders)
-            if (const auto f = s_sets->folder(id))
-                list.append(folderRow(id, *f, sum));
-        for (const auto& row : awaitedRows())
-            if (!folders.contains(row.toMap().value(QStringLiteral("root")).toString().mid(kSetKey.size()).toUInt()))
-                list.append(row);
-    }
+    if (s_downloads)
+        s_downloads->forEachRow([&stamp](const ed3k::Ed3kDownloads::RowRef& r) {
+            const auto& root = r.info.root.bytes;
+            stamp = qHashMulti(stamp, QByteArrayView(reinterpret_cast<const char*>(root.data()), qsizetype(root.size())),
+                               int(r.info.state));
+        });
+    for (const auto& row : awaitedRows())
+        stamp = qHashMulti(stamp, row.toMap().value(QStringLiteral("root")).toString());
 #endif
-    SingleTransfer::appendRows(list);
-    return QCborMap{{QStringLiteral("running"), running}, {QStringLiteral("downloads"), list}};
+    return static_cast<qint64>(stamp);
 }
 
 QList<SingleTransfer::Job> progressJobs()
@@ -995,10 +1057,8 @@ void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const IpcM
 #ifdef EMULE_HAVE_ED3K
     QObject::connect(&downloads, &ed3k::Ed3kDownloads::changed, &downloads, [broadcast, wanted] {
         if (wanted && !wanted())
-            return;   // nobody listens: the list is not built
-        IpcMessage m(IpcMsgType::PushEd3kDownloads, 0);
-        m.append(listToCbor());
-        broadcast(m);
+            return;   // nobody listens
+        broadcast(IpcMessage(IpcMsgType::PushEd3kDownloads, 0));
     });
 #else
     (void)downloads;
@@ -1018,9 +1078,7 @@ void connectSetPushes(ed3k::Ed3kSets& sets, std::function<void(const IpcMessage&
         last = std::move(rows);
         if (wanted && !wanted())
             return;
-        IpcMessage m(IpcMsgType::PushEd3kDownloads, 0);
-        m.append(listToCbor());
-        broadcast(m);
+        broadcast(IpcMessage(IpcMsgType::PushEd3kDownloads, 0));
     });
 #else
     (void)sets;

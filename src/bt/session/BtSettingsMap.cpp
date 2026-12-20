@@ -57,6 +57,8 @@ lt::settings_pack BtSettingsMap::toPack(const BtSettings& s)
     p.set_int(lt::settings_pack::mixed_mode_algorithm, std::clamp(s.mixedModeAlgorithm, 0, 1));
     // the session's end waits for this; libtorrent's default 5 s held nearly every quit
     p.set_int(lt::settings_pack::stop_tracker_timeout, std::max(0, s.stopTrackerTimeoutSecs));
+    if (s.diskThreads > 0)
+        p.set_int(lt::settings_pack::aio_threads, s.diskThreads);
     // off = the first working tracker per tier, the rest stay "not contacted".
     // On = every tracker, as qBittorrent, BiglyBT and Tixati (#144)
     p.set_bool(lt::settings_pack::announce_to_all_trackers, s.announceToAll);

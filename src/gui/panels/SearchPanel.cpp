@@ -227,16 +227,9 @@ void SearchPanel::setIpcClient(IpcClient* client)
     });
     // ed3k downloads push on every tick: ask again only when one came, went or changed state
     connect(m_ipc, &IpcClient::ed3kDownloadsChanged, this, [this](const IpcMessage& msg) {
-        QSet<QString> keys;
-        for (const auto& v : msg.fieldMap(0).value(QStringLiteral("downloads")).toArray()) {
-            const QCborMap d = v.toMap();
-            keys.insert(d.value(QStringLiteral("root")).toString() + u':'
-                        + QString::number(d.value(QStringLiteral("state")).toInteger()));
-        }
-        if (keys == m_ed3kDownloadKeys)
-            return;
-        m_ed3kDownloadKeys = std::move(keys);
-        refreshKnownTypes();
+        const qint64 states = msg.fieldMap(0).value(QStringLiteral("states")).toInteger();
+        if (std::exchange(m_ed3kDownloadStates, states) != states)
+            refreshKnownTypes();
     });
     // Terminal events only. PushUsenetQueueItem fires continuously while a release
     // downloads, and re-asking on every one of those would be a lookup per tick.

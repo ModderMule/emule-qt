@@ -18,6 +18,8 @@
 ///
 /// libtorrent headers only in src/bt (research doc §4): never include this outside.
 
+#include "session/BtDiskJobs.h"
+
 #include <libtorrent/disk_interface.hpp>
 #include <libtorrent/extensions.hpp>
 #include <libtorrent/info_hash.hpp>
@@ -80,6 +82,9 @@ public:
     void detach(const libtorrent::info_hash_t& torrent);
     [[nodiscard]] bool attached(const libtorrent::info_hash_t& torrent) const;
 
+    /// The open jobs; outlives this object.
+    [[nodiscard]] std::shared_ptr<BtDiskJobs> jobs() const { return m_jobs; }
+
     // --- disk_interface ---
     libtorrent::storage_holder new_torrent(libtorrent::storage_params const& p, std::shared_ptr<void> const& torrent) override;
     void remove_torrent(libtorrent::storage_index_t storage) override;
@@ -128,6 +133,7 @@ private:
     };
 
     [[nodiscard]] std::shared_ptr<BtJoinHook> hookOf(libtorrent::storage_index_t storage) const;
+    [[nodiscard]] BtDiskJobs::PlacePtr placeOf(libtorrent::storage_index_t storage) const;
     /// A hash job waiting for the hook's verdict.
     struct Pending;
     /// Reads a hashed piece through the inner disk I/O, then asks the hook.
@@ -136,7 +142,9 @@ private:
 
     std::shared_ptr<Ready> m_ready = std::make_shared<Ready>();
     std::unique_ptr<libtorrent::disk_interface> m_inner;
+    const std::shared_ptr<BtDiskJobs> m_jobs = std::make_shared<BtDiskJobs>();
     mutable std::mutex m_mutex;
+    std::map<libtorrent::storage_index_t, BtDiskJobs::PlacePtr> m_places;
     /// the inner holders: dropping one removes the torrent from the inner disk I/O
     std::map<libtorrent::storage_index_t, libtorrent::storage_holder> m_holders;
     /// storage_params::info_hash: info_hash_t::get_best() of the torrent

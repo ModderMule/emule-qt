@@ -7,6 +7,7 @@
 #include "Ed3kBridge.h"
 #include "Ed3kCreditBridge.h"
 #include "Ed3kDownloadsBridge.h"
+#include "Ed3kKadBridge.h"
 
 #include <QCborMap>
 
@@ -42,6 +43,12 @@ QCborMap DaemonEd3kWebBackend::status() const
 {
     const auto r = askBridge(Ed3kBridge::handleRequest, IpcMsgType::GetEd3kStatus, {});
     return r ? r->toMap() : QCborMap{};
+}
+
+QCborArray DaemonEd3kWebBackend::kadContacts() const
+{
+    const auto r = askBridge(Ed3kKadBridge::handleRequest, IpcMsgType::GetEd3kKadContacts, {});
+    return r ? r->toArray() : QCborArray{};
 }
 
 QCborArray DaemonEd3kWebBackend::creditPeers() const

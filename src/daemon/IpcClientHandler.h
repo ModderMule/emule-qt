@@ -8,6 +8,8 @@
 
 #include "portmap/PortMapTypes.h"
 #include "DeferredRequests.h"
+#include "DownloadDelta.h"
+#include "RowDelta.h"
 #include "IpcConnection.h"
 #include "IpcMessage.h"
 #include "LogRelay.h"
@@ -411,6 +413,11 @@ private:
     int m_nzbUrlFetchesInFlight = 0;
     static constexpr int kMaxNzbUrlFetches = 4;
 
+    DownloadDelta m_downloadDelta;   ///< GetDownloads with a serial
+    RowDelta<QString> m_ed3kDownloadsDelta;   ///< GetEd3kDownloads with a serial
+    RowDelta<qint64> m_knownClientsDelta;     ///< GetKnownClients with a serial
+    RowDelta<QString> m_usenetDelta;          ///< GetUsenetQueue with a serial
+    RowDelta<QString> m_torrentsDelta;        ///< GetTorrents with a serial
     int m_subscriptionMask = Ipc::PushGroupAll;   ///< until the client subscribes
     Ipc::LogFeed m_logFeed;
 };

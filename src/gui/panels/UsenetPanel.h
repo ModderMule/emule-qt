@@ -109,7 +109,7 @@ private:
 
     void setupUi();
     void refresh();
-    void applyQueue(const QCborArray& rows);
+    void applyQueue(const QCborMap& reply);
 
     [[nodiscard]] SelectionState saveSelection() const;
     void restoreSelection(const SelectionState& state);
@@ -206,6 +206,7 @@ private:
     /// persistence is bound once at construction and never needed again.
     QTreeView* m_view = nullptr;
     UsenetQueueModel* m_model = nullptr;
+    qint64 m_serial = 0;   ///< of the last GetUsenetQueue reply, 0 = none
     QSortFilterProxyModel* m_proxy = nullptr;
 
     /// Sits on top of m_proxy and is what the view is actually bound to, so

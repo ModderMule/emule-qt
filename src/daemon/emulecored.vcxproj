@@ -203,6 +203,8 @@
     <ClCompile Include="BtBridge.cpp" />
     <ClCompile Include="BtShareGuard.cpp" />
     <ClCompile Include="BtUploadFilter.cpp" />
+    <ClCompile Include="DownloadDelta.cpp" />
+    <ClCompile Include="KnownClientRows.cpp" />
     <ClCompile Include="BtCreateBridge.cpp" />
     <ClCompile Include="BtFileIndex.cpp" />
     <ClCompile Include="LandedFiles.cpp" />
@@ -247,6 +249,9 @@
     <QtMoc Include="ArchiveFill.h" />
     <QtMoc Include="CliIpcClient.h" />
     <ClInclude Include="CommandLineExec.h" />
+    <ClInclude Include="DownloadDelta.h" />
+    <ClInclude Include="KnownClientRows.h" />
+    <ClInclude Include="RowDelta.h" />
     <ClInclude Include="IpcTlsIdentity.h" />
     <QtMoc Include="CoreNotifierBridge.h" />
     <QtMoc Include="DaemonApp.h" />

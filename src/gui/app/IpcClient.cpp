@@ -130,6 +130,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::HandshakeOk:          return QStringLiteral("HandshakeOk");
     case T::Result:               return QStringLiteral("Result");
     case T::Error:                return QStringLiteral("Error");
+    case T::MessagePart:          return QStringLiteral("MessagePart");
     case T::PushStatsUpdate:      return QStringLiteral("PushStatsUpdate");
     case T::PushDownloadUpdate:   return QStringLiteral("PushDownloadUpdate");
     case T::PushDownloadAdded:    return QStringLiteral("PushDownloadAdded");
@@ -929,9 +930,11 @@ void IpcClient::requestEd3kRooms(const QObject* owner, ResponseCallback callback
     sendPoll(owner, IpcMessage(IpcMsgType::GetEd3kRooms), std::move(callback));
 }
 
-void IpcClient::requestEd3kDownloads(const QObject* owner, ResponseCallback callback)
+void IpcClient::requestEd3kDownloads(const QObject* owner, qint64 since, ResponseCallback callback)
 {
-    sendPoll(owner, IpcMessage(IpcMsgType::GetEd3kDownloads), std::move(callback));
+    IpcMessage msg(IpcMsgType::GetEd3kDownloads);
+    msg.append(since);
+    sendPoll(owner, std::move(msg), std::move(callback));
 }
 
 int IpcClient::addEd3kDownload(const QString& root, qint64 size, const QString& name, int category, bool paused,

@@ -86,7 +86,7 @@ constexpr BridgeOp kBridgeOps[] = {
     {L("search.stop")}, {L("search.remove")}, {L("search.download")},
     {L("servers.add")}, {L("servers.import")}, {L("servers.edit")}, {L("servers.messages")},
     {L("kad.status"), true}, {L("kad.stats"), true}, {L("kad.nodes")}, {L("kad.bootstrap")},
-    {L("kad.importNodes")}, {L("kad.notes")},
+    {L("kad.importNodes")}, {L("kad.notes")}, {L("ed3k.nodes")},
     {L("categories.list")}, {L("categories.add")}, {L("categories.edit")}, {L("categories.remove")},
     {L("friends.list")}, {L("friends.edit")}, {L("chat.end")},
     {L("stats.snapshot"), true}, {L("stats.history"), true},

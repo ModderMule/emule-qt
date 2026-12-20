@@ -44,6 +44,26 @@ int familyBit(qint64 family)
 
 } // namespace
 
+QCborMap listener(const QHostAddress& address, quint16 port, bool tcp)
+{
+    return QCborMap{
+        {QStringLiteral("address"), address == QHostAddress(QHostAddress::Any) ? QStringLiteral("*") : address.toString()},
+        {QStringLiteral("port"), qint64(port)},
+        {QStringLiteral("tcp"), tcp},
+    };
+}
+
+QCborArray shownListeners(const QCborArray& listeners)
+{
+    QCborArray out;
+    for (const QCborValue& v : listeners) {
+        const QHostAddress a(v.toMap().value(QStringLiteral("address")).toString());
+        if (!a.isLoopback() && !a.isLinkLocal())
+            out.append(v);
+    }
+    return out.isEmpty() ? listeners : out;
+}
+
 QUrl url(const Request& request)
 {
     QUrl result(QLatin1String(kWebsiteUrl) + QLatin1String(kPortTestApiPath));

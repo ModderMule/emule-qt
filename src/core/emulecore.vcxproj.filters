@@ -1742,6 +1742,9 @@
     <ClInclude Include="net\ThrottledSocket.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\RowSerial.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\TimeUtils.h">
       <Filter>Header Files</Filter>
     </ClInclude>

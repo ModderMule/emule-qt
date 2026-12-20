@@ -331,6 +331,7 @@ void DownloadQueue::deleteAll()
     m_unindexed = 0;
     m_candidates = 0;
     m_visibleDirty = true;
+    resyncRows();
     m_localServerReqQueue.clear();
 }
 
@@ -411,6 +412,22 @@ const std::vector<PartFile*>& DownloadQueue::files() const
         std::ranges::copy_if(m_items, std::back_inserter(m_visible), [](const PartFile* f) { return !f->isCandidate(); });
     }
     return m_visible;
+}
+
+std::optional<std::vector<std::array<uint8, 16>>> DownloadQueue::removedSince(uint64 since) const
+{
+    if (since < m_removedFrom)
+        return std::nullopt;
+    std::vector<std::array<uint8, 16>> out;
+    for (auto it = m_removed.rbegin(); it != m_removed.rend() && it->first > since; ++it)
+        out.push_back(it->second);
+    return out;
+}
+
+void DownloadQueue::resyncRows()
+{
+    m_removed.clear();
+    m_removedFrom = RowSerial::next();
 }
 
 PartFile* DownloadQueue::userFileByID(const uint8* hash) const
@@ -2288,6 +2305,7 @@ void DownloadQueue::onEntityAdded(PartFile* file)
     }
     std::rotate(place, std::prev(m_items.end()), m_items.end());
     m_visibleDirty = true;
+    file->noteRowChanged();
     requestPrioritySort();
     if (file->isCandidate())
         return;
@@ -2455,6 +2473,13 @@ void DownloadQueue::onEntityRemoved(PartFile* file)
     if (file->isCandidate()) {
         emit candidateRemoved(QByteArray(reinterpret_cast<const char*>(file->fileHash()), 16));
         return;
+    }
+    std::array<uint8, 16> hash;
+    std::memcpy(hash.data(), file->fileHash(), hash.size());
+    m_removed.emplace_back(RowSerial::next(), hash);
+    if (m_removed.size() > kMaxRemoved) {
+        m_removedFrom = m_removed.front().first;
+        m_removed.pop_front();
     }
     emit fileRemoved(file);
 }

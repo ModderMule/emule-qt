@@ -39,10 +39,10 @@ public:
         Held,       ///< state push kept back until the peer catches up
         Overflow,   ///< backlog past the hard limit: connection dropped
         Closed,
-        TooLarge,   ///< above MaxPayloadSize: not sent (the peer would drop the connection)
+        TooLarge,   ///< above MaxMessageSize: not sent (the peer would drop the connection)
     };
 
-    /// Send a message over the connection. Past the hard write limit the peer is
+    /// Send a message over the connection, in parts above MaxPayloadSize. Past the hard write limit the peer is
     /// taken for stuck: protocolError() and the socket is aborted.
     SendResult sendMessage(const IpcMessage& msg);
 
@@ -69,8 +69,8 @@ public:
     /// replaced by a newer with the same snapshotPushKey. Off by default.
     void setCoalesceIncoming(bool on) { m_coalesceIncoming = on; }
 
-    /// Largest frame and unread backlog of the peer; past it protocolError() and closed.
-    /// 0 = MaxPayloadSize frames only.
+    /// Largest message and unread backlog of the peer; past it protocolError() and closed.
+    /// 0 = MaxPayloadSize frames, MaxMessageSize messages.
     void setInputLimit(qint64 bytes) { m_inputLimit = bytes; }
 
     /// Maximum number of decoded messages allowed in the pending dispatch queue.
@@ -137,6 +137,8 @@ private:
 
     /// Move complete frames from m_readBuffer to m_queue.
     void decodeFrames(const QElapsedTimer& clock, int budgetMs);
+    /// Collect one MessagePart; the last one queues the joined message. False: input closed.
+    bool takePart(const IpcMessage& part);
     /// A frame that cannot be trusted: protocolError(), close, take no more bytes.
     void closeInput(const QString& reason);
     /// Emit disconnected(), or leave it to drain() while input is still waiting.
@@ -148,6 +150,7 @@ private:
 
     QTcpSocket* m_socket;  // Owned by this object (parented)
     QByteArray m_readBuffer;
+    QByteArray m_parts;   ///< MessagePart bytes so far, empty between messages
 
     /// Decoded, not yet dispatched. Position i holds sequence m_queueBase + i.
     std::deque<Queued> m_queue;

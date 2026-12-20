@@ -4,6 +4,7 @@
 
 #include "dialogs/PortTest.h"
 
+#include <QHostAddress>
 #include <QTest>
 
 using namespace eMule;
@@ -48,6 +49,7 @@ private slots:
     void ed2kKadAndServerProof();
     void boundInterfaceNote();
     void ipFilterNotes();
+    void listenAddresses();
 };
 
 void tst_PortTestReport::ed3kLostButProven()
@@ -163,6 +165,39 @@ void tst_PortTestReport::ipFilterNotes()
     QVERIFY(all);
     QVERIFY(!text.contains(QStringLiteral("during the test")));   // hits only matter on a failure
     QVERIFY(text.contains(QStringLiteral("Your IP filter blocks the test server 192.0.2.80 (Cloud | hosting)")));
+}
+
+// #340: what the core listens on, shown with every result and error
+void tst_PortTestReport::listenAddresses()
+{
+    using PortTestApi::listener;
+    QVERIFY(NetworkTest::listenText({}).isEmpty());   // an older core
+    QVERIFY(NetworkTest::listenText({{QStringLiteral("listeners"), QCborArray{}}}).contains(QStringLiteral("not listening")));
+
+    // eD2K on the wildcard
+    QCborMap ed2k{{QStringLiteral("listeners"),
+                   QCborArray{listener(QHostAddress(QHostAddress::Any), 5662, true),
+                              listener(QHostAddress(QHostAddress::Any), 5672, false)}}};
+    QString text = NetworkTest::listenText(ed2k);
+    QVERIFY(text.contains(QStringLiteral("TCP: port 5662 on all addresses")));
+    QVERIFY(text.contains(QStringLiteral("UDP: port 5672 on all addresses")));
+
+    // BitTorrent: the port is taken on the IPv4 address; loopback is left out
+    const QCborArray bt{listener(QHostAddress(QStringLiteral("127.0.0.1")), 41246, true),
+                        listener(QHostAddress(QStringLiteral("192.168.1.5")), 41247, true),
+                        listener(QHostAddress(QStringLiteral("192.168.1.5")), 41247, false),
+                        listener(QHostAddress(QStringLiteral("2001:db8::5")), 41246, true)};
+    QCborMap result{{QStringLiteral("network"), 1}, {QStringLiteral("udpPort"), 41247},
+                    {QStringLiteral("configuredPort"), 41246}, {QStringLiteral("targets"), QCborArray{}},
+                    {QStringLiteral("listeners"), PortTestApi::shownListeners(bt)}};
+    text = NetworkTest::reportText(result);
+    QVERIFY(text.contains(QStringLiteral("TCP: 192.168.1.5:41247, [2001:db8::5]:41246")));
+    QVERIFY(text.contains(QStringLiteral("UDP: 192.168.1.5:41247")));
+    QVERIFY(text.contains(QStringLiteral("Port 41246 from Options is used by another program on 192.168.1.5,")));
+    result.insert(QStringLiteral("configuredPort"), 0);   // random port: nothing moved
+    QVERIFY(!NetworkTest::reportText(result).contains(QStringLiteral("from Options")));
+    // only loopback: shown after all
+    QCOMPARE(PortTestApi::shownListeners({bt.at(0)}).size(), 1);
 }
 
 QTEST_GUILESS_MAIN(tst_PortTestReport)

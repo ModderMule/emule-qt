@@ -46,7 +46,6 @@ enum class TargetKind : quint8 { None = 0, Incoming = 1, Absolute = 2 };
 /// a piece of the Have bitmap (Protocol.md §12.5): 4 MiB = 16 blocks
 constexpr std::size_t kPieceBlocks = 16;
 constexpr int kTickMs = 1000;
-constexpr int kHashWaitTicks = 5;         // without block values this long: shown as such
 constexpr std::size_t kRateSamples = 10;      // rate history: 10 ticks
 constexpr std::size_t kRateFastSamples = 4;   // newest 4 ticks once they hold kRateFastBytes: new peer shows in 5 s
 constexpr std::uint64_t kRateFastBytes = 4 * 256 * 1024;   // 4 blocks: fewer jump by a block per tick
@@ -134,6 +133,7 @@ void Ed3kDownloads::stop()
     closeAll();
     for (auto& [root, e] : m_entries) {
         e.info.rate = 0;
+        e.row.touch();
         // closeAll() dropped the answer: checked again at the next start
         e.prefixChecking = false;
         e.prefixWaiting = false;
@@ -277,7 +277,7 @@ bool Ed3kDownloads::pause(const ffi::Root& root)
     e->info.state = Ed3kDownloadInfo::State::Paused;
     e->info.rate = 0;
     touch(*e);
-    markChanged();
+    markChanged(e);
     return true;
 }
 
@@ -294,7 +294,7 @@ bool Ed3kDownloads::resume(const ffi::Root& root)
     e->info.error.clear();
     openEntry(*e);
     touch(*e);
-    markChanged();
+    markChanged(e);
     pumpSession();
     return true;
 }
@@ -338,7 +338,7 @@ QString Ed3kDownloads::moveTo(const ffi::Root& root, const QString& dir, const Q
         pause(root);
     e->moving = true;
     e->info.movePermille = 0;
-    markChanged();
+    markChanged(e);
     logInfo(QStringLiteral("moving \"%1\" to %2").arg(e->info.name, target));
     // blocks still queued for the part file: moved once they landed
     const std::weak_ptr<const bool> token = e->alive;
@@ -397,7 +397,7 @@ bool Ed3kDownloads::setPriority(const ffi::Root& root, int priority)
     // the turns at shared sources, the depth and the stream cap follow it
     priorityChanged(root);
     touch(*e);
-    markChanged();
+    markChanged(e);
     return true;
 }
 
@@ -409,7 +409,7 @@ bool Ed3kDownloads::setSourceLimit(const ffi::Root& root, int limit)
     e->info.maxSources = std::clamp(limit, 0, 65535);
     sourceLimitChanged(root);
     touch(*e);
-    markChanged();
+    markChanged(e);
     return true;
 }
 
@@ -428,7 +428,7 @@ bool Ed3kDownloads::setPreviewPrio(const ffi::Root& root, bool on)
         return false;
     e->info.previewPrio = on;
     touch(*e);
-    markChanged();
+    markChanged(e);
     return true;
 }
 
@@ -482,7 +482,7 @@ bool Ed3kDownloads::setCategory(const ffi::Root& root, int category)
         return false;
     e->info.category = std::max(0, category);
     touch(*e);
-    markChanged();
+    markChanged(e);
     return true;
 }
 
@@ -515,7 +515,7 @@ std::expected<void, QString> Ed3kDownloads::rename(const ffi::Root& root, const 
     }
     e->info.name = clean;
     touch(*e);
-    markChanged();
+    markChanged(e);
     return {};
 }
 
@@ -552,7 +552,7 @@ bool Ed3kDownloads::setOwner(const ffi::Root& root, const QString& owner)
     else
         sharePieces(*e);
     touch(*e);
-    markChanged();
+    markChanged(e);
     pumpSession();
     return true;
 }
@@ -575,6 +575,26 @@ std::vector<Ed3kDownloadInfo> Ed3kDownloads::list() const
         if (auto i = info(root))
             out.push_back(std::move(*i));
     return out;
+}
+
+void Ed3kDownloads::forEachRow(const std::function<void(const RowRef&)>& visit) const
+{
+    const std::set<ffi::Root> waiting = waitingRoots();   // once: waitingFor() walks all nodes
+    for (const auto& [root, e] : m_entries) {
+        const Download* d = downloadOf(root);
+        const bool busy = (d && (!d->streams.empty() || !d->outstanding.empty() || d->copying)) || waiting.contains(root)
+            || e.web.source != 0 || e.moving || e.completion || !e.writing.empty()
+            || e.info.state == Ed3kDownloadInfo::State::Verifying;
+        visit({e.info, e.row.value(), busy});
+    }
+}
+
+bool Ed3kDownloads::moveKey(const ffi::Root& root, ffi::KeyKind key)
+{
+    const bool moved = moveDownloadKey(root, key);
+    if (const Entry* e = entryOf(root))
+        markChanged(e);
+    return moved;
 }
 
 void Ed3kDownloads::forEachDownloading(const std::function<void(const ffi::Root&, const QString&, std::uint64_t)>& visit) const
@@ -1001,7 +1021,7 @@ void Ed3kDownloads::verify(Entry& e)
     e.info.rate = 0;
     webDetach(e);
     stopDownload(e.info.root);
-    markChanged();
+    markChanged(&e);
     const ffi::Root root = e.info.root;
     e.completion = std::make_shared<FileStep>();
     e.info.completionPermille = 0;
@@ -1050,7 +1070,7 @@ void Ed3kDownloads::verified(const ffi::Root& root, const std::optional<FileHash
         e->info.state = Ed3kDownloadInfo::State::Downloading;
         openEntry(*e);
         touch(*e);
-        markChanged();
+        markChanged(e);
         pumpSession();
         return;
     }
@@ -1063,7 +1083,7 @@ void Ed3kDownloads::verified(const ffi::Root& root, const std::optional<FileHash
     e->info.copying = true;
     e->info.completionPermille = 0;
     e->completion->permille.store(0, std::memory_order_relaxed);
-    markChanged();
+    markChanged(e);
     auto hashes = std::make_shared<ffi::Bytes>(hashed->hashes);
     copyInBackground(e->info.partPath, target, e->completion,
                      [this, root, target, hashes, step = e->completion](bool ok) {
@@ -1094,7 +1114,7 @@ void Ed3kDownloads::delivered(Entry& e, const QString& path, std::span<const std
     shareComplete(e, hashes);
     saveNow();
     logInfo(QStringLiteral("\"%1\" complete: %2").arg(e.info.name, path));
-    markChanged();
+    markChanged(&e);
     const Ed3kDownloadInfo done = e.info;
     emit completed(root, path);
     if (m_completedHook)
@@ -1225,7 +1245,7 @@ void Ed3kDownloads::blockWritten(Entry& e, std::uint64_t index, std::uint64_t si
     e.have[std::size_t(index)] = true;
     e.info.done = std::min(e.info.size, e.info.done + size);
     emit progress(e.info.root, e.info.done);
-    markChanged();
+    markChanged(&e);
     touch(e);
     if (std::ranges::all_of(e.have, [](bool h) { return h; })) {
         if (e.info.state == Ed3kDownloadInfo::State::Downloading && m_started)
@@ -1254,18 +1274,21 @@ void Ed3kDownloads::fail(Entry& e, const QString& error)
     e.info.error = error;
     e.info.rate = 0;
     touch(e);
-    markChanged();
+    markChanged(&e);
     emit failed(e.info.root, error);
 }
 
-void Ed3kDownloads::markChanged()
+void Ed3kDownloads::markChanged(const Entry* e)
 {
     m_changed = true;
+    if (e)
+        e->row.touch();
 }
 
 void Ed3kDownloads::touch(Entry& e)
 {
     e.metDirty = true;
+    e.row.touch();
     scheduleSave(e.info.owner);
 }
 
@@ -1303,27 +1326,27 @@ void Ed3kDownloads::onTick()
             e.rateSamples.clear();
         }
         // a moment without them is normal (HashRequest under way)
-        e.hashWaitTicks = lacksHashes(e) ? std::min(e.hashWaitTicks + 1, kHashWaitTicks) : 0;
-        if (const bool waiting = e.hashWaitTicks >= kHashWaitTicks; waiting != e.info.waitingHashes) {
+        e.hashWaitTicks = lacksHashes(e) ? std::min(e.hashWaitTicks + 1, m_hashWaitTicks) : 0;
+        if (const bool waiting = e.hashWaitTicks >= m_hashWaitTicks; waiting != e.info.waitingHashes) {
             e.info.waitingHashes = waiting;
-            m_changed = true;
+            markChanged(&e);
         }
         if (rate != e.info.rate) {
             e.info.rate = rate;
-            m_changed = true;
+            markChanged(&e);
         }
         if (e.moveProgress) {
             const int permille = e.moveProgress->load(std::memory_order_relaxed);
             if (permille != e.info.movePermille) {
                 e.info.movePermille = permille;
-                m_changed = true;
+                markChanged(&e);
             }
         }
         if (e.completion) {
             const int permille = e.completion->permille.load(std::memory_order_relaxed);
             if (permille != e.info.completionPermille) {
                 e.info.completionPermille = permille;
-                m_changed = true;
+                markChanged(&e);
             }
         }
     }
@@ -1634,7 +1657,7 @@ void Ed3kDownloads::relocated(Entry& e, const QString& from, const QString& to, 
     if (!m_tempDirs.contains(dir))
         m_tempDirs.append(dir);
     logInfo(QStringLiteral("moved \"%1\" to %2").arg(e.info.name, dir));
-    markChanged();
+    markChanged(&e);
     if (std::exchange(e.resumeAfterMove, false))
         resume(e.info.root);
 }
@@ -1829,7 +1852,7 @@ void Ed3kDownloads::relocatePartFile(Entry& entry, const QString& from, const QS
         e->info.movePermille = -1;
         if (!error.isEmpty()) {
             logWarning(QStringLiteral("cannot move \"%1\": %2").arg(e->info.name, error));
-            markChanged();
+            markChanged(e);
             if (std::exchange(e->resumeAfterMove, false))
                 resume(root);   // on where it was
             return;

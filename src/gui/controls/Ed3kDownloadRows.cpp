@@ -127,7 +127,9 @@ DownloadRow ed3kDownloadRow(const QCborMap& m)
 std::vector<DownloadRow> ed3kDownloadRows(const QCborMap& list)
 {
     std::vector<DownloadRow> rows;
-    for (const auto& v : list.value(QStringLiteral("downloads")).toArray())
+    // "rows": a reply with the changes only
+    const QCborValue whole = list.value(QStringLiteral("downloads"));
+    for (const auto& v : (whole.isArray() ? whole : list.value(QStringLiteral("rows"))).toArray())
         rows.push_back(ed3kDownloadRow(v.toMap()));
     return rows;
 }

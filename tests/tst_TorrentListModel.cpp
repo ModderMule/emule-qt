@@ -2,6 +2,7 @@
 /// @brief The Torrents tab's row model: decode, upsert/remove, sort, state names.
 
 #include "controls/FolderTreeModel.h"
+#include "controls/RowReply.h"
 #include "controls/SortableItems.h"
 #include "controls/TorrentListModel.h"
 #include "controls/TorrentProgressDelegate.h"
@@ -56,6 +57,7 @@ private slots:
     void missingNameFallsBack();
     void upsertAndRemove();
     void setRowsMergesByKey();
+    void aReplyWithChangesOnly();
     void sortsByValueNotText();
     // #219: lifetime / session upload and download columns
     void transferColumns();
@@ -141,6 +143,36 @@ void tst_TorrentListModel::setRowsMergesByKey()
     QVERIFY(!model.findById(QStringLiteral("a")));
     QCOMPARE(model.findById(QStringLiteral("b"))->state, TorrentState::Seeding);
     QVERIFY(model.findById(QStringLiteral("c")));
+}
+
+void tst_TorrentListModel::aReplyWithChangesOnly()
+{
+    TorrentListModel model;
+    QAbstractItemModelTester tester(&model);
+    const auto reply = [&model](qint64 serial, bool full, qint64 count, const QCborArray& rows, const QCborArray& removed = {}) {
+        return applyRowReply(model, QCborMap{{QStringLiteral("serial"), serial}, {QStringLiteral("full"), full},
+                                             {QStringLiteral("count"), count}, {QStringLiteral("rows"), rows},
+                                             {QStringLiteral("removed"), removed}}, torrentRowFromCbor);
+    };
+    const auto t = [](const char* id, double progress) { return row(QLatin1String(id), QLatin1String(id), 1000, progress, 3); };
+    QCOMPARE(reply(5, true, 3, {t("a", 0), t("b", 0), t("c", 0)}), 5);
+    // one changed, one gone, one new; the one not named stays
+    QCOMPARE(reply(6, false, 3, {t("b", 0.5), t("d", 0)}, {QStringLiteral("a")}), 6);
+    QCOMPARE(model.count(), 3);
+    QVERIFY(!model.findById(QStringLiteral("a")));
+    QVERIFY(model.findById(QStringLiteral("c")));
+    QCOMPARE(model.findById(QStringLiteral("b"))->progress, 0.5);
+    // a push in between is not undone by a reply that does not name its row
+    model.upsertRow(torrentRowFromCbor(t("c", 0.9)));
+    QCOMPARE(reply(7, false, 3, {}), 7);
+    QCOMPARE(model.findById(QStringLiteral("c"))->progress, 0.9);
+    // removed and added again: it stays
+    QCOMPARE(reply(8, false, 3, {t("d", 0.1)}, {QStringLiteral("d")}), 8);
+    QVERIFY(model.findById(QStringLiteral("d")));
+    // another count than the core's: all of it next
+    QCOMPARE(reply(9, false, 4, {}), 0);
+    QCOMPARE(reply(10, true, 1, {t("z", 0)}), 10);
+    QCOMPARE(model.count(), 1);
 }
 
 void tst_TorrentListModel::sortsByValueNotText()

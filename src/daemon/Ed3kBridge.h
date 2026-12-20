@@ -12,6 +12,8 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QHash>
+#include <QHostAddress>
+#include <QList>
 
 #include <functional>
 
@@ -52,6 +54,8 @@ void appendDownloadInfo(QCborMap& details, const QByteArray& md4);
 [[nodiscard]] QByteArray jointRoot(const QByteArray& md4);
 /// Download row of @p md4: `ed3kSources`, `ed3kA4af` of its joint root, when above 0.
 void appendJointCounts(QCborMap& row, const QByteArray& md4);
+/// ed3k or a candidate feeds this eD2K download: its row changes without the PartFile.
+[[nodiscard]] bool feedsDownload(const QByteArray& md4);
 /// The same for a shared file: `ed3kEnabled` (sharing on), `ed3kRoot` once hashed,
 /// `ed3kAliasPublished`, `ed3kKeywordsPublished`, `ed3kKey` ("Node"/"Anonymous"),
 /// `ed3kJoins` (joinsOf; its eD2K row is the file's `ed2k` ALIAS here).
@@ -89,6 +93,8 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 
 /// The node's UDP port; 0 when it is not running.
 [[nodiscard]] quint16 udpPort();
+/// The addresses that port is bound on.
+[[nodiscard]] QList<QHostAddress> boundAddresses();
 /// A PROBE to the node itself for the port test (PortTestRunner); empty when not running.
 [[nodiscard]] QByteArray portTestProbe(quint64 nonce);
 /// Families a PROBE of that nonce arrived over: bit 0 IPv4, bit 1 IPv6.

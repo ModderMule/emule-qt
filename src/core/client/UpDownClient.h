@@ -16,6 +16,7 @@
 #include "client/ClientStateDefs.h"
 #include "client/ClientStructs.h"
 #include "net/Address.h"
+#include "utils/RowSerial.h"
 #include "utils/Types.h"
 
 #include <ctime>
@@ -116,6 +117,8 @@ public:
 
     // -- Identity getters / setters -----------------------------------------
 
+    /// Names this object in a list: never used again, unlike its address or hash.
+    [[nodiscard]] uint64 rowId() const { return m_rowId; }
     [[nodiscard]] const uint8* userHash() const { return m_userHash.data(); }
     void setUserHash(const uint8* hash);
     /// Kad `ip6` route (type 7): the next hello must present this hash, or the source
@@ -1717,6 +1720,7 @@ private:
     uint16 m_showDR = 0;
     QString m_clientSoftwareStr;
     QString m_modVersion;
+    const uint64 m_rowId = RowSerial::next();
     uint32 m_emuleQtVersion = 0;    // see isEmuleQt(), 0 = not an eMuleQt
     QString m_helloInfo;
     QString m_captchaChallenge;

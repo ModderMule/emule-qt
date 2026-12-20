@@ -24,6 +24,8 @@ private slots:
     void disconnected_signal();
     void protocolError_oversizedFrame();
     void inputLimit_boundsFrameAndBacklog();
+    void largeMessage_goesInParts();
+    void messageParts_areChecked();
     void isConnected_state();
 
     // Busy states: a backlog on the read side, a peer that stopped reading
@@ -237,6 +239,60 @@ void tst_IpcConnection::protocolError_oversizedFrame()
 
     QVERIFY(errorSpy.wait(3000));
     QCOMPARE(errorSpy.count(), 1);
+}
+
+void tst_IpcConnection::largeMessage_goesInParts()
+{
+    auto [server, client] = createPair();
+    QVERIFY(server && client);
+    QSignalSpy got(client.get(), &IpcConnection::messageReceived);
+    QSignalSpy error(client.get(), &IpcConnection::protocolError);
+
+    // 30000 download rows of about 1 KB: twice a frame
+    constexpr int kRows = 30000;
+    QCborArray rows;
+    for (int i = 0; i < kRows; ++i)
+        rows.append(QCborMap{{QStringLiteral("hash"), i}, {QStringLiteral("row"), QString(1000, QLatin1Char('x'))}});
+    const IpcMessage reply = IpcMessage::makeResult(7, true, QCborValue(rows));
+    QVERIFY(reply.toFrame().size() > qsizetype(MaxPayloadSize));
+    QCOMPARE(server->sendMessage(reply), IpcConnection::SendResult::Sent);
+    QCOMPARE(server->sendMessage(statsPush(5)), IpcConnection::SendResult::Sent);
+
+    QTRY_COMPARE_WITH_TIMEOUT(got.count(), 2, 20000);
+    QCOMPARE(error.count(), 0);
+    const auto msg = got.at(0).at(0).value<IpcMessage>();
+    QCOMPARE(msg.type(), IpcMsgType::Result);
+    QCOMPARE(msg.seqId(), 7);
+    QCOMPARE(msg.fieldArray(1).size(), qsizetype(kRows));
+    QCOMPARE(msg.fieldArray(1).last().toMap().value(QStringLiteral("hash")).toInteger(), kRows - 1);
+    QCOMPARE(got.at(1).at(0).value<IpcMessage>().type(), IpcMsgType::PushStatsUpdate);
+}
+
+void tst_IpcConnection::messageParts_areChecked()
+{
+    const auto part = [](bool last, const QByteArray& bytes) {
+        IpcMessage msg(IpcMsgType::MessagePart, 1);
+        msg.append(last);
+        msg.append(QCborValue(bytes));
+        return msg;
+    };
+    const QList<QList<IpcMessage>> bad{
+        {part(false, QByteArray(600, 'x')), part(false, QByteArray(600, 'x'))},   // above the limit together
+        {part(false, "x"), statsPush(1)},                                          // another message between
+        {part(true, "\xff")},                                                       // not CBOR
+        {part(false, {})},                                                         // never gets anywhere
+    };
+    for (const auto& messages : bad) {
+        auto [server, client] = createPair();
+        QVERIFY(server && client);
+        server->setInputLimit(1000);
+        QSignalSpy error(server.get(), &IpcConnection::protocolError);
+        QSignalSpy got(server.get(), &IpcConnection::messageReceived);
+        for (const IpcMessage& msg : messages)
+            (void)client->sendMessage(msg);
+        QTRY_COMPARE_WITH_TIMEOUT(error.count(), 1, 3000);
+        QCOMPARE(got.count(), 0);
+    }
 }
 
 void tst_IpcConnection::isConnected_state()

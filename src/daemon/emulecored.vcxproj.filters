@@ -96,6 +96,12 @@
     <ClCompile Include="BtShareGuard.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="DownloadDelta.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="KnownClientRows.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="BtUploadFilter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -200,6 +206,15 @@
     <QtMoc Include="CliIpcClient.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <ClInclude Include="DownloadDelta.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="KnownClientRows.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="RowDelta.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="CommandLineExec.h">
       <Filter>Header Files</Filter>
     </ClInclude>

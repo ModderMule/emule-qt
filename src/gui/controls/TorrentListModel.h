@@ -20,6 +20,7 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include "utils/ClientIcons.h"
 
@@ -176,7 +177,9 @@ public:
                                       int role = Qt::DisplayRole) const override;
 
     /// Merge a full snapshot: drop departed ids, update survivors, append new ones.
-    void setRows(const QList<TorrentRow>& rows);
+    void setRows(const QList<TorrentRow>& rows) { applyRows(rows, {}, true); }
+    /// A reply: @p full = @p rows is all there is, else those changed and the ids @p removed.
+    void applyRows(const QList<TorrentRow>& rows, const QStringList& removed, bool full);
     /// One pushed row: update in place or append.
     void upsertRow(const TorrentRow& row);
     void removeRow(const QString& id);

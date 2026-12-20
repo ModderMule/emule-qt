@@ -10,6 +10,7 @@
 #include <QThread>
 #include <QtEndian>
 
+#include <algorithm>
 #include <utility>
 
 namespace eMule::Ipc {
@@ -54,9 +55,20 @@ IpcConnection::SendResult IpcConnection::sendMessage(const IpcMessage& msg)
     }
 
     const QByteArray cborBytes = msg.toArray().toCborValue().toCbor();
-    if (quint64(cborBytes.size()) > MaxPayloadSize)
+    // was: above MaxPayloadSize not sent, and a list of 17000 downloads showed empty
+    if (cborBytes.size() > MaxMessageSize)
         return SendResult::TooLarge;
-    m_socket->write(encodeFrame(cborBytes));
+    if (cborBytes.size() <= qsizetype(MaxPayloadSize)) {
+        m_socket->write(encodeFrame(cborBytes));
+    } else {
+        for (qsizetype at = 0; at < cborBytes.size(); at += MessagePartSize) {
+            const bool last = at + MessagePartSize >= cborBytes.size();
+            IpcMessage part(IpcMsgType::MessagePart, msg.seqId());
+            part.append(last);
+            part.append(QCborValue(cborBytes.mid(at, MessagePartSize)));
+            m_socket->write(part.toFrame());
+        }
+    }
     m_socket->flush();
     return SendResult::Sent;
 }
@@ -103,6 +115,7 @@ void IpcConnection::abort()
     m_queue.clear();
     m_queuedKeys.clear();
     m_readBuffer.clear();
+    m_parts.clear();
     if (m_socket)
         m_socket->abort();
 }
@@ -294,7 +307,16 @@ void IpcConnection::decodeFrames(const QElapsedTimer& clock, int budgetMs)
         }
 
         m_readBuffer.remove(0, outcome.result.bytesConsumed);
-        enqueue(IpcMessage(std::move(outcome.result.message)));
+        IpcMessage msg(std::move(outcome.result.message));
+        if (msg.type() == IpcMsgType::MessagePart) {
+            if (!takePart(msg))
+                return;
+        } else if (!m_parts.isEmpty()) {
+            closeInput(QStringLiteral("IPC message part missing"));
+            return;
+        } else {
+            enqueue(std::move(msg));
+        }
         if (m_maxQueuedMessages > 0 && static_cast<int>(m_queue.size()) > m_maxQueuedMessages) {
             closeInput(QStringLiteral("Incoming message queue limit exceeded (%1)").arg(m_queue.size()));
             return;
@@ -302,11 +324,35 @@ void IpcConnection::decodeFrames(const QElapsedTimer& clock, int budgetMs)
     }
 }
 
+bool IpcConnection::takePart(const IpcMessage& part)
+{
+    const QByteArray bytes = part.field(1).toByteArray();
+    const qint64 limit = m_inputLimit > 0 ? std::min(m_inputLimit, MaxMessageSize) : MaxMessageSize;
+    if (bytes.isEmpty() || m_parts.size() + bytes.size() > limit) {
+        closeInput(QStringLiteral("Invalid IPC message part (%1 bytes)").arg(m_parts.size() + bytes.size()));
+        return false;
+    }
+    m_parts.append(bytes);
+    if (!part.fieldBool(0))
+        return true;
+
+    const QByteArray whole = std::exchange(m_parts, {});
+    QCborParserError error{};
+    const QCborValue value = QCborValue::fromCbor(whole, &error);
+    if (error.error != QCborError::NoError || !value.isArray()) {
+        closeInput(QStringLiteral("Invalid IPC message in parts"));
+        return false;
+    }
+    enqueue(IpcMessage(value.toArray()));
+    return true;
+}
+
 void IpcConnection::closeInput(const QString& reason)
 {
     // What was decoded ahead of the bad frame still counts; nothing after it does
     m_inputClosed = true;
     m_readBuffer.clear();
+    m_parts.clear();
     const QPointer<IpcConnection> self(this);
     emit protocolError(reason);
     if (self)

@@ -230,15 +230,21 @@ function sortRows(t, key) {
   // a row without its own place (file lists under a row) follows the one before it
   var groups = [];
   [].forEach.call(body.rows, function (r) {
-    if (r.classList.contains('flt-skip') && groups.length) groups[groups.length - 1].rows.push(r);
+    if ((r.classList.contains('flt-skip') || r.dataset.in) && groups.length) groups[groups.length - 1].rows.push(r);
     else groups.push({ v: cellValue(r.cells[st.c]), rows: [r], i: groups.length });
   });
-  var moved = false;
-  groups.sort(function (a, b) { return (st.d ? compare(b.v, a.v) : compare(a.v, b.v)) || a.i - b.i; });
-  groups.forEach(function (g, i) { if (g.i !== i) moved = true; });
-  if (!moved) return;
+  function order(a, b) { return (st.d ? compare(b.v, a.v) : compare(a.v, b.v)) || a.i - b.i; }
+  groups.sort(order);
+  var want = [];
+  groups.forEach(function (g) {
+    // a package's items sort as the packages do; a torrent's files keep their order
+    if (g.rows[0].classList.contains('tree-head'))
+      g.rows = g.rows.slice(0, 1).concat(g.rows.slice(1).map(function (r, i) { return { v: cellValue(r.cells[st.c]), r: r, i: i }; }).sort(order).map(function (x) { return x.r; }));
+    want = want.concat(g.rows);
+  });
+  if (!want.some(function (r, i) { return r !== body.rows[i]; })) return;
   var f = document.createDocumentFragment();
-  groups.forEach(function (g) { g.rows.forEach(function (r) { f.appendChild(r); }); });
+  want.forEach(function (r) { f.appendChild(r); });
   body.appendChild(f);
 }
 
@@ -246,7 +252,7 @@ function columnState(key) { try { return JSON.parse(sget('cols:' + key) || '{}')
 function columnStyle(key) {
   var st = columnState(key), el = document.getElementById('cols-' + key);
   if (!el) { el = document.createElement('style'); el.id = 'cols-' + key; document.head.appendChild(el); }
-  var at = 'table[data-filter="' + key + '"] tr:not(.flt-skip)>:nth-child(', css = '';
+  var at = 'table[data-filter="' + key + '"] tr:is(:not(.flt-skip),.tree-child)>:nth-child(', css = '';
   (st.hide || []).forEach(function (i) { css += at + (i + 1) + '){display:none !important}'; });
   Object.keys(st.width || {}).forEach(function (i) { css += at + (+i + 1) + '){width:' + st.width[i] + 'px;max-width:' + st.width[i] + 'px;min-width:' + Math.min(st.width[i], 40) + 'px;overflow:hidden;text-overflow:ellipsis}'; });
   el.textContent = css;
@@ -315,6 +321,87 @@ function arrange(t) {
   filterApply(key);   // ends in rows()
 }
 var pageAt = {};
+
+// Rows that open: tr[data-group] holds the tr[data-in] after it, hoster packages their items,
+// torrents their files. A torrent's files are asked for (?open=) only while it is open.
+var MAX_OPEN = 100;   // the core's kMaxOpen
+var fileRows = {};    // the last file rows of each open torrent
+function treeOpen(key, list) {
+  if (list) sset('tree:' + key, JSON.stringify(list.slice(-MAX_OPEN)), true);
+  try { return JSON.parse(sget('tree:' + key, true) || '[]') || []; } catch (e) { return []; }
+}
+function openRows() {
+  var t = $('table[data-filter="torrents"]'); if (!t) return [];
+  var open = treeOpen('torrents');
+  return $$('tr[data-group]', t).map(function (r) { return r.dataset.group; }).filter(function (g) { return g && open.indexOf(g) >= 0; });
+}
+function treeShow(t, key, all, kids) {
+  var open = treeOpen(key), heads = {};
+  all.forEach(function (r) {
+    var g = r.dataset.group; if (!g) return;
+    heads[g] = r;
+    $('.tree-toggle', r).setAttribute('aria-expanded', open.indexOf(g) >= 0);
+  });
+  kids.forEach(function (r) {
+    var h = heads[r.dataset.in];
+    r._kept = !r._out && !!h && !h.hidden;
+    r.hidden = !r._kept || open.indexOf(r.dataset.in) < 0;
+  });
+  treeChecks(t);
+}
+// A package's box shows what its items are: all ticked, some, none.
+function treeChecks(t) {
+  var sum = {};
+  $$('tr[data-in] input[type=checkbox]', t).forEach(function (c) {
+    var g = c.closest('tr').dataset.in, s = sum[g] = sum[g] || { n: 0, on: 0 };
+    s.n++; if (c.checked) s.on++;
+  });
+  $$('.tree-check', t).forEach(function (c) {
+    var s = sum[c.closest('tr').dataset.group] || { n: 0, on: 0 };
+    c.checked = s.n > 0 && s.on === s.n; c.indeterminate = s.on > 0 && s.on < s.n;
+  });
+}
+function treeToggle(tr) {
+  var t = tr.closest('table'), key = t.getAttribute('data-filter'), g = tr.dataset.group;
+  var open = treeOpen(key), was = open.indexOf(g) >= 0;
+  treeOpen(key, was ? open.filter(function (x) { return x !== g; }) : open.concat(g));
+  filterApply(key);
+  if (!was) treeFetch();
+}
+function treeFetch() {
+  var t = $('table[data-filter="torrents"]'); if (!t) return;
+  if (!openRows().some(function (g) { return !$$('tr[data-in]', t).some(function (r) { return r.dataset.in === g; }); })) return;
+  if (LIVE.busy) setTimeout(treeFetch, 150); else liveRefresh();
+}
+// An action's answer comes without the files: the last ones stay until the next refresh.
+function treeKeep(t) {
+  var open = openRows(), have = {};
+  $$('tr[data-in]', t).forEach(function (r) { (have[r.dataset.in] = have[r.dataset.in] || []).push(r); });
+  Object.keys(fileRows).forEach(function (g) { if (open.indexOf(g) < 0) delete fileRows[g]; });
+  open.forEach(function (g) {
+    if (have[g]) { fileRows[g] = have[g]; return; }
+    var head = $$('tr[data-group]', t).find(function (r) { return r.dataset.group === g; });
+    (fileRows[g] || []).slice().reverse().forEach(function (r) { head.after(r); });
+  });
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('.tree-toggle'); if (b) treeToggle(b.closest('tr'));
+});
+document.addEventListener('dblclick', function (e) {
+  var r = e.target.closest && !e.target.closest('a,input,button') && e.target.closest('table[data-filter] tr[data-group]');
+  if (r && r.dataset.group) treeToggle(r);
+});
+document.addEventListener('change', function (e) {
+  var c = e.target, t = c.closest && c.closest('table[data-filter]'); if (!t) return;
+  if (c.classList.contains('tree-check')) {
+    var g = c.closest('tr').dataset.group, of = $$('tr[data-in]', t).filter(function (r) { return r.dataset.in === g && r._kept; })
+      .map(function (r) { return $('input[type=checkbox]', r); });
+    var on = !of.every(function (x) { return x.checked; });
+    of.forEach(function (x) { x.checked = on; });
+  }
+  treeChecks(t);
+});
+document.addEventListener('emq:ticked', function () { $$('table[data-filter]').forEach(treeChecks); });
 function rows(t, key, bar) {
   // the category menu beside the status menu
   var all = [].slice.call(t.tBodies[0].rows), cat = $('.flt-cat', bar), cats = {}, order = [];
@@ -335,10 +422,14 @@ function rows(t, key, bar) {
     cat.value = cat.dataset.want in cats ? cat.dataset.want : '';
     if (cat.value && !cat.hidden) all.forEach(function (r) { if (r.dataset.cat && r.dataset.cat !== cat.value) r.hidden = true; });
   }
+  // rows under a row: filtered by now, shown with it and not counted as rows of the page
+  var kids = all.filter(function (r) { return r.dataset.in; });
+  kids.forEach(function (r) { r._out = r.hidden && !r.classList.contains('flt-skip'); r.hidden = true; });
   // long lists in pages: only what is on screen costs layout
   var shown = all.filter(function (r) { return !r.hidden; }), pages = Math.max(1, Math.ceil(shown.length / PAGE_ROWS));
   var at = pageAt[key] = Math.min(pageAt[key] || 0, pages - 1);
   if (pages > 1) shown.forEach(function (r, i) { if (i < at * PAGE_ROWS || i >= (at + 1) * PAGE_ROWS) r.hidden = true; });
+  treeShow(t, key, all, kids);
   var p = $('.ui-pager', bar);
   if (!p) {
     p = document.createElement('span'); p.className = 'ui-pager';
@@ -380,7 +471,7 @@ document.addEventListener('focusin', function (e) {
   else if (!activeMenu) lastRow.btn = false;
 });
 document.addEventListener('emq:live', function () {
-  $$('table[data-filter]').forEach(function (t) { if (!t._rows) arrange(t); });
+  $$('table[data-filter]').forEach(function (t) { if (t.getAttribute('data-filter') === 'torrents') treeKeep(t); if (!t._rows) arrange(t); });
   // the swap took the focused button with it
   if (lastRow.btn && document.activeElement === document.body) refocus();
 });
@@ -424,12 +515,12 @@ function every(el, ms, fn) {
 var ORIGIN = { server: T('Server'), kad: 'Kad', sourceExchange: T('Source exchange'), passive: T('Passive'), link: T('Link'), saved: T('Saved sources'), other: T('Other') };
 var IDENT = { identified: T('Identified'), failed: T('Failed'), badGuy: T('Wrong identity'), needed: T('Pending'), notAvailable: T('Not available') };
 
+// No column shows a peer's IP address: only Torrents and the server list do.
 function clientCols(list) {
   var c = {
     country: { label: T('Country'), cls: 'center', v: function (r) { return r.country || ''; }, h: function (r) { return country(r.country); } },
     name: { label: T('User Name'), cls: 'left', v: function (r) { return r.userName; } },
     soft: { label: T('Client'), cls: 'left opt', v: function (r) { return r.software; } },
-    addr: { label: T('Address'), cls: 'opt', v: function (r) { return r.addr + ':' + r.port; } },
     file: { label: T('File Name'), cls: 'left', v: function (r) { return r.uploadFileName || r.reqFileName || ''; } },
     down: { label: T('Download'), cls: 'opt', v: function (r) { return r.downDatarate; }, t: function (r) { return rate(r.downDatarate) || r.downloadState; } },
     up: { label: T('Upload'), cls: 'opt', v: function (r) { return r.upDatarate; }, t: function (r) { return rate(r.upDatarate) || r.uploadState; } },
@@ -464,7 +555,7 @@ function clientDetails(hash) {
     return api('clients.get', { hash: hash }).then(function (r) {
       d.body.innerHTML = facts([
         [T('User Name'), r.userName], [T('Client'), r.software],
-        [T('User hash'), r.userHash], [T('Address'), r.addr + ':' + r.port + (r.hasLowID ? ' (LowID)' : '')],
+        [T('User hash'), r.userHash], ['ID', r.hasLowID ? 'LowID' : 'HighID'],
         [T('Country'), country(r.country) || '—', true], [T('Server'), r.serverAddr ? r.serverAddr + ':' + r.serverPort : '—'],
         [T('Identity'), IDENT[r.identity] || ''], [T('Kad'), r.kadPort ? 'v' + r.kadVersion + ' / ' + r.kadPort : '—'],
         [T('Origin'), ORIGIN[r.origin] || ''], [T('Connected'), yes(r.connected)],
@@ -601,7 +692,7 @@ function downloadDetails(hash, tab) {
     if (ADMIN) list.push({ id: 'sources', label: T('Sources'), draw: function (p) {
       read('downloads.sources', { hash: hash, limit: 1000 }).then(function (j) {
         if (!j || !p.isConnected) return;
-        grid(p, 'detail-sources', clientCols(['name', 'soft', 'addr', 'down', 'tdown', 'rank', 'tup']), j.items, {
+        grid(p, 'detail-sources', clientCols(['name', 'soft', 'down', 'tdown', 'rank', 'tup']), j.items, {
           status: function (r) { return r.a4af ? ['a4af', T('Asked for another file')] : [r.downloadState, r.downloadState]; },
           empty: T('No sources.'),
           menu: function (r) { return clientMenu(r, r.a4af ? [{ icon: 'l_dndoublearrow', label: T('Swap to this file'), run: function () { a4af(hash, { client: r.userHash }); } }, null] : []); }
@@ -742,7 +833,7 @@ PAGES.clients = function () {
   tabs(host, 'clients', [
     { id: 'uploading', label: T('Uploading'), draw: view('uploads.list', ['name', 'soft', 'file', 'up', 'tup', 'tdown', 'wait'], { menu: menuOf, empty: T('Nobody is uploading from you.') }) },
     { id: 'queue', label: T('On Queue'), draw: view('uploads.queue', ['name', 'soft', 'file', 'score', 'rating', 'wait', 'tup', 'tdown'], { menu: menuOf, empty: T('The upload queue is empty.'), status: function (r) { return r.isBanned ? ['banned', T('Banned')] : r.isFriend ? ['friend', T('Friend')] : ['waiting', T('Waiting')]; } }) },
-    { id: 'known', label: T('Known Clients'), draw: view('clients.list', ['country', 'name', 'soft', 'addr', 'ident', 'origin', 'file', 'down', 'up', 'tdown', 'tup', 'ratio'], { menu: menuOf, status: function (r) { return r.isBanned ? ['banned', T('Banned')] : r.connected ? ['connected', T('Connected')] : ['idle', T('Not connected')]; } }) }
+    { id: 'known', label: T('Known Clients'), draw: view('clients.list', ['country', 'name', 'soft', 'ident', 'origin', 'file', 'down', 'up', 'tdown', 'tup', 'ratio'], { menu: menuOf, status: function (r) { return r.isBanned ? ['banned', T('Banned')] : r.connected ? ['connected', T('Connected')] : ['idle', T('Not connected')]; } }) }
   ]);
 };
 
@@ -858,13 +949,31 @@ PAGES.kad = function () {
       grid($('.ui-list', host), 'kadcontacts', [
         { label: T('Country'), v: function (c) { return c.cc || ''; }, h: function (c) { return country(c.cc); } },
         { label: 'ID', cls: 'left opt', v: function (c) { return c.clientId; } },
-        { label: T('Address'), v: function (c) { return c.addr; } },
         { label: T('UDP Port'), cls: 'opt', v: function (c) { return c.udpPort; } },
         { label: T('TCP Port'), cls: 'opt', v: function (c) { return c.tcpPort; } },
         { label: T('Version'), cls: 'opt', v: function (c) { return c.version; } },
         { label: T('Type'), v: function (c) { return c.type; } },
         { label: T('Verified'), v: function (c) { return c.ipVerified ? 1 : 0; }, t: function (c) { return yes(c.ipVerified); } }
       ], j.items || j.contacts || [], { empty: T('No contacts.') });
+    });
+  });
+};
+
+PAGES.ed3k = function () {
+  var host = $('#ui-ed3k');
+  if (!host || !ADMIN) return;
+  every(host, 15000, function () {
+    return read('ed3k.nodes', { limit: 1000 }).then(function (j) {
+      if (!j) return;
+      grid(host, 'ed3kcontacts', [
+        { label: T('Country'), v: function (c) { return c.cc || ''; }, h: function (c) { return country(c.cc); } },
+        { label: 'ID', cls: 'left opt', v: function (c) { return c.id; } },
+        { label: T('Family'), cls: 'opt', v: function (c) { return c.family * 2 + (c.dual ? 1 : 0); }, t: function (c) { return c.dual ? 'IPv4 + IPv6' : 'IPv' + c.family; } },
+        { label: T('Version'), v: function (c) { return c.agent || ''; } },
+        { label: T('Distance'), cls: 'left opt', v: function (c) { return c.distance || ''; }, h: function (c) { return '<span title="' + esc(c.distance || '') + '">' + esc((c.distance || '').slice(0, 16)) + '</span>'; } },
+        { label: T('Fails'), cls: 'opt', v: function (c) { return c.fails; } },
+        { label: T('Next check'), cls: 'opt', v: function (c) { return c.checkInS; }, t: function (c) { return c.checkInS > 0 ? dur(c.checkInS) : T('due'); } }
+      ], j.items, { empty: T('No contacts.') });
     });
   });
 };
@@ -1257,10 +1366,11 @@ PAGES.options = function () {
 
 document.addEventListener('DOMContentLoaded', function () {
   $$('table[data-filter]').forEach(arrange);
+  treeFetch();   // what was open in this tab
   var p = PAGES[curPage()];
   if (p) p();
   push();
 });
 
-return { rows: rows, arrange: arrange, api: api };
+return { rows: rows, arrange: arrange, api: api, openRows: openRows };
 })();

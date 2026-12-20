@@ -533,8 +533,6 @@ private:
     QCheckBox* m_smartLowIdCheck = nullptr;
     QCheckBox* m_serverPreferIPv6Check = nullptr;
     QCheckBox* m_reachabilityWatchCheck = nullptr;
-    int m_loadedTcpPort = 0;   ///< ports the core has; others are tested in the browser
-    int m_loadedUdpPort = 0;
     QCheckBox* m_safeServerConnectCheck = nullptr;
     QCheckBox* m_natTraversalCheck = nullptr;
     QCheckBox* m_natDialUnlistedCheck = nullptr;

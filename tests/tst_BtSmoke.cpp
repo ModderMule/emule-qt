@@ -5,6 +5,7 @@
 #include "BtSession.h"
 #include "add/BtAddSource.h"
 #include "add/BtWatchFolder.h"
+#include "session/BtListenSockets.h"
 #include "session/BtSettingsMap.h"
 #include "torrent/BtTorrentView.h"
 #include "prefs/Preferences.h"
@@ -38,6 +39,8 @@ private slots:
     void startStopIsIdempotent();
     void bindSelectionMapsToInterfaces();
     void blockedStartsPausedThenResumes();
+    void listenSocketRules();
+    void busyPortMovesOneAddress();
     void rateLimitsAndDemand();
     void ids();
     void magnets();
@@ -222,6 +225,68 @@ void tst_BtSmoke::blockedStartsPausedThenResumes()
     s.bindAddresses = {QStringLiteral("127.0.0.1")};
     session.applySettings(s);
     QTRY_VERIFY_WITH_TIMEOUT(session.status().listening, 5000);
+    session.stop();
+}
+
+// #340: one port per address, from the listen alerts
+void tst_BtSmoke::listenSocketRules()
+{
+    const QString lo = QStringLiteral("127.0.0.1"), v4 = QStringLiteral("192.168.1.5"), v6 = QStringLiteral("2001:db8::5");
+    BtListenSockets s;
+    QCOMPARE(s.tcpPort(6881), 0);
+    QVERIFY(s.opened(lo, 6881, true));
+    QCOMPARE(s.tcpPort(6881), 6881);
+    QVERIFY(s.opened(v4, 6882, true));
+    QVERIFY(!s.opened(v4, 6882, false));   // its UDP socket: no second warning
+    QVERIFY(s.opened(v6, 6881, true));
+    QCOMPARE(s.tcpPort(6881), 6882);       // IPv4 is the forwarded one
+    QVERIFY(s.opened(QStringLiteral("10.0.0.2"), 6881, true));
+    QCOMPARE(s.tcpPort(6881), 6881);       // the wanted port when an IPv4 address has it
+
+    QVERIFY(s.opened(v4, 7000, true));     // moved: the old sockets are gone
+    QCOMPARE(s.sockets().count(BtListenEndpoint{v4, 6882, false}), 0);
+    QVERIFY(!s.opened(v4, 7000, false));
+    s.failed(v4, true);                    // accept died: UDP stays
+    QCOMPARE(s.sockets().count(BtListenEndpoint{v4, 7000, false}), 1);
+    s.failed(v4, false);
+    QCOMPARE(s.sockets().count(BtListenEndpoint{v4, 7000, false}), 0);
+
+    s.opened(QStringLiteral("0.0.0.0"), 6881, false);
+    s.opened(QStringLiteral("fe80::1%4"), 6881, true);
+    s.keepOnly({v6, QStringLiteral("fe80::1%en0")});
+    QCOMPARE(s.sockets().size(), 3);       // v6, link-local, wildcard
+    QVERIFY(!BtListenSockets::isRoutable(QStringLiteral("fe80::1%4")));
+}
+
+void tst_BtSmoke::busyPortMovesOneAddress()
+{
+    QTcpServer busy;
+    QVERIFY(busy.listen(QHostAddress::LocalHost, 0));
+    QTemporaryDir dir;
+    BtSettings s;
+    s.listenPort = busy.serverPort();
+    s.bindAddresses = {QStringLiteral("127.0.0.1")};
+    s.dht = false;
+    s.lsd = false;
+    s.stateDir = dir.filePath(QStringLiteral("BT"));
+    s.downloadDir = dir.filePath(QStringLiteral("Incoming"));
+    BtSession session;
+    session.start(s);
+    QTRY_VERIFY_WITH_TIMEOUT(session.status().listenPort != 0, 5000);
+    const quint16 moved = session.status().listenPort;
+    QVERIFY(moved != busy.serverPort());
+    QVERIFY(session.listenSockets().contains(BtListenEndpoint{QStringLiteral("127.0.0.1"), moved, true}));
+    // blocked: nothing listens
+    s.networkBlocked = true;
+    session.applySettings(s);
+    QVERIFY(!session.status().listening);
+    QVERIFY(session.listenSockets().isEmpty());
+    // free again: back on the configured port
+    const quint16 wanted = busy.serverPort();
+    busy.close();
+    s.networkBlocked = false;
+    session.applySettings(s);
+    QTRY_COMPARE_WITH_TIMEOUT(session.status().listenPort, wanted, 5000);
     session.stop();
 }
 

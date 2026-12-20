@@ -288,6 +288,8 @@ HEADERS += \
     controls/CategoryTabBar.h \
     controls/FitTextTabBar.h \
     controls/DownloadListModel.h \
+    controls/RowReply.h \
+    controls/RowStore.h \
     controls/FolderTreeModel.h \
     controls/TreeLoadSpinner.h \
     controls/DownloadProgressDelegate.h \

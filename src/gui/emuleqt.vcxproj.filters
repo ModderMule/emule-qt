@@ -735,6 +735,12 @@
     <ClInclude Include="controls\AbstractListView.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="controls\RowReply.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="controls\RowStore.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="controls\NoNeighbourSelect.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -949,6 +955,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\SortHold.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\SliderSpeedTip.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\AddedOrderColumn.h">

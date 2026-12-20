@@ -297,6 +297,7 @@ bool UsenetStreamIndex::readHead(const UsenetQueueItem& item, int fileIndex, qin
         QMutexLocker l(&reads->mutex);
         reads->pending.remove(key);
         reads->done.insert(key, bytes);
+        ++reads->finished;
     });
     return false;
 }

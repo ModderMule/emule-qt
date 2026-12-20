@@ -48,6 +48,7 @@
 
 #include <QBuffer>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QThreadPool>
@@ -604,6 +605,7 @@ void PartFile::updateCompletedInfos()
     if (fs == 0) {
         m_completedSize = 0;
         m_percentCompleted = 0.0f;
+        noteRowChanged();
         return;
     }
 
@@ -614,6 +616,7 @@ void PartFile::updateCompletedInfos()
     m_completedSize = (fs > totalGaps) ? fs - totalGaps : 0;
     m_percentCompleted = static_cast<float>(
         static_cast<double>(m_completedSize) * 100.0 / static_cast<double>(fs));
+    noteRowChanged();
 
     emit m_partNotifier.progressUpdated(m_percentCompleted);
 }
@@ -640,6 +643,7 @@ uint32 PartFile::writeToBuffer(uint64 transize, const uint8* data,
         return 0;
 
     m_transferred += transize;   // MFC PartFile.cpp:3953; every caller here is a network one
+    noteRowChanged();
 
     // The rehash worker is reading the .part right now; a write would race it.
     if (m_status == PartFileStatus::Hashing || m_status == PartFileStatus::WaitingForHash)
@@ -1014,6 +1018,7 @@ void PartFile::applyCorrectedSize(uint64 realSize, const QString& from)
     if (!m_partsAwaitingHashset.empty())
         m_partsAwaitingHashset.resize(partCount(), false);
     m_md4HashsetNeeded = !fileIdentifier().hasExpectedMD4HashCount();
+    noteRowChanged();
 
     // Their part maps are for the old count, and peers with the real file never
     // answered the old size: find them again
@@ -1694,6 +1699,7 @@ void PartFile::applyRehashResult(const QByteArray& partOk)
               : good > 0          ? PartFileStatus::Ready
                                   : PartFileStatus::Empty);
     m_fileOp = PartFileOp::None;
+    noteRowChanged();
 
     logInfo(QStringLiteral("Rehash finished: %1 — %2/%3 parts intact")
                 .arg(argStr(fileName()), argStr(good), argStr(parts)));
@@ -1797,6 +1803,7 @@ void PartFile::setStatus(PartFileStatus s)
     if (m_status == s)
         return;
     m_status = s;
+    noteRowChanged();
     emit m_partNotifier.statusChanged(status());
 }
 
@@ -1871,6 +1878,7 @@ void PartFile::pauseFile(bool insufficient, bool quiet)
     if (!insufficient)
         m_paused = true;
     m_insufficient = insufficient;
+    noteRowChanged();
     setActive(false);
 
     // The stored status is left alone — status() now reports Paused/Insufficient on
@@ -1922,6 +1930,7 @@ void PartFile::resumeFile(bool quiet)
     m_paused = false;
     m_stopped = false;
     m_insufficient = false;
+    noteRowChanged();
     m_lastWebSeedCheckTick = 0;   // stop dropped the sources: web seeds back on the next tick
     // A failed write: the buffer is still held, so resuming is the retry. (MFC keeps
     // PS_ERROR until a restart.)
@@ -1968,6 +1977,7 @@ void PartFile::stopFile(bool cancel)
     // its ID. Doing it by hand here used to leave the search dangling, so Stop/Start
     // did not recover a file whose search ID had gone stale (Pause/Resume did).
     m_stopped = true;
+    noteRowChanged();
     m_cancelled = m_cancelled || cancel;
     pauseFile(false);
     removeAllSources(true);
@@ -2065,6 +2075,7 @@ QString PartFile::moveTo(const QString& dir)
 
     m_relocating = true;
     m_fileOp = PartFileOp::Moving;
+    noteRowChanged();
     emit m_partNotifier.statusChanged(status());
     logInfo(QStringLiteral("Moving %1 to %2").arg(fileName(), target));
 
@@ -2127,6 +2138,7 @@ void PartFile::removeAllSources(bool tryToSwap)
 
 void PartFile::setDownPriority(uint8 priority)
 {
+    noteRowChanged();
     switch (priority) {
     case kPrVeryLow:
     case kPrLow:
@@ -2159,6 +2171,7 @@ void PartFile::updateAutoDownPriority()
     if (newPriority == m_downPriority)
         return;
     m_downPriority = newPriority;
+    noteRowChanged();
     if (theApp.downloadQueue)
         theApp.downloadQueue->requestPrioritySort();
 }
@@ -2384,6 +2397,7 @@ void PartFile::addSource(UpDownClient* client)
     if (m_srcIndex.contains(client))
         return;
     m_srcList.push_back(client);
+    noteRowChanged();
     m_srcIndex.add(client);
 
     // Update part frequency
@@ -2443,6 +2457,7 @@ bool PartFile::isSamePeer(const UpDownClient* source, const UpDownClient* candid
 
 void PartFile::forgetAllSources()
 {
+    noteRowChanged();
     m_srcList.clear();
     m_srcIndex.clear();
 }
@@ -2456,6 +2471,7 @@ void PartFile::removeSource(UpDownClient* client)
     if (it == m_srcList.end())
         return;
     m_srcList.erase(it);
+    noteRowChanged();
 
     // Update part frequency
     if (client->completeSource()) {
@@ -2483,6 +2499,7 @@ void PartFile::removeSource(UpDownClient* client)
 
 void PartFile::addDownloadingSource(UpDownClient* client)
 {
+    noteRowChanged();
     if (!client)
         return;
     if (std::ranges::find(m_downloadingSources, client) == m_downloadingSources.end())
@@ -2491,6 +2508,7 @@ void PartFile::addDownloadingSource(UpDownClient* client)
 
 void PartFile::removeDownloadingSource(UpDownClient* client)
 {
+    noteRowChanged();
     auto it = std::ranges::find(m_downloadingSources, client);
     if (it != m_downloadingSources.end())
         m_downloadingSources.erase(it);
@@ -3056,10 +3074,14 @@ namespace {
 /// @p met with the .part's date at byte 1, as loadPartFile() compares it
 [[nodiscard]] QByteArray stampPartMet(QByteArray met, const QString& partPath);
 [[nodiscard]] QByteArray stampPartMet(QByteArray met, qint64 mtime);
+/// @p path holds @p data already. @p sync: and for long enough to be on the disk, not only
+/// in the OS cache.
+[[nodiscard]] bool partMetIsCurrent(const QString& path, const QByteArray& data, bool sync);
 } // namespace
 
 bool PartFile::savePartFile()
 {
+    noteRowChanged();   // a lasting change ends here
     // cancelled: its files go, the delete would wait for this write
     if (m_fullName.isEmpty() || m_cancelled)
         return false;
@@ -3098,10 +3120,14 @@ bool PartFile::savePartFile()
         [this, alive, sync](const QString& path, const QByteArray& data) {
             const QString tempPath = path + QStringLiteral(".backup");
             try {
-                SafeFile file(tempPath, QIODevice::WriteOnly);
-                file.write(data.constData(), data.size());
-                // A full disk only shows up here; a short .part.met must never replace a good one.
-                commitAndReplace(file, tempPath, path, sync);
+                // A stop saves every download, synced: 30000 unchanged ones took 150 s, past
+                // the quit deadline
+                if (!partMetIsCurrent(path, data, sync)) {
+                    SafeFile file(tempPath, QIODevice::WriteOnly);
+                    file.write(data.constData(), data.size());
+                    // A full disk only shows up here; a short .part.met must never replace a good one.
+                    commitAndReplace(file, tempPath, path, sync);
+                }
             } catch (const FileException& ex) {
                 logError(QStringLiteral("PartFile::savePartFile: error writing %1: %2")
                              .arg(tempPath, QString::fromStdString(ex.what())));
@@ -3112,8 +3138,8 @@ bool PartFile::savePartFile()
             const time_t stamp = raw == 0xFFFFFFFFu ? static_cast<time_t>(-1) : static_cast<time_t>(raw);
             if (QCoreApplication* app = QCoreApplication::instance()) {   // gone: written at exit
                 QMetaObject::invokeMethod(app, [this, alive, stamp] {
-                    if (alive)
-                        m_tLastModified = stamp;
+                    if (alive && std::exchange(m_tLastModified, stamp) != stamp)
+                        noteRowChanged();
                 });
             }
             return true;
@@ -3134,6 +3160,7 @@ void PartFile::completeFile(bool alreadyVerified)
     m_completionRunning = true;
     m_completionError = false;   // of an earlier try
     m_completionFailure = CompletionFailure::None;
+    noteRowChanged();
 
     if (theApp.downloadQueue)
         theApp.downloadQueue->removeLocalServerRequest(this);
@@ -3520,6 +3547,13 @@ uint32 PartFile::process(uint32 reduceDownload, uint32 counter)
     return m_datarate;
 }
 
+bool PartFile::isRowBusy() const
+{
+    return m_datarate > 0 || !m_srcList.empty() || !m_a4afSrcList.empty() || !m_downloadingSources.empty()
+        || !m_requestedBlocks.empty() || m_totalBufferData > 0 || m_flushToken != 0 || m_fileOp != PartFileOp::None
+        || m_completionRunning || m_relocating || m_containerReadBusy;
+}
+
 // ===========================================================================
 // Protocol helpers
 // ===========================================================================
@@ -3624,8 +3658,10 @@ void PartFile::updateFileRatingCommentAvail(bool /*forceUpdate*/)
         changed = true;
     }
 
-    if (changed)
+    if (changed) {
+        noteRowChanged();
         emit m_partNotifier.progressUpdated(m_percentCompleted);
+    }
 }
 
 const FakeFileVerdict& PartFile::fakeVerdict() const
@@ -3667,7 +3703,10 @@ const FakeFileVerdict& PartFile::fakeVerdict() const
             in.comments.push_back(note.comment);
     }
 
-    m_fakeVerdict = assessFile(in, activeFakeFileRules());
+    FakeFileVerdict verdict = assessFile(in, activeFakeFileRules());
+    if (verdict != m_fakeVerdict)
+        noteRowChanged();
+    m_fakeVerdict = std::move(verdict);
     m_fakeVerdictAt = now;
     m_fakeVerdictHadHead = hasHead;
     logFakeVerdict();
@@ -4070,6 +4109,7 @@ void PartFile::performFileMove(const QString& srcPath, const QString& destPath, 
     // was: verify ? Hashing : Copying
     const bool hashesFirst = verify || (fileSize() > 0 && AICHRecoveryHashSet::hasKnown2MetPath());
     m_fileOp = hashesFirst ? PartFileOp::Hashing : PartFileOp::Copying;
+    noteRowChanged();
 
     QObject::connect(thread, &FileMoveThread::moveStarted, &m_partNotifier, [this] {
         m_fileOp = PartFileOp::Copying;
@@ -4079,6 +4119,7 @@ void PartFile::performFileMove(const QString& srcPath, const QString& destPath, 
                      &m_partNotifier, [this](const QByteArray& partOk) {
         m_completionRunning = false;
         m_fileOp = PartFileOp::None;
+        noteRowChanged();
 
         if (partOk.contains(static_cast<char>(PartVerdict::Bad))) {
             // Damaged on disk after it was verified. Those parts are downloaded again;
@@ -4100,6 +4141,7 @@ void PartFile::performFileMove(const QString& srcPath, const QString& destPath, 
                      &m_partNotifier, [this, delivered](bool success, const QString& finalPath, int failure) {
         m_completionRunning = false;
         m_fileOp = PartFileOp::None;
+        noteRowChanged();
         if (success) {
             // Delete .part.met and .bak, after any save still queued
             BackgroundFileWriter::instance().removeLater(
@@ -4998,6 +5040,7 @@ void PartFile::finishRelocate()
         return;
     m_relocating = false;
     m_fileOp = PartFileOp::None;
+    noteRowChanged();
     const QString dir = r->dir;
     const QString metName = r->metName;
     if (!r->ok) {
@@ -5107,6 +5150,7 @@ void PartFile::completeIfVerified()
                                 "to verify it — resume to try again").arg(fileName()));
         m_completionError = true;
         m_completionFailure = CompletionFailure::Unreadable;
+        noteRowChanged();
         setStatus(PartFileStatus::Error);
         return;
     }
@@ -5413,6 +5457,18 @@ QByteArray stampPartMet(QByteArray met, qint64 mtime)
         met.replace(1, 4, reinterpret_cast<const char*>(&stamp), 4);
     }
     return met;
+}
+
+bool partMetIsCurrent(const QString& path, const QByteArray& data, bool sync)
+{
+    constexpr qint64 kOnDiskSecs = 60;
+    const QFileInfo info(path);
+    if (!info.exists() || info.size() != data.size())
+        return false;
+    if (sync && info.lastModified().secsTo(QDateTime::currentDateTime()) < kOnDiskSecs)
+        return false;
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) && file.readAll() == data;
 }
 
 /// Position @p file just behind the next occurrence of @p needle (MFC gotostring).

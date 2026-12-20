@@ -2,6 +2,7 @@
 
 #include "add/BtAddSource.h"
 #include "session/BtJoinDiskIo.h"
+#include "session/BtListenSockets.h"
 #include "session/BtLocateFiles.h"
 #include "session/BtPeerGate.h"
 #include "session/BtSettingsMap.h"
@@ -49,6 +50,7 @@
 #include <QJsonObject>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QNetworkInterface>
 #include <QPointer>
 #include <QRandomGenerator>
 #include <QSaveFile>
@@ -110,6 +112,10 @@ constexpr int kI2pNameRetries = 30;
 constexpr int kI2pEndpointRetryTicks = 10;
 /// stop() waits this long for resume data
 constexpr qint64 kStopWaitMs = 5000;
+/// waitForWrites(): reads may end on their own this long
+constexpr qint64 kReadGraceMs = 2000;
+/// and a line in the log this often
+constexpr qint64 kWaitLogMs = 10'000;
 /// Counter samples kept for demand(): the longest rate window plus a sample
 constexpr qint64 kRateHistoryMs = 3000;
 constexpr qint64 kRateWindowMs = 2000;
@@ -450,6 +456,13 @@ void forwardAlert(const lt::alert* a)
         if (line.isEmpty())
             return;
     }
+    // ICMP "port unreachable" for a packet we sent to a dead peer (Windows 10054); reading
+    // goes on (#340)
+    const auto* ue = lt::alert_cast<lt::udp_error_alert>(a);
+    if (ue && (ue->error == boost::asio::error::connection_reset || ue->error == boost::asio::error::connection_refused)) {
+        logTorrentDebug(line);
+        return;
+    }
     if (const auto* pa = lt::alert_cast<lt::performance_alert>(a)) {
         if (!performanceDue(pa))
             return;
@@ -555,7 +568,13 @@ struct BtSession::Impl {
     std::unique_ptr<lt::session> ses;
     /// waits for libtorrent's threads of the last session (stopInBackground())
     std::thread closer;
-    std::atomic<bool> closing{false};
+    /// shared: the closer may outlive this (waitForWrites())
+    std::shared_ptr<std::atomic<bool>> closing = std::make_shared<std::atomic<bool>>(false);
+    QElapsedTimer closingSince;
+    /// open disk jobs of the running or last session; never null
+    std::shared_ptr<BtDiskJobs> diskJobs = std::make_shared<BtDiskJobs>();
+    /// waitForWrites() gave up on the reads: the destructor does not wait either
+    bool leaveThreads = false;
     /// written on this thread at start/stop, read by the pump on libtorrent's thread
     std::atomic<BtJoinDiskIo*> io{nullptr};
     /// drops I2P / direct peers after a torrent's I2P mode changed
@@ -621,10 +640,14 @@ struct BtSession::Impl {
     int failedIdx = lt::find_metric_idx("net.recv_failed_bytes");
     int redundantIdx = lt::find_metric_idx("net.recv_redundant_bytes");
     int peersIdx = lt::find_metric_idx("peer.num_peers_connected");
-    bool listening = false;
-    /// TCP listen port from listen_succeeded_alert; session::listen_port() is a blocking
-    /// call into the network thread, which stalled the core's 1 s stats tick
-    quint16 listenPort = 0;
+    /// From the listen alerts; session::listen_port() is a blocking call into the network
+    /// thread, which stalled the core's 1 s stats tick
+    BtListenSockets listenSockets;
+    /// The port asked of libtorrent; 0 = it picks
+    [[nodiscard]] quint16 wantedPort() const { return settings.listenPort != 0 ? settings.listenPort : randomPort; }
+    /// Forgets sockets of addresses this computer (or the bound interface) no longer has
+    void pruneListenSockets();
+    void noteListening(const QString& address, quint16 port, bool tcp);
     /// listenPort 0 (random): the port picked at start, kept until stop
     mutable quint16 randomPort = 0;
     int dhtNodes = 0;
@@ -1864,7 +1887,14 @@ BtSession::~BtSession()
         QMutexLocker lock(&d->alive->mutex);
         d->alive->alive = false;
     }
-    stop();
+    stopInBackground();
+    if (d->leaveThreads && *d->closing) {
+        // they still use our plugins: kept until the process ends
+        d->closer.detach();
+        static_cast<void>(d.release());
+        return;
+    }
+    waitStopped();
 }
 
 void BtSession::start(const BtSettings& settings)
@@ -1905,7 +1935,10 @@ void BtSession::start(const BtSettings& settings)
     d->uploadGuard->configure({settings.antiLeech, settings.banLeecherClients, settings.antiLeechSkipPrivate,
                                settings.leechLimits});
     params.extensions.push_back(d->uploadGuard->plugin());
-    params.disk_io_constructor = BtJoinDiskIo::constructor([this](BtJoinDiskIo* io) { d->io = io; });
+    params.disk_io_constructor = BtJoinDiskIo::constructor([this](BtJoinDiskIo* io) {
+        d->io = io;
+        d->diskJobs = io->jobs();
+    });
     try {
         d->ses = std::make_unique<lt::session>(std::move(params));
     } catch (const std::exception& e) {
@@ -1956,13 +1989,44 @@ void BtSession::stop()
 
 bool BtSession::isClosing() const
 {
-    return d->closing;
+    return *d->closing;
 }
 
 void BtSession::waitStopped()
 {
     if (d->closer.joinable())
         d->closer.join();
+    d->leaveThreads = false;
+}
+
+bool BtSession::waitForWrites()
+{
+    // trackers and peers get their time too
+    const qint64 graceMs = std::max<qint64>(kReadGraceMs, d->settings.stopTrackerTimeoutSecs * 1000LL + 500);
+    qint64 nextLogMs = graceMs;
+    while (*d->closing) {
+        const qint64 ms = d->closingSince.elapsed();
+        // allStopped() first: no write comes after it
+        if (ms >= graceMs && d->diskJobs->allStopped() && d->diskJobs->mustFinish() == 0) {
+            const QString open = openDiskJobs();
+            logInfo(QStringLiteral("BitTorrent: all data written, not waiting for %1")
+                        .arg(open.isEmpty() ? QStringLiteral("open connections") : open));
+            d->leaveThreads = true;
+            return false;
+        }
+        if (ms >= nextLogMs) {
+            nextLogMs = ms + kWaitLogMs;
+            logInfo(QStringLiteral("BitTorrent: still waiting after %1 s: %2").arg(argStr(ms / 1000), openDiskJobs()));
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    waitStopped();
+    return true;
+}
+
+QString BtSession::openDiskJobs() const
+{
+    return d->diskJobs->summary();
 }
 
 void BtSession::stopInBackground()
@@ -2035,12 +2099,13 @@ void BtSession::stopInBackground()
     // a read on a slow mount takes half a minute. On a thread of its own
     lt::session_proxy proxy = d->ses->abort();
     d->ses.reset();
-    d->closing = true;
-    d->closer = std::thread([proxy = std::move(proxy), &closing = d->closing]() mutable {
+    *d->closing = true;
+    d->closingSince.start();
+    d->closer = std::thread([proxy = std::move(proxy), closing = d->closing]() mutable {
         {
             const lt::session_proxy last = std::move(proxy);
         }
-        closing = false;
+        *closing = false;
     });
     d->handles.clear();
     d->adding.clear();
@@ -2088,8 +2153,7 @@ void BtSession::stopInBackground()
     d->i2pNameMisses.clear();
     d->i2pEndpointWaits.clear();
     d->outstandingResume = 0;
-    d->listening = false;
-    d->listenPort = 0;
+    d->listenSockets.clear();
     d->randomPort = 0;
     d->dhtNodes = 0;
     d->dhtNodesBySocket.clear();
@@ -2130,14 +2194,21 @@ void BtSession::applySettings(const BtSettings& settings)
         || d->settings.seedTimeLimitMinutes != settings.seedTimeLimitMinutes
         || d->settings.seedMinSeeds != settings.seedMinSeeds)
         d->limitOverride.clear();
+    // libtorrent reopens every socket then; a bound address alone reopens only its own
+    const auto proxied = [](const BtSettings& s) {
+        return s.proxyKind != BtSettings::ProxyKind::None && !s.proxyHost.isEmpty() && s.proxyPort != 0;
+    };
+    if (d->settings.listenPort != settings.listenPort || d->settings.networkBlocked != settings.networkBlocked
+        || proxied(d->settings) != proxied(settings))
+        d->listenSockets.clear();
     d->settings = settings;
+    d->pruneListenSockets();
     d->uploadGuard->configure({settings.antiLeech, settings.banLeecherClients, settings.antiLeechSkipPrivate,
                                settings.leechLimits});
     if (!d->ses)
         return;
     if (settings.networkBlocked && !wasBlocked) {
         d->ses->pause();
-        d->listening = false;
     }
     d->ses->apply_settings(d->pack(settings));
     // preview pieces off: the file priorities set the pieces anew
@@ -3193,14 +3264,20 @@ QByteArray BtSession::availabilityMap(const QString& id) const
     return BtTorrentView::availabilityMap(d->ask(id, Impl::Ask::Availability).availability);
 }
 
+QList<BtListenEndpoint> BtSession::listenSockets() const
+{
+    d->pruneListenSockets();
+    return d->listenSockets.sockets();
+}
+
 BtStatus BtSession::status() const
 {
     BtStatus s;
     s.running = d->ses != nullptr;
     if (!s.running)
         return s;
-    s.listenPort = d->listenPort;
-    s.listening = d->listening;
+    s.listenPort = d->listenSockets.tcpPort(d->wantedPort());
+    s.listening = !d->listenSockets.isEmpty();
     s.dhtNodes = d->dhtNodes;
     for (const auto& [ep, n] : d->dhtNodesBySocket)
         (ep.address().is_v6() ? s.dhtNodesV6 : s.dhtNodesV4) += n;
@@ -3749,10 +3826,10 @@ void BtSession::drainAlerts()
                 }
             }
         } else if (auto* ls = lt::alert_cast<lt::listen_succeeded_alert>(a)) {
-            // one per interface and transport: the port is in the start line
-            d->listening = true;
-            if (ls->socket_type == lt::socket_type_t::tcp)
-                d->listenPort = static_cast<quint16>(ls->port);
+            // one per address and transport
+            if (ls->socket_type == lt::socket_type_t::tcp || ls->socket_type == lt::socket_type_t::utp)
+                d->noteListening(QString::fromStdString(ls->address.to_string()), static_cast<quint16>(ls->port),
+                                 ls->socket_type == lt::socket_type_t::tcp);
             emit statusChanged();
         } else if (auto* ex = lt::alert_cast<lt::external_ip_alert>(a)) {
             const lt::address addr = ex->external_address;
@@ -3763,6 +3840,10 @@ void BtSession::drainAlerts()
             }
         } else if (auto* lf = lt::alert_cast<lt::listen_failed_alert>(a)) {
             logWarning(QStringLiteral("BitTorrent: %1").arg(message(lf)));
+            // out of file handles: libtorrent goes on accepting
+            if (lf->socket_type != lt::socket_type_t::i2p && lf->error != boost::system::errc::too_many_files_open)
+                d->listenSockets.failed(QString::fromStdString(lf->address.to_string()),
+                                        lf->op == lt::operation_t::sock_accept);
             emit statusChanged();
         } else if (auto* ia = lt::alert_cast<lt::i2p_alert>(a)) {
             // libtorrent retries the SAM bridge itself (session_impl::schedule_i2p_reconnect).
@@ -4530,6 +4611,31 @@ BtSession::Impl::SeedLimitHit BtSession::Impl::seedLimitHit(const BtTorrentRow& 
                 && (ratio == kShareRatioInfinite || ratio * 100.0 >= ratioPercent),
             seedMinutes > 0 && row.finishedSeconds >= qint64(seedMinutes) * 60,
             minSeeds > 0 && otherSeeds(row) >= minSeeds};
+}
+
+void BtSession::Impl::pruneListenSockets()
+{
+    if (listenSockets.isEmpty())
+        return;
+    QStringList local = settings.bindAddresses;
+    if (local.isEmpty())
+        for (const QHostAddress& a : QNetworkInterface::allAddresses())
+            local << a.toString();
+    listenSockets.keepOnly(local);
+}
+
+void BtSession::Impl::noteListening(const QString& address, quint16 port, bool tcp)
+{
+    // an alert from before the network was blocked
+    if (settings.networkBlocked)
+        return;
+    const bool fresh = listenSockets.opened(address, port, tcp);
+    pruneListenSockets();
+    const quint16 wanted = wantedPort();
+    if (fresh && wanted != 0 && port != wanted && BtListenSockets::isRoutable(address))
+        logWarning(QStringLiteral("BitTorrent: port %1 is in use on %2, listening on port %3 there: "
+                                  "a port forwarding to %1 does not reach it")
+                       .arg(argStr(wanted), argStr(address), argStr(port)));
 }
 
 lt::settings_pack BtSession::Impl::pack(const BtSettings& s) const

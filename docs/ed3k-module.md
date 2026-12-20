@@ -1070,7 +1070,8 @@ downloads them with `AddEd3kDownload`.
 - IPC (1140-1143, push 1180; 1100-1109 / 1150-1154 were taken by the hoster links):
   `GetEd3kDownloads`, `AddEd3kDownload` (root, size, name, category, paused),
   `AddEd3kDownloadLink` (`ed3k:file` without `bt=`, `parseFileLink`), `Ed3kDownloadControl`;
-  `PushEd3kDownloads` (a state push, at most once a second). A row's bar: `blocks` (the bitmap
+  `PushEd3kDownloads` (a state push, at most once a second; a GUI gets `{states}` only and asks
+  for the changes with `GetEd3kDownloads [since]`, `RowDelta.h`). A row's bar: `blocks` (the bitmap
   of held 256 KiB blocks as `BlockRuns`: LEB128 run lengths, set first), `blockSize`,
   `pending` (blocks asked for, while running), `avail` + `pieceSize` (a byte per 4 MiB piece:
   open sources holding it, from their `FileStatus.have`; only once one told it).

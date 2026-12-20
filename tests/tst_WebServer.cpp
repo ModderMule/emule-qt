@@ -266,14 +266,14 @@ public:
     {
         if (id == idA())
             return {{QStringLiteral("id"), id}, {QStringLiteral("name"), QStringLiteral("Alpha")},
-                    {QStringLiteral("state"), 3}, {QStringLiteral("size"), 100},
+                    {QStringLiteral("state"), 3}, {QStringLiteral("size"), 100}, {QStringLiteral("numFiles"), 3},
                     {QStringLiteral("done"), 40}, {QStringLiteral("hasMetadata"), true},
                     {QStringLiteral("rateDown"), 500}, {QStringLiteral("rateUp"), 0},
                     {QStringLiteral("paused"), false}, {QStringLiteral("error"), QString()},
                     {QStringLiteral("pieceMap"), QByteArray(4, '\x80')}};
         if (id == idB())
             return {{QStringLiteral("id"), id}, {QStringLiteral("name"), QStringLiteral("Beta")},
-                    {QStringLiteral("state"), 5}, {QStringLiteral("size"), 50},
+                    {QStringLiteral("state"), 5}, {QStringLiteral("size"), 50}, {QStringLiteral("numFiles"), 1},
                     {QStringLiteral("done"), 50}, {QStringLiteral("hasMetadata"), true},
                     {QStringLiteral("rateDown"), 0}, {QStringLiteral("rateUp"), 0},
                     {QStringLiteral("paused"), false}, {QStringLiteral("error"), QString()},
@@ -350,10 +350,13 @@ public:
 class FakeHosterBackend final : public HosterWebBackend {
 public:
     mutable QStringList calls;
+    QCborArray packaged;   ///< listed instead of the fixed items
 
     bool available() const override { return true; }
     QCborArray items() const override
     {
+        if (!packaged.isEmpty())
+            return packaged;
         return {QCborMap{{QStringLiteral("id"), 7}, {QStringLiteral("name"), QStringLiteral("<i>clip</i>.mkv")},
                          {QStringLiteral("host"), QStringLiteral("files.test")}, {QStringLiteral("size"), 200},
                          {QStringLiteral("done"), 50}, {QStringLiteral("speed"), 1000}, {QStringLiteral("state"), 5}},
@@ -428,6 +431,7 @@ public:
                 // single transfer mode row of another network: not listed
                 QCborMap{{QStringLiteral("root"), QStringLiteral("bt:xyz")}, {QStringLiteral("name"), QStringLiteral("t")}}};
     }
+    QCborArray kadContacts() const override { return {QCborMap{{QStringLiteral("id"), QStringLiteral("0a")}, {QStringLiteral("family"), 6}}}; }
     QCborArray creditPeers() const override { return {QCborMap{{QStringLiteral("address"), QStringLiteral("0x01")}}}; }
     AddResult add(const QString& hexRoot, qint64 size, const QString& name, int category, bool paused) override
     {
@@ -869,6 +873,7 @@ private slots:
     void webSearchForm_offlineSaysItWaits();
     void webSearchForm_keepsTheNetworkBoxes();
     void webHosterPage_listsAndActs();
+    void webHosterPage_packagesHoldTheirItems();
 #ifdef EMULE_HAVE_BITTORRENT
     void webTorrentsPage_listsAndActs();
 #endif
@@ -887,7 +892,7 @@ private slots:
     void webUi_friendsAddAndRemove();
     void webUi_remoteGuiScriptForAdminsWithoutToken();
     void webUi_schedulerAddsTogglesAndRemoves();
-    void webUi_ed3kPageListsAndActs();
+    void webUi_ed3kDownloadsAreInTransfers();
     // Operation table: new routes, validation, OpenAPI, events, MCP
     void api_healthNeedsNoKeyAndRepliesCarryTheContractVersion();
     void api_unknownRouteIsAJsonError();
@@ -4998,6 +5003,51 @@ void tst_WebServer::webHosterPage_listsAndActs()
     server->stop();
 }
 
+void tst_WebServer::webHosterPage_packagesHoldTheirItems()
+{
+    FakeHosterBackend fake;
+    const auto item = [](int id, int packageId, int state, int done, const QString& host) {
+        QCborMap m{{QStringLiteral("id"), id}, {QStringLiteral("name"), QStringLiteral("part%1.rar").arg(id)},
+                   {QStringLiteral("host"), host}, {QStringLiteral("size"), 100}, {QStringLiteral("done"), done},
+                   {QStringLiteral("state"), state}, {QStringLiteral("packageId"), packageId}};
+        if (packageId != 0)
+            m.insert(QStringLiteral("package"), QStringLiteral("<b>Pack%1</b>").arg(packageId));
+        return m;
+    };
+    // package 4's items are not next to each other
+    fake.packaged = {item(1, 4, 8, 100, QStringLiteral("a.test")), item(2, 0, 3, 0, QStringLiteral("a.test")),
+                     item(3, 4, 5, 50, QStringLiteral("b.test")), item(5, 6, 8, 100, QStringLiteral("a.test"))};
+    auto server = startServer(/*webUiEnabled*/ true, /*restApiEnabled*/ false,
+                              eMule::testing::projectDataDir() + QStringLiteral("/config/eMule.tmpl"),
+                              [&fake](WebServer& s, WebServerConfig& config) {
+        s.setHosterBackend(&fake);
+        config.adminPasswordHash = sha256Hex(QStringLiteral("admin-pw"));
+    });
+    const uint16 port = server->port();
+    const QString ses = webLogin(port, QStringLiteral("admin-pw"));
+    const QString page = rawGetBody(port, QStringLiteral("/?ses=%1&w=hoster").arg(ses));
+
+    // each package once, its items right after it and collapsed, the loose one by itself
+    QStringList order;
+    static const QRegularExpression rowRe(QStringLiteral("<tr class=\"tree-head\" data-group=\"(\\d+)\"|name=\"ids\" value=\"(\\d+)\""));
+    for (auto it = rowRe.globalMatch(page.section(QStringLiteral("data-filter=\"hosterpkg\""), 1).section(QStringLiteral("</table>"), 0, 0)); it.hasNext();) {
+        const auto m = it.next();
+        order << (m.captured(1).isEmpty() ? m.captured(2) : QLatin1Char('p') + m.captured(1));
+    }
+    QCOMPARE(order, (QStringList{QStringLiteral("p4"), QStringLiteral("1"), QStringLiteral("3"), QStringLiteral("2"),
+                                 QStringLiteral("p6"), QStringLiteral("5")}));
+    QCOMPARE(page.count(QStringLiteral("<tr class=\"tree-child\" data-in=\"4\"")), 2);
+    QCOMPARE(page.count(QStringLiteral("data-private=\"0\" hidden>")), 3);
+    const QString head = page.section(QStringLiteral("data-group=\"4\""), 1).section(QStringLiteral("</tr>"), 0, 0);
+    QVERIFY(head.contains(QStringLiteral("&lt;b&gt;Pack4&lt;/b&gt;</td>")));
+    QVERIFY(head.contains(QStringLiteral("a.test, b.test</td>")));
+    QVERIFY(head.contains(QStringLiteral("width:75.0%")));
+    QVERIFY(head.contains(QStringLiteral("Downloading, 1 of 2 complete")));
+    QVERIFY(!page.contains(QStringLiteral("[Hoster")));
+
+    server->stop();
+}
+
 #ifdef EMULE_HAVE_BITTORRENT
 void tst_WebServer::webTorrentsPage_listsAndActs()
 {
@@ -5019,6 +5069,16 @@ void tst_WebServer::webTorrentsPage_listsAndActs()
     QVERIFY(page.contains(QStringLiteral("width:40.0%")));
     QVERIFY(!page.contains(QStringLiteral("[Torrent")));
     QVERIFY(!page.contains(QStringLiteral("Availability")));   // no file table until one is picked
+
+    // file rows only under an expanded torrent of several files; nothing is asked for before
+    QVERIFY(!page.contains(QStringLiteral("data-in=")));
+    QVERIFY(!fake.calls.contains(QStringLiteral("details:") + FakeTorrentBackend::idA()));
+    page = rawGetBody(port, QStringLiteral("/?ses=%1&w=torrents&open=%2&open=%3&open=nope")
+                                .arg(ses, FakeTorrentBackend::idA(), FakeTorrentBackend::idB()));
+    QCOMPARE(page.count(QStringLiteral("data-in=\"%1\"").arg(FakeTorrentBackend::idA())), 3);
+    QVERIFY(!page.contains(QStringLiteral("data-in=\"%1\"").arg(FakeTorrentBackend::idB())));
+    QVERIFY(page.indexOf(QStringLiteral("data-in=")) < page.indexOf(QStringLiteral("Beta")));
+    QVERIFY(!page.contains(QStringLiteral("[Torrent")));
 
     // the name links to its file table, with qBittorrent's availability column
     const QString idUrl = QString::fromLatin1(QUrl::toPercentEncoding(FakeTorrentBackend::idA()));
@@ -5612,7 +5672,7 @@ void tst_WebServer::webUi_schedulerAddsTogglesAndRemoves()
     server->stop();
 }
 
-void tst_WebServer::webUi_ed3kPageListsAndActs()
+void tst_WebServer::webUi_ed3kDownloadsAreInTransfers()
 {
     FakeEd3kBackend ed3k;
     auto server = startServer(true, false, eMule::testing::projectDataDir() + QStringLiteral("/config/eMule.tmpl"),
@@ -5622,20 +5682,44 @@ void tst_WebServer::webUi_ed3kPageListsAndActs()
     });
     const uint16 port = server->port();
     const QString ses = webLogin(port, QStringLiteral("admin-pw"));
-    QString page = rawGetBody(port, QStringLiteral("/?ses=%1&w=ed3k").arg(ses));
-    QVERIFY(page.contains(QStringLiteral("nav-tab active\" ><a href=\"?w=ed3k\"")));
+    const QString transferUrl = QStringLiteral("/?ses=%1&w=transfer").arg(ses);
+    const QString ed3kUrl = QStringLiteral("/?ses=%1&w=ed3k").arg(ses);
+    const QString root = FakeEd3kBackend::root();
+
+    QString page = rawGetBody(port, transferUrl);
     QVERIFY(page.contains(QStringLiteral("film.mkv")));
+    QVERIFY(page.contains(QStringLiteral("name=\"file\" value=\"%1\"").arg(root)));
     QVERIFY(page.contains(QStringLiteral("data-status=\"paused\"")));
     QVERIFY(page.contains(QStringLiteral("width:25.0%")));
+    QVERIFY(page.contains(QStringLiteral("<td class=\"center opt\">ed3k</td>")));
+    QVERIFY(page.contains(QStringLiteral("data-live=\"dlcount\">1<")));   // the join's row is not one
+    QVERIFY(!page.contains(QStringLiteral("[Download")));
+
+    // the ed3k page: the network only
+    page = rawGetBody(port, ed3kUrl);
+    QVERIFY(page.contains(QStringLiteral("nav-tab active\" ><a href=\"?w=ed3k\"")));
+    QVERIFY(page.contains(QStringLiteral("id=\"ui-ed3k\"")));
+    QVERIFY(!page.contains(QStringLiteral("film.mkv")));
     QVERIFY(!page.contains(QStringLiteral("[Ed3k")));
 
-    sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses),
-            QString(QStringLiteral("w=ed3k&op=resume&ids=") + FakeEd3kBackend::root() + QStringLiteral("&ids=nothex")).toLatin1(), kForm);
-    QCOMPARE(ed3k.calls, QStringList{QStringLiteral("control:%1:1:0").arg(FakeEd3kBackend::root())});
-    ed3k.calls.clear();
-    sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses),
-            (QStringLiteral("w=ed3k&op=priohigh&ids=") + FakeEd3kBackend::root()).toLatin1(), kForm);
-    QCOMPARE(ed3k.calls, QStringList{QStringLiteral("control:%1:3:2").arg(FakeEd3kBackend::root())});
+    const auto act = [&](const QString& form) {
+        ed3k.calls.clear();
+        sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), (QStringLiteral("w=transfer&") + form).toLatin1(), kForm);
+        return ed3k.calls;
+    };
+    const QString file = QStringLiteral("&file=") + root;
+    const auto control = [&](int action, int arg) {
+        return QStringList{QStringLiteral("control:%1:%2:%3").arg(root).arg(action).arg(arg)};
+    };
+    QCOMPARE(act(QStringLiteral("op=resume&file=nothex") + file), control(1, 0));
+    QCOMPARE(act(QStringLiteral("op=stop") + file), control(0, 0));
+    QCOMPARE(act(QStringLiteral("op=priohigh") + file), control(3, 2));
+    QCOMPARE(act(QStringLiteral("op=cancel") + file), control(2, 0));
+    QCOMPARE(act(QStringLiteral("op=category&cat=0") + file), control(4, 0));
+    QCOMPARE(act(QStringLiteral("op=category&cat=99") + file), QStringList{});
+    QCOMPARE(act(QStringLiteral("op=prioauto") + file), QStringList{});
+    QVERIFY(rawGetBody(port, transferUrl).contains(QStringLiteral("did not take it")));
+    QCOMPARE(act(QStringLiteral("op=clearcompleted")), QStringList{QStringLiteral("control::5:0")});
 
     // the add form files into a category
     const QList<DownloadCategory> savedCats = m_preferences->categories();
@@ -5643,12 +5727,12 @@ void tst_WebServer::webUi_ed3kPageListsAndActs()
     DownloadCategory movies;
     movies.title = QStringLiteral("<b>Movies</b>");
     m_preferences->setCategories({DownloadCategory{}, movies});
-    page = rawGetBody(port, QStringLiteral("/?ses=%1&w=ed3k").arg(ses));
+    page = rawGetBody(port, QStringLiteral("/?ses=%1&w=addlink").arg(ses));
     QVERIFY(page.contains(QStringLiteral("<option value=\"1\">&lt;b&gt;Movies&lt;/b&gt;</option>")));
     QVERIFY(page.contains(QStringLiteral("name=\"newcat\"")) && !page.contains(QStringLiteral("[Category")));
     const auto add = [&](const QByteArray& extra) {
         ed3k.lastCategory = -1;
-        sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), "w=ed3k&op=add&links=ed3k%3A%2F%2Fx" + extra, kForm);
+        sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), "w=add&links=ed3k%3Afile%3Fb3%3Dx" + extra, kForm);
         return ed3k.lastCategory;
     };
     QCOMPARE(add("&cat=1"), 1);
@@ -5658,8 +5742,8 @@ void tst_WebServer::webUi_ed3kPageListsAndActs()
     QCOMPARE(m_preferences->categoryCount(), 2);
 
     ed3k.on = false;
-    page = rawGetBody(port, QStringLiteral("/?ses=%1&w=ed3k").arg(ses));
-    QVERIFY(page.contains(QStringLiteral("ed3k is off.")));
+    QVERIFY(rawGetBody(port, ed3kUrl).contains(QStringLiteral("ed3k is off.")));
+    QVERIFY(!rawGetBody(port, transferUrl).contains(QStringLiteral("film.mkv")));
     server->stop();
 }
 
@@ -5971,6 +6055,8 @@ void tst_WebServer::restEd3kRoutes()
     QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/ed3k/downloads")).statusCode, 503);
     const QString creditPeers = QStringLiteral("/api/v1/ed3k/credit-peers");
     QCOMPARE(sendRequest("GET", creditPeers).statusCode, 503);
+    const QString nodes = QStringLiteral("/api/v1/ed3k/nodes");
+    QCOMPARE(sendRequest("GET", nodes).statusCode, 503);
 
     FakeEd3kBackend fake;
     m_webServer->setEd3kBackend(&fake);
@@ -5978,6 +6064,10 @@ void tst_WebServer::restEd3kRoutes()
     const QString root = FakeEd3kBackend::root();
     const QString item = QStringLiteral("/api/v1/ed3k/downloads/") + root;
 
+    QCOMPARE(sendRequest("GET", nodes, {}, false).statusCode, 401);
+    const QJsonArray contacts = sendRequest("GET", nodes).json.object().value(QStringLiteral("items")).toArray();
+    QCOMPARE(contacts.size(), 1);
+    QCOMPARE(contacts.at(0).toObject().value(QStringLiteral("family")).toInt(), 6);
     QVERIFY(sendRequest("GET", creditPeers, {}, false).statusCode == 401);
     const QJsonArray peers = sendRequest("GET", creditPeers).json.object().value(QStringLiteral("items")).toArray();
     QCOMPARE(peers.size(), 1);

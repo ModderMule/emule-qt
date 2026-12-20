@@ -61,8 +61,13 @@ inline void open(IpcClient* ipc, QObject* context, int tcpPort, int udpPort)
                                          const Ipc::IpcMessage& resp) {
         if (!guard)
             return;
-        const QCborMap ed2k = resp.fieldMap(1).value(QStringLiteral("ed2k")).toMap();
-        QDesktopServices::openUrl(url(tcpPort, udpPort,
+        const QCborMap info = resp.fieldMap(1);
+        const QCborMap ed2k = info.value(QStringLiteral("ed2k")).toMap();
+        // the ports the core uses now, not the ones in the dialog
+        const QCborMap client = info.value(QStringLiteral("client")).toMap();
+        const int tcp = int(client.value(QStringLiteral("tcpPort")).toInteger());
+        const int udp = int(client.value(QStringLiteral("udpPort")).toInteger());
+        QDesktopServices::openUrl(url(tcp != 0 ? tcp : tcpPort, tcp != 0 ? udp : udpPort,
                                       ed2k.value(QStringLiteral("publicIPv4")).toString(),
                                       ed2k.value(QStringLiteral("publicIPv6")).toString()));
     });
@@ -120,6 +125,9 @@ public:
         switch (static_cast<Failure>(code)) {
         case Failure::BtNotRunning:
             return tr("BitTorrent is not running, so its port cannot be tested.");
+        case Failure::BtNotListening:
+            return tr("BitTorrent is running but has no open TCP port, so nobody can connect to it. "
+                      "The Torrent log says why the port could not be opened.");
         case Failure::Ed3kNotRunning:
             return tr("The ed3k node is not running, so its port cannot be tested.");
         case Failure::NoProbe:
@@ -234,7 +242,44 @@ public:
             head += QLatin1Char(' ') + tr("The website's test packets did not arrive.");
         head += boundNote(result);
         head += filterNote(result, all);
-        return head + QStringLiteral("\n\n") + details.join(QStringLiteral("\n\n"));
+        return head + QStringLiteral("\n\n") + details.join(QStringLiteral("\n\n")) + listenText(result);
+    }
+
+    /// The addresses and ports the core listens on now, as a last paragraph; empty from an
+    /// older core. @p result is the map of a result or of an Error.
+    [[nodiscard]] static QString listenText(const QCborMap& result)
+    {
+        if (!result.contains(QStringLiteral("listeners")))
+            return {};
+        const qint64 wanted = result.value(QStringLiteral("configuredPort")).toInteger();
+        QStringList tcp, udp, moved;
+        for (const QCborValue& v : result.value(QStringLiteral("listeners")).toArray()) {
+            const QCborMap m = v.toMap();
+            const QString address = m.value(QStringLiteral("address")).toString();
+            const qint64 port = m.value(QStringLiteral("port")).toInteger();
+            QString text;
+            if (address == QLatin1String("*"))
+                text = tr("port %1 on all addresses").arg(port);
+            else if (address.contains(QLatin1Char(':')))
+                text = QStringLiteral("[%1]:%2").arg(address, QString::number(port));
+            else
+                text = QStringLiteral("%1:%2").arg(address, QString::number(port));
+            (m.value(QStringLiteral("tcp")).toBool() ? tcp : udp) << text;
+            if (wanted != 0 && port != wanted && !moved.contains(address))
+                moved << address;
+        }
+        if (tcp.isEmpty() && udp.isEmpty())
+            return QStringLiteral("\n\n") + tr("The core is not listening on any port for this network.");
+        QString out = QStringLiteral("\n\n") + tr("The core is listening on:");
+        if (!tcp.isEmpty())
+            out += QLatin1Char('\n') + tr("TCP: %1").arg(tcp.join(QStringLiteral(", ")));
+        if (!udp.isEmpty())
+            out += QLatin1Char('\n') + tr("UDP: %1").arg(udp.join(QStringLiteral(", ")));
+        if (!moved.isEmpty())
+            out += QLatin1Char('\n')
+                   + tr("Port %1 from Options is used by another program on %2, so another port was opened there. "
+                        "Close that program or choose another port.").arg(QString::number(wanted), moved.join(QStringLiteral(", ")));
+        return out;
     }
 
     /// Runs the test of @p network on the daemon and shows the answer. @p button reads
@@ -275,7 +320,7 @@ public:
                 return;
             }
             if (resp.type() == Ipc::IpcMsgType::Error) {
-                QMessageBox::warning(guard, tr("Test Ports"), failureText(int(resp.fieldInt(0)), resp.fieldString(1)));
+                QMessageBox::warning(guard, tr("Test Ports"), failureText(int(resp.fieldInt(0)), resp.fieldString(1)) + listenText(resp.fieldMap(2)));
                 return;
             }
             if (!resp.fieldBool(0)) {

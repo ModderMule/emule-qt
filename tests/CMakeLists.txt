@@ -1827,6 +1827,26 @@ target_include_directories(tst_Ed3kDownloadRows PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_link_libraries(tst_Ed3kDownloadRows PRIVATE Qt6::Widgets)
 
+# GetDownloads with a serial: rows changed since the last reply, both sides
+emule_add_test(tst_DownloadDelta FOLDER "Gui"
+    SOURCES tst_DownloadDelta.cpp
+            "${CMAKE_SOURCE_DIR}/src/daemon/DownloadDelta.cpp"
+    LIBRARIES eMule::Ipc)
+target_include_directories(tst_DownloadDelta PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/daemon"
+    "${CMAKE_SOURCE_DIR}/src/gui")
+target_link_libraries(tst_DownloadDelta PRIVATE Qt6::Widgets)
+
+# The same for lists without a change counter (ed3k downloads, Known Clients)
+emule_add_test(tst_RowDelta FOLDER "Gui"
+    SOURCES tst_RowDelta.cpp
+            "${CMAKE_SOURCE_DIR}/src/daemon/KnownClientRows.cpp"
+    LIBRARIES eMule::Ipc)
+target_include_directories(tst_RowDelta PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/daemon"
+    "${CMAKE_SOURCE_DIR}/src/gui")
+target_link_libraries(tst_RowDelta PRIVATE Qt6::Widgets)
+
 # The shared-files list updated in place: diff of a new list, single-row pushes.
 emule_add_test(tst_SharedFilesModel FOLDER "Gui"
     SOURCES tst_SharedFilesModel.cpp

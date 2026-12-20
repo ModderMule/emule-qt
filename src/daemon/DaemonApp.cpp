@@ -1941,11 +1941,17 @@ void DaemonApp::stop()
     announce("files");
     BackgroundFileWriter::instance().flush();
 #ifdef EMULE_HAVE_BITTORRENT
-    // last: a slow network mount may hold it up to the quit deadline, all else is saved by now
+    // last: writes to a slow network mount may hold it up to the quit deadline, all else is
+    // saved by now. Reads there are not waited for (main() leaves with _Exit then)
     if (m_btSession && m_btSession->isClosing()) {
         thePrefs.save();
-        logInfo(QStringLiteral("Waiting for BitTorrent's last disk reads and writes..."));
+        logInfo(QStringLiteral("Waiting for BitTorrent's last disk writes..."));
         announce("bt");
+        if (m_diskWaitHook)
+            m_diskWaitHook(true);
+        m_leftThreads = !m_btSession->waitForWrites();
+        if (m_diskWaitHook)
+            m_diskWaitHook(false);
     }
     m_btSession.reset();
     // after libtorrent: its SAM sessions close first. SIGTERM, then a kill after 2 s

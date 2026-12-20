@@ -164,6 +164,7 @@ private slots:
     void aMovedPartFileGoesOnInItsNewFolder();
     void anOldStateFileMovesToMetFiles();
     void theIpcListsAndControls();
+    void theIpcSendsOnlyChanges();
     void cancelDeletesACompleteFile();
     void autoClearDropsTheRowKeepsTheFile();
     void aLostSourceHoldsNoSlotAndIsSearchedAgain();
@@ -620,6 +621,8 @@ void tst_Ed3kDownloads::blockValuesOutliveTwoRestarts()
     d.setSearchEnabled(false);
     d.setDirs(temp, in);
     d.start();
+    if (!kept)
+        d.setHashWait(1);   // 5 s
     QSignalSpy done(&d, &Ed3kDownloads::completed);
     QVERIFY(d.resume(a.root));
     const std::uint64_t held = d.info(a.root)->done;
@@ -1000,6 +1003,82 @@ void tst_Ed3kDownloads::theIpcListsAndControls()
 
 // Ed3kDownloadControl 7 = eD2K Cancel/Delete: a complete file goes off disk with its row;
 // 2 (Clear Completed) only drops the row; 7 on an unfinished one cancels it
+void tst_Ed3kDownloads::theIpcSendsOnlyChanges()
+{
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("t")), QDir(db.path()).filePath(QStringLiteral("i")));
+    d.start();
+    Ed3kDownloadsBridge::setDownloads(&d);
+    const auto off = qScopeGuard([&] {
+        Ed3kDownloadsBridge::setDownloads(nullptr);
+        d.stop();
+    });
+
+    std::vector<::ed3k::Root> roots;
+    for (int i = 0; i < 20; ++i) {
+        Ed3kDownloadSpec spec;
+        spec.root.bytes.fill(std::uint8_t(i + 1));
+        spec.size = 3 * kBlock;
+        spec.name = QStringLiteral("file %1.bin").arg(i);
+        spec.paused = true;
+        QVERIFY(d.add(spec).has_value());
+        roots.push_back(spec.root);
+    }
+
+    // a client: what it holds is what the whole list says, after every step
+    RowDelta<QString> delta;
+    uint64 since = 0;
+    QMap<QString, QCborMap> held;
+    qsizetype sent = 0;
+    const auto poll = [&] {
+        const QCborMap r = Ed3kDownloadsBridge::changesToCbor(delta, since, 0);
+        since = uint64(r.value(QStringLiteral("serial")).toInteger());
+        for (const auto& key : r.value(QStringLiteral("removed")).toArray())
+            held.remove(key.toString());
+        const QCborArray rows = r.value(QStringLiteral("rows")).toArray();
+        sent = rows.size();
+        for (const auto& row : rows)
+            held[row.toMap().value(QStringLiteral("root")).toString()] = row.toMap();
+        QMap<QString, QCborMap> core;
+        for (const auto& row : Ed3kDownloadsBridge::listToCbor().value(QStringLiteral("downloads")).toArray())
+            core[row.toMap().value(QStringLiteral("root")).toString()] = row.toMap();
+        return held == core;
+    };
+    QVERIFY(poll());
+    QCOMPARE(sent, 20);
+    QVERIFY(poll());
+    QCOMPARE(sent, 0);
+
+    const auto& root = roots[6];
+    const auto only = [&](bool done) { return done && poll() && sent == 1; };
+    QVERIFY(only(d.setPriority(root, 3)));
+    QVERIFY(only(d.setCategory(root, 2)));
+    QVERIFY(only(d.setPreviewPrio(root, true)));
+    QVERIFY(only(d.setSourceLimit(root, 40)));
+    QVERIFY(only(d.rename(root, QStringLiteral("renamed.bin")).has_value()));
+    QVERIFY(only(d.setOwner(root, QStringLiteral("other"))));
+    const qint64 states = Ed3kDownloadsBridge::statesStamp();
+    QVERIFY(only(d.resume(root)));
+    QVERIFY(Ed3kDownloadsBridge::statesStamp() != states);
+    QVERIFY(only(d.pause(root)));
+    QCOMPARE(Ed3kDownloadsBridge::statesStamp(), states);
+    QVERIFY(d.cancel(root));
+    QVERIFY(poll());
+    QCOMPARE(sent, 0);
+    QCOMPARE(held.size(), 19);
+    Ed3kDownloadSpec again;
+    again.root = root;
+    again.size = kBlock;
+    again.name = QStringLiteral("again.bin");
+    again.paused = true;
+    QVERIFY(only(d.add(again).has_value()));
+    QCOMPARE(held.size(), 20);
+}
+
 void tst_Ed3kDownloads::cancelDeletesACompleteFile()
 {
     const QByteArray one = payload(int(2 * kBlock + 5), 7);
@@ -1117,7 +1196,8 @@ void tst_Ed3kDownloads::aLostSourceHoldsNoSlotAndIsSearchedAgain()
 
     a.shared->stop();
     a.session.stop();
-    QTRY_COMPARE_WITH_TIMEOUT(d.info(a.root)->transferring, 0, 90000);   // its connection times out
+    b.setStallTimeout(1);   // 20 s
+    QTRY_COMPARE_WITH_TIMEOUT(d.info(a.root)->transferring, 0, 90000);   // given up as stalled
     QCOMPARE(d.info(a.root)->sources, 1);   // the core comes back to it
     QVERIFY(std::ranges::none_of(d.info(a.root)->pending, std::identity{}));
     QVERIFY(d.sourceSearches() > before);

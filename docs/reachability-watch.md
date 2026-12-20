@@ -75,3 +75,5 @@ IP filter (#266): first `GET porttest/source` (plugin ≥ 1.9.0) → server's eg
 `PortTestGate` lets them past the filter (TCP accept + client UDP) until the reply (≤ 50 s). Other
 filter hits meanwhile → result `filterHits`; exempted server addresses the filter matches →
 `serverFiltered`. Plugin ≥ 1.9.0: link closed before a byte = `dropped` (unknown, not closed).
+Every result and error of the three tests has `listeners` [{address, port, tcp}]: the sockets open now.
+BitTorrent also `configuredPort`: where it is in use, libtorrent opens the next port on that address only (#340).

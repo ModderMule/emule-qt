@@ -142,6 +142,8 @@ public:
     [[nodiscard]] std::vector<SourceInfo> sourcesOf(const ffi::Root& root) const;
     /// Nodes where @p root waits for another download's turn (eD2K's A4AF source count).
     [[nodiscard]] int waitingFor(const ffi::Root& root) const;
+    /// The roots of this join with a waitingFor() above 0.
+    [[nodiscard]] std::set<ffi::Root> waitingRoots() const;
     /// sourcesOf @p root in every join of @p session.
     [[nodiscard]] static std::vector<SourceInfo> sourcesAt(const Ed3kSession& session, const ffi::Root& root);
     /// Download source @p node of @p key in any join of @p session; nullopt: no stream there.

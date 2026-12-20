@@ -98,6 +98,8 @@ SOURCES += \
     BtBridge.cpp \
     BtShareGuard.cpp \
     BtUploadFilter.cpp \
+    DownloadDelta.cpp \
+    KnownClientRows.cpp \
     BtCreateBridge.cpp \
     BtFileIndex.cpp \
     LandedFiles.cpp \
@@ -160,6 +162,9 @@ HEADERS += \
     BtBridge.h \
     BtShareGuard.h \
     BtUploadFilter.h \
+    DownloadDelta.h \
+    KnownClientRows.h \
+    RowDelta.h \
     BtCreateBridge.h \
     BtFileIndex.h \
     LandedFiles.h \

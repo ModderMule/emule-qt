@@ -8,8 +8,10 @@
 #include "app/AppConfig.h"
 #include "app/AppContext.h"
 #include "net/BindAddress.h"
+#include "net/ClientUDPSocket.h"
 #include "net/GuardedNetworkAccessManager.h"
 #include "net/HttpDefaults.h"
+#include "net/ListenSocket.h"
 #include "net/PortTestApi.h"
 #include "net/PortTestGate.h"
 #include "ipfilter/IPFilter.h"
@@ -129,6 +131,35 @@ QCborMap resultMap(const PortTestApi::Request& req, const QCborArray& targets)
         m.insert(QStringLiteral("bindInterface"), r.friendlyName.isEmpty() ? r.selector : r.friendlyName);
     }
     return m;
+}
+
+/// `listeners`: the sockets @p network has open now; BitTorrent also `configuredPort`, which
+/// libtorrent leaves for another one where it is in use.
+void insertListeners(QCborMap& out, PortTestApi::Network network)
+{
+    QCborArray all;
+    const auto add = [&all](const QList<QHostAddress>& addresses, quint16 port, bool tcp) {
+        for (const QHostAddress& a : addresses)
+            all.append(PortTestApi::listener(a, port, tcp));
+    };
+    switch (network) {
+    case PortTestApi::Network::BitTorrent:
+        all = BtBridge::listenSockets();
+        out.insert(QStringLiteral("configuredPort"), qint64(thePrefs.btListenPort()));
+        break;
+    case PortTestApi::Network::Ed3k:
+        add(Ed3kBridge::boundAddresses(), Ed3kBridge::udpPort(), false);
+        break;
+    case PortTestApi::Network::Ed2k:
+        if (theApp.listenSocket)
+            add(theApp.listenSocket->boundAddresses(), theApp.listeningTcpPort(), true);
+        if (theApp.clientUDP)
+            add(theApp.clientUDP->socket().boundAddresses(), theApp.listeningUdpPort(), false);
+        break;
+    default:
+        return;
+    }
+    out.insert(QStringLiteral("listeners"), PortTestApi::shownListeners(all));
 }
 
 QString networkName(PortTestApi::Network network)
@@ -377,8 +408,14 @@ void start(PortTestApi::Request req, std::shared_ptr<Ed3kRun> run, Done done)
 
 } // namespace
 
-void run(int network, Done done)
+void run(int network, Done callback)
 {
+    // every answer says what the core listens on, a failed test above all (#340)
+    Done done = [network, callback = std::move(callback)](bool ok, const QCborMap& result, int failure, const QString& detail) {
+        QCborMap out = result;
+        insertListeners(out, static_cast<PortTestApi::Network>(network));
+        callback(ok, out, failure, detail);
+    };
     const auto fail = [&done](PortTestApi::Failure f, const QString& detail) { done(false, {}, int(f), detail); };
     PortTestApi::Request req;
     req.network = static_cast<PortTestApi::Network>(network);
@@ -389,7 +426,10 @@ void run(int network, Done done)
     case PortTestApi::Network::BitTorrent:
         req.tcpPort = req.udpPort = BtBridge::listenPort();
         if (req.tcpPort == 0) {
-            fail(PortTestApi::Failure::BtNotRunning, QStringLiteral("BitTorrent is not running"));
+            if (BtBridge::running())
+                fail(PortTestApi::Failure::BtNotListening, QStringLiteral("BitTorrent has no open TCP port"));
+            else
+                fail(PortTestApi::Failure::BtNotRunning, QStringLiteral("BitTorrent is not running"));
             return;
         }
         break;

@@ -10,6 +10,7 @@
 #include "utils/RatingIcons.h"
 #include "utils/StringUtils.h"
 
+#include <QSet>
 #include <QCborArray>
 #include <QFont>
 #include <QHash>
@@ -701,8 +702,9 @@ QString usenetPriorityName(int priority)
     }
 }
 
-void UsenetQueueModel::setItems(const QList<UsenetItemRow>& items)
+void UsenetQueueModel::applyRows(const QList<UsenetItemRow>& items, const QStringList& removed, bool full)
 {
+    const QSet<QString> gone(removed.cbegin(), removed.cend());
     QHash<QString, qsizetype> incoming;
     incoming.reserve(items.size());
     for (qsizetype i = 0; i < items.size(); ++i)
@@ -710,7 +712,10 @@ void UsenetQueueModel::setItems(const QList<UsenetItemRow>& items)
 
     // Phase 1: drop departed rows, bottom-up and a run at a time. internalId encodes the
     // parent's row index, so removing top-down invalidates every surviving child's id.
-    const auto left = [&](int row) { return !incoming.contains(m_items[size_t(row)].id); };
+    const auto left = [&](int row) {
+        const QString& id = m_items[size_t(row)].id;
+        return (full || gone.contains(id)) && !incoming.contains(id);
+    };
     for (int last = int(m_items.size()) - 1; last >= 0; --last) {
         if (!left(last))
             continue;
@@ -725,9 +730,15 @@ void UsenetQueueModel::setItems(const QList<UsenetItemRow>& items)
 
     // Phase 2: update survivors in place; taken out of `incoming`, what stays is new.
     ChangedRows changed;
-    for (int row = 0; row < int(m_items.size()); ++row)
-        if (updateRow(row, items[incoming.take(m_items[size_t(row)].id)]))
+    for (int row = 0; row < int(m_items.size()); ++row) {
+        const auto it = incoming.constFind(m_items[size_t(row)].id);
+        if (it == incoming.cend())
+            continue;
+        const UsenetItemRow& fresh = items[it.value()];
+        incoming.erase(it);
+        if (updateRow(row, fresh))
             changed.add(row);
+    }
     changed.flush([this](int first, int last) { emit dataChanged(index(first, 0), index(last, ColCount - 1)); });
 
     // Phase 3: append arrivals in one batch.

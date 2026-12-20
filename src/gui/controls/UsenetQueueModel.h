@@ -24,6 +24,7 @@
 #include <QCborMap>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <vector>
 
@@ -301,7 +302,9 @@ public:
 
     /// Replace the whole queue, incrementally. Rows that survive are updated in
     /// place; only genuine arrivals and departures move.
-    void setItems(const QList<UsenetItemRow>& items);
+    void setItems(const QList<UsenetItemRow>& items) { applyRows(items, {}, true); }
+    /// A reply: @p full = @p items is all there is, else those changed and the ids @p removed.
+    void applyRows(const QList<UsenetItemRow>& items, const QStringList& removed, bool full);
 
     /// Apply one pushed row, inserting it if it is new.
     void upsertItem(const UsenetItemRow& item);

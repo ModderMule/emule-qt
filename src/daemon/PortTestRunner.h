@@ -15,7 +15,7 @@
 namespace eMule::PortTestRunner {
 
 /// Ok: the result map {network, tcpPort?, udpPort, targets}; else a PortTestApi::Failure and
-/// an English detail (IPC stays untranslated; the GUI words the code).
+/// an English detail, the map then holding only `listeners` / `configuredPort` (IPC stays untranslated; the GUI words the code).
 using Done = std::function<void(bool ok, const QCborMap& result, int failure, const QString& detail)>;
 
 /// Starts the test of @p network (PortTestApi::Network). @p done runs once, on this thread.

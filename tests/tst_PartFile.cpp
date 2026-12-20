@@ -117,6 +117,7 @@ private slots:
     void writePartStatus_bufferedPartIsNotAdvertised();
     void loadPartFile_discardsAHashsetNotMatchingTheFileHash();
     void savePartFile_keepsCountersPast4GiB();
+    void savePartFile_writesOnlyChanges();
     void validSourcesCount_countsMfcStates();
     void updatePartsInfo_rebuildsFrequencyAndCompleteCount();
     void lastSeenComplete_setWhenEveryPartHasASource();
@@ -3424,6 +3425,55 @@ void tst_PartFile::loadPartFile_discardsAHashsetNotMatchingTheFileHash()
     QVERIFY(md4equ(bad.fileHash(), pf.fileHash()));
     QVERIFY(bad.isMD4HashsetNeeded());
     QCOMPARE(bad.fileIdentifier().getAvailableMD4PartHashCount(), uint16{0});
+}
+
+// A stop saves every download: 30000 unchanged ones, each synced, ran past the quit deadline.
+void tst_PartFile::savePartFile_writesOnlyChanges()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/unchanged");
+    QDir().mkpath(tempDir);
+    PartFile pf;
+    pf.setFileName(QStringLiteral("unchanged.bin"));
+    pf.setFileSize(10000);
+    const uint8 hash[16] = {4, 4, 4, 4, 5, 5, 5, 5, 1};
+    pf.setFileHash(hash);
+    QVERIFY(pf.createPartFile(tempDir));
+    auto& writer = BackgroundFileWriter::instance();
+    const QString met = pf.fullName();
+    const QString bak = met + QStringLiteral(".bak");   // every write rotates one in
+    QVERIFY(pf.savePartFile());
+    writer.flush();
+    QFile::remove(bak);
+
+    QVERIFY(pf.savePartFile());
+    writer.flush();
+    QVERIFY(!QFile::exists(bak));
+
+    // synced save: a file this young may still be in the OS cache only
+    const bool wasClosing = std::exchange(theApp.closing, true);
+    const auto restore = qScopeGuard([wasClosing] { theApp.closing = wasClosing; });
+    if (theApp.commitFilesNow()) {
+        QVERIFY(pf.savePartFile());
+        writer.flush();
+        QVERIFY(QFile::exists(bak));
+        QFile::remove(bak);
+        QFile old(met);
+        QVERIFY(old.open(QIODevice::ReadWrite));
+        QVERIFY(old.setFileTime(QDateTime::currentDateTime().addSecs(-600), QFileDevice::FileModificationTime));
+        old.close();
+        QVERIFY(pf.savePartFile());
+        writer.flush();
+        QVERIFY(!QFile::exists(bak));
+    }
+
+    // a change is written, the version before kept
+    pf.setCategory(3);
+    QVERIFY(pf.savePartFile());
+    writer.flush();
+    QVERIFY(QFile::exists(bak));
+    PartFile loaded;
+    QCOMPARE(loaded.loadPartFile(tempDir, pf.partMetFileName()), PartFileLoadResult::LoadSuccess);
+    QCOMPARE(loaded.category(), 3u);
 }
 
 // L6: MFC writes FT_CORRUPTED/FT_COMPRESSION as uint64 for large files; a uint32

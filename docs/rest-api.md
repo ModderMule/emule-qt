@@ -118,6 +118,7 @@ and on each row of a torrent's file table.
 |---|---|---|
 | `/downloads`, `/shared`, `/servers`, `/kad`, `/search` | eD2K and Kad | — |
 | `/ed3k/downloads` | ed3k downloads, by 64-hex root: list, add `ed3k:` links, pause/resume, rename, priority, category, move, cancel | ed3k on |
+| `/ed3k/nodes` | the ed3k Kad routing table, one row per node | ed3k on |
 | `/usenet` | Usenet queue | Usenet on |
 | `/torrents` | BitTorrent | a BitTorrent build, BitTorrent on |
 | `/hoster` | hoster/web-link downloads: list, add links (optional package), DLC/RSDF/CCF container (base64), pause/resume/retry, remove; `/hoster/{id}/proxy` (GET details, POST proxy download with `confirm`, plus `allowPrivateLink` for a `linkLooksPrivate` row) and `/proxy/stop`; `/hoster-proxy/cache` (list) and `/{link}/seed`, `/remove`, `/export` | ed3k on + hoster resolver |
