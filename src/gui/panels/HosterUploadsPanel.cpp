@@ -18,6 +18,7 @@
 #include "utils/PanelPoller.h"
 #include "utils/StringUtils.h"
 
+#include <QDir>
 #include <QCborArray>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -319,6 +320,9 @@ void HosterUploadsPanel::fillJob(QTreeWidgetItem* row, const QCborMap& job)
             to << h;
     if (!to.isEmpty())
         status = tr("Uploading to %1").arg(to.join(QStringLiteral(", ")));
+    // a finished one needs no files: only an upload waits for its disk
+    if (const QString gone = str(job, "missing"); !gone.isEmpty() && state != u"done")
+        status = tr("Files missing: %1 is not available").arg(QDir::toNativeSeparators(gone));
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
 

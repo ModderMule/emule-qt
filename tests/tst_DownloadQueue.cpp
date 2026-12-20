@@ -97,6 +97,7 @@ private slots:
     void construction_empty();
     void addDownload_basic();
     void addDownload_paused();
+    void storage_unpluggedIsMissingAndGoesOnByItself();
     void addDownloadFromED2KLink_refusesMetaHash();
     void addDownloadFromED2KLink_emptyTempDirUsesDefault();
     void addDownloadFromED2KLink_keepsWebSeedAcrossReload();
@@ -709,6 +710,78 @@ void tst_DownloadQueue::cancelFile_deletesACompletedFileFromDisk()
     kfl.clear();
 }
 
+
+// The Temp and incoming folders go (disk unplugged) and come back: idle files too, a pause stays
+void tst_DownloadQueue::storage_unpluggedIsMissingAndGoesOnByItself()
+{
+    KnownFileList kfl;
+    const QString knownDir = m_tempDir.path() + QStringLiteral("/known_storage");
+    QDir().mkpath(knownDir);
+    kfl.init(knownDir);
+    const QString disk = m_tempDir.path() + QStringLiteral("/disk");
+    const QString off = m_tempDir.path() + QStringLiteral("/disk_off");
+    const QString temp = disk + QStringLiteral("/Temp");
+    const QString incoming = disk + QStringLiteral("/Incoming");
+    QVERIFY(QDir().mkpath(temp) && QDir().mkpath(incoming + QStringLiteral("/own")));
+    const QString wasIncoming = thePrefs.incomingDir();
+    thePrefs.setIncomingDir(incoming);
+    const auto restore = qScopeGuard([&] { thePrefs.setIncomingDir(wasIncoming); });
+
+    DownloadQueue dq;
+    dq.setKnownFileList(&kfl);
+    const auto add = [&](uint8 id) {
+        uint8 hash[16] = {0x5D, id};
+        auto* pf = new PartFile;
+        pf->setFileName(QStringLiteral("s%1.bin").arg(id));
+        pf->setFileSize(1000);
+        pf->setFileHash(hash);
+        if (!pf->createPartFile(temp))
+            qFatal("no part file");
+        dq.addDownload(pf);
+        return pf;
+    };
+    PartFile* running = add(1);
+    PartFile* paused = add(2);
+    paused->pauseFile();
+    PartFile* done = add(3);
+    done->setFilePath(incoming + QStringLiteral("/own/done.bin"));
+    done->setStatus(PartFileStatus::Complete);
+    QVERIFY(kfl.safeAddKFile(done));
+    BackgroundFileWriter::instance().flush();
+
+    dq.checkStorage();
+    QTest::qWait(100);
+    QVERIFY(running->missingFolder().isEmpty() && done->missingFolder().isEmpty());
+
+    QVERIFY(QDir().rename(disk, off));
+    dq.checkStorage();
+    QTRY_COMPARE(running->missingFolder(), temp);
+    QCOMPARE(running->status(), PartFileStatus::Error);
+    QCOMPARE(running->status(/*ignorePause*/ true), PartFileStatus::Empty);   // nothing stored
+    QVERIFY(!running->isPaused());
+    QCOMPARE(paused->missingFolder(), temp);
+    QCOMPARE(done->missingFolder(), incoming);
+    QCOMPARE(done->status(), PartFileStatus::Complete);
+    QCOMPARE(Ipc::toCbor(*done).value(QStringLiteral("missing")).toString(), incoming);
+    QVERIFY(!QFileInfo::exists(disk));   // no save made it anew
+
+    // Resume looks at once
+    QVERIFY(QDir().rename(off, disk));
+    dq.checkStorage();
+    QTRY_VERIFY(running->missingFolder().isEmpty());
+    QCOMPARE(running->status(), PartFileStatus::Empty);
+    QCOMPARE(paused->status(), PartFileStatus::Paused);
+    QVERIFY(done->missingFolder().isEmpty());
+
+    // a folder of its own moved away by the user: not a missing disk
+    QVERIFY(QDir(incoming + QStringLiteral("/own")).removeRecursively());
+    dq.checkStorage();
+    QTest::qWait(200);
+    QVERIFY(done->missingFolder().isEmpty());
+    BackgroundFileWriter::instance().flush();
+    dq.removeFile(done);
+    kfl.clear();
+}
 
 void tst_DownloadQueue::fileByID_found()
 {

@@ -144,17 +144,6 @@ constexpr int kMetVersion = 1;
 /// a link's file with no usable name
 const QString kNoName = QStringLiteral("download");
 
-/// storageOf(): the volume is asked for, not the folder
-const QString kVolumePrefix = QStringLiteral("v:");
-
-/// A storageOf() entry is not there. Any thread; stats.
-bool storageEntryGone(const QString& entry)
-{
-    if (entry.startsWith(kVolumePrefix))
-        return volumeMissing(entry.mid(kVolumePrefix.size()));
-    return !QFileInfo(entry).isDir();
-}
-
 qint64 nowMs()
 {
     return QDateTime::currentMSecsSinceEpoch();
@@ -4206,7 +4195,7 @@ void Ed3kHosterJoin::onTick()
         m_retiredCheckedAt = now;
         dropGoneRetired();
     }
-    if (now - m_storageCheckedAt >= m_storageCheckMs)
+    if (m_storage.due())
         checkStorage();
     queueUnpacks();
     // ALIAS records whose root was not shared yet
@@ -5367,6 +5356,9 @@ std::unique_ptr<Ed3kHosterJoin::Entry> Ed3kHosterJoin::readMet(const QString& me
 void Ed3kHosterJoin::writeMet(Entry& e)
 {
     if (e.item.file.isEmpty())
+        return;
+    // unplugged: the writer would make the folder anew; written once it is back (metDirty)
+    if (!e.item.missing.isEmpty() && e.item.missing == QFileInfo(e.item.file).absolutePath())
         return;
     QJsonObject o = toJson(e);
     o.insert(QStringLiteral("format"), kMetFormat);
@@ -6685,34 +6677,18 @@ bool Ed3kHosterJoin::failIfTempGone(Entry& e)
 
 void Ed3kHosterJoin::checkStorage()
 {
-    if (m_storageLooking || !m_started)
+    if (!m_started || m_storage.isLooking())
         return;
-    m_storageCheckedAt = nowMs();
-    QSet<QString> asked;
+    QSet<QString> entries;
     for (const auto& [id, e] : m_items)
         if (!e->moving)
             for (const QString& s : storageOf(*e))
-                asked.insert(s);
-    if (asked.isEmpty())
-        return;
-    m_storageLooking = true;
-    QThreadPool::globalInstance()->start([self = QPointer<Ed3kHosterJoin>(this), asked] {
-        QSet<QString> gone;
-        for (const QString& s : asked)
-            if (storageEntryGone(s))
-                gone.insert(s);
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(), [self, asked, gone] {
-                if (self)
-                    self->storageChecked(asked, gone);
-            },
-            Qt::QueuedConnection);
-    });
+                entries.insert(s);
+    m_storage.look(entries);
 }
 
-void Ed3kHosterJoin::storageChecked(const QSet<QString>& asked, const QSet<QString>& gone)
+void Ed3kHosterJoin::storageChecked(const StorageAnswer& answer)
 {
-    m_storageLooking = false;
     if (!m_started)
         return;
     QStringList lost;   // folders, for the log
@@ -6720,13 +6696,12 @@ void Ed3kHosterJoin::storageChecked(const QSet<QString>& asked, const QSet<QStri
     QList<quint32> goOn;
     for (auto& [id, e] : m_items) {
         const QStringList needs = storageOf(*e);
-        // moved or changed meanwhile: at the next look
-        if (e->moving || needs.isEmpty() || !std::ranges::all_of(needs, [&asked](const QString& s) { return asked.contains(s); }))
+        if (e->moving || needs.isEmpty())
             continue;
-        const auto at = std::ranges::find_if(needs, [&gone](const QString& s) { return gone.contains(s); });
-        QString missing = at != needs.end() ? *at : QString();
-        if (missing.startsWith(kVolumePrefix))
-            missing = missing.mid(kVolumePrefix.size());
+        const auto found = answer.missingOf(needs);
+        if (!found)
+            continue;
+        const QString missing = *found;
         if (missing == e->item.missing)
             continue;
         if (missing.isEmpty()) {
@@ -6765,7 +6740,7 @@ QStringList Ed3kHosterJoin::storageOf(const Entry& e) const
     const auto baseOf = [&it](const QString& dir) { return it.package.isEmpty() ? dir : QFileInfo(dir).absolutePath(); };
     if (it.state != State::Complete) {
         if (it.state == State::Failed && it.reason == Reason::MoveFailed)
-            return {kVolumePrefix + it.reasonArg};
+            return {storageVolume(it.reasonArg)};
         if (it.missing.isEmpty())
             return {};   // writes and begin() tell
         return {QFileInfo(it.file.isEmpty() ? partPathFor(e) : it.file).absolutePath()};
@@ -6779,10 +6754,10 @@ QStringList Ed3kHosterJoin::storageOf(const Entry& e) const
     case Reason::UnpackWaiting:
     case Reason::Unpacking:
         // <temp>/hoster-archives/<package>; the folder it goes to is made by the unpack
-        return {QDir::cleanPath(dir + QStringLiteral("/../..")), kVolumePrefix + destDirOf(it)};
+        return {QDir::cleanPath(dir + QStringLiteral("/../..")), storageVolume(destDirOf(it))};
     case Reason::UnpackFailed:
     case Reason::UnpackPassword:
-        return {kVolumePrefix + dir};
+        return {storageVolume(dir)};
     default:
         return {baseOf(dir)};
     }
@@ -6796,7 +6771,7 @@ bool Ed3kHosterJoin::noteIfStorageGone(Entry& e)
     const auto at = std::ranges::find_if(needs, storageEntryGone);
     if (at == needs.end())
         return false;
-    const QString missing = at->startsWith(kVolumePrefix) ? at->mid(kVolumePrefix.size()) : *at;
+    const QString missing = storageFolder(*at);
     if (e.item.missing != missing) {
         e.item.missing = missing;
         logWarning(QStringLiteral("\"%1\": files missing, folder not available: %2").arg(e.item.name, missing));

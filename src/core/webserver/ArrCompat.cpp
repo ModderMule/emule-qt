@@ -121,6 +121,8 @@ std::optional<Ed2kRef> parseArrLink(const QString& link)
 
 QString qbitState(const DownloadState& s)
 {
+    if (s.missing)
+        return QStringLiteral("missingFiles");
     if (s.error)
         return QStringLiteral("error");
     if (s.complete)

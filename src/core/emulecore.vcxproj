@@ -339,6 +339,7 @@
     <ClCompile Include="utils\BlockFileWriter.cpp" />
     <ClCompile Include="utils\DiskLoadLimiter.cpp" />
     <ClCompile Include="utils\DiskPool.cpp" />
+    <ClCompile Include="utils\StorageWatch.cpp" />
     <ClCompile Include="utils\ReadOnceHint.cpp" />
     <ClCompile Include="utils\StallWatchdog.cpp" />
     <ClCompile Include="utils\BuildId.cpp" />
@@ -714,6 +715,7 @@
     <ClInclude Include="utils\CandidateName.h" />
     <ClInclude Include="utils\PathUtils.h" />
     <ClInclude Include="utils\DiskPool.h" />
+    <ClInclude Include="utils\StorageWatch.h" />
     <ClInclude Include="utils\PrefetchFileDevice.h" />
     <ClInclude Include="utils\SafeRemove.h" />
     <ClInclude Include="utils\FileTypeFilter.h" />

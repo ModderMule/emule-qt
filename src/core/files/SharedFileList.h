@@ -175,6 +175,9 @@ public:
     void reload();
     /// The same for one shared directory.
     void rescanDirectory(const QString& dir);
+    /// A read failed: are the shared folders still there (disk unplugged)? Those gone leave
+    /// the share now, and come back with their folder.
+    void checkFolders();
     /// Several changed directories as one diff, so a move between them is a move.
     void rescanDirectories(const QStringList& dirs);
     /// rescanDirectories() of @p dirs and every share folder below them, as the last

@@ -12,6 +12,7 @@
 #include "net/Address.h"
 #include "utils/EntityList.h"
 #include "utils/RowSerial.h"
+#include "utils/StorageWatch.h"
 #include "utils/Types.h"
 
 #include <QElapsedTimer>
@@ -297,6 +298,11 @@ public:
     /// After an add: at most once a second.
     void checkDiskspaceTimed();
 
+    /// Are the folders of the files there (disk unplugged)? Looked up on a worker; process()
+    /// asks every 30 s. Sets PartFile::missingFolder.
+    void checkStorage();
+    void setStorageCheckMsForTests(qint64 ms) { m_storage.setIntervalForTests(ms); }
+
     // -- Category management --------------------------------------------------
     //
     // A download's category is an index into Preferences::categories(), so
@@ -422,6 +428,11 @@ private:
     bool addSourceAndConnect(PartFile* file, UpDownClient* client);
 
     static inline bool m_verifySourceIndex = false;
+
+    void storageChecked(const StorageAnswer& answer);
+    /// Where finished files go: the incoming dir and the categories' own.
+    [[nodiscard]] static QStringList finishedDirs();
+    StorageWatch m_storage{this, [this](const StorageAnswer& a) { storageChecked(a); }};
 
     /// When the volume was last measured, for checkDiskspaceTimed().
     QElapsedTimer m_diskCheckClock;

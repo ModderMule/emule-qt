@@ -489,6 +489,10 @@ public:
     /// verified parts is still shared and still offered to the server.
     [[nodiscard]] PartFileStatus status(bool ignorePause = false) const
     {
+        // its disk is unplugged: as an error, until it is back
+        if (!m_missing.isEmpty() && !ignorePause && m_status != PartFileStatus::Completing
+            && m_status != PartFileStatus::Complete)
+            return PartFileStatus::Error;
         if ((!m_paused && !m_insufficient)
             || m_status == PartFileStatus::Error
             || m_status == PartFileStatus::Completing
@@ -532,6 +536,14 @@ public:
     [[nodiscard]] bool isStopped() const { return m_stopped; }
     [[nodiscard]] bool isPaused() const { return m_paused; }
     [[nodiscard]] bool isInsufficient() const { return m_insufficient; }
+    /// The folder of its files that is not available (disk unplugged); empty: there. Not saved.
+    [[nodiscard]] const QString& missingFolder() const { return m_missing; }
+    /// DownloadQueue's storage check. Gone: the transfers stop, pause stays as it is. Back: it
+    /// goes on by itself unless paused.
+    void setMissingFolder(const QString& dir);
+    /// What it needs on disk now (StorageWatch entries); none while completing, hashing or
+    /// moving. @p baseDirs: the folders finished files go to.
+    [[nodiscard]] QStringList storageNeeds(const QStringList& baseDirs) const;
     /// Bytes the .part still has to take on disk (it is created sparse).
     /// Received data not yet written to disk.
     [[nodiscard]] uint64 bufferedDataSize() const { return m_totalBufferData; }
@@ -887,6 +899,10 @@ private:
     void finishRelocate();
     /// A write failed: keep the buffer, pause (out of space) or pause as Error.
     void handleWriteFailure(const QString& error, bool diskFull);
+    /// Searches, queued requests and running transfers of a file that stops.
+    void haltTransfers();
+    /// The last completion failed on something a missing disk explains.
+    [[nodiscard]] bool completionLostStorage() const;
     /// A Shareaza ".sd" download description (MFC ImportShareazaTempfile). Parses
     /// @p preload's bytes when given, the disk otherwise.
     PartFileLoadResult importShareazaTempFile(const QString& directory, const QString& filename,
@@ -996,6 +1012,7 @@ private:
     bool m_stopped = false;
     bool m_cancelled = false;   // stopFile(true): no .part.met any more
     bool m_insufficient = false;
+    QString m_missing;                      ///< missingFolder()
     bool m_completionError = false;
     CompletionFailure m_completionFailure = CompletionFailure::None;
     bool m_writeError = false;              ///< a write failed; Error until resumed

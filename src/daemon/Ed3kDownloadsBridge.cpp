@@ -154,6 +154,7 @@ QCborMap toCbor(const ed3k::Ed3kDownloadInfo& i)
         {QStringLiteral("addedOn"), i.addedOn},
         {QStringLiteral("completedOn"), i.completedOn},
         {QStringLiteral("error"), i.error},
+        {QStringLiteral("missing"), i.missing},   // folder not available (disk unplugged)
         {QStringLiteral("previewPrio"), i.previewPrio},
         {QStringLiteral("isPreviewPossible"), i.previewPossible},
         {QStringLiteral("maxSources"), i.maxSources},
@@ -218,6 +219,7 @@ struct FolderSum {
     qint64 addedOn = 0;
     qint64 completedOn = 0;
     QString dir;                   ///< Folder::dir, "/" at the end
+    QString gone;                  ///< a folder of a member not available (Ed3kDownloadInfo::missing)
 };
 
 void addTo(FolderSum& sum, const ed3k::Ed3kDownloadInfo& i)
@@ -235,6 +237,8 @@ void addTo(FolderSum& sum, const ed3k::Ed3kDownloadInfo& i)
     sum.verifying += i.state == S::Verifying;
     sum.addedOn = sum.addedOn == 0 ? i.addedOn : std::min(sum.addedOn, i.addedOn);
     sum.completedOn = std::max(sum.completedOn, i.completedOn);
+    if (sum.gone.isEmpty())
+        sum.gone = i.missing;
 }
 
 QCborMap folderRow(std::uint32_t id, const ed3k::Ed3kSets::Folder& f, const FolderSum& sum)
@@ -266,6 +270,7 @@ QCborMap folderRow(std::uint32_t id, const ed3k::Ed3kSets::Folder& f, const Fold
         {QStringLiteral("priority"), f.priority},
         {QStringLiteral("category"), f.category},
         {QStringLiteral("path"), f.dir},
+        {QStringLiteral("missing"), sum.gone},
         {QStringLiteral("addedOn"), awaited ? f.takenAt : sum.addedOn},
         {QStringLiteral("completedOn"), shown == S::Complete ? sum.completedOn : 0},
         {QStringLiteral("key"), ed3k::Ed3kHide::keyName(f.key)},

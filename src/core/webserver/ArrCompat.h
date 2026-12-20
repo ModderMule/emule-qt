@@ -43,6 +43,7 @@ struct DownloadState {
     bool completing = false;   ///< moving to incoming
     bool hashing = false;
     bool error = false;
+    bool missing = false;      ///< its folder is not available (disk unplugged)
     bool paused = false;       ///< paused or stopped
     qint64 datarate = 0;
     int sources = 0;

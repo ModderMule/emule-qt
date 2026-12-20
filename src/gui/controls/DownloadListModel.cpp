@@ -22,6 +22,7 @@
 #include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
 
+#include <QDir>
 #include <QColor>
 #include <QFont>
 #include <QFileInfo>
@@ -38,6 +39,12 @@ namespace eMule {
 
 namespace {
 
+/// Percent shown; 0 while its files are missing.
+double shownPercent(const DownloadRow& d)
+{
+    return d.missing.isEmpty() ? d.percentCompleted : 0.0;
+}
+
 /// Gets an expand arrow: unfinished and with sources, loaded or not.
 /// Completed downloads have no live sources. A4AF peers count: on ed3k every
 /// peer of a file may be serving another one first (§12.5). Advanced-mode rows.
@@ -52,7 +59,7 @@ bool isExpandable(const DownloadRow& d)
 /// (srchybrid/DownloadListCtrl.cpp:2062-2066); "?" stands for an unknown time.
 QString remainingText(const DownloadRow& d)
 {
-    if (d.isComplete() || d.status == QLatin1String("completing"))
+    if (d.isComplete() || d.status == QLatin1String("completing") || !d.missing.isEmpty())
         return {};
     return formatRemaining(d.timeRemaining, d.fileSize - d.completedSize);
 }
@@ -572,7 +579,7 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         case ColProgress:   // while completing: how far the final hash/copy is
             return QStringLiteral("%1%").arg(formatPercent(d.movePermille >= 0         ? d.movePermille / 10.0
                                                            : d.completionPermille >= 0 ? d.completionPermille / 10.0
-                                                                                       : d.percentCompleted));
+                                                                                       : shownPercent(d)));
         case ColSources:    return sourcesText(d);
         // The wire token, not a label: the column read "veryHigh" / "Auto [normal]".
         case ColPriority:   return downloadPriorityText(d.priority, d.isAutoDownPriority);
@@ -674,7 +681,7 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         case ColSize:       return QVariant::fromValue(d.fileSize);
         case ColCompleted:  return QVariant::fromValue(d.completedSize);
         case ColSpeed:      return QVariant::fromValue(d.datarate);
-        case ColProgress:   return d.percentCompleted;
+        case ColProgress:   return shownPercent(d);
         case ColSources:    return d.sourceCount;
         case ColPriority:   return downPriorityOrdinal(d.priority);
         case ColStatus:     return statusRank(d);
@@ -711,10 +718,10 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         CategoryRowFacts facts;
         facts.category = static_cast<int>(d.category);
         facts.fileName = d.fileName;
-        facts.unfinished = !d.isComplete();
+        facts.unfinished = !d.isComplete() || !d.missing.isEmpty();
         facts.seenComplete = d.lastSeenComplete != 0;
         const bool running = d.status == QLatin1String("ready") || d.status == QLatin1String("empty");
-        if (d.status == QLatin1String("error"))
+        if (d.status == QLatin1String("error") || !d.missing.isEmpty())
             facts.state = CategoryRowFacts::Erroneous;
         else if (d.status == QLatin1String("paused") || d.isStopped)
             facts.state = CategoryRowFacts::Paused;
@@ -739,6 +746,9 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
     if (role == BarDataRole && index.column() == ColProgress) {
         if (!d.hasBarRanges)
             return {};
+        // its disk unplugged: all red, as a torrent's
+        if (!d.missing.isEmpty() && d.fileSize > 0)
+            return QVariant::fromValue(DownloadBarData{d.fileSize, {0, d.fileSize - 1}, {}, {}, {}, 0, {}});
         return QVariant::fromValue(DownloadBarData{d.fileSize, d.gaps, d.pending, d.partFreq,
                                                    d.partMap, d.partFreqUnit, d.unverified});
     }
@@ -1078,6 +1088,8 @@ QString DownloadListModel::statusText(const DownloadRow& d) const
         return tr("Searching for file list…");
     if (d.folderList == 2)
         return tr("File list not found yet");
+    if (!d.missing.isEmpty())
+        return tr("Files missing: %1 is not available").arg(QDir::toNativeSeparators(d.missing));
     if (d.fileOp == OpImportParts)
         return tr("Importing part");
     if (d.fileOp == OpMoving)
@@ -1125,6 +1137,8 @@ QString DownloadListModel::statusText(const DownloadRow& d) const
 
 int DownloadListModel::statusRank(const DownloadRow& d)
 {
+    if (!d.missing.isEmpty())
+        return 8;   // as an error
     if (d.status == QLatin1String("hashing") || d.status == QLatin1String("waitingforhash"))
         return 7;
     if (d.status == QLatin1String("completing"))

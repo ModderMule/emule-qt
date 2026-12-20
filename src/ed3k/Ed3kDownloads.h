@@ -52,6 +52,7 @@
 #include "Ed3kJoinBase.h"
 #include "files/DownloadHistory.h"
 #include "utils/RowSerial.h"
+#include "utils/StorageWatch.h"
 
 #include <QDateTime>
 #include <QDeadlineTimer>
@@ -119,6 +120,8 @@ struct Ed3kDownloadInfo {
     qint64 addedOn = 0;            ///< s since the epoch
     qint64 completedOn = 0;
     QString error{};               ///< Failed: why (not localized: a log line)
+    /// The folder of its files that is not available (disk unplugged); empty: there. Not saved.
+    QString missing{};
     std::vector<bool> blocks{};    ///< per 256 KiB block: held (verified)
     std::vector<bool> pending{};   ///< per block: asked for, not here yet; empty: not running
     /// HTTP source read whole: bytes [0, unchecked) on disk, root checked at the end (not in done/blocks)
@@ -298,6 +301,7 @@ public:
 
     // -- tests -----------------------------------------------------------------
 
+    void setStorageCheckMsForTests(qint64 ms) { m_storage.setIntervalForTests(ms); }
     /// A source by hand (tests switch Kad searches off).
     void addSourceTo(const ::ed3k::Root& root, const ::ed3k::Source& source) { addSource(root, source); }
     [[nodiscard]] QString statePath() const;
@@ -373,6 +377,9 @@ private:
         bool moving = false;             ///< moveTo() runs
         std::shared_ptr<std::atomic<int>> moveProgress;   ///< moveTo()'s copy, 0-1000
         bool resumeAfterMove = false;
+        /// Failed only because info.missing is: goes on by itself once it is back
+        bool held = false;
+        QString heldDest;                ///< held: the folder it was to complete into (else its part file's)
         std::optional<std::uint64_t> focus;   ///< playFrom(): first byte fetched first
         std::uint64_t focusLength = 0;
         bool focusPlayer = false;             ///< playFrom(), not a listing (fetchFirst)
@@ -421,8 +428,15 @@ private:
     /// The 4 MiB pieces held while it runs (with block values).
     void sharePieces(Entry& e);
     void fail(Entry& e, const QString& error);
-    /// the part file's folder gone (temp on an unplugged disk)
-    [[nodiscard]] static bool tempFolderGone(const Entry& e);
+    /// Stats now: its part file's folder or the volume of @p dest not available: held, true.
+    bool holdIfStorageGone(Entry& e, const QString& dest = {});
+    /// Stopped (Failed) until @p dir is back.
+    void hold(Entry& e, const QString& dir);
+    /// What @p e needs on disk (StorageWatch entries); none while verifying or moving.
+    [[nodiscard]] QStringList storageOf(const Entry& e) const;
+    /// Are those folders there? On a worker, then storageChecked().
+    void checkStorage();
+    void storageChecked(const StorageAnswer& answer);
     /// A verified block into the part file; false: not taken. @p counted: its bytes went to
     /// the rate already (an HTTP source's, onHttpSourceBytes).
     bool storeBlock(Entry& e, std::uint64_t offset, std::span<const std::byte> data, bool counted = false);
@@ -518,6 +532,7 @@ private:
     AnonAddedHook m_anonAdded;
     std::function<QString(int)> m_categoryDir;
     QTimer m_tick;
+    StorageWatch m_storage{this, [this](const StorageAnswer& a) { storageChecked(a); }};
     bool m_changed = false;
     int m_hashWaitTicks = 5;                  ///< ticks of 1 s (setHashWait)
     bool m_anonWebAllowed = false;   ///< last webDrive: anonymous HTTP sources allowed

@@ -169,10 +169,14 @@ void UploadQueue::onReadError(UpDownClient* client, const QString& filePath,
     // peer would queue up again, get a slot and fail the same way.
     QString served;
     if (const KnownFile* file = m_sharedFiles ? m_sharedFiles->getFileByID(servedFileId(client))
-                                              : nullptr;
-        file && !file->isPartFile() && !file->filePath().isEmpty())
+                                              : nullptr)
     {
-        served = file->filePath();
+        if (file->isPartFile()) {
+            if (theApp.downloadQueue)
+                theApp.downloadQueue->checkStorage();   // Temp unplugged?
+        } else {
+            served = file->filePath();
+        }
     }
 
     // "IO/Other Error while creating data packet" — MFC srchybrid/UploadQueue.cpp:321-324.
@@ -188,6 +192,9 @@ void UploadQueue::onReadError(UpDownClient* client, const QString& filePath,
         postToMainThread([self, served] {
             if (self && self->m_sharedFiles)
                 self->m_sharedFiles->rescanDirectory(QFileInfo(served).absolutePath());
+            // the whole disk unplugged: its other folders too, and noted to come back
+            if (self && self->m_sharedFiles)
+                self->m_sharedFiles->checkFolders();
         });
     });
 }

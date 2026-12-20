@@ -15,6 +15,7 @@
 #include "Ed3kHosterUploadJobs.h"
 #include "Ed3kJoinBase.h"
 #include "prefs/Preferences.h"
+#include "utils/StorageWatch.h"
 
 #include <LockerupWorker.h>
 
@@ -73,6 +74,9 @@ public:
     void setCandidates(CandidateList f) { m_candidates = std::move(f); }
     /// lockerup binary (tests); empty: lockerup::Worker::defaultBinary().
     void setWorkerBinary(const QString& path);
+    void setStorageCheckMsForTests(qint64 ms) { m_storage.setIntervalForTests(ms); }
+    /// One tick now (tests).
+    void tickForTests() { tick(); }
 
     /// Jobs for shared files @p md4s. @p hosts empty: the prefs' list; @p mode nullopt: the prefs'.
     /// The job ids, or why none started.
@@ -129,6 +133,12 @@ private:
     void load();
     void save();
     void tick();
+    /// What @p job needs on disk now (StorageWatch entries).
+    [[nodiscard]] static QStringList storageOf(const UploadJob& job);
+    /// Stats now: noted (UploadJob::missing), the job waits.
+    bool noteIfStorageGone(UploadJob& job);
+    /// Jobs go on or wait; links of files shared no more are withdrawn.
+    void storageChecked(const StorageAnswer& answer);
     void startPack(UploadJob& job);
     /// @p renewed: an external tool packed different volumes than uploaded before (rar is not deterministic)
     void onPacked(const QString& id, const std::vector<UploadVolume>& volumes, const QString& error, bool renewed);
@@ -192,6 +202,7 @@ private:
     bool m_missingLogged = false;   ///< "not found" was said, once until it is there
     qint64 m_nextWorkerTry = 0;     ///< ms; a start that failed is not tried again before
     std::vector<UploadJob> m_jobs;
+    StorageWatch m_storage{this, [this](const StorageAnswer& a) { storageChecked(a); }};
     QSet<QByteArray> m_keep;
     std::map<quint64, Running> m_running;           ///< by lockerup task
     std::map<quint64, Running> m_waitingSession;    ///< by sidecar request

@@ -557,6 +557,7 @@ QJsonObject WebServer::qbitTorrentJson(const PartFile& file) const
     const bool complete = file.status() == PartFileStatus::Complete;
     arr::DownloadState state;
     state.complete = complete;
+    state.missing = !file.missingFolder().isEmpty();
     state.completing = file.status() == PartFileStatus::Completing;
     state.hashing = file.status() == PartFileStatus::Hashing || file.status() == PartFileStatus::WaitingForHash;
     state.error = file.status() == PartFileStatus::Error || file.status() == PartFileStatus::Insufficient;

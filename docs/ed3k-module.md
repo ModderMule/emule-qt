@@ -1093,6 +1093,19 @@ downloads them with `AddEd3kDownload`.
   menu entries are off for ed3k rows. `ExternalLinkHandler` sends `ed3k:file` links without
   `bt=` to `AddEd3kDownloadLink`.
 
+### Disk unplugged
+
+`StorageWatch` (core/utils): one stat per folder on a worker every 30 s, shared by eD2K, ed3k,
+hoster downloads and hoster uploads. `missing` = the folder not available (IPC/REST, not saved);
+a single file moved away is not "missing".
+
+- ed3k (`Ed3kDownloads::checkStorage`): unfinished ones are held (Failed + `missing`, no failure
+  reported), go on by themselves once back. Paused ones stay paused. Complete ones are shared again.
+- eD2K (`DownloadQueue::checkStorage`): `PartFile::status()` says Error while missing, the stored
+  status and pause flag stay. Nothing is written meanwhile, part files leave the share and return.
+- No `.met` is written to a missing folder: the writer would make it anew at the mount point.
+- A failed upload read asks for both checks at once (`UploadQueue::onReadError`).
+
 ## Sets and live
 
 **Followed sets** (`Ed3kSets`, DaemonApp after `Ed3kDownloads`; file-set.md §2.3, §5.3):

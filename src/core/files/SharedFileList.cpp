@@ -306,6 +306,12 @@ void SharedFileList::rescanDirectory(const QString& dir)
         rescan(QStringList{dir});
 }
 
+void SharedFileList::checkFolders()
+{
+    if (m_watcher)
+        m_watcher->checkPresence();
+}
+
 void SharedFileList::rescanDirectories(const QStringList& dirs)
 {
     if (!dirs.isEmpty())

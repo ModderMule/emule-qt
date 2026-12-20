@@ -34,6 +34,7 @@
 #include "utils/FileRelocate.h"
 #include "utils/Log.h"
 #include "utils/PathUtils.h"
+#include "utils/StorageWatch.h"
 #include "utils/SafeFile.h"
 #include "utils/StringUtils.h"
 #include "utils/TimeUtils.h"
@@ -713,8 +714,8 @@ uint32 PartFile::writeToBuffer(uint64 transize, const uint8* data,
 
 void PartFile::flushBufferAsync(bool verifyToo)
 {
-    if (m_relocating || m_cancelled)
-        return;   // held: the bytes go to the new place (cancelled: nowhere)
+    if (m_relocating || m_cancelled || (!m_missing.isEmpty() && !m_destroying))
+        return;   // held: the bytes go to the new place (cancelled: nowhere), or once the disk is back
     PartFileWriteThread* writer = theApp.partFileWriter;
     if (!writer || m_destroying) {
         flushBuffer();
@@ -845,7 +846,7 @@ void PartFile::flushBuffer(bool forceICH, bool noAICH)
 {
     finishPendingFlush(forceICH, noAICH);
 
-    if (m_bufferedData.empty() || (m_relocating && !m_destroying))
+    if (m_bufferedData.empty() || ((m_relocating || !m_missing.isEmpty()) && !m_destroying))
         return;
 
     // Refused before the write, not after it failed: a volume at its floor stays
@@ -1885,6 +1886,21 @@ void PartFile::pauseFile(bool insufficient, bool quiet)
     // top of it, and the file keeps whatever shareability it had latched.
     emit m_partNotifier.statusChanged(status());
 
+    haltTransfers();
+
+    // m_stopped is already set when stopFile() routes through here — it logs its own
+    // line, so don't announce the intermediate pause.
+    if (!wasPaused && !m_stopped && !quiet) {
+        logInfo(insufficient
+                    ? QStringLiteral("Download paused (insufficient disk space): %1").arg(fileName())
+                    : QStringLiteral("Download paused: %1").arg(fileName()));
+    }
+
+    savePartFile();
+}
+
+void PartFile::haltTransfers()
+{
     if (kadFileSearchID()) {
         kad::SearchManager::stopSearch(kadFileSearchID(), true);
         setKadFileSearchID(0);
@@ -1904,20 +1920,84 @@ void PartFile::pauseFile(bool insufficient, bool quiet)
     }
 
     m_datarate = 0;
+}
 
-    // m_stopped is already set when stopFile() routes through here — it logs its own
-    // line, so don't announce the intermediate pause.
-    if (!wasPaused && !m_stopped && !quiet) {
-        logInfo(insufficient
-                    ? QStringLiteral("Download paused (insufficient disk space): %1").arg(fileName())
-                    : QStringLiteral("Download paused: %1").arg(fileName()));
+void PartFile::setMissingFolder(const QString& dir)
+{
+    if (dir == m_missing)
+        return;
+    const bool wasThere = m_missing.isEmpty();
+    m_missing = dir;
+    noteRowChanged();
+    if (m_status == PartFileStatus::Complete)
+        return;   // shown only
+    if (!dir.isEmpty()) {
+        if (wasThere) {
+            if (!m_paused && !m_insufficient)
+                m_lastPausePurge = std::time(nullptr);
+            setActive(false);
+            haltTransfers();
+            // a handle into the volume that is gone
+            if (m_flushToken == 0 && m_partFileHandle.isOpen())
+                m_partFileHandle.close();
+            // its parts cannot be read: not offered meanwhile
+            if (theApp.sharedFileList && theApp.sharedFileList->isFilePtrInList(this))
+                theApp.sharedFileList->removeFile(this);
+        }
+        emit m_partNotifier.statusChanged(status());
+        return;
     }
+    emit m_partNotifier.statusChanged(status());
+    if (m_status == PartFileStatus::Ready && theApp.sharedFileList && !m_candidate && canBeShared())
+        theApp.sharedFileList->safeAddKFile(this, /*onlyAdd=*/true);
+    if (!m_paused && !m_stopped) {
+        if (completionLostStorage()) {
+            resumeFile(/*quiet*/ true);   // completes again
+            return;
+        }
+        if (status() == PartFileStatus::Ready || status() == PartFileStatus::Empty)
+            setActive(theApp.isConnected());
+        m_lastWebSeedCheckTick = 0;
+    }
+    savePartFile();   // the saves meanwhile had nowhere to go
+}
 
-    savePartFile();
+QStringList PartFile::storageNeeds(const QStringList& baseDirs) const
+{
+    if (m_status == PartFileStatus::Complete)
+        return {storageOfFile(filePath(), baseDirs)};
+    if (m_candidate || m_cancelled || m_completionRunning || m_relocating || m_tmpPath.isEmpty()
+        || m_fileOp != PartFileOp::None || m_status == PartFileStatus::Completing
+        || m_status == PartFileStatus::Hashing || m_status == PartFileStatus::WaitingForHash)
+        return {};
+    QStringList needs{m_tmpPath};
+    if (completionLostStorage())
+        needs << (m_completionDir.isEmpty() ? thePrefs.incomingDirForCategory(static_cast<int>(m_category))
+                                            : m_completionDir);
+    return needs;
+}
+
+bool PartFile::completionLostStorage() const
+{
+    switch (completionFailure()) {
+    case CompletionFailure::Other:
+    case CompletionFailure::CannotWrite:
+    case CompletionFailure::Unreadable:
+        return m_gapList.empty();
+    default:
+        return false;
+    }
 }
 
 void PartFile::resumeFile(bool quiet)
 {
+    // asked for now: is the disk back?
+    if (!m_missing.isEmpty()) {
+        if (theApp.downloadQueue)
+            theApp.downloadQueue->checkStorage();
+        else if (QFileInfo(m_missing).isDir())
+            setMissingFolder({});
+    }
     // m_insufficient too: an out-of-space file has m_paused false (see pauseFile), and
     // would otherwise be unresumable.
     if (m_relocating) {
@@ -1945,7 +2025,7 @@ void PartFile::resumeFile(bool quiet)
     }
     if (m_sizeContradicted)
         requestSizeLookup();
-    setActive(theApp.isConnected());
+    setActive(theApp.isConnected() && m_missing.isEmpty());
 
     // Nothing to re-derive: dropping the flags is what un-pauses it, and the stored
     // status has been carrying the real state all along.
@@ -1958,7 +2038,7 @@ void PartFile::resumeFile(bool quiet)
                          argStr(m_gapList.size())));
 
     // If we had a completion error but no gaps, retry completion
-    if (m_completionError && m_gapList.empty()) {
+    if (m_completionError && m_gapList.empty() && m_missing.isEmpty()) {
         m_completionError = false;
         // A part that could not be read back last time gets its check now; it may
         // turn out corrupt and reopen the file.
@@ -2039,6 +2119,8 @@ QString PartFile::moveTo(const QString& dir)
         return QStringLiteral("not an absolute folder");
     if (m_relocating)
         return QStringLiteral("already moving");
+    if (!m_missing.isEmpty())
+        return QStringLiteral("folder not available: %1").arg(m_missing);
     const PartFileStatus st = m_status;
     if (m_completionRunning || st == PartFileStatus::Completing || st == PartFileStatus::Complete)
         return QStringLiteral("already complete");
@@ -4133,6 +4215,8 @@ void PartFile::performFileMove(const QString& srcPath, const QString& destPath, 
             m_completionError = true;
             m_completionFailure = CompletionFailure::Unreadable;
             setStatus(PartFileStatus::Error);
+            if (theApp.downloadQueue)
+                theApp.downloadQueue->checkStorage();   // unplugged?
         }
         emit m_partNotifier.fileMoveFinished(false);
     });
@@ -4186,6 +4270,8 @@ void PartFile::performFileMove(const QString& srcPath, const QString& destPath, 
                               *why ? QStringLiteral(" (%1)").arg(QLatin1String(why)) : QString()));
             m_completionError = true;
             setStatus(PartFileStatus::Error);
+            if (theApp.downloadQueue)
+                theApp.downloadQueue->checkStorage();   // unplugged?
         }
         emit m_partNotifier.fileMoveFinished(success);
     });
@@ -5152,6 +5238,8 @@ void PartFile::completeIfVerified()
         m_completionFailure = CompletionFailure::Unreadable;
         noteRowChanged();
         setStatus(PartFileStatus::Error);
+        if (theApp.downloadQueue)
+            theApp.downloadQueue->checkStorage();   // unplugged?
         return;
     }
     completeFile();
@@ -5528,6 +5616,13 @@ void PartFile::handleWriteFailure(const QString& error, bool diskFull)
             pauseFile(/*insufficient*/ thePrefs.checkDiskspace());
             emit m_partNotifier.outOfDiskSpace();   // once per stop, not per failed flush
         }
+        return;
+    }
+    // Disk unplugged: no error of the file, it goes on by itself once the folder is back
+    if (!QFileInfo(m_tmpPath).isDir()) {
+        if (m_missing.isEmpty())
+            logWarning(QStringLiteral("\"%1\": files missing, folder not available: %2").arg(fileName(), m_tmpPath));
+        setMissingFolder(m_tmpPath);
         return;
     }
     if (m_writeError)

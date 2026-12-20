@@ -148,6 +148,10 @@
                     "isStopped": {
                         "type": "boolean"
                     },
+                    "missing": {
+                        "description": "The folder of its files that is not available (disk unplugged); empty when there.",
+                        "type": "string"
+                    },
                     "percentCompleted": {
                         "description": "0 to 100.",
                         "type": "number"
