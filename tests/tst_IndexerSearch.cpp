@@ -16,6 +16,7 @@
 #include "IndexerQuery.h"
 
 #include "prefs/Preferences.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -54,6 +55,27 @@ private slots:
 };
 
 namespace {
+
+/// Throwaway config dir. Declare it before any IndexerSearchList: the list saves its grab
+/// cache on destruction, after a restore at the test's end that went to the working folder.
+class TempConfigDir {
+public:
+    TempConfigDir() : m_saved(thePrefs.configDir()) { thePrefs.setConfigDir(m_dir.path()); }
+    ~TempConfigDir()
+    {
+        BackgroundFileWriter::instance().flush();   // before the folder goes
+        thePrefs.setIndexers({});
+        thePrefs.setConfigDir(m_saved);
+    }
+    TempConfigDir(const TempConfigDir&) = delete;
+    TempConfigDir& operator=(const TempConfigDir&) = delete;
+
+    [[nodiscard]] bool isValid() const { return m_dir.isValid(); }
+
+private:
+    QTemporaryDir m_dir;
+    QString m_saved;
+};
 
 QByteArray feed(const QStringList& titles, int offset, int total)
 {
@@ -351,10 +373,8 @@ void tst_IndexerSearch::grabCache_grabsARowAfterARestart()
 {
     // A restored GUI tab grabs with searchId 0; the daemon must still know the URL.
     MetaFileCache::instance().clear();   // a payload from another test is no fetch
-    QTemporaryDir dir;
-    QVERIFY(dir.isValid());
-    const QString savedConfigDir = thePrefs.configDir();
-    thePrefs.setConfigDir(dir.path());
+    const TempConfigDir configDir;
+    QVERIFY(configDir.isValid());
 
     QString base;
     FakeIndexerServer server([&base](const QUrl& url) {
@@ -406,19 +426,14 @@ void tst_IndexerSearch::grabCache_grabsARowAfterARestart()
     });
     QVERIFY(done);
     QVERIFY(!ok);
-
-    thePrefs.setIndexers({});
-    thePrefs.setConfigDir(savedConfigDir);
 }
 
 void tst_IndexerSearch::grab_secondFetchServedFromMetaFileCache()
 {
     // Details fetches the .nzb, the Download after it must not spend a second grab
     MetaFileCache::instance().clear();
-    QTemporaryDir dir;
-    QVERIFY(dir.isValid());
-    const QString savedConfigDir = thePrefs.configDir();
-    thePrefs.setConfigDir(dir.path());
+    const TempConfigDir configDir;
+    QVERIFY(configDir.isValid());
 
     QString base;
     int nzbFetches = 0;
@@ -457,18 +472,14 @@ void tst_IndexerSearch::grab_secondFetchServedFromMetaFileCache()
     QCOMPARE(nzbFetches, 1);
 
     MetaFileCache::instance().clear();
-    thePrefs.setIndexers({});
-    thePrefs.setConfigDir(savedConfigDir);
 }
 
 void tst_IndexerSearch::grab_redirectToMagnetReturnsTheMagnet()
 {
     // Jackett's /dl answers 302 -> magnet: when the tracker has no .torrent
     MetaFileCache::instance().clear();
-    QTemporaryDir dir;
-    QVERIFY(dir.isValid());
-    const QString savedConfigDir = thePrefs.configDir();
-    thePrefs.setConfigDir(dir.path());
+    const TempConfigDir configDir;
+    QVERIFY(configDir.isValid());
 
     const QByteArray magnet("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Rel");
     QString base;
@@ -489,16 +500,12 @@ void tst_IndexerSearch::grab_redirectToMagnetReturnsTheMagnet()
     QCOMPARE(payload, magnet);
 
     MetaFileCache::instance().clear();
-    thePrefs.setIndexers({});
-    thePrefs.setConfigDir(savedConfigDir);
 }
 
 void tst_IndexerSearch::grab_magnetOnlyRowNeedsNoFetch()
 {
-    QTemporaryDir dir;
-    QVERIFY(dir.isValid());
-    const QString savedConfigDir = thePrefs.configDir();
-    thePrefs.setConfigDir(dir.path());
+    const TempConfigDir configDir;
+    QVERIFY(configDir.isValid());
 
     const QString magnet = QStringLiteral("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567");
     QString base;
@@ -518,17 +525,12 @@ void tst_IndexerSearch::grab_magnetOnlyRowNeedsNoFetch()
     // caps and search only, no grab request
     for (const QString& path : server.seenPaths)
         QVERIFY2(path.endsWith(QStringLiteral("api")), qPrintable(path));
-
-    thePrefs.setIndexers({});
-    thePrefs.setConfigDir(savedConfigDir);
 }
 
 void tst_IndexerSearch::torrentSearch_skipsUsenetRowsOfABothAccount()
 {
-    QTemporaryDir dir;
-    QVERIFY(dir.isValid());
-    const QString savedConfigDir = thePrefs.configDir();
-    thePrefs.setConfigDir(dir.path());
+    const TempConfigDir configDir;
+    QVERIFY(configDir.isValid());
 
     QString base;
     FakeIndexerServer server([&base](const QUrl&) {
@@ -552,17 +554,12 @@ void tst_IndexerSearch::torrentSearch_skipsUsenetRowsOfABothAccount()
     QVERIFY(finished.wait(5000));
     QCOMPARE(list.search(id)->results().size(), 1);
     QCOMPARE(list.search(id)->results().first().title, QStringLiteral("Tor.Row"));
-
-    thePrefs.setIndexers({});
-    thePrefs.setConfigDir(savedConfigDir);
 }
 
 void tst_IndexerSearch::hasEnabledAccount_followsKindAndEnabled()
 {
-    QTemporaryDir dir;
-    QVERIFY(dir.isValid());
-    const QString savedConfigDir = thePrefs.configDir();
-    thePrefs.setConfigDir(dir.path());
+    const TempConfigDir configDir;
+    QVERIFY(configDir.isValid());
 
     IndexerConfig usenet;
     usenet.name = QStringLiteral("U");
@@ -585,9 +582,6 @@ void tst_IndexerSearch::hasEnabledAccount_followsKindAndEnabled()
         QVERIFY(!list.hasEnabledAccount(IndexerKind::Newznab));
         QVERIFY(list.hasEnabledAccount(IndexerKind::Torznab));
     }
-
-    thePrefs.setIndexers({});
-    thePrefs.setConfigDir(savedConfigDir);
 }
 
 void tst_IndexerSearch::tvSearch_fallsBackToKeywordsWithoutTheMode()

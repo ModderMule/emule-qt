@@ -32,7 +32,9 @@ namespace {
 
 QString repoRoot()
 {
-    return QStringLiteral(EMULE_STRINGIFY(EMULE_PROJECT_DATA_DIR) "/..");
+    // absolute + clean: the VS projects pass a relative dir, and relativeFilePath() needs a clean base
+    return QDir::cleanPath(
+        QDir(QStringLiteral(EMULE_STRINGIFY(EMULE_PROJECT_DATA_DIR) "/..")).absolutePath());
 }
 
 /// Every resource path the .qrc actually defines, as `/prefix/alias`.
