@@ -387,7 +387,8 @@ void WebServer::addHosterOperations()
                             "package; remaining: bytes left, remainingTime: seconds at the current speed "
                             "(-1 = unknown). \"needsUser\" waits for a captcha or password in the app. viaProxy: "
                             "downloaded through hoster proxies; unverified: complete, downloaded that way and not proven, "
-                            "so not shared; linkLooksPrivate: the link may carry a login or session.");
+                            "so not shared; linkLooksPrivate: the link may carry a login or session; "
+                            "missing: the folder of its files that is not available (disk unplugged), empty when there.");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("hoster_list");
         op.handler = [this](const Call& c) {
