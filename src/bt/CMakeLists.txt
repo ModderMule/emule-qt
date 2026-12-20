@@ -10,6 +10,8 @@
 # ---------------------------------------------------------------------------
 
 file(GLOB_RECURSE BT_SOURCES CONFIGURE_DEPENDS "*.cpp" "*.h")
+# MSBuild (.sln) output in debug/ release/: its moc_*.cpp clash with AUTOMOC
+list(FILTER BT_SOURCES EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/(debug|release)/")
 
 add_library(emulebt STATIC ${BT_SOURCES})
 add_library(eMule::Bt ALIAS emulebt)

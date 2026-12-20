@@ -1624,7 +1624,7 @@ on ed3k search rows (done: batch 13, "Publishing", "Search rows" above).
 - was: one preference per optional extension (`Config::extOff`); nick; filter and hops state (done: `ed3k.extOff`, nick, `filter.dat`/`hops.dat`). (done: the options pages, Options → ed3k.)
 - was: An owner-only DACL for `node.key` on Windows (done, batch 14: `Ed3kKeyFile` `ownerOnly`, a protected DACL
   for the current user, used by `Ed3kStore` for every secret file and state blob; not compiled here, read only).
-- `tests/vs` projects: every ed3k test has one (`Tests\Ed3k`, `tst_Ed3kTorrentJoin` in `Tests\BitTorrent`). A new test: add a `TEST_EXTRAS` entry in `scripts/generate_test_vcxprojs.py` if it needs more than the core libs and run it with `--only`, which leaves `specialdlp` and `emuleqt-mcp` in the `.sln` (a run without `--only` drops them).
+- `tests/vs` projects: every ed3k test has one (`Tests\Ed3k`, `tst_Ed3kTorrentJoin` in `Tests\BitTorrent`). A new test: run `scripts/generate_test_vcxprojs.py`; libs and sources come from `tests/CMakeLists.txt`, a `TEST_EXTRAS` entry is only for paths of built files, extra `.sln` deps or another folder.
 
 ## Candidate files (`Ed3kCandidates`)
 

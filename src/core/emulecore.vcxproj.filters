@@ -630,12 +630,6 @@
     <ClCompile Include="GeneratedFiles\enodemeta_proto\api.qpb.cpp">
       <Filter>Generated Files</Filter>
     </ClCompile>
-    <ClCompile Include="GeneratedFiles\enodemeta_proto\meta_qtprotoreg.cpp">
-      <Filter>Generated Files</Filter>
-    </ClCompile>
-    <ClCompile Include="GeneratedFiles\enodemeta_proto\api_qtprotoreg.cpp">
-      <Filter>Generated Files</Filter>
-    </ClCompile>
     <ClCompile Include="search\MetaSearchRequest.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

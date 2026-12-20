@@ -349,6 +349,8 @@ void tst_SharedFileList::hashingThread_completesFile()
     f.close();
 
     HashingThread thread;
+    // forward declared in the header: unknown to a moc file compiled alone (.sln)
+    qRegisterMetaType<KnownFile*>();
     QSignalSpy finishedSpy(&thread, &HashingThread::hashingFinished);
 
     thread.start();

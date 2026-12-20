@@ -8,6 +8,8 @@
 # ---------------------------------------------------------------------------
 
 file(GLOB_RECURSE ED3K_SOURCES CONFIGURE_DEPENDS "*.cpp" "*.h")
+# MSBuild (.sln) output in debug/ release/: its moc_*.cpp clash with AUTOMOC
+list(FILTER ED3K_SOURCES EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/(debug|release)/")
 # EMULE_HOSTER_JD off: no JDownloader resolver and no Java runtime lookup
 if(NOT EMULE_HOSTER_JD)
     list(FILTER ED3K_SOURCES EXCLUDE REGEX "/(Ed3kJdResolver|Ed3kJavaRuntime|Ed3kFfmpegTool|Ed3kResolverUpdater)\\.(cpp|h)$")

@@ -1,9 +1,8 @@
 # rapidyenc — decoder-only static build.
 #
 # Upstream has no install() rules at all, so everything below the build step is
-# done by hand. It also builds only static/shared object libraries named
-# rapidyenc_static / rapidyenc_shared; we take the static one and install it
-# under the plain name the CMake side searches for with find_library().
+# done by hand. It builds a static and a shared library; we take the static one,
+# under the name the CMake side (find_library) and src/eMuleQt.sln expect.
 
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
@@ -30,26 +29,23 @@ vcpkg_cmake_build()
 file(INSTALL "${SOURCE_PATH}/rapidyenc.h"
      DESTINATION "${CURRENT_PACKAGES_DIR}/include")
 
-file(GLOB _rapidyenc_libs
-     "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel/*rapidyenc_static*"
-     "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel/Release/*rapidyenc_static*")
-foreach(_lib IN LISTS _rapidyenc_libs)
-    get_filename_component(_ext "${_lib}" LAST_EXT)
-    if(_ext STREQUAL ".lib" OR _ext STREQUAL ".a")
-        file(INSTALL "${_lib}" DESTINATION "${CURRENT_PACKAGES_DIR}/lib"
-             RENAME "rapidyenc${_ext}")
+# upstream: OUTPUT_NAME rapidyenc, in a subdirectory rapidyenc_static
+foreach(_cfg IN ITEMS rel dbg)
+    if(_cfg STREQUAL "dbg")
+        if(VCPKG_BUILD_TYPE STREQUAL "release")
+            continue()
+        endif()
+        set(_dest "${CURRENT_PACKAGES_DIR}/debug/lib")
+    else()
+        set(_dest "${CURRENT_PACKAGES_DIR}/lib")
     endif()
-endforeach()
-
-file(GLOB _rapidyenc_dbg
-     "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-dbg/*rapidyenc_static*"
-     "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-dbg/Debug/*rapidyenc_static*")
-foreach(_lib IN LISTS _rapidyenc_dbg)
-    get_filename_component(_ext "${_lib}" LAST_EXT)
-    if(_ext STREQUAL ".lib" OR _ext STREQUAL ".a")
-        file(INSTALL "${_lib}" DESTINATION "${CURRENT_PACKAGES_DIR}/debug/lib"
-             RENAME "rapidyenc${_ext}")
+    file(GLOB _libs
+         "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-${_cfg}/rapidyenc_static/*rapidyenc.lib"
+         "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-${_cfg}/rapidyenc_static/*rapidyenc.a")
+    if(NOT _libs)
+        message(FATAL_ERROR "rapidyenc: no static library in the ${_cfg} build")
     endif()
+    file(INSTALL ${_libs} DESTINATION "${_dest}")
 endforeach()
 
 # rapidyenc itself is CC0 and ships no licence file; README.md carries the

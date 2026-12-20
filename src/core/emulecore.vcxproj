@@ -377,21 +377,14 @@
     <ClCompile Include="enodemeta\MetaHash.cpp" />
     <ClCompile Include="enodemeta\MetaIdentity.cpp" />
     <ClCompile Include="enodemeta\WebLinks.cpp" />
+    <!-- the type registration in the same obj: one of its own is dropped from emulecore.lib by the linker -->
     <ClCompile Include="GeneratedFiles\enodemeta_proto\meta.qpb.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>GeneratedFiles\enodemeta_proto\meta_qtprotoreg.cpp</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="GeneratedFiles\enodemeta_proto\api.qpb.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
-    </ClCompile>
-    <ClCompile Include="GeneratedFiles\enodemeta_proto\meta_qtprotoreg.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
-    </ClCompile>
-    <ClCompile Include="GeneratedFiles\enodemeta_proto\api_qtprotoreg.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <ForcedIncludeFiles>GeneratedFiles\enodemeta_proto\api_qtprotoreg.cpp</ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="server\Server.cpp" />
     <ClCompile Include="server\ServerConnect.cpp" />

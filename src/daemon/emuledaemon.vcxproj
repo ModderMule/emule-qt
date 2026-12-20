@@ -1,0 +1,313 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{B624B84F-0498-526A-A8D5-64623EB67EF3}</ProjectGuid>
+    <RootNamespace>emuledaemon</RootNamespace>
+    <Keyword>QtVS_v304</Keyword>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformMinVersion>10.0.26100.0</WindowsTargetPlatformMinVersion>
+    <QtMsBuild Condition="'$(QtMsBuild)'=='' OR !Exists('$(QtMsBuild)\qt.targets')">$(MSBuildProjectDirectory)\QtMsBuild</QtMsBuild>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <PlatformToolset>v145</PlatformToolset>
+    <OutputDirectory>..\..\bin\release\</OutputDirectory>
+    <ATLMinimizesCRunTimeLibraryUsage>false</ATLMinimizesCRunTimeLibraryUsage>
+    <CharacterSet>NotSet</CharacterSet>
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <IntermediateDirectory>release\emuledaemon\</IntermediateDirectory>
+    <PrimaryOutput>emuledaemon</PrimaryOutput>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <PlatformToolset>v145</PlatformToolset>
+    <OutputDirectory>..\..\bin\debug\</OutputDirectory>
+    <ATLMinimizesCRunTimeLibraryUsage>false</ATLMinimizesCRunTimeLibraryUsage>
+    <CharacterSet>NotSet</CharacterSet>
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <IntermediateDirectory>debug\emuledaemon\</IntermediateDirectory>
+    <PrimaryOutput>emuledaemon</PrimaryOutput>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="$(QtMsBuild)\qt_defaults.props" Condition="Exists('$(QtMsBuild)\qt_defaults.props')" />
+  <Import Project="..\..\QtVersion.props" />
+  <PropertyGroup Label="QtSettings" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <QtModules>core;gui;network;multimedia;websockets;httpserver;concurrent;protobuf;sql</QtModules>
+  </PropertyGroup>
+  <PropertyGroup Label="QtSettings" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <QtModules>core;gui;network;multimedia;websockets;httpserver;concurrent;protobuf;sql</QtModules>
+  </PropertyGroup>
+  <Target Name="QtMsBuildNotFound" BeforeTargets="CustomBuild;ClCompile" Condition="!Exists('$(QtMsBuild)\qt.targets') OR !Exists('$(QtMsBuild)\Qt.props')">
+    <Message Importance="High" Text="QtMsBuild: could not locate qt.targets, qt.props; project may not build correctly." />
+  </Target>
+  <ImportGroup Label="ExtensionSettings" />
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" />
+    <Import Project="$(QtMsBuild)\Qt.props" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" />
+    <Import Project="$(QtMsBuild)\Qt.props" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">..\..\bin\release\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">release\emuledaemon\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">emuledaemon</TargetName>
+    <IgnoreImportLibrary Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</IgnoreImportLibrary>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">..\..\bin\debug\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">debug\emuledaemon\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">emuledaemon</TargetName>
+    <IgnoreImportLibrary Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</IgnoreImportLibrary>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>GeneratedFiles\$(ConfigurationName);GeneratedFiles;.;..;..\core;..\core\GeneratedFiles\enodemeta_proto;..\..\external\specialdlp\include;..\ipc;..\indexer;..\usenet;..\bt;..\ed3k;..\..\libs\packmule\crates\packmule-ffi\include;..\vcpkg_installed\x64-windows\include;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 %(AdditionalOptions)</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BrowseInformation>false</BrowseInformation>
+      <DebugInformationFormat>None</DebugInformationFormat>
+      <DisableSpecificWarnings>4577;4467;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <Optimization>MaxSpeed</Optimization>
+      <PreprocessorDefinitions>_CONSOLE;$(EmuleBtDefines)$(EmuleHosterJdDefines)$(EmuleEd3kDefines)$(EmuleQuicDefines)UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;QT_NO_DEBUG;QT_HTTPSERVER_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessToFile>false</PreprocessToFile>
+      <ProgramDataBaseFileName>
+      </ProgramDataBaseFileName>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Lib>
+      <OutputFile>$(OutDir)\emuledaemon.lib</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+    <Midl>
+      <DefaultCharType>Unsigned</DefaultCharType>
+      <EnableErrorChecks>None</EnableErrorChecks>
+      <WarningLevel>0</WarningLevel>
+    </Midl>
+    <ResourceCompile>
+      <PreprocessorDefinitions>_CONSOLE;$(EmuleBtDefines)$(EmuleHosterJdDefines)$(EmuleEd3kDefines)$(EmuleQuicDefines)UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;QT_NO_DEBUG;QT_HTTPSERVER_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <QtMoc>
+      <CompilerFlavor>msvc</CompilerFlavor>
+      <Include>$(IntDir)moc_predefs.h</Include>
+      <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>
+      <DynamicSource>output</DynamicSource>
+      <QtMocDir>$(IntDir)</QtMocDir>
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>GeneratedFiles\$(ConfigurationName);GeneratedFiles;.;..;..\core;..\core\GeneratedFiles\enodemeta_proto;..\..\external\specialdlp\include;..\ipc;..\indexer;..\usenet;..\bt;..\ed3k;..\..\libs\packmule\crates\packmule-ffi\include;..\vcpkg_installed\x64-windows\include;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 %(AdditionalOptions)</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BrowseInformation>false</BrowseInformation>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <DisableSpecificWarnings>4577;4467;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>_CONSOLE;$(EmuleBtDefines)$(EmuleHosterJdDefines)$(EmuleEd3kDefines)$(EmuleQuicDefines)UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;QT_HTTPSERVER_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessToFile>false</PreprocessToFile>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+      <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Lib>
+      <OutputFile>$(OutDir)\emuledaemon.lib</OutputFile>
+      <SuppressStartupBanner>true</SuppressStartupBanner>
+    </Lib>
+    <Midl>
+      <DefaultCharType>Unsigned</DefaultCharType>
+      <EnableErrorChecks>None</EnableErrorChecks>
+      <WarningLevel>0</WarningLevel>
+    </Midl>
+    <ResourceCompile>
+      <PreprocessorDefinitions>_CONSOLE;$(EmuleBtDefines)$(EmuleHosterJdDefines)$(EmuleEd3kDefines)$(EmuleQuicDefines)UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;QT_HTTPSERVER_LIB;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <QtMoc>
+      <CompilerFlavor>msvc</CompilerFlavor>
+      <Include>$(IntDir)moc_predefs.h</Include>
+      <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>
+      <DynamicSource>output</DynamicSource>
+      <QtMocDir>$(IntDir)</QtMocDir>
+      <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
+    </QtMoc>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="CliIpcClient.cpp" />
+    <ClCompile Include="CommandLineExec.cpp" />
+    <ClCompile Include="CoreNotifierBridge.cpp" />
+    <ClCompile Include="SharedFileRows.cpp" />
+    <ClCompile Include="DaemonApp.cpp" />
+    <ClCompile Include="ApiEventFeeder.cpp" />
+    <ClCompile Include="DaemonApiBackend.cpp" />
+    <ClCompile Include="DaemonHosterWebBackend.cpp" />
+    <ClCompile Include="DaemonEd3kWebBackend.cpp" />
+    <ClCompile Include="DaemonIndexerWebBackend.cpp" />
+    <ClCompile Include="IndexerGrab.cpp" />
+    <ClCompile Include="DaemonMetaGrabWebBackend.cpp" />
+    <ClCompile Include="DaemonTorrentWebBackend.cpp" />
+    <ClCompile Include="DaemonUsenetWebBackend.cpp" />
+    <ClCompile Include="IpcClientHandler.cpp" />
+    <ClCompile Include="IpcClientHandlerMeta.cpp" />
+    <ClCompile Include="IpcListenWatch.cpp" />
+    <ClCompile Include="IpcServer.cpp" />
+    <ClCompile Include="IpcTlsIdentity.cpp" />
+    <ClCompile Include="MetaRowFiles.cpp" />
+    <ClCompile Include="MetaSearchService.cpp" />
+    <ClCompile Include="AutoUpdater.cpp" />
+    <ClCompile Include="PowerManager.cpp" />
+    <ClCompile Include="BtBridge.cpp" />
+    <ClCompile Include="BtShareGuard.cpp" />
+    <ClCompile Include="BtUploadFilter.cpp" />
+    <ClCompile Include="DownloadDelta.cpp" />
+    <ClCompile Include="KnownClientRows.cpp" />
+    <ClCompile Include="BtCreateBridge.cpp" />
+    <ClCompile Include="BtFileIndex.cpp" />
+    <ClCompile Include="LandedFiles.cpp" />
+    <ClCompile Include="SharedFileOrigins.cpp" />
+    <ClCompile Include="Ed3kBridge.cpp" />
+    <ClCompile Include="Ed3kFriendsBridge.cpp" />
+    <ClCompile Include="Ed3kRoomsBridge.cpp" />
+    <ClCompile Include="Ed3kNamesBridge.cpp" />
+    <ClCompile Include="PortTestRunner.cpp" />
+    <ClCompile Include="Ed3kCreditBridge.cpp" />
+    <ClCompile Include="Ed3kDownloadsBridge.cpp" />
+    <ClCompile Include="Ed3kSetsBridge.cpp" />
+    <ClCompile Include="Ed3kPaidBridge.cpp" />
+    <ClCompile Include="Ed3kPaidSellerBridge.cpp" />
+    <ClCompile Include="Ed3kOwnSetsBridge.cpp" />
+    <ClCompile Include="Ed3kProxyBridge.cpp" />
+    <ClCompile Include="Ed3kHosterUploadBridge.cpp" />
+    <ClCompile Include="Ed3kFiltersBridge.cpp" />
+    <ClCompile Include="Ed3kUploadsBridge.cpp" />
+    <ClCompile Include="SingleTransfer.cpp" />
+    <ClCompile Include="DownloadProgress.cpp" />
+    <ClCompile Include="Ed3kHideBridge.cpp" />
+    <ClCompile Include="IpcStreamBridge.cpp" />
+    <ClCompile Include="Ed3kTunnelBridge.cpp" />
+    <ClCompile Include="Ed3kHosterBridge.cpp" />
+    <ClCompile Include="ArchiveContentsBridge.cpp" />
+    <ClCompile Include="ArchiveFill.cpp" />
+    <ClCompile Include="ArchiveRecoveryJob.cpp" />
+    <ClCompile Include="ArchiveListingBridge.cpp" />
+    <ClCompile Include="ArchiveCopies.cpp" />
+    <ClCompile Include="Ed3kKadBridge.cpp" />
+    <ClCompile Include="Ed3kLinksBridge.cpp" />
+    <ClCompile Include="UsenetBridge.cpp" />
+    <ClCompile Include="UsenetRetryGrabber.cpp" />
+    <ClCompile Include="BandwidthCoordinator.cpp" />
+    <ClCompile Include="ScheduleNetworkBridge.cpp" />
+    <ClCompile Include="WinShutdownHandler.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <QtMoc Include="BtUploadFilter.h" />
+    <QtMoc Include="ApiEventFeeder.h" />
+    <QtMoc Include="ArchiveFill.h" />
+    <QtMoc Include="CliIpcClient.h" />
+    <ClInclude Include="CommandLineExec.h" />
+    <ClInclude Include="DownloadDelta.h" />
+    <ClInclude Include="KnownClientRows.h" />
+    <ClInclude Include="RowDelta.h" />
+    <ClInclude Include="IpcTlsIdentity.h" />
+    <QtMoc Include="CoreNotifierBridge.h" />
+    <QtMoc Include="DaemonApp.h" />
+    <QtMoc Include="IpcClientHandler.h" />
+    <QtMoc Include="IpcListenWatch.h" />
+    <QtMoc Include="IpcServer.h" />
+    <QtMoc Include="MetaSearchService.h" />
+    <QtMoc Include="AutoUpdater.h" />
+    <QtMoc Include="PowerManager.h" />
+    <QtMoc Include="UsenetRetryGrabber.h" />
+    <ClInclude Include="DaemonApiBackend.h" />
+    <ClInclude Include="Ed3kHosterBridge.h" />
+    <ClInclude Include="ArchiveContentsBridge.h" />
+    <ClInclude Include="ArchiveRecoveryJob.h" />
+    <ClInclude Include="ArchiveListingBridge.h" />
+    <ClInclude Include="ArchiveCopies.h" />
+    <ClInclude Include="Ed3kKadBridge.h" />
+    <ClInclude Include="Ed3kLinksBridge.h" />
+    <ClInclude Include="DaemonHosterWebBackend.h" />
+    <ClInclude Include="DaemonEd3kWebBackend.h" />
+    <ClInclude Include="BridgeAsk.h" />
+    <ClInclude Include="DaemonIndexerWebBackend.h" />
+    <ClInclude Include="IndexerGrab.h" />
+    <ClInclude Include="DaemonMetaGrabWebBackend.h" />
+    <ClInclude Include="MetaRowFiles.h" />
+    <ClInclude Include="DaemonTorrentWebBackend.h" />
+    <ClInclude Include="DaemonUsenetWebBackend.h" />
+    <ClInclude Include="SharedFileRows.h" />
+    <ClInclude Include="WinShutdownHandler.h" />
+    <ClInclude Include="BtBridge.h" />
+    <ClInclude Include="BtShareGuard.h" />
+    <ClInclude Include="BtCreateBridge.h" />
+    <ClInclude Include="BtFileIndex.h" />
+    <ClInclude Include="LandedFiles.h" />
+    <ClInclude Include="SharedFileOrigins.h" />
+    <ClInclude Include="Ed3kBridge.h" />
+    <ClInclude Include="Ed3kOffGate.h" />
+    <ClInclude Include="Ed3kFriendsBridge.h" />
+    <ClInclude Include="Ed3kRoomsBridge.h" />
+    <ClInclude Include="Ed3kNamesBridge.h" />
+    <ClInclude Include="PortTestRunner.h" />
+    <ClInclude Include="Ed3kCreditBridge.h" />
+    <ClInclude Include="Ed3kDownloadsBridge.h" />
+    <ClInclude Include="Ed3kSetsBridge.h" />
+    <ClInclude Include="Ed3kPaidBridge.h" />
+    <ClInclude Include="Ed3kPaidSellerBridge.h" />
+    <ClInclude Include="Ed3kOwnSetsBridge.h" />
+    <ClInclude Include="Ed3kProxyBridge.h" />
+    <ClInclude Include="Ed3kHosterUploadBridge.h" />
+    <ClInclude Include="Ed3kFiltersBridge.h" />
+    <ClInclude Include="Ed3kUploadsBridge.h" />
+    <ClInclude Include="SingleTransfer.h" />
+    <ClInclude Include="DownloadProgress.h" />
+    <ClInclude Include="Ed3kHideBridge.h" />
+    <ClInclude Include="IpcStreamBridge.h" />
+    <ClInclude Include="Ed3kTunnelBridge.h" />
+    <ClInclude Include="UsenetBridge.h" />
+    <ClInclude Include="BandwidthCoordinator.h" />
+    <ClInclude Include="ScheduleNetworkBridge.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="debug\moc_predefs.h.cbt">
+      <FileType>Document</FileType>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(QTDIR)\mkspecs\features\data\dummy.cpp;%(AdditionalInputs)</AdditionalInputs>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">cl -Bx"$(QTDIR)\bin\qmake.exe" -nologo -Zc:wchar_t -FS -Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -Zi -MDd -std:c++latest -utf-8 -W3 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 -wd4577 -wd4467 -E $(QTDIR)\mkspecs\features\data\dummy.cpp 2&gt;NUL &gt;$(IntDir)\moc_predefs.h</Command>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Generate moc_predefs.h</Message>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(IntDir)\moc_predefs.h;%(Outputs)</Outputs>
+    </CustomBuild>
+    <CustomBuild Include="release\moc_predefs.h.cbt">
+      <FileType>Document</FileType>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(QTDIR)\mkspecs\features\data\dummy.cpp;%(AdditionalInputs)</AdditionalInputs>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">cl -Bx"$(QTDIR)\bin\qmake.exe" -nologo -Zc:wchar_t -FS -Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -O2 -MD -std:c++latest -utf-8 -W3 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 -wd4577 -wd4467 -E $(QTDIR)\mkspecs\features\data\dummy.cpp 2&gt;NUL &gt;$(IntDir)\moc_predefs.h</Command>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Generate moc_predefs.h</Message>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(IntDir)\moc_predefs.h;%(Outputs)</Outputs>
+    </CustomBuild>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="$(QtMsBuild)\qt.targets" Condition="Exists('$(QtMsBuild)\qt.targets')" />
+  <ImportGroup Label="ExtensionTargets" />
+</Project>

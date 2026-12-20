@@ -72,7 +72,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>GeneratedFiles\$(ConfigurationName);GeneratedFiles;.;..;..\core;..\core\GeneratedFiles\enodemeta_proto;..\ipc;..\usenet;..\bt;..\ed3k;..\..\libs\packmule\crates\packmule-ffi\include;..\vcpkg_installed\x64-windows\include;release;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>GeneratedFiles\$(ConfigurationName);GeneratedFiles;.;..;..\core;..\core\GeneratedFiles\enodemeta_proto;..\..\external\specialdlp\include;..\ipc;..\indexer;..\usenet;..\bt;..\ed3k;..\..\libs\packmule\crates\packmule-ffi\include;..\vcpkg_installed\x64-windows\include;release;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 %(AdditionalOptions)</AdditionalOptions>
       <AssemblerListingLocation>release\</AssemblerListingLocation>
       <BrowseInformation>false</BrowseInformation>
@@ -94,9 +94,9 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(EmuleBtLibs)$(EmuleEd3kLibs)emuleusenet.lib;emuleindexer.lib;emulecore.lib;rapidyenc.lib;par2-turbo.lib;gf16.lib;hasher.lib;emuleipc.lib;$(EmuleQuicLibs)libssl.lib;libcrypto.lib;z.lib;miniupnpc.lib;yaml-cpp.lib;archive.lib;maxminddb.lib;ws2_32.lib;iphlpapi.lib;$(QTDIR)\lib\Qt6HttpServer.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>emuledaemon.lib;$(EmuleBtLibs)$(EmuleEd3kLibs)emuleusenet.lib;emuleindexer.lib;emulecore.lib;rapidyenc.lib;par2-turbo.lib;gf16.lib;hasher.lib;emuleipc.lib;$(EmuleQuicLibs)libssl.lib;libcrypto.lib;z.lib;miniupnpc.lib;yaml-cpp.lib;archive.lib;maxminddb.lib;ws2_32.lib;iphlpapi.lib;$(QTDIR)\lib\Qt6HttpServer.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\..\bin\$(Configuration);..\vcpkg_installed\x64-windows\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalOptions>"/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' publicKeyToken='6595b64144ccf1df' language='*' processorArchitecture='*'" %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/WHOLEARCHIVE:emuledaemon.lib "/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' publicKeyToken='6595b64144ccf1df' language='*' processorArchitecture='*'" %(AdditionalOptions)</AdditionalOptions>
       <DataExecutionPrevention>true</DataExecutionPrevention>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <GenerateDebugInformation>false</GenerateDebugInformation>
@@ -127,7 +127,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>GeneratedFiles\$(ConfigurationName);GeneratedFiles;.;..;..\core;..\core\GeneratedFiles\enodemeta_proto;..\ipc;..\usenet;..\bt;..\ed3k;..\..\libs\packmule\crates\packmule-ffi\include;..\vcpkg_installed\x64-windows\include;debug;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>GeneratedFiles\$(ConfigurationName);GeneratedFiles;.;..;..\core;..\core\GeneratedFiles\enodemeta_proto;..\..\external\specialdlp\include;..\ipc;..\indexer;..\usenet;..\bt;..\ed3k;..\..\libs\packmule\crates\packmule-ffi\include;..\vcpkg_installed\x64-windows\include;debug;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 %(AdditionalOptions)</AdditionalOptions>
       <AssemblerListingLocation>debug\</AssemblerListingLocation>
       <BrowseInformation>false</BrowseInformation>
@@ -147,9 +147,9 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>$(EmuleBtLibs)$(EmuleEd3kLibs)emuleusenet.lib;emuleindexer.lib;emulecore.lib;rapidyenc.lib;par2-turbo.lib;gf16.lib;hasher.lib;emuleipc.lib;$(EmuleQuicLibs)libssl.lib;libcrypto.lib;zd.lib;miniupnpc.lib;yaml-cpp.lib;archive.lib;maxminddb.lib;ws2_32.lib;iphlpapi.lib;$(QTDIR)\lib\Qt6HttpServerd.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>emuledaemon.lib;$(EmuleBtLibs)$(EmuleEd3kLibs)emuleusenet.lib;emuleindexer.lib;emulecore.lib;rapidyenc.lib;par2-turbo.lib;gf16.lib;hasher.lib;emuleipc.lib;$(EmuleQuicLibs)libssl.lib;libcrypto.lib;zd.lib;miniupnpc.lib;yaml-cppd.lib;archive.lib;maxminddbd.lib;ws2_32.lib;iphlpapi.lib;$(QTDIR)\lib\Qt6HttpServerd.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\..\bin\$(Configuration);..\vcpkg_installed\x64-windows\debug\lib;..\vcpkg_installed\x64-windows\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalOptions>"/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' publicKeyToken='6595b64144ccf1df' language='*' processorArchitecture='*'" %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/WHOLEARCHIVE:emuledaemon.lib "/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' publicKeyToken='6595b64144ccf1df' language='*' processorArchitecture='*'" %(AdditionalOptions)</AdditionalOptions>
       <DataExecutionPrevention>true</DataExecutionPrevention>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <IgnoreImportLibrary>true</IgnoreImportLibrary>
@@ -176,141 +176,7 @@
     </QtMoc>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="CliIpcClient.cpp" />
-    <ClCompile Include="CommandLineExec.cpp" />
-    <ClCompile Include="CoreNotifierBridge.cpp" />
-    <ClCompile Include="SharedFileRows.cpp" />
-    <ClCompile Include="DaemonApp.cpp" />
-    <ClCompile Include="ApiEventFeeder.cpp" />
-    <ClCompile Include="DaemonApiBackend.cpp" />
-    <ClCompile Include="DaemonHosterWebBackend.cpp" />
-    <ClCompile Include="DaemonEd3kWebBackend.cpp" />
-    <ClCompile Include="DaemonIndexerWebBackend.cpp" />
-    <ClCompile Include="IndexerGrab.cpp" />
-    <ClCompile Include="DaemonMetaGrabWebBackend.cpp" />
-    <ClCompile Include="DaemonTorrentWebBackend.cpp" />
-    <ClCompile Include="DaemonUsenetWebBackend.cpp" />
-    <ClCompile Include="IpcClientHandler.cpp" />
-    <ClCompile Include="IpcClientHandlerMeta.cpp" />
-    <ClCompile Include="IpcListenWatch.cpp" />
-    <ClCompile Include="IpcServer.cpp" />
-    <ClCompile Include="IpcTlsIdentity.cpp" />
     <ClCompile Include="main.cpp" />
-    <ClCompile Include="MetaRowFiles.cpp" />
-    <ClCompile Include="MetaSearchService.cpp" />
-    <ClCompile Include="AutoUpdater.cpp" />
-    <ClCompile Include="PowerManager.cpp" />
-    <ClCompile Include="BtBridge.cpp" />
-    <ClCompile Include="BtShareGuard.cpp" />
-    <ClCompile Include="BtUploadFilter.cpp" />
-    <ClCompile Include="DownloadDelta.cpp" />
-    <ClCompile Include="KnownClientRows.cpp" />
-    <ClCompile Include="BtCreateBridge.cpp" />
-    <ClCompile Include="BtFileIndex.cpp" />
-    <ClCompile Include="LandedFiles.cpp" />
-    <ClCompile Include="SharedFileOrigins.cpp" />
-    <ClCompile Include="Ed3kBridge.cpp" />
-    <ClCompile Include="Ed3kFriendsBridge.cpp" />
-    <ClCompile Include="Ed3kRoomsBridge.cpp" />
-    <ClCompile Include="Ed3kNamesBridge.cpp" />
-    <ClCompile Include="PortTestRunner.cpp" />
-    <ClCompile Include="Ed3kCreditBridge.cpp" />
-    <ClCompile Include="Ed3kDownloadsBridge.cpp" />
-    <ClCompile Include="Ed3kSetsBridge.cpp" />
-    <ClCompile Include="Ed3kPaidBridge.cpp" />
-    <ClCompile Include="Ed3kPaidSellerBridge.cpp" />
-    <ClCompile Include="Ed3kOwnSetsBridge.cpp" />
-    <ClCompile Include="Ed3kProxyBridge.cpp" />
-    <ClCompile Include="Ed3kHosterUploadBridge.cpp" />
-    <ClCompile Include="Ed3kFiltersBridge.cpp" />
-    <ClCompile Include="Ed3kUploadsBridge.cpp" />
-    <ClCompile Include="SingleTransfer.cpp" />
-    <ClCompile Include="DownloadProgress.cpp" />
-    <ClCompile Include="Ed3kHideBridge.cpp" />
-    <ClCompile Include="IpcStreamBridge.cpp" />
-    <ClCompile Include="Ed3kTunnelBridge.cpp" />
-    <ClCompile Include="Ed3kHosterBridge.cpp" />
-    <ClCompile Include="ArchiveContentsBridge.cpp" />
-    <ClCompile Include="ArchiveFill.cpp" />
-    <ClCompile Include="ArchiveRecoveryJob.cpp" />
-    <ClCompile Include="ArchiveListingBridge.cpp" />
-    <ClCompile Include="ArchiveCopies.cpp" />
-    <ClCompile Include="Ed3kKadBridge.cpp" />
-    <ClCompile Include="Ed3kLinksBridge.cpp" />
-    <ClCompile Include="UsenetBridge.cpp" />
-    <ClCompile Include="UsenetRetryGrabber.cpp" />
-    <ClCompile Include="BandwidthCoordinator.cpp" />
-    <ClCompile Include="ScheduleNetworkBridge.cpp" />
-    <ClCompile Include="WinShutdownHandler.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <QtMoc Include="BtUploadFilter.h" />
-    <QtMoc Include="ApiEventFeeder.h" />
-    <QtMoc Include="ArchiveFill.h" />
-    <QtMoc Include="CliIpcClient.h" />
-    <ClInclude Include="CommandLineExec.h" />
-    <ClInclude Include="DownloadDelta.h" />
-    <ClInclude Include="KnownClientRows.h" />
-    <ClInclude Include="RowDelta.h" />
-    <ClInclude Include="IpcTlsIdentity.h" />
-    <QtMoc Include="CoreNotifierBridge.h" />
-    <QtMoc Include="DaemonApp.h" />
-    <QtMoc Include="IpcClientHandler.h" />
-    <QtMoc Include="IpcListenWatch.h" />
-    <QtMoc Include="IpcServer.h" />
-    <QtMoc Include="MetaSearchService.h" />
-    <QtMoc Include="AutoUpdater.h" />
-    <QtMoc Include="PowerManager.h" />
-    <QtMoc Include="UsenetRetryGrabber.h" />
-    <ClInclude Include="DaemonApiBackend.h" />
-    <ClInclude Include="Ed3kHosterBridge.h" />
-    <ClInclude Include="ArchiveContentsBridge.h" />
-    <ClInclude Include="ArchiveRecoveryJob.h" />
-    <ClInclude Include="ArchiveListingBridge.h" />
-    <ClInclude Include="ArchiveCopies.h" />
-    <ClInclude Include="Ed3kKadBridge.h" />
-    <ClInclude Include="Ed3kLinksBridge.h" />
-    <ClInclude Include="DaemonHosterWebBackend.h" />
-    <ClInclude Include="DaemonEd3kWebBackend.h" />
-    <ClInclude Include="BridgeAsk.h" />
-    <ClInclude Include="DaemonIndexerWebBackend.h" />
-    <ClInclude Include="IndexerGrab.h" />
-    <ClInclude Include="DaemonMetaGrabWebBackend.h" />
-    <ClInclude Include="MetaRowFiles.h" />
-    <ClInclude Include="DaemonTorrentWebBackend.h" />
-    <ClInclude Include="DaemonUsenetWebBackend.h" />
-    <ClInclude Include="SharedFileRows.h" />
-    <ClInclude Include="WinShutdownHandler.h" />
-    <ClInclude Include="BtBridge.h" />
-    <ClInclude Include="BtShareGuard.h" />
-    <ClInclude Include="BtCreateBridge.h" />
-    <ClInclude Include="BtFileIndex.h" />
-    <ClInclude Include="LandedFiles.h" />
-    <ClInclude Include="SharedFileOrigins.h" />
-    <ClInclude Include="Ed3kBridge.h" />
-    <ClInclude Include="Ed3kOffGate.h" />
-    <ClInclude Include="Ed3kFriendsBridge.h" />
-    <ClInclude Include="Ed3kRoomsBridge.h" />
-    <ClInclude Include="Ed3kNamesBridge.h" />
-    <ClInclude Include="PortTestRunner.h" />
-    <ClInclude Include="Ed3kCreditBridge.h" />
-    <ClInclude Include="Ed3kDownloadsBridge.h" />
-    <ClInclude Include="Ed3kSetsBridge.h" />
-    <ClInclude Include="Ed3kPaidBridge.h" />
-    <ClInclude Include="Ed3kPaidSellerBridge.h" />
-    <ClInclude Include="Ed3kOwnSetsBridge.h" />
-    <ClInclude Include="Ed3kProxyBridge.h" />
-    <ClInclude Include="Ed3kHosterUploadBridge.h" />
-    <ClInclude Include="Ed3kFiltersBridge.h" />
-    <ClInclude Include="Ed3kUploadsBridge.h" />
-    <ClInclude Include="SingleTransfer.h" />
-    <ClInclude Include="DownloadProgress.h" />
-    <ClInclude Include="Ed3kHideBridge.h" />
-    <ClInclude Include="IpcStreamBridge.h" />
-    <ClInclude Include="Ed3kTunnelBridge.h" />
-    <ClInclude Include="UsenetBridge.h" />
-    <ClInclude Include="BandwidthCoordinator.h" />
-    <ClInclude Include="ScheduleNetworkBridge.h" />
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="debug\moc_predefs.h.cbt">
