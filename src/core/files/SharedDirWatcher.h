@@ -125,6 +125,8 @@ public:
     /// Presence check period for local roots; 0 or less: off.
     static constexpr int kDefaultPresenceMs = 60 * 1000;
     void setPresenceInterval(int presenceMs);
+    /// Are the local roots there? Asked on the worker (also by the timer).
+    void checkPresence();
     /// Poll period; 0 or less: polled roots are never looked at again.
     void setPollInterval(int pollMs);
     [[nodiscard]] int pollInterval() const { return m_pollMs; }
@@ -185,7 +187,6 @@ private:
     void onProbed(const QString& dir, quint64 fingerprint, const DirListing& listing,
                   quint64 request);
     void updatePollTimer();
-    void checkPresence();
     void onPresenceChecked(const QString& dir, bool exists);
     [[nodiscard]] static bool isPolled(const Root& r) { return !r.pending && (!r.watched || r.remote); }
 

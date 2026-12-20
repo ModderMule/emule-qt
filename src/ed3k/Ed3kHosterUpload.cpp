@@ -451,6 +451,8 @@ QJsonObject Ed3kHosterUpload::jobsJson() const
                 running.append(QJsonObject{{QStringLiteral("volume"), r.volume}, {QStringLiteral("host"), r.host}});
         if (!running.isEmpty())
             o.insert(QStringLiteral("running"), running);
+        if (!j.missing.isEmpty())
+            o.insert(QStringLiteral("missing"), j.missing);
         jobs.append(o);
     }
     QJsonArray keep;
@@ -620,7 +622,7 @@ void Ed3kHosterUpload::tick()
     // packing: one job at a time
     if (!m_packing)
         for (UploadJob& j : m_jobs)
-            if (j.state == UploadState::Queued) {
+            if (j.state == UploadState::Queued && j.missing.isEmpty() && !noteIfStorageGone(j)) {
                 startPack(j);
                 break;
             }
@@ -635,14 +637,79 @@ void Ed3kHosterUpload::tick()
     for (UploadJob& j : m_jobs)
         if (j.state == UploadState::Done && !j.published && !j.withdrawn)
             publish(j);
-    // a shared file gone: its links are withdrawn
-    if (m_prefs.withdraw && m_lookup)
-        for (UploadJob& j : m_jobs)
-            if (j.state == UploadState::Done && !j.withdrawn && !m_lookup(j.md4)) {
-                logHosterUpload(QStringLiteral("hoster upload: %1 is no longer shared, links withdrawn").arg(j.name));
-                withdraw(j);
-                save();
-            }
+    // was: a shared file gone: links withdrawn here, also with its disk only unplugged
+    if (m_storage.due()) {
+        QSet<QString> entries;
+        for (const UploadJob& j : m_jobs)
+            for (const QString& s : storageOf(j))
+                entries.insert(s);
+        m_storage.look(entries);
+    }
+}
+
+QStringList Ed3kHosterUpload::storageOf(const UploadJob& job)
+{
+    const QString source = storageVolume(QFileInfo(job.path).absolutePath());
+    switch (job.state) {
+    case UploadState::Queued:
+    case UploadState::Done:
+        return {source};   // to read it; whether it may be withdrawn
+    case UploadState::Uploading:
+        return job.dir.isEmpty() ? QStringList{} : QStringList{storageVolume(job.dir)};
+    default:
+        return {};
+    }
+}
+
+bool Ed3kHosterUpload::noteIfStorageGone(UploadJob& job)
+{
+    for (const QString& s : storageOf(job)) {
+        if (!storageEntryGone(s))
+            continue;
+        job.missing = storageFolder(s);
+        logHosterUploadWarning(QStringLiteral("hoster upload: %1 waits, folder not available: %2").arg(job.name, job.missing));
+        emit changed();
+        return true;
+    }
+    return false;
+}
+
+void Ed3kHosterUpload::storageChecked(const StorageAnswer& answer)
+{
+    bool any = false;
+    for (UploadJob& j : m_jobs) {
+        const QStringList needs = storageOf(j);
+        if (needs.isEmpty()) {
+            any = any || !j.missing.isEmpty();
+            j.missing.clear();
+            continue;
+        }
+        const auto missing = answer.missingOf(needs);
+        if (!missing)
+            continue;
+        if (*missing != j.missing) {
+            logHosterUpload(missing->isEmpty()
+                                ? QStringLiteral("hoster upload: %1: folder available again: %2").arg(j.name, j.missing)
+                                : QStringLiteral("hoster upload: %1: folder not available: %2").arg(j.name, *missing));
+            j.missing = *missing;
+            any = true;
+        }
+        // a shared file gone: its links are withdrawn. Two looks: a disk just back is scanned
+        // into the share first
+        const bool gone = m_prefs.withdraw && m_lookup && j.state == UploadState::Done && !j.withdrawn
+                          && j.missing.isEmpty() && !m_lookup(j.md4);
+        j.goneLooks = gone ? j.goneLooks + 1 : 0;
+        if (j.goneLooks < 2)
+            continue;
+        j.goneLooks = 0;
+        logHosterUpload(QStringLiteral("hoster upload: %1 is no longer shared, links withdrawn").arg(j.name));
+        withdraw(j);
+        any = true;
+    }
+    if (any) {
+        save();
+        emit changed();
+    }
 }
 
 void Ed3kHosterUpload::startPack(UploadJob& job)
@@ -763,6 +830,15 @@ void Ed3kHosterUpload::onPacked(const QString& id, const std::vector<UploadVolum
         return;
     }
     if (!error.isEmpty()) {
+        // a disk unplugged meanwhile: packed again once it is back
+        if (j->state == UploadState::Packing && error != QLatin1StringView("cancelled")) {
+            j->state = UploadState::Queued;
+            if (noteIfStorageGone(*j)) {
+                save();
+                return;
+            }
+            j->state = UploadState::Packing;
+        }
         if (j->state == UploadState::Packing) {
             j->state = error == QLatin1StringView("cancelled") ? UploadState::Paused : UploadState::Failed;
             j->error = error;
@@ -821,7 +897,7 @@ bool Ed3kHosterUpload::startNextUpload()
         if (until > now)
             busy << host;
     for (UploadJob& j : m_jobs) {
-        if (j.state != UploadState::Uploading)
+        if (j.state != UploadState::Uploading || !j.missing.isEmpty())
             continue;
         // volume-major: every copy of .001 before .002
         for (int i = 0; i < int(j.volumes.size()); ++i) {
@@ -838,6 +914,8 @@ bool Ed3kHosterUpload::startNextUpload()
             if (host.isEmpty())
                 continue;
             if (!QFileInfo::exists(v.path)) {
+                if (noteIfStorageGone(j))
+                    break;   // unplugged: waits, not packed again
                 // a kept volume went missing: pack again (plain zip gives the same bytes)
                 j.state = UploadState::Queued;
                 return true;
@@ -944,6 +1022,9 @@ void Ed3kHosterUpload::onFailed(quint64 task, const QString& code, const QString
     UploadVolume& v = j->volumes[std::size_t(run.volume)];
     logHosterUploadWarning(QStringLiteral("hoster upload: %1 at %2 failed: %3 %4").arg(v.name, run.host, code, message));
     if (code == QLatin1StringView("cancelled"))
+        return;
+    // the volume's disk unplugged: not the host's fault
+    if (j->state == UploadState::Uploading && noteIfStorageGone(*j))
         return;
     if (code == QLatin1StringView("needSession"))
         m_sessions.erase(run.host);   // the saved cookies are stale: the resolver logs in afresh

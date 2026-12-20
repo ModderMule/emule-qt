@@ -362,9 +362,11 @@ void tst_PartFileWriteThread::writeFailure_keepsTheBuffer()
     QTRY_VERIFY_WITH_TIMEOUT(!pf.isFlushPending(), 5000);
     QVERIFY2(!pf.isCompleteBDSafe(0, 99), "a failed write was taken for written");
 
-    // C57: it stops there — Error and paused, as MFC — instead of retrying every tick.
+    // C57: it stops there instead of retrying every tick. Folder gone: missing, not paused
+    // (was: Error and paused, as MFC), so it can go on by itself.
     QCOMPARE(pf.status(), PartFileStatus::Error);
-    QVERIFY(pf.isPaused());
+    QCOMPARE(pf.missingFolder(), dir);
+    QVERIFY(!pf.isPaused());
     for (int i = 0; i < 5; ++i)
         pf.process(0, 0);
     QVERIFY(!pf.isFlushPending());
@@ -378,6 +380,7 @@ void tst_PartFileWriteThread::writeFailure_keepsTheBuffer()
     // Resuming is the retry: the state comes back and the held bytes go out.
     pf.resumeFile();
     QCOMPARE(pf.status(), PartFileStatus::Empty);
+    QVERIFY(pf.missingFolder().isEmpty());
     QVERIFY(!pf.isPaused());
     pf.flushBuffer();
     QVERIFY(pf.isCompleteBDSafe(0, 99));

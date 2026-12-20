@@ -1686,7 +1686,7 @@ Has comments</source>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+88"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+95"/>
         <source>Passive</source>
         <translation>수동</translation>
     </message>
@@ -2169,7 +2169,7 @@ Download it again?</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5985"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+5994"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -6762,7 +6762,7 @@ Listen on all addresses?</source>
 <context>
     <name>eMule::DownloadListModel</name>
     <message>
-        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+1031"/>
+        <location filename="../src/gui/controls/DownloadListModel.cpp" line="+1036"/>
         <source>Downloading</source>
         <translation>다운로드 중</translation>
     </message>
@@ -6771,7 +6771,7 @@ Listen on all addresses?</source>
         <translation type="vanished">자동 [%1]</translation>
     </message>
     <message>
-        <location line="-694"/>
+        <location line="-699"/>
         <source>Queue Full</source>
         <translation>대기열 가득 참</translation>
     </message>
@@ -6902,7 +6902,7 @@ Uploaded:	%9</source>
         <translation>HTTP 소스:</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+95"/>
         <source>File Name</source>
         <translation>파일 이름</translation>
     </message>
@@ -7008,6 +7008,11 @@ Uploaded:	%9</source>
     </message>
     <message>
         <location line="+2"/>
+        <source>Files missing: %1 is not available</source>
+        <translation>파일 없음: %1을(를) 사용할 수 없습니다</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Importing part</source>
         <translation>파트 가져오는 중</translation>
     </message>
@@ -7109,7 +7114,7 @@ Uploaded:	%9</source>
         <translation>대기 중</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+26"/>
         <source>Candidate, proven</source>
         <translation>후보, 확인됨</translation>
     </message>
@@ -7124,13 +7129,13 @@ Uploaded:	%9</source>
         <translation>HTTP 캐시</translation>
     </message>
     <message>
-        <location line="-886"/>
-        <location line="+888"/>
+        <location line="-893"/>
+        <location line="+895"/>
         <source>Asked for another file</source>
         <translation>다른 파일 요청함</translation>
     </message>
     <message>
-        <location line="-921"/>
+        <location line="-928"/>
         <source>Available parts: %1</source>
         <translation>사용 가능한 파트: %1</translation>
     </message>
@@ -7207,7 +7212,7 @@ Uploaded:	%9</source>
         <translation type="vanished">%1 (ed3k)</translation>
     </message>
     <message>
-        <location line="+882"/>
+        <location line="+889"/>
         <source>Swap blocked</source>
         <translation>전환 차단됨</translation>
     </message>
@@ -18900,7 +18905,7 @@ The window closes by itself when a captcha solver service is faster.</source>
 <context>
     <name>eMule::HosterUploadsPanel</name>
     <message>
-        <location filename="../src/gui/panels/HosterUploadsPanel.cpp" line="+80"/>
+        <location filename="../src/gui/panels/HosterUploadsPanel.cpp" line="+81"/>
         <source>Queued</source>
         <translation>대기 중</translation>
     </message>
@@ -18931,12 +18936,12 @@ The window closes by itself when a captcha solver service is faster.</source>
     </message>
     <message>
         <location line="+58"/>
-        <location line="+328"/>
+        <location line="+331"/>
         <source>Hoster uploads</source>
         <translation>호스터 업로드</translation>
     </message>
     <message>
-        <location line="-317"/>
+        <location line="-320"/>
         <source>File Name</source>
         <translation>파일 이름</translation>
     </message>
@@ -19011,12 +19016,17 @@ The window closes by itself when a captcha solver service is faster.</source>
     </message>
     <message>
         <location line="+31"/>
-        <location line="+71"/>
+        <location line="+74"/>
         <source>Uploading to %1</source>
         <translation>%1에 업로드 중</translation>
     </message>
+    <message>
+        <location line="-71"/>
+        <source>Files missing: %1 is not available</source>
+        <translation>파일 없음: %1을(를) 사용할 수 없습니다</translation>
+    </message>
     <message numerus="yes">
-        <location line="-59"/>
+        <location line="+12"/>
         <source>%n copy(ies) of each volume</source>
         <translation>
             <numerusform>각 볼륨 %n개 사본</numerusform>
@@ -39675,80 +39685,80 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="-405"/>
-        <location line="+2575"/>
+        <location line="+2576"/>
         <location line="+265"/>
         <source>Low</source>
         <translation>낮음</translation>
     </message>
     <message>
-        <location line="-2839"/>
-        <location line="+2574"/>
+        <location line="-2840"/>
+        <location line="+2575"/>
         <location line="+266"/>
         <source>Normal</source>
         <translation>보통</translation>
     </message>
     <message>
-        <location line="-2839"/>
-        <location line="+2573"/>
+        <location line="-2840"/>
+        <location line="+2574"/>
         <location line="+267"/>
         <source>High</source>
         <translation>높음</translation>
     </message>
     <message>
-        <location line="-2836"/>
-        <location line="+2840"/>
+        <location line="-2837"/>
+        <location line="+2841"/>
         <source>Very Low</source>
         <translation>매우 낮음</translation>
     </message>
     <message>
-        <location line="-2838"/>
-        <location line="+2840"/>
+        <location line="-2839"/>
+        <location line="+2841"/>
         <source>Very High</source>
         <translation>매우 높음</translation>
     </message>
     <message>
-        <location line="-2838"/>
-        <location line="+2841"/>
+        <location line="-2839"/>
+        <location line="+2842"/>
         <source>Auto</source>
         <translation>자동</translation>
     </message>
     <message>
-        <location line="-2815"/>
+        <location line="-2816"/>
         <location line="+331"/>
         <location line="+38"/>
         <location line="+570"/>
-        <location line="+1614"/>
+        <location line="+1615"/>
         <source>Pause</source>
         <translation>일시정지</translation>
     </message>
     <message>
-        <location line="-2544"/>
+        <location line="-2545"/>
         <location line="+322"/>
         <location line="+614"/>
-        <location line="+1610"/>
+        <location line="+1611"/>
         <source>Stop</source>
         <translation>중지</translation>
     </message>
     <message>
-        <location line="-2537"/>
+        <location line="-2538"/>
         <location line="+313"/>
         <location line="+38"/>
         <location line="+582"/>
-        <location line="+1606"/>
+        <location line="+1607"/>
         <source>Resume</source>
         <translation>재개</translation>
     </message>
     <message>
-        <location line="-2226"/>
+        <location line="-2227"/>
         <location line="+38"/>
         <location line="+588"/>
-        <location line="+1602"/>
+        <location line="+1603"/>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>
     <message>
-        <location line="-2495"/>
+        <location line="-2496"/>
         <location line="+265"/>
         <location line="+23"/>
         <source>Preview with</source>
@@ -39771,14 +39781,14 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1856"/>
+        <location line="+1857"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>파일로 파트 가져오기...</translation>
     </message>
     <message>
-        <location line="-1862"/>
+        <location line="-1863"/>
         <location line="+201"/>
         <location line="+20"/>
         <source>Mass Rename...</source>
@@ -39798,19 +39808,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1746"/>
+        <location line="+1747"/>
         <location line="+1572"/>
         <source>Source Limit...</source>
         <translation>소스 제한...</translation>
     </message>
     <message>
-        <location line="-3315"/>
-        <location line="+3311"/>
+        <location line="-3316"/>
+        <location line="+3312"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>모든 A4AF 소스를 이 파일로 전환</translation>
     </message>
     <message>
-        <location line="-3309"/>
+        <location line="-3310"/>
         <source>cannot swap sources.</source>
         <translation>소스를 전환할 수 없습니다.</translation>
     </message>
@@ -39896,7 +39906,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>ed3k 키</translation>
     </message>
     <message>
-        <location line="+418"/>
+        <location line="+419"/>
         <source>not connected</source>
         <translation>연결되지 않음</translation>
     </message>
@@ -39985,8 +39995,8 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>ed3k 폴더 링크 복사</translation>
     </message>
     <message>
-        <location line="-2295"/>
-        <location line="+1696"/>
+        <location line="-2296"/>
+        <location line="+1697"/>
         <location line="+152"/>
         <source>Copy ed3k Node ID</source>
         <translation>ed3k Node ID 복사</translation>
@@ -40097,30 +40107,30 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="vanished">파일 이름:</translation>
     </message>
     <message>
-        <location line="-3308"/>
+        <location line="-3309"/>
         <location line="+282"/>
         <location line="+631"/>
-        <location line="+838"/>
+        <location line="+839"/>
         <source>Open File</source>
         <translation>파일 열기</translation>
     </message>
     <message>
-        <location line="-1742"/>
+        <location line="-1743"/>
         <location line="+2"/>
         <location line="+271"/>
         <location line="+23"/>
         <location line="+622"/>
-        <location line="+893"/>
+        <location line="+894"/>
         <source>Preview</source>
         <translation>미리보기</translation>
     </message>
     <message>
-        <location line="-1770"/>
+        <location line="-1771"/>
         <location line="+231"/>
         <location line="+24"/>
         <location line="+14"/>
         <location line="+800"/>
-        <location line="+1696"/>
+        <location line="+1697"/>
         <location line="+18"/>
         <location line="+134"/>
         <location line="+16"/>
@@ -40128,7 +40138,7 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>상세...</translation>
     </message>
     <message>
-        <location line="-2924"/>
+        <location line="-2925"/>
         <location line="+222"/>
         <location line="+24"/>
         <source>Comments...</source>
@@ -40148,16 +40158,16 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>eD2K 링크...</translation>
     </message>
     <message>
-        <location line="+3208"/>
+        <location line="+3209"/>
         <source>Paste eD2K Links</source>
         <translation>eD2K 링크 붙여넣기</translation>
     </message>
     <message>
-        <location line="-3165"/>
+        <location line="-3166"/>
         <location line="+69"/>
         <location line="+36"/>
         <location line="+807"/>
-        <location line="+1678"/>
+        <location line="+1679"/>
         <location line="+17"/>
         <location line="+116"/>
         <location line="+101"/>
@@ -40165,7 +40175,7 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>찾기...</translation>
     </message>
     <message>
-        <location line="-2816"/>
+        <location line="-2817"/>
         <location line="+64"/>
         <location line="+10"/>
         <location line="+10"/>
@@ -40197,7 +40207,7 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="vanished">모두</translation>
     </message>
     <message>
-        <location line="+1434"/>
+        <location line="+1435"/>
         <source>Uploading</source>
         <translation>업로드 중</translation>
     </message>
@@ -40217,7 +40227,7 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>알려진 클라이언트</translation>
     </message>
     <message>
-        <location line="-1570"/>
+        <location line="-1571"/>
         <source>Clients on queue:   0</source>
         <translation>대기열의 클라이언트:   0</translation>
     </message>
@@ -40229,12 +40239,12 @@ With no reachable client waiting, the speed depends only on what the clients alr
     </message>
     <message>
         <location line="-83"/>
-        <location line="+1603"/>
+        <location line="+1604"/>
         <source>Priority</source>
         <translation>우선순위</translation>
     </message>
     <message>
-        <location line="-2488"/>
+        <location line="-2489"/>
         <location line="+321"/>
         <location line="+601"/>
         <source>Open Folder</source>
@@ -40266,7 +40276,7 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>찾기</translation>
     </message>
     <message>
-        <location line="+805"/>
+        <location line="+806"/>
         <location line="+24"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>미리보기를 사용할 수 없습니다 — 웹 서버가 실행 중이 아니거나 스트림 토큰을 받지 못했습니다.</translation>
@@ -41529,8 +41539,8 @@ A password is set for this release.</source>
         <translation>주소</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4947"/>
-        <location line="+4747"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-4956"/>
+        <location line="+4756"/>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
@@ -41539,7 +41549,7 @@ A password is set for this release.</source>
         <translation>세션이 만료되었습니다 — 다시 로그인하세요</translation>
     </message>
     <message>
-        <location line="-4802"/>
+        <location line="-4811"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-262"/>
         <source>Guests cannot add downloads</source>
         <translation>게스트는 다운로드를 추가할 수 없습니다</translation>
@@ -41647,7 +41657,7 @@ A password is set for this release.</source>
     </message>
     <message numerus="yes">
         <location line="+294"/>
-        <location line="+1438"/>
+        <location line="+1447"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+380"/>
         <source>%n download(s) added</source>
         <translation>
@@ -41659,20 +41669,20 @@ A password is set for this release.</source>
         <translation type="vanished">연결되지 않음 — 검색을 보낼 수 없습니다.</translation>
     </message>
     <message>
-        <location line="-1381"/>
+        <location line="-1390"/>
         <source>Not sent yet — the search is waiting (%1) and starts by itself.</source>
         <translation>아직 전송되지 않음 — 검색이 대기 중이며(%1) 자동으로 시작됩니다.</translation>
     </message>
     <message>
         <location line="+27"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-216"/>
-        <location line="+645"/>
+        <location line="+646"/>
         <source>Nothing was saved: a value is missing or out of range.</source>
         <translation>저장되지 않았습니다: 값이 없거나 범위를 벗어났습니다.</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-629"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-630"/>
         <source>Not saved: %1</source>
         <translation>저장되지 않음: %1</translation>
     </message>
@@ -41701,32 +41711,32 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+2882"/>
+        <location line="+2891"/>
         <source>Web Control Panel</source>
         <translation>웹 제어판</translation>
     </message>
     <message>
-        <location line="-2874"/>
-        <location line="+866"/>
+        <location line="-2883"/>
+        <location line="+875"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-104"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-45"/>
         <source>Not connected</source>
         <translation>연결되지 않음</translation>
     </message>
     <message>
-        <location line="-865"/>
+        <location line="-874"/>
         <source>Blocked: network interface not available</source>
         <translation>차단됨: 네트워크 인터페이스를 사용할 수 없음</translation>
     </message>
     <message>
-        <location line="+354"/>
+        <location line="+363"/>
         <source>Disabled</source>
         <translation>비활성화됨</translation>
     </message>
     <message>
         <location line="+10"/>
         <location line="+495"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+524"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+525"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-133"/>
         <source>Connected</source>
         <translation>연결됨</translation>
@@ -41804,7 +41814,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-198"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-199"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+65"/>
         <source>Running</source>
         <translation>실행 중</translation>
@@ -41891,7 +41901,7 @@ A password is set for this release.</source>
         <translation>확인 중</translation>
     </message>
     <message>
-        <location line="-3084"/>
+        <location line="-3093"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-164"/>
         <source>Torrent</source>
         <translation>토렌트</translation>
@@ -41909,7 +41919,7 @@ A password is set for this release.</source>
         <translation>게스트는 아무것도 변경할 수 없습니다.</translation>
     </message>
     <message>
-        <location line="+1040"/>
+        <location line="+1049"/>
         <source>Incoming (eD2K)</source>
         <translation>받은 파일 (eD2K)</translation>
     </message>
@@ -42097,8 +42107,8 @@ A password is set for this release.</source>
         </translation>
     </message>
     <message>
-        <location line="-1355"/>
-        <location line="+1385"/>
+        <location line="-1364"/>
+        <location line="+1394"/>
         <location line="+1082"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-167"/>
         <location line="+58"/>
@@ -42106,8 +42116,10 @@ A password is set for this release.</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1248"/>
+        <location line="-2085"/>
+        <location line="+837"/>
         <location line="+39"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+176"/>
         <source>Files missing</source>
         <translation>파일 없음</translation>
     </message>
@@ -42118,7 +42130,7 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+131"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-37"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-213"/>
         <location line="+8"/>
         <location line="+12"/>
         <location line="+24"/>
@@ -42148,7 +42160,7 @@ A password is set for this release.</source>
     <message>
         <location line="+6"/>
         <location line="+12"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+179"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+180"/>
         <source>%1 of %2 download(s) did not take it.</source>
         <translation>다운로드 %2개 중 %1개에 적용되지 않았습니다.</translation>
     </message>
@@ -42195,7 +42207,9 @@ A password is set for this release.</source>
         <translation>알 수 없음</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-1337"/>
+        <location line="+1345"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-79"/>
         <source>Files missing: %1 is not available</source>
         <translation>파일 없음: %1을(를) 사용할 수 없습니다</translation>
     </message>
@@ -42268,7 +42282,7 @@ A password is set for this release.</source>
         <location line="-1483"/>
         <location line="+463"/>
         <location line="+1021"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-696"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-618"/>
         <location line="+137"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-544"/>
         <location line="+380"/>
@@ -42367,10 +42381,10 @@ A password is set for this release.</source>
         <translation>크레딧 프록시 경유</translation>
     </message>
     <message>
-        <location line="-848"/>
-        <location line="+2350"/>
+        <location line="-857"/>
+        <location line="+2359"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+245"/>
-        <location line="+271"/>
+        <location line="+272"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+167"/>
         <source>No category</source>
         <translation>카테고리 없음</translation>
@@ -42860,7 +42874,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>NZB 파일:</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1440"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1449"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <location line="+380"/>
         <source>Name</source>
@@ -42872,7 +42886,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>함께 검색</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-894"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-895"/>
         <source>Very High</source>
         <translation>매우 높음</translation>
     </message>
@@ -43059,7 +43073,7 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location filename="../src/core/webserver/WebServer.cpp" line="+625"/>
-        <location line="+2467"/>
+        <location line="+2476"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+65"/>
         <source>category not created</source>
         <translation>카테고리를 만들지 못했습니다</translation>
@@ -43116,7 +43130,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>리프(릴레이 경유)</translation>
     </message>
     <message>
-        <location line="+192"/>
+        <location line="+193"/>
         <source>Offline</source>
         <translation>오프라인</translation>
     </message>
@@ -43265,7 +43279,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>magnet 링크를 여기서 열도록 브라우저에 요청했습니다.</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-863"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-864"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
         <location line="+355"/>
         <source>Auto</source>
@@ -43448,7 +43462,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>네트워크</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="+466"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="+467"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-379"/>
         <source>New Schedule</source>
         <translation>새 일정</translation>
@@ -45388,7 +45402,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>공유 파일</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1310"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1319"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-352"/>
         <location line="+357"/>
         <source>Size</source>
@@ -45572,7 +45586,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>토렌트 파일:</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+1306"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+1315"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Torrents</source>
         <translation>토렌트</translation>
@@ -45656,17 +45670,17 @@ Whichever network is idle lends its share to the other.</source>
         <translation>가동 시간</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-2178"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-2187"/>
         <location line="+680"/>
         <location line="+20"/>
-        <location line="+1349"/>
+        <location line="+1358"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-356"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
         <location line="+1295"/>
-        <location filename="../src/core/webserver/WebServerUi.cpp" line="-479"/>
+        <location filename="../src/core/webserver/WebServerUi.cpp" line="-480"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Usenet engine unavailable</source>
         <translation>Usenet 엔진을 사용할 수 없음</translation>

@@ -11,7 +11,10 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QJsonArray>
+#include <QHostAddress>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QThread>
 #include <QFile>
 #include <QFileInfo>
@@ -103,6 +106,7 @@ private slots:
     void job_jsonRoundTrip();
     void prefs_partBytesClamped();
     void worker_missingIsToldAndFoundLater();
+    void links_stayWhileTheDiskIsUnplugged();
 };
 
 void tst_HosterUpload::zip_splitsIntoEqualVolumes()
@@ -460,6 +464,68 @@ void tst_HosterUpload::worker_missingIsToldAndFoundLater()
     up.setConfig(prefs, {}, {tmp.path()}, 72);
     QTRY_VERIFY_WITH_TIMEOUT(is("ready"), 20000);
     QVERIFY(!is("missing"));
+}
+
+// "Withdraw links of files no longer shared": not for a file whose disk is unplugged
+void tst_HosterUpload::links_stayWhileTheDiskIsUnplugged()
+{
+#ifdef Q_OS_WIN
+    QSKIP("needs a mount folder");
+#endif
+#ifdef Q_OS_MACOS
+    const QString gone = QStringLiteral("/Volumes/emuleqt-test-not-there/share");
+#else
+    const QString gone = QStringLiteral("/mnt/emuleqt-test-not-there/share");
+#endif
+    QTemporaryDir tmp;
+    Ed3kSettings s;
+    s.configDir = tmp.path();
+    s.bindAddress = QHostAddress::LocalHost;
+    s.network = QStringLiteral("ed3k test");
+    s.forceOpen = true;
+    Ed3kSession session;
+    QVERIFY(session.start(s));
+    const auto job = [](const QString& id, const QString& path, UploadState state) {
+        UploadJob j = jobWith({QStringLiteral("gofile.io")}, 1);
+        j.id = id;
+        j.md4 = QByteArray(16, id.back().toLatin1());
+        j.path = path;
+        j.name = QFileInfo(path).fileName();
+        j.size = 10;
+        j.state = state;
+        return jobToJson(j, true);
+    };
+    const QJsonObject jobs{{QStringLiteral("jobs"), QJsonArray{
+        job(QStringLiteral("000000000000000a"), gone + QStringLiteral("/a.bin"), UploadState::Done),
+        job(QStringLiteral("000000000000000b"), tmp.filePath(QStringLiteral("b.bin")), UploadState::Done),
+        job(QStringLiteral("000000000000000c"), gone + QStringLiteral("/c.bin"), UploadState::Queued)}}};
+    NoFiles source;
+    Ed3kShared shared(session, source, tmp.path());
+    const QString file = tmp.filePath(QStringLiteral("ed3k/hoster/upload/jobs.json"));
+    QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
+    {
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(QJsonDocument(jobs).toJson()) > 0);
+    }
+    Ed3kHosterUpload up(session, shared, tmp.path());
+    up.setWorkerBinary(tmp.filePath(QStringLiteral("none")));
+    up.setStorageCheckMsForTests(0);
+    up.setFileLookup([](const QByteArray&) { return std::optional<Ed3kHosterUpload::SourceFile>{}; });   // none shared
+    Ed3kHosterUploadPrefs prefs;
+    prefs.enabled = true;
+    prefs.withdraw = true;
+    up.setConfig(prefs, {}, {tmp.path()}, 72);
+    up.start();
+    QCOMPARE(up.jobs().size(), std::size_t(3));
+    const auto withdrawn = [&](const char* id) { return up.job(QString::fromLatin1(id))->withdrawn; };
+    QTRY_VERIFY_WITH_TIMEOUT((up.tickForTests(), withdrawn("000000000000000b")), 20000);
+    QVERIFY(!withdrawn("000000000000000a"));
+    QCOMPARE(up.job(QStringLiteral("000000000000000a"))->missing, gone);
+    // not packed, not failed: it waits
+    const UploadJob* waiting = up.job(QStringLiteral("000000000000000c"));
+    QCOMPARE(waiting->state, UploadState::Queued);
+    QCOMPARE(waiting->missing, gone);
+    up.stop();
 }
 
 QTEST_GUILESS_MAIN(tst_HosterUpload)

@@ -166,6 +166,7 @@ private slots:
     void theIpcListsAndControls();
     void theIpcSendsOnlyChanges();
     void cancelDeletesACompleteFile();
+    void anUnpluggedDiskIsMissingAndGoesOnByItself();
     void autoClearDropsTheRowKeepsTheFile();
     void aLostSourceHoldsNoSlotAndIsSearchedAgain();
     void aListingsRangesComeFirst();
@@ -391,6 +392,88 @@ void tst_Ed3kDownloads::blocksLandingAfterAStopWaitForTheStart()
     d.start();
     QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 30000);
     QVERIFY(readFile(d.info(root)->path) == data);
+    d.stop();
+}
+
+// Temp and incoming go (disk unplugged) and come back: held without a write, done kept, a
+// paused one stays paused, a complete one is missing too
+void tst_Ed3kDownloads::anUnpluggedDiskIsMissingAndGoesOnByItself()
+{
+    using S = Ed3kDownloadInfo::State;
+    const QByteArray data = payload(int(4 * kBlock), 24);
+    QTemporaryDir db;
+    const QDir top(db.path());
+    const QString whole = top.filePath(QStringLiteral("whole.bin"));
+    QVERIFY(writeFile(whole, data));
+    const std::atomic<bool> cancel{false};
+    const auto hashed = Ed3kJoinBase::hashFileRoot(whole, cancel);
+    QVERIFY(hashed);
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    const QString disk = top.filePath(QStringLiteral("disk"));
+    const QString off = top.filePath(QStringLiteral("off"));
+    const QString temp = disk + QStringLiteral("/temp");
+    const QString in = disk + QStringLiteral("/in");
+    d.setDirs({temp}, in);
+    d.setStorageCheckMsForTests(0);
+    d.start();
+    const auto block = [&](std::uint64_t i) {
+        return std::span{reinterpret_cast<const std::byte*>(data.constData()) + i * kBlock, std::size_t(kBlock)};
+    };
+    const auto add = [&](const ::ed3k::Root& root, const QString& name, int blocks) {
+        bool ok = d.add(Ed3kDownloadSpec{root, std::uint64_t(data.size()), name, {}, {}, 0, false, 1}).has_value();
+        for (int i = 0; i < blocks; ++i)
+            ok = d.offerBlock(root, std::uint64_t(i) * kBlock, block(std::uint64_t(i)), true) == Ed3kDownloads::Outside::Taken && ok;
+        return ok;
+    };
+    ::ed3k::Root run, held;
+    run.bytes.fill(std::uint8_t(0x31));
+    held.bytes.fill(std::uint8_t(0x32));
+    const ::ed3k::Root full = hashed->first;
+    QVERIFY(add(run, QStringLiteral("run.bin"), 2));
+    QVERIFY(add(held, QStringLiteral("paused.bin"), 1));
+    QTRY_COMPARE(d.info(held)->done, std::uint64_t(kBlock));
+    QVERIFY(d.pause(held));
+    QVERIFY(add(full, QStringLiteral("full.bin"), 4));
+    QTRY_COMPARE_WITH_TIMEOUT(d.info(full)->state, S::Complete, 30000);
+    QTRY_COMPARE(d.info(run)->done, std::uint64_t(2 * kBlock));
+    d.saveNow();
+    BackgroundFileWriter::instance().flush();
+
+    QVERIFY(QDir().rename(disk, off));
+    QTRY_COMPARE_WITH_TIMEOUT(d.info(run)->missing, temp, 10000);
+    QCOMPARE(d.info(run)->state, S::Failed);
+    QCOMPARE(d.info(run)->done, std::uint64_t(2 * kBlock));
+    QTRY_COMPARE(d.info(held)->missing, temp);
+    QCOMPARE(d.info(held)->state, S::Paused);
+    QTRY_COMPARE(d.info(full)->missing, in);
+    QCOMPARE(d.info(full)->state, S::Complete);
+    d.saveNow();
+    BackgroundFileWriter::instance().flush();
+    QVERIFY(!QFileInfo::exists(disk));   // a save made the folder anew
+    QVERIFY(d.resume(run));              // still gone: held again
+    QCOMPARE(d.info(run)->state, S::Failed);
+    QCOMPARE(d.info(run)->missing, temp);
+
+    QVERIFY(QDir().rename(off, disk));
+    QTRY_COMPARE_WITH_TIMEOUT(d.info(run)->state, S::Downloading, 10000);
+    QVERIFY(d.info(run)->missing.isEmpty() && d.info(run)->error.isEmpty());
+    QCOMPARE(d.info(run)->done, std::uint64_t(2 * kBlock));
+    QCOMPARE(d.offerBlock(run, 2 * kBlock, block(2), true), Ed3kDownloads::Outside::Taken);
+    QCOMPARE(d.info(held)->state, S::Paused);
+    QVERIFY(d.info(held)->missing.isEmpty());
+    QVERIFY(d.info(full)->missing.isEmpty());
+
+    // paused while it is gone: stays paused
+    QTRY_COMPARE(d.info(run)->done, std::uint64_t(3 * kBlock));
+    QVERIFY(QDir().rename(disk, off));
+    QTRY_COMPARE_WITH_TIMEOUT(d.info(run)->state, S::Failed, 10000);
+    QVERIFY(d.pause(run));
+    QVERIFY(QDir().rename(off, disk));
+    QTRY_VERIFY_WITH_TIMEOUT(d.info(run)->missing.isEmpty(), 10000);
+    QCOMPARE(d.info(run)->state, S::Paused);
     d.stop();
 }
 

@@ -316,6 +316,9 @@ lacks it, so the GUI hides the box: `Ed3kResolver::canDeepCrawl`).
   missing* instead of 100 %; waiting archives are not given up, removed items keep their links.
   Back: temp dirs scanned again, failed unfinished items begin again, unpacks go on. A single file
   moved away while its folder is there is not "missing".
+- Hoster uploads with the source or staging disk unplugged (`UploadJob::missing`): the job waits and
+  goes on by itself, not failed or packed again. Links of a finished job are withdrawn only when the
+  file left the share with its disk there, seen twice in a row.
 - Sharing: every file that lands in incoming goes through `setPublishedHook` → daemon
   `addFileInSharedLocation`, else `addSingleSharedFile`. Incoming is always shared with its
   subfolders (#124, no setting since #163), so a package subfolder is shared with incoming.

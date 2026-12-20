@@ -593,7 +593,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
             sendDownloadActionBatch(allHashes, 1);
         });
         bool canResume = std::any_of(selectedDls.begin(), selectedDls.end(), [](const DownloadRow* d) {
-            return d->isPaused || d->isStopped || d->status == QStringLiteral("error");
+            return d->isPaused || d->isStopped || !d->missing.isEmpty() || d->status == QStringLiteral("error");
         });
         resumeAct->setEnabled(hasSel && canResume);
     }
@@ -1871,6 +1871,7 @@ void TransferPanel::requestDownloads()
             row.completedSize     = m.value(QStringLiteral("completedSize")).toInteger();
             row.percentCompleted  = m.value(QStringLiteral("percentCompleted")).toDouble();
             row.status            = m.value(QStringLiteral("status")).toString();
+            row.missing           = m.value(QStringLiteral("missing")).toString();
             row.datarate          = m.value(QStringLiteral("datarate")).toInteger();
             row.sourceCount       = static_cast<int>(m.value(QStringLiteral("sourceCount")).toInteger());
             row.transferringSrcCount = static_cast<int>(m.value(QStringLiteral("transferringSrcCount")).toInteger());
@@ -3002,7 +3003,7 @@ void TransferPanel::updateActionStates()
         return !d->isStopped && d->status != QStringLiteral("complete");
     });
     const bool canResume = std::any_of(selectedDls.begin(), selectedDls.end(), [](const DownloadRow* d) {
-        return d->isPaused || d->isStopped || d->status == QStringLiteral("error");   // completion error, unplugged disk: MFC CanResumeFile
+        return d->isPaused || d->isStopped || !d->missing.isEmpty() || d->status == QStringLiteral("error");   // completion error, unplugged disk: MFC CanResumeFile
     });
 
     m_actPause->setEnabled(hasSelection && canPause);

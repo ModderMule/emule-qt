@@ -45,6 +45,7 @@ private slots:
     void theBarIsPaintedByPiece();
     void aNetworkJobRow();
     void aCompletingRowShowsItsStep();
+    void missingFilesAreNotComplete();
     void networksColumn();
     void candidatesShowAsNetworksAndSources();
     void aFolderHoldsItsFiles();
@@ -203,6 +204,30 @@ void tst_Ed3kDownloadRows::aCompletingRowShowsItsStep()
     m.insert(QStringLiteral("state"), 3);   // complete: no step left
     list.insert(QStringLiteral("downloads"), QCborArray{m});
     QCOMPARE(ed3kDownloadRows(list).at(0).completionPermille, -1);
+}
+
+// Its disk unplugged: 0 %, all red, under Error, not under Complete; Complete again once back
+void tst_Ed3kDownloadRows::missingFilesAreNotComplete()
+{
+    QCborMap m{{QStringLiteral("root"), QStringLiteral("ab")}, {QStringLiteral("name"), QStringLiteral("x.bin")},
+               {QStringLiteral("size"), 1000}, {QStringLiteral("done"), 1000}, {QStringLiteral("state"), 3},
+               {QStringLiteral("missing"), QStringLiteral("/Volumes/WD/in")}};
+    DownloadListModel model;
+    const auto show = [&] { model.setDownloads(ed3kDownloadRows(QCborMap{{QStringLiteral("downloads"), QCborArray{m}}})); };
+    const auto at = [&](int col, int role) { return model.index(0, col).data(role); };
+    show();
+    QVERIFY(at(DownloadListModel::ColStatus, Qt::DisplayRole).toString().contains(QStringLiteral("WD")));
+    QCOMPARE(at(DownloadListModel::ColProgress, Qt::UserRole).toDouble(), 0.0);
+    const auto bar = at(DownloadListModel::ColProgress, DownloadListModel::BarDataRole).value<DownloadBarData>();
+    QCOMPARE(bar.gaps, (QList<qint64>{0, 999}));
+    const auto facts = at(0, kCategoryFactsRole).value<CategoryRowFacts>();
+    QCOMPARE(int(facts.state), int(CategoryRowFacts::Erroneous));
+    QVERIFY(facts.unfinished);
+
+    m.remove(QStringLiteral("missing"));
+    show();
+    QCOMPARE(at(DownloadListModel::ColStatus, Qt::DisplayRole).toString(), QStringLiteral("Complete"));
+    QCOMPARE(at(DownloadListModel::ColProgress, Qt::UserRole).toDouble(), 100.0);
 }
 
 void tst_Ed3kDownloadRows::runsRoundTrip()

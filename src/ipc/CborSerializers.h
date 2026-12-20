@@ -194,6 +194,8 @@ inline void insertFakeVerdict(QCborMap& m, const FakeFileVerdict& verdict)
         {QStringLiteral("completedSize"),        static_cast<qint64>(f.completedSize())},
         {QStringLiteral("percentCompleted"),     static_cast<double>(f.percentCompleted())},
         {QStringLiteral("status"),               statusToString(f.status())},
+        // the folder not available (disk unplugged); empty: there
+        {QStringLiteral("missing"),              f.missingFolder()},
         {QStringLiteral("datarate"),             f.status() == PartFileStatus::Complete ? 0 : static_cast<qint64>(f.shownDatarate())},
         {QStringLiteral("sourceCount"),          f.sourceCount()},
         {QStringLiteral("transferringSrcCount"), f.transferringSrcCount()},

@@ -36,6 +36,7 @@ DownloadRow ed3kDownloadRow(const QCborMap& m)
     row.category = m.value(QStringLiteral("category")).toInteger();
     row.addedOn = m.value(QStringLiteral("addedOn")).toInteger();
     row.ed3kPath = m.value(QStringLiteral("path")).toString();
+    row.missing = m.value(QStringLiteral("missing")).toString();
     row.ed3kKey = m.value(QStringLiteral("key")).toString();   // batch 15, hops.md §1
     row.ed3kWebDropped = int(m.value(QStringLiteral("webDropped")).toInteger());
     row.ed3kWaitingHashes = m.value(QStringLiteral("waitingHashes")).toBool();

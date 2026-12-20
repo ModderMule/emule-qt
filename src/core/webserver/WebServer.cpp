@@ -3644,6 +3644,15 @@ QString WebServer::buildTransferPage(bool isAdmin, const QString& sessionId)
             lineVars[QStringLiteral("DownloadStatusKey")] = statusKey;
             lineVars[QStringLiteral("DownloadStatusText")] = htmlText(downloadStatusText(statusKey));
             lineVars[QStringLiteral("DownloadStatusTitle")] = lineVars[QStringLiteral("DownloadStatusText")];
+            if (const QString& gone = file->missingFolder(); !gone.isEmpty()) {   // its disk unplugged
+                lineVars[QStringLiteral("DownloadStatus")] = QStringLiteral("t_error");
+                lineVars[QStringLiteral("DownloadStatusKey")] = QStringLiteral("error");
+                lineVars[QStringLiteral("DownloadStatusText")] = htmlText(tr("Files missing"));
+                lineVars[QStringLiteral("DownloadStatusTitle")] =
+                    htmlText(tr("Files missing: %1 is not available").arg(gone));
+                lineVars[QStringLiteral("DownloadPercent")] = formatPercent(0.0);
+                lineVars[QStringLiteral("DownloadRemaining")] = QString();
+            }
             lineVars[QStringLiteral("DownloadNetwork")] = QStringLiteral("eD2K");
             lineVars[QStringLiteral("DownloadCat")] = QString::number(file->category());
             lineVars[QStringLiteral("AdminHidden")] = isAdmin ? QString() : QStringLiteral("hidden");

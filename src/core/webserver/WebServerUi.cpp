@@ -401,7 +401,7 @@ QHttpServerResponse WebServer::handleUiStatus(const QHttpServerRequest& request)
         for (const auto* file : m_downloadQueue->files()) {
             if (file->status() == PartFileStatus::Complete)
                 add(done, QStringLiteral("e:") + md4str(file->fileHash()), file->fileName());
-            else if (file->status() == PartFileStatus::Error)
+            else if (file->status() == PartFileStatus::Error && file->missingFolder().isEmpty())   // unplugged: no failure
                 add(failed, QStringLiteral("e:") + md4str(file->fileHash()), file->fileName());
         }
     }
@@ -412,7 +412,7 @@ QHttpServerResponse WebServer::handleUiStatus(const QHttpServerRequest& request)
             const QString key = QStringLiteral("3:") + r.value(L("root")).toString();
             if (state == 3)
                 add(done, key, r.value(L("name")).toString());
-            else if (state == 4)
+            else if (state == 4 && r.value(L("missing")).toString().isEmpty())
                 add(failed, key, r.value(L("name")).toString());
         }
     }
@@ -755,10 +755,11 @@ QString WebServer::ed3kTransferLines(bool isAdmin, qsizetype& count) const
         const int state = int(r.value(L("state")).toInteger());
         const int priority = int(r.value(L("priority")).toInteger());
         const qint64 cat = r.value(L("category")).toInteger();
-        const QString key = ed3kStateKey(state);
-        const QString status = ed3kStateText(state);
-        const QString error = state == 4 ? r.value(L("error")).toString() : QString();
-        const qint64 eta = state == 3 || size <= 0 ? -1 : etaSeconds(size - done, rate);
+        const QString gone = r.value(L("missing")).toString();   // its disk unplugged
+        const QString key = gone.isEmpty() ? ed3kStateKey(state) : QStringLiteral("error");
+        const QString status = gone.isEmpty() ? ed3kStateText(state) : tr("Files missing: %1 is not available").arg(gone);
+        const QString error = state == 4 && gone.isEmpty() ? r.value(L("error")).toString() : QString();
+        const qint64 eta = state == 3 || size <= 0 || !gone.isEmpty() ? -1 : etaSeconds(size - done, rate);
         lines += WebTemplateEngine::substitute(lineTmpl, QHash<QString, QString>{
             {QStringLiteral("DownloadFileName"), htmlText(name)},
             {QStringLiteral("DownloadFileType"), fileTypeToken(name)},
@@ -777,11 +778,11 @@ QString WebServer::ed3kTransferLines(bool isAdmin, qsizetype& count) const
             {QStringLiteral("DownloadSizeV"), QString::number(size)},
             {QStringLiteral("DownloadCompleted"), formatByteSize(done)},
             {QStringLiteral("DownloadCompletedV"), QString::number(done)},
-            {QStringLiteral("DownloadPercent"), pctText(done, size)},
+            {QStringLiteral("DownloadPercent"), pctText(gone.isEmpty() ? done : 0, size)},
             {QStringLiteral("DownloadSpeed"), formatByteRate(double(rate))},
             {QStringLiteral("DownloadSpeedV"), QString::number(rate)},
             {QStringLiteral("DownloadRemaining"),
-             state == 3 || size <= 0 ? QString() : formatRemaining(eta, size - done)},
+             state == 3 || size <= 0 || !gone.isEmpty() ? QString() : formatRemaining(eta, size - done)},
             {QStringLiteral("DownloadRemainingV"), QString::number(eta)},
             {QStringLiteral("DownloadSources"), QStringLiteral("%1 (%2)").arg(
                 argStr(r.value(L("transferring")).toInteger()), argStr(r.value(L("sources")).toInteger()))},
@@ -790,7 +791,7 @@ QString WebServer::ed3kTransferLines(bool isAdmin, qsizetype& count) const
             {QStringLiteral("DownloadPriorityV"), QString::number(priority == 4 ? -1 : priority)},
             {QStringLiteral("DownloadStatus"), icons.value(key, QStringLiteral("t_waiting"))},
             {QStringLiteral("DownloadStatusKey"), key},
-            {QStringLiteral("DownloadStatusText"), htmlText(downloadStatusText(key))},
+            {QStringLiteral("DownloadStatusText"), htmlText(gone.isEmpty() ? downloadStatusText(key) : tr("Files missing"))},
             {QStringLiteral("DownloadStatusTitle"), htmlText(error.isEmpty() ? status : status + QStringLiteral(": ") + error)},
             {QStringLiteral("DownloadCat"), QString::number(cat)},
             {QStringLiteral("DownloadCatText"),

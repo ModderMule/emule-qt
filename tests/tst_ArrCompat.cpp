@@ -64,6 +64,7 @@ private slots:
     {
         QCOMPARE(qbitState({.complete = true}), QStringLiteral("pausedUP"));
         QCOMPARE(qbitState({.completing = true}), QStringLiteral("moving"));
+        QCOMPARE(qbitState({.complete = true, .missing = true}), QStringLiteral("missingFiles"));
         QCOMPARE(qbitState({.error = true, .paused = true}), QStringLiteral("error"));
         QCOMPARE(qbitState({.paused = true, .datarate = 5}), QStringLiteral("pausedDL"));
         QCOMPARE(qbitState({.datarate = 5}), QStringLiteral("downloading"));

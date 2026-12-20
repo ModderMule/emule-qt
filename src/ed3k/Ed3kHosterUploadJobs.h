@@ -77,6 +77,8 @@ struct UploadJob {
     bool published = false;
     bool withdrawn = false;
     std::uint64_t sentNow = 0;   ///< bytes of the running uploads (not kept)
+    QString missing;             ///< folder not available (disk unplugged): the job waits (not kept)
+    int goneLooks = 0;           ///< looks in a row: not shared, its disk there (not kept)
 
     [[nodiscard]] std::uint64_t uploadedBytes() const;
     /// every volume has a live link

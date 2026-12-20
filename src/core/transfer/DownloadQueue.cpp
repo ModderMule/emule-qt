@@ -230,7 +230,7 @@ void DownloadQueue::addPartFilesToShare()
         return;
 
     for (auto* file : m_items) {
-        if (file && file->status(/*ignorePause=*/true) == PartFileStatus::Ready)
+        if (file && file->missingFolder().isEmpty() && file->status(/*ignorePause=*/true) == PartFileStatus::Ready)
             m_sharedFileList->safeAddKFile(file, /*onlyAdd=*/true);
     }
 }
@@ -1696,6 +1696,18 @@ void DownloadQueue::checkDiskspaceTimed()
     checkDiskspace();
 }
 
+void DownloadQueue::checkStorage()
+{
+    if (m_storage.isLooking())
+        return;
+    const QStringList dirs = finishedDirs();
+    QSet<QString> entries;
+    for (const auto* file : m_items)
+        for (const QString& s : file->storageNeeds(dirs))
+            entries.insert(s);
+    m_storage.look(entries);
+}
+
 void DownloadQueue::checkDiskspace()
 {
     m_diskCheckPending = false;
@@ -1885,6 +1897,8 @@ void DownloadQueue::process()
     }
 
     processLocalRequests();
+    if (m_storage.due())
+        checkStorage();
 
     // MFC CDownloadQueue::OnConnectionState: the active-time clock follows the network
     if (const bool connected = theApp.isConnected(); connected != m_wasConnected) {
@@ -2753,6 +2767,43 @@ PartFile* DownloadQueue::pickKadSearchFile(uint64 curTick) const
 // ===========================================================================
 // Disk-space helpers (private)
 // ===========================================================================
+
+QStringList DownloadQueue::finishedDirs()
+{
+    QStringList dirs{thePrefs.incomingDir()};
+    for (const DownloadCategory& cat : thePrefs.categories())
+        if (!cat.incomingPath.isEmpty() && !dirs.contains(cat.incomingPath))
+            dirs << cat.incomingPath;
+    return dirs;
+}
+
+void DownloadQueue::storageChecked(const StorageAnswer& answer)
+{
+    const QStringList dirs = finishedDirs();
+    QStringList lost;   // folders, for the log
+    QStringList back;
+    const auto files = m_items;   // a file going on may change the list
+    for (auto* file : files) {
+        const QStringList needs = file->storageNeeds(dirs);
+        if (needs.isEmpty())
+            continue;
+        const auto missing = answer.missingOf(needs);
+        const QString was = file->missingFolder();
+        if (!missing || *missing == was)
+            continue;
+        if (missing->isEmpty()) {
+            if (!back.contains(was))
+                back << was;
+        } else if (!lost.contains(*missing)) {
+            lost << *missing;
+        }
+        file->setMissingFolder(*missing);
+    }
+    for (const QString& d : std::as_const(lost))
+        logWarning(QStringLiteral("Downloads: files missing, folder not available: %1").arg(d));
+    for (const QString& d : std::as_const(back))
+        logInfo(QStringLiteral("Downloads: folder available again: %1").arg(d));
+}
 
 bool DownloadQueue::diskCheckApplies(const PartFile* file)
 {
