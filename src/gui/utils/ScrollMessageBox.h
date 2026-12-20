@@ -102,7 +102,8 @@ inline QStyle::StandardPixmap iconPixmap(QMessageBox::Icon icon)
 /// The result code is the QMessageBox::StandardButton clicked, 0 on Escape.
 inline QDialog* build(QMessageBox::Icon icon, QWidget* parent, const QString& title,
                       const QString& text, QMessageBox::StandardButtons buttons,
-                      QMessageBox::StandardButton defaultButton)
+                      QMessageBox::StandardButton defaultButton,
+                      Qt::TextFormat format = Qt::AutoText)
 {
     auto* dlg = new QDialog(parent);
     dlg->setWindowTitle(title);
@@ -116,7 +117,9 @@ inline QDialog* build(QMessageBox::Icon icon, QWidget* parent, const QString& ti
         grid->addWidget(iconLabel, 0, 0, Qt::AlignTop);
     }
 
-    auto* label = new QLabel(text);
+    auto* label = new QLabel;
+    label->setTextFormat(format);
+    label->setText(text);
     label->setWordWrap(true);
     label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     label->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
@@ -153,16 +156,18 @@ inline QDialog* build(QMessageBox::Icon icon, QWidget* parent, const QString& ti
 inline QMessageBox::StandardButton exec(QMessageBox::Icon icon, QWidget* parent,
                                         const QString& title, const QString& text,
                                         QMessageBox::StandardButtons buttons,
-                                        QMessageBox::StandardButton defaultButton)
+                                        QMessageBox::StandardButton defaultButton,
+                                        Qt::TextFormat format = Qt::AutoText)
 {
     if (!tooTall(text, parent)) {
         QMessageBox box(icon, title, text, buttons, parent);
+        box.setTextFormat(format);
         box.setDefaultButton(defaultButton);
         const int r = box.exec();
         return r == -1 ? escapeButton(buttons) : QMessageBox::StandardButton(r);
     }
 
-    QPointer<QDialog> dlg = build(icon, parent, title, text, buttons, defaultButton);
+    QPointer<QDialog> dlg = build(icon, parent, title, text, buttons, defaultButton, format);
     const int r = dlg->exec();
     delete dlg.data();
     return r == 0 ? escapeButton(buttons) : QMessageBox::StandardButton(r);
@@ -194,20 +199,24 @@ critical(QWidget* parent, const QString& title, const QString& text,
     return detail::exec(QMessageBox::Critical, parent, title, text, buttons, defaultButton);
 }
 
+/// Always plain text: the file names listed are remote (see PlainMessageBox.h).
 inline QMessageBox::StandardButton
 question(QWidget* parent, const QString& title, const QString& text,
          QMessageBox::StandardButtons buttons = QMessageBox::Yes | QMessageBox::No,
          QMessageBox::StandardButton defaultButton = QMessageBox::NoButton)
 {
-    return detail::exec(QMessageBox::Question, parent, title, text, buttons, defaultButton);
+    return detail::exec(QMessageBox::Question, parent, title, text, buttons, defaultButton, Qt::PlainText);
 }
 
 /// Non-blocking, OK only: window-modal (non-modal over Options), deletes itself.
-inline void open(QMessageBox::Icon icon, QWidget* parent, const QString& title, const QString& text)
+inline void open(QMessageBox::Icon icon, QWidget* parent, const QString& title, const QString& text,
+                 Qt::TextFormat format = Qt::AutoText)
 {
     QDialog* dlg = detail::tooTall(text, parent)
-                       ? detail::build(icon, parent, title, text, QMessageBox::Ok, QMessageBox::Ok)
+                       ? detail::build(icon, parent, title, text, QMessageBox::Ok, QMessageBox::Ok, format)
                        : new QMessageBox(icon, title, text, QMessageBox::Ok, parent);
+    if (auto* box = qobject_cast<QMessageBox*>(dlg))
+        box->setTextFormat(format);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     ModalHost::open(dlg);
 }

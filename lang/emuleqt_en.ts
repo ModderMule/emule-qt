@@ -408,7 +408,7 @@
 <context>
     <name>Ed2kLinkImporter</name>
     <message numerus="yes">
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+127"/>
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+814"/>
         <source>%n ed3k link(s) not added — already known</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -416,7 +416,7 @@
         </translation>
     </message>
     <message>
-        <location line="+182"/>
+        <location line="-509"/>
         <source>already shared</source>
         <translation type="unfinished"></translation>
     </message>
@@ -451,7 +451,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <location line="+324"/>
+        <location line="+381"/>
         <source>%n further HTTP Cache link(s) ignored — apply one at a time.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -459,8 +459,16 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+104"/>
+        <location line="+106"/>
         <source>%n eD2K link(s) not added — already known</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>%n link(s) not added — already known</source>
         <translation type="unfinished">
             <numerusform></numerusform>
             <numerusform></numerusform>
@@ -1597,8 +1605,23 @@ Has comments</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-528"/>
-        <location line="+20"/>
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-631"/>
+        <source>Download Links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>ed3k link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Magnet Link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+52"/>
         <source>eD2K Link</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14137,23 +14160,23 @@ Go on?</source>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+236"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+241"/>
         <source>Magnet Link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+519"/>
-        <location line="+8"/>
+        <location line="+524"/>
+        <location line="+28"/>
         <source>ed3k link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-8"/>
         <source>The ed3k link could not be added.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-422"/>
+        <location line="-439"/>
         <source>Invalid eD2K link, not added: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14320,12 +14343,12 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+61"/>
         <source>(no name)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Do you want to download the following file(s)?
 
 %1</source>
@@ -20115,12 +20138,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1992"/>
+        <location line="+1997"/>
         <source>eD2K: Disconnected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1894"/>
+        <location line="-1899"/>
         <source>Kad: Connected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20136,7 +20159,7 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1897"/>
+        <location line="+1902"/>
         <source>Kad: Disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20235,14 +20258,14 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1457"/>
+        <location line="-1462"/>
         <location line="+7"/>
-        <location line="+1453"/>
+        <location line="+1458"/>
         <source>Version Check</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1567"/>
+        <location line="-1572"/>
         <source>Quit eMule Qt</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20443,18 +20466,18 @@ Router: %6</source>
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1692"/>
+        <location line="+1697"/>
         <source>Up: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1691"/>
-        <location line="+1696"/>
+        <location line="-1696"/>
+        <location line="+1701"/>
         <source>Down: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1650"/>
+        <location line="-1655"/>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20584,7 +20607,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+121"/>
         <source>Clipboard</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20883,7 +20906,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2359"/>
+        <location line="-2364"/>
         <source>Up: %1 (%2)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20893,7 +20916,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1934"/>
+        <location line="+1939"/>
         <source>Built without the hoster resolver, cannot open %1.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -23827,12 +23850,7 @@ Are you sure you want to continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Watch clipboard for eD2K links</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
+        <location line="+24"/>
         <source>Use advanced calculation method for remaining time</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26780,7 +26798,12 @@ Enter: next page, Esc: clear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+399"/>
+        <location line="+98"/>
+        <source>Watch clipboard for eD2K, ed3k and magnet links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+301"/>
         <source>Draw attention to the window:</source>
         <translation type="unfinished"></translation>
     </message>

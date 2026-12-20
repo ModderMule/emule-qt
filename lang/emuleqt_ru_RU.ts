@@ -419,7 +419,7 @@
 <context>
     <name>Ed2kLinkImporter</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+309"/>
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+305"/>
         <source>already shared</source>
         <translation>уже в обмене</translation>
     </message>
@@ -433,7 +433,7 @@
         <translation type="vanished">уже принят</translation>
     </message>
     <message numerus="yes">
-        <location line="-183"/>
+        <location line="+508"/>
         <source>%n ed3k link(s) not added — already known</source>
         <translation>
             <numerusform>%n ed3k ссылка не добавлена — уже известна</numerusform>
@@ -442,7 +442,7 @@
         </translation>
     </message>
     <message>
-        <location line="+184"/>
+        <location line="-507"/>
         <source>already known</source>
         <translation>уже известен</translation>
     </message>
@@ -467,7 +467,7 @@
         <translation>Вы ранее отменили приём файла &quot;%1&quot;.</translation>
     </message>
     <message numerus="yes">
-        <location line="+324"/>
+        <location line="+381"/>
         <source>%n further HTTP Cache link(s) ignored — apply one at a time.</source>
         <translation>
             <numerusform>Ещё %n ссылка HTTP Cache проигнорирована — применяйте по одной.</numerusform>
@@ -476,12 +476,21 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+104"/>
+        <location line="+106"/>
         <source>%n eD2K link(s) not added — already known</source>
         <translation>
             <numerusform>%n eD2K ссылка не добавлена — уже известна</numerusform>
             <numerusform>%n eD2K ссылки не добавлены — уже известны</numerusform>
             <numerusform>%n eD2K ссылок не добавлено — уже известны</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>%n link(s) not added — already known</source>
+        <translation>
+            <numerusform>%n ссылка не добавлена — уже известна</numerusform>
+            <numerusform>%n ссылки не добавлены — уже известны</numerusform>
+            <numerusform>%n ссылок не добавлено — уже известны</numerusform>
         </translation>
     </message>
     <message>
@@ -1747,8 +1756,23 @@ Trust the new certificate?</source>
         <translation>Служебный трафик Kad (пакетов): 0 байт (0)</translation>
     </message>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-528"/>
-        <location line="+20"/>
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-631"/>
+        <source>Download Links</source>
+        <translation>Ссылки для загрузки</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>ed3k link</source>
+        <translation>Ссылка ed3k</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Magnet Link</source>
+        <translation>Magnet-ссылка</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+52"/>
         <source>eD2K Link</source>
         <translation>eD2K ссылка</translation>
     </message>
@@ -15474,23 +15498,23 @@ Go on?</source>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+236"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+241"/>
         <source>Magnet Link</source>
         <translation>Magnet-ссылка</translation>
     </message>
     <message>
-        <location line="+519"/>
-        <location line="+8"/>
+        <location line="+524"/>
+        <location line="+28"/>
         <source>ed3k link</source>
         <translation>Ссылка ed3k</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-8"/>
         <source>The ed3k link could not be added.</source>
         <translation>Не удалось добавить ссылку ed3k.</translation>
     </message>
     <message>
-        <location line="-422"/>
+        <location line="-439"/>
         <source>Invalid eD2K link, not added: %1</source>
         <translation>Неверная ссылка eD2K, не добавлена: %1</translation>
     </message>
@@ -15680,12 +15704,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
 %1</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+61"/>
         <source>(no name)</source>
         <translation>(без имени)</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Do you want to download the following file(s)?
 
 %1</source>
@@ -15702,7 +15726,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation type="vanished">Не удалось посмотреть трансляцию.</translation>
     </message>
     <message>
-        <location line="-141"/>
+        <location line="-165"/>
         <source>Version %1 of the ed3k set &quot;%2&quot; is here: %3 new and %4 changed file(s).</source>
         <translation>Вышла версия %1 набора ed3k «%2»: новых файлов: %3, изменённых: %4.</translation>
     </message>
@@ -22069,12 +22093,12 @@ You are running %2. Open the eMule Qt website?</source>
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1453"/>
+        <location line="+1458"/>
         <source>Version Check</source>
         <translation>Проверка версии</translation>
     </message>
     <message>
-        <location line="-1459"/>
+        <location line="-1464"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>У вас последняя версия eMule Qt (v%1).</translation>
     </message>
@@ -22133,12 +22157,12 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1992"/>
+        <location line="+1997"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Отсоединён</translation>
     </message>
     <message>
-        <location line="-1983"/>
+        <location line="-1988"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>eD2K сервер: %1  (%2 пользователей)</translation>
     </message>
@@ -22179,12 +22203,12 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1897"/>
+        <location line="+1902"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Отсоединён</translation>
     </message>
     <message>
-        <location line="-1848"/>
+        <location line="-1853"/>
         <source>ed3k: Connected</source>
         <translation>ed3k: Соединён</translation>
     </message>
@@ -22289,7 +22313,7 @@ IPv6: %5
         <translation>Позже</translation>
     </message>
     <message>
-        <location line="+220"/>
+        <location line="+225"/>
         <source>Backup Config...</source>
         <translation>Резервная копия настроек...</translation>
     </message>
@@ -22420,19 +22444,19 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="vanished">Приём: %1(%2)</translation>
     </message>
     <message>
-        <location line="-2915"/>
-        <location line="+1692"/>
+        <location line="-2920"/>
+        <location line="+1697"/>
         <source>Up: %1</source>
         <translation>Отдача: %1</translation>
     </message>
     <message>
-        <location line="-1691"/>
-        <location line="+1696"/>
+        <location line="-1696"/>
+        <location line="+1701"/>
         <source>Down: %1</source>
         <translation>Приём: %1</translation>
     </message>
     <message>
-        <location line="-1650"/>
+        <location line="-1655"/>
         <source>Connected</source>
         <translation>Соединён</translation>
     </message>
@@ -22546,7 +22570,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>Журнал eMule</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+121"/>
         <source>Clipboard</source>
         <translation>Буфер обмена</translation>
     </message>
@@ -22571,7 +22595,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>Помощник первого запуска eMule...</translation>
     </message>
     <message>
-        <location line="-1048"/>
+        <location line="-1053"/>
         <source>Unlimited</source>
         <translation>Без ограничений</translation>
     </message>
@@ -22600,7 +22624,7 @@ Double-click to change</source>
         <translation>Проверка порта не пройдена: зонд не дошёл</translation>
     </message>
     <message>
-        <location line="+832"/>
+        <location line="+837"/>
         <source>IP Filter...</source>
         <translation>IP-фильтр...</translation>
     </message>
@@ -26148,12 +26172,11 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation type="vanished">Предпросмотр незавершённой загрузки (eD2K, ed3k, веб-источники, BitTorrent): при перемотке части в этом месте загружаются первыми, а плеер ждёт их.</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>Watch clipboard for eD2K links</source>
-        <translation>Следить за буфером обмена на наличие eD2K ссылок</translation>
+        <translation type="vanished">Следить за буфером обмена на наличие eD2K ссылок</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+16"/>
         <source>Show a message for links already downloading or shared</source>
         <translation>Показывать сообщение для ссылок, которые уже загружаются или раздаются</translation>
     </message>
@@ -29861,7 +29884,12 @@ This folder is shared like the incoming folder.</source>
         <translation>Делает eMule Qt обработчиком ссылок ed2k:// и ed3k: и файлов .emulecollection.</translation>
     </message>
     <message>
-        <location line="+2107"/>
+        <location line="+1364"/>
+        <source>Watch clipboard for eD2K, ed3k and magnet links</source>
+        <translation>Следить за буфером обмена на наличие ссылок eD2K, ed3k и magnet</translation>
+    </message>
+    <message>
+        <location line="+743"/>
         <source>Edit IP Filter</source>
         <translation>Изменить IP-фильтр</translation>
     </message>

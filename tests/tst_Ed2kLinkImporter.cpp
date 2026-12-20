@@ -5,10 +5,17 @@
 /// Source::Automatic covers. A file the user pasted or clicked is different: a completed or
 /// cancelled download is a deliberate re-download request and must survive the filter.
 
+#include "MockCore.h"
+#include "app/IpcClient.h"
+#include "prefs/Preferences.h"
 #include "utils/Ed2kLinkImporter.h"
 #include "utils/WebShareLink.h"
 
+#include <QAbstractButton>
+#include <QApplication>
 #include <QFileOpenEvent>
+#include <QMessageBox>
+#include <QTimer>
 #include <QUrl>
 #include <QtTest>
 
@@ -48,6 +55,8 @@ private slots:
     void bitTorrentMagnetsGoToTheTorrentHandler();
     void ed3kPassLinksGoToTheirHandlerNeverInvalid();
     void ed3kLinksGoToTheLinkHandlerNeverInvalid();
+    void clipboardLinksAskOnce();
+    void pastedEd3kFileLinksComeInOneCall();
     void searchRowMagnetsGoToTheTorrentHandler();
     void searchRowTorrentFilesGoToTheTorrentHandler();
     void searchRowWebLinksGoToTheHosterHandler();
@@ -407,7 +416,7 @@ void TestEd2kLinkImporter::ed3kPassLinksGoToTheirHandlerNeverInvalid()
     QVERIFY(result.invalid.isEmpty());
 }
 
-// batch 15: the other ed3k links pasted by hand go one by one to the link handler (manual
+// batch 15: the other ed3k links pasted by hand go to the link handler (manual
 // only); without one they are invalid, redacted (s, k, p, a cache key)
 void TestEd2kLinkImporter::ed3kLinksGoToTheLinkHandlerNeverInvalid()
 {
@@ -417,7 +426,7 @@ void TestEd2kLinkImporter::ed3kLinksGoToTheLinkHandlerNeverInvalid()
                             QStringLiteral("ED3K:set?key=abc&id=x")};
     const QString text = links.join(QLatin1Char('\n'));
     QStringList seen;
-    Ed2kLinkImporter::setEd3kLinkHandler([&seen](const QString& l, QWidget*, Ed2kLinkImporter::Source) { seen << l; });
+    Ed2kLinkImporter::setEd3kLinkHandler([&seen](const QStringList& l, QWidget*, Ed2kLinkImporter::Source) { seen << l; });
     Ed2kLinkImporter::Result result;
     const auto keep = [&result](const Ed2kLinkImporter::Result& r) { result = r; };
     Ed2kLinkImporter::importLinks(text, nullptr, nullptr, Ed2kLinkImporter::Source::Manual, Ed2kLinkImporter::Prompt::Silent, keep);
@@ -438,12 +447,12 @@ void TestEd2kLinkImporter::ed3kLinksGoToTheLinkHandlerNeverInvalid()
     QVERIFY(Ed2kLinkImporter::hasEd3kClipboardFileLink(QStringLiteral("get it: %1 now").arg(file)));
     QVERIFY(!Ed2kLinkImporter::hasEd3kClipboardFileLink(torrent));
     QVERIFY(!Ed2kLinkImporter::hasEd3kClipboardFileLink(text));
+    // (asked for in one box: clipboardLinksAskOnce); without a core nothing is handed over
     Ed2kLinkImporter::importLinks(QStringLiteral("%1\nget it: %2 now\n%3").arg(text, file, torrent), nullptr, nullptr,
                                   Ed2kLinkImporter::Source::Automatic, Ed2kLinkImporter::Prompt::Ask, keep);
-    QCOMPARE(seen, QStringList{file});
-    QCOMPARE(result.ed3kLinks, 1);
+    QVERIFY(seen.isEmpty());
+    QCOMPARE(result.ed3kLinks, 0);
     QVERIFY(result.invalid.isEmpty());
-    seen.clear();
     // GetKnownTypes key: root hex (+ ":md4" with ed2k=); padding and upper case read too
     const QString root = QStringLiteral("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff");
     const QString b3 = QStringLiteral("aaisem2ekvthpcezvk54zxpo74abcirtirkwm54itgvlxtg5537q");
@@ -464,6 +473,119 @@ void TestEd2kLinkImporter::ed3kLinksGoToTheLinkHandlerNeverInvalid()
     // "Paste eD2K Links" is enabled for ed3k text
     QVERIFY(Ed2kLinkImporter::linkKindsIn(text).testFlag(Ed2kLinkImporter::LinkKind::Ed3k));
     QVERIFY(!Ed2kLinkImporter::linkKindsIn(QStringLiteral("ed2k://|server|1.2.3.4|4661|/")).testFlag(Ed2kLinkImporter::LinkKind::Ed3k));
+}
+
+// several eD2K and ed3k file links on the clipboard: one known-file check, one box naming the
+// new files only
+void TestEd2kLinkImporter::clipboardLinksAskOnce()
+{
+    using namespace eMule;
+    using Ipc::IpcMessage;
+    using Ipc::IpcMsgType;
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);   // a native alert has no widget to answer
+    const QString b3 = QStringLiteral("aisem2ekvthpcezvk54zxpo74abcirtirkwm54itgvlxtg5537q");
+    const auto ed3k = [&b3](QChar first, const QString& name) {
+        return QStringLiteral("ed3k:file?b3=%1%2&sz=5&dn=%3").arg(first).arg(b3, name);
+    };
+    const auto ed2k = [](const QString& name, QChar digit) {
+        return QStringLiteral("ed2k://|file|%1|5|%2|/").arg(name, QString(32, digit));
+    };
+    const QString one = ed3k(u'a', QStringLiteral("one.bin"));
+    const QString two = ed3k(u'b', QStringLiteral("two.bin"));
+    const QString have = ed3k(u'c', QStringLiteral("have.bin"));
+    const QString movie = QStringLiteral("magnet:?xt=urn:btih:%1&dn=movie").arg(QString(40, u'a'));
+    const QString gone = QStringLiteral("magnet:?xt=urn:btih:%1&dn=gone").arg(QString(32, u'A'));   // base32
+    const QString text = QStringList{ed2k(QStringLiteral("old.bin"), u'1'), ed2k(QStringLiteral("mule.bin"), u'2'),
+                                     one, two, have, one,
+                                     // two magnets on one line, inside other text
+                                     QStringLiteral("see %1 and %2").arg(movie, gone)}.join(u'\n');
+
+    testing::MockCore core;
+    QStringList keys;
+    core.onRequest = [&core, &keys](const IpcMessage& msg) {
+        if (msg.type() != IpcMsgType::GetKnownTypes) {
+            core.reply(msg);
+            return;
+        }
+        QCborArray types;
+        keys.clear();
+        for (const auto& k : msg.fieldArray(0))
+            keys << k.toString();
+        for (qsizetype i = 0; i < keys.size(); ++i)
+            types.append(static_cast<int>(i == 0 || i == 4 || i == 6 ? KnownType::Downloaded : KnownType::Unknown));
+        core.reply(msg, types);
+    };
+    QVERIFY(core.listen());
+    IpcClient ipc;
+    ipc.connectToDaemon(QStringLiteral("127.0.0.1"), core.port());
+    QTRY_VERIFY(ipc.isConnected());
+
+    QList<QStringList> calls;
+    Ed2kLinkImporter::setEd3kLinkHandler([&calls](const QStringList& l, QWidget*, Ed2kLinkImporter::Source) { calls << l; });
+    QList<QStringList> torrentCalls;
+    Ed2kLinkImporter::setTorrentLinkHandler([&torrentCalls](const QStringList& l, QWidget*) { torrentCalls << l; });
+    const bool btWas = thePrefs.btEnabled();
+    thePrefs.setBtEnabled(true);
+    const auto reset = qScopeGuard([btWas] {
+        Ed2kLinkImporter::setEd3kLinkHandler({});
+        Ed2kLinkImporter::setTorrentLinkHandler({});
+        thePrefs.setBtEnabled(btWas);
+    });
+
+    for (const auto answer : {QMessageBox::No, QMessageBox::Yes}) {
+        calls.clear();
+        torrentCalls.clear();
+        QStringList boxes;
+        QTimer closer;
+        connect(&closer, &QTimer::timeout, this, [&boxes, answer] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                boxes << box->text();
+                box->button(answer)->click();
+            }
+        });
+        closer.start(20);
+        bool finished = false;
+        Ed2kLinkImporter::Result result;
+        Ed2kLinkImporter::importLinks(text, &ipc, nullptr, Ed2kLinkImporter::Source::Automatic, Ed2kLinkImporter::Prompt::Ask,
+                                      [&](const Ed2kLinkImporter::Result& r) { result = r; finished = true; });
+        QTRY_VERIFY(finished);
+        QCOMPARE(boxes.size(), 1);
+        QVERIFY2(boxes.first().endsWith(QStringLiteral("\n\nmule.bin\none.bin\ntwo.bin\nmovie")), qPrintable(boxes.first()));
+        QCOMPARE(result.skipped, 3);
+        const bool yes = answer == QMessageBox::Yes;
+        QCOMPARE(result.added, yes ? 1 : 0);
+        QCOMPARE(result.ed3kLinks, yes ? 2 : 0);
+        QCOMPARE(calls, (yes ? QList<QStringList>{{one, two}} : QList<QStringList>{}));
+        QCOMPARE(result.torrentLinks, yes ? 1 : 0);
+        QCOMPARE(torrentCalls, (yes ? QList<QStringList>{QStringList{movie}} : QList<QStringList>{}));
+        QCOMPARE(keys.size(), 7);
+        QCOMPARE(keys.at(5), QStringLiteral("bt:v1:") + QString(40, u'A'));
+        QCOMPARE(keys.at(6), QStringLiteral("bt:v1:") + QString(40, u'0'));
+    }
+    QCOMPARE(core.count(IpcMsgType::GetKnownTypes), 2);
+    QTRY_COMPARE(core.count(IpcMsgType::DownloadSearchFile), 1);   // the rest is the handlers'
+
+    // BitTorrent off: the watcher leaves magnets alone, no lookup
+    thePrefs.setBtEnabled(false);
+    bool finished = false;
+    Ed2kLinkImporter::importLinks(movie, &ipc, nullptr, Ed2kLinkImporter::Source::Automatic, Ed2kLinkImporter::Prompt::Ask,
+                                  [&](const Ed2kLinkImporter::Result& r) { finished = r.torrentLinks == 0; });
+    QVERIFY(finished);
+    QCOMPARE(core.count(IpcMsgType::GetKnownTypes), 2);
+}
+
+// pasted by hand: the file links together (the handler asks once), other ed3k links on their own
+void TestEd2kLinkImporter::pastedEd3kFileLinksComeInOneCall()
+{
+    const QString a = QStringLiteral("ed3k:file?b3=aa&dn=a");
+    const QString b = QStringLiteral("ed3k:file?b3=bb&dn=b");
+    const QString node = QStringLiteral("ed3k:node?id=00112233&ep=1.2.3.4:5662");
+    QList<QStringList> calls;
+    Ed2kLinkImporter::setEd3kLinkHandler([&calls](const QStringList& l, QWidget*, Ed2kLinkImporter::Source) { calls << l; });
+    const auto reset = qScopeGuard([] { Ed2kLinkImporter::setEd3kLinkHandler({}); });
+    Ed2kLinkImporter::importLinks(QStringList{a, node, b}.join(u'\n'), nullptr, nullptr, Ed2kLinkImporter::Source::Manual,
+                                  Ed2kLinkImporter::Prompt::Silent);
+    QCOMPARE(calls, (QList<QStringList>{{node}, {a, b}}));
 }
 
 // magnet-only search rows: sendTorrentLinks reuses the paste handler, false without one

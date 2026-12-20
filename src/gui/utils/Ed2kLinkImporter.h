@@ -59,14 +59,14 @@ public:
         int httpCacheConfigs = 0;
         /// serverlist / nodeslist / search / server links handed to the handler.
         int otherLinks = 0;
-        /// BitTorrent magnets (btih/btmh, no eD2K hash) handed to the torrent
-        /// handler — or silently dropped by an automatic import. Never invalid.
+        /// BitTorrent magnets (btih/btmh, no eD2K hash) handed to the torrent handler;
+        /// automatic: the confirmed ones. Never invalid while there is a handler.
         int torrentLinks = 0;
         /// ed3k:pass links (batch 14) handed to their handler (manual only). Never invalid:
         /// a voucher is a credential, the invalid list is logged and shown.
         int ed3kPassLinks = 0;
-        /// Other ed3k: links (batch 15: friend, node, cache, set, live, …) handed one by one to
-        /// the ed3k link handler (manual only). Never invalid: they may carry credentials.
+        /// Other ed3k: links (batch 15: friend, node, cache, set, live, …) handed to the ed3k
+        /// link handler; automatic: the confirmed file links. Never invalid: may carry credentials.
         int ed3kLinks = 0;
         /// DLC containers of /open/#dlc: web links handed to the Hoster tab (manual only).
         int hosterContainers = 0;
@@ -92,8 +92,9 @@ public:
     using OtherLinkHandler = std::function<void(const OtherLinks&, QWidget* parent)>;
     static void setOtherLinkHandler(OtherLinkHandler handler);
 
-    /// Who takes BitTorrent magnets found in pasted text — the Torrents tab. Manual
-    /// imports only, like OtherLinkHandler. Unset (no BitTorrent build), they count as invalid.
+    /// Who takes BitTorrent magnets (and ed3k torrent sets, bt=) found in pasted text — the
+    /// Torrents tab. Automatic: magnets only, confirmed here in the one box, none while
+    /// BitTorrent is off. Unset (no BitTorrent build), they count as invalid.
     using TorrentLinkHandler = std::function<void(const QStringList& magnets, QWidget* parent)>;
     static void setTorrentLinkHandler(TorrentLinkHandler handler);
     /// Hand @p magnets to the torrent handler directly (search rows). False when unset.
@@ -122,11 +123,12 @@ public:
     /// clipboard watcher) drops them: a voucher copied to be handed on must not be used up.
     using Ed3kPassLinkHandler = std::function<void(const QStringList& links, QWidget* parent)>;
     static void setEd3kPassLinkHandler(Ed3kPassLinkHandler handler);
-    /// Every other ed3k: link pasted by hand goes here, one at a time (ExternalLinkHandler,
-    /// which asks where the link wants it). An automatic import (clipboard watcher) hands over
-    /// plain file links only (isEd3kClipboardFileLink), files the core has skipped quietly,
-    /// the rest always asked. Unset: invalid (redacted).
-    using Ed3kLinkHandler = std::function<void(const QString& link, QWidget* parent, Source source)>;
+    /// Every other ed3k: link goes here (ExternalLinkHandler). Manual: the plain file links
+    /// (isEd3kClipboardFileLink) in one call, so one box lists them all; every other link in a
+    /// call of its own; the handler asks. Automatic (clipboard watcher): file links only, files
+    /// the core has skipped quietly, already confirmed here in one box with the eD2K links of
+    /// the same text. Unset: invalid (redacted).
+    using Ed3kLinkHandler = std::function<void(const QStringList& links, QWidget* parent, Source source)>;
     static void setEd3kLinkHandler(Ed3kLinkHandler handler);
     /// Whether hoster links have somewhere to go now.
     [[nodiscard]] static bool hosterReady();
@@ -218,8 +220,7 @@ public:
     /// way (CemuleApp::IsEd2kLinkInClipboard, srchybrid/Emule.cpp:1509), and a malformed
     /// link should reach importLinks() and produce a real error rather than silently
     /// disable the menu entry that would have explained it. Magnet links are left out: the
-    /// importer handles them, but flagging every "magnet:" would make the clipboard watcher
-    /// fire on BitTorrent magnets that yield nothing.
+    /// importer handles them, and the clipboard watcher asks hasClipboardMagnet().
     [[nodiscard]] static LinkKinds linkKindsIn(const QString& text);
 
     /// An ed3k:file link the clipboard watcher acts on: a plain download, not a torrent set (bt=).
@@ -227,6 +228,11 @@ public:
     /// GetKnownTypes key of an ed3k:file link: "<root hex>" or "<root hex>:<MD4 hex>" (ed2k=).
     /// Empty when b3= is missing or bad.
     [[nodiscard]] static QString ed3kKnownKey(const QString& link);
+    /// GetKnownTypes key of a BitTorrent magnet: its torrent id ("bt:v1:<HEX>", "bt:v2:<HEX>").
+    /// Empty without a readable info hash.
+    [[nodiscard]] static QString magnetKnownKey(const QString& link);
+    /// Whether @p text holds a BitTorrent magnet for the clipboard watcher.
+    [[nodiscard]] static bool hasClipboardMagnet(const QString& text);
     /// Whether @p text holds one (see isEd3kClipboardFileLink).
     [[nodiscard]] static bool hasEd3kClipboardFileLink(const QString& text);
 

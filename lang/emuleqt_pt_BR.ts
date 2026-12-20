@@ -416,7 +416,7 @@
 <context>
     <name>Ed2kLinkImporter</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+309"/>
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="+305"/>
         <source>already shared</source>
         <translation>já compartilhado</translation>
     </message>
@@ -430,7 +430,7 @@
         <translation type="vanished">já baixado</translation>
     </message>
     <message numerus="yes">
-        <location line="-183"/>
+        <location line="+508"/>
         <source>%n ed3k link(s) not added — already known</source>
         <translation>
             <numerusform>%n link ed3k não adicionado — já conhecido</numerusform>
@@ -438,7 +438,7 @@
         </translation>
     </message>
     <message>
-        <location line="+184"/>
+        <location line="-507"/>
         <source>already known</source>
         <translation>já conhecido</translation>
     </message>
@@ -463,7 +463,7 @@
         <translation>Você cancelou anteriormente o download de &quot;%1&quot;.</translation>
     </message>
     <message numerus="yes">
-        <location line="+324"/>
+        <location line="+381"/>
         <source>%n further HTTP Cache link(s) ignored — apply one at a time.</source>
         <translation>
             <numerusform>%n link de Cache HTTP adicional ignorado — aplique um de cada vez.</numerusform>
@@ -471,11 +471,19 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+104"/>
+        <location line="+106"/>
         <source>%n eD2K link(s) not added — already known</source>
         <translation>
             <numerusform>%n link eD2K não adicionado — já conhecido</numerusform>
             <numerusform>%n links eD2K não adicionados — já conhecidos</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>%n link(s) not added — already known</source>
+        <translation>
+            <numerusform>%n link não adicionado — já conhecido</numerusform>
+            <numerusform>%n links não adicionados — já conhecidos</numerusform>
         </translation>
     </message>
     <message>
@@ -1510,8 +1518,23 @@ Ative a Interface web ou a API REST em Opções → Interface web.</translation>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-528"/>
-        <location line="+20"/>
+        <location filename="../src/gui/utils/Ed2kLinkImporter.cpp" line="-631"/>
+        <source>Download Links</source>
+        <translation>Links de download</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>ed3k link</source>
+        <translation>Link ed3k</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Magnet Link</source>
+        <translation>Link magnet</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+52"/>
         <source>eD2K Link</source>
         <translation>Link eD2K</translation>
     </message>
@@ -15683,23 +15706,23 @@ Continuar?</translation>
 <context>
     <name>eMule::ExternalLinkHandler</name>
     <message>
-        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+236"/>
+        <location filename="../src/gui/app/ExternalLinkHandler.cpp" line="+241"/>
         <source>Magnet Link</source>
         <translation>Link magnet</translation>
     </message>
     <message>
-        <location line="+519"/>
-        <location line="+8"/>
+        <location line="+524"/>
+        <location line="+28"/>
         <source>ed3k link</source>
         <translation>Link ed3k</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-8"/>
         <source>The ed3k link could not be added.</source>
         <translation>Não foi possível adicionar o link ed3k.</translation>
     </message>
     <message>
-        <location line="-422"/>
+        <location line="-439"/>
         <source>Invalid eD2K link, not added: %1</source>
         <translation>Link eD2K inválido, não adicionado: %1</translation>
     </message>
@@ -15888,12 +15911,12 @@ Seus arquivos vão para a pasta de recebidos, dentro de uma pasta própria do se
 %1</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+61"/>
         <source>(no name)</source>
         <translation>(sem nome)</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Do you want to download the following file(s)?
 
 %1</source>
@@ -15910,7 +15933,7 @@ Seus arquivos vão para a pasta de recebidos, dentro de uma pasta própria do se
         <translation type="vanished">Não foi possível assistir à transmissão.</translation>
     </message>
     <message>
-        <location line="-141"/>
+        <location line="-165"/>
         <source>Version %1 of the ed3k set &quot;%2&quot; is here: %3 new and %4 changed file(s).</source>
         <translation>A versão %1 do set ed3k &quot;%2&quot; chegou: %3 arquivo(s) novo(s) e %4 alterado(s).</translation>
     </message>
@@ -22329,12 +22352,12 @@ Enviar mesmo assim?</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+1992"/>
+        <location line="+1997"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Desconectado</translation>
     </message>
     <message>
-        <location line="-1894"/>
+        <location line="-1899"/>
         <source>Kad: Connected</source>
         <translation>Kad: Conectado</translation>
     </message>
@@ -22350,7 +22373,7 @@ Enviar mesmo assim?</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1897"/>
+        <location line="+1902"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Desconectado</translation>
     </message>
@@ -22457,14 +22480,14 @@ Ative-os em Opções → ed3k → Hoster e tente novamente.</translation>
         <translation>Recursos</translation>
     </message>
     <message>
-        <location line="-1457"/>
+        <location line="-1462"/>
         <location line="+7"/>
-        <location line="+1453"/>
+        <location line="+1458"/>
         <source>Version Check</source>
         <translation>Verificar versão</translation>
     </message>
     <message>
-        <location line="-1567"/>
+        <location line="-1572"/>
         <source>Quit eMule Qt</source>
         <translation>Sair do eMule Qt</translation>
     </message>
@@ -22688,18 +22711,18 @@ Roteador: %6</translation>
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1692"/>
+        <location line="+1697"/>
         <source>Up: %1</source>
         <translation>Up: %1</translation>
     </message>
     <message>
-        <location line="-1691"/>
-        <location line="+1696"/>
+        <location line="-1696"/>
+        <location line="+1701"/>
         <source>Down: %1</source>
         <translation>Down: %1</translation>
     </message>
     <message>
-        <location line="-1650"/>
+        <location line="-1655"/>
         <source>Connected</source>
         <translation>Conectado</translation>
     </message>
@@ -22838,7 +22861,7 @@ O núcleo está desvinculado: ele continua em execução com todos os downloads 
         <translation>Registro do eMule</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+121"/>
         <source>Clipboard</source>
         <translation>Área de transferência</translation>
     </message>
@@ -23161,7 +23184,7 @@ Ative-o em Opções → BitTorrent e tente novamente.</translation>
         <translation>Link eD2K</translation>
     </message>
     <message>
-        <location line="-2359"/>
+        <location line="-2364"/>
         <source>Up: %1 (%2)</source>
         <translation>Up: %1 (%2)</translation>
     </message>
@@ -23171,7 +23194,7 @@ Ative-o em Opções → BitTorrent e tente novamente.</translation>
         <translation>Down: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+1720"/>
+        <location line="+1725"/>
         <source>Not connected to the core
 Double-click to reconnect</source>
         <translation>Não conectado ao núcleo
@@ -26406,7 +26429,12 @@ Funciona com SOCKS4a, SOCKS5 e proxies HTTP que permitem HTTPS (CONNECT).</trans
         <translation>&quot;%1&quot; contém mais de %2 pastas. Apenas as primeiras %2 foram selecionadas.</translation>
     </message>
     <message>
-        <location line="+182"/>
+        <location line="+98"/>
+        <source>Watch clipboard for eD2K, ed3k and magnet links</source>
+        <translation>Monitorar área de transferência para links eD2K, ed3k e magnet</translation>
+    </message>
+    <message>
+        <location line="+84"/>
         <source>Never share files or folders:</source>
         <translation>Nunca compartilhar arquivos ou pastas:</translation>
     </message>
@@ -26529,12 +26557,11 @@ Cada regra substitui um padrão regex por uma string de substituição.</transla
         <translation>Tentar baixar blocos de pré-visualização primeiro</translation>
     </message>
     <message>
-        <location line="+14"/>
         <source>Watch clipboard for eD2K links</source>
-        <translation>Monitorar área de transferência para links eD2K</translation>
+        <translation type="vanished">Monitorar área de transferência para links eD2K</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+24"/>
         <source>Use advanced calculation method for remaining time</source>
         <translation>Usar método de cálculo avançado para tempo restante</translation>
     </message>

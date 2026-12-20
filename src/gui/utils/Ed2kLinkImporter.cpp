@@ -5,6 +5,7 @@
 #include "app/UiState.h"
 
 #include "IpcMessage.h"
+#include "prefs/Preferences.h"
 #include "protocol/ED2KLink.h"
 #include "utils/Clipboard.h"
 #include "utils/HttpCacheLinkImporter.h"
@@ -24,6 +25,8 @@
 #include <QTimer>
 #include <QUrlQuery>
 
+#include <algorithm>
+#include <array>
 #include <utility>
 #include <vector>
 
@@ -47,6 +50,11 @@ struct ParsedLink {
     /// cancelled". Empty for the ordinary case, and set only for links the user
     /// is being asked about rather than told about.
     QString note{};
+
+    /// Ed3k (ed3k:file) and Magnet (BitTorrent): hashHex is the GetKnownTypes key, their
+    /// handlers add them.
+    enum class Kind : quint8 { Ed2k, Ed3k, Magnet };
+    Kind kind = Kind::Ed2k;
 };
 
 /// Split link text into file links, collecting HTTP Cache configuration links into
@@ -68,68 +76,6 @@ QString ed3kLinkName(const QString& link)
     return ed3kLinkQuery(link).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
 }
 
-/// Clipboard ed3k file links: asks the core which it has (GetKnownTypes, as for eD2K) and
-/// drops those quietly; the rest go to the handler. No verdict: nothing (no guessing).
-void handOffAutomaticEd3k(const QStringList& links, IpcClient* ipc, QWidget* parent,
-                          const std::function<void()>& beforePrompt)
-{
-    using Source = Ed2kLinkImporter::Source;
-    const auto handOff = [](const QStringList& wanted, QWidget* p, const std::function<void()>& before) {
-        if (wanted.isEmpty() || !s_ed3kLinkHandler)
-            return;
-        if (before)
-            before();
-        for (const QString& l : wanted)
-            s_ed3kLinkHandler(l, p, Source::Automatic);
-    };
-    // no core: the handler refuses on its own, before any box
-    if (!ipc || !ipc->isConnected()) {
-        handOff(links, parent, beforePrompt);
-        return;
-    }
-    QCborArray keys;
-    for (const QString& l : links)
-        keys.append(Ed2kLinkImporter::ed3kKnownKey(l));
-    IpcMessage msg(IpcMsgType::GetKnownTypes);
-    msg.append(keys);
-    const QPointer<QWidget> safeParent(parent);
-    ipc->sendRequest(std::move(msg), [links, ipc, safeParent, beforePrompt, handOff](const IpcMessage& resp) {
-        if (!ipc->isConnected())
-            return;
-        if (!resp.fieldBool(0)) {
-            logWarning(QStringLiteral("Ed2kLinkImporter: ed3k known-file lookup failed"));
-            return;
-        }
-        const QCborArray types = resp.fieldArray(1);
-        // boxes only outside the reply's call stack (see importLinks)
-        QTimer::singleShot(0, qApp, [links, types, safeParent, beforePrompt, handOff] {
-            QStringList wanted;
-            int skipped = 0;
-            QString lastMessage;
-            for (qsizetype i = 0; i < links.size(); ++i) {
-                const auto type = i < types.size()
-                    ? static_cast<SearchFile::KnownType>(types.at(i).toInteger())
-                    : SearchFile::KnownType::Unknown;
-                if (!Ed2kLinkImporter::shouldSkip(type, Source::Automatic)) {
-                    wanted << links.at(i);
-                    continue;
-                }
-                ++skipped;
-                QString name = ed3kLinkName(links.at(i));
-                if (name.isEmpty())
-                    name = redactLinkSecret(links.at(i));
-                lastMessage = Ed2kLinkImporter::skipMessage(type, name);
-                logInfo(lastMessage);
-            }
-            if (skipped == 1)
-                StatusBarNotifier::post(lastMessage);
-            else if (skipped > 1)
-                StatusBarNotifier::post(Ed2kLinkImporter::tr("%n ed3k link(s) not added — already known", nullptr, skipped));
-            handOff(wanted, safeParent.data(), beforePrompt);
-        });
-    });
-}
-
 /// Files @p link under its kind; false when it is none of the non-download kinds.
 bool collectOther(const ED2KLink& link, Ed2kLinkImporter::OtherLinks& others)
 {
@@ -144,6 +90,33 @@ bool collectOther(const ED2KLink& link, Ed2kLinkImporter::OtherLinks& others)
     else
         return false;
     return true;
+}
+
+/// A clipboard ed3k file link as a row of the shared known-file check and box.
+ParsedLink fromEd3kLink(const QString& link)
+{
+    QString name = ed3kLinkName(link);
+    if (name.isEmpty())
+        name = redactLinkSecret(link);
+    return {.rawLine = link, .name = name, .hashHex = Ed2kLinkImporter::ed3kKnownKey(link), .kind = ParsedLink::Kind::Ed3k};
+}
+
+/// The same for a clipboard BitTorrent magnet.
+ParsedLink fromMagnet(const QString& link)
+{
+    return {.rawLine = link, .name = gui::magnetDisplayName(link), .hashHex = Ed2kLinkImporter::magnetKnownKey(link),
+            .kind = ParsedLink::Kind::Magnet};
+}
+
+/// The raw links of one kind.
+QStringList linksOf(const std::vector<ParsedLink>& links, ParsedLink::Kind kind)
+{
+    QStringList out;
+    for (const ParsedLink& link : links) {
+        if (link.kind == kind)
+            out << link.rawLine;
+    }
+    return out;
 }
 
 std::vector<ParsedLink> parseLines(const QString& text, QStringList& invalid,
@@ -162,7 +135,11 @@ std::vector<ParsedLink> parseLines(const QString& text, QStringList& invalid,
         }
         // the other ed3k links (batch 15): to the link handler; may be credentials too
         if (candidate.startsWith(QStringLiteral("ed3k:"), Qt::CaseInsensitive)) {
-            ed3kLinks << candidate;
+            // a torrent set (bt=) goes with the magnets, so several are not asked one by one
+            if (s_torrentLinkHandler && gui::isBitTorrentMagnet(candidate))
+                torrents << candidate;
+            else
+                ed3kLinks << candidate;
             continue;
         }
         // a DLC shared as a web link (/open/#dlc:): to the Hoster tab
@@ -197,13 +174,32 @@ std::vector<ParsedLink> parseLines(const QString& text, QStringList& invalid,
     return links;
 }
 
-/// Queue one download per link. Returns the number of requests sent.
+/// Queue one download per eD2K link. Returns the number of requests sent.
 int queueDownloads(const std::vector<ParsedLink>& links, IpcClient* ipc, int category)
 {
-    for (const ParsedLink& link : links)
+    int sent = 0;
+    for (const ParsedLink& link : links) {
+        if (link.kind != ParsedLink::Kind::Ed2k)
+            continue;   // the other handlers'
         ipc->sendRequest(Ed2kLinkImporter::downloadRequest(link.hashHex, link.name, link.size,
                                                            link.rawLine, category));
-    return static_cast<int>(links.size());
+        ++sent;
+    }
+    return sent;
+}
+
+/// Box title for @p links: their kind, or a general one for a mix.
+[[nodiscard]] QString boxTitle(const std::vector<ParsedLink>& links)
+{
+    const auto kind = links.empty() ? ParsedLink::Kind::Ed2k : links.front().kind;
+    if (!std::ranges::all_of(links, [kind](const ParsedLink& l) { return l.kind == kind; }))
+        return QObject::tr("Download Links");
+    switch (kind) {
+    case ParsedLink::Kind::Ed3k:   return QObject::tr("ed3k link");
+    case ParsedLink::Kind::Magnet: return QObject::tr("Magnet Link");
+    case ParsedLink::Kind::Ed2k:   break;
+    }
+    return QObject::tr("eD2K Link");
 }
 
 /// One name per line, with its note in brackets when it has one.
@@ -235,7 +231,7 @@ bool confirmDownload(const std::vector<ParsedLink>& links, QWidget* parent,
         beforePrompt();
 
     return ScrollMessageBox::question(
-               parent, QObject::tr("eD2K Link"),
+               parent, boxTitle(links),
                QObject::tr("Do you want to download the following file(s)?\n\n%1")
                    .arg(describe(links).join(QLatin1Char('\n'))),
                QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes;
@@ -353,6 +349,15 @@ QStringList Ed2kLinkImporter::splitLinks(const QString& text)
                     continue;
                 }
             }
+            // magnets inside other text, or several on one line: the links alone
+            if (!trimmed.contains(QStringLiteral("ed3k:"), Qt::CaseInsensitive)) {
+                if (const QStringList magnets = gui::bitTorrentMagnetsIn(trimmed);
+                    magnets.size() > 1
+                    || (magnets.size() == 1 && !trimmed.startsWith(QStringLiteral("magnet:"), Qt::CaseInsensitive))) {
+                    candidates << magnets;
+                    continue;
+                }
+            }
             if (!trimmed.isEmpty())
                 candidates << trimmed;
             continue;
@@ -412,6 +417,36 @@ QString Ed2kLinkImporter::ed3kKnownKey(const QString& link)
     if (const QString e2 = query.queryItemValue(QStringLiteral("ed2k")); md4.match(e2).hasMatch())
         key += u':' + e2.toLower();
     return key;
+}
+
+QString Ed2kLinkImporter::magnetKnownKey(const QString& link)
+{
+    const auto flags = QRegularExpression::CaseInsensitiveOption;
+    static const QRegularExpression v1(QStringLiteral("urn(?::|%3A)btih(?::|%3A)([0-9a-f]{40}|[a-z2-7]{32})(?![0-9a-z])"), flags);
+    static const QRegularExpression v2(QStringLiteral("urn(?::|%3A)btmh(?::|%3A)1220([0-9a-f]{64})(?![0-9a-z])"), flags);
+    // v1 first: it names a hybrid torrent (BtIds::idOf)
+    if (const auto m = v1.match(link); m.hasMatch()) {
+        const QString hash = m.captured(1);
+        if (hash.size() == 40)
+            return QStringLiteral("bt:v1:") + hash.toUpper();
+        uint8 raw[20]{};
+        if (decodeBase32(hash, raw, sizeof raw) != sizeof raw)
+            return {};
+        return QStringLiteral("bt:v1:")
+            + QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(raw), sizeof raw).toHex().toUpper());
+    }
+    if (const auto m = v2.match(link); m.hasMatch())
+        return QStringLiteral("bt:v2:") + m.captured(1).toUpper();
+    return {};
+}
+
+bool Ed2kLinkImporter::hasClipboardMagnet(const QString& text)
+{
+    if (!text.contains(QStringLiteral("magnet:"), Qt::CaseInsensitive) && !text.contains(QStringLiteral("/open/#"), Qt::CaseInsensitive))
+        return false;
+    return std::ranges::any_of(splitLinks(text), [](const QString& l) {
+        return l.startsWith(QStringLiteral("magnet:"), Qt::CaseInsensitive) && gui::isBitTorrentMagnet(l);
+    });
 }
 
 bool Ed2kLinkImporter::hasEd3kClipboardFileLink(const QString& text)
@@ -585,28 +620,46 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
         s_ed3kPassLinkHandler(passLinks, parent);
     }
 
-    // the other ed3k links (batch 15): each asks on its own; no handler: invalid.
-    // Clipboard watcher: plain file links only (as eD2K file links), the rest stay manual
+    // the other ed3k links (batch 15): file links in one call, the rest each on its own; no
+    // handler: invalid. Clipboard watcher: plain file links only (as eD2K file links)
     if (source == Source::Automatic)
         ed3kLinks.removeIf([](const QString& l) { return !isEd3kClipboardFileLink(l); });
     if (!ed3kLinks.isEmpty()) {
         if (s_ed3kLinkHandler && source == Source::Automatic) {
-            // known files skipped first, as eD2K links below
-            result.ed3kLinks = static_cast<int>(ed3kLinks.size());
-            handOffAutomaticEd3k(ed3kLinks, ipc, parent, beforePrompt);
+            // one known-file check and one box with the eD2K links, below
+            ed3kLinks.removeDuplicates();
+            for (const QString& l : std::as_const(ed3kLinks))
+                links.push_back(fromEd3kLink(l));
         } else if (s_ed3kLinkHandler) {
             result.ed3kLinks = static_cast<int>(ed3kLinks.size());
             if (beforePrompt)
                 beforePrompt();
-            for (const QString& l : ed3kLinks)
-                s_ed3kLinkHandler(l, parent, source);
+            QStringList files;
+            for (const QString& l : std::as_const(ed3kLinks)) {
+                if (!isEd3kClipboardFileLink(l))
+                    s_ed3kLinkHandler({l}, parent, source);
+                else if (!files.contains(l))
+                    files << l;
+            }
+            if (!files.isEmpty())
+                s_ed3kLinkHandler(files, parent, source);
         } else if (source == Source::Manual) {
             for (const QString& l : ed3kLinks)
                 result.invalid << redactLinkSecret(l);
         }
     }
 
-    // BitTorrent magnets in the same paste: to the Torrents tab, manual only.
+    // Clipboard watcher: magnets join the same check and box; not while BitTorrent is off.
+    // Torrent sets (ed3k: bt=) stay manual
+    if (source == Source::Automatic && s_torrentLinkHandler && thePrefs.btEnabled()) {
+        torrents.removeDuplicates();
+        for (const QString& m : std::as_const(torrents)) {
+            if (m.startsWith(QStringLiteral("magnet:"), Qt::CaseInsensitive))
+                links.push_back(fromMagnet(m));
+        }
+    }
+
+    // BitTorrent magnets in a manual paste: to the Torrents tab.
     // No handler = built without BitTorrent: say so rather than drop them.
     if (!torrents.isEmpty() && source == Source::Manual) {
         if (s_torrentLinkHandler) {
@@ -700,6 +753,7 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
         QString singleSkipMessage;
         const size_t linkCount = links.size();  // links is moved from below
         int knownCount = 0;                     // wanted entries carrying a note
+        std::array<int, 3> skippedOf{};         // result.skipped by kind
 
         if (!verdictOk) {
             // No verdict from the daemon. An automatic import must not guess and prompt;
@@ -733,6 +787,7 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
                 }
 
                 ++result.skipped;
+                ++skippedOf[static_cast<size_t>(links[i].kind)];
                 result.skipDescriptions
                     << QStringLiteral("%1 — %2").arg(links[i].name, skipReason(type));
                 singleSkipMessage = skipMessage(type, links[i].name);
@@ -752,8 +807,14 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
         // and before the box below so the line is already painted behind it.
         if (result.skipped == 1)
             StatusBarNotifier::post(singleSkipMessage);
-        else if (result.skipped > 1)
+        else if (result.skipped > 1 && skippedOf[0] == result.skipped)
             StatusBarNotifier::post(tr("%n eD2K link(s) not added — already known",
+                                       nullptr, result.skipped));
+        else if (result.skipped > 1 && skippedOf[1] == result.skipped)
+            StatusBarNotifier::post(tr("%n ed3k link(s) not added — already known",
+                                       nullptr, result.skipped));
+        else if (result.skipped > 1)
+            StatusBarNotifier::post(tr("%n link(s) not added — already known",
                                        nullptr, result.skipped));
 
         // One link, and we are not adding it: saying nothing looks like the paste failed.
@@ -800,6 +861,14 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
         }
 
         result.added = queueDownloads(wanted, ipc, category);
+        if (const QStringList files = linksOf(wanted, ParsedLink::Kind::Ed3k); !files.isEmpty() && s_ed3kLinkHandler) {
+            result.ed3kLinks = static_cast<int>(files.size());
+            s_ed3kLinkHandler(files, safeParent, source);
+        }
+        if (const QStringList magnets = linksOf(wanted, ParsedLink::Kind::Magnet); !magnets.isEmpty() && s_torrentLinkHandler) {
+            result.torrentLinks = static_cast<int>(magnets.size());
+            s_torrentLinkHandler(magnets, safeParent);
+        }
         if (done)
             done(result);
         });

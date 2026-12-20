@@ -2482,7 +2482,7 @@ QWidget* OptionsDialog::createFilesPage()
     m_downloadSeekingCheck->setVisible(thePrefs.showExtControls());
     miscLayout->addWidget(m_downloadSeekingCheck);
 
-    m_watchClipboardCheck = new QCheckBox(tr("Watch clipboard for eD2K links"), miscGroup);
+    m_watchClipboardCheck = new QCheckBox(tr("Watch clipboard for eD2K, ed3k and magnet links"), miscGroup);
     miscLayout->addWidget(m_watchClipboardCheck);
 
     // no MFC original: MFC only logs + status bar (IsFileExisting, LOG_STATUSBAR)
