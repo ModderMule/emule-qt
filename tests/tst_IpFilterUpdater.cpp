@@ -220,7 +220,9 @@ void tst_IpFilterUpdater::updateNow_listAbove64MB()
     if (!ram || IpFilterUpdater::maxListBytes(ram->total) <= kMaxUnpackedBytes)
         QSKIP("needs a machine with 4 GB RAM");
 
-    const QByteArray plain = kList + QByteArray(qsizetype(kMaxUnpackedBytes) + 1024, '\n');
+    // comment lines: the size counts here, not how fast millions of lines parse
+    const QByteArray filler = "# " + QByteArray(1000, 'x') + '\n';
+    const QByteArray plain = kList + filler.repeated(qsizetype(kMaxUnpackedBytes) / filler.size() + 1);
     QByteArray zip(8 * 1024 * 1024, Qt::Uninitialized);
     size_t used = 0;
     auto* ar = archive_write_new();

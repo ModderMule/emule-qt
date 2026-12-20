@@ -57,6 +57,15 @@ The .vcxproj files reference vcpkg through paths relative to the solution —
 `src\vcpkg_installed\`. `VCPKG_ROOT` is still used by the PowerShell scripts to locate
 `vcpkg.cmake`.
 
+As in CMake, the GUI and daemon code is in two static libraries, `src/gui/emulegui.vcxproj` and
+`src/daemon/emuledaemon.vcxproj`; `emuleqt` and `emulecored` only add `main.cpp` and the resources.
+Add new sources to the library projects.
+
+The test projects in `tests/vs` are generated from `tests/CMakeLists.txt`: run
+`python scripts/generate_test_vcxprojs.py` after a change there, don't edit them by hand. Each has
+its own intermediate folder. They link without a PDB; to debug one, build with
+`msbuild /p:EmuleTestPdb=true` or set `EmuleTestPdb` in `QtVersion.props`.
+
 ### Choosing a triplet
 
 The scripts default to `x64-windows`, which builds every dependency twice (debug and

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Generate per-test Visual Studio vcxproj files and update the solution.
 
-Tests, their extra sources, include dirs and Widgets use come from tests/CMakeLists.txt
-(emule_add_test / target_include_directories / target_link_libraries), so a source added
-there reaches the vcxproj too. TEST_EXTRAS adds what CMake can't say in MSBuild terms
-(defines, libs, .sln deps, solution folder). A project's existing GUID is kept.
+Tests, their extra sources, include dirs, libs and Widgets use come from tests/CMakeLists.txt
+(emule_add_test / target_include_directories / target_link_libraries). GUI and daemon sources
+listed there are linked from emulegui.lib / emuledaemon.lib. TEST_EXTRAS adds what CMake
+can't say in MSBuild terms (defines, .sln deps, solution folder). A project's existing GUID is kept.
+
+Each test has its own IntDir (debug\\<name>\\): a parallel .sln build must not share objects,
+PDB and Qt work files. The exes stay together in debug\\.
 
 No args: writes every changed tests/vs project; the .sln gains missing tests and loses
 tests no longer in CMake. Other .sln projects are never touched.
@@ -37,8 +40,11 @@ EMULEUSENET_GUID = "{1BDD4987-DC42-5349-9E57-C6E045319FE7}"
 EMULEINDEXER_GUID = "{3F2A6C41-9D18-4B77-A5E4-6B0C1D2E8A73}"
 EMULEBT_GUID = "{EFB1FFAF-37F7-57F7-B433-11426F819533}"
 EMULEED3K_GUID = "{1C170FEE-EBD2-54F0-9048-AA6C9F7FE73A}"
+EMULEGUI_GUID = "{9BFF97AA-B30E-5651-B1EF-08AEEAFBBE84}"
+EMULEDAEMON_GUID = "{B624B84F-0498-526A-A8D5-64623EB67EF3}"
 SPECIALDLP_GUID = "{3A9EE43B-4961-4F30-A565-A48EB043B6C4}"
-EMULEQT_UPDATER_GUID ="{0F06CD43-CBCD-4E5D-A90A-B3A4028B2A92}"
+EMULEQT_MCP_GUID = "{3F250015-8D8C-5B5A-9D6F-9DBA63092320}"
+EMULEQT_UPDATER_GUID = "{0F06CD43-CBCD-4E5D-A90A-B3A4028B2A92}"
 VS_CPP_PROJECT_TYPE = "{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}"
 VS_FOLDER_TYPE = "{2150E333-8FDC-42A3-9474-1A3956D46DE8}"
 TESTS_FOLDER_GUID = "{E0A0B5F0-0001-0001-0001-000000000001}"
@@ -76,7 +82,7 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
         <ATLMinimizesCRunTimeLibraryUsage>false</ATLMinimizesCRunTimeLibraryUsage>
         <CharacterSet>NotSet</CharacterSet>
         <ConfigurationType>Application</ConfigurationType>
-        <IntermediateDirectory>release\\</IntermediateDirectory>
+        <IntermediateDirectory>release\\{name}\\</IntermediateDirectory>
         <PrimaryOutput>{name}</PrimaryOutput>
       </PropertyGroup>
       <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
@@ -85,7 +91,7 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
         <ATLMinimizesCRunTimeLibraryUsage>false</ATLMinimizesCRunTimeLibraryUsage>
         <CharacterSet>NotSet</CharacterSet>
         <ConfigurationType>Application</ConfigurationType>
-        <IntermediateDirectory>debug\\</IntermediateDirectory>
+        <IntermediateDirectory>debug\\{name}\\</IntermediateDirectory>
         <PrimaryOutput>{name}</PrimaryOutput>
       </PropertyGroup>
       <Import Project="$(VCTargetsPath)\\Microsoft.Cpp.props" />
@@ -112,28 +118,29 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
       <PropertyGroup Label="UserMacros" />
       <PropertyGroup>
         <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">release\\</OutDir>
-        <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">release\\</IntDir>
+        <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">release\\{name}\\</IntDir>
         <TargetName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">{name}</TargetName>
         <IgnoreImportLibrary Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</IgnoreImportLibrary>
         <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</LinkIncremental>
         <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">debug\\</OutDir>
-        <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">debug\\</IntDir>
+        <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">debug\\{name}\\</IntDir>
         <TargetName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">{name}</TargetName>
         <IgnoreImportLibrary Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</IgnoreImportLibrary>
+        <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(EmuleTestPdb)</LinkIncremental>
       </PropertyGroup>
       <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
         <ClCompile>
-          <AdditionalIncludeDirectories>{includes}..;..\\..\\src\\core;..\\..\\src\\ipc;..\\..\\src\\usenet;..\\..\\src\\indexer;..\\..\\src\\vcpkg_installed\\x64-windows\\include;..\\..\\src\\vcpkg_installed\\x64-windows\\include\\miniupnpc;release;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+          <AdditionalIncludeDirectories>{includes}..;..\\..\\src;..\\..\\src\\core;..\\..\\external\\specialdlp\\include;..\\..\\src\\core\\GeneratedFiles\\enodemeta_proto;..\\..\\src\\ipc;..\\..\\src\\usenet;..\\..\\src\\indexer;..\\..\\src\\vcpkg_installed\\x64-windows\\include;..\\..\\src\\vcpkg_installed\\x64-windows\\include\\miniupnpc;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
           <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 %(AdditionalOptions)</AdditionalOptions>
-          <AssemblerListingLocation>release\\</AssemblerListingLocation>
+          <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
           <BrowseInformation>false</BrowseInformation>
           <DebugInformationFormat>None</DebugInformationFormat>
           <DisableSpecificWarnings>4577;4467;%(DisableSpecificWarnings)</DisableSpecificWarnings>
           <ExceptionHandling>Sync</ExceptionHandling>
           <LanguageStandard>stdcpplatest</LanguageStandard>
-          <ObjectFileName>release\\</ObjectFileName>
+          <ObjectFileName>$(IntDir)</ObjectFileName>
           <Optimization>MaxSpeed</Optimization>
-          <PreprocessorDefinitions>{defines}$(EmuleQuicDefines)_CONSOLE;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;QT_NO_DEBUG;EMULE_TEST_DATA_DIR=../../tests/data/;EMULE_PROJECT_DATA_DIR=../../data/;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+          <PreprocessorDefinitions>{defines}$(EmuleBtDefines)$(EmuleHosterJdDefines)$(EmuleEd3kDefines)$(EmuleQuicDefines)_CONSOLE;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;QT_NO_DEBUG;EMULE_TEST_DATA_DIR=../../tests/data/;EMULE_PROJECT_DATA_DIR=../../data/;%(PreprocessorDefinitions)</PreprocessorDefinitions>
           <PreprocessToFile>false</PreprocessToFile>
           <ProgramDataBaseFileName>
           </ProgramDataBaseFileName>
@@ -145,7 +152,7 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
           <MultiProcessorCompilation>true</MultiProcessorCompilation>
         </ClCompile>
         <Link>
-          <AdditionalDependencies>{libs}emuleusenet.lib;emuleindexer.lib;emulecore.lib;emuleipc.lib;$(EmuleQuicLibs)libssl.lib;libcrypto.lib;z.lib;miniupnpc.lib;yaml-cpp.lib;archive.lib;maxminddb.lib;ws2_32.lib;iphlpapi.lib;$(QTDIR)\\lib\\Qt6HttpServer.lib;%(AdditionalDependencies)</AdditionalDependencies>
+          <AdditionalDependencies>{libs}emuleusenet.lib;emuleindexer.lib;emulecore.lib;rapidyenc.lib;par2-turbo.lib;gf16.lib;hasher.lib;emuleipc.lib;$(EmuleQuicLibs)libssl.lib;libcrypto.lib;z.lib;miniupnpc.lib;yaml-cpp.lib;archive.lib;maxminddb.lib;ws2_32.lib;iphlpapi.lib;$(QTDIR)\\lib\\Qt6HttpServer.lib;%(AdditionalDependencies)</AdditionalDependencies>
           <AdditionalLibraryDirectories>..\\..\\bin\\$(Configuration);..\\..\\src\\vcpkg_installed\\x64-windows\\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
           <AdditionalOptions>"/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' publicKeyToken='6595b64144ccf1df' language='*' processorArchitecture='*'" %(AdditionalOptions)</AdditionalOptions>
           <DataExecutionPrevention>true</DataExecutionPrevention>
@@ -165,30 +172,30 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
           <WarningLevel>0</WarningLevel>
         </Midl>
         <ResourceCompile>
-          <PreprocessorDefinitions>{defines}$(EmuleQuicDefines)_CONSOLE;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;QT_NO_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+          <PreprocessorDefinitions>{defines}$(EmuleBtDefines)$(EmuleHosterJdDefines)$(EmuleEd3kDefines)$(EmuleQuicDefines)_CONSOLE;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;NDEBUG;QT_NO_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
         </ResourceCompile>
         <QtMoc>
           <CompilerFlavor>msvc</CompilerFlavor>
-          <Include>./$(Configuration)/moc_predefs.h</Include>
+          <Include>$(IntDir)moc_predefs.h</Include>
           <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>
           <DynamicSource>output</DynamicSource>
-          <QtMocDir>$(Configuration)</QtMocDir>
+          <QtMocDir>$(IntDir)</QtMocDir>
           <QtMocFileName>%(Filename).moc</QtMocFileName>
         </QtMoc>
       </ItemDefinitionGroup>
       <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
         <ClCompile>
-          <AdditionalIncludeDirectories>{includes}..;..\\..\\src\\core;..\\..\\src\\ipc;..\\..\\src\\usenet;..\\..\\src\\indexer;..\\..\\src\\vcpkg_installed\\x64-windows\\include;..\\..\\src\\vcpkg_installed\\x64-windows\\include\\miniupnpc;debug;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+          <AdditionalIncludeDirectories>{includes}..;..\\..\\src;..\\..\\src\\core;..\\..\\external\\specialdlp\\include;..\\..\\src\\core\\GeneratedFiles\\enodemeta_proto;..\\..\\src\\ipc;..\\..\\src\\usenet;..\\..\\src\\indexer;..\\..\\src\\vcpkg_installed\\x64-windows\\include;..\\..\\src\\vcpkg_installed\\x64-windows\\include\\miniupnpc;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
           <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 %(AdditionalOptions)</AdditionalOptions>
-          <AssemblerListingLocation>debug\\</AssemblerListingLocation>
+          <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
           <BrowseInformation>false</BrowseInformation>
           <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
           <DisableSpecificWarnings>4577;4467;%(DisableSpecificWarnings)</DisableSpecificWarnings>
           <ExceptionHandling>Sync</ExceptionHandling>
           <LanguageStandard>stdcpplatest</LanguageStandard>
-          <ObjectFileName>debug\\</ObjectFileName>
+          <ObjectFileName>$(IntDir)</ObjectFileName>
           <Optimization>Disabled</Optimization>
-          <PreprocessorDefinitions>{defines}$(EmuleQuicDefines)_CONSOLE;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;EMULE_TEST_DATA_DIR=../../tests/data/;EMULE_PROJECT_DATA_DIR=../../data/;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+          <PreprocessorDefinitions>{defines}$(EmuleBtDefines)$(EmuleHosterJdDefines)$(EmuleEd3kDefines)$(EmuleQuicDefines)_CONSOLE;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;EMULE_TEST_DATA_DIR=../../tests/data/;EMULE_PROJECT_DATA_DIR=../../data/;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
           <PreprocessToFile>false</PreprocessToFile>
           <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
           <SuppressStartupBanner>true</SuppressStartupBanner>
@@ -198,11 +205,11 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
           <MultiProcessorCompilation>true</MultiProcessorCompilation>
         </ClCompile>
         <Link>
-          <AdditionalDependencies>{libs}emuleusenet.lib;emuleindexer.lib;emulecore.lib;emuleipc.lib;$(EmuleQuicLibs)libssl.lib;libcrypto.lib;zd.lib;miniupnpc.lib;yaml-cpp.lib;archive.lib;maxminddb.lib;ws2_32.lib;iphlpapi.lib;$(QTDIR)\\lib\\Qt6HttpServerd.lib;%(AdditionalDependencies)</AdditionalDependencies>
+          <AdditionalDependencies>{libs}emuleusenet.lib;emuleindexer.lib;emulecore.lib;rapidyenc.lib;par2-turbo.lib;gf16.lib;hasher.lib;emuleipc.lib;$(EmuleQuicLibs)libssl.lib;libcrypto.lib;zd.lib;miniupnpc.lib;yaml-cppd.lib;archive.lib;maxminddbd.lib;ws2_32.lib;iphlpapi.lib;$(QTDIR)\\lib\\Qt6HttpServerd.lib;%(AdditionalDependencies)</AdditionalDependencies>
           <AdditionalLibraryDirectories>..\\..\\bin\\$(Configuration);..\\..\\src\\vcpkg_installed\\x64-windows\\debug\\lib;..\\..\\src\\vcpkg_installed\\x64-windows\\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
           <AdditionalOptions>"/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' publicKeyToken='6595b64144ccf1df' language='*' processorArchitecture='*'" %(AdditionalOptions)</AdditionalOptions>
           <DataExecutionPrevention>true</DataExecutionPrevention>
-          <GenerateDebugInformation>true</GenerateDebugInformation>
+          <GenerateDebugInformation>$(EmuleTestPdb)</GenerateDebugInformation>
           <IgnoreImportLibrary>true</IgnoreImportLibrary>
           <OutputFile>$(OutDir)\\{name}.exe</OutputFile>
           <RandomizedBaseAddress>true</RandomizedBaseAddress>
@@ -215,14 +222,14 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
           <WarningLevel>0</WarningLevel>
         </Midl>
         <ResourceCompile>
-          <PreprocessorDefinitions>{defines}$(EmuleQuicDefines)_CONSOLE;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+          <PreprocessorDefinitions>{defines}$(EmuleBtDefines)$(EmuleHosterJdDefines)$(EmuleEd3kDefines)$(EmuleQuicDefines)_CONSOLE;UNICODE;_UNICODE;WIN32;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;NOMINMAX;WIN32_LEAN_AND_MEAN;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
         </ResourceCompile>
         <QtMoc>
           <CompilerFlavor>msvc</CompilerFlavor>
-          <Include>./$(Configuration)/moc_predefs.h</Include>
+          <Include>$(IntDir)moc_predefs.h</Include>
           <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>
           <DynamicSource>output</DynamicSource>
-          <QtMocDir>$(Configuration)</QtMocDir>
+          <QtMocDir>$(IntDir)</QtMocDir>
           <QtMocFileName>%(Filename).moc</QtMocFileName>
         </QtMoc>
       </ItemDefinitionGroup>
@@ -232,8 +239,8 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
       <ItemGroup>
         <CustomBuild Include="..\\{name}.cpp.moc.cbt">
           <FileType>Document</FileType>
-          <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">"$(QTDIR)\\bin\\moc.exe" "..\\{name}.cpp" -o "$(IntDir){name}.moc" --include "./$(Configuration)/moc_predefs.h" -I".." -I"../../src/core" -I"../../src/ipc" -I"$(QTDIR)/include" -I"$(QTDIR)/include/QtCore" -I"$(QTDIR)/include/QtTest" -I"$(QTDIR)/include/QtNetwork" -I"$(QTDIR)/include/QtGui"</Command>
-          <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">"$(QTDIR)\\bin\\moc.exe" "..\\{name}.cpp" -o "$(IntDir){name}.moc" --include "./$(Configuration)/moc_predefs.h" -I".." -I"../../src/core" -I"../../src/ipc" -I"$(QTDIR)/include" -I"$(QTDIR)/include/QtCore" -I"$(QTDIR)/include/QtTest" -I"$(QTDIR)/include/QtNetwork" -I"$(QTDIR)/include/QtGui"</Command>
+          <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">"$(QTDIR)\\bin\\moc.exe" "..\\{name}.cpp" -o "$(IntDir){name}.moc" --include "$(IntDir)moc_predefs.h"{moc_defines} -I".." -I"../../src/core" -I"../../src/ipc" -I"$(QTDIR)/include" -I"$(QTDIR)/include/QtCore" -I"$(QTDIR)/include/QtTest" -I"$(QTDIR)/include/QtNetwork" -I"$(QTDIR)/include/QtGui"</Command>
+          <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">"$(QTDIR)\\bin\\moc.exe" "..\\{name}.cpp" -o "$(IntDir){name}.moc" --include "$(IntDir)moc_predefs.h"{moc_defines} -I".." -I"../../src/core" -I"../../src/ipc" -I"$(QTDIR)/include" -I"$(QTDIR)/include/QtCore" -I"$(QTDIR)/include/QtTest" -I"$(QTDIR)/include/QtNetwork" -I"$(QTDIR)/include/QtGui"</Command>
           <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Moc'ing {name}.cpp...</Message>
           <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Moc'ing {name}.cpp...</Message>
           <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(IntDir){name}.moc;%(Outputs)</Outputs>
@@ -265,7 +272,7 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
 """)
 
 
-DEFAULT_QT_MODULES = "core;network;testlib;gui;multimedia;websockets;httpserver;concurrent;sql"
+DEFAULT_QT_MODULES = "core;network;testlib;gui;multimedia;websockets;httpserver;concurrent;sql;protobuf"
 
 
 @dataclass(frozen=True)
@@ -277,7 +284,6 @@ class TestExtras:
     libs: str = ""                 # ';'-terminated
     sources: tuple[str, ...] = ()  # extra .cpp compiled into the test; Q_OBJECT headers moc'd
     widgets: bool = False
-    protobuf: bool = False         # the link needs Qt Protobuf (Meta API messages in emulecore)
     deps: tuple[str, ...] = ()     # extra project GUIDs the test depends on in the .sln
     folder: str | None = None      # solution sub-folder under Tests
 
@@ -285,401 +291,45 @@ class TestExtras:
 # BitTorrent (libtorrent) and the ed3k torrent join. $(EmuleBt*) / $(EmuleEd3k*) come from
 # QtVersion.props, the same switches emulecored uses.
 BT_INCLUDES = ("src/bt",)
-BT_DEFINES = "$(EmuleBtDefines)"
 BT_LIBS = "$(EmuleBtLibs)"
-GUI_INCLUDES = ("src/gui", "tests/stubs")
 
-TORRENT_LIST_SOURCES = (
-    "src/gui/controls/TorrentListModel.cpp",
-    "src/gui/controls/TorrentProgressDelegate.cpp",
-    "src/gui/controls/BarShader.cpp",
-    "src/gui/utils/FileTypeIcons.cpp",
-)
-TORRENT_DETAILS_SOURCES = (
-    "src/gui/controls/TorrentFilterProxy.cpp",
-    "src/gui/controls/TorrentListModel.cpp",
-    "src/gui/utils/FileTypeIcons.cpp",
-    "src/gui/controls/TorrentListsPane.cpp",
-    "src/gui/controls/TorrentFileTree.cpp",
-    "src/gui/controls/TorrentPieceGrid.cpp",
-    "src/gui/dialogs/TorrentDetailsDialog.cpp",
-    "src/gui/dialogs/DetailDialog.cpp",
-    "src/gui/dialogs/ClientDetailDialog.cpp",
-    "src/gui/utils/IpcFeedback.cpp",
-    "src/gui/utils/CountryFlags.cpp",
-    "src/gui/controls/ContentScrollArea.cpp",
-    "src/gui/utils/Appearance.cpp",
-    "src/gui/utils/DialogSizing.cpp",
-    "src/gui/utils/MenuUtils.cpp",
-    "src/gui/utils/PanelPoller.cpp",
-    "src/gui/utils/StatusBarNotifier.cpp",
-    "src/gui/utils/TorrentLinks.cpp",
-    "src/gui/app/UiState.cpp",
-    "src/gui/app/IpcClient.cpp", "src/gui/app/KnownCores.cpp",
-)
+# eMule::Usenet: its headers and tests look at the PAR2 switches (CMake: emule_par2)
+PAR2_DEFINES = ("EMULE_HAVE_PAR2=1;HAVE_CONFIG_H;PARPAR_ENABLE_HASHER_MD5CRC;PARPAR_INVERT_SUPPORT;"
+                "PARPAR_SLIM_GF16;")
 
 # ed3k tests: need EmuleEd3k (libs/packmule + cargo), like emuleed3k itself. emuleed3k
 # links emulebt (when on) and the usenet join, so the same libs as emulecored.
 ED3K_EXTRAS = TestExtras(
     includes=BT_INCLUDES + ("src/ed3k", "libs/packmule/crates/packmule-ffi/include"),
-    # the hoster resolver switch as emulecored (QtVersion.props, CMake EMULE_HOSTER_JD)
-    defines=BT_DEFINES + "$(EmuleEd3kDefines)$(EmuleHosterJdDefines)",
-    libs=BT_LIBS + "$(EmuleEd3kLibs)rapidyenc.lib;par2-turbo.lib;gf16.lib;hasher.lib;",
+    defines=PAR2_DEFINES,
+    libs="$(EmuleEd3kLibs)" + BT_LIBS,
     deps=(EMULEBT_GUID, EMULEED3K_GUID), folder="Ed3k")
 
+# Only what tests/CMakeLists.txt can't give: paths of built files, .sln deps and folders.
+# Sources, include dirs and module libs need no entry here.
+CORED = "EMULECORED_PATH=../../bin/$(Configuration)/emulecored.exe;"
 TEST_EXTRAS: dict[str, TestExtras] = {
-    # runs the built updater exe; relative to the bin\<Config> run dir like the data dirs
     # loads the real specialdlp.dll from the build tree (CMake: $<TARGET_FILE:specialdlp>)
-    "tst_Dlp": TestExtras(includes=("external/specialdlp/include",),
-                          defines='SPECIALDLP_LIB_PATH="../../../bin/$(Configuration)/specialdlp.dll";',
+    "tst_Dlp": TestExtras(defines='SPECIALDLP_LIB_PATH="../../../bin/$(Configuration)/specialdlp.dll";',
                           deps=(SPECIALDLP_GUID,)),
+    # runs the built updater exe; relative to the bin\\<Config> run dir like the data dirs
     "tst_Updater": TestExtras(defines="EMULEQT_UPDATER_PATH=../../bin/$(Configuration)/emuleqt-updater.exe;",
                               deps=(EMULEQT_UPDATER_GUID,), folder="Daemon"),
-    # compiles the daemon source standalone (tests/CMakeLists.txt)
-    "tst_AutoUpdater": TestExtras(includes=("src/daemon",), sources=("src/daemon/AutoUpdater.cpp",),
-                                  folder="Daemon"),
-    "tst_BtSmoke": TestExtras(includes=BT_INCLUDES, defines=BT_DEFINES, libs=BT_LIBS,
-                              deps=(EMULEBT_GUID,), folder="BitTorrent"),
-    "tst_BtLeechRules": TestExtras(includes=BT_INCLUDES, defines=BT_DEFINES, libs=BT_LIBS,
-                                   deps=(EMULEBT_GUID,), folder="BitTorrent"),
-    "tst_BtUploadFilter": TestExtras(includes=BT_INCLUDES, defines=BT_DEFINES, libs=BT_LIBS,
-                                     deps=(EMULEBT_GUID,), folder="BitTorrent"),
-    "tst_BtTorrentCreator": TestExtras(includes=BT_INCLUDES, defines=BT_DEFINES, libs=BT_LIBS,
-                                       deps=(EMULEBT_GUID,), folder="BitTorrent"),
-    "tst_BtLocalSwarm": TestExtras(includes=BT_INCLUDES, defines=BT_DEFINES, libs=BT_LIBS,
-                                   deps=(EMULEBT_GUID,), folder="BitTorrent"),
-    "tst_Ed3kCandidatesLive": replace(ED3K_EXTRAS, defines="EMULECORED_PATH=../../bin/$(Configuration)/emulecored.exe;" + ED3K_EXTRAS.defines),
-    "tst_Ed3kEd2kJoinLive": replace(ED3K_EXTRAS, defines="EMULECORED_PATH=../../bin/$(Configuration)/emulecored.exe;" + ED3K_EXTRAS.defines),
+    "tst_AutoUpdater": TestExtras(folder="Daemon"),
+    "tst_EnodeMeta": TestExtras(defines='ENODEMETA_TESTDATA="../../external/enodemeta/testdata";'),
+    "tst_WebServer": TestExtras(defines='EMULE_MCP_BRIDGE_PATH="../../bin/$(Configuration)/emuleqt-mcp.exe";',
+                                deps=(EMULEQT_MCP_GUID,)),
+    "tst_Ed3kCandidatesLive": TestExtras(defines=CORED),
+    "tst_Ed3kEd2kJoinLive": TestExtras(defines=CORED),
     # runs 3 emulecored over IPC + REST; no ed3k lib of its own
-    "tst_Ed3kLiveStreamLive": TestExtras(defines="EMULECORED_PATH=../../bin/$(Configuration)/emulecored.exe;", folder="Ed3k"),
-    "tst_Ed3kTorrentJoin": replace(ED3K_EXTRAS, folder="BitTorrent"),
-    "tst_Ed3kSession": ED3K_EXTRAS,
-    "tst_Ed3kUsenetJoin": ED3K_EXTRAS,
-    "tst_Ed3kAliasHelpers": ED3K_EXTRAS,
-    "tst_TorrentLinks": TestExtras(includes=GUI_INCLUDES, defines=BT_DEFINES, widgets=True,
-                                   sources=("src/gui/utils/TorrentLinks.cpp",),
-                                   folder="BitTorrent"),
-    "tst_TorrentListModel": TestExtras(includes=GUI_INCLUDES, defines=BT_DEFINES, widgets=True,
-                                       sources=TORRENT_LIST_SOURCES, folder="BitTorrent"),
-    "tst_TorrentDetailsGui": TestExtras(includes=GUI_INCLUDES, defines=BT_DEFINES, widgets=True,
-                                        sources=TORRENT_DETAILS_SOURCES, folder="BitTorrent"),
-    "tst_Ed3kShared": ED3K_EXTRAS,
-    "tst_Ed3kEndgame": ED3K_EXTRAS,
-    # hoster links: the join with a fake resolver, the JD resolver's and Java lookup's parts
-    "tst_Ed3kHoster": ED3K_EXTRAS,
-    "tst_HosterSolvers": ED3K_EXTRAS,
-    # prefs → node: extensions, IPv6 source, filter state, LAN discovery, node list asks
-    "tst_Ed3kPlumbing": ED3K_EXTRAS,
-    # the daemon side: Ed3kBridge + BandwidthCoordinator
-    "tst_Ed3kBridge": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                              sources=("src/daemon/Ed3kBridge.cpp",
-                                       "src/daemon/Ed3kLinksBridge.cpp",
-                                       "src/daemon/Ed3kOwnSetsBridge.cpp",
-                                       "src/daemon/Ed3kFriendsBridge.cpp",
-                                       "src/daemon/Ed3kNamesBridge.cpp",
-                                       "src/daemon/Ed3kRoomsBridge.cpp",
-                                       "src/daemon/Ed3kCreditBridge.cpp",
-                                       "src/daemon/Ed3kHosterBridge.cpp",
-                                       "src/daemon/Ed3kFiltersBridge.cpp",
-                                       "src/daemon/Ed3kDownloadsBridge.cpp",
-                                       "src/daemon/Ed3kSetsBridge.cpp",
-                                       "src/daemon/Ed3kPaidBridge.cpp",
-                                       "src/daemon/Ed3kPaidSellerBridge.cpp",
-                                       "src/daemon/BandwidthCoordinator.cpp")),
-    # friends and chat: Ed3kFriends + its IPC (Ed3kFriendsBridge, through Ed3kBridge)
-    "tst_Ed3kFriends": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                               sources=("src/daemon/Ed3kBridge.cpp",
-                                        "src/daemon/Ed3kLinksBridge.cpp",
-                                        "src/daemon/Ed3kOwnSetsBridge.cpp",
-                                        "src/daemon/Ed3kFriendsBridge.cpp",
-                                        "src/daemon/Ed3kNamesBridge.cpp",
-                                        "src/daemon/Ed3kRoomsBridge.cpp",
-                                        "src/daemon/Ed3kCreditBridge.cpp",
-                                        "src/daemon/Ed3kHosterBridge.cpp",
-                                        "src/daemon/Ed3kFiltersBridge.cpp",
-                                        "src/daemon/Ed3kDownloadsBridge.cpp",
-                                        "src/daemon/Ed3kSetsBridge.cpp",
-                                        "src/daemon/Ed3kPaidBridge.cpp",
-                                        "src/daemon/Ed3kPaidSellerBridge.cpp",
-                                        "src/daemon/BandwidthCoordinator.cpp")),
-    # names and websites: Ed3kNames, Ed3kSiteServer + their IPC (Ed3kNamesBridge, through Ed3kBridge)
-    "tst_Ed3kNames": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                             sources=("src/daemon/Ed3kBridge.cpp",
-                                      "src/daemon/Ed3kLinksBridge.cpp",
-                                      "src/daemon/Ed3kOwnSetsBridge.cpp",
-                                      "src/daemon/Ed3kFriendsBridge.cpp",
-                                      "src/daemon/Ed3kNamesBridge.cpp",
-                                      "src/daemon/Ed3kRoomsBridge.cpp",
-                                      "src/daemon/Ed3kCreditBridge.cpp",
-                                      "src/daemon/Ed3kHosterBridge.cpp",
-                                      "src/daemon/Ed3kFiltersBridge.cpp",
-                                      "src/daemon/Ed3kDownloadsBridge.cpp",
-                                      "src/daemon/Ed3kSetsBridge.cpp",
-                                      "src/daemon/Ed3kPaidBridge.cpp",
-                                      "src/daemon/Ed3kPaidSellerBridge.cpp",
-                                      "src/daemon/BandwidthCoordinator.cpp")),
-    # credits: Ed3kCredit (key file, ledger config) + its IPC (Ed3kCreditBridge, through Ed3kBridge)
-    "tst_Ed3kCredit": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                              sources=("src/daemon/Ed3kBridge.cpp",
-                                       "src/daemon/Ed3kLinksBridge.cpp",
-                                       "src/daemon/Ed3kOwnSetsBridge.cpp",
-                                       "src/daemon/Ed3kFriendsBridge.cpp",
-                                       "src/daemon/Ed3kNamesBridge.cpp",
-                                       "src/daemon/Ed3kRoomsBridge.cpp",
-                                       "src/daemon/Ed3kCreditBridge.cpp",
-                                       "src/daemon/Ed3kHosterBridge.cpp",
-                                       "src/daemon/Ed3kFiltersBridge.cpp",
-                                       "src/daemon/Ed3kDownloadsBridge.cpp",
-                                       "src/daemon/Ed3kSetsBridge.cpp",
-                                       "src/daemon/Ed3kPaidBridge.cpp",
-                                       "src/daemon/Ed3kPaidSellerBridge.cpp",
-                                       "src/daemon/BandwidthCoordinator.cpp")),
-    # ed3k keyword search (Ed3kSearch)
-    "tst_Ed3kSearch": ED3K_EXTRAS,
-    # plain downloads: Ed3kDownloads + its IPC (Ed3kDownloadsBridge, asked directly)
-    "tst_Ed3kDownloads": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                                 sources=("src/daemon/Ed3kDownloadsBridge.cpp",)),
-    # sets and live: Ed3kSets, Ed3kLive + their IPC (Ed3kSetsBridge, asked directly); OpenSSL signs
-    "tst_Ed3kSets": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                            sources=("src/daemon/Ed3kSetsBridge.cpp",)),
-    "tst_Ed3kLive": ED3K_EXTRAS,
-    # paid subscriptions: Ed3kPaid + its IPC (Ed3kPaidBridge, asked directly); OpenSSL signs
-    "tst_Ed3kPaid": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                            sources=("src/daemon/Ed3kPaidBridge.cpp",)),
-    # selling: Ed3kPaidSeller + its IPC (Ed3kPaidSellerBridge, asked directly)
-    "tst_Ed3kPaidSeller": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                                  sources=("src/daemon/Ed3kPaidSellerBridge.cpp",)),
-    # My ed3k Sets: Ed3kOwnSets + its IPC (Ed3kOwnSetsBridge; SellEd3k kind 2 through Ed3kPaidSellerBridge)
-    "tst_Ed3kOwnSets": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                               sources=("src/daemon/Ed3kOwnSetsBridge.cpp",
-                                        "src/daemon/Ed3kPaidSellerBridge.cpp")),
-    # rooms: Ed3kRooms + its IPC (Ed3kRoomsBridge, asked directly)
-    "tst_Ed3kRooms": replace(ED3K_EXTRAS, includes=("src/daemon", "src/gui") + ED3K_EXTRAS.includes, widgets=True,
-                             sources=("src/daemon/Ed3kRoomsBridge.cpp",
-                                      "src/gui/panels/Ed3kRoomTab.cpp",
-                                      "src/gui/panels/ChatChannelView.cpp",
-                                      "src/gui/controls/LogTextView.cpp")),
-    # stake tokens: Ed3kCredit (burn, claim, stake-claims.json) + its IPC (through Ed3kBridge)
-    "tst_Ed3kStake": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                             sources=("src/daemon/Ed3kBridge.cpp",
-                                      "src/daemon/Ed3kLinksBridge.cpp",
-                                      "src/daemon/Ed3kOwnSetsBridge.cpp",
-                                       "src/daemon/Ed3kFriendsBridge.cpp",
-                                       "src/daemon/Ed3kNamesBridge.cpp",
-                                       "src/daemon/Ed3kRoomsBridge.cpp",
-                                       "src/daemon/Ed3kCreditBridge.cpp",
-                                       "src/daemon/Ed3kHosterBridge.cpp",
-                                       "src/daemon/Ed3kFiltersBridge.cpp",
-                                       "src/daemon/Ed3kDownloadsBridge.cpp",
-                                       "src/daemon/Ed3kSetsBridge.cpp",
-                                       "src/daemon/Ed3kPaidBridge.cpp",
-                                       "src/daemon/Ed3kPaidSellerBridge.cpp",
-                                       "src/daemon/Ed3kHosterBridge.cpp",
-                                       "src/daemon/BandwidthCoordinator.cpp")),
-    # hiding (batch 15): Ed3kHide + its IPC (Ed3kHideBridge, status through Ed3kBridge)
-    "tst_Ed3kHide": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                            sources=("src/daemon/Ed3kHideBridge.cpp",
-                                     "src/daemon/Ed3kBridge.cpp",
-                                     "src/daemon/Ed3kOwnSetsBridge.cpp",
-                                     "src/daemon/Ed3kLinksBridge.cpp",
-                                     "src/daemon/Ed3kFriendsBridge.cpp",
-                                     "src/daemon/Ed3kNamesBridge.cpp",
-                                     "src/daemon/Ed3kRoomsBridge.cpp",
-                                     "src/daemon/Ed3kCreditBridge.cpp",
-                                     "src/daemon/Ed3kHosterBridge.cpp",
-                                     "src/daemon/Ed3kFiltersBridge.cpp",
-                                     "src/daemon/Ed3kDownloadsBridge.cpp",
-                                     "src/daemon/Ed3kSetsBridge.cpp",
-                                     "src/daemon/Ed3kPaidBridge.cpp",
-                                     "src/daemon/Ed3kPaidSellerBridge.cpp",
-                                     "src/daemon/BandwidthCoordinator.cpp")),
-    # the upload queue view: Ed3kUploads + its GetUploads rows (Ed3kUploadsBridge)
-    "tst_Ed3kUploads": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                               sources=("src/daemon/Ed3kUploadsBridge.cpp",)),
-    # filter lists: Ed3kFilters + its IPC (Ed3kFiltersBridge, through Ed3kBridge)
-    "tst_Ed3kFilters": replace(ED3K_EXTRAS, includes=("src/daemon",) + ED3K_EXTRAS.includes,
-                               sources=("src/daemon/Ed3kBridge.cpp",
-                                        "src/daemon/Ed3kLinksBridge.cpp",
-                                        "src/daemon/Ed3kOwnSetsBridge.cpp",
-                                       "src/daemon/Ed3kFriendsBridge.cpp",
-                                       "src/daemon/Ed3kNamesBridge.cpp",
-                                       "src/daemon/Ed3kRoomsBridge.cpp",
-                                       "src/daemon/Ed3kCreditBridge.cpp",
-                                       "src/daemon/Ed3kHosterBridge.cpp",
-                                       "src/daemon/Ed3kFiltersBridge.cpp",
-                                       "src/daemon/Ed3kDownloadsBridge.cpp",
-                                       "src/daemon/Ed3kSetsBridge.cpp",
-                                       "src/daemon/Ed3kPaidBridge.cpp",
-                                       "src/daemon/Ed3kPaidSellerBridge.cpp",
-                                       "src/daemon/Ed3kHosterBridge.cpp",
-                                       "src/daemon/BandwidthCoordinator.cpp")),
-    # GUI sources against the stub pch; include order as in CMake picks the pch.h
-    "tst_LogTextView": TestExtras(includes=GUI_INCLUDES, widgets=True,
-                                  sources=("src/gui/controls/LogTextView.cpp",)),
-    "tst_TaskbarProgress": TestExtras(includes=GUI_INCLUDES, widgets=True,
-                                      sources=("src/gui/utils/TaskbarProgress.cpp",)),
-    "tst_UrlPrefField": TestExtras(includes=GUI_INCLUDES, widgets=True,
-                                   sources=("src/gui/app/IpcClient.cpp", "src/gui/app/KnownCores.cpp",)),
-    # the ed3k rows of the download list and the eD2K bar painter
-    "tst_Ed3kDownloadRows": TestExtras(includes=GUI_INCLUDES, widgets=True,
-                                       sources=("src/gui/controls/Ed3kDownloadRows.cpp",
-                                                "src/gui/utils/Appearance.cpp",
-                                                "src/gui/controls/DownloadListModel.cpp",
-                                                "src/gui/controls/DownloadProgressDelegate.cpp",
-                                                "src/gui/controls/BarShader.cpp",
-                                                "src/gui/utils/ClientIcons.cpp",
-                                                "src/gui/utils/CountryFlags.cpp",
-                                                "src/gui/utils/PriorityText.cpp",
-                                                "src/gui/utils/RatingIcons.cpp",
-                                                "src/gui/utils/FileTypeIcons.cpp")),
-    "tst_Ed3kSetsDialog": TestExtras(includes=GUI_INCLUDES, widgets=True, protobuf=True,
-                                     sources=("src/gui/dialogs/Ed3kSetsDialog.cpp", "src/gui/dialogs/Ed3kSellDialogs.cpp", "src/gui/app/IpcClient.cpp", "src/gui/app/KnownCores.cpp")),
-    # My ed3k Sets in the GUI (batch 15)
-    "tst_Ed3kOwnSetDialog": TestExtras(includes=GUI_INCLUDES, widgets=True,
-                                       sources=("src/gui/dialogs/Ed3kOwnSetDialog.cpp", "src/gui/panels/Ed3kOwnSetsView.cpp",
-                                                "src/gui/app/SkinColors.cpp", "src/gui/utils/Appearance.cpp",
-                                                "src/gui/dialogs/Ed3kSellDialogs.cpp", "src/gui/dialogs/Ed3kSetAuthorDialogs.cpp",
-                                                "src/gui/utils/MenuUtils.cpp",
-                                                "src/gui/utils/SharedFilesFetch.cpp", "src/gui/app/IpcClient.cpp",
-                                                "src/gui/app/KnownCores.cpp")),
-    "tst_IpcTls": TestExtras(includes=GUI_INCLUDES + ("src/daemon",), widgets=True,
-                             sources=("src/gui/app/IpcClient.cpp", "src/gui/app/KnownCores.cpp",
-                                      "src/daemon/IpcTlsIdentity.cpp")),
-    "tst_SingleInstance": TestExtras(includes=("tests/stubs", "src/gui"),
-                                     sources=("src/gui/app/SingleInstance.cpp",)),
-    "tst_MassRenameDialog": TestExtras(includes=GUI_INCLUDES, widgets=True,
-                                       sources=("src/gui/dialogs/MassRenameDialog.cpp",
-                                                "src/gui/dialogs/SimpleCleanupDialog.cpp",
-                                                "src/gui/utils/DialogSizing.cpp",
-                                                "src/gui/controls/ContentScrollArea.cpp",
-                                                "src/gui/app/UiState.cpp",
-                                                "src/gui/app/IpcClient.cpp", "src/gui/app/KnownCores.cpp")),
-    # eNode result rows, Meta API account and web links dialogs
-    # the Hoster tab's package rows, off pushed items
-    "tst_HosterPanel": TestExtras(includes=GUI_INCLUDES, defines="$(EmuleHosterJdDefines)", widgets=True,
-                                  sources=("src/gui/panels/HosterPanel.cpp",
-                                           "src/gui/dialogs/HosterPuzzleDialog.cpp",
-                                           "src/gui/utils/Appearance.cpp",
-                                           "src/gui/utils/FileTypeIcons.cpp",
-                                           "src/gui/utils/ListActivation.cpp",
-                                           "src/gui/dialogs/FindInListDialog.cpp",
-                                           "src/gui/utils/MenuUtils.cpp",
-                                           "src/gui/app/UiState.cpp",
-                                           "src/gui/app/IpcClient.cpp",
-                                           "src/gui/app/KnownCores.cpp",
-                                           "src/gui/app/ClickNLoadServer.cpp",
-                                           "resources/emuleqt.qrc")),
-    # Click'n'Load 2 server on the GUI's port 9666
-    "tst_ClickNLoadServer": TestExtras(includes=GUI_INCLUDES, widgets=True,
-                                       sources=("src/gui/app/ClickNLoadServer.cpp",)),
-    # a torrent/Usenet search result's Details, off hand-built inspection maps
-    "tst_MetaResultDetailDialog": TestExtras(includes=GUI_INCLUDES, widgets=True, sources=(
-        "src/gui/dialogs/MetaResultDetailDialog.cpp",
-        "src/gui/controls/TorrentFileTree.cpp",
-        "src/gui/dialogs/DetailDialog.cpp",
-        "src/gui/dialogs/ClientDetailDialog.cpp",
-        "src/gui/utils/IpcFeedback.cpp",
-        "src/gui/utils/CountryFlags.cpp",
-        "src/gui/controls/ContentScrollArea.cpp",
-        "src/gui/utils/Appearance.cpp",
-        "src/gui/utils/DialogSizing.cpp",
-        "src/gui/utils/MenuUtils.cpp",
-        "src/gui/utils/StatusBarNotifier.cpp",
-        "src/gui/app/UiState.cpp",
-        "src/gui/app/IpcClient.cpp", "src/gui/app/KnownCores.cpp")),
-    "tst_MetaSearchGui": TestExtras(includes=GUI_INCLUDES + ("src/core",), widgets=True,
-                                    sources=(
-                                              "src/gui/utils/Appearance.cpp",
-                                              "src/gui/dialogs/WebLinksDialog.cpp",
-                                              "src/gui/utils/Ed2kLinkImporter.cpp",
-                                              "src/gui/utils/TorrentLinks.cpp",
-                                              "src/gui/utils/HttpCacheLinkImporter.cpp",
-                                              "src/gui/utils/DialogSizing.cpp",
-                                              "src/gui/utils/StatusBarNotifier.cpp",
-                                              "src/gui/controls/ContentScrollArea.cpp",
-                                              "src/gui/app/UiState.cpp",
-                                              "src/gui/controls/SearchResultsModel.cpp",
-                                              "src/gui/controls/SearchResultsProxy.cpp",
-                                              "src/gui/controls/FilterEdit.cpp",
-                                              "src/gui/dialogs/MetaAccountDialog.cpp",
-                                              "src/gui/utils/RatingIcons.cpp",
-                                              "src/gui/utils/FileTypeIcons.cpp",
-                                              "src/gui/utils/MenuUtils.cpp",
-                                              "src/gui/utils/ViewSelection.cpp",
-                                              "src/gui/app/IpcClient.cpp",
-                                              "src/gui/app/KnownCores.cpp",
-                                              "resources/emuleqt.qrc")),
-    # every dialog at a small screen size
-    "tst_SmallScreenDialogs": TestExtras(includes=GUI_INCLUDES + ("src/core",), widgets=True,
-                                         sources=(
-                                                   "src/gui/dialogs/AddFriendDialog.cpp",
-                                                   "src/gui/dialogs/AddSourceDialog.cpp",
-                                                   "src/gui/dialogs/ArchivePreviewPanel.cpp",
-                                                   "src/gui/dialogs/BugReportDialog.cpp",
-                                                   "src/gui/dialogs/FirstStartWizard.cpp",
-                                                   "src/gui/dialogs/MetaAccountDialog.cpp",
-                                                   "src/gui/dialogs/OptionsDialog.cpp",
-                                                   "src/gui/dialogs/Ed3kOptionsPages.cpp",
-                                                   "src/gui/dialogs/Ed3kFilterPage.cpp",
-                                                   "src/gui/dialogs/Ed3kSellPage.cpp",
-                                                   "src/gui/dialogs/Ed3kSellDialogs.cpp",
-                                                   "src/gui/dialogs/Ed3kStakeGroup.cpp",
-                                                   "src/gui/dialogs/Ed3kHidingGroup.cpp",
-                                                   "src/gui/app/Ed3kNameOpener.cpp",
-                                                   "src/gui/dialogs/ToolbarCustomizeDialog.cpp",
-                                                   "src/gui/controls/AccordionSidebar.cpp",
-                                                   "src/gui/controls/LogTextView.cpp",
-                                                   "src/gui/controls/LogWidget.cpp",
-                                                   "src/gui/controls/StatsGraph.cpp",
-                                                   "src/gui/panels/StatisticsPanel.cpp",
-                                                   "src/gui/utils/FileAssociation.cpp",
-                                                   "src/gui/utils/PanelPoller.cpp",
-                                                   "src/gui/utils/WebServices.cpp",
-                                                   "src/gui/app/AutoStart.cpp",
-                                                   "src/gui/app/Ed2kSchemeHandler.cpp",
-                                                   "src/gui/dialogs/CategoryDialog.cpp",
-                                                   "src/gui/dialogs/ClientDetailDialog.cpp",
-                                                   "src/gui/dialogs/CollectionCreateDialog.cpp",
-                                                   "src/gui/dialogs/CollectionViewDialog.cpp",
-                                                   "src/gui/dialogs/CommentEditPanel.cpp",
-                                                   "src/gui/dialogs/CommentsPanel.cpp",
-                                                   "src/gui/dialogs/CoreConnectDialog.cpp",
-                                                   "src/gui/dialogs/DetailDialog.cpp",
-                                                   "src/gui/dialogs/FileDetailDialog.cpp",
-                                                   "src/gui/dialogs/FindInListDialog.cpp",
-                                                   "src/gui/dialogs/ImportDownloadsDialog.cpp",
-                                                   "src/gui/dialogs/MetadataPage.cpp",
-                                                   "src/gui/dialogs/NetworkInfoDialog.cpp",
-                                                   "src/gui/dialogs/NzbFileChooserDialog.cpp",
-                                                   "src/gui/dialogs/PasteTextDialog.cpp",
-                                                   "src/gui/dialogs/SearchDetailDialog.cpp",
-                                                   "src/gui/dialogs/UsenetArchiveEntryDialog.cpp",
-                                                   "src/gui/dialogs/UsenetDetailsDialog.cpp",
-                                                   "src/gui/dialogs/WebLinksDialog.cpp",
-                                                   "src/gui/utils/Ed2kLinkImporter.cpp",
-                                                   "src/gui/utils/TorrentLinks.cpp",
-                                                   "src/gui/utils/HttpCacheLinkImporter.cpp",
-                                                   "src/gui/controls/BarShader.cpp",
-                                                   "src/gui/controls/ContentScrollArea.cpp",
-                                                   "src/gui/controls/UsenetFileCheckList.cpp",
-                                                   "src/gui/controls/UsenetProgressDelegate.cpp",
-                                                   "src/gui/controls/UsenetQueueModel.cpp",
-                                                   "src/gui/utils/Appearance.cpp",
-                                                   "src/gui/utils/CountryFlags.cpp",
-                                                   "src/gui/utils/DialogSizing.cpp",
-                                                   "src/gui/utils/FileTypeIcons.cpp",
-                                                   "src/gui/utils/IpcFeedback.cpp",
-                                                   "src/gui/utils/ListActivation.cpp",
-                                                   "src/gui/utils/MenuUtils.cpp",
-                                                   "src/gui/utils/PreviewLauncher.cpp",
-                                                   "src/gui/utils/RatingIcons.cpp",
-                                                   "src/gui/utils/SharedFilesFetch.cpp",
-                                                   "src/gui/utils/StatusBarNotifier.cpp",
-                                                   "src/gui/app/UiState.cpp",
-                                                   "src/gui/app/IpcClient.cpp",
-                                                   "src/gui/app/KnownCores.cpp",
-                                                   "resources/emuleqt.qrc")),
+    "tst_Ed3kLiveStreamLive": TestExtras(defines=CORED, folder="Ed3k"),
+    "tst_Ed3kTorrentJoin": TestExtras(folder="BitTorrent"),
+    "tst_TorrentLinks": TestExtras(folder="BitTorrent"),
+    "tst_TorrentListModel": TestExtras(folder="BitTorrent"),
+    "tst_TorrentDetailsGui": TestExtras(folder="BitTorrent"),
 }
+# need a module the .sln does not build: lockerup (CMake EMULE_HOSTER_UPLOAD)
+NOT_IN_SLN = {"tst_HosterUpload"}
 NO_EXTRAS = TestExtras()
 
 
@@ -771,11 +421,6 @@ def parse_cmake_tests(path: str = CMAKE_LISTS) -> dict[str, CMakeTest]:
                     found.setdefault(name, {}).setdefault("libs", []).append(a)
             t = found.setdefault(name, {})
             t["sources"] = srcs
-            # as emule_add_test(): GUI sources pull in SkinIcons and Widgets
-            if any(s.startswith("src/gui/") for s in srcs):
-                if "src/gui/app/SkinIcons.cpp" not in srcs:
-                    srcs.append("src/gui/app/SkinIcons.cpp")
-                t["widgets"] = True
         elif cmd in ("target_include_directories", "target_link_libraries", "target_sources") \
                 and args and args[0] in found:
             t = found[args[0]]
@@ -798,30 +443,40 @@ CMAKE_TESTS = parse_cmake_tests()
 
 def discover_tests() -> list[str]:
     """Tests CMake builds that have a tests/<name>.cpp."""
-    return sorted(n for n in CMAKE_TESTS if os.path.exists(os.path.join(TESTS_DIR, n + ".cpp")))
+    return sorted(n for n in CMAKE_TESTS if n not in NOT_IN_SLN
+                  and os.path.exists(os.path.join(TESTS_DIR, n + ".cpp")))
 
 
 def merged_extras(name: str) -> TestExtras:
-    """TEST_EXTRAS plus the sources, include dirs and Widgets CMake gives the test."""
+    """What CMake gives the test plus its TEST_EXTRAS entry. As in emule_add_test(), GUI and
+    daemon sources are not compiled into the test: it links emulegui.lib / emuledaemon.lib."""
     cm = CMAKE_TESTS.get(name, CMakeTest())
-    extras = TEST_EXTRAS.get(name) or default_extras(cm)
-    sources = list(cm.sources) + [s for s in extras.sources if s not in cm.sources]
+    own = TEST_EXTRAS.get(name, NO_EXTRAS)
+    gui = any(s.startswith("src/gui/") for s in cm.sources)
+    daemon = any(s.startswith("src/daemon/") for s in cm.sources)
+    ed3k = daemon or "eMule::Ed3k" in cm.libs   # emuledaemon links emuleed3k and emulebt
+
+    if ed3k:
+        base = replace(ED3K_EXTRAS, folder=ED3K_EXTRAS.folder if "eMule::Ed3k" in cm.libs else None)
+    elif "eMule::Bt" in cm.libs:
+        base = TestExtras(includes=BT_INCLUDES, libs=BT_LIBS, deps=(EMULEBT_GUID,))
+    elif {"eMule::Usenet", "emule_par2"} & set(cm.libs):
+        base = TestExtras(defines=PAR2_DEFINES)
+    else:
+        base = NO_EXTRAS
+    folder = own.folder or base.folder or ("BitTorrent" if "eMule::Bt" in cm.libs else None)
+
     # the template already has tests and these
     default = {"src/core", "src/ipc", "src/usenet", "src/indexer"}
-    includes = list(extras.includes) + [i for i in cm.includes
-                                        if i not in extras.includes and i not in default]
-    return replace(extras, sources=tuple(dict.fromkeys(sources)), includes=tuple(includes),
-                   widgets=extras.widgets or cm.widgets)
-
-
-def default_extras(cm: CMakeTest) -> TestExtras:
-    """For a test without a TEST_EXTRAS entry: the ed3k or BT switches when CMake links them."""
-    if "eMule::Ed3k" in cm.libs:
-        return ED3K_EXTRAS
-    if "eMule::Bt" in cm.libs:
-        return TestExtras(includes=BT_INCLUDES, defines=BT_DEFINES, libs=BT_LIBS,
-                          deps=(EMULEBT_GUID,), folder="BitTorrent")
-    return NO_EXTRAS
+    return TestExtras(
+        includes=tuple(dict.fromkeys(i for i in (*cm.includes, *base.includes) if i not in default)),
+        defines=own.defines + base.defines,
+        libs=("emulegui.lib;" if gui else "") + ("emuledaemon.lib;" if daemon else "") + base.libs,
+        sources=tuple(s for s in dict.fromkeys(cm.sources) if not s.startswith(("src/gui/", "src/daemon/"))),
+        widgets=gui or cm.widgets,
+        deps=(*((EMULEGUI_GUID,) if gui else ()), *((EMULEDAEMON_GUID,) if daemon else ()),
+              *base.deps, *own.deps),
+        folder=folder)
 
 
 def existing_guid(name: str) -> str | None:
@@ -878,6 +533,18 @@ def sources_xml(extras: TestExtras) -> str:
     return xml
 
 
+def moc_defines(name: str, defines: str) -> str:
+    """-D switches for moc, which sees no compiler defines: it must find the slots under #ifdef."""
+    with open(os.path.join(TESTS_DIR, name + ".cpp"), encoding="utf-8", errors="replace") as f:
+        used = set(re.findall(r"EMULE_HAVE_\w+", f.read()))
+    # defined through $(EmuleXxxDefines): empty when the module is off
+    macros = {"EMULE_HAVE_BITTORRENT": "$(EmuleBtMoc)", "EMULE_HAVE_ED3K": "$(EmuleEd3kMoc)",
+              "EMULE_HAVE_HOSTER_JD": "$(EmuleHosterJdMoc)", "EMULE_HAVE_QUIC_NATT": "-DEMULE_HAVE_QUIC_NATT=1"}
+    if "EMULE_HAVE_PAR2" in defines:
+        macros["EMULE_HAVE_PAR2"] = "-DEMULE_HAVE_PAR2=1"
+    return "".join(f" {flag}" for macro, flag in macros.items() if macro in used)
+
+
 def generate_vcxproj(name: str) -> str:
     extras = merged_extras(name)
     return VCXPROJ_TEMPLATE.format(
@@ -885,9 +552,9 @@ def generate_vcxproj(name: str) -> str:
         guid=project_guid(name),
         includes="".join(vs_path(i) + ";" for i in extras.includes),
         defines=extras.defines,
+        moc_defines=moc_defines(name, extras.defines),
         libs=extras.libs,
-        qt_modules=DEFAULT_QT_MODULES + (";widgets" if extras.widgets else "")
-                   + (";protobuf" if extras.protobuf else ""),
+        qt_modules=DEFAULT_QT_MODULES + (";widgets" if extras.widgets else ""),
         sources=sources_xml(extras),
     ).rstrip("\r\n")
 
@@ -961,6 +628,15 @@ def patch_sln(sln: str, test_names: list[str]) -> str:
         return any(line.startswith("Project(") and (line.rstrip().upper().endswith(f'"{guid}"')
                    or (name and f'= "{name}", ' in line)) for line in lines)
 
+    def update_deps(name: str, guid: str) -> None:
+        start = next(i for i, line in enumerate(lines) if line.startswith("Project(")
+                     and (line.rstrip().upper().endswith(f'"{guid}"') or f'= "{name}", ' in line))
+        end = next(i for i in range(start, len(lines)) if lines[i].strip() == "EndProject")
+        block = project_lines(name, "", guid, test_deps(name))[1:-1]
+        have = {line.strip() for line in lines[start + 1:end]}
+        if have != {line.strip() for line in block}:
+            lines[start + 1:end] = block
+
     new_projects, new_configs, new_nested = [], [], []
     for folder in sub_folders(test_names):
         guid = folder_guid(folder)
@@ -970,6 +646,7 @@ def patch_sln(sln: str, test_names: list[str]) -> str:
     for tname in test_names:
         guid = project_guid(tname)
         if present(guid, tname):
+            update_deps(tname, guid)
             continue
         new_projects += project_lines(tname, f"..\\tests\\vs\\{tname}.vcxproj", guid,
                                       test_deps(tname))

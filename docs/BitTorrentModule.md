@@ -345,10 +345,9 @@ MCP tools: `torrents_list`, `torrents_get`, `torrents_add_magnet`, `torrents_set
   qmake `tests/tests.pro` is a single-binary listing that does not link; the tests are CMake's.
 - Visual Studio: `src/bt/emulebt.vcxproj`; the tests under the `Tests\BitTorrent` folder of
   `src/eMuleQt.sln`: `tst_BtSmoke`, `tst_BtLocalSwarm`, `tst_Ed3kTorrentJoin` (needs
-  `EmuleEd3k`), `tst_TorrentLinks`, `tst_TorrentListModel`, `tst_TorrentDetailsGui`. They come
-  from `TEST_EXTRAS` in `scripts/generate_test_vcxprojs.py`; after a change there run
-  `python scripts/generate_test_vcxprojs.py --only <tests>`, which adds them to the `.sln`
-  in place. The libtorrent defines (`EmuleBtDefines` in `QtVersion.props`) are a guess of
+  `EmuleEd3k`), `tst_TorrentLinks`, `tst_TorrentListModel`, `tst_TorrentDetailsGui`. They are
+  generated from `tests/CMakeLists.txt`; after a change there run
+  `python scripts/generate_test_vcxprojs.py`. The libtorrent defines (`EmuleBtDefines` in `QtVersion.props`) are a guess of
   what the vcpkg port builds with and are not checked on Windows yet.
 
 ## The join door (BtJoinDiskIo)

@@ -32,6 +32,15 @@
     <EmuleHosterJd Condition="'$(EmuleHosterJd)'==''">true</EmuleHosterJd>
     <EmuleHosterJdDefines Condition="'$(EmuleHosterJd)'=='true'">EMULE_HAVE_HOSTER_JD=1;</EmuleHosterJdDefines>
   </PropertyGroup>
+  <!-- tests/vs Debug: no PDB, as CMake EMULE_TEST_PDB (up to 500 MB each, 370 tests).
+       On to debug a test: msbuild /p:EmuleTestPdb=true, or set it here -->
+  <PropertyGroup Label="Tests">
+    <!-- the switches for the tests' own moc call -->
+    <EmuleBtMoc Condition="'$(EmuleBitTorrent)'=='true'">-DEMULE_HAVE_BITTORRENT=1</EmuleBtMoc>
+    <EmuleEd3kMoc Condition="'$(EmuleEd3k)'=='true'">-DEMULE_HAVE_ED3K=1</EmuleEd3kMoc>
+    <EmuleHosterJdMoc Condition="'$(EmuleHosterJd)'=='true'">-DEMULE_HAVE_HOSTER_JD=1</EmuleHosterJdMoc>
+    <EmuleTestPdb Condition="'$(EmuleTestPdb)'==''">false</EmuleTestPdb>
+  </PropertyGroup>
   <PropertyGroup Label="QuicNatT">
     <EmuleQuicDefines>EMULE_HAVE_QUIC_NATT=1;</EmuleQuicDefines>
     <EmuleQuicLibs>ngtcp2_crypto_ossl.lib;ngtcp2.lib;delayimp.lib;</EmuleQuicLibs>

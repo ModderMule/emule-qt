@@ -23,7 +23,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <queue>
+#include <string_view>
+#include <vector>
 
 
 
@@ -86,13 +89,23 @@ void sortAndMergeRanges(std::vector<Entry>& entries, bool& modified)
     using Key = decltype(Entry::start);
 
     std::erase_if(entries, [](const Entry& e) { return e.end < e.start; });
-    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+
+    // Published lists mostly come in order: nothing to do then, or at least no sort
+    const auto mergeable = [](const Entry& a, const Entry& b) {
+        return b.start <= a.end || (a.level == b.level && keyNext(a.end) == b.start);
+    };
+    if (std::adjacent_find(entries.begin(), entries.end(), mergeable) == entries.end())
+        return;
+
+    const auto before = [](const Entry& a, const Entry& b) {
         if (a.start != b.start)
             return a.start < b.start;
         if (a.end != b.end)
             return a.end < b.end;
         return a.level < b.level;
-    });
+    };
+    if (!std::is_sorted(entries.begin(), entries.end(), before))
+        std::sort(entries.begin(), entries.end(), before);
 
     std::vector<Key> cuts;
     cuts.reserve(entries.size() * 2);
@@ -125,7 +138,7 @@ void sortAndMergeRanges(std::vector<Entry>& entries, bool& modified)
         if (active.empty())
             continue;
 
-        const Entry& top = entries[active.top()];
+        Entry& top = entries[active.top()];
         // No later cut means the covering range runs to the top of the key space.
         const Key to = c + 1 < cuts.size() ? keyPrev(cuts[c + 1]) : top.end;
 
@@ -136,7 +149,8 @@ void sortAndMergeRanges(std::vector<Entry>& entries, bool& modified)
             continue;
         }
         const bool whole = top.start == from && top.end == to;
-        merged.push_back(Entry{from, to, top.level, whole ? top.hits : 0, top.desc});
+        // whole: its only piece, the text is not needed again
+        merged.push_back(Entry{from, to, top.level, whole ? top.hits : 0, whole ? std::move(top.desc) : top.desc});
     }
 
     const bool same = merged.size() == entries.size()
@@ -185,6 +199,94 @@ void sortAndMergeRanges(std::vector<Entry>& entries, bool& modified)
         s.erase(s.begin());
     return s;
 }
+
+/// Lines of a text list or records of a binary one, read in blocks: a QIODevice call per
+/// line takes minutes on a 100 MB list in a Debug build. Pointers, as checked iterators
+/// cost there too.
+class ListReader {
+public:
+    explicit ListReader(QIODevice& dev) : m_dev(dev), m_buf(kBlock) {}
+
+    /// Next line without surrounding blanks; valid until the next call. Longer than
+    /// kMaxLine: in pieces.
+    bool next(std::string_view& line)
+    {
+        for (;;) {
+            const char* from = m_buf.data() + m_pos;
+            const size_t left = m_len - m_pos;
+            const size_t scan = std::min(left, kMaxLine);
+            const auto* nl = scan > 0 ? static_cast<const char*>(std::memchr(from, '\n', scan)) : nullptr;
+            if (nl || scan == kMaxLine || (m_eof && left > 0)) {
+                const char* to = nl ? nl : from + scan;
+                m_pos += static_cast<size_t>(to - from) + (nl ? 1 : 0);
+                while (to > from && (to[-1] == '\r' || to[-1] == ' ' || to[-1] == '\t'))
+                    --to;
+                while (from < to && (*from == ' ' || *from == '\t'))
+                    ++from;
+                line = std::string_view(from, static_cast<size_t>(to - from));
+                return true;
+            }
+            if (m_eof)
+                return false;
+            fill();
+        }
+    }
+
+    /// Next PeerGuardian2 record: null-terminated name, two big-endian bounds. False at
+    /// the end or when the last one is cut off.
+    bool nextP2b(std::string& name, uint32& start, uint32& end)
+    {
+        name.clear();
+        for (;;) {
+            const char* from = m_buf.data() + m_pos;
+            const size_t left = m_len - m_pos;
+            const auto* nul = left > 0 ? static_cast<const char*>(std::memchr(from, '\0', left)) : nullptr;
+            const size_t len = nul ? static_cast<size_t>(nul - from) : left;
+            name.append(from, len);
+            m_pos += len + (nul ? 1 : 0);
+            if (nul)
+                break;
+            if (!fill())
+                return false;
+        }
+        uint32 bounds[2];
+        while (m_len - m_pos < sizeof(bounds)) {
+            if (!fill())
+                return false;
+        }
+        std::memcpy(bounds, m_buf.data() + m_pos, sizeof(bounds));
+        m_pos += sizeof(bounds);
+        start = ntohl(bounds[0]);
+        end = ntohl(bounds[1]);
+        return true;
+    }
+
+private:
+    /// Keep the unread rest, read on behind it; false at the end
+    bool fill()
+    {
+        const size_t left = m_len - m_pos;
+        if (left > 0)
+            std::memmove(m_buf.data(), m_buf.data() + m_pos, left);
+        m_pos = 0;
+        m_len = left;
+        const qint64 got = m_dev.read(m_buf.data() + left, static_cast<qint64>(m_buf.size() - left));
+        if (got > 0)
+            m_len += static_cast<size_t>(got);
+        else
+            m_eof = true;
+        return !m_eof;
+    }
+
+    static constexpr size_t kBlock = 256 * 1024;
+    static constexpr size_t kMaxLine = 4096;
+
+    QIODevice& m_dev;
+    std::vector<char> m_buf;
+    size_t m_pos = 0;
+    size_t m_len = 0;
+    bool m_eof = false;
+};
 
 /// "2001:db8::/32", "a - b", or a bare literal → an inclusive range.
 [[nodiscard]] bool parseV6RangeSpec(const std::string& spec, V6Key& start, V6Key& end)
@@ -458,47 +560,27 @@ int IPFilter::loadFromFile(const QString& filePath)
                                "IPv6 ranges must come from a text list")
                     .arg(filePath));
 
-        while (!file.atEnd()) {
-            // Read null-terminated name
-            std::string name;
-            char ch;
-            while (file.read(&ch, 1) == 1) {
-                if (ch == '\0')
-                    break;
-                name += ch;
-            }
-
-            uint32 uStart = 0;
-            uint32 uEnd = 0;
-            if (file.read(reinterpret_cast<char*>(&uStart), 4) != 4)
-                break;
-            if (file.read(reinterpret_cast<char*>(&uEnd), 4) != 4)
-                break;
-
-            uStart = ntohl(uStart);
-            uEnd = ntohl(uEnd);
-
+        ListReader reader(file);
+        std::string name;
+        uint32 uStart = 0;
+        uint32 uEnd = 0;
+        while (reader.nextP2b(name, uStart, uEnd)) {
             ++lineCount;
             addIPRange(uStart, uEnd, kDefaultFilterLevel, name);
             ++foundRanges;
         }
     } else {
         // Text-based formats
-        while (!file.atEnd()) {
-            const QByteArray rawLine = file.readLine(4096);
+        ListReader reader(file);
+        std::string_view text;
+        std::string line;
+        while (reader.next(text)) {
             ++lineCount;
 
-            std::string line = rawLine.toStdString();
-            // Trim whitespace
-            while (!line.empty() && (line.back() == '\n' || line.back() == '\r'
-                   || line.back() == ' ' || line.back() == '\t'))
-                line.pop_back();
-            while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
-                line.erase(line.begin());
-
             // Skip comments
-            if (line.empty() || line[0] == '#' || line[0] == '/')
+            if (text.empty() || text.front() == '#' || text.front() == '/')
                 continue;
+            line.assign(text);
 
             // IPv6 entries are recognised on their own, before the IPv4 length guard and
             // outside the v4 format-detection state machine below: "2001:db8::/32" is only
@@ -1021,10 +1103,10 @@ void IPFilter::parseLevelTail(const std::string& line, size_t from, uint32& leve
 bool IPFilter::parseIPv6Line(const std::string& line, std::array<uint8, 16>& start,
                              std::array<uint8, 16>& end, uint32& level, std::string& desc)
 {
-    // Cheap reject first: this runs on every line of a v4 list, which never has a colon
-    // in the address position. (A PeerGuardian v4 line does have a colon, but its address
-    // half is dotted quad, so parseV6RangeSpec below rejects it.)
-    if (line.find(':') == std::string::npos)
+    // Cheap reject first: this runs on every line of a v4 list. An IPv6 literal has two
+    // colons at least, a PeerGuardian v4 line mostly the one after its description.
+    const auto colon1 = line.find(':');
+    if (colon1 == std::string::npos || line.find(':', colon1 + 1) == std::string::npos)
         return false;
 
     level = kDefaultFilterLevel;
