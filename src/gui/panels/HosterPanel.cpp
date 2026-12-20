@@ -125,6 +125,18 @@ constexpr int kReasonUnpacked = 32;
 constexpr int kReasonUnpackFailed = 33;
 constexpr int kReasonUnpackPassword = 34;
 
+/// The folder of its files that is not available (disk unplugged); empty: all there.
+QString missingFolder(const QCborMap& it)
+{
+    return it.value(QStringLiteral("missing")).toString();
+}
+
+/// Its state for bars, sums and filters: without its files it is neither complete nor waiting.
+int shownState(const QCborMap& it)
+{
+    return missingFolder(it).isEmpty() ? int(it.value(QStringLiteral("state")).toInteger()) : kStateFailed;
+}
+
 /// Red bar: won't download by itself. A quota ends, so it stays blue (older cores failed it).
 bool barFailed(int state, qint64 reason)
 {
@@ -135,7 +147,7 @@ bool barFailed(int state, qint64 reason)
 /// without peers' blocks only once complete
 bool previewable(const QCborMap& it)
 {
-    const auto state = it.value(QStringLiteral("state")).toInteger();
+    const auto state = shownState(it);
     if (state == kStateGone || state == kStateFailed)
         return false;
     return state == kStateComplete || !it.value(QStringLiteral("muxed")).toBool()
@@ -160,7 +172,7 @@ QStringList filterNames()
 /// Whether item @p it belongs to filter @p filter; Error matches what Retry would act on.
 bool matchesFilter(const QCborMap& it, int filter)
 {
-    const auto state = it.value(QStringLiteral("state")).toInteger();
+    const auto state = shownState(it);
     const auto reason = it.value(QStringLiteral("reason")).toInteger();
     switch (filter) {
     case FilterAll:
@@ -1151,6 +1163,8 @@ void HosterPanel::updatePackage(qint64 id)
     int downloading = 0;
     int paused = 0;
     int failed = 0;
+    int missing = 0;
+    qint64 left = 0;
     QStringList hosts;
     QList<std::pair<qint64, qint64>> parts;
     double moveWeight = 0;   // items being moved, by size
@@ -1158,8 +1172,11 @@ void HosterPanel::updatePackage(qint64 id)
     for (int i = 0; i < row->childCount(); ++i) {
         const QCborMap it = m_items.value(row->child(i)->data(ColName, kItemIdRole).toLongLong());
         const qint64 itemSize = it.value(QStringLiteral("size")).toInteger();
-        const int state = int(it.value(QStringLiteral("state")).toInteger());
-        const qint64 itemDone = state == kStateComplete ? itemSize : it.value(QStringLiteral("done")).toInteger();
+        const int state = shownState(it);
+        const bool gone = !missingFolder(it).isEmpty();
+        const qint64 itemDone = gone ? 0 : state == kStateComplete ? itemSize : it.value(QStringLiteral("done")).toInteger();
+        missing += gone ? 1 : 0;
+        left += gone ? 0 : itemSize - itemDone;   // missing files are not downloaded again
         size += itemSize;
         done += itemDone;
         parts.append({itemSize, itemDone});
@@ -1189,7 +1206,7 @@ void HosterPanel::updatePackage(qint64 id)
     row->setData(ColProgress, kTorrentBarMoveRole, moveWeight > 0 ? QVariant(moveDone / moveWeight) : QVariant());
     row->setText(ColSpeed, speed > 0 ? formatByteRate(double(speed)) : QString());
     row->setData(ColSpeed, Qt::UserRole, speed);
-    setRemaining(row, complete == total, size - done, speed);
+    setRemaining(row, complete == total, missing == total ? -1 : left, speed);
     row->setText(ColHoster, hosts.join(QStringLiteral(", ")));
     row->setData(ColHoster, kHostsRole, hosts);
     row->setToolTip(ColHoster, hosts.join(QLatin1Char('\n')));
@@ -1200,6 +1217,8 @@ void HosterPanel::updatePackage(qint64 id)
         status = TorrentListModel::tr("Moving") + QStringLiteral(", ") + status;
     else if (downloading > 0 && complete < total)
         status = stateText(kStateDownloading) + QStringLiteral(", ") + status;
+    if (missing > 0)
+        status = tr("Files missing") + QStringLiteral(", ") + status;
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
     syncPackageVisibility(row);
@@ -1208,9 +1227,10 @@ void HosterPanel::updatePackage(qint64 id)
 void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
 {
     const qint64 size = it.value(QStringLiteral("size")).toInteger();
-    const qint64 done = it.value(QStringLiteral("done")).toInteger();
+    const QString missing = missingFolder(it);
+    const qint64 done = missing.isEmpty() ? it.value(QStringLiteral("done")).toInteger() : 0;
     const qint64 speed = it.value(QStringLiteral("speed")).toInteger();
-    const int state = int(it.value(QStringLiteral("state")).toInteger());
+    const int state = shownState(it);
     const double pct = state == kStateComplete ? 100.0 : (size > 0 ? 100.0 * double(done) / double(size) : 0.0);
     QString name = it.value(QStringLiteral("name")).toString();
     if (name.isEmpty())
@@ -1229,7 +1249,7 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
     row->setData(ColProgress, kTorrentBarMoveRole, movePermille >= 0 ? QVariant(movePermille / 10.0) : QVariant());
     row->setText(ColSpeed, speed > 0 ? formatByteRate(double(speed)) : QString());
     row->setData(ColSpeed, Qt::UserRole, speed);
-    setRemaining(row, state == kStateComplete, size > 0 ? size - done : -1, speed);
+    setRemaining(row, state == kStateComplete, size > 0 && missing.isEmpty() ? size - done : -1, speed);
     row->setText(ColHoster, it.value(QStringLiteral("host")).toString());
     setHosterIcon(row, it.value(QStringLiteral("host")).toString());
     const qint64 mirrorNo = it.value(QStringLiteral("mirrorNo")).toInteger();
@@ -1247,6 +1267,8 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
         status += QStringLiteral(": ") + error;
     if (it.value(QStringLiteral("unverified")).toBool())
         status += QStringLiteral(" (%1)").arg(tr("not verified"));
+    if (!missing.isEmpty())
+        status = tr("Files missing: %1 is not available").arg(QDir::toNativeSeparators(missing));
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
     const bool known = it.value(QStringLiteral("verified")).toBool();
@@ -1433,7 +1455,7 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     pause->setEnabled(std::ranges::any_of(ids, [&](qint64 id) { return stateOf(id) < kStatePaused; }));
     resume->setEnabled(std::ranges::any_of(ids, [&](qint64 id) {
         const auto state = stateOf(id);
-        return state == kStatePaused || state > kStateComplete;
+        return state == kStatePaused || state > kStateComplete || !missingFolder(m_items.value(id)).isEmpty();
     }));
     // a row fetched for an ed3k node (hoster proxy): read only, the whole menu greyed
     if (std::ranges::any_of(selection, [](const QTreeWidgetItem* r) { return r->data(ColName, kServedRole).toBool(); }))

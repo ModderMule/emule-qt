@@ -311,6 +311,11 @@ lacks it, so the GUI hides the box: `Ed3kResolver::canDeepCrawl`).
 - `deleteArchives` on: the set's volumes go after a good unpack; off: they stay in Temp.
 - Extraction switched off: waiting and failed archives move to incoming as they are.
 - An interrupted unpack (`Unpacking` in items.json) runs again at the next start.
+- Disk unplugged (`Item::missing` = the folder not available, IPC `missing`, not saved): looked up
+  at start and every 30 s on a worker, one stat per folder (`checkStorage`). The GUI shows *Files
+  missing* instead of 100 %; waiting archives are not given up, removed items keep their links.
+  Back: temp dirs scanned again, failed unfinished items begin again, unpacks go on. A single file
+  moved away while its folder is there is not "missing".
 - Sharing: every file that lands in incoming goes through `setPublishedHook` → daemon
   `addFileInSharedLocation`, else `addSingleSharedFile`. Incoming is always shared with its
   subfolders (#124, no setting since #163), so a package subfolder is shared with incoming.

@@ -48,6 +48,7 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -55,6 +56,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTextBrowser>
+#include <QTextCursor>
 #include <QUrl>
 #include <QSortFilterProxyModel>
 #include <QPushButton>
@@ -901,7 +903,7 @@ QWidget* ServerPanel::createControlsPanel()
     // Scrolls like MFC's My Info box and doesn't pin the window's minimum height.
     m_infoView = new LocalTextBrowser;
     m_infoView->setOpenExternalLinks(true);
-    m_infoView->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+    m_infoView->setTextInteractionFlags(Qt::TextBrowserInteraction);
     m_infoView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_infoView->setLineWrapMode(QTextEdit::WidgetWidth);
     m_infoView->setFrameShape(QFrame::NoFrame);
@@ -1093,14 +1095,49 @@ void ServerPanel::refreshMyInfo()
 
     if (html == m_infoHtml)
         return;
+    // a selection being dragged: the next push catches up
+    if ((QGuiApplication::mouseButtons() & Qt::LeftButton) && m_infoView->textCursor().hasSelection())
+        return;
     m_infoHtml = html;
     // the pitch is a block that replaced a <br>
     m_infoCopyHtml = vpn.isEmpty() ? html : QString(html).replace(vpn, QStringLiteral("<br>"));
-    // setHtml() jumps to the top; keep the user's place on periodic refreshes
+    // setHtml() jumps to the top and drops the selection; keep both on periodic refreshes
     QScrollBar* bar = m_infoView->verticalScrollBar();
     const int pos = bar->value();
+    const QTextCursor sel = m_infoView->textCursor();
+    const bool hadSelection = sel.hasSelection();
+    const int selAnchor = sel.anchor();   // read now: setHtml() moves the cursor
+    const int selPos = sel.position();
+    const QString oldText = hadSelection ? m_infoView->toPlainText() : QString();
     m_infoView->setHtml(html);
+    if (hadSelection)
+        restoreInfoSelection(oldText, selAnchor, selPos);
     bar->setValue(pos);
+}
+
+void ServerPanel::restoreInfoSelection(const QString& oldText, int anchor, int position)
+{
+    // the text around the changed part stays the same: shift positions behind it
+    const QString newText = m_infoView->toPlainText();
+    const qsizetype common = std::min(oldText.size(), newText.size());
+    qsizetype head = 0;
+    while (head < common && oldText.at(head) == newText.at(head))
+        ++head;
+    qsizetype tail = 0;
+    while (tail < common - head
+           && oldText.at(oldText.size() - 1 - tail) == newText.at(newText.size() - 1 - tail))
+        ++tail;
+    const auto mapped = [&](qsizetype p) {
+        if (p <= head)
+            return static_cast<int>(p);
+        if (p >= oldText.size() - tail)
+            return static_cast<int>(p + newText.size() - oldText.size());
+        return static_cast<int>(std::min(p, newText.size() - tail));
+    };
+    QTextCursor cursor(m_infoView->document());
+    cursor.setPosition(mapped(anchor));
+    cursor.setPosition(mapped(position), QTextCursor::KeepAnchor);
+    m_infoView->setTextCursor(cursor);
 }
 
 // ---------------------------------------------------------------------------

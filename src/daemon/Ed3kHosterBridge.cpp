@@ -90,7 +90,8 @@ QCborMap itemToCbor(const ed3k::Ed3kHosterJoin::Item& it)
                     {QStringLiteral("mirrors"), qint64(it.mirrors.size())},
                     {QStringLiteral("packageId"), qint64(it.packageId)},
                     {QStringLiteral("package"), it.package},
-                    {QStringLiteral("movePermille"), it.movePermille}};
+                    {QStringLiteral("movePermille"), it.movePermille},
+                    {QStringLiteral("missing"), it.missing}};
 }
 
 QCborArray linksToCbor(const QList<ed3k::ResolverLink>& links)
@@ -637,6 +638,10 @@ SingleTransfer::Job jobOf(const ed3k::Ed3kHosterJoin::Item& item)
     case H::NoResolver:
     case H::Failed: j.state = S::Error; break;
     default: break;
+    }
+    if (!item.missing.isEmpty()) {
+        j.state = S::Error;
+        j.error = QStringLiteral("folder not available: %1").arg(item.missing);
     }
     return j;
 }

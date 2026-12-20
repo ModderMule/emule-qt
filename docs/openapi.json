@@ -4000,7 +4000,7 @@
         },
         "/api/v1/hoster": {
             "get": {
-                "description": "Downloads from one-click hosters and web links, resolved by the hoster plugins: state, size and done in bytes, speed in bytes/s, package; remaining: bytes left, remainingTime: seconds at the current speed (-1 = unknown). \"needsUser\" waits for a captcha or password in the app. viaProxy: downloaded through hoster proxies; unverified: complete, downloaded that way and not proven, so not shared; linkLooksPrivate: the link may carry a login or session.",
+                "description": "Downloads from one-click hosters and web links, resolved by the hoster plugins: state, size and done in bytes, speed in bytes/s, package; remaining: bytes left, remainingTime: seconds at the current speed (-1 = unknown). \"needsUser\" waits for a captcha or password in the app. viaProxy: downloaded through hoster proxies; unverified: complete, downloaded that way and not proven, so not shared; linkLooksPrivate: the link may carry a login or session; missing: the folder of its files that is not available (disk unplugged), empty when there.",
                 "operationId": "hoster.list",
                 "parameters": [
                     {

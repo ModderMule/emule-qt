@@ -209,6 +209,9 @@ public:
         QString metaRelease;
         /// Move to folder: the copy so far, 0-1000; -1 when not moving. Not saved
         int movePermille = -1;
+        /// the folder of its files that is not available (disk unplugged), empty: there. Nothing
+        /// is done with the item meanwhile; it goes on by itself once back. Not saved
+        QString missing;
     };
 
     /// What a link check found. Values are sent over IPC: append only.
@@ -270,6 +273,7 @@ public:
     /// Tests: caps Busy/EndedEarly retry waits at @p seconds (0: none); hoster-told waits stay.
     void setRetryCapForTests(int seconds) { m_retryCap = seconds; }
     void setTrafficTtlForTests(qint64 ms) { m_trafficTtlMs = ms; }
+    void setStorageCheckMsForTests(qint64 ms) { m_storageCheckMs = ms; }
 
     /// Ed3kShared shares @p root now (eMule's share list hashed the file): it serves it from
     /// here on, the join lets go without closing it. Like Ed3kDownloads::releaseShare.
@@ -676,6 +680,14 @@ private:
     void begin(Entry& e);
     /// temp folder gone (disk unplugged): Failed, the bytes kept for a Resume once it is back
     bool failIfTempGone(Entry& e);
+    /// Are the folders of the items' files there? Looked up on a worker, then storageChecked().
+    void checkStorage();
+    /// @p gone: those of the storageOf() entries @p asked that are not there.
+    void storageChecked(const QSet<QString>& asked, const QSet<QString>& gone);
+    /// What @p e needs on disk: folders, and volumes ("v:" in front) for folders made on use.
+    [[nodiscard]] QStringList storageOf(const Entry& e) const;
+    /// Stats now: true and noted (Item::missing) when @p e's storage is not available.
+    bool noteIfStorageGone(Entry& e);
     void onMatched(Entry& e, const ResolverEvent& ev);
     void lookUp(Entry& e);
     void onAliasFound(const ::ed3k::event::AliasFound& found);
@@ -1037,6 +1049,9 @@ private:
     std::map<QString, qint64> m_debridBlocks;
     qint64 m_accountsRefreshedAt = 0;   ///< onTick's last refreshAccounts()
     qint64 m_retiredCheckedAt = 0;      ///< onTick's last dropGoneRetired()
+    qint64 m_storageCheckedAt = 0;      ///< last checkStorage()
+    qint64 m_storageCheckMs = 30 * 1000;   ///< a stat per folder, not per file
+    bool m_storageLooking = false;      ///< its worker runs
     /// sites tasks → account host; domain → its hoster's main domain (siteOf())
     std::map<Ed3kResolver::TaskId, QString> m_siteQueries;
     /// openContainer() tasks → token, scratch file, the file's name

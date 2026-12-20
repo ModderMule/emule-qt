@@ -178,6 +178,9 @@ struct UsenetItemRow {
     /// Move to folder: 0-1000 while the copy runs, -1 otherwise.
     int movePermille = -1;
 
+    /// Complete, but this folder of its files is not available (disk unplugged).
+    QString missing;
+
     /// How much of the release looks obtainable. **-1 means not assessed**,
     /// which is not the same as 100 and must never render as it.
     int healthPercent = -1;

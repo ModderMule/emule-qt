@@ -245,6 +245,7 @@ private slots:
     void anOldSidecarWithNoCategoryKeyLoadsAsAll();
     void deletingACategoryRemapsTheLiveQueue();
     void aQueueThatIsNotRunningIsStillRemappedOnDisk();
+    void aCompleteReleaseOnAnUnpluggedDiskIsMissingUntilItIsBack();
     void anAutomaticAddStillGetsAutoCategorised();
     void leavesNoScratchBehind();
     void persistedStateResumesInsteadOfRefetching();
@@ -843,6 +844,49 @@ void tst_UsenetQueue::moveItemOfACompleteReleaseMovesItsFiles()
     QVERIFY(UsenetQueueStore::load(UsenetQueueStore::statePath(id), loaded, error));
     QCOMPARE(loaded.publishedPaths, (QStringList{newMember, outside}));
     QCOMPARE(loaded.files.at(0).finalPath, newMember);
+}
+
+void tst_UsenetQueue::aCompleteReleaseOnAnUnpluggedDiskIsMissingUntilItIsBack()
+{
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setUsenetDownloadDir({});
+    thePrefs.setSharedDirs({});
+
+    UsenetQueue queue;
+    queue.setPublishedCheckMsForTests(0);
+    queue.start();
+    QString error;
+    const QString id = queue.addNzb(makeNzb(QStringLiteral("wd.mkv"), 4), QStringLiteral("wd"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+    const QString disk = tmp.filePath(QStringLiteral("disk"));
+    const QString path = disk + QStringLiteral("/in/Rel/wd.mkv");
+    const QString dir = QFileInfo(path).absolutePath();
+    QVERIFY(QDir().mkpath(dir));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.close();
+    auto* item = const_cast<UsenetQueueItem*>(queue.findItem(id));
+    queue.pauseItem(id);
+    item->status = UsenetItemStatus::Complete;
+    item->publishedPaths = {path};
+
+    QSignalSpy changed(&queue, &UsenetQueue::itemChanged);
+    const QString off = tmp.filePath(QStringLiteral("unplugged"));
+    QVERIFY(QDir().rename(disk, off));
+    QTRY_COMPARE(queue.findItem(id)->missing, dir);
+    QVERIFY(!changed.isEmpty());
+    QCOMPARE(queue.findItem(id)->status, UsenetItemStatus::Complete);
+    QVERIFY(QDir().rename(off, disk));
+    QTRY_VERIFY(queue.findItem(id)->missing.isEmpty());
+
+    // the release folder alone moved away by the user: the disk is there
+    QVERIFY(QDir().rename(dir, tmp.filePath(QStringLiteral("mine"))));
+    QTest::qWait(1000);   // some looks
+    QVERIFY(queue.findItem(id)->missing.isEmpty());
+    queue.stop();
 }
 
 void tst_UsenetQueue::awkwardSidecarStringsSurviveTheRoundTrip()

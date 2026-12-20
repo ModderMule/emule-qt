@@ -637,6 +637,31 @@ private slots:
         theUiState.setHosterFilter(0);
     }
 
+    /// a done file on an unplugged disk: no 100 %, under Error, its package tells too
+    void missingFilesAreNotComplete()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        QVERIFY(tree);
+        QCborMap gone = item(1, QStringLiteral("a.mkv"), 7, QStringLiteral("Release"), 8);
+        gone.insert(QStringLiteral("missing"), QStringLiteral("/Volumes/WD/in"));
+        push(ipc, gone);
+        QTRY_COMPARE(tree->topLevelItemCount(), 1);
+        QTreeWidgetItem* pkg = tree->topLevelItem(0);
+        QTreeWidgetItem* row = pkg->child(0);
+        QVERIFY(row);
+        QCOMPARE(row->data(2, Qt::UserRole).toDouble(), 0.0);
+        QVERIFY(row->text(5).contains(QDir::toNativeSeparators(QStringLiteral("/Volumes/WD/in"))));
+        QTRY_VERIFY(pkg->text(5).startsWith(HosterPanel::tr("Files missing")));
+        QCOMPARE(pkg->data(2, Qt::UserRole).toDouble(), 0.0);
+        // back
+        push(ipc, item(1, QStringLiteral("a.mkv"), 7, QStringLiteral("Release"), 8));
+        QCOMPARE(row->data(2, Qt::UserRole).toDouble(), 100.0);
+        QTRY_COMPARE(pkg->text(5), HosterPanel::tr("Complete"));
+    }
+
     /// Esc clears the selection, as on the Transfer list; with none it travels on
     void escapeDeselects()
     {

@@ -480,6 +480,10 @@ public:
     /// Move to folder (#187): the copy so far, 0-1000; -1 when not moving. Not persisted.
     int movePermille = -1;
 
+    /// Complete: the folder of its files that is not available (disk unplugged), empty:
+    /// there. Looked up again by UsenetQueue::checkPublished(). Not persisted.
+    QString missing;
+
     /// Size the per-file state to match the parsed NZB. Safe to call twice.
     void initFileStates(const QString& tempRoot);
 };
