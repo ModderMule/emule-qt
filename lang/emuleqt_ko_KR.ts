@@ -764,9 +764,19 @@ HTTP 캐시가 활성화되고 이 키가 업로드용으로 저장됩니다.</t
 <context>
     <name>IpcFeedback</name>
     <message>
-        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+28"/>
+        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+29"/>
         <source>The request was rejected by eMule.</source>
         <translation>요청이 eMule에 의해 거부되었습니다.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. The ranges loaded before stay in use.</source>
+        <translation>IP 필터 파일이 너무 커서(%1 MB, 제한 %2 MB) 불러오지 않았습니다. 이전에 불러온 범위는 계속 사용됩니다.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. No IP ranges are blocked now.</source>
+        <translation>IP 필터 파일이 너무 커서(%1 MB, 제한 %2 MB) 불러오지 않았습니다. 현재 차단된 IP 범위가 없습니다.</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -1823,7 +1833,7 @@ Has comments</source>
         <translation type="vanished">%1 Bytes</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4005"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4006"/>
         <source>Test</source>
         <translation>테스트</translation>
     </message>
@@ -3923,7 +3933,7 @@ M	압축된 데이터가 아직 모두 다운로드되지 않음
         <translation type="vanished">여기서 발견된 피어에게는 업로드하지 않습니다. 연결은 유지되므로 해당 피어에게서 계속 다운로드할 수 있습니다. 차단은 &quot;Torrent 상세&quot; 로그에 표시됩니다.</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+44"/>
         <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
         <translation>여기서 발견된 피어에게는 업로드하지 않습니다. 차단은 &quot;Torrent 상세&quot; 로그에 표시됩니다.</translation>
     </message>
@@ -4013,7 +4023,7 @@ M	압축된 데이터가 아직 모두 다운로드되지 않음
         <translation> 일</translation>
     </message>
     <message>
-        <location line="+107"/>
+        <location line="+110"/>
         <source>Edit BitTorrent IP Filter</source>
         <translation>BitTorrent IP 필터 편집</translation>
     </message>
@@ -4030,18 +4040,19 @@ M	압축된 데이터가 아직 모두 다운로드되지 않음
         <translation type="vanished">목록은 코어 컴퓨터에 있습니다: 설정 폴더의 BT/ipfilter.dat</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-42"/>
         <source>Loading...</source>
         <translation>로딩 중...</translation>
     </message>
     <message>
         <location line="+15"/>
         <location line="+5"/>
+        <location line="+14"/>
         <source>IP Filter</source>
         <translation>IP 필터</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-18"/>
         <source>Failed to download IP filter: %1</source>
         <translation>IP 필터 다운로드 실패: %1</translation>
     </message>
@@ -25207,7 +25218,8 @@ Download it again?</source>
         <translation>도움말</translation>
     </message>
     <message>
-        <location line="+327"/>
+        <location line="+325"/>
+        <location line="+2"/>
         <location line="+2641"/>
         <location line="+68"/>
         <location line="+6"/>
@@ -41544,7 +41556,7 @@ A password is set for this release.</source>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+768"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+771"/>
         <source>Session expired — log in again</source>
         <translation>세션이 만료되었습니다 — 다시 로그인하세요</translation>
     </message>
@@ -45795,7 +45807,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>이 다운로드</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-362"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-365"/>
         <source>Kad is not connected.</source>
         <translation>Kad가 연결되어 있지 않습니다.</translation>
     </message>
@@ -45805,7 +45817,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>다른 검색이 이미 진행 중입니다. 나중에 다시 시도하세요!</translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+394"/>
         <source>The answer was right: your message was delivered.</source>
         <translation>정답입니다. 메시지가 전달되었습니다.</translation>
     </message>

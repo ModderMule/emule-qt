@@ -207,17 +207,17 @@ void tst_IpFilterUpdater::updateNow_alwaysDownloadsInFull()
 void tst_IpFilterUpdater::maxListBytes_followsRam()
 {
     constexpr uint64 MiB = 1024 * 1024;
-    QCOMPARE(IpFilterUpdater::maxListBytes(2048 * MiB), 64 * MiB);
-    QCOMPARE(IpFilterUpdater::maxListBytes(std::nullopt), 64 * MiB);
-    QCOMPARE(IpFilterUpdater::maxListBytes(3900 * MiB), 512 * MiB);   // a "4 GB" machine
-    QCOMPARE(IpFilterUpdater::maxListBytes(16384 * MiB), 512 * MiB);
+    QCOMPARE(IPFilter::maxListBytes(2048 * MiB), 64 * MiB);
+    QCOMPARE(IPFilter::maxListBytes(std::nullopt), 64 * MiB);
+    QCOMPARE(IPFilter::maxListBytes(3900 * MiB), 512 * MiB);   // a "4 GB" machine
+    QCOMPARE(IPFilter::maxListBytes(16384 * MiB), 512 * MiB);
 }
 
 /// Public lists unpack to more than 64 MB (109 MB in 2026-12)
 void tst_IpFilterUpdater::updateNow_listAbove64MB()
 {
     const auto ram = systemMemory();
-    if (!ram || IpFilterUpdater::maxListBytes(ram->total) <= kMaxUnpackedBytes)
+    if (!ram || IPFilter::maxListBytes(ram->total) <= kMaxUnpackedBytes)
         QSKIP("needs a machine with 4 GB RAM");
 
     // comment lines: the size counts here, not how fast millions of lines parse

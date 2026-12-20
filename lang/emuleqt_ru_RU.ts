@@ -782,9 +782,19 @@ HTTP Cache будет включён, а этот ключ сохранён дл
 <context>
     <name>IpcFeedback</name>
     <message>
-        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+28"/>
+        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+29"/>
         <source>The request was rejected by eMule.</source>
         <translation>Запрос отклонён eMule.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. The ranges loaded before stay in use.</source>
+        <translation>Файл IP-фильтра слишком большой (%1 МБ, предел — %2 МБ) и не был загружен. Ранее загруженные диапазоны продолжают действовать.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. No IP ranges are blocked now.</source>
+        <translation>Файл IP-фильтра слишком большой (%1 МБ, предел — %2 МБ) и не был загружен. Сейчас диапазоны IP не блокируются.</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -1707,7 +1717,7 @@ Trust the new certificate?</source>
         <translation>Нормальный</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4005"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4006"/>
         <source>Test</source>
         <translation>Проверить</translation>
     </message>
@@ -3860,7 +3870,7 @@ M	сжатые данные ещё не полностью приняты
         <translation type="vanished">Найденные здесь пиры не получают от вас отдачу. Они остаются подключёнными, поэтому вы можете и дальше скачивать у них. Блокировки видны в журнале «Torrent подробно».</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+44"/>
         <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
         <translation>Найденные здесь пиры не получают от вас отдачу. Блокировки видны в журнале «Torrent подробно».</translation>
     </message>
@@ -3950,7 +3960,7 @@ M	сжатые данные ещё не полностью приняты
         <translation> дн.</translation>
     </message>
     <message>
-        <location line="+107"/>
+        <location line="+110"/>
         <source>Edit BitTorrent IP Filter</source>
         <translation>Изменить IP-фильтр BitTorrent</translation>
     </message>
@@ -3967,18 +3977,19 @@ M	сжатые данные ещё не полностью приняты
         <translation type="vanished">Список находится на компьютере ядра: BT/ipfilter.dat в его папке конфигурации</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-42"/>
         <source>Loading...</source>
         <translation>Загрузка...</translation>
     </message>
     <message>
         <location line="+15"/>
         <location line="+5"/>
+        <location line="+14"/>
         <source>IP Filter</source>
         <translation>IP фильтр</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-18"/>
         <source>Failed to download IP filter: %1</source>
         <translation>Не удалось загрузить IP фильтр: %1</translation>
     </message>
@@ -25027,7 +25038,8 @@ Download it again?</source>
         <translation>Помощь</translation>
     </message>
     <message>
-        <location line="+327"/>
+        <location line="+325"/>
+        <location line="+2"/>
         <location line="+2641"/>
         <location line="+68"/>
         <location line="+6"/>
@@ -41000,7 +41012,7 @@ A password is set for this release.</source>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+768"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+771"/>
         <source>Session expired — log in again</source>
         <translation>Сессия истекла — войдите снова</translation>
     </message>
@@ -45327,7 +45339,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>этой загрузки</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-362"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-365"/>
         <source>Kad is not connected.</source>
         <translation>Kad не подключён.</translation>
     </message>
@@ -45337,7 +45349,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Уже выполняется другой поиск. Повторите попытку позже!</translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+394"/>
         <source>The answer was right: your message was delivered.</source>
         <translation>Ответ верный: сообщение доставлено.</translation>
     </message>

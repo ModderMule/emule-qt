@@ -9,6 +9,7 @@
 #include "ipfilter/IPFilter.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadPrefs.h"
+#include "net/HttpFileDownload.h"
 #include "net/Packet.h"
 #include "protocol/ED2KLink.h"
 #include "protocol/Tag.h"
@@ -159,6 +160,11 @@ bool ServerList::addServerMetToList(const QString& filePath, bool merge)
     if (!file.open(filePath, QIODevice::ReadOnly)) {
         if (!merge)
             logError(QStringLiteral("Failed to open server.met: %1").arg(filePath));
+        return false;
+    }
+    // the limit of a downloaded list holds for a file put there by hand too
+    if (static_cast<uint64>(file.length()) > kMaxDownloadBytes) {
+        logError(QStringLiteral("server.met not loaded: %1 is too large").arg(filePath));
         return false;
     }
 

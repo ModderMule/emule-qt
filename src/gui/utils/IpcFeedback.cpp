@@ -9,6 +9,7 @@
 #include "app/IpcClient.h"
 #include "utils/StatusBarNotifier.h"
 
+#include <QCborMap>
 #include <QCoreApplication>
 
 namespace eMule::IpcFeedback {
@@ -30,6 +31,23 @@ bool checkOrWarn(const Ipc::IpcMessage& resp, QWidget* parent,
     // Not the blocking kind: callers are IPC reply callbacks, and a nested event
     // loop there stops every other reply until the box is closed
     AsyncMessageBox::warning(parent, title, text);
+    return false;
+}
+
+bool checkIpFilterReload(const Ipc::IpcMessage& resp, QWidget* parent, const QString& title)
+{
+    if (resp.type() != Ipc::IpcMsgType::Error || resp.fieldInt(0) != 413)
+        return checkOrWarn(resp, parent, title);
+
+    const QCborMap info = resp.field(2).toMap();
+    const QString text = info.value(QStringLiteral("entries")).toInteger() > 0
+        ? QCoreApplication::translate("IpcFeedback", "The IP filter file is too large (%1 MB, the limit is %2 MB) and "
+                                                     "was not loaded. The ranges loaded before stay in use.")
+        : QCoreApplication::translate("IpcFeedback", "The IP filter file is too large (%1 MB, the limit is %2 MB) and "
+                                                     "was not loaded. No IP ranges are blocked now.");
+    AsyncMessageBox::warning(parent, title,
+                             text.arg(info.value(QStringLiteral("sizeMB")).toInteger())
+                                 .arg(info.value(QStringLiteral("limitMB")).toInteger()));
     return false;
 }
 

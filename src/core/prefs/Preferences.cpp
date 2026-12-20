@@ -201,6 +201,19 @@ bool savePrivate(const QString& path, const QByteArray& data)
 }
 
 
+/// A port; @p fallback for what is none (a plain cast would wrap 70000 to 4464)
+uint16 yamlPort(const YAML::Node& n, uint16 fallback)
+{
+    const int v = n.as<int>(fallback);
+    return v >= 0 && v <= 65535 ? static_cast<uint16>(v) : fallback;
+}
+
+/// A count held to 16 bits before it is narrowed; validate() does the rest
+uint16 yamlCount(const YAML::Node& n, uint16 fallback)
+{
+    return static_cast<uint16>(std::clamp(n.as<int>(fallback), 0, 65535));
+}
+
 QStringList yamlStrings(const YAML::Node& n, const QStringList& fallback)
 {
     if (!n || !n.IsSequence())
@@ -2430,26 +2443,9 @@ QList<NewsServer> Preferences::usenetServers() const
 
 void Preferences::setUsenetServers(const QList<NewsServer>& val)
 {
-    // Drop unusable entries and cap the list on the way in, so every reader —
-    // the pool, the Options page, the IPC handler — sees the same sanitised
-    // view and none of them has to re-check.
-    QList<NewsServer> clean;
-    clean.reserve(val.size());
-    for (const auto& server : val) {
-        if (!server.isValid())
-            continue;
-        if (clean.size() >= kMaxUsenetServers)
-            break;
-        clean.append(server);
-
-        // Every account gets a stable id here, on the one path every writer goes
-        // through. The usage meter is keyed by it, and an id minted lazily — or
-        // only on load — would give a newly added account a fresh meter on every
-        // restart until something happened to write the file.
-        if (clean.last().accountId.isEmpty())
-            clean.last().accountId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    }
-    set(&Data::usenetServers, clean);
+    // On the way in, so every reader — the pool, the Options page, the IPC
+    // handler — sees the same sanitised view and none of them has to re-check.
+    set(&Data::usenetServers, sanitizeUsenetServers(val));
 }
 
 int Preferences::usenetRetryIntervalSeconds() const
@@ -2802,23 +2798,7 @@ QList<IndexerFeed> Preferences::sanitizeFeeds(const QList<IndexerFeed>& feeds)
 
 void Preferences::setIndexers(const QList<IndexerConfig>& val)
 {
-    // Drop the unusable and de-duplicate by name, the same shape setUsenetServers
-    // uses. Name is the identity here: it keys the caps cache on disk and the
-    // GetIndexerCaps request, so two accounts sharing one would silently share a
-    // cache file.
-    QList<IndexerConfig> clean;
-    QSet<QString> seen;
-    for (const auto& entry : val) {
-        if (!entry.isValid())
-            continue;
-        if (seen.contains(entry.key()))
-            continue;
-        seen.insert(entry.key());
-        clean.append(entry);
-        if (clean.size() >= kMaxIndexers)
-            break;
-    }
-    set(&Data::indexers, clean);
+    set(&Data::indexers, sanitizeIndexers(val));
 }
 
 int Preferences::indexerResultLimit() const { return get(&Data::indexerResultLimit); }
@@ -6207,6 +6187,44 @@ void Preferences::validate()
     if (m_data->dynUpNumberOfPings < 1)
         m_data->dynUpNumberOfPings = 1;
 
+    // Upper ends as on the Options pages
+    m_data->dynUpPingTolerance = std::min(m_data->dynUpPingTolerance, 5000);
+    m_data->dynUpPingToleranceMs = std::min(m_data->dynUpPingToleranceMs, 5000);
+    m_data->dynUpGoingUpDivider = std::min(m_data->dynUpGoingUpDivider, 100000);
+    m_data->dynUpGoingDownDivider = std::min(m_data->dynUpGoingDownDivider, 100000);
+    m_data->dynUpNumberOfPings = std::min(m_data->dynUpNumberOfPings, 100);
+    m_data->minUpload = std::min<uint32>(m_data->minUpload, 1000000);
+
+    m_data->ipFilterLevel = std::min<uint32>(m_data->ipFilterLevel, 255);
+
+    // fileBufferSize: 16 KiB–64 MiB per download, all of it RAM
+    m_data->fileBufferSize = std::clamp<uint32>(m_data->fileBufferSize, 16 * 1024, 64 * 1024 * 1024);
+
+    // serverKeepAliveTimeout: 0 = off, at most an hour
+    m_data->serverKeepAliveTimeout = std::min<uint32>(m_data->serverKeepAliveTimeout, 3600000);
+
+    // Port mapping: PCP | NAT-PMP | UPnP; lease 0 = the default one
+    m_data->portMapProtocols &= 7;
+    if (m_data->portMapLeaseSecs != 0)
+        m_data->portMapLeaseSecs = std::clamp<uint32>(m_data->portMapLeaseSecs, 120, 86400);
+
+    // Choices: what is none of them = the default
+    if (m_data->commitFiles < 0 || m_data->commitFiles > 2)
+        m_data->commitFiles = 1;
+    if (m_data->extractMetaData < 0 || m_data->extractMetaData > 1)
+        m_data->extractMetaData = 1;
+    if (m_data->notifyEmailSmtpAuth < 0 || m_data->notifyEmailSmtpAuth > 2)
+        m_data->notifyEmailSmtpAuth = 0;
+
+    m_data->usenetRetryIntervalSeconds = std::clamp(m_data->usenetRetryIntervalSeconds, 0, 3600);
+
+    // Statistics
+    m_data->statsAverageMinutes = std::clamp<uint32>(m_data->statsAverageMinutes, 1, 100);
+    m_data->graphsUpdateSec = std::min<uint32>(m_data->graphsUpdateSec, 200);
+    m_data->statsUpdateSec = std::min<uint32>(m_data->statsUpdateSec, 200);
+    m_data->statsConnectionsMax = std::min<uint32>(m_data->statsConnectionsMax, 65535);
+    m_data->statsConnectionsRatio = std::clamp<uint32>(m_data->statsConnectionsRatio, 1, 20);
+
     // kadUDPKey: generate random if 0
     if (m_data->kadUDPKey == 0) {
         // Secret: straight from the system generator, never the shared engine.
@@ -6419,33 +6437,37 @@ bool Preferences::load(const QString& filePath)
 
         // Network
         if (auto n = root["network"]) {
-            m_data->port = static_cast<uint16>(n["port"].as<int>(m_data->port));
-            m_data->udpPortFromFile = n["udpPort"].IsDefined();
-            m_data->udpPort = static_cast<uint16>(n["udpPort"].as<int>(m_data->udpPort));
+            m_data->port = yamlPort(n["port"], m_data->port);
+            // a number that is no port is no "disable UDP": picked as if missing
+            const int udpPort = n["udpPort"].as<int>(m_data->udpPort);
+            const bool udpPortUsable = udpPort >= 0 && udpPort <= 65535;
+            m_data->udpPortFromFile = n["udpPort"].IsDefined() && udpPortUsable;
+            if (udpPortUsable)
+                m_data->udpPort = static_cast<uint16>(udpPort);
             m_data->randomizePortsAtStart = n["randomizePortsAtStart"].as<bool>(m_data->randomizePortsAtStart);
-            m_data->randomPortMin = static_cast<uint16>(n["randomPortMin"].as<int>(m_data->randomPortMin));
-            m_data->randomPortMax = static_cast<uint16>(n["randomPortMax"].as<int>(m_data->randomPortMax));
+            m_data->randomPortMin = yamlPort(n["randomPortMin"], m_data->randomPortMin);
+            m_data->randomPortMax = yamlPort(n["randomPortMax"], m_data->randomPortMax);
             m_data->connectionChecker = n["connectionChecker"].as<bool>(m_data->connectionChecker);
             m_data->connectionCheckerUrl = QString::fromStdString(
                 n["connectionCheckerUrl"].as<std::string>(m_data->connectionCheckerUrl.toStdString()));
             m_data->connectionCheckInterval = n["connectionCheckInterval"].as<uint32>(m_data->connectionCheckInterval);
-            m_data->serverUDPPort = static_cast<uint16>(n["serverUDPPort"].as<int>(m_data->serverUDPPort));
-            m_data->maxConnections = static_cast<uint16>(n["maxConnections"].as<int>(m_data->maxConnections));
-            m_data->maxHalfConnections = static_cast<uint16>(n["maxHalfConnections"].as<int>(m_data->maxHalfConnections));
+            m_data->serverUDPPort = yamlPort(n["serverUDPPort"], m_data->serverUDPPort);
+            m_data->maxConnections = yamlCount(n["maxConnections"], m_data->maxConnections);
+            m_data->maxHalfConnections = yamlCount(n["maxHalfConnections"], m_data->maxHalfConnections);
             // clamp before narrowing: -1 would wrap to the maximum
             m_data->maxServedBuddies = static_cast<uint16>(
                 std::clamp<int>(n["maxServedBuddies"].as<int>(m_data->maxServedBuddies), 0, kMaxServedBuddiesLimit));
             m_data->bindAddress = QString::fromStdString(n["bindAddress"].as<std::string>(m_data->bindAddress.toStdString()));
             m_data->publicIPv6Override = QString::fromStdString(n["publicIPv6Override"].as<std::string>(m_data->publicIPv6Override.toStdString()));
-            m_data->ipv6PublicPeerConfirmThreshold = static_cast<uint32>(n["ipv6PublicPeerConfirmThreshold"].as<int>(static_cast<int>(m_data->ipv6PublicPeerConfirmThreshold)));
-            m_data->ipv6PublicPeerConfirmWindowSecs = static_cast<uint32>(n["ipv6PublicPeerConfirmWindowSecs"].as<int>(static_cast<int>(m_data->ipv6PublicPeerConfirmWindowSecs)));
-            m_data->ipv4PublicServerConfirmThreshold = static_cast<uint32>(n["ipv4PublicServerConfirmThreshold"].as<int>(static_cast<int>(m_data->ipv4PublicServerConfirmThreshold)));
-            m_data->ipv4PublicServerConfirmWindowSecs = static_cast<uint32>(n["ipv4PublicServerConfirmWindowSecs"].as<int>(static_cast<int>(m_data->ipv4PublicServerConfirmWindowSecs)));
+            m_data->ipv6PublicPeerConfirmThreshold = n["ipv6PublicPeerConfirmThreshold"].as<uint32>(m_data->ipv6PublicPeerConfirmThreshold);
+            m_data->ipv6PublicPeerConfirmWindowSecs = n["ipv6PublicPeerConfirmWindowSecs"].as<uint32>(m_data->ipv6PublicPeerConfirmWindowSecs);
+            m_data->ipv4PublicServerConfirmThreshold = n["ipv4PublicServerConfirmThreshold"].as<uint32>(m_data->ipv4PublicServerConfirmThreshold);
+            m_data->ipv4PublicServerConfirmWindowSecs = n["ipv4PublicServerConfirmWindowSecs"].as<uint32>(m_data->ipv4PublicServerConfirmWindowSecs);
             m_data->separateIPv6Queue = n["separateIPv6Queue"].as<bool>(m_data->separateIPv6Queue);
             m_data->ipv6UsePrivacyAddress = n["ipv6UsePrivacyAddress"].as<bool>(m_data->ipv6UsePrivacyAddress);
             m_data->ipv6AssumeReachable = n["ipv6AssumeReachable"].as<bool>(m_data->ipv6AssumeReachable);
             m_data->serverPreferIPv6 = n["serverPreferIPv6"].as<bool>(m_data->serverPreferIPv6);
-            m_data->maxConsPerFive = static_cast<uint16>(n["maxConsPerFive"].as<int>(m_data->maxConsPerFive));
+            m_data->maxConsPerFive = yamlCount(n["maxConsPerFive"], m_data->maxConsPerFive);
             m_data->showOverhead = n["showOverhead"].as<bool>(m_data->showOverhead);
             m_data->networkED2K = n["networkED2K"].as<bool>(false);   // older default: Kad only
             m_data->disableEd2k = n["disableEd2k"].as<bool>(m_data->disableEd2k);
@@ -6497,7 +6519,7 @@ bool Preferences::load(const QString& filePath)
         if (auto p = root["proxy"]) {
             m_data->proxyType = p["type"].as<int>(m_data->proxyType);
             m_data->proxyHost = QString::fromStdString(p["host"].as<std::string>(m_data->proxyHost.toStdString()));
-            m_data->proxyPort = static_cast<uint16>(p["port"].as<int>(m_data->proxyPort));
+            m_data->proxyPort = yamlPort(p["port"], m_data->proxyPort);
             m_data->proxyEnablePassword = p["enablePassword"].as<bool>(m_data->proxyEnablePassword);
             m_data->proxyUser = QString::fromStdString(p["user"].as<std::string>(m_data->proxyUser.toStdString()));
             m_data->proxyPassword = QString::fromStdString(p["password"].as<std::string>(m_data->proxyPassword.toStdString()));
@@ -6626,7 +6648,7 @@ bool Preferences::load(const QString& filePath)
 
         // Files
         if (auto f = root["files"]) {
-            m_data->maxSourcesPerFile = static_cast<uint16>(f["maxSourcesPerFile"].as<int>(m_data->maxSourcesPerFile));
+            m_data->maxSourcesPerFile = yamlCount(f["maxSourcesPerFile"], m_data->maxSourcesPerFile);
             m_data->useICH = f["useICH"].as<bool>(m_data->useICH);
             m_data->checkDiskspace = f["checkDiskspace"].as<bool>(m_data->checkDiskspace);
             m_data->minFreeDiskSpace = f["minFreeDiskSpace"].as<uint64>(m_data->minFreeDiskSpace);
@@ -6934,7 +6956,7 @@ bool Preferences::load(const QString& filePath)
         // IPC Daemon
         if (auto ipc = root["ipc"]) {
             m_data->ipcEnabled = ipc["enabled"].as<bool>(m_data->ipcEnabled);
-            m_data->ipcPort = static_cast<uint16>(ipc["port"].as<int>(m_data->ipcPort));
+            m_data->ipcPort = yamlPort(ipc["port"], m_data->ipcPort);
             m_data->ipcListenAddress = QString::fromStdString(ipc["listenAddress"].as<std::string>(m_data->ipcListenAddress.toStdString()));
             m_data->ipcDaemonPath = QString::fromStdString(ipc["daemonPath"].as<std::string>(m_data->ipcDaemonPath.toStdString()));
             m_data->ipcRemotePollingMs = std::clamp(ipc["remotePollingMs"].as<int>(m_data->ipcRemotePollingMs), 200, 10000);
@@ -6957,7 +6979,7 @@ bool Preferences::load(const QString& filePath)
         // Web Server
         if (auto ws = root["webserver"]) {
             m_data->webServerEnabled = ws["enabled"].as<bool>(m_data->webServerEnabled);
-            m_data->webServerPort = static_cast<uint16>(ws["port"].as<int>(m_data->webServerPort));
+            m_data->webServerPort = yamlPort(ws["port"], m_data->webServerPort);
             m_data->webServerApiKey = QString::fromStdString(ws["apiKey"].as<std::string>(m_data->webServerApiKey.toStdString()));
             m_data->webServerListenAddress = QString::fromStdString(ws["listenAddress"].as<std::string>(m_data->webServerListenAddress.toStdString()));
             m_data->webServerRestApiEnabled = ws["restApiEnabled"].as<bool>(m_data->webServerRestApiEnabled);
@@ -7068,7 +7090,7 @@ bool Preferences::load(const QString& filePath)
             m_data->notifyOnUrgent = n["onUrgent"].as<bool>(m_data->notifyOnUrgent);
             m_data->notifyEmailEnabled = n["emailEnabled"].as<bool>(m_data->notifyEmailEnabled);
             m_data->notifyEmailSmtpServer = QString::fromStdString(n["emailSmtpServer"].as<std::string>(m_data->notifyEmailSmtpServer.toStdString()));
-            m_data->notifyEmailSmtpPort = static_cast<uint16>(n["emailSmtpPort"].as<int>(m_data->notifyEmailSmtpPort));
+            m_data->notifyEmailSmtpPort = yamlPort(n["emailSmtpPort"], m_data->notifyEmailSmtpPort);
             m_data->notifyEmailSmtpAuth = n["emailSmtpAuth"].as<int>(m_data->notifyEmailSmtpAuth);
             if (n["emailSmtpSecurity"]) {
                 m_data->notifyEmailSmtpSecurity =
@@ -7154,7 +7176,7 @@ bool Preferences::load(const QString& filePath)
             }
 
             m_data->httpCacheMinClients =
-                hc["minClients"].as<uint32>(m_data->httpCacheMinClients);
+                std::max(1u, hc["minClients"].as<uint32>(m_data->httpCacheMinClients));
             m_data->httpCacheChunkTtlSeconds =
                 hc["chunkTtlSeconds"].as<uint32>(m_data->httpCacheChunkTtlSeconds);
             m_data->httpCacheMaxPublishBytesPerDay =
@@ -7162,9 +7184,9 @@ bool Preferences::load(const QString& filePath)
             m_data->httpCachePublishRateKBs =
                 hc["publishRateKBs"].as<uint32>(m_data->httpCachePublishRateKBs);
             m_data->httpCacheMaxConcurrentPublishes =
-                hc["maxConcurrentPublishes"].as<uint32>(m_data->httpCacheMaxConcurrentPublishes);
+                std::max(1u, hc["maxConcurrentPublishes"].as<uint32>(m_data->httpCacheMaxConcurrentPublishes));
             m_data->httpCacheMaxConcurrentFetches =
-                hc["maxConcurrentFetches"].as<uint32>(m_data->httpCacheMaxConcurrentFetches);
+                std::max(1u, hc["maxConcurrentFetches"].as<uint32>(m_data->httpCacheMaxConcurrentFetches));
         }
 
         // Usenet. Like `httpCache`, this must come *after* `notifications`:
@@ -7279,10 +7301,15 @@ bool Preferences::load(const QString& filePath)
                         continue;
 
                     entry.name = QString::fromStdString(node["name"].as<std::string>("")).trimmed();
-                    entry.port = static_cast<quint16>(
-                        node["port"].as<int>(kDefaultNntpTlsPort));
+                    entry.port = yamlPort(node["port"], kDefaultNntpTlsPort);
+                    if (entry.port == 0)   // kept, with its password: only the port is wrong
+                        entry.port = kDefaultNntpTlsPort;
+                    // held to 8 bits: 257 must not wrap to a valid mode
+                    const auto choice = [&node](const char* key, int def) {
+                        return static_cast<quint8>(std::clamp(node[key].as<int>(def), 0, 255));
+                    };
                     entry.tlsMode = static_cast<NntpTlsMode>(
-                        node["tls"].as<int>(static_cast<int>(NntpTlsMode::Implicit)));
+                        choice("tls", static_cast<int>(NntpTlsMode::Implicit)));
                     entry.user = QString::fromStdString(node["user"].as<std::string>(""));
                     entry.level = node["level"].as<int>(0);
                     entry.group = node["group"].as<int>(0);
@@ -7292,21 +7319,14 @@ bool Preferences::load(const QString& filePath)
                     entry.accountId =
                         QString::fromStdString(node["accountId"].as<std::string>("")).trimmed();
                     entry.quotaKind = static_cast<NntpQuotaKind>(
-                        node["quotaKind"].as<int>(static_cast<int>(NntpQuotaKind::None)));
+                        choice("quotaKind", static_cast<int>(NntpQuotaKind::None)));
                     entry.quotaBytes = node["quotaBytes"].as<long long>(0);
                     entry.quotaResetDay = std::clamp(node["quotaResetDay"].as<int>(1), 1, 31);
                     entry.quotaFallThrough = node["quotaFallThrough"].as<bool>(false);
 
-                    // A row written before quotas existed has no id. Mint one
-                    // now rather than at first use: the usage meter is keyed by
-                    // it, and an id minted lazily would be a fresh meter every
-                    // restart until something happened to save the file.
-                    if (entry.accountId.isEmpty())
-                        entry.accountId = QUuid::createUuid().toString(QUuid::WithoutBraces);
                     entry.maxConnections = node["maxConnections"].as<int>(kDefaultMaxConnections);
                     entry.certVerification = static_cast<NntpCertVerification>(
-                        node["certVerification"].as<int>(
-                            static_cast<int>(NntpCertVerification::Strict)));
+                        choice("certVerification", static_cast<int>(NntpCertVerification::Strict)));
                     entry.enabled = node["enabled"].as<bool>(true);
 
                     if (node["passEnc"]) {
@@ -7341,7 +7361,7 @@ bool Preferences::load(const QString& filePath)
                         break;
                 }
 
-                m_data->usenetServers = list;
+                m_data->usenetServers = sanitizeUsenetServers(list);
             }
         }
 
@@ -7772,6 +7792,8 @@ bool Preferences::load(const QString& filePath)
                     entry.enabled = node["enabled"].as<bool>(true);
                     entry.timeoutMs = node["timeoutMs"].as<int>(
                         m_data->indexerTimeoutSeconds * 1000);
+                    if (entry.timeoutMs <= 0 || entry.timeoutMs > 300 * 1000)
+                        entry.timeoutMs = m_data->indexerTimeoutSeconds * 1000;
 
                     if (node["apiKeyEnc"]) {
                         const auto enc =
@@ -7806,7 +7828,7 @@ bool Preferences::load(const QString& filePath)
                         break;
                 }
 
-                m_data->indexers = list;
+                m_data->indexers = sanitizeIndexers(list);
             }
 
             if (const auto feeds = ix["feeds"]; feeds && feeds.IsSequence()) {
@@ -9650,6 +9672,61 @@ QString Preferences::sanitizeWatchDir(const QString& dir, const QString& configD
             return {};
 
     return trimmed;
+}
+
+QList<NewsServer> Preferences::sanitizeUsenetServers(const QList<NewsServer>& servers)
+{
+    QList<NewsServer> clean;
+    clean.reserve(std::min<qsizetype>(servers.size(), kMaxUsenetServers));
+    for (const auto& server : servers) {
+        if (!server.isValid())
+            continue;
+        if (clean.size() >= kMaxUsenetServers)
+            break;
+        NewsServer entry = server;
+        // what is none of the choices: the default, so a typo never weakens TLS
+        if (entry.tlsMode > NntpTlsMode::StartTls)
+            entry.tlsMode = NntpTlsMode::Implicit;
+        if (entry.certVerification > NntpCertVerification::Strict)
+            entry.certVerification = NntpCertVerification::Strict;
+        if (entry.quotaKind > NntpQuotaKind::Block)
+            entry.quotaKind = NntpQuotaKind::None;
+        // 0 connections stays: the queue says so
+        entry.maxConnections = std::clamp(entry.maxConnections, 0, kMaxUsenetConnections);
+        entry.level = std::max(entry.level, 0);
+        entry.group = std::max(entry.group, 0);
+        entry.retention = std::max(entry.retention, 0);
+        entry.quotaBytes = std::max<qint64>(entry.quotaBytes, 0);
+        entry.quotaResetDay = std::clamp(entry.quotaResetDay, 1, 31);
+
+        // Every account gets a stable id here, on the one path every writer and the
+        // loader go through. The usage meter is keyed by it, and an id minted lazily
+        // would be a fresh meter every restart until something saved the file.
+        if (entry.accountId.isEmpty())
+            entry.accountId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        clean.append(std::move(entry));
+    }
+    return clean;
+}
+
+QList<IndexerConfig> Preferences::sanitizeIndexers(const QList<IndexerConfig>& indexers)
+{
+    // Name is the identity here: it keys the caps cache on disk and the
+    // GetIndexerCaps request, so two accounts sharing one would silently share a
+    // cache file.
+    QList<IndexerConfig> clean;
+    QSet<QString> seen;
+    for (const auto& entry : indexers) {
+        if (!entry.isValid())
+            continue;
+        if (seen.contains(entry.key()))
+            continue;
+        seen.insert(entry.key());
+        clean.append(entry);
+        if (clean.size() >= kMaxIndexers)
+            break;
+    }
+    return clean;
 }
 
 QList<DownloadCategory>

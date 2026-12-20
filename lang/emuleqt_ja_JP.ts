@@ -764,9 +764,19 @@ HTTP キャッシュが有効になり、この鍵がアップロード用に保
 <context>
     <name>IpcFeedback</name>
     <message>
-        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+28"/>
+        <location filename="../src/gui/utils/IpcFeedback.cpp" line="+29"/>
         <source>The request was rejected by eMule.</source>
         <translation>リクエストは eMule によって拒否されました。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. The ranges loaded before stay in use.</source>
+        <translation>IPフィルターファイルが大きすぎるため（%1 MB、上限は %2 MB）、読み込まれませんでした。以前に読み込んだ範囲は引き続き使用されます。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>The IP filter file is too large (%1 MB, the limit is %2 MB) and was not loaded. No IP ranges are blocked now.</source>
+        <translation>IPフィルターファイルが大きすぎるため（%1 MB、上限は %2 MB）、読み込まれませんでした。現在ブロックされているIP範囲はありません。</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -1823,7 +1833,7 @@ Has comments</source>
         <translation type="vanished">%1 Bytes</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4005"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4006"/>
         <source>Test</source>
         <translation>テスト</translation>
     </message>
@@ -3923,7 +3933,7 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation type="vanished">ここで検出されたピアにはアップロードしません。接続は維持されるため、そのピアからのダウンロードは続けられます。禁止は「Torrent 詳細」ログに表示されます。</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+43"/>
+        <location filename="../src/gui/dialogs/BtSecurityPage.cpp" line="+44"/>
         <source>Peers found here get no uploads from you. Bans show in the Torrent Verbose log.</source>
         <translation>ここで検出されたピアにはアップロードしません。禁止は「Torrent 詳細」ログに表示されます。</translation>
     </message>
@@ -4013,7 +4023,7 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation> 日</translation>
     </message>
     <message>
-        <location line="+107"/>
+        <location line="+110"/>
         <source>Edit BitTorrent IP Filter</source>
         <translation>BitTorrent IP フィルターを編集</translation>
     </message>
@@ -4030,18 +4040,19 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation type="vanished">リストはコアのコンピューター上にあります：設定フォルダーの BT/ipfilter.dat</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-42"/>
         <source>Loading...</source>
         <translation>読み込み中...</translation>
     </message>
     <message>
         <location line="+15"/>
         <location line="+5"/>
+        <location line="+14"/>
         <source>IP Filter</source>
         <translation>IP フィルター</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-18"/>
         <source>Failed to download IP filter: %1</source>
         <translation>IPフィルターのダウンロードに失敗しました: %1</translation>
     </message>
@@ -25207,7 +25218,8 @@ Download it again?</source>
         <translation>ヘルプ</translation>
     </message>
     <message>
-        <location line="+327"/>
+        <location line="+325"/>
+        <location line="+2"/>
         <location line="+2641"/>
         <location line="+68"/>
         <location line="+6"/>
@@ -41544,7 +41556,7 @@ A password is set for this release.</source>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+768"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+771"/>
         <source>Session expired — log in again</source>
         <translation>セッションの有効期限が切れました — 再度ログインしてください</translation>
     </message>
@@ -45795,7 +45807,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>このダウンロード</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-362"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-365"/>
         <source>Kad is not connected.</source>
         <translation>Kad に接続していません。</translation>
     </message>
@@ -45805,7 +45817,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>別の検索が進行中です。後でもう一度お試しください。</translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+394"/>
         <source>The answer was right: your message was delivered.</source>
         <translation>正解です。メッセージは届きました。</translation>
     </message>

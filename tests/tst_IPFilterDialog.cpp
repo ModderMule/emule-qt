@@ -4,9 +4,14 @@
 #include "app/UiState.h"
 #include "controls/AbstractListView.h"
 #include "dialogs/IPFilterDialog.h"
+#include "utils/IpcFeedback.h"
 
+#include "IpcMessage.h"
+
+#include <QCborMap>
 #include <QHeaderView>
 #include <QMenu>
+#include <QMessageBox>
 #include <QTableView>
 #include <QTest>
 
@@ -18,6 +23,7 @@ class tst_IPFilterDialog : public QObject {
 private slots:
     void columnsUseTableBase();
     void keepsColumnLayout();
+    void reloadSaysWhyTheFileWasRefused();
 };
 
 void tst_IPFilterDialog::columnsUseTableBase()
@@ -53,6 +59,33 @@ void tst_IPFilterDialog::keepsColumnLayout()
     QCOMPARE(h->sectionSize(IpFilterModel::ColStart), 111);
     QCOMPARE(h->visualIndex(IpFilterModel::ColHits), 1);
     QVERIFY(h->isSectionHidden(IpFilterModel::ColLevel));
+}
+
+// the core's refusal of a too large file becomes a box with both sizes
+void tst_IPFilterDialog::reloadSaysWhyTheFileWasRefused()
+{
+    using Ipc::IpcMessage;
+    const QString title = QStringLiteral("IP Filter");
+    const auto boxText = [&title](const IpcMessage& reply, bool expected) {
+        QWidget parent;
+        if (IpcFeedback::checkIpFilterReload(reply, &parent, title) != expected)
+            return QStringLiteral("wrong result");
+        const auto* box = parent.findChild<QMessageBox*>();
+        return box ? box->text() : QString();
+    };
+    const auto refusal = [](int entries) {
+        IpcMessage msg = IpcMessage::makeError(1, 413, QStringLiteral("too large"));
+        msg.append(QCborMap{{QStringLiteral("sizeMB"), 700}, {QStringLiteral("limitMB"), 512},
+                            {QStringLiteral("entries"), entries}});
+        return msg;
+    };
+    const QString kept = boxText(refusal(5), false);
+    QVERIFY2(kept.contains(u"700 MB") && kept.contains(u"512 MB") && kept.contains(u"stay in use"), qPrintable(kept));
+    const QString none = boxText(refusal(0), false);
+    QVERIFY2(none.contains(u"700 MB") && none.contains(u"No IP ranges"), qPrintable(none));
+    // loaded, and a dropped connection: no box
+    QCOMPARE(boxText(IpcMessage::makeResult(1, true, QCborValue(5)), true), QString());
+    QCOMPARE(boxText(IpcMessage(), false), QString());
 }
 
 QTEST_MAIN(tst_IPFilterDialog)

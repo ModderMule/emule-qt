@@ -167,7 +167,8 @@ enum class IpcMsgType : int {
     GetKadLookupHistory  = 217,  ///< [searchId: int] — lookup history for a search
     GetNetworkInfo       = 218,  ///< [] — all network info for the Network Information dialog
     RecheckFirewall      = 219,  ///< [] — restart TCP + UDP firewall checks
-    ReloadIPFilter       = 220,  ///< [bt: bool] — reload IP filter from ipfilter.dat; bt = the torrents-only one, BT/ipfilter.dat
+    ReloadIPFilter       = 220,  ///< [bt: bool] — reload IP filter from ipfilter.dat; bt = the torrents-only one, BT/ipfilter.dat.
+                                 ///< [ok, entries], or Error [413, text, {sizeMB, limitMB, entries}]: too large, the ranges in use stay
     GetSchedules         = 221,  ///< [] — returns schedulerEnabled + full schedule list
     GetNetworkInterfaces = 223,  ///< [] → CborArray of {name, friendlyName, index, addresses[], internetRoute?} — the daemon's active interfaces, for the bind selection
     /// [network: int (1 BitTorrent, 2 ed3k)] → [ok, {network, tcpPort?, udpPort,

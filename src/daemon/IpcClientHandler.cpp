@@ -2332,9 +2332,18 @@ void IpcClientHandler::handleReloadIPFilter(const IpcMessage& msg)
     }
     // a big list takes a while to parse: on a worker
     filter->loadFromDefaultFileAsync(bt ? thePrefs.btStateDir() : thePrefs.configDir(),
-        [self = QPointer<IpcClientHandler>(this), seqId = msg.seqId()](int entries) {
-            if (self)
-                self->sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(qint64(entries))));
+        [self = QPointer<IpcClientHandler>(this), seqId = msg.seqId(), filter](int entries) {
+            if (!self)
+                return;
+            if (const uint64 refused = filter->refusedBytes()) {   // it calls us, so it lives
+                IpcMessage err = IpcMessage::makeError(seqId, 413, filter->refusedText());
+                err.append(QCborMap{{QStringLiteral("sizeMB"), qint64(IPFilter::refusedMB(refused))},
+                                    {QStringLiteral("limitMB"), qint64(filter->listLimit() >> 20)},
+                                    {QStringLiteral("entries"), entries}});
+                self->sendMessage(err);
+                return;
+            }
+            self->sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(qint64(entries))));
         });
 }
 
@@ -2436,6 +2445,8 @@ void IpcClientHandler::handleAppendIPFilter(const IpcMessage& msg)
     const QByteArray content = msg.field(1).toByteArray();
     if (name.isEmpty() || content.isEmpty())
         return fail(QStringLiteral("empty file"));
+    if (static_cast<uint64>(content.size()) > IPFilter::maxListBytes())
+        return fail(QStringLiteral("the file is too large"));
     QTemporaryDir dir;
     if (!dir.isValid())
         return fail(dir.errorString());
@@ -3068,6 +3079,16 @@ constexpr qsizetype kMaxConfigText = qsizetype(Ipc::MaxPayloadSize) - 64 * 1024;
 /// Uncompressed cap of a written file (qCompress header = size, big-endian)
 constexpr quint32 kMaxConfigFileSize = 256u * 1024 * 1024;
 
+/// What ReadConfigFile/WriteConfigFile take for @p name: an IP list above its own limit
+/// would not load
+quint64 configFileLimit(const QString& name)
+{
+    namespace F = Ipc::ConfigFileName;
+    if (name == QLatin1String(F::IpFilter) || name == QLatin1String(F::BtIpFilter))
+        return std::min<quint64>(kMaxConfigFileSize, IPFilter::maxListBytes());
+    return kMaxConfigFileSize;
+}
+
 } // namespace
 
 void IpcClientHandler::handleReadConfigFile(const IpcMessage& msg)
@@ -3089,6 +3110,15 @@ void IpcClientHandler::handleReadConfigFile(const IpcMessage& msg)
                                           path, shipped] {
         const bool exists = QFileInfo::exists(path) || BackgroundFileWriter::instance().pending(path);
         const QString from = exists || shipped.isEmpty() ? path : shipped;
+        // put there by hand, so of any size: not read into memory first
+        if (QFileInfo(from).size() > qint64(kMaxConfigFileSize)) {
+            QMetaObject::invokeMethod(self, [self, seqId, path] {
+                if (self)
+                    self->sendMessage(IpcMessage::makeError(seqId, 413,
+                        QStringLiteral("%1 is too large to edit over IPC").arg(path)));
+            }, Qt::QueuedConnection);
+            return;
+        }
         const std::optional<QByteArray> data = BackgroundFileWriter::readFile(from);
         const bool unreadable = !data && QFileInfo::exists(from);
         const QByteArray packed = qCompress(data.value_or(QByteArray()));
@@ -3122,7 +3152,7 @@ void IpcClientHandler::handleWriteConfigFile(const IpcMessage& msg)
         return;
     }
     const QByteArray packed = msg.field(1).toByteArray();
-    if (packed.size() < 4 || qFromBigEndian<quint32>(packed.constData()) > kMaxConfigFileSize) {
+    if (packed.size() < 4 || qFromBigEndian<quint32>(packed.constData()) > configFileLimit(name)) {
         sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Bad or too large text")));
         return;
     }

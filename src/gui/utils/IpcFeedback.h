@@ -38,6 +38,10 @@ namespace eMule::IpcFeedback {
 bool checkOrWarn(const Ipc::IpcMessage& resp, QWidget* parent,
                  const QString& title, const QString& fallback = {});
 
+/// checkOrWarn() for a ReloadIPFilter reply: says when the file was refused as too large,
+/// and whether ranges are still in use.
+bool checkIpFilterReload(const Ipc::IpcMessage& resp, QWidget* parent, const QString& title);
+
 /// True when @p ipc is connected; otherwise posts "Not connected to daemon — @p what"
 /// to the status bar and returns false. For menu actions that would else do nothing.
 bool requireConnection(const IpcClient* ipc, const QString& what);
