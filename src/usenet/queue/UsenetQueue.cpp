@@ -2118,6 +2118,7 @@ void UsenetQueue::adoptRestored(std::vector<std::unique_ptr<UsenetQueueItem>> it
         m_items.push_back(std::move(rt));
         resumePublish(*m_items.back());
     }
+    m_publishedClock.invalidate();   // the next tick looks for their files
 
     if (!ids.isEmpty()) {
         logUsenet(QStringLiteral("Usenet: restored %1 queued item(s)").arg(int(ids.size())));
@@ -2838,6 +2839,7 @@ void UsenetQueue::onTick()
     // Cheap: self-gated to kDiskCheckIntervalMs, and a no-op when the user has
     // the check switched off.
     refreshDiskState();
+    checkPublished();
 
     // Wire bytes as they are read, not decoded bytes at article completion: a
     // throttled connection spends seconds on one article, and forty that started
@@ -4261,6 +4263,17 @@ void UsenetQueue::onDirectUnpackFinished(const eMule::usenet::UsenetDirectUnpack
 
 void UsenetQueue::beginPostProcessing(ItemRuntime& rt)
 {
+    // its scratch disk unplugged: a verify would call a good release damaged. The next
+    // tick asks again
+    if (eMule::volumeMissing(rt.item->workDir(thePrefs.usenetTempDir()))) {
+        const QString why = tr("the download folder is not available");
+        if (rt.item->stalledReason != why) {
+            rt.item->stalledReason = why;
+            emit itemChanged(rt.item->id);
+        }
+        return;
+    }
+
     // The *other* volume. Staging renames the payload into the incoming
     // directory and falls back to a copy when that crosses a filesystem, so
     // publishing needs room for the whole release on a disk the download phase
@@ -6360,6 +6373,67 @@ void UsenetQueue::applyDiskProbe(const DiskProbe& probe)
     }
 }
 
+void UsenetQueue::checkPublished()
+{
+    if (m_publishedProbing || (m_publishedClock.isValid() && m_publishedClock.elapsed() < m_publishedCheckMs))
+        return;
+    m_publishedClock.start();
+    QSet<QString> asked;
+    for (const auto& rt : m_items)
+        if (rt->item->status == UsenetItemStatus::Complete && !rt->moving)
+            for (const QString& p : std::as_const(rt->item->publishedPaths))
+                asked.insert(QFileInfo(p).absolutePath());
+    if (asked.isEmpty())
+        return;
+    m_publishedProbing = true;
+    diskPool().start([self = QPointer(this), asked] {
+        QSet<QString> gone;
+        for (const QString& dir : asked) {
+            if (QFileInfo(dir).isDir())
+                continue;
+            // a release folder alone gone: moved away by the user, the disk is there
+            if (eMule::volumeMissing(dir) || !QFileInfo(QFileInfo(dir).absolutePath()).isDir())
+                gone.insert(dir);
+        }
+        postToMainThread([self, asked, gone] {
+            if (self)
+                self->publishedChecked(asked, gone);
+        });
+    });
+}
+
+void UsenetQueue::publishedChecked(const QSet<QString>& asked, const QSet<QString>& gone)
+{
+    m_publishedProbing = false;
+    QSet<QString> lost;   // one log line a folder
+    QSet<QString> back;
+    for (const auto& rt : m_items) {
+        UsenetQueueItem& item = *rt->item;
+        if (item.status != UsenetItemStatus::Complete || rt->moving || item.publishedPaths.isEmpty())
+            continue;
+        QString missing;
+        bool known = true;
+        for (const QString& p : std::as_const(item.publishedPaths)) {
+            const QString dir = QFileInfo(p).absolutePath();
+            known = known && asked.contains(dir);
+            if (missing.isEmpty() && gone.contains(dir))
+                missing = dir;
+        }
+        if (!known || missing == item.missing)   // moved meanwhile: the next look
+            continue;
+        if (missing.isEmpty())
+            back.insert(item.missing);
+        else
+            lost.insert(missing);
+        item.missing = missing;
+        emit itemChanged(item.id);
+    }
+    for (const QString& d : std::as_const(lost))
+        logUsenetWarning(QStringLiteral("Usenet: files missing, folder not available: %1").arg(d));
+    for (const QString& d : std::as_const(back))
+        logUsenet(QStringLiteral("Usenet: folder available again: %1").arg(d));
+}
+
 bool UsenetQueue::itemDiskBlocked(const ItemRuntime& rt)
 {
     const QString& root = rt.item->workRoot;
@@ -6672,8 +6746,10 @@ bool UsenetQueue::rebasePublished(UsenetQueueItem& item, const QString& from, co
 
 std::optional<bool> UsenetQueue::volumeHasRoom(const QString& dir) const
 {
-    if (!thePrefs.checkDiskspace() || dir.isEmpty())
+    if (dir.isEmpty())
         return true;
+    if (!thePrefs.checkDiskspace())
+        return !eMule::volumeMissing(dir);   // unplugged: waits with the check off too
 
     // was: tryFreeDiskSpace() here, on the main thread: a stuck network drive stalled the core
     const CachedFreeSpace space = eMule::cachedFreeDiskSpace(dir);

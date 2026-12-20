@@ -85,6 +85,8 @@ private:
     QWidget* createServerListPanel();
     QWidget* createControlsPanel();
     void refreshMyInfo();
+    /// Selects the same My Info text again after the page was replaced.
+    void restoreInfoSelection(const QString& oldText, int anchor, int position);
     bool m_myInfoStale = true;   ///< My Info misses a change: made again on show
     void requestServerList();
 

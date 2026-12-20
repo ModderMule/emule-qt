@@ -4458,13 +4458,15 @@ QString WebServer::hosterLine(const QCborMap& r, qint64 packageId) const
     v[QStringLiteral("HosterRowClass")] = packageId != 0 ? QStringLiteral("tree-child") : QString();
     v[QStringLiteral("HosterRowHidden")] = packageId != 0 ? QStringLiteral("hidden") : QString();   // starts collapsed
     v[QStringLiteral("HosterSize")] = size > 0 ? formatByteSize(size) : QString();
-    v[QStringLiteral("HosterPercent")] = percentText(r.value(QStringLiteral("done")).toInteger(), size);
+    // its disk unplugged
+    const QString missing = r.value(QStringLiteral("missing")).toString();
+    v[QStringLiteral("HosterPercent")] = percentText(missing.isEmpty() ? r.value(QStringLiteral("done")).toInteger() : 0, size);
     v[QStringLiteral("HosterSpeed")] = speedText(r.value(QStringLiteral("speed")).toInteger());
     {
         const qint64 left = size - r.value(QStringLiteral("done")).toInteger();
         const bool complete = r.value(QStringLiteral("state")).toInteger() == 8;
         v[QStringLiteral("HosterRemaining")] =
-            complete || size <= 0
+            complete || size <= 0 || !missing.isEmpty()
                 ? QString()
                 : formatRemaining(etaSeconds(left, r.value(QStringLiteral("speed")).toInteger()), left);
     }
@@ -4472,6 +4474,11 @@ QString WebServer::hosterLine(const QCborMap& r, qint64 packageId) const
     v[QStringLiteral("HosterStatusKey")] = QStringLiteral("s%1").arg(r.value(QStringLiteral("state")).toInteger());
     // technical, not localized: what the GUI words from the reason
     v[QStringLiteral("HosterStatusTitle")] = htmlText(r.value(QStringLiteral("reasonArg")).toString());
+    if (!missing.isEmpty()) {
+        v[QStringLiteral("HosterStatus")] = htmlText(tr("Files missing"));
+        v[QStringLiteral("HosterStatusKey")] = QStringLiteral("s12");   // as failed
+        v[QStringLiteral("HosterStatusTitle")] = htmlText(missing);
+    }
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER_LINE")), v);
 }
 
@@ -4479,17 +4486,22 @@ QString WebServer::hosterPackageLine(qint64 packageId, const QList<QCborMap>& it
 {
     // the Qt window's sums (HosterPanel::updatePackage)
     constexpr int kDownloading = 5, kComplete = 8;
-    qint64 size = 0, done = 0, speed = 0;
+    qint64 size = 0, done = 0, speed = 0, left = 0;
     int complete = 0;
+    int missing = 0;   // their disk unplugged
     bool downloading = false;
     QStringList hosts;
     for (const QCborMap& r : items) {
         const qint64 itemSize = r.value(QStringLiteral("size")).toInteger();
         const auto state = r.value(QStringLiteral("state")).toInteger();
+        const bool gone = !r.value(QStringLiteral("missing")).toString().isEmpty();
+        const qint64 itemDone = gone ? 0 : state == kComplete ? itemSize : r.value(QStringLiteral("done")).toInteger();
         size += itemSize;
-        done += state == kComplete ? itemSize : r.value(QStringLiteral("done")).toInteger();
+        done += itemDone;
+        left += gone ? 0 : itemSize - itemDone;
+        missing += gone ? 1 : 0;
         speed += r.value(QStringLiteral("speed")).toInteger();
-        complete += state == kComplete ? 1 : 0;
+        complete += state == kComplete && !gone ? 1 : 0;
         downloading = downloading || state == kDownloading;
         if (const QString host = r.value(QStringLiteral("host")).toString(); !host.isEmpty() && !hosts.contains(host))
             hosts << host;
@@ -4501,6 +4513,8 @@ QString WebServer::hosterPackageLine(qint64 packageId, const QList<QCborMap>& it
     QString status = whole ? hosterStatusName(kComplete) : tr("%1 of %2 complete").arg(complete).arg(items.size());
     if (downloading)
         status = hosterStatusName(kDownloading) + QStringLiteral(", ") + status;
+    if (missing > 0)
+        status = tr("Files missing") + QStringLiteral(", ") + status;
     const QString hostText = htmlText(hosts.join(QStringLiteral(", ")));
 
     QHash<QString, QString> v;
@@ -4511,7 +4525,7 @@ QString WebServer::hosterPackageLine(qint64 packageId, const QList<QCborMap>& it
     v[QStringLiteral("HosterPercent")] = whole ? QStringLiteral("100.0") : percentText(done, size);
     v[QStringLiteral("HosterSpeed")] = speedText(speed);
     v[QStringLiteral("HosterRemaining")] =
-        whole || size <= 0 ? QString() : formatRemaining(etaSeconds(size - done, speed), size - done);
+        whole || size <= 0 || missing == int(items.size()) ? QString() : formatRemaining(etaSeconds(left, speed), left);
     v[QStringLiteral("HosterStatus")] = htmlText(status);
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER_PACKAGE_LINE")), v);
 }
@@ -4942,6 +4956,8 @@ namespace {
 /// What the Progress column shows: a post-processing stage moves no segments.
 [[nodiscard]] double usenetShownPercent(const QCborMap& row)
 {
+    if (!row.value(QStringLiteral("missing")).toString().isEmpty())
+        return 0.0;   // its disk unplugged
     return usenetStatusIsPostProcessing(usenetRowStatus(row))
                ? row.value(QStringLiteral("postPercent")).toDouble()
                : row.value(QStringLiteral("percent")).toDouble();
@@ -4968,6 +4984,8 @@ namespace {
 /// Status plus the first reason worth reading — UsenetQueueModel's cascade.
 [[nodiscard]] QString usenetStatusText(const QCborMap& row)
 {
+    if (const QString dir = row.value(QStringLiteral("missing")).toString(); !dir.isEmpty())
+        return WebServer::tr("Files missing: %1 is not available").arg(dir);
     const QString text = usenetStatusName(usenetRowStatus(row));
     const QString sep = QStringLiteral(" — ");
     if (const QString e = row.value(QStringLiteral("error")).toString(); !e.isEmpty())
@@ -6073,9 +6091,10 @@ QString WebServer::buildUsenetList(const QString& /*sessionId*/, const QUrlQuery
         v[QStringLiteral("UsenetLock")] =
             (hasPw || row.value(QStringLiteral("passwordRequired")).toBool())
                 ? QStringLiteral("<span class=\"un-lock\">&#128274;</span>") : QString();
-        v[QStringLiteral("UsenetStatusIcon")] = usenetStatusIcon(status);
+        const int shown = row.value(QStringLiteral("missing")).toString().isEmpty() ? status : int(UsenetWireStatus::Failed);
+        v[QStringLiteral("UsenetStatusIcon")] = usenetStatusIcon(shown);
         v[QStringLiteral("UsenetStatusKey")] = usenetStatusKey(status);
-        v[QStringLiteral("UsenetRowClass")] = usenetRowClass(status);
+        v[QStringLiteral("UsenetRowClass")] = usenetRowClass(shown);
         v[QStringLiteral("UsenetSize")] = formatByteSize(total);
         v[QStringLiteral("UsenetPercent")] =
             QString::number(std::clamp(usenetShownPercent(row), 0.0, 100.0), 'f', 1);

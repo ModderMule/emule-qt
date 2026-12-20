@@ -172,6 +172,10 @@ std::optional<SingleTransfer::Job> transferJob(const QString& itemId)
     case U::Queued:
     case U::Downloading: break;
     }
+    if (!item->missing.isEmpty()) {
+        j.state = S::Error;
+        j.error = QStringLiteral("folder not available: %1").arg(item->missing);
+    }
     return j;
 }
 
@@ -443,6 +447,8 @@ QCborMap itemToCbor(const usenet::UsenetQueueItem& item)
         {QStringLiteral("stalledReason"),   item.stalledReason},
         // Move to folder: 0-1000 while the copy runs, else -1
         {QStringLiteral("movePermille"),    item.movePermille},
+        // Complete, but the folder of its files is not available (disk unplugged): that folder
+        {QStringLiteral("missing"),         item.missing},
         // How much of the release looks obtainable, combining what the NZB never
         // listed with what no account still holds. **-1 means not assessed**,
         // which the GUI must not render as 100.
@@ -467,7 +473,8 @@ namespace {
 size_t stampOf(const usenet::UsenetQueueItem& item, quint64 changes)
 {
     size_t h = qHashMulti(0, changes, item.name, int(item.status), item.priority, item.category, item.error,
-                          item.passwordRequired, item.nzb.password.isEmpty(), item.stalledReason, item.movePermille);
+                          item.passwordRequired, item.nzb.password.isEmpty(), item.stalledReason, item.movePermille,
+                          item.missing);
     h = qHashMulti(h, item.postPercent, item.postDetail, item.healthPercent, item.healthMissingBytes,
                    item.healthRecoveryBytes, item.healthProbed, item.requestedPar2.size(), item.files.size());
     for (const auto& st : item.files)

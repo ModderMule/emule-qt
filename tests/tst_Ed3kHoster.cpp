@@ -1672,6 +1672,48 @@ private slots:
         QCOMPARE(r.join->item(ids[0])->reason, Ed3kHosterJoin::Reason::Unpacked);
     }
 
+    /// an archive waiting for its set on an unplugged disk is not given up: it waits for the
+    /// disk, the other volume's item is taken up again, then it unpacks
+    void storage_waitingArchiveKept()
+    {
+        Rig r;
+        const QString zip = r.tmp.filePath(QStringLiteral("src.zip"));
+        QVERIFY(writeZip(zip, {{QStringLiteral("k.txt"), QByteArray("kept")}}));
+        QFile zf(zip);
+        QVERIFY(zf.open(QIODevice::ReadOnly));
+        r.resolver.data = zf.readAll();
+        r.resolver.fileName = QStringLiteral("set.zip");
+        const QString stuck = QStringLiteral("https://fake.example/z/k2");
+        r.resolver.quotaUrls = {stuck};   // the other volume: an hour's wait
+        QVERIFY(r.start(true));
+        const auto a = r.join->addLinks(QStringLiteral("https://fake.example/z/k1"), QStringLiteral("KPack"));
+        QCOMPARE(a.size(), 1);
+        QCOMPARE(r.join->addLinks(stuck, {}, r.join->item(a[0])->packageId).size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->item(a[0])->reason, Ed3kHosterJoin::Reason::UnpackWaiting, 60000);
+
+        const QString temp = r.tmp.filePath(QStringLiteral("temp"));
+        const QString off = r.tmp.filePath(QStringLiteral("unplugged"));
+        r.join->stop();
+        eMule::BackgroundFileWriter::instance().flush();
+        QVERIFY(QDir().rename(temp, off));
+        QVERIFY(r.restart());
+        r.join->setStorageCheckMsForTests(0);
+        QCOMPARE(r.join->items().size(), 1);   // the other one's .met is on that disk
+        QTRY_VERIFY_WITH_TIMEOUT(!r.join->item(a[0])->missing.isEmpty(), 10000);
+        QTest::qWait(2500);   // ticks: was "the archive is gone"
+        QCOMPARE(r.join->item(a[0])->reason, Ed3kHosterJoin::Reason::UnpackWaiting);
+
+        QDir(temp).removeRecursively();
+        QVERIFY(QDir().rename(off, temp));
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->items().size(), 2, 10000);
+        QVERIFY(r.join->item(a[0])->missing.isEmpty());
+        QCOMPARE(r.join->item(a[0])->reason, Ed3kHosterJoin::Reason::UnpackWaiting);
+        for (const auto& it : r.join->items())
+            if (it.id != a[0])
+                r.join->remove(it.id, true);
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->item(a[0])->reason, Ed3kHosterJoin::Reason::Unpacked, 60000);
+    }
+
     /// "Move to" of an archive waiting for its set: no refusal, it unpacks into the new folder
     /// (same disk: the archive stays where it waits)
     void extract_waitingArchiveMoveTo()
@@ -3575,6 +3617,62 @@ private slots:
         QVERIFY(id != 0);
         QTRY_COMPARE_WITH_TIMEOUT(r.state(id), Ed3kHosterJoin::State::Complete, 60000);
         QFile f(r.join->item(id)->file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), r.resolver.data);
+    }
+
+    /// a done file whose disk is unplugged at the start: missing, not complete; there again later
+    void storage_doneFileMissingAndBack()
+    {
+        Rig r;
+        r.resolver.data = content(300 * 1024);
+        QVERIFY(r.start(true));
+        const quint32 id = r.completeOne(QStringLiteral("https://fake.example/f/gone"));
+        QVERIFY(id != 0);
+        QVERIFY(r.join->item(id)->missing.isEmpty());
+        const QString incoming = r.tmp.filePath(QStringLiteral("incoming"));
+        const QString off = r.tmp.filePath(QStringLiteral("unplugged"));
+        QVERIFY(QDir().rename(incoming, off));
+        QVERIFY(r.restart());
+        r.join->setStorageCheckMsForTests(0);
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->item(id)->missing, incoming, 10000);
+        QCOMPARE(r.state(id), Ed3kHosterJoin::State::Complete);
+        // removed from the list meanwhile would keep its links; here it stays and comes back
+        QVERIFY(QDir().rename(off, incoming));
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->item(id)->missing.isEmpty(), 10000);
+        QVERIFY(QFileInfo::exists(r.join->item(id)->file));
+
+        // only the file moved away by the user: not missing
+        QVERIFY(QFile::rename(r.join->item(id)->file, r.tmp.filePath(QStringLiteral("mine.bin"))));
+        QTest::qWait(2500);   // two looks
+        QVERIFY(r.join->item(id)->missing.isEmpty());
+    }
+
+    /// an unfinished one fails while its temp disk is gone and goes on by itself after
+    void storage_unfinishedGoesOnByItself()
+    {
+        Rig r;
+        r.resolver.data = content(3 * 1024 * 1024 + 33);
+        r.resolver.stallAt = 1600 * 1024;
+        QVERIFY(r.start(true));
+        r.join->setStorageCheckMsForTests(0);
+        const auto ids = r.join->addLinks(QStringLiteral("https://fake.example/f/tempgone"));
+        QCOMPARE(ids.size(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->item(ids[0])->done >= 1600 * 1024, 20000);   // past a 1 MiB step: kept
+        r.join->pause(ids[0]);
+        eMule::BackgroundFileWriter::instance().flush();
+        const QString temp = r.tmp.filePath(QStringLiteral("temp"));
+        const QString off = r.tmp.filePath(QStringLiteral("unplugged"));
+        QVERIFY(QDir().rename(temp, off));
+        r.resolver.stallAt = 0;
+        r.join->resume(ids[0]);
+        QCOMPARE(r.state(ids[0]), Ed3kHosterJoin::State::Failed);
+        QCOMPARE(r.join->item(ids[0])->missing, temp);
+        QDir(temp).removeRecursively();
+        QVERIFY(QDir().rename(off, temp));
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Complete, 60000);
+        QVERIFY(r.join->item(ids[0])->missing.isEmpty());
+        QFile f(r.join->item(ids[0])->file);
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), r.resolver.data);
     }

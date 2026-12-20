@@ -9,6 +9,7 @@
 
 #include <QCborArray>
 #include <QCborMap>
+#include <QDir>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -58,6 +59,7 @@ private slots:
     void hasCompletedFollowsTheRows();
     void aReplyWithChangesOnly();
     void ed3kSourcesFollowTheFiles();
+    void missingFilesAreNotComplete();
 };
 
 void tst_UsenetQueueModel::aFileWithoutAMapIsDrawnFromItsState()
@@ -170,6 +172,28 @@ void tst_UsenetQueueModel::aReplyWithChangesOnly()
     QCOMPARE(model.findById(b)->status, UsenetRowStatus::Queued);
     QCOMPARE(model.findById(c)->status, UsenetRowStatus::Complete);
     QVERIFY(model.findById(d));
+}
+
+void tst_UsenetQueueModel::missingFilesAreNotComplete()
+{
+    UsenetQueueModel model;
+    const auto row = [](const QString& missing) {
+        QCborMap m = itemMap(3, {fileMap(QStringLiteral("f.mkv"), 10, UsenetFileRowState::Complete)});
+        m[QStringLiteral("percent")] = 100.0;
+        m[QStringLiteral("missing")] = missing;
+        return usenetRowFromCbor(m);
+    };
+    model.setItems({row(QStringLiteral("/Volumes/WD/in"))});
+    const auto at = [&model](int col, int role, const QModelIndex& parent = {}) { return model.index(0, col, parent).data(role); };
+    constexpr int progress = UsenetQueueModel::ColProgress, status = UsenetQueueModel::ColStatus;
+    QCOMPARE(at(progress, Qt::UserRole).toDouble(), 0.0);
+    QCOMPARE(at(progress, kUsenetBarCompleteRole).toBool(), false);
+    QVERIFY(at(status, Qt::DisplayRole).toString().contains(QDir::toNativeSeparators(QStringLiteral("/Volumes/WD/in"))));
+    QCOMPARE(at(progress, kUsenetBarCompleteRole, model.index(0, 0)).toBool(), false);
+    model.setItems({row({})});   // back
+    QCOMPARE(at(progress, Qt::UserRole).toDouble(), 100.0);
+    QCOMPARE(at(progress, kUsenetBarCompleteRole).toBool(), true);
+    QCOMPARE(at(progress, kUsenetBarCompleteRole, model.index(0, 0)).toBool(), true);
 }
 
 void tst_UsenetQueueModel::ed3kSourcesFollowTheFiles()

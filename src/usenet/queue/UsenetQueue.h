@@ -307,6 +307,8 @@ public:
     /// ed3k blocks to them are still queued. No new ones while item.movePermille >= 0.
     using MoveHold = std::function<bool(const QString& itemId)>;
     void setMoveHold(MoveHold hold) { m_moveHold = std::move(hold); }
+    /// Tests: how often the folders of finished releases are looked up.
+    void setPublishedCheckMsForTests(int ms) { m_publishedCheckMs = ms; }
 
     /// Move @p id into category @p category, or out of one with 0.
     bool setItemCategory(const QString& id, int category);
@@ -1036,6 +1038,9 @@ private:
     };
     [[nodiscard]] static DiskProbe probeDisk(const QString& dir);
     void applyDiskProbe(const DiskProbe& probe);
+    /// Are the folders of finished releases there (UsenetQueueItem::missing)? On the pool.
+    void checkPublished();
+    void publishedChecked(const QSet<QString>& asked, const QSet<QString>& gone);
 
     /// Whether @p dir has room to receive a release, for the publish gate.
     /// Unknown reads as "no" for the same reason it does at dispatch: a volume
@@ -1654,6 +1659,9 @@ private:
     };
     QHash<QString, RootRoom> m_rootRoom;
     bool m_diskProbing = false;   ///< the same for the shared folder
+    QElapsedTimer m_publishedClock;   ///< last checkPublished()
+    bool m_publishedProbing = false;
+    int m_publishedCheckMs = 30'000;
     quint64 m_diskProbeGen = 0;   ///< a forced measure outdates the one on the pool
 
     /// Route for every connection the workers open; NoProxy unless the user's
