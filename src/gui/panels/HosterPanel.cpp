@@ -22,6 +22,7 @@
 #include "utils/HosterLinkPrivacy.h"
 #include "panels/LinkGrabberPanel.h"
 #include "panels/HosterUploadsPanel.h"
+#include "panels/HosterPriority.h"
 #include "utils/ClientIcons.h"
 #include "utils/Clipboard.h"
 #include "utils/ContainerDrop.h"
@@ -93,7 +94,8 @@ using Ipc::IpcMsgType;
 
 namespace {
 
-enum Column { ColName, ColSize, ColProgress, ColSpeed, ColHoster, ColStatus, ColSource, ColNumber, ColRemaining, ColCount };   // append only: saved layouts
+enum Column { ColName, ColSize, ColProgress, ColSpeed, ColHoster, ColStatus, ColSource, ColNumber, ColRemaining, ColPriority,
+              ColCount };   // append only: saved layouts
 
 /// ColName data: the item id (0 on a package row) and the package id of a package row
 constexpr int kItemIdRole = Qt::UserRole + 1;
@@ -125,6 +127,12 @@ constexpr int kReasonHosterQuota = 9;
 constexpr int kReasonUnpacked = 32;
 constexpr int kReasonUnpackFailed = 33;
 constexpr int kReasonUnpackPassword = 34;
+
+/// The Priority cell: text and icon of @p own, nothing at Default; sorted by @p effective.
+void setPriorityCell(QTreeWidgetItem* row, int own, int effective, const QString& tip = {})
+{
+    gui::setHosterPriorityCell(row, ColPriority, own, effective, tip);
+}
 
 /// The folder of its files that is not available (disk unplugged); empty: all there.
 QString missingFolder(const QCborMap& it)
@@ -502,7 +510,8 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_tree->setObjectName(QStringLiteral("hosterList"));
     m_tree->setColumnCount(ColCount);
     m_tree->setHeaderLabels({tr("File Name"), tr("Size"), tr("Progress"), tr("Speed"), tr("Hoster"), tr("Status"),
-                             tr("Source"), tr("Number"), tr("Remaining")});
+                             tr("Source"), tr("Number"), tr("Remaining"), tr("Priority")});
+    m_tree->headerItem()->setToolTip(ColPriority, tr("Which queued download starts first (Default: its package's)"));
     m_tree->headerItem()->setToolTip(ColNumber, tr("The order the downloads were added in"));
     m_tree->setRootIsDecorated(true);   // packages hold their items
     m_tree->setUniformRowHeights(true);
@@ -1148,7 +1157,8 @@ void HosterPanel::updatePackage(qint64 id)
     setHosterIcon(row, hosts.size() == 1 ? hosts.constFirst() : QString());
     // its unfinished items may not be in yet: not "Complete" while the core reads them
     QString status = complete != total ? tr("%1 of %2 complete").arg(complete).arg(total)
-                     : m_loadingItems  ? tr("%1 complete, loading unfinished items...").arg(complete)
+                     : m_loadingItems && (m_loadingAll || m_loadingPackages.contains(id))
+                         ? tr("%1 complete, loading unfinished items...").arg(complete)
                                        : stateText(kStateComplete);
     if (moveWeight > 0)
         status = TorrentListModel::tr("Moving") + QStringLiteral(", ") + status;
@@ -1158,6 +1168,9 @@ void HosterPanel::updatePackage(qint64 id)
         status = tr("Files missing") + QStringLiteral(", ") + status;
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
+    const int pkgPrio = int(m_items.value(row->child(0)->data(ColName, kItemIdRole).toLongLong())
+                                .value(QStringLiteral("packagePriority")).toInteger());
+    setPriorityCell(row, pkgPrio, pkgPrio);
     syncPackageVisibility(row);
 }
 
@@ -1208,6 +1221,10 @@ void HosterPanel::fillRow(QTreeWidgetItem* row, const QCborMap& it)
         status = tr("Files missing: %1 is not available").arg(QDir::toNativeSeparators(missing));
     row->setText(ColStatus, status);
     row->setToolTip(ColStatus, status);
+    const int prio = int(it.value(QStringLiteral("priority")).toInteger());
+    const int pkgPrio = int(it.value(QStringLiteral("packagePriority")).toInteger());
+    setPriorityCell(row, prio, prio != 0 ? prio : pkgPrio,
+                    prio == 0 && pkgPrio != 0 ? gui::hosterPriorityFollowsTip(pkgPrio) : QString());
     const bool known = it.value(QStringLiteral("verified")).toBool();
     if (it.value(QStringLiteral("proxyCache")).toBool()) {
         const QString served = servedStatusText(it);
@@ -1306,6 +1323,25 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     // from the first link again; skipped puzzles are asked again
     QAction* retry = menu.addAction(menuIcon("Restore.ico"), tr("Retry"));
     QAction* password = menu.addAction(menuIcon("Security.ico"), tr("Set Password…"));
+    // JD's priority: a package row sets the package's (its items at Default follow), an item row its own
+    QList<qint64> prioPackages;
+    QList<qint64> prioItems;
+    QSet<int> prioNow;
+    for (const QTreeWidgetItem* r : selection) {
+        if (r->data(ColName, kServedRole).toBool())
+            continue;
+        const qint64 itemId = r->data(ColName, kItemIdRole).toLongLong();
+        const qint64 pkgId = r->data(ColName, kPackageIdRole).toLongLong();
+        if (itemId == 0 && pkgId > 0 && pkgId < kCacheBase && r->childCount() > 0) {
+            prioPackages << pkgId;
+            prioNow << int(m_items.value(r->child(0)->data(ColName, kItemIdRole).toLongLong())
+                               .value(QStringLiteral("packagePriority")).toInteger());
+        } else if (itemId > 0 && itemId < kCacheBase && m_items.contains(itemId) && !prioItems.contains(itemId)) {
+            prioItems << itemId;
+            prioNow << int(m_items.value(itemId).value(QStringLiteral("priority")).toInteger());
+        }
+    }
+    QActionGroup* prioGroup = gui::addHosterPriorityMenu(menu, prioNow, !prioPackages.isEmpty() || !prioItems.isEmpty());
     // hoster proxies (proxy.md): only with the switch on, or for what uses them already
     QList<qint64> proxyIds;
     QList<qint64> proxyStopIds;
@@ -1399,7 +1435,9 @@ void HosterPanel::showContextMenu(const QPoint& pos)
         for (QAction* a : menu.actions())
             a->setEnabled(false);
     QAction* chosen = menu.exec(m_tree->viewport()->mapToGlobal(pos));
-    if (chosen == preview && previewId != 0)
+    if (chosen && chosen->actionGroup() == prioGroup)
+        setPriority(prioPackages, prioItems, chosen->data().toInt());
+    else if (chosen == preview && previewId != 0)
         previewItem(previewId);
     else if (chosen == pause)
         act(QStringLiteral("pause"));
@@ -1461,6 +1499,26 @@ void HosterPanel::act(const QString& op)
     req.append(list);
     req.append(op);
     m_ipc->sendRequest(std::move(req));
+}
+
+void HosterPanel::setPriority(const QList<qint64>& packages, const QList<qint64>& items, int priority)
+{
+    if (!m_ipc)
+        return;
+    const auto send = [this, priority](const QList<qint64>& ids, const QString& op) {
+        if (ids.isEmpty())
+            return;
+        QCborArray list;
+        for (const qint64 id : ids)
+            list.append(id);
+        IpcMessage req(IpcMsgType::HosterAction);
+        req.append(list);
+        req.append(op);
+        req.append(qint64(priority));
+        m_ipc->sendRequest(std::move(req));
+    };
+    send(packages, QStringLiteral("packagePriority"));
+    send(items, QStringLiteral("priority"));
 }
 
 void HosterPanel::proxyDownload(const QList<qint64>& ids)
@@ -1772,10 +1830,22 @@ void HosterPanel::applyStatus(const QCborMap& st)
     }
     // unfinished items still read from the temp dirs (a slow mount: minutes)
     const QCborMap loading = h.value(QStringLiteral("loading")).toMap();
-    if (const bool on = !loading.isEmpty(); on != m_loadingItems) {
+    const bool on = !loading.isEmpty();
+    const bool all = on && loading.value(QStringLiteral("all")).toBool();
+    QSet<qint64> pkgs;
+    for (const QCborValue& v : loading.value(QStringLiteral("packages")).toArray())
+        pkgs.insert(v.toInteger());
+    if (on != m_loadingItems || all != m_loadingAll || pkgs != m_loadingPackages) {
+        if (on != m_loadingItems || all != m_loadingAll) {
+            for (auto it = m_packages.cbegin(); it != m_packages.cend(); ++it)
+                m_bulkPackages.insert(it.key());
+        } else {
+            m_bulkPackages.unite(pkgs - m_loadingPackages);
+            m_bulkPackages.unite(m_loadingPackages - pkgs);
+        }
         m_loadingItems = on;
-        for (auto it = m_packages.cbegin(); it != m_packages.cend(); ++it)
-            m_bulkPackages.insert(it.key());
+        m_loadingAll = all;
+        m_loadingPackages = std::move(pkgs);
         updateBulkPackages();
     }
     QString text;

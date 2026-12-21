@@ -47,6 +47,18 @@ int DaemonHosterWebBackend::actionMany(const QList<quint32>& ids, const QString&
     return r ? int(r->toMap().value(QStringLiteral("done")).toInteger()) : 0;
 }
 
+int DaemonHosterWebBackend::setPriority(const QList<quint32>& packageIds, const QList<quint32>& ids, int priority)
+{
+    const auto send = [priority](const QList<quint32>& list, const QString& op) {
+        QCborArray a;
+        for (const quint32 id : list)
+            a.append(qint64(id));
+        const auto r = list.isEmpty() ? std::nullopt : ask(IpcMsgType::HosterAction, {a, op, qint64(priority)});
+        return r ? int(r->toMap().value(QStringLiteral("done")).toInteger()) : 0;
+    };
+    return send(packageIds, QStringLiteral("packagePriority")) + send(ids, QStringLiteral("priority"));
+}
+
 void DaemonHosterWebBackend::openContainer(const QByteArray& data, const QString& fileName,
                                            std::function<void(int added, const QString& error)> done)
 {

@@ -17,6 +17,7 @@
 #include <QWidget>
 
 class QLabel;
+class QMenu;
 class QPushButton;
 class QTreeWidgetItem;
 
@@ -68,6 +69,8 @@ private:
     void removePackage(qint64 id);
     void updatePackage(qint64 id);
     void fillLink(QTreeWidgetItem* row, const QCborMap& k);
+    /// The Priority cell of link @p k: its own, else (sorted, tooltip) its package's.
+    void setLinkPriority(QTreeWidgetItem* row, const QCborMap& k) const;
     void setCrawling(int n);
     void showContextMenu(const QPoint& pos);
     void onItemChanged(QTreeWidgetItem* row, int column);
@@ -89,6 +92,8 @@ private:
     void openInBrowser();
     /// Sends @p req; a refusal is shown.
     void send(Ipc::IpcMessage req);
+    /// The qualities of media link @p linkId into @p menu; a pick switches it and the selected links.
+    void addQualityMenu(QMenu* menu, qint64 linkId);
 
     QPointer<IpcClient> m_ipc;
     ListTreeWidget* m_tree = nullptr;

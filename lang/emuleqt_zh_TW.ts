@@ -2133,7 +2133,7 @@ Has comments</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5994"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6049"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -17136,7 +17136,7 @@ Towards it: %2</source>
 <context>
     <name>eMule::HosterPanel</name>
     <message>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="+201"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="+209"/>
         <source>Finding a resolver</source>
         <translation>正在尋找解析器</translation>
     </message>
@@ -17179,7 +17179,42 @@ Towards it: %2</source>
         <translation>已暫停</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location filename="../src/gui/panels/HosterPriority.h" line="+26"/>
+        <source>Highest</source>
+        <translation>最高</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Higher</source>
+        <translation>較高</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>High</source>
+        <translation>高</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Low</source>
+        <translation>低</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lower</source>
+        <translation>較低</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lowest</source>
+        <translation>最低</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Default</source>
+        <translation>預設</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-39"/>
         <location line="+40"/>
         <location line="+16"/>
         <source>Complete</source>
@@ -17454,12 +17489,23 @@ Towards it: %2</source>
         <translation>剩餘</translation>
     </message>
     <message>
+        <location line="+0"/>
+        <location filename="../src/gui/panels/HosterPriority.h" line="+28"/>
+        <source>Priority</source>
+        <translation>優先權</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Which queued download starts first (Default: its package&apos;s)</source>
+        <translation>哪個排隊的下載先開始（預設：跟隨其套件）</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>The order the downloads were added in</source>
         <translation>下載的新增順序</translation>
     </message>
     <message>
-        <location line="+645"/>
+        <location line="+646"/>
         <source>%1 complete, loading unfinished items...</source>
         <translation>已完成 %1 個，正在載入未完成的項目...</translation>
     </message>
@@ -17469,12 +17515,17 @@ Towards it: %2</source>
         <translation>檔案遺失</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+53"/>
         <source>Files missing: %1 is not available</source>
         <translation>檔案遺失：%1 無法使用</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location filename="../src/gui/panels/HosterPriority.h" line="-17"/>
+        <source>Follows its package: %1</source>
+        <translation>跟隨其套件：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="+95"/>
         <source>Pre&amp;view</source>
         <translation>預覽(&amp;V)</translation>
     </message>
@@ -17489,7 +17540,7 @@ Towards it: %2</source>
         <translation>繼續(&amp;R)</translation>
     </message>
     <message>
-        <location line="+479"/>
+        <location line="+532"/>
         <source>Loading unfinished items: listing the temp folders...</source>
         <translation>正在載入未完成的項目：正在列出暫存資料夾...</translation>
     </message>
@@ -17508,7 +17559,7 @@ Towards it: %2</source>
         <translation type="vanished">壓縮檔需要密碼</translation>
     </message>
     <message>
-        <location line="-1718"/>
+        <location line="-1780"/>
         <source>Hoster downloads</source>
         <translation>檔案空間下載</translation>
     </message>
@@ -17525,7 +17576,7 @@ Towards it: %2</source>
         <translation type="vanished">代理下載...</translation>
     </message>
     <message>
-        <location line="+1020"/>
+        <location line="+1070"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>代理會得知該連結和您的位址。繼續？</translation>
     </message>
@@ -17557,7 +17608,7 @@ Continue?</source>
         <translation type="vanished">已暫停，按「繼續」開始代理下載</translation>
     </message>
     <message>
-        <location line="+368"/>
+        <location line="+380"/>
         <source>Clipboard</source>
         <translation>剪貼簿</translation>
     </message>
@@ -17620,7 +17671,7 @@ Continue?</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location line="-1659"/>
+        <location line="-1721"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>找不到此檔案空間的進階帳號上傳者，將重試</translation>
     </message>
@@ -17641,24 +17692,24 @@ Continue?</source>
         <translation type="vanished">無法連線至代理，將重試</translation>
     </message>
     <message>
-        <location line="+1022"/>
+        <location line="+1050"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>啟用點數代理下載...</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+168"/>
+        <location line="+190"/>
         <location line="+5"/>
         <source>Disable Credit Proxy Download</source>
         <translation>停用點數代理下載</translation>
     </message>
     <message>
-        <location line="-172"/>
+        <location line="-194"/>
         <source>Credit Proxy Details...</source>
         <translation>點數代理詳細資料...</translation>
     </message>
     <message>
-        <location line="+150"/>
+        <location line="+172"/>
         <location line="+7"/>
         <source>Enable Credit Proxy Download</source>
         <translation>啟用點數代理下載</translation>
@@ -17669,7 +17720,7 @@ Continue?</source>
         <translation>已暫停，按「繼續」開始點數代理下載</translation>
     </message>
     <message>
-        <location line="+455"/>
+        <location line="+467"/>
         <source>Links of %1</source>
         <translation>%1 中的連結</translation>
     </message>
@@ -17712,12 +17763,12 @@ Continue?</source>
         <translation type="vanished">新增連結...</translation>
     </message>
     <message>
-        <location line="-692"/>
+        <location line="-745"/>
         <source>Retry</source>
         <translation>重試</translation>
     </message>
     <message>
-        <location line="+488"/>
+        <location line="+541"/>
         <source>JDownloader %1</source>
         <translation>JDownloader %1</translation>
     </message>
@@ -17726,7 +17777,7 @@ Continue?</source>
         <translation type="vanished">選項...</translation>
     </message>
     <message>
-        <location line="-1291"/>
+        <location line="-1353"/>
         <source>File Name</source>
         <translation>檔案名稱</translation>
     </message>
@@ -17761,7 +17812,7 @@ Continue?</source>
         <translation>來源</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+46"/>
         <source>Add hoster links...</source>
         <translation>新增檔案空間連結...</translation>
     </message>
@@ -17800,23 +17851,23 @@ Continue?</source>
     <message>
         <location line="+37"/>
         <location line="+16"/>
-        <location line="+1232"/>
+        <location line="+1293"/>
         <source>Not connected to the eMule core.</source>
         <translation>未連線到 eMule 核心。</translation>
     </message>
     <message>
-        <location line="-1248"/>
+        <location line="-1309"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1103"/>
+        <location line="+1164"/>
         <source>Open DLC</source>
         <translation>開啟 DLC</translation>
     </message>
     <message>
-        <location line="-1169"/>
+        <location line="-1230"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>無法讀取 %1。</translation>
@@ -17861,12 +17912,12 @@ Continue?</source>
         <translation>已完成 %1/%2</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+48"/>
         <source>Mirror %1 of %2</source>
         <translation>鏡像 %1 / %2</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+45"/>
         <source>ed3k + link</source>
         <translation>ed3k + 連結</translation>
     </message>
@@ -17882,7 +17933,7 @@ Continue?</source>
         <translation>ed3k 已知:每個區塊均經驗證,有節點協助</translation>
     </message>
     <message>
-        <location line="-933"/>
+        <location line="-942"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>正在尋找此檔案空間的點數代理</translation>
     </message>
@@ -17965,7 +18016,7 @@ Continue?</source>
     </message>
     <message>
         <location line="+120"/>
-        <location line="+1643"/>
+        <location line="+1705"/>
         <source>Downloads (%1)</source>
         <translation>下載 (%1)</translation>
     </message>
@@ -17974,12 +18025,12 @@ Continue?</source>
         <translation type="vanished">顯示代理快取</translation>
     </message>
     <message>
-        <location line="-1599"/>
+        <location line="-1661"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>您的託管帳戶為 ed3k 節點取得的檔案（託管代理），唯讀</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+102"/>
         <source>Uploads</source>
         <translation>上傳</translation>
     </message>
@@ -17999,7 +18050,7 @@ Continue?</source>
         <translation>為 %1 的託管代理</translation>
     </message>
     <message>
-        <location line="+203"/>
+        <location line="+211"/>
         <source>proxy cache</source>
         <translation>代理快取</translation>
     </message>
@@ -18052,13 +18103,13 @@ Continue?</source>
         <translation type="vanished">繼續</translation>
     </message>
     <message>
-        <location line="-668"/>
-        <location line="+767"/>
+        <location line="-676"/>
+        <location line="+794"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location line="-1040"/>
+        <location line="-1068"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>壓縮檔需要密碼（設定密碼…）</translation>
     </message>
@@ -18171,35 +18222,35 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1430"/>
+        <location line="+1492"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1416"/>
-        <location line="+888"/>
+        <location line="-1478"/>
+        <location line="+916"/>
         <source>Add Links...</source>
         <translation>新增連結...</translation>
     </message>
     <message>
-        <location line="-887"/>
+        <location line="-915"/>
         <source>Links to files at hosters, one per line</source>
         <translation>檔案空間上檔案的連結，每行一個</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+886"/>
+        <location line="+914"/>
         <source>Open DLC...</source>
         <translation>開啟 DLC...</translation>
     </message>
     <message>
-        <location line="-885"/>
+        <location line="-913"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>新增連結容器（.dlc、.rsdf、.ccf）中的連結；也可以將其拖放到此處</translation>
     </message>
     <message>
-        <location line="+738"/>
-        <location line="+46"/>
+        <location line="+743"/>
+        <location line="+50"/>
         <source>not verified</source>
         <translation>未驗證</translation>
     </message>
@@ -18238,7 +18289,7 @@ Continue?</source>
         <translation type="vanished">透過代理下載...</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+38"/>
         <source>Others with a premium account fetch the file for you, paid with credits</source>
         <translation>擁有進階會員帳戶的其他人為您取得檔案，以點數付費</translation>
     </message>
@@ -18252,12 +18303,12 @@ Continue?</source>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+84"/>
+        <location line="+86"/>
         <source>Remove and delete file</source>
         <translation>移除並刪除檔案</translation>
     </message>
     <message>
-        <location line="-82"/>
+        <location line="-84"/>
         <source>Copy link</source>
         <translation>複製連結</translation>
     </message>
@@ -18277,7 +18328,7 @@ Continue?</source>
         <translation>貼上連結</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+67"/>
         <source>Delete the selected files from disk?</source>
         <translation>要從磁碟刪除所選檔案嗎?</translation>
     </message>
@@ -18320,7 +18371,7 @@ Continue?</source>
 是否繼續？</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+218"/>
         <source>The last code was not accepted (it may have expired). Use the newest one you got.</source>
         <translation>上一個代碼未被接受（可能已過期）。請使用您收到的最新代碼。</translation>
     </message>
@@ -18375,7 +18426,7 @@ Continue?</source>
         <translation>資料夾</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+48"/>
         <source>Downloads from hosters are off (Options, ed3k, Hoster).</source>
         <translation>檔案空間下載已關閉(選項 &gt; ed3k &gt; 檔案空間)。</translation>
     </message>
@@ -19488,7 +19539,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1547"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1549"/>
         <source>The core&apos;s certificate changed</source>
         <translation>核心的憑證已變更</translation>
     </message>
@@ -21478,24 +21529,24 @@ Post anyway?</source>
 <context>
     <name>eMule::LinkGrabberPanel</name>
     <message>
-        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+111"/>
-        <location line="+116"/>
+        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+113"/>
+        <location line="+127"/>
         <location line="+9"/>
-        <location line="+397"/>
+        <location line="+440"/>
         <location line="+2"/>
         <location line="+5"/>
-        <location line="+134"/>
+        <location line="+139"/>
         <source>Link Grabber</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-656"/>
-        <location line="+386"/>
+        <location line="-715"/>
+        <location line="+434"/>
         <source>Add Links...</source>
         <translation>新增連結...</translation>
     </message>
     <message>
-        <location line="-385"/>
+        <location line="-433"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>要解析到清單中的連結，每行一個</translation>
     </message>
@@ -21511,12 +21562,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+45"/>
+        <location line="+47"/>
         <source>Clear</source>
         <translation>清除</translation>
     </message>
     <message>
-        <location line="-44"/>
+        <location line="-46"/>
         <source>Removes every link and stops the crawling</source>
         <translation>移除所有連結並停止解析</translation>
     </message>
@@ -21556,6 +21607,27 @@ Post anyway?</source>
         <translation>下載資料夾</translation>
     </message>
     <message>
+        <location line="+0"/>
+        <location line="+395"/>
+        <source>Quality</source>
+        <translation>畫質</translation>
+    </message>
+    <message>
+        <location line="-395"/>
+        <source>Priority</source>
+        <translation>優先權</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Which queued download starts first (Default: its package&apos;s); the downloads keep it</source>
+        <translation>哪個排隊的下載先開始（預設：跟隨其套件）；下載會保留此優先順序</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Media links: the quality downloaded (double-click to change)</source>
+        <translation>媒體連結：下載的畫質（按兩下可變更）</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>The order the links were added in</source>
         <translation>連結的新增順序</translation>
@@ -21571,7 +21643,7 @@ Post anyway?</source>
         <translation>要從 LinkGrabber 中移除所有連結嗎？</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+24"/>
         <source>Clipboard</source>
         <translation>剪貼簿</translation>
     </message>
@@ -21626,7 +21698,7 @@ Post anyway?</source>
         <translation type="vanished">沒有新連結：文字中未找到連結，或全部已在清單中。</translation>
     </message>
     <message>
-        <location line="+171"/>
+        <location line="+175"/>
         <source>Archive passwords: %1</source>
         <translation>壓縮檔密碼：%1</translation>
     </message>
@@ -21637,12 +21709,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+62"/>
+        <location line="+68"/>
         <source>%1 online</source>
         <translation>在線上 %1</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-66"/>
         <source>%1 offline</source>
         <translation>離線 %1</translation>
     </message>
@@ -21677,7 +21749,7 @@ Post anyway?</source>
         <translation>已在下載清單中</translation>
     </message>
     <message numerus="yes">
-        <location line="+19"/>
+        <location line="+25"/>
         <source>%n link(s) in %1 package(s)</source>
         <translation>
             <numerusform>%1 個包中的 %n 個連結</numerusform>
@@ -21711,9 +21783,14 @@ Post anyway?</source>
         <translation>下載到...</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Merge into New Package...</source>
         <translation>合併到新包...</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Merge Packages...</source>
+        <translation>合併套件...</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -21736,7 +21813,7 @@ Post anyway?</source>
         <translation>重新檢查</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+27"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
@@ -21767,17 +21844,17 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+258"/>
+        <location line="+269"/>
         <source>Open in Browser</source>
         <translation>在瀏覽器中開啟</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-264"/>
         <source>Stop Crawling</source>
         <translation>停止解析</translation>
     </message>
     <message numerus="yes">
-        <location line="+129"/>
+        <location line="+135"/>
         <source>%n link(s) not started: the hoster download list is full. Remove finished downloads, or raise ed3k: hoster: maxItems in preferences.yml.</source>
         <translation>
             <numerusform>%n 個連結未啟動：網盤下載清單已滿。請移除已完成的下載，或在 preferences.yml 中調高 ed3k: hoster: maxItems。</numerusform>
@@ -21795,12 +21872,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+62"/>
+        <location line="+68"/>
         <source>Package name:</source>
         <translation>包名稱：</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-49"/>
         <source>Set Passwords</source>
         <translation>設定密碼</translation>
     </message>
@@ -21817,9 +21894,14 @@ Post anyway?</source>
         <translation>下載到</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+26"/>
         <source>Merge into New Package</source>
         <translation>合併到新包</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Merge Packages</source>
+        <translation>合併套件</translation>
     </message>
     <message numerus="yes">
         <location line="+47"/>
@@ -38189,8 +38271,8 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-637"/>
-        <location line="+41"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-697"/>
+        <location line="+44"/>
         <source>Moving</source>
         <translation>正在移動</translation>
     </message>
@@ -41045,8 +41127,8 @@ A password is set for this release.</source>
 <context>
     <name>eMule::WebServer</name>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4956"/>
-        <location line="+4756"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-5011"/>
+        <location line="+4811"/>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
@@ -41055,14 +41137,14 @@ A password is set for this release.</source>
         <translation>工作階段已過期 — 請重新登入</translation>
     </message>
     <message>
-        <location line="-4811"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+129"/>
+        <location line="-4866"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+131"/>
         <source>Guests cannot add downloads</source>
         <translation>訪客無法加入下載</translation>
     </message>
     <message>
         <location line="+849"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+192"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+197"/>
         <source>Torrent</source>
         <translation>種子</translation>
     </message>
@@ -41101,15 +41183,15 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+31"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-175"/>
-        <location line="+380"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-176"/>
+        <location line="+382"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-274"/>
-        <location line="+357"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-275"/>
+        <location line="+358"/>
         <source>Size</source>
         <translation>大小</translation>
     </message>
@@ -41120,8 +41202,8 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+39"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-535"/>
-        <location line="+364"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-541"/>
+        <location line="+370"/>
         <source>Download</source>
         <translation>下載</translation>
     </message>
@@ -41195,7 +41277,7 @@ A password is set for this release.</source>
     </message>
     <message numerus="yes">
         <location line="+294"/>
-        <location line="+1447"/>
+        <location line="+1470"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+380"/>
         <source>%n download(s) added</source>
         <translation>
@@ -41203,7 +41285,7 @@ A password is set for this release.</source>
         </translation>
     </message>
     <message>
-        <location line="-1390"/>
+        <location line="-1413"/>
         <source>Not sent yet — the search is waiting (%1) and starts by itself.</source>
         <translation>尚未送出 — 搜尋正在等待（%1），會自動開始。</translation>
     </message>
@@ -41245,20 +41327,20 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+2891"/>
+        <location line="+2946"/>
         <source>Web Control Panel</source>
         <translation>Web 控制台</translation>
     </message>
     <message>
-        <location line="-2883"/>
-        <location line="+875"/>
+        <location line="-2938"/>
+        <location line="+889"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-104"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-45"/>
         <source>Not connected</source>
         <translation>未連線</translation>
     </message>
     <message>
-        <location line="-874"/>
+        <location line="-888"/>
         <source>Blocked: network interface not available</source>
         <translation>已封鎖：網路介面無法使用</translation>
     </message>
@@ -41269,14 +41351,14 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+495"/>
+        <location line="+509"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+525"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-133"/>
         <source>Connected</source>
         <translation>已連線</translation>
     </message>
     <message>
-        <location line="-495"/>
+        <location line="-509"/>
         <location line="+380"/>
         <source>Disconnected</source>
         <translation>已中斷連線</translation>
@@ -41290,14 +41372,14 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+216"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-333"/>
-        <location line="+369"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-339"/>
+        <location line="+375"/>
         <source>Downloads</source>
         <translation>下載</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-139"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-140"/>
         <source>Uploads</source>
         <translation>上傳</translation>
     </message>
@@ -41309,15 +41391,15 @@ A password is set for this release.</source>
     <message>
         <location line="+1"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-19"/>
-        <location line="+347"/>
+        <location line="+348"/>
         <source>Time</source>
         <translation>時間</translation>
     </message>
     <message>
         <location line="+1"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+124"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-523"/>
-        <location line="+385"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-527"/>
+        <location line="+389"/>
         <source>KB/s</source>
         <translation>KB/s</translation>
     </message>
@@ -41388,21 +41470,21 @@ A password is set for this release.</source>
     <message>
         <location line="+4"/>
         <location line="+45"/>
-        <location line="+20"/>
-        <location line="+701"/>
+        <location line="+34"/>
+        <location line="+742"/>
         <location line="+1266"/>
         <source>Queued</source>
         <translation>佇列中</translation>
     </message>
     <message>
-        <location line="-2029"/>
+        <location line="-2084"/>
         <source>Downloading metadata</source>
         <translation>正在下載中繼資料</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+43"/>
-        <location line="+720"/>
+        <location line="+775"/>
         <location line="+1264"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-587"/>
         <location line="+135"/>
@@ -41411,10 +41493,10 @@ A password is set for this release.</source>
         <translation>下載中</translation>
     </message>
     <message>
-        <location line="-2033"/>
+        <location line="-2088"/>
         <location line="+9"/>
         <location line="+42"/>
-        <location line="+719"/>
+        <location line="+774"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-134"/>
         <location line="+135"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+114"/>
@@ -41422,8 +41504,8 @@ A password is set for this release.</source>
         <translation>已暫停</translation>
     </message>
     <message>
-        <location line="-718"/>
-        <location line="+719"/>
+        <location line="-773"/>
+        <location line="+774"/>
         <location line="+1092"/>
         <location line="+169"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-133"/>
@@ -41433,11 +41515,11 @@ A password is set for this release.</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location line="-1976"/>
-        <location line="+716"/>
+        <location line="-2031"/>
+        <location line="+771"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-134"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-320"/>
-        <location line="+371"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-326"/>
+        <location line="+377"/>
         <source>Failed</source>
         <translation>失敗</translation>
     </message>
@@ -41458,15 +41540,15 @@ A password is set for this release.</source>
         <translation>解壓縮中</translation>
     </message>
     <message>
-        <location line="-771"/>
+        <location line="-826"/>
         <location line="+42"/>
-        <location line="+23"/>
-        <location line="+707"/>
+        <location line="+37"/>
+        <location line="+748"/>
         <source>Checking</source>
         <translation>檢查中</translation>
     </message>
     <message>
-        <location line="-1041"/>
+        <location line="-1096"/>
         <source>Incoming (eD2K)</source>
         <translation>接收 (eD2K)</translation>
     </message>
@@ -41482,14 +41564,14 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+141"/>
+        <location line="+155"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+137"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-2"/>
         <source>Error</source>
         <translation>錯誤</translation>
     </message>
     <message>
-        <location line="-140"/>
+        <location line="-154"/>
         <source>Moving</source>
         <translation>正在移動</translation>
     </message>
@@ -41546,7 +41628,31 @@ A password is set for this release.</source>
         <translation>無解析器</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-577"/>
+        <source>Higher</source>
+        <translation>較高</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+25"/>
+        <source>Lower</source>
+        <translation>較低</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
+        <source>Lowest</source>
+        <translation>最低</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-66"/>
+        <source>Default</source>
+        <translation>預設</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Sending</source>
         <translation>正在傳送</translation>
     </message>
@@ -41595,7 +41701,7 @@ A password is set for this release.</source>
         </translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+128"/>
         <source>%1 credits</source>
         <translation>%1 額度</translation>
     </message>
@@ -41605,10 +41711,10 @@ A password is set for this release.</source>
         <translation>自己的帳戶</translation>
     </message>
     <message>
-        <location line="-796"/>
-        <location line="+797"/>
+        <location line="-819"/>
+        <location line="+820"/>
         <location line="+43"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+6"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+623"/>
         <source>Yes</source>
         <translation>是</translation>
     </message>
@@ -41644,29 +41750,34 @@ A password is set for this release.</source>
         </translation>
     </message>
     <message>
-        <location line="-1364"/>
-        <location line="+1394"/>
-        <location line="+1082"/>
+        <location line="-1387"/>
+        <location line="+1417"/>
+        <location line="+1114"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-167"/>
         <location line="+58"/>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location line="-2085"/>
-        <location line="+837"/>
+        <location line="-2140"/>
+        <location line="+858"/>
         <location line="+39"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+176"/>
         <source>Files missing</source>
         <translation>檔案遺失</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-46"/>
+        <source>Follows its package: %1</source>
+        <translation>跟隨其套件：%1</translation>
+    </message>
+    <message>
+        <location line="+42"/>
         <source>%1 of %2 complete</source>
         <translation>已完成 %1/%2</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+133"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-213"/>
         <location line="+8"/>
         <location line="+12"/>
@@ -41689,14 +41800,15 @@ A password is set for this release.</source>
         <translation>%2 個種子中有 %1 個未執行。</translation>
     </message>
     <message>
-        <location line="+50"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-261"/>
+        <location line="+54"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-262"/>
         <source>The link may carry your login or session.</source>
         <translation>該連結可能包含您的登入資訊或工作階段。</translation>
     </message>
     <message>
         <location line="+6"/>
         <location line="+12"/>
+        <location line="+28"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+180"/>
         <source>%1 of %2 download(s) did not take it.</source>
         <translation>%2 個下載中有 %1 個未執行。</translation>
@@ -41739,13 +41851,13 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+158"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+378"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+379"/>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
     <message>
-        <location line="-1337"/>
-        <location line="+1345"/>
+        <location line="-1392"/>
+        <location line="+1400"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-79"/>
         <source>Files missing: %1 is not available</source>
         <translation>檔案遺失：%1 無法使用</translation>
@@ -41808,7 +41920,7 @@ A password is set for this release.</source>
     <message>
         <location line="+72"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-111"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-338"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-339"/>
         <source>Usenet engine unavailable</source>
         <translation>Usenet 引擎無法使用</translation>
     </message>
@@ -41823,24 +41935,26 @@ A password is set for this release.</source>
         <translation>非常高</translation>
     </message>
     <message>
-        <location line="-1483"/>
+        <location line="-1538"/>
         <location line="+463"/>
-        <location line="+1021"/>
+        <location line="+41"/>
+        <location line="+1035"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-507"/>
         <location line="+137"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-206"/>
-        <location line="+380"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-211"/>
+        <location line="+386"/>
         <source>High</source>
         <translation>高</translation>
     </message>
     <message>
-        <location line="-1483"/>
+        <location line="-1538"/>
         <location line="+458"/>
-        <location line="+1026"/>
+        <location line="+46"/>
+        <location line="+1035"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-138"/>
         <location line="+137"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-357"/>
-        <location line="+390"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-361"/>
+        <location line="+394"/>
         <source>Low</source>
         <translation>低</translation>
     </message>
@@ -41850,13 +41964,13 @@ A password is set for this release.</source>
         <translation>非常低</translation>
     </message>
     <message>
-        <location line="-1485"/>
+        <location line="-1540"/>
         <location line="+460"/>
-        <location line="+1026"/>
+        <location line="+1081"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-133"/>
         <location line="+136"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-363"/>
-        <location line="+386"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-365"/>
+        <location line="+388"/>
         <source>Normal</source>
         <translation>普通</translation>
     </message>
@@ -41912,21 +42026,21 @@ A password is set for this release.</source>
         <translation>未選取任何項目</translation>
     </message>
     <message>
-        <location line="-2086"/>
-        <location line="+2225"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-533"/>
-        <location line="+358"/>
+        <location line="-2141"/>
+        <location line="+2280"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-540"/>
+        <location line="+365"/>
         <source>All</source>
         <translation>全部</translation>
     </message>
     <message>
-        <location line="-1501"/>
+        <location line="-1542"/>
         <source>Via credit proxy</source>
         <translation>經由點數代理</translation>
     </message>
     <message>
-        <location line="-857"/>
-        <location line="+2359"/>
+        <location line="-871"/>
+        <location line="+2414"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+245"/>
         <location line="+272"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+167"/>
@@ -41992,7 +42106,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>應用程式語言（%1）</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-544"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-552"/>
         <source>(still scanning)</source>
         <translation>（仍在掃描）</translation>
     </message>
@@ -42003,18 +42117,23 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+361"/>
+        <source>A ticked package sets its own priority; its links at Default follow it</source>
+        <translation>勾選的套件設定套件本身的優先順序；其中為預設的連結跟隨它</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+368"/>
         <source>Accepted</source>
         <translation>已接受</translation>
     </message>
     <message>
-        <location line="-358"/>
-        <location line="+362"/>
+        <location line="-365"/>
+        <location line="+369"/>
         <source>Add</source>
         <translation>加入</translation>
     </message>
     <message>
-        <location line="-357"/>
+        <location line="-364"/>
         <source>Add NZB from URL…</source>
         <translation>從 URL 加入 NZB…</translation>
     </message>
@@ -42025,12 +42144,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+358"/>
+        <location line="+365"/>
         <source>Add paused</source>
         <translation>以暫停狀態加入</translation>
     </message>
     <message>
-        <location line="-357"/>
+        <location line="-364"/>
         <source>Add to Static</source>
         <translation>加入到靜態清單</translation>
     </message>
@@ -42041,18 +42160,18 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+357"/>
+        <location line="+364"/>
         <source>Address</source>
         <translation>位址</translation>
     </message>
     <message>
-        <location line="-355"/>
-        <location line="+358"/>
+        <location line="-362"/>
+        <location line="+365"/>
         <source>Album</source>
         <translation>專輯</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-363"/>
         <source>Also ask</source>
         <translation>同時搜尋</translation>
     </message>
@@ -42063,12 +42182,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+359"/>
+        <location line="+366"/>
         <source>Apply</source>
         <translation>套用</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-365"/>
         <source>Archive (.zip .rar ...)</source>
         <translation>壓縮檔 (.zip .rar ...)</translation>
     </message>
@@ -42089,12 +42208,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+354"/>
+        <location line="+361"/>
         <source>Artist</source>
         <translation>演出者</translation>
     </message>
     <message>
-        <location line="-352"/>
+        <location line="-359"/>
         <source>Audio (.mp3 .ogg ...)</source>
         <translation>音訊 (.mp3 .ogg ...)</translation>
     </message>
@@ -42121,7 +42240,7 @@ Whichever network is idle lends its share to the other.</source>
     <message>
         <location line="+1"/>
         <location line="+133"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+651"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+658"/>
         <source>Very Low</source>
         <translation>非常低</translation>
     </message>
@@ -42300,8 +42419,8 @@ Whichever network is idle lends its share to the other.</source>
         <translation>速度限制已變更。</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-3073"/>
-        <location line="+2476"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-3128"/>
+        <location line="+2531"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+65"/>
         <source>category not created</source>
         <translation>未建立分類</translation>
@@ -42309,7 +42428,7 @@ Whichever network is idle lends its share to the other.</source>
     <message>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+24"/>
         <location line="+45"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-547"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-554"/>
         <source>BitTorrent is off.</source>
         <translation>BitTorrent 已關閉。</translation>
     </message>
@@ -42419,12 +42538,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+359"/>
+        <location line="+366"/>
         <source>Category</source>
         <translation>分類</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-365"/>
         <source>Category:</source>
         <translation>類別：</translation>
     </message>
@@ -42450,85 +42569,85 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+353"/>
+        <location line="+360"/>
         <source>Client</source>
         <translation>客戶端</translation>
     </message>
     <message>
-        <location line="-351"/>
-        <location line="+355"/>
+        <location line="-358"/>
+        <location line="+362"/>
         <source>Close</source>
         <translation>關閉</translation>
     </message>
     <message>
-        <location line="-353"/>
+        <location line="-360"/>
         <source>Collection</source>
         <translation>收藏集</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+364"/>
         <source>Comment</source>
         <translation>評論</translation>
     </message>
     <message>
-        <location line="-356"/>
-        <location line="+357"/>
+        <location line="-363"/>
+        <location line="+364"/>
         <source>Comments</source>
         <translation>評論</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-363"/>
         <source>Compared</source>
         <translation>已比對</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+358"/>
+        <location line="+365"/>
         <source>Completed</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location line="-357"/>
+        <location line="-364"/>
         <source>Confidence</source>
         <translation>可信度</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+358"/>
+        <location line="+365"/>
         <source>Connect</source>
         <translation>連線</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-363"/>
         <source>Contents</source>
         <translation>內容</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+369"/>
         <source>Copy ED2K Link</source>
         <translation>複製 ED2K 連結</translation>
     </message>
     <message>
-        <location line="-361"/>
-        <location line="+362"/>
+        <location line="-368"/>
+        <location line="+369"/>
         <source>Copy Magnet Link</source>
         <translation>複製磁力連結</translation>
     </message>
     <message>
-        <location line="-361"/>
+        <location line="-368"/>
         <source>Could not apply that to the category: %1</source>
         <translation>無法套用到該類別：%1</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+369"/>
         <source>Could not reach the eMule core.</source>
         <translation>無法連線到 eMule 核心。</translation>
     </message>
     <message>
-        <location line="-361"/>
+        <location line="-368"/>
         <source>Create Core Connect Script</source>
         <translation>建立核心連線指令碼</translation>
     </message>
@@ -42559,28 +42678,28 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+360"/>
+        <location line="+367"/>
         <source>Debug</source>
         <translation>偵錯</translation>
     </message>
     <message>
-        <location line="-359"/>
+        <location line="-366"/>
         <source>Debug Log</source>
         <translation>偵錯記錄</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Description</source>
         <translation>描述</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+363"/>
+        <location line="+369"/>
         <source>Details…</source>
         <translation>詳細資料…</translation>
     </message>
     <message>
-        <location line="-362"/>
+        <location line="-368"/>
         <source>Disable Credit Proxy Download</source>
         <translation>停用點數代理下載</translation>
     </message>
@@ -42621,23 +42740,23 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+374"/>
+        <location line="+380"/>
         <source>File Name</source>
         <translation>檔案名稱</translation>
     </message>
     <message>
-        <location line="-373"/>
+        <location line="-379"/>
         <source>File list may be incomplete.</source>
         <translation>檔案清單可能不完整。</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+376"/>
+        <location line="+382"/>
         <source>Files</source>
         <translation>檔案</translation>
     </message>
     <message>
-        <location line="-374"/>
+        <location line="-380"/>
         <source>Files:</source>
         <translation>檔案數：</translation>
     </message>
@@ -42653,12 +42772,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+381"/>
+        <location line="+387"/>
         <source>General</source>
         <translation>一般</translation>
     </message>
     <message>
-        <location line="-380"/>
+        <location line="-386"/>
         <source>Global</source>
         <translation>全域</translation>
     </message>
@@ -42674,12 +42793,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+382"/>
+        <location line="+388"/>
         <source>Hash</source>
         <translation>切細值</translation>
     </message>
     <message>
-        <location line="-381"/>
+        <location line="-387"/>
         <source>Headers encrypted - unable to read archive.</source>
         <translation>檔頭已加密 - 無法讀取壓縮檔。</translation>
     </message>
@@ -42694,14 +42813,14 @@ Whichever network is idle lends its share to the other.</source>
         <translation>健康度：</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1782"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
-        <location line="+382"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1837"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+4"/>
+        <location line="+386"/>
         <source>Hoster</source>
         <translation>託管站</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-501"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-509"/>
         <source>%1 of %2 shown</source>
         <translation>顯示 %1 / %2</translation>
     </message>
@@ -42715,7 +42834,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation type="vanished">其中一個區塊與另一網路的代理一致</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Action</source>
         <translation>動作</translation>
     </message>
@@ -42731,12 +42850,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+361"/>
+        <location line="+368"/>
         <source>Add Friend</source>
         <translation>加入好友</translation>
     </message>
     <message>
-        <location line="-360"/>
+        <location line="-367"/>
         <source>Add Links</source>
         <translation>新增連結</translation>
     </message>
@@ -42773,12 +42892,12 @@ Whichever network is idle lends its share to the other.</source>
     <message>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-864"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
-        <location line="+355"/>
+        <location line="+362"/>
         <source>Auto</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-349"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-356"/>
         <source>Browser notifications need HTTPS, or the page opened as localhost. Pop-ups on this page still show.</source>
         <translation>瀏覽器通知需要 HTTPS，或以 localhost 開啟頁面。本頁內的彈出提示仍會顯示。</translation>
     </message>
@@ -42799,17 +42918,17 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+363"/>
+        <location line="+370"/>
         <source>Contacts</source>
         <translation>聯絡人</translation>
     </message>
     <message>
-        <location line="-351"/>
+        <location line="-358"/>
         <source>Days</source>
         <translation>天</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Download completed</source>
         <translation>下載完成</translation>
     </message>
@@ -42845,19 +42964,19 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+374"/>
+        <location line="+380"/>
         <source>Filter</source>
         <translation>篩選</translation>
     </message>
     <message>
-        <location line="-372"/>
+        <location line="-378"/>
         <source>Friends</source>
         <translation>好友</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+352"/>
         <location line="+35"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+12"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+14"/>
         <source>Hoster downloads are off.</source>
         <translation>網盤下載已關閉。</translation>
     </message>
@@ -42883,12 +43002,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+385"/>
+        <location line="+389"/>
         <source>Kad</source>
         <translation>Kad</translation>
     </message>
     <message>
-        <location line="-384"/>
+        <location line="-388"/>
         <source>Kad Network</source>
         <translation>Kad 網路</translation>
     </message>
@@ -42948,7 +43067,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>登出</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>Lowest price</source>
         <translation>最低價格</translation>
     </message>
@@ -42999,12 +43118,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+384"/>
+        <location line="+386"/>
         <source>More</source>
         <translation>更多</translation>
     </message>
     <message>
-        <location line="-383"/>
+        <location line="-385"/>
         <source>More actions per schedule: Preferences › Scheduler in the eMule window.</source>
         <translation>每個排程的更多動作：在 eMule 視窗的 偏好設定 › 排程器。</translation>
     </message>
@@ -43025,13 +43144,13 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+380"/>
+        <location line="+382"/>
         <source>Network</source>
         <translation>網路</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+467"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-379"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-381"/>
         <source>New Schedule</source>
         <translation>新增時間表</translation>
     </message>
@@ -43196,12 +43315,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+378"/>
+        <location line="+380"/>
         <source>Port</source>
         <translation>連接埠</translation>
     </message>
     <message>
-        <location line="-376"/>
+        <location line="-378"/>
         <source>Ports</source>
         <translation>連接埠</translation>
     </message>
@@ -43232,23 +43351,23 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+372"/>
+        <location line="+374"/>
         <source>Priority</source>
         <translation>優先權</translation>
     </message>
     <message>
-        <location line="-371"/>
+        <location line="-373"/>
         <source>Priority:</source>
         <translation>優先權：</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+371"/>
+        <location line="+373"/>
         <source>Priority: %1</source>
         <translation>優先權：%1</translation>
     </message>
     <message>
-        <location line="-370"/>
+        <location line="-372"/>
         <source>Priority: Auto</source>
         <translation>優先權：自動</translation>
     </message>
@@ -43314,12 +43433,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+365"/>
+        <location line="+367"/>
         <source>Rating</source>
         <translation>評分</translation>
     </message>
     <message>
-        <location line="-364"/>
+        <location line="-366"/>
         <source>Ratio</source>
         <translation>分享率</translation>
     </message>
@@ -43335,12 +43454,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+364"/>
         <source>Reconnects</source>
         <translation>重新連線</translation>
     </message>
     <message>
-        <location line="-350"/>
+        <location line="-352"/>
         <source>Remove the ticked files from the proxy cache?</source>
         <translation>從代理快取中移除勾選的檔案？</translation>
     </message>
@@ -43359,7 +43478,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation type="vanished">停止使用代理</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+29"/>
         <source>Stop seeding</source>
         <translation>停止做種</translation>
     </message>
@@ -43383,34 +43502,34 @@ Whichever network is idle lends its share to the other.</source>
         <translation type="vanished">重新整理</translation>
     </message>
     <message>
-        <location line="-283"/>
+        <location line="-289"/>
         <source>Bitrate, at least (kbit/s)</source>
         <translation>位元率，至少 (kbit/s)</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+355"/>
+        <location line="+362"/>
         <source>Clients</source>
         <translation>用戶端</translation>
     </message>
     <message>
-        <location line="-353"/>
-        <location line="+357"/>
+        <location line="-360"/>
+        <location line="+364"/>
         <source>Codec</source>
         <translation>編解碼器</translation>
     </message>
     <message>
-        <location line="-352"/>
+        <location line="-359"/>
         <source>Complete sources, at least</source>
         <translation>完整來源，至少</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Extension</source>
         <translation>副檔名</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+36"/>
         <source>Largest size</source>
         <translation>最大大小</translation>
     </message>
@@ -43420,7 +43539,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>長度，至少（秒）</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+22"/>
         <source>More filters</source>
         <translation>更多篩選條件</translation>
     </message>
@@ -43451,12 +43570,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+24"/>
-        <location line="+366"/>
+        <location line="+368"/>
         <source>Remaining</source>
         <translation>剩餘</translation>
     </message>
     <message>
-        <location line="-365"/>
+        <location line="-367"/>
         <source>Remote GUI</source>
         <translation>遠端介面</translation>
     </message>
@@ -43522,12 +43641,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+358"/>
+        <location line="+360"/>
         <source>Requests</source>
         <translation>要求</translation>
     </message>
     <message>
-        <location line="-357"/>
+        <location line="-359"/>
         <source>Resume</source>
         <translation>繼續</translation>
     </message>
@@ -43548,12 +43667,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+359"/>
         <source>Save</source>
         <translation>儲存</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-358"/>
         <source>Saves a script that starts eMule Qt on another computer and connects it to this core.</source>
         <translation>儲存一個指令碼，在另一台電腦上啟動 eMule Qt 並連線到此核心。</translation>
     </message>
@@ -43589,12 +43708,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+359"/>
         <source>Server</source>
         <translation>伺服器</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-358"/>
         <source>Server Info</source>
         <translation>伺服器資訊</translation>
     </message>
@@ -43630,6 +43749,11 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
+        <source>Set Priority</source>
+        <translation>設定優先順序</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Share of the file&apos;s pieces that connected peers have</source>
         <translation>已連線節點擁有的檔案區塊比例</translation>
     </message>
@@ -43640,12 +43764,12 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+354"/>
+        <location line="+355"/>
         <source>Shared Files</source>
         <translation>已分享檔案</translation>
     </message>
     <message>
-        <location line="-353"/>
+        <location line="-354"/>
         <source>Show or hide the files</source>
         <translation>顯示或隱藏檔案</translation>
     </message>
@@ -43661,23 +43785,23 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+359"/>
+        <location line="+360"/>
         <source>Sources</source>
         <translation>來源</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-359"/>
         <source>Sources, at least</source>
         <translation>來源，至少</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+360"/>
+        <location line="+361"/>
         <source>Speed</source>
         <translation>速度</translation>
     </message>
     <message>
-        <location line="-359"/>
+        <location line="-360"/>
         <source>Speed Limits</source>
         <translation>速度限制</translation>
     </message>
@@ -43698,29 +43822,29 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+358"/>
         <source>Status</source>
         <translation>狀態</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-357"/>
         <source>Status:</source>
         <translation>狀態：</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+358"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location line="-355"/>
-        <location line="+359"/>
+        <location line="-356"/>
+        <location line="+360"/>
         <source>TCP Port</source>
         <translation>TCP 連接埠</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-359"/>
         <source>Table of contents not found.</source>
         <translation>找不到目錄。</translation>
     </message>
@@ -43811,23 +43935,23 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+347"/>
+        <location line="+348"/>
         <source>Tick one or more rows first.</source>
         <translation>請先勾選一列或多列。</translation>
     </message>
     <message>
-        <location line="-345"/>
+        <location line="-346"/>
         <source>Tip: drop files or links anywhere on any page, or paste links onto a page, to add them too.</source>
         <translation>提示：在任何頁面任何位置拖放檔案或連結，或將連結貼到頁面上，也可以新增。</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+347"/>
+        <location line="+348"/>
         <source>Title</source>
         <translation>標題</translation>
     </message>
     <message>
-        <location line="-346"/>
+        <location line="-347"/>
         <source>Token:</source>
         <translation>權杖：</translation>
     </message>
@@ -43837,7 +43961,12 @@ Whichever network is idle lends its share to the other.</source>
         <translation>種子檔案：</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+29"/>
+        <source>Which queued download starts next. A link at Default follows its package.</source>
+        <translation>哪個排隊的下載接下來開始。預設的連結跟隨其套件。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>%1 already there</source>
         <translation>%1 個已存在</translation>
     </message>
@@ -44392,12 +44521,14 @@ Whichever network is idle lends its share to the other.</source>
         <translation>良好</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+324"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-381"/>
+        <location line="+385"/>
         <source>Highest</source>
         <translation>最高</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Highest speed</source>
         <translation>最高速度</translation>
     </message>
@@ -45147,58 +45278,58 @@ Whichever network is idle lends its share to the other.</source>
         <translation>僅列出前 %1 個</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-394"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-328"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-395"/>
         <source>Torrents</source>
         <translation>種子</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
-        <location line="+344"/>
+        <location line="+345"/>
         <source>Total</source>
         <translation>總計</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-344"/>
         <source>Total Size:</source>
         <translation>總大小：</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+344"/>
+        <location line="+345"/>
         <source>Transfer</source>
         <translation>傳輸</translation>
     </message>
     <message>
-        <location line="-343"/>
-        <location line="+345"/>
+        <location line="-344"/>
+        <location line="+346"/>
         <source>Transferred</source>
         <translation>已傳輸</translation>
     </message>
     <message>
-        <location line="-344"/>
+        <location line="-345"/>
         <source>Turn notifications off</source>
         <translation>關閉通知</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+344"/>
+        <location line="+345"/>
         <source>Type</source>
         <translation>類型</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-344"/>
         <source>Type a message…</source>
         <translation>輸入訊息…</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+343"/>
+        <location line="+344"/>
         <source>UDP Port</source>
         <translation>UDP 連接埠</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-343"/>
         <source>Unlimited</source>
         <translation>無限制</translation>
     </message>
@@ -45209,18 +45340,18 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+350"/>
+        <location line="+351"/>
         <source>Upload</source>
         <translation>上傳</translation>
     </message>
     <message>
-        <location line="-349"/>
+        <location line="-350"/>
         <source>Upload Speed</source>
         <translation>上傳速度</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+358"/>
+        <location line="+359"/>
         <source>Uptime</source>
         <translation>運作時間</translation>
     </message>
@@ -45229,41 +45360,41 @@ Whichever network is idle lends its share to the other.</source>
         <location line="+680"/>
         <location line="+20"/>
         <location line="+1358"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-356"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-357"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
-        <location line="+357"/>
+        <location line="+358"/>
         <source>User</source>
         <translation>使用者</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-357"/>
         <source>User Information</source>
         <translation>使用者資訊</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+356"/>
+        <location line="+357"/>
         <source>User Name</source>
         <translation>使用者名稱</translation>
     </message>
     <message>
-        <location line="-355"/>
-        <location line="+356"/>
+        <location line="-356"/>
+        <location line="+357"/>
         <source>User hash</source>
         <translation>使用者雜湊</translation>
     </message>
     <message>
-        <location line="-355"/>
-        <location line="+356"/>
+        <location line="-356"/>
+        <location line="+357"/>
         <source>Users</source>
         <translation>使用者</translation>
     </message>
     <message>
-        <location line="-355"/>
+        <location line="-356"/>
         <source>Value</source>
         <translation>數值</translation>
     </message>
@@ -45283,7 +45414,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>權杖位置：在核心所在電腦的 eMule Qt 中：選項 › 一般 › 核心，或 preferences.yml 的 ipc、tokens。Docker：您設定的 EMULEQT_IPC_TOKEN，或 docker logs 中顯示的權杖。</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Windows (PowerShell .ps1)</source>
         <translation>Windows (PowerShell .ps1)</translation>
     </message>

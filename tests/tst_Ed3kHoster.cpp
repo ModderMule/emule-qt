@@ -2592,6 +2592,68 @@ private slots:
         QCOMPARE(queued(), 9);
     }
 
+    /// JD's priority: a freed stream goes to the highest queued item, not the first in the
+    /// list; a package's priority counts for its items at Default
+    void streams_freedStreamGoesToHighestPriority()
+    {
+        Rig r;
+        const QString host = QStringLiteral("prem.example");
+        r.resolver.hosts += host;
+        r.resolver.premiumHosts = {host};
+        r.resolver.maxDownloads = {{host, 2}};
+        r.resolver.openSteps = {QStringLiteral("hoster")};
+        r.resolver.holdAfterSteps = true;
+        r.prefs.maxStreams = 8;
+        r.prefs.accounts = {{host, QStringLiteral("u"), QStringLiteral("p")}};
+        QVERIFY(r.start(true));
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->accountTier(host), 2, 10000);
+        QString links;
+        for (int i = 0; i < 6; ++i)
+            links += QStringLiteral("https://prem.example/s/%1 ").arg(i);
+        const auto ids = r.join->addLinks(links);
+        QCOMPARE(ids.size(), 6);
+        QString pkgLinks;
+        for (int i = 0; i < 3; ++i)
+            pkgLinks += QStringLiteral("https://prem.example/p/%1 ").arg(i);
+        const auto pkgIds = r.join->addLinks(pkgLinks, QStringLiteral("pkg"));
+        QCOMPARE(pkgIds.size(), 3);
+        const quint32 pkg = r.join->item(pkgIds[0])->packageId;
+        QVERIFY(pkg != 0);
+        const auto all = ids + pkgIds;
+        const auto queued = [&] {
+            return int(std::ranges::count_if(all, [&](quint32 id) { return r.state(id) == Ed3kHosterJoin::State::Queued; }));
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(queued(), 7, 60000);
+        QCOMPARE(r.resolver.opened.size(), 2);
+        // the last queued link highest; the package above Default, one of its items Low
+        r.join->setPriority(ids.last(), Ed3kHosterJoin::kMaxPriority);
+        r.join->setPackagePriority(pkg, 1);
+        r.join->setPriority(pkgIds[0], -1);
+        QCOMPARE(r.join->item(pkgIds[1])->effectivePriority(), 1);
+        QCOMPARE(r.join->item(pkgIds[0])->effectivePriority(), -1);
+        r.join->setPriority(ids.last(), 99);   // clamped
+        QCOMPARE(r.join->item(ids.last())->priority, Ed3kHosterJoin::kMaxPriority);
+        QCOMPARE(r.state(ids.last()), Ed3kHosterJoin::State::Queued);
+        const auto freeOne = [&](int expectOpened) {
+            const auto running = std::ranges::find_if(all, [&](quint32 id) { return r.state(id) == Ed3kHosterJoin::State::Downloading; });
+            QVERIFY(running != all.end());
+            r.join->pause(*running);
+            QTRY_COMPARE_WITH_TIMEOUT(int(r.resolver.opened.size()), expectOpened, 6000);
+        };
+        freeOne(3);
+        QCOMPARE(r.state(ids.last()), Ed3kHosterJoin::State::Downloading);
+        // then the package's items at Default, in list order; its Low item after the rest
+        freeOne(4);
+        QCOMPARE(r.state(pkgIds[1]), Ed3kHosterJoin::State::Downloading);
+        freeOne(5);
+        QCOMPARE(r.state(pkgIds[2]), Ed3kHosterJoin::State::Downloading);
+        QCOMPARE(r.state(pkgIds[0]), Ed3kHosterJoin::State::Queued);
+        // a link added to the package later takes its priority
+        const auto later = r.join->addLinks(QStringLiteral("https://prem.example/p/9"), {}, pkg);
+        QCOMPARE(later.size(), 1);
+        QCOMPARE(r.join->item(later[0])->packagePriority, 1);
+    }
+
     /// a package paused in one batch: the freed streams start none of its queued links, all
     /// end Paused at once
     void streams_batchPauseStartsNone()
@@ -3678,16 +3740,25 @@ private slots:
     }
 
     /// background scans: the .met files come in batches while loading (a slow mount shows its
-    /// items as read); listed/read counted, loading off once the last batch is in
+    /// items as read); listed/read counted, loading off once the last batch is in. The list starts
+    /// after the first batch: items of later ones go on at once, not after the whole scan.
     void start_backgroundScanTakesUpInBatches()
     {
         constexpr int kItems = 300;   // > one batch
+        constexpr int kActive = 60;   // not paused: some land in a later batch
         Rig r;
+        r.resolver.data = content(4 * 1024);
         QVERIFY(r.start(true));
-        QStringList links;
+        QStringList links, active;
         for (int i = 0; i < kItems; ++i)
             links << QStringLiteral("https://fake.example/f/batch%1").arg(i);
+        for (int i = 0; i < kActive; ++i)
+            active << QStringLiteral("https://fake.example/f/active%1").arg(i);
         QCOMPARE(r.join->addLinks(links.join(QLatin1Char('\n')), QStringLiteral("Pack"), 0, /*paused*/ true).size(), kItems);
+        QCOMPARE(r.join->addLinks(active.join(QLatin1Char('\n')), QStringLiteral("Active"), 0, /*paused*/ true).size(), kActive);
+        for (const auto& it : r.join->items())
+            if (it.package == QStringLiteral("Active"))
+                r.join->resume(it.id);
         r.join->stop();
         r.join.reset();
         eMule::BackgroundFileWriter::instance().flush();
@@ -3696,27 +3767,122 @@ private slots:
         r.join->setResolver(&r.resolver);
         r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
         bool sawLoading = false;
+        bool startedWhileLoading = false;
         qsizetype partial = 0;   // items in while still loading
+        qsizetype waitingWhileStarted = 0;   // active ones parked although the list runs
+        qsizetype activeLate = 0;   // active ones taken up after the list started
         connect(r.join.get(), &Ed3kJoinBase::metScanChanged, r.join.get(), [&] {
             if (!r.join->metsLoading())
                 return;
             sawLoading = true;
-            if (const qsizetype n = r.join->items().size(); n > 0 && n < kItems)
+            const QList<Ed3kHosterJoin::Item> now = r.join->items();
+            if (const qsizetype n = now.size(); n > 0 && n < kItems + kActive)
                 partial = n;
+            if (!r.join->isStarted())
+                return;
+            startedWhileLoading = true;
+            for (const auto& it : now) {
+                if (it.package != QStringLiteral("Active"))
+                    continue;
+                ++activeLate;
+                if (it.state == Ed3kHosterJoin::State::Queued && it.reason == Ed3kHosterJoin::Reason::WaitingForNode)
+                    ++waitingWhileStarted;
+            }
         });
         r.join->start();
         QVERIFY(r.join->metsLoading());
-        QTRY_VERIFY_WITH_TIMEOUT(r.join->isStarted(), 20000);
+        QVERIFY(!r.join->isStarted());
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->isStarted() && !r.join->metsLoading(), 20000);
         QVERIFY(sawLoading);
-        QVERIFY(!r.join->metsLoading());
+        QVERIFY(startedWhileLoading);
+        QVERIFY(activeLate > 0);
+        QCOMPARE(waitingWhileStarted, qsizetype(0));
         QVERIFY(partial > 0);
-        QCOMPARE(r.join->metsListed(), qsizetype(kItems));
-        QCOMPARE(r.join->metsRead(), qsizetype(kItems));
+        QCOMPARE(r.join->metsListed(), qsizetype(kItems + kActive));
+        QCOMPARE(r.join->metsRead(), qsizetype(kItems + kActive));
         const QList<Ed3kHosterJoin::Item> items = r.join->items();
-        QCOMPARE(items.size(), qsizetype(kItems));
-        // one package, as before
-        QVERIFY(std::ranges::all_of(items, [&](const auto& it) { return it.packageId == items.first().packageId; }));
-        QVERIFY(std::ranges::all_of(items, [](const auto& it) { return it.state == Ed3kHosterJoin::State::Paused; }));
+        QCOMPARE(items.size(), qsizetype(kItems + kActive));
+        // one package each, as before
+        QList<Ed3kHosterJoin::Item> pack;
+        std::ranges::copy_if(items, std::back_inserter(pack), [](const auto& it) { return it.package == QStringLiteral("Pack"); });
+        QCOMPARE(pack.size(), qsizetype(kItems));
+        QVERIFY(std::ranges::all_of(pack, [&](const auto& it) { return it.packageId == pack.first().packageId; }));
+        QVERIFY(std::ranges::all_of(pack, [](const auto& it) { return it.state == Ed3kHosterJoin::State::Paused; }));
+        // every link kept: the active ones download to the end
+        for (const auto& it : items)
+            if (it.package == QStringLiteral("Active"))
+                QTRY_COMPARE_WITH_TIMEOUT(r.state(it.id), Ed3kHosterJoin::State::Complete, 60000);
+    }
+
+    /// background scans: pending.json says whose each .met is; only a package with items still
+    /// unread is loading; without the file any package may be
+    void start_backgroundScanLoadingPackages()
+    {
+        constexpr int kA = 300, kB = 20;
+        Rig r;
+        QVERIFY(r.start(true));
+        QStringList a, b;
+        for (int i = 0; i < kA; ++i)
+            a << QStringLiteral("https://fake.example/f/a%1").arg(i);
+        for (int i = 0; i < kB; ++i)
+            b << QStringLiteral("https://fake.example/f/b%1").arg(i);
+        QCOMPARE(r.join->addLinks(a.join(QLatin1Char('\n')), QStringLiteral("A"), 0, /*paused*/ true).size(), kA);
+        QCOMPARE(r.join->addLinks(b.join(QLatin1Char('\n')), QStringLiteral("B"), 0, /*paused*/ true).size(), kB);
+        eMule::BackgroundFileWriter::instance().flush();
+        QString index;
+        for (QDirIterator it(r.tmp.path(), {QStringLiteral("pending.json")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
+            index = it.next();
+        QVERIFY(!index.isEmpty());
+        const auto restart = [&](bool expectAll) {
+            r.join->stop();
+            r.join.reset();
+            eMule::BackgroundFileWriter::instance().flush();
+            if (expectAll)   // without it: whose not known
+                QVERIFY(QFile::remove(index));
+            r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+            r.join->setBackgroundScans(true);
+            r.join->setResolver(&r.resolver);
+            r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
+            int checks = 0, wrong = 0, sawAll = 0;
+            connect(r.join.get(), &Ed3kJoinBase::metScanChanged, r.join.get(), [&] {
+                if (!r.join->metsLoading() || r.join->metsListed() < 0)
+                    return;
+                bool all = false;
+                const QSet<quint32> loading = r.join->packagesLoading(&all);
+                ++checks;
+                QHash<quint32, int> have;
+                QHash<quint32, int> want;
+                for (const auto& it : r.join->items()) {
+                    ++have[it.packageId];
+                    want[it.packageId] = it.package == QLatin1String("A") ? kA : kB;
+                }
+                if (all) {   // only while a .met of no known package is unread
+                    ++sawAll;
+                    if (!expectAll)
+                        ++wrong;
+                    return;
+                }
+                // loading exactly while some of its items are not in yet
+                for (auto it = have.cbegin(); it != have.cend(); ++it)
+                    if (loading.contains(it.key()) != (it.value() < want.value(it.key())))
+                        ++wrong;
+            });
+            r.join->start();
+            QTRY_VERIFY_WITH_TIMEOUT(r.join->isStarted(), 20000);
+            QVERIFY(checks > 0);
+            QCOMPARE(wrong, 0);
+            QCOMPARE(sawAll > 0, expectAll);
+            QCOMPARE(r.join->items().size(), qsizetype(kA + kB));
+            bool all = true;
+            QVERIFY(r.join->packagesLoading(&all).isEmpty());
+            QVERIFY(!all);
+        };
+        restart(false);
+        QVERIFY(!QTest::currentTestFailed());
+        restart(true);
+        QVERIFY(!QTest::currentTestFailed());
+        eMule::BackgroundFileWriter::instance().flush();
+        QVERIFY(QFileInfo::exists(index));
     }
 
     /// background scans: a stop() before the scan is in drops it; no start, nothing taken up

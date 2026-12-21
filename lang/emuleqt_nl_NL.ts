@@ -2156,7 +2156,7 @@ Heeft commentaren</translation>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+5994"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6049"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -17210,7 +17210,7 @@ Naar de buur: %2</translation>
 <context>
     <name>eMule::HosterPanel</name>
     <message>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="+201"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="+209"/>
         <source>Finding a resolver</source>
         <translation>Resolver zoeken</translation>
     </message>
@@ -17253,7 +17253,42 @@ Naar de buur: %2</translation>
         <translation>Gepauzeerd</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location filename="../src/gui/panels/HosterPriority.h" line="+26"/>
+        <source>Highest</source>
+        <translation>Hoogste</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Higher</source>
+        <translation>Hoger</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>High</source>
+        <translation>Hoog</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Low</source>
+        <translation>Laag</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lower</source>
+        <translation>Lager</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Lowest</source>
+        <translation>Laagste</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Default</source>
+        <translation>Standaard</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-39"/>
         <location line="+40"/>
         <location line="+16"/>
         <source>Complete</source>
@@ -17529,12 +17564,23 @@ Naar de buur: %2</translation>
         <translation>Resterend</translation>
     </message>
     <message>
+        <location line="+0"/>
+        <location filename="../src/gui/panels/HosterPriority.h" line="+28"/>
+        <source>Priority</source>
+        <translation>Prioriteit</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Which queued download starts first (Default: its package&apos;s)</source>
+        <translation>Welke wachtende download het eerst start (Standaard: die van zijn pakket)</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>The order the downloads were added in</source>
         <translation>De volgorde waarin de downloads zijn toegevoegd</translation>
     </message>
     <message>
-        <location line="+645"/>
+        <location line="+646"/>
         <source>%1 complete, loading unfinished items...</source>
         <translation>%1 voltooid, onvoltooide items laden...</translation>
     </message>
@@ -17544,12 +17590,17 @@ Naar de buur: %2</translation>
         <translation>Bestanden ontbreken</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+53"/>
         <source>Files missing: %1 is not available</source>
         <translation>Bestanden ontbreken: %1 is niet beschikbaar</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location filename="../src/gui/panels/HosterPriority.h" line="-17"/>
+        <source>Follows its package: %1</source>
+        <translation>Volgt zijn pakket: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="+95"/>
         <source>Pre&amp;view</source>
         <translation>&amp;Voorvertoning</translation>
     </message>
@@ -17564,7 +17615,7 @@ Naar de buur: %2</translation>
         <translation>&amp;Hervatten</translation>
     </message>
     <message>
-        <location line="+479"/>
+        <location line="+532"/>
         <source>Loading unfinished items: listing the temp folders...</source>
         <translation>Onvoltooide items laden: tijdelijke mappen worden doorzocht...</translation>
     </message>
@@ -17583,7 +17634,7 @@ Naar de buur: %2</translation>
         <translation type="vanished">Het archief heeft een wachtwoord nodig</translation>
     </message>
     <message>
-        <location line="-1718"/>
+        <location line="-1780"/>
         <source>Hoster downloads</source>
         <translation>Hosterdownloads</translation>
     </message>
@@ -17600,7 +17651,7 @@ Naar de buur: %2</translation>
         <translation type="vanished">Proxydownload...</translation>
     </message>
     <message>
-        <location line="+1020"/>
+        <location line="+1070"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>De proxy krijgt de link en je adres te zien. Doorgaan?</translation>
     </message>
@@ -17632,7 +17683,7 @@ Doorgaan?</translation>
         <translation type="vanished">Gepauzeerd, Hervatten start de proxydownload</translation>
     </message>
     <message>
-        <location line="+368"/>
+        <location line="+380"/>
         <source>Clipboard</source>
         <translation>Klembord</translation>
     </message>
@@ -17695,7 +17746,7 @@ Doorgaan?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1659"/>
+        <location line="-1721"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Geen premium-uploader gevonden voor deze hoster, wordt opnieuw geprobeerd</translation>
     </message>
@@ -17716,24 +17767,24 @@ Doorgaan?</translation>
         <translation type="vanished">De proxy is niet bereikbaar, wordt opnieuw geprobeerd</translation>
     </message>
     <message>
-        <location line="+1022"/>
+        <location line="+1050"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Creditproxydownload inschakelen...</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+168"/>
+        <location line="+190"/>
         <location line="+5"/>
         <source>Disable Credit Proxy Download</source>
         <translation>Creditproxydownload uitschakelen</translation>
     </message>
     <message>
-        <location line="-172"/>
+        <location line="-194"/>
         <source>Credit Proxy Details...</source>
         <translation>Creditproxydetails...</translation>
     </message>
     <message>
-        <location line="+150"/>
+        <location line="+172"/>
         <location line="+7"/>
         <source>Enable Credit Proxy Download</source>
         <translation>Creditproxydownload inschakelen</translation>
@@ -17744,7 +17795,7 @@ Doorgaan?</translation>
         <translation>Gepauzeerd, Hervatten start de creditproxydownload</translation>
     </message>
     <message>
-        <location line="+455"/>
+        <location line="+467"/>
         <source>Links of %1</source>
         <translation>Links van %1</translation>
     </message>
@@ -17790,12 +17841,12 @@ Doorgaan?</translation>
         <translation type="vanished">Links toevoegen...</translation>
     </message>
     <message>
-        <location line="-692"/>
+        <location line="-745"/>
         <source>Retry</source>
         <translation>Opnieuw</translation>
     </message>
     <message>
-        <location line="+488"/>
+        <location line="+541"/>
         <source>JDownloader %1</source>
         <translation>JDownloader %1</translation>
     </message>
@@ -17804,7 +17855,7 @@ Doorgaan?</translation>
         <translation type="vanished">Opties...</translation>
     </message>
     <message>
-        <location line="-1291"/>
+        <location line="-1353"/>
         <source>File Name</source>
         <translation>Bestandsnaam</translation>
     </message>
@@ -17839,7 +17890,7 @@ Doorgaan?</translation>
         <translation>Bron</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+46"/>
         <source>Add hoster links...</source>
         <translation>Hosterlinks toevoegen...</translation>
     </message>
@@ -17879,23 +17930,23 @@ Doorgaan?</translation>
     <message>
         <location line="+37"/>
         <location line="+16"/>
-        <location line="+1232"/>
+        <location line="+1293"/>
         <source>Not connected to the eMule core.</source>
         <translation>Niet verbonden met de eMule-core.</translation>
     </message>
     <message>
-        <location line="-1248"/>
+        <location line="-1309"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1103"/>
+        <location line="+1164"/>
         <source>Open DLC</source>
         <translation>DLC openen</translation>
     </message>
     <message>
-        <location line="-1169"/>
+        <location line="-1230"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>%1 kan niet worden gelezen.</translation>
@@ -17942,12 +17993,12 @@ Doorgaan?</translation>
         <translation>%1 van %2 voltooid</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+48"/>
         <source>Mirror %1 of %2</source>
         <translation>Mirror %1 van %2</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+45"/>
         <source>ed3k + link</source>
         <translation>ed3k + link</translation>
     </message>
@@ -17963,7 +18014,7 @@ Doorgaan?</translation>
         <translation>Bekend in ed3k: elk blok wordt geverifieerd, peers helpen</translation>
     </message>
     <message>
-        <location line="-933"/>
+        <location line="-942"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Creditproxy&apos;s voor deze hoster zoeken</translation>
     </message>
@@ -18047,7 +18098,7 @@ Doorgaan?</translation>
     </message>
     <message>
         <location line="+120"/>
-        <location line="+1643"/>
+        <location line="+1705"/>
         <source>Downloads (%1)</source>
         <translation>Downloads (%1)</translation>
     </message>
@@ -18056,12 +18107,12 @@ Doorgaan?</translation>
         <translation type="vanished">Proxycache tonen</translation>
     </message>
     <message>
-        <location line="-1599"/>
+        <location line="-1661"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>Bestanden die je hosteraccounts voor ed3k-nodes ophaalden (hosterproxy), alleen-lezen</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+102"/>
         <source>Uploads</source>
         <translation>Uploads</translation>
     </message>
@@ -18081,7 +18132,7 @@ Doorgaan?</translation>
         <translation>Hosterproxy voor %1</translation>
     </message>
     <message>
-        <location line="+203"/>
+        <location line="+211"/>
         <source>proxy cache</source>
         <translation>proxycache</translation>
     </message>
@@ -18134,13 +18185,13 @@ Doorgaan?</translation>
         <translation type="vanished">Hervatten</translation>
     </message>
     <message>
-        <location line="-668"/>
-        <location line="+767"/>
+        <location line="-676"/>
+        <location line="+794"/>
         <source>Remove</source>
         <translation>Verwijderen</translation>
     </message>
     <message>
-        <location line="-1040"/>
+        <location line="-1068"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>Het archief heeft een wachtwoord nodig (Wachtwoord instellen…)</translation>
     </message>
@@ -18254,35 +18305,35 @@ Doorgaan?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1430"/>
+        <location line="+1492"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1416"/>
-        <location line="+888"/>
+        <location line="-1478"/>
+        <location line="+916"/>
         <source>Add Links...</source>
         <translation>Links toevoegen...</translation>
     </message>
     <message>
-        <location line="-887"/>
+        <location line="-915"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Links naar bestanden bij hosters, één per regel</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+886"/>
+        <location line="+914"/>
         <source>Open DLC...</source>
         <translation>DLC openen...</translation>
     </message>
     <message>
-        <location line="-885"/>
+        <location line="-913"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Voegt de links van een linkcontainer (.dlc, .rsdf, .ccf) toe; je kunt er ook een hierheen slepen</translation>
     </message>
     <message>
-        <location line="+738"/>
-        <location line="+46"/>
+        <location line="+743"/>
+        <location line="+50"/>
         <source>not verified</source>
         <translation>niet geverifieerd</translation>
     </message>
@@ -18321,7 +18372,7 @@ Doorgaan?</translation>
         <translation type="vanished">Downloaden via proxy...</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+38"/>
         <source>Others with a premium account fetch the file for you, paid with credits</source>
         <translation>Anderen met een premiumaccount halen het bestand voor je op, betaald met credits</translation>
     </message>
@@ -18335,12 +18386,12 @@ Doorgaan?</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+84"/>
+        <location line="+86"/>
         <source>Remove and delete file</source>
         <translation>Verwijderen en bestand wissen</translation>
     </message>
     <message>
-        <location line="-82"/>
+        <location line="-84"/>
         <source>Copy link</source>
         <translation>Link kopiëren</translation>
     </message>
@@ -18360,7 +18411,7 @@ Doorgaan?</translation>
         <translation>Links plakken</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+67"/>
         <source>Delete the selected files from disk?</source>
         <translation>De geselecteerde bestanden van schijf wissen?</translation>
     </message>
@@ -18404,7 +18455,7 @@ Continue?</source>
 Doorgaan?</translation>
     </message>
     <message>
-        <location line="+198"/>
+        <location line="+218"/>
         <source>The last code was not accepted (it may have expired). Use the newest one you got.</source>
         <translation>De laatste code is niet geaccepteerd (mogelijk verlopen). Gebruik de nieuwste die je hebt ontvangen.</translation>
     </message>
@@ -18459,7 +18510,7 @@ Doorgaan?</translation>
         <translation>Map</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+48"/>
         <source>Downloads from hosters are off (Options, ed3k, Hoster).</source>
         <translation>Downloads van hosters staan uit (Opties, ed3k, Hoster).</translation>
     </message>
@@ -19582,7 +19633,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-sleutel = dezelfde sle
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1547"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1549"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Het certificaat van de core is gewijzigd</translation>
     </message>
@@ -21582,24 +21633,24 @@ Toch versturen?</translation>
 <context>
     <name>eMule::LinkGrabberPanel</name>
     <message>
-        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+111"/>
-        <location line="+116"/>
+        <location filename="../src/gui/panels/LinkGrabberPanel.cpp" line="+113"/>
+        <location line="+127"/>
         <location line="+9"/>
-        <location line="+397"/>
+        <location line="+440"/>
         <location line="+2"/>
         <location line="+5"/>
-        <location line="+134"/>
+        <location line="+139"/>
         <source>Link Grabber</source>
         <translation>LinkGrabber</translation>
     </message>
     <message>
-        <location line="-656"/>
-        <location line="+386"/>
+        <location line="-715"/>
+        <location line="+434"/>
         <source>Add Links...</source>
         <translation>Links toevoegen...</translation>
     </message>
     <message>
-        <location line="-385"/>
+        <location line="-433"/>
         <source>Links to crawl into the list, one per line</source>
         <translation>Links om in de lijst te crawlen, één per regel</translation>
     </message>
@@ -21615,12 +21666,12 @@ Toch versturen?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+45"/>
+        <location line="+47"/>
         <source>Clear</source>
         <translation>Wissen</translation>
     </message>
     <message>
-        <location line="-44"/>
+        <location line="-46"/>
         <source>Removes every link and stops the crawling</source>
         <translation>Verwijdert alle links en stopt het crawlen</translation>
     </message>
@@ -21660,6 +21711,27 @@ Toch versturen?</translation>
         <translation>Downloadmap</translation>
     </message>
     <message>
+        <location line="+0"/>
+        <location line="+395"/>
+        <source>Quality</source>
+        <translation>Kwaliteit</translation>
+    </message>
+    <message>
+        <location line="-395"/>
+        <source>Priority</source>
+        <translation>Prioriteit</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Which queued download starts first (Default: its package&apos;s); the downloads keep it</source>
+        <translation>Welke wachtende download eerst start (Standaard: die van het pakket); de downloads houden deze</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Media links: the quality downloaded (double-click to change)</source>
+        <translation>Medialinks: de gedownloade kwaliteit (dubbelklik om te wijzigen)</translation>
+    </message>
+    <message>
         <location line="+1"/>
         <source>The order the links were added in</source>
         <translation>De volgorde waarin de links zijn toegevoegd</translation>
@@ -21675,7 +21747,7 @@ Toch versturen?</translation>
         <translation>Alle links uit de LinkGrabber verwijderen?</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+24"/>
         <source>Clipboard</source>
         <translation>Klembord</translation>
     </message>
@@ -21730,7 +21802,7 @@ Toch versturen?</translation>
         <translation type="vanished">Geen nieuwe links: geen gevonden in de tekst, of ze staan al allemaal in de lijst.</translation>
     </message>
     <message>
-        <location line="+171"/>
+        <location line="+175"/>
         <source>Archive passwords: %1</source>
         <translation>Archiefwachtwoorden: %1</translation>
     </message>
@@ -21741,12 +21813,12 @@ Toch versturen?</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+62"/>
+        <location line="+68"/>
         <source>%1 online</source>
         <translation>%1 online</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-66"/>
         <source>%1 offline</source>
         <translation>%1 offline</translation>
     </message>
@@ -21781,7 +21853,7 @@ Toch versturen?</translation>
         <translation>Al in downloads</translation>
     </message>
     <message numerus="yes">
-        <location line="+19"/>
+        <location line="+25"/>
         <source>%n link(s) in %1 package(s)</source>
         <translation>
             <numerusform>%n link in %1 pakket(ten)</numerusform>
@@ -21817,9 +21889,14 @@ Toch versturen?</translation>
         <translation>Downloaden naar...</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Merge into New Package...</source>
         <translation>Samenvoegen in nieuw pakket...</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Merge Packages...</source>
+        <translation>Pakketten samenvoegen...</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -21842,7 +21919,7 @@ Toch versturen?</translation>
         <translation>Opnieuw controleren</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+27"/>
         <source>Remove</source>
         <translation>Verwijderen</translation>
     </message>
@@ -21873,17 +21950,17 @@ Toch versturen?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+258"/>
+        <location line="+269"/>
         <source>Open in Browser</source>
         <translation>Openen in browser</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-264"/>
         <source>Stop Crawling</source>
         <translation>Crawlen stoppen</translation>
     </message>
     <message numerus="yes">
-        <location line="+129"/>
+        <location line="+135"/>
         <source>%n link(s) not started: the hoster download list is full. Remove finished downloads, or raise ed3k: hoster: maxItems in preferences.yml.</source>
         <translation>
             <numerusform>%n link niet gestart: de hoster-downloadlijst is vol. Verwijder voltooide downloads of verhoog ed3k: hoster: maxItems in preferences.yml.</numerusform>
@@ -21902,12 +21979,12 @@ Toch versturen?</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+62"/>
+        <location line="+68"/>
         <source>Package name:</source>
         <translation>Pakketnaam:</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-49"/>
         <source>Set Passwords</source>
         <translation>Wachtwoorden instellen</translation>
     </message>
@@ -21925,9 +22002,14 @@ Toch versturen?</translation>
         <translation>Downloaden naar</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+26"/>
         <source>Merge into New Package</source>
         <translation>Samenvoegen in nieuw pakket</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Merge Packages</source>
+        <translation>Pakketten samenvoegen</translation>
     </message>
     <message numerus="yes">
         <location line="+47"/>
@@ -38336,8 +38418,8 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-637"/>
-        <location line="+41"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-697"/>
+        <location line="+44"/>
         <source>Moving</source>
         <translation>Verplaatsen</translation>
     </message>
@@ -41221,8 +41303,8 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
 <context>
     <name>eMule::WebServer</name>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4956"/>
-        <location line="+4756"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-5011"/>
+        <location line="+4811"/>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
@@ -41231,14 +41313,14 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Sessie verlopen — log opnieuw in</translation>
     </message>
     <message>
-        <location line="-4811"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+129"/>
+        <location line="-4866"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+131"/>
         <source>Guests cannot add downloads</source>
         <translation>Gasten kunnen geen downloads toevoegen</translation>
     </message>
     <message>
         <location line="+849"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+192"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+197"/>
         <source>Torrent</source>
         <translation>Torrent</translation>
     </message>
@@ -41277,15 +41359,15 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+31"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-175"/>
-        <location line="+380"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-176"/>
+        <location line="+382"/>
         <source>Name</source>
         <translation>Naam</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-274"/>
-        <location line="+357"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-275"/>
+        <location line="+358"/>
         <source>Size</source>
         <translation>Grootte</translation>
     </message>
@@ -41296,8 +41378,8 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+39"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-535"/>
-        <location line="+364"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-541"/>
+        <location line="+370"/>
         <source>Download</source>
         <translation>Downloaden</translation>
     </message>
@@ -41372,7 +41454,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message numerus="yes">
         <location line="+294"/>
-        <location line="+1447"/>
+        <location line="+1470"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+380"/>
         <source>%n download(s) added</source>
         <translation>
@@ -41381,7 +41463,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         </translation>
     </message>
     <message>
-        <location line="-1390"/>
+        <location line="-1413"/>
         <source>Not sent yet — the search is waiting (%1) and starts by itself.</source>
         <translation>Nog niet verzonden — de zoekopdracht wacht (%1) en start vanzelf.</translation>
     </message>
@@ -41423,20 +41505,20 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+2891"/>
+        <location line="+2946"/>
         <source>Web Control Panel</source>
         <translation>Webbedieningspaneel</translation>
     </message>
     <message>
-        <location line="-2883"/>
-        <location line="+875"/>
+        <location line="-2938"/>
+        <location line="+889"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-104"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-45"/>
         <source>Not connected</source>
         <translation>Niet verbonden</translation>
     </message>
     <message>
-        <location line="-874"/>
+        <location line="-888"/>
         <source>Blocked: network interface not available</source>
         <translation>Geblokkeerd: netwerkinterface niet beschikbaar</translation>
     </message>
@@ -41447,14 +41529,14 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+495"/>
+        <location line="+509"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+525"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-133"/>
         <source>Connected</source>
         <translation>Verbonden</translation>
     </message>
     <message>
-        <location line="-495"/>
+        <location line="-509"/>
         <location line="+380"/>
         <source>Disconnected</source>
         <translation>Verbinding verbroken</translation>
@@ -41469,14 +41551,14 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+216"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-333"/>
-        <location line="+369"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-339"/>
+        <location line="+375"/>
         <source>Downloads</source>
         <translation>Downloads</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-139"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-140"/>
         <source>Uploads</source>
         <translation>Uploads</translation>
     </message>
@@ -41488,15 +41570,15 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     <message>
         <location line="+1"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-19"/>
-        <location line="+347"/>
+        <location line="+348"/>
         <source>Time</source>
         <translation>Tijd</translation>
     </message>
     <message>
         <location line="+1"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+124"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-523"/>
-        <location line="+385"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-527"/>
+        <location line="+389"/>
         <source>KB/s</source>
         <translation>KB/s</translation>
     </message>
@@ -41567,21 +41649,21 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     <message>
         <location line="+4"/>
         <location line="+45"/>
-        <location line="+20"/>
-        <location line="+701"/>
+        <location line="+34"/>
+        <location line="+742"/>
         <location line="+1266"/>
         <source>Queued</source>
         <translation>In de wachtrij</translation>
     </message>
     <message>
-        <location line="-2029"/>
+        <location line="-2084"/>
         <source>Downloading metadata</source>
         <translation>Metadata downloaden</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+43"/>
-        <location line="+720"/>
+        <location line="+775"/>
         <location line="+1264"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-587"/>
         <location line="+135"/>
@@ -41590,10 +41672,10 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Downloaden</translation>
     </message>
     <message>
-        <location line="-2033"/>
+        <location line="-2088"/>
         <location line="+9"/>
         <location line="+42"/>
-        <location line="+719"/>
+        <location line="+774"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-134"/>
         <location line="+135"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+114"/>
@@ -41601,8 +41683,8 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Gepauzeerd</translation>
     </message>
     <message>
-        <location line="-718"/>
-        <location line="+719"/>
+        <location line="-773"/>
+        <location line="+774"/>
         <location line="+1092"/>
         <location line="+169"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-133"/>
@@ -41612,11 +41694,11 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Voltooid</translation>
     </message>
     <message>
-        <location line="-1976"/>
-        <location line="+716"/>
+        <location line="-2031"/>
+        <location line="+771"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-134"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-320"/>
-        <location line="+371"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-326"/>
+        <location line="+377"/>
         <source>Failed</source>
         <translation>Mislukt</translation>
     </message>
@@ -41637,15 +41719,15 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Uitpakken</translation>
     </message>
     <message>
-        <location line="-771"/>
+        <location line="-826"/>
         <location line="+42"/>
-        <location line="+23"/>
-        <location line="+707"/>
+        <location line="+37"/>
+        <location line="+748"/>
         <source>Checking</source>
         <translation>Controleren</translation>
     </message>
     <message>
-        <location line="-1041"/>
+        <location line="-1096"/>
         <source>Incoming (eD2K)</source>
         <translation>Binnenkomend (eD2K)</translation>
     </message>
@@ -41661,14 +41743,14 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+141"/>
+        <location line="+155"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+137"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-2"/>
         <source>Error</source>
         <translation>Fout</translation>
     </message>
     <message>
-        <location line="-140"/>
+        <location line="-154"/>
         <source>Moving</source>
         <translation>Verplaatsen</translation>
     </message>
@@ -41725,7 +41807,31 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Geen resolver</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-577"/>
+        <source>Higher</source>
+        <translation>Hoger</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+25"/>
+        <source>Lower</source>
+        <translation>Lager</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
+        <source>Lowest</source>
+        <translation>Laagste</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-66"/>
+        <source>Default</source>
+        <translation>Standaard</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Sending</source>
         <translation>Verzendt</translation>
     </message>
@@ -41776,7 +41882,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         </translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+128"/>
         <source>%1 credits</source>
         <translation>%1 credits</translation>
     </message>
@@ -41786,10 +41892,10 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Eigen account</translation>
     </message>
     <message>
-        <location line="-796"/>
-        <location line="+797"/>
+        <location line="-819"/>
+        <location line="+820"/>
         <location line="+43"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+6"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+623"/>
         <source>Yes</source>
         <translation>Ja</translation>
     </message>
@@ -41827,29 +41933,34 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         </translation>
     </message>
     <message>
-        <location line="-1364"/>
-        <location line="+1394"/>
-        <location line="+1082"/>
+        <location line="-1387"/>
+        <location line="+1417"/>
+        <location line="+1114"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-167"/>
         <location line="+58"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-2085"/>
-        <location line="+837"/>
+        <location line="-2140"/>
+        <location line="+858"/>
         <location line="+39"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+176"/>
         <source>Files missing</source>
         <translation>Bestanden ontbreken</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-46"/>
+        <source>Follows its package: %1</source>
+        <translation>Volgt zijn pakket: %1</translation>
+    </message>
+    <message>
+        <location line="+42"/>
         <source>%1 of %2 complete</source>
         <translation>%1 van %2 voltooid</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+133"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-213"/>
         <location line="+8"/>
         <location line="+12"/>
@@ -41873,14 +41984,15 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>%1 van %2 torrent(s) hebben het niet overgenomen.</translation>
     </message>
     <message>
-        <location line="+50"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-261"/>
+        <location line="+54"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-262"/>
         <source>The link may carry your login or session.</source>
         <translation>De link bevat mogelijk je login of sessie.</translation>
     </message>
     <message>
         <location line="+6"/>
         <location line="+12"/>
+        <location line="+28"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+180"/>
         <source>%1 of %2 download(s) did not take it.</source>
         <translation>%1 van %2 download(s) hebben het niet overgenomen.</translation>
@@ -41926,13 +42038,13 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+158"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+378"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+379"/>
         <source>Unknown</source>
         <translation>Onbekend</translation>
     </message>
     <message>
-        <location line="-1337"/>
-        <location line="+1345"/>
+        <location line="-1392"/>
+        <location line="+1400"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-79"/>
         <source>Files missing: %1 is not available</source>
         <translation>Bestanden ontbreken: %1 is niet beschikbaar</translation>
@@ -41997,7 +42109,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     <message>
         <location line="+72"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-111"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-338"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-339"/>
         <source>Usenet engine unavailable</source>
         <translation>Usenet-engine niet beschikbaar</translation>
     </message>
@@ -42012,24 +42124,26 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Zeer hoog</translation>
     </message>
     <message>
-        <location line="-1483"/>
+        <location line="-1538"/>
         <location line="+463"/>
-        <location line="+1021"/>
+        <location line="+41"/>
+        <location line="+1035"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-507"/>
         <location line="+137"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-206"/>
-        <location line="+380"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-211"/>
+        <location line="+386"/>
         <source>High</source>
         <translation>Hoog</translation>
     </message>
     <message>
-        <location line="-1483"/>
+        <location line="-1538"/>
         <location line="+458"/>
-        <location line="+1026"/>
+        <location line="+46"/>
+        <location line="+1035"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-138"/>
         <location line="+137"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-357"/>
-        <location line="+390"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-361"/>
+        <location line="+394"/>
         <source>Low</source>
         <translation>Laag</translation>
     </message>
@@ -42039,13 +42153,13 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Zeer laag</translation>
     </message>
     <message>
-        <location line="-1485"/>
+        <location line="-1540"/>
         <location line="+460"/>
-        <location line="+1026"/>
+        <location line="+1081"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-133"/>
         <location line="+136"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-363"/>
-        <location line="+386"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-365"/>
+        <location line="+388"/>
         <source>Normal</source>
         <translation>Normaal</translation>
     </message>
@@ -42101,21 +42215,21 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Niets geselecteerd</translation>
     </message>
     <message>
-        <location line="-2086"/>
-        <location line="+2225"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-533"/>
-        <location line="+358"/>
+        <location line="-2141"/>
+        <location line="+2280"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-540"/>
+        <location line="+365"/>
         <source>All</source>
         <translation>Alle</translation>
     </message>
     <message>
-        <location line="-1501"/>
+        <location line="-1542"/>
         <source>Via credit proxy</source>
         <translation>Via creditproxy</translation>
     </message>
     <message>
-        <location line="-857"/>
-        <location line="+2359"/>
+        <location line="-871"/>
+        <location line="+2414"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+245"/>
         <location line="+272"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+167"/>
@@ -42183,7 +42297,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Apptaal (%1)</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-544"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-552"/>
         <source>(still scanning)</source>
         <translation>(nog bezig met scannen)</translation>
     </message>
@@ -42194,18 +42308,23 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+361"/>
+        <source>A ticked package sets its own priority; its links at Default follow it</source>
+        <translation>Een aangevinkt pakket krijgt zelf de prioriteit; de links op Standaard volgen het</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+368"/>
         <source>Accepted</source>
         <translation>Geaccepteerd</translation>
     </message>
     <message>
-        <location line="-358"/>
-        <location line="+362"/>
+        <location line="-365"/>
+        <location line="+369"/>
         <source>Add</source>
         <translation>Toevoegen</translation>
     </message>
     <message>
-        <location line="-357"/>
+        <location line="-364"/>
         <source>Add NZB from URL…</source>
         <translation>NZB toevoegen via URL…</translation>
     </message>
@@ -42216,12 +42335,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+358"/>
+        <location line="+365"/>
         <source>Add paused</source>
         <translation>Gepauzeerd toevoegen</translation>
     </message>
     <message>
-        <location line="-357"/>
+        <location line="-364"/>
         <source>Add to Static</source>
         <translation>Toevoegen aan vaste lijst</translation>
     </message>
@@ -42232,18 +42351,18 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+357"/>
+        <location line="+364"/>
         <source>Address</source>
         <translation>Adres</translation>
     </message>
     <message>
-        <location line="-355"/>
-        <location line="+358"/>
+        <location line="-362"/>
+        <location line="+365"/>
         <source>Album</source>
         <translation>Album</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-363"/>
         <source>Also ask</source>
         <translation>Ook vragen</translation>
     </message>
@@ -42254,12 +42373,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+359"/>
+        <location line="+366"/>
         <source>Apply</source>
         <translation>Toepassen</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-365"/>
         <source>Archive (.zip .rar ...)</source>
         <translation>Archief (.zip .rar ...)</translation>
     </message>
@@ -42280,12 +42399,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+354"/>
+        <location line="+361"/>
         <source>Artist</source>
         <translation>Artiest</translation>
     </message>
     <message>
-        <location line="-352"/>
+        <location line="-359"/>
         <source>Audio (.mp3 .ogg ...)</source>
         <translation>Audio (.mp3 .ogg ...)</translation>
     </message>
@@ -42312,7 +42431,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     <message>
         <location line="+1"/>
         <location line="+133"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+651"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+658"/>
         <source>Very Low</source>
         <translation>Zeer laag</translation>
     </message>
@@ -42491,8 +42610,8 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Snelheidslimieten gewijzigd.</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-3073"/>
-        <location line="+2476"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-3128"/>
+        <location line="+2531"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+65"/>
         <source>category not created</source>
         <translation>categorie niet aangemaakt</translation>
@@ -42500,7 +42619,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     <message>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+24"/>
         <location line="+45"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-547"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-554"/>
         <source>BitTorrent is off.</source>
         <translation>BitTorrent staat uit.</translation>
     </message>
@@ -42612,12 +42731,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+359"/>
+        <location line="+366"/>
         <source>Category</source>
         <translation>Categorie</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-365"/>
         <source>Category:</source>
         <translation>Categorie:</translation>
     </message>
@@ -42643,85 +42762,85 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+353"/>
+        <location line="+360"/>
         <source>Client</source>
         <translation>Cliënt</translation>
     </message>
     <message>
-        <location line="-351"/>
-        <location line="+355"/>
+        <location line="-358"/>
+        <location line="+362"/>
         <source>Close</source>
         <translation>Sluiten</translation>
     </message>
     <message>
-        <location line="-353"/>
+        <location line="-360"/>
         <source>Collection</source>
         <translation>Collectie</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+364"/>
         <source>Comment</source>
         <translation>Commentaar</translation>
     </message>
     <message>
-        <location line="-356"/>
-        <location line="+357"/>
+        <location line="-363"/>
+        <location line="+364"/>
         <source>Comments</source>
         <translation>Commentaren</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-363"/>
         <source>Compared</source>
         <translation>Vergeleken</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+358"/>
+        <location line="+365"/>
         <source>Completed</source>
         <translation>Voltooid</translation>
     </message>
     <message>
-        <location line="-357"/>
+        <location line="-364"/>
         <source>Confidence</source>
         <translation>Betrouwbaarheid</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+358"/>
+        <location line="+365"/>
         <source>Connect</source>
         <translation>Verbinden</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-363"/>
         <source>Contents</source>
         <translation>Inhoud</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+369"/>
         <source>Copy ED2K Link</source>
         <translation>ED2K-link kopiëren</translation>
     </message>
     <message>
-        <location line="-361"/>
-        <location line="+362"/>
+        <location line="-368"/>
+        <location line="+369"/>
         <source>Copy Magnet Link</source>
         <translation>Magnet-link kopiëren</translation>
     </message>
     <message>
-        <location line="-361"/>
+        <location line="-368"/>
         <source>Could not apply that to the category: %1</source>
         <translation>Kon dat niet toepassen op de categorie: %1</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+369"/>
         <source>Could not reach the eMule core.</source>
         <translation>Kon de eMule-core niet bereiken.</translation>
     </message>
     <message>
-        <location line="-361"/>
+        <location line="-368"/>
         <source>Create Core Connect Script</source>
         <translation>Core-verbindingsscript maken</translation>
     </message>
@@ -42752,28 +42871,28 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+360"/>
+        <location line="+367"/>
         <source>Debug</source>
         <translation>Debug</translation>
     </message>
     <message>
-        <location line="-359"/>
+        <location line="-366"/>
         <source>Debug Log</source>
         <translation>Debuglogboek</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Description</source>
         <translation>Beschrijving</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+363"/>
+        <location line="+369"/>
         <source>Details…</source>
         <translation>Details…</translation>
     </message>
     <message>
-        <location line="-362"/>
+        <location line="-368"/>
         <source>Disable Credit Proxy Download</source>
         <translation>Creditproxydownload uitschakelen</translation>
     </message>
@@ -42814,23 +42933,23 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+374"/>
+        <location line="+380"/>
         <source>File Name</source>
         <translation>Bestandsnaam</translation>
     </message>
     <message>
-        <location line="-373"/>
+        <location line="-379"/>
         <source>File list may be incomplete.</source>
         <translation>Bestandslijst is mogelijk onvolledig.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+376"/>
+        <location line="+382"/>
         <source>Files</source>
         <translation>Bestanden</translation>
     </message>
     <message>
-        <location line="-374"/>
+        <location line="-380"/>
         <source>Files:</source>
         <translation>Bestanden:</translation>
     </message>
@@ -42846,12 +42965,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+381"/>
+        <location line="+387"/>
         <source>General</source>
         <translation>Algemeen</translation>
     </message>
     <message>
-        <location line="-380"/>
+        <location line="-386"/>
         <source>Global</source>
         <translation>Globaal</translation>
     </message>
@@ -42867,12 +42986,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+382"/>
+        <location line="+388"/>
         <source>Hash</source>
         <translation>Hash</translation>
     </message>
     <message>
-        <location line="-381"/>
+        <location line="-387"/>
         <source>Headers encrypted - unable to read archive.</source>
         <translation>Headers versleuteld - kan archief niet lezen.</translation>
     </message>
@@ -42887,14 +43006,14 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Gezondheid:</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1782"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
-        <location line="+382"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1837"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+4"/>
+        <location line="+386"/>
         <source>Hoster</source>
         <translation>Hoster</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-501"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-509"/>
         <source>%1 of %2 shown</source>
         <translation>%1 van %2 getoond</translation>
     </message>
@@ -42908,7 +43027,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation type="vanished">Een stuk ervan was gelijk bij een proxy in een ander netwerk</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Action</source>
         <translation>Actie</translation>
     </message>
@@ -42924,12 +43043,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+361"/>
+        <location line="+368"/>
         <source>Add Friend</source>
         <translation>Vriend toevoegen</translation>
     </message>
     <message>
-        <location line="-360"/>
+        <location line="-367"/>
         <source>Add Links</source>
         <translation>Links toevoegen</translation>
     </message>
@@ -42966,12 +43085,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     <message>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-864"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
-        <location line="+355"/>
+        <location line="+362"/>
         <source>Auto</source>
         <translation>Auto</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-349"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-356"/>
         <source>Browser notifications need HTTPS, or the page opened as localhost. Pop-ups on this page still show.</source>
         <translation>Browsermeldingen vereisen HTTPS of de pagina geopend als localhost. Meldingen op deze pagina blijven verschijnen.</translation>
     </message>
@@ -42992,17 +43111,17 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+363"/>
+        <location line="+370"/>
         <source>Contacts</source>
         <translation>Contacten</translation>
     </message>
     <message>
-        <location line="-351"/>
+        <location line="-358"/>
         <source>Days</source>
         <translation>Dagen</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Download completed</source>
         <translation>Download voltooid</translation>
     </message>
@@ -43038,19 +43157,19 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+374"/>
+        <location line="+380"/>
         <source>Filter</source>
         <translation>Filter</translation>
     </message>
     <message>
-        <location line="-372"/>
+        <location line="-378"/>
         <source>Friends</source>
         <translation>Vrienden</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+352"/>
         <location line="+35"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+12"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+14"/>
         <source>Hoster downloads are off.</source>
         <translation>Hoster-downloads staan uit.</translation>
     </message>
@@ -43076,12 +43195,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+385"/>
+        <location line="+389"/>
         <source>Kad</source>
         <translation>Kad</translation>
     </message>
     <message>
-        <location line="-384"/>
+        <location line="-388"/>
         <source>Kad Network</source>
         <translation>Kad-netwerk</translation>
     </message>
@@ -43141,7 +43260,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Afmelden</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>Lowest price</source>
         <translation>Laagste prijs</translation>
     </message>
@@ -43192,12 +43311,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+384"/>
+        <location line="+386"/>
         <source>More</source>
         <translation>Meer</translation>
     </message>
     <message>
-        <location line="-383"/>
+        <location line="-385"/>
         <source>More actions per schedule: Preferences › Scheduler in the eMule window.</source>
         <translation>Meer acties per schema: Voorkeuren › Planner in het eMule-venster.</translation>
     </message>
@@ -43218,13 +43337,13 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+380"/>
+        <location line="+382"/>
         <source>Network</source>
         <translation>Netwerk</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+467"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-379"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-381"/>
         <source>New Schedule</source>
         <translation>Nieuwe planning</translation>
     </message>
@@ -43389,12 +43508,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+378"/>
+        <location line="+380"/>
         <source>Port</source>
         <translation>Poort</translation>
     </message>
     <message>
-        <location line="-376"/>
+        <location line="-378"/>
         <source>Ports</source>
         <translation>Poorten</translation>
     </message>
@@ -43425,23 +43544,23 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+372"/>
+        <location line="+374"/>
         <source>Priority</source>
         <translation>Prioriteit</translation>
     </message>
     <message>
-        <location line="-371"/>
+        <location line="-373"/>
         <source>Priority:</source>
         <translation>Prioriteit:</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+371"/>
+        <location line="+373"/>
         <source>Priority: %1</source>
         <translation>Prioriteit: %1</translation>
     </message>
     <message>
-        <location line="-370"/>
+        <location line="-372"/>
         <source>Priority: Auto</source>
         <translation>Prioriteit: auto</translation>
     </message>
@@ -43507,12 +43626,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+365"/>
+        <location line="+367"/>
         <source>Rating</source>
         <translation>Waardering</translation>
     </message>
     <message>
-        <location line="-364"/>
+        <location line="-366"/>
         <source>Ratio</source>
         <translation>Ratio</translation>
     </message>
@@ -43528,12 +43647,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+364"/>
         <source>Reconnects</source>
         <translation>Herstelde verbindingen</translation>
     </message>
     <message>
-        <location line="-350"/>
+        <location line="-352"/>
         <source>Remove the ticked files from the proxy cache?</source>
         <translation>De aangevinkte bestanden uit de proxycache verwijderen?</translation>
     </message>
@@ -43552,7 +43671,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation type="vanished">Proxy niet meer gebruiken</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+29"/>
         <source>Stop seeding</source>
         <translation>Stoppen met seeden</translation>
     </message>
@@ -43576,34 +43695,34 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation type="vanished">Verversen</translation>
     </message>
     <message>
-        <location line="-283"/>
+        <location line="-289"/>
         <source>Bitrate, at least (kbit/s)</source>
         <translation>Bitrate, minstens (kbit/s)</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+355"/>
+        <location line="+362"/>
         <source>Clients</source>
         <translation>Cliënten</translation>
     </message>
     <message>
-        <location line="-353"/>
-        <location line="+357"/>
+        <location line="-360"/>
+        <location line="+364"/>
         <source>Codec</source>
         <translation>Codec</translation>
     </message>
     <message>
-        <location line="-352"/>
+        <location line="-359"/>
         <source>Complete sources, at least</source>
         <translation>Volledige bronnen, minstens</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Extension</source>
         <translation>Extensie</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+36"/>
         <source>Largest size</source>
         <translation>Maximale grootte</translation>
     </message>
@@ -43613,7 +43732,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Duur, minstens (seconden)</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+22"/>
         <source>More filters</source>
         <translation>Meer filters</translation>
     </message>
@@ -43644,12 +43763,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+24"/>
-        <location line="+366"/>
+        <location line="+368"/>
         <source>Remaining</source>
         <translation>Resterend</translation>
     </message>
     <message>
-        <location line="-365"/>
+        <location line="-367"/>
         <source>Remote GUI</source>
         <translation>Externe GUI</translation>
     </message>
@@ -43715,12 +43834,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+358"/>
+        <location line="+360"/>
         <source>Requests</source>
         <translation>Verzoeken</translation>
     </message>
     <message>
-        <location line="-357"/>
+        <location line="-359"/>
         <source>Resume</source>
         <translation>Hervatten</translation>
     </message>
@@ -43741,12 +43860,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+359"/>
         <source>Save</source>
         <translation>Opslaan</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-358"/>
         <source>Saves a script that starts eMule Qt on another computer and connects it to this core.</source>
         <translation>Slaat een script op dat eMule Qt op een andere computer start en met deze core verbindt.</translation>
     </message>
@@ -43782,12 +43901,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+359"/>
         <source>Server</source>
         <translation>Server</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-358"/>
         <source>Server Info</source>
         <translation>Serverinfo</translation>
     </message>
@@ -43823,6 +43942,11 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>Set Priority</source>
+        <translation>Prioriteit instellen</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Share of the file&apos;s pieces that connected peers have</source>
         <translation>Aandeel van de stukken van het bestand dat verbonden peers hebben</translation>
     </message>
@@ -43833,12 +43957,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+354"/>
+        <location line="+355"/>
         <source>Shared Files</source>
         <translation>Gedeelde bestanden</translation>
     </message>
     <message>
-        <location line="-353"/>
+        <location line="-354"/>
         <source>Show or hide the files</source>
         <translation>Bestanden tonen of verbergen</translation>
     </message>
@@ -43854,23 +43978,23 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+359"/>
+        <location line="+360"/>
         <source>Sources</source>
         <translation>Bronnen</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-359"/>
         <source>Sources, at least</source>
         <translation>Bronnen, minstens</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+360"/>
+        <location line="+361"/>
         <source>Speed</source>
         <translation>Snelheid</translation>
     </message>
     <message>
-        <location line="-359"/>
+        <location line="-360"/>
         <source>Speed Limits</source>
         <translation>Snelheidslimieten</translation>
     </message>
@@ -43891,29 +44015,29 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+358"/>
         <source>Status</source>
         <translation>Status</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-357"/>
         <source>Status:</source>
         <translation>Status:</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+357"/>
+        <location line="+358"/>
         <source>Stop</source>
         <translation>Stoppen</translation>
     </message>
     <message>
-        <location line="-355"/>
-        <location line="+359"/>
+        <location line="-356"/>
+        <location line="+360"/>
         <source>TCP Port</source>
         <translation>TCP-poort</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-359"/>
         <source>Table of contents not found.</source>
         <translation>Inhoudsopgave niet gevonden.</translation>
     </message>
@@ -44004,23 +44128,23 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+347"/>
+        <location line="+348"/>
         <source>Tick one or more rows first.</source>
         <translation>Vink eerst een of meer rijen aan.</translation>
     </message>
     <message>
-        <location line="-345"/>
+        <location line="-346"/>
         <source>Tip: drop files or links anywhere on any page, or paste links onto a page, to add them too.</source>
         <translation>Tip: zet bestanden of links waar dan ook op een pagina neer, of plak links op een pagina, om ze ook toe te voegen.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+347"/>
+        <location line="+348"/>
         <source>Title</source>
         <translation>Titel</translation>
     </message>
     <message>
-        <location line="-346"/>
+        <location line="-347"/>
         <source>Token:</source>
         <translation>Token:</translation>
     </message>
@@ -44030,7 +44154,12 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Torrentbestanden:</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+29"/>
+        <source>Which queued download starts next. A link at Default follows its package.</source>
+        <translation>Welke wachtende download hierna start. Een link op Standaard volgt het pakket.</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>%1 already there</source>
         <translation>%1 al aanwezig</translation>
     </message>
@@ -44585,12 +44714,14 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Goed</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+324"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-381"/>
+        <location line="+385"/>
         <source>Highest</source>
         <translation>Hoogste</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Highest speed</source>
         <translation>Hoogste snelheid</translation>
     </message>
@@ -45340,58 +45471,58 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>de eerste %1 worden getoond</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-4"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-394"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-328"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-395"/>
         <source>Torrents</source>
         <translation>Torrents</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
-        <location line="+344"/>
+        <location line="+345"/>
         <source>Total</source>
         <translation>Totaal</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-344"/>
         <source>Total Size:</source>
         <translation>Totale grootte:</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+344"/>
+        <location line="+345"/>
         <source>Transfer</source>
         <translation>Overdracht</translation>
     </message>
     <message>
-        <location line="-343"/>
-        <location line="+345"/>
+        <location line="-344"/>
+        <location line="+346"/>
         <source>Transferred</source>
         <translation>Overgedragen</translation>
     </message>
     <message>
-        <location line="-344"/>
+        <location line="-345"/>
         <source>Turn notifications off</source>
         <translation>Meldingen uitschakelen</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+344"/>
+        <location line="+345"/>
         <source>Type</source>
         <translation>Type</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-344"/>
         <source>Type a message…</source>
         <translation>Typ een bericht…</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+343"/>
+        <location line="+344"/>
         <source>UDP Port</source>
         <translation>UDP-poort</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-343"/>
         <source>Unlimited</source>
         <translation>Onbeperkt</translation>
     </message>
@@ -45402,18 +45533,18 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+350"/>
+        <location line="+351"/>
         <source>Upload</source>
         <translation>Upload</translation>
     </message>
     <message>
-        <location line="-349"/>
+        <location line="-350"/>
         <source>Upload Speed</source>
         <translation>Uploadsnelheid</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+358"/>
+        <location line="+359"/>
         <source>Uptime</source>
         <translation>Uptime</translation>
     </message>
@@ -45422,41 +45553,41 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <location line="+680"/>
         <location line="+20"/>
         <location line="+1358"/>
-        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-356"/>
+        <location filename="../src/core/webserver/WebTemplateStrings.h" line="-357"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+2"/>
-        <location line="+357"/>
+        <location line="+358"/>
         <source>User</source>
         <translation>Gebruiker</translation>
     </message>
     <message>
-        <location line="-356"/>
+        <location line="-357"/>
         <source>User Information</source>
         <translation>Gebruikersinformatie</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+356"/>
+        <location line="+357"/>
         <source>User Name</source>
         <translation>Gebruikersnaam</translation>
     </message>
     <message>
-        <location line="-355"/>
-        <location line="+356"/>
+        <location line="-356"/>
+        <location line="+357"/>
         <source>User hash</source>
         <translation>Gebruikershash</translation>
     </message>
     <message>
-        <location line="-355"/>
-        <location line="+356"/>
+        <location line="-356"/>
+        <location line="+357"/>
         <source>Users</source>
         <translation>Gebruikers</translation>
     </message>
     <message>
-        <location line="-355"/>
+        <location line="-356"/>
         <source>Value</source>
         <translation>Waarde</translation>
     </message>
@@ -45476,7 +45607,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Waar staat het token: in eMule Qt op de computer van de core onder Opties › Algemeen › Kern, of in preferences.yml onder ipc, tokens. Docker: het ingestelde EMULEQT_IPC_TOKEN of het token in docker logs.</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Windows (PowerShell .ps1)</source>
         <translation>Windows (PowerShell .ps1)</translation>
     </message>

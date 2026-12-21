@@ -314,94 +314,28 @@ void handleCreate(const IpcMessage& msg, QObject* owner, const Reply& reply)
 /// preview file of a lone one in progress (the entries that arrived whole).
 void handleExtract(const IpcMessage& msg, QObject* owner, const Reply& reply)
 {
-    const Subject subject = subjectOf(msg);
     const bool transfer = msg.fieldBool(3);
     QSet<QString> names;
     for (const QCborValue& name : msg.fieldArray(4))
-        names.insert(ArchiveReader::normalizedEntryPath(name.toString()));
-    const QString folder = msg.fieldString(5);
+        names.insert(name.toString());
     const int seq = msg.seqId();
-    const auto source = sourceOf(subject, false);
-    if (!source || source->skipped || source->volumes.isEmpty()) {
-        reply(IpcMessage::makeError(seq, 404, QStringLiteral("No such archive")));
-        return;
-    }
-    if (std::ranges::any_of(source->volumes, [](const ArchiveVolume& v) { return v.path.isEmpty(); })) {
-        reply(IpcMessage::makeError(seq, 409, QCoreApplication::translate("BtBridge", "Not every volume of the set is here yet.")));
-        return;
-    }
-    names.remove(QString());
-    if (names.isEmpty()) {
-        reply(IpcMessage::makeError(seq, 400, QStringLiteral("Nothing to extract")));
-        return;
-    }
-    if (!transfer && !QFileInfo(folder).isDir()) {
-        reply(IpcMessage::makeError(seq, kFolderNotHere, QStringLiteral("No such folder on the core's disk")));
-        return;
-    }
-    const bool fromCopy = !source->complete && source->single;
-    if (fromCopy && !source->canRecover) {
-        reply(IpcMessage::makeError(seq, 422, unbuiltText()));
-        return;
-    }
-    const QString outDir = transfer ? ArchiveCopies::makeFolder() : folder;
-    const QString scratch = fromCopy ? ArchiveCopies::makeFolder() : QString();
-    if (outDir.isEmpty() || (fromCopy && scratch.isEmpty())) {
-        if (transfer)
-            ArchiveCopies::discard(outDir);
-        ArchiveCopies::discard(scratch);
-        reply(IpcMessage::makeError(seq, 500, QStringLiteral("No temp folder")));
-        return;
-    }
-    // main thread
-    const auto finish = [seq, transfer, outDir, scratch, guard = QPointer(owner), reply](const Extracted& got) {
-        ArchiveCopies::discard(scratch);
-        if (!guard || got.files.isEmpty()) {
-            if (transfer)
-                ArchiveCopies::discard(outDir);
-            if (guard)
-                reply(IpcMessage::makeError(seq, 422, got.error.isEmpty()
-                    ? QCoreApplication::translate("BtBridge", "None of the files could be extracted.")
-                    : QCoreApplication::translate("BtBridge", "None of the files could be extracted: %1").arg(got.error)));
+    extract(subjectOf(msg), names, transfer, msg.fieldString(5), owner,
+            [seq, transfer, guard = QPointer(owner), reply](const ExtractOutcome& out) {
+        if (out.code != 200) {
+            reply(IpcMessage::makeError(seq, out.code, out.error));
             return;
         }
         QCborArray files;
-        const QDir base(outDir);
-        for (const QString& path : got.files) {
+        const QDir base(out.dir);
+        for (const QString& path : out.files) {
             QCborMap file{{QStringLiteral("path"), base.relativeFilePath(path)},
                           {QStringLiteral("size"), QFileInfo(path).size()}};
             if (transfer)
-                file.insert(QStringLiteral("id"), ArchiveCopies::add(path, guard, outDir));
+                file.insert(QStringLiteral("id"), ArchiveCopies::add(path, guard, out.dir));
             files.append(file);
         }
         reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("files"), files}}));
-    };
-    const auto unpack = [names, outDir, finish](const QStringList& volumes) {
-        extractPool().start([names, outDir, finish, volumes] {
-            const Extracted got = extractEntries(volumes, names, outDir);
-            QMetaObject::invokeMethod(qApp, [finish, got] { finish(got); }, Qt::QueuedConnection);
-        });
-    };
-    if (!fromCopy) {
-        QStringList volumes;
-        for (const ArchiveVolume& v : source->volumes)
-            volumes << v.path;
-        unpack(volumes);
-        return;
-    }
-    const auto built = [seq, transfer, outDir, scratch, guard = QPointer(owner), reply, unpack](const QString& path, bool running) {
-        if (path.isEmpty() || !guard) {
-            ArchiveCopies::discard(scratch);
-            if (transfer)
-                ArchiveCopies::discard(outDir);
-            if (guard)
-                reply(IpcMessage::makeError(seq, running ? 409 : 422, running ? busyText() : unbuiltText()));
-            return;
-        }
-        unpack({path});
-    };
-    if (!buildCopy(subject, *source, scratch, built))
-        built({}, true);
+    });
 }
 
 } // namespace
@@ -468,6 +402,77 @@ void list(const Subject& subject, bool fetch, QObject* owner, const std::functio
             done(std::pair{source, listing});
         }, Qt::QueuedConnection);
     });
+}
+
+void extract(const Subject& subject, const QSet<QString>& namesIn, bool transfer, const QString& folder,
+             QObject* owner, const std::function<void(const ExtractOutcome&)>& done)
+{
+    const auto fail = [&done](int code, const QString& error) { done({code, error, {}, {}}); };
+    QSet<QString> names;
+    for (const QString& name : namesIn)
+        names.insert(ArchiveReader::normalizedEntryPath(name));
+    const auto source = sourceOf(subject, false);
+    if (!source || source->skipped || source->volumes.isEmpty())
+        return fail(404, QStringLiteral("No such archive"));
+    if (std::ranges::any_of(source->volumes, [](const ArchiveVolume& v) { return v.path.isEmpty(); }))
+        return fail(409, QCoreApplication::translate("BtBridge", "Not every volume of the set is here yet."));
+    names.remove(QString());
+    if (names.isEmpty())
+        return fail(400, QStringLiteral("Nothing to extract"));
+    if (!transfer && !QFileInfo(folder).isDir())
+        return fail(kFolderNotHere, QStringLiteral("No such folder on the core's disk"));
+    const bool fromCopy = !source->complete && source->single;
+    if (fromCopy && !source->canRecover)
+        return fail(422, unbuiltText());
+    const QString outDir = transfer ? ArchiveCopies::makeFolder() : folder;
+    const QString scratch = fromCopy ? ArchiveCopies::makeFolder() : QString();
+    if (outDir.isEmpty() || (fromCopy && scratch.isEmpty())) {
+        if (transfer)
+            ArchiveCopies::discard(outDir);
+        ArchiveCopies::discard(scratch);
+        return fail(500, QStringLiteral("No temp folder"));
+    }
+    // main thread
+    const auto finish = [transfer, outDir, scratch, guard = QPointer(owner), done](const Extracted& got) {
+        ArchiveCopies::discard(scratch);
+        if (!guard || got.files.isEmpty()) {
+            if (transfer)
+                ArchiveCopies::discard(outDir);
+            if (guard)
+                done({422, got.error.isEmpty()
+                    ? QCoreApplication::translate("BtBridge", "None of the files could be extracted.")
+                    : QCoreApplication::translate("BtBridge", "None of the files could be extracted: %1").arg(got.error),
+                    {}, {}});
+            return;
+        }
+        done({200, {}, got.files, outDir});
+    };
+    const auto unpack = [names, outDir, finish](const QStringList& volumes) {
+        extractPool().start([names, outDir, finish, volumes] {
+            const Extracted got = extractEntries(volumes, names, outDir);
+            QMetaObject::invokeMethod(qApp, [finish, got] { finish(got); }, Qt::QueuedConnection);
+        });
+    };
+    if (!fromCopy) {
+        QStringList volumes;
+        for (const ArchiveVolume& v : source->volumes)
+            volumes << v.path;
+        unpack(volumes);
+        return;
+    }
+    const auto built = [transfer, outDir, scratch, guard = QPointer(owner), done, unpack](const QString& path, bool running) {
+        if (path.isEmpty() || !guard) {
+            ArchiveCopies::discard(scratch);
+            if (transfer)
+                ArchiveCopies::discard(outDir);
+            if (guard)
+                done({running ? 409 : 422, running ? busyText() : unbuiltText(), {}, {}});
+            return;
+        }
+        unpack({path});
+    };
+    if (!buildCopy(subject, *source, scratch, built))
+        built({}, true);
 }
 
 } // namespace eMule::ArchiveListingBridge

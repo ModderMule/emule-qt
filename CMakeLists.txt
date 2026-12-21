@@ -156,9 +156,9 @@ find_package(OpenSSL REQUIRED)
 
 # ---------------------------------------------------------------------------
 # Allow older cmake_minimum_required() in third-party FetchContent deps
-# (yaml-cpp 0.8 requires CMake 3.4)
+# (yaml-cpp 0.8 requires CMake 3.4; < 3.10 prints a deprecation warning)
 # ---------------------------------------------------------------------------
-set(CMAKE_POLICY_VERSION_MINIMUM 3.5 CACHE STRING "" FORCE)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.10 CACHE STRING "" FORCE)
 
 # ---------------------------------------------------------------------------
 # miniupnpc — UPnP port mapping (Module 6)
@@ -599,7 +599,17 @@ vcpkg, or set BOOST_ROOT) or pass -DEMULE_BITTORRENT=OFF")
                 -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-abort-queued-reads.patch
                 -P ${CMAKE_SOURCE_DIR}/cmake/ApplyPatch.cmake
         )
+        # policies libtorrent leaves unset (warnings only): CMP0183 add_feature_info() conditions;
+        # CMP0167 FindBoost removed - bare header tree still needs FindBoost
+        set(CMAKE_POLICY_DEFAULT_CMP0183 NEW)
+        if(Boost_FOUND)
+            set(CMAKE_POLICY_DEFAULT_CMP0167 NEW)
+        else()
+            set(CMAKE_POLICY_DEFAULT_CMP0167 OLD)
+        endif()
         FetchContent_MakeAvailable(libtorrent)
+        unset(CMAKE_POLICY_DEFAULT_CMP0183)
+        unset(CMAKE_POLICY_DEFAULT_CMP0167)
         set(BUILD_SHARED_LIBS ${_emule_saved_shared})
         if(NOT TARGET torrent-rasterbar)
             message(FATAL_ERROR "BitTorrent: libtorrent-rasterbar target missing. ${_emule_bt_hint}")

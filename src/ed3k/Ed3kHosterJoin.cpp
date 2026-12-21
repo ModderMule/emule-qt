@@ -201,6 +201,8 @@ struct Ed3kHosterJoin::Entry {
     std::optional<std::uint32_t> search; ///< §4 lookup running
     Ed3kResolver::TaskId task = 0;       ///< the resolver task of this item's link
     qint64 nextAskAt = 0;                ///< Queued/Waiting: ask again then
+    bool streamWait = false;             ///< Queued for a free stream (askOpen, queueBusy)
+    qint64 busyAt = 0;                   ///< the core said Busy then: no stream for it a while
     int tries = 0;
     std::uint64_t peerLink = 0;          ///< a peer's link asked or open for this item
     std::set<std::uint64_t> peerTried;   ///< peers' links that failed for it
@@ -713,6 +715,7 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
     }
     // the package: an existing one by id, else a new one by name; one level only
     QString packageName;
+    int packagePriority = 0;
     if (packageId != 0) {
         const auto it = std::ranges::find_if(m_items, [packageId](const auto& p) {
             return p.second->item.packageId == packageId;
@@ -720,6 +723,7 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         if (it != m_items.end()) {
             packageName = it->second->item.package;
             dest = it->second->item.destDir;   // one package, one folder
+            packagePriority = it->second->item.packagePriority;
         } else
             packageId = 0;   // gone meanwhile: a new one of that name, if any
     }
@@ -807,6 +811,7 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         e->item.added = nowMs();
         e->item.packageId = packageId;
         e->item.package = packageName;
+        e->item.packagePriority = packagePriority;
         e->item.destDir = dest;
         e->item.passwords = passwords;
         e->item.keptEntries = keptEntries;
@@ -1079,6 +1084,36 @@ bool Ed3kHosterJoin::setArchivePassword(quint32 id, const QString& password)
     save();
     queueUnpacks();
     return any;
+}
+
+void Ed3kHosterJoin::setPriority(quint32 id, int priority)
+{
+    Entry* e = find(id);
+    priority = std::clamp(priority, kMinPriority, kMaxPriority);
+    if (!e || e->item.retired || e->item.priority == priority)
+        return;
+    e->item.priority = priority;
+    e->metDirty = true;
+    changed(*e);
+    save();
+}
+
+void Ed3kHosterJoin::setPackagePriority(quint32 packageId, int priority)
+{
+    priority = std::clamp(priority, kMinPriority, kMaxPriority);
+    if (packageId == 0)
+        return;
+    bool any = false;
+    for (auto& [id, e] : m_items) {
+        if (e->item.packageId != packageId || e->item.packagePriority == priority)
+            continue;
+        e->item.packagePriority = priority;
+        e->metDirty = true;
+        changed(*e);
+        any = true;
+    }
+    if (any)
+        save();
 }
 
 void Ed3kHosterJoin::retry(quint32 id)
@@ -1654,6 +1689,20 @@ std::optional<Ed3kHosterJoin::Item> Ed3kHosterJoin::item(quint32 id) const
     if (const Entry* e = find(id); e && !e->item.retired)
         return e->item;
     return std::nullopt;
+}
+
+QSet<quint32> Ed3kHosterJoin::packagesLoading(bool* all) const
+{
+    QSet<quint32> ids;
+    *all = metsLoading() && (!m_scanListed || m_scanWaitUnknown > 0);
+    if (!metsLoading() || *all || m_scanWaitPackages.isEmpty())
+        return ids;
+    for (const auto& [id, e] : m_items) {
+        const Item& it = e->item;
+        if (it.packageId != 0 && !ids.contains(it.packageId) && m_scanWaitPackages.value({it.package, it.destDir}) > 0)
+            ids.insert(it.packageId);
+    }
+    return ids;
 }
 
 std::optional<std::uint64_t> Ed3kHosterJoin::playFrom(quint32 id, std::uint64_t offset)
@@ -2472,6 +2521,7 @@ void Ed3kHosterJoin::askOpen(Entry& e)
     auto* eng = m_session.engine();
     if (!eng || !e.link)
         return;
+    e.streamWait = false;
     if (e.resuming || e.sizing) {
         e.openAfterResume = true;   // the kept bytes are hashed first
         return;
@@ -2480,6 +2530,7 @@ void Ed3kHosterJoin::askOpen(Entry& e)
         if (e.item.state != State::Queued)   // asked again every 5 s: log the first only
             logDebug([&]() -> QString { return QStringLiteral("%1: queued, %2 stream(s) open").arg(argStr(e.item.name), argStr(activeStreams())); });
         e.nextAskAt = nowMs() + 5000;
+        e.streamWait = true;
         setState(e, State::Queued);
         return;
     }
@@ -2488,6 +2539,14 @@ void Ed3kHosterJoin::askOpen(Entry& e)
     if (const QString site = siteOf(e.item.host); m_fullSites.contains(site) || siteFull(site, e.item.host)) {
         m_fullSites.insert(site, e.item.host);
         queueBusy(e);
+        return;
+    }
+    // JD's priority: a queued item ranked higher takes the free stream, this one next tick
+    if (Entry* first = streamTakenBy(e)) {
+        first->nextAskAt = nowMs();
+        e.nextAskAt = nowMs();   // due next tick
+        e.streamWait = true;
+        setState(e, State::Queued);
         return;
     }
     // the traffic left, as the hoster counts it: asked before a start, once for many
@@ -2502,6 +2561,7 @@ void Ed3kHosterJoin::askOpen(Entry& e)
     // one after the blocks held from 0
     if (auto ok = eng->linkAsk(m_session.now(), e.link, ED3K_LINK_OPEN, resumeOffset(e)); !ok) {
         if (ok.error() == ffi::Error::Busy) {
+            e.busyAt = nowMs();   // no higher-ranked waiter it holds back meanwhile
             queueBusy(e);
         } else if (ok.error() == ffi::Error::Denied) {
             setState(e, State::NeedsUser, Reason::HostersOff);
@@ -2522,6 +2582,7 @@ void Ed3kHosterJoin::queueBusy(Entry& e)
     if (tryPeerLink(e))
         return;
     e.nextAskAt = nowMs() + qint64(cappedWait(15)) * 1000;
+    e.streamWait = true;
     setState(e, State::Queued);
 }
 
@@ -2562,6 +2623,44 @@ void Ed3kHosterJoin::wakeFreeSites(qint64 now)
 int Ed3kHosterJoin::activeStreams() const
 {
     return int(std::ranges::count_if(m_asks, [](const auto& a) { return a.second.kind == ED3K_LINK_OPEN && !a.second.ended; }));
+}
+
+void Ed3kHosterJoin::listStreamWaiters()
+{
+    m_streamWaiters.clear();
+    for (const auto& [id, e] : m_items)
+        if (e->streamWait && e->item.state == State::Queued)
+            m_streamWaiters.push_back(id);
+    // stable: list order within a priority, as JD's sortActivationRequests
+    std::ranges::stable_sort(m_streamWaiters, std::greater{}, [this](quint32 id) {
+        const Entry* e = find(id);
+        return e ? e->item.effectivePriority() : kMinPriority - 1;
+    });
+}
+
+Ed3kHosterJoin::Entry* Ed3kHosterJoin::streamTakenBy(const Entry& e)
+{
+    const int prio = e.item.effectivePriority();
+    const QString site = siteOf(e.item.host);
+    const int free = int(m_prefs.maxStreams) - activeStreams();
+    const qint64 now = nowMs();
+    int ahead = 0;
+    for (const quint32 id : m_streamWaiters) {
+        Entry* w = find(id);
+        if (!w || w == &e || !w->streamWait || w->item.state != State::Queued || !w->link)
+            continue;   // started, paused or gone since the tick listed it
+        if (w->item.effectivePriority() <= prio)
+            break;   // highest first: none after it ranks above @p e
+        if (w->resuming || w->sizing || now - w->busyAt < qint64(cappedWait(15)) * 1000)
+            continue;   // could not take it now
+        const QString wSite = siteOf(w->item.host);
+        if (m_fullSites.contains(wSite) || siteFull(wSite, w->item.host))
+            continue;
+        // the same hoster's stream, or every free one is wanted by higher ones
+        if (wSite == site || ++ahead >= free)
+            return w;
+    }
+    return nullptr;
 }
 
 void Ed3kHosterJoin::onResolve(const ev::LinkResolve& r)
@@ -4165,7 +4264,9 @@ void Ed3kHosterJoin::onTick()
         refreshAccounts();
     }
     wakeFreeSites(now);
+    listStreamWaiters();
     std::uint64_t totalSpeed = 0;
+    std::vector<quint32> due;   // Queued/Waiting to ask again: below, highest priority first
     for (auto& [id, ep] : m_items) {
         Entry& e = *ep;
         if (e.moveProgress) {
@@ -4214,16 +4315,26 @@ void Ed3kHosterJoin::onTick()
                 startRootless(e);
             continue;
         }
-        if ((e.item.state == State::Queued || e.item.state == State::Waiting) && e.nextAskAt && e.nextAskAt <= now) {
-            e.nextAskAt = 0;
-            // nothing open for the item: a link without one starts over
-            if (!e.link)
-                begin(e);
-            else if (e.root || e.item.size)
-                askOpen(e);
-            else
-                begin(e);
-        }
+        if ((e.item.state == State::Queued || e.item.state == State::Waiting) && e.nextAskAt && e.nextAskAt <= now)
+            due.push_back(id);
+    }
+    // JD's priority: a free stream goes to the highest first, list order within one
+    std::ranges::stable_sort(due, std::greater{}, [this](quint32 id) {
+        const Entry* e = find(id);
+        return e ? e->item.effectivePriority() : kMinPriority - 1;
+    });
+    for (const quint32 id : due) {
+        Entry* e = find(id);
+        if (!e || !(e->item.state == State::Queued || e->item.state == State::Waiting) || !e->nextAskAt || e->nextAskAt > now)
+            continue;   // changed by one asked before it
+        e->nextAskAt = 0;
+        // nothing open for the item: a link without one starts over
+        if (!e->link)
+            begin(*e);
+        else if (e->root || e->item.size)
+            askOpen(*e);
+        else
+            begin(*e);
     }
     if (m_counters && totalSpeed > 0) {
         m_counters->downloadTimeMs += kTickMs;
@@ -4876,6 +4987,15 @@ bool Ed3kHosterJoin::reportDue(const SharedLink& l, qint64 now) const
 void Ed3kHosterJoin::load()
 {
     // complete items; an unfinished one is in its .met in Temp (scanTempDirs)
+    m_pendingIndex.clear();
+    if (const auto pending = BackgroundFileWriter::readFile(pendingIndexFile())) {
+        const QJsonObject keys = QJsonDocument::fromJson(*pending).object().value(QStringLiteral("keys")).toObject();
+        m_pendingIndex.reserve(keys.size());
+        for (auto it = keys.begin(); it != keys.end(); ++it) {
+            const QJsonArray a = it.value().toArray();
+            m_pendingIndex.insert(it.key(), {a.at(0).toString(), a.at(1).toString()});
+        }
+    }
     const auto raw = BackgroundFileWriter::readFile(itemsFile());   // a queued save is newer
     m_removed.load(QDir(joinDir(QStringLiteral("hoster"))).filePath(QStringLiteral("removed.met")));
     if (!raw)
@@ -4938,6 +5058,7 @@ void Ed3kHosterJoin::save()
     if (!list.isEmpty() || QFileInfo::exists(itemsFile()) || writer.pending(itemsFile()))
         // serialized on the writer too: hundreds of items took the main thread long (report 43)
         writer.writeProduced(itemsFile(), [list = std::move(list)] { return QJsonDocument(list).toJson(QJsonDocument::Indented); }, {});
+    savePendingIndex();
     for (auto& [id, e] : m_items)
         if ((e->metDirty || blobWriteFailed(metPathOf(*e))) && e->item.state != State::Complete)
             writeMet(*e);   // a failed background write: again
@@ -5059,6 +5180,11 @@ void Ed3kHosterJoin::launchScan()
     m_scanRunning = true;
     m_scanFull = false;
     m_scanKnown.reset();
+    m_scanWait.clear();
+    m_scanWaitAt = 0;
+    m_scanListed = false;
+    m_scanWaitUnknown = 0;
+    m_scanWaitPackages.clear();
     const bool forStart = m_startState == StartState::Wanted;
     if (forStart)
         m_startState = StartState::Scanning;
@@ -5077,7 +5203,8 @@ void Ed3kHosterJoin::launchScan()
             auto e = std::make_shared<std::unique_ptr<Entry>>(readMet(metPath));
             return [this, metPath, e] { takeScanned(metPath, std::move(*e)); };
         },
-        [this, forStart](bool last) { scanBatchDone(forStart, last); });
+        [this, forStart](bool last) { scanBatchDone(forStart, last); },
+        [this](const QStringList& paths) { scanListed(paths); });
 }
 
 void Ed3kHosterJoin::takeScanned(const QString& metPath, std::unique_ptr<Entry> e)
@@ -5095,15 +5222,79 @@ void Ed3kHosterJoin::takeScanned(const QString& metPath, std::unique_ptr<Entry> 
 void Ed3kHosterJoin::scanBatchDone(bool forStart, bool last)
 {
     m_scanKnown.reset();   // the list may change till the next batch
-    if (!last)
-        return;
-    m_scanRunning = false;
+    // the first batch is in: the list goes on, later batches start as taken up (takeUp)
     if (forStart && m_startState == StartState::Scanning) {
         m_startState = StartState::None;
         finishStart();
     }
+    for (const std::size_t to = std::min(std::size_t(std::max<qsizetype>(metsRead(), 0)), m_scanWait.size()); m_scanWaitAt < to;
+         ++m_scanWaitAt) {
+        const ScanWait& w = m_scanWait[m_scanWaitAt];
+        if (w.kind == ScanWait::Kind::Package)
+            --m_scanWaitPackages[w.package];
+        else if (w.kind == ScanWait::Kind::Unknown)
+            --m_scanWaitUnknown;
+    }
+    if (!last)
+        return;
+    m_scanWait.clear();
+    m_scanWaitAt = 0;
+    m_scanWaitPackages.clear();
+    m_scanWaitUnknown = 0;
+    savePendingIndex();   // all taken up now: the next start knows whose each .met is
+    m_scanRunning = false;
     if (std::exchange(m_scanAgain, false))
         launchScan();
+}
+
+void Ed3kHosterJoin::scanListed(const QStringList& paths)
+{
+    const QSet<QString> items = itemKeys();   // skipped by the scan (a scan again)
+    m_scanWait.reserve(std::size_t(paths.size()));
+    for (const QString& path : paths) {
+        ScanWait w{ScanWait::Kind::Unknown, QFileInfo(path).fileName().chopped(kMetSuffix.size()), {}};
+        if (items.contains(w.key)) {
+            w.kind = ScanWait::Kind::Item;
+        } else if (const auto at = m_pendingIndex.constFind(w.key); at != m_pendingIndex.constEnd()) {
+            w.kind = ScanWait::Kind::Package;
+            w.package = *at;
+            ++m_scanWaitPackages[*at];
+        } else {
+            ++m_scanWaitUnknown;   // older core, a copied-in .met: any package may get it
+        }
+        m_scanWait.push_back(std::move(w));
+    }
+    m_scanListed = true;
+    // read before the list came: counted off at once
+    scanBatchDone(false, false);
+}
+
+QString Ed3kHosterJoin::pendingIndexFile() const
+{
+    return QDir(joinDir(QStringLiteral("hoster"))).filePath(QStringLiteral("pending.json"));
+}
+
+void Ed3kHosterJoin::savePendingIndex() const
+{
+    QJsonObject keys;
+    const auto add = [&keys](const QString& key, const PackageRef& pkg) {
+        if (!key.isEmpty())
+            keys.insert(key, QJsonArray{pkg.first, pkg.second});
+    };
+    for (const auto& [id, e] : m_items)
+        if (e->item.state != State::Complete)
+            add(e->key, {e->item.package, e->item.destDir});
+    // a scan still running: its .met not read yet stay listed
+    for (std::size_t i = m_scanWaitAt; i < m_scanWait.size(); ++i)
+        if (const ScanWait& w = m_scanWait[i]; w.kind == ScanWait::Kind::Package && !keys.contains(w.key))
+            add(w.key, w.package);
+    auto& writer = BackgroundFileWriter::instance();
+    if (!keys.isEmpty() || QFileInfo::exists(pendingIndexFile()) || writer.pending(pendingIndexFile()))
+        writer.writeProduced(pendingIndexFile(),
+                             [o = QJsonObject{{QStringLiteral("v"), 1}, {QStringLiteral("keys"), keys}}] {
+                                 return QJsonDocument(o).toJson(QJsonDocument::Compact);
+                             },
+                             {});
 }
 
 bool Ed3kHosterJoin::takeUp(const QString& metPath, std::unique_ptr<Entry> e, TakenUp& known)
@@ -5146,13 +5337,13 @@ bool Ed3kHosterJoin::takeUp(const QString& metPath, std::unique_ptr<Entry> e, Ta
     case State::NoResolver:
         break;
     default:
-        if (m_started)
-            begin(ref);
-        else
-            setState(ref, State::Queued, Reason::WaitingForNode);
+        setState(ref, State::Queued, Reason::WaitingForNode);
     }
-    if (m_started)
+    if (m_started) {
+        // was: a start's items only after its whole scan (an hour on a cloud mount, nothing went on)
+        startLoaded(ref);
         pumpSession();
+    }
     return true;
 }
 
@@ -5165,41 +5356,51 @@ void Ed3kHosterJoin::finishStart()
     m_tick.start();
     // volumes deleted after unpacking: their links go out below with the rest
     loadDeleted();
-    for (auto& [id, e] : m_items) {
-        // its move ended while stopped
-        const bool moved = !e->moving && std::exchange(e->resumeAfterMove, false);
-        switch (e->item.state) {
-        case State::Paused:
-            if (moved) {
-                e->tries = 0;
-                begin(*e);
-            }
-            break;
-        case State::Failed:
-            // failed on a quota (older builds capped its waits): asks again
-            if (moved || e->item.reason == Reason::HosterQuota) {
-                e->tries = 0;
-                begin(*e);
-            }
-            break;
-        case State::Complete:
-        case State::Gone:
-            break;
-        case State::NoResolver:
-            // not ready last run (e.g. Java not found yet): try again
-            if (e->item.reason == Reason::ResolverNotReady)
-                begin(*e);
-            break;
-        default:
-            begin(*e);
-        }
-        // stale links wait for their recheck (queueRechecks), the rest go out now
-        publishShared(*e);
-    }
+    // highest priority first: those take the streams free at start
+    std::vector<Entry*> loaded;
+    loaded.reserve(m_items.size());
+    for (auto& [id, e] : m_items)
+        loaded.push_back(e.get());
+    std::ranges::stable_sort(loaded, std::greater{}, [](const Entry* e) { return e->item.effectivePriority(); });
+    for (Entry* e : loaded)
+        startLoaded(*e);
     queueRechecks(nowMs());
     refreshAccounts();
     checkStorage();   // done files on an unplugged disk
     pumpSession();
+}
+
+void Ed3kHosterJoin::startLoaded(Entry& e)
+{
+    // its move ended while stopped
+    const bool moved = !e.moving && std::exchange(e.resumeAfterMove, false);
+    switch (e.item.state) {
+    case State::Paused:
+        if (moved) {
+            e.tries = 0;
+            begin(e);
+        }
+        break;
+    case State::Failed:
+        // failed on a quota (older builds capped its waits): asks again
+        if (moved || e.item.reason == Reason::HosterQuota) {
+            e.tries = 0;
+            begin(e);
+        }
+        break;
+    case State::Complete:
+    case State::Gone:
+        break;
+    case State::NoResolver:
+        // not ready last run (e.g. Java not found yet): try again
+        if (e.item.reason == Reason::ResolverNotReady)
+            begin(e);
+        break;
+    default:
+        begin(e);
+    }
+    // stale links wait for their recheck (queueRechecks), the rest go out now
+    publishShared(e);
 }
 
 Ed3kHosterJoin::TakenUp Ed3kHosterJoin::takenUp() const
@@ -5285,6 +5486,10 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
     }
     if (it.packageId != 0)
         o.insert(QStringLiteral("pkgName"), it.package);
+    if (it.priority != 0)
+        o.insert(QStringLiteral("prio"), it.priority);
+    if (it.packageId != 0 && it.packagePriority != 0)
+        o.insert(QStringLiteral("pkgPrio"), it.packagePriority);
     if (!it.destDir.isEmpty())
         o.insert(QStringLiteral("destDir"), it.destDir);
     if (!it.passwords.isEmpty())
@@ -5332,6 +5537,8 @@ void Ed3kHosterJoin::fromJson(const QJsonObject& o, Entry& e)
             it.tried << url;
     if (const QString pkg = o.value(QStringLiteral("pkgName")).toString(); !pkg.isEmpty())
         it.package = safeName(pkg, kNoName);
+    it.priority = std::clamp(o.value(QStringLiteral("prio")).toInt(), kMinPriority, kMaxPriority);
+    it.packagePriority = std::clamp(o.value(QStringLiteral("pkgPrio")).toInt(), kMinPriority, kMaxPriority);
     it.destDir = o.value(QStringLiteral("destDir")).toString();
     it.metaRelease = o.value(QStringLiteral("metaRelease")).toString();
     for (const QJsonValue& pw : o.value(QStringLiteral("passwords")).toArray())
@@ -6709,6 +6916,7 @@ void Ed3kHosterJoin::setDestDir(Entry& e, const QString& dir)
             return o.packageId != 0 && o.packageId != e.item.packageId && o.package == e.item.package && o.destDir == dir;
         }); same != m_items.end()) {
         e.item.packageId = same->second->item.packageId;
+        e.item.packagePriority = same->second->item.packagePriority;
         changed(e);
     }
 }

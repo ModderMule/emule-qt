@@ -38,6 +38,13 @@ public:
             done += action(id, op) ? 1 : 0;
         return done;
     }
+    /// JD's Priority (-3..3) of @p packageIds and of the items @p ids (HosterAction "packagePriority" /
+    /// "priority"). Returns the count done.
+    virtual int setPriority(const QList<quint32>& packageIds, const QList<quint32>& ids, int priority)
+    {
+        Q_UNUSED(packageIds) Q_UNUSED(ids) Q_UNUSED(priority)
+        return 0;
+    }
     /// A link container (DLC, RSDF, CCF): all its links added. @p done runs once, mostly later,
     /// with the count added, else 0 and why.
     virtual void openContainer(const QByteArray& data, const QString& fileName,

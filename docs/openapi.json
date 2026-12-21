@@ -383,7 +383,7 @@
     "info": {
         "description": "Control and observe an eMuleQt core: eD2K and Kad file sharing plus Usenet downloads.\n\n**Authentication.** Send the API key in the `X-Api-Key` header (or as `Authorization: Bearer <key>`). `/health`, `/openapi.json` and `/docs` need none. The stream routes take `?token=` instead.\n\n**Errors.** Every failure is `{\"error\": {\"code\": <HTTP status>, \"message\": \"...\"}}`. An unknown field or query parameter is a 400, never silently ignored. 409 means the request is fine but the core is in the wrong state for it; 503 that a part of the core is not running.\n\n**Lists.** Answer `{items, total, offset, limit}`; page with `?limit=` (1-1000, default 100) and `?offset=`.\n\n**Destructive calls** need `\"confirm\": true` (in the body, or `?confirm=true` on DELETE).\n\n**Identifiers.** A file is named by its eD2K hash, 32 hexadecimal digits. Sizes are bytes. A category is an index into `GET /categories`.\n\n**Terms.** *HighID*: reachable from outside, the normal state. *LowID* / *firewalled*: not reachable, so fewer sources and slower transfers — check port forwarding. *Kad*: the serverless network; it works alongside the eD2K servers. *Source*: a peer that has (part of) a file.\n\n**Typical flow.** `GET /snapshot` → `POST /search` → `GET /search/{id}/results` until `state` is `finished` → `POST /search/{id}/download` → watch `GET /downloads/{hash}` or the `/events` stream.\n\n**Changes.** Every response carries `X-Contract-Version`. `GET /events` pushes changes so clients need not poll.",
         "title": "eMuleQt REST API",
-        "version": "0.8.23",
+        "version": "0.8.25",
         "x-contract-version": 1
     },
     "openapi": "3.1.0",
@@ -428,6 +428,89 @@
                 "tags": [
                     "App"
                 ]
+            }
+        },
+        "/api/v1/app/backup-config": {
+            "post": {
+                "description": "Tools › Backup Config: saves the settings, then copies the config folder (preferences, identity keys, credits, known files, download, torrent, Usenet and hoster state) into a new folder eMuleQt-config-<date> below folder. Logs, temp files and what is downloaded again are left out. The copy holds secrets: pick a folder only you can read. failed: files that could not be copied (busy).",
+                "operationId": "app.backupConfig",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "folder": {
+                                        "description": "Existing, writable folder on the core's disk, outside the config folder.",
+                                        "maxLength": 4096,
+                                        "minLength": 1,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "folder"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "bytes": {
+                                            "description": "Bytes copied.",
+                                            "type": "integer"
+                                        },
+                                        "failed": {
+                                            "description": "Files that could not be copied.",
+                                            "type": "integer"
+                                        },
+                                        "files": {
+                                            "description": "Files copied.",
+                                            "type": "integer"
+                                        },
+                                        "folder": {
+                                            "description": "The backup folder made.",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Back up the config folder",
+                "tags": [
+                    "App"
+                ],
+                "x-mcp-tool": "config_backup"
             }
         },
         "/api/v1/app/restart": {
@@ -656,6 +739,138 @@
                     "Archives"
                 ],
                 "x-mcp-tool": "archive_contents"
+            }
+        },
+        "/api/v1/archives/{kind}/{id}/extract": {
+            "post": {
+                "description": "Writes the named entries (directory/name as GET /archives lists them) into folder on the core's disk, paths inside the archive kept. A download that is not complete works too: what is here is unpacked, a single-volume archive through a repaired copy first. 404: no such archive; 409: a volume of the set is not here yet, or a copy is being made; 412: no such folder; 422: nothing could be extracted.",
+                "operationId": "archives.extract",
+                "parameters": [
+                    {
+                        "description": "ed2k: a download or shared file; ed3k: a download.",
+                        "in": "path",
+                        "name": "kind",
+                        "required": true,
+                        "schema": {
+                            "description": "ed2k: a download or shared file; ed3k: a download.",
+                            "enum": [
+                                "ed2k",
+                                "ed3k",
+                                "torrent",
+                                "usenet"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "eD2K hash (32 hex), ed3k root (64 hex), torrent or Usenet item id.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K hash (32 hex), ed3k root (64 hex), torrent or Usenet item id.",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "fileIndex": {
+                                        "default": -1,
+                                        "description": "File in the torrent or release; -1 = the largest. eD2K, ed3k: unused.",
+                                        "minimum": -1,
+                                        "type": "integer"
+                                    },
+                                    "folder": {
+                                        "description": "Existing folder on the core's disk.",
+                                        "maxLength": 4096,
+                                        "minLength": 1,
+                                        "type": "string"
+                                    },
+                                    "names": {
+                                        "description": "Entries to unpack: directory/name of each, as listed.",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "maxItems": 20000,
+                                        "minItems": 1,
+                                        "type": "array"
+                                    }
+                                },
+                                "required": [
+                                    "names",
+                                    "folder"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "files": {
+                                            "description": "Paths written, relative to folder.",
+                                            "items": {
+                                                "type": "string"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "folder": {
+                                            "description": "Where they went.",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Unpack files of an archive",
+                "tags": [
+                    "Archives"
+                ],
+                "x-mcp-tool": "archive_extract"
             }
         },
         "/api/v1/capabilities": {
@@ -4647,6 +4862,99 @@
                 "x-mcp-tool": "hoster_preview_link"
             }
         },
+        "/api/v1/hoster/{id}/priority": {
+            "post": {
+                "description": "JDownloader's Priority: which queued download gets the next free stream. -3 (lowest) to 3 (highest), 0 = default. With package the item's whole package gets it; its items at 0 follow it.",
+                "operationId": "hoster.priority",
+                "parameters": [
+                    {
+                        "description": "Hoster item id from GET /hoster.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "Hoster item id from GET /hoster.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "package": {
+                                        "default": false,
+                                        "description": "Set it on the item's package instead.",
+                                        "type": "boolean"
+                                    },
+                                    "priority": {
+                                        "description": "-3 (lowest) to 3 (highest), 0 = default.",
+                                        "maximum": 3,
+                                        "minimum": -3,
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "priority"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Set the priority of a hoster download",
+                "tags": [
+                    "Hoster"
+                ],
+                "x-mcp-tool": "hoster_priority"
+            }
+        },
         "/api/v1/hoster/{id}/proxy": {
             "get": {
                 "description": "What came through hoster proxies: phase, spent and spentToday (µ credits), open samples, disputes, ownChecked (pieces fetched with the own account to compare), ownInconclusive (of them other, too late to count), and per proxy node, site, floor and price (µ credits per MiB), paid, pieces, state, note, resumeAt (unix s), sampled, ownSampled, host (the mirror it fetches). mirrors: other links of the file with host, state, by (root, checksum or kad), note, pieces; kadOnly: only Kad records say the links are one file.",
@@ -8368,6 +8676,125 @@
                 "x-mcp-tool": "shared_directories_set"
             }
         },
+        "/api/v1/shared/hashing": {
+            "get": {
+                "description": "The ones being read first. state: reading (done = bytes read), hashing, waiting or fullRehash. total counts every queued file; failed the files given up on (unreadable), which POST /shared/hashing/retry hashes again; pausedVolumes the network volumes whose files wait for them to come back. The first 10000 files only.",
+                "operationId": "shared.hashing",
+                "parameters": [
+                    {
+                        "description": "Rows per page.",
+                        "in": "query",
+                        "name": "limit",
+                        "required": false,
+                        "schema": {
+                            "default": 100,
+                            "description": "Rows per page.",
+                            "maximum": 1000,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Rows to skip.",
+                        "in": "query",
+                        "name": "offset",
+                        "required": false,
+                        "schema": {
+                            "default": 0,
+                            "description": "Rows to skip.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Files being hashed or waiting for it",
+                "tags": [
+                    "Shared files"
+                ],
+                "x-mcp-tool": "shared_hashing"
+            }
+        },
+        "/api/v1/shared/hashing/retry": {
+            "post": {
+                "description": "Files whose hashing failed (unreadable, gone meanwhile) are queued again now.",
+                "operationId": "shared.retryHashes",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "queued": {
+                                            "description": "Files queued again.",
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Hash the given-up files again",
+                "tags": [
+                    "Shared files"
+                ],
+                "x-mcp-tool": "shared_retry_hashing"
+            }
+        },
         "/api/v1/shared/reload": {
             "post": {
                 "operationId": "shared.reload",
@@ -8410,6 +8837,86 @@
                 "x-mcp-tool": "shared_reload"
             }
         },
+        "/api/v1/shared/similar": {
+            "get": {
+                "description": "The Similar Files tab: downloads and every file hashed here (shared, downloaded before) whose name looks like name, best first, 100 at most. score 0-100 (character trigrams; 50 and more are listed). status: downloading, shared, downloaded or cancelled. With hash, that file counts 100 whatever its name, unless excludeSame. A check before downloading something again.",
+                "operationId": "shared.similar",
+                "parameters": [
+                    {
+                        "description": "A file name or words.",
+                        "in": "query",
+                        "name": "name",
+                        "required": true,
+                        "schema": {
+                            "description": "A file name or words.",
+                            "maxLength": 1024,
+                            "minLength": 1,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "eD2K hash (32 hex) of the file asked about.",
+                        "in": "query",
+                        "name": "hash",
+                        "required": false,
+                        "schema": {
+                            "description": "eD2K hash (32 hex) of the file asked about.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Leave that file itself out.",
+                        "in": "query",
+                        "name": "excludeSame",
+                        "required": false,
+                        "schema": {
+                            "default": false,
+                            "description": "Leave that file itself out.",
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Own files named like a name",
+                "tags": [
+                    "Shared files"
+                ],
+                "x-mcp-tool": "shared_similar"
+            }
+        },
         "/api/v1/shared/{hash}": {
             "patch": {
                 "description": "Send only the fields to change. Rename renames the file on disk.",
@@ -8444,6 +8951,16 @@
                                         "description": "New file name.",
                                         "maxLength": 255,
                                         "minLength": 1,
+                                        "type": "string"
+                                    },
+                                    "powerShare": {
+                                        "description": "PowerShare of a complete file: its requesters are served first. \"default\" follows the options; \"auto\" while few sources have it.",
+                                        "enum": [
+                                            "default",
+                                            "off",
+                                            "on",
+                                            "auto"
+                                        ],
                                         "type": "string"
                                     },
                                     "priority": {
@@ -8513,7 +9030,7 @@
                         "description": "No such item."
                     }
                 },
-                "summary": "Rename a shared file, set its upload priority, comment or rating",
+                "summary": "Rename a shared file, set its upload priority, PowerShare, comment or rating",
                 "tags": [
                     "Shared files"
                 ],

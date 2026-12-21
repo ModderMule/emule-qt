@@ -30,6 +30,7 @@
 #include "server/ServerList.h"
 #include "stats/SaveFolderSpace.h"
 #include "stats/Statistics.h"
+#include "transfer/PowerShareMode.h"
 #include "transfer/DownloadQueue.h"
 #include "transfer/UploadQueue.h"
 #include "utils/Log.h"
@@ -181,6 +182,46 @@ using L = QLatin1StringView;
     }
 }
 
+[[nodiscard]] QString powerShareName(int mode)
+{
+    switch (mode) {
+    case static_cast<int>(PowerShareMode::Off):  return s("off");
+    case static_cast<int>(PowerShareMode::On):   return s("on");
+    case static_cast<int>(PowerShareMode::Auto): return s("auto");
+    default:                                     return s("default");
+    }
+}
+
+[[nodiscard]] int powerShareFromName(const QString& name)
+{
+    if (name == u"off")  return static_cast<int>(PowerShareMode::Off);
+    if (name == u"on")   return static_cast<int>(PowerShareMode::On);
+    if (name == u"auto") return static_cast<int>(PowerShareMode::Auto);
+    return kPowerShareDefault;
+}
+
+[[nodiscard]] QString knownTypeName(int type)
+{
+    switch (static_cast<SearchFile::KnownType>(type)) {
+    case SearchFile::KnownType::Downloading: return s("downloading");
+    case SearchFile::KnownType::Shared:      return s("shared");
+    case SearchFile::KnownType::Downloaded:  return s("downloaded");
+    case SearchFile::KnownType::Cancelled:   return s("cancelled");
+    default:                                 return s("unknown");
+    }
+}
+
+[[nodiscard]] QString hashStateName(SharedFileList::HashQueueRow::State state)
+{
+    using St = SharedFileList::HashQueueRow::State;
+    switch (state) {
+    case St::Reading:    return s("reading");
+    case St::OnWorker:   return s("hashing");
+    case St::FullRehash: return s("fullRehash");
+    default:             return s("waiting");
+    }
+}
+
 /// A shared file's row: what the Shared Files list shows, without the part bars.
 [[nodiscard]] QJsonObject sharedFileJson(const KnownFile& file)
 {
@@ -198,6 +239,8 @@ using L = QLatin1StringView;
         {s("allTimeAccepts"), static_cast<qint64>(file.statistic.allTimeAccepts())},
         {s("allTimeTransferred"), static_cast<qint64>(file.statistic.allTimeTransferred())},
         {s("isPartFile"), file.isPartFile()},
+        {s("powerShare"), powerShareName(file.powerShareOverride())},
+        {s("powerShared"), file.isPowerShared()},
     };
 }
 
@@ -316,6 +359,40 @@ void WebServer::buildApiTable()
             logInfo(QStringLiteral("Restart requested over the REST API"));
             m_apiBackend->requestRestart();
             return ok(QJsonObject{{s("restarting"), true}});
+        };
+        add(op);
+    }
+    {
+        Operation op = make("app.backupConfig", Method::Post, "/api/v1/app/backup-config", "App",
+                            "Back up the config folder",
+                            "Tools › Backup Config: saves the settings, then copies the config folder "
+                            "(preferences, identity keys, credits, known files, download, torrent, Usenet "
+                            "and hoster state) into a new folder eMuleQt-config-<date> below folder. Logs, "
+                            "temp files and what is downloaded again are left out. The copy holds "
+                            "secrets: pick a folder only you can read. failed: files that could not be "
+                            "copied (busy).");
+        op.mcpTool = s("config_backup");
+        op.params = {bodyStr(s("folder"), s("Existing, writable folder on the core's disk, outside the "
+                                            "config folder.")).req().range(1, 4096)};
+        op.resultSchema = schemaObject({
+            {s("folder"), schemaString(s("The backup folder made."))},
+            {s("files"), schemaInteger(s("Files copied."))},
+            {s("bytes"), schemaInteger(s("Bytes copied."))},
+            {s("failed"), schemaInteger(s("Files that could not be copied."))},
+        });
+        op.asyncHandler = [this](const Call& c) {
+            auto promise = std::make_shared<QPromise<Result>>();
+            promise->start();
+            QFuture<Result> future = promise->future();
+            logInfo(QStringLiteral("Config backup requested over the REST API"));
+            ops::backupConfig(c.str(L("folder")), this, [promise](const ops::BackupOutcome& out) {
+                promise->addResult(out.error.isEmpty()
+                    ? ok(QJsonObject{{s("folder"), out.folder}, {s("files"), out.files},
+                                     {s("bytes"), out.bytes}, {s("failed"), out.failed}})
+                    : error(422, out.error));
+                promise->finish();
+            });
+            return future;
         };
         add(op);
     }
@@ -949,6 +1026,49 @@ void WebServer::buildApiTable()
         };
         add(op);
     }
+    {
+        Operation op = make("archives.extract", Method::Post, "/api/v1/archives/{kind}/{id}/extract",
+                            "Archives", "Unpack files of an archive",
+                            "Writes the named entries (directory/name as GET /archives lists them) into "
+                            "folder on the core's disk, paths inside the archive kept. A download that is "
+                            "not complete works too: what is here is unpacked, a single-volume archive "
+                            "through a repaired copy first. 404: no such archive; 409: a volume of the set "
+                            "is not here yet, or a copy is being made; 412: no such folder; 422: nothing "
+                            "could be extracted.");
+        op.mcpTool = s("archive_extract");
+        op.params = {
+            pathStr(s("kind"), s("ed2k: a download or shared file; ed3k: a download.")).oneOf({s("ed2k"), s("ed3k"), s("torrent"), s("usenet")}),
+            pathStr(s("id"), s("eD2K hash (32 hex), ed3k root (64 hex), torrent or Usenet item id.")),
+            bodyInt(s("fileIndex"), s("File in the torrent or release; -1 = the largest. eD2K, ed3k: unused.")).atLeast(-1).def(-1),
+            bodyArray(s("names"), s("Entries to unpack: directory/name of each, as listed.")).req().range(1, 20000),
+            bodyStr(s("folder"), s("Existing folder on the core's disk.")).req().range(1, 4096),
+        };
+        op.resultSchema = schemaObject({
+            {s("folder"), schemaString(s("Where they went."))},
+            {s("files"), QJsonObject{{s("type"), s("array")}, {s("items"), schemaString()},
+                                     {s("description"), s("Paths written, relative to folder.")}}},
+        });
+        op.asyncHandler = [this](const Call& c) {
+            if (!m_archiveExtractor)
+                return Registry::finished(unavailable("Archive extraction"));
+            QStringList names;
+            for (const QJsonValue& v : c.args.value(L("names")).toArray())
+                names << v.toString();
+            const QString folder = c.str(L("folder"));
+            auto promise = std::make_shared<QPromise<Result>>();
+            promise->start();
+            QFuture<Result> future = promise->future();
+            m_archiveExtractor(c.str(L("kind")), c.str(L("id")), static_cast<int>(c.integer(L("fileIndex"))), names,
+                               folder, [promise, folder](int code, const QString& message, const QStringList& files) {
+                promise->addResult(code == 200 ? ok(QJsonObject{{s("folder"), folder},
+                                                                {s("files"), QJsonArray::fromStringList(files)}})
+                                               : error(code, message));
+                promise->finish();
+            });
+            return future;
+        };
+        add(op);
+    }
 
     // --- Uploads -------------------------------------------------------------------
     const auto clientList = [&add, this](const char* id, const char* path, const char* tool,
@@ -1063,8 +1183,89 @@ void WebServer::buildApiTable()
         add(op);
     }
     {
+        Operation op = make("shared.hashing", Method::Get, "/api/v1/shared/hashing", "Shared files",
+                            "Files being hashed or waiting for it",
+                            "The ones being read first. state: reading (done = bytes read), hashing, "
+                            "waiting or fullRehash. total counts every queued file; failed the files given "
+                            "up on (unreadable), which POST /shared/hashing/retry hashes again; "
+                            "pausedVolumes the network volumes whose files wait for them to come back. "
+                            "The first 10000 files only.");
+        op.flags = ReadOnly | Paged;
+        op.mcpTool = s("shared_hashing");
+        op.handler = [this](const Call& c) {
+            if (!m_sharedFiles)
+                return unavailable("Shared file list");
+            constexpr qsizetype kMaxRows = 10000;
+            const qsizetype first = std::clamp<qsizetype>(c.offset(), 0, kMaxRows);
+            const qsizetype want = std::clamp<qsizetype>(c.limit(), 1, kMaxPageSize);
+            const auto rows = m_sharedFiles->hashQueue(static_cast<size_t>(std::min(first + want, kMaxRows)));
+            QJsonArray items;
+            for (qsizetype i = first; i < static_cast<qsizetype>(rows.size()); ++i) {
+                const auto& r = rows[static_cast<size_t>(i)];
+                items.append(QJsonObject{{s("path"), r.path},
+                                         {s("size"), static_cast<qint64>(r.size)},
+                                         {s("done"), static_cast<qint64>(r.done)},
+                                         {s("state"), hashStateName(r.state)}});
+            }
+            return ok(QJsonObject{{s("items"), items},
+                                  {s("total"), m_sharedFiles->getHashingCount()},
+                                  {s("offset"), static_cast<qint64>(first)},
+                                  {s("limit"), static_cast<qint64>(items.size())},
+                                  {s("failed"), m_sharedFiles->failedHashCount()},
+                                  {s("pausedVolumes"), m_sharedFiles->pausedHashVolumes()}});
+        };
+        add(op);
+    }
+    {
+        Operation op = make("shared.retryHashes", Method::Post, "/api/v1/shared/hashing/retry", "Shared files",
+                            "Hash the given-up files again",
+                            "Files whose hashing failed (unreadable, gone meanwhile) are queued again now.");
+        op.mcpTool = s("shared_retry_hashing");
+        op.resultSchema = schemaObject({{s("queued"), schemaInteger(s("Files queued again."))}});
+        op.handler = [this](const Call&) {
+            if (!m_sharedFiles)
+                return unavailable("Shared file list");
+            return ok(QJsonObject{{s("queued"), m_sharedFiles->retryFailedHashes()}});
+        };
+        add(op);
+    }
+    {
+        Operation op = make("shared.similar", Method::Get, "/api/v1/shared/similar", "Shared files",
+                            "Own files named like a name",
+                            "The Similar Files tab: downloads and every file hashed here (shared, "
+                            "downloaded before) whose name looks like name, best first, 100 at most. "
+                            "score 0-100 (character trigrams; 50 and more are listed). status: "
+                            "downloading, shared, downloaded or cancelled. With hash, that file counts "
+                            "100 whatever its name, unless excludeSame. A check before downloading "
+                            "something again.");
+        op.flags = ReadOnly;
+        op.mcpTool = s("shared_similar");
+        op.params = {
+            queryStr(s("name"), s("A file name or words.")).req().range(1, 1024),
+            queryStr(s("hash"), s("eD2K hash (32 hex) of the file asked about.")).range(32, 32),
+            queryBool(s("excludeSame"), s("Leave that file itself out.")).def(false),
+        };
+        op.asyncHandler = [this](const Call& c) {
+            auto promise = std::make_shared<QPromise<Result>>();
+            promise->start();
+            QFuture<Result> future = promise->future();
+            ops::findSimilarFiles(c.str(L("name")), c.str(L("hash")), c.flag(L("excludeSame")), this,
+                                  [promise](const std::vector<ops::SimilarFile>& found) {
+                QJsonArray items;
+                for (const ops::SimilarFile& f : found)
+                    items.append(QJsonObject{{s("name"), f.name}, {s("hash"), f.hash},
+                                             {s("size"), static_cast<qint64>(f.size)}, {s("folder"), f.folder},
+                                             {s("status"), knownTypeName(f.knownType)}, {s("score"), f.score}});
+                promise->addResult(ok(QJsonObject{{s("items"), items}, {s("total"), items.size()}}));
+                promise->finish();
+            });
+            return future;
+        };
+        add(op);
+    }
+    {
         Operation op = make("shared.edit", Method::Patch, "/api/v1/shared/{hash}", "Shared files",
-                            "Rename a shared file, set its upload priority, comment or rating",
+                            "Rename a shared file, set its upload priority, PowerShare, comment or rating",
                             "Send only the fields to change. Rename renames the file on disk.");
         op.mcpTool = s("shared_edit");
         op.params = {
@@ -1074,13 +1275,17 @@ void WebServer::buildApiTable()
                 .oneOf({s("veryLow"), s("low"), s("normal"), s("high"), s("veryHigh"), s("auto")}),
             bodyStr(s("comment"), s("Your comment, published with the file; empty clears it.")).range(0, 128),
             bodyInt(s("rating"), s("Your rating: 0 none, 1 fake, 2 poor, 3 fair, 4 good, 5 excellent.")).range(0, 5),
+            bodyStr(s("powerShare"), s("PowerShare of a complete file: its requesters are served first. "
+                                       "\"default\" follows the options; \"auto\" while few sources have it."))
+                .oneOf({s("default"), s("off"), s("on"), s("auto")}),
         };
         op.handler = [this](const Call& c) {
             if (!m_sharedFiles)
                 return unavailable("Shared file list");
             const QString hash = c.str(L("hash"));
-            if (!c.has(L("name")) && !c.has(L("priority")) && !c.has(L("comment")) && !c.has(L("rating")))
-                return error(400, s("Nothing to change: send name, priority, comment or rating"));
+            if (!c.has(L("name")) && !c.has(L("priority")) && !c.has(L("comment")) && !c.has(L("rating"))
+                && !c.has(L("powerShare")))
+                return error(400, s("Nothing to change: send name, priority, powerShare, comment or rating"));
             uint8 raw[16]{};
             if (decodeBase16(hash, raw, 16) != 16)
                 return error(400, s("Invalid hash"));
@@ -1093,6 +1298,8 @@ void WebServer::buildApiTable()
                 const bool isAuto = name == L("auto");
                 st = ops::setSharedFilePriority(hash, isAuto ? kPrNormal : upPriorityFromName(name), isAuto);
             }
+            if (st.ok() && c.has(L("powerShare")))
+                st = ops::setPowerShareMode(hash, powerShareFromName(c.str(L("powerShare"))));
             if (st.ok() && (c.has(L("comment")) || c.has(L("rating")))) {
                 // a missing one keeps the file's own value
                 st = ops::setFileComments({hash}, c.str(L("comment")),

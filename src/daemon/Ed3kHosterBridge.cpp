@@ -30,6 +30,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 
 #ifdef EMULE_HAVE_ED3K
@@ -90,8 +91,19 @@ QCborMap itemToCbor(const ed3k::Ed3kHosterJoin::Item& it)
                     {QStringLiteral("mirrors"), qint64(it.mirrors.size())},
                     {QStringLiteral("packageId"), qint64(it.packageId)},
                     {QStringLiteral("package"), it.package},
+                    {QStringLiteral("priority"), it.priority},
+                    {QStringLiteral("packagePriority"), it.packagePriority},
                     {QStringLiteral("movePermille"), it.movePermille},
                     {QStringLiteral("missing"), it.missing}};
+}
+
+/// A link's media qualities: [{name, height}] (the urls stay in the core)
+QCborArray variantsToCbor(const QList<ed3k::ResolverVariant>& variants)
+{
+    QCborArray out;
+    for (const auto& v : variants)
+        out.append(QCborMap{{QStringLiteral("name"), v.name}, {QStringLiteral("height"), v.height}});
+    return out;
 }
 
 QCborArray linksToCbor(const QList<ed3k::ResolverLink>& links)
@@ -106,6 +118,10 @@ QCborArray linksToCbor(const QList<ed3k::ResolverLink>& links)
             m.insert(QStringLiteral("package"), l.package);
         if (!l.passwords.isEmpty())
             m.insert(QStringLiteral("passwords"), QCborArray::fromStringList(l.passwords));
+        if (!l.variants.isEmpty()) {
+            m.insert(QStringLiteral("variants"), variantsToCbor(l.variants));
+            m.insert(QStringLiteral("variant"), l.variant);
+        }
         list.append(m);
     }
     return list;
@@ -118,12 +134,13 @@ QCborMap grabberPackageToCbor(const ed3k::Ed3kLinkGrabber::Package& p)
                     {QStringLiteral("passwords"), QCborArray::fromStringList(p.passwords)},
                     {QStringLiteral("source"), p.source},
                     {QStringLiteral("destDir"), p.destDir},
-                    {QStringLiteral("added"), p.added}};
+                    {QStringLiteral("added"), p.added},
+                    {QStringLiteral("priority"), p.priority}};
 }
 
 QCborMap grabberLinkToCbor(const ed3k::Ed3kLinkGrabber::Link& k)
 {
-    return QCborMap{{QStringLiteral("id"), qint64(k.id)},
+    QCborMap m{{QStringLiteral("id"), qint64(k.id)},
                     {QStringLiteral("packageId"), qint64(k.packageId)},
                     {QStringLiteral("url"), k.url},
                     {QStringLiteral("name"), k.name},
@@ -131,7 +148,13 @@ QCborMap grabberLinkToCbor(const ed3k::Ed3kLinkGrabber::Link& k)
                     {QStringLiteral("size"), qint64(k.size)},
                     {QStringLiteral("status"), int(k.status)},
                     {QStringLiteral("enabled"), k.enabled},
-                    {QStringLiteral("dupe"), k.dupe}};
+                    {QStringLiteral("dupe"), k.dupe},
+                    {QStringLiteral("priority"), k.priority}};
+    if (!k.variants.isEmpty()) {
+        m.insert(QStringLiteral("variants"), variantsToCbor(k.variants));
+        m.insert(QStringLiteral("variant"), k.variant);
+    }
+    return m;
 }
 
 QCborArray accountHostsToCbor(const QList<ed3k::AccountHost>& hosts)
@@ -244,6 +267,11 @@ QCborValue grabberRequest(const IpcMessage& msg, QString* error)
     case IpcMsgType::SetGrabberLinksEnabled:
         g.setLinksEnabled(idsOf(msg.field(0)), msg.field(1).toBool());
         return QCborValue{};
+    case IpcMsgType::SetGrabberPriority:
+        g.setPriority(idsOf(msg.field(0)), idsOf(msg.field(1)), int(std::clamp<qint64>(msg.field(2).toInteger(), -3, 3)));
+        return QCborValue{};
+    case IpcMsgType::SetGrabberLinkVariant:
+        return QCborMap{{QStringLiteral("changed"), g.setVariant(idsOf(msg.field(0)), msg.fieldString(1))}};
     case IpcMsgType::MoveGrabberLinks: {
         if (const QList<quint32> split = idsOf(msg.field(3)); !split.isEmpty()) {
             g.splitByHost(split);
@@ -435,6 +463,30 @@ IpcMessage failure(int seqId, const QString& error)
 #ifdef EMULE_HAVE_ED3K
 /// A container's links, one package per name with its passwords; with the Link Grabber
 /// taking all, into it instead. How many links went in.
+/// A media page's links (JD variants: a video, its audio, subtitles, ...) added straight away,
+/// each in its default quality (HD), no dialog (#344). Package: the folder item's, else JD's
+/// (the video's or playlist's title), else the folder's name. The number added.
+int addMediaLinks(quint32 folderId, const QList<ed3k::ResolverLink>& links)
+{
+    const auto folder = s_join->item(folderId);
+    const quint32 inPackage = folder ? folder->packageId : 0;
+    const QString destDir = folder ? folder->destDir : QString();
+    const QString fallback = folder && !folder->name.isEmpty() ? folder->name : QStringLiteral("Media");
+    QStringList packages;
+    for (const auto& l : links)
+        if (!packages.contains(l.package))
+            packages << l.package;
+    int added = 0;
+    for (const QString& pkg : std::as_const(packages)) {
+        QList<QStringList> files;
+        for (const auto& l : links)
+            if (l.package == pkg)
+                files.append(QStringList{l.url});
+        added += int(s_join->addMirrored(files, pkg.isEmpty() ? fallback : pkg, inPackage, {}, {}, false, destDir).size());
+    }
+    return added;
+}
+
 int addContainerLinks(const QList<ed3k::ResolverLink>& links, const QString& fileName)
 {
     const QString fallback = QFileInfo(fileName).completeBaseName();
@@ -874,7 +926,8 @@ bool isHosterRequest(IpcMsgType type)
     // 1139: AddClickNLoad, after the block was full; 1210-1218: the Link Grabber; 1219-1221:
     // account dialogs
     return (t >= 1100 && t <= 1109) || type == IpcMsgType::AddClickNLoad || type == IpcMsgType::GetHosterProxyBuy || (t >= 1210 && t <= 1221)
-        || type == IpcMsgType::CheckHosterAccounts;
+        || type == IpcMsgType::CheckHosterAccounts || type == IpcMsgType::SetGrabberLinkVariant
+        || type == IpcMsgType::SetGrabberPriority;
 }
 
 bool carriesSecret(IpcMsgType type)
@@ -919,7 +972,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
                                      QCborMap{{QStringLiteral("icons"), icons}, {QStringLiteral("countries"), countries}}));
         return true;
     }
-    if (const int t = static_cast<int>(msg.type()); t >= 1210 && t <= 1218) {
+    if (const int t = static_cast<int>(msg.type()); (t >= 1210 && t <= 1218) || msg.type() == IpcMsgType::SetGrabberLinkVariant
+                                                     || msg.type() == IpcMsgType::SetGrabberPriority) {
         if (!s_grabber) {
             reply(failure(seq, QStringLiteral("no link grabber")));
             return true;
@@ -996,13 +1050,27 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         if (msg.field(0).isArray()) {
             const QString op = msg.fieldString(1);
             static const QStringList batchOps{QStringLiteral("pause"), QStringLiteral("resume"), QStringLiteral("retry"),
-                                              QStringLiteral("remove"), QStringLiteral("delete")};
+                                              QStringLiteral("remove"), QStringLiteral("delete"), QStringLiteral("priority"),
+                                              QStringLiteral("packagePriority")};
             if (!batchOps.contains(op)) {
                 reply(failure(seq, QStringLiteral("unknown op")));
                 break;
             }
             const QCborArray idList = msg.field(0).toArray();
             qint64 done = 0;
+            // field 0 holds package ids here
+            if (op == QLatin1StringView("packagePriority")) {
+                const int prio = int(msg.field(2).toInteger());
+                s_join->batch([&] {
+                    for (const QCborValue& v : idList)
+                        if (const qint64 pkg = v.toInteger(); pkg > 0 && pkg <= std::numeric_limits<quint32>::max()) {
+                            s_join->setPackagePriority(quint32(pkg), prio);
+                            ++done;
+                        }
+                });
+                reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("done"), done}}));
+                break;
+            }
             s_join->batch([&] {
                 for (const QCborValue& v : idList) {
                     const qint64 raw = v.toInteger();
@@ -1015,6 +1083,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
                         s_join->resume(id);
                     else if (op == QLatin1StringView("retry"))
                         s_join->retry(id);
+                    else if (op == QLatin1StringView("priority"))
+                        s_join->setPriority(id, int(msg.field(2).toInteger()));
                     else
                         s_join->remove(id, op == QLatin1StringView("delete"));
                     ++done;
@@ -1262,6 +1332,13 @@ void connectPushes(ed3k::Ed3kHosterJoin& join, const std::function<void(const Ip
                              s_grabber->add(links, it ? it->url : QString(), it ? it->name : QString());
                              return;
                          }
+                         // a video page (qualities to choose): every file of it, HD, no dialog
+                         // (queued: the join is inside its resolver event here)
+                         if (std::ranges::any_of(links, [](const auto& l) { return !l.variants.isEmpty(); })) {
+                             QMetaObject::invokeMethod(
+                                 j, [id, links] { if (s_join) addMediaLinks(id, links); }, Qt::QueuedConnection);
+                             return;
+                         }
                          IpcMessage msg(IpcMsgType::PushHosterLinks, 0);
                          msg.append(qint64(id));
                          msg.append(linksToCbor(links));
@@ -1456,9 +1533,19 @@ QCborMap statusToCbor()
 #endif
     out.insert(QStringLiteral("enabled"), thePrefs.hosterDownloadsOn());
     // unfinished items still read from the temp dirs: {listed (-1: listing), read}
-    if (s_join->metsLoading())
-        out.insert(QStringLiteral("loading"), QCborMap{{QStringLiteral("listed"), qint64(s_join->metsListed())},
-                                                       {QStringLiteral("read"), qint64(s_join->metsRead())}});
+    if (s_join->metsLoading()) {
+        QCborMap loading{{QStringLiteral("listed"), qint64(s_join->metsListed())},
+                         {QStringLiteral("read"), qint64(s_join->metsRead())}};
+        // the packages that may still get items; all of them when not known
+        bool all = false;
+        const QSet<quint32> ids = s_join->packagesLoading(&all);
+        loading.insert(QStringLiteral("all"), all);
+        QCborArray pkgs;
+        for (const quint32 id : ids)
+            pkgs.append(qint64(id));
+        loading.insert(QStringLiteral("packages"), pkgs);
+        out.insert(QStringLiteral("loading"), loading);
+    }
     const Ed3kHosterPrefs h = thePrefs.ed3kHoster();
     out.insert(QStringLiteral("clipboard"), h.clipboard);
     out.insert(QStringLiteral("proxyBuy"), h.proxyBuy);

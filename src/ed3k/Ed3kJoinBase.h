@@ -246,12 +246,16 @@ protected:
     /// Lists the @p suffix files of @p dirs and reads them on a worker (@p before first, there).
     /// Batches (kMetBatch files or kMetBatchMs) are taken up here as they come, @p batchDone(last)
     /// after each: a slow mount (rclone, NAS) shows its items while read, not after the whole scan.
+    /// @p read runs on kMetReaders threads at once (a mount's latency, not its rate); taken up in list order.
+    /// @p listed gets the paths in read order before the first batch.
     void scanMets(const QStringList& dirs, QStringView suffix, bool subfolders, std::function<void()> before,
-                  MetRead read, std::function<void(bool last)> batchDone);
+                  MetRead read, std::function<void(bool last)> batchDone,
+                  std::function<void(const QStringList& paths)> listed = {});
     /// The scan in flight is dropped (stop()): no batch of it is taken up any more.
     void dropMetScan();
     static constexpr std::size_t kMetBatch = 256;
     static constexpr qint64 kMetBatchMs = 1000;
+    static constexpr int kMetReaders = 8;
     /// setSharedElsewhere says so
     [[nodiscard]] bool sharedElsewhere(const ffi::Root& root) const { return m_sharedElsewhere && m_sharedElsewhere(root); }
     /// #224: blocks of a local copy per background read

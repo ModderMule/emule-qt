@@ -2525,7 +2525,8 @@ QStringList Ed3kJoinBase::metFilesIn(const QStringList& dirs, QStringView suffix
 }
 
 void Ed3kJoinBase::scanMets(const QStringList& dirs, QStringView suffix, bool subfolders, std::function<void()> before,
-                            MetRead read, std::function<void(bool last)> batchDone)
+                            MetRead read, std::function<void(bool last)> batchDone,
+                            std::function<void(const QStringList& paths)> listed)
 {
     const quint32 gen = ++m_metScanGen;
     m_metsLoading = true;
@@ -2556,22 +2557,39 @@ void Ed3kJoinBase::scanMets(const QStringList& dirs, QStringView suffix, bool su
             },
             Qt::QueuedConnection);
     };
-    QThreadPool::globalInstance()->start([post, dirs, suffix = suffix.toString(), subfolders, before = std::move(before),
-                                          read = std::move(read)] {
+    QThreadPool::globalInstance()->start([self, gen, post, dirs, suffix = suffix.toString(), subfolders,
+                                          before = std::move(before), read = std::move(read), listed = std::move(listed)] {
         if (before)
             before();
         const QStringList paths = metFilesIn(dirs, suffix, subfolders);
+        if (listed)
+            QMetaObject::invokeMethod(
+                QCoreApplication::instance(),
+                [self, gen, listed, paths] {
+                    if (self && gen == self->m_metScanGen)
+                        listed(paths);
+                },
+                Qt::QueuedConnection);
         post({}, paths.size(), 0, false);   // the count first: "n of m"
+        // rclone/NAS: ~1 s a .met, latency bound; several at once, kept in list order
+        QThreadPool readers;
+        readers.setMaxThreadCount(kMetReaders);
         Batch batch;
         qsizetype done = 0;
         QElapsedTimer since;
         since.start();
-        for (const QString& path : paths) {
+        while (done < paths.size()) {
             if (shuttingDown())
                 return;   // 1000s of .met on a slow mount held the exit; dropped anyway
-            ++done;
-            if (auto take = read(path))
-                batch.push_back(std::move(take));
+            const qsizetype n = std::min<qsizetype>(2 * kMetReaders, paths.size() - done);
+            Batch takes(std::size_t(n), nullptr);
+            for (qsizetype i = 0; i < n; ++i)
+                readers.start([&read, &takes, &paths, i, at = done + i] { takes[std::size_t(i)] = read(paths[at]); });
+            readers.waitForDone();
+            done += n;
+            for (auto& take : takes)
+                if (take)
+                    batch.push_back(std::move(take));
             if (batch.size() >= kMetBatch || since.elapsed() >= kMetBatchMs) {
                 post(std::exchange(batch, {}), paths.size(), done, false);
                 since.restart();

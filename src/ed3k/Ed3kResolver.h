@@ -75,6 +75,38 @@ struct SolverAccountState {
     qint64 at = 0;      ///< unix seconds of the answer
 };
 
+/// One quality of a media link (JD variant: a YouTube video's 1080p MP4, its audio, ...).
+struct ResolverVariant {
+    QString url;    ///< http(s) link the resolver downloads as this variant
+    QString name;   ///< JD's label ("1080p MP4 ...")
+    QString file;   ///< file name of this variant; empty: unknown
+    int height = 0; ///< video lines; 0: no video
+};
+
+/// The default quality: best video of HD height (at most 1080 lines), else the smallest above;
+/// no video in the list: @p fallback (the resolver's pick).
+[[nodiscard]] inline int hdVariant(const QList<ResolverVariant>& variants, int fallback)
+{
+    constexpr int kHd = 1080;
+    int best = -1;
+    int above = -1;
+    for (int i = 0; i < variants.size(); ++i) {
+        const int h = variants[i].height;
+        if (h <= 0)
+            continue;
+        // first of a height wins: the resolver lists the better codec first
+        if (h <= kHd && (best < 0 || h > variants[best].height))
+            best = i;
+        else if (h > kHd && (above < 0 || h < variants[above].height))
+            above = i;
+    }
+    if (best >= 0)
+        return best;
+    if (above >= 0)
+        return above;
+    return fallback >= 0 && fallback < variants.size() ? fallback : (variants.isEmpty() ? -1 : 0);
+}
+
 /// One link an expand found.
 struct ResolverLink {
     QString url;
@@ -83,6 +115,9 @@ struct ResolverLink {
     std::uint64_t size = 0;   ///< 0 = unknown
     QString package{};      ///< a container's package name; empty: none
     QStringList passwords{};  ///< a container's archive passwords
+    /// media qualities (url is the one of variants[variant]); empty: none to choose
+    QList<ResolverVariant> variants{};
+    int variant = -1;
 };
 
 struct ResolverEvent {

@@ -4270,6 +4270,20 @@ QString hosterStatusName(int state)
     }
 }
 
+/// JD's Priority (-3..3) as words; the Qt window's.
+QString hosterPriorityName(int priority)
+{
+    switch (priority) {
+    case 3: return WebServer::tr("Highest");
+    case 2: return WebServer::tr("Higher");
+    case 1: return WebServer::tr("High");
+    case -1: return WebServer::tr("Low");
+    case -2: return WebServer::tr("Lower");
+    case -3: return WebServer::tr("Lowest");
+    default: return WebServer::tr("Default");
+    }
+}
+
 /// A proxy's state of GetHosterProxyBuy.
 QString proxyStateName(const QString& state, qint64 resumeAt)
 {
@@ -4479,6 +4493,13 @@ QString WebServer::hosterLine(const QCborMap& r, qint64 packageId) const
                 ? QString()
                 : formatRemaining(etaSeconds(left, r.value(QStringLiteral("speed")).toInteger()), left);
     }
+    {
+        const int own = int(r.value(QStringLiteral("priority")).toInteger());
+        const int pkgPrio = int(r.value(QStringLiteral("packagePriority")).toInteger());
+        v[QStringLiteral("HosterPriority")] = own != 0 ? htmlText(hosterPriorityName(own)) : QString();
+        v[QStringLiteral("HosterPriorityTitle")] = own == 0 && pkgPrio != 0
+            ? htmlText(tr("Follows its package: %1").arg(hosterPriorityName(pkgPrio))) : QString();
+    }
     v[QStringLiteral("HosterStatus")] = htmlText(hosterStatusName(int(r.value(QStringLiteral("state")).toInteger())));
     v[QStringLiteral("HosterStatusKey")] = QStringLiteral("s%1").arg(r.value(QStringLiteral("state")).toInteger());
     // technical, not localized: what the GUI words from the reason
@@ -4536,6 +4557,8 @@ QString WebServer::hosterPackageLine(qint64 packageId, const QList<QCborMap>& it
     v[QStringLiteral("HosterRemaining")] =
         whole || left <= 0 || missing == int(items.size()) ? QString() : formatRemaining(etaSeconds(left, speed), left);
     v[QStringLiteral("HosterStatus")] = htmlText(status);
+    const int prio = int(items.constFirst().value(QStringLiteral("packagePriority")).toInteger());
+    v[QStringLiteral("HosterPriority")] = prio != 0 ? htmlText(hosterPriorityName(prio)) : QString();
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER_PACKAGE_LINE")), v);
 }
 
@@ -4705,6 +4728,10 @@ void WebServer::webHosterAction(const QUrlQuery& form, const QList<WebUpload>& u
         return;
     }
 
+    if (op == QStringLiteral("priority")) {
+        webHosterPriority(form);
+        return;
+    }
     static const QStringList kOps = {QStringLiteral("pause"), QStringLiteral("resume"), QStringLiteral("retry"),
                                      QStringLiteral("remove"), QStringLiteral("delete"), QStringLiteral("proxy"),
                                      QStringLiteral("proxystop")};
@@ -4744,6 +4771,34 @@ void WebServer::webHosterAction(const QUrlQuery& form, const QList<WebUpload>& u
     if (!ids.isEmpty() && done < ids.size()) {
         notices().hosterFailed = true;
         notices().hoster = tr("%1 of %2 download(s) did not take it.").arg(ids.size() - done).arg(ids.size());
+    }
+}
+
+void WebServer::webHosterPriority(const QUrlQuery& form)
+{
+    // as the Qt window: a ticked package sets its own priority, not its items'
+    bool ok = false;
+    const int prio = form.queryItemValue(QStringLiteral("prio")).toInt(&ok);
+    if (!ok || prio < -3 || prio > 3)
+        return;
+    QList<quint32> pkgs;
+    for (const QString& id : form.allQueryItemValues(QStringLiteral("pkgs")))
+        if (const quint32 p = id.toUInt(); p != 0)
+            pkgs << p;
+    QHash<quint32, quint32> packageOf;
+    for (const QCborValue& v : m_hosterBackend->items())
+        packageOf.insert(quint32(v.toMap().value(QStringLiteral("id")).toInteger()),
+                         quint32(v.toMap().value(QStringLiteral("packageId")).toInteger()));
+    QList<quint32> ids;
+    for (const QString& id : form.allQueryItemValues(QStringLiteral("ids")))
+        if (const quint32 i = id.toUInt(); i != 0 && !pkgs.contains(packageOf.value(i)))
+            ids << i;
+    if (pkgs.isEmpty() && ids.isEmpty())
+        return;
+    const int done = m_hosterBackend->setPriority(pkgs, ids, prio);
+    if (done < pkgs.size() + ids.size()) {
+        notices().hosterFailed = true;
+        notices().hoster = tr("%1 of %2 download(s) did not take it.").arg(pkgs.size() + ids.size() - done).arg(pkgs.size() + ids.size());
     }
 }
 

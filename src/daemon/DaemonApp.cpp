@@ -1384,6 +1384,23 @@ bool DaemonApp::start()
             };
             b.wasRemoved = [join](const QString& url) { return join->wasRemoved(url); };
             b.defaultDestDir = [] { return thePrefs.ed3kHoster().grabberAddDir; };
+            b.prioritize = [join](const QList<quint32>& ids, int packagePriority, const QHash<QString, int>& own) {
+                join->batch([&] {
+                    if (packagePriority != 0)
+                        if (const auto first = join->item(ids.first()))
+                            join->setPackagePriority(first->packageId, packagePriority);
+                    if (own.isEmpty())
+                        return;
+                    for (const quint32 id : ids)
+                        if (const auto it = join->item(id)) {
+                            int prio = own.value(it->url);
+                            for (qsizetype i = 0; prio == 0 && i < it->mirrors.size(); ++i)
+                                prio = own.value(it->mirrors[i]);
+                            if (prio != 0)
+                                join->setPriority(id, prio);
+                        }
+                });
+            };
             m_linkGrabber->setBackend(std::move(b));
         }
         connect(m_hosterJoin.get(), &ed3k::Ed3kHosterJoin::linkChecked, m_linkGrabber.get(),
@@ -2043,6 +2060,18 @@ void DaemonApp::startWebServer()
     m_webServer->setArchiveLister([server = m_webServer.get()](const QString& kind, const QString& id, int fileIndex,
                                                               bool fetch, const std::function<void(const WebServer::ArchiveListed&)>& done) {
         ArchiveListingBridge::list({kind, id, fileIndex}, fetch, server, done);
+    });
+    m_webServer->setArchiveExtractor([server = m_webServer.get()](const QString& kind, const QString& id, int fileIndex,
+                                                                 const QStringList& names, const QString& folder,
+                                                                 const WebServer::ArchiveExtracted& done) {
+        ArchiveListingBridge::extract({kind, id, fileIndex}, QSet<QString>(names.begin(), names.end()), false, folder, server,
+                                      [done, folder](const ArchiveListingBridge::ExtractOutcome& out) {
+            QStringList files;
+            const QDir base(folder);
+            for (const QString& path : out.files)
+                files << base.relativeFilePath(path);
+            done(out.code, out.error, files);
+        });
     });
 
     m_webServer->setUsenetStreamResolver(

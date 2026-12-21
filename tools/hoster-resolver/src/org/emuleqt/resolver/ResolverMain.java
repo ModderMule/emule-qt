@@ -258,12 +258,12 @@ public final class ResolverMain {
         t.begin();
     }
 
-    /** Links as events: {url, name?, size?}. */
+    /** Links as events: {url, name?, size?, host, package?, variants?, variant?}; url always http(s) when the plugin has one. */
     static List<Map<String, Object>> describe(final List<DownloadLink> links) {
         final List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         for (final DownloadLink dl : links) {
             final Map<String, Object> m = new java.util.LinkedHashMap<String, Object>();
-            m.put("url", dl.getPluginPatternMatcher());
+            m.put("url", Variants.httpUrl(dl));
             if (dl.getName() != null) {
                 m.put("name", dl.getName());
             }
@@ -271,6 +271,11 @@ public final class ResolverMain {
                 m.put("size", dl.getKnownDownloadSize());
             }
             m.put("host", dl.getHost());
+            final String pkg = Variants.packageName(dl);
+            if (pkg != null) {
+                m.put("package", pkg);
+            }
+            Variants.put(m, dl);
             out.add(m);
         }
         return out;

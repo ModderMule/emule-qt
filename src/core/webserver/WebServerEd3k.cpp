@@ -488,6 +488,34 @@ void WebServer::addHosterOperations()
         };
         add(op);
     }
+    {
+        Operation op = make("hoster.priority", Method::Post, "/api/v1/hoster/{id}/priority", "Hoster",
+                            "Set the priority of a hoster download",
+                            "JDownloader's Priority: which queued download gets the next free stream. "
+                            "-3 (lowest) to 3 (highest), 0 = default. With package the item's whole "
+                            "package gets it; its items at 0 follow it.");
+        op.mcpTool = s("hoster_priority");
+        op.params = {idParam(), bodyInt(s("priority"), s("-3 (lowest) to 3 (highest), 0 = default.")).req().range(-3, 3),
+                     bodyBool(s("package"), s("Set it on the item's package instead.")).def(false)};
+        op.handler = [this](const Call& c) {
+            if (!m_hosterBackend || !m_hosterBackend->available())
+                return hosterUnavailable();
+            const auto id = quint32(c.integer(L("id")));
+            const QCborMap item = hosterItem(*m_hosterBackend, id);
+            if (item.isEmpty())
+                return error(404, s("No such hoster download"));
+            const int prio = int(c.integer(L("priority")));
+            const auto pkg = quint32(item.value(L("packageId")).toInteger());
+            if (c.flag(L("package")) && pkg == 0)
+                return error(400, s("The download is in no package"));
+            const int done = c.flag(L("package")) ? m_hosterBackend->setPriority({pkg}, {}, prio)
+                                                  : m_hosterBackend->setPriority({}, {id}, prio);
+            if (done == 0)
+                return error(409, s("Not taken"));
+            return ok(QJsonObject{{s("ok"), true}, {s("id"), qint64(id)}, {s("priority"), prio}});
+        };
+        add(op);
+    }
     addHosterProxyOperations();
 #ifdef EMULE_HAVE_HOSTER_UPLOAD
     addHosterUploadOperations();

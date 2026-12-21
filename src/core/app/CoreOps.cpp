@@ -5,10 +5,13 @@
 #include "app/CoreOps.h"
 
 #include "app/AppContext.h"
+#include "app/ConfigBackup.h"
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
 #include "enodemeta/MetaHash.h"
 #include "files/KnownFile.h"
+#include "files/KnownFileList.h"
+#include "files/SimilarNames.h"
 #include "friends/Friend.h"
 #include "friends/FriendList.h"
 #include "files/PartFile.h"
@@ -33,15 +36,21 @@
 #include "utils/OtherFunctions.h"
 #include "utils/PathUtils.h"
 #include "utils/ArgStr.h"
+#include "utils/BackgroundFileWriter.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPointer>
+#include <QThreadPool>
 #include <QTemporaryFile>
 #include <QUrl>
 
 #include <array>
+#include <cstring>
+#include <memory>
+#include <span>
 #include <vector>
 
 namespace eMule::ops {
@@ -883,6 +892,123 @@ Status setFileComments(const QStringList& hashHexes, const QString& commentIn, q
     if (count == 0)
         return Status::fail(404, QStringLiteral("File is not shared"));
     return {};
+}
+
+int knownTypeOf(const uint8* hash)
+{
+    using KT = SearchFile::KnownType;
+    if (theApp.downloadQueue && theApp.downloadQueue->userFileByID(hash))
+        return static_cast<int>(KT::Downloading);
+    if (theApp.sharedFileList && theApp.sharedFileList->getFileByID(hash))
+        return static_cast<int>(KT::Shared);
+    if (theApp.knownFileList && theApp.knownFileList->findKnownFileByID(hash))
+        return static_cast<int>(KT::Downloaded);
+    if (theApp.knownFileList && theApp.knownFileList->isCancelledFileByID(hash))
+        return static_cast<int>(KT::Cancelled);
+    return static_cast<int>(KT::Unknown);
+}
+
+QString localFolderOf(const uint8* hash)
+{
+    // known.met keeps no path: a file no longer shared has one only while this session knows it
+    if (theApp.downloadQueue) {
+        if (const PartFile* pf = theApp.downloadQueue->userFileByID(hash))
+            return pf->tmpPath();
+    }
+    if (theApp.sharedFileList) {
+        if (const KnownFile* kf = theApp.sharedFileList->getFileByID(hash))
+            return kf->path();
+    }
+    if (theApp.knownFileList) {
+        if (const KnownFile* kf = theApp.knownFileList->findKnownFileByID(hash))
+            return kf->path();
+    }
+    return {};
+}
+
+void findSimilarFiles(const QString& name, const QString& subjectHashHex, bool excludeSame,
+                      QObject* context, std::function<void(std::vector<SimilarFile>)> done)
+{
+    // Nothing is indexed: names copied here (shared QStrings), scored on the pool, dropped after
+    constexpr int kMinScore = 50;
+    constexpr std::size_t kMaxResults = 100;
+    using Key = std::array<uint8, 16>;
+    struct Snapshot {
+        std::vector<QString> names;
+        std::vector<Key> hashes;
+    };
+    auto snap = std::make_shared<Snapshot>();
+    Key subject{};
+    const bool hasSubject = hexToHash(subjectHashHex, subject.data());
+    bool sameFound = false;
+
+    const auto take = [&](const KnownFile* f) {
+        if (hasSubject && std::memcmp(f->fileHash(), subject.data(), 16) == 0) {
+            sameFound = !excludeSame;   // the same file: 100 %, whatever its name
+            return;
+        }
+        Key k{};
+        std::memcpy(k.data(), f->fileHash(), 16);
+        snap->names.push_back(f->fileName());
+        snap->hashes.push_back(k);
+    };
+    // known.met holds every hashed file; unfinished downloads only the queue. Both: the download.
+    if (theApp.downloadQueue) {
+        for (const PartFile* pf : theApp.downloadQueue->files())
+            take(pf);
+    }
+    if (theApp.knownFileList) {
+        theApp.knownFileList->forEachFile([&](const KnownFile* f) {
+            if (!theApp.downloadQueue || !theApp.downloadQueue->userFileByID(f->fileHash()))
+                take(f);
+        });
+    }
+
+    QThreadPool::globalInstance()->start([snap, query = name, sameFound, subject, guard = QPointer(context),
+                                          done = std::move(done)] {
+        auto matches = std::make_shared<std::vector<SimilarNames::Match>>(
+            SimilarNames::rank(query, snap->names, kMinScore, kMaxResults));
+        QMetaObject::invokeMethod(qApp, [snap, matches, sameFound, subject, guard, done] {
+            if (!guard)
+                return;
+            std::vector<SimilarFile> rows;
+            const auto add = [&rows](const uint8* hash, int score) {
+                const KnownFile* f = theApp.downloadQueue ? theApp.downloadQueue->userFileByID(hash) : nullptr;
+                if (!f && theApp.knownFileList)
+                    f = theApp.knownFileList->findKnownFileByID(hash);
+                if (!f)
+                    return;   // gone while scoring
+                rows.push_back({f->fileName(), encodeBase16(std::span<const uint8>(hash, 16)),
+                                static_cast<uint64>(f->fileSize()), localFolderOf(hash), knownTypeOf(hash), score});
+            };
+            if (sameFound)
+                add(subject.data(), 100);
+            for (const SimilarNames::Match& m : *matches)
+                add(snap->hashes[m.index].data(), m.score);
+            done(std::move(rows));
+        }, Qt::QueuedConnection);
+    });
+}
+
+void backupConfig(const QString& destParent, QObject* context, std::function<void(const BackupOutcome&)> done)
+{
+    // the latest settings first; queued saves are flushed on the worker
+    thePrefs.save();
+    QThreadPool::globalInstance()->start([dest = QDir::fromNativeSeparators(destParent.trimmed()),
+                                          configDir = thePrefs.configDir(), guard = QPointer(context),
+                                          done = std::move(done)] {
+        BackgroundFileWriter::instance().flush();
+        const auto result = ConfigBackup::run(configDir, dest);
+        BackupOutcome out;
+        if (result)
+            out = {{}, result->folder, result->files, static_cast<qint64>(result->bytes), result->failed};
+        else
+            out.error = result.error();
+        QMetaObject::invokeMethod(qApp, [guard, done, out] {
+            if (guard)
+                done(out);
+        }, Qt::QueuedConnection);
+    });
 }
 
 Status sendChatMessage(const QString& hashHex, const QString& message)

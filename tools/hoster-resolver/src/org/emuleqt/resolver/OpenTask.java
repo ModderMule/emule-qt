@@ -155,7 +155,8 @@ final class OpenTask extends Task {
             proto = viaPlugin.getPrototype(null);
         }
         final CachedAccount ca = new CachedAccount(link.getHost(), acc, proto);
-        final DownloadLinkCandidate cand = new DownloadLinkCandidate(link, true, ca, null, false);
+        // the thread's selector: browsers made on it (YouTube) take the route from there
+        final DownloadLinkCandidate cand = new DownloadLinkCandidate(link, true, ca, new RouteSelector(), false);
         final Driver d = new Driver(cand, acc, viaPlugin, id, via != null ? via.host : link.getHost());
         driver = d;
         link.setDownloadLinkController(d);
@@ -276,6 +277,15 @@ final class OpenTask extends Task {
         }
         // JD renames data.part to data on success
         final File done = new File(dir, DATA);
+        if (!done.isFile() && !part.isFile()) {
+            // written whole under its own name (TextDownloader: a YouTube description, #344)
+            for (final String name : new String[] { link.getFileOutput(), link.getName() == null ? null : new File(dir, link.getName()).getPath() }) {
+                final File f = name == null ? null : new File(name);
+                if (f != null && f.isFile() && dir.equals(f.getParentFile()) && f.renameTo(done)) {
+                    break;
+                }
+            }
+        }
         final File out = done.isFile() ? done : part;
         final Map<String, Object> m = Out.event(id, "done");
         m.put("size", out.length());

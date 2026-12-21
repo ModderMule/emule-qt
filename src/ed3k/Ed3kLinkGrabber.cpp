@@ -85,6 +85,14 @@ QString volumeSetName(const QString& n)
     return {};
 }
 
+/// A package name without its last " (…)" or " […]" (a quality, language, part): "Title (1080p)" → "Title".
+QString withoutTag(const QString& n)
+{
+    static const QRegularExpression tag(QStringLiteral("\\s*[(\\[][^()\\[\\]]*[)\\]]\\s*$"));
+    const QString base = QString(n).remove(tag).trimmed();
+    return base.isEmpty() ? n : base;
+}
+
 } // namespace
 
 Ed3kLinkGrabber::Ed3kLinkGrabber(const QString& configDir, QObject* parent)
@@ -193,6 +201,13 @@ int Ed3kLinkGrabber::add(const QList<ResolverLink>& links, const QString& source
 {
     const QString given = cleanName(package);
     const QStringList givenPw = cleanPasswords(passwords);
+    // no package from the plugin: files of one link that differ only by a tag ("Title (1080p).mp4",
+    // "Title (English).srt") share "Title", as JD's packager does for one crawled link
+    QHash<QString, int> tagged;
+    if (given.isEmpty())
+        for (const ResolverLink& l : links)
+            if (cleanName(l.package).isEmpty() && !cleanName(l.name).isEmpty())
+                ++tagged[withoutTag(packageNameFor(cleanName(l.name))).toCaseFolded()];
     QStringList urls;
     for (const ResolverLink& l : links) {
         if (l.url.isEmpty() || m_byUrl.contains(l.url))
@@ -207,6 +222,8 @@ int Ed3kLinkGrabber::add(const QList<ResolverLink>& links, const QString& source
         k.name = cleanName(l.name);
         k.host = l.host;
         k.size = l.size;
+        k.variants = l.variants;
+        k.variant = l.variant;
         k.dupe = m_backend.isItem && m_backend.isItem(l.url);
         QString pkg = cleanName(l.package);
         if (pkg.isEmpty())
@@ -215,6 +232,8 @@ int Ed3kLinkGrabber::add(const QList<ResolverLink>& links, const QString& source
             const QString n = !k.name.isEmpty() ? k.name : urlFileName(k.url);
             pkg = packageNameFor(n);
             k.autoNamed = k.name.isEmpty();
+            if (const QString base = withoutTag(pkg); !k.autoNamed && tagged.value(base.toCaseFolded()) > 1)
+                pkg = base;
         }
         if (pkg.isEmpty())
             pkg = QUrl(k.url).host();
@@ -371,6 +390,51 @@ void Ed3kLinkGrabber::setLinksEnabled(const QList<quint32>& linkIds, bool on)
         }
 }
 
+void Ed3kLinkGrabber::setPriority(const QList<quint32>& packageIds, const QList<quint32>& linkIds, int priority)
+{
+    priority = std::clamp(priority, -3, 3);
+    for (const quint32 id : packageIds)
+        if (const auto it = m_packages.find(id); it != m_packages.end() && it->second.priority != priority) {
+            it->second.priority = priority;
+            touchPackage(id);
+        }
+    for (const quint32 id : linkIds)
+        if (const auto it = m_links.find(id); it != m_links.end() && it->second.priority != priority) {
+            it->second.priority = priority;
+            touchLink(id);
+        }
+}
+
+int Ed3kLinkGrabber::setVariant(const QList<quint32>& linkIds, const QString& name)
+{
+    QStringList urls;
+    for (const quint32 id : linkIds) {
+        const auto it = m_links.find(id);
+        if (it == m_links.end())
+            continue;
+        Link& k = it->second;
+        const auto at = std::ranges::find_if(k.variants, [&name](const ResolverVariant& v) { return v.name == name; });
+        if (at == k.variants.end())
+            continue;
+        const int index = int(at - k.variants.begin());
+        // that quality is listed already (another link of the video): kept apart
+        if (index == k.variant || m_byUrl.contains(at->url))
+            continue;
+        m_byUrl.remove(k.url);
+        k.variant = index;
+        k.url = at->url;
+        if (!at->file.isEmpty())
+            k.name = cleanName(at->file);
+        k.size = 0;
+        k.dupe = m_backend.isItem && m_backend.isItem(k.url);
+        m_byUrl.insert(k.url, k.id);
+        touchLink(k.id);
+        urls << k.url;
+    }
+    startChecks(urls);
+    return int(urls.size());
+}
+
 quint32 Ed3kLinkGrabber::moveLinks(const QList<quint32>& linkIds, quint32 packageId, const QString& newName)
 {
     quint32 target = m_packages.contains(packageId) ? packageId : 0;
@@ -383,11 +447,14 @@ quint32 Ed3kLinkGrabber::moveLinks(const QList<quint32>& linkIds, quint32 packag
         QString source;
         bool paused = false;
         QString destDir;
+        int priority = 0;
         for (const quint32 id : linkIds)
             if (const Link* k = link(id))
                 if (const Package* p = package(k->packageId)) {
                     pw = mergePasswords(pw, p->passwords);
                     paused = paused || p->paused;
+                    if (priority == 0)
+                        priority = p->priority;
                     if (destDir.isEmpty())
                         destDir = p->destDir;
                     if (source.isEmpty())
@@ -399,6 +466,7 @@ quint32 Ed3kLinkGrabber::moveLinks(const QList<quint32>& linkIds, quint32 packag
         p.passwords = pw;
         p.paused = paused;
         p.destDir = destDir;
+        p.priority = priority;
         p.source = source;
         p.added = nowMs();
         m_packages[p.id] = p;
@@ -569,6 +637,14 @@ QList<quint32> Ed3kLinkGrabber::confirm(const QList<quint32>& packageIds, const 
         const QList<quint32> got = m_backend.add(files, p ? p->name : QString(), p ? p->passwords : QStringList{},
                                                  p && p->paused, p && !p->destDir.isEmpty() ? p->destDir : defaultDestDir());
         added += got;
+        if (m_backend.prioritize && !got.isEmpty()) {
+            QHash<QString, int> own;
+            for (const quint32 id : ids)
+                if (const Link& k = m_links[id]; k.priority != 0)
+                    own.insert(k.url, k.priority);
+            if (own.size() > 0 || (p && p->priority != 0))
+                m_backend.prioritize(got, p ? p->priority : 0, own);
+        }
         // fewer ids: a download already, or refused (hoster list full); only the refused stay
         int stay = 0;
         if (got.size() < ids.size() && m_backend.isItem) {
@@ -684,7 +760,8 @@ void Ed3kLinkGrabber::save()
                                 {QStringLiteral("source"), p.source},
                                 {QStringLiteral("added"), p.added},
                                 {QStringLiteral("paused"), p.paused},
-                                {QStringLiteral("destDir"), p.destDir}});
+                                {QStringLiteral("destDir"), p.destDir},
+                                {QStringLiteral("prio"), p.priority}});
     QJsonArray links;
     for (const auto& [id, k] : m_links) {
         QJsonObject o{{QStringLiteral("id"), qint64(id)},
@@ -697,6 +774,18 @@ void Ed3kLinkGrabber::save()
                       {QStringLiteral("enabled"), k.enabled}};
         if (k.autoNamed)
             o.insert(QStringLiteral("autoNamed"), true);
+        if (k.priority != 0)
+            o.insert(QStringLiteral("prio"), k.priority);
+        if (!k.variants.isEmpty()) {
+            QJsonArray vs;
+            for (const ResolverVariant& v : k.variants)
+                vs.append(QJsonObject{{QStringLiteral("url"), v.url},
+                                      {QStringLiteral("name"), v.name},
+                                      {QStringLiteral("file"), v.file},
+                                      {QStringLiteral("height"), v.height}});
+            o.insert(QStringLiteral("variants"), vs);
+            o.insert(QStringLiteral("variant"), k.variant);
+        }
         links.append(o);
     }
     // none kept and no file yet: create nothing under config/ed3k (#105)
@@ -730,6 +819,7 @@ Ed3kLinkGrabber::Saved Ed3kLinkGrabber::readSaved(const QString& path)
         p.added = o.value(QStringLiteral("added")).toInteger();
         p.paused = o.value(QStringLiteral("paused")).toBool(false);
         p.destDir = o.value(QStringLiteral("destDir")).toString();
+        p.priority = std::clamp(o.value(QStringLiteral("prio")).toInt(0), -3, 3);
         out.packages.push_back(std::move(p));
     }
     for (const QJsonValue& v : root.value(QStringLiteral("links")).toArray()) {
@@ -746,6 +836,17 @@ Ed3kLinkGrabber::Saved Ed3kLinkGrabber::readSaved(const QString& path)
         k.status = st == int(Status::Online) || st == int(Status::Offline) ? Status(st) : Status::Unknown;
         k.enabled = o.value(QStringLiteral("enabled")).toBool(true);
         k.autoNamed = o.value(QStringLiteral("autoNamed")).toBool(false);
+        k.priority = std::clamp(o.value(QStringLiteral("prio")).toInt(0), -3, 3);
+        for (const QJsonValue& vv : o.value(QStringLiteral("variants")).toArray()) {
+            const QJsonObject v = vv.toObject();
+            k.variants.append({v.value(QStringLiteral("url")).toString(), v.value(QStringLiteral("name")).toString(),
+                               v.value(QStringLiteral("file")).toString(), v.value(QStringLiteral("height")).toInt()});
+        }
+        k.variant = int(o.value(QStringLiteral("variant")).toInt(-1));
+        if (k.variant < 0 || k.variant >= k.variants.size()) {
+            k.variants.clear();
+            k.variant = -1;
+        }
         out.links.push_back(std::move(k));
     }
     return out;

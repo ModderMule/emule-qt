@@ -359,7 +359,8 @@ public:
             return packaged;
         return {QCborMap{{QStringLiteral("id"), 7}, {QStringLiteral("name"), QStringLiteral("<i>clip</i>.mkv")},
                          {QStringLiteral("host"), QStringLiteral("files.test")}, {QStringLiteral("size"), 200},
-                         {QStringLiteral("done"), 50}, {QStringLiteral("speed"), 1000}, {QStringLiteral("state"), 5}},
+                         {QStringLiteral("done"), 50}, {QStringLiteral("speed"), 1000}, {QStringLiteral("state"), 5},
+                         {QStringLiteral("priority"), 2}},
                 QCborMap{{QStringLiteral("id"), 8}, {QStringLiteral("url"), QStringLiteral("https://files.test/x")},
                          {QStringLiteral("state"), 12}},
                 // proxy download, not proven; its link carries a session
@@ -375,6 +376,17 @@ public:
     {
         calls << QStringLiteral("%1:%2").arg(op).arg(id);
         return id == 7;
+    }
+    int setPriority(const QList<quint32>& packageIds, const QList<quint32>& ids, int priority) override
+    {
+        const auto join = [](const QList<quint32>& l) {
+            QStringList out;
+            for (const quint32 id : l)
+                out << QString::number(id);
+            return out.join(QLatin1Char(','));
+        };
+        calls << QStringLiteral("priority:%1:%2:%3").arg(join(packageIds), join(ids)).arg(priority);
+        return int(packageIds.size() + ids.size());
     }
     void openContainer(const QByteArray& data, const QString& fileName,
                        std::function<void(int, const QString&)> done) override
@@ -932,6 +944,9 @@ private slots:
     void restIndexerRoutes();
     void restIndexerAccounts();
     void restSharedEditChecksInput();
+    void restSharedHashingAndSimilar();
+    void restArchiveExtract();
+    void restBackupConfig();
     void theUsenetTemplateHasItsSections();
 
     // Torrents (only a BitTorrent build has the routes)
@@ -4944,8 +4959,14 @@ void tst_WebServer::webHosterPage_listsAndActs()
     QVERIFY(page.contains(QStringLiteral("width:25.0%")));
     QVERIFY(page.contains(QStringLiteral("https://files.test/x")));   // no name: the link
     QVERIFY(!page.contains(QStringLiteral("[Hoster")));
+    QVERIFY(page.contains(QStringLiteral(">Higher</td>")));   // the Priority column
 
     const QByteArray form = QByteArrayLiteral("application/x-www-form-urlencoded");
+    // priority: ticked packages and items; out of range is no request
+    sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), QByteArrayLiteral("w=hoster&op=priority&prio=-3&pkgs=5&ids=7&ids=8"), form);
+    sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), QByteArrayLiteral("w=hoster&op=priority&prio=4&ids=7"), form);
+    QCOMPARE(fake.calls, QStringList{QStringLiteral("priority:5:7,8:-3")});
+    fake.calls.clear();
     sendRaw(port, "POST", QStringLiteral("/?ses=%1").arg(ses), QByteArrayLiteral("w=hoster&op=pause&ids=7&ids=8"), form);
     QCOMPARE(fake.calls, (QStringList{QStringLiteral("pause:7"), QStringLiteral("pause:8")}));
     QVERIFY(rawGetBody(port, QStringLiteral("/?ses=%1&w=hoster").arg(ses))
@@ -5979,6 +6000,12 @@ void tst_WebServer::restHosterRoutes()
     QVERIFY(fake.calls.contains(QStringLiteral("pause:7")));
     QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/8/retry")).statusCode, 404);
     QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/explode")).statusCode, 400);
+    // priority: the item's own; package: none here; out of range refused
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/priority"), "{\"priority\":-2}").statusCode, 200);
+    QVERIFY(fake.calls.contains(QStringLiteral("priority::7:-2")));
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/priority"), "{\"priority\":1,\"package\":true}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/priority"), "{\"priority\":5}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/99/priority"), "{\"priority\":1}").statusCode, 404);
 
     // destructive: nothing without the confirmation
     QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/remove"), "{\"deleteFile\":true}").statusCode, 400);
@@ -6232,6 +6259,94 @@ void tst_WebServer::restSharedEditChecksInput()
     QCOMPARE(sendRequest("PATCH", item, "{\"priority\":\"urgent\"}").statusCode, 400);
     QCOMPARE(sendRequest("PATCH", item, "{\"rating\":9}").statusCode, 400);
     QCOMPARE(sendRequest("PATCH", item, "{\"priority\":\"high\"}").statusCode, 404);
+    QCOMPARE(sendRequest("PATCH", item, "{\"powerShare\":\"max\"}").statusCode, 400);
+    QCOMPARE(sendRequest("PATCH", item, "{\"powerShare\":\"on\"}").statusCode, 404);
+}
+
+void tst_WebServer::restSharedHashingAndSimilar()
+{
+    Response r = sendRequest("GET", QStringLiteral("/api/v1/shared/hashing"));
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(r.json.object().value(QStringLiteral("items")).isArray());
+    QVERIFY(r.json.object().contains(QStringLiteral("failed")));
+    QVERIFY(r.json.object().contains(QStringLiteral("pausedVolumes")));
+
+    r = sendRequest("POST", QStringLiteral("/api/v1/shared/hashing/retry"), "{}");
+    QCOMPARE(r.statusCode, 200);
+    QCOMPARE(r.json.object().value(QStringLiteral("queued")).toInt(-1), 0);
+
+    // name is required; hash is 32 hex
+    QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/shared/similar")).statusCode, 400);
+    QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/shared/similar?name=x&hash=12")).statusCode, 400);
+    r = sendRequest("GET", QStringLiteral("/api/v1/shared/similar?name=some%20movie%202024"));
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(r.json.object().value(QStringLiteral("items")).isArray());
+}
+
+void tst_WebServer::restArchiveExtract()
+{
+    const QString path = QStringLiteral("/api/v1/archives/torrent/abc/extract");
+    const QByteArray body = R"({"names":["dir/a.txt"],"folder":"/tmp"})";
+    m_webServer->setArchiveExtractor({});
+    QCOMPARE(sendRequest("POST", path, body).statusCode, 503);
+
+    QString kind, id, folder;
+    QStringList names;
+    int fileIndex = 0;
+    int answer = 200;
+    m_webServer->setArchiveExtractor([&](const QString& k, const QString& i, int index, const QStringList& n,
+                                         const QString& f, const WebServer::ArchiveExtracted& done) {
+        kind = k; id = i; fileIndex = index; names = n; folder = f;
+        if (answer == 200)
+            done(200, {}, {QStringLiteral("dir/a.txt")});
+        else
+            done(answer, QStringLiteral("No such folder on the core's disk"), {});
+    });
+    const auto clear = qScopeGuard([this] { m_webServer->setArchiveExtractor({}); });
+
+    Response r = sendRequest("POST", path, body);
+    QCOMPARE(r.statusCode, 200);
+    QCOMPARE(kind, QStringLiteral("torrent"));
+    QCOMPARE(id, QStringLiteral("abc"));
+    QCOMPARE(fileIndex, -1);
+    QCOMPARE(names, QStringList{QStringLiteral("dir/a.txt")});
+    QCOMPARE(folder, QStringLiteral("/tmp"));
+    QCOMPARE(r.json.object().value(QStringLiteral("files")).toArray().first().toString(), QStringLiteral("dir/a.txt"));
+
+    answer = 412;
+    QCOMPARE(sendRequest("POST", path, body).statusCode, 412);
+    // names and folder are required, kind is one of four
+    QCOMPARE(sendRequest("POST", path, R"({"folder":"/tmp"})").statusCode, 400);
+    QCOMPARE(sendRequest("POST", path, R"({"names":["a"]})").statusCode, 400);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/archives/zip/abc/extract"), body).statusCode, 400);
+}
+
+void tst_WebServer::restBackupConfig()
+{
+    const QString path = QStringLiteral("/api/v1/app/backup-config");
+    QCOMPARE(sendRequest("POST", path, "{}").statusCode, 400);
+
+    // the global prefs save first: a temp config folder, never the user's
+    QTemporaryDir config;
+    QTemporaryDir dest;
+    QVERIFY(config.isValid() && dest.isValid());
+    const QString savedConfigDir = thePrefs.configDir();
+    thePrefs.setConfigDir(config.path());
+    const auto restore = qScopeGuard([&] { thePrefs.setConfigDir(savedConfigDir); });
+    {
+        QFile f(config.filePath(QStringLiteral("known.met")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("x");
+    }
+
+    QCOMPARE(sendRequest("POST", path, R"({"folder":"/no/such/folder/anywhere"})").statusCode, 422);
+    const Response r = sendRequest("POST", path,
+                                   QJsonDocument(QJsonObject{{QStringLiteral("folder"), dest.path()}}).toJson());
+    QCOMPARE(r.statusCode, 200);
+    const QString made = r.json.object().value(QStringLiteral("folder")).toString();
+    QVERIFY2(made.startsWith(QDir(dest.path()).canonicalPath()) || made.startsWith(dest.path()), qPrintable(made));
+    QVERIFY(QFileInfo::exists(QDir(made).filePath(QStringLiteral("known.met"))));
+    QVERIFY(r.json.object().value(QStringLiteral("files")).toInt() >= 1);
 }
 
 void tst_WebServer::restUsenetAbsentWhenRestDisabled()

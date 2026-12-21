@@ -716,6 +716,23 @@ std::optional<std::pair<Ed3kResolver::TaskId, ResolverEvent>> Ed3kJdResolver::pa
         for (const QJsonValue& pw : l.value(QStringLiteral("passwords")).toArray())
             if (const QString t = pw.toString(); !t.isEmpty())
                 link.passwords << t;
+        // media qualities: the HD one is the default (the link's url)
+        for (const QJsonValue& vv : l.value(QStringLiteral("variants")).toArray()) {
+            const QJsonObject v = vv.toObject();
+            const QString url = v.value(QStringLiteral("url")).toString();
+            if (!url.startsWith(QLatin1StringView("http://")) && !url.startsWith(QLatin1StringView("https://")))
+                continue;
+            link.variants.append({url, v.value(QStringLiteral("name")).toString(),
+                                  v.value(QStringLiteral("file")).toString(),
+                                  v.value(QStringLiteral("height")).toInt()});
+        }
+        if (link.variants.size() > 1) {
+            link.variant = hdVariant(link.variants, l.value(QStringLiteral("variant")).toInt(0));
+            link.url = link.variants[link.variant].url;
+            if (const QString f = link.variants[link.variant].file; !f.isEmpty())
+                link.name = f;
+        } else
+            link.variants.clear();
         e.links.append(link);
     }
     for (const QJsonValue& v : o.value(QStringLiteral("sites")).toArray())

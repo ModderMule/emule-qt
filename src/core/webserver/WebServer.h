@@ -254,6 +254,14 @@ public:
     using ArchiveLister = std::function<void(const QString& kind, const QString& id, int fileIndex, bool fetch,
                                              const std::function<void(const ArchiveListed&)>& done)>;
     void setArchiveLister(ArchiveLister lister) { m_archiveLister = std::move(lister); }
+    /// Unpack entries of an archive (same subject as the lister) into a folder on the core's
+    /// disk. @p done on the core thread: code 200 with the files written (paths relative to
+    /// @p folder), else an HTTP-style code and message. Unset: the route answers 503.
+    using ArchiveExtracted = std::function<void(int code, const QString& error, const QStringList& files)>;
+    using ArchiveExtractor = std::function<void(const QString& kind, const QString& id, int fileIndex,
+                                                const QStringList& names, const QString& folder,
+                                                const ArchiveExtracted& done)>;
+    void setArchiveExtractor(ArchiveExtractor extractor) { m_archiveExtractor = std::move(extractor); }
 
     /// The Usenet page and the /api/v1/usenet routes. Optional and not owned:
     /// without it both answer "Usenet engine unavailable".
@@ -787,6 +795,8 @@ private:
     /// The hoster proxy's blob store; empty while not running and nothing in it.
     [[nodiscard]] QString buildProxyCache(bool isAdmin);
     void webProxyCacheAction(const QString& op, const QUrlQuery& form);
+    /// Hoster page "Set priority": ticked packages and the ticked items outside them
+    void webHosterPriority(const QUrlQuery& form);
 
     // WebServerUi.cpp: ed3k, Messages, Scheduler, Add Link pages, speed menu, status poll
     /// The ed3k page: node status; its nodes are read by webui.js.
@@ -929,6 +939,7 @@ private:
     std::map<QString, std::vector<std::weak_ptr<const int>>> m_playerClaims;   // claimPlayer
     BtStreamResolver m_btStreamResolver;
     ArchiveLister m_archiveLister;
+    ArchiveExtractor m_archiveExtractor;
     HosterStreamResolver m_hosterStreamResolver;
 
     // Usenet queue (injected by DaemonApp; not owned)

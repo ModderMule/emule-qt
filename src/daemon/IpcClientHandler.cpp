@@ -70,7 +70,6 @@
 #include "client/UpDownClient.h"
 #include "files/KnownFile.h"
 #include "files/KnownFileList.h"
-#include "files/SimilarNames.h"
 #include "files/PartFileConvert.h"
 #include "files/PartFile.h"
 #include "media/MediaInfo.h"
@@ -309,18 +308,9 @@ Server* resolveServerFromMsg(const IpcMessage& msg, int ipField, int addrField)
 }
 
 /// Determine the KnownType for a search result by checking live subsystems.
-/// Priority matches MFC eMule: downloading > shared > downloaded > cancelled.
 SearchFile::KnownType determineKnownType(const uint8* hash)
 {
-    if (theApp.downloadQueue && theApp.downloadQueue->userFileByID(hash))
-        return SearchFile::KnownType::Downloading;
-    if (theApp.sharedFileList && theApp.sharedFileList->getFileByID(hash))
-        return SearchFile::KnownType::Shared;
-    if (theApp.knownFileList && theApp.knownFileList->findKnownFileByID(hash))
-        return SearchFile::KnownType::Downloaded;
-    if (theApp.knownFileList && theApp.knownFileList->isCancelledFileByID(hash))
-        return SearchFile::KnownType::Cancelled;
-    return SearchFile::KnownType::Unknown;
+    return static_cast<SearchFile::KnownType>(ops::knownTypeOf(hash));
 }
 
 /// KnownType of eNode meta rows naming a torrent, web link set or container, by release
@@ -356,25 +346,7 @@ private:
     std::optional<QHash<QString, int>> m_hoster;
 };
 
-/// Folder that holds the file on this host, empty if none. Same order as
-/// determineKnownType(). known.met keeps no path: a file no longer shared only has
-/// one while this session still knows where it was.
-QString localFolderOf(const uint8* hash)
-{
-    if (theApp.downloadQueue) {
-        if (const PartFile* pf = theApp.downloadQueue->userFileByID(hash))
-            return pf->tmpPath();
-    }
-    if (theApp.sharedFileList) {
-        if (const KnownFile* kf = theApp.sharedFileList->getFileByID(hash))
-            return kf->path();
-    }
-    if (theApp.knownFileList) {
-        if (const KnownFile* kf = theApp.knownFileList->findKnownFileByID(hash))
-            return kf->path();
-    }
-    return {};
-}
+using ops::localFolderOf;
 
 /// determineKnownType() for an ed3k row: its 16 B hash is half the root, no MD4. An ed3k
 /// download of the root, else the MD4 (the row's alias, or a shared file hashed to that
@@ -1982,78 +1954,18 @@ void IpcClientHandler::handleGetKnownTypes(const IpcMessage& msg)
 
 void IpcClientHandler::handleFindSimilarFiles(const IpcMessage& msg)
 {
-    // [name, hash?, excludeSame?]: Similar Files tab. Nothing is indexed: the names are
-    // copied here (shared QStrings), scored on the pool and dropped with the reply.
-    constexpr int kMinScore = 50;
-    constexpr std::size_t kMaxResults = 100;
-    struct Snapshot {
-        QString query;
-        std::vector<QString> names;
-        std::vector<MD4Key> hashes;
-    };
-    struct Ranked {
-        std::vector<MD4Key> hashes;
-        std::vector<int> scores;
-    };
-    auto snap = std::make_shared<Snapshot>();
-    snap->query = msg.fieldString(0);
-    uint8 subject[16]{};
-    const bool hasSubject = hexToHash(msg.fieldString(1), subject);
-    const bool excludeSame = msg.fieldBool(2);
-    bool sameFound = false;
-
-    const auto take = [&](const KnownFile* f) {
-        if (hasSubject && std::memcmp(f->fileHash(), subject, 16) == 0) {
-            sameFound = !excludeSame;   // the same file: 100 %, whatever its name
-            return;
-        }
-        snap->names.push_back(f->fileName());
-        snap->hashes.emplace_back(f->fileHash());
-    };
-    // known.met holds every hashed file (shared or not); unfinished downloads are only
-    // in the queue. A file in both counts once, as the download.
-    if (theApp.downloadQueue) {
-        for (const PartFile* pf : theApp.downloadQueue->files())
-            take(pf);
-    }
-    if (theApp.knownFileList) {
-        theApp.knownFileList->forEachFile([&](const KnownFile* f) {
-            if (!theApp.downloadQueue || !theApp.downloadQueue->userFileByID(f->fileHash()))
-                take(f);
-        });
-    }
-    const MD4Key subjectKey = hasSubject ? MD4Key(subject) : MD4Key();
-
-    offCoreThread(this, [snap] {
-        const auto matches = SimilarNames::rank(snap->query, snap->names, kMinScore, kMaxResults);
-        Ranked r;
-        for (const auto& m : matches) {
-            r.hashes.push_back(snap->hashes[m.index]);
-            r.scores.push_back(m.score);
-        }
-        return r;
-    }, [seqId = msg.seqId(), sameFound, subjectKey](IpcClientHandler& self, const Ranked& r) {
+    // [name, hash?, excludeSame?]: Similar Files tab
+    ops::findSimilarFiles(msg.fieldString(0), msg.fieldString(1), msg.fieldBool(2), this,
+                          [this, seqId = msg.seqId()](const std::vector<ops::SimilarFile>& found) {
         QCborArray rows;
-        const auto add = [&rows](const MD4Key& key, int score) {
-            const uint8* hash = key.data.data();
-            const KnownFile* f = theApp.downloadQueue ? theApp.downloadQueue->userFileByID(hash) : nullptr;
-            if (!f && theApp.knownFileList)
-                f = theApp.knownFileList->findKnownFileByID(hash);
-            if (!f)
-                return;   // gone while scoring
-            rows.append(QCborMap{
-                {QStringLiteral("name"), f->fileName()},
-                {QStringLiteral("hash"), encodeBase16(std::span<const uint8>(hash, 16))},
-                {QStringLiteral("size"), static_cast<qint64>(static_cast<uint64>(f->fileSize()))},
-                {QStringLiteral("folder"), localFolderOf(hash)},
-                {QStringLiteral("status"), static_cast<int>(determineKnownType(hash))},
-                {QStringLiteral("score"), score}});
-        };
-        if (sameFound)
-            add(subjectKey, 100);
-        for (std::size_t i = 0; i < r.hashes.size(); ++i)
-            add(r.hashes[i], r.scores[i]);
-        self.sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(rows)));
+        for (const ops::SimilarFile& f : found)
+            rows.append(QCborMap{{QStringLiteral("name"), f.name},
+                                 {QStringLiteral("hash"), f.hash},
+                                 {QStringLiteral("size"), static_cast<qint64>(f.size)},
+                                 {QStringLiteral("folder"), f.folder},
+                                 {QStringLiteral("status"), f.knownType},
+                                 {QStringLiteral("score"), f.score}});
+        sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(rows)));
     });
 }
 
@@ -3943,25 +3855,17 @@ void IpcClientHandler::handleImportLegacyProfile(const IpcMessage& msg)
 
 void IpcClientHandler::handleBackupConfig(const IpcMessage& msg)
 {
-    // the latest settings first; queued saves are flushed on the worker
-    thePrefs.save();
-    const int seqId = msg.seqId();
-    offCoreThread(this,
-        [dest = QDir::fromNativeSeparators(msg.fieldString(0).trimmed()), configDir = thePrefs.configDir()] {
-            BackgroundFileWriter::instance().flush();
-            return ConfigBackup::run(configDir, dest);
-        },
-        [seqId](IpcClientHandler& self, const std::expected<ConfigBackupResult, QString>& out) {
-            if (!out) {
-                self.sendMessage(IpcMessage::makeResult(seqId, false, out.error()));
-                return;
-            }
-            self.sendMessage(IpcMessage::makeResult(seqId, true,
-                                                    QCborMap{{QStringLiteral("folder"), out->folder},
-                                                             {QStringLiteral("files"), out->files},
-                                                             {QStringLiteral("bytes"), qint64(out->bytes)},
-                                                             {QStringLiteral("failed"), out->failed}}));
-        });
+    ops::backupConfig(msg.fieldString(0), this, [this, seqId = msg.seqId()](const ops::BackupOutcome& out) {
+        if (!out.error.isEmpty()) {
+            sendMessage(IpcMessage::makeResult(seqId, false, out.error));
+            return;
+        }
+        sendMessage(IpcMessage::makeResult(seqId, true,
+                                           QCborMap{{QStringLiteral("folder"), out.folder},
+                                                    {QStringLiteral("files"), out.files},
+                                                    {QStringLiteral("bytes"), out.bytes},
+                                                    {QStringLiteral("failed"), out.failed}}));
+    });
 }
 
 // ---------------------------------------------------------------------------

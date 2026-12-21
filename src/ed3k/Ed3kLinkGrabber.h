@@ -48,6 +48,7 @@ public:
         qint64 added = 0;        ///< ms since the epoch
         bool paused = false;     ///< its downloads start paused (Add Links "Add paused")
         QString destDir;         ///< Add Links "Download to"; empty: incoming
+        int priority = 0;        ///< JD's Priority, -3..3; its downloads' package priority
     };
 
     struct Link {
@@ -61,6 +62,9 @@ public:
         bool enabled = true;
         bool dupe = false;       ///< already a hoster download
         bool autoNamed = false;  ///< no name when added: its package follows the name the check finds
+        QList<ResolverVariant> variants;   ///< media qualities; url is variants[variant]'s
+        int variant = -1;
+        int priority = 0;        ///< JD's Priority, -3..3; 0: follows its package
     };
 
     /// What the grabber needs of the hoster join; the daemon wires these, tests fake them.
@@ -78,6 +82,10 @@ public:
         /// the remembered "Download to" (Add Links): new packages and packages without a
         /// folder download there; empty or unset: incoming
         std::function<QString()> defaultDestDir;
+        /// after add(): @p ids' package gets @p packagePriority (0: kept), the items of the urls in
+        /// @p linkPriorities their own
+        std::function<void(const QList<quint32>& ids, int packagePriority, const QHash<QString, int>& linkPriorities)>
+            prioritize;
     };
 
     /// How grab() delivers what it found.
@@ -148,6 +156,11 @@ public:
     /// the same name there, the rest stays. False: nothing found or no absolute folder.
     bool setDestDir(const QList<quint32>& packageIds, const QList<quint32>& linkIds, const QString& dir);
     void setLinksEnabled(const QList<quint32>& linkIds, bool on);
+    /// JD's Priority (-3..3, clamped) of @p packageIds and of @p linkIds; their downloads keep it.
+    void setPriority(const QList<quint32>& packageIds, const QList<quint32>& linkIds, int priority);
+    /// The links with a media quality named @p name switch to it (JD's Variant column) and are
+    /// checked again. The number changed.
+    int setVariant(const QList<quint32>& linkIds, const QString& name);
     /// Moves links into package @p packageId; 0: a new package @p newName. The package id.
     quint32 moveLinks(const QList<quint32>& linkIds, quint32 packageId, const QString& newName);
     /// One package per hoster for each of @p packageIds that holds links of several.

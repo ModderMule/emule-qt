@@ -149,6 +149,8 @@ private:
     void renumber();
     void showContextMenu(const QPoint& pos);
     void act(const QString& op);
+    /// JD's priority (-3..3, 0 Default) of @p packages and @p items (one request each).
+    void setPriority(const QList<qint64>& packages, const QList<qint64>& items, int priority);
     void onPuzzle(const Ipc::IpcMessage& msg);
     /// PushHosterAccount: error "code" opens the login's confirmation code window, a result closes it
     void onAccountChecked(const Ipc::IpcMessage& msg);
@@ -233,6 +235,8 @@ private:
     QList<QPointer<HosterPuzzleDialog>> m_puzzleDialogs;   ///< open ones, for "Skip hoster"
     bool m_enabled = false;
     bool m_loadingItems = false;   ///< the core still reads unfinished items from its temp dirs
+    bool m_loadingAll = false;     ///< ... and any package may get some (not known whose they are)
+    QSet<qint64> m_loadingPackages;   ///< ... else these packages only
     QMap<qint64, QTreeWidgetItem*> m_rows;
     QMap<qint64, QTreeWidgetItem*> m_packages;   ///< package id -> its row
     QMap<qint64, QCborMap> m_items;

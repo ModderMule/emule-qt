@@ -191,6 +191,62 @@ private slots:
         QTRY_COMPARE(tree->topLevelItemCount(), 1);   // the summary is paced: up to 0.5 s
     }
 
+    // Priority column: an item's own (blank at Default, tooltip names its package's), the package's
+    // on its row; the menu's Priority entry checked when all selected share one
+    void priorityColumnAndMenu()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        QVERIFY(tree);
+        panel.resize(900, 300);
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
+        constexpr int colPriority = 9;
+        QCOMPARE(tree->headerItem()->text(colPriority), u"Priority"_s);
+        QCborMap a = item(1, u"a.mkv"_s, 2, u"Pack"_s);
+        a.insert(u"packagePriority"_s, 1);
+        QCborMap b = item(2, u"b.mkv"_s, 2, u"Pack"_s);
+        b.insert(u"packagePriority"_s, 1);
+        b.insert(u"priority"_s, -3);
+        push(ipc, a);
+        push(ipc, b);
+        QTRY_COMPARE(tree->topLevelItemCount(), 1);
+        QTreeWidgetItem* pkg = tree->topLevelItem(0);
+        QTRY_COMPARE(pkg->text(colPriority), u"High"_s);
+        QTreeWidgetItem* rowA = pkg->child(0)->text(0) == u"a.mkv"_s ? pkg->child(0) : pkg->child(1);
+        QTreeWidgetItem* rowB = rowA == pkg->child(0) ? pkg->child(1) : pkg->child(0);
+        QCOMPARE(rowA->text(colPriority), QString());
+        QCOMPARE(rowA->data(colPriority, Qt::UserRole).toInt(), 1);   // sorted as its package's
+        QVERIFY(rowA->toolTip(colPriority).contains(u"High"_s));
+        QCOMPARE(rowB->text(colPriority), u"Lowest"_s);
+
+        const auto checkedPriority = [&](const QList<QTreeWidgetItem*>& rows) {
+            tree->clearSelection();
+            for (QTreeWidgetItem* r : rows)
+                r->setSelected(true);
+            QString checked = u"-"_s;
+            QTimer::singleShot(0, [&checked] {
+                auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                for (QAction* a : menu->actions())
+                    if (a->menu() && a->text() == u"Priority"_s)
+                        for (QAction* p : a->menu()->actions())
+                            if (p->isChecked())
+                                checked = p->text();
+                menu->close();
+            });
+            emit tree->customContextMenuRequested(tree->visualItemRect(rows.first()).center());
+            return checked;
+        };
+        QCOMPARE(checkedPriority({pkg}), u"High"_s);
+        QCOMPARE(checkedPriority({rowA}), u"Default"_s);
+        QCOMPARE(checkedPriority({rowB}), u"Lowest"_s);
+        QCOMPARE(checkedPriority({rowA, rowB}), u"-"_s);   // mixed: none checked
+    }
+
     // Number column: 1..n by id (order added), package = its first item, proxy rows blank, gaps close
     void numberColumnFollowsAddedOrder()
     {
@@ -1045,7 +1101,8 @@ private slots:
             {QStringLiteral("packages"),
              QCborArray{QCborMap{{QStringLiteral("id"), qint64(1)}, {QStringLiteral("name"), QStringLiteral("Movie")},
                                  {QStringLiteral("destDir"), QStringLiteral("/data/dl")},
-                                 {QStringLiteral("passwords"), QCborArray{QStringLiteral("pw")}}},
+                                 {QStringLiteral("passwords"), QCborArray{QStringLiteral("pw")}},
+                                 {QStringLiteral("priority"), 2}},
                         QCborMap{{QStringLiteral("id"), qint64(2)}, {QStringLiteral("name"), QStringLiteral("Clip")}}}},
             {QStringLiteral("links"),
              QCborArray{grabberLink(10, 1, QStringLiteral("Movie.part1.rar"), 1),
@@ -1072,6 +1129,12 @@ private slots:
         QVERIFY(part2);
         QCOMPARE(part2->checkState(0), Qt::Unchecked);
         QCOMPARE(part2->text(3), LinkGrabberPanel::tr("Offline"));
+        // Priority: the package's on its row; a link at Default sorts by it, the tooltip says so
+        constexpr int colPriority = 8;
+        QCOMPARE(movie->text(colPriority), u"Higher"_s);
+        QCOMPARE(part2->text(colPriority), QString());
+        QCOMPARE(part2->data(colPriority, Qt::UserRole).toInt(), 2);
+        QVERIFY(part2->toolTip(colPriority).contains(u"Higher"_s));
         // the download folder: on packages and links, hidden until asked for
         QVERIFY(tree->isColumnHidden(6));
         QCOMPARE(movie->text(6), QDir::toNativeSeparators(QStringLiteral("/data/dl")));

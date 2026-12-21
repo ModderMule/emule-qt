@@ -134,6 +134,32 @@ builds the package rows from them and sums size, progress, speed and states. The
 folder name: `/` and `\` become `_`. Removing an item with its file removes the package folder
 once it is empty. Actions on a package row act on all its items.
 
+### Priority (as JD)
+
+Context menu *Priority* (Highest … Lowest, 7 levels = JD `Priority` −3..3) and a *Priority*
+column. A package row sets the package's priority, an item row its own; an item at *Default*
+follows its package (JD `DownloadWatchDog.sortActivationRequests`). Items later added to a
+package take its priority. Running downloads keep going: priority only picks which queued item
+gets the next free stream.
+
+- Core: `Item::priority` / `packagePriority` (each item holds a copy of its package's), `.met` /
+  `items.json` keys `prio` / `pkgPrio` (absent = 0). `setPriority()`, `setPackagePriority()`.
+- Start order: the tick asks due Queued/Waiting items highest first (stable: list order within
+  one level); start after a restart too. `askOpen()` yields a free stream to a higher queued
+  item that could take it now (`streamTakenBy()`: its hoster not full, not just refused Busy by
+  the core), waking it; the yielding item is asked again next tick.
+- IPC: `HosterAction` `[[ids], "priority", prio]`, `[[packageIds], "packagePriority", prio]`;
+  item map fields `priority`, `packagePriority`.
+- Link Grabber: same menu and column (`Package::priority`, `Link::priority`, `linkgrabber.json`
+  `prio`); `SetGrabberPriority` (1227) `[packageIds, linkIds, prio]`. A new package of moved
+  links takes the first source package's. Start Downloads hands them over (as JD): the new
+  hoster package gets the package's, links their own (`Backend::prioritize`, matched by url).
+- Web UI (Hoster page): *Priority* column, a level select + *Set Priority*. A fully ticked
+  package (`pkgs=`) sets the package's, ticked items outside such packages their own.
+  REST/MCP: `POST /api/v1/hoster/{id}/priority` `{priority, package?}` (`hoster_priority`);
+  `GET /hoster` rows carry `priority` / `packagePriority`.
+- Not done: JD's Ctrl+click "package and all its links"; a web Link Grabber (the web UI has none).
+
 ## Link containers (DLC, RSDF, CCF)
 
 A container file holds hoster links, often with package names and archive passwords. Ways in:
@@ -266,11 +292,13 @@ and no file). Running crawls are not saved; a check running at exit loads as unk
 - Packages: the link's own (container, CNL), else the one given (Add Links, folder name), else from
   the file name: archive volumes of one set share one (`.partN.rar`, `.rNN`/`.zNN`, `.7z.001`,
   `.NNN`), else the name without extension. Same name (any case) = same package; passwords merge.
+  Files of one crawled link that differ only by a last ` (…)`/` […]` tag share the name without it
+  (`Title (1080p).mp4` + `Title (English).srt` → `Title`), as JD packages one media link.
   A link without a name (crawler gave none) moves to its name's package once checked.
 - Edits: rename package, set passwords (replace), *Download to...* (`setDestDir`: a package, or single
   files: these, with the other volumes of their archives, go to a package of the same name with that
   folder), enable/disable links (check box), merge into a new
-  package, split by hoster (`<name> (<host>)`), remove links/packages, remove offline / disabled /
+  package (several packages selected: *Merge Packages...*, name picked from theirs or typed), split by hoster (`<name> (<host>)`), remove links/packages, remove offline / disabled /
   dupes, check again, stop crawling, clear (`all`).
 - Start (`confirm`): per package the enabled links that are not offline (unless asked) and not dupes
   → `addMirrored(files, package, 0, passwords)`; they leave the list.
@@ -290,6 +318,31 @@ distributed; only links with a (non-generic) host plugin come back, plus direct 
 `genericHttp` is on. The sidecar's `hello` says
 `deep: true`; protocol stays 2 (an older sidecar ignores the field and crawls plainly; its hello
 lacks it, so the GUI hides the box: `Ed3kResolver::canDeepCrawl`).
+
+## Media variants (YouTube qualities, #344)
+
+JD's YouTube crawler (`TbCmV2`) turns a watch link into one link per file (video, audio, thumbnail,
+description, subtitles as configured), each with a list of variants (qualities). Its links are
+`youtubev2://<id>/<md5>` with the variant only in link properties: `linksIn` (http/https only)
+dropped them, the folder dialog added nothing.
+
+- Sidecar (`Variants.java`, `describe`): `url` = the pattern if http(s), else the plugin's content
+  URL (`watch?v=<id>#variant=<base64>`; the crawler turns it back into that variant, JD's own
+  re-add path). Per link `variants: [{url, name, file, height}]` + `variant` (JD's pick), each URL
+  from a copy of the link with `setActiveVariantByLink`; no list when a plugin keeps no variant in
+  its URL. `package` = the crawled link's package (video or playlist title).
+- Core default = HD (`hdVariant`, Ed3kResolver.h): best video ≤ 1080 lines (first of a height: JD
+  lists the better codec first), else the smallest above; no video (audio, image): JD's pick.
+  `Ed3kJdResolver::parseEvent` sets `url`/`name` to it, so every consumer gets HD.
+- Added directly (Link Grabber off): a folder expand with any variant link adds every link at once,
+  HD, no dialog (`addMediaLinks` in Ed3kHosterBridge, queued out of the join's event); package: the
+  folder item's, else JD's title.
+- Link Grabber: links keep `variants`/`variant` (saved in linkgrabber.json); column *Quality*,
+  double-click or context menu *Quality* picks one; IPC `SetGrabberLinkVariant` (1226, [linkIds,
+  name]) switches every selected link that has that name, rechecks it.
+- Download: `OpenTask` gives the candidate a `RouteSelector` (delegates to the global
+  AddressGuard route). YouTube sets its browser proxy from the thread (`br.getThreadProxy()`);
+  without one DASH failed with an NPE in `downloadDashStream`. Needs a resolver.zip publish.
 
 ## Extraction and sharing
 

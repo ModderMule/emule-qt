@@ -58,7 +58,7 @@ endif()
 # Hoster resolver off (EMULE_HOSTER_JD): no Hoster tab and no puzzle dialog. The Hoster
 # options page stays: it holds "publish hoster links", which applies without a resolver too.
 if(NOT EMULE_HOSTER_JD)
-    foreach(_f "panels/HosterPanel" "panels/LinkGrabberPanel" "dialogs/HosterPuzzleDialog"
+    foreach(_f "panels/HosterPanel" "panels/LinkGrabberPanel" "panels/HosterPriority" "dialogs/HosterPuzzleDialog"
              "dialogs/HosterProxyDialog" "dialogs/AddLinksDialog")
         foreach(_list PANEL_SOURCES DIALOG_SOURCES)
             list(REMOVE_ITEM ${_list}

@@ -293,6 +293,11 @@ final class Jd {
             if (dl == null || dl.getDefaultPlugin() == null) {
                 continue;
             }
+            // the package the plugin gave (a video's title) sits on the crawled link only
+            final jd.controlling.linkcrawler.PackageInfo pi = cl.getDesiredPackageInfo();
+            if (pi != null && pi.getName() != null && !pi.getName().isEmpty()) {
+                dl.getTempProperties().setProperty(Variants.PACKAGE, pi.getName());
+            }
             final String name = dl.getDefaultPlugin().getHost();
             final String found = dl.getPluginPatternMatcher();
             if (direct) {

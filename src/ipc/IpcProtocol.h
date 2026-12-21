@@ -1023,7 +1023,7 @@ enum class IpcMsgType : int {
     ///           (unix s, 0 none), settling, viaRelay, earnRate (µ/h),
     ///           wrongChain: [endpoint], stakeRate (uint256 hex, "" unknown), stakeDelay (s),
     ///           claims: [{id, to, amount (uint256 hex), readyAt, state}]},
-    ///   hoster: {..., loading?: {listed (-1: still listing), read}: unfinished items still read
+    ///   hoster: {..., loading?: {listed (-1: still listing), read, all: any package may get items, packages[]: else these ids}: unfinished items still read
     ///           from the temp dirs, they come in as found}}]
     GetEd3kStatus           = 1000,
 
@@ -1172,7 +1172,9 @@ enum class IpcMsgType : int {
     // -- Link Grabber (1210-1219, hoster.md "Link Grabber"), Ed3kHosterBridge.cpp. A package:
     // {id, name, passwords: [string], source, destDir (empty: incoming), added (ms)}; a link: {id, packageId, url, name, host,
     // size, status (Ed3kHosterJoin::LinkStatus: 0 checking, 1 online, 2 offline, 3 unknown),
-    // enabled, dupe (a hoster download already)}. Failure: [false, {error}]
+    // enabled, dupe (a hoster download already), priority (package and link: JD's, -3..3, 0 default;
+    // the downloads keep it), variants?: [{name, height (0: no video)}] (media
+    // qualities, JD variants), variant?: index of the chosen one}. Failure: [false, {error}]
     /// [] -> [ok, {packages: [package], links: [link], crawling: int, deep: bool (crawls pages)}]
     GetLinkGrabber          = 1210,
     /// [text: string, source: string, deep: bool, package: string, passwords: [string], ask: bool,
@@ -1216,6 +1218,12 @@ enum class IpcMsgType : int {
     /// [] -> [ok]; background checks of the stored logins not checked for an hour;
     /// PushHosterAccount each (Ed3kStatus hoster.accounts: checking)
     CheckHosterAccounts     = 1224,
+    /// [linkIds: [int], name: string] -> [ok, {changed: int}]; the Link Grabber links with a variant
+    /// of that name (a media quality) switch to it and are checked again
+    SetGrabberLinkVariant   = 1226,
+    /// [packageIds: [int], linkIds: [int], priority: int (-3..3)] -> [ok]; JD's Priority, the
+    /// downloads made of them keep it
+    SetGrabberPriority      = 1227,
 
     // -- remote streaming + pairing (1230-1239): daemon/IpcStreamBridge.cpp. File bytes over the
     // IPC link itself, so a phone (qDonkey) needs no second port. id: 32 hex (eD2K hash of a
@@ -1328,7 +1336,8 @@ enum class IpcMsgType : int {
     // hoster links (1100-1109, hoster.md), Ed3kHosterBridge.cpp. An item: {id, url, host,
     // name, size, done, speed, state (Ed3kHosterJoin::State), reason (Ed3kHosterJoin::Reason, the
     // GUI words it), reasonArg (technical, not localized), waitUntil (ms), verified, file, root,
-    // packageId (0: none), package (its name), viaProxy (downloaded through hoster proxies), unverified
+    // packageId (0: none), package (its name), priority / packagePriority (JD's, -3..3, 0 default;
+    // an item at 0 follows its package's; the free stream goes to the highest queued), viaProxy (downloaded through hoster proxies), unverified
     // (Complete, downloaded and not proven: not shared), hadProxy (details to ask: GetHosterProxyBuy)}
     /// [] -> [ok, {items: [item], status: {...GetEd3kStatus "hoster"...}}]
     /// [true] -> [ok, {sources: {id: [GetDownloadSources ed3k row + fileName]}}]: the ed3k
@@ -1349,7 +1358,9 @@ enum class IpcMsgType : int {
     /// delete also removes a complete file; retry starts over from the first link and asks the
     /// puzzles of its hosters again; password: an archive password for its encrypted set, kept
     /// with its package and tried first, the extraction runs again (failure: none is wanted);
-    /// proxy: downloaded through hoster proxies from now on (credits), proxyStop: no longer
+    /// proxy: downloaded through hoster proxies from now on (credits), proxyStop: no longer.
+    /// [[id], op, priority?] -> [ok, {done}]: many at once (pause|resume|retry|remove|delete|priority);
+    /// op "packagePriority": field 0 holds package ids. priority: -3..3 (JD's Priority), 0 default
     HosterAction            = 1102,
     /// [puzzle: int, text: string, skipHoster?: bool] -> [ok]; empty text skips the puzzle;
     /// skipHoster: also every later puzzle of that hoster, until a retry
@@ -1887,7 +1898,7 @@ enum class IpcMsgType : int {
     /// the puzzle, answer with AnswerHosterPuzzle. page: no image but a captcha page for the browser,
     /// the answer is the response it shows; user: the login being checked. timeout 0: ended, close it
     PushHosterPuzzle       = 1152,
-    /// [item: int, links: [{url, name, host, size, package, passwords}], container?: {token,
+    /// [item: int, links: [{url, name, host, size, package, passwords, variants?, variant?}], container?: {token,
     ///  fileName, code, text}] — a folder link: ask which to add (AddHosterLinks). Item 0 with
     ///  container: an OpenHosterContainer result; no links: it failed, code says why ("limit":
     ///  the DLC service refuses for a while, "invalid", "password", "noPlugin", "bad": the

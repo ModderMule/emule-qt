@@ -25,6 +25,7 @@ public:
     int addLinks(const QString& text, const QString& package) override;
     bool action(quint32 id, const QString& op) override;
     int actionMany(const QList<quint32>& ids, const QString& op) override;
+    int setPriority(const QList<quint32>& packageIds, const QList<quint32>& ids, int priority) override;
     void openContainer(const QByteArray& data, const QString& fileName,
                        std::function<void(int added, const QString& error)> done) override;
     QString setViaProxy(quint32 id, bool on) override;

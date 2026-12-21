@@ -2129,6 +2129,7 @@ unRestore();
     <th>{{Speed}}</th>
     <th class="opt">{{Remaining}}</th>
     <th class="left">{{Status}}</th>
+    <th class="left opt" title="{{Which queued download starts next. A link at Default follows its package.}}">{{Priority}}</th>
    </tr>
   </thead>
   <tbody>[HosterLines]</tbody>
@@ -2140,6 +2141,13 @@ unRestore();
  <button type="submit" name="op" value="retry" [FormOff]>{{Retry}}</button>
  <button type="submit" name="op" value="remove" [FormOff]>{{Remove}}</button>
  <button type="submit" name="op" value="delete" [FormOff] onclick="return confirm('{{js:Remove the ticked downloads and delete their files?}}')">{{Remove and delete files}}</button>
+ &nbsp;
+ <select name="prio" aria-label="{{Priority}}" [FormOff]>
+  <option value="3">{{Highest}}</option><option value="2">{{Higher}}</option><option value="1">{{High}}</option>
+  <option value="0" selected>{{Default}}</option>
+  <option value="-1">{{Low}}</option><option value="-2">{{Lower}}</option><option value="-3">{{Lowest}}</option>
+ </select>
+ <button type="submit" name="op" value="priority" [FormOff] title="{{A ticked package sets its own priority; its links at Default follow it}}">{{Set Priority}}</button>
  &nbsp;
  <input type="hidden" name="allowprivate" value="0">
  <button type="submit" name="op" value="proxy" [FormOff] title="{{Others with a premium account fetch the file for you, paid with credits}}" onclick="return hosterProxy(this.form)">{{Enable Credit Proxy Download}}</button>
@@ -2259,13 +2267,14 @@ function hosterProxy(f){
  <td class="right">[HosterSpeed]</td>
  <td class="right opt">[HosterRemaining]</td>
  <td class="left" title="[HosterStatusTitle]">[HosterStatus] <i title="[HosterMarkTitle]">[HosterMark]</i></td>
+ <td class="left opt" title="[HosterPriorityTitle]">[HosterPriority]</td>
 </tr>
 <--TMPL_HOSTER_LINE_END-->
 
 
 <--TMPL_HOSTER_PACKAGE_LINE-->
 <tr class="tree-head" data-group="[HosterPackageId]" data-name="[HosterPackage]">
- <td class="center"><input type="checkbox" class="tree-check" aria-label="[HosterPackage]"></td>
+ <td class="center"><input type="checkbox" class="tree-check" name="pkgs" value="[HosterPackageId]" aria-label="[HosterPackage]"></td>
  <td class="left" title="[HosterPackage]"><button type="button" class="tree-toggle" aria-expanded="false" aria-label="{{Show or hide the files}}" title="{{Show or hide the files}}"></button><span class="icon icon-l_shared" style="vertical-align:middle"></span>&nbsp;[HosterPackage]</td>
  <td class="left opt" title="[HosterHost]">[HosterHost]</td>
  <td class="right opt">[HosterSize]</td>
@@ -2278,6 +2287,7 @@ function hosterProxy(f){
  <td class="right">[HosterSpeed]</td>
  <td class="right opt">[HosterRemaining]</td>
  <td class="left">[HosterStatus]</td>
+ <td class="left opt">[HosterPriority]</td>
 </tr>
 <--TMPL_HOSTER_PACKAGE_LINE_END-->
 

@@ -7,7 +7,9 @@
 #include "IpcMessage.h"
 #include "archive/ArchiveListing.h"
 
+#include <QSet>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 #include <optional>
@@ -37,5 +39,18 @@ bool handleRequest(const Ipc::IpcMessage& msg, QObject* owner, const Reply& repl
 /// when @p owner went; nullopt: no such archive.
 using Listed = std::optional<std::pair<ArchiveSource, ArchiveListing>>;
 void list(const Subject& subject, bool fetch, QObject* owner, const std::function<void(const Listed&)>& done);
+
+/// extract()'s answer: code 200 with files (absolute paths) in dir, else an HTTP-style code.
+struct ExtractOutcome {
+    int code = 200;
+    QString error;
+    QStringList files;
+    QString dir;
+};
+/// Unpacks the entries @p names (archive paths) into @p folder (existing, on the core's disk),
+/// or with @p transfer into a temp folder for the GUI. A partial single-volume archive is
+/// recovered to a scratch copy first. @p done on the main thread, not called when @p owner went.
+void extract(const Subject& subject, const QSet<QString>& names, bool transfer, const QString& folder,
+             QObject* owner, const std::function<void(const ExtractOutcome&)>& done);
 
 } // namespace eMule::ArchiveListingBridge

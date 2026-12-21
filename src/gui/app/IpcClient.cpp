@@ -430,6 +430,8 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GrabLinks:            return QStringLiteral("GrabLinks");
     case T::EditGrabberPackages:  return QStringLiteral("EditGrabberPackages");
     case T::SetGrabberLinksEnabled: return QStringLiteral("SetGrabberLinksEnabled");
+    case T::SetGrabberLinkVariant: return QStringLiteral("SetGrabberLinkVariant");
+    case T::SetGrabberPriority: return QStringLiteral("SetGrabberPriority");
     case T::MoveGrabberLinks:     return QStringLiteral("MoveGrabberLinks");
     case T::RemoveGrabberLinks:   return QStringLiteral("RemoveGrabberLinks");
     case T::RecheckGrabberLinks:  return QStringLiteral("RecheckGrabberLinks");

@@ -97,6 +97,9 @@ using Kind = PrefSpec::Kind;
               "to. Empty = any. A change closes every connection and reconnects on the new "
               "interface at once, no restart. While the selected interface is missing nothing "
               "connects.");
+    t << flag("versionCheckEnabled", "Check for a new eMuleQt version every versionCheckDays days.");
+    t << number("versionCheckDays", 1, 14, "days", "How often the new version check runs; with "
+                "--autoupdate also how often the core updates itself.");
 
     // --- Speed and connection limits ---
     section("connection");
@@ -274,6 +277,8 @@ using Kind = PrefSpec::Kind;
                                     "client lists. Always on in single transfer mode.");
     t << number("btListenPort", 1, 65535, "", "TCP and UDP port for BitTorrent peers.");
     t << text("btDownloadDir", 4096, "Folder torrents are saved to. Empty = the incoming folder.");
+    t << text("btWatchDir", 4096, "Folder watched for .torrent files: each one dropped there is added. "
+              "Empty = none.");
     t << number("btMaxDownloadKb", 0, kMaxU32, "KiB/s", "BitTorrent download limit. 0 = unlimited.");
     t << number("btMaxUploadKb", 0, kMaxU32, "KiB/s", "BitTorrent upload limit. 0 = unlimited.");
     t << flag("btStopAfterMetadata", "Stop new torrents once their file list is known, to pick files first.");

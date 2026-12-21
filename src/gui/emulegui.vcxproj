@@ -412,6 +412,7 @@
     <ClInclude Include="controls\HighSpeedCreditsLabel.h" />
     <ClInclude Include="controls\NoNeighbourSelect.h" />
     <ClInclude Include="panels\ChatNetwork.h" />
+    <ClInclude Include="panels\HosterPriority.h" Condition="'$(EmuleHosterJd)'=='true'" />
     <ClInclude Include="controls\SortableItems.h" />
     <ClInclude Include="controls\Ed3kDownloadRows.h" />
     <ClInclude Include="controls\ListSortClick.h" />

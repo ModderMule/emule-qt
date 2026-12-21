@@ -86,6 +86,11 @@ the link with its key:
 `usenet` (with `fileIndex`; -1 = the largest). The core reads the headers only and, with `fetch`
 (default), has them downloaded first: always for torrents and Usenet, for eD2K and ed3k while
 "Enable seeking in downloads" is on. `waiting` true: ask again in a few seconds.
+`POST /archives/{kind}/{id}/extract` with `names` (entries as `directory/name`, as listed) and
+`folder` (existing, on the core's disk) unpacks them there, archive paths kept; `fileIndex` as above.
+What is here is unpacked, a partial single-volume archive through a repaired copy first. `404` no
+such archive, `409` a volume is missing or a copy is being made, `412` no such folder, `422`
+nothing could be extracted.
 
 The answer is `{url, path, token}`: `url` is absolute, built from the request's scheme and
 `Host`, and goes straight to the player. Each call mints a new token; it lapses after 6 hours
@@ -125,8 +130,23 @@ and on each row of a torrent's file table.
 | `/indexers`, `/indexer/searches` | newznab (Usenet) and torznab (torrent) indexers: list, add, edit, remove and test accounts; search, results, download, stop, remove | accounts: always; searches: an indexer configured |
 
 A network that is off answers `503`. `PATCH /shared/{hash}` renames a shared file, sets its
-upload priority or your comment and rating; `POST /downloads/{hash}/move` moves an unfinished
-download to another temp folder.
+upload priority, `powerShare` (`default` = as in the options, `off`, `on`, `auto`; complete files
+only) or your comment and rating; rows show `powerShare` and `powerShared` (in the PowerShare lane
+now). `POST /downloads/{hash}/move` moves an unfinished download to another temp folder.
+
+Shared files, more:
+
+- `GET /shared/hashing`: files being hashed or queued (`state` reading/hashing/waiting/fullRehash,
+  `done` bytes read), plus `failed` (given up) and `pausedVolumes` (network volumes away);
+  `POST /shared/hashing/retry` queues the failed ones again (`queued`).
+- `GET /shared/similar?name=`: the Similar Files tab: downloads and every file hashed here named
+  like `name`, best first (`score` 0–100, `status` downloading/shared/downloaded/cancelled).
+  `hash` counts that file 100; `excludeSame` leaves it out. A check before downloading again.
+
+`POST /app/backup-config` with `folder` is Tools › Backup Config: settings saved, then the config
+folder copied into a new `eMuleQt-config-<date>` below it (`folder`, `files`, `bytes`, `failed`);
+`422` when the folder is missing, not writable or inside the config folder. The copy holds keys
+and passwords: pick a folder only you can read.
 
 Added for the web pages, open to any API client:
 
@@ -239,7 +259,8 @@ wrong instead of failing silently. Headers that are missing or disagree with the
 
 The tools are operations of the same table as the REST routes — same validation, same code —
 chosen for what an assistant needs (status, search, downloads, servers, Kad, shared files,
-categories, preferences, logs, Usenet, torrents, ed3k downloads, hoster downloads, indexer searches). The OpenAPI document marks them with `x-mcp-tool`.
+categories, preferences, logs, Usenet, torrents, ed3k downloads, hoster downloads, indexer searches,
+archives, hashing, similar files, config backup). The OpenAPI document marks them with `x-mcp-tool`.
 Shutting the daemon down is not a tool. With `mcpReadOnly` only the tools that change nothing
 are offered. A request with an `Origin` header that is neither this server nor on
 `corsAllowedOrigins` is refused.

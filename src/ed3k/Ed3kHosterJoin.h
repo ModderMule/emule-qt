@@ -185,6 +185,11 @@ public:
         int mirrorNo = 0;            ///< which of the file's links url is (0: the first)
         quint32 packageId = 0;       ///< 0: no package; else the group it was added in
         QString package;             ///< the package's name; its folder under incoming
+        /// JD's link priority, kMinPriority..kMaxPriority, 0 default: a free stream goes to the
+        /// highest queued item first. 0 follows packagePriority (JD DownloadWatchDog)
+        int priority = 0;
+        int packagePriority = 0;     ///< its package's (each item holds a copy), 0 default
+        [[nodiscard]] int effectivePriority() const { return priority != 0 ? priority : packagePriority; }
         /// Add Links "Download to": where the file lands (its package folder in it); empty: incoming
         QString destDir;
         QStringList passwords;       ///< archive passwords (a container's), tried by the unpack
@@ -359,6 +364,12 @@ public:
     [[nodiscard]] QString moveTo(quint32 id, const QString& dir, QString* folder = nullptr, const QString& dest = {});
     /// Starts @p id over from its first link; puzzles of its hosters are asked again.
     void retry(quint32 id);
+    static constexpr int kMinPriority = -3;   ///< JD's Priority.LOWEST
+    static constexpr int kMaxPriority = 3;    ///< JD's Priority.HIGHEST
+    /// JD's link priority of @p id (clamped); started or running items keep going.
+    void setPriority(quint32 id, int priority);
+    /// JD's package priority: its items at 0 follow it, items added to it later too.
+    void setPackagePriority(quint32 packageId, int priority);
     /// An archive password the user typed for @p id's encrypted set: kept with its package
     /// (each of its items; without a package, the sets waiting for one in its folder), tried
     /// before the others, and the extraction runs again. False: @p id waits for no password.
@@ -488,6 +499,9 @@ public:
 
     [[nodiscard]] QList<Item> items() const;
     [[nodiscard]] std::optional<Item> item(quint32 id) const;
+    /// While metsLoading(): the packages with .met files not read yet (pending.json says whose).
+    /// @p all: a .met of no known package is left, or the list is not there yet: any may get more.
+    [[nodiscard]] QSet<quint32> packagesLoading(bool* all) const;
     /// Preview read (seeking on or off, a click asks for these bytes): item @p id read from
     /// @p offset; the end of the bytes held from there (@p offset: none yet). Rooted: the blocks
     /// from the first missing one go first to ed3k peers for PartFile::kStreamFocusMs. The
@@ -704,6 +718,11 @@ private:
     [[nodiscard]] bool siteFull(const QString& site, const QString& host) const;
     /// Queued links of hosters with a free stream again are asked in this tick.
     void wakeFreeSites(qint64 now);
+    /// m_streamWaiters again: items queued for a stream, highest effectivePriority() first.
+    void listStreamWaiters();
+    /// A waiter of higher priority that could take the stream @p e is about to: it is woken,
+    /// @p e waits. nullptr: @p e takes it.
+    Entry* streamTakenBy(const Entry& e);
     [[nodiscard]] int activeStreams() const;
 
     /// The core asks the resolver.
@@ -956,10 +975,18 @@ private:
     bool takeUp(const QString& metPath, std::unique_ptr<Entry> e, TakenUp& known);
     /// One .met of a scan batch; none after the list is full.
     void takeScanned(const QString& metPath, std::unique_ptr<Entry> e);
-    /// After a scan batch; the last one ends the scan (finishStart() for the start's).
+    /// After a scan batch; the start's first one calls finishStart(), the rest start as taken up.
     void scanBatchDone(bool forStart, bool last);
-    /// start() after its scan.
+    /// The scan's paths listed: whose package each one is (m_pendingIndex), for packagesLoading().
+    void scanListed(const QStringList& paths);
+    /// pending.json: key → package and folder of the unfinished items, so a start's scan knows
+    /// which packages still get items before it reads their .met (hours on a cloud mount).
+    [[nodiscard]] QString pendingIndexFile() const;
+    void savePendingIndex() const;
+    /// start() after its scan (a background scan: after its first batch).
     void finishStart();
+    /// An item loaded before or while starting goes on as it stood (finishStart(), takeUp()).
+    void startLoaded(Entry& e);
     [[nodiscard]] QSet<QString> itemKeys() const;
     [[nodiscard]] QJsonObject toJson(const Entry& e) const;
     /// Fields toJson() wrote; id, file and package id are the caller's.
@@ -1013,6 +1040,20 @@ private:
     bool m_scanAgain = false;   ///< asked while one ran
     bool m_scanFull = false;    ///< the list filled during the scan: the rest left alone
     std::optional<TakenUp> m_scanKnown;   ///< per scan batch
+    using PackageRef = std::pair<QString, QString>;   ///< name and folder
+    QHash<QString, PackageRef> m_pendingIndex;        ///< pending.json as loaded
+    /// a .met of the scan, in read order (scanListed())
+    struct ScanWait {
+        enum class Kind : std::uint8_t { Item, Package, Unknown };   ///< an item already; its package; whose not known
+        Kind kind;
+        QString key;
+        PackageRef package;
+    };
+    std::vector<ScanWait> m_scanWait;
+    std::size_t m_scanWaitAt = 0;                     ///< read up to here
+    bool m_scanListed = false;
+    int m_scanWaitUnknown = 0;
+    QHash<PackageRef, int> m_scanWaitPackages;        ///< not read yet, by package
     QString m_incomingDir;
     std::map<quint32, std::unique_ptr<Entry>> m_items;
     quint32 m_nextId = 1;
@@ -1041,6 +1082,7 @@ private:
     /// checkLinks(): match tasks → url, links waiting, links checking, results by url
     std::map<Ed3kResolver::TaskId, QString> m_probeMatches;
     QList<QueuedProbe> m_probeQueue;
+    std::vector<quint32> m_streamWaiters;   ///< listStreamWaiters(), per tick
     std::map<std::uint64_t, Probe> m_probes;
     std::map<Ed3kResolver::TaskId, DirectCheck> m_directChecks;
     /// items whose ALIAS waits for the root to be shared (publishAlias State) → since

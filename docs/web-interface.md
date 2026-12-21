@@ -179,6 +179,8 @@ covered here; it stays English and returns JSON.
   automatic priority.
 - **ed3k page** (`w=ed3k`): node status (`Ed3kWebBackend::status()`) and, for admins, the
   Kad nodes (`ed3k.nodes`). The nav tab is hidden while ed3k is off.
+- **Hoster priority** (`w=hoster&op=priority&prio=-3..3`): ticked items get their own; a fully ticked
+  package (`pkgs=<id>`, its `tree-check` box) gets the package's instead. *Priority* column shows them.
 - **Hoster proxy** (`w=hoster`): Enable / Disable Credit Proxy Download on ticked rows (a link that may
   carry a login is refused without `allowprivate=1`, set by the page after it asked), "Not verified" /
   "Via credit proxy" mark, `&id=N` lists the proxies of one item, and the proxy cache with seeding and remove.
