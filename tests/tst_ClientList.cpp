@@ -8,6 +8,7 @@
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
 #include "files/PartFile.h"
+#include "kademlia/KadCallbackCrypt.h"
 #include "kademlia/KadIncomingLog.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadIO.h"
@@ -94,6 +95,7 @@ private slots:
     void buddyPing_incomingLimitIndependentOfOwnSchedule();
     void incomingBuddy_pendingClaimsAreBounded();
     void callbackPacket_onlyFromBuddyToAVettedTarget();
+    void callbackPacket_cryptFieldsDialWithTheHash();
     void relayBudget_callbackBucketPerRelayIP();
     void relayBudget_bytesPerBuddyInAnyMinute();
     void relayBudget_staysInsideTheRelaysWindow();
@@ -760,8 +762,8 @@ void tst_ClientList::relayBudget_bytesPerBuddyInAnyMinute()
                              kMaxReaskCallbackUdpSize, now));                    // per buddy
 
     // What is left still takes small ones: 7,898 B
-    QVERIFY(budget.tryCharge(relay, buddyID, RelayRequest::KadCallback, 0, now));       // 38
-    QVERIFY(budget.tryCharge(relay, buddyID, RelayRequest::ReaskCallback, 7'854, now)); // 7,860
+    QVERIFY(budget.tryCharge(relay, buddyID, RelayRequest::KadCallback, 0, now));       // 55, crypt fields
+    QVERIFY(budget.tryCharge(relay, buddyID, RelayRequest::ReaskCallback, 7'837, now)); // 7,843
     QVERIFY(!budget.tryCharge(relay, buddyID, RelayRequest::ReaskCallback, 17, now));
 
     now = 1'000'000 + MIN2MS(1) - 1;
@@ -891,6 +893,128 @@ void tst_ClientList::callbackPacket_onlyFromBuddyToAVettedTarget()
     dq.deleteAll();
     theApp.downloadQueue = nullptr;
     theApp.clientList = nullptr;
+}
+
+// amule#2922: the requester's crypt fields, in OP_CALLBACK or a 0xAD reask, make us dial
+// with its hash. Requiring obfuscation, a callback without them waits for the 0xAD behind a
+// legacy buddy, and is not dialled behind one that relays them (bit 12).
+void tst_ClientList::callbackPacket_cryptFieldsDialWithTheHash()
+{
+    eMule::testing::KadFixture kadFixture;
+    ClientList list;
+    theApp.clientList = &list;
+    DownloadQueue dq;
+    theApp.downloadQueue = &dq;
+    const bool oldRequired = thePrefs.cryptLayerRequired();
+    const auto restore = qScopeGuard([&] {
+        thePrefs.setCryptLayerRequired(oldRequired);
+        list.setBuddy(nullptr, BuddyStatus::None);
+        list.deleteAll();
+        dq.deleteAll();
+        theApp.downloadQueue = nullptr;
+        theApp.clientList = nullptr;
+    });
+
+    uint8 hash[16] = {0xCC, 1, 2, 3};
+    auto* pf = new PartFile;
+    pf->setFileName(QStringLiteral("callbackcrypt.bin"));
+    pf->setFileHash(hash);
+    dq.addDownload(pf);
+
+    std::array<uint8, 16> requesterHash{};
+    requesterHash.fill(0x5D);
+    constexpr uint8 kOptions = 0x07;   // supports, requests, requires
+
+    // OP_CALLBACK, with the crypt fields when asked
+    const auto callback = [&](uint32 ipHost, uint16 port, bool withFields) {
+        kad::UInt128 check(kadFixture.kadPrefs().kadId());
+        check.xorWith(kad::UInt128(true));
+        SafeMemFile io;
+        kad::io::writeUInt128(io, check);
+        kad::io::writeUInt128(io, kad::UInt128(hash));
+        io.writeUInt32(ipHost);
+        io.writeUInt16(port);
+        if (withFields) {
+            io.writeUInt8(kOptions);
+            io.writeHash16(requesterHash.data());
+        }
+        return io.buffer();
+    };
+    // OP_REASKCALLBACKTCP with a 0xAD, as the buddy forwards it
+    const auto reask = [&](uint32 ipHost, uint16 port) {
+        kad::callbackcrypt::Fields f;
+        f.cryptOptions = kOptions;
+        f.userHash = requesterHash;
+        const uint8 buddyID[16] = {};
+        const auto udp = kad::callbackcrypt::buildReask(buddyID, f, hash, port);
+        SafeMemFile io;
+        io.writeUInt32(htonl(ipHost));   // ED2K wire order
+        io.writeUInt16(4672);            // requester's UDP port
+        io.write(udp.data() + 16, static_cast<qint64>(udp.size() - 16));
+        return io.buffer();
+    };
+    auto* buddy = new UpDownClient();
+    buddy->setKadState(KadState::ConnectedBuddy);
+    list.addClient(buddy);
+    list.setBuddy(buddy, BuddyStatus::Connected);
+    const auto sendCallback = [&](const QByteArray& d) {
+        buddy->processCallbackPacket(reinterpret_cast<const uint8*>(d.constData()), static_cast<uint32>(d.size()));
+    };
+    const auto sendReask = [&](const QByteArray& d) {
+        buddy->processReaskCallbackTCP(reinterpret_cast<const uint8*>(d.constData()), static_cast<uint32>(d.size()));
+    };
+    const auto dialled = [&](uint32 ipHost) { return !list.allowCallbackRequest(Address::fromHostOrder(ipHost)); };
+    const auto requester = [&](uint32 ipHost, uint16 port) { return list.findByConnIP(htonl(ipHost), port); };
+
+    // Fields in OP_CALLBACK: dialled with the hash
+    constexpr uint32 a = 0x4D0A0B01;
+    sendCallback(callback(a, 4662, true));
+    QVERIFY(dialled(a));
+    QVERIFY(requester(a, 4662) && requester(a, 4662)->hasValidHash());
+    QVERIFY(md4equ(requester(a, 4662)->userHash(), requesterHash.data()));
+    QVERIFY(requester(a, 4662)->requiresCryptLayer());
+
+    // Fields from a 0xAD that came first
+    constexpr uint32 b = 0x4D0A0B02;
+    sendReask(reask(b, 4662));
+    QVERIFY(!dialled(b));   // a 0xAD alone dials nothing
+    sendCallback(callback(b, 4662, false));
+    QVERIFY(dialled(b));
+    QVERIFY(requester(b, 4662) && md4equ(requester(b, 4662)->userHash(), requesterHash.data()));
+
+    // We require obfuscation, legacy buddy: the callback waits for the 0xAD
+    thePrefs.setCryptLayerRequired(true);
+    QVERIFY(UpDownClient::weRequireCryptLayer());
+    constexpr uint32 c = 0x4D0A0B03;
+    sendCallback(callback(c, 4662, false));
+    QVERIFY(!dialled(c));
+    sendReask(reask(c, 4662));
+    QVERIFY(dialled(c));
+    QVERIFY(requester(c, 4662) && md4equ(requester(c, 4662)->userHash(), requesterHash.data()));
+
+    // No 0xAD in time: no dial
+    constexpr uint32 d = 0x4D0A0B04;
+    sendCallback(callback(d, 4662, false));
+    QVERIFY(!dialled(d));
+
+    // A buddy with bit 12 relays the fields: none means the requester sent none
+    buddy->setRelaysKadCallbackCrypt(true);
+    constexpr uint32 e = 0x4D0A0B05;
+    sendReask(reask(e, 4662));       // ignored behind such a buddy
+    sendCallback(callback(e, 4662, false));
+    QVERIFY(!dialled(e));
+    sendCallback(callback(e, 4662, true));
+    QVERIFY(dialled(e));
+
+    // Not requiring: dialled plain at once, then again with the hash when the 0xAD comes
+    thePrefs.setCryptLayerRequired(false);
+    buddy->setRelaysKadCallbackCrypt(false);
+    constexpr uint32 f = 0x4D0A0B06;
+    sendCallback(callback(f, 4662, false));
+    QVERIFY(dialled(f));
+    QVERIFY(requester(f, 4662) && !requester(f, 4662)->hasValidHash());
+    sendReask(reask(f, 4662));
+    QVERIFY(md4equ(requester(f, 4662)->userHash(), requesterHash.data()));
 }
 
 // A banned IPv6 peer used to be back on the next address of its own prefix.

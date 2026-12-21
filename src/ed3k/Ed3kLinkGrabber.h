@@ -161,7 +161,9 @@ public:
     void abortCrawls();
     /// Makes downloads of the enabled links of @p packageIds and of @p linkIds (offline ones
     /// only with @p includeOffline), one package each; they leave the list. The download ids.
-    QList<quint32> confirm(const QList<quint32>& packageIds, const QList<quint32>& linkIds, bool includeOffline);
+    /// Links the hoster list refused (full) stay; @p kept: how many
+    QList<quint32> confirm(const QList<quint32>& packageIds, const QList<quint32>& linkIds, bool includeOffline,
+                           int* kept = nullptr);
 
     [[nodiscard]] QList<Package> packages() const;
     [[nodiscard]] QList<Link> links() const;

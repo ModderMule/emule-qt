@@ -462,6 +462,7 @@ A stream that breaks goes on from where it stood instead of starting over:
 | `recheckHours` | — (YAML only) | 72 | 0-8760: a published link is checked again after this; 0 = never |
 | `reportRecheckHours` | — (YAML only) | 6 | 0-8760: 3 dead-link reports check a published link at once, at most this often; 0 = reports never check |
 | `accountCheckHours` | — (YAML only) | 3 | 0-8760: logins of hosters with active downloads (and multi-hosters taking them) checked again for traffic left; 0 = only on start and when changed |
+| `maxItems` | — (YAML only) | 50000 | 1000-1000000: hoster items at most (one per link, finished ones too); links past it are refused with an error line in the Hoster log, `.met` files past it are not loaded |
 | `hashSaveDelay` | — (YAML only) | 60 | 0-86400 s: a rootless download's hash state is saved to `<part>.hash` once its bytes are this old (a power loss can drop bytes written just now); a restart goes on from it instead of hashing the part file again; 0 = never saved |
 | `autoUpdate` | `ed3kHosterAutoUpdate` | on | fetch newer resolver plugins (see "Plugin updates"); Options › ed3k › Hoster, Java runtime group |
 | `autoUpdateHours` | — (YAML only) | 24 | 1-8760: manifest check interval |

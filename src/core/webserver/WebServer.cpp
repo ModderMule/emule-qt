@@ -4475,7 +4475,7 @@ QString WebServer::hosterLine(const QCborMap& r, qint64 packageId) const
         const qint64 left = size - r.value(QStringLiteral("done")).toInteger();
         const bool complete = r.value(QStringLiteral("state")).toInteger() == 8;
         v[QStringLiteral("HosterRemaining")] =
-            complete || size <= 0 || !missing.isEmpty()
+            complete || left <= 0 || !missing.isEmpty()
                 ? QString()
                 : formatRemaining(etaSeconds(left, r.value(QStringLiteral("speed")).toInteger()), left);
     }
@@ -4534,7 +4534,7 @@ QString WebServer::hosterPackageLine(qint64 packageId, const QList<QCborMap>& it
     v[QStringLiteral("HosterPercent")] = whole ? QStringLiteral("100.0") : percentText(done, size);
     v[QStringLiteral("HosterSpeed")] = speedText(speed);
     v[QStringLiteral("HosterRemaining")] =
-        whole || size <= 0 || missing == int(items.size()) ? QString() : formatRemaining(etaSeconds(left, speed), left);
+        whole || left <= 0 || missing == int(items.size()) ? QString() : formatRemaining(etaSeconds(left, speed), left);
     v[QStringLiteral("HosterStatus")] = htmlText(status);
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("HOSTER_PACKAGE_LINE")), v);
 }

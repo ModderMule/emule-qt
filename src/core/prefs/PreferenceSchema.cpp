@@ -417,6 +417,10 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kNodeListAuto", "Fetch ed3k node lists from the sources automatically when too few nodes answer.");
     t << number("ed3kNodeListMaxAgeDays", 0, 3650, "days", "Refuse fetched or opened ed3k node lists older than this; "
                                                           "0 = no limit. The shipped list has none.");
+    t << number("ed3kMaxConnections", 0, 65535, "connections", "Open ed3k connections at most; one more closes the "
+                                                               "one idle the longest. 0 = no limit.");
+    t << number("ed3kMaxSourcesPerFile", 0, 65535, "sources", "Sources per ed3k download at most, queued ones and "
+                                                             "those waiting for another download included. 0 = no limit.");
     t << flag("ed3kSeedFromEd2k", "Seed ed3k Kad from eD2K peers that also speak ed3k while it has few contacts.");
     // credits (credit.md): default = the public ledger; the uploader's side has no switch
     t << advanced(text("ed3kCreditChainId", 20, "Chain ID of the credit ledger of the network (decimal). 0 = none."));

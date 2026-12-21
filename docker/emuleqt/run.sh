@@ -101,10 +101,11 @@ EOF
     websockify --web /usr/share/novnc $VNC_UNIX "$GUI_PORT" $VNC_TCP >/dev/null 2>&1 &
     GUI_PIDS="$GUI_PIDS $!"
 
-    # Restart the GUI whenever the user closes it
+    # Restart the GUI whenever the user closes it. EMULEQT_DOCKER_GUI: a required
+    # update must not quit it, the restart would run the same version again
     (
         while :; do
-            emuleqt --config "$GUI_CONFIG_DIR" || true
+            EMULEQT_DOCKER_GUI=1 emuleqt --config "$GUI_CONFIG_DIR" || true
             sleep 2
         done
     ) &

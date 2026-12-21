@@ -583,6 +583,9 @@
     <ClCompile Include="utils\HosterIcons.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\HosterHostsDelegate.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="controls\SpeedLimitPopup.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -808,6 +811,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\Ed3kKeyText.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\Ed3kKeyMove.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\ClientStateText.h">
@@ -1374,6 +1380,9 @@
     <QtMoc Include="utils\HosterIcons.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <ClInclude Include="utils\HosterHostsDelegate.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <QtMoc Include="controls\SpeedLimitPopup.h">
       <Filter>Header Files</Filter>
     </QtMoc>

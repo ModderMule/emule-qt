@@ -314,6 +314,9 @@ protected:
         int member = -1;
         std::uint64_t size = 0;
         QByteArray blob;
+        /// last told to the engine (fileHave): every FileRequest of a download carries it,
+        /// packmule takes a request's have as the file's (was: Have{}, cleared it per source)
+        ffi::Have have;
     };
 
     /// @p tag names the join in log lines ("usenet", "torrent").
@@ -761,6 +764,7 @@ protected:
             logDebug(QString(make()));
     }
     void logWarning(const QString& msg) const;
+    void logError(const QString& msg) const;
     void logInfo(const QString& msg) const;
     /// Category of the log*() lines: emule.ed3k unless a join has its own tab (hoster)
     using LogCategory = const QLoggingCategory& (*)();
@@ -951,6 +955,16 @@ private:
 
     /// Streams a download may open (its weight: kMaxStreams at normal).
     [[nodiscard]] std::size_t streamCap(const Download& d) const;
+    /// Sources a download may have, streams + waits (its own limit, else
+    /// thePrefs.ed3kMaxSourcesPerFile); 0: no limit.
+    [[nodiscard]] std::size_t sourceLimit(const Download& d) const;
+    /// Streams + waits of @p root.
+    [[nodiscard]] std::size_t sourceCount(const ffi::Root& root, const Download& d) const;
+    /// Downloads over sourceLimit: their newest waits end, then their newest queued streams,
+    /// each node handed to another download of ours waiting there (A4AF swap). Slots stay.
+    void trimSources();
+    /// The pieces last told for @p root (shareMember); none while nothing is shared.
+    [[nodiscard]] ffi::Have haveOf(const ffi::Root& root) const;
     /// Ranges to keep outstanding on each of @p granted streams of @p d: the engine's hint
     /// for every granted stream of the session, shared by priorityWeight.
     [[nodiscard]] std::size_t rangesPerStream(const Download& d, std::size_t granted) const;

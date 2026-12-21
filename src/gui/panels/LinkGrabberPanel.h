@@ -22,6 +22,7 @@ class QTreeWidgetItem;
 
 namespace eMule {
 
+class HosterHostsDelegate;
 class IpcClient;
 
 namespace Ipc {
@@ -91,6 +92,7 @@ private:
 
     QPointer<IpcClient> m_ipc;
     ListTreeWidget* m_tree = nullptr;
+    HosterHostsDelegate* m_hostsDelegate = nullptr;   ///< the Hoster column: favicons
     SortHold m_sortHold;   ///< a burst of pushes sorts once
     QLabel* m_statusLabel = nullptr;
     QPushButton* m_startBtn = nullptr;

@@ -271,9 +271,10 @@ QCborValue grabberRequest(const IpcMessage& msg, QString* error)
         return QCborValue{};
     case IpcMsgType::ConfirmGrabberLinks: {
         QCborArray ids;
-        for (const quint32 id : g.confirm(idsOf(msg.field(0)), idsOf(msg.field(1)), msg.field(2).toBool()))
+        int kept = 0;
+        for (const quint32 id : g.confirm(idsOf(msg.field(0)), idsOf(msg.field(1)), msg.field(2).toBool(), &kept))
             ids.append(qint64(id));
-        return QCborMap{{QStringLiteral("ids"), ids}};
+        return QCborMap{{QStringLiteral("ids"), ids}, {QStringLiteral("kept"), kept}};
     }
     case IpcMsgType::AbortGrabberCrawls:
         g.abortCrawls();

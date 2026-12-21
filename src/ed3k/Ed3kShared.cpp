@@ -458,9 +458,12 @@ std::optional<ffi::Root> Ed3kShared::hashedRootOf(const QByteArray& md4) const
     return c->second.root;
 }
 
-bool Ed3kShared::moveFileKey(const ffi::Root& root, ffi::KeyKind key)
+bool Ed3kShared::moveFileKey(const ffi::Root& root, ffi::KeyKind key, const QByteArray& md4Hint)
 {
-    for (auto& [md4, f] : m_files) {
+    auto it = md4Hint.isEmpty() ? m_files.begin() : m_files.find(md4Hint);
+    const auto end = md4Hint.isEmpty() || it == m_files.end() ? m_files.end() : std::next(it);
+    for (; it != end; ++it) {
+        auto& [md4, f] = *it;
         const auto c = m_cache.find(md4);
         if (c == m_cache.end() || !(c->second.root == root))
             continue;

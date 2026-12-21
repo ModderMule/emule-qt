@@ -269,6 +269,8 @@ private:
     bool m_portJoined = false;
     int m_joinedPort = 0;
     QSpinBox* m_sitePortSpin = nullptr;
+    QSpinBox* m_maxConnectionsSpin = nullptr;   ///< ed3kMaxConnections, 0 = no limit
+    QSpinBox* m_maxSourcesSpin = nullptr;       ///< ed3kMaxSourcesPerFile, 0 = no limit
     QPlainTextEdit* m_nodeListsEdit = nullptr;
     QCheckBox* m_nodeListAutoCheck = nullptr;
     QSpinBox* m_nodeListAgeSpin = nullptr;

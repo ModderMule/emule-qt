@@ -1816,6 +1816,7 @@ QWidget* OptionsDialog::createConnectionPage()
     srcLayout->addWidget(new QLabel(tr("Hard limit"), srcGroup));
     m_maxSourcesSpin = new QSpinBox(srcGroup);
     m_maxSourcesSpin->setRange(1, 5000);
+    m_maxSourcesSpin->setToolTip(tr("eD2K sources per file. ed3k has its own limit on the ed3k Connection page."));
     srcLayout->addWidget(m_maxSourcesSpin);
     row3->addWidget(srcGroup);
 
@@ -1826,6 +1827,8 @@ QWidget* OptionsDialog::createConnectionPage()
     // The core keeps a uint16 and clamps only the low end (Preferences.cpp:3273-3275).
     // Stopping at 10 000 cut a larger stored limit down on the next OK.
     m_maxConnectionsSpin->setRange(1, 65535);
+    m_maxConnectionsSpin->setToolTip(
+        tr("eD2K connections only. BitTorrent, Usenet and ed3k have their own limits."));
     connLayout->addWidget(m_maxConnectionsSpin);
     row3->addWidget(connGroup);
 

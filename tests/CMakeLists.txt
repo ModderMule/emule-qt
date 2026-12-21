@@ -263,6 +263,7 @@ emule_add_test(tst_KadMiscUtils      FOLDER "Kademlia")
 emule_add_test(tst_KadEntry          FOLDER "Kademlia")
 emule_add_test(tst_KadLookupHistory  FOLDER "Kademlia")
 emule_add_test(tst_KadPacketTracking FOLDER "Kademlia")
+emule_add_test(tst_KadCallbackCrypt FOLDER "Kademlia")
 emule_add_test(tst_KadOutboundGuard  FOLDER "Kademlia")
 emule_add_test(tst_KadNetworkWatch   FOLDER "Kademlia")
 emule_add_test(tst_KadSearch         FOLDER "Kademlia")
@@ -1207,6 +1208,17 @@ target_include_directories(tst_ArchivePreviewLoader PRIVATE
 target_link_libraries(tst_ArchivePreviewLoader PRIVATE
     eMule::Core eMule::Ipc Qt6::Widgets)
 
+# "Move to ... ed3k Key" of many files: one answer, no full list fetch per reply (report 99).
+emule_add_test(tst_Ed3kKeyMove FOLDER "Gui"
+    SOURCES tst_Ed3kKeyMove.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/SharedFilesFetch.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/app/IpcClient.cpp")
+target_include_directories(tst_Ed3kKeyMove PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
+target_link_libraries(tst_Ed3kKeyMove PRIVATE
+    eMule::Core eMule::Ipc Qt6::Widgets)
+
 # The Usenet queue model's progress bars and file checkboxes, off hand-built rows.
 emule_add_test(tst_UsenetQueueModel FOLDER "Gui"
     SOURCES tst_UsenetQueueModel.cpp
@@ -1563,6 +1575,7 @@ if(EMULE_HOSTER_JD)
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/ContainerDrop.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/app/ClickNLoadServer.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/HosterIcons.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/utils/HosterHostsDelegate.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/CountryFlags.cpp"
                 "${CMAKE_SOURCE_DIR}/resources/emuleqt.qrc"
                 "${CMAKE_SOURCE_DIR}/resources/flags.qrc")
@@ -2086,7 +2099,7 @@ emule_add_test(tst_ListKeys FOLDER "Gui"
 target_include_directories(tst_ListKeys PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui"
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
-target_link_libraries(tst_ListKeys PRIVATE Qt6::Widgets)
+target_link_libraries(tst_ListKeys PRIVATE eMule::Core Qt6::Widgets)   # thePrefs: menu key hints
 
 # Slow-disk hint (DiskWaitWatch, TreeLoadSpinner) and FolderLister's worker-thread path checks
 emule_add_test(tst_DiskWaitWatch FOLDER "Gui"

@@ -503,6 +503,8 @@ private:
     void setChatUnread(Tab tab, bool unread);
     /// Paints or clears the "!" of every button after a rebuild or an Options change.
     void applyToolbarBadges();
+    /// Toolbar tooltips name the Alt+letter key (extended controls only)
+    void applyToolbarKeyTips();
     /// A chat message arrived while not on screen: sound and taskbar/dock alert per prefs.
     /// @p mention: private, a friend's, or naming my nick. @p soundDone: a pop-up played one.
     void chatAttention(bool mention, bool soundDone = false);

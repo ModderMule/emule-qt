@@ -541,9 +541,11 @@ void Ed3kLinkGrabber::abortCrawls()
 }
 
 QList<quint32> Ed3kLinkGrabber::confirm(const QList<quint32>& packageIds, const QList<quint32>& linkIds,
-                                        bool includeOffline)
+                                        bool includeOffline, int* kept)
 {
     QList<quint32> added;
+    if (kept)
+        *kept = 0;
     if (!m_backend.add)
         return added;
     const QSet<quint32> pkgs(packageIds.cbegin(), packageIds.cend());
@@ -564,12 +566,30 @@ QList<quint32> Ed3kLinkGrabber::confirm(const QList<quint32>& packageIds, const 
         for (const quint32 id : ids)
             files.append(QStringList{m_links[id].url});
         // no folder of its own: the remembered one
-        added += m_backend.add(files, p ? p->name : QString(), p ? p->passwords : QStringList{}, p && p->paused,
-                               p && !p->destDir.isEmpty() ? p->destDir : defaultDestDir());
-        done += ids;
+        const QList<quint32> got = m_backend.add(files, p ? p->name : QString(), p ? p->passwords : QStringList{},
+                                                 p && p->paused, p && !p->destDir.isEmpty() ? p->destDir : defaultDestDir());
+        added += got;
+        // fewer ids: a download already, or refused (hoster list full); only the refused stay
+        int stay = 0;
+        if (got.size() < ids.size() && m_backend.isItem) {
+            for (const quint32 id : ids) {
+                if (m_backend.isItem(m_links[id].url))
+                    done << id;
+                else
+                    ++stay;
+            }
+        } else {
+            done += ids;
+        }
+        if (kept)
+            *kept += stay;
         logHoster(QStringLiteral("link grabber: %1 link(s) of %2 start downloading")
-                      .arg(ids.size())
+                      .arg(ids.size() - stay)
                       .arg(p ? p->name : QStringLiteral("?")));
+        if (stay > 0)
+            logHoster(QStringLiteral("link grabber: %1 link(s) of %2 not taken by the hoster list, kept")
+                          .arg(stay)
+                          .arg(p ? p->name : QStringLiteral("?")));
     }
     remove(done, {});
     return added;

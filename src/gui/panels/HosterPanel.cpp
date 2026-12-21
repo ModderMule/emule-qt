@@ -28,6 +28,7 @@
 #include "utils/CountryFlags.h"
 #include "utils/FileMissingNotice.h"
 #include "utils/FileTypeIcons.h"
+#include "utils/HosterHostsDelegate.h"
 #include "utils/HosterIcons.h"
 #include "utils/ListActivation.h"
 #include "utils/MenuUtils.h"
@@ -402,13 +403,13 @@ void setBar(QTreeWidgetItem* row, const QList<std::pair<qint64, qint64>>& parts,
     row->setData(ColProgress, kTorrentBarSourcesRole, ok ? 1 : 0);
 }
 
-/// Remaining as in Transfers: "ETA (bytes)"; blank when done or the size is unknown
-/// (@p bytesLeft < 0). Unknown ETA sorts as the longest.
+/// Remaining as in Transfers: "ETA (bytes)"; blank when done, nothing is left
+/// (a package whose other links are gone) or the size is unknown (@p bytesLeft < 0). Unknown ETA sorts as the longest.
 void setRemaining(QTreeWidgetItem* row, bool complete, qint64 bytesLeft, qint64 speed)
 {
-    if (complete || bytesLeft < 0) {
+    if (complete || bytesLeft <= 0) {
         row->setText(ColRemaining, QString());
-        row->setData(ColRemaining, Qt::UserRole, complete ? QVariant(qint64(0)) : QVariant());
+        row->setData(ColRemaining, Qt::UserRole, complete || bytesLeft == 0 ? QVariant(qint64(0)) : QVariant());
         return;
     }
     const qint64 secs = etaSeconds(bytesLeft, speed);
@@ -417,74 +418,6 @@ void setRemaining(QTreeWidgetItem* row, bool complete, qint64 bytesLeft, qint64 
 }
 
 } // namespace
-
-/// The Hoster column: a package with several hosts shows each one's favicon, flag and name.
-class HosterHostsDelegate : public FlagDecorationDelegate {
-public:
-    using IconOf = std::function<QIcon(const QString&)>;
-    HosterHostsDelegate(QObject* parent, IconOf iconOf)
-        : FlagDecorationDelegate(parent)
-        , m_iconOf(std::move(iconOf))
-    {
-    }
-    /// Icons are composed again (one arrived, flags toggled).
-    void clearIcons() { m_icons.clear(); }
-
-    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
-    {
-        const QStringList hosts = index.data(kHostsRole).toStringList();
-        if (hosts.size() < 2) {
-            FlagDecorationDelegate::paint(painter, option, index);
-            return;
-        }
-        QStyleOptionViewItem opt = option;
-        initStyleOption(&opt, index);
-        const int h = opt.decorationSize.height() > 0 ? opt.decorationSize.height() : 16;
-        opt.text.clear();
-        opt.icon = QIcon();
-        opt.features &= ~QStyleOptionViewItem::HasDecoration;
-        const QWidget* widget = opt.widget;
-        QStyle* style = widget ? widget->style() : QApplication::style();
-        style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);   // background, selection
-
-        painter->save();
-        const QRect r = opt.rect.adjusted(3, 0, -3, 0);
-        painter->setClipRect(r);
-        painter->setFont(opt.font);
-        const bool selected = opt.state & QStyle::State_Selected;
-        const QPalette::ColorGroup cg = (opt.state & QStyle::State_Enabled) ? QPalette::Normal : QPalette::Disabled;
-        painter->setPen(opt.palette.color(cg, selected ? QPalette::HighlightedText : QPalette::Text));
-        const QFontMetrics fm(opt.font);
-        int x = r.left();
-        for (qsizetype i = 0; i < hosts.size() && x < r.right(); ++i) {
-            const QIcon icon = iconOf(hosts.at(i));
-            if (!icon.isNull()) {
-                const QList<QSize> sizes = icon.availableSizes();
-                const QSize s = sizes.isEmpty() ? QSize(h, h) : sizes.constFirst();
-                const int w = s.height() > 0 ? h * s.width() / s.height() : h;
-                icon.paint(painter, QRect(x, r.top() + (r.height() - h) / 2, w, h));
-                x += w + 3;
-            }
-            const QString text = hosts.at(i) + (i + 1 < hosts.size() ? QStringLiteral(",") : QString());
-            const QString shown = fm.elidedText(text, Qt::ElideRight, std::max(0, r.right() - x));
-            painter->drawText(QRect(x, r.top(), r.right() - x, r.height()), Qt::AlignVCenter | Qt::AlignLeft, shown);
-            x += fm.horizontalAdvance(text) + 8;
-        }
-        painter->restore();
-    }
-
-private:
-    QIcon iconOf(const QString& host) const
-    {
-        auto it = m_icons.constFind(host);
-        if (it == m_icons.constEnd())
-            it = m_icons.insert(host, m_iconOf ? m_iconOf(host) : QIcon());
-        return *it;
-    }
-
-    IconOf m_iconOf;
-    mutable QHash<QString, QIcon> m_icons;
-};
 
 HosterPanel::HosterPanel(QWidget* parent)
     : QWidget(parent)
@@ -608,7 +541,7 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_hostsDelegate = new HosterHostsDelegate(m_tree, [this](const QString& host) {
         HosterIcons* icons = HosterIcons::of(m_ipc);
         return icons ? icons->iconWithFlag(host) : QIcon();
-    });
+    }, kHostsRole);
     m_tree->setItemDelegateForColumn(ColHoster, m_hostsDelegate);
     // a bar as the Torrents tab's
     m_tree->setItemDelegateForColumn(ColProgress, new TorrentProgressDelegate(m_tree));
@@ -638,6 +571,8 @@ HosterPanel::HosterPanel(QWidget* parent)
                    == QMessageBox::Yes)
             act(QStringLiteral("remove"));
     };
+    keys.pause = [this] { act(QStringLiteral("pause")); };
+    keys.resume = [this] { act(QStringLiteral("resume")); };
     keys.copy = [this] { copyLinks(); };
     keys.paste = [this] {
         if (const QStringList links = clipboardLinks(); !links.isEmpty())
@@ -1364,8 +1299,8 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     if (onePackage && previewId != 0)
         preview->setToolTip(m_items.value(previewId).value(QStringLiteral("name")).toString());
     menu.addSeparator();
-    QAction* pause = menu.addAction(menuIcon("Pause.ico"), tr("Pause"));
-    QAction* resume = menu.addAction(menuIcon("Start.ico"), tr("Resume"));
+    QAction* pause = showListKey(menu.addAction(menuIcon("Pause.ico"), tr("Pause")), ListKey::Pause);
+    QAction* resume = showListKey(menu.addAction(menuIcon("Start.ico"), tr("Resume")), ListKey::Resume);
     // from the first link again; skipped puzzles are asked again
     QAction* retry = menu.addAction(menuIcon("Restore.ico"), tr("Retry"));
     QAction* password = menu.addAction(menuIcon("Security.ico"), tr("Set Password…"));
@@ -1396,10 +1331,10 @@ void HosterPanel::showContextMenu(const QPoint& pos)
         proxyDetails->setEnabled(hadProxy);
     }
     menu.addSeparator();
-    QAction* remove = menu.addAction(menuIcon("ListRemove.ico"), tr("Remove"));
+    QAction* remove = showListKey(menu.addAction(menuIcon("ListRemove.ico"), tr("Remove")), ListKey::Remove);
     QAction* del = menu.addAction(menuIcon("Delete.ico"), tr("Remove and delete file"));
     menu.addSeparator();
-    QAction* copy = menu.addAction(menuIcon("Copy.ico"), tr("Copy link"));
+    QAction* copy = showListKey(menu.addAction(menuIcon("Copy.ico"), tr("Copy link")), ListKey::Copy);
     QAction* folder = menu.addAction(menuIcon("FolderOpen.ico"), tr("Open folder"));
     // what the archives of the item (its package) hold, from ed3k (hoster.md §6.1)
     QAction* contents = menu.addAction(menuIcon("FileInfo.ico"), tr("Archive Contents..."));
@@ -1416,7 +1351,7 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     QAction* dlc = menu.addAction(menuIcon("DLC.ico"), tr("Open DLC..."));
     // straight from the clipboard, no dialog
     const QStringList pasted = clipboardLinks();
-    QAction* paste = menu.addAction(menuIcon("eD2kLinkPaste.ico"), tr("Paste links"));
+    QAction* paste = showListKey(menu.addAction(menuIcon("eD2kLinkPaste.ico"), tr("Paste links")), ListKey::Paste);
     paste->setEnabled(!pasted.isEmpty() && m_ipc && m_ipc->isConnected());
     for (QAction* a : {pause, resume, remove, del, copy, folder})
         a->setEnabled(!ids.isEmpty());

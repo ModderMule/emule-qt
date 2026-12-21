@@ -442,6 +442,7 @@ private slots:
     void kadCallback_requestReachesBuddyAndDialBackAttaches();
     // OP_CALLBACK_FAIL -> Kad buddy fallback (LowID moved servers; not MFC)
     void serverCallbackFail_fallsBackToKadBuddy();
+    void kadCallback_requiredCryptSendsTheReaskFirst();
     void directCallbackTimeout_uploadSlotTriesTheNextRoute();
     void ipv6CallbackFail_movesOnlyTheNamedSourceOn();
     void classicCallbackRefusal_movesOnlyTheNamedSourceOn();
@@ -855,12 +856,15 @@ void tst_CallbackAndQueueRank::kadCallbackRelay_relaysToBuddy()
 
     // KADEMLIA_CALLBACK_REQ: <BuddyID 16><fileID 16><tcpPort 2>. One per minute per IP,
     // so each request comes from its own address.
-    const auto callbackReq = [this](const std::array<uint8, 16>& id, uint32 fromIP) {
+    const auto callbackReq = [this](const std::array<uint8, 16>& id, uint32 fromIP,
+                                    const std::vector<uint8>& extra = {}) {
         SafeMemFile io;
         io.writeUInt8(KADEMLIA_CALLBACK_REQ);
         kad::io::writeUInt128(io, kad::UInt128(id.data()));
         kad::io::writeUInt128(io, kad::UInt128(m_fileHash.data()));
         io.writeUInt16(4662);
+        if (!extra.empty())
+            io.write(extra.data(), static_cast<qint64>(extra.size()));
         const QByteArray raw = io.buffer();
         kad::Kademlia::getInstanceUDPListener()->processPacket(
             reinterpret_cast<const uint8*>(raw.constData()), static_cast<uint32>(raw.size()),
@@ -883,6 +887,40 @@ void tst_CallbackAndQueueRank::kadCallbackRelay_relaysToBuddy()
         kad::io::readUInt128(in);
         QCOMPARE(in.readUInt32(), uint32{0x4D010103});
         QCOMPARE(in.readUInt16(), uint16{4662});
+    }
+
+    // amule#2922: <zero 4><crypt options 1><user hash 16><tail> after the 34 bytes. The
+    // buddy skips the hint slot, relays the fields and copies a tail of up to 256 bytes.
+    {
+        std::vector<uint8> ext(4, 0);
+        ext.push_back(0x07);
+        for (uint8 i = 0; i < 16; ++i)
+            ext.push_back(static_cast<uint8>(0xB0 + i));
+        std::vector<uint8> relayed;
+        const auto relayedFor = [&](uint32 fromIP, const std::vector<uint8>& extra, int nth) {
+            callbackReq(buddyHash, fromIP, extra);
+            if (QTest::qWaitFor([&] { return buddyServer.socket()->callbacksReceived() == nth; }, 5000))
+                return buddyServer.socket()->lastCallbackData();
+            return std::vector<uint8>{};
+        };
+        relayed = relayedFor(0x4D010104, ext, 2);
+        QCOMPARE(relayed.size(), size_t{55});
+        QVERIFY(std::equal(ext.begin() + 4, ext.end(), relayed.begin() + 38));
+
+        auto withTail = ext;
+        withTail.insert(withTail.end(), {0x7F, 0x01, 0x42});
+        relayed = relayedFor(0x4D010105, withTail, 3);
+        QCOMPARE(relayed.size(), size_t{58});
+        QVERIFY(std::equal(withTail.begin() + 4, withTail.end(), relayed.begin() + 38));
+
+        auto overCap = ext;
+        overCap.resize(ext.size() + 257, 0x01);
+        relayed = relayedFor(0x4D010106, overCap, 4);
+        QCOMPARE(relayed.size(), size_t{55});   // tail dropped, fields kept
+
+        const std::vector<uint8> partial(ext.begin(), ext.begin() + 10);
+        relayed = relayedFor(0x4D010107, partial, 5);
+        QCOMPARE(relayed.size(), size_t{38});   // a partial extension is not relayed
     }
 
     // The firewalled side keeps the link alive; any served buddy gets its pong.
@@ -1550,15 +1588,19 @@ void tst_CallbackAndQueueRank::kadCallback_requestReachesBuddyAndDialBackAttache
     QCOMPARE(source->downloadState(), DownloadState::WaitCallbackKad);
     QCOMPARE(source->connectingState(), ConnectingState::KadCallback);
 
-    // <buddy id 16><file id 16><our tcp port 2>, unencrypted (MFC BaseClient.cpp:1437-1448)
+    // <buddy id 16><file id 16><our tcp port 2>, unencrypted (MFC BaseClient.cpp:1437-1448),
+    // then <zero 4><crypt options 1><user hash 16> (amule#2922)
     const QByteArray dg = buddyReceiver.receiveDatagram().data();
-    QCOMPARE(dg.size(), 36);
+    QCOMPARE(dg.size(), 2 + 55);
     const auto* raw = reinterpret_cast<const uint8*>(dg.constData());
     QCOMPARE(raw[0], static_cast<uint8>(OP_KADEMLIAHEADER));
     QCOMPARE(raw[1], static_cast<uint8>(KADEMLIA_CALLBACK_REQ));
     QVERIFY2(std::memcmp(raw + 2, buddyOnWire, 16) == 0, "buddy id not in stock byte order");
     QVERIFY2(std::memcmp(raw + 18, fileOnWire, 16) == 0, "file id not in stock byte order");
     QCOMPARE(qFromLittleEndian<quint16>(raw + 34), thePrefs.port());
+    QCOMPARE(qFromLittleEndian<quint32>(raw + 36), 0u);   // eMuleAI's hint slot
+    QVERIFY2(std::memcmp(raw + 41, thePrefs.userHash().data(), 16) == 0, "user hash not raw");
+    QVERIFY2(!buddyReceiver.hasPendingDatagrams(), "0xAD sent though nobody requires obfuscation");
 
     // The buddy relayed it; the source dials us and speaks first.
     auto* peer = new MockCallbackPeer(peerHash, kPeerPort, this);
@@ -1637,7 +1679,7 @@ void tst_CallbackAndQueueRank::serverCallbackFail_fallsBackToKadBuddy()
         return buddyReceiver.hasPendingDatagrams();
     }, 5000));
     const QByteArray dg = buddyReceiver.receiveDatagram().data();
-    QCOMPARE(dg.size(), 36);
+    QCOMPARE(dg.size(), 2 + 55);
     QCOMPARE(static_cast<uint8>(dg[1]), static_cast<uint8>(KADEMLIA_CALLBACK_REQ));
     QCOMPARE(a->connectingState(), ConnectingState::KadCallback);
     QCOMPARE(a->downloadState(), DownloadState::WaitCallbackKad);
@@ -1651,6 +1693,71 @@ void tst_CallbackAndQueueRank::serverCallbackFail_fallsBackToKadBuddy()
         m_clientList->removeClient(c);
         delete c;
     }
+}
+
+// amule#2922: a side requires obfuscation, so the 0xAD reask with our crypt fields goes to
+// the buddy first (a legacy buddy drops them from the 0x52), then the 55-byte request.
+void tst_CallbackAndQueueRank::kadCallback_requiredCryptSendsTheReaskFirst()
+{
+    KadFixture kad{KadMode::Connected};
+    const bool oldRequired = thePrefs.cryptLayerRequired();
+    const auto restoreCrypt = qScopeGuard([&] { thePrefs.setCryptLayerRequired(oldRequired); });
+    thePrefs.setCryptLayerRequired(true);
+
+    QUdpSocket buddyReceiver;
+    QVERIFY(buddyReceiver.bind(QHostAddress::LocalHost, 0));
+    const uint8 fileHash[16] = {0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67,
+                                0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F};
+    const uint8 buddyId[16] = {0x05, 0x16, 0x27, 0x38, 0x49, 0x5A, 0x6B, 0x7C,
+                               0x8D, 0x9E, 0xAF, 0xB0, 0xC1, 0xD2, 0xE3, 0xF4};
+    PartFile partFile;
+    partFile.setFileSize(EMFileSize(1024 * 1024));
+    partFile.setFileHash(fileHash);
+
+    UpDownClient peer;
+    std::array<uint8, 16> peerHash{};
+    peerHash.fill(0x6E);
+    peer.setUserHash(peerHash.data());
+    peer.setConnectOptions(0x03, true, false);   // supports + requests; we are the one requiring
+    peer.setUserIDHybrid(3333);
+    peer.setReqFile(&partFile);
+    peer.setConnectAddress(Address::fromHostOrder(0x0A000063));
+    peer.setBuddyID(buddyId);
+    peer.setBuddyAddress(Address::fromHostOrder(0x7F000001));
+    peer.setBuddyPort(buddyReceiver.localPort());
+    m_clientList->addClient(&peer);
+    const auto cleanup = qScopeGuard([&] {
+        m_clientList->removeConnectingClient(&peer);
+        peer.setReqFile(nullptr);
+        m_clientList->removeClient(&peer);
+    });
+
+    QVERIFY(peer.tryToConnect(true));
+    QCOMPARE(peer.connectingState(), ConnectingState::KadCallback);
+    std::vector<QByteArray> got;
+    QVERIFY(QTest::qWaitFor([&] {
+        flushUDPSocket(m_receiverUDP);
+        while (buddyReceiver.hasPendingDatagrams())
+            got.push_back(buddyReceiver.receiveDatagram().data());
+        return got.size() >= 2;
+    }, 5000));
+
+    // <OP_EMULEPROT><0x94><BuddyID 16><zero 16><0xAD><UserHash 16><opts 1><file 16><zero 4><port 2>
+    const auto* reask = reinterpret_cast<const uint8*>(got[0].constData());
+    QCOMPARE(got[0].size(), 2 + 16 + 16 + 40);
+    QCOMPARE(reask[0], static_cast<uint8>(OP_EMULEPROT));
+    QCOMPARE(reask[1], static_cast<uint8>(OP_REASKCALLBACKUDP));
+    QVERIFY(std::memcmp(reask + 2, buddyId, 16) == 0);
+    QCOMPARE(reask[2 + 32], static_cast<uint8>(OP_KADCALLBACK_CRYPT));
+    QVERIFY(std::memcmp(reask + 2 + 33, thePrefs.userHash().data(), 16) == 0);
+    QVERIFY(std::memcmp(reask + 2 + 50, fileHash, 16) == 0);
+    QCOMPARE(qFromLittleEndian<quint16>(reask + 2 + 70), theApp.advertisedTcpPort());
+
+    QCOMPARE(got[1].size(), 2 + 55);
+    QCOMPARE(static_cast<uint8>(got[1][1]), static_cast<uint8>(KADEMLIA_CALLBACK_REQ));
+
+    // The target's OP_FILENOTFOUND for it keeps the source
+    QVERIFY(m_clientList->kadCallbackSent().takeNotFound(0x0A000063, getTickCount()));
 }
 
 // An upload slot asked for by direct UDP callback, no answer: the Kad buddy is asked next

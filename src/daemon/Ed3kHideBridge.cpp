@@ -64,7 +64,8 @@ void moveKey(const IpcMessage& msg, const std::function<void(const IpcMessage&)>
         return;
     }
     // hops.md §1: the GUI asked; closed under one key, opened under the other
-    const bool moved = (s_shared && s_shared->moveFileKey(*root, to)) || (s_downloads && s_downloads->moveKey(*root, to));
+    const QByteArray md4 = raw.size() == 16 ? raw : QByteArray();   // no scan of the whole share per file
+    const bool moved = (s_shared && s_shared->moveFileKey(*root, to, md4)) || (s_downloads && s_downloads->moveKey(*root, to));
     if (!moved) {
         reply(failure(msg.seqId(), QCoreApplication::translate("eMule::Ed3kHideBridge", "Not shared or downloaded over ed3k, or already under that key.")));
         return;

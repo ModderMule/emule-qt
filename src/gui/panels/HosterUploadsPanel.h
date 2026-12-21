@@ -22,6 +22,7 @@ class QTreeWidgetItem;
 
 namespace eMule {
 
+class HosterHostsDelegate;
 class IpcClient;
 class PanelPoller;
 
@@ -59,6 +60,7 @@ private:
 
     QPointer<IpcClient> m_ipc;
     ListTreeWidget* m_tree = nullptr;
+    HosterHostsDelegate* m_hostsDelegate = nullptr;   ///< the Hosters column: favicons
     QLabel* m_statusLabel = nullptr;
     PanelPoller* m_poller = nullptr;
     QMap<QString, QTreeWidgetItem*> m_rows;   ///< job id -> its row

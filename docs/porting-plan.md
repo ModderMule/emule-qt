@@ -500,7 +500,7 @@ Replace MFC custom controls with Qt equivalents.
 - [x] Convert toolbar bitmaps to individual icons — individual `.ico` files in resource system
 - [x] Replace `.rc` dialog templates with Qt `.ui` files or C++ widget code — all dialogs built in C++ code
 - [x] Migrate menu definitions from `.rc` to `QMenuBar` / `QMenu` in code — QMenu used in 17+ files
-- [ ] Migrate accelerator tables to `QShortcut` / `QAction::setShortcut()` — no keyboard shortcuts implemented yet
+- [x] Migrate accelerator tables to `QShortcut` / `QAction::setShortcut()` — list keys in `utils/ListActivation` (+ Ctrl+P/S/R pause/stop/resume, menu hints in ext mode), toolbar Alt mnemonics (not macOS)
 - [ ] Port `TitleMenu.cpp/h` → `QMenu` with custom title painting — context menus exist (13 panels) but lack title headers
 
 ---

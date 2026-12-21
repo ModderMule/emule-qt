@@ -523,15 +523,15 @@ void MessagesPanel::setupUi()
 
     // MFC CFriendListCtrl::OnContextMenu (FriendListCtrl.cpp:143-169): "Details..."
     // leads, only with a selection; no separators.
-    auto* detailsAction = m_contextMenu->addAction(
-        skinIcon(QStringLiteral(":/icons/UserDetails.ico")), tr("&Details..."));
+    auto* detailsAction = showListKey(m_contextMenu->addAction(
+        skinIcon(QStringLiteral(":/icons/UserDetails.ico")), tr("&Details...")), ListKey::Details);
     connect(detailsAction, &QAction::triggered, this,
             [this] { showFriendDetails(m_friendListView->currentIndex()); });
 
-    auto* addAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/UserAdd.ico")), tr("Add..."));
+    auto* addAction = showListKey(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/UserAdd.ico")), tr("Add...")), ListKey::Insert);
     connect(addAction, &QAction::triggered, this, &MessagesPanel::showAddFriendDialog);
 
-    auto* removeAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/UserDelete.ico")), tr("Remove"));
+    auto* removeAction = showListKey(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/UserDelete.ico")), tr("Remove")), ListKey::Remove);
     connect(removeAction, &QAction::triggered, this, &MessagesPanel::removeSelectedFriend);
 
     auto* sendMsgAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/UserMessage.ico")), tr("Send Message"));
@@ -575,7 +575,7 @@ void MessagesPanel::setupUi()
         });
     });
 
-    auto* findAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Search.ico")), tr("Find..."));
+    auto* findAction = showListKey(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/Search.ico")), tr("Find...")), ListKey::Find);
     connect(findAction, &QAction::triggered, this, &MessagesPanel::showFindDialog);
 
     // ed3k (no MFC original): this node's friend link with a request value, to hand out

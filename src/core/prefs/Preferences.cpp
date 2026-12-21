@@ -1078,6 +1078,8 @@ struct Preferences::Data {
     QStringList ed3kNodeLists;         // ed3k:nodes links (bootstrap.md §3)
     bool ed3kNodeListAuto = true;      // fetch lists by themselves (bootstrap.md §1)
     int ed3kNodeListMaxAgeDays = 30;   // §2 "MAY refuse"; 0 = no limit
+    int ed3kMaxConnections = 1000;     // open ed3k connections; 0 = no limit
+    int ed3kMaxSourcesPerFile = 800;   // streams + waits per ed3k download; 0 = no limit
     bool ed3kSeedFromEd2k = true;      // eD2K peers with a derived hash as seeds (§1 source 4)
     QStringList ed3kCacheServers;      // ed3k:cache links (http-source.md §4.1): credentials, encrypted in YAML
     uint16 ed3kSitePort = 0;           // website server (name.md §6.2); 0 = random, resolved at load
@@ -3308,6 +3310,10 @@ bool Preferences::ed3kNodeListAuto() const { return get(&Data::ed3kNodeListAuto)
 void Preferences::setEd3kNodeListAuto(bool val) { set(&Data::ed3kNodeListAuto, val); }
 int Preferences::ed3kNodeListMaxAgeDays() const { return get(&Data::ed3kNodeListMaxAgeDays); }
 void Preferences::setEd3kNodeListMaxAgeDays(int days) { set(&Data::ed3kNodeListMaxAgeDays, std::clamp(days, 0, 3650)); }
+int Preferences::ed3kMaxConnections() const { return get(&Data::ed3kMaxConnections); }
+void Preferences::setEd3kMaxConnections(int max) { set(&Data::ed3kMaxConnections, std::clamp(max, 0, 65535)); }
+int Preferences::ed3kMaxSourcesPerFile() const { return get(&Data::ed3kMaxSourcesPerFile); }
+void Preferences::setEd3kMaxSourcesPerFile(int max) { set(&Data::ed3kMaxSourcesPerFile, std::clamp(max, 0, 65535)); }
 bool Preferences::ed3kSeedFromEd2k() const { return get(&Data::ed3kSeedFromEd2k); }
 void Preferences::setEd3kSeedFromEd2k(bool val) { set(&Data::ed3kSeedFromEd2k, val); }
 QStringList Preferences::ed3kCacheServers() const { return get(&Data::ed3kCacheServers); }
@@ -5367,6 +5373,8 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kNodeLists"), ed3kNodeLists().join(QLatin1Char(' ')));
     prefs.insert(QStringLiteral("ed3kNodeListAuto"), ed3kNodeListAuto());
     prefs.insert(QStringLiteral("ed3kNodeListMaxAgeDays"), static_cast<qint64>(ed3kNodeListMaxAgeDays()));
+    prefs.insert(QStringLiteral("ed3kMaxConnections"), static_cast<qint64>(ed3kMaxConnections()));
+    prefs.insert(QStringLiteral("ed3kMaxSourcesPerFile"), static_cast<qint64>(ed3kMaxSourcesPerFile()));
     prefs.insert(QStringLiteral("ed3kSeedFromEd2k"), ed3kSeedFromEd2k());
     prefs.insert(QStringLiteral("ed3kSitePort"), static_cast<qint64>(ed3kSitePort()));
     {
@@ -5882,6 +5890,10 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kNodeListAuto = p.value(QStringLiteral("ed3kNodeListAuto")).toBool(true);
     m_data->ed3kNodeListMaxAgeDays =
         static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kNodeListMaxAgeDays")).toInteger(30), 0, 3650));
+    m_data->ed3kMaxConnections =
+        static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kMaxConnections")).toInteger(1000), 0, 65535));
+    m_data->ed3kMaxSourcesPerFile =
+        static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kMaxSourcesPerFile")).toInteger(800), 0, 65535));
     m_data->ed3kSeedFromEd2k = p.value(QStringLiteral("ed3kSeedFromEd2k")).toBool(true);
     m_data->ed3kSitePort = static_cast<uint16>(
         std::clamp<qint64>(p.value(QStringLiteral("ed3kSitePort")).toInteger(0), 0, 65535));
@@ -7574,6 +7586,8 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kNodeLists = urls(e3["nodeLists"]);
             m_data->ed3kNodeListAuto = e3["nodeListAuto"].as<bool>(m_data->ed3kNodeListAuto);
             m_data->ed3kNodeListMaxAgeDays = std::clamp(e3["nodeListMaxAgeDays"].as<int>(m_data->ed3kNodeListMaxAgeDays), 0, 3650);
+            m_data->ed3kMaxConnections = std::clamp(e3["maxConnections"].as<int>(m_data->ed3kMaxConnections), 0, 65535);
+            m_data->ed3kMaxSourcesPerFile = std::clamp(e3["maxSourcesPerFile"].as<int>(m_data->ed3kMaxSourcesPerFile), 0, 65535);
             m_data->ed3kSeedFromEd2k = e3["seedFromEd2k"].as<bool>(m_data->ed3kSeedFromEd2k);
             // ed3k:cache links hold an upload key: stored encrypted (no key: dropped)
             m_data->ed3kCacheServers.clear();
@@ -7663,6 +7677,7 @@ bool Preferences::load(const QString& filePath)
                 h.recheckHours = std::clamp(ho["recheckHours"].as<int>(h.recheckHours), 0, 8760);
                 h.reportRecheckHours = std::clamp(ho["reportRecheckHours"].as<int>(h.reportRecheckHours), 0, 8760);
                 h.accountCheckHours = std::clamp(ho["accountCheckHours"].as<int>(h.accountCheckHours), 0, 8760);
+                h.maxItems = std::clamp(ho["maxItems"].as<int>(h.maxItems), 1000, 1000000);
                 h.hashSaveDelay = std::clamp(ho["hashSaveDelay"].as<int>(h.hashSaveDelay), 0, 86400);
                 h.sharedPluginDir = QString::fromStdString(ho["sharedPluginDir"].as<std::string>(h.sharedPluginDir.toStdString())).trimmed();
                 h.autoUpdate = ho["autoUpdate"].as<bool>(h.autoUpdate);
@@ -9300,6 +9315,8 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::EndMap;
     out << YAML::Key << "nodeListAuto" << YAML::Value << m_data->ed3kNodeListAuto;
     out << YAML::Key << "nodeListMaxAgeDays" << YAML::Value << m_data->ed3kNodeListMaxAgeDays;
+    out << YAML::Key << "maxConnections" << YAML::Value << m_data->ed3kMaxConnections;
+    out << YAML::Key << "maxSourcesPerFile" << YAML::Value << m_data->ed3kMaxSourcesPerFile;
     out << YAML::Key << "seedFromEd2k" << YAML::Value << m_data->ed3kSeedFromEd2k;
     out << YAML::Key << "sitePort" << YAML::Value << static_cast<int>(m_data->ed3kSitePort);
     for (const auto& [key, list] : {std::pair{"creditRpc", &m_data->ed3kCreditRpc},
@@ -9394,6 +9411,7 @@ QByteArray Preferences::encode(const QString& filePath) const
         out << YAML::Key << "recheckHours" << YAML::Value << h.recheckHours;
         out << YAML::Key << "reportRecheckHours" << YAML::Value << h.reportRecheckHours;
         out << YAML::Key << "accountCheckHours" << YAML::Value << h.accountCheckHours;
+        out << YAML::Key << "maxItems" << YAML::Value << h.maxItems;
         out << YAML::Key << "hashSaveDelay" << YAML::Value << h.hashSaveDelay;
         out << YAML::Key << "sharedPluginDir" << YAML::Value << h.sharedPluginDir.toStdString();
         out << YAML::Key << "autoUpdate" << YAML::Value << h.autoUpdate;

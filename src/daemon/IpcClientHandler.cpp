@@ -6446,6 +6446,10 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
         thePrefs.setEd3kNodeListAuto(val.toBool());
     else if (key == QStringLiteral("ed3kNodeListMaxAgeDays"))
         thePrefs.setEd3kNodeListMaxAgeDays(static_cast<int>(std::clamp<qint64>(val.toInteger(), 0, 3650)));
+    else if (key == QStringLiteral("ed3kMaxConnections"))
+        thePrefs.setEd3kMaxConnections(static_cast<int>(std::clamp<qint64>(val.toInteger(), 0, 65535)));
+    else if (key == QStringLiteral("ed3kMaxSourcesPerFile"))
+        thePrefs.setEd3kMaxSourcesPerFile(static_cast<int>(std::clamp<qint64>(val.toInteger(), 0, 65535)));
     else if (key == QStringLiteral("ed3kSeedFromEd2k"))
         thePrefs.setEd3kSeedFromEd2k(val.toBool());
     else if (key == QStringLiteral("ed3kSitePort"))

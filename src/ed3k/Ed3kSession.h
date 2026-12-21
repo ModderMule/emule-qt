@@ -457,6 +457,7 @@ private:
     QStringList m_chaintubeRpc;
     ::ed3k::Limits m_limits{};
     bool m_lanUnlimited = true;   ///< last told to the engine (thePrefs.ed3kLanUnlimited)
+    int m_maxConns = 0;           ///< last told to the engine (thePrefs.ed3kMaxConnections)
     bool m_ed2kCap = false;   ///< CAP_ED2K last told to the engine
     eMule::SendBufferSizer m_sendBufSizer;
     std::uint32_t m_uploadSlots = 0;

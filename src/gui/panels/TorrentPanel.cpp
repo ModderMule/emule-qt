@@ -537,6 +537,8 @@ void TorrentPanel::setupUi()
     keys.remove = [this] { onRemove(); };
     keys.copy = [this] { onCopyMagnet(); };
     keys.paste = [this] { onPasteMagnets(); };
+    keys.pause = [this] { sendForSelection(IpcMsgType::PauseTorrent); };
+    keys.resume = [this] { sendForSelection(IpcMsgType::ResumeTorrent); };
     keys.find = true;
     keys.expandKeys = true;   // multi-file torrents hold their files
     keys.escapeDeselects = true;
@@ -688,6 +690,12 @@ void TorrentPanel::onContextMenu(const QPoint& pos)
     m_pasteMagnetAction->setEnabled(
         engineRunning() && !gui::bitTorrentMagnetsIn(QApplication::clipboard()->text()).isEmpty());
     menu.addAction(m_pasteMagnetAction);
+    showListKey(m_pauseAction, ListKey::Pause);
+    showListKey(m_resumeAction, ListKey::Resume);
+    showListKey(m_copyMagnetAction, ListKey::Copy);
+    showListKey(m_detailsAction, ListKey::Details);
+    showListKey(m_removeAction, ListKey::Remove);
+    showListKey(m_pasteMagnetAction, ListKey::Paste);
     menu.exec(m_view->viewport()->mapToGlobal(pos));
 }
 

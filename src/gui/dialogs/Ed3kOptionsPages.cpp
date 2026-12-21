@@ -369,6 +369,8 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_extTree->setChecked(m_joinPremiumItem, p.value(QStringLiteral("ed3kJoinPremiumHostersOnly")).toBool(true));
     m_hiding->load(p);
     m_sitePortSpin->setValue(int(p.value(QStringLiteral("ed3kSitePort")).toInteger(0)));
+    m_maxConnectionsSpin->setValue(int(p.value(QStringLiteral("ed3kMaxConnections")).toInteger(1000)));
+    m_maxSourcesSpin->setValue(int(p.value(QStringLiteral("ed3kMaxSourcesPerFile")).toInteger(800)));
     m_nodeListsEdit->setPlainText(linesText(p.value(QStringLiteral("ed3kNodeLists"))));
     m_nodeListAutoCheck->setChecked(p.value(QStringLiteral("ed3kNodeListAuto")).toBool(true));
     m_nodeListAgeSpin->setValue(int(p.value(QStringLiteral("ed3kNodeListMaxAgeDays")).toInteger(30)));
@@ -513,6 +515,8 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kJoinPremiumHostersOnly", m_extTree->isChecked(m_joinPremiumItem));
     m_hiding->appendTo(req);
     put("ed3kSitePort", qint64(m_sitePortSpin->value()));
+    put("ed3kMaxConnections", qint64(m_maxConnectionsSpin->value()));
+    put("ed3kMaxSourcesPerFile", qint64(m_maxSourcesSpin->value()));
     put("ed3kNodeLists", linesOf(m_nodeListsEdit).join(QLatin1Char(' ')));
     put("ed3kNodeListAuto", m_nodeListAutoCheck->isChecked());
     put("ed3kNodeListMaxAgeDays", qint64(m_nodeListAgeSpin->value()));
@@ -614,6 +618,8 @@ void Ed3kOptionsPages::saveLocal() const
     m_hiding->saveLocal();
     if (m_sitePortSpin->value() > 0)
         thePrefs.setEd3kSitePort(uint16(m_sitePortSpin->value()));
+    thePrefs.setEd3kMaxConnections(m_maxConnectionsSpin->value());
+    thePrefs.setEd3kMaxSourcesPerFile(m_maxSourcesSpin->value());
     thePrefs.setEd3kNodeLists(linesOf(m_nodeListsEdit));
     thePrefs.setEd3kChaintubeRpc(linesOf(m_chaintubeRpcEdit));
     {
@@ -858,6 +864,32 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
         portForm->addRow(vpn);
     layout->addWidget(portGroup);
 
+    // apart from eD2K's Connection page limits: ed3k connections and sources are counted on their own
+    auto* limitGroup = new QGroupBox(tr("Limits"), page);
+    // both boxes are small: one row
+    auto* limitRow = new QHBoxLayout(limitGroup);
+    m_maxConnectionsSpin = new QSpinBox(limitGroup);
+    m_maxConnectionsSpin->setRange(0, 65535);
+    m_maxConnectionsSpin->setSpecialValueText(tr("no limit"));
+    m_maxConnectionsSpin->setToolTip(
+        tr("Open ed3k connections at most. When full, a new one closes the connection idle the longest; "
+           "transfers are never closed for it. 0 = no limit."));
+    limitRow->addWidget(new QLabel(tr("Max. connections:"), limitGroup));
+    limitRow->addWidget(m_maxConnectionsSpin);
+    limitRow->addSpacing(16);
+    m_maxSourcesSpin = new QSpinBox(limitGroup);
+    m_maxSourcesSpin->setRange(0, 65535);
+    m_maxSourcesSpin->setSpecialValueText(tr("no limit"));
+    m_maxSourcesSpin->setToolTip(
+        tr("ed3k sources per download at most, counting queued sources and those waiting while another of "
+           "your downloads uses them. Over it, waiting ones are dropped first; a queued one goes to another of "
+           "your downloads waiting for that source, if any. Downloading sources stay. A limit set on a file "
+           "replaces it. 0 = no limit."));
+    limitRow->addWidget(new QLabel(tr("Max. sources per file:"), limitGroup));
+    limitRow->addWidget(m_maxSourcesSpin);
+    limitRow->addStretch();
+    layout->addWidget(limitGroup);
+
     auto* findGroup = new QGroupBox(tr("Finding nodes"), page);
     auto* findLayout = new QVBoxLayout(findGroup);
     findLayout->addWidget(noteLabel(tr("Node lists for the first contact, one ed3k:nodes link per line:"), findGroup));
@@ -1041,7 +1073,7 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
     layout->addWidget(mediaGroup);
     layout->addStretch();
 
-    for (QSpinBox* s : {m_udpPortSpin, m_sitePortSpin})
+    for (QSpinBox* s : {m_udpPortSpin, m_sitePortSpin, m_maxConnectionsSpin, m_maxSourcesSpin})
         connect(s, &QSpinBox::valueChanged, this, [this] {
             if (!m_loading)
                 emit changed();

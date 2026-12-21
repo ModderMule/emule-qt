@@ -541,7 +541,9 @@ void Ed3kSession::setLimits(std::uint64_t upBytesPerSec, std::uint64_t downBytes
         applyEd2kCap();
         pump();
     }
-    if (m_limits.up == upBytesPerSec && m_limits.down == downBytesPerSec && m_lanUnlimited == thePrefs.ed3kLanUnlimited())
+    // ... and a changed connection limit
+    if (m_limits.up == upBytesPerSec && m_limits.down == downBytesPerSec && m_lanUnlimited == thePrefs.ed3kLanUnlimited()
+        && m_maxConns == thePrefs.ed3kMaxConnections())
         return;
     m_limits = {upBytesPerSec, downBytesPerSec};
     applyLimits();
@@ -1108,6 +1110,10 @@ void Ed3kSession::applyLimits()
     m_lanUnlimited = thePrefs.ed3kLanUnlimited();
     if (auto ok = m_engine->setLanUnlimited(now(), m_lanUnlimited); !ok)
         logEd3kWarning(QStringLiteral("ed3k: LAN limit switch not set (error %1)").arg(errorName(ok.error())));
+    // open connections at most: one more closes an idle one (packmule); 0 = no limit
+    m_maxConns = thePrefs.ed3kMaxConnections();
+    if (auto ok = m_engine->setMaxConns(now(), std::uint32_t(m_maxConns)); !ok)
+        logEd3kWarning(QStringLiteral("ed3k: connection limit not set (error %1)").arg(errorName(ok.error())));
     growSendBuffer();
 }
 

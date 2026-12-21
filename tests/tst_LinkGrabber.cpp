@@ -107,6 +107,7 @@ struct Backend {
     QList<bool> addedPaused;
     QStringList addedDirs;
     bool answer = true;
+    qsizetype room = 1000;   ///< hoster list space; more are refused
     Ed3kLinkGrabber* grabber = nullptr;
 
     Ed3kLinkGrabber::Backend make()
@@ -125,8 +126,10 @@ struct Backend {
             addedPaused.append(paused);
             addedDirs.append(destDir);
             QList<quint32> ids;
-            for (qsizetype i = 0; i < files.size(); ++i)
+            for (qsizetype i = 0; i < files.size() && i < room; ++i) {
                 ids << quint32(100 + i);
+                items.insert(files[i].first());
+            }
             return ids;
         };
         b.isItem = [this](const QString& url) { return items.contains(url); };
@@ -321,6 +324,28 @@ private slots:
         // a single link
         g.confirm({}, {byName(g, QStringLiteral("o.mkv"))->id}, false);
         QCOMPARE(std::get<1>(b.added.last()), QStringLiteral("o"));
+    }
+
+    void confirmKeepsRefusedLinks()
+    {
+        QTemporaryDir tmp;
+        Ed3kLinkGrabber g(tmp.path());
+        Backend b;
+        b.grabber = &g;
+        b.room = 1;   // the hoster list takes one more
+        g.setBackend(b.make());
+        g.add({link(QStringLiteral("k.part1.rar")), link(QStringLiteral("k.part2.rar")), link(QStringLiteral("k.part3.rar"))},
+              {}, {}, {});
+        b.items.insert(link(QStringLiteral("k.part3.rar")).url);   // a download meanwhile
+        const quint32 k = byName(g, QStringLiteral("k.part1.rar"))->packageId;
+        int kept = -1;
+        const auto ids = g.confirm({k}, {}, false, &kept);
+        QCOMPARE(ids.size(), 1);
+        QCOMPARE(kept, 1);
+        // the started one and the known one leave; the refused one stays
+        QVERIFY(!byName(g, QStringLiteral("k.part1.rar")));
+        QVERIFY(byName(g, QStringLiteral("k.part2.rar")));
+        QVERIFY(!byName(g, QStringLiteral("k.part3.rar")));
     }
 
     void pausedPackageStartsPaused()

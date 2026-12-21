@@ -56,7 +56,10 @@ constexpr int kSaveDelayMs = 5000;
 constexpr auto kQueuedSwitchGap = std::chrono::minutes(30);
 /// read queues of the blocks served (WantBlock, VerifyBlock), + drive; never an owner id
 const QString kUploadReads = QStringLiteral("\x01up");
-constexpr std::size_t kMaxStreams = 4;
+/// streams per download at normal priority, queued ones count too (local, no spec limit)
+constexpr std::size_t kMaxStreams = 24;   // was 4: four queued sources kept all others out
+/// a small file: no more streams than blocks, but at least this many (some only queue)
+constexpr std::size_t kMinStreams = 4;
 constexpr qint64 kHashChunk = 1 << 20;
 /// sources searched again while no stream holds a slot
 constexpr int kResearchMs = 10 * 60 * 1000;
@@ -323,6 +326,27 @@ struct Ed3kJoinBase::NodeTurns {
     // was: std::map<ffi::NodeId, Holder> holders; (and waiting, queuedSwitch by NodeId)
     std::map<TurnNode, Holder> holders;
     std::map<TurnNode, std::vector<Want>> waiting;
+    /// waits per download (join, root): kept with every add / removal in waiting
+    std::map<std::pair<const Ed3kJoinBase*, ffi::Root>, std::size_t> waitCount;
+    void counted(const Want& w, int delta)
+    {
+        const auto key = std::pair<const Ed3kJoinBase*, ffi::Root>{w.join, w.root};
+        auto& n = waitCount[key];
+        n = delta < 0 ? (n > 0 ? n - 1 : 0) : n + 1;
+        if (n == 0)
+            waitCount.erase(key);
+    }
+    /// the wants of @p q that @p pred picks: removed and uncounted
+    template<typename Pred>
+    void eraseWants(std::vector<Want>& q, Pred pred)
+    {
+        std::erase_if(q, [&](const Want& w) {
+            if (!pred(w))
+                return false;
+            counted(w, -1);
+            return true;
+        });
+    }
     std::uint64_t seq = 0;
     int users = 0;
     /// every join of the session (the shared block-request depth)
@@ -452,7 +476,7 @@ void Ed3kJoinBase::stopDownload(const ffi::Root& root)
     // its waits for a turn end; its nodes go to the next waiting download
     auto& turnsNow = turns();
     for (auto& [node, q] : turnsNow.waiting)
-        std::erase_if(q, [&](const NodeTurns::Want& w) { return w.join == this && w.root == root; });
+        turnsNow.eraseWants(q, [&](const NodeTurns::Want& w) { return w.join == this && w.root == root; });
     std::erase_if(turnsNow.waiting, [](const auto& q) { return q.second.empty(); });
     const auto streams = it->second->streams;
     std::erase_if(m_streams, [&](const auto& s) { return s.second == root; });
@@ -564,6 +588,9 @@ void Ed3kJoinBase::addSource(const ffi::Root& root, const ffi::Source& hinted)
     }
     // was: if (d.streams.size() >= kMaxStreams || d.asked.contains(source.id)) (now by priority)
     if (d.streams.size() >= streamCap(d) || d.asked.contains(source.id))
+        return;
+    // hard limit, streams + waits (eD2K's Max. Sources/File): a source past it is not kept
+    if (const std::size_t limit = sourceLimit(d); limit && sourceCount(root, d) >= limit)
         return;
     // one file stream per uploader (§12.5): another download holds the node, this one waits
     if (waitTurn(root, source)) {
@@ -775,9 +802,10 @@ std::vector<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::sourcesOf(const ffi::Root& r
 
 int Ed3kJoinBase::waitingFor(const ffi::Root& root) const
 {
-    return int(std::ranges::count_if(turns().waiting, [&](const auto& q) {
-        return std::ranges::any_of(q.second, [&](const NodeTurns::Want& w) { return w.join == this && w.root == root; });
-    }));
+    // was: count_if over every waiting node (per row of the Transfers list)
+    const auto& counts = turns().waitCount;
+    const auto it = counts.find({this, root});
+    return it == counts.end() ? 0 : int(it->second);
 }
 
 std::set<ffi::Root> Ed3kJoinBase::waitingRoots() const
@@ -1088,7 +1116,7 @@ std::optional<ffi::Root> Ed3kJoinBase::shareBlob(const QByteArray& data, const Q
     }
     if (anonCapable())
         m_session.hide().record(hashed->root, key);
-    m_shared[hashed->root] = Shared{QString(), -1, hashed->size, data};
+    m_shared[hashed->root] = Shared{QString(), -1, hashed->size, data, ffi::Have::complete()};
     // sources 1: this node, the file held complete (Protocol.md §10.7)
     const ffi::FileInfo info{hashed->root, hashed->size, std::string(n.constData(), std::size_t(n.size())), std::nullopt, 1, 0, 0, 0, 0, 0};
     // was: (void)e->publish(t, info, ffi::Publish::Source);
@@ -1102,8 +1130,9 @@ bool Ed3kJoinBase::shareMember(const ffi::SharedFile& file, const QString& owner
     if (!e)
         return false;
     const auto t = m_session.now();
-    if (m_shared.contains(file.root)) {
+    if (const auto s = m_shared.find(file.root); s != m_shared.end()) {
         (void)e->fileHave(t, file.root, file.have);
+        s->second.have = file.have;
         return true;
     }
     // hops.md §1: a network that is not anonymous leaves a file of the anonymous key out
@@ -1132,7 +1161,7 @@ bool Ed3kJoinBase::shareMember(const ffi::SharedFile& file, const QString& owner
     if (anonCapable())
         m_session.hide().record(file.root, key);
     m_skipped.erase(file.root);
-    m_shared[file.root] = Shared{owner, member, file.size, {}};
+    m_shared[file.root] = Shared{owner, member, file.size, {}, file.have};
     // the engine's queue policy ranks its downloaders by it (eMule's score)
     // was: (void)e->uploadPriority(file.root, uploadPriority(m_shared[file.root]));
     updateUploadPriority(file.root);
@@ -2400,6 +2429,11 @@ void Ed3kJoinBase::logWarning(const QString& msg) const
     qCWarning(logCategory()).noquote() << logPrefix() + msg;
 }
 
+void Ed3kJoinBase::logError(const QString& msg) const
+{
+    qCCritical(logCategory()).noquote() << logPrefix() + msg;
+}
+
 void Ed3kJoinBase::logInfo(const QString& msg) const
 {
     qCInfo(logCategory()).noquote() << logPrefix() + msg;
@@ -2508,6 +2542,15 @@ void Ed3kJoinBase::onEventPolled(const ffi::Event& event, ffi::KeyKind key, bool
         if (answerBlock(v->id, v->root, v->offset, std::nullopt) && handled)
             *handled = true;
     } else if (const auto* r = std::get_if<ev::FileRequested>(&event)) {
+        // eD2K CheckAndAddKnownSource: a downloader of a file we download too, holding pieces
+        // (first request or a later have update), is a source we never searched for. Its
+        // connection is open: the dial by node ID takes it. Caps, hard limit and turns as for
+        // any source; an NNS FileStatus closes it. A node asked already keeps its record
+        // (refreshStream would take the empty endpoints)
+        if (const auto d = m_downloads.find(r->root); d != m_downloads.end() && d->second->key == key
+            && !d->second->asked.contains(r->node)
+            && r->have && std::ranges::any_of(*r->have, [](std::uint8_t b) { return b != 0; }))
+            addSource(r->root, ffi::Source{r->node, false, std::nullopt, std::nullopt, {}});
         if (m_shared.contains(r->root)) {
             // was: ToDo: an upload queue and slots for ed3k (bandwidth, fairness); every
             // downloader of a joined member gets a slot at once for now (done: the engine's
@@ -2665,7 +2708,7 @@ void Ed3kJoinBase::hideChanged(bool hiding)
         std::erase_if(t.holders, [this](const auto& h) { return h.first.first == ffi::KeyKind::Anon && h.second.join == this; });
         for (auto& [node, q] : t.waiting)
             if (node.first == ffi::KeyKind::Anon)
-                std::erase_if(q, [this](const NodeTurns::Want& w) { return w.join == this; });
+                t.eraseWants(q, [this](const NodeTurns::Want& w) { return w.join == this; });
         std::erase_if(t.waiting, [](const auto& q) { return q.second.empty(); });
     } else {
         for (const auto& [root, d] : m_downloads)
@@ -3432,7 +3475,8 @@ bool Ed3kJoinBase::openStream(const ffi::Root& root, const ffi::Source& source)
     const bool anon = d.key == ffi::KeyKind::Anon;
     if (anon && !m_session.hide().hiding())
         return false;
-    const ffi::Request req{root, d.size, ffi::Have{}, 0, false, false};
+    // was: const ffi::Request req{root, d.size, ffi::Have{}, 0, false, false};
+    const ffi::Request req{root, d.size, haveOf(root), 0, false, false};
     // was: auto stream = e->fileRequest(m_session.now(), source, req);
     auto stream = anon ? e->anonFileRequest(m_session.now(), source, req) : e->fileRequest(m_session.now(), source, req);
     if (!stream) {
@@ -3477,6 +3521,7 @@ bool Ed3kJoinBase::waitTurn(const ffi::Root& root, const ffi::Source& source)
         const auto d = m_downloads.find(root);
         const int priority = d == m_downloads.end() ? 0 : downloadPriority(*d->second);
         q.push_back(NodeTurns::Want{this, root, source, priority, ++t.seq});
+        t.counted(q.back(), +1);
         logDebug([&]() -> QString { return QStringLiteral("%1 waits for its turn at %2").arg(hexOf(root.bytes), hexOf(source.id.bytes)); });
         // a higher priority asks first: the holder gives the node up now (its position stays, §12.5)
         (void)yieldToHigher(node);
@@ -3513,6 +3558,7 @@ bool Ed3kJoinBase::passTurn(const TurnNode& node)
         });
         const NodeTurns::Want next = *best;
         w->second.erase(best);
+        t.counted(next, -1);
         if (w->second.empty())
             t.waiting.erase(w);
         if (next.join->grantTurn(next.root, next.source))
@@ -3563,6 +3609,7 @@ bool Ed3kJoinBase::switchTurn(const ffi::Root& root, std::uint64_t stream)
     d.rates.erase(stream);
     // back in line for the node
     t.waiting[*node].push_back(NodeTurns::Want{this, root, holder.source, downloadPriority(d), ++t.seq});
+    t.counted(t.waiting[*node].back(), +1);
     logDebug([&]() -> QString { return QStringLiteral("%1 gave its turn at %2 to the next file").arg(hexOf(root.bytes), hexOf(node->second.bytes)); });
     return true;
 }
@@ -3575,6 +3622,8 @@ void Ed3kJoinBase::dropWaiters(const TurnNode& node)
         return;
     const auto waiters = std::move(w->second);
     t.waiting.erase(w);
+    for (const auto& x : waiters)
+        t.counted(x, -1);
     for (const auto& x : waiters)
         x.join->turnLost(x.root, node.second);
 }
@@ -3593,7 +3642,7 @@ void Ed3kJoinBase::dropTurns(bool pass)
 {
     auto& t = turns();
     for (auto& [node, q] : t.waiting)
-        std::erase_if(q, [this](const NodeTurns::Want& w) { return w.join == this; });
+        t.eraseWants(q, [this](const NodeTurns::Want& w) { return w.join == this; });
     std::erase_if(t.waiting, [](const auto& q) { return q.second.empty(); });
     std::vector<TurnNode> held;
     for (const auto& [node, h] : t.holders)
@@ -3608,9 +3657,11 @@ void Ed3kJoinBase::dropTurns(bool pass)
         // destroyed: no engine calls; the waiters are asked again by a later search
         t.holders.erase(node);
         if (const auto w = t.waiting.find(node); w != t.waiting.end()) {
-            for (const auto& x : w->second)
+            for (const auto& x : w->second) {
+                t.counted(x, -1);
                 if (const auto d = x.join->m_downloads.find(x.root); d != x.join->m_downloads.end())
                     d->second->asked.erase(node.second);
+            }
             t.waiting.erase(w);
         }
     }
@@ -3649,8 +3700,106 @@ std::size_t Ed3kJoinBase::streamCap(const Download& d) const
 {
     if (const int limit = downloadSourceLimit(d); limit > 0)
         return std::size_t(limit);
-    // very low 1, low 2, normal kMaxStreams (4), high 5, very high 6
-    return std::max<std::size_t>(1, kMaxStreams * std::size_t(priorityWeight(d)) / 3);
+    // very low 8, low 16, normal kMaxStreams (24), high 32, very high 40
+    std::size_t cap = kMaxStreams * std::size_t(priorityWeight(d)) / 3;
+    if (const std::size_t hard = sourceLimit(d); hard)
+        cap = std::min(cap, hard);
+    if (d.size == 0)
+        return cap;
+    const std::uint64_t blocks = (d.size + kBlock - 1) / kBlock;
+    return std::size_t(std::clamp<std::uint64_t>(blocks, kMinStreams, cap));
+}
+
+std::size_t Ed3kJoinBase::sourceLimit(const Download& d) const
+{
+    if (const int limit = downloadSourceLimit(d); limit > 0)
+        return std::size_t(limit);
+    return std::size_t(std::max(0, thePrefs.ed3kMaxSourcesPerFile()));
+}
+
+std::size_t Ed3kJoinBase::sourceCount(const ffi::Root& root, const Download& d) const
+{
+    return d.streams.size() + std::size_t(waitingFor(root));
+}
+
+void Ed3kJoinBase::trimSources()
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return;
+    auto& t = turns();
+    bool changed = false;
+    for (auto& [root, dp] : m_downloads) {
+        Download& d = *dp;
+        const std::size_t limit = sourceLimit(d);
+        std::size_t count = sourceCount(root, d);
+        if (!limit || count <= limit)
+            continue;
+        const std::size_t before = count;
+        const auto mine = [this, &root](const NodeTurns::Want& w) { return w.join == this && w.root == root; };
+        // 1. the newest waits: they hold nothing, their node serves another download of ours
+        std::vector<std::pair<std::uint64_t, TurnNode>> waits;
+        for (const auto& [node, q] : t.waiting)
+            for (const auto& w : q)
+                if (mine(w))
+                    waits.emplace_back(w.seq, node);
+        std::ranges::sort(waits, std::greater{});
+        std::size_t waitsEnded = 0;
+        for (const auto& [seq, node] : waits) {
+            if (count <= limit)
+                break;
+            if (const auto q = t.waiting.find(node); q != t.waiting.end()) {
+                t.eraseWants(q->second, mine);
+                if (q->second.empty())
+                    t.waiting.erase(q);
+            }
+            d.asked.erase(node.second);   // a later search may offer it again
+            --count;
+            ++waitsEnded;
+        }
+        // 2. the newest queued streams (no slot; downloading ones stay): the node goes to another
+        //    download of ours waiting there (eD2K's A4AF swap before a source is dropped)
+        std::vector<std::uint64_t> queued;
+        for (const auto& [stream, slot] : d.streams)
+            if (!slot)
+                queued.push_back(stream);
+        std::size_t handed = 0;
+        std::size_t closed = 0;
+        const auto steadyNow = std::chrono::steady_clock::now();
+        for (auto it = queued.rbegin(); it != queued.rend() && count > limit; ++it) {
+            const std::uint64_t stream = *it;
+            const auto node = nodeHeldBy(stream);
+            const auto last = node ? t.queuedSwitch.find(*node) : t.queuedSwitch.end();
+            // §12.5: the next file's FileRequest replaces the stream, its queue position stays;
+            // at most one such switch per 30 min at a node, else closed first (a new request)
+            const bool keepPlace = node && t.waiting.contains(*node)
+                && switchAllowed(true, last == t.queuedSwitch.end() ? std::nullopt : std::optional(last->second), steadyNow);
+            // forgotten here first: its StreamClosed finds nothing (no 2nd pass of the node)
+            d.streams.erase(stream);
+            m_streams.erase(stream);
+            d.sourceHave.erase(stream);
+            d.usableStatus.erase(stream);
+            d.rates.erase(stream);
+            std::erase_if(d.outstanding, [stream](const auto& o) { return o.second == stream; });
+            if (!keepPlace)
+                (void)e->streamClose(m_session.now(), stream);
+            const bool passed = node && passTurn(*node);
+            if (passed && keepPlace)
+                t.queuedSwitch[*node] = steadyNow;
+            if (!passed && keepPlace)
+                (void)e->streamClose(m_session.now(), stream);   // none took it after all
+            passed ? ++handed : ++closed;
+            --count;
+        }
+        changed = changed || count != before;
+        if (count != before)
+            logDebug([&]() -> QString {
+                return QStringLiteral("%1: %2 sources, at most %3: %4 waits ended, %5 queued handed to another download, %6 closed")
+                    .arg(hexOf(root.bytes)).arg(before).arg(limit).arg(waitsEnded).arg(handed).arg(closed);
+            });
+    }
+    if (changed)
+        pumpSession();
 }
 
 std::size_t Ed3kJoinBase::rangesPerStream(const Download& d, std::size_t granted) const
@@ -3716,7 +3865,8 @@ bool Ed3kJoinBase::refreshStream(const ffi::Root& root, const ffi::Source& sourc
     Download& d = *it->second;
     // same request as openStream: packmule hands back the stream it has
     // was: auto stream = e->fileRequest(m_session.now(), source, ffi::Request{root, d.size, ffi::Have{}, 0, false, false});
-    const ffi::Request req{root, d.size, ffi::Have{}, 0, false, false};
+    // was: const ffi::Request req{root, d.size, ffi::Have{}, 0, false, false};
+    const ffi::Request req{root, d.size, haveOf(root), 0, false, false};
     auto stream = d.key == ffi::KeyKind::Anon ? e->anonFileRequest(m_session.now(), source, req)
                                                : e->fileRequest(m_session.now(), source, req);
     if (!stream)
@@ -3916,6 +4066,8 @@ void Ed3kJoinBase::onEndgameTimer()
     auto* e = m_session.engine();
     if (!e)
         return;
+    // a lowered limit (Options or the file's own) applies here
+    trimSources();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     std::vector<std::pair<ffi::Root, std::uint64_t>> drops;
     for (const auto& [root, d] : m_downloads) {
@@ -4018,6 +4170,12 @@ ffi::Source Ed3kJoinBase::heldNodeOf(const ffi::Root& root, const ffi::Source& s
             return full;
         }
     return source;
+}
+
+ffi::Have Ed3kJoinBase::haveOf(const ffi::Root& root) const
+{
+    const auto s = m_shared.find(root);
+    return s == m_shared.end() ? ffi::Have{} : s->second.have;
 }
 
 } // namespace eMule::ed3k

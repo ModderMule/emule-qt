@@ -480,6 +480,8 @@ void UsenetPanel::setupUi()
                    == QMessageBox::Yes)
             onRemove(false);
     };
+    keys.pause = [this] { onPause(); };
+    keys.resume = [this] { onResume(); };
     keys.find = true;
     keys.expandKeys = true;
     keys.escapeDeselects = true;
@@ -750,8 +752,8 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
         }
         menu.addAction(menuIcon("FolderOpen.ico"), tr("Open Folder"), this,
                        &UsenetPanel::onOpenFolder);
-        menu.addAction(menuIcon("FileInfo.ico"), tr("Details…"), this,
-                       [this, ids] { showDetails(ids.first()); });
+        showListKey(menu.addAction(menuIcon("FileInfo.ico"), tr("Details…"), this,
+                       [this, ids] { showDetails(ids.first()); }), ListKey::Details);
 
         // Bold, so the entry the double-click runs is visible as such.
         setMenuDefaultAction(&menu, openAct->isEnabled() ? openAct : nullptr);
@@ -764,6 +766,9 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
     // With or without a selection, as in the Transfers list.
     menu.addSeparator();
     menu.addAction(m_clearCompletedAction);
+    showListKey(m_pauseAction, ListKey::Pause);
+    showListKey(m_resumeAction, ListKey::Resume);
+    showListKey(m_removeAction, ListKey::Remove);
     menu.exec(m_view->viewport()->mapToGlobal(pos));
 }
 

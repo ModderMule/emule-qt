@@ -431,6 +431,10 @@
 // endpoint that no key decoded; the split side keys with that IP toward this peer only.
 // Free as client UDP opcode in MorphXT, aMule and eMuleAI (0xAB elsewhere only as a tag).
 #define OP_NATT_ADDR_ECHO           0xAB
+// Kad callback crypt fields (amule#2922), embedded in OP_REASKCALLBACKUDP after a zero file
+// hash like OP_RENDEZVOUS. Free as client opcode in MorphXT, aMule and eMuleAI (0xAD only as a
+// tag there and here: CT_MOD_YOUR_IP). Layout: kademlia/KadCallbackCrypt.h
+#define OP_KADCALLBACK_CRYPT        0xAD
 #define OP_PORTTEST                 0xFE
 
 // ---------------------------------------------------------------------------
@@ -695,6 +699,9 @@
 // Bit 10 is also the eMuleQt ident: always sent since v0.4.0. An "eMule Qt" modstring
 // without it is a fake and DLP bans it from upload (LeecherCategory::FakeEmuleQt).
 // Bit 11 kept for an ed3k bit, idea only, not sent: docs/ed3k-spec/docs/ed2k-signals.md section 6
+// As a Kad buddy, relays a callback request's crypt fields + tail in OP_CALLBACK (amule#2922,
+// aMule MOD_MISCOPT_KADCALLBACK_CRYPT). Always sent.
+#define MODMISC_KADCALLBACK_CRYPT   (1u << 12)
 
 // Connect-option byte (server callback, Kad, OP_DIRECTCALLBACKREQ, OP_RENDEZVOUS).
 #define CONNECT_OPT_CRYPT_SUPPORTED     0x01

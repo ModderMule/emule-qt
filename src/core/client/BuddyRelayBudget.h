@@ -22,9 +22,10 @@ namespace eMule {
 /// reasks through. Same budget as aMule (#1809).
 inline constexpr uint32 kBuddyRelayBytesPerMin = 64 * 1024;
 
-/// OP_CALLBACK body a relayed KADEMLIA_CALLBACK_REQ becomes: BuddyID 16, file hash 16,
-/// caller IP 4, caller TCP port 2.
-inline constexpr uint32 kRelayedCallbackSize = 16 + 16 + 4 + 2;
+/// OP_CALLBACK body our KADEMLIA_CALLBACK_REQ becomes: BuddyID 16, file hash 16, caller IP 4,
+/// caller TCP port 2, and our crypt options 1 + user hash 16 (kad/KadCallbackCrypt.h). A
+/// buddy without them relays 38 bytes, so this errs high. The relay charges the real size.
+inline constexpr uint32 kRelayedCallbackSize = 16 + 16 + 4 + 2 + 1 + 16;
 
 /// Largest OP_REASKCALLBACKUDP a relay forwards, the most the format can carry: BuddyID 16,
 /// file hash 16, part count 2, part bits for 65,535 parts 8,192, complete sources 2.

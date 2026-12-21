@@ -375,6 +375,8 @@ private:
     void updateHashingNode(int count);
     /// Hashes of every file the list shows right now, in view order.
     [[nodiscard]] QStringList listedHashes() const;
+    /// Del in the folder tree: Unshare Directory on the current folder, when shared
+    void unshareCurrentFolder();
 
     // Filesystem tree helpers
     /// The core's folders below @p parentItem (IPC ListFolders for a remote core)

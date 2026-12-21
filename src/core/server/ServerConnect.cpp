@@ -2102,23 +2102,8 @@ ServerSocket* ServerConnect::createServerSocket(bool manualSingleConnect)
                 }
 
                 // Apply crypt options if present (options[1] + hash[16] = 17 bytes)
-                if (cryptData && cryptSize >= 17) {
-                    uint8 byCryptOptions = cryptData[0];
-                    const uint8* userHash = cryptData + 1;
-                    if (client->hasValidHash()) {
-                        if (md4equ(client->userHash(), userHash)) {
-                            client->setConnectOptions(byCryptOptions, true, false);
-                        } else {
-                            // Userhash mismatch — the real hash is unknown, so drop
-                            // all crypt-layer flags defensively (options=0, no
-                            // encryption). MFC: CServerSocket — ServerSocket.cpp:553-556.
-                            client->setConnectOptions(0, false, false);
-                        }
-                    } else {
-                        client->setUserHash(userHash);
-                        client->setConnectOptions(byCryptOptions, true, false);
-                    }
-                }
+                if (cryptData && cryptSize >= 17)
+                    client->applyCallbackCrypt(cryptData[0], cryptData + 1);
 
                 client->tryToConnect();
             });

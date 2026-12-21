@@ -267,6 +267,7 @@ struct Ed3kHosterPrefs {
     int hashSaveDelay = 60;        ///< YAML only: s before a rootless download's hash state is saved (restart: no rehash); 0: never
     int reportRecheckHours = 6;    ///< YAML only: 3 peers' dead-link reports check it at once, at most this often; 0: never
     int accountCheckHours = 3;     ///< YAML only: logins (traffic left) of hosters with active downloads checked again; 0: never
+    int maxItems = 50000;          ///< YAML only: hoster items (one per link, finished ones too) at most; more links are refused
     QString sharedPluginDir;       ///< YAML only: resolver plugins, updates, Java once for several instances; empty: per instance
     bool autoUpdate = true;        ///< ed3kHosterAutoUpdate: fetch newer resolver.zip from the update manifest
     int autoUpdateHours = 24;      ///< YAML only: manifest check interval
@@ -2143,6 +2144,15 @@ public:
     /// The shipped list has none. Default 30. IPC/REST key `ed3kNodeListMaxAgeDays`.
     [[nodiscard]] int ed3kNodeListMaxAgeDays() const;
     void setEd3kNodeListMaxAgeDays(int days);
+    /// Open ed3k connections at most (packmule, local policy); one more closes the one idle
+    /// the longest, transfers stay. 0 = no limit. Default 1000. IPC/REST key `ed3kMaxConnections`.
+    [[nodiscard]] int ed3kMaxConnections() const;
+    void setEd3kMaxConnections(int max);
+    /// Sources per ed3k download at most: streams + waits for a turn at a node another
+    /// download of ours holds (A4AF). A per-file limit replaces it. 0 = no limit. Default 800.
+    /// IPC/REST key `ed3kMaxSourcesPerFile`.
+    [[nodiscard]] int ed3kMaxSourcesPerFile() const;
+    void setEd3kMaxSourcesPerFile(int max);
     /// eD2K peers with a derived user hash seed ed3k Kad while it has < 10 contacts
     /// (bootstrap.md §1 source 4). Default on. IPC/REST key `ed3kSeedFromEd2k`.
     [[nodiscard]] bool ed3kSeedFromEd2k() const;

@@ -36,6 +36,10 @@
 #include <vector>
 #include <utility>
 
+namespace eMule::kad::callbackcrypt {
+struct Fields;
+}
+
 namespace eMule {
 
 // Forward declarations
@@ -174,6 +178,9 @@ public:
     /// Peer speaks the QUIC NAT-T transport (MODMISC_NATT_QUIC).
     [[nodiscard]] bool supportsNatTQuic() const    { return m_supportsNatTQuic; }
     void setSupportsNatTQuic(bool s)               { m_supportsNatTQuic = s; }
+    /// As a Kad buddy, relays a callback's crypt fields (MODMISC_KADCALLBACK_CRYPT).
+    [[nodiscard]] bool relaysKadCallbackCrypt() const { return m_relaysKadCallbackCrypt; }
+    void setRelaysKadCallbackCrypt(bool s)            { m_relaysKadCallbackCrypt = s; }
 
     /// Our own public IPv6 changed — remember to tell this peer. Deliberately lazy: the
     /// packet goes out the next time we walk this client anyway (upload queue or source
@@ -421,6 +428,8 @@ public:
     /// implies supports); ours are raw members, and setConnectOptions() does not chain
     /// them either.
     [[nodiscard]] bool isCryptLayerIncompatible(bool requireHash) const;
+    /// Our prefs require obfuscation (chained as MFC: supported + requested + required).
+    [[nodiscard]] static bool weRequireCryptLayer();
     /// Same test on raw connect options (bit 0 supports, 1 requests, 2 requires), for a
     /// peer we have no client for yet, e.g. a Kad buddy offer.
     [[nodiscard]] static bool cryptOptionsIncompatible(uint8 connectOptions, bool hashMissing);
@@ -470,6 +479,9 @@ public:
 
     /// Decode connect option bits from server callback or Kad.
     void setConnectOptions(uint8 options, bool encryption, bool callback);
+    /// Crypt options + user hash a callback names for its requester (server 0x35 long form,
+    /// Kad callback crypt fields). Another hash than the known one clears all crypt flags.
+    void applyCallbackCrypt(uint8 options, const uint8* userHash);
     /// Crypt bits only (CONNECT_OPT_CRYPT_*); the callback bit stays as it is.
     void setCryptOptions(uint8 options)
     {
@@ -1334,6 +1346,13 @@ private:
     bool resolveBuddyAddress();
     /// Send KADEMLIA_CALLBACK_REQ to the known buddy. Needs a buddy address and m_reqFile.
     void sendKadCallback();
+    void sendKadCallbackCrypt(const kad::callbackcrypt::Fields& ours);
+    /// Kad callback crypt fields (kademlia/KadCallbackCrypt.h), target side
+    void processKadCallbackCrypt(const Address& requester, const uint8* control, uint32 size);
+    /// OP_CALLBACK / 0xAD requester address: vetted, never ourselves. Null when refused.
+    [[nodiscard]] static Address vetKadCallbackTarget(uint32 ipHost, uint16 tcpPort);
+    static void dialKadCallbackRequester(const Address& target, uint16 tcpPort,
+                                         const kad::callbackcrypt::Fields* fields, bool redial);
     /// canCallBackForSlot() without the direct UDP route.
     [[nodiscard]] bool relayedCallbackAvailable() const;
     /// Stored server/LowID already failed a server callback (see fallBackToKadCallback).
@@ -1630,6 +1649,7 @@ private:
     bool m_supportsExtSXSkipTags = false; // peer set CT_MOD_MISCOPTIONS bit 5
     bool m_supportsHttpCache = false;   // peer set CT_MOD_MISCOPTIONS bit 10
     bool m_supportsNatTQuic = false;    // peer set CT_MOD_MISCOPTIONS bit 4
+    bool m_relaysKadCallbackCrypt = false; // peer set CT_MOD_MISCOPTIONS bit 12
     bool m_sendIPPending = false;       // owe this peer an OP_CHANGE_CLIENT_IP
     bool m_hashsetRequestingAICH = false;
     bool m_testDisableMultiPacket = false;

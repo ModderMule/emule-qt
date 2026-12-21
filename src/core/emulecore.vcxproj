@@ -611,6 +611,7 @@
     <ClInclude Include="webserver\TorrentWebBackend.h" />
     <ClInclude Include="webserver\UsenetWebBackend.h" />
     <ClInclude Include="webserver\WebTemplateStrings.h" />
+    <ClInclude Include="kademlia\KadCallbackCrypt.h" />
     <ClInclude Include="kademlia\KadClientSearcher.h" />
     <ClInclude Include="kademlia\KadContact.h" />
     <ClInclude Include="kademlia\KadBuddyStore.h" />

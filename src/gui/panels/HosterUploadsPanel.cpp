@@ -13,6 +13,8 @@
 #include "controls/TorrentProgressDelegate.h"
 #include "utils/Clipboard.h"
 #include "utils/FileTypeIcons.h"
+#include "utils/HosterHostsDelegate.h"
+#include "utils/HosterIcons.h"
 #include "utils/ListActivation.h"
 #include "utils/MenuUtils.h"
 #include "utils/PanelPoller.h"
@@ -44,6 +46,9 @@ enum Column { ColName, ColSize, ColProgress, ColStatus, ColSpeed, ColHosters, Co
 /// ColName data: the job id (job and volume rows), the volume index (-1: a job row)
 constexpr int kJobIdRole = Qt::UserRole + 1;
 constexpr int kVolumeRole = Qt::UserRole + 2;
+/// ColHosters: the hosts HosterHostsDelegate draws (favicon, flag) and their labels
+constexpr int kHostsRole = Qt::UserRole + 3;
+constexpr int kHostLabelsRole = Qt::UserRole + 4;
 
 /// Sorts numbers by the value kept in UserRole, text otherwise.
 class UploadRow : public QTreeWidgetItem {
@@ -169,6 +174,12 @@ HosterUploadsPanel::HosterUploadsPanel(QWidget* parent)
     m_tree->bindColumns(QStringLiteral("hosterUploadList"), {280, 80, 70, 200, 80, 180, 60, 120});
     // a part per volume: grey with all its copies up, blue while missing, red once the job failed
     m_tree->setItemDelegateForColumn(ColProgress, new TorrentProgressDelegate(m_tree));
+    // favicon + server flag before each hoster, as on the Downloads tab
+    m_hostsDelegate = new HosterHostsDelegate(m_tree, [this](const QString& host) {
+        HosterIcons* icons = HosterIcons::of(m_ipc);
+        return icons ? icons->iconWithFlag(host) : QIcon();
+    }, kHostsRole, kHostLabelsRole, 1);
+    m_tree->setItemDelegateForColumn(ColHosters, m_hostsDelegate);
     m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
     m_tree->header()->setStretchLastSection(true);
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this, &HosterUploadsPanel::showContextMenu);
@@ -195,6 +206,7 @@ void HosterUploadsPanel::setIpcClient(IpcClient* ipc)
     m_ipc = ipc;
     if (!m_ipc)
         return;
+    m_hostsDelegate->follow(m_ipc);
     connect(m_ipc, &IpcClient::connected, this, [this] {
         m_poller->setEnabled(true);
         refresh();
@@ -334,6 +346,7 @@ void HosterUploadsPanel::fillJob(QTreeWidgetItem* row, const QCborMap& job)
     for (const QCborValue& h : job.value(QStringLiteral("hosts")).toArray())
         hosts << h.toString();
     row->setText(ColHosters, hosts.join(QStringLiteral(", ")));
+    row->setData(ColHosters, kHostsRole, hosts);
     row->setToolTip(ColHosters, tr("%n copy(ies) of each volume", nullptr, int(num(job, "copies"))));
     row->setText(ColFormat, str(job, "mode") == u"sealed" ? tr("Sealed") : tr("Zip"));
     row->setText(ColAdded, when(num(job, "created")));
@@ -399,6 +412,11 @@ void HosterUploadsPanel::fillVolumes(QTreeWidgetItem* row, const QCborMap& job)
         if (!offline.isEmpty())
             hosts += (hosts.isEmpty() ? QString() : QStringLiteral(", ")) + tr("%1 (offline)").arg(offline.join(QStringLiteral(", ")));
         child->setText(ColHosters, hosts);
+        QStringList labels = live;
+        for (const QString& h : std::as_const(offline))
+            labels << tr("%1 (offline)").arg(h);
+        child->setData(ColHosters, kHostsRole, live + offline);
+        child->setData(ColHosters, kHostLabelsRole, labels);
         child->setToolTip(ColHosters, urls.join(QLatin1Char('\n')));
 
         QStringList refused;

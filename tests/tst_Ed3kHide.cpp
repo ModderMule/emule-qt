@@ -521,6 +521,10 @@ void tst_Ed3kHide::aNodeKeyJoinNeverTakesTheSharedFilesKey()
     QCOMPARE(std::ranges::find(again, QStringLiteral("torrent"), &Ed3kJoinBase::JoinState::tag)->kind,
              Ed3kJoinBase::JoinState::Kind::Joined);
     QVERIFY(!torrent.setWithheld(QStringLiteral("t1"), {h->root}));
+    // by MD4 (the GUI's id): looked up; another file's MD4 moves nothing
+    QVERIFY(!shared.moveFileKey(h->root, ::ed3k::KeyKind::Anon, md4Of('x')));
+    QVERIFY(shared.moveFileKey(h->root, ::ed3k::KeyKind::Anon, md4Of('t')));
+    QCOMPARE(shared.keyOfFile(md4Of('t')), std::optional(::ed3k::KeyKind::Anon));
     shared.stop();
     torrent.stop();
     s.stop();

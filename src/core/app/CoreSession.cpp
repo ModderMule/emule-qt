@@ -34,6 +34,7 @@
 #include "friends/FriendList.h"
 #include "files/SharedFileList.h"
 #include "kademlia/Kademlia.h"
+#include "kademlia/KadLog.h"
 #include "kademlia/KadFirewallTester.h"
 #include "search/FakeFileDetector.h"
 #include "search/GlobalSearchScheduler.h"
@@ -1316,6 +1317,15 @@ void CoreSession::initClientUDP()
         this, [](const Endpoint& senderEP) {
             if (!theApp.downloadQueue)
                 return;
+            // Not MFC (amule#2922): a target without the Kad callback extension reads our
+            // 0xAD as a reask for a zero file hash. The source is not dead.
+            if (theApp.clientList
+                && theApp.clientList->kadCallbackSent().takeNotFound(senderEP.address().toUint32(),
+                                                                     getTickCount())) {
+                kad::logKad(QStringLiteral("Kad: OP_FILENOTFOUND from %1 answers our 0xAD, source kept")
+                                .arg(senderEP.address().toString()));
+                return;
+            }
             auto* sender = theApp.downloadQueue->downloadClientByIP_UDP(
                 senderEP.address(), senderEP.port(), true);
             if (sender && sender->udpPacketPending())

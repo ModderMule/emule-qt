@@ -37,6 +37,7 @@
 #include "dialogs/FindInListDialog.h"
 #include "dialogs/RenameFileDialog.h"
 #include "utils/StatusBarNotifier.h"
+#include "utils/Ed3kKeyMove.h"
 #include "utils/CountryFlags.h"
 #include "utils/Ed2kLinkImporter.h"
 #include "utils/IpcFeedback.h"
@@ -578,6 +579,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
             return !d->isPaused && !d->isStopped && d->status != QStringLiteral("complete");
         });
         pauseAct->setEnabled(hasSel && canPause);
+        showListKey(pauseAct, ListKey::Pause);
     }
     {
         auto* stopAct = m_downloadMenu->addAction(menuIcon("Stop.ico"), tr("Stop"), this, [this, allHashes]() {
@@ -587,6 +589,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
             return !d->isStopped && d->status != QStringLiteral("complete");
         });
         stopAct->setEnabled(hasSel && canStop);
+        showListKey(stopAct, ListKey::Stop);
     }
     {
         auto* resumeAct = m_downloadMenu->addAction(menuIcon("Start.ico"), tr("Resume"), this, [this, allHashes]() {
@@ -596,6 +599,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
             return d->isPaused || d->isStopped || !d->missing.isEmpty() || d->status == QStringLiteral("error");
         });
         resumeAct->setEnabled(hasSel && canResume);
+        showListKey(resumeAct, ListKey::Resume);
     }
 
     m_downloadMenu->addSeparator();
@@ -605,6 +609,9 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
         auto* cancelAct = m_downloadMenu->addAction(menuIcon("Cancel.ico"), cancelActionText(selectedDls),
                                                     this, &TransferPanel::cancelSelectedDownloads);
         cancelAct->setEnabled(hasSel);
+        // Del only clears a finished file from the list (removeSelectedDownloads)
+        if (std::none_of(selectedDls.begin(), selectedDls.end(), [](const DownloadRow* d) { return d->isComplete(); }))
+            showListKey(cancelAct, ListKey::Remove);
     }
 
     m_downloadMenu->addSeparator();
@@ -625,6 +632,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
         : m_downloadMenu->addAction(menuIcon("FileOpen.ico"), tr("Open File"), this,
                                     [this, singleHash]() { openDownload(singleHash); });
     openAct->setEnabled(singleSel && dl && (dl->isComplete() || folder));
+    showListKey(openAct, ListKey::Activate);
 
     // Advanced mode: a Preview submenu with the per-file preview settings
     // (MFC DownloadListCtrl.cpp:1903-1913)
@@ -680,6 +688,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
                 showDownloadDetails(focusHash);
         });
     detailsAct->setEnabled(hasSel);
+    showListKey(detailsAct, ListKey::Details);
     {
         auto* act = m_downloadMenu->addAction(menuIcon("FileComments.ico"), tr("Comments..."), this,
             [this, focusHash, allHashes]() {
@@ -792,6 +801,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
             copyEd2kLinks(allHashes);
         });
         act->setEnabled(hasSel);
+        showListKey(act, ListKey::Copy);
     }
     {
         auto* act = m_downloadMenu->addAction(menuIcon("eD2kLink.ico"), tr("eD2K Links..."), this, [this, allHashes]() {
@@ -815,6 +825,7 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
         const bool hasImportableLink = Ed2kLinkImporter::linkKindsIn(clipText) & kinds;
         pasteAct->setEnabled(hasImportableLink && m_ipc && m_ipc->isConnected());
         connect(pasteAct, &QAction::triggered, this, &TransferPanel::pasteDownloadLinks);
+        showListKey(pasteAct, ListKey::Paste);
     }
     // was: a separate "Paste ed3k Links" (Ed3kLinkMenu::addPasteAction), now in the entry above
     // their ed3k:file counterparts (no MFC original): eD2K rows by their root once hashed
@@ -837,8 +848,11 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
     m_downloadMenu->addSeparator();
 
     // -- 7. Find / Search Related --
-    connect(m_downloadMenu->addAction(menuIcon("Search.ico"), tr("Find...")),
-            &QAction::triggered, this, &TransferPanel::showFindDialog);
+    {
+        auto* findAct = m_downloadMenu->addAction(menuIcon("Search.ico"), tr("Find..."));
+        connect(findAct, &QAction::triggered, this, &TransferPanel::showFindDialog);
+        showListKey(findAct, ListKey::Find);
+    }
     // Always there in advanced mode, for the whole selection; greyed unless the server
     // answers it (MFC DownloadListCtrl.cpp:1020, SearchResultsWnd.cpp:1658-1692).
     if (thePrefs.showExtControls()) {
@@ -1251,6 +1265,10 @@ QWidget* TransferPanel::createDownloadsSection()
     keys.middleClick = keys.details;                               // TransferWnd.cpp:323-361
     keys.copy = [this] { copyEd2kLinks(saveDownloadSelectionMulti()); };
     keys.paste = [this] { pasteDownloadLinks(); };
+    // no MFC keys: the toolbar's Pause / Stop / Resume on the selection
+    keys.pause = [this] { sendDownloadActionBatch(saveDownloadSelectionMulti(), 0); };
+    keys.stop = [this] { sendStopDownloadBatch(saveDownloadSelectionMulti()); };
+    keys.resume = [this] { sendDownloadActionBatch(saveDownloadSelectionMulti(), 1); };
     keys.find = true;
     keys.expandKeys = true;
     keys.escapeDeselects = true;
@@ -1741,15 +1759,15 @@ void TransferPanel::onForwardingContextMenu(const QPoint& pos)
     if (r && !r->own) {
         const QString key = r->key;
         const QString node = r->nodeId;
-        auto* details = menu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
-                                       [this, key] { fetchAndShowClientDetails(key); });
+        auto* details = showListKey(menu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
+                                       [this, key] { fetchAndShowClientDetails(key); }), ListKey::Details);
         details->setEnabled(r->connected);
         setMenuDefaultAction(&menu, details);
         menu.addSeparator();
         menu.addAction(tr("Copy ed3k Node ID"), this, [node] { eMule::Clipboard::setText(node); });
         menu.addSeparator();
     }
-    menu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view] { showClientFindDialog(view); });
+    showListKey(menu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view] { showClientFindDialog(view); }), ListKey::Find);
     menu.exec(view->viewport()->mapToGlobal(pos));
 }
 
@@ -1824,19 +1842,14 @@ void TransferPanel::moveEd3kKey(const QStringList& roots, bool toAnon)
     if (QMessageBox::question(this, tr("ed3k Key"), text, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
         != QMessageBox::Yes)
         return;
-    QPointer<TransferPanel> self(this);
-    for (const QString& root : roots) {
-        IpcMessage msg(IpcMsgType::MoveEd3kFileKey);
-        msg.append(root);
-        msg.append(toAnon);
-        m_ipc->sendRequest(std::move(msg), [self](const IpcMessage& reply) {
-            if (!self)
-                return;
-            if (reply.type() == IpcMsgType::Result && !reply.fieldBool(0))
-                StatusBarNotifier::post(reply.fieldMap(1).value(QStringLiteral("error")).toString(), 5000);
-            self->requestEd3kDownloads();
-        });
-    }
+    // one refresh for the lot, not one per reply
+    sendEd3kKeyMoves(m_ipc, this, roots, toAnon, [this](int moved, int failed, const QString& why) {
+        if (failed > 0)
+            StatusBarNotifier::post(failed == 1 ? why : tr("%n file(s) were not moved: %1", nullptr, failed).arg(why),
+                                    5000);
+        if (moved > 0)
+            requestEd3kDownloads();
+    });
 }
 
 void TransferPanel::requestDownloads()
@@ -3428,7 +3441,7 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
             otherMenu.addAction(menuIcon("Copy.ico"), tr("Copy Address"), this, [addr]() { eMule::Clipboard::setText(addr); });
             otherMenu.addSeparator();
         }
-        otherMenu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view]() { showClientFindDialog(view); });
+        showListKey(otherMenu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view]() { showClientFindDialog(view); }), ListKey::Find);
         otherMenu.exec(view->viewport()->mapToGlobal(pos));
         return;
     }
@@ -3438,14 +3451,14 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
     if (client && client->network == ClientNetwork::Ed3k) {
         QMenu ed3kMenu(this);
         const QString key = client->userHash;
-        auto* detailsAct = ed3kMenu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
-            [this, view, model, key]() { fetchAndShowClientDetails(key, makeClientWalker(view, model, key)); });
+        auto* detailsAct = showListKey(ed3kMenu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
+            [this, view, model, key]() { fetchAndShowClientDetails(key, makeClientWalker(view, model, key)); }), ListKey::Details);
         setMenuDefaultAction(&ed3kMenu, detailsAct);
         ed3kMenu.addSeparator();
         const QString node = key.section(QLatin1Char(':'), -1);   // key without "ed3k:[anon:]"
         ed3kMenu.addAction(tr("Copy ed3k Node ID"), this, [node]() { eMule::Clipboard::setText(node); });
         ed3kMenu.addSeparator();
-        ed3kMenu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view]() { showClientFindDialog(view); });
+        showListKey(ed3kMenu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view]() { showClientFindDialog(view); }), ListKey::Find);
         ed3kMenu.exec(view->viewport()->mapToGlobal(pos));
         return;
     }
@@ -3456,10 +3469,10 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
     // 1. Details...
     if (client) {
         const QString clientHash = client->userHash;
-        auto* detailsAct = menu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
+        auto* detailsAct = showListKey(menu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
             [this, view, model, clientHash]() {
                 fetchAndShowClientDetails(clientHash, makeClientWalker(view, model, clientHash));
-            });
+            }), ListKey::Details);
         detailsAct->setEnabled(true);
         // MFC ClientMenu.SetDefaultItem(MP_DETAIL) (srchybrid/ClientListCtrl.cpp:346).
         setMenuDefaultAction(&menu, detailsAct);
@@ -3561,9 +3574,9 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
     menu.addSeparator();
 
     // 5. Find...
-    menu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view]() {
+    showListKey(menu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this, view]() {
         showClientFindDialog(view);
-    });
+    }), ListKey::Find);
 
     menu.exec(view->viewport()->mapToGlobal(pos));
 }
@@ -3590,8 +3603,8 @@ void TransferPanel::showSourceContextMenu(const SourceRow& src, const QString& p
             return;
         }
         const QString key = src.userHash;
-        auto* detailsAct = ed3kMenu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
-            [this, key, parentHash]() { fetchAndShowClientDetails(key, makeSourceWalker(parentHash, key)); });
+        auto* detailsAct = showListKey(ed3kMenu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
+            [this, key, parentHash]() { fetchAndShowClientDetails(key, makeSourceWalker(parentHash, key)); }), ListKey::Details);
         setMenuDefaultAction(&ed3kMenu, detailsAct);
         ed3kMenu.addSeparator();
         const QString node = key.section(QLatin1Char(':'), -1);   // key without "ed3k:[anon:]"
@@ -3606,10 +3619,10 @@ void TransferPanel::showSourceContextMenu(const SourceRow& src, const QString& p
     // 1. Details...
     {
         const QString srcHash = src.userHash;
-        auto* detailsAct = menu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
+        auto* detailsAct = showListKey(menu.addAction(menuIcon("UserDetails.ico"), tr("Details..."), this,
             [this, srcHash, parentHash]() {
                 fetchAndShowClientDetails(srcHash, makeSourceWalker(parentHash, srcHash));
-            });
+            }), ListKey::Details);
         // MFC ClientMenu.SetDefaultItem(MP_DETAIL) (srchybrid/DownloadListCtrl.cpp:1064).
         setMenuDefaultAction(&menu, detailsAct);
     }
@@ -3662,9 +3675,9 @@ void TransferPanel::showSourceContextMenu(const SourceRow& src, const QString& p
     menu.addSeparator();
 
     // 5. Find...
-    menu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this]() {
+    showListKey(menu.addAction(menuIcon("Search.ico"), tr("Find..."), this, [this]() {
         showClientFindDialog(m_downloadView);
-    });
+    }), ListKey::Find);
 
     menu.exec(globalPos);
 }

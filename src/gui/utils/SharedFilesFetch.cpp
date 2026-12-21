@@ -24,12 +24,15 @@ struct Fetch {
     QPointer<IpcClient> ipc;
     QPointer<QObject> context;
     std::function<void(bool, const QCborArray&)> done;
+    std::function<bool()> wanted;   // empty: always
     QCborArray rows;
+
+    [[nodiscard]] bool dropped() const { return !context || (wanted && !wanted()); }
 };
 
 void requestPage(const std::shared_ptr<Fetch>& fetch, const QString& afterHash)
 {
-    if (!fetch->ipc || !fetch->context)
+    if (!fetch->ipc || fetch->dropped())
         return;
     if (!fetch->ipc->isConnected()) {
         fetch->done(false, {});
@@ -40,7 +43,7 @@ void requestPage(const std::shared_ptr<Fetch>& fetch, const QString& afterHash)
     req.append(afterHash);
     req.append(kPageRows);
     fetch->ipc->sendRequest(std::move(req), [fetch](const Ipc::IpcMessage& resp) {
-        if (!fetch->context)
+        if (fetch->dropped())
             return;
         if (resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0)) {
             fetch->done(false, {});
@@ -104,12 +107,14 @@ void fetchKnownFileRows(IpcClient* ipc, QObject* context,
 }
 
 void fetchSharedFileRows(IpcClient* ipc, QObject* context,
-                         std::function<void(bool ok, const QCborArray& rows)> done)
+                         std::function<void(bool ok, const QCborArray& rows)> done,
+                         std::function<bool()> wanted)
 {
     auto fetch = std::make_shared<Fetch>();
     fetch->ipc = ipc;
     fetch->context = context;
     fetch->done = std::move(done);
+    fetch->wanted = std::move(wanted);
     requestPage(fetch, {});
 }
 

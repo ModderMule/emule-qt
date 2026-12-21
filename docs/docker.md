@@ -41,6 +41,101 @@ docker run -d --name emuleqt \
 Give the container time to stop (`--stop-timeout 60` or `stop_grace_period:
 60s`). On `SIGTERM` the core saves its part files before it exits.
 
+## Upgrading
+
+`docker pull` alone only downloads the image: the running container stays on the old
+version until it is recreated. Settings, identity and downloads live in `/config` and
+`/data` and survive that, **if both are mounted**. Check first:
+
+```bash
+docker inspect -f '{{range .Mounts}}{{.Type}} {{.Source}} -> {{.Destination}}{{println}}{{end}}' emuleqt
+```
+
+A long random volume name for `/config` or `/data` means an anonymous volume: a new
+`docker run` starts empty. Copy the data out first (`docker cp emuleqt:/config ./config`,
+same for `/data`) and mount the copies.
+
+Compose, in the folder of your compose file (with `-f <file>` if it isn't named
+`compose.yml`):
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Plain `docker run`:
+
+```bash
+docker pull ghcr.io/moddermule/emuleqt:latest
+docker stop -t 60 emuleqt
+docker rm emuleqt
+docker run -d --name emuleqt ...   # same options as before
+```
+
+`docker image prune` then removes old untagged images, of every app on the host.
+
+- `EMULEQT_*` variables marked "first start only" do not change an existing `/config`.
+- Update a native GUI that connects to the container to the same version: GUI and core
+  are not kept compatible across versions.
+- With `EMULEQT_GUI=1` the GUI comes from the image and is updated with it. Below the
+  minimum supported version it shows a warning and keeps running.
+- `--autoupdate` is off in a container: the core can't replace its own image.
+- Behind Gluetun: recreate `emuleqt` too whenever `gluetun` is recreated, it uses that
+  container's network. `docker compose up -d` does this.
+
+### NAS and container UIs
+
+Menu names differ between versions. Back up the `/config` folder first, and recreate
+the container with the same folders, ports and variables.
+
+| UI | Steps |
+|---|---|
+| Synology Container Manager | Project: stop it, then Action → Build, after downloading the new image in Registry. Single container: download `latest` again in Registry, stop the container, Action → Reset |
+| QNAP Container Station | pull the image again, then recreate the container or application |
+| Unraid | Docker tab → Check for Updates → apply update |
+| Portainer | stack: Update the stack with "Re-pull image" on. Container: Recreate with "Re-pull image" on |
+
+If the UI has no such button, run the compose commands above over SSH.
+
+### Rollback
+
+Back up `/config` before an upgrade, with the container stopped:
+
+```bash
+docker compose stop
+sudo cp -a ./config ./config.bak
+docker compose pull && docker compose up -d
+```
+
+To go back, set a fixed version instead of `latest` in the compose file
+(`image: ghcr.io/moddermule/emuleqt:X.Y.Z`), then:
+
+```bash
+docker compose down
+sudo mv ./config ./config.new && sudo cp -a ./config.bak ./config
+docker compose up -d
+```
+
+An older core may not read files a newer one wrote, so restore the backup with it.
+Downloads that progressed after the backup have newer part files in `/data/temp`;
+the core may check them again. `X.Y.Z` pins one release, `X.Y` follows its patch
+releases, `latest` follows every release.
+
+### Automatic updates
+
+Optional. Run the two compose commands from cron or the NAS task scheduler, as a user
+who may use Docker:
+
+```cron
+30 4 * * 0  cd /path/to/emuleqt && docker compose pull -q && docker compose up -d
+```
+
+`up -d` only recreates the container when the image or the compose file changed.
+With `latest` this also installs releases with bigger changes; `X.Y` limits it to
+patch releases. Keep backups of `/config`. Tools that update containers through the
+Docker socket work too, but that socket gives them root on the host. Set their stop
+timeout to 60 s or more.
+
 ## Volumes
 
 | Path | Content |

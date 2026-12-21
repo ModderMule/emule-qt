@@ -454,7 +454,7 @@ void ServerPanel::onServerContextMenu(const QPoint& pos)
     };
 
     // -- Connect To -----------------------------------------------------------
-    auto* connectAction = m_serverMenu->addAction(tr("Connect To"));
+    auto* connectAction = showListKey(m_serverMenu->addAction(tr("Connect To")), ListKey::Activate);
     connectAction->setIcon(ico("ConnectDo.ico", QStyle::SP_MediaPlay));
     connectAction->setEnabled(hasSelection);
     if (hasSelection) {
@@ -626,13 +626,13 @@ void ServerPanel::onServerContextMenu(const QPoint& pos)
     m_serverMenu->addSeparator();
 
     // -- Copy eD2K Links ------------------------------------------------------
-    auto* copyLinkAction = m_serverMenu->addAction(tr("Copy eD2K Links"));
+    auto* copyLinkAction = showListKey(m_serverMenu->addAction(tr("Copy eD2K Links")), ListKey::Copy);
     copyLinkAction->setIcon(ico("eD2kLink.ico", QStyle::SP_FileIcon));
     copyLinkAction->setEnabled(anySelected);
     connect(copyLinkAction, &QAction::triggered, this, &ServerPanel::copySelectedServerLinks);
 
     // -- Paste eD2K Links -----------------------------------------------------
-    auto* pasteLinkAction = m_serverMenu->addAction(tr("Paste eD2K Links"));
+    auto* pasteLinkAction = showListKey(m_serverMenu->addAction(tr("Paste eD2K Links")), ListKey::Paste);
     pasteLinkAction->setIcon(ico("eD2kLinkPaste.ico", QStyle::SP_FileDialogContentsView));
     const QString clipText = QApplication::clipboard()->text().trimmed();
     // Anywhere in the text, not just at the front: the handler below already walks every
@@ -644,7 +644,7 @@ void ServerPanel::onServerContextMenu(const QPoint& pos)
     connect(pasteLinkAction, &QAction::triggered, this, &ServerPanel::pasteServerLinks);
 
     // -- Remove ---------------------------------------------------------------
-    auto* removeAction = m_serverMenu->addAction(tr("Remove"));
+    auto* removeAction = showListKey(m_serverMenu->addAction(tr("Remove")), ListKey::Remove);
     removeAction->setIcon(ico("Delete.ico", QStyle::SP_DialogDiscardButton));
     removeAction->setEnabled(anySelected);
     connect(removeAction, &QAction::triggered, this, &ServerPanel::removeSelectedServers);
@@ -679,7 +679,7 @@ void ServerPanel::onServerContextMenu(const QPoint& pos)
     }
 
     // -- Find... --------------------------------------------------------------
-    auto* findAction = m_serverMenu->addAction(tr("Find..."));
+    auto* findAction = showListKey(m_serverMenu->addAction(tr("Find...")), ListKey::Find);
     findAction->setIcon(ico("Search.ico", QStyle::SP_FileDialogContentsView));
     findAction->setEnabled(hasItems);
     connect(findAction, &QAction::triggered, this, &ServerPanel::showFindDialog);

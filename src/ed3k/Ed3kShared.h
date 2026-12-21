@@ -161,7 +161,8 @@ public:
     [[nodiscard]] std::optional<::ed3k::Root> hashedRootOf(const QByteArray& md4) const;
     /// Moves a shared file to @p key (the user was asked, hops.md §1): unpublished and closed
     /// under its key, shared under the other. false: not shared here, or the same key.
-    bool moveFileKey(const ::ed3k::Root& root, ::ed3k::KeyKind key);
+    /// @p md4 known: looked up, not searched (a whole share moved file by file).
+    bool moveFileKey(const ::ed3k::Root& root, ::ed3k::KeyKind key, const QByteArray& md4 = {});
     /// Tests: an unreadable file is hashed again after @p ms (default kRehashMs).
     void setRehashDelay(int ms) { m_rehashMs = ms; }
     /// Files hashed since construction (cache misses).

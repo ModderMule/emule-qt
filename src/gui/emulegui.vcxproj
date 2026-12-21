@@ -343,6 +343,7 @@
     <ClCompile Include="controls\CheckComboBox.cpp" />
     <ClCompile Include="controls\HosterCombo.cpp" />
     <ClCompile Include="utils\HosterIcons.cpp" />
+    <ClCompile Include="utils\HosterHostsDelegate.cpp" />
     <ClCompile Include="controls\SpeedLimitPopup.cpp" />
     <ClCompile Include="controls\SpeedLimitWidget.cpp" />
     <ClCompile Include="utils\AppActivation.cpp" />
@@ -456,6 +457,7 @@
     <ClInclude Include="utils\TorrentAdd.h" Condition="'$(EmuleBitTorrent)'=='true'" />
     <ClInclude Include="utils\PriorityText.h" />
     <ClInclude Include="utils\Ed3kKeyText.h" />
+    <ClInclude Include="utils\Ed3kKeyMove.h" />
     <ClInclude Include="utils\ClientStateText.h" />
     <ClInclude Include="utils\CompleteSourcesText.h" />
     <ClInclude Include="utils\PowerShareSources.h" />
@@ -668,6 +670,7 @@
     <QtMoc Include="controls\CheckComboBox.h" />
     <QtMoc Include="controls\HosterCombo.h" />
     <QtMoc Include="utils\HosterIcons.h" />
+    <ClInclude Include="utils\HosterHostsDelegate.h" />
     <QtMoc Include="controls\SpeedLimitPopup.h" />
     <QtMoc Include="controls\SpeedLimitWidget.h" />
     <QtMoc Include="controls\ServerListModel.h" />

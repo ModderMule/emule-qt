@@ -21,6 +21,7 @@
 #include "friends/Friend.h"
 #include "friends/FriendList.h"
 #include "ipfilter/IPFilter.h"
+#include "kademlia/KadCallbackCrypt.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadFirewallTester.h"
 #include "kademlia/KadIO.h"
@@ -776,6 +777,20 @@ void UpDownClient::setConnectOptions(uint8 options, bool encryption, bool callba
     m_directUDPCallback   = (options & 0x08) != 0 && callback;
 }
 
+void UpDownClient::applyCallbackCrypt(uint8 options, const uint8* userHash)
+{
+    if (!hasValidHash()) {
+        setUserHash(userHash);
+        setConnectOptions(options, true, false);
+    } else if (md4equ(m_userHash.data(), userHash)) {
+        setConnectOptions(options, true, false);
+    } else {
+        // Not the hash we know: which one is true is unknown, so no crypt flags at all.
+        // MFC ServerSocket.cpp:553-556.
+        setConnectOptions(0, false, false);
+    }
+}
+
 // ===========================================================================
 // clearHelloProperties — MFC BaseClient.cpp:310-337
 // ===========================================================================
@@ -813,6 +828,7 @@ void UpDownClient::clearHelloProperties()
     m_supportsExtendedXS = false;
     m_supportsExtSXSkipTags = false;
     m_supportsHttpCache = false;
+    m_relaysKadCallbackCrypt = false;
     m_userIPv6 = Address{};
     m_buddyIPv6 = Address{};
     m_emuleQtVersion = 0;
@@ -1393,6 +1409,7 @@ bool UpDownClient::processHelloTypePacket(SafeMemFile& data)
                 m_supportsExtSXSkipTags  = (opts & MODMISC_EXTXS_SKIPTAGS) != 0;
                 m_supportsHttpCache      = (opts & MODMISC_HTTPCACHE) != 0;
                 m_supportsNatTQuic       = (opts & MODMISC_NATT_QUIC) != 0;
+                m_relaysKadCallbackCrypt = (opts & MODMISC_KADCALLBACK_CRYPT) != 0;
             }
             break;
 
@@ -1824,7 +1841,7 @@ void UpDownClient::sendHelloTypePacket(SafeMemFile& data)
     // peer must be free to change that at runtime without re-handshaking.
     Tag(CT_MOD_MISCOPTIONS,
         static_cast<uint32>(MODMISC_IPV6 | MODMISC_EXTXS | MODMISC_EXTXS_SKIPTAGS
-                            | MODMISC_HTTPCACHE
+                            | MODMISC_HTTPCACHE | MODMISC_KADCALLBACK_CRYPT
                             | (natt::NatRendezvous::quicAvailable() ? MODMISC_NATT_QUIC : 0u)))
         .writeTagToFile(data);
 
@@ -3634,14 +3651,19 @@ bool UpDownClient::isCryptLayerIncompatible(bool requireHash) const
     return cryptOptionsIncompatible(options, requireHash && !hasValidHash());
 }
 
+bool UpDownClient::weRequireCryptLayer()
+{
+    return thePrefs.cryptLayerSupported() && thePrefs.cryptLayerRequested()
+        && thePrefs.cryptLayerRequired();
+}
+
 bool UpDownClient::cryptOptionsIncompatible(uint8 connectOptions, bool hashMissing)
 {
     // MFC's accessors chain the flags (UpdownClient.h:208-210, Preferences.h:1388-1391).
     // Ours are raw bits and setConnectOptions() does not chain them, so do it here.
     const bool peerSupports = (connectOptions & 0x01) != 0;
     const bool peerRequires = (connectOptions & 0x07) == 0x07;
-    const bool weRequire = thePrefs.cryptLayerSupported() && thePrefs.cryptLayerRequested()
-                        && thePrefs.cryptLayerRequired();
+    const bool weRequire = weRequireCryptLayer();
 
     if (peerRequires && (!thePrefs.cryptLayerSupported() || hashMissing))
         return true;
@@ -4721,7 +4743,9 @@ void UpDownClient::processKadFwTcpCheckAck()
 //
 // Received from our Kad buddy via TCP. The buddy forwards a callback
 // request from a firewalled client that wants to download from us.
-// Packet: <check 16><fileid 16><ip 4><tcp 2>
+// Packet: <check 16><fileid 16><ip 4><tcp 2>[<crypt options 1><user hash 16><tail>]
+// The crypt fields (amule#2922) let us dial obfuscated; through a buddy that drops them
+// they come in a 0xAD reask instead (kademlia/KadCallbackCrypt.h).
 // ===========================================================================
 
 void UpDownClient::processCallbackPacket(const uint8* data, uint32 size)
@@ -4772,29 +4796,47 @@ void UpDownClient::processCallbackPacket(const uint8* data, uint32 size)
 
     // The target comes from the packet: vet it like any other peer address, never
     // ourselves, and at most one dial per address per rate window.
-    const Address target = vetPeerAddress(Address::fromHostOrder(ip), theApp.ipFilter,
-                                          theApp.clientList);
-    if (target.isNull() || tcp == 0
-        || (theApp.isOwnTcpPort(tcp) && target == Address::fromNetworkOrder(theApp.publicIP()))
-        || !theApp.clientList->allowCallbackRequest(target))
+    const Address target = vetKadCallbackTarget(ip, tcp);
+    if (target.isNull() || !theApp.clientList->allowCallbackRequest(target))
     {
         logDebug([&]() -> QString { return QStringLiteral("OP_CALLBACK: refused target %1:%2")
                      .arg(argStr(Address::fromHostOrder(ip).toString()), argStr(tcp)); });
         return;
     }
-    theApp.clientList->addTrackCallbackRequests(target);
 
-    // Find or create a client for the requester
-    UpDownClient* callback = theApp.clientList->findByConnIP(ntohl(ip), tcp);
-    if (!callback) {
-        // The address goes in the userId slot (MFC ListenSocket.cpp:1392): with 0 there
-        // the client reads as LowID and is never dialled.
-        callback = new UpDownClient(tcp, ip, 0, 0, nullptr);
-        callback->setConnectAddress(target);
-        theApp.clientList->addClient(callback);
+    // Not MFC: the requester's crypt fields, in the packet or from its 0xAD reask
+    namespace cc = kad::callbackcrypt;
+    auto& pending = theApp.clientList->kadCallbackPending();
+    const uint64 now = getTickCount();
+    std::optional<cc::Fields> fields = cc::parseCallback(data, size);
+    if (!fields)
+        fields = pending.takeFields(ip, tcp, now);
+
+    cc::DialFacts facts;
+    facts.haveFields = fields.has_value();
+    facts.weRequire = weRequireCryptLayer();
+    facts.buddyRelays = m_relaysKadCallbackCrypt;
+    const UpDownClient* known = theApp.clientList->findByConnIP(ntohl(ip), tcp);
+    facts.knownClientDials = known && known->hasValidHash() && !known->isCryptLayerIncompatible(true);
+
+    switch (cc::decide(facts)) {
+    case cc::Dial::WithHash:
+        dialKadCallbackRequester(target, tcp, &*fields, false);
+        break;
+    case cc::Dial::Plain:
+        pending.notePlain(ip, tcp, now);
+        dialKadCallbackRequester(target, tcp, nullptr, false);
+        break;
+    case cc::Dial::Wait:
+        pending.wait(ip, tcp, now);
+        kad::logKad(QStringLiteral("Kad: callback for %1:%2 names no hash and we require obfuscation, "
+                                   "waiting for its 0xAD").arg(target.toString(), argStr(tcp)));
+        break;
+    case cc::Dial::None:
+        kad::logKad(QStringLiteral("Kad: callback for %1:%2 not dialled, it names no hash and we "
+                                   "require obfuscation").arg(target.toString(), argStr(tcp)));
+        break;
     }
-
-    callback->tryToConnect(true);
 }
 
 // ===========================================================================
@@ -4864,6 +4906,8 @@ void UpDownClient::processReaskCallbackTCP(const uint8* data, uint32 size)
             if (auto* kadInst = kad::Kademlia::instance())
                 kadInst->sendBuddyRefresh(*this, true);
             theApp.natRendezvous->handleRendezvousFromBuddy(destEP, data + pos + 1, size - pos - 1);
+        } else if (size > pos && data[pos] == OP_KADCALLBACK_CRYPT) {
+            processKadCallbackCrypt(destAddr, data + pos - 16, size - (pos - 16));
         }
         return;
     }
@@ -6853,12 +6897,28 @@ bool UpDownClient::resolveBuddyAddress()
 
 void UpDownClient::sendKadCallback()
 {
+    // Not MFC (amule#2922): our crypt options + user hash, so the target can dial obfuscated
+    namespace cc = kad::callbackcrypt;
+    cc::Fields ours;
+    if (auto* kadPrefs = kad::Kademlia::getInstancePrefs())
+        ours.cryptOptions = kadPrefs->myConnectOptions(true, false);
+    ours.userHash = thePrefs.userHash();
+    // A buddy without bit 12 drops them from the 0x52; every buddy forwards the 0xAD reask as
+    // read. Sent first so it mostly arrives before the OP_CALLBACK. Only when a side requires
+    // obfuscation: else the plain dial works anyway.
+    const bool peerRequires = m_supportsCryptLayer && m_requestsCryptLayer && m_requiresCryptLayer;
+    if (weRequireCryptLayer() || peerRequires)
+        sendKadCallbackCrypt(ours);
+
     SafeMemFile data;
     kad::UInt128 buddyKadId(m_buddyID.data());
     kad::io::writeUInt128(data, buddyKadId);
     kad::UInt128 fileId(m_reqFile->fileHash());
     kad::io::writeUInt128(data, fileId);
     data.writeUInt16(theApp.advertisedTcpPort());
+    data.writeUInt32(0);   // eMuleAI's IP hint slot
+    data.writeUInt8(ours.cryptOptions);
+    data.writeHash16(ours.userHash.data());
 
     auto packet = std::make_unique<Packet>(data, OP_KADEMLIAHEADER, KADEMLIA_CALLBACK_REQ);
     m_connectingState = ConnectingState::KadCallback;
@@ -6989,6 +7049,117 @@ void UpDownClient::askNextSharedDirs()
         m_sharedDirsToAsk.pop_front();
         sendPacket(std::make_unique<Packet>(reqData, OP_EDONKEYPROT, OP_ASKSHAREDFILESDIR));
     }
+}
+
+// ===========================================================================
+// Kad callback crypt fields (amule#2922) — target side, not MFC
+// ===========================================================================
+
+Address UpDownClient::vetKadCallbackTarget(uint32 ipHost, uint16 tcpPort)
+{
+    const Address target = vetPeerAddress(Address::fromHostOrder(ipHost), theApp.ipFilter,
+                                          theApp.clientList);
+    if (target.isNull() || tcpPort == 0
+        || (theApp.isOwnTcpPort(tcpPort) && target == Address::fromNetworkOrder(theApp.publicIP())))
+        return {};
+    return target;
+}
+
+void UpDownClient::dialKadCallbackRequester(const Address& target, uint16 tcpPort,
+                                            const kad::callbackcrypt::Fields* fields, bool redial)
+{
+    // A redial answers the callback that was just dialled plain, within its rate window
+    if (!redial && !theApp.clientList->allowCallbackRequest(target))
+        return;
+    theApp.clientList->addTrackCallbackRequests(target);
+
+    UpDownClient* callback = theApp.clientList->findByConnIP(target.toNetworkUint32(), tcpPort);
+    if (!callback) {
+        // The address goes in the userId slot (MFC ListenSocket.cpp:1392): with 0 there
+        // the client reads as LowID and is never dialled.
+        callback = new UpDownClient(tcpPort, target.toUint32(), 0, 0, nullptr);
+        callback->setConnectAddress(target);
+        theApp.clientList->addClient(callback);
+    }
+    if (fields)
+        callback->applyCallbackCrypt(fields->cryptOptions, fields->userHash.data());
+    callback->tryToConnect(true);
+}
+
+// A 0xAD our buddy forwarded: @p control starts at its zero file hash. @p requester is the
+// address the buddy saw; OP_CALLBACK carries IPv4 only, so only that can match.
+void UpDownClient::processKadCallbackCrypt(const Address& requester, const uint8* control, uint32 size)
+{
+    namespace cc = kad::callbackcrypt;
+    // A buddy with bit 12 relays the fields in OP_CALLBACK itself
+    if (m_relaysKadCallbackCrypt || !requester.isIPv4() || !theApp.clientList)
+        return;
+    const auto reask = cc::parseReask(control, size);
+    if (!reask) {
+        kad::logKad(QStringLiteral("Kad: malformed 0xAD from %1 dropped").arg(requester.toString()));
+        return;
+    }
+    // The check OP_CALLBACK makes: a file we share or download
+    const uint8* file = reask->fileHash.data();
+    if (!(theApp.sharedFileList && theApp.sharedFileList->getFileByID(file))
+        && !(theApp.downloadQueue && theApp.downloadQueue->fileByID(file)))
+        return;
+
+    const uint32 ip = requester.toUint32();
+    const uint16 tcp = reask->tcpPort;
+    const QString who = QStringLiteral("%1:%2").arg(requester.toString(), argStr(tcp));
+    switch (theApp.clientList->kadCallbackPending().noteReask(ip, tcp, reask->fields, getTickCount())) {
+    case cc::ReaskAction::Keep:
+        kad::logKad(QStringLiteral("Kad: 0xAD from %1, its crypt fields wait for its callback").arg(who));
+        break;
+    case cc::ReaskAction::DialWaiting:
+        if (const Address target = vetKadCallbackTarget(ip, tcp); !target.isNull()) {
+            kad::logKad(QStringLiteral("Kad: 0xAD from %1, dialling the callback that waited").arg(who));
+            dialKadCallbackRequester(target, tcp, &reask->fields, false);
+        }
+        break;
+    case cc::ReaskAction::DialAgain: {
+        const UpDownClient* answered = theApp.clientList->findByConnIP(requester.toNetworkUint32(), tcp);
+        if (answered && answered->socket() && answered->socket()->isConnected())
+            break;
+        if (const Address target = vetKadCallbackTarget(ip, tcp); !target.isNull()) {
+            kad::logKad(QStringLiteral("Kad: 0xAD from %1, dialling its callback again with its hash").arg(who));
+            dialKadCallbackRequester(target, tcp, &reask->fields, true);
+        }
+        break;
+    }
+    }
+}
+
+// Requester side: the 0xAD reask through the target's buddy. IPv4 only: the target matches it
+// with the OP_CALLBACK by the address its buddy saw, and that carries IPv4 only.
+void UpDownClient::sendKadCallbackCrypt(const kad::callbackcrypt::Fields& ours)
+{
+    if (!m_buddyAddress.isIPv4() || !m_reqFile || !theApp.clientUDP)
+        return;
+    const std::vector<uint8> body = kad::callbackcrypt::buildReask(
+        m_buddyID.data(), ours, m_reqFile->fileHash(), theApp.advertisedTcpPort());
+    if (theApp.clientList
+        && !theApp.clientList->allowRelayRequest(m_buddyAddress, m_buddyID.data(),
+                                                 RelayRequest::ReaskCallback,
+                                                 static_cast<uint32>(body.size())))
+        return;
+    SafeMemFile data;
+    data.write(body.data(), static_cast<qint64>(body.size()));
+    auto packet = std::make_unique<Packet>(data, OP_EMULEPROT, OP_REASKCALLBACKUDP);
+    // Unencrypted, as the plain reask through a buddy (MFC FIXME: buddy's Kad version unknown)
+    theApp.clientUDP->sendPacket(std::move(packet), Endpoint(m_buddyAddress, m_buddyPort),
+                                 false, nullptr, true, 0);
+    // A target without the extension answers OP_FILENOTFOUND: that keeps the source. Its
+    // Kad record address until its hello, then the one it connects from.
+    if (theApp.clientList) {
+        auto& sent = theApp.clientList->kadCallbackSent();
+        const uint64 now = getTickCount();
+        sent.note(m_connectAddress.toUint32(), now);
+        sent.note(m_userAddress.toUint32(), now);
+    }
+    kad::logKad(QStringLiteral("Kad: 0xAD crypt fields via buddy %1:%2")
+                    .arg(m_buddyAddress.toString(), argStr(m_buddyPort)));
 }
 
 } // namespace eMule

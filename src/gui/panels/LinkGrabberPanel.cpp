@@ -10,6 +10,8 @@
 #include "dialogs/FolderPickerDialog.h"
 #include "utils/Clipboard.h"
 #include "utils/FileTypeIcons.h"
+#include "utils/HosterHostsDelegate.h"
+#include "utils/HosterIcons.h"
 #include "utils/HosterLinkStatus.h"
 #include "utils/ListActivation.h"
 #include "utils/MenuUtils.h"
@@ -51,6 +53,8 @@ enum Column { ColName, ColSize, ColHoster, ColStatus, ColSource, ColNumber, ColF
 /// ColName data: the link id (0 on a package row) and the package id of a package row
 constexpr int kLinkIdRole = Qt::UserRole + 1;
 constexpr int kPackageIdRole = Qt::UserRole + 2;
+/// ColHoster: the hosts whose favicon, flag and name HosterHostsDelegate draws
+constexpr int kHostsRole = Qt::UserRole + 3;
 
 /// Opening more than this in the browser asks first.
 constexpr int kOpenWithoutAsking = 5;
@@ -141,6 +145,12 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     placeAddedOrderColumn(m_tree, QStringLiteral("linkGrabberList"), ColNumber, ColStatus, savedColumns);
     m_tree->header()->setSectionResizeMode(QHeaderView::Interactive);
     m_tree->header()->setStretchLastSection(true);
+    // favicon + server flag before each hoster, as on the Downloads tab
+    m_hostsDelegate = new HosterHostsDelegate(m_tree, [this](const QString& host) {
+        HosterIcons* icons = HosterIcons::of(m_ipc);
+        return icons ? icons->iconWithFlag(host) : QIcon();
+    }, kHostsRole, -1, 1);
+    m_tree->setItemDelegateForColumn(ColHoster, m_hostsDelegate);
 
     // the user's own expand/collapse wins over the link count rule
     const auto userToggled = [this](QTreeWidgetItem* row, bool on) {
@@ -187,6 +197,7 @@ void LinkGrabberPanel::setIpcClient(IpcClient* ipc)
     m_ipc = ipc;
     if (!m_ipc)
         return;
+    m_hostsDelegate->follow(m_ipc);
     connect(m_ipc, &IpcClient::connected, this, &LinkGrabberPanel::refresh);
     connect(m_ipc, &IpcClient::linkGrabberChanged, this, [this](const IpcMessage& msg) {
         const QCborMap m = msg.fieldMap(0);
@@ -391,6 +402,7 @@ void LinkGrabberPanel::updatePackage(qint64 id)
     row->setText(ColSize, size > 0 ? formatByteSize(size) : QString());
     row->setData(ColSize, Qt::UserRole, size);
     row->setText(ColHoster, hosts.join(QStringLiteral(", ")));
+    row->setData(ColHoster, kHostsRole, hosts);
     QString status = tr("%1 online").arg(online);
     if (offline > 0)
         status += QStringLiteral(", ") + tr("%1 offline").arg(offline);
@@ -420,7 +432,9 @@ void LinkGrabberPanel::fillLink(QTreeWidgetItem* row, const QCborMap& k)
     const qint64 size = k.value(QStringLiteral("size")).toInteger();
     row->setText(ColSize, size > 0 ? formatByteSize(size) : QString());
     row->setData(ColSize, Qt::UserRole, size);
-    row->setText(ColHoster, k.value(QStringLiteral("host")).toString());
+    const QString host = k.value(QStringLiteral("host")).toString();
+    row->setText(ColHoster, host);
+    row->setData(ColHoster, kHostsRole, host.isEmpty() ? QStringList() : QStringList{host});
     const int status = int(k.value(QStringLiteral("status")).toInteger());
     QString text;
     switch (status) {
@@ -614,9 +628,15 @@ void LinkGrabberPanel::confirm(const QList<qint64>& packageIds, const QList<qint
     m_ipc->sendRequest(std::move(req), [self](const IpcMessage& r) {
         if (!self || !r.isValid())
             return;
+        const QCborMap res = r.fieldMap(1);
         if (!r.fieldBool(0))
-            QMessageBox::warning(self, tr("Link Grabber"), r.fieldMap(1).value(QStringLiteral("error")).toString());
-        else if (r.fieldMap(1).value(QStringLiteral("ids")).toArray().isEmpty())
+            QMessageBox::warning(self, tr("Link Grabber"), res.value(QStringLiteral("error")).toString());
+        else if (const int kept = int(res.value(QStringLiteral("kept")).toInteger()); kept > 0)
+            QMessageBox::warning(self, tr("Link Grabber"),
+                                 tr("%n link(s) not started: the hoster download list is full. Remove finished "
+                                    "downloads, or raise ed3k: hoster: maxItems in preferences.yml.",
+                                    nullptr, kept));
+        else if (res.value(QStringLiteral("ids")).toArray().isEmpty())
             QMessageBox::information(self, tr("Link Grabber"),
                                      tr("Nothing to start: the links are disabled, offline or downloading already."));
     });

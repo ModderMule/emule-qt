@@ -186,8 +186,9 @@ neighbourhood changes. That is the case the random target removes.
 
 8. **Search under "Require obfuscation" when NAT-T can carry the link** (setting on, and
    QUIC NAT-T running or a confident public IPv6 for the handoff). Stock eMule never searches
-   then: a relayed `OP_CALLBACK` names no user hash, so we can't answer it obfuscated. A
-   forwarded NAT-T rendezvous (0xA0) names it, so the buddy is still of use
+   then: a stock `OP_CALLBACK` names no user hash, so we can't answer it obfuscated. A
+   forwarded NAT-T rendezvous (0xA0) names it, and so does a callback from a requester with
+   the crypt fields (see [Obfuscated callbacks](#obfuscated-callbacks)), so the buddy is still of use
    (`Kademlia::maySearchBuddy()`, `NatRendezvous::hasDataPath()`, aMule #2729). An offer from a node our crypt settings or its
    own rule out is ignored before the dial, so it is not marked failed for an hour
    (`UpDownClient::cryptOptionsIncompatible()`).
@@ -257,6 +258,54 @@ As in stock eMule (`BaseClient.cpp:166`), a new client sends its first `OP_BUDDY
 minutes after it is created, and accepts one only 13 minutes after. Before this was fixed,
 eMuleQt pinged as soon as the buddy connected, and a stock buddy ignored that ping. The
 link survives without the ping either way: a buddy socket times out after 40 s + 15 min.
+
+## Obfuscated callbacks
+
+Agreed with aMule in [#2922](https://github.com/amule-org/amule/issues/2922), aMule side in
+[#2952](https://github.com/amule-org/amule/pull/2952) and its `docs/NAT_T_Protocol.md`. A stock
+callback carries the requester's address, not its user hash, so the target can only dial it
+plain, and a peer that requires obfuscation can't use the callback at all. The requester now
+sends its crypt options and user hash too:
+
+```
+Requester -> Buddy   KADEMLIA_CALLBACK_REQ 0x52 (UDP): <BuddyID 16><FileHash 16><TCPPort 2><zero 4><CryptOptions 1><UserHash 16><tail>
+Buddy -> Target      OP_CALLBACK 0x99 (TCP):           <BuddyID 16><FileHash 16><RequesterIP 4><TCPPort 2><CryptOptions 1><UserHash 16><tail>
+Requester -> Buddy   OP_REASKCALLBACKUDP 0x94 (UDP):   <BuddyID 16><zero 16><0xAD><UserHash 16><CryptOptions 1><FileHash 16><zero 4><TCPPort 2><tail>
+Buddy -> Target      OP_REASKCALLBACKTCP 0x9A (TCP):   <RequesterIP 4><UDPPort 2><zero 16><0xAD><UserHash 16>...<tail>
+```
+
+- **Fields.** Raw MD4 user hash; the crypt bits `OP_CALLBACKREQUESTED` carries. The zero slot is
+  eMuleAI's IP hint, written zero and skipped. In the `0xAD` message it falls on bytes 66-71, which
+  eMuleAI's buddy reads as an IP + port and ignores with a zero IP. Port little-endian.
+- **Tail.** `<type 1><len 1><value>` elements, at most 256 bytes. None defined; none sent.
+- **Buddy.** Sets bit 12 of `CT_MOD_MISCOPTIONS` (`MODMISC_KADCALLBACK_CRYPT`) in every hello.
+  From a 0x52 of 55+ bytes it builds the 55-byte 0x99 and copies the tail unread; a tail over
+  256 bytes is dropped, the fields kept. A shorter 0x52 gives the stock 38 bytes. The relay
+  budget counts the real size. The `0xAD` goes on as any reask (stock, eMuleAI and we forward
+  the body as read).
+- **Requester.** Always sends the 55-byte 0x52 to a buddy whose address it knows. The
+  `FindSource` search for an unknown buddy address still sends 34 bytes: most of the 20 nodes
+  asked are not the buddy. When we or the target (by its Kad record) require obfuscation, the
+  `0xAD` goes first, over IPv4: a legacy buddy drops the fields from the 0x52, and the target
+  matches the two by the IPv4 + TCP port its buddy saw. A target without the extension answers
+  the `0xAD` with `OP_FILENOTFOUND`; one from the target's IPv4 within 30 s keeps the source.
+- **Target.** Fields in the 0x99, or from a `0xAD` of the last 10 s: dial with that hash and those
+  options. A hash other than the one we know for that client clears its crypt flags, as for a
+  server callback (`UpDownClient::applyCallbackCrypt()`). Without fields: a dial as before (plain, or
+  with the hash of a client we already know there and may dial), and once more with the hash if a
+  `0xAD` comes within 10 s and the first did not connect. If we require obfuscation and know no
+  such client: wait up to 3 s for the `0xAD`, else no dial. Behind a buddy with bit 12 we don't
+  wait and ignore the `0xAD`, since that buddy would have relayed the fields. A `0xAD` alone
+  dials nothing; one for a file we neither share nor download is dropped.
+
+Code: `kademlia/KadCallbackCrypt.h` (layouts, decision, state),
+`KademliaUDPListener::process_KADEMLIA_CALLBACK_REQ()` (buddy),
+`UpDownClient::sendKadCallback()` and `sendKadCallbackCrypt()` (requester),
+`UpDownClient::processCallbackPacket()` and `processKadCallbackCrypt()` (target), the
+`OP_FILENOTFOUND` handler in `CoreSession.cpp`. Tests: `tst_KadCallbackCrypt`,
+`tst_ClientList::callbackPacket_cryptFieldsDialWithTheHash`,
+`tst_CallbackAndQueueRank::kadCallbackRelay_relaysToBuddy` and
+`kadCallback_requiredCryptSendsTheReaskFirst`.
 
 ## An open eMuleQt node serves several buddies
 
@@ -383,7 +432,7 @@ The budget counts the bytes relayed to the served node, the body of the TCP pack
 
 | Relayed packet | Bytes | Fit in 64 KiB |
 |---|---|---|
-| `OP_CALLBACK` from a `KADEMLIA_CALLBACK_REQ` | 38 | about 1,700 |
+| `OP_CALLBACK` from a `KADEMLIA_CALLBACK_REQ` | 38, with crypt fields 55 (+ tail up to 256) | about 1,700 / 1,190 |
 | `OP_REASKCALLBACKTCP`, IPv4, 700 MB file | about 45 | about 1,450 |
 | same, 4 GiB file | 92 | about 710 |
 | same, largest `OP_REASKCALLBACKUDP` (8,228 B) | 8,218 (IPv6 8,234) | 7 |

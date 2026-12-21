@@ -70,8 +70,6 @@ constexpr int kMaxTries = 5;
 constexpr int kTickMs = 1000;
 /// speed window: JD flushes 80 % of its 500 KiB buffer at once, so 1 s deltas read 0/400/800 KiB/s
 constexpr std::int64_t kSpeedWindowMs = 10 * 1000;
-/// one item per link, at most this many
-constexpr std::size_t kMaxItems = 4096;
 /// how often a retired item's file is looked for
 constexpr qint64 kRetiredCheckMs = 60 * 1000;
 /// a container file sent over IPC; DLCs are a few KiB
@@ -730,7 +728,43 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         packageId = m_nextPackageId++;
     }
 
+    // url/mirror -> lowest id of a live item, once per call: a scan per link was files × items
+    QHash<QString, quint32> byUrl;
+    const auto index = [&byUrl](const Item& it) {
+        if (!byUrl.contains(it.url))
+            byUrl.insert(it.url, it.id);
+        for (const QString& m : it.mirrors)
+            if (!byUrl.contains(m))
+                byUrl.insert(m, it.id);
+    };
+    if (!files.isEmpty()) {
+        byUrl.reserve(qsizetype(m_items.size()) * 2);
+        for (const auto& [id, e] : m_items)
+            if (e->item.state != State::Failed)
+                index(e->item);
+    }
+    const auto knownEntry = [this, &byUrl](const QStringList& urls) -> Entry* {
+        for (const QString& u : urls)
+            if (const auto h = byUrl.constFind(u); h != byUrl.cend())
+                if (Entry* e = find(*h); e && e->item.state != State::Failed)
+                    return e;
+        // an indexed one failed or went meanwhile: the plain scan
+        for (const QString& u : urls)
+            if (byUrl.contains(u)) {
+                const auto at = std::ranges::find_if(m_items, [&urls](const auto& p) {
+                    const Item& it = p.second->item;
+                    return it.state != State::Failed && (urls.contains(it.url) || std::ranges::any_of(it.mirrors, [&urls](const QString& m) {
+                        return urls.contains(m);
+                    }));
+                });
+                return at != m_items.end() ? at->second.get() : nullptr;
+            }
+        return nullptr;
+    };
+
     QList<quint32> ids;
+    int refused = 0;
+    bool removedForgotten = false;
     for (const QStringList& file : files) {
         QStringList urls;
         for (const QString& u : file)
@@ -738,30 +772,28 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
                 urls << l.first();
         if (urls.isEmpty())
             continue;
-        forgetRemoved(urls);   // asked for again
+        removedForgotten = m_removed.remove(urls) || removedForgotten;   // asked for again; saved once below
         QString release;   // noteMetaRelease(): a search row's web set or container
         for (const QString& u : std::as_const(urls))
             if (const auto r = m_releaseOfUrl.constFind(u); r != m_releaseOfUrl.cend()) {
                 release = *r;
                 break;
             }
-        const auto knownAt = std::ranges::find_if(m_items, [&urls](const auto& p) {
-            const Item& it = p.second->item;
-            return it.state != State::Failed && (urls.contains(it.url) || std::ranges::any_of(it.mirrors, [&urls](const QString& m) {
-                return urls.contains(m);
-            }));
-        });
-        const bool known = knownAt != m_items.end();
-        if (known && !release.isEmpty() && knownAt->second->item.metaRelease.isEmpty())
-            knownAt->second->item.metaRelease = release;
-        // added again after its removal: back in the list, complete
-        if (known && knownAt->second->item.retired) {
-            knownAt->second->item.retired = false;
-            ids << knownAt->first;
-            changed(*knownAt->second);
-        }
-        if (known || m_items.size() >= kMaxItems)
+        if (Entry* knownAt = knownEntry(urls)) {
+            if (!release.isEmpty() && knownAt->item.metaRelease.isEmpty())
+                knownAt->item.metaRelease = release;
+            // added again after its removal: back in the list, complete
+            if (knownAt->item.retired) {
+                knownAt->item.retired = false;
+                ids << knownAt->item.id;
+                changed(*knownAt);
+            }
             continue;
+        }
+        if (m_items.size() >= std::size_t(m_prefs.maxItems)) {
+            ++refused;
+            continue;
+        }
         urls = rankMirrors(urls);
         const QString url = urls.takeFirst();
         auto e = std::make_unique<Entry>();
@@ -782,6 +814,7 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         e->metDirty = true;
         Entry& ref = *e;
         m_items.emplace(ref.item.id, std::move(e));
+        index(ref.item);   // a later file of this call with the same link finds it
         ids << ref.item.id;
         count(&HosterCounters::linksAdded);
         logInfo(QStringLiteral("link added for %1").arg(ref.item.host));
@@ -793,6 +826,12 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         else
             setState(ref, State::Queued, Reason::WaitingForNode);
     }
+    if (removedForgotten)
+        m_removed.save();
+    if (refused > 0)
+        logError(QStringLiteral("%1 link(s) refused: the hoster list is full (%2 items, YAML ed3k: hoster: maxItems); "
+                                "remove finished items")
+                     .arg(refused).arg(m_prefs.maxItems));
     save();
     pumpSession();
     return ids;
@@ -5070,8 +5109,11 @@ bool Ed3kHosterJoin::takeUp(const QString& metPath, std::unique_ptr<Entry> e, Ta
         logWarning(QStringLiteral("%1: the link is an item already (%2)").arg(metPath, same->item.file));
         return true;
     }
-    if (m_items.size() >= kMaxItems)
+    if (m_items.size() >= std::size_t(m_prefs.maxItems)) {
+        logError(QStringLiteral("%1 not loaded, nor any .met after it: the hoster list is full (%2 items, YAML ed3k: hoster: maxItems)")
+                     .arg(metPath).arg(m_prefs.maxItems));
         return false;
+    }
     known.keys.insert(e->key);
     it.id = m_nextId++;
     if (it.state != State::Failed)

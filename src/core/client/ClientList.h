@@ -10,6 +10,7 @@
 #include "client/DeadSourceList.h"
 #include "client/FruitlessSessionLedger.h"
 #include "client/RepeatChunkGuard.h"
+#include "kademlia/KadCallbackCrypt.h"
 #include "net/Address.h"
 #include "utils/EntityList.h"
 #include "utils/Types.h"
@@ -356,6 +357,12 @@ public:
     [[nodiscard]] bool allowRelayRequest(const Address& relay, const uint8* buddyID,
                                          RelayRequest kind, uint32 reaskSize = 0);
 
+    // -- Kad callback crypt fields (kademlia/KadCallbackCrypt.h) ------------
+    /// Target: requesters whose 0xAD or OP_CALLBACK came without the other yet.
+    [[nodiscard]] kad::callbackcrypt::Pending& kadCallbackPending() { return m_kadCallbackPending; }
+    /// Requester: targets we sent a 0xAD, whose OP_FILENOTFOUND keeps the source.
+    [[nodiscard]] kad::callbackcrypt::SentReasks& kadCallbackSent() { return m_kadCallbackSent; }
+
     // -- Public member (matches MFC pattern) --------------------------------
 
     DeadSourceList globalDeadSourceList;
@@ -404,6 +411,8 @@ private:
     /// and the pruning walk stays proportional to the number of distinct addresses.
     std::unordered_map<Address, uint64> m_directCallbackRequests;
     BuddyRelayBudget m_relayBudget;
+    kad::callbackcrypt::Pending m_kadCallbackPending;
+    kad::callbackcrypt::SentReasks m_kadCallbackSent;
 
     struct BanEntry {
         uint64 until = 0;        ///< tick the ban ends

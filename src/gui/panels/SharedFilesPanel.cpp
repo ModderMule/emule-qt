@@ -8,6 +8,7 @@
 #include "utils/Appearance.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/SharedFilesFetch.h"
+#include "utils/Ed3kKeyMove.h"
 
 #include "app/IpcClient.h"
 #include "app/UiState.h"
@@ -539,8 +540,8 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
     // the daemon's host and travels over the web server, so this stays available there
     // as long as the stream token has arrived.
     {
-        auto* act = m_contextMenu->addAction(menuIcon("FileOpen.ico"), tr("Open File"), this,
-                                             [this, hashes]() { openSharedFile(hashes.value(0)); });
+        auto* act = showListKey(m_contextMenu->addAction(menuIcon("FileOpen.ico"), tr("Open File"), this,
+                                             [this, hashes]() { openSharedFile(hashes.value(0)); }), ListKey::Activate);
         const bool canOpen = singleSel && single && !single->isPartFile
                              && (localConn || !m_streamToken.isEmpty());
         act->setEnabled(canOpen);
@@ -565,8 +566,8 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
 
     // Rename
     {
-        auto* act = m_contextMenu->addAction(menuIcon("Rename.ico"), tr("Rename..."), this,
-                                             &SharedFilesPanel::renameSelectedFile);
+        auto* act = showListKey(m_contextMenu->addAction(menuIcon("Rename.ico"), tr("Rename..."), this,
+                                             &SharedFilesPanel::renameSelectedFile), ListKey::Rename);
         act->setEnabled(singleSel && single && !single->isPartFile);
     }
 
@@ -584,8 +585,8 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
 
     // Delete From Disk — unfinished files are cancelled downloads; the question says so
     {
-        auto* act = m_contextMenu->addAction(menuIcon("Delete.ico"), tr("Delete From Disk"), this,
-                                             [this, hashes]() { sendDeleteFilesBatch(hashes); });
+        auto* act = showListKey(m_contextMenu->addAction(menuIcon("Delete.ico"), tr("Delete From Disk"), this,
+                                             [this, hashes]() { sendDeleteFilesBatch(hashes); }), ListKey::Remove);
         act->setEnabled(hasSel);
     }
 
@@ -775,10 +776,10 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
 
     // Details... / Comments... — several files open one combined sheet, as in MFC
     {
-        auto* act = m_contextMenu->addAction(menuIcon("FileInfo.ico"), tr("Details..."), this,
+        auto* act = showListKey(m_contextMenu->addAction(menuIcon("FileInfo.ico"), tr("Details..."), this,
                                              [this, hashes]() {
             fetchAndShowSharedFileDetails(hashes, FileDetailDialog::General);
-        });
+        }), ListKey::Details);
         act->setEnabled(hasSel);
     }
     {
@@ -792,8 +793,8 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
     // MFC shows one of the two, picked by the hidden ShowCopyEd2kLinkCmd INI key
     // (SharedFilesCtrl.cpp:1332-1335); both here (issue #42)
     {
-        auto* act = m_contextMenu->addAction(menuIcon("eD2kLink.ico"), tr("Copy eD2K Links"), this,
-                                             [this, hashes]() { copyEd2kLinks(hashes); });
+        auto* act = showListKey(m_contextMenu->addAction(menuIcon("eD2kLink.ico"), tr("Copy eD2K Links"), this,
+                                             [this, hashes]() { copyEd2kLinks(hashes); }), ListKey::Copy);
         act->setEnabled(hasSel);
         act->setProperty("ed2kOnly", true);
     }
@@ -867,7 +868,7 @@ void SharedFilesPanel::onFileContextMenu(const QPoint& pos)
 
     // Find — searches the list itself, so it only needs the list to be non-empty
     {
-        auto* act = m_contextMenu->addAction(menuIcon("Search.ico"), tr("Find..."));
+        auto* act = showListKey(m_contextMenu->addAction(menuIcon("Search.ico"), tr("Find...")), ListKey::Find);
         connect(act, &QAction::triggered, this, &SharedFilesPanel::showFindDialog);
         act->setEnabled(m_proxy->rowCount() > 0);
     }
@@ -1104,6 +1105,10 @@ QWidget* SharedFilesPanel::createTopSection()
     m_folderTree->viewport()->installEventFilter(this);
     connect(m_folderTree, &QTreeWidget::itemExpanded,
             this, &SharedFilesPanel::onFolderItemExpanded);
+    // Del unshares the folder (Unshare Directory); MFC's tree has no key of its own
+    ListKeyHandlers treeKeys;
+    treeKeys.remove = [this] { unshareCurrentFolder(); };
+    bindListKeys(m_folderTree, std::move(treeKeys));
 
     auto* leftWidget = new QWidget;
     auto* leftLayout = new QVBoxLayout(leftWidget);
@@ -1657,7 +1662,7 @@ void SharedFilesPanel::requestSharedFiles()
         m_poller->setInterval(static_cast<int>(std::clamp<qint64>(
             qint64(kResyncMs) * m_model->fileCount() / kResyncRows, kResyncMs, kMaxResyncMs)));
         afterSharedRowsChanged();
-    });
+    }, [this, fetchId] { return fetchId == m_listFetchId; });   // overtaken: no more pages (report 99)
 }
 
 void SharedFilesPanel::onSharedFilesPushed(const IpcMessage& msg)
@@ -2494,11 +2499,11 @@ void SharedFilesPanel::onFolderContextMenu(const QPoint& pos)
     menu.addSeparator();
 
     // Unshare Directory
-    auto* unshareAct = menu.addAction(tr("Unshare Directory"), this, [this, path]() {
+    auto* unshareAct = showListKey(menu.addAction(tr("Unshare Directory"), this, [this, path]() {
         if (!m_ipc || !m_ipc->isConnected())
             return;
         sendShareDirsUpdate(SharedDirState::withoutDir(thePrefs.sharedDirs(), path, false));
-    });
+    }), ListKey::Remove);
     unshareAct->setEnabled(isShared);
 
     // Unshare with Subdirectories — off the list, so a shared folder that is gone
@@ -3173,11 +3178,11 @@ void SharedFilesPanel::showSharedDirMenu(QTreeWidgetItem* item, const QPoint& gl
 
     menu.addSeparator();
 
-    auto* unshareAct = menu.addAction(tr("Unshare Directory"), this, [this, path]() {
+    auto* unshareAct = showListKey(menu.addAction(tr("Unshare Directory"), this, [this, path]() {
         if (!m_ipc || !m_ipc->isConnected())
             return;
         sendShareDirsUpdate(SharedDirState::withoutDir(thePrefs.sharedDirs(), path, false));
-    });
+    }), ListKey::Remove);
     unshareAct->setEnabled(connected && isDirNode);
 
     // On the node itself this unshares everything (MFC RemoveAllSharedDirectories,
@@ -3258,22 +3263,16 @@ void SharedFilesPanel::moveEd3kKey(const QStringList& hashes, bool toAnon)
     if (QMessageBox::question(this, tr("ed3k Key"), text, QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
         != QMessageBox::Yes)
         return;
-    for (const QString& hash : hashes) {
-        IpcMessage msg(IpcMsgType::MoveEd3kFileKey);
-        msg.append(hash);   // the MD4 of a shared file (IpcProtocol.h)
-        msg.append(toAnon);
-        m_ipc->sendRequest(std::move(msg), [self = QPointer<SharedFilesPanel>(this)](const IpcMessage& r) {
-            if (!self)
-                return;
-            if (r.type() == IpcMsgType::Result && r.fieldBool(0)) {
-                self->requestSharedFiles();
-                return;
-            }
-            const QString why = r.type() == IpcMsgType::Result ? r.fieldMap(1).value(QStringLiteral("error")).toString()
-                                                               : r.fieldString(1);
-            AsyncMessageBox::warning(self, tr("ed3k Key"), tr("The file was not moved: %1").arg(why));
-        });
-    }
+    // one refresh for the lot: a reply each was a full list fetch each (report 99)
+    sendEd3kKeyMoves(m_ipc, this, hashes, toAnon, [this](int moved, int failed, const QString& why) {
+        if (moved > 0)
+            requestSharedFiles();
+        if (failed == 0)
+            return;
+        AsyncMessageBox::warning(this, tr("ed3k Key"),
+                                 failed == 1 ? tr("The file was not moved: %1").arg(why)
+                                             : tr("%n file(s) were not moved: %1", nullptr, failed).arg(why));
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -3621,6 +3620,23 @@ void SharedFilesPanel::updateHashingNode(int count)
 {
     if (m_hashingItem)
         m_hashingItem->setText(0, count > 0 ? tr("Hashing (%1)").arg(count) : tr("Hashing"));
+}
+
+void SharedFilesPanel::unshareCurrentFolder()
+{
+    // as the folder menus' Unshare Directory: a shared dir node, or a shared filesystem folder
+    const QTreeWidgetItem* item = m_folderTree->currentItem();
+    if (!item || !m_ipc || !m_ipc->isConnected())
+        return;
+    const QString path = item->data(0, kRolePath).toString();
+    const bool dirNode = item->data(0, kRoleSharedDirItem).toBool();
+    const bool fsItem = item->data(0, kRoleFsItem).toBool() && item != m_allDirsItem;
+    if (path.isEmpty() || (!dirNode && !fsItem))
+        return;
+    const QStringList dirs = thePrefs.sharedDirs();
+    if (!SharedDirState::isSharedDir(dirs, path))
+        return;
+    sendShareDirsUpdate(SharedDirState::withoutDir(dirs, path, false));
 }
 
 } // namespace eMule

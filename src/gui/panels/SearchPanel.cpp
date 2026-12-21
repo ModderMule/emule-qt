@@ -1630,7 +1630,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     // indexer row has no ED2K hash, so there is no link to copy, no spam flag to
     // set, no source count to ask about and no detail sheet to open.
     if (auto* indexerTab = currentTab(); indexerTab && indexerTab->isIndexer()) {
-        QAction* grab = m_contextMenu->addAction(tr("&Download"));
+        QAction* grab = showListKey(m_contextMenu->addAction(tr("&Download")), ListKey::Activate);
         grab->setEnabled(hasSelection);
         // read at trigger time: a result push may reset the model while the menu is up
         connect(grab, &QAction::triggered, this,
@@ -1704,7 +1704,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
                 if (const auto* row = indexerTab->indexerModel->resultAt(src.row()))
                     hasFile = row->hasFile;
             }
-            QAction* details = m_contextMenu->addAction(menuIcon("FileInfo.ico"), tr("Details..."));
+            QAction* details = showListKey(m_contextMenu->addAction(menuIcon("FileInfo.ico"), tr("Details...")), ListKey::Details);
             // a magnet-only Torznab row has no file to show
             details->setEnabled(singleSel && hasFile);
             connect(details, &QAction::triggered, this, [this] {
@@ -1798,7 +1798,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
 
     // Download — the default action, bold, as in MFC (SetDefaultItem at :731).
     // Queues eD2K rows and Usenet rows (eMuleQt's Usenet downloader).
-    auto* downloadAction = m_contextMenu->addAction(menuIcon("Download.ico"), tr("Download"));
+    auto* downloadAction = showListKey(m_contextMenu->addAction(menuIcon("Download.ico"), tr("Download")), ListKey::Activate);
     downloadAction->setEnabled(hasSelection && anyDownloadable);
     // Advanced mode: Download starts it running, "Download (Paused)" paused, and the
     // bold one is what the option says. Otherwise the option decides alone
@@ -1866,7 +1866,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     // rows their links (one window per selected row); a magnet-only torrent or a
     // link container has nothing to show.
     {
-        auto* detailsAction = m_contextMenu->addAction(menuIcon("FileInfo.ico"), tr("Details..."));
+        auto* detailsAction = showListKey(m_contextMenu->addAction(menuIcon("FileInfo.ico"), tr("Details...")), ListKey::Details);
         detailsAction->setEnabled(tab && ((singleSel && singleHasDetails) || allWeb));
         connect(detailsAction, &QAction::triggered, this, [this] {
             auto* tab = currentTab();
@@ -1915,7 +1915,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
 
     // Copy eD2K Links
     // meta rows have no eD2K link to give (never mint ed2k:// for a pseudo-hash)
-    auto* copyLinkAction = m_contextMenu->addAction(menuIcon("eD2kLink.ico"), tr("Copy eD2K Links"));
+    auto* copyLinkAction = showListKey(m_contextMenu->addAction(menuIcon("eD2kLink.ico"), tr("Copy eD2K Links")), ListKey::Copy);
     copyLinkAction->setEnabled(hasSelection && anyEd2kLink);
     connect(copyLinkAction, &QAction::triggered, this, &SearchPanel::copySelectedEd2kLinks);
 
@@ -2012,7 +2012,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
         addEd3kFilterMenu(*tab);
 
     // Remove (remove from local results list)
-    auto* removeAction = m_contextMenu->addAction(menuIcon("ListRemove.ico"), tr("Remove"));
+    auto* removeAction = showListKey(m_contextMenu->addAction(menuIcon("ListRemove.ico"), tr("Remove")), ListKey::Remove);
     removeAction->setEnabled(hasSelection);
     connect(removeAction, &QAction::triggered, this, &SearchPanel::removeSelectedResults);
 
@@ -2053,7 +2053,7 @@ void SearchPanel::onResultContextMenu(const QPoint& pos)
     }
 
     // Find... — over the whole result list, so selection is irrelevant.
-    auto* findAction = m_contextMenu->addAction(menuIcon("Search.ico"), tr("Find..."));
+    auto* findAction = showListKey(m_contextMenu->addAction(menuIcon("Search.ico"), tr("Find...")), ListKey::Find);
     findAction->setEnabled(tab && tab->proxy->rowCount() > 0);
     connect(findAction, &QAction::triggered, this,
             [this] { showFindInListDialog(this, m_resultView); });

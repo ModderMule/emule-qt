@@ -6,6 +6,7 @@
 #include "kademlia/KadContact.h"
 #include "kademlia/KadDefines.h"
 #include "kademlia/KadEntry.h"
+#include "kademlia/KadCallbackCrypt.h"
 #include "kademlia/KadClientSearcher.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadFirewallTester.h"
@@ -2314,7 +2315,9 @@ void KademliaUDPListener::process_KADEMLIA_CALLBACK_REQ(const uint8* data, uint3
                    .arg(ipToString(ip)));
         return;
     }
-    if (!buddy->allowBuddyRelay(kRelayedCallbackSize)) {
+    // Not MFC: 55+ bytes carry the requester's crypt fields + tail (KadCallbackCrypt.h)
+    const uint32 relayedSize = callbackcrypt::relayedCallbackSize(len);
+    if (!buddy->allowBuddyRelay(relayedSize)) {
         logKad(QStringLiteral("Kad: CALLBACK_REQ from %1 — relay limit for that buddy reached")
                    .arg(ipToString(ip)));
         return;
@@ -2327,6 +2330,12 @@ void KademliaUDPListener::process_KADEMLIA_CALLBACK_REQ(const uint8* data, uint3
     io::writeUInt128(relayPacket, fileID);
     relayPacket.writeUInt32(ip);       // sender's IP
     relayPacket.writeUInt16(tcpPort);  // sender's TCP port
+    // Fields past the hint slot, tail copied unread; a partial extension is not relayed,
+    // nor a tail over the cap (the fields still are).
+    if (relayedSize > callbackcrypt::kLegacyCallbackSize) {
+        const uint32 fieldsAt = callbackcrypt::kLegacyRequestSize + callbackcrypt::kHintSlotSize;
+        relayPacket.write(data + fieldsAt, relayedSize - callbackcrypt::kLegacyCallbackSize);
+    }
 
     auto packet = std::make_unique<eMule::Packet>(relayPacket, OP_EMULEPROT, OP_CALLBACK);
     buddy->sendPacket(std::move(packet));

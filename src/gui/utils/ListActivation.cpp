@@ -5,8 +5,11 @@
 #include "utils/ListActivation.h"
 
 #include "dialogs/FindInListDialog.h"
+#include "prefs/Preferences.h"
 
 #include <QAbstractItemView>
+#include <QAction>
+#include <QMenu>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QItemSelectionModel>
@@ -16,6 +19,7 @@
 #include <QTreeView>
 #include <QWidget>
 
+#include <algorithm>
 #include <utility>
 
 namespace eMule {
@@ -132,6 +136,14 @@ private:
         if (key->key() == Qt::Key_F2 && (key->modifiers() & kModifierMask) == Qt::ControlModifier)
             return run(m_h.renameAll);
 
+        const QKeyCombination combo(key->modifiers() & kModifierMask, Qt::Key(key->key()));
+        if (combo == listKeySequence(ListKey::Pause)[0])
+            return run(m_h.pause);
+        if (combo == listKeySequence(ListKey::Stop)[0])
+            return run(m_h.stop);
+        if (combo == listKeySequence(ListKey::Resume)[0])
+            return run(m_h.resume);
+
         if (key->matches(QKeySequence::Copy))
             return run(m_h.copy);
         if (key->matches(QKeySequence::Paste))
@@ -179,6 +191,69 @@ private:
 } // anonymous namespace
 
 // ── public API ─────────────────────────────────────────────────────────
+
+QKeySequence listKeySequence(ListKey key)
+{
+#ifdef Q_OS_MACOS
+    constexpr Qt::Key kEnter = Qt::Key_Return;
+    constexpr Qt::Key kDelete = Qt::Key_Backspace;   // the Mac's delete key
+#else
+    constexpr Qt::Key kEnter = Qt::Key_Enter;
+    constexpr Qt::Key kDelete = Qt::Key_Delete;
+#endif
+    switch (key) {
+    case ListKey::Activate:  return QKeySequence(kEnter);
+    case ListKey::Details:   return QKeySequence(Qt::ALT | kEnter);
+    case ListKey::Remove:    return QKeySequence(kDelete);
+    case ListKey::Rename:    return QKeySequence(Qt::Key_F2);
+    case ListKey::RenameAll: return QKeySequence(Qt::CTRL | Qt::Key_F2);
+    case ListKey::Copy:      return QKeySequence(QKeySequence::Copy);
+    case ListKey::Paste:     return QKeySequence(QKeySequence::Paste);
+    case ListKey::Cut:       return QKeySequence(QKeySequence::Cut);
+    case ListKey::Insert:    return QKeySequence(Qt::Key_Insert);
+    case ListKey::Refresh:   return QKeySequence(Qt::Key_F5);
+    case ListKey::Find:      return QKeySequence(QKeySequence::Find);
+    case ListKey::Pause:     return QKeySequence(Qt::CTRL | Qt::Key_P);
+    case ListKey::Stop:      return QKeySequence(Qt::CTRL | Qt::Key_S);
+    case ListKey::Resume:    return QKeySequence(Qt::CTRL | Qt::Key_R);
+    }
+    return {};
+}
+
+QAction* showListKey(QAction* action, ListKey key)
+{
+    if (!action)
+        return action;
+    // only a text hint: a real QAction shortcut in a menu would steal Return from it
+    action->setProperty("listKeyHint", listKeySequence(key).toString(QKeySequence::NativeText));
+    for (QObject* owner : action->associatedObjects()) {
+        auto* menu = qobject_cast<QMenu*>(owner);
+        if (!menu || menu->property("listKeyHook").toBool())
+            continue;
+        menu->setProperty("listKeyHook", true);
+        QObject::connect(menu, &QMenu::aboutToShow, menu, [menu] {
+            const bool show = thePrefs.showExtControls();
+            for (QAction* a : menu->actions()) {
+                const QString hint = a->property("listKeyHint").toString();
+                if (hint.isEmpty())
+                    continue;
+                const QString plain = a->text().section(QLatin1Char('\t'), 0, 0);
+                const QString text = show ? plain + QLatin1Char('\t') + hint : plain;
+                if (text == a->text())
+                    continue;
+                // a toolbar sharing the action derives label + tooltip from text(): pin them first
+                const bool shared = std::ranges::any_of(a->associatedObjects(),
+                                                        [](QObject* o) { return !qobject_cast<QMenu*>(o); });
+                if (shared) {
+                    a->setIconText(a->iconText().section(QLatin1Char('\t'), 0, 0));
+                    a->setToolTip(a->toolTip().section(QLatin1Char('\t'), 0, 0));
+                }
+                a->setText(text);
+            }
+        });
+    }
+    return action;
+}
 
 void bindListActivation(QAbstractItemView* view,
                         ListActivationHandler activate,

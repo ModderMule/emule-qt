@@ -186,6 +186,9 @@ private slots:
     void renameAndAUrlSourceFromTheMenu();
     void swapA4afPutsAFileFirstAtItsSource();
     void aSourceLimitIsKept();
+    void manySourcesAreAskedAtOnce();
+    void sourcesOverTheLimitGoToAnotherDownload();
+    void aDownloaderAskingUsBecomesASource();
     void aQueuedBlockIsNotWantedAgain();
     void aCancelDropsQueuedBlocks();
     void blocksLandingAfterAStopWaitForTheStart();
@@ -1996,6 +1999,161 @@ void tst_Ed3kDownloads::aSourceLimitIsKept()
     QVERIFY(d.info(root));
     QCOMPARE(d.info(root)->maxSources, 2);
     d.stop();
+}
+
+// Streams per download: 24 at normal priority, queued ones too; no more than blocks for a
+// small file (at least 4); the file's own source limit wins.
+void tst_Ed3kDownloads::manySourcesAreAskedAtOnce()
+{
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+    // silent nodes: each stream waits for its dial, which is what the cap counts
+    quint8 nextNode = 1;
+    const auto askedOf = [&](quint8 tag, std::uint64_t size, int limit) {
+        ::ed3k::Root root;
+        root.bytes.fill(tag);
+        Ed3kDownloadSpec spec;
+        spec.root = root;
+        spec.size = size;
+        spec.name = QStringLiteral("m%1.bin").arg(tag);
+        if (!d.add(spec).has_value())
+            return -1;
+        if (limit > 0)
+            d.setSourceLimit(root, limit);
+        for (int i = 0; i < 50; ++i, ++nextNode) {
+            ::ed3k::Source s{};
+            s.id.bytes.fill(nextNode);
+            s.ep4 = ::ed3k::Address::v4(127, 0, 0, 1, quint16(20000 + nextNode));
+            d.addSourceTo(root, s);
+        }
+        return d.info(root)->sources;
+    };
+    QCOMPARE(askedOf(0x51, 100 * kBlock, 0), 24);
+    QCOMPARE(askedOf(0x52, 10 * kBlock, 0), 10);
+    QCOMPARE(askedOf(0x53, kBlock, 0), 4);
+    QCOMPARE(askedOf(0x54, kBlock, 7), 7);
+    d.stop();
+}
+
+// ed3kMaxSourcesPerFile counts streams + waits (A4AF); a lowered limit hands the newest queued
+// streams to another download of ours waiting at their nodes, the rest are closed.
+void tst_Ed3kDownloads::sourcesOverTheLimitGoToAnotherDownload()
+{
+    const int was = thePrefs.ed3kMaxSourcesPerFile();
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setDirs(QDir(db.path()).filePath(QStringLiteral("temp")), QDir(db.path()).filePath(QStringLiteral("in")));
+    d.start();
+    const auto source = [](quint8 n) {
+        ::ed3k::Source s{};
+        s.id.bytes.fill(n);
+        s.ep4 = ::ed3k::Address::v4(127, 0, 0, 1, quint16(21000 + n));
+        return s;
+    };
+    const auto add = [&](quint8 tag) {
+        ::ed3k::Root root;
+        root.bytes.fill(tag);
+        Ed3kDownloadSpec spec;
+        spec.root = root;
+        spec.size = 100 * kBlock;
+        spec.name = QStringLiteral("m%1.bin").arg(tag);
+        return d.add(spec).has_value() ? std::optional(root) : std::nullopt;
+    };
+    // silent nodes 1..30: one holds 24 queued streams (nodes 1..24)
+    const auto one = add(0x61);
+    QVERIFY(one);
+    for (quint8 n = 1; n <= 30; ++n)
+        d.addSourceTo(*one, source(n));
+    QCOMPARE(d.info(*one)->sources, 24);
+    // at most 10: two opens 30..25 (6 streams), waits at 24..21 (4), drops the rest
+    thePrefs.setEd3kMaxSourcesPerFile(10);
+    const auto two = add(0x62);
+    QVERIFY(two);
+    for (quint8 n = 30; n >= 1; --n)
+        d.addSourceTo(*two, source(n));
+    QCOMPARE(d.info(*two)->sources, 6);
+    QCOMPARE(d.info(*two)->a4af, 4);
+    // one is over it: its newest queued streams (24..21) go to two, 20..11 are closed
+    QTRY_COMPARE_WITH_TIMEOUT(d.info(*one)->sources, 10, 10000);
+    QCOMPARE(d.info(*two)->sources, 10);
+    QCOMPARE(d.info(*two)->a4af, 0);
+    thePrefs.setEd3kMaxSourcesPerFile(was);
+    d.stop();
+}
+
+// eD2K CheckAndAddKnownSource: C downloads from D only, B from A only; each seeder goes
+// once its downloader holds a piece. C then asks B: nobody tells B of C but C itself
+// (A never saw C: no source exchange), and B opens a stream to it
+void tst_Ed3kDownloads::aDownloaderAskingUsBecomesASource()
+{
+    constexpr int kPiece = 4 * 1024 * 1024;
+    const QByteArray data = payload(8 * kPiece + 777, 13);
+    Seeder a;
+    Seeder dd;
+    QVERIFY(a.start(data, QStringLiteral("k.bin")));
+    QVERIFY(dd.start(data, QStringLiteral("k.bin")));
+    QVERIFY(a.root == dd.root);
+    // loopback is LAN: metered only with the LAN switch off
+    const bool lanWas = thePrefs.ed3kLanUnlimited();
+    thePrefs.setEd3kLanUnlimited(false);
+    const auto restore = qScopeGuard([lanWas] { thePrefs.setEd3kLanUnlimited(lanWas); });
+    a.session.setLimits(256 * 1024, 0);
+    dd.session.setLimits(256 * 1024, 0);
+    const auto start = [](Ed3kSession& s, QTemporaryDir& dir) {
+        auto d = std::make_unique<Ed3kDownloads>(s, dir.path());
+        d->setSearchEnabled(false);
+        d->setDirs(QDir(dir.path()).filePath(QStringLiteral("temp")), QDir(dir.path()).filePath(QStringLiteral("in")));
+        d->start();
+        return d;
+    };
+    Ed3kDownloadSpec spec;
+    spec.root = a.root;
+    spec.size = std::uint64_t(data.size());
+    spec.name = QStringLiteral("k.bin");
+    const auto holdsAPiece = [&](const Ed3kDownloads& d) { return d.info(a.root)->done >= std::uint64_t(kPiece); };
+
+    QTemporaryDir dirC;
+    Ed3kSession c;
+    QVERIFY(c.start(loopback(dirC.path())));
+    auto downC = start(c, dirC);
+    QVERIFY(downC->add(spec).has_value());
+    downC->addSourceTo(a.root, sourceOf(dd.session));
+    QTRY_VERIFY_WITH_TIMEOUT(holdsAPiece(*downC), 30000);
+    dd.shared->stop();
+    dd.session.stop();
+
+    QTemporaryDir dirB;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(dirB.path())));
+    auto downB = start(b, dirB);
+    QVERIFY(downB->add(spec).has_value());
+    downB->addSourceTo(a.root, sourceOf(a.session));
+    QTRY_VERIFY_WITH_TIMEOUT(holdsAPiece(*downB), 30000);
+    a.shared->stop();
+    a.session.stop();
+    QVERIFY(downB->info(a.root)->state != Ed3kDownloadInfo::State::Complete);
+    QVERIFY(downC->info(a.root)->state != Ed3kDownloadInfo::State::Complete);
+    QTRY_COMPARE_WITH_TIMEOUT(downB->info(a.root)->sources, 0, 20000);
+
+    // C asks B; B's stream to C may close again (NNS: C holds only pieces B has)
+    int most = 0;
+    QTimer poll;
+    poll.setInterval(0);
+    QObject::connect(&poll, &QTimer::timeout, downB.get(), [&] { most = std::max(most, downB->info(a.root)->sources); });
+    poll.start();
+    downC->addSourceTo(a.root, sourceOf(b));
+    QTRY_VERIFY_WITH_TIMEOUT(most >= 1, 20000);
+    poll.stop();
+    downB->stop();
+    downC->stop();
 }
 
 #include "tst_Ed3kDownloads.moc"

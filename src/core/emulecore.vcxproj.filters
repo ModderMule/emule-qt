@@ -1211,6 +1211,9 @@
     <ClInclude Include="webserver\WebTemplateStrings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="kademlia\KadCallbackCrypt.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="kademlia\KadClientSearcher.h">
       <Filter>Header Files</Filter>
     </ClInclude>

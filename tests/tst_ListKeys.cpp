@@ -3,12 +3,14 @@
 
 #include "dialogs/FindInListDialog.h"
 #include "utils/ListActivation.h"
+#include "prefs/Preferences.h"
 
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QStandardItemModel>
 #include <QTest>
@@ -70,6 +72,8 @@ private slots:
     void ctrlF2IsItsOwnCommand();
     void spaceTogglesOnlyWhenTheListAnswers();
     void middleClickSelectsTheRowAndActs();
+    void pauseStopResumeKeys();
+    void menuHintOnlyWithExtControls();
 };
 
 void tst_ListKeys::deleteAndBackspaceRemove()
@@ -402,6 +406,47 @@ void tst_ListKeys::middleClickSelectsTheRowAndActs()
     // the other buttons are none of its business
     QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, view.visualRect(view.model()->index(1, 0)).center());
     QCOMPARE(acted.size(), 1);
+}
+
+// No MFC keys: Ctrl+P / Ctrl+S / Ctrl+R (Cmd on macOS); unbound lists let them travel on
+void tst_ListKeys::pauseStopResumeKeys()
+{
+    RecordingView view;
+    view.setModel(makeModel(&view, {QStringLiteral("a")}));
+    QStringList fired;
+    ListKeyHandlers keys;
+    keys.pause = [&] { fired << QStringLiteral("pause"); };
+    keys.resume = [&] { fired << QStringLiteral("resume"); };
+    bindListKeys(&view, std::move(keys));
+
+    QTest::keyClick(&view, Qt::Key_P, Qt::ControlModifier);
+    QTest::keyClick(&view, Qt::Key_R, Qt::ControlModifier);
+    QTest::keyClick(&view, Qt::Key_P);   // plain P: keyboard search, not pause
+    QCOMPARE(fired, (QStringList{QStringLiteral("pause"), QStringLiteral("resume")}));
+    view.passed.clear();
+    QTest::keyClick(&view, Qt::Key_S, Qt::ControlModifier);   // no stop handler
+    QVERIFY(view.passed.contains(Qt::Key_S));
+}
+
+// The key shows in the menu with extended controls only; the text is plain while building
+void tst_ListKeys::menuHintOnlyWithExtControls()
+{
+    QMenu menu;
+    QAction* pause = showListKey(menu.addAction(QStringLiteral("Pause")), ListKey::Pause);
+    QAction* plain = menu.addAction(QStringLiteral("Other"));
+    QCOMPARE(pause->text(), QStringLiteral("Pause"));
+
+    const QString hint = listKeySequence(ListKey::Pause).toString(QKeySequence::NativeText);
+    thePrefs.setShowExtControls(true);
+    emit menu.aboutToShow();
+    QCOMPARE(pause->text(), QStringLiteral("Pause\t") + hint);
+    QCOMPARE(plain->text(), QStringLiteral("Other"));
+    emit menu.aboutToShow();   // once only
+    QCOMPARE(pause->text(), QStringLiteral("Pause\t") + hint);
+
+    thePrefs.setShowExtControls(false);
+    emit menu.aboutToShow();
+    QCOMPARE(pause->text(), QStringLiteral("Pause"));
 }
 
 QTEST_MAIN(tst_ListKeys)
