@@ -17831,7 +17831,12 @@ Towards it: %2</source>
         <translation>ダウンロードが追加された順番</translation>
     </message>
     <message>
-        <location line="+650"/>
+        <location line="+645"/>
+        <source>%1 complete, loading unfinished items...</source>
+        <translation>%1 件完了、未完了の項目を読み込み中...</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Files missing</source>
         <translation>ファイルが見つかりません</translation>
     </message>
@@ -17856,7 +17861,17 @@ Towards it: %2</source>
         <translation>再開(&amp;R)</translation>
     </message>
     <message>
-        <location line="+856"/>
+        <location line="+479"/>
+        <source>Loading unfinished items: listing the temp folders...</source>
+        <translation>未完了の項目を読み込み中: 一時フォルダーを一覧表示しています...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading unfinished items: %1 of %2 read...</source>
+        <translation>未完了の項目を読み込み中: %2 件中 %1 件読み込み済み...</translation>
+    </message>
+    <message>
+        <location line="+390"/>
         <source>Hoster proxy cache</source>
         <translation>ホスタープロキシキャッシュ</translation>
     </message>
@@ -17865,7 +17880,7 @@ Towards it: %2</source>
         <translation type="vanished">アーカイブにはパスワードが必要です</translation>
     </message>
     <message>
-        <location line="-1702"/>
+        <location line="-1718"/>
         <source>Hoster downloads</source>
         <translation>ホスターダウンロード</translation>
     </message>
@@ -17882,7 +17897,7 @@ Towards it: %2</source>
         <translation type="vanished">プロキシダウンロード...</translation>
     </message>
     <message>
-        <location line="+1018"/>
+        <location line="+1020"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>プロキシにリンクとあなたのアドレスが伝わります。続行しますか？</translation>
     </message>
@@ -17914,7 +17929,7 @@ Continue?</source>
         <translation type="vanished">一時停止中、「再開」でプロキシダウンロードを開始します</translation>
     </message>
     <message>
-        <location line="+354"/>
+        <location line="+368"/>
         <source>Clipboard</source>
         <translation>クリップボード</translation>
     </message>
@@ -17977,7 +17992,7 @@ Continue?</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1643"/>
+        <location line="-1659"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>このホスターのプレミアムアップローダーが見つかりません。再試行します</translation>
     </message>
@@ -17998,7 +18013,7 @@ Continue?</source>
         <translation type="vanished">プロキシに接続できません。再試行します</translation>
     </message>
     <message>
-        <location line="+1020"/>
+        <location line="+1022"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>クレジットプロキシダウンロードを有効化...</translation>
     </message>
@@ -18026,7 +18041,7 @@ Continue?</source>
         <translation>一時停止中、「再開」でクレジットプロキシダウンロードを開始します</translation>
     </message>
     <message>
-        <location line="+441"/>
+        <location line="+455"/>
         <source>Links of %1</source>
         <translation>%1 のリンク</translation>
     </message>
@@ -18069,12 +18084,12 @@ Continue?</source>
         <translation type="vanished">リンクを追加...</translation>
     </message>
     <message>
-        <location line="-678"/>
+        <location line="-692"/>
         <source>Retry</source>
         <translation>再試行</translation>
     </message>
     <message>
-        <location line="+474"/>
+        <location line="+488"/>
         <source>JDownloader %1</source>
         <translation>JDownloader %1</translation>
     </message>
@@ -18083,7 +18098,7 @@ Continue?</source>
         <translation type="vanished">オプション...</translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1291"/>
         <source>File Name</source>
         <translation>ファイル名</translation>
     </message>
@@ -18157,23 +18172,23 @@ Continue?</source>
     <message>
         <location line="+37"/>
         <location line="+16"/>
-        <location line="+1216"/>
+        <location line="+1232"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule コアに接続されていません。</translation>
     </message>
     <message>
-        <location line="-1232"/>
+        <location line="-1248"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1087"/>
+        <location line="+1103"/>
         <source>Open DLC</source>
         <translation>DLC を開く</translation>
     </message>
     <message>
-        <location line="-1153"/>
+        <location line="-1169"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>%1 を読み取れません。</translation>
@@ -18218,7 +18233,7 @@ Continue?</source>
         <translation>%2 件中 %1 件完了</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+44"/>
         <source>Mirror %1 of %2</source>
         <translation>ミラー %1 / %2</translation>
     </message>
@@ -18239,7 +18254,7 @@ Continue?</source>
         <translation>ed3k で既知: 全ブロックを検証、ピアも協力</translation>
     </message>
     <message>
-        <location line="-931"/>
+        <location line="-933"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>このホスターのクレジットプロキシを検索中</translation>
     </message>
@@ -18322,7 +18337,7 @@ Continue?</source>
     </message>
     <message>
         <location line="+120"/>
-        <location line="+1627"/>
+        <location line="+1643"/>
         <source>Downloads (%1)</source>
         <translation>ダウンロード (%1)</translation>
     </message>
@@ -18331,7 +18346,7 @@ Continue?</source>
         <translation type="vanished">プロキシキャッシュを表示</translation>
     </message>
     <message>
-        <location line="-1583"/>
+        <location line="-1599"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>ホスターアカウントが ed3k ノードのために取得したファイル（ホスタープロキシ）、読み取り専用</translation>
     </message>
@@ -18356,7 +18371,7 @@ Continue?</source>
         <translation>%1 のためのホスタープロキシ</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+203"/>
         <source>proxy cache</source>
         <translation>プロキシキャッシュ</translation>
     </message>
@@ -18409,13 +18424,13 @@ Continue?</source>
         <translation type="vanished">再開</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+765"/>
+        <location line="-668"/>
+        <location line="+767"/>
         <source>Remove</source>
         <translation>削除</translation>
     </message>
     <message>
-        <location line="-1038"/>
+        <location line="-1040"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>アーカイブにパスワードが必要です（パスワードを設定…）</translation>
     </message>
@@ -18528,34 +18543,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1414"/>
+        <location line="+1430"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1400"/>
-        <location line="+886"/>
+        <location line="-1416"/>
+        <location line="+888"/>
         <source>Add Links...</source>
         <translation>リンクを追加...</translation>
     </message>
     <message>
-        <location line="-885"/>
+        <location line="-887"/>
         <source>Links to files at hosters, one per line</source>
         <translation>ホスター上のファイルへのリンク（1 行に 1 つ）</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+884"/>
+        <location line="+886"/>
         <source>Open DLC...</source>
         <translation>DLC を開く...</translation>
     </message>
     <message>
-        <location line="-883"/>
+        <location line="-885"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>リンクコンテナ (.dlc, .rsdf, .ccf) のリンクを追加します。ここにドロップすることもできます</translation>
     </message>
     <message>
-        <location line="+736"/>
+        <location line="+738"/>
         <location line="+46"/>
         <source>not verified</source>
         <translation>未検証</translation>
@@ -18732,7 +18747,7 @@ Continue?</source>
         <translation>フォルダ</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+36"/>
         <source>Downloads from hosters are off (Options, ed3k, Hoster).</source>
         <translation>ホスターからのダウンロードはオフです (オプション &gt; ed3k &gt; ホスター)。</translation>
     </message>
@@ -38958,7 +38973,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-623"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-637"/>
         <location line="+41"/>
         <source>Moving</source>
         <translation>移動中</translation>

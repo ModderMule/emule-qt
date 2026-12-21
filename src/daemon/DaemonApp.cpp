@@ -1299,6 +1299,16 @@ bool DaemonApp::start()
         });
 #endif
         m_hosterJoin->setResolver(resolver);
+        // the Hoster tab says "loading" while unfinished items come in: at the start and end, else every 3 s
+        connect(m_hosterJoin.get(), &ed3k::Ed3kJoinBase::metScanChanged, this,
+                [this, pushStatus, since = std::make_shared<QElapsedTimer>(), was = std::make_shared<bool>(false)] {
+                    const bool loading = m_hosterJoin->metsLoading();
+                    if (loading == *was && since->isValid() && since->elapsed() < 3000)
+                        return;
+                    *was = loading;
+                    since->start();
+                    pushStatus();
+                });
         // a login's plugin session (an OAuth token): kept with the login, encrypted
         connect(m_hosterJoin.get(), &ed3k::Ed3kHosterJoin::sessionSaved, this,
                 [](const QString& host, const QString& user, const QByteArray& session) {

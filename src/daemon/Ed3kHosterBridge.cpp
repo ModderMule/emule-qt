@@ -1455,6 +1455,10 @@ QCborMap statusToCbor()
     out.insert(QStringLiteral("compiled"), false);
 #endif
     out.insert(QStringLiteral("enabled"), thePrefs.hosterDownloadsOn());
+    // unfinished items still read from the temp dirs: {listed (-1: listing), read}
+    if (s_join->metsLoading())
+        out.insert(QStringLiteral("loading"), QCborMap{{QStringLiteral("listed"), qint64(s_join->metsListed())},
+                                                       {QStringLiteral("read"), qint64(s_join->metsRead())}});
     const Ed3kHosterPrefs h = thePrefs.ed3kHoster();
     out.insert(QStringLiteral("clipboard"), h.clipboard);
     out.insert(QStringLiteral("proxyBuy"), h.proxyBuy);

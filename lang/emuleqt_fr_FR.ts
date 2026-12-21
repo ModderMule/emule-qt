@@ -17907,7 +17907,12 @@ Vers lui : %2</translation>
         <translation>L&apos;ordre dans lequel les téléchargements ont été ajoutés</translation>
     </message>
     <message>
-        <location line="+650"/>
+        <location line="+645"/>
+        <source>%1 complete, loading unfinished items...</source>
+        <translation>%1 terminés, chargement des éléments inachevés...</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Files missing</source>
         <translation>Fichiers manquants</translation>
     </message>
@@ -17932,7 +17937,17 @@ Vers lui : %2</translation>
         <translation>&amp;Reprendre</translation>
     </message>
     <message>
-        <location line="+856"/>
+        <location line="+479"/>
+        <source>Loading unfinished items: listing the temp folders...</source>
+        <translation>Chargement des éléments inachevés : lecture des dossiers temporaires...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading unfinished items: %1 of %2 read...</source>
+        <translation>Chargement des éléments inachevés : %1 sur %2 lus...</translation>
+    </message>
+    <message>
+        <location line="+390"/>
         <source>Hoster proxy cache</source>
         <translation>Cache du proxy d&apos;hébergeur</translation>
     </message>
@@ -17941,7 +17956,7 @@ Vers lui : %2</translation>
         <translation type="vanished">L&apos;archive nécessite un mot de passe</translation>
     </message>
     <message>
-        <location line="-1702"/>
+        <location line="-1718"/>
         <source>Hoster downloads</source>
         <translation>Téléchargements d&apos;hébergeurs</translation>
     </message>
@@ -17958,7 +17973,7 @@ Vers lui : %2</translation>
         <translation type="vanished">Téléchargement par proxy...</translation>
     </message>
     <message>
-        <location line="+1018"/>
+        <location line="+1020"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>Le proxy apprend le lien et votre adresse. Continuer ?</translation>
     </message>
@@ -17990,7 +18005,7 @@ Continuer ?</translation>
         <translation type="vanished">En pause, Reprendre lance le téléchargement par proxy</translation>
     </message>
     <message>
-        <location line="+354"/>
+        <location line="+368"/>
         <source>Clipboard</source>
         <translation>Presse-papiers</translation>
     </message>
@@ -18053,7 +18068,7 @@ Continuer ?</translation>
         <translation>%1 : %2</translation>
     </message>
     <message>
-        <location line="-1643"/>
+        <location line="-1659"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Aucun uploader premium trouvé pour cet hébergeur, nouvel essai prévu</translation>
     </message>
@@ -18074,7 +18089,7 @@ Continuer ?</translation>
         <translation type="vanished">Le proxy est injoignable, nouvelle tentative à suivre</translation>
     </message>
     <message>
-        <location line="+1020"/>
+        <location line="+1022"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Activer le téléchargement par proxy à crédits...</translation>
     </message>
@@ -18102,7 +18117,7 @@ Continuer ?</translation>
         <translation>En pause, Reprendre lance le téléchargement par proxy à crédits</translation>
     </message>
     <message>
-        <location line="+441"/>
+        <location line="+455"/>
         <source>Links of %1</source>
         <translation>Liens de %1</translation>
     </message>
@@ -18148,12 +18163,12 @@ Continuer ?</translation>
         <translation type="vanished">Ajouter des liens...</translation>
     </message>
     <message>
-        <location line="-678"/>
+        <location line="-692"/>
         <source>Retry</source>
         <translation>Réessayer</translation>
     </message>
     <message>
-        <location line="+474"/>
+        <location line="+488"/>
         <source>JDownloader %1</source>
         <translation>JDownloader %1</translation>
     </message>
@@ -18162,7 +18177,7 @@ Continuer ?</translation>
         <translation type="vanished">Options...</translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1291"/>
         <source>File Name</source>
         <translation>Nom du fichier</translation>
     </message>
@@ -18237,23 +18252,23 @@ Continuer ?</translation>
     <message>
         <location line="+37"/>
         <location line="+16"/>
-        <location line="+1216"/>
+        <location line="+1232"/>
         <source>Not connected to the eMule core.</source>
         <translation>Non connecté au noyau eMule.</translation>
     </message>
     <message>
-        <location line="-1232"/>
+        <location line="-1248"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1087"/>
+        <location line="+1103"/>
         <source>Open DLC</source>
         <translation>Ouvrir un DLC</translation>
     </message>
     <message>
-        <location line="-1153"/>
+        <location line="-1169"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>Impossible de lire %1.</translation>
@@ -18300,7 +18315,7 @@ Continuer ?</translation>
         <translation>%1 sur %2 terminés</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+44"/>
         <source>Mirror %1 of %2</source>
         <translation>Miroir %1 sur %2</translation>
     </message>
@@ -18321,7 +18336,7 @@ Continuer ?</translation>
         <translation>Connu dans ed3k : chaque bloc est vérifié, les pairs aident</translation>
     </message>
     <message>
-        <location line="-931"/>
+        <location line="-933"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Recherche de proxys à crédits pour cet hébergeur</translation>
     </message>
@@ -18405,7 +18420,7 @@ Continuer ?</translation>
     </message>
     <message>
         <location line="+120"/>
-        <location line="+1627"/>
+        <location line="+1643"/>
         <source>Downloads (%1)</source>
         <translation>Téléchargements (%1)</translation>
     </message>
@@ -18414,7 +18429,7 @@ Continuer ?</translation>
         <translation type="vanished">Afficher le cache du proxy</translation>
     </message>
     <message>
-        <location line="-1583"/>
+        <location line="-1599"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>Fichiers récupérés par vos comptes d&apos;hébergeur pour des nœuds ed3k (proxy d&apos;hébergeur), lecture seule</translation>
     </message>
@@ -18439,7 +18454,7 @@ Continuer ?</translation>
         <translation>Proxy d&apos;hébergeur pour %1</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+203"/>
         <source>proxy cache</source>
         <translation>cache du proxy</translation>
     </message>
@@ -18492,13 +18507,13 @@ Continuer ?</translation>
         <translation type="vanished">Reprendre</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+765"/>
+        <location line="-668"/>
+        <location line="+767"/>
         <source>Remove</source>
         <translation>Supprimer</translation>
     </message>
     <message>
-        <location line="-1038"/>
+        <location line="-1040"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>L&apos;archive nécessite un mot de passe (Définir le mot de passe…)</translation>
     </message>
@@ -18612,34 +18627,34 @@ Continuer ?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1414"/>
+        <location line="+1430"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1400"/>
-        <location line="+886"/>
+        <location line="-1416"/>
+        <location line="+888"/>
         <source>Add Links...</source>
         <translation>Ajouter des liens...</translation>
     </message>
     <message>
-        <location line="-885"/>
+        <location line="-887"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Liens vers des fichiers chez des hébergeurs, un par ligne</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+884"/>
+        <location line="+886"/>
         <source>Open DLC...</source>
         <translation>Ouvrir un DLC...</translation>
     </message>
     <message>
-        <location line="-883"/>
+        <location line="-885"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Ajoute les liens d&apos;un conteneur de liens (.dlc, .rsdf, .ccf) ; vous pouvez aussi le déposer ici</translation>
     </message>
     <message>
-        <location line="+736"/>
+        <location line="+738"/>
         <location line="+46"/>
         <source>not verified</source>
         <translation>non vérifié</translation>
@@ -18817,7 +18832,7 @@ Continuer ?</translation>
         <translation>Dossier</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+36"/>
         <source>Downloads from hosters are off (Options, ed3k, Hoster).</source>
         <translation>Les téléchargements depuis les hébergeurs sont désactivés (Options, ed3k, Hébergeur).</translation>
     </message>
@@ -39106,7 +39121,7 @@ Laissez tout décoché pour un torrent privé ; indiquez l&apos;URL du tracker p
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-623"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-637"/>
         <location line="+41"/>
         <source>Moving</source>
         <translation>Déplacement</translation>

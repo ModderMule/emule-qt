@@ -17831,7 +17831,12 @@ Towards it: %2</source>
         <translation>다운로드가 추가된 순서</translation>
     </message>
     <message>
-        <location line="+650"/>
+        <location line="+645"/>
+        <source>%1 complete, loading unfinished items...</source>
+        <translation>%1개 완료, 미완료 항목 불러오는 중...</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Files missing</source>
         <translation>파일 없음</translation>
     </message>
@@ -17856,7 +17861,17 @@ Towards it: %2</source>
         <translation>재개(&amp;R)</translation>
     </message>
     <message>
-        <location line="+856"/>
+        <location line="+479"/>
+        <source>Loading unfinished items: listing the temp folders...</source>
+        <translation>미완료 항목 불러오는 중: 임시 폴더 목록 읽는 중...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading unfinished items: %1 of %2 read...</source>
+        <translation>미완료 항목 불러오는 중: %2개 중 %1개 읽음...</translation>
+    </message>
+    <message>
+        <location line="+390"/>
         <source>Hoster proxy cache</source>
         <translation>호스터 프록시 캐시</translation>
     </message>
@@ -17865,7 +17880,7 @@ Towards it: %2</source>
         <translation type="vanished">압축 파일에 암호가 필요합니다</translation>
     </message>
     <message>
-        <location line="-1702"/>
+        <location line="-1718"/>
         <source>Hoster downloads</source>
         <translation>호스터 다운로드</translation>
     </message>
@@ -17882,7 +17897,7 @@ Towards it: %2</source>
         <translation type="vanished">프록시 다운로드...</translation>
     </message>
     <message>
-        <location line="+1018"/>
+        <location line="+1020"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>프록시가 링크와 당신의 주소를 알게 됩니다. 계속할까요?</translation>
     </message>
@@ -17914,7 +17929,7 @@ Continue?</source>
         <translation type="vanished">일시 정지됨, 재개하면 프록시 다운로드가 시작됨</translation>
     </message>
     <message>
-        <location line="+354"/>
+        <location line="+368"/>
         <source>Clipboard</source>
         <translation>클립보드</translation>
     </message>
@@ -17977,7 +17992,7 @@ Continue?</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1643"/>
+        <location line="-1659"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>이 호스터의 프리미엄 업로더를 찾지 못함, 다시 시도함</translation>
     </message>
@@ -17998,7 +18013,7 @@ Continue?</source>
         <translation type="vanished">프록시에 연결할 수 없습니다. 다시 시도합니다</translation>
     </message>
     <message>
-        <location line="+1020"/>
+        <location line="+1022"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>크레딧 프록시 다운로드 사용...</translation>
     </message>
@@ -18026,7 +18041,7 @@ Continue?</source>
         <translation>일시 정지됨, 재개하면 크레딧 프록시 다운로드가 시작됨</translation>
     </message>
     <message>
-        <location line="+441"/>
+        <location line="+455"/>
         <source>Links of %1</source>
         <translation>%1의 링크</translation>
     </message>
@@ -18069,12 +18084,12 @@ Continue?</source>
         <translation type="vanished">링크 추가...</translation>
     </message>
     <message>
-        <location line="-678"/>
+        <location line="-692"/>
         <source>Retry</source>
         <translation>다시 시도</translation>
     </message>
     <message>
-        <location line="+474"/>
+        <location line="+488"/>
         <source>JDownloader %1</source>
         <translation>JDownloader %1</translation>
     </message>
@@ -18083,7 +18098,7 @@ Continue?</source>
         <translation type="vanished">옵션...</translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1291"/>
         <source>File Name</source>
         <translation>파일 이름</translation>
     </message>
@@ -18157,23 +18172,23 @@ Continue?</source>
     <message>
         <location line="+37"/>
         <location line="+16"/>
-        <location line="+1216"/>
+        <location line="+1232"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule 코어에 연결되지 않았습니다.</translation>
     </message>
     <message>
-        <location line="-1232"/>
+        <location line="-1248"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1087"/>
+        <location line="+1103"/>
         <source>Open DLC</source>
         <translation>DLC 열기</translation>
     </message>
     <message>
-        <location line="-1153"/>
+        <location line="-1169"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>%1을(를) 읽을 수 없습니다.</translation>
@@ -18218,7 +18233,7 @@ Continue?</source>
         <translation>%2개 중 %1개 완료</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+44"/>
         <source>Mirror %1 of %2</source>
         <translation>미러 %1 / %2</translation>
     </message>
@@ -18239,7 +18254,7 @@ Continue?</source>
         <translation>ed3k에 알려짐: 모든 블록 검증, 피어 지원</translation>
     </message>
     <message>
-        <location line="-931"/>
+        <location line="-933"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>이 호스터의 크레딧 프록시를 찾는 중</translation>
     </message>
@@ -18322,7 +18337,7 @@ Continue?</source>
     </message>
     <message>
         <location line="+120"/>
-        <location line="+1627"/>
+        <location line="+1643"/>
         <source>Downloads (%1)</source>
         <translation>다운로드 (%1)</translation>
     </message>
@@ -18331,7 +18346,7 @@ Continue?</source>
         <translation type="vanished">프록시 캐시 표시</translation>
     </message>
     <message>
-        <location line="-1583"/>
+        <location line="-1599"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>호스터 계정이 ed3k 노드를 위해 가져온 파일(호스터 프록시), 읽기 전용</translation>
     </message>
@@ -18356,7 +18371,7 @@ Continue?</source>
         <translation>%1을(를) 위한 호스터 프록시</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+203"/>
         <source>proxy cache</source>
         <translation>프록시 캐시</translation>
     </message>
@@ -18409,13 +18424,13 @@ Continue?</source>
         <translation type="vanished">재개</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+765"/>
+        <location line="-668"/>
+        <location line="+767"/>
         <source>Remove</source>
         <translation>제거</translation>
     </message>
     <message>
-        <location line="-1038"/>
+        <location line="-1040"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>압축 파일에 비밀번호가 필요합니다 (비밀번호 설정…)</translation>
     </message>
@@ -18528,34 +18543,34 @@ Continue?</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1414"/>
+        <location line="+1430"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1400"/>
-        <location line="+886"/>
+        <location line="-1416"/>
+        <location line="+888"/>
         <source>Add Links...</source>
         <translation>링크 추가...</translation>
     </message>
     <message>
-        <location line="-885"/>
+        <location line="-887"/>
         <source>Links to files at hosters, one per line</source>
         <translation>호스터의 파일 링크, 한 줄에 하나씩</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+884"/>
+        <location line="+886"/>
         <source>Open DLC...</source>
         <translation>DLC 열기...</translation>
     </message>
     <message>
-        <location line="-883"/>
+        <location line="-885"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>링크 컨테이너(.dlc, .rsdf, .ccf)의 링크를 추가합니다. 여기에 끌어다 놓을 수도 있습니다</translation>
     </message>
     <message>
-        <location line="+736"/>
+        <location line="+738"/>
         <location line="+46"/>
         <source>not verified</source>
         <translation>검증 안 됨</translation>
@@ -18732,7 +18747,7 @@ Continue?</source>
         <translation>폴더</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+36"/>
         <source>Downloads from hosters are off (Options, ed3k, Hoster).</source>
         <translation>호스터 다운로드가 꺼져 있습니다(옵션 &gt; ed3k &gt; 호스터).</translation>
     </message>
@@ -38958,7 +38973,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-623"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-637"/>
         <location line="+41"/>
         <source>Moving</source>
         <translation>이동 중</translation>

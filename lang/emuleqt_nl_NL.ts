@@ -17534,7 +17534,12 @@ Naar de buur: %2</translation>
         <translation>De volgorde waarin de downloads zijn toegevoegd</translation>
     </message>
     <message>
-        <location line="+650"/>
+        <location line="+645"/>
+        <source>%1 complete, loading unfinished items...</source>
+        <translation>%1 voltooid, onvoltooide items laden...</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Files missing</source>
         <translation>Bestanden ontbreken</translation>
     </message>
@@ -17559,7 +17564,17 @@ Naar de buur: %2</translation>
         <translation>&amp;Hervatten</translation>
     </message>
     <message>
-        <location line="+856"/>
+        <location line="+479"/>
+        <source>Loading unfinished items: listing the temp folders...</source>
+        <translation>Onvoltooide items laden: tijdelijke mappen worden doorzocht...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading unfinished items: %1 of %2 read...</source>
+        <translation>Onvoltooide items laden: %1 van %2 gelezen...</translation>
+    </message>
+    <message>
+        <location line="+390"/>
         <source>Hoster proxy cache</source>
         <translation>Hoster-proxycache</translation>
     </message>
@@ -17568,7 +17583,7 @@ Naar de buur: %2</translation>
         <translation type="vanished">Het archief heeft een wachtwoord nodig</translation>
     </message>
     <message>
-        <location line="-1702"/>
+        <location line="-1718"/>
         <source>Hoster downloads</source>
         <translation>Hosterdownloads</translation>
     </message>
@@ -17585,7 +17600,7 @@ Naar de buur: %2</translation>
         <translation type="vanished">Proxydownload...</translation>
     </message>
     <message>
-        <location line="+1018"/>
+        <location line="+1020"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>De proxy krijgt de link en je adres te zien. Doorgaan?</translation>
     </message>
@@ -17617,7 +17632,7 @@ Doorgaan?</translation>
         <translation type="vanished">Gepauzeerd, Hervatten start de proxydownload</translation>
     </message>
     <message>
-        <location line="+354"/>
+        <location line="+368"/>
         <source>Clipboard</source>
         <translation>Klembord</translation>
     </message>
@@ -17680,7 +17695,7 @@ Doorgaan?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1643"/>
+        <location line="-1659"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Geen premium-uploader gevonden voor deze hoster, wordt opnieuw geprobeerd</translation>
     </message>
@@ -17701,7 +17716,7 @@ Doorgaan?</translation>
         <translation type="vanished">De proxy is niet bereikbaar, wordt opnieuw geprobeerd</translation>
     </message>
     <message>
-        <location line="+1020"/>
+        <location line="+1022"/>
         <source>Enable Credit Proxy Download...</source>
         <translation>Creditproxydownload inschakelen...</translation>
     </message>
@@ -17729,7 +17744,7 @@ Doorgaan?</translation>
         <translation>Gepauzeerd, Hervatten start de creditproxydownload</translation>
     </message>
     <message>
-        <location line="+441"/>
+        <location line="+455"/>
         <source>Links of %1</source>
         <translation>Links van %1</translation>
     </message>
@@ -17775,12 +17790,12 @@ Doorgaan?</translation>
         <translation type="vanished">Links toevoegen...</translation>
     </message>
     <message>
-        <location line="-678"/>
+        <location line="-692"/>
         <source>Retry</source>
         <translation>Opnieuw</translation>
     </message>
     <message>
-        <location line="+474"/>
+        <location line="+488"/>
         <source>JDownloader %1</source>
         <translation>JDownloader %1</translation>
     </message>
@@ -17789,7 +17804,7 @@ Doorgaan?</translation>
         <translation type="vanished">Opties...</translation>
     </message>
     <message>
-        <location line="-1275"/>
+        <location line="-1291"/>
         <source>File Name</source>
         <translation>Bestandsnaam</translation>
     </message>
@@ -17864,23 +17879,23 @@ Doorgaan?</translation>
     <message>
         <location line="+37"/>
         <location line="+16"/>
-        <location line="+1216"/>
+        <location line="+1232"/>
         <source>Not connected to the eMule core.</source>
         <translation>Niet verbonden met de eMule-core.</translation>
     </message>
     <message>
-        <location line="-1232"/>
+        <location line="-1248"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1087"/>
+        <location line="+1103"/>
         <source>Open DLC</source>
         <translation>DLC openen</translation>
     </message>
     <message>
-        <location line="-1153"/>
+        <location line="-1169"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>%1 kan niet worden gelezen.</translation>
@@ -17927,7 +17942,7 @@ Doorgaan?</translation>
         <translation>%1 van %2 voltooid</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+44"/>
         <source>Mirror %1 of %2</source>
         <translation>Mirror %1 van %2</translation>
     </message>
@@ -17948,7 +17963,7 @@ Doorgaan?</translation>
         <translation>Bekend in ed3k: elk blok wordt geverifieerd, peers helpen</translation>
     </message>
     <message>
-        <location line="-931"/>
+        <location line="-933"/>
         <source>Looking for credit proxies of this hoster</source>
         <translation>Creditproxy&apos;s voor deze hoster zoeken</translation>
     </message>
@@ -18032,7 +18047,7 @@ Doorgaan?</translation>
     </message>
     <message>
         <location line="+120"/>
-        <location line="+1627"/>
+        <location line="+1643"/>
         <source>Downloads (%1)</source>
         <translation>Downloads (%1)</translation>
     </message>
@@ -18041,7 +18056,7 @@ Doorgaan?</translation>
         <translation type="vanished">Proxycache tonen</translation>
     </message>
     <message>
-        <location line="-1583"/>
+        <location line="-1599"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>Bestanden die je hosteraccounts voor ed3k-nodes ophaalden (hosterproxy), alleen-lezen</translation>
     </message>
@@ -18066,7 +18081,7 @@ Doorgaan?</translation>
         <translation>Hosterproxy voor %1</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+203"/>
         <source>proxy cache</source>
         <translation>proxycache</translation>
     </message>
@@ -18119,13 +18134,13 @@ Doorgaan?</translation>
         <translation type="vanished">Hervatten</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+765"/>
+        <location line="-668"/>
+        <location line="+767"/>
         <source>Remove</source>
         <translation>Verwijderen</translation>
     </message>
     <message>
-        <location line="-1038"/>
+        <location line="-1040"/>
         <source>The archive needs a password (Set Password…)</source>
         <translation>Het archief heeft een wachtwoord nodig (Wachtwoord instellen…)</translation>
     </message>
@@ -18239,34 +18254,34 @@ Doorgaan?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1414"/>
+        <location line="+1430"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1400"/>
-        <location line="+886"/>
+        <location line="-1416"/>
+        <location line="+888"/>
         <source>Add Links...</source>
         <translation>Links toevoegen...</translation>
     </message>
     <message>
-        <location line="-885"/>
+        <location line="-887"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Links naar bestanden bij hosters, één per regel</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+884"/>
+        <location line="+886"/>
         <source>Open DLC...</source>
         <translation>DLC openen...</translation>
     </message>
     <message>
-        <location line="-883"/>
+        <location line="-885"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Voegt de links van een linkcontainer (.dlc, .rsdf, .ccf) toe; je kunt er ook een hierheen slepen</translation>
     </message>
     <message>
-        <location line="+736"/>
+        <location line="+738"/>
         <location line="+46"/>
         <source>not verified</source>
         <translation>niet geverifieerd</translation>
@@ -18444,7 +18459,7 @@ Doorgaan?</translation>
         <translation>Map</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+36"/>
         <source>Downloads from hosters are off (Options, ed3k, Hoster).</source>
         <translation>Downloads van hosters staan uit (Opties, ed3k, Hoster).</translation>
     </message>
@@ -38321,7 +38336,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-623"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-637"/>
         <location line="+41"/>
         <source>Moving</source>
         <translation>Verplaatsen</translation>

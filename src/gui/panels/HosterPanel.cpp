@@ -1146,8 +1146,10 @@ void HosterPanel::updatePackage(qint64 id)
     row->setData(ColHoster, kHostsRole, hosts);
     row->setToolTip(ColHoster, hosts.join(QLatin1Char('\n')));
     setHosterIcon(row, hosts.size() == 1 ? hosts.constFirst() : QString());
-    QString status = complete == total ? stateText(kStateComplete)
-                                       : tr("%1 of %2 complete").arg(complete).arg(total);
+    // its unfinished items may not be in yet: not "Complete" while the core reads them
+    QString status = complete != total ? tr("%1 of %2 complete").arg(complete).arg(total)
+                     : m_loadingItems  ? tr("%1 complete, loading unfinished items...").arg(complete)
+                                       : stateText(kStateComplete);
     if (moveWeight > 0)
         status = TorrentListModel::tr("Moving") + QStringLiteral(", ") + status;
     else if (downloading > 0 && complete < total)
@@ -1768,8 +1770,22 @@ void HosterPanel::applyStatus(const QCborMap& st)
         m_watchClipboard = watch;
         emit clipboardWatchChanged(watch);
     }
+    // unfinished items still read from the temp dirs (a slow mount: minutes)
+    const QCborMap loading = h.value(QStringLiteral("loading")).toMap();
+    if (const bool on = !loading.isEmpty(); on != m_loadingItems) {
+        m_loadingItems = on;
+        for (auto it = m_packages.cbegin(); it != m_packages.cend(); ++it)
+            m_bulkPackages.insert(it.key());
+        updateBulkPackages();
+    }
     QString text;
-    if (!m_enabled)
+    if (m_loadingItems) {
+        const qint64 listed = loading.value(QStringLiteral("listed")).toInteger(-1);
+        text = listed < 0 ? tr("Loading unfinished items: listing the temp folders...")
+                          : tr("Loading unfinished items: %1 of %2 read...")
+                                .arg(loading.value(QStringLiteral("read")).toInteger())
+                                .arg(listed);
+    } else if (!m_enabled)
         text = tr("Downloads from hosters are off (Options, ed3k, Hoster).");
     else if (const QCborMap r = h.value(QStringLiteral("resolver")).toMap(); !r.value(QStringLiteral("available")).toBool())
         text = tr("Resolver not ready: %1").arg(r.value(QStringLiteral("reason")).toString());

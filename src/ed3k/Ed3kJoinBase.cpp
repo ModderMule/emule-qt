@@ -18,6 +18,7 @@
 #include "utils/Opcodes.h"
 #include "utils/PathUtils.h"
 #include "utils/SafeRemove.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/ArgStr.h"
 
 #include <QCoreApplication>
@@ -25,6 +26,7 @@
 #include <QDataStream>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QPointer>
@@ -2520,6 +2522,70 @@ QStringList Ed3kJoinBase::metFilesIn(const QStringList& dirs, QStringView suffix
                 scan(QDir(abs).filePath(sub));
     }
     return out;
+}
+
+void Ed3kJoinBase::scanMets(const QStringList& dirs, QStringView suffix, bool subfolders, std::function<void()> before,
+                            MetRead read, std::function<void(bool last)> batchDone)
+{
+    const quint32 gen = ++m_metScanGen;
+    m_metsLoading = true;
+    m_metsListed = -1;
+    m_metsRead = 0;
+    emit metScanChanged();
+    using Batch = std::vector<std::function<void()>>;
+    QPointer<Ed3kJoinBase> self(this);
+    // one worker posts them: they land in order
+    const auto post = [self, gen, batchDone](Batch batch, qsizetype listed, qsizetype done, bool last) {
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, gen, batchDone, batch = std::move(batch), listed, done, last] {
+                if (!self || gen != self->m_metScanGen)
+                    return;   // dropped meanwhile
+                for (const auto& take : batch) {
+                    take();
+                    if (!self || gen != self->m_metScanGen)
+                        return;
+                }
+                self->m_metsListed = listed;
+                self->m_metsRead = done;
+                if (last)
+                    self->m_metsLoading = false;
+                batchDone(last);
+                if (self)
+                    emit self->metScanChanged();
+            },
+            Qt::QueuedConnection);
+    };
+    QThreadPool::globalInstance()->start([post, dirs, suffix = suffix.toString(), subfolders, before = std::move(before),
+                                          read = std::move(read)] {
+        if (before)
+            before();
+        const QStringList paths = metFilesIn(dirs, suffix, subfolders);
+        post({}, paths.size(), 0, false);   // the count first: "n of m"
+        Batch batch;
+        qsizetype done = 0;
+        QElapsedTimer since;
+        since.start();
+        for (const QString& path : paths) {
+            if (shuttingDown())
+                return;   // 1000s of .met on a slow mount held the exit; dropped anyway
+            ++done;
+            if (auto take = read(path))
+                batch.push_back(std::move(take));
+            if (batch.size() >= kMetBatch || since.elapsed() >= kMetBatchMs) {
+                post(std::exchange(batch, {}), paths.size(), done, false);
+                since.restart();
+            }
+        }
+        post(std::move(batch), paths.size(), done, true);
+    });
+}
+
+void Ed3kJoinBase::dropMetScan()
+{
+    ++m_metScanGen;
+    if (std::exchange(m_metsLoading, false))
+        emit metScanChanged();
 }
 
 // ---------------------------------------------------------------------------

@@ -3677,6 +3677,48 @@ private slots:
         QCOMPARE(f.readAll(), r.resolver.data);
     }
 
+    /// background scans: the .met files come in batches while loading (a slow mount shows its
+    /// items as read); listed/read counted, loading off once the last batch is in
+    void start_backgroundScanTakesUpInBatches()
+    {
+        constexpr int kItems = 300;   // > one batch
+        Rig r;
+        QVERIFY(r.start(true));
+        QStringList links;
+        for (int i = 0; i < kItems; ++i)
+            links << QStringLiteral("https://fake.example/f/batch%1").arg(i);
+        QCOMPARE(r.join->addLinks(links.join(QLatin1Char('\n')), QStringLiteral("Pack"), 0, /*paused*/ true).size(), kItems);
+        r.join->stop();
+        r.join.reset();
+        eMule::BackgroundFileWriter::instance().flush();
+        r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+        r.join->setBackgroundScans(true);
+        r.join->setResolver(&r.resolver);
+        r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
+        bool sawLoading = false;
+        qsizetype partial = 0;   // items in while still loading
+        connect(r.join.get(), &Ed3kJoinBase::metScanChanged, r.join.get(), [&] {
+            if (!r.join->metsLoading())
+                return;
+            sawLoading = true;
+            if (const qsizetype n = r.join->items().size(); n > 0 && n < kItems)
+                partial = n;
+        });
+        r.join->start();
+        QVERIFY(r.join->metsLoading());
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->isStarted(), 20000);
+        QVERIFY(sawLoading);
+        QVERIFY(!r.join->metsLoading());
+        QVERIFY(partial > 0);
+        QCOMPARE(r.join->metsListed(), qsizetype(kItems));
+        QCOMPARE(r.join->metsRead(), qsizetype(kItems));
+        const QList<Ed3kHosterJoin::Item> items = r.join->items();
+        QCOMPARE(items.size(), qsizetype(kItems));
+        // one package, as before
+        QVERIFY(std::ranges::all_of(items, [&](const auto& it) { return it.packageId == items.first().packageId; }));
+        QVERIFY(std::ranges::all_of(items, [](const auto& it) { return it.state == Ed3kHosterJoin::State::Paused; }));
+    }
+
     /// background scans: a stop() before the scan is in drops it; no start, nothing taken up
     void start_backgroundScanDroppedByStop()
     {

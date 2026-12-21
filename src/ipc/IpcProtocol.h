@@ -1022,7 +1022,9 @@ enum class IpcMsgType : int {
     ///           0 not read, 1 too little, 2 enough), spent (µ signed, not settled), nextSettle
     ///           (unix s, 0 none), settling, viaRelay, earnRate (µ/h),
     ///           wrongChain: [endpoint], stakeRate (uint256 hex, "" unknown), stakeDelay (s),
-    ///           claims: [{id, to, amount (uint256 hex), readyAt, state}]}}]
+    ///           claims: [{id, to, amount (uint256 hex), readyAt, state}]},
+    ///   hoster: {..., loading?: {listed (-1: still listing), read}: unfinished items still read
+    ///           from the temp dirs, they come in as found}}]
     GetEd3kStatus           = 1000,
 
     // ed3k friends and chat (1001-1009, src/daemon/Ed3kFriendsBridge.cpp). Keys (32 B) and

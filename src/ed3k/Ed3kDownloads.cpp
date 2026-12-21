@@ -122,7 +122,7 @@ void Ed3kDownloads::start()
 void Ed3kDownloads::stop()
 {
     // a scan in flight is dropped; start() scans again
-    ++m_scanGen;
+    dropMetScan();
     m_scanRunning = false;
     m_scanAgain = false;
     m_startState = StartState::None;
@@ -1548,10 +1548,6 @@ void Ed3kDownloads::scanTempDirs()
         takeUp(metPath, readMet(metPath, m_incomingDir));
 }
 
-struct Ed3kDownloads::ScanFound {
-    std::vector<std::pair<QString, std::optional<Entry>>> mets;
-};
-
 void Ed3kDownloads::launchScan()
 {
     m_scanRunning = true;
@@ -1562,44 +1558,29 @@ void Ed3kDownloads::launchScan()
     QSet<QString> known;
     for (const auto& [root, e] : m_entries)
         known.insert(QFileInfo(metPathOf(e)).absoluteFilePath());
-    QPointer<Ed3kDownloads> self(this);
-    QThreadPool::globalInstance()->start([self, gen = m_scanGen, forStart, dirs = m_tempDirs, incoming = m_incomingDir,
-                                          known = std::move(known)] {
-        flushBlobWrites();   // a .met still queued is listed too
-        auto found = std::make_shared<ScanFound>();
-        for (const QString& metPath : metFilesIn(dirs, kMetSuffix)) {
-            if (shuttingDown())
-                return;   // stop() dropped it anyway; the exit waits for the pool
+    scanMets(
+        m_tempDirs, kMetSuffix, /*subfolders*/ false, [] { flushBlobWrites(); },   // a .met still queued is listed too
+        [this, incoming = m_incomingDir, known = std::move(known)](const QString& metPath) -> std::function<void()> {
             if (known.contains(QFileInfo(metPath).absoluteFilePath()))
-                continue;
-            auto& e = found->mets.emplace_back(metPath, readMet(metPath, incoming)).second;
+                return {};
+            auto e = std::make_shared<std::optional<Entry>>(readMet(metPath, incoming));
             // opened at once: its .hashes too, not on the main thread
-            if (e && e->info.state == Ed3kDownloadInfo::State::Downloading)
-                loadHashes(*e);
-        }
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(), [self, gen, forStart, found] {
-                if (self)
-                    self->scanDone(gen, forStart, found);
-            },
-            Qt::QueuedConnection);
-    });
-}
-
-void Ed3kDownloads::scanDone(quint32 gen, bool forStart, const std::shared_ptr<ScanFound>& found)
-{
-    if (gen != m_scanGen)
-        return;   // stopped meanwhile
-    m_scanRunning = false;
-    for (auto& [metPath, e] : found->mets)
-        takeUp(metPath, std::move(e));
-    if (forStart && m_startState == StartState::Scanning) {
-        m_startState = StartState::None;
-        if (m_session.isRunning())
-            finishStart();
-    }
-    if (std::exchange(m_scanAgain, false))
-        launchScan();
+            if (*e && (*e)->info.state == Ed3kDownloadInfo::State::Downloading)
+                loadHashes(**e);
+            return [this, metPath, e] { takeUp(metPath, std::move(*e)); };
+        },
+        [this, forStart](bool last) {
+            if (!last)
+                return;
+            m_scanRunning = false;
+            if (forStart && m_startState == StartState::Scanning) {
+                m_startState = StartState::None;
+                if (m_session.isRunning())
+                    finishStart();
+            }
+            if (std::exchange(m_scanAgain, false))
+                launchScan();
+        });
 }
 
 void Ed3kDownloads::takeUp(const QString& metPath, std::optional<Entry> e)

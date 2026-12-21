@@ -232,6 +232,7 @@ private:
     QAction* m_addAction = nullptr;
     QList<QPointer<HosterPuzzleDialog>> m_puzzleDialogs;   ///< open ones, for "Skip hoster"
     bool m_enabled = false;
+    bool m_loadingItems = false;   ///< the core still reads unfinished items from its temp dirs
     QMap<qint64, QTreeWidgetItem*> m_rows;
     QMap<qint64, QTreeWidgetItem*> m_packages;   ///< package id -> its row
     QMap<qint64, QCborMap> m_items;

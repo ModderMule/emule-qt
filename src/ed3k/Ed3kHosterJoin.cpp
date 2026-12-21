@@ -566,7 +566,8 @@ void Ed3kHosterJoin::start()
 void Ed3kHosterJoin::stop()
 {
     // a scan in flight is dropped; start() scans again
-    ++m_scanGen;
+    dropMetScan();
+    m_scanKnown.reset();
     m_scanRunning = false;
     m_scanAgain = false;
     m_startState = StartState::None;
@@ -5053,51 +5054,50 @@ void Ed3kHosterJoin::scanTempDirs()
     }
 }
 
-struct Ed3kHosterJoin::ScanFound {
-    std::vector<std::pair<QString, std::unique_ptr<Entry>>> mets;
-};
-
 void Ed3kHosterJoin::launchScan()
 {
     m_scanRunning = true;
+    m_scanFull = false;
+    m_scanKnown.reset();
     const bool forStart = m_startState == StartState::Wanted;
     if (forStart)
         m_startState = StartState::Scanning;
     // the resolver's scratch of the last run; nothing of it is used again (no ask before finishStart)
     const QString scratch = forStart ? scratchDir() : QString();
-    QPointer<Ed3kHosterJoin> self(this);
-    QThreadPool::globalInstance()->start([self, gen = m_scanGen, forStart, scratch, dirs = m_tempDirs, keys = itemKeys()] {
-        if (!scratch.isEmpty())
-            removeOldScratch(scratch);
-        flushBlobWrites();   // a .met still queued is listed too
-        auto found = std::make_shared<ScanFound>();
-        for (const QString& metPath : metFilesIn(dirs, kMetSuffix, /*subfolders*/ true)) {
-            if (shuttingDown())
-                return;   // 1000s of .met on a slow mount held the exit 90 s; stop() dropped it anyway
-            if (!keys.contains(QFileInfo(metPath).fileName().chopped(kMetSuffix.size())))
-                found->mets.emplace_back(metPath, readMet(metPath));
-        }
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(), [self, gen, forStart, found] {
-                if (self)
-                    self->scanDone(gen, forStart, found);
-            },
-            Qt::QueuedConnection);
-    });
+    scanMets(
+        m_tempDirs, kMetSuffix, /*subfolders*/ true,
+        [scratch] {
+            if (!scratch.isEmpty())
+                removeOldScratch(scratch);
+            flushBlobWrites();   // a .met still queued is listed too
+        },
+        [this, keys = itemKeys()](const QString& metPath) -> std::function<void()> {
+            if (keys.contains(QFileInfo(metPath).fileName().chopped(kMetSuffix.size())))
+                return {};
+            auto e = std::make_shared<std::unique_ptr<Entry>>(readMet(metPath));
+            return [this, metPath, e] { takeScanned(metPath, std::move(*e)); };
+        },
+        [this, forStart](bool last) { scanBatchDone(forStart, last); });
 }
 
-void Ed3kHosterJoin::scanDone(quint32 gen, bool forStart, const std::shared_ptr<ScanFound>& found)
+void Ed3kHosterJoin::takeScanned(const QString& metPath, std::unique_ptr<Entry> e)
 {
-    if (gen != m_scanGen)
-        return;   // stopped meanwhile
+    if (m_scanFull)
+        return;
+    if (!m_scanKnown)
+        m_scanKnown = takenUp();   // items added meanwhile
+    if (m_scanKnown->keys.contains(QFileInfo(metPath).fileName().chopped(kMetSuffix.size())))
+        return;
+    if (!takeUp(metPath, std::move(e), *m_scanKnown))
+        m_scanFull = true;
+}
+
+void Ed3kHosterJoin::scanBatchDone(bool forStart, bool last)
+{
+    m_scanKnown.reset();   // the list may change till the next batch
+    if (!last)
+        return;
     m_scanRunning = false;
-    TakenUp known = takenUp();   // items added meanwhile
-    for (auto& [metPath, e] : found->mets) {
-        if (known.keys.contains(QFileInfo(metPath).fileName().chopped(kMetSuffix.size())))
-            continue;
-        if (!takeUp(metPath, std::move(e), known))
-            break;
-    }
     if (forStart && m_startState == StartState::Scanning) {
         m_startState = StartState::None;
         finishStart();

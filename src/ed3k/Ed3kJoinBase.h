@@ -94,7 +94,14 @@ public:
     [[nodiscard]] std::size_t readsInFlight() const;
     /// Reads of @p owner queued or running.
     [[nodiscard]] bool readsPending(const QString& owner) const;
+    /// A scan of the temp dirs runs (scanMets): unfinished items still come in.
+    [[nodiscard]] bool metsLoading() const { return m_metsLoading; }
+    /// .met files that scan listed (-1: still listing) and read so far.
+    [[nodiscard]] qsizetype metsListed() const { return m_metsListed; }
+    [[nodiscard]] qsizetype metsRead() const { return m_metsRead; }
 signals:
+    /// metsLoading(), metsListed() or metsRead() changed (a batch landed, the scan ended).
+    void metScanChanged();
     /// The kept set and ALIAS records of @p owner were published again after a start
     /// (@p aliases: records taken; 0 while holding back).
     void keptRecordsPublished(const QString& owner, int aliases);
@@ -234,6 +241,17 @@ public:
 
 protected:
     static constexpr std::uint64_t kBlock = 256 * 1024;
+    /// One .met read on the worker; returns what takes it up on this thread (empty: skipped).
+    using MetRead = std::function<std::function<void()>(const QString& metPath)>;
+    /// Lists the @p suffix files of @p dirs and reads them on a worker (@p before first, there).
+    /// Batches (kMetBatch files or kMetBatchMs) are taken up here as they come, @p batchDone(last)
+    /// after each: a slow mount (rclone, NAS) shows its items while read, not after the whole scan.
+    void scanMets(const QStringList& dirs, QStringView suffix, bool subfolders, std::function<void()> before,
+                  MetRead read, std::function<void(bool last)> batchDone);
+    /// The scan in flight is dropped (stop()): no batch of it is taken up any more.
+    void dropMetScan();
+    static constexpr std::size_t kMetBatch = 256;
+    static constexpr qint64 kMetBatchMs = 1000;
     /// setSharedElsewhere says so
     [[nodiscard]] bool sharedElsewhere(const ffi::Root& root) const { return m_sharedElsewhere && m_sharedElsewhere(root); }
     /// #224: blocks of a local copy per background read
@@ -1003,6 +1021,10 @@ private:
     bool m_keepPublishInfo = true;
     bool m_backgroundWrites = false;
     std::unique_ptr<BlockFileWriter> m_blockWriter;   ///< made on first background write
+    quint32 m_metScanGen = 0;   ///< dropMetScan() drops scans in flight
+    bool m_metsLoading = false;
+    qsizetype m_metsListed = -1;
+    qsizetype m_metsRead = 0;
 };
 
 } // namespace eMule::ed3k

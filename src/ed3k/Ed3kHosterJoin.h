@@ -943,10 +943,8 @@ private:
     void touch(Entry& e);
     /// Items of .met files in the temp dirs not known yet (copied in) are taken up.
     void scanTempDirs();
-    /// A scan on the worker; its .met files back in scanDone().
+    /// A scan on the worker (scanMets); its .met files come back in batches.
     void launchScan();
-    struct ScanFound;
-    void scanDone(quint32 gen, bool forStart, const std::shared_ptr<ScanFound>& found);
     /// The .met at @p metPath (read as @p e) becomes an item unless known; false: the list is full.
     /// What the list holds, for many takeUp() in a row.
     struct TakenUp {
@@ -956,6 +954,10 @@ private:
     };
     [[nodiscard]] TakenUp takenUp() const;
     bool takeUp(const QString& metPath, std::unique_ptr<Entry> e, TakenUp& known);
+    /// One .met of a scan batch; none after the list is full.
+    void takeScanned(const QString& metPath, std::unique_ptr<Entry> e);
+    /// After a scan batch; the last one ends the scan (finishStart() for the start's).
+    void scanBatchDone(bool forStart, bool last);
     /// start() after its scan.
     void finishStart();
     [[nodiscard]] QSet<QString> itemKeys() const;
@@ -1009,7 +1011,8 @@ private:
     StartState m_startState = StartState::None;
     bool m_scanRunning = false;
     bool m_scanAgain = false;   ///< asked while one ran
-    quint32 m_scanGen = 0;      ///< stop() drops scans in flight
+    bool m_scanFull = false;    ///< the list filled during the scan: the rest left alone
+    std::optional<TakenUp> m_scanKnown;   ///< per scan batch
     QString m_incomingDir;
     std::map<quint32, std::unique_ptr<Entry>> m_items;
     quint32 m_nextId = 1;
