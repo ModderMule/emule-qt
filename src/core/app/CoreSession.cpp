@@ -2721,25 +2721,9 @@ void CoreSession::loadStep()
             shared->setPollMinutes(thePrefs.sharedDirsPollMinutes());
             shared->setWatchingEnabled(thePrefs.watchSharedDirs());
         }
-        // Existing .part files from the configured temp directories, listed and read off-thread
-        m_partMetsListed = false;
-        diskPool().start([self = QPointer<CoreSession>(this), dirs = thePrefs.tempDirs()] {
-            auto mets = std::make_shared<std::vector<PartMetPreload>>();   // the post takes copyable functions
-            for (const QString& path : DownloadQueue::partMetFiles(dirs)) {
-                if (shuttingDown())
-                    return;   // a partial list would load as the whole one
-                mets->push_back(PartMetPreload::read(path));
-            }
-            postToMainThread([self, mets] {
-                if (!self)
-                    return;
-                self->m_pendingPartMets = std::move(*mets);
-                self->m_nextPartMet = 0;
-                self->m_partMetsListed = true;
-                if (std::exchange(self->m_partMetsAwaited, false))
-                    self->loadStep();   // it stopped to wait for us
-            });
-        });
+        // Existing .part files from the configured temp directories, listed and read off-thread.
+        // One job per dir: a slow one (network mount, disk asleep) must not hold the start
+        listPartMetDirs();
         m_loadStage = LoadStage::PartFiles;
         break;
 
@@ -2793,6 +2777,71 @@ void CoreSession::loadStep()
         }
     }
     QTimer::singleShot(0, this, &CoreSession::loadStep);
+}
+
+void CoreSession::listPartMetDirs()
+{
+    m_partMetsListed = false;
+    m_pendingPartMets.clear();
+    m_nextPartMet = 0;
+    m_partMetDirsPending.clear();
+    for (const QString& dir : thePrefs.tempDirs())
+        if (!m_partMetDirsPending.contains(dir))
+            m_partMetDirsPending << dir;
+    if (m_partMetDirsPending.isEmpty()) {
+        m_partMetsListed = true;
+        return;
+    }
+    QElapsedTimer started;
+    started.start();
+    for (const QString& dir : std::as_const(m_partMetDirsPending)) {
+        diskPool().start([self = QPointer<CoreSession>(this), dir, started] {
+            auto mets = std::make_shared<std::vector<PartMetPreload>>();   // the post takes copyable functions
+            for (const QString& path : DownloadQueue::partMetFiles({dir})) {
+                if (shuttingDown())
+                    return;   // a partial list would load as the whole one
+                mets->push_back(PartMetPreload::read(path));
+            }
+            postToMainThread([self, dir, started, mets] {
+                if (self)
+                    self->partMetDirListed(dir, std::move(*mets), started.elapsed());
+            });
+        });
+    }
+    // Go on without the dirs still listing then: they are taken up when they answer
+    QTimer::singleShot(kSlowTempDirMs, this, [this] {
+        if (m_partMetsListed)
+            return;
+        logInfo(QStringLiteral("Temp folder slow to answer, start goes on without it: %1")
+                    .arg(m_partMetDirsPending.join(QStringLiteral(", "))));
+        m_partMetsListed = true;
+        if (std::exchange(m_partMetsAwaited, false))
+            loadStep();
+    });
+}
+
+void CoreSession::partMetDirListed(const QString& dir, std::vector<PartMetPreload> mets, qint64 tookMs)
+{
+    m_partMetDirsPending.removeOne(dir);
+    if (!m_partMetsListed) {
+        // in time: loaded with the others in loadStep()
+        std::ranges::move(mets, std::back_inserter(m_pendingPartMets));
+        if (m_partMetDirsPending.isEmpty()) {
+            m_partMetsListed = true;
+            if (std::exchange(m_partMetsAwaited, false))
+                loadStep();
+        }
+        return;
+    }
+    // late: start went on without it
+    if (m_loadStage == LoadStage::PartFiles) {
+        std::ranges::move(mets, std::back_inserter(m_pendingPartMets));   // loadStep() still slicing
+        logInfo(QStringLiteral("Temp folder answered after %1 s: %2").arg(tookMs / 1000).arg(dir));
+        return;
+    }
+    const int added = m_downloadQueue ? m_downloadQueue->takeUpPartMets(mets) : 0;
+    logInfo(QStringLiteral("Temp folder answered after %1 s: %2 — %3 eD2K download(s) taken up")
+                .arg(tookMs / 1000).arg(dir).arg(added));
 }
 
 void CoreSession::finishStart()

@@ -188,7 +188,7 @@ void Ed3kUsenetJoin::stop()
         return;
     for (const auto& [id, post] : m_posts)
         savePost(id);
-    flushBlobWrites();   // on disk once stopped
+    flushBlobWritesOnStop(stateDir(m_configDir));   // on disk once stopped
 
     // blocks still queued: dropped, the articles fetch them (sealing renames the file)
     for (const auto& [id, post] : m_posts)

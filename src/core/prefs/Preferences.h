@@ -256,6 +256,7 @@ struct Ed3kHosterPrefs {
     bool extract = true;           ///< ed3kHosterExtract: unpack finished archives into incoming/<package>/
     bool shareFiles = true;        ///< ed3kHosterShareFiles: share landed files on eD2K/Kad (and ed3k)
     bool deleteArchives = false;   ///< ed3kHosterDeleteArchives: delete the archives (kept in Temp) after a good unpack
+    bool keepWritesAtStop = false; ///< ed3kHosterKeepWritesAtStop: queued block writes land at shutdown (slower exit) instead of being dropped
     bool clipboard = false;        ///< ed3kHosterClipboard: the GUI watches the clipboard for hoster links
     bool linkGrabber = false;      ///< ed3kHosterLinkGrabber: links collect in the Link Grabber before downloading
     bool grabAll = false;          ///< ed3kHosterGrabAll: Click'n'Load, Add Links and DLC go there too (needs linkGrabber)

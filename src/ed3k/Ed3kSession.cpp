@@ -386,7 +386,7 @@ void Ed3kSession::stop()
     m_hide->detach();
     // on disk once stopped: else the writer's exit flush recreates a state dir removed
     // meanwhile (tst_Ed3kShared temp dirs left behind)
-    flushBlobWrites();
+    flushBlobWritesOnStop(m_dir);
     logEd3k(QStringLiteral("ed3k node stopped"));
     emit statusChanged();
 }

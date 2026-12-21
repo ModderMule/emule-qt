@@ -438,6 +438,7 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_hosterCheckLinksCheck->setChecked(h.checkSearchLinks);
     m_hosterExtractCheck->setChecked(h.extract);
     m_hosterDeleteArchivesCheck->setChecked(h.deleteArchives);
+    m_extTree->setChecked(m_hosterKeepWritesItem, h.keepWritesAtStop);
     m_hosterShareCheck->setChecked(h.shareFiles);
     m_hosterDeleteArchivesCheck->setEnabled(h.extract);
     m_hosterClipboardCheck->setChecked(h.clipboard);
@@ -573,6 +574,7 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kHosterExtract", h.extract);
     put("ed3kHosterShareFiles", h.shareFiles);
     put("ed3kHosterDeleteArchives", h.deleteArchives);
+    put("ed3kHosterKeepWritesAtStop", h.keepWritesAtStop);
     put("ed3kHosterClipboard", h.clipboard);
     put("ed3kHosterLinkGrabber", h.linkGrabber);
     put("ed3kHosterGrabAll", h.grabAll);
@@ -2717,6 +2719,7 @@ Ed3kHosterPrefs Ed3kOptionsPages::hosterPrefs() const
     h.checkSearchLinks = m_hosterCheckLinksCheck->isChecked();
     h.extract = m_hosterExtractCheck->isChecked();
     h.deleteArchives = m_hosterDeleteArchivesCheck->isChecked();
+    h.keepWritesAtStop = m_extTree->isChecked(m_hosterKeepWritesItem);
     h.shareFiles = m_hosterShareCheck->isChecked();
     h.clipboard = m_hosterClipboardCheck->isChecked();
     h.linkGrabber = m_linkGrabberCheck->isChecked();
@@ -2857,6 +2860,11 @@ QWidget* Ed3kOptionsPages::buildExtended(QWidget* parent)
                                         "multi-hoster account set up under Hoster. Free downloads wait and ask for "
                                         "puzzles, which these background downloads never show."));
     m_extTree->setChecked(m_joinPremiumItem, true);
+    QTreeWidgetItem* hoster = m_extTree->addGroup(tr("Hoster"), skinIcon(QStringLiteral(":/icons/Hoster.ico")));
+    m_hosterKeepWritesItem = m_extTree->addCheck(hoster, tr("Keep the hoster block writes on shutdown"));
+    m_hosterKeepWritesItem->setToolTip(0, tr("Downloaded blocks still waiting for the disk are written before the "
+                                             "program exits, instead of being dropped and downloaded again. Exit "
+                                             "can take longer on a slow disk (network or cloud folder)."));
     connect(m_extTree, &OptionsTree::changed, this, [this] {
         if (!m_loading)
             emit changed();

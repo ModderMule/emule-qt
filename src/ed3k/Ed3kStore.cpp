@@ -7,6 +7,7 @@
 #include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 #include "utils/OwnerOnly.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/ArgStr.h"
 
 #include <QDir>
@@ -265,6 +266,14 @@ void flushBlobWrites(const QString& path)
 void flushBlobWrites()
 {
     BackgroundFileWriter::instance().flush();
+}
+
+void flushBlobWritesOnStop(const QString& stateDir)
+{
+    if (shuttingDown())
+        BackgroundFileWriter::instance().flushUnder(stateDir);
+    else
+        BackgroundFileWriter::instance().flush();
 }
 
 bool blobWriteFailed(const QString& path)

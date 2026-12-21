@@ -576,6 +576,8 @@ void Ed3kHosterJoin::stop()
     if (!m_started)
         return;
     m_tick.stop();
+    if (m_prefs.keepWritesAtStop && shuttingDown())
+        landWritesAtStop();
     for (auto& [id, e] : m_items) {
         // whole, its last writes land: they count, release() would drop them
         const bool whole = wholeUnfinished(e->hashing || e->settling, e->root.has_value(), e->item, !e->have.empty());
@@ -3892,6 +3894,22 @@ void Ed3kHosterJoin::settleWrites(Entry& e)
 {
     if (!e.item.file.isEmpty())
         m_writer.flush(e.item.file);
+}
+
+void Ed3kHosterJoin::landWritesAtStop()
+{
+    const std::uint64_t bytes = m_writer.queuedBytes();
+    if (bytes == 0)
+        return;
+    QElapsedTimer took;
+    took.start();
+    for (auto& [id, e] : m_items)
+        if (!e->item.file.isEmpty() && m_writer.queuedBytes(e->item.file) > 0)
+            m_writer.flush(e->item.file);
+    // their done() calls wait in this object's event queue: run now, release() voids them
+    QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
+    logInfo(QStringLiteral("%1 KiB of queued block writes kept at shutdown (%2 ms)")
+                .arg(argStr((bytes + 1023) / 1024), argStr(took.elapsed())));
 }
 
 bool Ed3kHosterJoin::afterWrites(Entry& e, std::function<void(Entry&)> next)

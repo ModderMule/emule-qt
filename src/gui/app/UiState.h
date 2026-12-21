@@ -545,6 +545,33 @@ public:
         scheduleSave();
     }
 
+    /// ed3k room @p room (hex) muted: posts give no toolbar "!", tray/dock alert or sound and
+    /// never open a tab; tab and room row only turn blue.
+    [[nodiscard]] bool roomMuted(const QString& room) const { return m_mutedRooms.contains(room); }
+    void setRoomMuted(const QString& room, bool muted)
+    {
+        if (room.isEmpty() || muted == m_mutedRooms.contains(room))
+            return;
+        if (muted)
+            m_mutedRooms << room;
+        else
+            m_mutedRooms.removeAll(room);
+        scheduleSave();
+    }
+
+    /// IRC channel or private chat @p key (lower case) muted: like roomMuted, messages only turn the tab blue.
+    [[nodiscard]] bool ircChannelMuted(const QString& key) const { return m_mutedIrcChannels.contains(key); }
+    void setIrcChannelMuted(const QString& key, bool muted)
+    {
+        if (key.isEmpty() || muted == m_mutedIrcChannels.contains(key))
+            return;
+        if (muted)
+            m_mutedIrcChannels << key;
+        else
+            m_mutedIrcChannels.removeAll(key);
+        scheduleSave();
+    }
+
     /// Where the last .torrent/.nzb from a search result was saved (empty = Downloads).
     [[nodiscard]] const QString& metaFileSaveDir() const { return m_metaFileSaveDir; }
     void setMetaFileSaveDir(const QString& dir)
@@ -803,6 +830,8 @@ private:
     QMap<QString, QString> m_torrentCreator;
     QMap<QString, qint64> m_roomReadUpTo;   ///< ed3k room hex → newest read post sent
     QStringList m_closedRoomTabs;           ///< ed3k rooms (hex) without a tab
+    QStringList m_mutedRooms;               ///< ed3k rooms (hex) muted (no attention)
+    QStringList m_mutedIrcChannels;         ///< IRC channels (lower case) muted
     QSet<QString> m_statsTreeExpanded;
     QString m_configDir;   ///< Remembered by load() so save() can run without it.
     std::unique_ptr<QTimer> m_saveTimer;   ///< Debounce for scheduleSave().

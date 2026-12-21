@@ -185,7 +185,7 @@ void Ed3kTorrentJoin::stop()
         return;
     for (const auto& [id, j] : m_joins)
         saveJoin(id);
-    flushBlobWrites();   // on disk once stopped
+    flushBlobWritesOnStop(stateDir(m_configDir));   // on disk once stopped
     // the set searches end in closeAll()
     for (auto& [id, j] : m_joins) {
         m_bt.detachJoin(id);

@@ -7,6 +7,7 @@
 #include "controls/AbstractListView.h"
 #include "controls/SortableItems.h"
 #include "app/SkinIcons.h"
+#include "app/UiState.h"
 #include "utils/Appearance.h"
 #include "utils/Clipboard.h"
 #include "utils/ListActivation.h"
@@ -93,12 +94,15 @@ void Ed3kRoomList::setRooms(const QCborArray& rooms)
     m_tree->setSortingEnabled(true);
 }
 
-void Ed3kRoomList::setUnread(const QSet<QString>& rooms)
+void Ed3kRoomList::setUnread(const QSet<QString>& rooms, const QSet<QString>& activity)
 {
     for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
         QTreeWidgetItem* item = m_tree->topLevelItem(i);
-        const bool unread = rooms.contains(item->data(0, Qt::UserRole).toString());
-        const QVariant color = unread ? QVariant(QBrush(roleColor(TextRole::Error))) : QVariant();
+        const QString room = item->data(0, Qt::UserRole).toString();
+        // red = unread, blue = a muted room's posts (as the tab colours)
+        const QVariant color = rooms.contains(room)    ? QVariant(QBrush(roleColor(TextRole::Error)))
+                             : activity.contains(room) ? QVariant(QBrush(roleColor(TextRole::Info)))
+                                                       : QVariant();
         for (int c = 0; c < m_tree->columnCount(); ++c)
             item->setData(c, Qt::ForegroundRole, color);
     }
@@ -121,6 +125,7 @@ QIcon Ed3kRoomList::actionIcon(Action action)
     case Action::EditInfo:      return icon("Info.ico");
     case Action::ChangeNick:    return icon("Rename.ico");
     case Action::Recommend:     return icon("Friends1.ico");
+    case Action::Mute:          return icon("Spam.ico");
     }
     return {};
 }
@@ -156,6 +161,11 @@ void Ed3kRoomList::showMenu(const QPoint& pos)
         ->setEnabled(!pasted.isEmpty());
     add(tr("Create..."), Action::Create, true);
     add(tr("Leave"), Action::Leave, has);
+    QAction* mute = add(tr("Mute"), Action::Mute, has);
+    mute->setCheckable(true);
+    mute->setChecked(has && theUiState.roomMuted(room));
+    mute->setToolTip(tr("New posts only turn the tab and the row blue: no \"!\" on the toolbar, no alert or sound, "
+                        "and a closed tab stays closed"));
     menu.addSeparator();
     add(tr("Copy link"), Action::CopyLink, has);
     add(tr("Change nick..."), Action::ChangeNick, has);
@@ -216,6 +226,8 @@ void Ed3kRoomList::fillItem(QTreeWidgetItem* item, const QCborMap& r) const
         kind << tr("owner");
     else if (r.value(QStringLiteral("moderator")).toBool())
         kind << tr("moderator");
+    if (theUiState.roomMuted(room))
+        kind << tr("muted");
     item->setText(3, kind.join(QStringLiteral(", ")));
     QString state;
     const int neighbours = int(r.value(QStringLiteral("neighbours")).toInteger());

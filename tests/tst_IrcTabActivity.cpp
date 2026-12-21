@@ -31,6 +31,10 @@ private slots:
     void joinIsSoftMessageIsRed();
     void sendOnlyWhereItGoes();
     void closedRoomStillAlerts();
+    void mutedRoomOnlyBlue();
+    void mutedChannelOnlyBlue();
+    void mutedPrivateOnlyBlue();
+    void mutedEd3kPrivateChatOnlyBlue();
 };
 
 namespace {
@@ -226,6 +230,204 @@ void TestIrcTabActivity::closedRoomStillAlerts()
     QCOMPARE(unread.last().first().toBool(), false);
     QVERIFY(!theUiState.roomTabClosed(room));
     QCOMPARE(theUiState.roomReadUpTo(room), 0);
+}
+
+// a muted room: no "!", alert or sound; tab and row blue; a closed tab stays closed
+void TestIrcTabActivity::mutedRoomOnlyBlue()
+{
+    const QString room(32, u'b');
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    theUiState.setRoomReadUpTo(room, now - 5);
+    IrcPanel panel;
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    const auto sendList = [&](bool joined) {
+        QCborArray rooms;
+        if (joined)
+            rooms.append(QCborMap{{QStringLiteral("room"), room}, {QStringLiteral("title"), QStringLiteral("Quiet")},
+                                  {QStringLiteral("nick"), QStringLiteral("tester")}, {QStringLiteral("memberKey"), QStringLiteral("me")}});
+        const auto msg = Ipc::IpcMessage::makeResult(1, true, QCborMap{{QStringLiteral("running"), true}, {QStringLiteral("rooms"), rooms}});
+        panel.onEd3kRooms(msg);
+    };
+    const auto post = [&](const QString& id, const QString& text) {
+        Ipc::IpcMessage msg(Ipc::IpcMsgType::PushEd3kRoomPost, 0);
+        msg.append(room);
+        msg.append(QCborMap{{QStringLiteral("id"), id}, {QStringLiteral("author"), QStringLiteral("eve")},
+                            {QStringLiteral("authorId"), QStringLiteral("01")}, {QStringLiteral("at"), now},
+                            {QStringLiteral("text"), text}});
+        panel.onEd3kRoomPost(msg);
+    };
+    sendList(true);
+    auto* list = panel.findChild<Ed3kRoomList*>();
+    QVERIFY(list);
+    auto* tabs = qobject_cast<QTabWidget*>(list->parentWidget()->parentWidget());
+    QVERIFY(tabs);
+    QVERIFY(tabOf(tabs, QStringLiteral("Quiet")) >= 0);
+    tabs->setCurrentIndex(0);
+    panel.onEd3kRoomAction(int(Ed3kRoomList::Action::Mute), room);
+    QVERIFY(theUiState.roomMuted(room));
+
+    QSignalSpy unread(&panel, &IrcPanel::unreadChanged);
+    QSignalSpy arrived(&panel, &IrcPanel::messageArrived);
+    const auto rowColor = [&] {
+        return list->findChild<QTreeWidget*>()->topLevelItem(0)->foreground(0).color();
+    };
+
+    // open tab, not current: blue, nothing else
+    post(QStringLiteral("1"), QStringLiteral("hi tester"));
+    QCOMPARE(arrived.count(), 0);
+    QCOMPARE(unread.count(), 0);
+    QCOMPARE(tabs->tabBar()->tabTextColor(tabOf(tabs, QStringLiteral("Quiet"))), roleColor(TextRole::Info));
+
+    // closed tab: blue row and list tab, no tab opens
+    emit tabs->tabCloseRequested(tabOf(tabs, QStringLiteral("Quiet")));
+    tabs->setCurrentIndex(0);
+    theUiState.setRoomReadUpTo(room, now - 5);   // closing read post 1, sent in the same second
+    post(QStringLiteral("2"), QStringLiteral("again"));
+    QCOMPARE(arrived.count(), 0);
+    QCOMPARE(unread.count(), 0);
+    QCOMPARE(tabOf(tabs, QStringLiteral("Quiet")), -1);
+    QCOMPARE(rowColor(), roleColor(TextRole::Info));
+    QCOMPARE(tabs->tabBar()->tabTextColor(tabs->indexOf(list)), roleColor(TextRole::Info));
+    sendList(true);
+    QCOMPARE(tabOf(tabs, QStringLiteral("Quiet")), -1);
+    QCOMPARE(rowColor(), roleColor(TextRole::Info));
+
+    // unmute: what came while muted is unread now (red, "!"), no sound
+    panel.onEd3kRoomAction(int(Ed3kRoomList::Action::Mute), room);
+    QVERIFY(!theUiState.roomMuted(room));
+    QCOMPARE(unread.count(), 1);
+    QCOMPARE(arrived.count(), 0);
+    QCOMPARE(rowColor(), roleColor(TextRole::Error));
+
+    // mute again: red goes blue, "!" off
+    panel.onEd3kRoomAction(int(Ed3kRoomList::Action::Mute), room);
+    QCOMPARE(unread.count(), 2);
+    QCOMPARE(unread.last().first().toBool(), false);
+    QCOMPARE(rowColor(), roleColor(TextRole::Info));
+
+    // left: the mute goes with the room
+    sendList(false);
+    QVERIFY(!theUiState.roomMuted(room));
+}
+
+void TestIrcTabActivity::mutedChannelOnlyBlue()
+{
+    IrcPanel panel;
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    QSignalSpy unread(&panel, &IrcPanel::unreadChanged);
+    QSignalSpy arrived(&panel, &IrcPanel::messageArrived);
+    const auto say = [&panel](const QString& text) {
+        QVERIFY(QMetaObject::invokeMethod(&panel, "onChannelMessage", Q_ARG(QString, QStringLiteral("#a")),
+                                          Q_ARG(QString, QStringLiteral("bob")), Q_ARG(QString, text)));
+    };
+
+    invoke(panel, "onUserJoined", QStringLiteral("#a"), QString());
+    invoke(panel, "onUserJoined", QStringLiteral("#b"), QString());
+    QTabWidget* tabs = chatTabs(panel);
+    QVERIFY(tabs);
+    const int a = tabOf(tabs, QStringLiteral("#a"));
+    QVERIFY(a >= 0 && tabs->currentIndex() != a);
+
+    // unread, then muted: blue, the "!" goes
+    say(QStringLiteral("hi"));
+    QCOMPARE(tabs->tabBar()->tabTextColor(a), roleColor(TextRole::Error));
+    QCOMPARE(unread.count(), 1);
+    panel.setIrcChannelMuted(QStringLiteral("#a"), true);
+    QVERIFY(theUiState.ircChannelMuted(QStringLiteral("#a")));
+    QCOMPARE(tabs->tabBar()->tabTextColor(a), roleColor(TextRole::Info));
+    QCOMPARE(unread.count(), 2);
+    QCOMPARE(unread.last().first().toBool(), false);
+    QCOMPARE(tabs->tabToolTip(a), QStringLiteral("Muted"));
+
+    // muted: messages, mentions too, stay blue with no signal
+    arrived.clear();
+    say(QStringLiteral("again"));
+    say(QStringLiteral("hey tester"));
+    QCOMPARE(tabs->tabBar()->tabTextColor(a), roleColor(TextRole::Info));
+    QCOMPARE(unread.count(), 2);
+    QCOMPARE(arrived.count(), 0);
+
+    // unmuted: red again on the next message
+    panel.setIrcChannelMuted(QStringLiteral("#a"), false);
+    QVERIFY(tabs->tabToolTip(a).isEmpty());
+    say(QStringLiteral("back"));
+    QCOMPARE(tabs->tabBar()->tabTextColor(a), roleColor(TextRole::Error));
+    QCOMPARE(unread.count(), 3);
+}
+
+void TestIrcTabActivity::mutedPrivateOnlyBlue()
+{
+    IrcPanel panel;
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    QSignalSpy unread(&panel, &IrcPanel::unreadChanged);
+    QSignalSpy arrived(&panel, &IrcPanel::messageArrived);
+    const auto pm = [&panel](const QString& text) {
+        QVERIFY(QMetaObject::invokeMethod(&panel, "onPrivateMessage", Q_ARG(QString, QStringLiteral("Carol")),
+                                          Q_ARG(QString, text)));
+    };
+
+    // muted before the chat exists: tab opens in the background, blue, no signal
+    invoke(panel, "onUserJoined", QStringLiteral("#a"), QString());
+    panel.setIrcChannelMuted(QStringLiteral("carol"), true);
+    pm(QStringLiteral("psst"));
+    QTabWidget* tabs = chatTabs(panel);
+    QVERIFY(tabs);
+    const int c = tabOf(tabs, QStringLiteral("carol"));
+    QVERIFY(c >= 0 && tabs->currentIndex() != c);
+    QCOMPARE(tabs->tabBar()->tabTextColor(c), roleColor(TextRole::Info));
+    QCOMPARE(tabs->tabToolTip(c), QStringLiteral("Muted"));
+    QCOMPARE(unread.count(), 0);
+    QCOMPARE(arrived.count(), 0);
+
+    // unmuted: red + alert again
+    panel.setIrcChannelMuted(QStringLiteral("carol"), false);
+    pm(QStringLiteral("hello?"));
+    QCOMPARE(tabs->tabBar()->tabTextColor(c), roleColor(TextRole::Error));
+    QCOMPARE(unread.count(), 1);
+    QCOMPARE(arrived.count(), 1);
+}
+
+void TestIrcTabActivity::mutedEd3kPrivateChatOnlyBlue()
+{
+    // §2.7 private chat: a room row with privateChat, muted like any room
+    const QString room(32, u'c');
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    theUiState.setRoomReadUpTo(room, now - 5);
+    IrcPanel panel;
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    QCborArray rooms;
+    rooms.append(QCborMap{{QStringLiteral("room"), room}, {QStringLiteral("title"), QStringLiteral("Whisper")},
+                          {QStringLiteral("nick"), QStringLiteral("tester")}, {QStringLiteral("memberKey"), QStringLiteral("me")},
+                          {QStringLiteral("private"), true}, {QStringLiteral("privateChat"), true}});
+    panel.onEd3kRooms(Ipc::IpcMessage::makeResult(1, true, QCborMap{{QStringLiteral("running"), true}, {QStringLiteral("rooms"), rooms}}));
+    auto* list = panel.findChild<Ed3kRoomList*>();
+    QVERIFY(list);
+    auto* tabs = qobject_cast<QTabWidget*>(list->parentWidget()->parentWidget());
+    QVERIFY(tabs);
+    const int idx = tabOf(tabs, QStringLiteral("Whisper"));
+    QVERIFY(idx >= 0);
+    tabs->setCurrentIndex(0);
+    panel.onEd3kRoomAction(int(Ed3kRoomList::Action::Mute), room);
+    QVERIFY(theUiState.roomMuted(room));
+    QCOMPARE(tabs->tabToolTip(idx), QStringLiteral("Muted"));
+
+    QSignalSpy unread(&panel, &IrcPanel::unreadChanged);
+    QSignalSpy arrived(&panel, &IrcPanel::messageArrived);
+    Ipc::IpcMessage msg(Ipc::IpcMsgType::PushEd3kRoomPost, 0);
+    msg.append(room);
+    msg.append(QCborMap{{QStringLiteral("id"), QStringLiteral("1")}, {QStringLiteral("author"), QStringLiteral("eve")},
+                        {QStringLiteral("authorId"), QStringLiteral("01")}, {QStringLiteral("at"), now},
+                        {QStringLiteral("text"), QStringLiteral("psst tester")}});
+    panel.onEd3kRoomPost(msg);
+    QCOMPARE(arrived.count(), 0);
+    QCOMPARE(unread.count(), 0);
+    QCOMPARE(tabs->tabBar()->tabTextColor(tabOf(tabs, QStringLiteral("Whisper"))), roleColor(TextRole::Info));
+    panel.onEd3kRoomAction(int(Ed3kRoomList::Action::Mute), room);
+    QVERIFY(!theUiState.roomMuted(room));
 }
 
 QTEST_MAIN(TestIrcTabActivity)

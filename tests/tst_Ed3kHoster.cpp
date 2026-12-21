@@ -6,6 +6,7 @@
 /// the Java runtime lookup.
 
 #include "utils/BackgroundFileWriter.h"
+#include "utils/ShutdownFlag.h"
 #include "TestHelpers.h"
 
 #include "Ed3kDownloads.h"
@@ -3308,6 +3309,57 @@ private slots:
         QCOMPARE(r.resolver.lastHave, std::uint64_t(6 * 256 * 1024));
         QCOMPARE(r.resolver.lastPrefill, data.left(6 * 256 * 1024));
         QVERIFY(r.join->item(id)->verified);
+    }
+
+    /// ed3kHosterKeepWritesAtStop: a shutdown mid-download lands the queued writes and counts
+    /// them; the restart goes on from what was kept, the file whole and right
+    void stop_keepsQueuedWritesAtShutdown()
+    {
+        Rig r;
+        r.resolver.data = content(5 * 1024 * 1024 + 77);
+        r.prefs.keepWritesAtStop = true;
+        const auto unflag = qScopeGuard([] { eMule::setShuttingDown(false); });
+        QVERIFY(r.start(true));
+        const QString url = QStringLiteral("https://fake.example/f/kw1");
+        const auto ids = r.join->addLinks(url);
+        QCOMPARE(ids.size(), 1);
+        const quint32 id = ids[0];
+        // done counts written bytes only (no signal per write): looked at every ms
+        bool ran = false;
+        std::uint64_t kept = 0;
+        QTimer poll;
+        QObject::connect(&poll, &QTimer::timeout, r.join.get(), [&] {
+            if (ran || r.join->item(id)->done < 1024 * 1024)
+                return;
+            ran = true;
+            poll.stop();
+            eMule::setShuttingDown(true);
+            r.join->stop();
+            eMule::setShuttingDown(false);
+            kept = r.join->item(id)->done;
+        });
+        poll.start(1);
+        QTRY_VERIFY_WITH_TIMEOUT(ran, 20000);
+        QVERIFY(kept >= 1024 * 1024);
+        QVERIFY(kept < std::uint64_t(r.resolver.data.size()));
+
+        r.join.reset();
+        eMule::BackgroundFileWriter::instance().flush();
+        r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+        r.join->setResolver(&r.resolver);
+        r.join->setRetryCapForTests(1);
+        r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
+        r.join->start();
+        const quint32 again = idOf(*r.join, url);
+        QVERIFY(again != 0);
+        // rootless: taken up from the last kept step (kWholeKeepStep) of what landed
+        const std::uint64_t from = r.join->item(again)->done;
+        QVERIFY(from >= 1024 * 1024 && from <= kept);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(again), Ed3kHosterJoin::State::Complete, 60000);
+        QCOMPARE(r.resolver.lastHave, from);
+        QFile f(r.join->item(again)->file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), r.resolver.data);
     }
 
     /// #224: the root of a rooted item served from disk here (Shared Files, another network's

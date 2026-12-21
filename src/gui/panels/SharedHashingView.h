@@ -3,7 +3,8 @@
 /// @file SharedHashingView.h
 /// @brief "Hashing" in the Shared Files window: the files the core is hashing or has
 /// queued for it (IPC GetHashingFiles 166), in place of the file list while the tree
-/// node is selected. Columns File Name, Folder, Size, Progress, Status. Polled once a
+/// node is selected, ed3k's own queue included. Columns File Name, Folder, Size, Progress,
+/// Status, Networks (eD2K/ed3k icons as the upload list). Polled once a
 /// second while on screen; rows are updated in place so scroll and selection stay.
 /// Context menu: Open File/Folder (local core only), Copy File Name/Path, Unshare.
 

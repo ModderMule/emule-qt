@@ -256,6 +256,10 @@ private:
     void stopWorkerThreads();
     /// What start() left for after the load: sockets, auto-connect, the tick.
     void finishStart();
+    /// One pool job per temp dir; the start waits kSlowTempDirMs at most for them
+    void listPartMetDirs();
+    /// A temp dir's .part.met files read: loaded with the start's, or taken up when late
+    void partMetDirListed(const QString& dir, std::vector<PartMetPreload> mets, qint64 tookMs);
     void suspendNetworking();
     void resumeNetworking();
     /// Server login after a resume, once the port had a moment to open (#156).
@@ -296,6 +300,8 @@ private:
     std::size_t m_nextPartMet = 0;    ///< next of m_pendingPartMets to load
     bool m_partMetsListed = false;    ///< m_pendingPartMets came back from the pool
     bool m_partMetsAwaited = false;   ///< loadStep() stopped to wait for that
+    QStringList m_partMetDirsPending; ///< temp dirs still being listed on the pool
+    static constexpr int kSlowTempDirMs = 2'000;   ///< start goes on without a slower temp dir
     bool m_knownFilesLoaded = false;  ///< known.met was read: saving it is safe
     bool m_knownFilesAwaited = false; ///< loadStep() stopped to wait for known.met
     bool m_sharedFilesScanned = false;  ///< the share is listed: a shared-only save is safe

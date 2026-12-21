@@ -35,6 +35,7 @@ public:
         ChangeNick,
         Recommend,      ///< a listed public room to friends, or no longer
         Paste,          ///< join the room link on the clipboard; the link goes as @p room
+        Mute,           ///< toggle: no toolbar "!", alert or sound, tab and row only blue (GUI only)
     };
 
     explicit Ed3kRoomList(QWidget* parent = nullptr);
@@ -45,8 +46,8 @@ public:
     /// The rows of GetEd3kRooms.
     void setRooms(const QCborArray& rooms);
     [[nodiscard]] const QCborArray& rooms() const { return m_rooms; }
-    /// Rooms (hex) with unread posts and no tab: red rows, as a tab would be.
-    void setUnread(const QSet<QString>& rooms);
+    /// Rooms (hex) with no tab: unread posts red rows, posts of muted rooms blue, as a tab would be.
+    void setUnread(const QSet<QString>& rooms, const QSet<QString>& activity = {});
 
 signals:
     /// @p room hex; empty for Join and Create; the link for Paste.

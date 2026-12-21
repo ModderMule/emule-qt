@@ -8703,7 +8703,7 @@ Its names are then resolved after the lists you already follow.</source>
 <context>
     <name>eMule::Ed3kOptionsPages</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+674"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+676"/>
         <location line="+11"/>
         <location line="+669"/>
         <location line="+23"/>
@@ -8777,12 +8777,12 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1904"/>
+        <location line="+1905"/>
         <source>Find ed3k nodes in the local network (restarts the node)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1902"/>
+        <location line="-1903"/>
         <source>Node lists for the first contact, one ed3k:nodes link per line:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8807,7 +8807,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1954"/>
+        <location line="+1960"/>
         <location line="+34"/>
         <source>Not valid</source>
         <translation type="unfinished"></translation>
@@ -8833,12 +8833,12 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2348"/>
+        <location line="-2354"/>
         <source>Runs the ed3k node (packmule) in the core, on the eD2K UDP port or one of its own. It finds other nodes over Kad and serves the shared files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-463"/>
+        <location line="-465"/>
         <source>Nitroflare: the user hash from the account&apos;s settings page. The password stays the premium key for downloads.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8883,7 +8883,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+452"/>
+        <location line="+454"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9164,12 +9164,12 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+5"/>
         <location line="+7"/>
-        <location line="+1766"/>
+        <location line="+1772"/>
         <source> credits/MiB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1772"/>
+        <location line="-1778"/>
         <source>Never pay (receipts only)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9403,12 +9403,12 @@ Its names are then resolved after the lists you already follow.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1640"/>
+        <location line="+1646"/>
         <source>not read yet</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1638"/>
+        <location line="-1644"/>
         <source>The credit ledger cannot be reached: transfers go on without high speed, proxy downloads are paused.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9919,7 +9919,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+400"/>
+        <location line="+401"/>
         <source>Other networks of a download</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9949,12 +9949,22 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+5"/>
+        <source>Keep the hoster block writes on shutdown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Downloaded blocks still waiting for the disk are written before the program exits, instead of being dropped and downloaded again. Exit can take longer on a slow disk (network or cloud folder).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+232"/>
         <source>Not reachable</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-974"/>
+        <location line="-980"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10196,7 +10206,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+142"/>
+        <location line="+143"/>
         <source>No speed limits for ed3k peers in the local network</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10216,7 +10226,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+130"/>
         <source>Log in at %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10284,7 +10294,7 @@ The check goes on by itself; the login is kept for later.</source>
         </translation>
     </message>
     <message>
-        <location line="-622"/>
+        <location line="-628"/>
         <source>Download through these multi-hosters</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10360,7 +10370,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+427"/>
+        <location line="+433"/>
         <source>No password stored</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10370,12 +10380,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-287"/>
+        <location line="-292"/>
         <source>Warning: Do not change these settings unless you know what you are doing. Otherwise you can easily make things worse for yourself. eMule will run fine without adjusting any of these settings.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-662"/>
+        <location line="-663"/>
         <source>Hides the %1 window. Its downloads joined with ed3k are listed in the Transfers window and still use this network and its settings there.
 
 Downloads not joined with ed3k get paused while this is on and are resumed when it is switched off.
@@ -10395,7 +10405,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+606"/>
+        <location line="+607"/>
         <source>Hashing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10421,13 +10431,13 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-227"/>
-        <location line="+227"/>
+        <location line="-228"/>
+        <location line="+228"/>
         <source>Never</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1848"/>
+        <location line="-1849"/>
         <source>Credits ledger</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10487,17 +10497,17 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+419"/>
+        <location line="+425"/>
         <source>Login captcha not solved: press Check again, or add a captcha solver</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-296"/>
+        <location line="-301"/>
         <source>While the free RAM is below this share of the total, only block hashes in use stay in RAM.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2060"/>
+        <location line="-2061"/>
         <source>Publish a new version of my updatable ed3k folders when they change</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10507,7 +10517,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2062"/>
+        <location line="+2063"/>
         <source>Connection</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10598,7 +10608,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+41"/>
         <source>Autostart highspeed download</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10678,7 +10688,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1307"/>
+        <location line="-1313"/>
         <source>ed3k</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10828,11 +10838,12 @@ Files already shared keep their key; move them in Shared Files.</source>
         <location line="-132"/>
         <location line="+135"/>
         <location line="+557"/>
+        <location line="+384"/>
         <source>Hoster</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-557"/>
+        <location line="-941"/>
         <location line="+274"/>
         <location line="+279"/>
         <source>User</source>
@@ -12001,19 +12012,19 @@ Buyers see it is no longer sold; passes held still work until they end. The file
 <context>
     <name>eMule::Ed3kRoomList</name>
     <message>
-        <location filename="../src/gui/panels/Ed3kRoomList.cpp" line="+34"/>
-        <location line="+117"/>
+        <location filename="../src/gui/panels/Ed3kRoomList.cpp" line="+35"/>
+        <location line="+121"/>
         <source>Join by link...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-116"/>
-        <location line="+122"/>
+        <location line="-120"/>
+        <location line="+126"/>
         <source>Create...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-112"/>
+        <location line="-116"/>
         <source>Room</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12038,12 +12049,22 @@ Buyers see it is no longer sold; passes held still work until they end. The file
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+113"/>
         <source>Paste room link</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+5"/>
+        <source>Mute</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>New posts only turn the tab and the row blue: no &quot;!&quot; on the toolbar, no alert or sound, and a closed tab stays closed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Recommend to friends</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12103,6 +12124,11 @@ Buyers see it is no longer sold; passes held still work until they end. The file
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>muted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+5"/>
         <source>Waiting for hiding to be on</source>
         <translation type="unfinished"></translation>
@@ -12131,7 +12157,7 @@ Buyers see it is no longer sold; passes held still work until they end. The file
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-82"/>
+        <location line="-89"/>
         <source>Open</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12141,7 +12167,7 @@ Buyers see it is no longer sold; passes held still work until they end. The file
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>Copy link</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18014,7 +18040,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2035"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2073"/>
         <source>Select an IRC nick.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18025,7 +18051,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1793"/>
+        <location line="-1831"/>
         <source>Connecting</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18035,7 +18061,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+222"/>
+        <location line="+256"/>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18046,12 +18072,12 @@ Nick can be changed again in Options-&gt;IRC.</source>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+517"/>
+        <location line="+519"/>
         <source>Connect</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-502"/>
+        <location line="-504"/>
         <source>* Disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18077,7 +18103,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
     </message>
     <message>
         <location line="+34"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+547"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+553"/>
         <source>* %1 is now known as %2</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18109,22 +18135,28 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+67"/>
-        <location line="+685"/>
+        <location line="+689"/>
         <source>Nick</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-612"/>
+        <location line="-614"/>
         <source>Status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="-560"/>
+        <location line="+571"/>
         <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="-574"/>
+        <source>New messages only turn the tab blue: no &quot;!&quot; on the toolbar, no alert or sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+591"/>
         <source>Smileys</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18194,7 +18226,7 @@ Please choose another:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+380"/>
+        <location line="+382"/>
         <source>Nick (%1)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18205,7 +18237,7 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+33"/>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+538"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+543"/>
         <source>Nick : %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18265,7 +18297,34 @@ Please choose another:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-938"/>
+        <location line="+310"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+754"/>
+        <source>* Chat muted: new messages only turn its tab blue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+0"/>
+        <source>* Chat unmuted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>* Channel muted: new messages only turn its tab blue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>* Channel unmuted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Muted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="-1703"/>
         <location line="+63"/>
         <source>Public: anyone with the link</source>
         <translation type="unfinished"></translation>
@@ -18415,19 +18474,19 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+314"/>
-        <location line="+77"/>
-        <location line="+143"/>
+        <location line="+320"/>
+        <location line="+80"/>
+        <location line="+145"/>
         <location line="+47"/>
         <location line="+5"/>
         <location line="+13"/>
         <location line="+6"/>
-        <location line="+725"/>
+        <location line="+728"/>
         <source>ed3k room</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1329"/>
+        <location line="-1343"/>
         <source>Join the ed3k room &quot;%1&quot;?
 
 Other members see your nick and posts; your node takes part in passing the room&apos;s posts on.</source>
@@ -18444,7 +18503,7 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+135"/>
+        <location line="+141"/>
         <source>* %1 has left the room</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18559,7 +18618,7 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+23"/>
         <source>The recommendation was not changed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18579,7 +18638,7 @@ Other members see your nick and posts; your node takes part in passing the room&
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+83"/>
         <location line="+100"/>
         <source>* Not posted: %1</source>
         <translation type="unfinished"></translation>
@@ -18602,7 +18661,7 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+391"/>
+        <location line="+394"/>
         <source>Hidden posts - %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18617,12 +18676,22 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-652"/>
+        <location line="+296"/>
+        <source>* Room muted: new posts only turn its tab blue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>* Room unmuted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-951"/>
         <source>Images and videos (*.png *.jpg *.jpeg *.gif *.webp *.mp4 *.webm)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-721"/>
+        <location line="-732"/>
         <source>Also allow small files: text, NZB, DLC and torrent</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18632,7 +18701,7 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+721"/>
+        <location line="+732"/>
         <source>Images, videos and small files (*.png *.jpg *.jpeg *.gif *.webp *.mp4 *.webm *.txt *.nzb *.dlc *.torrent)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18683,34 +18752,35 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1800"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+0"/>
         <source>Mute</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+6"/>
         <source>Import admit...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+294"/>
+        <location line="+297"/>
         <source>Admit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-292"/>
-        <location line="+436"/>
+        <location line="-295"/>
+        <location line="+439"/>
         <source>Ban (30 days)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-419"/>
+        <location line="-422"/>
         <source>Banned members...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+169"/>
+        <location line="+172"/>
         <source>The media and history limits were not set</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18741,7 +18811,7 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-372"/>
+        <location line="-375"/>
         <source>Remove moderator</source>
         <translation type="unfinished"></translation>
     </message>
@@ -18844,7 +18914,7 @@ Post anyway?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+52"/>
         <source>* This private chat has more than two members: someone passed its link on</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31416,7 +31486,7 @@ The files will remain on disk.</source>
 <context>
     <name>eMule::SharedHashingView</name>
     <message>
-        <location filename="../src/gui/panels/SharedHashingView.cpp" line="+78"/>
+        <location filename="../src/gui/panels/SharedHashingView.cpp" line="+80"/>
         <source>Hashing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31436,7 +31506,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+24"/>
         <source>File Name</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31461,7 +31531,12 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+0"/>
+        <source>Networks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+175"/>
         <source>&amp;Open File</source>
         <translation type="unfinished"></translation>
     </message>

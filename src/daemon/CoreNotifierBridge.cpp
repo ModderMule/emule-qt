@@ -3,6 +3,7 @@
 
 #include "CoreNotifierBridge.h"
 #include "ipc/CborSerializers.h"
+#include "Ed3kBridge.h"
 #include "SharedFileRows.h"
 #include "IpcServer.h"
 
@@ -99,7 +100,12 @@ CoreNotifierBridge::CoreNotifierBridge(IpcServer* ipcServer, QObject* parent)
             return;
         // Hashing count and progress for the Shared Files header; the hash queue has no signal
         if (theApp.sharedFileList) {
-            const HashProgress progress = theApp.sharedFileList->hashProgress();
+            HashProgress progress = theApp.sharedFileList->hashProgress();
+            // ed3k's own queue (files eD2K knows already) counts too: one entry for its disks
+            if (const auto ed3k = Ed3kBridge::hashingBytes(); ed3k.files > 0) {
+                progress.files += static_cast<int>(ed3k.files);
+                progress.disks.push_back({&m_hashEta, ed3k.done, ed3k.left});
+            }
             m_hashEta.sample(progress, static_cast<qint64>(getTickCount()));
             const std::array<qint64, 5> state{progress.files, progress.percent(), m_hashEta.secondsLeft(),
                                               theApp.sharedFileList->failedHashCount(),

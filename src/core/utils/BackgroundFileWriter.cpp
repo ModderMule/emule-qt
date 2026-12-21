@@ -153,6 +153,17 @@ void BackgroundFileWriter::flush(const QString& path)
     m_idle.wait(lock, [&] { return !m_jobs.contains(path) && (!lane.writing || *lane.writing != path); });
 }
 
+void BackgroundFileWriter::flushUnder(const QString& dir)
+{
+    const QString prefix = QDir::cleanPath(dir) + u'/';
+    const auto under = [&prefix](const QString& p) { return p.startsWith(prefix); };
+    std::unique_lock lock(m_mutex);
+    m_idle.wait(lock, [&] {
+        return std::ranges::none_of(m_jobs, [&under](const auto& j) { return under(j.first); })
+               && std::ranges::none_of(m_lanes, [&under](const Lane& l) { return l.writing && under(*l.writing); });
+    });
+}
+
 bool BackgroundFileWriter::failed(const QString& path) const
 {
     std::lock_guard lock(m_mutex);

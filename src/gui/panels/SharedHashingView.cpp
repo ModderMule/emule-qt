@@ -8,6 +8,7 @@
 #include "controls/AbstractListView.h"
 #include "controls/PartBarPainter.h"
 #include "controls/SortableItems.h"
+#include "utils/ClientIcons.h"
 #include "utils/FileMissingNotice.h"
 #include "utils/MenuUtils.h"
 #include "utils/StatusBarNotifier.h"
@@ -26,7 +27,6 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPointer>
-#include <QSet>
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QTreeWidget>
@@ -40,10 +40,12 @@ using Ipc::IpcMsgType;
 
 namespace {
 
-enum Col { ColName, ColFolder, ColSize, ColProgress, ColStatus };
+enum Col { ColName, ColFolder, ColSize, ColProgress, ColStatus, ColNetworks };
 constexpr int kPercentRole = Qt::UserRole;
 constexpr int kPathRole = Qt::UserRole + 1;   ///< on ColName: the core's path
 constexpr int kRefreshMs = 1000;
+/// GetHashingFiles row `net`: the queue it is in (eD2K's, or ed3k's own)
+enum Net { NetEd2k = 0, NetEd3k = 1 };
 /// GetHashingFiles state
 enum State { Reading = 0, OnWorker = 1, Waiting = 2, FullRehash = 3 };
 
@@ -82,6 +84,17 @@ QString stateText(int state)
     }
 }
 
+/// The networks of bit set @p nets (1 << Net), as the upload list draws them.
+QList<TransferNet> hashNets(int nets)
+{
+    QList<TransferNet> list;
+    if (nets & (1 << NetEd2k))
+        list << TransferNet::Ed2k;
+    if (nets & (1 << NetEd3k))
+        list << TransferNet::Ed3k;
+    return list;
+}
+
 } // namespace
 
 SharedHashingView::SharedHashingView(QWidget* parent)
@@ -91,7 +104,7 @@ SharedHashingView::SharedHashingView(QWidget* parent)
     layout->setContentsMargins(0, 0, 0, 0);
     auto* list = new ListTreeWidget;
     m_list = list;
-    m_list->setHeaderLabels({tr("File Name"), tr("Folder"), tr("Size"), tr("Progress"), tr("Status")});
+    m_list->setHeaderLabels({tr("File Name"), tr("Folder"), tr("Size"), tr("Progress"), tr("Status"), tr("Networks")});
     m_list->setRootIsDecorated(false);
     m_list->setAlternatingRowColors(true);
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -99,7 +112,7 @@ SharedHashingView::SharedHashingView(QWidget* parent)
     m_list->setItemDelegateForColumn(ColProgress, new HashProgressDelegate(m_list));
     m_list->setSortingEnabled(true);
     list->setDefaultSort(ColStatus, Qt::AscendingOrder);   // the files being read on top
-    list->bindColumns(QStringLiteral("sharedHashing"), {260, 260, 90, 140, 110});
+    list->bindColumns(QStringLiteral("sharedHashing"), {260, 260, 90, 140, 110, 60});
     list->setDescendingFirst({ColSize, ColProgress});
     layout->addWidget(m_list);
 
@@ -173,14 +186,20 @@ void SharedHashingView::showRows(const QCborArray& rows, qint64 total)
         item->setData(column, role, value);
         return true;
     };
-    QSet<QString> seen;
+    // path → networks hashing it: a file can be in eD2K's and ed3k's queue at once
+    QHash<QString, int> seen;
     seen.reserve(rows.size());
     for (const auto& v : rows) {
         const QCborMap m = v.toMap();
         const QString path = m.value(QStringLiteral("path")).toString();
-        if (path.isEmpty() || seen.contains(path))
+        if (path.isEmpty())
             continue;
-        seen.insert(path);
+        const int net = 1 << std::clamp<int>(static_cast<int>(m.value(QStringLiteral("net")).toInteger()), NetEd2k, NetEd3k);
+        if (const auto it = seen.find(path); it != seen.end()) {
+            *it |= net;   // the first row's progress stays
+            continue;
+        }
+        seen.insert(path, net);
         QTreeWidgetItem*& item = m_items[path];
         if (!item) {
             item = new SortableTreeItem;
@@ -205,6 +224,14 @@ void SharedHashingView::showRows(const QCborArray& rows, qint64 total)
         }
         if (setCell(item, ColStatus, SortRole, state))
             item->setText(ColStatus, stateText(state));
+    }
+    for (const auto& [path, nets] : seen.asKeyValueRange()) {
+        QTreeWidgetItem* item = m_items.value(path);
+        const QList<TransferNet> list = hashNets(nets);
+        if (!item || !setCell(item, ColNetworks, SortRole, transferNetsText(list)))
+            continue;
+        item->setIcon(ColNetworks, transferNetsIcon(list));
+        item->setToolTip(ColNetworks, transferNetsText(list));
     }
     for (auto it = m_items.begin(); it != m_items.end();) {
         if (seen.contains(it.key())) {

@@ -457,7 +457,9 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
     for (const QCborValue& v : before)
         if (const QString room = v.toMap().value(QStringLiteral("room")).toString(); !present.contains(room)) {
             theUiState.setRoomTabClosed(room, false);
+            theUiState.setRoomMuted(room, false);
             m_closedRooms.remove(room);
+            m_roomActivity.remove(room);
             markRead(Ed3kRoomTab::keyOf(room));
             theUiState.forgetRoomRead(room);
         }
@@ -495,6 +497,10 @@ void IrcPanel::onEd3kRoomPost(const IpcMessage& msg)
     if (!countsAsUnread(tab->row(), p) || (readUpTo > 0 ? p.sent <= readUpTo : p.sent < recent)) {
         if (!m_unread.contains(key))
             rememberRoomRead(key);
+        return;
+    }
+    if (theUiState.roomMuted(room)) {
+        noteMutedRoomPost(room);   // blue only: no "!", alert or sound
         return;
     }
     // one missed while away (synced late): unread, no sound
@@ -687,6 +693,9 @@ void IrcPanel::onEd3kRoomAction(int action, const QString& room)
     case A::AdmitKey:
         admitEd3kMember(room, {});
         break;
+    case A::Mute:
+        setEd3kRoomMuted(room, !theUiState.roomMuted(room));
+        break;
     case A::NewGeneration:
         moderateEd3kMember(room, int(Moderation::NewGeneration), {});
         break;
@@ -786,10 +795,12 @@ Ed3kRoomTab* IrcPanel::ensureRoomTab(const QString& room, bool show)
         ch.topicView = tab->topicView();
         ch.room = tab;
         tab->fillNicks(ch.nicks);
-        m_tabWidget->addTab(tab, skinIcon(QStringLiteral(":/icons/SearchKad.ico")), ch.name);
+        const int idx = m_tabWidget->addTab(tab, skinIcon(QStringLiteral(":/icons/SearchKad.ico")), ch.name);
         m_channels[Ed3kRoomTab::keyOf(room)] = ch;
+        setMutedTip(idx, theUiState.roomMuted(room));
         theUiState.setRoomTabClosed(room, false);
         m_closedRooms.remove(room);
+        m_roomActivity.remove(room);
         updateRoomListUnread();
         if (m_ipc)
             m_ipc->requestEd3kRoomPosts(room, [self = QPointer<IrcPanel>(this),
@@ -1232,6 +1243,9 @@ void IrcPanel::showEd3kInvites(const QCborArray& invites)
                 m_ipc->declineEd3kRoomInvite(id);
         });
         m_inviteBoxes.insert(id, box);
+        // invites alert even from a muted room: a question to us, not a room post; only come with
+        // chatRoomPrivateMessages on, a muted member's are dropped in the core
+        // (Ed3kRooms::onInvite)
         if (const QString room = m.value(QStringLiteral("room")).toString(); roomTab(room) || m_closedRooms.contains(room))
             noteMessage(Ed3kRoomTab::keyOf(room), true);
         else
@@ -1673,6 +1687,10 @@ void IrcPanel::noteUnreadRoomPosts(Ed3kRoomTab* tab)
     const bool unread = std::ranges::any_of(tab->posts(), [&](const Ed3kRoomTab::Post& p) {
         return p.sent > readUpTo && countsAsUnread(tab->row(), p);
     });
+    if (unread && theUiState.roomMuted(tab->room())) {
+        noteMutedRoomPost(tab->room());
+        return;
+    }
     // no sound: these came while the GUI was off
     if (!unread || markUnread(key))
         rememberRoomRead(key);
@@ -1706,6 +1724,10 @@ void IrcPanel::noteClosedRoomPost(const QString& room, const QCborMap& map)
         return;
     }
     closed->insert(p.id);
+    if (theUiState.roomMuted(room)) {
+        noteMutedRoomPost(room);
+        return;
+    }
     if (p.sent < recent) {
         markUnread(key);
         return;
@@ -1760,7 +1782,9 @@ void IrcPanel::checkClosedRoom(const QString& room)
             }
         }
         // as noteUnreadRoomPosts: no sound, and a room without a mark starts read
-        if (unread)
+        if (unread && theUiState.roomMuted(room))
+            self->noteMutedRoomPost(room);
+        else if (unread)
             self->markUnread(Ed3kRoomTab::keyOf(room));
         else if (readUpTo <= 0 && closed->isEmpty())
             theUiState.setRoomReadUpTo(room, std::max(newest, QDateTime::currentSecsSinceEpoch()));
@@ -1772,12 +1796,60 @@ void IrcPanel::updateRoomListUnread()
     if (!m_roomList)
         return;
     QSet<QString> unread;
+    QSet<QString> activity;
     for (auto it = m_closedRooms.cbegin(); it != m_closedRooms.cend(); ++it)
         if (m_unread.contains(Ed3kRoomTab::keyOf(it.key())))
             unread.insert(it.key());
-    m_roomList->setUnread(unread);
+        else if (m_roomActivity.contains(it.key()))
+            activity.insert(it.key());
+    m_roomList->setUnread(unread, activity);
+    const QColor color = !unread.isEmpty()   ? roleColor(TextRole::Error)
+                       : !activity.isEmpty() ? roleColor(TextRole::Info)
+                                             : QColor();
     if (const int idx = findTab(kRoomListKey); idx >= 0 && idx != m_tabWidget->currentIndex())
-        m_tabWidget->tabBar()->setTabTextColor(idx, unread.isEmpty() ? QColor() : roleColor(TextRole::Error));
+        m_tabWidget->tabBar()->setTabTextColor(idx, color);
+}
+
+void IrcPanel::noteMutedRoomPost(const QString& room)
+{
+    const QString key = Ed3kRoomTab::keyOf(room);
+    const int idx = findTab(key);
+    if (idx < 0) {
+        // no tab: never opened for it, the row goes blue; the read mark stays till opened
+        m_roomActivity.insert(room);
+        updateRoomListUnread();
+        return;
+    }
+    markActivity(key);
+    if (isVisible() && idx == m_tabWidget->currentIndex())
+        rememberRoomRead(key);
+}
+
+void IrcPanel::setEd3kRoomMuted(const QString& room, bool on)
+{
+    theUiState.setRoomMuted(room, on);
+    const QString key = Ed3kRoomTab::keyOf(room);
+    const int idx = findTab(key);
+    const bool current = idx >= 0 && idx == m_tabWidget->currentIndex();
+    if (on && m_unread.remove(key)) {
+        // unread so far: blue now, the "!" goes when no other chat is unread
+        if (m_unread.isEmpty())
+            emit unreadChanged(false);
+        if (idx < 0)
+            m_roomActivity.insert(room);
+        else if (!current)
+            m_tabWidget->tabBar()->setTabTextColor(idx, roleColor(TextRole::Info));
+    } else if (!on && m_roomActivity.remove(room)) {
+        markUnread(key);   // red again, no sound
+    }
+    setMutedTip(idx, on);
+    if (m_roomList)
+        m_roomList->setRooms(m_roomList->rooms());   // "muted" in Kind
+    updateRoomListUnread();
+    if (roomRow(room).value(QStringLiteral("privateChat")).toBool())
+        appendInfo(key, on ? tr("* Chat muted: new messages only turn its tab blue") : tr("* Chat unmuted"));
+    else
+        appendInfo(key, on ? tr("* Room muted: new posts only turn its tab blue") : tr("* Room unmuted"));
 }
 
 void IrcPanel::rememberRoomRead(const QString& key)

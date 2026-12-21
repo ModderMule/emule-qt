@@ -63,6 +63,7 @@ private slots:
     void linuxSyscall_namesTheFile();
     void backgroundWriter_newestWinsAndReadsBack();
     void backgroundWriter_discardDropsQueued();
+    void backgroundWriter_flushUnderSkipsOtherFolders();
     void backgroundWriter_producedOnWorker();
     void atomicFile_replacesWholeLeavesNoTemp();
     void atomicFile_cancelKeepsOldFile();
@@ -376,6 +377,39 @@ void tst_StallWatchdog::backgroundWriter_discardDropsQueued()
     QVERIFY(!QFile::exists(one));
     QVERIFY(!QFile::exists(nested));
     QCOMPARE(fileBytes(kept), QByteArray("k"));
+}
+
+void tst_StallWatchdog::backgroundWriter_flushUnderSkipsOtherFolders()
+{
+    // a stop's flush of the ed3k state: never behind a .part.met save on a slow temp mount
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString slow = dir.filePath(QStringLiteral("temp/1.hoster.part.met"));
+    const QString state = dir.filePath(QStringLiteral("ed3k/shared-index.dat"));
+    const QString beside = dir.filePath(QStringLiteral("ed3kother/x.dat"));
+    std::binary_semaphore release(0);
+    std::atomic<bool> slowDone{false};
+    BackgroundFileWriter writer;
+    writer.write(slow, "m", [&](const QString& p, const QByteArray& d) {
+        release.acquire();
+        slowDone = BackgroundFileWriter::saveFile(p, d);
+        return slowDone.load();
+    });
+    writer.write(state, "s", &BackgroundFileWriter::saveFile);
+    writer.flushUnder(dir.filePath(QStringLiteral("ed3k")));
+    QCOMPARE(fileBytes(state), QByteArray("s"));
+    QVERIFY(!slowDone.load());   // still held: not waited for
+    std::binary_semaphore releaseBeside(0);
+    writer.write(beside, "b", [&releaseBeside](const QString& p, const QByteArray& d) {
+        releaseBeside.acquire();
+        return BackgroundFileWriter::saveFile(p, d);
+    });
+    writer.flushUnder(dir.filePath(QStringLiteral("ed3k")));   // a name prefix is no folder
+    release.release();
+    releaseBeside.release();
+    writer.flush();
+    QCOMPARE(fileBytes(slow), QByteArray("m"));
+    QCOMPARE(fileBytes(beside), QByteArray("b"));
 }
 
 void tst_StallWatchdog::backgroundWriter_producedOnWorker()

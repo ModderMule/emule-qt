@@ -249,6 +249,7 @@ private:
     /// Other networks of a download's sets: ed3kJoinAskFiles, ed3kJoinPremiumHostersOnly
     QTreeWidgetItem* m_joinAskFilesItem = nullptr;
     QTreeWidgetItem* m_joinPremiumItem = nullptr;
+    QTreeWidgetItem* m_hosterKeepWritesItem = nullptr;   ///< Hoster: ed3kHosterKeepWritesAtStop
 
     // General
     QLabel* m_runningLabel = nullptr;

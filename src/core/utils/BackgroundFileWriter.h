@@ -63,6 +63,9 @@ public:
     void flush();
     /// Waits until what is queued for @p path is written: a reader of the file itself
     void flush(const QString& path);
+    /// Waits until what is queued for every path under the folder @p dir is written; the
+    /// other paths (a slow temp mount) go on meanwhile.
+    void flushUnder(const QString& dir);
     /// The last write of @p path failed after its retries and nothing newer is queued:
     /// the caller writes it again (e.g. on its next save).
     [[nodiscard]] bool failed(const QString& path) const;

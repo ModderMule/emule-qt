@@ -828,6 +828,9 @@ private:
     void dropWrites(Entry& e, bool wait = true);
     /// Waits for the item's queued writes: its file is read, renamed or served next.
     void settleWrites(Entry& e);
+    /// Shutdown with keepWritesAtStop: every queued write lands and its done() runs (the
+    /// block counts) before stop() releases the items, which would drop them.
+    void landWritesAtStop();
     /// @p next once its queued writes landed; false, none queued: the caller goes on now
     bool afterWrites(Entry& e, std::function<void(Entry&)> next);
     /// dropWrites() + the item's file removed on the writer thread, then @p rmdirs if empty.

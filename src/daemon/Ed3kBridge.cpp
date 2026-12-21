@@ -416,6 +416,43 @@ void appendSharedCounts([[maybe_unused]] QCborMap& shared)
 #endif
 }
 
+void appendHashQueue([[maybe_unused]] QCborArray& rows, [[maybe_unused]] qsizetype limit,
+                     [[maybe_unused]] qint64& total)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!s_shared || !s_shared->isEnabled())
+        return;
+    total += static_cast<qint64>(s_shared->hashingFiles());
+    if (limit <= 0)
+        return;
+    for (const auto& row : s_shared->hashQueue(static_cast<std::size_t>(limit))) {
+        QCborMap m;
+        m.insert(QStringLiteral("path"), row.path);
+        m.insert(QStringLiteral("size"), static_cast<qint64>(row.size));
+        m.insert(QStringLiteral("done"), static_cast<qint64>(row.done));
+        // GetHashingFiles states: 0 being read, 2 waiting
+        m.insert(QStringLiteral("state"), row.reading ? 0 : 2);
+        m.insert(QStringLiteral("net"), 1);
+        rows.append(m);
+    }
+#endif
+}
+
+HashingBytes hashingBytes()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!s_shared || !s_shared->isEnabled())
+        return {};
+    const qint64 files = static_cast<qint64>(s_shared->hashingFiles());
+    if (files == 0)
+        return {};
+    const auto b = s_shared->hashBytes();
+    return {files, b.done, b.left};
+#else
+    return {};
+#endif
+}
+
 QHash<QByteArray, QByteArray> sharedRootIndex()
 {
     QHash<QByteArray, QByteArray> index;

@@ -481,6 +481,9 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kHosterShareFiles", "Share finished hoster downloads (and what their archives held) on eD2K/Kad "
                                      "(and ed3k). Off: never shared there, also inside incoming.");
     t << flag("ed3kHosterDeleteArchives", "Delete hoster archives after a good unpack (only with ed3kHosterExtract).");
+    t << advanced(flag("ed3kHosterKeepWritesAtStop", "At shutdown, hoster block writes still queued land on disk "
+                                                     "and count, instead of being dropped and downloaded again. "
+                                                     "Exit waits for the disk."));
     t << flag("ed3kHosterClipboard", "The GUI watches the clipboard for http/https hoster links.");
     t << flag("ed3kHosterLinkGrabber", "Hoster links collect in the Link Grabber (crawled, checked, editable) before downloading.");
     t << flag("ed3kHosterGrabAll", "Click'n'Load, Add Links and DLC files go to the Link Grabber too; search results never do.");

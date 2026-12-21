@@ -143,6 +143,16 @@ void UiState::load(const QString& configDir)
             for (const auto& item : ct)
                 m_closedRoomTabs << QString::fromStdString(item.as<std::string>(std::string{}));
         }
+        if (auto mr = root["mutedRooms"]; mr && mr.IsSequence()) {
+            m_mutedRooms.clear();
+            for (const auto& item : mr)
+                m_mutedRooms << QString::fromStdString(item.as<std::string>(std::string{}));
+        }
+        if (auto mc = root["mutedIrcChannels"]; mc && mc.IsSequence()) {
+            m_mutedIrcChannels.clear();
+            for (const auto& item : mc)
+                m_mutedIrcChannels << QString::fromStdString(item.as<std::string>(std::string{}));
+        }
         // Older builds kept only the options dialog's size, under keys of its own
         if (const QSize legacy(root["optionsWidth"].as<int>(0), root["optionsHeight"].as<int>(0));
             legacy.width() > 0 && legacy.height() > 0 && !m_dialogSizes.contains(QStringLiteral("OptionsDialog")))
@@ -438,6 +448,19 @@ void UiState::save(const QString& configDir)
         out << YAML::Key << "closedRoomTabs" << YAML::Value << YAML::BeginSeq;
         for (const QString& room : m_closedRoomTabs)
             out << room.toStdString();
+        out << YAML::EndSeq;
+    }
+
+    if (!m_mutedRooms.isEmpty()) {
+        out << YAML::Key << "mutedRooms" << YAML::Value << YAML::BeginSeq;
+        for (const QString& room : m_mutedRooms)
+            out << room.toStdString();
+        out << YAML::EndSeq;
+    }
+    if (!m_mutedIrcChannels.isEmpty()) {
+        out << YAML::Key << "mutedIrcChannels" << YAML::Value << YAML::BeginSeq;
+        for (const QString& key : m_mutedIrcChannels)
+            out << key.toStdString();
         out << YAML::EndSeq;
     }
 

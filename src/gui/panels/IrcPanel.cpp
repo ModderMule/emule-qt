@@ -323,6 +323,40 @@ void IrcPanel::onTabCloseRequested(int index)
     }
 }
 
+void IrcPanel::onTabContextMenu(const QPoint& pos)
+{
+    QTabBar* bar = m_tabWidget->tabBar();
+    const int idx = bar->tabAt(pos);
+    const QWidget* w = idx >= 0 ? m_tabWidget->widget(idx) : nullptr;
+    auto it = m_channels.cbegin();
+    while (it != m_channels.cend() && (!w || it->widget != w))
+        ++it;
+    if (it == m_channels.cend()
+        || (it->type != IrcChannel::Normal && it->type != IrcChannel::Private && it->type != IrcChannel::Ed3kRoom))
+        return;
+    const QString key = it.key();
+    const QString room = it->room ? it->room->room() : QString();
+    const bool muted = room.isEmpty() ? theUiState.ircChannelMuted(key) : theUiState.roomMuted(room);
+
+    QMenu menu(this);
+    QAction* mute = menu.addAction(skinIcon(QStringLiteral(":/icons/Spam.ico")), tr("Mute"));
+    mute->setCheckable(true);
+    mute->setChecked(muted);
+    mute->setToolTip(tr("New messages only turn the tab blue: no \"!\" on the toolbar, no alert or sound"));
+    menu.setToolTipsVisible(true);
+    menu.addSeparator();
+    QAction* close = menu.addAction(tr("Close"));
+    QAction* picked = menu.exec(bar->mapToGlobal(pos));
+    if (picked == mute) {
+        if (room.isEmpty())
+            setIrcChannelMuted(key, !muted);
+        else
+            setEd3kRoomMuted(room, !muted);
+    } else if (picked == close) {
+        closeChannel(key);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // IRC signal handlers
 // ---------------------------------------------------------------------------
@@ -845,6 +879,8 @@ void IrcPanel::setupUi()
 
     connect(m_tabWidget, &QTabWidget::currentChanged, this, &IrcPanel::onTabChanged);
     connect(m_tabWidget, &QTabWidget::tabCloseRequested, this, &IrcPanel::onTabCloseRequested);
+    m_tabWidget->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_tabWidget->tabBar(), &QWidget::customContextMenuRequested, this, &IrcPanel::onTabContextMenu);
 
     m_splitter->addWidget(rightWidget);
 
@@ -1163,6 +1199,8 @@ int IrcPanel::ensureChannelTab(const QString& name, IrcChannel::Type type)
 
     const int idx = m_tabWidget->addTab(ch.widget,
         skinIcon(QStringLiteral(":/icons/IRC.ico")), name);
+    if (type == IrcChannel::Normal || type == IrcChannel::Private)
+        setMutedTip(idx, theUiState.ircChannelMuted(key));
 
     m_channels[key] = ch;
     return idx;
@@ -2048,6 +2086,9 @@ QString IrcPanel::askIrcNick(const QString& start)
 
 void IrcPanel::noteMessage(const QString& key, bool mention)
 {
+    // muted channel/private chat: markActivity's blue only, read when on screen
+    if (theUiState.ircChannelMuted(key) && m_channels.value(key).type != IrcChannel::Ed3kRoom)
+        return;
     if (!markUnread(key) || !window()->isActiveWindow())
         emit messageArrived(mention);
 }
@@ -2075,6 +2116,30 @@ void IrcPanel::markRead(const QString& key)
         emit unreadChanged(false);
     updateRoomListUnread();
     rememberRoomRead(key);
+}
+
+void IrcPanel::setIrcChannelMuted(const QString& key, bool on)
+{
+    theUiState.setIrcChannelMuted(key, on);
+    const int idx = findTab(key);
+    if (on && m_unread.remove(key)) {
+        // unread so far: blue now, the "!" goes when no other chat is unread
+        if (m_unread.isEmpty())
+            emit unreadChanged(false);
+        if (idx >= 0 && idx != m_tabWidget->currentIndex())
+            m_tabWidget->tabBar()->setTabTextColor(idx, roleColor(TextRole::Info));
+    }
+    setMutedTip(idx, on);
+    if (m_channels.value(key).type == IrcChannel::Private)
+        appendInfo(key, on ? tr("* Chat muted: new messages only turn its tab blue") : tr("* Chat unmuted"));
+    else
+        appendInfo(key, on ? tr("* Channel muted: new messages only turn its tab blue") : tr("* Channel unmuted"));
+}
+
+void IrcPanel::setMutedTip(int idx, bool muted)
+{
+    if (idx >= 0)
+        m_tabWidget->setTabToolTip(idx, muted ? tr("Muted") : QString());
 }
 
 } // namespace eMule

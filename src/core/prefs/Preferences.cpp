@@ -3665,6 +3665,8 @@ bool Preferences::applyEd3kHosterKey(Ed3kHosterPrefs& h, const QString& key, con
         h.shareFiles = val.toBool(h.shareFiles);
     else if (key == QLatin1StringView("ed3kHosterDeleteArchives"))
         h.deleteArchives = val.toBool(h.deleteArchives);
+    else if (key == QLatin1StringView("ed3kHosterKeepWritesAtStop"))
+        h.keepWritesAtStop = val.toBool(h.keepWritesAtStop);
     else if (key == QLatin1StringView("ed3kHosterClipboard"))
         h.clipboard = val.toBool(h.clipboard);
     else if (key == QLatin1StringView("ed3kHosterLinkGrabber"))
@@ -5432,6 +5434,7 @@ QCborMap Preferences::toIpcMap() const
         prefs.insert(QStringLiteral("ed3kHosterExtract"), h.extract);
         prefs.insert(QStringLiteral("ed3kHosterShareFiles"), h.shareFiles);
         prefs.insert(QStringLiteral("ed3kHosterDeleteArchives"), h.deleteArchives);
+        prefs.insert(QStringLiteral("ed3kHosterKeepWritesAtStop"), h.keepWritesAtStop);
         prefs.insert(QStringLiteral("ed3kHosterClipboard"), h.clipboard);
         prefs.insert(QStringLiteral("ed3kHosterLinkGrabber"), h.linkGrabber);
         prefs.insert(QStringLiteral("ed3kHosterGrabAll"), h.grabAll);
@@ -7675,6 +7678,7 @@ bool Preferences::load(const QString& filePath)
                 h.extract = ho["extract"].as<bool>(h.extract);
                 h.shareFiles = ho["shareFiles"].as<bool>(h.shareFiles);
                 h.deleteArchives = ho["deleteArchives"].as<bool>(h.deleteArchives);
+                h.keepWritesAtStop = ho["keepWritesAtStop"].as<bool>(h.keepWritesAtStop);
                 h.clipboard = ho["clipboard"].as<bool>(h.clipboard);
                 h.linkGrabber = ho["linkGrabber"].as<bool>(h.linkGrabber);
                 h.grabAll = ho["grabAll"].as<bool>(h.grabAll);
@@ -9411,6 +9415,7 @@ QByteArray Preferences::encode(const QString& filePath) const
         out << YAML::Key << "extract" << YAML::Value << h.extract;
         out << YAML::Key << "shareFiles" << YAML::Value << h.shareFiles;
         out << YAML::Key << "deleteArchives" << YAML::Value << h.deleteArchives;
+        out << YAML::Key << "keepWritesAtStop" << YAML::Value << h.keepWritesAtStop;
         out << YAML::Key << "clipboard" << YAML::Value << h.clipboard;
         out << YAML::Key << "linkGrabber" << YAML::Value << h.linkGrabber;
         out << YAML::Key << "grabAll" << YAML::Value << h.grabAll;

@@ -169,6 +169,8 @@ private slots:
     void onSendClicked();
     void onTabChanged(int index);
     void onTabCloseRequested(int index);
+    /// Right click on a channel or ed3k room tab: Mute.
+    void onTabContextMenu(const QPoint& pos);
 
     // IRC signals
     void onIrcConnected();
@@ -242,6 +244,10 @@ private:
     bool markUnread(const QString& key);
     /// Tab @p key read or gone.
     void markRead(const QString& key);
+    /// IRC channel mute (UiState, GUI only): messages only turn the tab blue.
+    void setIrcChannelMuted(const QString& key, bool on);
+    /// "Muted" tooltip on tab @p idx.
+    void setMutedTip(int idx, bool muted);
     void playIrcSound(const QString& fileName);
     [[nodiscard]] QString formatTimestamp() const;
     [[nodiscard]] QString renderMircCodes(QStringView text, MircFormat& fmt) const;
@@ -302,6 +308,10 @@ private:
     void checkClosedRoom(const QString& room);
     /// Closed rooms with unread posts: red row and red "Rooms (ed3k)" tab.
     void updateRoomListUnread();
+    /// A post of a muted room: blue tab, or blue row without a tab; read when on screen.
+    void noteMutedRoomPost(const QString& room);
+    /// Room mute (UiState, GUI only): unread goes blue on mute, red again on unmute.
+    void setEd3kRoomMuted(const QString& room, bool on);
     /// Room tab @p key read: its newest post is the read mark.
     void rememberRoomRead(const QString& key);
     /// Posts @p text in the active room tab.
@@ -404,6 +414,7 @@ private:
     QHash<QString, QPointer<QWidget>> m_inviteBoxes;   ///< invite id -> its question (§2.7); null: closed
     QSet<QString> m_chatsNotAlone;   ///< private chats whose third member was told
     QHash<QString, QSet<QString>> m_closedRooms;   ///< joined room without a tab -> its unread post ids
+    QSet<QString> m_roomActivity;   ///< muted rooms (hex) without a tab that got posts: blue rows
 
     // CTCP SOUND playback, created on first use
     QMediaPlayer* m_soundPlayer = nullptr;

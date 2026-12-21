@@ -176,6 +176,23 @@ public:
     [[nodiscard]] Counts counts() const;
     /// Files being hashed now (one per disk at most).
     [[nodiscard]] int hashingNow() const { return int(m_hashingVolumes.size()); }
+    /// Files waiting for or in a hash; no walk of all files (counts() walks them).
+    [[nodiscard]] std::size_t hashingFiles() const { return hashQueueSize() + m_hashingVolumes.size(); }
+    /// One file of hashQueue(): read now, or waiting for its disk.
+    struct HashQueueRow {
+        QString path;
+        std::uint64_t size = 0;
+        std::uint64_t done = 0;   ///< bytes read, reading only
+        bool reading = false;
+    };
+    /// Files being read first, then the waiting ones; at most @p limit rows (Shared Files › Hashing).
+    [[nodiscard]] std::vector<HashQueueRow> hashQueue(std::size_t limit) const;
+    /// This hash run in bytes: read (whole files + reads going on), left (reads + queue).
+    struct HashBytes {
+        std::uint64_t done = 0;
+        std::uint64_t left = 0;
+    };
+    [[nodiscard]] HashBytes hashBytes() const;
     /// Tests: which disk a directory counts as (default: DiskLoadLimiter::volumeKey).
     void setVolumeKeyFn(std::function<QString(const QString& dir)> fn)
     {
@@ -429,6 +446,14 @@ private:
     /// disk → md4s waiting; one file per disk in m_hashingVolumes
     std::map<QString, std::deque<QByteArray>> m_hashQueues;
     std::set<QString> m_hashingVolumes;
+    /// disk → the file being read there: the progress line names one that reads slowly
+    struct HashRead {
+        QString path;
+        std::uint64_t size = 0;
+        std::shared_ptr<FileStep> step;
+        QElapsedTimer since;
+    };
+    std::map<QString, HashRead> m_hashReads;
     std::map<QString, QString> m_volumeOfDir;
     std::function<QString(const QString&)> m_volumeKeyFn;
     /// read by SideSink factories on hashing workers
@@ -438,6 +463,9 @@ private:
     int m_runFiles = 0;
     qint64 m_runBytes = 0;
     QElapsedTimer m_runTimer;
+    /// bytes read (whole files + those in progress) at the last progress line, and when
+    qint64 m_loggedBytes = 0;
+    QElapsedTimer m_loggedAt;
     /// the count after the share list's first full scan was logged (per start)
     bool m_scanLogged = false;
     /// pruneCacheLater(): a check in flight; when the last one started (0: none yet)

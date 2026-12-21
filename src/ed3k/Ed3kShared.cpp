@@ -56,6 +56,8 @@ constexpr qsizetype kMediaTagMax = 128;
 constexpr qsizetype kCodecMax = 32;
 /// the index while hashing: rewritten at most this often (values are on disk at once)
 constexpr int kHashRunSaveDelayMs = 30'000;
+/// a file read this long is named in the progress line (a cloud mount: minutes per file)
+constexpr qint64 kSlowHashReadMs = 2 * 60 * 1000;
 /// queued `ed2k` ALIAS records per main-thread turn, and the pause between turns
 constexpr int kAliasBatch = 32;
 constexpr int kAliasDrainMs = 20;
@@ -268,6 +270,7 @@ void Ed3kShared::start()
         return;
     beginStart();
     m_hashingVolumes.clear();
+    m_hashReads.clear();
     m_scanLogged = false;
     flushStoppedSave();   // primed while stopped: on disk before the reload
     loadCache();
@@ -321,11 +324,12 @@ void Ed3kShared::stop()
     m_members.clear();
     m_hashQueues.clear();
     m_hashingVolumes.clear();
+    m_hashReads.clear();
     m_runTimer.invalidate();
     m_suspects.clear();
     m_recheckTimer.stop();
     pumpSession();
-    flushBlobWrites();   // index on disk once stopped (see Ed3kSession::stop)
+    flushBlobWritesOnStop(stateDir(m_configDir));   // index on disk once stopped (see Ed3kSession::stop)
 }
 
 void Ed3kShared::setEnabled(bool on)
@@ -1228,6 +1232,8 @@ void Ed3kShared::hashNext()
                 m_runTimer.start();
                 m_runFiles = 0;
                 m_runBytes = 0;
+                m_loggedBytes = 0;
+                m_loggedAt.start();
                 logInfo(QStringLiteral("hashing %1 file(s)").arg(hashQueueSize() + 1));
             }
             if (f.mtimeMs != kMtimeUnknown) {
@@ -1255,8 +1261,11 @@ void Ed3kShared::startHash(const QByteArray& md4, const QString& path, qint64 mt
     fileTimer.start();
     const auto f = m_files.find(md4);   // removed meanwhile: onHashed sees to it
     const bool withEd2k = f != m_files.end() && wantsEd2k(f->second) && m_ed2kHashing;
+    auto step = std::make_shared<FileStep>();
+    m_hashReads[volume] = HashRead{path, f != m_files.end() ? f->second.entry.size : 0, step, fileTimer};
     hashInBackground(path, [this, md4, path, mtime, fileTimer, volume](std::optional<FileHash> hashed) {
         m_hashingVolumes.erase(volume);
+        m_hashReads.erase(volume);
         if (hashed) {
             ++m_runFiles;
             m_runBytes += static_cast<qint64>(hashed->size);
@@ -1269,7 +1278,7 @@ void Ed3kShared::startHash(const QByteArray& md4, const QString& path, qint64 mt
         if (m_hashingVolumes.empty())
             endHashRun();
         pumpSession();
-    }, withEd2k);
+    }, withEd2k, std::move(step));
 }
 
 void Ed3kShared::onHashed(const QByteArray& md4, const QString& path, qint64 mtimeMs, const std::optional<FileHash>& hashed)
@@ -1864,10 +1873,24 @@ void Ed3kShared::logHashProgress()
 {
     if (!m_runTimer.isValid())
         return;
-    const double secs = static_cast<double>(std::max<qint64>(1, m_runTimer.elapsed())) / 1000.0;
-    logInfo(QStringLiteral("hashing: %1 file(s) done, %2 left, %3 MiB/s")
+    // was: whole files over the whole run only: a 3 GB file read from a cloud mount for
+    // minutes showed "0 done, 60 MiB/s" (the run's fast start), as if stuck
+    qint64 bytes = m_runBytes;
+    QStringList slow;
+    for (const auto& [volume, r] : m_hashReads) {
+        const int permille = r.step ? r.step->permille.load(std::memory_order_relaxed) : 0;
+        bytes += qint64(r.size * std::uint64_t(permille) / 1000);
+        if (r.since.isValid() && r.since.elapsed() >= kSlowHashReadMs)
+            slow << QStringLiteral("\"%1\" %2 % after %3 min")
+                        .arg(argStr(QFileInfo(r.path).fileName()), argStr(permille / 10), argStr(r.since.elapsed() / 60000));
+    }
+    const double secs = static_cast<double>(std::max<qint64>(1, m_loggedAt.isValid() ? m_loggedAt.restart() : m_runTimer.elapsed())) / 1000.0;
+    const qint64 now = std::max<qint64>(0, bytes - m_loggedBytes);
+    m_loggedBytes = bytes;
+    logInfo(QStringLiteral("hashing: %1 file(s) done, %2 left, %3 MiB/s%4")
                 .arg(argStr(m_runFiles), argStr(hashQueueSize() + m_hashingVolumes.size()),
-                     argFmt(static_cast<double>(m_runBytes >> 20) / secs, 0, 'f', 1)));
+                     argFmt(static_cast<double>(now >> 20) / secs, 0, 'f', 1),
+                     argStr(slow.isEmpty() ? QString() : QStringLiteral("; reading ") + slow.join(QStringLiteral(", ")))));
 }
 
 Ed3kShared::Counts Ed3kShared::counts() const
@@ -1883,6 +1906,42 @@ Ed3kShared::Counts Ed3kShared::counts() const
             ++c.hashing;
     }
     return c;
+}
+
+std::vector<Ed3kShared::HashQueueRow> Ed3kShared::hashQueue(std::size_t limit) const
+{
+    std::vector<HashQueueRow> rows;
+    for (const auto& [volume, r] : m_hashReads) {
+        if (rows.size() >= limit)
+            return rows;
+        const int permille = r.step ? r.step->permille.load(std::memory_order_relaxed) : 0;
+        rows.push_back({r.path, r.size, r.size * std::uint64_t(permille) / 1000, true});
+    }
+    for (const auto& [volume, queue] : m_hashQueues)
+        for (const QByteArray& md4 : queue) {
+            if (rows.size() >= limit)
+                return rows;
+            // popped lazily: removed or no longer queued ones stay until hashNext
+            if (const auto it = m_files.find(md4); it != m_files.end() && it->second.queued)
+                rows.push_back({it->second.entry.path, it->second.entry.size, 0, false});
+        }
+    return rows;
+}
+
+Ed3kShared::HashBytes Ed3kShared::hashBytes() const
+{
+    HashBytes b{.done = static_cast<std::uint64_t>(std::max<qint64>(0, m_runBytes))};
+    for (const auto& [volume, r] : m_hashReads) {
+        const int permille = r.step ? r.step->permille.load(std::memory_order_relaxed) : 0;
+        const std::uint64_t read = r.size * std::uint64_t(permille) / 1000;
+        b.done += read;
+        b.left += r.size - std::min(read, r.size);
+    }
+    for (const auto& [volume, queue] : m_hashQueues)
+        for (const QByteArray& md4 : queue)
+            if (const auto it = m_files.find(md4); it != m_files.end() && it->second.queued)
+                b.left += it->second.entry.size;
+    return b;
 }
 
 std::size_t Ed3kShared::hashQueueSize() const
@@ -1957,7 +2016,7 @@ void Ed3kShared::flushStoppedSave()
     if (!std::exchange(m_stoppedDirty, false))
         return;
     saveCache();
-    flushBlobWrites();
+    flushBlobWritesOnStop(stateDir(m_configDir));
 }
 
 Ed3kShared::Hashed& Ed3kShared::remember(const QByteArray& md4, const QString& path, qint64 mtimeMs, const FileHash& hashed)

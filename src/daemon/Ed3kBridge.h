@@ -64,6 +64,16 @@ void appendSharedInfo(QCborMap& details, const QByteArray& md4);
 [[nodiscard]] QHash<QByteArray, QByteArray> sharedRootIndex();
 /// Network Info: `ed3kTotal`, `ed3kHashing`, `ed3kPublished` while sharing is on.
 void appendSharedCounts(QCborMap& shared);
+/// Shared Files › Hashing: ed3k's own hash queue (files eD2K knows already), up to @p limit
+/// GetHashingFiles rows with `net` 1; @p total gets its file count.
+void appendHashQueue(QCborArray& rows, qsizetype limit, qint64& total);
+/// The same for the Hashing count: files waiting or read, and their bytes (done, left).
+struct HashingBytes {
+    qint64 files = 0;
+    quint64 done = 0;
+    quint64 left = 0;
+};
+[[nodiscard]] HashingBytes hashingBytes();
 
 /// Candidate files (#320); set by DaemonApp, null when absent.
 void setCandidates(ed3k::Ed3kCandidates* candidates);

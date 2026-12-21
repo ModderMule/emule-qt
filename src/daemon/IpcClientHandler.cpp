@@ -2085,8 +2085,11 @@ void IpcClientHandler::handleGetHashingFiles(const IpcMessage& msg)
             m.insert(QStringLiteral("state"), static_cast<int>(row.state));
             rows.append(m);
         }
-        reply.insert(QStringLiteral("total"), theApp.sharedFileList->getHashingCount());
     }
+    // ed3k hashes the files eD2K knows already in its own queue; rows `net` 1
+    qint64 total = theApp.sharedFileList ? theApp.sharedFileList->getHashingCount() : 0;
+    Ed3kBridge::appendHashQueue(rows, static_cast<qsizetype>(limit) - rows.size(), total);
+    reply.insert(QStringLiteral("total"), total);
     reply.insert(QStringLiteral("rows"), rows);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, reply));
 }
