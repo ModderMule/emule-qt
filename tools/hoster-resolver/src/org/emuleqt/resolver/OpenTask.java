@@ -105,6 +105,7 @@ final class OpenTask extends Task {
             download();
         } finally {
             BY_LINK.remove(link);
+            DownloadRate.report(id, null);
         }
     }
 
@@ -174,7 +175,8 @@ final class OpenTask extends Task {
             final long tick = System.nanoTime() + (limit > 0 ? 200 : 500) * 1000000L;
             while (d.isAlive() && System.nanoTime() < tick) {
                 final long to = limit;
-                d.join(to <= 0 ? 100 : 5);
+                // a speed limit: JD's speed manager writes 0 to each connection every 2 s
+                d.join(to > 0 ? 5 : DownloadRate.limited() ? 10 : 100);
                 throttle(d.downloadInterface(), part);
             }
             final DownloadInterface di = d.downloadInterface();
@@ -326,17 +328,23 @@ final class OpenTask extends Task {
     /**
      * Holds the transfer at the limit: the connection stays open, read at a byte a second. JD's
      * throttle grants a second's worth at once, so near the limit it gets what is left to it.
+     * The daemon's speed limit (DownloadRate) on top: the tighter of both.
      */
     private void throttle(final DownloadInterface di, final File part) {
-        if (di == null || muxed) {
+        if (di == null) {
+            DownloadRate.report(id, null);
             return;
         }
-        final long to = limit;
+        // muxed (HLS through ffmpeg): no position limit, the speed limit holds where JD's connections read
+        final long to = muxed ? 0 : limit;
         final long left = to <= 0 ? Long.MAX_VALUE : to - loaded(part);
         final int rate = left > (64L << 20) ? 0 : left <= 0 ? 1 : (int) Math.max(left, 64 << 10);
         try {
-            for (final org.appwork.utils.net.throttledconnection.ThrottledConnection c : di.getManagedConnetionHandler().getConnections()) {
-                c.setLimit(rate);
+            final List<org.appwork.utils.net.throttledconnection.ThrottledConnection> conns = di.getManagedConnetionHandler().getConnections();
+            DownloadRate.report(id, conns);
+            for (final org.appwork.utils.net.throttledconnection.ThrottledConnection c : conns) {
+                final int speed = DownloadRate.shareOf(c);
+                c.setLimit(rate == 0 ? speed : speed == 0 ? rate : Math.min(rate, speed));
             }
         } catch (final Throwable ignore) {
             // not an HTTP transfer

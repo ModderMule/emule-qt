@@ -192,10 +192,12 @@ IPFilterDialog::IPFilterDialog(IpcClient* ipc, QWidget* parent)
     resize(720, 360);
 
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(new QLabel(tr("IP filters:"), this));
+    auto* listLabel = new QLabel(tr("&IP filters:"), this);
+    layout->addWidget(listLabel);
 
     m_model = new IpFilterModel(this);
     m_view = new ListTableView(this);
+    listLabel->setBuddy(m_view);
     m_view->setModel(m_model);
     m_view->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_view->setSelectionMode(QAbstractItemView::ExtendedSelection);

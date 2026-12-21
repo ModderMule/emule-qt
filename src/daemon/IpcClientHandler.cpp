@@ -2602,6 +2602,7 @@ void IpcClientHandler::handleAddDownloadSource(const IpcMessage& msg)
     }
 
     bool added = false;
+    QString why;
     if (msg.fieldBool(1)) {
         added = theApp.downloadQueue->addUserUrlSource(file, msg.fieldString(2));
     } else {
@@ -2616,13 +2617,14 @@ void IpcClientHandler::handleAddDownloadSource(const IpcMessage& msg)
             port = host.mid(host.lastIndexOf(u':') + 1).toUShort();
             host = host.mid(1, host.indexOf(u']') - 1);
         }
-        added = theApp.downloadQueue->addUserSource(file, host, port);
+        added = theApp.downloadQueue->addUserSource(file, host, port, &why);
     }
 
     if (added)
         sendMessage(IpcMessage::makeResult(msg.seqId(), true));
     else
-        sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("The source was not accepted")));
+        sendMessage(IpcMessage::makeError(msg.seqId(), 400,
+            why.isEmpty() ? QStringLiteral("The source was not accepted") : why));
 }
 
 void IpcClientHandler::handleSetDownloadSourceLimit(const IpcMessage& msg)

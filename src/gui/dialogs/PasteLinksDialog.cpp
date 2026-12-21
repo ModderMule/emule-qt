@@ -19,7 +19,7 @@ PasteTextDialog::Chrome pasteLinksChrome(const QStringList& categories,
 {
     PasteTextDialog::Chrome chrome{TransferPanel::pasteLinksText(),
                                    QStringLiteral(":/icons/eD2kLinkPaste.ico"),
-                                   PasteLinksDialog::tr("eD2K Links:"),
+                                   PasteLinksDialog::tr("eD&2K Links:"),
                                    PasteLinksDialog::tr("Paste one or more ed2k:// links here, one per line..."),
                                    PasteLinksDialog::tr("Download")};
     // without "New..." only when there is a category to pick (MFC hides its tabs then)

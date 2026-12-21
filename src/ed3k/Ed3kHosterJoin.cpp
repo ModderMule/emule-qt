@@ -19,6 +19,7 @@
 #include "utils/CounterRate.h"
 #include "utils/HosterLinkPrivacy.h"
 #include "utils/OtherFunctions.h"
+#include "utils/ShutdownFlag.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -1572,6 +1573,12 @@ int Ed3kHosterJoin::runningOpens(const QString& site) const
     }) + std::ranges::count_if(m_ownSamples, [&](const auto& s) {
         return siteOf(QUrl(s.second.url).host().toLower()) == site;
     }));
+}
+
+bool Ed3kHosterJoin::anyOpenRunning() const
+{
+    return !m_ownSamples.empty()
+        || std::ranges::any_of(m_asks, [](const auto& a) { return a.second.kind == ED3K_LINK_OPEN && !a.second.ended; });
 }
 
 QString Ed3kHosterJoin::siteOfOpen(Ed3kResolver::TaskId task) const
@@ -5064,9 +5071,12 @@ void Ed3kHosterJoin::launchScan()
             removeOldScratch(scratch);
         flushBlobWrites();   // a .met still queued is listed too
         auto found = std::make_shared<ScanFound>();
-        for (const QString& metPath : metFilesIn(dirs, kMetSuffix, /*subfolders*/ true))
+        for (const QString& metPath : metFilesIn(dirs, kMetSuffix, /*subfolders*/ true)) {
+            if (shuttingDown())
+                return;   // 1000s of .met on a slow mount held the exit 90 s; stop() dropped it anyway
             if (!keys.contains(QFileInfo(metPath).fileName().chopped(kMetSuffix.size())))
                 found->mets.emplace_back(metPath, readMet(metPath));
+        }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(), [self, gen, forStart, found] {
                 if (self)

@@ -1837,7 +1837,7 @@ Download it again?</source>
     </message>
     <message>
         <location line="+0"/>
-        <source>Cancel</source>
+        <source>&amp;Cancel</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4126,7 +4126,7 @@ M	compressed data not completely downloaded yet
     </message>
     <message>
         <location line="+12"/>
-        <source>Open Incoming Folder</source>
+        <source>&amp;Open Incoming Folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -8703,9 +8703,9 @@ Its names are then resolved after the lists you already follow.</source>
 <context>
     <name>eMule::Ed3kOptionsPages</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+670"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+674"/>
         <location line="+11"/>
-        <location line="+664"/>
+        <location line="+669"/>
         <location line="+23"/>
         <location line="+19"/>
         <location line="+3"/>
@@ -8715,7 +8715,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-764"/>
+        <location line="-769"/>
         <source>The ledger contract is an address: 0x and 40 hexadecimal digits.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8742,12 +8742,12 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+4"/>
         <location line="+27"/>
-        <location line="+158"/>
+        <location line="+163"/>
         <source>Random</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-174"/>
+        <location line="-179"/>
         <source>Test Ports</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8772,17 +8772,17 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+31"/>
         <source>Finding nodes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1887"/>
+        <location line="+1904"/>
         <source>Find ed3k nodes in the local network (restarts the node)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1885"/>
+        <location line="-1902"/>
         <source>Node lists for the first contact, one ed3k:nodes link per line:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8807,7 +8807,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1937"/>
+        <location line="+1954"/>
         <location line="+34"/>
         <source>Not valid</source>
         <translation type="unfinished"></translation>
@@ -8833,12 +8833,12 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2326"/>
+        <location line="-2348"/>
         <source>Runs the ed3k node (packmule) in the core, on the eD2K UDP port or one of its own. It finds other nodes over Kad and serves the shared files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-459"/>
+        <location line="-463"/>
         <source>Nitroflare: the user hash from the account&apos;s settings page. The password stays the premium key for downloads.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8883,7 +8883,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+448"/>
+        <location line="+452"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8914,7 +8914,7 @@ Its names are then resolved after the lists you already follow.</source>
     </message>
     <message>
         <location line="+19"/>
-        <location line="+812"/>
+        <location line="+817"/>
         <location line="+6"/>
         <location line="+9"/>
         <location line="+13"/>
@@ -8924,7 +8924,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-848"/>
+        <location line="-853"/>
         <source>One port for eD2K and ed3k, and a user hash that tells eD2K peers this client also speaks ed3k.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8964,24 +8964,25 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+70"/>
         <source> days</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-30"/>
-        <location line="+7"/>
-        <location line="+24"/>
+        <location line="-34"/>
+        <location line="+9"/>
+        <location line="+26"/>
+        <location line="+906"/>
         <source>no limit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-35"/>
+        <location line="-946"/>
         <source>Limits</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Open ed3k connections at most. When full, a new one closes the connection idle the longest; transfers are never closed for it. 0 = no limit.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8991,7 +8992,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>ed3k sources per download at most, counting queued sources and those waiting while another of your downloads uses them. Over it, waiting ones are dropped first; a queued one goes to another of your downloads waiting for that source, if any. Downloading sources stay. A limit set on a file replaces it. 0 = no limit.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9001,7 +9002,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>Fetched or opened node lists older than this are refused. The node list that comes with eMule Qt has no limit.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9163,12 +9164,12 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+5"/>
         <location line="+7"/>
-        <location line="+1749"/>
+        <location line="+1766"/>
         <source> credits/MiB</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1755"/>
+        <location line="-1772"/>
         <source>Never pay (receipts only)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9314,13 +9315,13 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+1"/>
         <location line="+6"/>
-        <location line="+896"/>
+        <location line="+911"/>
         <location line="+114"/>
         <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1006"/>
+        <location line="-1021"/>
         <source>Followed name lists (the first one wins)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9402,12 +9403,12 @@ Its names are then resolved after the lists you already follow.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1623"/>
+        <location line="+1640"/>
         <source>not read yet</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1621"/>
+        <location line="-1638"/>
         <source>The credit ledger cannot be reached: transfers go on without high speed, proxy downloads are paused.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9697,6 +9698,36 @@ Export?</source>
     </message>
     <message>
         <location line="+3"/>
+        <source> %</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Kept for hoster downloads while eD2K, ed3k, Usenet and BitTorrent download too; they come first. When they leave the download limit idle, hoster downloads take more.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Share of the download limit:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source> KB/s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Download speed of all hoster downloads together at most, on top of their share of the download limit.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Download speed at most:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Off: a link that asks for a puzzle is skipped and shows &quot;Needs you&quot;; another link of the file is tried. Retry asks again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9823,7 +9854,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+74"/>
         <source>JDownloader: not installed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9888,7 +9919,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+398"/>
+        <location line="+400"/>
         <source>Other networks of a download</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9923,17 +9954,17 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-972"/>
+        <location line="-974"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1313"/>
+        <location line="-1333"/>
         <source>&lt;p&gt;eD2K, ed3k and torrent downloads short of sources also try files of other networks (ed3k, eD2K, torrents) that have exactly the same size and a like name. Search results found on eD2K and as a torrent are shown as one row.&lt;/p&gt;&lt;p&gt;This is weaker than an ALIAS record. An ALIAS is signed by somebody who had the complete file, or checked its data, under both hashes. It is found by the exact hash, also when the file was renamed. A candidate is only a guess: nobody says that it is the same file, a renamed copy is not found, and the search shows the file name to the networks asked. So ALIAS records are tried first.&lt;/p&gt;&lt;p&gt;The hash you added always wins: a candidate may only fetch two parts (or pieces) until its data passes that hash. If it turns out to be another file, it is discarded and the download goes on without it. It needs the space of a second copy meanwhile. Not used while hiding. eD2K downloads need the option above too.&lt;/p&gt;</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1388"/>
+        <location line="+1408"/>
         <source>Captcha solver services solve the puzzles of hosters for a small fee each. An account needs credit at the service. Logins stay on this computer: never sent to another node, never logged.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9984,8 +10015,8 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1269"/>
-        <location line="+1280"/>
+        <location line="-1284"/>
+        <location line="+1295"/>
         <location line="+165"/>
         <location line="+33"/>
         <location line="+45"/>
@@ -10165,7 +10196,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="+142"/>
         <source>No speed limits for ed3k peers in the local network</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10253,7 +10284,7 @@ The check goes on by itself; the login is kept for later.</source>
         </translation>
     </message>
     <message>
-        <location line="-620"/>
+        <location line="-622"/>
         <source>Download through these multi-hosters</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10329,7 +10360,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+425"/>
+        <location line="+427"/>
         <source>No password stored</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10344,7 +10375,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-660"/>
+        <location line="-662"/>
         <source>Hides the %1 window. Its downloads joined with ed3k are listed in the Transfers window and still use this network and its settings there.
 
 Downloads not joined with ed3k get paused while this is on and are resumed when it is switched off.
@@ -10364,7 +10395,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+604"/>
+        <location line="+606"/>
         <source>Hashing</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10390,13 +10421,13 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-225"/>
-        <location line="+225"/>
+        <location line="-227"/>
+        <location line="+227"/>
         <source>Never</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1831"/>
+        <location line="-1848"/>
         <source>Credits ledger</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10426,7 +10457,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+550"/>
+        <location line="+565"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10456,7 +10487,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+417"/>
+        <location line="+419"/>
         <source>Login captcha not solved: press Check again, or add a captcha solver</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10466,7 +10497,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2038"/>
+        <location line="-2060"/>
         <source>Publish a new version of my updatable ed3k folders when they change</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10476,7 +10507,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2040"/>
+        <location line="+2062"/>
         <source>Connection</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10647,7 +10678,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1290"/>
+        <location line="-1307"/>
         <source>ed3k</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10672,7 +10703,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+21"/>
         <source>Show image puzzles (captchas)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10698,12 +10729,12 @@ Files already shared keep their key; move them in Shared Files.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+641"/>
+        <location line="+643"/>
         <source>Browse...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-639"/>
+        <location line="-641"/>
         <source>Java program</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10734,27 +10765,27 @@ Files already shared keep their key; move them in Shared Files.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+226"/>
+        <location line="+228"/>
         <source>Publish hoster links</source>
         <translation>Publish hoster links</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-226"/>
         <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster.</source>
         <translation>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster.</translation>
     </message>
     <message>
-        <location line="+220"/>
+        <location line="+222"/>
         <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
         <translation>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-217"/>
         <source>Accounts</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1043"/>
+        <location line="-1061"/>
         <source>Open Router</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10764,7 +10795,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+51"/>
         <source>Fetch node lists automatically when few nodes answer</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10774,7 +10805,7 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+862"/>
+        <location line="+875"/>
         <source>Check hoster links on search automatically</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10794,22 +10825,22 @@ Files already shared keep their key; move them in Shared Files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-119"/>
-        <location line="+122"/>
-        <location line="+555"/>
+        <location line="-132"/>
+        <location line="+135"/>
+        <location line="+557"/>
         <source>Hoster</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-555"/>
-        <location line="+272"/>
+        <location line="-557"/>
+        <location line="+274"/>
         <location line="+279"/>
         <source>User</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-551"/>
-        <location line="+272"/>
+        <location line="-553"/>
+        <location line="+274"/>
         <location line="+279"/>
         <location line="+4"/>
         <source>Status</source>
@@ -14803,11 +14834,12 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
     </message>
     <message>
         <location line="+15"/>
+        <location line="+39"/>
         <source>&amp;Take over</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-35"/>
         <source>&amp;Cleanup</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14817,12 +14849,7 @@ Its files go to a folder of the set&apos;s own, below the incoming folder.</sour
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
-        <source>Take over</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
+        <location line="+36"/>
         <source>Copy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16276,12 +16303,7 @@ Towards it: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+54"/>
-        <source>Preview</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+27"/>
+        <location line="+81"/>
         <source>Enable Credit Proxy Download...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16504,7 +16526,22 @@ Towards it: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+66"/>
+        <source>Pre&amp;view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>&amp;Pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>&amp;Resume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
         <location line="+168"/>
         <location line="+5"/>
         <source>Disable Credit Proxy Download</source>
@@ -16726,17 +16763,7 @@ Towards it: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
-        <source>Pause</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Resume</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-734"/>
+        <location line="-666"/>
         <location line="+765"/>
         <source>Remove</source>
         <translation type="unfinished"></translation>
@@ -17383,17 +17410,17 @@ The window closes by itself when a captcha solver service is faster.</source>
     <name>eMule::IPFilterDialog</name>
     <message>
         <location filename="../src/gui/dialogs/IPFilterDialog.cpp" line="+191"/>
-        <location line="+104"/>
+        <location line="+106"/>
         <source>IP Filter</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-100"/>
-        <source>IP filters:</source>
+        <location line="-102"/>
+        <source>&amp;IP filters:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+24"/>
         <source>Total IP filters:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17513,22 +17540,22 @@ The window closes by itself when a captcha solver service is faster.</source>
     </message>
     <message>
         <location line="+12"/>
-        <source>Add Imports...</source>
+        <source>&amp;Add Imports...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Retry Selected</source>
+        <source>&amp;Retry Selected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Remove Selected</source>
+        <source>Re&amp;move Selected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Close</source>
+        <source>&amp;Close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -17875,7 +17902,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpFilterModel</name>
     <message>
-        <location filename="../src/gui/dialogs/IPFilterDialog.cpp" line="-348"/>
+        <location filename="../src/gui/dialogs/IPFilterDialog.cpp" line="-350"/>
         <source>Start</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20175,12 +20202,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2009"/>
+        <location line="+2019"/>
         <source>eD2K: Disconnected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1911"/>
+        <location line="-1921"/>
         <source>Kad: Connected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20196,7 +20223,7 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1914"/>
+        <location line="+1924"/>
         <source>Kad: Disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20260,12 +20287,7 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2192"/>
-        <source>Open Incoming Folder...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+18"/>
+        <location line="-2184"/>
         <source>Import Downloads (eM,eD,ON)...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20511,18 +20533,18 @@ Router: %6</source>
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1709"/>
+        <location line="+1719"/>
         <source>Up: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1708"/>
-        <location line="+1713"/>
+        <location line="-1718"/>
+        <location line="+1723"/>
         <source>Down: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1667"/>
+        <location line="-1677"/>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20657,7 +20679,12 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+14"/>
+        <source>&amp;Open Incoming Folder...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Open Downloads Folder in Browser</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20726,12 +20753,12 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2090"/>
+        <location line="+2100"/>
         <source>Open Options</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2003"/>
+        <location line="-2013"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -20771,7 +20798,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+179"/>
+        <location line="+189"/>
         <source>Browse Skins...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20951,7 +20978,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2376"/>
+        <location line="-2386"/>
         <source>Up: %1 (%2)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20961,7 +20988,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1951"/>
+        <location line="+1961"/>
         <source>Built without the hoster resolver, cannot open %1.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21455,12 +21482,12 @@ Turn it on under Options → BitTorrent, then try again.</source>
     </message>
     <message>
         <location line="-241"/>
-        <source>Send Message</source>
+        <source>Send &amp;Message</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>View Shared Files</source>
+        <source>&amp;View Shared Files</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -28507,7 +28534,7 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
     <name>eMule::PasteLinksDialog</name>
     <message>
         <location filename="../src/gui/dialogs/PasteLinksDialog.cpp" line="+22"/>
-        <source>eD2K Links:</source>
+        <source>eD&amp;2K Links:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -28546,7 +28573,7 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
 <context>
     <name>eMule::PasteTextDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/PasteTextDialog.cpp" line="+48"/>
+        <location filename="../src/gui/dialogs/PasteTextDialog.cpp" line="+49"/>
         <source>optional</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28909,7 +28936,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     <name>eMule::SearchPanel</name>
     <message>
         <location filename="../src/gui/panels/SearchPanel.cpp" line="+446"/>
-        <location line="+1355"/>
+        <location line="+1359"/>
         <location line="+21"/>
         <location line="+668"/>
         <location line="+1732"/>
@@ -28918,27 +28945,17 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3758"/>
+        <location line="-3762"/>
         <source>Close All Searches</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Name:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+27"/>
         <source>Enter search keywords...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Type:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+936"/>
+        <location line="+949"/>
         <location line="+9"/>
         <source>Any</source>
         <translation type="unfinished"></translation>
@@ -29035,12 +29052,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+7"/>
-        <source>Reset</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+45"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+52"/>
         <source>Web results</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29115,12 +29127,27 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="-203"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="-207"/>
         <source>Related</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+208"/>
+        <location line="+144"/>
+        <source>&amp;Name:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>T&amp;ype:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>&amp;Reset</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+39"/>
         <source>Usenet results</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29234,12 +29261,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-776"/>
+        <location line="-780"/>
         <source>Usenet search</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1080"/>
+        <location line="+1084"/>
         <source>%1 results — %2 of %3 indexers</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29314,13 +29341,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-140"/>
-        <location line="+162"/>
-        <source>Details...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-1723"/>
+        <location line="-1705"/>
         <source>Torrent search</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29330,7 +29351,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+398"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+402"/>
         <source>Show results the server found on this network. New eD2K and Kad searches also ask the servers&apos; catalogues of it.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29482,22 +29503,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
-        <source>Comments...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+26"/>
-        <source>Copy eD2K Links</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>Copy eD2K Links (HTML)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+16"/>
+        <location line="+80"/>
         <source>Copy Magnet Links</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29507,9 +29513,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+69"/>
-        <location line="+7"/>
-        <location line="+1205"/>
+        <location line="+1281"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation type="unfinished"></translation>
@@ -29522,7 +29526,44 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="-784"/>
+        <location line="+162"/>
+        <source>&amp;Details...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Comm&amp;ents...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Copy eD2K &amp;Links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Copy eD2K Links (&amp;HTML)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+107"/>
+        <source>C&amp;lose All Search Results</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+7"/>
+        <source>Pre&amp;view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>&amp;Web Services</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+671"/>
         <source>Del removes the highlighted history entry, Ctrl+Del clears the history</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29662,12 +29703,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Close All Search Results</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+26"/>
+        <location line="+34"/>
         <source>Find...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29677,12 +29713,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+27"/>
-        <source>Web Services</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1199"/>
+        <location line="+1226"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30117,12 +30148,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>Copy eD2K Links</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+15"/>
         <source>Paste eD2K Links</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30271,7 +30297,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+662"/>
+        <location line="+295"/>
+        <source>Copy eD2K &amp;Links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+367"/>
         <location line="+2"/>
         <location line="+25"/>
         <location line="+41"/>
@@ -30579,12 +30610,7 @@ Folder:	%13</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-407"/>
-        <source>Open File</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+13"/>
+        <location line="-394"/>
         <location line="+1897"/>
         <location line="+668"/>
         <source>Open Folder</source>
@@ -30596,13 +30622,7 @@ Folder:	%13</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+227"/>
-        <location line="+2367"/>
-        <source>Copy eD2K Links</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-2575"/>
+        <location line="+19"/>
         <location line="+2537"/>
         <source>Delete From Disk</source>
         <translation type="unfinished"></translation>
@@ -30722,19 +30742,7 @@ The file will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
-        <location line="+2378"/>
-        <source>Details...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-2371"/>
-        <location line="+2374"/>
-        <source>Comments...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-2358"/>
+        <location line="+42"/>
         <location line="+2364"/>
         <source>eD2K Links...</source>
         <translation type="unfinished"></translation>
@@ -30807,12 +30815,7 @@ The file will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Web Services</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+81"/>
+        <location line="+89"/>
         <source>Waiting for disk...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31133,7 +31136,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-862"/>
+        <location line="-952"/>
+        <source>&amp;Open File</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+90"/>
         <location line="+2519"/>
         <source>Release</source>
         <translation type="unfinished"></translation>
@@ -31145,7 +31153,30 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2461"/>
+        <location line="-2694"/>
+        <location line="+2378"/>
+        <source>&amp;Details...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2371"/>
+        <location line="+2374"/>
+        <source>Comm&amp;ents...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2364"/>
+        <location line="+2367"/>
+        <source>Copy eD2K &amp;Links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2284"/>
+        <source>&amp;Web Services</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+133"/>
         <source>Rescan the shared directories. Hold %1 to re-read the media information of all shared files instead.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31324,7 +31355,7 @@ The files will remain on disk.</source>
     </message>
     <message>
         <location line="+161"/>
-        <source>Open File</source>
+        <source>&amp;Open File</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -35870,7 +35901,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
     </message>
     <message>
         <location line="+61"/>
-        <source>Preview</source>
+        <source>Pre&amp;view</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -36134,17 +36165,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Pause</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Resume</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+9"/>
         <source>Remove…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36179,8 +36200,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <location line="+371"/>
+        <location line="+373"/>
         <source>Preview</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36190,7 +36210,22 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="-39"/>
+        <source>&amp;Pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+2"/>
+        <source>&amp;Resume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Pre&amp;view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Save Torrent File…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36400,16 +36435,12 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-894"/>
-        <location line="+344"/>
-        <location line="+38"/>
-        <location line="+574"/>
-        <location line="+1610"/>
+        <location line="+62"/>
         <source>Pause</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2631"/>
+        <location line="-1021"/>
         <location line="+409"/>
         <location line="+29"/>
         <location line="+9"/>
@@ -36456,28 +36487,18 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2818"/>
-        <location line="+334"/>
-        <location line="+618"/>
-        <location line="+1606"/>
+        <location line="-1866"/>
         <source>Stop</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2548"/>
-        <location line="+324"/>
-        <location line="+38"/>
-        <location line="+586"/>
-        <location line="+1602"/>
+        <location line="+6"/>
         <source>Resume</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2226"/>
-        <location line="+38"/>
-        <location line="+592"/>
-        <location line="+1598"/>
-        <location line="+4"/>
+        <location line="+6"/>
+        <location line="+1602"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36486,6 +36507,43 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <location line="+271"/>
         <location line="+23"/>
         <source>Preview with</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-369"/>
+        <location line="+344"/>
+        <location line="+38"/>
+        <location line="+2184"/>
+        <source>&amp;Pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2556"/>
+        <location line="+334"/>
+        <location line="+2224"/>
+        <source>&amp;Stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2548"/>
+        <location line="+324"/>
+        <location line="+38"/>
+        <location line="+2188"/>
+        <source>&amp;Resume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2513"/>
+        <location line="+289"/>
+        <source>&amp;Open File</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-279"/>
+        <location line="+2"/>
+        <location line="+277"/>
+        <location line="+23"/>
+        <source>Pre&amp;view</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -36499,7 +36557,27 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+9"/>
+        <location line="+237"/>
+        <location line="+24"/>
+        <location line="+14"/>
+        <location line="+804"/>
+        <location line="+1692"/>
+        <location line="+18"/>
+        <location line="+134"/>
+        <location line="+16"/>
+        <source>&amp;Details...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2929"/>
+        <location line="+227"/>
+        <location line="+24"/>
+        <source>Comme&amp;nts...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-230"/>
         <source>Stop Import parts to file</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36519,7 +36597,14 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-176"/>
+        <location line="-184"/>
+        <location line="+160"/>
+        <location line="+37"/>
+        <source>C&amp;lear Completed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-189"/>
         <location line="+157"/>
         <location line="+19"/>
         <source>Source Handling</source>
@@ -36557,12 +36642,7 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         </translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Copy eD2K Links</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+89"/>
+        <location line="+105"/>
         <source>New...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36574,7 +36654,14 @@ Custom trackers of a public torrent join this list. Del or Backspace removes the
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-40"/>
+        <location line="+38"/>
+        <location line="+2190"/>
+        <source>&amp;Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-2227"/>
         <location line="+37"/>
         <source>Delete</source>
         <translation type="unfinished"></translation>
@@ -36669,12 +36756,7 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>The source %1 was not accepted.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
+        <location line="+19"/>
         <source>cannot import parts.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36715,7 +36797,25 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+617"/>
+        <location line="+49"/>
+        <location line="+141"/>
+        <source>&amp;Add To Friends</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-117"/>
+        <location line="+142"/>
+        <source>Send &amp;Message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-131"/>
+        <location line="+138"/>
+        <source>&amp;View Shared Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+395"/>
         <source>Copy ed3k Folder Link</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36727,7 +36827,19 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-79"/>
+        <location line="-2811"/>
+        <source>Copy eD2K &amp;Links</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+71"/>
+        <location line="+55"/>
+        <location line="+20"/>
+        <source>&amp;Web Services</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2586"/>
         <location line="+132"/>
         <source>cannot view shared files.</source>
         <translation type="unfinished"></translation>
@@ -36828,48 +36940,19 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3315"/>
-        <location line="+289"/>
-        <location line="+635"/>
+        <location line="-2391"/>
         <location line="+834"/>
         <source>Open File</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1748"/>
-        <location line="+2"/>
-        <location line="+277"/>
-        <location line="+23"/>
-        <location line="+626"/>
+        <location line="-820"/>
         <location line="+889"/>
         <source>Preview</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1776"/>
-        <location line="+237"/>
-        <location line="+24"/>
-        <location line="+14"/>
-        <location line="+804"/>
-        <location line="+1692"/>
-        <location line="+18"/>
-        <location line="+134"/>
-        <location line="+16"/>
-        <source>Details...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-2929"/>
-        <location line="+227"/>
-        <location line="+24"/>
-        <source>Comments...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-183"/>
-        <location line="+160"/>
-        <location line="+37"/>
-        <location line="+663"/>
+        <location line="-838"/>
         <source>Clear Completed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -36901,13 +36984,6 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <location line="+10"/>
         <location line="+10"/>
         <source>Search Related Files</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-75"/>
-        <location line="+55"/>
-        <location line="+20"/>
-        <source>Web Services</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -36984,7 +37060,12 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1429"/>
+        <location line="+914"/>
+        <source>Add Sources</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+515"/>
         <location line="+7"/>
         <source>Downloads (%1)</source>
         <translation type="unfinished"></translation>
@@ -37000,25 +37081,7 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+329"/>
-        <location line="+141"/>
-        <source>Add To Friends</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-117"/>
-        <location line="+142"/>
-        <source>Send Message</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-131"/>
-        <location line="+138"/>
-        <source>View Shared Files</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-608"/>
+        <location line="-106"/>
         <source>Uploading (%1)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37474,29 +37537,12 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
-        <location line="+1115"/>
-        <source>Pause</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-1111"/>
-        <location line="+1114"/>
-        <source>Resume</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-1112"/>
+        <location line="+9"/>
         <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Clear Completed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+9"/>
         <location line="+1063"/>
         <source>Pause All</source>
         <translation type="unfinished"></translation>
@@ -37507,12 +37553,7 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>Preview</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+11"/>
         <source>Archive Preview</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37560,12 +37601,7 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+19"/>
-        <source>Open File</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+23"/>
+        <location line="+42"/>
         <source>Open Folder</source>
         <translation type="unfinished"></translation>
     </message>
@@ -37632,8 +37668,35 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <source>Remove Downloads</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location line="-595"/>
+        <location line="+1115"/>
+        <source>&amp;Pause</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1111"/>
+        <location line="+1114"/>
+        <source>&amp;Resume</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1109"/>
+        <source>C&amp;lear Completed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Pre&amp;view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+372"/>
+        <source>&amp;Open File</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
-        <location line="+1"/>
+        <location line="+193"/>
         <source>Remove %n download(s) and delete the files already fetched?</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -37710,6 +37773,10 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+42"/>
+        <source>&amp;Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+4"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>

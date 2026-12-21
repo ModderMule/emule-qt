@@ -13,6 +13,7 @@
 ///     so it must not be treated as a validation failure.
 
 #include "dialogs/AddFriendDialog.h"
+#include "dialogs/AddSourceDialog.h"
 #include "dialogs/CategoryDialog.h"
 #include "dialogs/CollectionCategory.h"
 #include "dialogs/NetworkInfoDialog.h"
@@ -70,6 +71,7 @@ private slots:
     void addFriend_staysOpenUntilTheFriendIsAdded();
     void addFriend_detailsSheetIsWordedAsMfc();
     void addFriend_anEd3kLinkIsConfirmedByTheUser();
+    void addSource_sendsWhatWasTyped();
 
     // --- CollectionViewDialog's category rule --------------------------------
     void collection_findsOrAddsItsCategory();
@@ -668,6 +670,42 @@ void tst_CategoryDialog::collection_findsOrAddsItsCategory()
     // the new one is new: no oldIndex, so nothing is moved into it
     QCOMPARE(extended.at(4).toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Music"));
     QVERIFY(!extended.at(4).toMap().contains(QStringLiteral("oldIndex")));
+}
+
+// MFC CAddSourceDlg::OnBnClickedButton1 (AddSourceDlg.cpp:112-140): "ip:port" or the
+// port field; OK adds what is typed. OK after Add used to send the source twice.
+void tst_CategoryDialog::addSource_sendsWhatWasTyped()
+{
+    struct Sent { bool url; QString text; int port; };
+    const auto run = [](const QString& address, const QString& port, bool viaAdd) {
+        AddSourceDialog dlg(QStringLiteral("f.bin"));
+        QList<Sent> sent;
+        QObject::connect(&dlg, &AddSourceDialog::sourceEntered, &dlg,
+                         [&](bool url, const QString& text, int p) { sent.append({url, text, p}); });
+        const QList<QLineEdit*> fields = dlg.findChildren<QLineEdit*>();
+        fields.at(0)->setText(address);
+        fields.at(1)->setText(port);
+        if (viaAdd) {
+            for (QPushButton* b : dlg.findChildren<QPushButton*>())
+                if (b->text() == QStringLiteral("Add"))
+                    b->click();
+        }
+        dlg.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return sent;
+    };
+
+    auto sent = run(QStringLiteral("203.0.113.9"), QStringLiteral("4662"), false);
+    QCOMPARE(sent.size(), 1);
+    QVERIFY(!sent[0].url);
+    QCOMPARE(sent[0].text, QStringLiteral("203.0.113.9"));
+    QCOMPARE(sent[0].port, 4662);
+
+    sent = run(QStringLiteral("203.0.113.9:4662"), QString(), false);
+    QCOMPARE(sent.size(), 1);
+    QCOMPARE(sent[0].text, QStringLiteral("203.0.113.9:4662"));
+
+    sent = run(QStringLiteral("203.0.113.9"), QStringLiteral("4662"), true);
+    QCOMPARE(sent.size(), 1);
 }
 
 QTEST_MAIN(tst_CategoryDialog)

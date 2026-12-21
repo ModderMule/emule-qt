@@ -80,10 +80,10 @@ ImportDownloadsDialog::ImportDownloadsDialog(IpcClient* ipc, QWidget* parent)
     // --- Buttons ---
     auto* btnLayout = new QHBoxLayout;
 
-    m_addBtn = new QPushButton(tr("Add Imports..."), this);
-    m_retryBtn = new QPushButton(tr("Retry Selected"), this);
-    m_removeBtn = new QPushButton(tr("Remove Selected"), this);
-    m_closeBtn = new QPushButton(tr("Close"), this);
+    m_addBtn = new QPushButton(tr("&Add Imports..."), this);
+    m_retryBtn = new QPushButton(tr("&Retry Selected"), this);
+    m_removeBtn = new QPushButton(tr("Re&move Selected"), this);
+    m_closeBtn = new QPushButton(tr("&Close"), this);
 
     m_retryBtn->setEnabled(false);
     m_removeBtn->setEnabled(false);

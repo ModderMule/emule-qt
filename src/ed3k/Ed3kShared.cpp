@@ -11,6 +11,7 @@
 #include "utils/Opcodes.h"
 #include "utils/DiskLoadLimiter.h"
 #include "utils/FileDate.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/OwnerOnly.h"
 #include "utils/SystemMemory.h"
 #include "utils/ArgStr.h"
@@ -1569,10 +1570,16 @@ void Ed3kShared::pruneCacheLater()
     m_pruning = true;
     QPointer<Ed3kShared> self(this);
     QThreadPool::globalInstance()->start([self, unlisted = std::move(unlisted)]() mutable {
-        std::erase_if(unlisted, [](const auto& u) { return QFileInfo::exists(u.second); });
+        std::vector<std::pair<QByteArray, QString>> gone;
+        for (auto& u : unlisted) {
+            if (shuttingDown())
+                return;   // pruned next start; a half pass posted would keep the rest anyway
+            if (!QFileInfo::exists(u.second))
+                gone.push_back(std::move(u));
+        }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, gone = std::move(unlisted)] {
+            [self, gone = std::move(gone)] {
                 if (self)
                     self->onCachePruned(gone);
             },

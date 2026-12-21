@@ -1988,8 +1988,12 @@ Download it again?</source>
     </message>
     <message>
         <location line="+0"/>
+        <source>&amp;Cancel</source>
+        <translation>취소(&amp;C)</translation>
+    </message>
+    <message>
         <source>Cancel</source>
-        <translation>취소</translation>
+        <translation type="vanished">취소</translation>
     </message>
 </context>
 <context>
@@ -4520,8 +4524,12 @@ M	압축된 데이터가 아직 모두 다운로드되지 않음
     </message>
     <message>
         <location line="+12"/>
+        <source>&amp;Open Incoming Folder</source>
+        <translation>수신 폴더 열기(&amp;O)</translation>
+    </message>
+    <message>
         <source>Open Incoming Folder</source>
-        <translation>수신 폴더 열기</translation>
+        <translation type="vanished">수신 폴더 열기</translation>
     </message>
     <message>
         <location line="+12"/>
@@ -9565,9 +9573,9 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">ed3k 노드는 일반 페이지의 닉네임을 사용합니다: %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+670"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+674"/>
         <location line="+11"/>
-        <location line="+664"/>
+        <location line="+669"/>
         <location line="+23"/>
         <location line="+19"/>
         <location line="+3"/>
@@ -9577,7 +9585,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>ed3k 크레딧</translation>
     </message>
     <message>
-        <location line="-764"/>
+        <location line="-769"/>
         <source>The ledger contract is an address: 0x and 40 hexadecimal digits.</source>
         <translation>원장 컨트랙트는 주소입니다: 0x와 16진수 40자리.</translation>
     </message>
@@ -9632,7 +9640,7 @@ Its names are then resolved after the lists you already follow.</source>
     <message>
         <location line="+4"/>
         <location line="+27"/>
-        <location line="+158"/>
+        <location line="+163"/>
         <source>Random</source>
         <translation>무작위</translation>
     </message>
@@ -9641,7 +9649,7 @@ Its names are then resolved after the lists you already follow.</source>
         <translation type="vanished">ed3k 노드의 UDP 포트입니다(eD2K UDP 포트가 아님). 변경하면 노드가 다시 시작됩니다.</translation>
     </message>
     <message>
-        <location line="-174"/>
+        <location line="-179"/>
         <source>Test Ports</source>
         <translation>포트 테스트</translation>
     </message>
@@ -9666,17 +9674,17 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>웹사이트 서버 포트:</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+31"/>
         <source>Finding nodes</source>
         <translation>노드 찾기</translation>
     </message>
     <message>
-        <location line="+1887"/>
+        <location line="+1904"/>
         <source>Find ed3k nodes in the local network (restarts the node)</source>
         <translation>로컬 네트워크에서 ed3k 노드 찾기(노드 다시 시작)</translation>
     </message>
     <message>
-        <location line="-1885"/>
+        <location line="-1902"/>
         <source>Node lists for the first contact, one ed3k:nodes link per line:</source>
         <translation>첫 연결용 노드 목록, 한 줄에 ed3k:nodes 링크 하나:</translation>
     </message>
@@ -9717,13 +9725,13 @@ Its names are then resolved after the lists you already follow.</source>
         <translation>Chain ID:</translation>
     </message>
     <message>
-        <location line="+1937"/>
+        <location line="+1954"/>
         <location line="+34"/>
         <source>Not valid</source>
         <translation>유효하지 않음</translation>
     </message>
     <message>
-        <location line="-753"/>
+        <location line="-755"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation>계정의 일일 트래픽 중 다른 사용자에게 제공하는 비율.</translation>
     </message>
@@ -9760,7 +9768,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
 일부 조각을 한 번 더 다운로드합니다. 트래픽이 남아 있으면 내 프리미엄 계정으로 호스터에서, 아니면 다른 네트워크의 프록시에서 받습니다. 다른 바이트를 보낸 프록시는 다시 사용하지 않습니다.</translation>
     </message>
     <message>
-        <location line="+476"/>
+        <location line="+478"/>
         <source>Premium until %1</source>
         <translation>%1까지 프리미엄</translation>
     </message>
@@ -9816,7 +9824,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="vanished">포워더:</translation>
     </message>
     <message>
-        <location line="-2317"/>
+        <location line="-2339"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation>Usenet 게시물도 ed3k로 공유</translation>
     </message>
@@ -9863,19 +9871,20 @@ A few pieces are downloaded a second time: from the hoster with your own premium
         <translation type="vanished">&lt;p&gt;소스가 부족한 eD2K 및 ed3k 다운로드는 크기가 정확히 같고 이름이 비슷한 다른 네트워크(ed3k, eD2K, 토렌트)의 파일도 시도합니다.&lt;/p&gt;&lt;p&gt;이 방법은 ALIAS 레코드보다 약합니다. ALIAS는 전체 파일을 가졌거나 두 해시로 데이터를 확인한 사람이 서명한 것입니다. 정확한 해시로 찾으므로 파일 이름이 바뀌어도 찾을 수 있습니다. 후보는 추측일 뿐입니다. 같은 파일이라고 보증하는 사람이 없고, 이름이 바뀐 복사본은 찾지 못하며, 검색하는 네트워크에 파일 이름이 드러납니다. 그래서 ALIAS 레코드를 먼저 시도합니다.&lt;/p&gt;&lt;p&gt;추가한 해시가 항상 우선합니다. 후보는 데이터가 그 해시를 통과할 때까지 두 파트만 받을 수 있습니다. 다른 파일로 밝혀지면 버려지고 다운로드는 후보 없이 계속됩니다. 그동안 두 번째 복사본만큼의 공간이 필요합니다. 숨김 중에는 사용하지 않습니다. eD2K 다운로드에는 위 옵션도 필요합니다.&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+126"/>
+        <location line="+131"/>
         <source> days</source>
         <translation> 일</translation>
     </message>
     <message>
-        <location line="-30"/>
-        <location line="+7"/>
-        <location line="+24"/>
+        <location line="-34"/>
+        <location line="+9"/>
+        <location line="+26"/>
+        <location line="+906"/>
         <source>no limit</source>
         <translation>제한 없음</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-905"/>
         <source>Fetched or opened node lists older than this are refused. The node list that comes with eMule Qt has no limit.</source>
         <translation>이보다 오래된 가져오거나 연 노드 목록은 거부됩니다. eMule Qt에 포함된 노드 목록은 제한이 없습니다.</translation>
     </message>
@@ -9944,12 +9953,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     <message>
         <location line="+5"/>
         <location line="+7"/>
-        <location line="+1749"/>
+        <location line="+1766"/>
         <source> credits/MiB</source>
         <translation> 크레딧/MiB</translation>
     </message>
     <message>
-        <location line="-1755"/>
+        <location line="-1772"/>
         <source>Never pay (receipts only)</source>
         <translation>지불 안 함(영수증만)</translation>
     </message>
@@ -10103,13 +10112,13 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     <message>
         <location line="+1"/>
         <location line="+6"/>
-        <location line="+896"/>
+        <location line="+911"/>
         <location line="+114"/>
         <source>Remove</source>
         <translation>제거</translation>
     </message>
     <message>
-        <location line="-1006"/>
+        <location line="-1021"/>
         <source>Followed name lists (the first one wins)</source>
         <translation>팔로우 중인 이름 목록(첫 번째가 우선)</translation>
     </message>
@@ -10195,12 +10204,12 @@ A few pieces are downloaded a second time: from the hoster with your own premium
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1623"/>
+        <location line="+1640"/>
         <source>not read yet</source>
         <translation>아직 읽지 않음</translation>
     </message>
     <message>
-        <location line="-1619"/>
+        <location line="-1636"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>계정이 초과 인출 상태입니다. 계속하려면 새 크레딧 키가 필요합니다.</translation>
     </message>
@@ -10499,6 +10508,36 @@ Export?</source>
     </message>
     <message>
         <location line="+3"/>
+        <source> %</source>
+        <translation> %</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Kept for hoster downloads while eD2K, ed3k, Usenet and BitTorrent download too; they come first. When they leave the download limit idle, hoster downloads take more.</source>
+        <translation>eD2K, ed3k, Usenet, BitTorrent도 다운로드하는 동안 호스터 다운로드용으로 확보됩니다. 이들이 우선합니다. 이들이 다운로드 제한을 다 쓰지 않으면 호스터 다운로드가 더 많이 사용합니다.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Share of the download limit:</source>
+        <translation>다운로드 제한 중 할당 비율:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source> KB/s</source>
+        <translation> KB/s</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Download speed of all hoster downloads together at most, on top of their share of the download limit.</source>
+        <translation>모든 호스터 다운로드를 합친 최대 다운로드 속도 (다운로드 제한의 몫에 더해).</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Download speed at most:</source>
+        <translation>최대 다운로드 속도:</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Off: a link that asks for a puzzle is skipped and shows &quot;Needs you&quot;; another link of the file is tried. Retry asks again.</source>
         <translation>끔: 퍼즐을 요구하는 링크는 건너뛰고 &quot;사용자 조치 필요&quot;로 표시됩니다. 파일의 다른 링크를 시도합니다. 다시 시도하면 다시 묻습니다.</translation>
     </message>
@@ -10642,7 +10681,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation>Click&apos;n&apos;Load, 링크 추가, 링크 컨테이너(DLC)도 LinkGrabber로 갑니다. 검색 결과의 링크는 항상 바로 다운로드를 시작합니다.</translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+74"/>
         <source>JDownloader: not installed</source>
         <translation>JDownloader: 설치되지 않음</translation>
     </message>
@@ -10707,7 +10746,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation>업로드 키 저장됨</translation>
     </message>
     <message>
-        <location line="+398"/>
+        <location line="+400"/>
         <source>Other networks of a download</source>
         <translation>다운로드의 다른 네트워크</translation>
     </message>
@@ -10742,7 +10781,7 @@ Off: they are never shared there, also inside the incoming folder.</source>
         <translation>연결할 수 없음</translation>
     </message>
     <message>
-        <location line="-972"/>
+        <location line="-974"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation>단일 전송 모드 (ed3k 전용)</translation>
     </message>
@@ -10835,7 +10874,7 @@ A few pieces are downloaded a second time from a proxy in another network. One t
         <translation>확인 코드를 기다리는 중...</translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="+142"/>
         <source>No speed limits for ed3k peers in the local network</source>
         <translation>로컬 네트워크의 ed3k 피어에는 속도 제한 없음</translation>
     </message>
@@ -10957,17 +10996,17 @@ The check goes on by itself; the login is kept for later.</source>
         </translation>
     </message>
     <message>
-        <location line="-620"/>
+        <location line="-622"/>
         <source>Download through these multi-hosters</source>
         <translation>이 멀티 호스터를 통해 다운로드</translation>
     </message>
     <message>
-        <location line="-709"/>
+        <location line="-724"/>
         <source>&lt;p&gt;&lt;b&gt;The ledger is public.&lt;/b&gt; For every pair of credit addresses it shows how much one downloaded from the other, on which day, and what was paid; no file, host or node ID. Your node tells its credit address to every peer that opens a file stream to it.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Hidden (anonymous) use&lt;/b&gt; needs a credit address of its own that is never used outside the anonymous path; never move credits or gas coin between that address and this one, and never burn for it: a transfer is a public link for good.&lt;/p&gt;&lt;p&gt;A remote ledger endpoint sees your IP address and every credit address it is asked about; the calls go through the proxy you configured.&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;원장은 공개되어 있습니다.&lt;/b&gt; 크레딧 주소의 모든 쌍에 대해 한쪽이 다른 쪽에서 얼마나 다운로드했는지, 어느 날인지, 얼마를 지불했는지를 보여 줍니다. 파일, 호스트, 노드 ID는 포함되지 않습니다. 내 노드는 파일 스트림을 여는 모든 피어에게 자신의 크레딧 주소를 알려 줍니다.&lt;/p&gt;&lt;p&gt;&lt;b&gt;숨김(익명) 사용&lt;/b&gt;에는 익명 경로 밖에서는 절대 사용하지 않는 전용 크레딧 주소가 필요합니다. 그 주소와 이 주소 사이에서 크레딧이나 가스 코인을 절대 옮기지 말고, 그 주소를 위해 절대 소각하지 마십시오. 송금은 영구히 남는 공개 연결입니다.&lt;/p&gt;&lt;p&gt;원격 원장 엔드포인트는 내 IP 주소와 조회 요청을 받은 모든 크레딧 주소를 볼 수 있습니다. 호출은 설정한 프록시를 거칩니다.&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+364"/>
+        <location line="+379"/>
         <source>Hides the %1 window. Its downloads joined with ed3k are listed in the Transfers window and still use this network and its settings there.
 
 Downloads not joined with ed3k get paused while this is on and are resumed when it is switched off.
@@ -11001,8 +11040,8 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation type="vanished">계정의 일일 트래픽 중 다른 사용자에게 판매하는 비율.</translation>
     </message>
     <message>
-        <location line="-1269"/>
-        <location line="+1280"/>
+        <location line="-1284"/>
+        <location line="+1295"/>
         <location line="+165"/>
         <location line="+33"/>
         <location line="+45"/>
@@ -11267,7 +11306,7 @@ Turn off to solve puzzles yourself, for example when the services fail repeatedl
         <translation>로그인 캡차를 푸는 중...</translation>
     </message>
     <message>
-        <location line="+415"/>
+        <location line="+417"/>
         <source>No password stored</source>
         <translation>저장된 비밀번호 없음</translation>
     </message>
@@ -11369,8 +11408,8 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>여유 RAM이 이 값 미만이면 사용 중인 해시만 유지</translation>
     </message>
     <message>
-        <location line="-225"/>
-        <location line="+225"/>
+        <location line="-227"/>
+        <location line="+227"/>
         <source>Never</source>
         <translation>안 함</translation>
     </message>
@@ -11539,12 +11578,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>고속 다운로드가 실행 중이 아닙니다. 잔액: %1</translation>
     </message>
     <message>
-        <location line="-1282"/>
+        <location line="-1299"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
     <message>
-        <location line="-932"/>
+        <location line="-937"/>
         <source>Runs the ed3k node (packmule) in the core, on the eD2K UDP port or one of its own. It finds other nodes over Kad and serves the shared files.</source>
         <translation>코어에서 ed3k 노드(packmule)를 eD2K UDP 포트 또는 자체 포트로 실행합니다. Kad로 다른 노드를 찾고 공유 파일을 제공합니다.</translation>
     </message>
@@ -11554,7 +11593,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+45"/>
-        <location line="+812"/>
+        <location line="+817"/>
         <location line="+6"/>
         <location line="+9"/>
         <location line="+13"/>
@@ -11564,7 +11603,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>eD2K 호환</translation>
     </message>
     <message>
-        <location line="-848"/>
+        <location line="-853"/>
         <source>One port for eD2K and ed3k, and a user hash that tells eD2K peers this client also speaks ed3k.</source>
         <translation>eD2K와 ed3k에 하나의 포트를 쓰고, 이 클라이언트가 ed3k도 지원함을 eD2K 피어에 알리는 사용자 해시를 사용합니다.</translation>
     </message>
@@ -11614,7 +11653,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>이 컴퓨터의 라우터 웹 페이지를 엽니다. 여기서 포트를 포워딩합니다</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+51"/>
         <source>Fetch node lists automatically when few nodes answer</source>
         <translation>응답하는 노드가 적으면 노드 목록을 자동으로 가져오기</translation>
     </message>
@@ -11695,7 +11734,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>동시 다운로드:</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+21"/>
         <source>Show image puzzles (captchas)</source>
         <translation>이미지 인증(캡차) 표시</translation>
     </message>
@@ -11729,12 +11768,12 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+641"/>
+        <location line="+643"/>
         <source>Browse...</source>
         <translation>찾아보기...</translation>
     </message>
     <message>
-        <location line="-639"/>
+        <location line="-641"/>
         <source>Java program</source>
         <translation>Java 프로그램</translation>
     </message>
@@ -11765,17 +11804,17 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+226"/>
+        <location line="+228"/>
         <source>Publish hoster links</source>
         <translation>호스터 링크 게시</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-226"/>
         <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster.</source>
         <translation>다운로드한 파일은 어느 쪽이든 공유됩니다. 게시하면 그 링크가 ed3k에서 검색되고 다른 노드에 전달됩니다. 호스터의 파일을 보호하는 것은 링크뿐인 경우가 많습니다.</translation>
     </message>
     <message>
-        <location line="+220"/>
+        <location line="+222"/>
         <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
         <translation>&lt;p&gt;호스터 링크 공유란, 링크의 파일을 다운로드하고 검증한 뒤 그 링크를 ed3k에 게시하고 같은 파일을 다운로드하는 다른 노드에 전달하는 것을 뜻합니다.&lt;/p&gt;&lt;p&gt;호스터의 파일을 비공개로 지키는 것은 링크뿐인 경우가 많습니다. 링크를 아는 사람은 ed3k에서 파일을 찾을 수 있고, 누구나 사용자가 공유하는 파일의 링크를 찾을 수 있습니다.&lt;/p&gt;&lt;p&gt;호스터 링크를 게시할까요?&lt;/p&gt;</translation>
     </message>
@@ -11788,7 +11827,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation type="vanished">다운로드한 파일은 어느 경우든 공유됩니다. 보류하면 링크가 게시되지 않고 다른 노드에도 전달되지 않습니다. 호스터의 파일을 보호하는 것은 링크뿐인 경우가 많습니다.</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-217"/>
         <source>Accounts</source>
         <translation>계정</translation>
     </message>
@@ -11798,22 +11837,22 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>호스터 로그인 정보. 이 컴퓨터에만 저장되며, 다른 노드로 전송되거나 로그에 기록되지 않습니다.</translation>
     </message>
     <message>
-        <location line="-119"/>
-        <location line="+122"/>
-        <location line="+555"/>
+        <location line="-132"/>
+        <location line="+135"/>
+        <location line="+557"/>
         <source>Hoster</source>
         <translation>호스터</translation>
     </message>
     <message>
-        <location line="-555"/>
-        <location line="+272"/>
+        <location line="-557"/>
+        <location line="+274"/>
         <location line="+279"/>
         <source>User</source>
         <translation>사용자</translation>
     </message>
     <message>
-        <location line="-551"/>
-        <location line="+272"/>
+        <location line="-553"/>
+        <location line="+274"/>
         <location line="+279"/>
         <location line="+4"/>
         <source>Status</source>
@@ -11840,7 +11879,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>이 빌드에는 호스터 리졸버가 없습니다. 호스터 링크는 저장되고 전달되지만 다운로드되지는 않습니다.</translation>
     </message>
     <message>
-        <location line="-1729"/>
+        <location line="-1753"/>
         <source>Nitroflare: the user hash from the account&apos;s settings page. The password stays the premium key for downloads.</source>
         <translation>Nitroflare: 계정 설정 페이지의 사용자 해시. 비밀번호는 다운로드용 프리미엄 키로 유지됩니다.</translation>
     </message>
@@ -11885,7 +11924,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>이 호스터에는 필요 없습니다. 업로드는 위의 로그인을 사용합니다.</translation>
     </message>
     <message>
-        <location line="+457"/>
+        <location line="+461"/>
         <source>Publish a new version of my updatable ed3k folders when they change</source>
         <translation>업데이트 가능한 내 ed3k 폴더가 바뀌면 새 버전 게시</translation>
     </message>
@@ -11900,7 +11939,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>제한</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Open ed3k connections at most. When full, a new one closes the connection idle the longest; transfers are never closed for it. 0 = no limit.</source>
         <translation>열어 둘 ed3k 연결의 최대 수. 가득 차면 새 연결이 가장 오래 유휴 상태인 연결을 닫습니다. 전송 중인 연결은 절대 닫히지 않습니다. 0 = 제한 없음.</translation>
     </message>
@@ -11910,7 +11949,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>최대 연결 수:</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>ed3k sources per download at most, counting queued sources and those waiting while another of your downloads uses them. Over it, waiting ones are dropped first; a queued one goes to another of your downloads waiting for that source, if any. Downloading sources stay. A limit set on a file replaces it. 0 = no limit.</source>
         <translation>다운로드당 최대 ed3k 소스 수로, 대기열에 있는 소스와 다른 내 다운로드가 사용 중이라 기다리는 소스도 포함합니다. 초과하면 기다리는 소스부터 제외하고, 대기열 소스는 그 소스를 기다리는 다른 내 다운로드가 있으면 그쪽으로 넘깁니다. 다운로드 중인 소스는 유지됩니다. 파일에 설정한 제한이 있으면 그 값이 대신 적용됩니다. 0 = 제한 없음.</translation>
     </message>
@@ -11920,7 +11959,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>파일당 최대 소스 수:</translation>
     </message>
     <message>
-        <location line="+117"/>
+        <location line="+119"/>
         <source>Media server (chaintube host)</source>
         <translation>미디어 서버 (chaintube 호스트)</translation>
     </message>
@@ -12020,7 +12059,7 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
         <translation>토큰:</translation>
     </message>
     <message>
-        <location line="+955"/>
+        <location line="+970"/>
         <source>The resolver is ready.</source>
         <translation>리졸버가 준비되었습니다.</translation>
     </message>
@@ -16326,11 +16365,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     </message>
     <message>
         <location line="+15"/>
+        <location line="+39"/>
         <source>&amp;Take over</source>
         <translation>가져오기(&amp;T)</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-35"/>
         <source>&amp;Cleanup</source>
         <translation>정리(&amp;C)</translation>
     </message>
@@ -16340,12 +16380,11 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>이름 바꾸기</translation>
     </message>
     <message>
-        <location line="+33"/>
         <source>Take over</source>
-        <translation>가져오기</translation>
+        <translation type="vanished">가져오기</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+36"/>
         <source>Copy</source>
         <translation>복사</translation>
     </message>
@@ -17802,7 +17841,22 @@ Towards it: %2</source>
         <translation>파일 없음: %1을(를) 사용할 수 없습니다</translation>
     </message>
     <message>
-        <location line="+953"/>
+        <location line="+91"/>
+        <source>Pre&amp;view</source>
+        <translation>미리보기(&amp;V)</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>&amp;Pause</source>
+        <translation>일시 정지(&amp;P)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>&amp;Resume</source>
+        <translation>재개(&amp;R)</translation>
+    </message>
+    <message>
+        <location line="+856"/>
         <source>Hoster proxy cache</source>
         <translation>호스터 프록시 캐시</translation>
     </message>
@@ -18347,17 +18401,15 @@ Continue?</source>
         <translation>ed3k에 알려지지 않음: 완료 시 전체 검사</translation>
     </message>
     <message>
-        <location line="+67"/>
         <source>Pause</source>
-        <translation>일시정지</translation>
+        <translation type="vanished">일시정지</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Resume</source>
-        <translation>재개</translation>
+        <translation type="vanished">재개</translation>
     </message>
     <message>
-        <location line="-734"/>
+        <location line="-666"/>
         <location line="+765"/>
         <source>Remove</source>
         <translation>제거</translation>
@@ -18530,12 +18582,11 @@ Continue?</source>
         <translation>미리보기를 사용할 수 없습니다 — 웹 서버가 실행 중이 아니거나 스트림 토큰을 받지 못했습니다.</translation>
     </message>
     <message>
-        <location line="+54"/>
         <source>Preview</source>
-        <translation>미리보기</translation>
+        <translation type="vanished">미리보기</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+63"/>
         <source>Set Password…</source>
         <translation>비밀번호 설정…</translation>
     </message>
@@ -19239,17 +19290,21 @@ The window closes by itself when a captcha solver service is faster.</source>
     <name>eMule::IPFilterDialog</name>
     <message>
         <location filename="../src/gui/dialogs/IPFilterDialog.cpp" line="+191"/>
-        <location line="+104"/>
+        <location line="+106"/>
         <source>IP Filter</source>
         <translation>IP 필터</translation>
     </message>
     <message>
-        <location line="-100"/>
         <source>IP filters:</source>
-        <translation>IP 필터:</translation>
+        <translation type="vanished">IP 필터:</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="-102"/>
+        <source>&amp;IP filters:</source>
+        <translation>IP 필터(&amp;I):</translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Total IP filters:</source>
         <translation>전체 IP 필터:</translation>
     </message>
@@ -19368,24 +19423,40 @@ The window closes by itself when a captcha solver service is faster.</source>
         <translation>파일 해시</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>Add Imports...</source>
-        <translation>가져오기 추가...</translation>
+        <translation type="vanished">가져오기 추가...</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Retry Selected</source>
-        <translation>선택 항목 재시도</translation>
+        <translation type="vanished">선택 항목 재시도</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Remove Selected</source>
-        <translation>선택 항목 제거</translation>
+        <translation type="vanished">선택 항목 제거</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation type="vanished">닫기</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>&amp;Add Imports...</source>
+        <translation>가져오기 추가(&amp;A)...</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Close</source>
-        <translation>닫기</translation>
+        <source>&amp;Retry Selected</source>
+        <translation>선택 항목 재시도(&amp;R)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Re&amp;move Selected</source>
+        <translation>선택 항목 제거(&amp;M)</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>&amp;Close</source>
+        <translation>닫기(&amp;C)</translation>
     </message>
     <message>
         <location line="+45"/>
@@ -19746,7 +19817,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpFilterModel</name>
     <message>
-        <location filename="../src/gui/dialogs/IPFilterDialog.cpp" line="-348"/>
+        <location filename="../src/gui/dialogs/IPFilterDialog.cpp" line="-350"/>
         <source>Start</source>
         <translation>시작</translation>
     </message>
@@ -22279,12 +22350,12 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2009"/>
+        <location line="+2019"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: 연결 해제됨</translation>
     </message>
     <message>
-        <location line="-1911"/>
+        <location line="-1921"/>
         <source>Kad: Connected</source>
         <translation>Kad: 연결됨</translation>
     </message>
@@ -22300,7 +22371,7 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1914"/>
+        <location line="+1924"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: 연결 해제됨</translation>
     </message>
@@ -22368,12 +22439,11 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>사용자: %1 | 파일: %2</translation>
     </message>
     <message>
-        <location line="-2192"/>
         <source>Open Incoming Folder...</source>
-        <translation>수신 폴더 열기...</translation>
+        <translation type="vanished">수신 폴더 열기...</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="-2184"/>
         <source>Import Downloads (eM,eD,ON)...</source>
         <translation>다운로드 가져오기 (eM,eD,ON)...</translation>
     </message>
@@ -22648,18 +22718,18 @@ IPv6: %5
     </message>
     <message>
         <location line="+53"/>
-        <location line="+1709"/>
+        <location line="+1719"/>
         <source>Up: %1</source>
         <translation>업: %1</translation>
     </message>
     <message>
-        <location line="-1708"/>
-        <location line="+1713"/>
+        <location line="-1718"/>
+        <location line="+1723"/>
         <source>Down: %1</source>
         <translation>다운: %1</translation>
     </message>
     <message>
-        <location line="-1667"/>
+        <location line="-1677"/>
         <source>Connected</source>
         <translation>연결됨</translation>
     </message>
@@ -22882,12 +22952,12 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2090"/>
+        <location line="+2100"/>
         <source>Open Options</source>
         <translation>옵션 열기</translation>
     </message>
     <message>
-        <location line="-2003"/>
+        <location line="-2013"/>
         <location line="+14"/>
         <location line="+14"/>
         <source>Backup Config</source>
@@ -22930,7 +23000,7 @@ Enable it under Options → Web Interface, then try again.</source>
         <translation>메인</translation>
     </message>
     <message>
-        <location line="+179"/>
+        <location line="+189"/>
         <source>Browse Skins...</source>
         <translation>스킨 찾아보기...</translation>
     </message>
@@ -23121,7 +23191,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>eD2K 링크</translation>
     </message>
     <message>
-        <location line="-2376"/>
+        <location line="-2386"/>
         <source>Up: %1 (%2)</source>
         <translation>업: %1 (%2)</translation>
     </message>
@@ -23131,7 +23201,12 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>다운: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+1737"/>
+        <location line="+742"/>
+        <source>&amp;Open Incoming Folder...</source>
+        <translation>수신 폴더 열기(&amp;O)...</translation>
+    </message>
+    <message>
+        <location line="+1005"/>
         <source>Not connected to the core
 Double-click to reconnect</source>
         <translation>코어에 연결되지 않음
@@ -23649,14 +23724,22 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>제거</translation>
     </message>
     <message>
-        <location line="-241"/>
         <source>Send Message</source>
-        <translation>메시지 보내기</translation>
+        <translation type="vanished">메시지 보내기</translation>
+    </message>
+    <message>
+        <source>View Shared Files</source>
+        <translation type="vanished">공유 파일 보기</translation>
+    </message>
+    <message>
+        <location line="-241"/>
+        <source>Send &amp;Message</source>
+        <translation>메시지 보내기(&amp;M)</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>View Shared Files</source>
-        <translation>공유 파일 보기</translation>
+        <source>&amp;View Shared Files</source>
+        <translation>공유 파일 보기(&amp;V)</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -31326,12 +31409,11 @@ Restart eMule for all connections to use the new proxy settings.</source>
         <translation type="vanished">eD2K 링크 붙여넣기</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/PasteLinksDialog.cpp" line="+22"/>
         <source>eD2K Links:</source>
-        <translation>eD2K 링크:</translation>
+        <translation type="vanished">eD2K 링크:</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../src/gui/dialogs/PasteLinksDialog.cpp" line="+23"/>
         <source>Paste one or more ed2k:// links here, one per line...</source>
         <translation>여기에 ed2k:// 링크를 한 줄에 하나씩 붙여넣으세요...</translation>
     </message>
@@ -31345,7 +31427,12 @@ Restart eMule for all connections to use the new proxy settings.</source>
         <translation type="vanished">취소</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="-2"/>
+        <source>eD&amp;2K Links:</source>
+        <translation>eD2K 링크(&amp;2):</translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>Not Connected</source>
         <translation>연결되지 않음</translation>
     </message>
@@ -31372,7 +31459,7 @@ Restart eMule for all connections to use the new proxy settings.</source>
 <context>
     <name>eMule::PasteTextDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/PasteTextDialog.cpp" line="+48"/>
+        <location filename="../src/gui/dialogs/PasteTextDialog.cpp" line="+49"/>
         <source>optional</source>
         <translation>선택 사항</translation>
     </message>
@@ -31741,7 +31828,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
     <name>eMule::SearchPanel</name>
     <message>
         <location filename="../src/gui/panels/SearchPanel.cpp" line="+446"/>
-        <location line="+1355"/>
+        <location line="+1359"/>
         <location line="+21"/>
         <location line="+668"/>
         <location line="+1732"/>
@@ -31750,27 +31837,25 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>다운로드</translation>
     </message>
     <message>
-        <location line="-3758"/>
+        <location line="-3762"/>
         <source>Close All Searches</source>
         <translation>모든 검색 닫기</translation>
     </message>
     <message>
-        <location line="+23"/>
         <source>Name:</source>
-        <translation>이름:</translation>
+        <translation type="vanished">이름:</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+27"/>
         <source>Enter search keywords...</source>
         <translation>검색 키워드 입력...</translation>
     </message>
     <message>
-        <location line="+11"/>
         <source>Type:</source>
-        <translation>유형:</translation>
+        <translation type="vanished">유형:</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+83"/>
         <source>Hide the files of a torrent, Usenet or web release whose name lacks a search keyword. The release itself stays. Shown anyway when nothing else would be left.</source>
         <translation>이름에 검색어가 없는 토렌트, Usenet 또는 웹 릴리스의 파일을 숨깁니다. 릴리스 자체는 유지됩니다. 다른 결과가 없으면 그래도 표시됩니다.</translation>
     </message>
@@ -31872,12 +31957,11 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>ed3k</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+7"/>
         <source>Reset</source>
-        <translation>초기화</translation>
+        <translation type="vanished">초기화</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+52"/>
         <source>Web results</source>
         <translation>웹 결과</translation>
     </message>
@@ -31956,12 +32040,12 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>ed3k 채널 (라이브)</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="-203"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="-207"/>
         <source>Related</source>
         <translation>관련</translation>
     </message>
     <message>
-        <location line="+208"/>
+        <location line="+212"/>
         <source>Usenet results</source>
         <translation>Usenet 결과</translation>
     </message>
@@ -32079,12 +32163,12 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>검색 &quot;%1&quot; 실패: %2</translation>
     </message>
     <message>
-        <location line="-776"/>
+        <location line="-780"/>
         <source>Usenet search</source>
         <translation>Usenet 검색</translation>
     </message>
     <message>
-        <location line="+1080"/>
+        <location line="+1084"/>
         <source>%1 results — %2 of %3 indexers</source>
         <translation>결과 %1개 — 인덱서 %3개 중 %2개</translation>
     </message>
@@ -32175,13 +32259,11 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation type="vanished">컨테이너 다운로드...</translation>
     </message>
     <message>
-        <location line="-140"/>
-        <location line="+162"/>
         <source>Details...</source>
-        <translation>상세...</translation>
+        <translation type="vanished">상세...</translation>
     </message>
     <message>
-        <location line="-1723"/>
+        <location line="-1705"/>
         <source>Torrent search</source>
         <translation>토렌트 검색</translation>
     </message>
@@ -32191,7 +32273,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>Torrent (인덱서)</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+398"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+402"/>
         <source>Show results the server found on this network. New eD2K and Kad searches also ask the servers&apos; catalogues of it.</source>
         <translation>서버가 이 네트워크에서 찾은 결과를 표시합니다. 새 eD2K 및 Kad 검색은 서버 카탈로그에도 함께 요청합니다.</translation>
     </message>
@@ -32346,22 +32428,19 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>컨테이너 파일 저장...</translation>
     </message>
     <message>
-        <location line="+33"/>
         <source>Comments...</source>
-        <translation>댓글...</translation>
+        <translation type="vanished">댓글...</translation>
     </message>
     <message>
-        <location line="+26"/>
         <source>Copy eD2K Links</source>
-        <translation>eD2K 링크 복사</translation>
+        <translation type="vanished">eD2K 링크 복사</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>Copy eD2K Links (HTML)</source>
-        <translation>eD2K 링크 복사 (HTML)</translation>
+        <translation type="vanished">eD2K 링크 복사 (HTML)</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+80"/>
         <source>Copy Magnet Links</source>
         <translation>마그넷 링크 복사</translation>
     </message>
@@ -32371,9 +32450,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>스팸 아님으로 표시</translation>
     </message>
     <message>
-        <location line="+69"/>
-        <location line="+7"/>
-        <location line="+1205"/>
+        <location line="+1281"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation>미리보기</translation>
@@ -32388,7 +32465,59 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
 %1</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="-2008"/>
+        <source>&amp;Name:</source>
+        <translation>이름(&amp;N):</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>T&amp;ype:</source>
+        <translation>유형(&amp;Y):</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>&amp;Reset</source>
+        <translation>초기화(&amp;R)</translation>
+    </message>
+    <message>
+        <location line="+1195"/>
+        <location line="+162"/>
+        <source>&amp;Details...</source>
+        <translation>상세(&amp;D)...</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Comm&amp;ents...</source>
+        <translation>댓글(&amp;E)...</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Copy eD2K &amp;Links</source>
+        <translation>eD2K 링크 복사(&amp;L)</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Copy eD2K Links (&amp;HTML)</source>
+        <translation>eD2K 링크 복사 (&amp;HTML)</translation>
+    </message>
+    <message>
+        <location line="+107"/>
+        <source>C&amp;lose All Search Results</source>
+        <translation>모든 검색 결과 닫기(&amp;L)</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+7"/>
+        <source>Pre&amp;view</source>
+        <translation>미리보기(&amp;V)</translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>&amp;Web Services</source>
+        <translation>웹 서비스(&amp;W)</translation>
+    </message>
+    <message>
+        <location line="+671"/>
         <source>Del removes the highlighted history entry, Ctrl+Del clears the history</source>
         <translation>Del은 강조된 기록 항목을 삭제하고, Ctrl+Del은 기록을 모두 지웁니다</translation>
     </message>
@@ -32528,12 +32657,11 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>검색 결과 닫기</translation>
     </message>
     <message>
-        <location line="+8"/>
         <source>Close All Search Results</source>
-        <translation>모든 검색 결과 닫기</translation>
+        <translation type="vanished">모든 검색 결과 닫기</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+34"/>
         <source>Find...</source>
         <translation>찾기...</translation>
     </message>
@@ -32543,12 +32671,11 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>관련 파일 검색</translation>
     </message>
     <message>
-        <location line="+27"/>
         <source>Web Services</source>
-        <translation>웹 서비스</translation>
+        <translation type="vanished">웹 서비스</translation>
     </message>
     <message>
-        <location line="+1199"/>
+        <location line="+1226"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>미리보기를 사용할 수 없습니다 — 웹 서버가 실행 중이 아니거나 스트림 토큰을 받지 못했습니다.</translation>
     </message>
@@ -32928,7 +33055,12 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>server.met을 다운로드하고 &quot;%1&quot;의 압축을 풀었습니다(%2바이트). 분석 중...</translation>
     </message>
     <message>
-        <location line="+662"/>
+        <location line="+295"/>
+        <source>Copy eD2K &amp;Links</source>
+        <translation>eD2K 링크 복사(&amp;L)</translation>
+    </message>
+    <message>
+        <location line="+367"/>
         <location line="+2"/>
         <location line="+25"/>
         <location line="+41"/>
@@ -33082,12 +33214,11 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>사용</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>Copy eD2K Links</source>
-        <translation>eD2K 링크 복사</translation>
+        <translation type="vanished">eD2K 링크 복사</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+15"/>
         <source>Paste eD2K Links</source>
         <translation>eD2K 링크 붙여넣기</translation>
     </message>
@@ -33462,12 +33593,11 @@ ED2K 해시:	%2
         <translation>공유 파일 (0)</translation>
     </message>
     <message>
-        <location line="-407"/>
         <source>Open File</source>
-        <translation>파일 열기</translation>
+        <translation type="vanished">파일 열기</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-394"/>
         <location line="+1897"/>
         <location line="+668"/>
         <source>Open Folder</source>
@@ -33479,10 +33609,8 @@ ED2K 해시:	%2
         <translation>이름 바꾸기...</translation>
     </message>
     <message>
-        <location line="+227"/>
-        <location line="+2367"/>
         <source>Copy eD2K Links</source>
-        <translation>eD2K 링크 복사</translation>
+        <translation type="vanished">eD2K 링크 복사</translation>
     </message>
     <message>
         <source>Rename File</source>
@@ -33493,7 +33621,7 @@ ED2K 해시:	%2
         <translation type="vanished">새 파일 이름:</translation>
     </message>
     <message>
-        <location line="-2575"/>
+        <location line="+19"/>
         <location line="+2537"/>
         <source>Delete From Disk</source>
         <translation>디스크에서 삭제</translation>
@@ -33610,19 +33738,15 @@ The file will remain on disk.</source>
         <translation>이 컬렉션에는 작성자 키가 없으므로 해당 작성자의 다른 컬렉션을 조회할 수 없습니다.</translation>
     </message>
     <message>
-        <location line="+19"/>
-        <location line="+2378"/>
         <source>Details...</source>
-        <translation>상세...</translation>
+        <translation type="vanished">상세...</translation>
     </message>
     <message>
-        <location line="-2371"/>
-        <location line="+2374"/>
         <source>Comments...</source>
-        <translation>댓글...</translation>
+        <translation type="vanished">댓글...</translation>
     </message>
     <message>
-        <location line="-2358"/>
+        <location line="+42"/>
         <location line="+2364"/>
         <source>eD2K Links...</source>
         <translation>eD2K 링크...</translation>
@@ -33633,12 +33757,11 @@ The file will remain on disk.</source>
         <translation>찾기...</translation>
     </message>
     <message>
-        <location line="+8"/>
         <source>Web Services</source>
-        <translation>웹 서비스</translation>
+        <translation type="vanished">웹 서비스</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+133"/>
         <source>Reload</source>
         <translation>다시 로드</translation>
     </message>
@@ -33864,7 +33987,12 @@ The file will remain on disk.</source>
         <translation>IRC 클립보드에 추가</translation>
     </message>
     <message>
-        <location line="-219"/>
+        <location line="-321"/>
+        <source>&amp;Open File</source>
+        <translation>파일 열기(&amp;O)</translation>
+    </message>
+    <message>
+        <location line="+102"/>
         <source>PowerShare</source>
         <translation>PowerShare</translation>
     </message>
@@ -33889,7 +34017,30 @@ The file will remain on disk.</source>
         <translation>자동</translation>
     </message>
     <message>
-        <location line="+300"/>
+        <location line="+119"/>
+        <location line="+2378"/>
+        <source>&amp;Details...</source>
+        <translation>상세(&amp;D)...</translation>
+    </message>
+    <message>
+        <location line="-2371"/>
+        <location line="+2374"/>
+        <source>Comm&amp;ents...</source>
+        <translation>댓글(&amp;E)...</translation>
+    </message>
+    <message>
+        <location line="-2364"/>
+        <location line="+2367"/>
+        <source>Copy eD2K &amp;Links</source>
+        <translation>eD2K 링크 복사(&amp;L)</translation>
+    </message>
+    <message>
+        <location line="-2284"/>
+        <source>&amp;Web Services</source>
+        <translation>웹 서비스(&amp;W)</translation>
+    </message>
+    <message>
+        <location line="+81"/>
         <source>Waiting for disk...</source>
         <translation>디스크 대기 중...</translation>
     </message>
@@ -34235,8 +34386,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+161"/>
+        <source>&amp;Open File</source>
+        <translation>파일 열기(&amp;O)</translation>
+    </message>
+    <message>
         <source>Open File</source>
-        <translation>파일 열기</translation>
+        <translation type="vanished">파일 열기</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -39266,8 +39421,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+61"/>
+        <source>Pre&amp;view</source>
+        <translation>미리보기(&amp;V)</translation>
+    </message>
+    <message>
         <source>Preview</source>
-        <translation>미리보기</translation>
+        <translation type="vanished">미리보기</translation>
     </message>
     <message>
         <location line="+15"/>
@@ -39533,17 +39692,15 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>마그넷 링크 추가…</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>Pause</source>
-        <translation>일시정지</translation>
+        <translation type="vanished">일시정지</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Resume</source>
-        <translation>재개</translation>
+        <translation type="vanished">재개</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+9"/>
         <source>Remove…</source>
         <translation>제거…</translation>
     </message>
@@ -39578,8 +39735,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>폴더 열기</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <location line="+371"/>
+        <location line="+373"/>
         <source>Preview</source>
         <translation>미리보기</translation>
     </message>
@@ -39589,7 +39745,22 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>마그넷 링크 복사</translation>
     </message>
     <message>
+        <location line="-39"/>
+        <source>&amp;Pause</source>
+        <translation>일시 정지(&amp;P)</translation>
+    </message>
+    <message>
         <location line="+2"/>
+        <source>&amp;Resume</source>
+        <translation>재개(&amp;R)</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Pre&amp;view</source>
+        <translation>미리보기(&amp;V)</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Save Torrent File…</source>
         <translation>토렌트 파일 저장…</translation>
     </message>
@@ -39840,37 +40011,23 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>자동</translation>
     </message>
     <message>
-        <location line="-2828"/>
-        <location line="+344"/>
-        <location line="+38"/>
-        <location line="+574"/>
-        <location line="+1610"/>
+        <location line="-1872"/>
         <source>Pause</source>
         <translation>일시정지</translation>
     </message>
     <message>
-        <location line="-2556"/>
-        <location line="+334"/>
-        <location line="+618"/>
-        <location line="+1606"/>
+        <location line="+6"/>
         <source>Stop</source>
         <translation>중지</translation>
     </message>
     <message>
-        <location line="-2548"/>
-        <location line="+324"/>
-        <location line="+38"/>
-        <location line="+586"/>
-        <location line="+1602"/>
+        <location line="+6"/>
         <source>Resume</source>
         <translation>재개</translation>
     </message>
     <message>
-        <location line="-2226"/>
-        <location line="+38"/>
-        <location line="+592"/>
-        <location line="+1598"/>
-        <location line="+4"/>
+        <location line="+6"/>
+        <location line="+1602"/>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>
@@ -39880,6 +40037,43 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+23"/>
         <source>Preview with</source>
         <translation>다음으로 미리보기</translation>
+    </message>
+    <message>
+        <location line="-369"/>
+        <location line="+344"/>
+        <location line="+38"/>
+        <location line="+2184"/>
+        <source>&amp;Pause</source>
+        <translation>일시 정지(&amp;P)</translation>
+    </message>
+    <message>
+        <location line="-2556"/>
+        <location line="+334"/>
+        <location line="+2224"/>
+        <source>&amp;Stop</source>
+        <translation>중지(&amp;S)</translation>
+    </message>
+    <message>
+        <location line="-2548"/>
+        <location line="+324"/>
+        <location line="+38"/>
+        <location line="+2188"/>
+        <source>&amp;Resume</source>
+        <translation>재개(&amp;R)</translation>
+    </message>
+    <message>
+        <location line="-2513"/>
+        <location line="+289"/>
+        <source>&amp;Open File</source>
+        <translation>파일 열기(&amp;O)</translation>
+    </message>
+    <message>
+        <location line="-279"/>
+        <location line="+2"/>
+        <location line="+277"/>
+        <location line="+23"/>
+        <source>Pre&amp;view</source>
+        <translation>미리보기(&amp;V)</translation>
     </message>
     <message>
         <location line="-282"/>
@@ -39892,7 +40086,27 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>미리보기 파트의 우선순위 높이기</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+9"/>
+        <location line="+237"/>
+        <location line="+24"/>
+        <location line="+14"/>
+        <location line="+804"/>
+        <location line="+1692"/>
+        <location line="+18"/>
+        <location line="+134"/>
+        <location line="+16"/>
+        <source>&amp;Details...</source>
+        <translation>상세(&amp;D)...</translation>
+    </message>
+    <message>
+        <location line="-2929"/>
+        <location line="+227"/>
+        <location line="+24"/>
+        <source>Comme&amp;nts...</source>
+        <translation>댓글(&amp;N)...</translation>
+    </message>
+    <message>
+        <location line="-230"/>
         <source>Stop Import parts to file</source>
         <translation>파일로 파트 가져오기 중지</translation>
     </message>
@@ -39912,7 +40126,14 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>일괄 이름 변경...</translation>
     </message>
     <message>
-        <location line="-176"/>
+        <location line="-184"/>
+        <location line="+160"/>
+        <location line="+37"/>
+        <source>C&amp;lear Completed</source>
+        <translation>완료됨 삭제(&amp;L)</translation>
+    </message>
+    <message>
+        <location line="-189"/>
         <location line="+157"/>
         <location line="+19"/>
         <source>Source Handling</source>
@@ -39949,16 +40170,15 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         </translation>
     </message>
     <message>
-        <location line="+16"/>
         <source>Copy eD2K Links</source>
-        <translation>eD2K 링크 복사</translation>
+        <translation type="vanished">eD2K 링크 복사</translation>
     </message>
     <message>
         <source>ed3k Sets...</source>
         <translation type="vanished">ed3k 세트...</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+105"/>
         <source>New...</source>
         <translation>새로 만들기...</translation>
     </message>
@@ -39970,7 +40190,14 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>도구 모음 표시</translation>
     </message>
     <message>
-        <location line="-39"/>
+        <location line="-40"/>
+        <location line="+38"/>
+        <location line="+2190"/>
+        <source>&amp;Cancel</source>
+        <translation>취소(&amp;C)</translation>
+    </message>
+    <message>
+        <location line="-2227"/>
         <location line="+37"/>
         <source>Delete</source>
         <translation>삭제</translation>
@@ -40067,12 +40294,11 @@ The sources then see this node&apos;s address; queue places are lost.</source>
         <translation>소스를 추가할 수 없습니다.</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>The source %1 was not accepted.</source>
-        <translation>소스 %1이(가) 수락되지 않았습니다.</translation>
+        <translation type="vanished">소스 %1이(가) 수락되지 않았습니다.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+19"/>
         <source>cannot import parts.</source>
         <translation>파트를 가져올 수 없습니다.</translation>
     </message>
@@ -40126,7 +40352,42 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>ed3k Node ID 복사</translation>
     </message>
     <message>
-        <location line="-79"/>
+        <location line="-2811"/>
+        <source>Copy eD2K &amp;Links</source>
+        <translation>eD2K 링크 복사(&amp;L)</translation>
+    </message>
+    <message>
+        <location line="+71"/>
+        <location line="+55"/>
+        <location line="+20"/>
+        <source>&amp;Web Services</source>
+        <translation>웹 서비스(&amp;W)</translation>
+    </message>
+    <message>
+        <location line="+1611"/>
+        <source>Add Sources</source>
+        <translation>소스 추가</translation>
+    </message>
+    <message>
+        <location line="+933"/>
+        <location line="+141"/>
+        <source>&amp;Add To Friends</source>
+        <translation>친구에 추가(&amp;A)</translation>
+    </message>
+    <message>
+        <location line="-117"/>
+        <location line="+142"/>
+        <source>Send &amp;Message</source>
+        <translation>메시지 보내기(&amp;M)</translation>
+    </message>
+    <message>
+        <location line="-131"/>
+        <location line="+138"/>
+        <source>&amp;View Shared Files</source>
+        <translation>공유 파일 보기(&amp;V)</translation>
+    </message>
+    <message>
+        <location line="-131"/>
         <location line="+132"/>
         <source>cannot view shared files.</source>
         <translation>공유 파일을 볼 수 없습니다.</translation>
@@ -40231,48 +40492,27 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="vanished">파일 이름:</translation>
     </message>
     <message>
-        <location line="-3315"/>
-        <location line="+289"/>
-        <location line="+635"/>
+        <location line="-2391"/>
         <location line="+834"/>
         <source>Open File</source>
         <translation>파일 열기</translation>
     </message>
     <message>
-        <location line="-1748"/>
-        <location line="+2"/>
-        <location line="+277"/>
-        <location line="+23"/>
-        <location line="+626"/>
+        <location line="-820"/>
         <location line="+889"/>
         <source>Preview</source>
         <translation>미리보기</translation>
     </message>
     <message>
-        <location line="-1776"/>
-        <location line="+237"/>
-        <location line="+24"/>
-        <location line="+14"/>
-        <location line="+804"/>
-        <location line="+1692"/>
-        <location line="+18"/>
-        <location line="+134"/>
-        <location line="+16"/>
         <source>Details...</source>
-        <translation>상세...</translation>
+        <translation type="vanished">상세...</translation>
     </message>
     <message>
-        <location line="-2929"/>
-        <location line="+227"/>
-        <location line="+24"/>
         <source>Comments...</source>
-        <translation>댓글...</translation>
+        <translation type="vanished">댓글...</translation>
     </message>
     <message>
-        <location line="-183"/>
-        <location line="+160"/>
-        <location line="+37"/>
-        <location line="+663"/>
+        <location line="-838"/>
         <source>Clear Completed</source>
         <translation>완료됨 삭제</translation>
     </message>
@@ -40307,11 +40547,8 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>관련 파일 검색</translation>
     </message>
     <message>
-        <location line="-75"/>
-        <location line="+55"/>
-        <location line="+20"/>
         <source>Web Services</source>
-        <translation>웹 서비스</translation>
+        <translation type="vanished">웹 서비스</translation>
     </message>
     <message>
         <location line="-62"/>
@@ -40464,26 +40701,20 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="vanished">수신 폴더 열기</translation>
     </message>
     <message>
-        <location line="+329"/>
-        <location line="+141"/>
         <source>Add To Friends</source>
-        <translation>친구에 추가</translation>
+        <translation type="vanished">친구에 추가</translation>
     </message>
     <message>
-        <location line="-117"/>
-        <location line="+142"/>
         <source>Send Message</source>
-        <translation>메시지 보내기</translation>
+        <translation type="vanished">메시지 보내기</translation>
     </message>
     <message>
         <source>Message:</source>
         <translation type="vanished">메시지:</translation>
     </message>
     <message>
-        <location line="-131"/>
-        <location line="+138"/>
         <source>View Shared Files</source>
-        <translation>공유 파일 보기</translation>
+        <translation type="vanished">공유 파일 보기</translation>
     </message>
 </context>
 <context>
@@ -40943,29 +41174,24 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>NZB 추가…</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <location line="+1115"/>
         <source>Pause</source>
-        <translation>일시정지</translation>
+        <translation type="vanished">일시정지</translation>
     </message>
     <message>
-        <location line="-1111"/>
-        <location line="+1114"/>
         <source>Resume</source>
-        <translation>재개</translation>
+        <translation type="vanished">재개</translation>
     </message>
     <message>
-        <location line="-1112"/>
+        <location line="+9"/>
         <source>Remove</source>
         <translation>제거</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Clear Completed</source>
-        <translation>완료됨 삭제</translation>
+        <translation type="vanished">완료됨 삭제</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+9"/>
         <location line="+1063"/>
         <source>Pause All</source>
         <translation>모두 일시정지</translation>
@@ -40976,12 +41202,11 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>URL에서 NZB 추가…</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>Preview</source>
-        <translation>미리보기</translation>
+        <translation type="vanished">미리보기</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+18"/>
         <source>Check Availability</source>
         <translation>가용성 확인</translation>
     </message>
@@ -41028,12 +41253,11 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>선택한 파일 건너뛰기</translation>
     </message>
     <message>
-        <location line="+19"/>
         <source>Open File</source>
-        <translation>파일 열기</translation>
+        <translation type="vanished">파일 열기</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+42"/>
         <source>Open Folder</source>
         <translation>폴더 열기</translation>
     </message>
@@ -41085,7 +41309,29 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>다운로드 제거</translation>
     </message>
     <message>
-        <location line="-562"/>
+        <location line="-595"/>
+        <location line="+1115"/>
+        <source>&amp;Pause</source>
+        <translation>일시 정지(&amp;P)</translation>
+    </message>
+    <message>
+        <location line="-1111"/>
+        <location line="+1114"/>
+        <source>&amp;Resume</source>
+        <translation>재개(&amp;R)</translation>
+    </message>
+    <message>
+        <location line="-1109"/>
+        <source>C&amp;lear Completed</source>
+        <translation>완료됨 삭제(&amp;L)</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Pre&amp;view</source>
+        <translation>미리보기(&amp;V)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Archive Preview</source>
         <translation>압축 파일 미리보기</translation>
     </message>
@@ -41096,8 +41342,13 @@ With no reachable client waiting, the speed depends only on what the clients alr
             <numerusform>다운로드 %n개를 목록에서 제거하시겠습니까?</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+252"/>
+        <source>&amp;Open File</source>
+        <translation>파일 열기(&amp;O)</translation>
+    </message>
     <message numerus="yes">
-        <location line="+372"/>
+        <location line="+120"/>
         <source>Archive password for %n selected download(s):</source>
         <translation>
             <numerusform>선택한 다운로드 %n개의 압축 파일 암호:</numerusform>
@@ -41188,6 +41439,10 @@ Whichever network is idle lends its share to the other.</source>
     </message>
     <message>
         <location line="+42"/>
+        <source>&amp;Cancel</source>
+        <translation>취소(&amp;C)</translation>
+    </message>
+    <message>
         <location line="+4"/>
         <source>Cancel</source>
         <translation>취소</translation>

@@ -1628,6 +1628,7 @@ emule_add_test(tst_CategoryDialog FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CategoryDialog.cpp"
             # the Add Friend dialog rides along: same shape, same dependencies
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/AddFriendDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/AddSourceDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/NetworkInfoDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/RememberedSizeDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FitDialog.cpp"

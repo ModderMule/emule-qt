@@ -429,6 +429,8 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     updateHosterNodeHint();
     m_hosterStreamsSpin->setValue(int(h.maxStreams));
     m_hosterPerHosterSpin->setValue(int(h.maxPerHoster));
+    m_hosterDownShareSpin->setValue(h.downRateShare);
+    m_hosterDownMaxSpin->setValue(h.downMaxRate);
     m_hosterPuzzlesCheck->setChecked(h.askPuzzles);
     m_hosterGenericCheck->setChecked(h.genericHttp);
     m_hosterDirectCheck->setChecked(h.direct);
@@ -560,6 +562,8 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kHosterAutoJava", h.autoJava);
     put("ed3kHosterMaxStreams", qint64(h.maxStreams));
     put("ed3kHosterMaxPerHoster", qint64(h.maxPerHoster));
+    put("ed3kHosterDownloadRateShare", qint64(h.downRateShare));
+    put("ed3kHosterDownloadMaxRate", qint64(h.downMaxRate));
     put("ed3kHosterPuzzles", h.askPuzzles);
     put("ed3kHosterGenericHttp", h.genericHttp);
     put("ed3kHosterDirect", h.direct);
@@ -1802,6 +1806,19 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
     m_hosterPerHosterSpin->setToolTip(tr("Downloads at once per hoster, so one hoster cannot take every download "
                                          "slot and downloads of other hosters start too. Off: only the limit above."));
     dlForm->addRow(tr("Per hoster:"), m_hosterPerHosterSpin);
+    m_hosterDownShareSpin = new QSpinBox(dlGroup);
+    m_hosterDownShareSpin->setRange(1, 99);
+    m_hosterDownShareSpin->setSuffix(tr(" %"));
+    m_hosterDownShareSpin->setToolTip(tr("Kept for hoster downloads while eD2K, ed3k, Usenet and BitTorrent download too; "
+                                         "they come first. When they leave the download limit idle, hoster downloads take more."));
+    dlForm->addRow(tr("Share of the download limit:"), m_hosterDownShareSpin);
+    m_hosterDownMaxSpin = new QSpinBox(dlGroup);
+    m_hosterDownMaxSpin->setRange(0, 1 << 22);
+    m_hosterDownMaxSpin->setSuffix(tr(" KB/s"));
+    m_hosterDownMaxSpin->setSpecialValueText(tr("no limit"));
+    m_hosterDownMaxSpin->setToolTip(tr("Download speed of all hoster downloads together at most, on top of their share "
+                                       "of the download limit."));
+    dlForm->addRow(tr("Download speed at most:"), m_hosterDownMaxSpin);
     dlLayout->addLayout(dlForm);
     m_hosterPuzzlesCheck = new QCheckBox(tr("Show image puzzles (captchas)"), dlGroup);
     m_hosterPuzzlesCheck->setToolTip(tr("Off: a link that asks for a puzzle is skipped and shows \"Needs you\"; "
@@ -1980,6 +1997,8 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
     connect(m_hosterExtractCheck, &QCheckBox::toggled, m_hosterDeleteArchivesCheck, &QWidget::setEnabled);
     connect(m_hosterStreamsSpin, &QSpinBox::valueChanged, this, edited);
     connect(m_hosterPerHosterSpin, &QSpinBox::valueChanged, this, edited);
+    connect(m_hosterDownShareSpin, &QSpinBox::valueChanged, this, edited);
+    connect(m_hosterDownMaxSpin, &QSpinBox::valueChanged, this, edited);
     connect(m_javaEdit, &QLineEdit::textEdited, this, edited);
 #ifndef EMULE_HAVE_HOSTER_JD
     // built without the resolver: links are still passed on, nothing is downloaded
@@ -2688,6 +2707,8 @@ Ed3kHosterPrefs Ed3kOptionsPages::hosterPrefs() const
     h.autoUpdate = m_resolverAutoUpdateCheck->isChecked();
     h.maxStreams = uint32(m_hosterStreamsSpin->value());
     h.maxPerHoster = uint32(m_hosterPerHosterSpin->value());
+    h.downRateShare = m_hosterDownShareSpin->value();
+    h.downMaxRate = m_hosterDownMaxSpin->value();
     h.askPuzzles = m_hosterPuzzlesCheck->isChecked();
     h.genericHttp = m_hosterGenericCheck->isChecked();
     h.direct = m_hosterDirectCheck->isChecked();

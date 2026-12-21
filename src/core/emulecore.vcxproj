@@ -709,6 +709,7 @@
     <ClInclude Include="utils\CandidateName.h" />
     <ClInclude Include="utils\PathUtils.h" />
     <ClInclude Include="utils\DiskPool.h" />
+    <ClInclude Include="utils\ShutdownFlag.h" />
     <ClInclude Include="utils\StorageWatch.h" />
     <ClInclude Include="utils\PrefetchFileDevice.h" />
     <ClInclude Include="utils\SafeRemove.h" />

@@ -453,6 +453,10 @@ using Kind = PrefSpec::Kind;
     t << number("ed3kHosterMaxStreams", 1, 16, "", "Hoster downloads at once (one per hoster and account in any case).");
     t << number("ed3kHosterMaxPerHoster", 0, 16, "", "Hoster downloads at once per hoster, so one hoster cannot take all; "
                                                      "0 = off (only the limit over all hosters).");
+    t << number("ed3kHosterDownloadMaxRate", 0, 4194304, "KiB/s", "Download speed cap for all hoster downloads on top of "
+                                                                 "the bandwidth split; 0 = none.");
+    t << number("ed3kHosterDownloadRateShare", 1, 99, "%", "Share of the download limit kept for hoster downloads while "
+                                                          "eD2K, Usenet and BitTorrent download too; idle line is borrowed.");
     t << flag("ed3kHosterSolversEnabled", "Send hoster puzzles to the captcha solver services given first.");
     t << flag("ed3kHosterDebridEnabled", "Download links of hosters without an own premium account through the "
                                          "multi-hoster accounts given (Real-Debrid, AllDebrid, ...).");

@@ -1844,7 +1844,7 @@ void MainWindow::buildToolsMenu()
 
     m_toolsMenu->addAction(
         skinIcon(QStringLiteral(":/icons/Incoming.ico")),
-        tr("Open Incoming Folder..."),
+        tr("&Open Incoming Folder..."),
         this, &MainWindow::onOpenIncomingFolder);
 
     // The same folder as above, but through the core's own browse page: it lists
@@ -2311,6 +2311,9 @@ void MainWindow::rebuildToolbar()
         loadToolbarSkin(skinPath);
     applyToolbarBackground();
 
+#ifdef Q_OS_MACOS
+    int pageKey = 0;   // Cmd+1..9: panel buttons in toolbar order
+#endif
     for (int rawId : order) {
         auto id = static_cast<ToolbarButtonId>(rawId);
 
@@ -2334,6 +2337,13 @@ void MainWindow::rebuildToolbar()
         action->setProperty("mnemonicKeys", mnemonic);
         if (id != ToolbarButtonId::Tools)
             action->setShortcut(mnemonic);
+#else
+        // Mac apps switch views with Cmd+digit; hidden button = key off
+        if (def->tabIndex >= 0 && pageKey < 9) {
+            const QKeySequence keys(Qt::CTRL | Qt::Key(Qt::Key_1 + pageKey++));
+            action->setProperty("mnemonicKeys", keys);
+            action->setShortcut(keys);
+        }
 #endif
 
         if (def->tabIndex >= 0) {

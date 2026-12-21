@@ -433,6 +433,8 @@ public:
     [[nodiscard]] QStringList hostsOf(const QString& site) const;
     /// Opens running here at @p site (hoster stream limits hold over these and the proxy's).
     [[nodiscard]] int runningOpens(const QString& site) const;
+    /// Any open of the user's runs at a hoster (bandwidth demand).
+    [[nodiscard]] bool anyOpenRunning() const;
     /// The hoster an open of the user's own runs at with the hoster's own login; empty: none such.
     [[nodiscard]] QString siteOfOpen(Ed3kResolver::TaskId task) const;
     /// Resolver tasks @p foreign names are someone else's (the hoster proxy): never taken here,

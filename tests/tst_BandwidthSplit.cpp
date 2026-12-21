@@ -71,6 +71,10 @@ private slots:
     void hosterUploadBorrowsIdleLine();
     void hosterUploadSaturatedHoldsTheShare();
     void hosterIdleLeavesTheTwoEngineSplit();
+    void hosterDownloadBorrowsIdleLine();
+    void hosterDownloadSaturatedHoldsTheShare();
+    void hosterDownloadIdleLeavesTheThreeEngineSplit();
+    void hosterDownloadCountsForTheCapacityCeiling();
     void ed3kUploadSharesSlotsWithEd2k();
     void ed2kFloorStaysOutOfEd3kCap();
 };
@@ -204,6 +208,66 @@ void tst_BandwidthSplit::hosterUploadSaturatedHoldsTheShare()
     QCOMPARE(hoster, 250);
     QCOMPARE(ed2k + bt, 750);
     QCOMPARE(bt, 187);
+}
+
+void tst_BandwidthSplit::hosterDownloadBorrowsIdleLine()
+{
+    // the others idle: hoster downloads take the whole line, eD2K gets a budget
+    const DownloadPlan p = planDownload(1000, 50, 25, 25, idle(), idle(), idle(), busy(10));
+    QCOMPARE(p.hosterCapKb, 1000);
+    QCOMPARE(p.ed2kBudgetKb, 1000 - 32);   // the busy hoster side's minimum reserve
+    // eD2K at a trickle: the rest is lent to the hosters
+    const DownloadPlan q = planDownload(1000, 50, 25, 25, busy(10), idle(), idle(), busy(10));
+    QVERIFY(q.hosterCapKb >= 900);
+    // no limit: nothing divided
+    QCOMPARE(planDownload(0, 50, 25, 25, busy(100), busy(100), busy(100), busy(100)), DownloadPlan{});
+}
+
+void tst_BandwidthSplit::hosterDownloadSaturatedHoldsTheShare()
+{
+    // all four saturated: hosters keep 25 %, BitTorrent 25 % of the rest, Usenet half of what is left
+    DownloadPlanState state;
+    qint64 ed2k = 0, usenet = 0, bt = 0, hoster = 0;
+    DownloadPlan p;
+    for (int round = 0; round < 16; ++round) {
+        p = planDownload(1000, 50, 25, 25, {true, ed2k * kKB, ed2k * kKB}, {true, usenet * kKB, usenet * kKB},
+                         {true, bt * kKB, bt * kKB}, {true, hoster * kKB, hoster * kKB}, &state);
+        ed2k = p.ed2kBudgetKb;
+        usenet = p.usenetCapKb;
+        bt = p.btCapKb;
+        hoster = p.hosterCapKb;
+    }
+    QCOMPARE(hoster, 250);
+    QCOMPARE(bt, 187);
+    QCOMPARE(ed2k + usenet + bt, 750);
+}
+
+void tst_BandwidthSplit::hosterDownloadIdleLeavesTheThreeEngineSplit()
+{
+    DownloadPlanState four;
+    DownloadPlanState three;
+    qint64 ed2k = 0, usenet = 0, bt = 0;
+    for (int round = 0; round < 16; ++round) {
+        const EngineDemand e{true, ed2k * kKB, ed2k * kKB};
+        const EngineDemand u{true, usenet * kKB, usenet * kKB};
+        const EngineDemand b{true, bt * kKB, bt * kKB};
+        const DownloadPlan withHoster = planDownload(1000, 50, 25, 25, e, u, b, idle(), &four);
+        const DownloadPlan without = planDownload(1000, 50, 25, e, u, b, &three);
+        QCOMPARE(withHoster.ed2kBudgetKb, without.ed2kBudgetKb);
+        QCOMPARE(withHoster.usenetCapKb, without.usenetCapKb);
+        QCOMPARE(withHoster.btCapKb, without.btCapKb);
+        ed2k = without.ed2kBudgetKb;
+        usenet = without.usenetCapKb;
+        bt = without.btCapKb;
+    }
+}
+
+void tst_BandwidthSplit::hosterDownloadCountsForTheCapacityCeiling()
+{
+    // no limit: the capacity is divided once two compete, hosters included
+    QCOMPARE(downloadCeilingKb(0, 5000, busy(10), idle(), idle(), busy(10)), 5000);
+    QCOMPARE(downloadCeilingKb(0, 5000, idle(), idle(), idle(), busy(10)), 0);
+    QCOMPARE(downloadCeilingKb(800, 5000, idle(), idle(), idle(), busy(10)), 800);
 }
 
 void tst_BandwidthSplit::hosterIdleLeavesTheTwoEngineSplit()

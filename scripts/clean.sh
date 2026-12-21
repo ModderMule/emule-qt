@@ -1,13 +1,14 @@
 #!/bin/sh
 # Deletes eMuleQt build output: packmule, lockerup (Rust) + qDonkey via their own clean.sh,
-# then the eMuleQt build*/ dirs and scripts/ed3k-hashbody/target. Sources and configs stay.
+# then the eMuleQt build*/ dirs and scripts/ed3k-hashbody/target, then every local eMuleQt
+# Docker image via clean-docker.sh (latest too). Sources and configs stay.
 #
 #   scripts/clean.sh [-n]
 #     -n   dry run: only list what would go
 set -eu
 
 dry=0
-usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; }
+usage() { sed -n '2,7s/^# \{0,1\}//p' "$0"; }
 while getopts nh opt; do
     case "$opt" in
         n) dry=1 ;;
@@ -46,5 +47,12 @@ for b in "$repo"/build* "$repo"/scripts/ed3k-hashbody/target; do
         rm -rf "$b" || { echo "FAILED   $b" >&2; failed=$((failed + 1)); }
     fi
 done
+
+echo "== Docker images"
+if [ "$dry" = 1 ]; then
+    bash "$repo/scripts/clean-docker.sh" -n || failed=$((failed + 1))
+else
+    bash "$repo/scripts/clean-docker.sh" || failed=$((failed + 1))
+fi
 
 [ "$failed" = 0 ]

@@ -55,7 +55,11 @@ AddSourceDialog::AddSourceDialog(const QString& fileName, QWidget* parent)
     setMinimumWidth(480);
 
     connect(m_sourceRadio, &QRadioButton::toggled, this, &AddSourceDialog::updateFields);
-    connect(addButton, &QPushButton::clicked, this, &AddSourceDialog::submit);
+    // the entry is cleared once handed over, so OK after Add does not send it twice
+    connect(addButton, &QPushButton::clicked, this, [this] {
+        if (submit())
+            (m_urlRadio->isChecked() ? m_urlEdit : m_addressEdit)->clear();
+    });
     // OK adds what is typed, then closes (MFC OnOK calls OnBnClickedButton1)
     connect(buttons, &QDialogButtonBox::accepted, this, [this] {
         submit();

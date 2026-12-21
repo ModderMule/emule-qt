@@ -319,8 +319,9 @@ public:
     void stopCategory(int category);
 
     /// A source the user typed in — MFC CAddSourceDlg. The address is vetted like
-    /// any untrusted one; false when it is not usable or the file takes no more.
-    bool addUserSource(PartFile* file, const QString& host, uint16 port);
+    /// any untrusted one; false when it is not usable or the file takes no more,
+    /// @p why then says which, for the user.
+    bool addUserSource(PartFile* file, const QString& host, uint16 port, QString* why = nullptr);
     /// An HTTP source the user typed in.
     bool addUserUrlSource(PartFile* file, const QString& url);
     /// Take the category's files off automatic priority and give them @p newPrio

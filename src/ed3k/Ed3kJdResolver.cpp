@@ -627,6 +627,17 @@ void Ed3kJdResolver::setGenericHttp(bool on)
         request({{QStringLiteral("op"), QStringLiteral("setGeneric")}, {QStringLiteral("on"), on}}, false);
 }
 
+void Ed3kJdResolver::setDownloadRate(std::uint64_t bytesPerSec)
+{
+    // the coordinator calls twice a second: only a change is sent
+    if (bytesPerSec == m_downloadRate)
+        return;
+    m_downloadRate = bytesPerSec;
+    // an older sidecar answers "unknown op": its downloads stay unlimited
+    if (running())
+        request({{QStringLiteral("op"), QStringLiteral("rate")}, {QStringLiteral("bps"), qint64(bytesPerSec)}}, false);
+}
+
 void Ed3kJdResolver::setProxy(const QString& url)
 {
     m_config.proxy = url;
@@ -983,6 +994,8 @@ bool Ed3kJdResolver::ensureStarted()
         request({{QStringLiteral("op"), QStringLiteral("setPuzzles")}, {QStringLiteral("mode"), QStringLiteral("never")}}, false);
     if (m_config.genericHttp)
         request({{QStringLiteral("op"), QStringLiteral("setGeneric")}, {QStringLiteral("on"), true}}, false);
+    if (m_downloadRate > 0)
+        request({{QStringLiteral("op"), QStringLiteral("rate")}, {QStringLiteral("bps"), qint64(m_downloadRate)}}, false);
     if (!m_config.solvers.isEmpty())
         sendSolvers();
     return true;

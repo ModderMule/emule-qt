@@ -14,6 +14,7 @@
 #include "files/SharedDirWatcher.h"
 #include "utils/FileTypeFilter.h"
 #include "utils/Log.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/ArgStr.h"
 
 #include <QCoreApplication>
@@ -1973,9 +1974,12 @@ void Ed3kOwnSets::onFolderChanged(const QString& dir)
     QPointer<Ed3kOwnSets> self(this);
     QThreadPool::globalInstance()->start([self, gen, ids, jobs = std::move(jobs)] {
         QStringList due;
-        for (const ScanJob& job : jobs)
+        for (const ScanJob& job : jobs) {
+            if (shuttingDown())
+                return;   // the next start scans again
             if (filesChanged(job))
                 due << job.idHex;
+        }
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, gen, ids, due = std::move(due)] {
             if (!self || !self->m_started)
                 return;

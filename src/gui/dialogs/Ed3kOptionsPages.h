@@ -351,6 +351,8 @@ private:
     QLabel* m_resolverLabel = nullptr;
     QSpinBox* m_hosterStreamsSpin = nullptr;
     QSpinBox* m_hosterPerHosterSpin = nullptr;   ///< 0 = off
+    QSpinBox* m_hosterDownShareSpin = nullptr;   ///< % of the download limit
+    QSpinBox* m_hosterDownMaxSpin = nullptr;     ///< KB/s, 0 = no limit
     QCheckBox* m_hosterPuzzlesCheck = nullptr;
     QCheckBox* m_hosterGenericCheck = nullptr;          ///< ed3kHosterGenericHttp
     QCheckBox* m_hosterDirectCheck = nullptr;           ///< ed3kHosterDirect

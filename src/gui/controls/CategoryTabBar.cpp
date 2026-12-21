@@ -394,7 +394,7 @@ void CategoryTabBar::showCategoryMenu(int tabIndex, const QPoint& globalPos)
     // MFC's MP_HM_OPENINC (srchybrid/TransferWnd.cpp:1021). The daemon may be on
     // another machine, so the shared helper decides between the file manager and
     // the browse page; "!N" is how that page addresses a category root.
-    menu.addAction(tr("Open Incoming Folder"), this, [this, index] {
+    menu.addAction(tr("&Open Incoming Folder"), this, [this, index] {
         const QString localPath = index > 0 && index < m_categories.size()
                                           && !m_categories.at(index).incomingPath.isEmpty()
                                       ? m_categories.at(index).incomingPath

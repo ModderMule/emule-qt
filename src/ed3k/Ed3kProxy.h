@@ -145,6 +145,8 @@ public:
     [[nodiscard]] static bool resumableOf(std::optional<bool> told, std::optional<bool> seen);
     /// §10.2 deny list: @p patterns split by ';' (wildcards; plain text: contained) match @p text.
     [[nodiscard]] static bool denied(const QString& patterns, const QString& text);
+    /// A fetch for others runs at a hoster (bandwidth demand).
+    [[nodiscard]] bool fetching() const { return !m_fetches.empty(); }
 
 signals:
     /// The store changed (rows, seeding): the GUI's Proxy cache view.

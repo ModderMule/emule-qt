@@ -67,6 +67,8 @@ struct DownloadPlan {
     /// 0 = unlimited (only when the ceiling is 0)
     qint64 usenetCapKb = 0;
     qint64 btCapKb = 0;
+    /// downloads from file hosters (the JD sidecar); 0 = unlimited (only when the ceiling is)
+    qint64 hosterCapKb = 0;
 
     bool operator==(const DownloadPlan&) const = default;
 };
@@ -74,6 +76,7 @@ struct DownloadPlan {
 struct DownloadPlanState {
     PairState bt;           ///< eD2K+Usenet first, BitTorrent second
     PairState usenet;       ///< eD2K first, Usenet second
+    PairState hoster;       ///< eD2K+Usenet+BitTorrent first, hoster downloads second
 
     bool operator==(const DownloadPlanState&) const = default;
 };
@@ -82,6 +85,10 @@ struct DownloadPlanState {
 /// while two engines compete: one alone stays unlimited. 0 = nothing to divide.
 [[nodiscard]] qint64 downloadCeilingKb(qint64 limitKb, qint64 capacityKb, const EngineDemand& ed2k,
                                        const EngineDemand& usenet, const EngineDemand& bt);
+/// The same with hoster downloads as a fourth engine.
+[[nodiscard]] qint64 downloadCeilingKb(qint64 limitKb, qint64 capacityKb, const EngineDemand& ed2k,
+                                       const EngineDemand& usenet, const EngineDemand& bt,
+                                       const EngineDemand& hoster);
 
 /// Priority eD2K > Usenet > BitTorrent: BitTorrent is split against eD2K and Usenet
 /// together, then what they get is split between them by @p usenetSharePercent.
@@ -90,6 +97,14 @@ struct DownloadPlanState {
                                         int btSharePercent, const EngineDemand& ed2k,
                                         const EngineDemand& usenet, const EngineDemand& bt,
                                         DownloadPlanState* state = nullptr);
+
+/// Priority eD2K > Usenet > BitTorrent > hoster downloads, nested as planUpload's hosters: the
+/// hoster side is split against the other three together by @p hosterSharePercent (a floor while
+/// all are busy, it borrows what they leave idle), then the rest as above.
+[[nodiscard]] DownloadPlan planDownload(qint64 ceilingKb, int usenetSharePercent, int btSharePercent,
+                                        int hosterSharePercent, const EngineDemand& ed2k,
+                                        const EngineDemand& usenet, const EngineDemand& bt,
+                                        const EngineDemand& hoster, DownloadPlanState* state = nullptr);
 
 /// The upload line divided between eD2K and BitTorrent (Usenet does not upload). KB/s.
 struct UploadPlan {

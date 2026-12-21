@@ -124,6 +124,8 @@ public final class ResolverMain {
             m.put("code", true);
             // takes limit (open tasks stop at a byte) and tells resumable
             m.put("limit", true);
+            // takes rate (download speed of all open tasks, bytes/s)
+            m.put("rate", true);
             // takes setTools (ffmpeg paths) at run time
             m.put("tools", true);
             // uploadSession: a plugin login's cookies, UA, props for the upload worker
@@ -207,6 +209,9 @@ public final class ResolverMain {
             }
             break;
         }
+        case "rate":
+            DownloadRate.set(num(req.get("bps")));
+            break;
         case "accountCheck":
             start(new AccountTask(id, str(req.get("host")), Account.of(req), Boolean.TRUE.equals(req.get("askLogin"))));
             break;

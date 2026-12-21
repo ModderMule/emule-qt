@@ -1460,6 +1460,9 @@
     <ClInclude Include="utils\DiskPool.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\ShutdownFlag.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\StorageWatch.h">
       <Filter>Header Files</Filter>
     </ClInclude>

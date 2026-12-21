@@ -31,6 +31,7 @@
 #include "transfer/UploadDiskIOThread.h"
 #include "utils/FileDate.h"
 #include "utils/PathUtils.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/FolderMounts.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
@@ -2934,8 +2935,11 @@ void SharedFileList::stepMetaDataRebuild()
     QThreadPool::globalInstance()->start([self = QPointer<SharedFileList>(this), batch = std::move(batch)] {
         std::vector<KnownFile::MetaDataRead> reads;
         reads.reserve(batch.size());
-        for (const auto& [key, path] : batch)
+        for (const auto& [key, path] : batch) {
+            if (shuttingDown())
+                return;   // read again next start
             reads.push_back(KnownFile::readMetaData(path));
+        }
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, batch, reads = std::move(reads)] {
             if (!self)
                 return;
@@ -3244,8 +3248,11 @@ void SharedFileList::warmContainerChecks()
 
     m_containerReadBusy = true;
     QThreadPool::globalInstance()->start([self = QPointer<SharedFileList>(this), batch = std::move(batch)]() mutable {
-        for (auto& item : batch.items)
+        for (auto& item : batch.items) {
+            if (shuttingDown())
+                return;   // a head not read would count as no container
             item.head = ShareableFile::readContainerHead(item.source);
+        }
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, batch = std::move(batch)] {
             if (self)
                 self->applyContainerReads(batch);

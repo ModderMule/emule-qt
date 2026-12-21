@@ -693,7 +693,7 @@ QWidget* FileDetailDialog::createFileNamesTab(const QCborMap& d)
             [this, takeOver, copyName, canRename](const QPoint& pos) {
         const bool have = m_fileNamesTree->currentItem() != nullptr;
         QMenu menu(this);
-        QAction* take = menu.addAction(tr("Take over"), this, takeOver);
+        QAction* take = menu.addAction(tr("&Take over"), this, takeOver);
         take->setEnabled(have && canRename);
         menu.setDefaultAction(take);
         menu.addAction(tr("Copy"), this, copyName)->setEnabled(have);

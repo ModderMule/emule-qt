@@ -756,7 +756,7 @@ void TorrentListsPane::onFilesContextMenu(const QPoint& pos)
     const QVariant fileIndex = picked.size() == 1 ? picked.first()->data(FileName, kFileIndexRole) : QVariant{};
     if (fileIndex.isValid() && fileIndex.toInt() >= 0) {
         const QString name = picked.first()->text(FileName);
-        menu.addAction(menuIcon("Preview.ico"), tr("Preview"), this,
+        menu.addAction(menuIcon("Preview.ico"), tr("Pre&view"), this,
                        [this, index = fileIndex.toInt(), name] { emit previewRequested(m_id, index, name); });
         menu.addSeparator();
     }

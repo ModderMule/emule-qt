@@ -245,6 +245,8 @@ struct Ed3kHosterPrefs {
     bool autoJava = true;          ///< ed3kHosterAutoJava: download a runtime when none is found
     uint32 maxStreams = 8;         ///< ed3kHosterMaxStreams: hoster streams at once, 1..16 (JD runs 8)
     uint32 maxPerHoster = 0;       ///< ed3kHosterMaxPerHoster: downloads at once per hoster, 0 = off (only maxStreams; JD default)
+    int downMaxRate = 0;           ///< ed3kHosterDownloadMaxRate: KiB/s cap of all hoster downloads on top of the split; 0 = none
+    int downRateShare = 25;        ///< ed3kHosterDownloadRateShare: % of the download limit kept while all download; idle line is borrowed
     bool askPuzzles = true;        ///< ed3kHosterPuzzles: show image puzzles; off = skip them
     bool genericHttp = true;       ///< ed3kHosterGenericHttp: plain http(s) links no hoster plugin takes (#202)
     bool direct = false;           ///< ed3kHosterDirect: JD sidecar + lockerup skip the bound interface (VPN), like JD itself

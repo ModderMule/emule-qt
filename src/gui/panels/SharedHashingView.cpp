@@ -252,7 +252,7 @@ void SharedHashingView::onContextMenu(const QPoint& pos)
     const bool single = paths.size() == 1;
 
     QMenu menu(this);
-    auto* open = menu.addAction(menuIcon("FileOpen.ico"), tr("Open File"), this,
+    auto* open = menu.addAction(menuIcon("FileOpen.ico"), tr("&Open File"), this,
                                 [this, p = paths.front()] { openFile(p); });
     open->setEnabled(single && local);
     setMenuDefaultAction(&menu, open->isEnabled() ? open : nullptr);

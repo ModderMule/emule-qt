@@ -390,9 +390,9 @@ void TorrentPanel::setupUi()
     connect(m_addMagnetAction, &QAction::triggered, this, [this] { promptAddMagnets(); },
             Qt::QueuedConnection);
     toolbar->addSeparator();
-    m_pauseAction = toolbar->addAction(menuIcon("Pause.ico"), tr("Pause"), this,
+    m_pauseAction = toolbar->addAction(menuIcon("Pause.ico"), tr("&Pause"), this,
                                        [this] { sendForSelection(IpcMsgType::PauseTorrent); });
-    m_resumeAction = toolbar->addAction(menuIcon("Start.ico"), tr("Resume"), this,
+    m_resumeAction = toolbar->addAction(menuIcon("Start.ico"), tr("&Resume"), this,
                                         [this] { sendForSelection(IpcMsgType::ResumeTorrent); });
     m_removeAction = toolbar->addAction(menuIcon("ListRemove.ico"), tr("Remove…"), this,
                                         &TorrentPanel::onRemove);
@@ -427,7 +427,7 @@ void TorrentPanel::setupUi()
     });
     m_openFolderAction = new QAction(menuIcon("FolderOpen.ico"), tr("Open Folder"), this);
     connect(m_openFolderAction, &QAction::triggered, this, &TorrentPanel::onOpenFolder);
-    m_previewAction = new QAction(menuIcon("Preview.ico"), tr("Preview"), this);
+    m_previewAction = new QAction(menuIcon("Preview.ico"), tr("Pre&view"), this);
     connect(m_previewAction, &QAction::triggered, this, &TorrentPanel::onPreview);
     m_copyMagnetAction = new QAction(menuIcon("Copy.ico"), tr("Copy Magnet Link"), this);
     connect(m_copyMagnetAction, &QAction::triggered, this, &TorrentPanel::onCopyMagnet);

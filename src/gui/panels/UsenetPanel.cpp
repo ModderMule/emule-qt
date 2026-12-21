@@ -324,16 +324,16 @@ void UsenetPanel::setupUi()
     m_addAction = toolbar->addAction(menuIcon("ListAdd.ico"), tr("Add NZB…"),
                                      this, &UsenetPanel::onAddNzb);
     toolbar->addSeparator();
-    m_pauseAction = toolbar->addAction(menuIcon("Pause.ico"), tr("Pause"),
+    m_pauseAction = toolbar->addAction(menuIcon("Pause.ico"), tr("&Pause"),
                                        this, &UsenetPanel::onPause);
     // Start.ico, not Resume.ico: the latter has never existed, and asking for it
     // yields a valid null icon that renders as nothing. tst_MenuIcons pins it.
-    m_resumeAction = toolbar->addAction(menuIcon("Start.ico"), tr("Resume"),
+    m_resumeAction = toolbar->addAction(menuIcon("Start.ico"), tr("&Resume"),
                                         this, &UsenetPanel::onResume);
     m_removeAction = toolbar->addAction(menuIcon("ListRemove.ico"), tr("Remove"),
                                         this, [this] { onRemove(false); });
     // Greyed while nothing is Complete, like the Transfers toolbar's.
-    m_clearCompletedAction = toolbar->addAction(menuIcon("DeleteAll.ico"), tr("Clear Completed"),
+    m_clearCompletedAction = toolbar->addAction(menuIcon("DeleteAll.ico"), tr("C&lear Completed"),
                                                 this, &UsenetPanel::onClearCompleted);
     m_clearCompletedAction->setEnabled(false);
     toolbar->addSeparator();
@@ -355,7 +355,7 @@ void UsenetPanel::setupUi()
 
     // Context menu only — a toolbar entry would be enabled for most of a
     // release's life and do nothing, because most posts are RAR sets.
-    m_previewAction = new QAction(menuIcon("Preview.ico"), tr("Preview"), this);
+    m_previewAction = new QAction(menuIcon("Preview.ico"), tr("Pre&view"), this);
     connect(m_previewAction, &QAction::triggered, this, &UsenetPanel::onPreview);
     m_archiveAction = new QAction(menuIcon("ArchivePreview.ico"), tr("Archive Preview"), this);
     connect(m_archiveAction, &QAction::triggered, this, &UsenetPanel::onArchivePreview);
@@ -727,7 +727,7 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
                                       : (itemRow && itemRow->status == UsenetRowStatus::Complete
                                          && !itemRow->publishedFiles.isEmpty());
 
-        auto* openAct = menu.addAction(menuIcon("FileOpen.ico"), tr("Open File"), this,
+        auto* openAct = menu.addAction(menuIcon("FileOpen.ico"), tr("&Open File"), this,
                                        [this, fileRow, ownerId, ids] {
             if (fileRow)
                 openUsenetFile(ownerId, fileRow->index);
@@ -1439,16 +1439,16 @@ void UsenetPanel::populateCategoryMenu(QMenu* menu, int index)
     m_categoryTabBar->addViewFilterMenu(menu, index);
     menu->addSeparator();
 
-    menu->addAction(menuIcon("Pause.ico"), tr("Pause"), this, [this, index] {
+    menu->addAction(menuIcon("Pause.ico"), tr("&Pause"), this, [this, index] {
         sendCategoryStatus(index, Ipc::CategoryAction::Pause);
     });
-    menu->addAction(menuIcon("Start.ico"), tr("Resume"), this, [this, index] {
+    menu->addAction(menuIcon("Start.ico"), tr("&Resume"), this, [this, index] {
         sendCategoryStatus(index, Ipc::CategoryAction::Resume);
     });
     // No Stop and no Resume-next: Stop keeps an ED2K file and drops its sources,
     // and Usenet has no sources; Resume-next ranks paused files by the category's
     // a4af priority, which is an ED2K concept. The daemon refuses both.
-    menu->addAction(menuIcon("Delete.ico"), tr("Cancel"), this, [this, index] {
+    menu->addAction(menuIcon("Delete.ico"), tr("&Cancel"), this, [this, index] {
         // MFC asks before a cancel (IDS_Q_CANCELDL) and so does this: it deletes
         // every article already fetched for those releases, and there is no undo.
         if (QMessageBox::question(

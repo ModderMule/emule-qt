@@ -488,16 +488,37 @@ void tst_DownloadQueue::addUserSource_vetsWhatTheUserTyped()
 
     QVERIFY(!dq.addUserSource(file, QStringLiteral("not an address"), 4662));
     QVERIFY(!dq.addUserSource(file, QStringLiteral("81.2.69.170"), 0));        // no port
-    QVERIFY(!dq.addUserSource(file, QStringLiteral("192.168.1.20"), 4662));    // LAN
+    QString why;
+    QVERIFY(!dq.addUserSource(file, QStringLiteral("192.168.1.20"), 4662, &why));    // LAN
+    QVERIFY2(why.contains(QStringLiteral("Filter server and client LAN IPs")), qPrintable(why));
+    QVERIFY(!dq.addUserSource(file, QStringLiteral("example.org"), 4662, &why));
+    QVERIFY2(why.contains(QStringLiteral("not an IP address")), qPrintable(why));
+    QCOMPARE(file->sourceCount(), 0);
+
+    IPFilter ipf;   // 81.2.69.171, host order
+    ipf.addIPRange(0x510245ABu, 0x510245ABu, 0, "test-block");
+    ipf.sortAndMerge();
+    dq.setIPFilter(&ipf);
+    QVERIFY(!dq.addUserSource(file, QStringLiteral("81.2.69.171"), 4662, &why));
+    QVERIFY2(why.contains(QStringLiteral("blocked by the IP filter (test-block)")), qPrintable(why));
     QCOMPARE(file->sourceCount(), 0);
 
     QVERIFY(dq.addUserSource(file, QStringLiteral(" 81.2.69.170 "), 4662));
     QCOMPARE(file->sourceCount(), 1);
+    // typed twice: refused, and the user is told why
+    QVERIFY(!dq.addUserSource(file, QStringLiteral("81.2.69.170"), 4662, &why));
+    QVERIFY2(why.contains(QStringLiteral("source already")), qPrintable(why));
+    {   // with LAN IPs allowed the LAN peer is a source like any other
+        const bool filterLan = thePrefs.filterLANIPs();
+        thePrefs.setFilterLANIPs(false);
+        QVERIFY(dq.addUserSource(file, QStringLiteral("192.168.1.20"), 4662));
+        thePrefs.setFilterLANIPs(filterLan);
+    }
 
     // Only HTTP can be a URL source
     QVERIFY(!dq.addUserUrlSource(file, QStringLiteral("ftp://example.org/file.bin")));
     QVERIFY(!dq.addUserUrlSource(file, QStringLiteral("no url")));
-    QCOMPARE(file->sourceCount(), 1);
+    QCOMPARE(file->sourceCount(), 2);
 
     dq.deleteAll();
 }

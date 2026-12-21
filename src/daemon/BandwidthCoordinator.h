@@ -12,6 +12,8 @@
 ///
 /// Uploads to file hosters come last on the upload line (eD2K > BitTorrent > hosters): their
 /// share is a floor while the others are busy, and they borrow what the others leave idle.
+/// Downloads from hosters (the JD sidecar) likewise come last on the download line
+/// (eD2K > Usenet > BitTorrent > hosters).
 ///
 /// Publishes: thePrefs.setEd2kDownloadBudget/setEd2kUploadBudget (runtime only),
 /// UsenetQueue::setRateLimit, BtSession::setRateLimits, Ed3kSession::setLimits, the hoster
@@ -53,6 +55,7 @@ public:
         qint64 ed2kDownKb = 0;
         qint64 usenetDownKb = 0;
         qint64 btDownKb = 0;
+        qint64 hosterDownKb = 0;
         /// the upload line before the split (USS or maxUpload)
         qint64 uploadLineKb = 0;
         qint64 ed2kUpKb = 0;
@@ -91,6 +94,10 @@ public:
     /// @p maxKb an own cap on top (0 = none).
     void setHosterUpload(HosterSample sample, HosterRate rate);
     void setHosterLimits(int sharePercent, qint64 maxKb);
+    /// Downloads from file hosters: the same with bytes received; @p sharePercent of the
+    /// download line, @p maxKb an own cap on top (0 = none).
+    void setHosterDownload(HosterSample sample, HosterRate rate);
+    void setHosterDownLimits(int sharePercent, qint64 maxKb);
 
     void start();
     /// Gives every engine the whole line back.
@@ -119,8 +126,17 @@ private:
     /// ed3k's wire bytes since the last tick: smoothed rates (B/s) into m_ed3k*Rate, sent
     /// bytes to the throttler. False: not running.
     bool sampleEd3k();
-    /// The hoster uploads' demand from their byte counter (2 s and 1 s windows).
-    EngineDemand sampleHoster();
+    /// A hoster lane: its hooks, limits and the byte counter's last 2 s
+    struct HosterLane {
+        HosterSample sample;
+        HosterRate rate;
+        int share = 25;
+        qint64 maxKb = 0;
+        std::deque<std::pair<qint64, quint64>> bytes;   ///< (ms, bytes) of the last 2 s
+        QElapsedTimer clock;
+    };
+    /// A hoster lane's demand from its byte counter (2 s and 1 s windows).
+    static EngineDemand sampleHoster(HosterLane& lane);
     // /// ed3k's upload slot count from its rate, and its held slots into eD2K's slot gate.
     // void applyEd3kSlots(bool ed3kRunning);
     /// ed3k's upload slot count from the upload share it may use (upKb, 0 = no limit), and
@@ -142,12 +158,8 @@ private:
     qint64 m_ed3kDownRate = 0;
     qint64 m_ed3kFileUpRate = 0;
     qint64 m_ed3kFileDownRate = 0;
-    HosterSample m_hosterSample;
-    HosterRate m_hosterRate;
-    int m_hosterShare = 25;
-    qint64 m_hosterMaxKb = 0;
-    std::deque<std::pair<qint64, quint64>> m_hosterSent;   ///< (ms, bytes) of the last 2 s
-    QElapsedTimer m_hosterClock;
+    HosterLane m_hosterUp;
+    HosterLane m_hosterDown;
     QTimer m_timer;
 
     DownloadPlanState m_downState;

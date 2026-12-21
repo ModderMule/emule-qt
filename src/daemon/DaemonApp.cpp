@@ -153,6 +153,7 @@
 #include "files/SharedFileList.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/OtherFunctions.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/Log.h"
 #include "utils/SafeRemove.h"
 #include "utils/SystemMemory.h"
@@ -266,6 +267,7 @@ bool DaemonApp::start()
 {
     if (m_running)
         return true;
+    setShuttingDown(false);
 
     StartupSteps steps;
 
@@ -1596,6 +1598,25 @@ bool DaemonApp::start()
             });
     }
 #endif
+#if defined(EMULE_HAVE_ED3K) && defined(EMULE_HAVE_HOSTER_JD)
+    // hoster downloads (the JD sidecar) last on the download line, borrowing what the others leave idle
+    if (m_jdResolver) {
+        m_bandwidth->setHosterDownload(
+            [this] {
+                const bool active = (m_hosterJoin && m_hosterJoin->anyOpenRunning())
+                    || (m_hosterProxy && m_hosterProxy->fetching());
+                // as the graphs: from hosters, own and for proxy peers
+                const HosterCounters* h = theApp.statistics ? &theApp.statistics->hosterSession() : nullptr;
+                return std::pair{active, h ? quint64(h->hosterBytes + h->proxyFetchedBytes) : quint64(0)};
+            },
+            [this](quint64 bps) {
+                if (m_jdResolver)
+                    m_jdResolver->setDownloadRate(bps);
+            });
+        const Ed3kHosterPrefs h = thePrefs.ed3kHoster();
+        m_bandwidth->setHosterDownLimits(h.downRateShare, h.downMaxRate);
+    }
+#endif
     m_bandwidth->start();
 
     // the scheduler's pause / resume of the other networks; the scheduler may come later
@@ -1663,6 +1684,8 @@ void DaemonApp::stop()
 {
     if (!m_running)
         return;
+    // read-only scans on workers end now: the exit waits for the global pool
+    setShuttingDown(true);
 
     // Bank this session's statistics before tearing down. The periodic flush in
     // CoreSession has probably already done it; the flush is idempotent, so this
@@ -2788,6 +2811,8 @@ void DaemonApp::applyHosterConfig()
     const Ed3kHosterPrefs h = thePrefs.ed3kHoster();
     const QStringList temps = thePrefs.tempDirs();
     m_hosterJoin->setConfig(h, temps, thePrefs.incomingDir());
+    if (m_bandwidth)
+        m_bandwidth->setHosterDownLimits(h.downRateShare, h.downMaxRate);
     if (m_hosterProxy) {
         Ed3kHosterPrefs p = h;
         if (p.proxyCacheDir.isEmpty())
@@ -3138,8 +3163,11 @@ void DaemonApp::watchTempDirs()
                 back << d;
         }
         std::vector<PartMetPreload> mets;
-        for (const QString& path : DownloadQueue::partMetFiles(back))
+        for (const QString& path : DownloadQueue::partMetFiles(back)) {
+            if (shuttingDown())
+                return;   // nothing taken up any more
             mets.push_back(PartMetPreload::read(path));
+        }
         QMetaObject::invokeMethod(self.data(), [self, nowGone, back, mets = std::move(mets)] {
             if (!self)
                 return;

@@ -1294,13 +1294,13 @@ void HosterPanel::showContextMenu(const QPoint& pos)
             previewId = ids.first();
     }
     menu.setToolTipsVisible(true);   // a package's: which file plays
-    QAction* preview = menu.addAction(menuIcon("Preview.ico"), tr("Preview"));
+    QAction* preview = menu.addAction(menuIcon("Preview.ico"), tr("Pre&view"));
     preview->setEnabled(previewId != 0 && !m_streamToken.isEmpty());
     if (onePackage && previewId != 0)
         preview->setToolTip(m_items.value(previewId).value(QStringLiteral("name")).toString());
     menu.addSeparator();
-    QAction* pause = showListKey(menu.addAction(menuIcon("Pause.ico"), tr("Pause")), ListKey::Pause);
-    QAction* resume = showListKey(menu.addAction(menuIcon("Start.ico"), tr("Resume")), ListKey::Resume);
+    QAction* pause = showListKey(menu.addAction(menuIcon("Pause.ico"), tr("&Pause")), ListKey::Pause);
+    QAction* resume = showListKey(menu.addAction(menuIcon("Start.ico"), tr("&Resume")), ListKey::Resume);
     // from the first link again; skipped puzzles are asked again
     QAction* retry = menu.addAction(menuIcon("Restore.ico"), tr("Retry"));
     QAction* password = menu.addAction(menuIcon("Security.ico"), tr("Set Password…"));

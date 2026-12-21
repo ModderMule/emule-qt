@@ -38,6 +38,7 @@ PasteTextDialog::PasteTextDialog(const Chrome& chrome, QWidget* parent)
     m_edit = new QPlainTextEdit(this);
     m_edit->setPlaceholderText(chrome.placeholder);
     m_edit->setReadOnly(chrome.readOnlyText);
+    m_label->setBuddy(m_edit);   // & mnemonic in the label (MFC "eD&2K Links:")
     layout->addWidget(m_edit);
 
     if (!chrome.passwordLabel.isEmpty()) {

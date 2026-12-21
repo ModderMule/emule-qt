@@ -626,7 +626,7 @@ void ServerPanel::onServerContextMenu(const QPoint& pos)
     m_serverMenu->addSeparator();
 
     // -- Copy eD2K Links ------------------------------------------------------
-    auto* copyLinkAction = showListKey(m_serverMenu->addAction(tr("Copy eD2K Links")), ListKey::Copy);
+    auto* copyLinkAction = showListKey(m_serverMenu->addAction(tr("Copy eD2K &Links")), ListKey::Copy);
     copyLinkAction->setIcon(ico("eD2kLink.ico", QStyle::SP_FileIcon));
     copyLinkAction->setEnabled(anySelected);
     connect(copyLinkAction, &QAction::triggered, this, &ServerPanel::copySelectedServerLinks);

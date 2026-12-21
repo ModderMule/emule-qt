@@ -12,6 +12,7 @@
 #include "prefs/Preferences.h"
 #include "utils/FileRelocate.h"
 #include "utils/OtherFunctions.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/PathUtils.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
@@ -1567,6 +1568,8 @@ void Ed3kDownloads::launchScan()
         flushBlobWrites();   // a .met still queued is listed too
         auto found = std::make_shared<ScanFound>();
         for (const QString& metPath : metFilesIn(dirs, kMetSuffix)) {
+            if (shuttingDown())
+                return;   // stop() dropped it anyway; the exit waits for the pool
             if (known.contains(QFileInfo(metPath).absoluteFilePath()))
                 continue;
             auto& e = found->mets.emplace_back(metPath, readMet(metPath, incoming)).second;

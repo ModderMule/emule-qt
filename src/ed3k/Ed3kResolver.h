@@ -249,6 +249,8 @@ public:
         (void)task;
         (void)to;
     }
+    /// Download speed of all opens together, bytes/s; 0: no limit. Default: nothing
+    virtual void setDownloadRate(std::uint64_t bytesPerSec) { (void)bytesPerSec; }
     /// Image puzzles are asked (true) or skipped.
     virtual void setAskPuzzles(bool on) = 0;
     /// Proxy for every request ("http://h:p", "socks5://user:pass@h:p"); empty = direct.

@@ -3643,6 +3643,10 @@ bool Preferences::applyEd3kHosterKey(Ed3kHosterPrefs& h, const QString& key, con
         h.maxStreams = static_cast<uint32>(std::clamp<qint64>(val.toInteger(h.maxStreams), 1, 16));
     else if (key == QLatin1StringView("ed3kHosterMaxPerHoster"))
         h.maxPerHoster = static_cast<uint32>(std::clamp<qint64>(val.toInteger(h.maxPerHoster), 0, 16));
+    else if (key == QLatin1StringView("ed3kHosterDownloadMaxRate"))
+        h.downMaxRate = static_cast<int>(std::clamp<qint64>(val.toInteger(h.downMaxRate), 0, 1 << 22));
+    else if (key == QLatin1StringView("ed3kHosterDownloadRateShare"))
+        h.downRateShare = static_cast<int>(std::clamp<qint64>(val.toInteger(h.downRateShare), 1, 99));
     else if (key == QLatin1StringView("ed3kHosterPuzzles"))
         h.askPuzzles = val.toBool(h.askPuzzles);
     else if (key == QLatin1StringView("ed3kHosterGenericHttp"))
@@ -5417,6 +5421,8 @@ QCborMap Preferences::toIpcMap() const
         prefs.insert(QStringLiteral("ed3kHosterAutoJava"), h.autoJava);
         prefs.insert(QStringLiteral("ed3kHosterMaxStreams"), static_cast<qint64>(h.maxStreams));
         prefs.insert(QStringLiteral("ed3kHosterMaxPerHoster"), static_cast<qint64>(h.maxPerHoster));
+        prefs.insert(QStringLiteral("ed3kHosterDownloadMaxRate"), static_cast<qint64>(h.downMaxRate));
+        prefs.insert(QStringLiteral("ed3kHosterDownloadRateShare"), static_cast<qint64>(h.downRateShare));
         prefs.insert(QStringLiteral("ed3kHosterPuzzles"), h.askPuzzles);
         prefs.insert(QStringLiteral("ed3kHosterGenericHttp"), h.genericHttp);
         prefs.insert(QStringLiteral("ed3kHosterDirect"), h.direct);
@@ -7658,6 +7664,8 @@ bool Preferences::load(const QString& filePath)
                 h.autoJava = ho["autoJava"].as<bool>(h.autoJava);
                 h.maxStreams = std::clamp<uint32>(ho["maxStreams"].as<uint32>(h.maxStreams), 1, 16);
                 h.maxPerHoster = std::min<uint32>(ho["maxPerHoster"].as<uint32>(h.maxPerHoster), 16);
+                h.downMaxRate = std::clamp(ho["downloadMaxRate"].as<int>(h.downMaxRate), 0, 1 << 22);
+                h.downRateShare = std::clamp(ho["downloadRateShare"].as<int>(h.downRateShare), 1, 99);
                 h.askPuzzles = ho["puzzles"].as<bool>(h.askPuzzles);
                 h.genericHttp = ho["genericHttp"].as<bool>(h.genericHttp);
                 h.direct = ho["direct"].as<bool>(h.direct);
@@ -9392,6 +9400,8 @@ QByteArray Preferences::encode(const QString& filePath) const
         out << YAML::Key << "autoJava" << YAML::Value << h.autoJava;
         out << YAML::Key << "maxStreams" << YAML::Value << h.maxStreams;
         out << YAML::Key << "maxPerHoster" << YAML::Value << h.maxPerHoster;
+        out << YAML::Key << "downloadMaxRate" << YAML::Value << h.downMaxRate;
+        out << YAML::Key << "downloadRateShare" << YAML::Value << h.downRateShare;
         out << YAML::Key << "puzzles" << YAML::Value << h.askPuzzles;
         out << YAML::Key << "genericHttp" << YAML::Value << h.genericHttp;
         out << YAML::Key << "direct" << YAML::Value << h.direct;

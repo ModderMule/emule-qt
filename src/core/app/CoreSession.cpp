@@ -56,6 +56,7 @@
 #include "prefs/Preferences.h"
 #include "stats/StatsHistory.h"
 #include "utils/DiskPool.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
 #include "utils/FolderMounts.h"
@@ -2724,8 +2725,11 @@ void CoreSession::loadStep()
         m_partMetsListed = false;
         diskPool().start([self = QPointer<CoreSession>(this), dirs = thePrefs.tempDirs()] {
             auto mets = std::make_shared<std::vector<PartMetPreload>>();   // the post takes copyable functions
-            for (const QString& path : DownloadQueue::partMetFiles(dirs))
+            for (const QString& path : DownloadQueue::partMetFiles(dirs)) {
+                if (shuttingDown())
+                    return;   // a partial list would load as the whole one
                 mets->push_back(PartMetPreload::read(path));
+            }
             postToMainThread([self, mets] {
                 if (!self)
                     return;

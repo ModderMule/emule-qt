@@ -159,6 +159,7 @@ public:
     void setAskPuzzles(bool on) override;
     void setProxy(const QString& url) override;
     void setGenericHttp(bool on) override;
+    void setDownloadRate(std::uint64_t bytesPerSec) override;
     void setBindAddress(const QString& address);
     /// No ffmpeg comes (download refused or failed): the tasks waiting for it end with @p error
     void toolsFailed(const QString& error);
@@ -231,6 +232,7 @@ private:
     void onOwnTaskEvent(TaskId id, const ResolverEvent& e);
 
     JdResolverConfig m_config;
+    std::uint64_t m_downloadRate = 0;   ///< setDownloadRate, B/s; resent at each sidecar start
     SidecarProcess m_sidecar;
     QPointer<QTcpServer> m_server;
     QPointer<QTcpSocket> m_sock;

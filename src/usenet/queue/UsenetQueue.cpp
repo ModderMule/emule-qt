@@ -15,6 +15,7 @@
 #include "files/SharedFileList.h"
 #include "prefs/Preferences.h"
 #include "utils/DiskPool.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/FileRelocate.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
@@ -319,8 +320,11 @@ void UsenetQueue::sweepOrphanedParts(const QDateTime& before)
         };
         for (const QString& dir : dirs) {
             list(dir);
-            for (const QString& sub : QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks))
+            for (const QString& sub : QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
+                if (shuttingDown())
+                    return;   // the next start looks again
                 list(QDir(dir).filePath(sub));
+            }
         }
         if (!found.empty() && self)
             QMetaObject::invokeMethod(self, [self, found = std::move(found), stateIds, before]() mutable {

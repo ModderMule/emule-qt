@@ -1592,15 +1592,46 @@ void DownloadQueue::addLinkUrlSource(PartFile* file, const ED2KLinkSource& sourc
         file->updatePartsInfo();   // MFC PartFile.cpp:2555
 }
 
-bool DownloadQueue::addUserSource(PartFile* file, const QString& host, uint16 port)
+bool DownloadQueue::addUserSource(PartFile* file, const QString& host, uint16 port, QString* why)
 {
-    const Address addr = Address::fromString(host.trimmed());
-    if (!file || addr.isNull() || port == 0 || vetPeerAddress(addr).isNull())
+    const auto refuse = [why](const QString& text) {
+        if (why)
+            *why = text;
         return false;
+    };
+    const QString typed = host.trimmed();
+    const Address addr = Address::fromString(typed);
+    if (!file)
+        return refuse(QStringLiteral("The download is gone"));
+    if (addr.isNull())
+        return refuse(QStringLiteral("%1 is not an IP address").arg(typed));
+    if (port == 0)
+        return refuse(QStringLiteral("No port given for %1").arg(typed));
+    // the vetting below in parts, so the user learns which rule it was
+    if (!isGoodIP(addr, /*forceCheck*/ true))
+        return refuse(QStringLiteral("%1 is not a usable peer address").arg(typed));
+    if (!isGoodIP(addr))
+        return refuse(QStringLiteral("%1 is a LAN address and \"Filter server and client LAN IPs\" "
+                                     "is on (Options > Extended)").arg(typed));
+    if (m_ipFilter && m_ipFilter->isFiltered(addr)) {
+        const QString rule = m_ipFilter->lastHitDescription().trimmed();
+        return refuse(rule.isEmpty() || rule == QStringLiteral("Not available")
+                          ? QStringLiteral("%1 is blocked by the IP filter").arg(typed)
+                          : QStringLiteral("%1 is blocked by the IP filter (%2)").arg(typed, rule));
+    }
+    if (m_clientList && m_clientList->isBannedClient(addr))
+        return refuse(QStringLiteral("%1 is banned").arg(typed));
+    if (vetPeerAddress(addr).isNull())
+        return refuse(QStringLiteral("%1 is not a usable peer address").arg(typed));
 
     const int before = file->sourceCount();
     addLinkPeerSource(file, addr.isIPv4() ? addr : Address{}, addr.isIPv6() ? addr : Address{}, port);
-    return file->sourceCount() > before;
+    if (file->sourceCount() > before)
+        return true;
+    return refuse(QStringLiteral("%1 was not added: it is a source already, the download is at its "
+                                 "source limit, or the peer was unreachable a short while ago")
+                      .arg(addr.isIPv6() ? QStringLiteral("[%1]:%2").arg(typed).arg(port)
+                                         : QStringLiteral("%1:%2").arg(typed).arg(port)));
 }
 
 bool DownloadQueue::addUserUrlSource(PartFile* file, const QString& urlText)

@@ -445,6 +445,8 @@ A stream that breaks goes on from where it stood instead of starting over:
 | `autoJava` | `ed3kHosterAutoJava` | on | download Temurin when none is found |
 | `maxStreams` | `ed3kHosterMaxStreams` | 8 | 1-16 over all hosters (JDownloader also runs 8); per hoster 1 without an account or with a free one, with a premium one JD's limit for that account (`getMaxSimultanDownload`, from the account check), capped by this; configs from before v7 with the old default 2 are raised once |
 | `maxPerHoster` | `ed3kHosterMaxPerHoster` | 0 | 0 = off (only `maxStreams`); 1-16: downloads at once per hoster, so others start too (JD's "max downloads per host", off there too); running downloads go on when lowered |
+| `downloadRateShare` | `ed3kHosterDownloadRateShare` | 25 | 1-99 %: share of the download limit kept for hoster downloads while eD2K/ed3k, Usenet and BitTorrent download too (see "Download speed") |
+| `downloadMaxRate` | `ed3kHosterDownloadMaxRate` | 0 | KiB/s: cap of all hoster downloads together on top of the share; 0 = none |
 | `puzzles` | `ed3kHosterPuzzles` | on | show image puzzles |
 | `genericHttp` | `ed3kHosterGenericHttp` | on | plain http(s) links no plugin takes go to DirectHTTP (see "Plain web links") |
 | `publishLinks` | `ed3kHosterPublishLinks` | **on** | §4.1: vouched links get an `ALIAS` record and are handed out; switching on asks first. Off = holding links back; on is the `hoster.md` §4.1 default |
@@ -488,6 +490,25 @@ Core-side `Ed3kHttp` (generic/ws fetches) stays pinned.
 Plain http uploads: `hoster.upload.plainHttp` (`ed3kHosterUploadPlainHttp`, YAML only for now, default
 on) lets lockerup send a file to an `http://` server a hoster names (k2s: `http://…:8000`); off = https
 only. Local and LAN addresses stay refused, as does a redirect from https to http.
+
+## Download speed
+
+Hoster downloads come last on the download line: eD2K (with ed3k) > Usenet > BitTorrent > hosters.
+`BandwidthCoordinator` (2 ticks/s) splits the hoster side against the other three together
+(`planDownload` with `hosterSharePercent`, same pair split as hoster uploads): `downloadRateShare` is a
+floor while all are busy, idle line is borrowed. With no download limit, the line is
+`downloadSplitCapacity` only while two or more compete, else unlimited. `downloadMaxRate` caps on top.
+Demand: an open of the user's running (`Ed3kHosterJoin::anyOpenRunning`) or a proxy fetch
+(`Ed3kProxy::fetching`); rate from `hosterBytes + proxyFetchedBytes`.
+
+The result goes to the sidecar as op `rate {bps}` (hello `rate: true`; 0 = none), only on change and
+again at each sidecar start. `DownloadRate` splits it over every HTTP connection of all open tasks,
+every 2 s (JD's throttle grants a second's worth at once; shorter rounds read throttled connections as
+idle): a connection using under half its share keeps what it used plus room, the rest goes to the
+others; OpenTask writes the share every 10 ms (JD's own speed manager writes 0 every 2 s), the tighter
+of it and a proxy piece's byte limit. Older sidecars answer "unknown op" and download unlimited.
+Not throttled: muxed downloads ffmpeg fetches itself (HLS/DASH); the first ~10 ms of a new connection.
+Measured 2026-12-21 on loopback: limit 2 MiB/s → 2047 KiB/s, 512 KiB/s → 529 KiB/s.
 
 ## Captcha solvers
 

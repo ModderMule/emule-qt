@@ -80,6 +80,15 @@ qint64 downloadCeilingKb(qint64 limitKb, qint64 capacityKb, const EngineDemand& 
     return active > 1 ? std::max<qint64>(0, capacityKb) : 0;
 }
 
+qint64 downloadCeilingKb(qint64 limitKb, qint64 capacityKb, const EngineDemand& ed2k, const EngineDemand& usenet,
+                         const EngineDemand& bt, const EngineDemand& hoster)
+{
+    if (limitKb > 0)
+        return limitKb;
+    const int active = int(ed2k.active) + int(usenet.active) + int(bt.active) + int(hoster.active);
+    return active > 1 ? std::max<qint64>(0, capacityKb) : 0;
+}
+
 DownloadPlan planDownload(qint64 ceilingKb, int usenetSharePercent, int btSharePercent,
                           const EngineDemand& ed2k, const EngineDemand& usenet,
                           const EngineDemand& bt, DownloadPlanState* state)
@@ -96,6 +105,21 @@ DownloadPlan planDownload(qint64 ceilingKb, int usenetSharePercent, int btShareP
     // a number only while a rival holds something back
     if (outer.ceilingKb > 0 && (usenet.active || bt.active))
         plan.ed2kBudgetKb = inner.firstCapKb;
+    return plan;
+}
+
+DownloadPlan planDownload(qint64 ceilingKb, int usenetSharePercent, int btSharePercent, int hosterSharePercent,
+                          const EngineDemand& ed2k, const EngineDemand& usenet, const EngineDemand& bt,
+                          const EngineDemand& hoster, DownloadPlanState* state)
+{
+    const PairSplit outer = computePairSplit(ceilingKb, hosterSharePercent,
+                                             EngineDemand::combine(EngineDemand::combine(ed2k, usenet), bt), hoster,
+                                             state ? &state->hoster : nullptr);
+    DownloadPlan plan = planDownload(outer.firstCapKb, usenetSharePercent, btSharePercent, ed2k, usenet, bt, state);
+    plan.hosterCapKb = outer.secondCapKb;
+    // the inner split gives a budget only for a busy Usenet or BitTorrent
+    if (outer.ceilingKb > 0 && hoster.active && plan.ed2kBudgetKb < 0)
+        plan.ed2kBudgetKb = outer.firstCapKb;
     return plan;
 }
 

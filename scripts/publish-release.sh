@@ -43,6 +43,7 @@ set -euo pipefail
 # After the tag push scripts/publish-ed3k-nodes.sh exports every seed's contacts, signs the
 # merged list with the source key (ED3K_NODELIST_KEY in .env), uploads /pub/nodes.ed3knod and
 # names it in the manifest's "ed3kNodes" (default first contact of the GUI's ed3k Kad page).
+# Last, scripts/clean-docker.sh -k <version> removes local eMuleQt Docker images of older releases.
 #
 # Tags use the vMAJOR.MINOR.PATCH form to match existing tags (v0.1.6, ...).
 #
@@ -557,6 +558,10 @@ if [[ "$PUBLISH_ONLY" -eq 0 ]]; then
     scripts/publish-ed3k-nodes.sh \
       || echo "warning: ed3k node list not published -- run: scripts/publish-ed3k-nodes.sh" >&2
   fi
+  # local Docker images of older releases; CI builds the new one, so keep only its version
+  echo
+  scripts/clean-docker.sh -k "${NEW}" \
+    || echo "warning: old Docker images not removed -- run: scripts/clean-docker.sh -k ${NEW}" >&2
   exit 0
 fi
 
