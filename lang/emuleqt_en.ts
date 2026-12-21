@@ -17476,17 +17476,22 @@ The window closes by itself when a captcha solver service is faster.</source>
     <name>eMule::IPFilterDialog</name>
     <message>
         <location filename="../src/gui/dialogs/IPFilterDialog.cpp" line="+191"/>
-        <location line="+106"/>
+        <location line="+121"/>
         <source>IP Filter</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-102"/>
+        <location line="-117"/>
         <source>&amp;IP filters:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+23"/>
+        <source>The IP filter is disabled. The list is loaded for viewing and editing only and is unloaded when this window closes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Total IP filters:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17516,12 +17521,12 @@ The window closes by itself when a captcha solver service is faster.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+76"/>
         <source>Do you really want to delete the selected IP filters?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>Append IP Filter</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17536,12 +17541,17 @@ The window closes by itself when a captcha solver service is faster.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
         <source>Failed to save the IP filter file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+9"/>
+        <source>The IP filter is disabled and is unloaded when this window closes. Save your changes to the IP filter file?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>Copy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -17968,7 +17978,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IpFilterModel</name>
     <message>
-        <location filename="../src/gui/dialogs/IPFilterDialog.cpp" line="-350"/>
+        <location filename="../src/gui/dialogs/IPFilterDialog.cpp" line="-386"/>
         <source>Start</source>
         <translation type="unfinished"></translation>
     </message>
@@ -31893,17 +31903,17 @@ The files will remain on disk.</source>
         <location line="+165"/>
         <location line="+32"/>
         <location line="+451"/>
-        <location line="+2172"/>
+        <location line="+2173"/>
         <source>Uploads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2816"/>
+        <location line="-2817"/>
         <location line="+67"/>
         <location line="+83"/>
         <location line="+69"/>
         <location line="+43"/>
-        <location line="+1899"/>
+        <location line="+1900"/>
         <location line="+97"/>
         <location line="+84"/>
         <location line="+130"/>
@@ -31913,7 +31923,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2802"/>
+        <location line="-2803"/>
         <location line="+35"/>
         <source>Uploaded Data: 0 Bytes</source>
         <translation type="unfinished"></translation>
@@ -31949,14 +31959,14 @@ The files will remain on disk.</source>
         <location line="+105"/>
         <location line="+31"/>
         <location line="+460"/>
-        <location line="+1556"/>
+        <location line="+1557"/>
         <location line="+179"/>
         <location line="+426"/>
         <source>Downloads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2750"/>
+        <location line="-2751"/>
         <location line="+43"/>
         <source>Downloaded Data: 0 Bytes</source>
         <translation type="unfinished"></translation>
@@ -32073,7 +32083,7 @@ The files will remain on disk.</source>
         <location line="+73"/>
         <location line="+47"/>
         <location line="+32"/>
-        <location line="+1904"/>
+        <location line="+1905"/>
         <location line="+97"/>
         <location line="+84"/>
         <location line="+130"/>
@@ -32083,7 +32093,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2731"/>
+        <location line="-2732"/>
         <location line="+43"/>
         <source>Completed Downloads: 0</source>
         <translation type="unfinished"></translation>
@@ -32130,7 +32140,7 @@ The files will remain on disk.</source>
     <message>
         <location line="+15"/>
         <location line="+33"/>
-        <location line="+1919"/>
+        <location line="+1920"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+87"/>
@@ -32138,7 +32148,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2209"/>
+        <location line="-2210"/>
         <source>Upload Speed: 0 KB/s</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32195,14 +32205,14 @@ The files will remain on disk.</source>
         <location line="+167"/>
         <location line="+8"/>
         <location line="+67"/>
-        <location line="+69"/>
+        <location line="+70"/>
         <location line="+351"/>
         <location line="+1135"/>
         <source>Unknown</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2825"/>
+        <location line="-2826"/>
         <source>Statistics Tree</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32214,20 +32224,20 @@ The files will remain on disk.</source>
     </message>
     <message>
         <location line="-1168"/>
-        <location line="+2557"/>
+        <location line="+2558"/>
         <source>Usenet</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2480"/>
+        <location line="-2481"/>
         <location line="+807"/>
         <location line="+45"/>
-        <location line="+1238"/>
+        <location line="+1239"/>
         <source>Waiting...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2087"/>
+        <location line="-2088"/>
         <location line="+742"/>
         <source>Session UL:DL Ratio (Friends UL excluded): %1</source>
         <translation type="unfinished"></translation>
@@ -32238,7 +32248,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2304"/>
+        <location line="+2305"/>
         <source>Corrupt (Failed yEnc Check): %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32248,7 +32258,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2568"/>
+        <location line="-2569"/>
         <source>Run Time: 0:00:00</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32354,12 +32364,12 @@ The files will remain on disk.</source>
     <message>
         <location line="+3"/>
         <location line="+74"/>
-        <location line="+1307"/>
+        <location line="+1308"/>
         <source>Uploaded Data: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1370"/>
+        <location line="-1371"/>
         <location line="+73"/>
         <location line="+61"/>
         <location line="+99"/>
@@ -32397,13 +32407,13 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1636"/>
+        <location line="+1637"/>
         <location line="+49"/>
         <source>Failed: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1661"/>
+        <location line="-1662"/>
         <location line="+45"/>
         <source>Average Upload Per Session: %1</source>
         <translation type="unfinished"></translation>
@@ -32467,14 +32477,14 @@ The files will remain on disk.</source>
     <message>
         <location line="-132"/>
         <location line="+99"/>
-        <location line="+1146"/>
+        <location line="+1147"/>
         <location line="+80"/>
         <location line="+181"/>
         <source>Downloaded Data: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1485"/>
+        <location line="-1486"/>
         <source>Found Sources: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32486,13 +32496,13 @@ The files will remain on disk.</source>
     <message>
         <location line="+5"/>
         <location line="+61"/>
-        <location line="+1140"/>
+        <location line="+1141"/>
         <location line="+85"/>
         <source>Completed Downloads: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1256"/>
+        <location line="-1257"/>
         <location line="+36"/>
         <source>Gain Due To Compression: %1 %2</source>
         <translation type="unfinished"></translation>
@@ -32510,7 +32520,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1378"/>
+        <location line="+1379"/>
         <source>Active Connections: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32521,7 +32531,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2224"/>
+        <location line="-2225"/>
         <location line="+33"/>
         <location line="+827"/>
         <location line="+33"/>
@@ -32530,28 +32540,28 @@ The files will remain on disk.</source>
     </message>
     <message>
         <location line="-9"/>
-        <location line="+1068"/>
+        <location line="+1069"/>
         <location line="+182"/>
         <source>Upload Speed: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1249"/>
+        <location line="-1250"/>
         <location line="+17"/>
-        <location line="+1054"/>
+        <location line="+1055"/>
         <location line="+180"/>
         <source>Max Upload Rate: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1250"/>
+        <location line="-1251"/>
         <location line="+17"/>
         <source>Max Average Upload Rate: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-16"/>
-        <location line="+1064"/>
+        <location line="+1065"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+87"/>
@@ -32559,9 +32569,9 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1330"/>
+        <location line="-1331"/>
         <location line="+17"/>
-        <location line="+1049"/>
+        <location line="+1050"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+87"/>
@@ -32569,21 +32579,21 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1331"/>
+        <location line="-1332"/>
         <location line="+17"/>
         <source>Max Average Download Rate: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-5"/>
-        <location line="+1054"/>
+        <location line="+1055"/>
         <location line="+180"/>
         <source>Average Upload Rate: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1231"/>
-        <location line="+1049"/>
+        <location line="-1232"/>
+        <location line="+1050"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+87"/>
@@ -32591,7 +32601,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1302"/>
+        <location line="-1303"/>
         <location line="+5"/>
         <source>Time Since Last Reset: %1</source>
         <translation type="unfinished"></translation>
@@ -32610,15 +32620,15 @@ The files will remain on disk.</source>
     <message>
         <location line="-18"/>
         <location line="+20"/>
-        <location line="+996"/>
+        <location line="+997"/>
         <location line="+180"/>
         <source>Upload Time: %1 %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1194"/>
+        <location line="-1195"/>
         <location line="+20"/>
-        <location line="+993"/>
+        <location line="+994"/>
         <location line="+84"/>
         <location line="+96"/>
         <location line="+84"/>
@@ -32626,7 +32636,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1263"/>
+        <location line="-1264"/>
         <source>Run Time: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32699,7 +32709,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+127"/>
+        <location line="+128"/>
         <source>Working Servers: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32739,8 +32749,8 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1013"/>
-        <location line="+1021"/>
+        <location line="-1014"/>
+        <location line="+1022"/>
         <source>Number of Shared Files: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -32804,13 +32814,13 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-796"/>
-        <location line="+798"/>
+        <location line="-797"/>
+        <location line="+799"/>
         <source>Connecting</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1905"/>
+        <location line="-1906"/>
         <location line="+116"/>
         <source>Average (%1 mins)</source>
         <translation type="unfinished"></translation>
@@ -32850,12 +32860,12 @@ The files will remain on disk.</source>
     <message>
         <location line="+238"/>
         <location line="+29"/>
-        <location line="+2113"/>
+        <location line="+2114"/>
         <source>NAT Traversal</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2003"/>
+        <location line="-2004"/>
         <source>Disk Space</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33186,7 +33196,7 @@ The files will remain on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+94"/>
         <source>Minor</source>
         <translation type="unfinished"></translation>
     </message>
@@ -33667,9 +33677,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2331"/>
+        <location line="-2332"/>
         <location line="+13"/>
-        <location line="+2232"/>
+        <location line="+2233"/>
         <source>BitTorrent</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34111,9 +34121,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2414"/>
+        <location line="-2415"/>
         <location line="+13"/>
-        <location line="+2408"/>
+        <location line="+2409"/>
         <source>ed3k</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34209,8 +34219,8 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2328"/>
-        <location line="+2340"/>
+        <location line="-2329"/>
+        <location line="+2341"/>
         <source>Hoster</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34497,8 +34507,8 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2339"/>
-        <location line="+2342"/>
+        <location line="-2340"/>
+        <location line="+2343"/>
         <source>By Country</source>
         <translation type="unfinished"></translation>
     </message>
@@ -34508,8 +34518,8 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2369"/>
-        <location line="+2373"/>
+        <location line="-2370"/>
+        <location line="+2374"/>
         <source>Network</source>
         <translation type="unfinished"></translation>
     </message>
@@ -38308,7 +38318,7 @@ A password is set for this release.</source>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+313"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+771"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+774"/>
         <source>Session expired — log in again</source>
         <translation type="unfinished"></translation>
     </message>
@@ -42568,7 +42578,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-365"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-368"/>
         <source>Kad is not connected.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -42578,7 +42588,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+394"/>
+        <location line="+397"/>
         <source>The answer was right: your message was delivered.</source>
         <translation type="unfinished"></translation>
     </message>

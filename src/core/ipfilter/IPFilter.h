@@ -104,6 +104,14 @@ public:
     /// go in on this thread, then @p done(entries). Not at all once this filter is gone.
     void loadFromDefaultFileAsync(const QString& configDir, std::function<void(int entries)> done = {});
 
+    /// Tools › IP Filter open: a filter switched off reads its list anyway, for display and
+    /// edit only (isFiltered() still says no). One hold per open dialog; @p done(entries)
+    /// once the list is in.
+    void holdForEdit(const QString& configDir, std::function<void(int entries)> done);
+    /// Dialog closed: the last hold drops a list that is switched off from memory again.
+    void releaseEdit();
+    [[nodiscard]] bool isHeldForEdit() const { return m_editHolds > 0; }
+
     /// Size of the file the last load refused as above the limit; 0: it was not refused.
     [[nodiscard]] uint64 refusedBytes() const { return m_refusedBytes; }
     /// English reason for refusedBytes(), for the log and API errors.
@@ -257,6 +265,7 @@ private:
     mutable QHash<QString, qint64> m_loggedHits;   ///< address → last logged (ms)
     bool m_modified = false;
     bool m_followsSwitch = false;
+    int m_editHolds = 0;   ///< open IP Filter dialogs (holdForEdit)
     uint64 m_listLimit = 0;   ///< 0 = maxListBytes()
     uint64 m_refusedBytes = 0;
     quint64 m_loadGen = 0;   ///< newest loadFromDefaultFileAsync or clear

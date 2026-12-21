@@ -57,6 +57,11 @@ void appendDownloading(QCborArray& out);
 /// / "ours" (it relays for us); every other ed3k row has it too.
 void appendKnown(QCborArray& clients);
 
+/// GetStats: counts the ed3k nodes appendKnown lists into `knownClients` and the Software
+/// tree (`clientSoftwareStats`, "eMuleQt v0.8.25" → eMuleQt / v0.8.25). A node whose derived
+/// eD2K user hash (§14.2) is in the eD2K client list is counted there already and skipped.
+void addToClientStats(QCborMap& stats);
+
 /// GetEd3kForwarding: what this node forwards for others, and its own paths (hops.md §5). No
 /// destination, lookup or joiner, no guess at a path's owner (§6).
 [[nodiscard]] QCborMap forwarding();

@@ -405,7 +405,7 @@ enum class IpcMsgType : int {
     /// "Known" side of the collection editor (MFC CopyKnownFileMap).
     GetKnownFiles           = 288,
 
-    // 289 free (was RecoverArchivePreview, now CreateArchivePreview 1237)
+    // 289 was RecoverArchivePreview (now CreateArchivePreview 1237), now ReleaseIPFilter
 
     /// [hash: string] -> [ok, swapped: int]. Moves the download's idle A4AF sources
     /// to it (Source Handling > Swap All A4AF Sources to This File).
@@ -429,7 +429,9 @@ enum class IpcMsgType : int {
 
     // -- IP Filter dialog (MFC CIPFilterDlg, Tools > IP Filter...) -------------
 
-    /// [] -> [ok, {list: bytes, modified: bool}]. list = qCompress'd UTF-8 lines
+    /// [hold: bool] -> [ok, {list: bytes, modified: bool, enabled: bool}]. hold: the dialog
+    /// opens; a filter switched off is read for display/edit until ReleaseIPFilter or the
+    /// client goes (one hold per client). list = qCompress'd UTF-8 lines
     /// "family\tstart\tend\tlevel\thits\tdesc\n"; v4 bounds decimal host order,
     /// v6 bounds 32 hex chars. Compressed: a full list would pass MaxPayloadSize.
     GetIPFilter             = 294,
@@ -444,6 +446,10 @@ enum class IpcMsgType : int {
 
     /// [] -> [ok]. Writes the current ranges to ipfilter.dat.
     SaveIPFilter            = 297,
+
+    /// [] -> [ok]. The IP Filter dialog closed: ends GetIPFilter's hold; a filter switched
+    /// off leaves memory again (unsaved edits too).
+    ReleaseIPFilter         = 289,
 
     // -- Indexers (700-719) --------------------------------------------------
     //

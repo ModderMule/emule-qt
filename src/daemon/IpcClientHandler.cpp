@@ -454,7 +454,12 @@ IpcClientHandler::IpcClientHandler(QTcpSocket* socket, bool isLocal, QObject* pa
     m_handshakeTimer.start(kHandshakeTimeoutMs);
 }
 
-IpcClientHandler::~IpcClientHandler() = default;
+IpcClientHandler::~IpcClientHandler()
+{
+    // a GUI gone with its IP Filter dialog open: a filter switched off leaves memory
+    if (m_ipFilterHeld && theApp.ipFilter)
+        theApp.ipFilter->releaseEdit();
+}
 
 void IpcClientHandler::sendMessage(const IpcMessage& msg)
 {
@@ -716,6 +721,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::RemoveIPFilters:      handleRemoveIPFilters(msg); break;
     case IpcMsgType::AppendIPFilter:       handleAppendIPFilter(msg); break;
     case IpcMsgType::SaveIPFilter:         handleSaveIPFilter(msg); break;
+    case IpcMsgType::ReleaseIPFilter:      handleReleaseIPFilter(msg); break;
     case IpcMsgType::GetSchedules:         handleGetSchedules(msg); break;
     case IpcMsgType::SaveSchedules:        handleSaveSchedules(msg); break;
     case IpcMsgType::ScanImportFolder:     handleScanImportFolder(msg); break;
@@ -2279,36 +2285,25 @@ void IpcClientHandler::handleUpdateIpFilterNow(const IpcMessage& msg)
 
 void IpcClientHandler::handleGetIPFilter(const IpcMessage& msg)
 {
-    QByteArray text;
-    bool modified = false;
-    if (const IPFilter* filter = theApp.ipFilter) {
-        modified = filter->isModified();
-        text.reserve(filter->entryCount() * 48);
-        // Tabs and line breaks would split the row
-        const auto desc = [](const std::string& d) {
-            QByteArray b = QByteArray::fromStdString(d);
-            for (char& ch : b)
-                if (ch == '\t' || ch == '\n' || ch == '\r')
-                    ch = ' ';
-            return b;
-        };
-        for (const auto& e : filter->entries()) {
-            text += "4\t" + QByteArray::number(e.start) + '\t' + QByteArray::number(e.end) + '\t'
-                  + QByteArray::number(e.level) + '\t' + QByteArray::number(e.hits) + '\t'
-                  + desc(e.desc) + '\n';
-        }
-        for (const auto& e : filter->entries6()) {
-            const auto hex = [](const std::array<uint8, 16>& a) {
-                return QByteArray(reinterpret_cast<const char*>(a.data()), 16).toHex();
-            };
-            text += "6\t" + hex(e.start) + '\t' + hex(e.end) + '\t' + QByteArray::number(e.level)
-                  + '\t' + QByteArray::number(e.hits) + '\t' + desc(e.desc) + '\n';
-        }
+    // dialog opens: a filter switched off is read for it (local and remote GUIs alike)
+    if (msg.fieldBool(0) && !m_ipFilterHeld && theApp.ipFilter) {
+        m_ipFilterHeld = true;
+        theApp.ipFilter->holdForEdit(thePrefs.configDir(),
+            [self = QPointer<IpcClientHandler>(this), seqId = msg.seqId()](int) {
+                if (self)
+                    self->sendIPFilterList(seqId);
+            });
+        return;
     }
-    QCborMap out;
-    out[QStringLiteral("list")] = qCompress(text);
-    out[QStringLiteral("modified")] = modified;
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true, out));
+    sendIPFilterList(msg.seqId());
+}
+
+void IpcClientHandler::handleReleaseIPFilter(const IpcMessage& msg)
+{
+    if (m_ipFilterHeld && theApp.ipFilter)
+        theApp.ipFilter->releaseEdit();
+    m_ipFilterHeld = false;
+    sendMessage(IpcMessage::makeResult(msg.seqId(), true));
 }
 
 void IpcClientHandler::handleRemoveIPFilters(const IpcMessage& msg)
@@ -2773,6 +2768,8 @@ QCborMap sessionTotals()
 void IpcClientHandler::handleGetStats(const IpcMessage& msg)
 {
     QCborMap stats = toCborMap(collectStatsSnapshot());
+    // ed3k nodes (relay partners, queue, sources) in Clients › Software too
+    Ed3kUploadsBridge::addToClientStats(stats);
     stats.insert(QStringLiteral("sessionTotals"), sessionTotals());
     // hoster fetches (own, for proxy peers), KB/s: added to rateDown by the GUI
     stats.insert(QStringLiteral("rateDownHoster"),
@@ -8432,6 +8429,41 @@ Friend* IpcClientHandler::friendOf(const QString& hash, const QString& addr, int
         return nullptr;
     }
     return theApp.friendList->searchFriendByAddress(a, static_cast<uint16>(port));
+}
+
+void IpcClientHandler::sendIPFilterList(int seqId)
+{
+    QByteArray text;
+    bool modified = false;
+    if (const IPFilter* filter = theApp.ipFilter) {
+        modified = filter->isModified();
+        text.reserve(filter->entryCount() * 48);
+        // Tabs and line breaks would split the row
+        const auto desc = [](const std::string& d) {
+            QByteArray b = QByteArray::fromStdString(d);
+            for (char& ch : b)
+                if (ch == '\t' || ch == '\n' || ch == '\r')
+                    ch = ' ';
+            return b;
+        };
+        for (const auto& e : filter->entries()) {
+            text += "4\t" + QByteArray::number(e.start) + '\t' + QByteArray::number(e.end) + '\t'
+                  + QByteArray::number(e.level) + '\t' + QByteArray::number(e.hits) + '\t'
+                  + desc(e.desc) + '\n';
+        }
+        for (const auto& e : filter->entries6()) {
+            const auto hex = [](const std::array<uint8, 16>& a) {
+                return QByteArray(reinterpret_cast<const char*>(a.data()), 16).toHex();
+            };
+            text += "6\t" + hex(e.start) + '\t' + hex(e.end) + '\t' + QByteArray::number(e.level)
+                  + '\t' + QByteArray::number(e.hits) + '\t' + desc(e.desc) + '\n';
+        }
+    }
+    QCborMap out;
+    out[QStringLiteral("list")] = qCompress(text);
+    out[QStringLiteral("modified")] = modified;
+    out[QStringLiteral("enabled")] = thePrefs.ipFilterEnabled();
+    sendMessage(IpcMessage::makeResult(seqId, true, out));
 }
 
 } // namespace eMule

@@ -31,6 +31,7 @@ private slots:
     void loadFromFile_filterDat();
     void loadFromDefaultFileAsync_parsesOnAWorker();
     void importWhileTheDefaultFileLoads();
+    void holdForEdit_loadsWhileSwitchedOff();
     void listAboveTheLimitIsRefused();
     void loadFromFile_peerGuardian();
     void loadFromFile_nonexistent();
@@ -118,6 +119,50 @@ void tst_IPFilter::loadFromDefaultFileAsync_parsesOnAWorker()
     QTRY_COMPARE(entries, 3);
     QCOMPARE(filter.entryCount(), 3);
     QCOMPARE(loaded.count(), 1);
+}
+
+// Tools › IP Filter on a filter switched off: read for display, never filters, unloaded on release
+void tst_IPFilter::holdForEdit_loadsWhileSwitchedOff()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(QFile::copy(eMule::testing::testDataDir() + QStringLiteral("/ipfilter_sample.dat"),
+                        dir.filePath(QStringLiteral("ipfilter.dat"))));
+    const bool wasOn = thePrefs.ipFilterEnabled();
+    thePrefs.setIpFilterEnabled(false);
+    IPFilter filter;
+    filter.setFollowsEnableSwitch(true);
+    int entries = -1;
+    filter.loadFromDefaultFileAsync(dir.path(), [&entries](int n) { entries = n; });
+    QTRY_COMPARE(entries, 0);   // off: not read
+
+    entries = -1;
+    filter.holdForEdit(dir.path(), [&entries](int n) { entries = n; });
+    QTRY_COMPARE(entries, 3);
+    QVERIFY(filter.isHeldForEdit());
+    QVERIFY(!filter.isFiltered(Address::fromString(QStringLiteral("1.2.3.4")), 200));   // display only
+
+    // a second dialog shares the list; the first release keeps it
+    entries = -1;
+    filter.holdForEdit(dir.path(), [&entries](int n) { entries = n; });
+    QTRY_COMPARE(entries, 3);
+    filter.releaseEdit();
+    QCOMPARE(filter.entryCount(), 3);
+    filter.releaseEdit();
+    QCOMPARE(filter.entryCount(), 0);
+    QVERIFY(!filter.isHeldForEdit());
+    filter.releaseEdit();   // unpaired: no-op
+
+    // switched on: the hold changes nothing, release keeps the list
+    thePrefs.setIpFilterEnabled(true);
+    entries = -1;
+    filter.loadFromDefaultFileAsync(dir.path(), [&entries](int n) { entries = n; });
+    QTRY_COMPARE(entries, 3);
+    filter.holdForEdit(dir.path(), {});
+    filter.releaseEdit();
+    QCOMPARE(filter.entryCount(), 3);
+    QVERIFY(filter.isFiltered(Address::fromString(QStringLiteral("1.2.3.4")), 200));
+    thePrefs.setIpFilterEnabled(wasOn);
 }
 
 // a list imported by hand while the default one is still read: both count

@@ -637,8 +637,11 @@ void WebServer::addMaintenanceOperations()
                             "Session and all-time transfers, overhead, connections, clients, servers and memory. "
                             "Byte counts are bytes, rates KB/s, times seconds.");
         op.flags = ReadOnly;
-        op.handler = [](const Call&) {
-            QJsonObject o = toCborMap(collectStatsSnapshot()).toJsonObject();
+        op.handler = [this](const Call&) {
+            QCborMap stats = toCborMap(collectStatsSnapshot());
+            if (m_apiBackend)
+                m_apiBackend->addToStats(stats);   // ed3k nodes in Client Software
+            QJsonObject o = stats.toJsonObject();
             o.remove(L("saveFolders"));   // names folders, and guests read this
             return ok(o);
         };

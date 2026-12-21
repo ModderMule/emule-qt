@@ -464,7 +464,8 @@ int IPFilter::loadFromDefaultFile(const QString& configDir)
 void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<void(int entries)> done)
 {
     QPointer<IPFilter> self(this);
-    if (m_followsSwitch && !thePrefs.ipFilterEnabled()) {   // switched off: not in memory
+    // switched off: not in memory, unless the IP Filter dialog shows it
+    if (m_followsSwitch && !thePrefs.ipFilterEnabled() && m_editHolds == 0) {
         if (!isEmpty())
             removeAllFilters();
         else
@@ -529,6 +530,31 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
                 done(self->entryCount());
         }, Qt::QueuedConnection);
     });
+}
+
+void IPFilter::holdForEdit(const QString& configDir, std::function<void(int entries)> done)
+{
+    // off and not held yet: the ranges were dropped, read them for the dialog
+    if (++m_editHolds == 1 && m_followsSwitch && !thePrefs.ipFilterEnabled()) {
+        loadFromDefaultFileAsync(configDir, std::move(done));
+        return;
+    }
+    QMetaObject::invokeMethod(this, [self = QPointer<IPFilter>(this), done = std::move(done)] {
+        if (self && done)
+            done(self->entryCount());
+    }, Qt::QueuedConnection);
+}
+
+void IPFilter::releaseEdit()
+{
+    if (m_editHolds == 0 || --m_editHolds > 0)
+        return;
+    if (m_followsSwitch && !thePrefs.ipFilterEnabled()) {
+        if (!isEmpty())
+            removeAllFilters();   // unsaved edits go with it: the dialog asked first
+        else
+            ++m_loadGen;   // a load still out must not bring them back
+    }
 }
 
 int IPFilter::loadFromFile(const QString& filePath)

@@ -267,6 +267,7 @@ bool isReadOnlyRequest(IpcMsgType type)
     case IpcMsgType::GetClientStats:
     case IpcMsgType::GetGeoIpStatus:
     case IpcMsgType::GetIPFilter:
+    case IpcMsgType::ReleaseIPFilter:   // only ends a display hold
     case IpcMsgType::GetSpeedHistory:
     case IpcMsgType::GetStatsHistory:
     case IpcMsgType::GetCategories:

@@ -12,6 +12,7 @@
 #include "prefs/PreferenceSchema.h"
 #include "utils/Types.h"
 
+#include <QCborMap>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
@@ -54,6 +55,10 @@ public:
 
     /// Server Info lines above @p sinceId as {id, kind, text}, oldest first.
     [[nodiscard]] virtual QJsonArray serverMessages(qint64 sinceId) const { Q_UNUSED(sinceId); return {}; }
+
+    /// Adds what only the daemon knows to the stats snapshot: the ed3k nodes in
+    /// knownClients and clientSoftwareStats, as GetStats does.
+    virtual void addToStats(QCborMap& stats) const { Q_UNUSED(stats); }
 
     /// An eD2K friend took the one friend slot both networks share.
     virtual void clearEd3kFriendSlot() {}

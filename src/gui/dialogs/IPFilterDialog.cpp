@@ -215,6 +215,12 @@ IPFilterDialog::IPFilterDialog(IpcClient* ipc, QWidget* parent)
     connect(m_view, &QWidget::customContextMenuRequested, this, &IPFilterDialog::showContextMenu);
     layout->addWidget(m_view, 1);
 
+    m_offNote = new QLabel(tr("The IP filter is disabled. The list is loaded for viewing and editing only "
+                              "and is unloaded when this window closes."), this);
+    m_offNote->setWordWrap(true);
+    m_offNote->hide();
+    layout->addWidget(m_offNote);
+
     auto* bottom = new QGridLayout;
     bottom->addWidget(new QLabel(tr("Total IP filters:"), this), 0, 0);
     m_totalFilters = new QLabel(this);
@@ -259,6 +265,9 @@ IPFilterDialog::IPFilterDialog(IpcClient* ipc, QWidget* parent)
 
 IPFilterDialog::~IPFilterDialog()
 {
+    // ends the hold GetIPFilter took: a filter switched off leaves the core's memory
+    if (m_ipc && m_ipc->isConnected())
+        m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::ReleaseIPFilter), [](const Ipc::IpcMessage&) {});
     // Closed while a request runs: don't leave the wait cursor behind
     if (m_busyCursor)
         QApplication::restoreOverrideCursor();
@@ -274,14 +283,20 @@ void IPFilterDialog::reload()
         return;
     }
     setBusy(true);
-    m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetIPFilter),
+    Ipc::IpcMessage req(Ipc::IpcMsgType::GetIPFilter);
+    req.append(true);   // hold: a filter switched off is loaded for this dialog
+    m_ipc->sendRequest(std::move(req),
         [self = QPointer<IPFilterDialog>(this)](const Ipc::IpcMessage& resp) {
             if (!self)
                 return;
             self->setBusy(false);
             if (!resp.isValid() || resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0))
                 return;
-            const QByteArray text = qUncompress(resp.fieldMap(1).value(QStringLiteral("list")).toByteArray());
+            const QCborMap info = resp.fieldMap(1);
+            self->m_filterOn = info.value(QStringLiteral("enabled")).toBool(true);
+            self->m_unsaved = self->m_unsaved || info.value(QStringLiteral("modified")).toBool();
+            self->m_offNote->setVisible(!self->m_filterOn);
+            const QByteArray text = qUncompress(info.value(QStringLiteral("list")).toByteArray());
             self->m_model->setRows(IpFilterModel::parse(text));
             const QHeaderView* h = self->m_view->horizontalHeader();
             self->m_model->sort(h->sortIndicatorSection(), h->sortIndicatorOrder());
@@ -328,6 +343,7 @@ void IPFilterDialog::deleteSelected()
             self->setBusy(false);
             if (!IpcFeedback::checkOrWarn(resp, self, self->windowTitle()))
                 return;
+            self->m_unsaved = true;
             const int first = rows.front();
             self->m_model->removeRowsAt(rows);
             // Select the row that took the first deleted one's place
@@ -367,8 +383,10 @@ void IPFilterDialog::appendFile()
         if (!self)
             return;
         self->setBusy(false);
-        if (IpcFeedback::checkOrWarn(resp, self, self->windowTitle()))
+        if (IpcFeedback::checkOrWarn(resp, self, self->windowTitle())) {
+            self->m_unsaved = true;
             self->reload();
+        }
     });
 }
 
@@ -382,9 +400,27 @@ void IPFilterDialog::save()
             if (!self)
                 return;
             self->setBusy(false);
-            IpcFeedback::checkOrWarn(resp, self, self->windowTitle(),
-                                     tr("Failed to save the IP filter file."));
+            if (IpcFeedback::checkOrWarn(resp, self, self->windowTitle(),
+                                         tr("Failed to save the IP filter file.")))
+                self->m_unsaved = false;
         });
+}
+
+void IPFilterDialog::done(int result)
+{
+    if (!m_filterOn && m_unsaved && m_ipc && m_ipc->isConnected()) {
+        const auto answer = QMessageBox::question(this, windowTitle(),
+            tr("The IP filter is disabled and is unloaded when this window closes. "
+               "Save your changes to the IP filter file?"),
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+        if (answer == QMessageBox::Cancel)
+            return;
+        // sent before the release in the destructor: the core saves first
+        if (answer == QMessageBox::Save)
+            m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::SaveIPFilter), [](const Ipc::IpcMessage&) {});
+        m_unsaved = false;
+    }
+    RememberedSizeDialog::done(result);
 }
 
 void IPFilterDialog::copySelected()

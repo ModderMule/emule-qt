@@ -18,6 +18,7 @@ public:
     ops::Status setCategories(const QJsonArray& categories) override;
     PrefApplyReport applyPreferences(const PrefChanges& changes) override;
     [[nodiscard]] QJsonArray serverMessages(qint64 sinceId) const override;
+    void addToStats(QCborMap& stats) const override;
     void clearEd3kFriendSlot() override;
     void requestShutdown() override;
     void requestRestart() override;

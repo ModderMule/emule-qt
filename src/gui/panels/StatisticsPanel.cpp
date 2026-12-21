@@ -1587,12 +1587,13 @@ void StatisticsPanel::updateTree(const QCborMap& stats)
         while (m_itemClientSoftware->childCount() > 0)
             delete m_itemClientSoftware->takeChild(0);
 
-        // MFC's eight rows, in its order and shown even at zero (StatisticsDlg.cpp:1995-2011).
-        // Anything else the core names (URL sources) follows when it has clients.
+        // MFC's eight rows, in its order and shown even at zero (StatisticsDlg.cpp:1995-2011),
+        // plus eMuleQt (eD2K + ed3k peers) before aMule. Anything else the core names (URL
+        // sources, other ed3k agents) follows when it has clients.
         // Kept beyond MFC: versions under every software, and the mod level.
         static const QStringList kFixed = {
             QStringLiteral("eMule"), QStringLiteral("eD Hybrid"), QStringLiteral("eDonkey"),
-            QStringLiteral("aMule"), QStringLiteral("MLdonkey"), QStringLiteral("Shareaza"),
+            QStringLiteral("eMuleQt"), QStringLiteral("aMule"), QStringLiteral("MLdonkey"), QStringLiteral("Shareaza"),
             QStringLiteral("eM Compat"), QStringLiteral("Unknown")};
         QList<QCborMap> rows;
         for (const QString& name : kFixed)

@@ -68,6 +68,9 @@ public:
     explicit IPFilterDialog(IpcClient* ipc, QWidget* parent = nullptr);
     ~IPFilterDialog() override;
 
+    /// Filter switched off with unsaved edits: asks to save, they go with the unload.
+    void done(int result) override;
+
 private:
     void reload();
     void deleteSelected();
@@ -80,12 +83,15 @@ private:
     void setBusy(bool busy);
 
     bool m_busyCursor = false;
+    bool m_filterOn = true;   ///< core's ipFilterEnabled, from GetIPFilter
+    bool m_unsaved = false;   ///< ranges deleted/appended since load or save
 
     IpcClient* m_ipc = nullptr;
     IpFilterModel* m_model = nullptr;
     ListTableView* m_view = nullptr;
     QLabel* m_totalFilters = nullptr;
     QLabel* m_totalIps = nullptr;
+    QLabel* m_offNote = nullptr;   ///< switched off: shown for edit only
     QPushButton* m_deleteBtn = nullptr;
     QPushButton* m_appendBtn = nullptr;
     QPushButton* m_saveBtn = nullptr;

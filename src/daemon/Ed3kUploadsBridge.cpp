@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <set>
 #include <span>
@@ -21,6 +22,7 @@
 #include "Ed3kHosterBridge.h"
 #include "UsenetBridge.h"
 #include "app/AppContext.h"
+#include "client/ClientList.h"
 #include "files/PartFile.h"
 #include "geo/IP2Country.h"
 #include "prefs/Preferences.h"
@@ -632,6 +634,91 @@ void appendKnown([[maybe_unused]] QCborArray& clients)
                 rows.emplace(std::pair{::ed3k::KeyKind::Node, *node}, nodeRow(*node, endpoint));
     for (const auto& [node, m] : rows)
         clients.append(m);
+#endif
+}
+
+#ifdef EMULE_HAVE_ED3K
+/// @p arr's maps by their "c" count, most first; equal counts keep their order
+static QCborArray byCount(const QCborArray& arr)
+{
+    QList<QCborValue> sorted(arr.cbegin(), arr.cend());
+    std::ranges::stable_sort(sorted, std::greater{}, [](const QCborValue& x) {
+        return x.toMap().value(QStringLiteral("c")).toInteger();
+    });
+    QCborArray out;
+    for (const auto& x : std::as_const(sorted))
+        out.append(x);
+    return out;
+}
+#endif
+
+void addToClientStats([[maybe_unused]] QCborMap& stats)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!s_uploads)
+        return;
+    QCborArray rows;
+    appendKnown(rows);
+    if (rows.isEmpty())
+        return;
+    const QString anon = ed3k::Ed3kHide::keyName(::ed3k::KeyKind::Anon);
+    // software name -> version label -> count
+    std::map<QString, std::map<QString, qint64>> added;
+    qint64 total = 0;
+    static const QRegularExpression versioned(QStringLiteral("^(.*\\S) (v\\d\\S*)$"));
+    for (const auto& v : std::as_const(rows)) {
+        const QCborMap row = v.toMap();
+        if (row.value(QStringLiteral("key")).toString() != anon && theApp.clientList)
+            if (const auto node = nodeIdOf(row.value(QStringLiteral("userHash")).toString())) {
+                const auto hash = ::ed3k::userHash(*node);
+                if (theApp.clientList->findByUserHash(hash.data()))
+                    continue;   // same peer over eD2K: counted there
+            }
+        const QString software = row.value(QStringLiteral("software")).toString();
+        const auto m = versioned.match(software);
+        // no Hello seen ("ed3k"): Unknown, like an eD2K client without one
+        const QString name = m.hasMatch() ? m.captured(1)
+                             : software == QLatin1StringView("ed3k") || software.isEmpty() ? QStringLiteral("Unknown")
+                                                                                           : software;
+        ++added[name][m.hasMatch() ? m.captured(2) : QString()];
+        ++total;
+    }
+    if (total == 0)
+        return;
+
+    QCborArray soft = stats.value(QStringLiteral("clientSoftwareStats")).toArray();
+    for (const auto& [name, versions] : added) {
+        qsizetype at = 0;
+        while (at < soft.size() && soft.at(at).toMap().value(QStringLiteral("n")).toString() != name)
+            ++at;
+        QCborMap entry = at < soft.size() ? soft.at(at).toMap()
+                                          : QCborMap{{QStringLiteral("n"), name}, {QStringLiteral("c"), 0}};
+        QCborArray verArr = entry.value(QStringLiteral("v")).toArray();
+        qint64 sum = 0;
+        for (const auto& [label, count] : versions) {
+            sum += count;
+            if (label.isEmpty())
+                continue;   // no version: counted on the software row only
+            qsizetype vi = 0;
+            while (vi < verArr.size() && verArr.at(vi).toMap().value(QStringLiteral("l")).toString() != label)
+                ++vi;
+            if (vi < verArr.size()) {
+                QCborMap ver = verArr.at(vi).toMap();
+                ver.insert(QStringLiteral("c"), ver.value(QStringLiteral("c")).toInteger() + count);
+                verArr[vi] = ver;
+            } else {
+                verArr.append(QCborMap{{QStringLiteral("l"), label}, {QStringLiteral("c"), count}});
+            }
+        }
+        entry.insert(QStringLiteral("v"), byCount(verArr));   // as the core sorts them
+        entry.insert(QStringLiteral("c"), entry.value(QStringLiteral("c")).toInteger() + sum);
+        if (at < soft.size())
+            soft[at] = entry;
+        else
+            soft.append(entry);
+    }
+    stats.insert(QStringLiteral("clientSoftwareStats"), byCount(soft));   // web UI shows this order
+    stats.insert(QStringLiteral("knownClients"), stats.value(QStringLiteral("knownClients")).toInteger() + total);
 #endif
 }
 

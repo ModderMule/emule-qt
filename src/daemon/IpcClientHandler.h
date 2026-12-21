@@ -203,6 +203,7 @@ private:
     void handleRemoveIPFilters(const Ipc::IpcMessage& msg);
     void handleAppendIPFilter(const Ipc::IpcMessage& msg);
     void handleSaveIPFilter(const Ipc::IpcMessage& msg);
+    void handleReleaseIPFilter(const Ipc::IpcMessage& msg);
     void handleSetDownloadPreviewFlags(const Ipc::IpcMessage& msg);
     void handleImportDownloadParts(const Ipc::IpcMessage& msg);
     void handleFlushDownload(const Ipc::IpcMessage& msg);
@@ -390,6 +391,8 @@ private:
 
     /// eD2K friend by hash, else by addr + port (friend added by IP). @p bad: neither key usable.
     [[nodiscard]] static Friend* friendOf(const QString& hash, const QString& addr, int port, bool* bad);
+    /// GetIPFilter's answer: the ranges as the dialog lists them.
+    void sendIPFilterList(int seqId);
 
     std::unique_ptr<Ipc::IpcConnection> m_connection;
     bool m_isLocal = true;
@@ -397,6 +400,7 @@ private:
     bool m_handshaked = false;
     bool m_stopped = false;   ///< stopReading()
     bool m_isGui = false;
+    bool m_ipFilterHeld = false;   ///< IP Filter dialog open (GetIPFilter hold)
     qint64 m_guiPid = 0;
     QStringList m_guiRelaunch;
     static constexpr qint64 kPreHandshakeInput = 256 * 1024;

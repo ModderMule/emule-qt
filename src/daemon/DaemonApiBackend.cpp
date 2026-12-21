@@ -6,6 +6,7 @@
 #include "CoreNotifierBridge.h"
 #include "DaemonApp.h"
 #include "Ed3kFriendsBridge.h"
+#include "Ed3kUploadsBridge.h"
 #include "IpcClientHandler.h"
 #include "IpcServer.h"
 #include "app/AppContext.h"
@@ -93,6 +94,11 @@ QJsonArray DaemonApiBackend::serverMessages(qint64 sinceId) const
                                    {QStringLiteral("text"), m.text}});
     }
     return out;
+}
+
+void DaemonApiBackend::addToStats(QCborMap& stats) const
+{
+    Ed3kUploadsBridge::addToClientStats(stats);
 }
 
 void DaemonApiBackend::clearEd3kFriendSlot()
