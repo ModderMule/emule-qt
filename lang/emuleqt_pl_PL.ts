@@ -11669,13 +11669,13 @@ Auto: 2 % RAM, co najmniej 64 MiB i najwyżej 512 MiB.</translation>
     </message>
     <message>
         <location line="-226"/>
-        <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster.</source>
-        <translation>Pobrany plik jest udostępniany tak czy inaczej. Po opublikowaniu jego link można znaleźć w ed3k i jest przekazywany innym węzłom: często tylko link chroni plik w hostingu.</translation>
+        <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster. So is a folder link once all its files are here: whoever knows it finds them in ed3k.</source>
+        <translation>Pobrany plik jest udostępniany tak czy inaczej. Po opublikowaniu jego link można znaleźć w ed3k i jest przekazywany innym węzłom: często tylko link chroni plik w hostingu. Tak samo link do folderu, gdy wszystkie jego pliki są tutaj: kto go zna, znajdzie je w ed3k.</translation>
     </message>
     <message>
         <location line="+222"/>
-        <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Udostępnianie linków hostingów oznacza: gdy plik z linku zostanie pobrany i zweryfikowany, jego link jest publikowany w ed3k i przekazywany innym węzłom pobierającym ten sam plik.&lt;/p&gt;&lt;p&gt;Link to często jedyne, co utrzymuje plik w hostingu jako prywatny. Kto zna link, może znaleźć plik w ed3k, a każdy może znaleźć link pliku, który udostępniasz.&lt;/p&gt;&lt;p&gt;Publikować linki hostingów?&lt;/p&gt;</translation>
+        <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file. So is a folder link once all its files are here: whoever knows it finds them in ed3k.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Udostępnianie linków hostingów oznacza: gdy plik z linku zostanie pobrany i zweryfikowany, jego link jest publikowany w ed3k i przekazywany innym węzłom pobierającym ten sam plik. Tak samo link do folderu, gdy wszystkie jego pliki są tutaj: kto go zna, znajdzie je w ed3k.&lt;/p&gt;&lt;p&gt;Link to często jedyne, co utrzymuje plik w hostingu jako prywatny. Kto zna link, może znaleźć plik w ed3k, a każdy może znaleźć link pliku, który udostępniasz.&lt;/p&gt;&lt;p&gt;Publikować linki hostingów?&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Hold hoster links back</source>
@@ -18220,6 +18220,11 @@ Kontynuować?</translation>
         <location line="+1"/>
         <source>Hashing the part already downloaded: %1%</source>
         <translation>Haszowanie już pobranej części: %1%</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The hoster link no longer works, downloading from ed3k users only. The hoster can&apos;t confirm the file</source>
+        <translation>Link hostera już nie działa, pobieranie tylko od użytkowników ed3k. Hoster nie może potwierdzić pliku</translation>
     </message>
     <message>
         <location line="+120"/>
@@ -33379,7 +33384,7 @@ Requests:	%5 (%6)
 Accepted:	%7 (%8)
 Transferred:	%9 (%10)
 Complete Sources:	%11
-Shared eD2K|Kad:	%12
+Shared eD2K|Kad|ed3k:	%12
 Folder:	%13</source>
         <translation>Nazwa pliku:	%1
 Hash ED2K:	%2
@@ -33389,7 +33394,7 @@ Priorytet:	%4
 Zaakceptowane:	%7 (%8)
 Przesłano:	%9 (%10)
 Kompletne źródła:	%11
-Udostępniane eD2K|Kad:	%12
+Udostępniane eD2K|Kad|ed3k:	%12
 Folder:	%13</translation>
     </message>
     <message>
@@ -33464,8 +33469,8 @@ Folder:	%13</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Shared eD2K|Kad</source>
-        <translation>Udostępniane eD2K|Kad</translation>
+        <source>Shared eD2K|Kad|ed3k</source>
+        <translation>Udostępniane eD2K|Kad|ed3k</translation>
     </message>
     <message>
         <location line="+1"/>

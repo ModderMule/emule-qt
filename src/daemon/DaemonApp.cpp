@@ -123,6 +123,8 @@
 #include "ArchiveFill.h"
 #include "Ed3kHosterCatalog.h"
 #include "Ed3kLinkGrabber.h"
+#include "Ed3kFolderLinks.h"
+#include "Ed3kFolderLookup.h"
 #ifdef EMULE_HAVE_HOSTER_JD
 #include "Ed3kJavaRuntime.h"
 #include "Ed3kFfmpegTool.h"
@@ -823,6 +825,10 @@ bool DaemonApp::start()
         if (theApp.sharedFileList && !theApp.sharedFileList->shareCompletedFile(done.path))
             logDebug([&]() -> QString { return QStringLiteral("ed3k: %1 is not shared").arg(done.path); });
     });
+    // the ed3k icon of Shared Files. Not SharedFileList::noteFileChanged: Ed3kShared listens to it
+    if (m_ed3kShared && m_notifierBridge)
+        connect(m_ed3kShared.get(), &ed3k::Ed3kShared::publishedChanged, m_notifierBridge.get(),
+                &CoreNotifierBridge::onSharedFileChanged);
     if (m_ed3kShared) {
         m_ed3kDownloads->setSharedElsewhere([s = m_ed3kShared.get()](const ::ed3k::Root& root) { return s->sharesRoot(root); });
         connect(m_ed3kShared.get(), &ed3k::Ed3kShared::fileShared, m_ed3kDownloads.get(),
@@ -1401,6 +1407,39 @@ bool DaemonApp::start()
                         }
                 });
             };
+            // folder links: their SET records once every file is here (hoster.md §4)
+            m_folderLinks = std::make_unique<ed3k::Ed3kFolderLinks>(*m_ed3kSession, thePrefs.configDir());
+            auto* folders = m_folderLinks.get();
+            folders->setFiles([join] { return join->linkFiles(); });
+            folders->setResolver(resolver);
+            join->setForeignTasksOf(folders, [folders](ed3k::Ed3kResolver::TaskId t) { return folders->ownsTask(t); });
+            connect(join, &ed3k::Ed3kHosterJoin::linkChecked, folders,
+                    [folders](const QString& url, const ed3k::Ed3kHosterJoin::LinkCheck& c) { folders->onLinkChecked(url, c.status); });
+            // not at every progress of a download: each look goes through all folders
+            connect(join, &ed3k::Ed3kHosterJoin::itemChanged, folders, [folders, join](quint32 id) {
+                using S = ed3k::Ed3kHosterJoin::State;
+                if (const auto it = join->item(id); it && (it->state == S::Complete || it->state == S::Gone))
+                    folders->touch();
+            });
+            connect(join, &ed3k::Ed3kHosterJoin::itemRemoved, folders, &ed3k::Ed3kFolderLinks::touch);
+            folders->setConfig(thePrefs.ed3kHoster().publishLinks, thePrefs.ed3kHoster().enabled);
+            folders->loadAsync();
+            // and those of others: the files behind a folder link, also when the hoster gives no list
+            m_folderLookup = std::make_unique<ed3k::Ed3kFolderLookup>(*m_ed3kSession, thePrefs.configDir());
+            auto* lookup = m_folderLookup.get();
+            lookup->setEnabled(thePrefs.ed3kHoster().enabled);
+            lookup->loadAsync();
+            join->setKnownFiles([lookup](const QString& url) { return lookup->knownFile(url); },
+                                [lookup](const QString& url) { lookup->claimFalse(url); });
+            b.expanded = [folders, lookup](const QString& url, const QList<ed3k::ResolverLink>& links) {
+                folders->noteExpanded(url, links);
+                lookup->expanded(url, links);
+            };
+            b.crawling = [lookup](const QString& url) { lookup->crawling(url); };
+            b.published = [lookup](const QString& url, ed3k::Ed3kFolderLookup::Done done) { return lookup->listFor(url, std::move(done)); };
+            b.knownInEd3k = [lookup](const QString& url) { return lookup->knownFile(url).has_value(); };
+            b.mirrorsOf = [lookup](const QString& url) { return lookup->otherLinks(url); };
+            connect(lookup, &ed3k::Ed3kFolderLookup::filesKnown, m_linkGrabber.get(), &ed3k::Ed3kLinkGrabber::onKnownInEd3k);
             m_linkGrabber->setBackend(std::move(b));
         }
         connect(m_hosterJoin.get(), &ed3k::Ed3kHosterJoin::linkChecked, m_linkGrabber.get(),
@@ -1892,6 +1931,18 @@ void DaemonApp::stop()
         m_linkGrabber->save();
     }
     m_linkGrabber.reset();
+    if (m_folderLinks) {
+        if (m_hosterJoin)
+            m_hosterJoin->setForeignTasksOf(m_folderLinks.get(), {});
+        m_folderLinks->stop();
+    }
+    m_folderLinks.reset();
+    if (m_folderLookup) {
+        if (m_hosterJoin)
+            m_hosterJoin->setKnownFiles({}, {});
+        m_folderLookup->stop();
+    }
+    m_folderLookup.reset();
     Ed3kProxyBridge::setProxy(nullptr);
     Ed3kHosterBridge::setProxy(nullptr, {});
     if (m_hosterProxy)
@@ -2838,6 +2889,10 @@ void DaemonApp::stopEd3kNode()
         m_proxyBuyer->stopAll();
     if (m_archiveContents)
         m_archiveContents->stop();
+    if (m_folderLinks)
+        m_folderLinks->stop();
+    if (m_folderLookup)
+        m_folderLookup->stop();
 #ifdef EMULE_HAVE_BITTORRENT
     if (m_torrentJoin)
         m_torrentJoin->stop();
@@ -2872,6 +2927,10 @@ void DaemonApp::applyHosterConfig()
     }
     if (m_linkGrabber)
         m_linkGrabber->setEnabled(h.linkGrabber, h.grabAll);
+    if (m_folderLinks)
+        m_folderLinks->setConfig(h.publishLinks, h.enabled);
+    if (m_folderLookup)
+        m_folderLookup->setEnabled(h.enabled);
     applyHosterUpload();
     // the GUI shows the Link Grabber tab and watches the clipboard by these: tell it now
     if (const int flags = (h.clipboard ? 1 : 0) | (h.linkGrabber ? 2 : 0) | (h.grabAll ? 4 : 0); flags != m_hosterUiFlags) {

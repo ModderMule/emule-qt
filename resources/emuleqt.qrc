@@ -165,10 +165,25 @@
         <file alias="app/emuleqt-lowid-64.png">icons/app/emuleqt-lowid-64.png</file>
         <file alias="app/emuleqt-lowid-128.png">icons/app/emuleqt-lowid-128.png</file>
         <file alias="app/emuleqt-lowid-256.png">icons/app/emuleqt-lowid-256.png</file>
-        <!-- Tray icons -->
+        <file alias="app/emuleqt-xmas-16.png">icons/app/emuleqt-xmas-16.png</file>
+        <file alias="app/emuleqt-xmas-32.png">icons/app/emuleqt-xmas-32.png</file>
+        <file alias="app/emuleqt-xmas-48.png">icons/app/emuleqt-xmas-48.png</file>
+        <file alias="app/emuleqt-xmas-64.png">icons/app/emuleqt-xmas-64.png</file>
+        <file alias="app/emuleqt-xmas-128.png">icons/app/emuleqt-xmas-128.png</file>
+        <file alias="app/emuleqt-xmas-256.png">icons/app/emuleqt-xmas-256.png</file>
+        <file alias="app/emuleqt-lowid-xmas-16.png">icons/app/emuleqt-lowid-xmas-16.png</file>
+        <file alias="app/emuleqt-lowid-xmas-32.png">icons/app/emuleqt-lowid-xmas-32.png</file>
+        <file alias="app/emuleqt-lowid-xmas-48.png">icons/app/emuleqt-lowid-xmas-48.png</file>
+        <file alias="app/emuleqt-lowid-xmas-64.png">icons/app/emuleqt-lowid-xmas-64.png</file>
+        <file alias="app/emuleqt-lowid-xmas-128.png">icons/app/emuleqt-lowid-xmas-128.png</file>
+        <file alias="app/emuleqt-lowid-xmas-256.png">icons/app/emuleqt-lowid-xmas-256.png</file>
+        <!-- Tray icons; Xmas: Santa hat, see AppIcon.h -->
         <file alias="TrayConnected.ico">icons/TrayConnected.ico</file>
+        <file alias="TrayConnectedXmas.ico">icons/TrayConnectedXmas.ico</file>
         <file alias="TrayDisconnected.ico">icons/TrayDisconnected.ico</file>
+        <file alias="TrayDisconnectedXmas.ico">icons/TrayDisconnectedXmas.ico</file>
         <file alias="TrayLowID.ico">icons/TrayLowID.ico</file>
+        <file alias="TrayLowIDXmas.ico">icons/TrayLowIDXmas.ico</file>
         <!-- Transfer activity -->
         <file alias="Up0down0.ico">icons/Up0down0.ico</file>
         <file alias="Up0down1.ico">icons/Up0down1.ico</file>

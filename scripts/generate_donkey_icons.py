@@ -14,6 +14,8 @@ Writes:
   resources/icons/TrayDisconnected.ico
   resources/icons/app/emuleqt-<N>.png           app/dock icon (Linux hicolor too)
   resources/icons/app/emuleqt-lowid-<N>.png     dock icon while LowID
+  resources/icons/Tray<Mood>Xmas.ico            the same with a Santa hat (Dec 20-31)
+  resources/icons/app/emuleqt[-lowid]-xmas-<N>.png
   resources/icons/MuleApp.ico                   embedded by resources/appicon.rc
   resources/icons/Mule.icns                     macOS bundle icon (needs iconutil)
 
@@ -103,7 +105,27 @@ BLINDFOLD = """
           stroke-opacity="0.18" stroke-width="5"/>"""
 
 
-def donkey_svg(mood="connected", lowid_style="ears", pad=0.0, stroke=6.0):
+XMAS_DEFS = """
+    <linearGradient id="hat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0403a"/>
+      <stop offset="1" stop-color="#a80f14"/>
+    </linearGradient>
+    <linearGradient id="hatFur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9dde2"/>
+    </linearGradient>"""
+
+# Santa hat over the back ear, tip flopped to the back; drawn last, over the ear roots.
+XMAS_HAT = """
+    <path d="M150 208 C156 132 196 74 246 70 C300 70 326 130 330 196 C270 176 206 184 150 208 Z"
+          fill="url(#hat)"/>
+    <path d="M246 70 C190 58 128 78 108 128 C140 118 172 122 196 140 Z" fill="url(#hat)"/>
+    <path d="M140 200 C200 168 280 162 336 184 C352 190 350 220 332 218 C274 200 210 206 156 232
+             C138 238 124 210 140 200 Z" fill="url(#hatFur)" stroke="#8d949c"/>
+    <circle cx="106" cy="134" r="25" fill="url(#hatFur)" stroke="#8d949c"/>"""
+
+
+def donkey_svg(mood="connected", lowid_style="ears", pad=0.0, stroke=6.0, xmas=False):
     """The avatar donkey alone. @p pad is extra margin as a share of the side."""
     c = GREY if mood == "disconnected" else COLOR
     sad = mood == "lowid"
@@ -114,7 +136,7 @@ def donkey_svg(mood="connected", lowid_style="ears", pad=0.0, stroke=6.0):
         back = ear(BACK_EAR, -128, (204, 244))
         front = ear(FRONT_EAR, -188, (236, 248))
     else:
-        back = ear(BACK_EAR)
+        back = "" if xmas else ear(BACK_EAR)   # its tip would stick out of the hat
         front = ear(FRONT_EAR)
 
     # tight box around the drawing, then square + pad
@@ -128,6 +150,8 @@ def donkey_svg(mood="connected", lowid_style="ears", pad=0.0, stroke=6.0):
 
     eye_svg = "" if blind else eye(mood)
     band = BLINDFOLD if blind else ""
+    hat = XMAS_HAT if xmas else ""
+    hat_defs = XMAS_DEFS if xmas else ""
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">
   <defs>
@@ -148,7 +172,7 @@ def donkey_svg(mood="connected", lowid_style="ears", pad=0.0, stroke=6.0):
     <linearGradient id="band" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="{c['band0']}"/>
       <stop offset="1" stop-color="{c['band1']}"/>
-    </linearGradient>
+    </linearGradient>{hat_defs}
   </defs>
   <g stroke="{c['line']}" stroke-width="{stroke}" stroke-linejoin="round" stroke-linecap="round">
     <!-- neck, rounded off instead of running out of the frame -->
@@ -171,7 +195,7 @@ def donkey_svg(mood="connected", lowid_style="ears", pad=0.0, stroke=6.0):
     {eye_svg}
     <ellipse cx="200" cy="330" rx="18" ry="12" fill="{c['cheek']}"
              fill-opacity="{c['cheekOp']}" stroke="none"/>
-    {band}
+    {band}{hat}
   </g>
 </svg>
 """
@@ -182,20 +206,34 @@ def render(svg, size):
     return Image.open(BytesIO(png)).convert("RGBA")
 
 
-def tray_svg(mood, style):
+def tray_frame(mood, style, size, xmas=False):
     # thicker outline so the shape survives 16 px
-    return donkey_svg(mood, style, pad=0.0, stroke=9)
+    return render(donkey_svg(mood, style, stroke=9 if size <= 32 else 6, xmas=xmas), size)
 
 
-def tray_frame(mood, style, size):
-    svg = tray_svg(mood, style) if size <= 32 else donkey_svg(mood, style)
-    return render(svg, size)
-
-
-def dock_frame(mood, style, size):
+def dock_frame(mood, style, size, xmas=False):
     # macOS leaves ~10 % air round the art; small sizes keep it tight
     pad = 0.06 if size >= 128 else 0.0
-    return render(donkey_svg(mood, style, pad=pad, stroke=6 if size >= 64 else 9), size)
+    return render(donkey_svg(mood, style, pad=pad, stroke=6 if size >= 64 else 9, xmas=xmas), size)
+
+
+def write_tray_and_app(style, xmas=False):
+    """Tray .ico + app/dock PNGs of every mood."""
+    tag = "Xmas" if xmas else ""
+    tray = {"connected": "TrayConnected", "lowid": "TrayLowID",
+            "disconnected": "TrayDisconnected"}
+    for mood, name in tray.items():
+        out = ICONS / f"{name}{tag}.ico"
+        write_ico(out, [tray_frame(mood, style, n, xmas) for n in TRAY_SIZES])
+        report(ROOT, out, TRAY_SIZES)
+
+    tag = "-xmas" if xmas else ""
+    APP_DIR.mkdir(exist_ok=True)
+    for n in APP_PNG_SIZES:
+        for mood, suffix in (("connected", ""), ("lowid", "-lowid")):
+            out = APP_DIR / f"emuleqt{suffix}{tag}-{n}.png"
+            dock_frame(mood, style, n, xmas).save(out, format="PNG", optimize=True)
+    print(f"wrote {APP_DIR.relative_to(ROOT)}/emuleqt[-lowid]{tag}-<N>.png")
 
 
 def write_icns(style):
@@ -247,19 +285,8 @@ def main():
     for mood in ("connected", "lowid", "disconnected"):
         (SVG_DIR / f"donkey-{mood}.svg").write_text(donkey_svg(mood, style))
 
-    tray = {"connected": "TrayConnected.ico", "lowid": "TrayLowID.ico",
-            "disconnected": "TrayDisconnected.ico"}
-    for mood, name in tray.items():
-        out = ICONS / name
-        write_ico(out, [tray_frame(mood, style, n) for n in TRAY_SIZES])
-        report(ROOT, out, TRAY_SIZES)
-
-    APP_DIR.mkdir(exist_ok=True)
-    for n in APP_PNG_SIZES:
-        for mood, suffix in (("connected", ""), ("lowid", "-lowid")):
-            out = APP_DIR / f"emuleqt{suffix}-{n}.png"
-            dock_frame(mood, style, n).save(out, format="PNG", optimize=True)
-    print(f"wrote {APP_DIR.relative_to(ROOT)}/emuleqt[-lowid]-<N>.png")
+    write_tray_and_app(style)
+    write_tray_and_app(style, xmas=True)
 
     # rc.exe takes PNG only for the 256px frame
     out = ICONS / "MuleApp.ico"

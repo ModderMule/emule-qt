@@ -4,7 +4,8 @@ name: macOS Intel CI
 # Intel runner.  Apple and GitHub are both retiring Intel; when support is
 # dropped, delete this file together with the macos-intel job, the x86_64 asset
 # and the notes row in release.yml.  Until then keep it in step with macos.yml:
-# the only intended differences are the runner, BUILD_ARCH and the ccache setup.
+# the only intended differences are the runner, BUILD_ARCH, the ccache setup and
+# no debug symbols.
 #
 # If GitHub's Intel runners go first: Qt's macOS binaries are universal and
 # scripts/build-macos-deps.sh cross-builds, so this job also works on an Apple
@@ -35,10 +36,9 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  # Debug symbols per OS (repo variable KEEP_DEBUG_SYMBOLS_{OS} = 'false' turns it off):
-  # build with debug info and keep it as a private artifact (debug-symbols-*), so a
-  # stall/crash stack from a released build can be symbolised. Default on.
-  KEEP_DEBUG_SYMBOLS: ${{ vars.KEEP_DEBUG_SYMBOLS_MACOS || 'true' }}
+  # Debug symbols are skipped on Intel: this job is too slow already. No -g, no
+  # dSYM steps; macos.yml has them. Ignores the repo variable KEEP_DEBUG_SYMBOLS_MACOS.
+  KEEP_DEBUG_SYMBOLS: 'false'
   # ed3k: packmule is the private ModderMule/packmule; without the secret
   # (forks, 3rd party) it is skipped and EMULE_ED3K turns itself off
   HAS_PACKMULE_TOKEN: ${{ secrets.PACKMULE_TOKEN != '' }}
@@ -255,53 +255,4 @@ jobs:
           # if the bundle script produced nothing.
           if-no-files-found: error
 
-      # A dSYM binds to its binary by LC_UUID, and on Mach-O the -g debug info
-      # lives in the .o files, not the linked binary -- the binary only carries a
-      # debug map of N_OSO stubs pointing at object files that die with the
-      # runner.  Without this step a crash report from a released .dmg
-      # symbolicates to function names only, with no line numbers, which made
-      # EMULE_RELEASE_DEBUG_INFO pointless for released macOS builds.
-      #
-      # Runs AFTER Bundle on purpose: bundle-macos.sh copies emulecored into the
-      # .app and then rewrites both in-bundle binaries with install_name_tool and
-      # re-signs them.  Only those copies ship, so they -- not the build outputs
-      # -- are what the dSYMs must be generated from.
-      - name: Generate dSYMs
-        if: env.KEEP_DEBUG_SYMBOLS == 'true'
-        run: |
-          set -euo pipefail
-
-          APP="build/src/gui/emuleqt.app/Contents/MacOS"
-          mkdir -p build/symbols
-
-          for name in emuleqt emulecored emuleqt-mcp; do
-            dsymutil "$APP/$name" -o "build/symbols/$name.dSYM"
-          done
-
-          # dsymutil exits 0 even when it silently fails to find its object
-          # files, so assert the result instead of assuming it: a dSYM whose UUID
-          # does not match the shipped binary can never symbolicate a crash from
-          # it.  Format is "UUID: <uuid> (<arch>) <path>".
-          for name in emuleqt emulecored emuleqt-mcp; do
-            bin_uuid=$(dwarfdump --uuid "$APP/$name" | awk '{print $2}')
-            sym_uuid=$(dwarfdump --uuid "build/symbols/$name.dSYM" | awk '{print $2}')
-            if [ "$bin_uuid" != "$sym_uuid" ]; then
-              echo "::error::dSYM UUID mismatch for $name: binary $bin_uuid, dSYM $sym_uuid"
-              exit 1
-            fi
-            # Logged so a future crash report can be matched to this build
-            # without downloading the artifact.
-            echo "OK: $name $bin_uuid"
-          done
-
-      # Deliberately NOT named eMuleQt-v*: release.yml downloads that pattern and
-      # publishes everything it finds, and the symbols do not belong in the public
-      # release assets.
-      - name: Upload debug symbols
-        if: env.KEEP_DEBUG_SYMBOLS == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: debug-symbols-macos-${{ env.BUILD_ARCH }}-v${{ env.APP_VERSION }}
-          path: build/symbols/**
-          if-no-files-found: error
-          retention-days: 90
+      # dSYM generation + upload are skipped here (job too slow), see macos.yml

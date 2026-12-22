@@ -110,6 +110,7 @@ public:
     QString fileName = QStringLiteral("movie.bin");   ///< the name check() and the done file give
     bool gone = false;
     QSet<QString> goneUrls;      ///< check() says Gone for these
+    bool openGone = false;       ///< open() says Gone
     QSet<QString> quotaUrls;     ///< open() says a quota wait of an hour for these
     QHash<QString, std::pair<QString, QString>> hashes;   ///< check() tells this checksum (type, hex)
     QSet<QString> hashFailUrls;  ///< open() fails like JD's own checksum check (code "hash")
@@ -269,6 +270,12 @@ public:
             f.code = QStringLiteral("failed");
             f.text = QStringLiteral("multi-hoster refused");
             later(t, f);
+            return t;
+        }
+        if (openGone) {
+            ResolverEvent g;
+            g.kind = ResolverEvent::Kind::Gone;
+            later(t, g);
             return t;
         }
         if (puzzleUrls.contains(url)) {
@@ -1253,6 +1260,130 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Failed, 60000);
         QCOMPARE(r.join->item(ids[0])->reason, Ed3kHosterJoin::Reason::HashMismatch);
         QCOMPARE(r.resolver.opens, 1);
+    }
+
+    /// hoster.md §4 "Searcher, SET": the root a folder's published list names is used; nobody
+    /// online has its block values: whole from the link alone, and it is that file
+    void folderList_rootHolds()
+    {
+        Rig r;
+        QVERIFY(r.start(true));
+        const QString url = QStringLiteral("https://fake.example/f/1");
+        const auto h = test::localHashOf(r.resolver.data);
+        QStringList wrong;
+        r.join->setKnownFiles([&](const QString& u) { return u == url ? std::optional(Ed3kHosterJoin::KnownFile{h.root, h.size, QStringLiteral("listed.bin"), {::ed3k::Key32{7}}, true}) : std::nullopt; },
+                              [&wrong](const QString& u) { wrong << u; });
+        const auto ids = r.join->addLinks(url);
+        QCOMPARE(ids.size(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(!r.join->item(ids[0])->rootHex.isEmpty(), 10000);
+        QCOMPARE(rootOfHex(r.join->item(ids[0])->rootHex), h.root);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Complete, 60000);
+        QCOMPARE(r.join->item(ids[0])->name, QStringLiteral("movie.bin"));   // the hoster's name wins
+        QVERIFY(wrong.isEmpty());
+    }
+
+    /// the link delivers another file than the list says: told, and the user's own link goes on
+    /// alone; a link only the list named ends
+    void folderList_falseRoot_data()
+    {
+        QTest::addColumn<bool>("own");
+        QTest::addColumn<bool>("peer");
+        QTest::newRow("own link, whole file") << true << false;
+        QTest::newRow("listed link, whole file") << false << false;
+        QTest::newRow("own link, first block") << true << true;
+        QTest::newRow("listed link, first block") << false << true;
+    }
+    void folderList_falseRoot()
+    {
+        QFETCH(const bool, own);
+        QFETCH(const bool, peer);   // a node has the block values of the listed root
+        {
+            struct Join : Ed3kHosterJoin {
+                using Ed3kHosterJoin::Ed3kHosterJoin;
+                using Ed3kJoinBase::addSource;
+            };
+            Rig r;
+            QVERIFY(r.session.start(loopback(r.tmp.filePath(QStringLiteral("cfg")))));
+            auto made = std::make_unique<Join>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+            Join* join = made.get();
+            r.join = std::move(made);
+            r.join->setResolver(&r.resolver);
+            r.join->setRetryCapForTests(peer ? 20 : 1);
+            r.prefs.enabled = true;
+            r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
+            r.join->start();
+            const QString url = QStringLiteral("https://fake.example/f/1");
+            const QByteArray other(r.resolver.data.size(), 'x');
+            const auto h = test::localHashOf(other);
+            QTemporaryDir db;
+            Ed3kSession b;
+            test::LocalSharer sharer(b, db.path());
+            if (peer) {
+                QVERIFY(b.start(loopback(db.path())));
+                sharer.start();
+                QVERIFY(sharer.shareFile(db.filePath(QStringLiteral("other.bin")), other, false));   // values, no bytes
+            }
+            ::ed3k::Key32 publisher{};
+            publisher.fill(7);
+            bool listed = true;
+            QStringList wrong;
+            r.join->setKnownFiles(
+                [&](const QString& u) {
+                    return listed && u == url ? std::optional(Ed3kHosterJoin::KnownFile{h.root, h.size, {}, {publisher}, own}) : std::nullopt;
+                },
+                [&](const QString& u) {
+                    wrong << u;
+                    listed = false;
+                });
+            const auto ids = r.join->addLinks(url);
+            QCOMPARE(ids.size(), 1);
+            if (peer) {
+                QTRY_COMPARE_WITH_TIMEOUT(r.join->item(ids[0])->rootHex, QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(h.root.bytes.data()), 32).toHex()), 10000);
+                join->addSource(h.root, ::ed3k::Source{*b.nodeId(), false, ::ed3k::Address::v4(127, 0, 0, 1, b.udpPort()), std::nullopt, {}});
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(wrong, QStringList{url}, 60000);
+            QCOMPARE(r.session.engine()->aliasUnban(publisher), peer);   // the core blames on a block, the lookup on both
+            if (own) {
+                QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Complete, 60000);
+                QCOMPARE(rootOfHex(r.join->item(ids[0])->rootHex), test::localHashOf(r.resolver.data).root);
+            } else {
+                QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Failed, 60000);
+                QCOMPARE(r.join->item(ids[0])->reason, Ed3kHosterJoin::Reason::NotTheFile);
+            }
+        }
+    }
+
+    /// the link is gone or no plugin takes it: on from ed3k users alone, whole from a copy here
+    void folderList_deadLinkGoesOnInEd3k()
+    {
+        for (const bool plugin : {true, false}) {
+            Rig r;
+            r.resolver.openGone = true;
+            if (!plugin)
+                r.resolver.hosts.clear();
+            QVERIFY(r.start(true));
+            const QByteArray data = r.resolver.data;
+            const auto h = test::localHashOf(data);
+            r.join->setKnownFiles([&](const QString&) { return std::optional(Ed3kHosterJoin::KnownFile{h.root, h.size, QStringLiteral("listed.bin"), {::ed3k::Key32{7}}, true}); }, {});
+            const auto ids = r.join->addLinks(QStringLiteral("https://fake.example/f/1"));
+            QCOMPARE(ids.size(), 1);
+            QTRY_COMPARE_WITH_TIMEOUT(r.join->item(ids[0])->reason, Ed3kHosterJoin::Reason::Ed3kOnly, 20000);
+            QCOMPARE(r.state(ids[0]), Ed3kHosterJoin::State::Downloading);
+            QTest::qWait(1500);   // the tick leaves it alone
+            QCOMPARE(r.state(ids[0]), Ed3kHosterJoin::State::Downloading);
+
+            const QString path = r.tmp.filePath(QStringLiteral("copy.bin"));
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(data) == data.size());
+            f.close();
+            test::LocalSharer local(r.session, r.tmp.path());
+            local.start();
+            QVERIFY(local.shareFile(path, data));
+            r.join->pause(ids[0]);
+            r.join->resume(ids[0]);
+            QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Complete, 60000);
+            QVERIFY(r.join->sharedLinks(ids[0]).isEmpty());   // nothing vouched, no record of the link
+        }
     }
 
     /// the ed3k network never finds a peer: no ALIAS lookup, straight to the hoster (#88)
@@ -3935,6 +4066,56 @@ private slots:
         QVERIFY(!QTest::currentTestFailed());
         eMule::BackgroundFileWriter::instance().flush();
         QVERIFY(QFileInfo::exists(index));
+    }
+
+    /// background scans on a slow mount: start() joins the scan setConfig() began and goes on
+    /// with its next batch, not after all of it (was: every download waited for the whole scan)
+    void start_joinsRunningBackgroundScan()
+    {
+        constexpr int kFiles = 480;
+        Rig r;
+        QVERIFY(r.start(true));
+        const auto ids = r.join->addLinks(QStringLiteral("https://fake.example/f/slow"), {}, 0, /*paused*/ true);
+        QCOMPARE(ids.size(), 1);
+        const QString met = r.join->item(ids[0])->file + QStringLiteral(".met");
+        r.join->stop();
+        r.join.reset();
+        eMule::BackgroundFileWriter::instance().flush();
+        QFile in(met);
+        QVERIFY2(in.open(QIODevice::ReadOnly), qPrintable(met));
+        QJsonObject o = QJsonDocument::fromJson(in.readAll()).object();
+        in.close();
+        QVERIFY(!o.isEmpty());
+        QVERIFY(QFile::remove(met));
+        const QDir temp = QFileInfo(met).dir();
+        for (int i = 0; i < kFiles; ++i) {
+            o[QStringLiteral("url")] = QStringLiteral("https://fake.example/f/slow%1").arg(i);
+            QFile out(temp.filePath(QStringLiteral("%1.hoster.part.met").arg(i, 16, 16, QLatin1Char('0'))));
+            QVERIFY(out.open(QIODevice::WriteOnly));
+            out.write(QJsonDocument(o).toJson());
+        }
+        const QString scratch = r.tmp.filePath(QStringLiteral("temp/ed3k-hoster/77"));
+        QVERIFY(QDir().mkpath(scratch));
+
+        r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+        r.join->setBackgroundScans(true);
+        r.join->setMetReadDelayForTests(100);   // 8 at once: ~6 s in all
+        r.join->setResolver(&r.resolver);
+        r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
+        // under way before the start, as in the daemon
+        QTRY_VERIFY_WITH_TIMEOUT(!r.join->items().isEmpty(), 10000);
+        QVERIFY(!r.join->isStarted());
+        r.join->start();
+        QVERIFY(r.join->isStarting());
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->isStarted(), 30000);
+        QVERIFY(!r.join->isStarting());
+        const auto taken = r.join->items().size();
+        QVERIFY2(taken < kFiles, qPrintable(QString::number(taken)));
+        QVERIFY(!QFileInfo::exists(scratch));
+        // the rest comes in behind it, each once
+        QTRY_COMPARE_WITH_TIMEOUT(int(r.join->items().size()), kFiles, 30000);
+        QTest::qWait(300);
+        QCOMPARE(int(r.join->items().size()), kFiles);
     }
 
     /// background scans: a stop() before the scan is in drops it; no start, nothing taken up

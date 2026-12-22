@@ -1910,7 +1910,8 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
     m_publishLinksCheck = new QCheckBox(tr("Publish hoster links"), linkGroup);
     linkLayout->addWidget(m_publishLinksCheck);
     linkLayout->addWidget(noteLabel(tr("A downloaded file is shared either way. Published, its link is found in ed3k "
-                                       "and handed to other nodes: a link is often all that protects a file at a hoster."),
+                                       "and handed to other nodes: a link is often all that protects a file at a hoster. "
+                                       "So is a folder link once all its files are here: whoever knows it finds them in ed3k."),
                                     linkGroup));
     layout->addWidget(linkGroup);
 
@@ -2132,7 +2133,8 @@ bool Ed3kOptionsPages::confirmShareLinks()
 {
     const QString text =
         tr("<p>Sharing hoster links means: once a file from a link is downloaded and verified, its link is published "
-           "in ed3k and handed to other nodes that download the same file.</p>"
+           "in ed3k and handed to other nodes that download the same file. So is a folder link once all its files are "
+           "here: whoever knows it finds them in ed3k.</p>"
            "<p>A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in "
            "ed3k, and anyone can find the link of a file you share.</p><p>Publish hoster links?</p>");
     return QMessageBox::question(m_parent, tr("Publish hoster links"), text, QMessageBox::Yes | QMessageBox::No,

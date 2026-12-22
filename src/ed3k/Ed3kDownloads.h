@@ -489,7 +489,7 @@ private:
     /// scanTempDirs() on a worker (scanMets): the .met files taken up in batches
     void launchScan();
     void takeUp(const QString& metPath, std::optional<Entry> e);
-    /// the rest of start() once the temp dirs are scanned
+    /// the rest of start(); background scans: with the first batch, the others follow in takeUp()
     void finishStart();
     [[nodiscard]] static std::optional<Entry> readMet(const QString& metPath, const QString& incomingDir);
     void writeMet(Entry& e);
@@ -519,7 +519,7 @@ private:
     Ed3kCancelledFiles m_cancelled;
     int m_nextId = 0;
     QStringList m_tempDirs;
-    enum class StartState : std::uint8_t { None, Wanted, Scanning };
+    enum class StartState : std::uint8_t { None, Scanning };
     bool m_bgScans = false;
     StartState m_startState = StartState::None;
     bool m_scanRunning = false;

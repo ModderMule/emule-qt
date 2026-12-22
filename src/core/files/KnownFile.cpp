@@ -779,7 +779,7 @@ void KnownFile::setLastPublishTimeKadSrc(time_t t, uint32 buddyIP, uint16 buddyP
     m_lastBuddyIP = buddyIP;
     m_lastBuddyPort = buddyPort;
     if (changed)
-        noteChanged();   // the list's "Shared eD2K|Kad" cell follows it
+        noteChanged();   // the list's "Shared eD2K|Kad|ed3k" cell follows it
 }
 
 bool KnownFile::sharedInKad(time_t now, time_t lastPublish, bool kadConnected,

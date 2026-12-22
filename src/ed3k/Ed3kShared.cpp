@@ -417,6 +417,12 @@ bool Ed3kShared::keywordsPublished(const QByteArray& md4) const
     return f != m_files.end() && f->second.shared && f->second.keywords;
 }
 
+bool Ed3kShared::isPublished(const QByteArray& md4) const
+{
+    const auto it = m_files.find(md4);
+    return it != m_files.end() && it->second.shared && !it->second.declined;
+}
+
 std::optional<ffi::KeyKind> Ed3kShared::keyOfFile(const QByteArray& md4) const
 {
     const auto root = hashedRootOf(md4);
@@ -1059,6 +1065,7 @@ void Ed3kShared::share(File& f, Hashed& h)
         h.inRam = false;
     }
     publishFile(f, h.root, h.size);
+    emit publishedChanged(f.entry.md4);
     emit fileShared(f.entry.md4);
 }
 
@@ -1222,6 +1229,7 @@ void Ed3kShared::onDeclinedChanged()
             publishFile(f, root, c->second.size);
             ++again;
         }
+        emit publishedChanged(md4);
     }
     if (out > 0 || again > 0)
         logInfo(QStringLiteral("decline list changed: %1 shared file(s) withdrawn, %2 published again").arg(out).arg(again));

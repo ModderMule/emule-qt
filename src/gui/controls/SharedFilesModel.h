@@ -65,6 +65,7 @@ struct SharedFileRow {
     QString codec;              // display name
     bool    publishedED2K = false;
     bool    kadPublished = false;
+    bool    ed3kPublished = false;  ///< its records are out on ed3k (not: hashed, waiting or declined)
     QString ed3kKey;            ///< "Node" / "Anonymous" (hops.md §1); empty: not over ed3k
     QString path;               // directory
     QString filePath;           // full path
@@ -108,7 +109,7 @@ public:
     /// A sort key that means "no value": such rows go last in either direction.
     static constexpr int UndefinedRole = Qt::UserRole + 2;
     /// A column's other sort value (MFC "4-way sorting"): this session's figure for
-    /// Requests / Accepted / Transferred, Kad before eD2K for Shared eD2K|Kad.
+    /// Requests / Accepted / Transferred, Kad before eD2K for Shared eD2K|Kad|ed3k.
     static constexpr int AltSortRole = Qt::UserRole + 3;
 
     enum Column {

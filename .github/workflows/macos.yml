@@ -195,6 +195,21 @@ jobs:
           name: resolver-zip
           path: build/hoster-resolver
 
+      # Before Bundle: macdeployqt strips the GUI binary, and with it the debug map
+      # dsymutil needs. The UUID survives, so this dSYM still fits the shipped app.
+      - name: Generate GUI dSYM
+        if: env.KEEP_DEBUG_SYMBOLS == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p build/symbols
+          dsymutil build/src/gui/emuleqt.app/Contents/MacOS/emuleqt \
+            -o build/symbols/emuleqt.dSYM 2>&1 | tee build/dsymutil.log
+          # only a warning to dsymutil, which exits 0 with an empty dSYM
+          if grep -q 'no debug symbols' build/dsymutil.log; then
+            echo "::error::emuleqt has no debug symbols, its dSYM would be empty"
+            exit 1
+          fi
+
       - name: Bundle
         run: scripts/bundle-macos.sh --dmg build
 
@@ -237,10 +252,10 @@ jobs:
       # symbolicates to function names only, with no line numbers, which made
       # EMULE_RELEASE_DEBUG_INFO pointless for released macOS builds.
       #
-      # Runs AFTER Bundle on purpose: bundle-macos.sh copies emulecored into the
-      # .app and then rewrites both in-bundle binaries with install_name_tool and
-      # re-signs them.  Only those copies ship, so they -- not the build outputs
-      # -- are what the dSYMs must be generated from.
+      # Runs AFTER Bundle on purpose: bundle-macos.sh copies the helpers into the
+      # .app and then rewrites them with install_name_tool and re-signs them. Only
+      # those copies ship, so the dSYMs are generated from them. The GUI's was made
+      # before Bundle (see there); its UUID is checked here against the shipped one.
       - name: Generate dSYMs
         if: env.KEEP_DEBUG_SYMBOLS == 'true'
         run: |
@@ -249,8 +264,12 @@ jobs:
           APP="build/src/gui/emuleqt.app/Contents/MacOS"
           mkdir -p build/symbols
 
-          for name in emuleqt emulecored emuleqt-mcp; do
-            dsymutil "$APP/$name" -o "build/symbols/$name.dSYM"
+          for name in emulecored emuleqt-mcp; do
+            dsymutil "$APP/$name" -o "build/symbols/$name.dSYM" 2>&1 | tee build/dsymutil.log
+            if grep -q 'no debug symbols' build/dsymutil.log; then
+              echo "::error::$name has no debug symbols, its dSYM would be empty"
+              exit 1
+            fi
           done
 
           # dsymutil exits 0 even when it silently fails to find its object

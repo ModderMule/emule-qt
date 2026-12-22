@@ -282,6 +282,9 @@ struct Ed3kHosterJoin::Entry {
     bool hashLookup = false;             ///< `search` is that one
     bool hashClaim = false;              ///< the root came from it: the whole file's hash judges it
     std::vector<ffi::Key32> hashPublishers;
+    /// its root came from a folder link's published list (setKnownFiles; not saved)
+    std::optional<KnownFile> folder;
+    bool folderIdle = false;             ///< its link ended without one block value known: next try without the root
 };
 
 namespace {
@@ -550,11 +553,11 @@ void Ed3kHosterJoin::start()
     if (m_started || m_startState != StartState::None)
         return;
     if (m_bgScans) {
-        // the temp dirs may be on a disk that sleeps: finishStart() once the scan is in
-        m_startState = StartState::Wanted;
-        if (m_scanRunning)
-            m_scanAgain = true;
-        else
+        // the temp dirs may be on a disk that sleeps: finishStart() with the scan's next batch.
+        // setConfig()'s scan still running is this one (was: waited for its end, an hour on a
+        // cloud mount, then scanned again)
+        m_startState = StartState::Scanning;
+        if (!m_scanRunning)
             launchScan();
         return;
     }
@@ -1751,6 +1754,32 @@ QList<Ed3kHosterJoin::SharedLink> Ed3kHosterJoin::sharedLinks(quint32 id) const
     return {};
 }
 
+QHash<QString, Ed3kHosterJoin::LinkFile> Ed3kHosterJoin::linkFiles() const
+{
+    QHash<QString, LinkFile> out;
+    const qint64 now = nowMs();
+    const auto dead = [&out](const QString& url) {
+        if (LinkFile& f = out[url]; !f.root)
+            f.dead = true;
+    };
+    for (const auto& [id, e] : m_items) {
+        const Item& it = e->item;
+        if (it.state == State::Gone || (it.state == State::Downloading && it.reason == Reason::Ed3kOnly))
+            dead(it.url);
+        if (it.state != State::Complete || !e->root || it.unverified)
+            continue;
+        if (const auto key = m_session.hide().keyOf(*e->root); key && *key == ffi::KeyKind::Anon)
+            continue;
+        for (const SharedLink& l : e->shared) {
+            if (l.offline)
+                dead(l.url);
+            else if (l.aliasConfirmed && linkLive(l, now))
+                out[l.url] = {*e->root, it.size, it.name, isDeleted(*e->root), false};
+        }
+    }
+    return out;
+}
+
 // -- Ed3kJoinBase -------------------------------------------------------------
 
 QString Ed3kHosterJoin::downloadName(const ffi::Root& root, const Download& d) const
@@ -2207,6 +2236,8 @@ void Ed3kHosterJoin::begin(Entry& e)
     e.hash.clear();
     e.hashLookup = false;
     if (!keep) {
+        e.folder.reset();
+        e.folderIdle = false;
         e.hashClaim = false;
         e.have.clear();
         if (!keepWhole)
@@ -2271,6 +2302,8 @@ void Ed3kHosterJoin::onCodeAsked(Ed3kResolver::TaskId task, const ResolverEvent&
 void Ed3kHosterJoin::onMatched(Entry& e, const ResolverEvent& ev)
 {
     if (ev.host.isEmpty()) {
+        if (m_prefs.enabled && goEd3kOnly(e))
+            return;
         setState(e, State::NoResolver, Reason::NoPlugin, e.item.host);
         return;
     }
@@ -2310,13 +2343,15 @@ void Ed3kHosterJoin::lookUp(Entry& e)
     const auto id = ffi::linkId(e.item.url.toStdString());
     // no contacts: nobody to ask, the lookup would only time out
     if (!eng || !id || m_session.contactCount() == 0) {
-        startRootless(e);
+        if (!startFromFolder(e))
+            startRootless(e);
         return;
     }
     const auto search = eng->aliasSearchStart(m_session.now(), "url", std::span<const std::uint8_t>{id->data(), id->size()},
                                               ED3K_REL_SAME);
     if (!search) {
-        startRootless(e);
+        if (!startFromFolder(e))
+            startRootless(e);
         return;
     }
     e.search = *search;
@@ -2380,7 +2415,8 @@ void Ed3kHosterJoin::onAliasFound(const ev::AliasFound& found)
         return;
     }
     if (!cand) {
-        startRootless(*e);
+        if (!startFromFolder(*e))
+            startRootless(*e);
         return;
     }
     if (e->item.viaProxy) {
@@ -2408,24 +2444,11 @@ void Ed3kHosterJoin::startRooted(Entry& e, const ffi::Root& root, std::uint64_t 
         return;
     }
     e.link = *link;
-    e.root = root;
-    e.item.size = size;
-    e.item.verified = true;
-    e.item.rootHex = hexOf(root.bytes);
-    if (!name.isEmpty())
-        e.item.name = safeName(name, kNoName);
+    // a link only the folder's list named: a false claim ends the item, it is not the user's
     if (publisher)
-        (void)eng->linkClaim(e.link, *publisher, true);
-    if (e.item.file.isEmpty())
-        e.item.file = partPathFor(e);   // its folder made by the writer
-    if (e.have.empty()) {
-        e.item.done = 0;
-        resetWhole(e);   // a root now: blocks are verified one by one
-        removeFile(e);
-    }
-    touch(e);
+        (void)eng->linkClaim(e.link, *publisher, !e.folder || e.folder->ownLink);
     logInfo(QStringLiteral("%1 is known in ed3k, downloading from peers and the link").arg(e.item.host));
-    openDownload(root, size, ownerOf(e.item.id), 0);
+    takeRoot(e, root, size, name);
     // #224: the same root on disk here: its blocks first, no hoster wait, captcha or quota;
     // the link only for what it lacks (onLocalCopyDone)
     if (e.have.size() < (size + kBlock - 1) / kBlock && hasLocalCopy(root, ownerOf(e.item.id))) {
@@ -2434,6 +2457,89 @@ void Ed3kHosterJoin::startRooted(Entry& e, const ffi::Root& root, std::uint64_t 
             return;
     }
     askOpen(e);
+}
+
+void Ed3kHosterJoin::takeRoot(Entry& e, const ffi::Root& root, std::uint64_t size, const QString& name)
+{
+    e.root = root;
+    e.item.size = size;
+    e.item.verified = true;
+    e.item.rootHex = hexOf(root.bytes);
+    if (!name.isEmpty())
+        e.item.name = safeName(name, kNoName);
+    if (e.item.file.isEmpty())
+        e.item.file = partPathFor(e);   // its folder made by the writer
+    if (e.have.empty()) {
+        e.item.done = 0;
+        resetWhole(e);   // a root now: blocks are verified one by one
+        removeFile(e);
+    }
+    touch(e);
+    openDownload(root, size, ownerOf(e.item.id), 0);
+}
+
+bool Ed3kHosterJoin::startFromFolder(Entry& e)
+{
+    if (!m_knownFile || e.item.viaProxy || e.item.generic)
+        return false;
+    const auto known = m_knownFile(e.item.url);
+    // no publisher to blame: the core would drop the user's link for a false root
+    if (!known || known->size == 0 || known->publishers.empty())
+        return false;
+    e.folder = known;
+    if (e.wholeAt > 0)
+        return false;   // the bytes kept from the link stay; compared once whole (onLinkRootless)
+    logInfo(QStringLiteral("%1: its folder's published list names the file").arg(e.item.host));
+    startRooted(e, known->root, known->size, known->name,
+                known->publishers.empty() ? std::nullopt : std::optional(known->publishers.front()));
+    return true;
+}
+
+bool Ed3kHosterJoin::goEd3kOnly(Entry& e)
+{
+    auto* eng = m_session.engine();
+    // another link first (mirrorDue)
+    if (!eng || !m_knownFile || e.item.viaProxy || !e.item.mirrors.isEmpty())
+        return false;
+    const auto known = e.folder ? e.folder : m_knownFile(e.item.url);
+    if (!known || known->size == 0 || (e.root && *e.root != known->root))
+        return false;
+    if (e.link)
+        (void)eng->linkRemove(e.link);
+    e.link = 0;
+    e.nextAskAt = 0;
+    e.streamWait = false;
+    e.folder = known;
+    logInfo(QStringLiteral("%1: the link is of no use, its folder's published list names the file: from ed3k users alone").arg(e.item.host));
+    if (!e.root)
+        takeRoot(e, known->root, known->size, known->name);
+    setState(e, State::Downloading, Reason::Ed3kOnly);
+    if (e.have.size() < (e.item.size + kBlock - 1) / kBlock && hasLocalCopy(*e.root, ownerOf(e.item.id)))
+        (void)copyLocal(*e.root);
+    return true;
+}
+
+void Ed3kHosterJoin::leaveFolderRoot(Entry& e)
+{
+    logInfo(QStringLiteral("%1: nobody in ed3k has the block hashes, downloading from the link alone").arg(e.item.host));
+    if (auto* eng = m_session.engine(); eng && e.link)
+        (void)eng->linkRemove(e.link);
+    e.link = 0;
+    forgetRoot(e);
+    startRootless(e);
+}
+
+void Ed3kHosterJoin::forgetRoot(Entry& e)
+{
+    if (e.root)
+        stopDownload(*e.root);
+    e.root.reset();
+    e.have.clear();
+    resetWhole(e);
+    e.item.done = 0;
+    e.item.verified = false;
+    e.item.rootHex.clear();
+    removeFile(e);
 }
 
 void Ed3kHosterJoin::startRootless(Entry& e)
@@ -2565,6 +2671,8 @@ void Ed3kHosterJoin::askOpen(Entry& e)
         if (ok.error() == ffi::Error::Busy) {
             e.busyAt = nowMs();   // no higher-ranked waiter it holds back meanwhile
             queueBusy(e);
+        } else if (ok.error() == ffi::Error::Denied && m_prefs.enabled && goEd3kOnly(e)) {
+            // dead in the core already
         } else if (ok.error() == ffi::Error::Denied) {
             setState(e, State::NeedsUser, Reason::HostersOff);
         } else {
@@ -3586,6 +3694,18 @@ void Ed3kHosterJoin::onLinkRootless(std::uint64_t link, const ffi::Root& root, s
     Entry* e = byLink(link);
     if (!e)
         return;
+    // the list was not proven by a block on the way (nobody had the values): now the whole file does
+    if (const auto known = std::exchange(e->folder, std::nullopt); known && known->root != root) {
+        if (m_knownFileWrong)
+            m_knownFileWrong(e->item.url);
+        if (!known->ownLink) {
+            // only that list named the link: what it delivers is nothing the user asked for
+            release(*e, false);
+            setState(*e, State::Failed, Reason::NotTheFile);
+            pumpSession();
+            return;
+        }
+    }
     e->root = root;
     e->blocks = std::move(blocks);
     e->item.rootHex = hexOf(root.bytes);
@@ -3614,7 +3734,7 @@ void Ed3kHosterJoin::onLinkEnded(std::uint64_t link, std::uint32_t code, std::ui
             return;
         if (e->link)
             retryLater(*e, 30, Reason::EndedEarly);
-        else if (e->item.state == State::Downloading)
+        else if (e->item.state == State::Downloading && !goEd3kOnly(*e))
             setState(*e, State::Gone, Reason::Removed);
         pumpSession();
         return;
@@ -3626,8 +3746,11 @@ void Ed3kHosterJoin::onLinkEnded(std::uint64_t link, std::uint32_t code, std::ui
     switch (code) {
     case ED3K_HTTP_OK:
         // the stream ended before the file was complete: open it again
-        if (e->item.state != State::Complete)
+        if (e->item.state != State::Complete) {
+            // a listed root, but no block could be checked: ed3k gets until the retry
+            e->folderIdle = e->folder && e->root && e->have.empty() && e->writing.empty();
             retryLater(*e, 30, Reason::EndedEarly);
+        }
         break;
     case ED3K_HTTP_GONE:
         // under a root a peer's link can stand in for the own one, which is dropped
@@ -3637,11 +3760,13 @@ void Ed3kHosterJoin::onLinkEnded(std::uint64_t link, std::uint32_t code, std::ui
             e->link = 0;
             break;
         }
+        if (goEd3kOnly(*e))
+            break;
         release(*e, false);
         setState(*e, State::Gone, Reason::Removed);
         break;
     case ED3K_HTTP_NO_RESOLVER:
-        if (tryPeerLink(*e))
+        if (tryPeerLink(*e) || goEd3kOnly(*e))
             break;
         setState(*e, State::NoResolver, Reason::NoPlugin, e->item.host);
         break;
@@ -3676,15 +3801,23 @@ void Ed3kHosterJoin::onLinkClaim(std::uint64_t link, const ffi::Root& root, bool
         return;
     }
     // §4: a false claim; the core goes on with the link as one without a root
+    // (one only the folder's list named: it drops the link, LinkEnded says CORRUPT)
     logWarning(QStringLiteral("%1: the ALIAS record's root %2 is false").arg(e->item.host, hexOf(root.bytes).left(16)));
-    stopDownload(root);
-    e->root.reset();
-    e->have.clear();
-    resetWhole(*e);
-    e->item.done = 0;
-    e->item.verified = false;
-    e->item.rootHex.clear();
-    removeFile(*e);
+    forgetRoot(*e);
+    const auto known = std::exchange(e->folder, std::nullopt);
+    if (known) {
+        if (m_knownFileWrong)
+            m_knownFileWrong(e->item.url);
+        if (!known->ownLink)
+            e->item.mirrors.clear();   // named by the same list
+    }
+    if (!known || known->ownLink) {
+        // was: nothing opened the link again, the item stood in Downloading. Over from the start
+        // without that root: its publisher is ignored now, name and size come from the hoster
+        release(*e, false);
+        e->nextAskAt = nowMs();
+        setState(*e, State::Queued);
+    }
     touch(*e);
     changed(*e);
 }
@@ -3775,6 +3908,8 @@ bool Ed3kHosterJoin::ownLinkStuck(const Entry& e)
     case State::NeedsUser:
     case State::NoResolver:
         return e.item.reason != Reason::HostersOff;
+    case State::Downloading:
+        return e.item.reason == Reason::Ed3kOnly;
     case State::Queued:
         return e.item.reason == Reason::None;   // one stream per hoster
     case State::Waiting:
@@ -4329,7 +4464,7 @@ void Ed3kHosterJoin::onTick()
             e.nextAskAt = 0;
             if (std::exchange(e.hashLookup, false))
                 askOpen(e);
-            else
+            else if (!startFromFolder(e))
                 startRootless(e);
             continue;
         }
@@ -4349,6 +4484,8 @@ void Ed3kHosterJoin::onTick()
         // nothing open for the item: a link without one starts over
         if (!e->link)
             begin(*e);
+        else if (std::exchange(e->folderIdle, false) && e->folder && e->root && e->have.empty() && e->writing.empty())
+            leaveFolderRoot(*e);
         else if (e->root || e->item.size)
             askOpen(*e);
         else
@@ -4565,7 +4702,7 @@ std::optional<Ed3kHosterJoin::LinkCheck> Ed3kHosterJoin::itemCheck(const QString
             c.status = it.reason == Reason::LinkOffline ? LinkStatus::Offline : LinkStatus::Online;
             break;
         case State::Downloading:
-            c.status = LinkStatus::Online;
+            c.status = it.reason == Reason::Ed3kOnly ? LinkStatus::Offline : LinkStatus::Online;
             break;
         case State::Gone:
             c.status = LinkStatus::Offline;
@@ -5203,11 +5340,9 @@ void Ed3kHosterJoin::launchScan()
     m_scanListed = false;
     m_scanWaitUnknown = 0;
     m_scanWaitPackages.clear();
-    const bool forStart = m_startState == StartState::Wanted;
-    if (forStart)
-        m_startState = StartState::Scanning;
-    // the resolver's scratch of the last run; nothing of it is used again (no ask before finishStart)
-    const QString scratch = forStart ? scratchDir() : QString();
+    // the resolver's scratch of the last run; nothing of it is used again (no ask before finishStart).
+    // Not started yet: start() may join this scan
+    const QString scratch = m_started ? QString() : scratchDir();
     scanMets(
         m_tempDirs, kMetSuffix, /*subfolders*/ true,
         [scratch] {
@@ -5221,7 +5356,7 @@ void Ed3kHosterJoin::launchScan()
             auto e = std::make_shared<std::unique_ptr<Entry>>(readMet(metPath));
             return [this, metPath, e] { takeScanned(metPath, std::move(*e)); };
         },
-        [this, forStart](bool last) { scanBatchDone(forStart, last); },
+        [this](bool last) { scanBatchDone(last); },
         [this](const QStringList& paths) { scanListed(paths); });
 }
 
@@ -5237,11 +5372,11 @@ void Ed3kHosterJoin::takeScanned(const QString& metPath, std::unique_ptr<Entry> 
         m_scanFull = true;
 }
 
-void Ed3kHosterJoin::scanBatchDone(bool forStart, bool last)
+void Ed3kHosterJoin::scanBatchDone(bool last)
 {
     m_scanKnown.reset();   // the list may change till the next batch
-    // the first batch is in: the list goes on, later batches start as taken up (takeUp)
-    if (forStart && m_startState == StartState::Scanning) {
+    // a batch is in: the list goes on, later batches start as taken up (takeUp)
+    if (m_startState == StartState::Scanning) {
         m_startState = StartState::None;
         finishStart();
     }
@@ -5284,7 +5419,7 @@ void Ed3kHosterJoin::scanListed(const QStringList& paths)
     }
     m_scanListed = true;
     // read before the list came: counted off at once
-    scanBatchDone(false, false);
+    scanBatchDone(false);
 }
 
 QString Ed3kHosterJoin::pendingIndexFile() const

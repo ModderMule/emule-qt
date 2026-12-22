@@ -10787,13 +10787,13 @@ Files already shared keep their key; move them in Shared Files.</source>
     </message>
     <message>
         <location line="-226"/>
-        <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster.</source>
-        <translation>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster.</translation>
+        <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster. So is a folder link once all its files are here: whoever knows it finds them in ed3k.</source>
+        <translation>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster. So is a folder link once all its files are here: whoever knows it finds them in ed3k.</translation>
     </message>
     <message>
         <location line="+222"/>
-        <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</translation>
+        <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file. So is a folder link once all its files are here: whoever knows it finds them in ed3k.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file. So is a folder link once all its files are here: whoever knows it finds them in ed3k.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</translation>
     </message>
     <message>
         <location line="-217"/>
@@ -16262,6 +16262,11 @@ Towards it: %2</source>
     <message>
         <location line="+4"/>
         <source>Hashing the part already downloaded: %1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The hoster link no longer works, downloading from ed3k users only. The hoster can&apos;t confirm the file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -30674,7 +30679,7 @@ Requests:	%5 (%6)
 Accepted:	%7 (%8)
 Transferred:	%9 (%10)
 Complete Sources:	%11
-Shared eD2K|Kad:	%12
+Shared eD2K|Kad|ed3k:	%12
 Folder:	%13</source>
         <translation type="unfinished"></translation>
     </message>
@@ -30750,7 +30755,7 @@ Folder:	%13</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Shared eD2K|Kad</source>
+        <source>Shared eD2K|Kad|ed3k</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

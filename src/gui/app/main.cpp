@@ -986,6 +986,8 @@ int main(int argc, char* argv[])
     // a new config: the core derives the user hash from its ed3k node (§14.2)
     eMule::Preferences::setDeferUserHash(true);
     eMule::thePrefs.load(prefsPath);
+    if (eMule::xmasHatOn())
+        app.setWindowIcon(eMule::appIcon(/*lowId*/ false, /*xmas*/ true));
 
     // Opens emuleqt.log / emuleqt_Verbose.log if the GUI switch is on. Re-run
     // once the daemon's GetPreferences answer lands, and after the Options dialog.

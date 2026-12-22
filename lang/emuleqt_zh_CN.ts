@@ -11837,13 +11837,13 @@ Auto: 2 % of the RAM, at least 64 MiB and at most 512 MiB.</source>
     </message>
     <message>
         <location line="-226"/>
-        <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster.</source>
-        <translation>下载的文件无论如何都会共享。发布后，其链接可在 ed3k 中找到并交给其他节点：托管站上的文件往往只靠链接保护。</translation>
+        <source>A downloaded file is shared either way. Published, its link is found in ed3k and handed to other nodes: a link is often all that protects a file at a hoster. So is a folder link once all its files are here: whoever knows it finds them in ed3k.</source>
+        <translation>下载的文件无论如何都会共享。发布后，其链接可在 ed3k 中找到并交给其他节点：托管站上的文件往往只靠链接保护。文件夹链接也是如此：其所有文件都在本机后就会发布，知道该链接的人可以在 ed3k 中找到这些文件。</translation>
     </message>
     <message>
         <location line="+222"/>
-        <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
-        <translation>&lt;p&gt;共享网盘链接是指:链接中的文件下载并校验后,其链接会在 ed3k 中发布,并交给下载同一文件的其他节点。&lt;/p&gt;&lt;p&gt;链接往往是让网盘上的文件保持私密的唯一手段。知道链接的人可以在 ed3k 中找到该文件,任何人也都能找到您共享文件的链接。&lt;/p&gt;&lt;p&gt;发布托管站链接?&lt;/p&gt;</translation>
+        <source>&lt;p&gt;Sharing hoster links means: once a file from a link is downloaded and verified, its link is published in ed3k and handed to other nodes that download the same file. So is a folder link once all its files are here: whoever knows it finds them in ed3k.&lt;/p&gt;&lt;p&gt;A link is often all that keeps a file at a hoster private. Whoever knows the link can find the file in ed3k, and anyone can find the link of a file you share.&lt;/p&gt;&lt;p&gt;Publish hoster links?&lt;/p&gt;</source>
+        <translation>&lt;p&gt;共享网盘链接是指:链接中的文件下载并校验后,其链接会在 ed3k 中发布,并交给下载同一文件的其他节点。文件夹链接也是如此：其所有文件都在本机后就会发布，知道该链接的人可以在 ed3k 中找到这些文件。&lt;/p&gt;&lt;p&gt;链接往往是让网盘上的文件保持私密的唯一手段。知道链接的人可以在 ed3k 中找到该文件,任何人也都能找到您共享文件的链接。&lt;/p&gt;&lt;p&gt;发布托管站链接?&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Hold hoster links back</source>
@@ -18428,6 +18428,11 @@ Continue?</source>
         <location line="+1"/>
         <source>Hashing the part already downloaded: %1%</source>
         <translation>正在校验已下载部分的哈希：%1%</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The hoster link no longer works, downloading from ed3k users only. The hoster can&apos;t confirm the file</source>
+        <translation>网盘链接已失效，仅从 ed3k 用户下载。网盘无法确认该文件</translation>
     </message>
     <message>
         <location line="+120"/>
@@ -33657,7 +33662,7 @@ Requests:	%5 (%6)
 Accepted:	%7 (%8)
 Transferred:	%9 (%10)
 Complete Sources:	%11
-Shared eD2K|Kad:	%12
+Shared eD2K|Kad|ed3k:	%12
 Folder:	%13</source>
         <translation>文件名：	%1
 ED2K 哈希：	%2
@@ -33667,7 +33672,7 @@ ED2K 哈希：	%2
 已接受：	%7 (%8)
 已传输：	%9 (%10)
 完整来源：	%11
-共享 eD2K|Kad：	%12
+共享 eD2K|Kad|ed3k：	%12
 文件夹：	%13</translation>
     </message>
     <message>
@@ -33742,8 +33747,8 @@ ED2K 哈希：	%2
     </message>
     <message>
         <location line="+1"/>
-        <source>Shared eD2K|Kad</source>
-        <translation>共享 eD2K|Kad</translation>
+        <source>Shared eD2K|Kad|ed3k</source>
+        <translation>共享 eD2K|Kad|ed3k</translation>
     </message>
     <message>
         <location line="+2"/>

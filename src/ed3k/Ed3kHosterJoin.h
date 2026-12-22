@@ -160,6 +160,7 @@ public:
         ProxyLedgerDown,     ///< Waiting: no credit ledger node answers; goes on by itself
         ProxyUnreachable,    ///< Waiting: the proxies went away; asked again at waitUntil
         HashingKept,         ///< Checking: the bytes kept on disk are hashed again before the open; arg: percent
+        Ed3kOnly,            ///< Downloading from ed3k users alone: its link is gone, a folder's published list named the file
     };
 
     /// One download from a hoster link, as the GUI shows it.
@@ -246,6 +247,25 @@ public:
         bool reportCheck = false;    ///< the running recheck is the reports' (not saved)
     };
 
+    /// What the downloads know of a link, for the folder link it came from (hoster.md §4).
+    struct LinkFile {
+        std::optional<ffi::Root> root;   ///< it delivers this whole file (confirmed as for SAME)
+        std::uint64_t size = 0;
+        QString name;
+        bool deleted = false;            ///< deleted after unpacking, its records kept (alias.md §3)
+        bool dead = false;               ///< the hoster said it is gone
+    };
+
+    /// The file a folder link's published list names for a link (hoster.md §4 "Searcher, SET"): a
+    /// claim until a block from the link passes under its root.
+    struct KnownFile {
+        ffi::Root root;
+        std::uint64_t size = 0;
+        QString name;
+        std::vector<ffi::Key32> publishers;   ///< blamed together
+        bool ownLink = false;                 ///< the hoster named the link too, not the list alone
+    };
+
     /// A link checked ahead of its download (web search rows), or what its item knows.
     struct LinkCheck {
         LinkStatus status = LinkStatus::Unknown;
@@ -291,6 +311,13 @@ public:
     /// Files got through proxies and not proven (proxy.md §6.3) are named here before they land in
     /// incoming (held true): never shared; false once proven.
     void setHoldHook(std::function<void(const QStringList&, bool held)> hook) { m_hold = std::move(hook); }
+    /// What published folder lists say of a link (Ed3kFolderLookup): @p find its file, asked when no
+    /// SAME record is found; @p wrong: the link delivered other bytes.
+    void setKnownFiles(std::function<std::optional<KnownFile>(const QString& url)> find, std::function<void(const QString& url)> wrong)
+    {
+        m_knownFile = std::move(find);
+        m_knownFileWrong = std::move(wrong);
+    }
     /// Downloads through hoster proxies; null: none. Its signals are the join's.
     void setProxyBuyer(Ed3kProxyBuyer* buyer);
     /// Downloads @p id through hoster proxies, or no longer. Off: what was downloaded and not verified
@@ -510,6 +537,9 @@ public:
     [[nodiscard]] std::optional<std::uint64_t> playFrom(quint32 id, std::uint64_t offset);
     /// The links @p id publishes or held back (SharedLink).
     [[nodiscard]] QList<SharedLink> sharedLinks(quint32 id) const;
+    /// The links of complete downloads that may be published (whole file confirmed, not under
+    /// the anonymous key, nothing unproven), and those found gone.
+    [[nodiscard]] QHash<QString, LinkFile> linkFiles() const;
     /// http(s) links in @p text, one per line or separated by spaces (tests).
     [[nodiscard]] static QStringList linksIn(const QString& text);
     /// Lowercase hex digest of @p path for a hoster checksum type ("md5", "sha1", "sha224",
@@ -710,6 +740,17 @@ private:
     void startRooted(Entry& e, const ::ed3k::Root& root, std::uint64_t size, const QString& name,
                      const std::optional<::ed3k::Key32>& publisher);
     void startRootless(Entry& e);
+    /// The item under @p root: its part file and its ed3k download.
+    void takeRoot(Entry& e, const ::ed3k::Root& root, std::uint64_t size, const QString& name);
+    /// Under the root a folder's published list names for its link (setKnownFiles); false: none.
+    bool startFromFolder(Entry& e);
+    /// Nobody has the block values of the listed root: from the link alone, compared once whole.
+    void leaveFolderRoot(Entry& e);
+    /// The item without its root and what came under it.
+    void forgetRoot(Entry& e);
+    /// Its last link is gone (or no plugin takes it), but a folder's published list named the file:
+    /// on from ed3k users alone. false: not such an item.
+    bool goEd3kOnly(Entry& e);
     /// linkAsk when a stream is free; else Queued and tried by the tick.
     void askOpen(Entry& e);
     /// Queued until a stream of its hoster is free; a peer's link elsewhere goes meanwhile.
@@ -979,7 +1020,7 @@ private:
     /// One .met of a scan batch; none after the list is full.
     void takeScanned(const QString& metPath, std::unique_ptr<Entry> e);
     /// After a scan batch; the start's first one calls finishStart(), the rest start as taken up.
-    void scanBatchDone(bool forStart, bool last);
+    void scanBatchDone(bool last);
     /// The scan's paths listed: whose package each one is (m_pendingIndex), for packagesLoading().
     void scanListed(const QStringList& paths);
     /// pending.json: key → package and folder of the unfinished items, so a start's scan knows
@@ -1036,7 +1077,7 @@ private:
     std::function<void(const QStringList&)> m_published;
     Ed3kHosterPrefs m_prefs;
     QStringList m_tempDirs;
-    enum class StartState : std::uint8_t { None, Wanted, Scanning };
+    enum class StartState : std::uint8_t { None, Scanning };
     bool m_bgScans = false;
     StartState m_startState = StartState::None;
     bool m_scanRunning = false;
@@ -1158,6 +1199,8 @@ private:
     std::map<const void*, std::function<bool(Ed3kResolver::TaskId)>> m_foreignTasks;   ///< setForeignTasksOf
     bool m_resolverReady = false;   ///< last resolver available(), for retryNotReady
     int m_retryCap = 0;             ///< setRetryCapForTests
+    std::function<std::optional<KnownFile>(const QString&)> m_knownFile;   ///< setKnownFiles
+    std::function<void(const QString&)> m_knownFileWrong;
     /// A limited login's traffic left counts this long for new downloads, then it is asked again
     qint64 m_trafficTtlMs = 5 * 60 * 1000;
     /// block writes off the main thread; last: its worker stops before the rest goes

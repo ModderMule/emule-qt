@@ -13,6 +13,8 @@ Downloads from links at file hosters, verified under ed3k roots. Spec:
 | `ed3k_link_share` | `libs/packmule/crates/packmule-ffi/src/links.rs` | §2/§4.1: the links of a shared root go with its `SOURCE` record and to downloaders (`FileStatus.links`); empty stops |
 | `Ed3kHosterJoin` | `src/ed3k/` | the host side: items, §4 lookup, answers to `LinkResolve`, feeds the resolver's part file in, writes verified blocks, moves the file to incoming |
 | `Ed3kResolver` | `src/ed3k/Ed3kResolver.h` | the interface: match, check, open, expand (+ `expandDeep`), accountCheck, sites, puzzles |
+| `Ed3kFolderLinks` | `src/ed3k/` | `SET` records of the folder links the grabber expanded (see "Published folder links"), `folders.json` |
+| `Ed3kFolderLookup` | `src/ed3k/` | `SET` records others published of a folder link (see "Folder links others published"), `folders_found.json` |
 | `Ed3kLinkGrabber` | `src/ed3k/` | the Link Grabber list: crawls through the resolver, checks and downloads through the join, `linkgrabber.json` |
 | `Ed3kJdResolver` | `src/ed3k/` | the JDownloader sidecar: JSON lines over a loopback socket (token via stdin, then stdin closed); installs `resolver.zip` |
 | `Ed3kResolverUpdater` | `src/ed3k/` | newer `resolver.zip` from the update manifest (`hosterResolver`), see "Plugin updates" |
@@ -261,6 +263,42 @@ dropped quietly. The others are crawled (`expand`).
 - Link Grabber off (`ask`): `PushHosterLinks [0, links, {token, grab: true, source, code}]`; only the
   GUI that sent it (token) opens *Copied hoster links* (the container dialog). None found: nothing.
 - Link Grabber on: into its list, the GUI does not come forward.
+
+## Published folder links
+
+`Ed3kFolderLinks` (spec hoster.md §4 `SET`, §4.2). Each folder or list link the Link Grabber expands
+(list and ask mode, not deep crawls) is remembered with its links in `Config/ed3k/hoster/folders.json`
+(256; one never published goes after 90 days). Published while *Publish hoster links* is on and every
+link of the folder is either gone at the hoster or delivers a whole file confirmed as for its own
+`SAME` record (`Ed3kHosterJoin::linkFiles`), and those files are held. The canonical manifest is shared from
+memory; packmule checks it again (`linkExpanded`, `linkSetPublish`).
+
+- Ends when: other links in the folder, a file or link no longer good, links held back, folder gone.
+- Every 7 days the folder is expanded again, one at a time. Captcha or login needed: turned down, never
+  shown to the user (`setForeignTasksOf`), record kept, tried again a day later.
+- Not published: links that may carry a login (`linkLooksPrivate`), media with qualities to choose.
+- Not tracked: folder links a download finds with the Link Grabber off (`linksExpanded`).
+
+## Folder links others published
+
+`Ed3kFolderLookup` (spec hoster.md §4 "Searcher, `SET`"). While the Link Grabber expands a link, the
+link's `SET` record is searched (after 1.5 s, or at once when it turns out to be a folder; a plain file
+link ends it) and up to 3 manifests are fetched. Needs *hoster downloads* on and Kad contacts; not for
+links that may carry a login, not for deep crawls.
+
+- **The hoster gave a list:** it wins. Its links that a manifest names too get that file's root (compared by
+  canonical link); other files of the manifest are not used, nobody is blamed.
+- **It gave none** (folder gone, no plugin, captcha, login, error): the grabber waits for the lookup
+  (45 s at most, then 30 s for the manifests) and lists the manifest's files; a file's other links become mirrors.
+- The root is used when a link's item finds no `SAME` record (`Ed3kHosterJoin::setKnownFiles`). First block
+  from the link fails under it: every publisher of the record is ignored (`aliasBan`), the rest of its list
+  forgotten. The item goes on from the link alone, or fails (`NotTheFile`) if only the list named the link.
+  Nobody online has the block hashes: after the first try (30 s) from the link alone, nobody blamed; the
+  whole file's root is then compared with the list, a mismatch counts as above.
+  A manifest that is not canonical (`folderCheck`): publishers ignored too.
+- **Link dead, file known:** the grabber shows it as unknown, not offline, so it is downloaded. The item goes on
+  from ed3k users alone (`Reason::Ed3kOnly`), after its mirrors.
+- Kept 30 days, 20000 links, in `Config/ed3k/hoster/folders_found.json`.
 
 ## Link Grabber
 

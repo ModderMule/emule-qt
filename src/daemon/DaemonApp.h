@@ -58,7 +58,7 @@ class I2pRouter;
 
 namespace usenet { class UsenetSession; }
 namespace bt { class BtSession; class BtWatchFolder; struct BtSavedTorrent; struct BtSettings; }
-namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kAliasHelpers; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kMediaServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; class Ed3kHosterUpload; }
+namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kAliasHelpers; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kMediaServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kFolderLinks; class Ed3kFolderLookup; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; class Ed3kHosterUpload; }
 namespace indexer { class IndexerFeedList; class IndexerSearchList; }
 
 class DaemonApp : public QObject {
@@ -363,6 +363,10 @@ private:
     /// the Link Grabber (hoster.md "Link Grabber"): links checked and edited before they become
     /// hoster downloads; dies before the join and the resolver
     std::unique_ptr<ed3k::Ed3kLinkGrabber> m_linkGrabber;
+    /// SET records of the folder links it expanded (hoster.md §4); dies after it, before the join
+    std::unique_ptr<ed3k::Ed3kFolderLinks> m_folderLinks;
+    /// SET records of others for the folder links it expands; the join asks it, dies as m_folderLinks
+    std::unique_ptr<ed3k::Ed3kFolderLookup> m_folderLookup;
     std::unique_ptr<ed3k::Ed3kHosterCatalog> m_hosterCatalog;   ///< Add account dialogs' lists
     /// clipboard, linkGrabber and grabAll as last pushed (bits): a change pushes the status
     int m_hosterUiFlags = -1;

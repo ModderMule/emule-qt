@@ -646,10 +646,19 @@
     <None Include="..\..\resources\icons\TrayConnected.ico">
       <Filter>Resource Files</Filter>
     </None>
+    <None Include="..\..\resources\icons\TrayConnectedXmas.ico">
+      <Filter>Resource Files</Filter>
+    </None>
     <None Include="..\..\resources\icons\TrayDisconnected.ico">
       <Filter>Resource Files</Filter>
     </None>
+    <None Include="..\..\resources\icons\TrayDisconnectedXmas.ico">
+      <Filter>Resource Files</Filter>
+    </None>
     <None Include="..\..\resources\icons\TrayLowID.ico">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="..\..\resources\icons\TrayLowIDXmas.ico">
       <Filter>Resource Files</Filter>
     </None>
     <None Include="..\..\resources\icons\Tweak.ico">

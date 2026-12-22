@@ -176,6 +176,9 @@ QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
     if (const QString key = Ed3kHideBridge::sharedKey(QByteArray(reinterpret_cast<const char*>(kf->fileHash()), 16));
         !key.isEmpty())
         m.insert(QStringLiteral("ed3kKey"), key);
+    // absent: not on ed3k
+    if (Ed3kHideBridge::isPublished(QByteArray(reinterpret_cast<const char*>(kf->fileHash()), 16)))
+        m.insert(QStringLiteral("ed3kPublished"), true);
     // Media columns; absent keys read as empty / 0 in the GUI
     if (const QString& v = kf->getStrTagValue(FT_MEDIA_ARTIST); !v.isEmpty())
         m.insert(QStringLiteral("artist"), v);

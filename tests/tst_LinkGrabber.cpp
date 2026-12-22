@@ -641,6 +641,107 @@ private slots:
         QCOMPARE(why, QStringLiteral("no new links"));
     }
 
+    /// hoster.md §4: what a folder link stands for is told on, a page crawled deep is no folder
+    void expandedFoldersAreTold()
+    {
+        for (const auto mode : {Ed3kLinkGrabber::Mode::List, Ed3kLinkGrabber::Mode::Ask}) {
+            QTemporaryDir tmp;
+            Ed3kLinkGrabber g(tmp.path());
+            FakeResolver r;
+            const QString folder = QStringLiteral("https://files.example/folder/1");
+            const QString page = QStringLiteral("https://blog.example/post");
+            r.folders.insert(folder, {link(QStringLiteral("a.bin")), link(QStringLiteral("b.bin"))});
+            r.folders.insert(page, {link(QStringLiteral("c.bin"))});
+            Backend b;
+            b.grabber = &g;
+            QHash<QString, qsizetype> told;
+            auto backend = b.make();
+            backend.expanded = [&told](const QString& url, const QList<ResolverLink>& links) { told.insert(url, links.size()); };
+            g.setResolver(&r);
+            g.setBackend(std::move(backend));
+            g.setEnabled(true, false);
+            QVERIFY(g.grab(folder, {}, false, {}, {}, mode) != 0);
+            QVERIFY(g.grab(page, {}, true, {}, {}, mode) != 0);
+            QTRY_COMPARE(g.crawling(), 0);
+            QCOMPARE(told, (QHash<QString, qsizetype>{{folder, 2}}));
+        }
+    }
+
+    /// hoster.md §4: the hoster gives no list, the one published in ed3k is taken; its files are
+    /// tried though their links are dead, with their other links as mirrors
+    void publishedListWhenTheHosterHasNone()
+    {
+        QTemporaryDir tmp;
+        Ed3kLinkGrabber g(tmp.path());
+        FakeResolver r;
+        const QString gone = QStringLiteral("https://files.example/folder/gone");
+        const QString unknown = QStringLiteral("https://files.example/folder/unknown");
+        const QString file = QStringLiteral("https://files.example/a.bin");
+        Backend b;
+        b.grabber = &g;
+        b.offline.insert(file);
+        auto backend = b.make();
+        QStringList crawled;
+        std::function<void(const QList<ResolverLink>&)> waiting;
+        backend.crawling = [&crawled](const QString& url) { crawled << url; };
+        backend.published = [&](const QString& url, std::function<void(const QList<ResolverLink>&)> done) {
+            if (url == gone)
+                waiting = std::move(done);
+            return url == gone;
+        };
+        bool known = false;
+        backend.knownInEd3k = [&](const QString& url) { return known && url == file; };
+        backend.mirrorsOf = [&](const QString& url) { return url == file ? QStringList{QStringLiteral("https://other.example/a")} : QStringList{}; };
+        g.setResolver(&r);
+        g.setBackend(std::move(backend));
+        g.setEnabled(true, false);
+        QVERIFY(g.grab(gone, {}, false, {}, {}, Ed3kLinkGrabber::Mode::List) != 0);
+        QTRY_VERIFY(waiting);
+        QCOMPARE(crawled, QStringList{gone});
+        QCOMPARE(g.crawling(), 1);   // still at it
+        known = true;
+        waiting({link(QStringLiteral("a.bin"))});
+        QCOMPARE(g.crawling(), 0);
+        QCOMPARE(g.links().size(), 1);
+        QCOMPARE(g.links().first().status, Ed3kLinkGrabber::Status::Unknown);   // not Offline
+        QCOMPARE(g.confirm({g.packages().first().id}, {}, false).size(), 1);
+        QCOMPARE(std::get<0>(b.added.first()), (QList<QStringList>{{file, QStringLiteral("https://other.example/a")}}));
+
+        // nothing looked for: the hoster's answer at once
+        QSignalSpy spy(&g, &Ed3kLinkGrabber::grabbed);
+        QVERIFY(g.grab(unknown, {}, false, {}, {}, Ed3kLinkGrabber::Mode::Ask) != 0);
+        QTRY_COMPARE(spy.count(), 1);
+        QCOMPARE(spy.first().at(3).toString(), QStringLiteral("gone"));
+
+        // aborted while waiting: the late answer is dropped
+        waiting = {};
+        QVERIFY(g.grab(gone, {}, false, {}, {}, Ed3kLinkGrabber::Mode::List) != 0);
+        QTRY_VERIFY(waiting);
+        g.abortCrawls();
+        QCOMPARE(g.crawling(), 0);
+        waiting({link(QStringLiteral("z.bin"))});
+        QVERIFY(g.links().isEmpty());
+    }
+
+    /// a file named in ed3k after its link was found offline is tried too
+    void offlineLinkKnownLater()
+    {
+        QTemporaryDir tmp;
+        Ed3kLinkGrabber g(tmp.path());
+        FakeResolver r;
+        Backend b;
+        b.grabber = &g;
+        const ResolverLink a = link(QStringLiteral("a.bin"));
+        b.offline.insert(a.url);
+        g.setResolver(&r);
+        g.setBackend(b.make());
+        g.setEnabled(true, false);
+        QCOMPARE(g.add({a}, {}), 1);
+        QCOMPARE(g.links().first().status, Ed3kLinkGrabber::Status::Offline);
+        g.onKnownInEd3k({a.url, QStringLiteral("https://files.example/not-listed")});
+        QCOMPARE(g.links().first().status, Ed3kLinkGrabber::Status::Unknown);
+    }
+
     void grabManyLinks()
     {
         QTemporaryDir tmp;

@@ -263,6 +263,9 @@ void Ed3kLinkGrabber::onLinkChecked(const QString& url, int status, const QStrin
         return;
     Link& k = it->second;
     k.status = Status(std::clamp(status, 0, 3));
+    // gone at the hoster, but a folder's published list named the file: ed3k users may have it
+    if (k.status == Status::Offline && m_backend.knownInEd3k && m_backend.knownInEd3k(url))
+        k.status = Status::Unknown;
     if (!host.isEmpty())
         k.host = host;
     if (!name.isEmpty())
@@ -283,6 +286,15 @@ void Ed3kLinkGrabber::onLinkChecked(const QString& url, int status, const QStrin
             dropEmptyPackages();
         }
     }
+}
+
+void Ed3kLinkGrabber::onKnownInEd3k(const QStringList& urls)
+{
+    for (const QString& url : urls)
+        if (const auto it = m_links.find(m_byUrl.value(url)); it != m_links.end() && it->second.status == Status::Offline) {
+            it->second.status = Status::Unknown;
+            touchLink(it->first);
+        }
 }
 
 bool Ed3kLinkGrabber::editPackages(const QList<quint32>& ids, const QString& name,
@@ -600,6 +612,7 @@ void Ed3kLinkGrabber::abortCrawls()
             m_resolver->cancel(task);
     m_crawls.clear();
     m_queue.clear();
+    m_publishedWaits.clear();
     // an asking grab ends with what it has
     for (auto& [token, g] : m_grabs)
         if (g.mode == Mode::Ask)
@@ -632,7 +645,7 @@ QList<quint32> Ed3kLinkGrabber::confirm(const QList<quint32>& packageIds, const 
         const Package* p = package(pid);
         QList<QStringList> files;
         for (const quint32 id : ids)
-            files.append(QStringList{m_links[id].url});
+            files.append(QStringList{m_links[id].url} + (m_backend.mirrorsOf ? m_backend.mirrorsOf(m_links[id].url) : QStringList{}));
         // no folder of its own: the remembered one
         const QList<quint32> got = m_backend.add(files, p ? p->name : QString(), p ? p->passwords : QStringList{},
                                                  p && p->paused, p && !p->destDir.isEmpty() ? p->destDir : defaultDestDir());
@@ -903,14 +916,18 @@ void Ed3kLinkGrabber::onTaskEvent(Ed3kResolver::TaskId task, const ResolverEvent
         if (ev.kind != K::Matched || ev.host.isEmpty() || ev.generic == QLatin1StringView("any")) {
             crawlDone(t.crawl.token, {}, QStringLiteral("noPlugin"));
         } else if (m_resolver) {
-            const auto x = t.crawl.deep ? m_resolver->expandDeep(t.crawl.url) : m_resolver->expand(t.crawl.url);
-            m_crawls[x] = Task{TaskKind::Expand, t.crawl};
+            expand(t.crawl);
             return;
         }
+    } else if (const QString code = ev.kind == K::Gone ? QStringLiteral("gone") : ev.code;
+               ev.kind != K::Cancelled && (ev.kind != K::Links || ev.links.isEmpty()) && askPublished(t.crawl, code)) {
+        // goes on once the lookup ended
     } else if (ev.kind == K::Links) {
+        if (!t.crawl.deep && m_backend.expanded)
+            m_backend.expanded(t.crawl.url, ev.links);
         crawlDone(t.crawl.token, ev.links, {});
     } else {
-        crawlDone(t.crawl.token, {}, ev.kind == K::Gone ? QStringLiteral("gone") : ev.code);
+        crawlDone(t.crawl.token, {}, code);
     }
     pump();
 }
@@ -926,9 +943,34 @@ void Ed3kLinkGrabber::pump()
         if (c.clipboard)
             m_crawls[m_resolver->match(c.url)] = Task{TaskKind::Match, c};
         else
-            m_crawls[c.deep ? m_resolver->expandDeep(c.url) : m_resolver->expand(c.url)] = Task{TaskKind::Expand, c};
+            expand(c);
     }
     m_emit.start();
+}
+
+void Ed3kLinkGrabber::expand(const Crawl& c)
+{
+    m_crawls[c.deep ? m_resolver->expandDeep(c.url) : m_resolver->expand(c.url)] = Task{TaskKind::Expand, c};
+    if (!c.deep && m_backend.crawling)
+        m_backend.crawling(c.url);
+}
+
+bool Ed3kLinkGrabber::askPublished(const Crawl& c, const QString& code)
+{
+    if (c.deep || !m_backend.published || !m_grabs.contains(c.token))
+        return false;
+    const quint64 wait = m_nextWait++;
+    m_publishedWaits[wait] = c;
+    const bool asked = m_backend.published(c.url, [self = QPointer(this), wait, code](const QList<ResolverLink>& links) {
+        if (!self || !self->m_publishedWaits.contains(wait))
+            return;   // aborted meanwhile
+        const quint64 token = self->m_publishedWaits.extract(wait).mapped().token;
+        self->crawlDone(token, links, links.isEmpty() ? code : QString());
+        self->m_emit.start();
+    });
+    if (!asked)
+        m_publishedWaits.erase(wait);
+    return asked;
 }
 
 void Ed3kLinkGrabber::crawlDone(quint64 token, const QList<ResolverLink>& links, const QString& code)

@@ -106,11 +106,10 @@ void Ed3kDownloads::start()
     if (m_started || m_startState != StartState::None || !m_session.isRunning())
         return;
     if (m_bgScans) {
-        // the temp dirs may be on a disk that sleeps: finishStart() once the scan is in
-        m_startState = StartState::Wanted;
-        if (m_scanRunning)
-            m_scanAgain = true;
-        else
+        // the temp dirs may be on a disk that sleeps: finishStart() with the scan's next batch.
+        // setDirs()'s scan still running is this one (was: waited for all of it, then for a 2nd scan)
+        m_startState = StartState::Scanning;
+        if (!m_scanRunning)
             launchScan();
         return;
     }
@@ -163,6 +162,18 @@ std::expected<void, QString> Ed3kDownloads::add(const Ed3kDownloadSpec& spec)
 {
     if (spec.size == 0)
         return std::unexpected(tr("The ed3k file has no size."));
+    // the scan has not come to it yet: taken up now, else its part file is removed below
+    if (m_scanRunning && !entryOf(spec.root)) {
+        for (const QString& dir : std::as_const(m_tempDirs)) {
+            const QString metPath = QDir(dir).filePath(hexOf(spec.root.bytes) + QStringLiteral(".ed3k.part.met"));
+            if (!QFile::exists(metPath))
+                continue;
+            if (auto e = readMet(metPath, m_incomingDir); e && e->info.root == spec.root) {
+                takeUp(metPath, std::move(e));
+                break;
+            }
+        }
+    }
     if (Entry* known = entryOf(spec.root)) {
         // the link again, now with ws=: its HTTP sources join the running download
         const bool hashUrls = mergeWebUrls(known->webHashUrls, spec.webHashUrls);
@@ -1551,9 +1562,6 @@ void Ed3kDownloads::scanTempDirs()
 void Ed3kDownloads::launchScan()
 {
     m_scanRunning = true;
-    const bool forStart = m_startState == StartState::Wanted;
-    if (forStart)
-        m_startState = StartState::Scanning;
     // the .met files of the list are not read again
     QSet<QString> known;
     for (const auto& [root, e] : m_entries)
@@ -1569,16 +1577,16 @@ void Ed3kDownloads::launchScan()
                 loadHashes(**e);
             return [this, metPath, e] { takeUp(metPath, std::move(*e)); };
         },
-        [this, forStart](bool last) {
-            if (!last)
-                return;
-            m_scanRunning = false;
-            if (forStart && m_startState == StartState::Scanning) {
+        [this](bool last) {
+            if (last)
+                m_scanRunning = false;
+            // a batch is in: the list goes on, later batches start as taken up (takeUp)
+            if (m_startState == StartState::Scanning) {
                 m_startState = StartState::None;
                 if (m_session.isRunning())
                     finishStart();
             }
-            if (std::exchange(m_scanAgain, false))
+            if (last && std::exchange(m_scanAgain, false))
                 launchScan();
         });
 }
@@ -1602,6 +1610,11 @@ void Ed3kDownloads::takeUp(const QString& metPath, std::optional<Entry> e)
     emit added(root);
     markChanged();
     if (m_started) {
+        // as in finishStart(): a duplicate of a shared file never touches the engine
+        if (isSharedDuplicate(it->second)) {
+            dropSharedDuplicate(root);
+            return;
+        }
         if (it->second.info.state == Ed3kDownloadInfo::State::Downloading)
             openEntry(it->second);
         else if (it->second.info.state == Ed3kDownloadInfo::State::Paused)

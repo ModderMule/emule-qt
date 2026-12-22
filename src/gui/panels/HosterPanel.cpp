@@ -329,6 +329,7 @@ QString reasonText(int reason, const QString& arg)
     case 55: return HosterPanel::tr("Credit proxy download paused: the credit ledger cannot be reached");
     case 56: return HosterPanel::tr("The credit proxy can't be reached, tried again");
     case 57: return HosterPanel::tr("Hashing the part already downloaded: %1%").arg(arg);
+    case 58: return HosterPanel::tr("The hoster link no longer works, downloading from ed3k users only. The hoster can't confirm the file");
     default: return {};
     }
 }

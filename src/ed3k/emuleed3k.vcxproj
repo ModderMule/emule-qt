@@ -190,6 +190,8 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kLinkGrabber.cpp" />
     <ClCompile Include="Ed3kHosterUnpack.cpp" />
     <ClCompile Include="Ed3kArchiveContents.cpp" />
+    <ClCompile Include="Ed3kFolderLinks.cpp" />
+    <ClCompile Include="Ed3kFolderLookup.cpp" />
     <ClCompile Include="Ed3kAliasHelpers.cpp" />
     <ClCompile Include="Ed3kDriveReads.cpp" />
     <ClCompile Include="Ed3kLocalScan.cpp" />
@@ -276,6 +278,8 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <QtMoc Include="Ed3kLinkGrabber.h" />
     <QtMoc Include="Ed3kHosterUnpack.h" />
     <QtMoc Include="Ed3kArchiveContents.h" />
+    <QtMoc Include="Ed3kFolderLinks.h" />
+    <QtMoc Include="Ed3kFolderLookup.h" />
     <QtMoc Include="Ed3kAliasHelpers.h" />
     <QtMoc Include="Ed3kLocalScan.h" />
     <QtMoc Include="Ed3kFriends.h" />

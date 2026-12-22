@@ -69,6 +69,9 @@ public:
     /// (it carries the blocked state) without the "connection lost" mail.
     void pushNetworkState();
 
+    /// The row of shared file @p fileHash (16 B MD4) changed: pushed with the next batch.
+    void onSharedFileChanged(const QByteArray& fileHash);
+
 private slots:
     // DownloadQueue signals
     void onDownloadAdded(eMule::PartFile* file);
@@ -91,7 +94,6 @@ private slots:
     void onGlobalSearchProgress(uint32 searchID, uint32 asked, uint32 total, bool running);
 
     // SharedFileList signals
-    void onSharedFileChanged(const QByteArray& fileHash);
     void onSharedFileRemoved(eMule::KnownFile* file);
     void flushSharedFiles();
 

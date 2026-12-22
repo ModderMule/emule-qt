@@ -425,8 +425,11 @@
     <None Include="..\..\resources\icons\Transfer.ico" />
     <None Include="..\..\resources\icons\TransferUpDown.ico" />
     <None Include="..\..\resources\icons\TrayConnected.ico" />
+    <None Include="..\..\resources\icons\TrayConnectedXmas.ico" />
     <None Include="..\..\resources\icons\TrayDisconnected.ico" />
+    <None Include="..\..\resources\icons\TrayDisconnectedXmas.ico" />
     <None Include="..\..\resources\icons\TrayLowID.ico" />
+    <None Include="..\..\resources\icons\TrayLowIDXmas.ico" />
     <None Include="..\..\resources\icons\Tweak.ico" />
     <None Include="..\..\resources\icons\Up0down0.ico" />
     <None Include="..\..\resources\icons\Up0down1.ico" />

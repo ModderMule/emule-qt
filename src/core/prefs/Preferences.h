@@ -2801,6 +2801,10 @@ public:
     [[nodiscard]] bool closeToTray() const;
     void setCloseToTray(bool val);
 
+    /// Santa hat on the tray and app icons Dec 20-31. YAML only (display.xmasIcons), no GUI/IPC.
+    [[nodiscard]] bool xmasIcons() const;
+    void setXmasIcons(bool val);
+
     [[nodiscard]] bool transferDoubleClick() const;
     void setTransferDoubleClick(bool val);
 

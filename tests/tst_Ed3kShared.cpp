@@ -508,6 +508,8 @@ void tst_Ed3kShared::aListingWithdrawsAndUnlistingPublishes()
     const auto root = shared.rootOf(md4);
     QVERIFY(root);
     QVERIFY(shared.keywordsPublished(md4));
+    QVERIFY(shared.isPublished(md4));
+    QSignalSpy moved(&shared, &Ed3kShared::publishedChanged);
     QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4), 5000);   // queued, out with a batch
 
     // listed by its MD4: withdrawn at once, still served; its root declined by the engine too
@@ -516,6 +518,9 @@ void tst_Ed3kShared::aListingWithdrawsAndUnlistingPublishes()
     std::copy(md4.cbegin(), md4.cend(), list.ed2k.front().begin());
     a.setDeclined(list);
     QVERIFY(!shared.keywordsPublished(md4));
+    QVERIFY(!shared.isPublished(md4));
+    QVERIFY(shared.keyOfFile(md4));   // the key alone does not mean published
+    QCOMPARE(moved.count(), 1);
     QVERIFY(!shared.aliasPublished(md4));
     QVERIFY(shared.rootOf(md4));
     QVERIFY(a.declined().listsRoot(*root));
@@ -524,6 +529,8 @@ void tst_Ed3kShared::aListingWithdrawsAndUnlistingPublishes()
     // off the list: published again
     a.setDeclined({});
     QVERIFY(shared.keywordsPublished(md4));
+    QVERIFY(shared.isPublished(md4));
+    QCOMPARE(moved.count(), 2);
     QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4), 5000);   // queued, out with a batch
     shared.stop();
     a.stop();

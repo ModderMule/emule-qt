@@ -2066,6 +2066,7 @@ void MainWindow::onFirstTimeWizard()
             m_sharedFilesPanel->applyDisplayOptions();
             m_searchPanel->applyDisplayOptions();
             applyAlwaysOnTop();
+            applyFeatureSwitches();   // tabs of the networks just switched on or off
         }
         // A core launched for the wizard waits with its auto-connect. Sent after the
         // wizard's SetPreferences, so the ports are rebound first. No-op otherwise.
@@ -2745,21 +2746,22 @@ void MainWindow::updateTrayIcon(bool force)
     const bool lowId = (m_ed2kConnected && m_ed2kFirewalled)
                     || (m_kadConnected && m_kadFirewalled);
 
+    const bool xmas = xmasHatOn();   // checked on every rate tick, so it goes at New Year
+
     // dock/taskbar donkey droops its ears while LowID
-    if (force || m_dockLowId != int(lowId)) {
-        m_dockLowId = int(lowId);
-        QApplication::setWindowIcon(appIcon(lowId));
+    const int dockState = int(lowId) | int(xmas) << 1;
+    if (force || m_dockState != dockState) {
+        m_dockState = dockState;
+        QApplication::setWindowIcon(appIcon(lowId, xmas));
+        if (m_taskbarProgress)
+            m_taskbarProgress->reinitialize();   // macOS paints the bar onto this icon
     }
 
     if (!m_trayIcon)
         return;
 
     // Base icon: the same three states the icon has always had.
-    QString iconPath = QStringLiteral(":/icons/TrayDisconnected.ico");
-    if (connected) {
-        iconPath = lowId ? QStringLiteral(":/icons/TrayLowID.ico")
-                         : QStringLiteral(":/icons/TrayConnected.ico");
-    }
+    const QString iconPath = trayIconPath(connected, lowId, xmas);
 
     // Download rate against the configured capacity, exactly MFC's arithmetic
     // (srchybrid/EmuleDlg.cpp:1131). A zero capacity would divide by zero, and it is a
@@ -2785,7 +2787,7 @@ void MainWindow::updateTrayIcon(bool force)
 
     QIcon base = skinIcon(iconPath);
     if (base.pixmap(16, 16).isNull())
-        base = appIcon(lowId);   // .ico unreadable (qico plugin missing): no blank slot
+        base = appIcon(lowId, xmas);   // .ico unreadable (qico plugin missing): no blank slot
     m_trayIcon->setIcon(QIcon(TrayMeterIcon::render(base, percent, barColor)));
 }
 

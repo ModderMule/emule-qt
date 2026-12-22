@@ -140,6 +140,8 @@ public:
     /// @p md4 is published with its keywords (Publish::Both: found by ed3k search), not only
     /// as a source; not while holding back.
     [[nodiscard]] bool keywordsPublished(const QByteArray& md4) const;
+    /// @p md4 is shared and published: neither waiting (hash, key) nor declined.
+    [[nodiscard]] bool isPublished(const QByteArray& md4) const;
     /// Batch 15 #12: @p check true = never shared (an opened plain copy of a sealed set
     /// member, hidden-set.md §4.2: Ed3kPlainCopies); asked as files come.
     void setNeverShared(std::function<bool(const QString& path)> check) { m_neverShared = std::move(check); }
@@ -260,6 +262,8 @@ public slots:
 signals:
     /// @p md4 is shared and published under @p root.
     void fileShared(const QByteArray& md4);
+    /// isPublished of @p md4 may have changed. Not for a removed file, a stop or hiding switched.
+    void publishedChanged(const QByteArray& md4);
     /// hops.md §1 SHOULD: a file shared under the anonymous key is also on @p networks
     /// (eD2K/Kad: the share list is eD2K's): sources there show the address. Once per file a run.
     /// @p more: that many other files too (a burst).

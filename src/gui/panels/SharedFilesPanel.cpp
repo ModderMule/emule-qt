@@ -1224,7 +1224,7 @@ QWidget* SharedFilesPanel::createTopSection()
                             header->visualIndex(SharedFilesModel::ColCompleteSources));
     }
     // File Name, Size, Type, Priority, Requests, Transferred, Shared Parts, Complete
-    // Sources, Shared eD2K|Kad, Folder, File ID, Accepted Requests, Artist, Album,
+    // Sources, Shared eD2K|Kad|ed3k, Folder, File ID, Accepted Requests, Artist, Album,
     // Title, Length, Bitrate, Codec, Ratio, Session Ratio, Last Request. Hidden by default as in MFC.
     fileView->bindColumns(QStringLiteral("sharedfiles"),
         // + ed3k Key (batch 15, shown by default: hops.md §1 MUST)
@@ -1264,7 +1264,7 @@ QWidget* SharedFilesPanel::createTopSection()
         m_proxy->setAltSort(SharedFilesModel::ColSharedNetworks, kad);
     });
 
-    // The cell text of one column; Shared parts and Shared eD2K|Kad have none
+    // The cell text of one column; Shared parts and Shared eD2K|Kad|ed3k have none
     // (MFC SharedFilesWnd.cpp:95-98)
     m_filterEdit->setIgnoredColumns({SharedFilesModel::ColSharedParts,
                                      SharedFilesModel::ColSharedNetworks});
@@ -1580,6 +1580,7 @@ SharedFileRow sharedRowFromCbor(const QCborMap& m)
     row.codec             = m.value(QStringLiteral("codec")).toString();
     row.publishedED2K     = m.value(QStringLiteral("publishedED2K")).toBool();
     row.kadPublished      = m.value(QStringLiteral("kadPublished")).toBool();
+    row.ed3kPublished     = m.value(QStringLiteral("ed3kPublished")).toBool();
     row.ed3kKey           = m.value(QStringLiteral("ed3kKey")).toString();   // batch 15
     row.path              = m.value(QStringLiteral("path")).toString();
     row.filePath          = m.value(QStringLiteral("filePath")).toString();

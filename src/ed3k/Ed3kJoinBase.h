@@ -96,6 +96,8 @@ public:
     [[nodiscard]] bool readsPending(const QString& owner) const;
     /// A scan of the temp dirs runs (scanMets): unfinished items still come in.
     [[nodiscard]] bool metsLoading() const { return m_metsLoading; }
+    /// Every .met read of a background scan takes this long (a cloud mount).
+    void setMetReadDelayForTests(int ms) { m_metReadDelayMs = ms; }
     /// .met files that scan listed (-1: still listing) and read so far.
     [[nodiscard]] qsizetype metsListed() const { return m_metsListed; }
     [[nodiscard]] qsizetype metsRead() const { return m_metsRead; }
@@ -1027,6 +1029,7 @@ private:
     std::unique_ptr<BlockFileWriter> m_blockWriter;   ///< made on first background write
     quint32 m_metScanGen = 0;   ///< dropMetScan() drops scans in flight
     bool m_metsLoading = false;
+    int m_metReadDelayMs = 0;   ///< setMetReadDelayForTests
     qsizetype m_metsListed = -1;
     qsizetype m_metsRead = 0;
 };

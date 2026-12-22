@@ -130,6 +130,15 @@ QString sharedKey([[maybe_unused]] const QByteArray& md4)
 #endif
 }
 
+bool isPublished([[maybe_unused]] const QByteArray& md4)
+{
+#ifdef EMULE_HAVE_ED3K
+    return s_shared && s_session && s_session->isRunning() && s_shared->isPublished(md4);
+#else
+    return false;
+#endif
+}
+
 QString sharedRoot([[maybe_unused]] const QByteArray& md4)
 {
 #ifdef EMULE_HAVE_ED3K

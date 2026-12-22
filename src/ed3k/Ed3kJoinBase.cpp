@@ -30,6 +30,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QPointer>
+#include <QThread>
 #include <QThreadPool>
 #include <QUrl>
 
@@ -2557,7 +2558,7 @@ void Ed3kJoinBase::scanMets(const QStringList& dirs, QStringView suffix, bool su
             },
             Qt::QueuedConnection);
     };
-    QThreadPool::globalInstance()->start([self, gen, post, dirs, suffix = suffix.toString(), subfolders,
+    QThreadPool::globalInstance()->start([self, gen, post, dirs, suffix = suffix.toString(), subfolders, delayMs = m_metReadDelayMs,
                                           before = std::move(before), read = std::move(read), listed = std::move(listed)] {
         if (before)
             before();
@@ -2584,7 +2585,11 @@ void Ed3kJoinBase::scanMets(const QStringList& dirs, QStringView suffix, bool su
             const qsizetype n = std::min<qsizetype>(2 * kMetReaders, paths.size() - done);
             Batch takes(std::size_t(n), nullptr);
             for (qsizetype i = 0; i < n; ++i)
-                readers.start([&read, &takes, &paths, i, at = done + i] { takes[std::size_t(i)] = read(paths[at]); });
+                readers.start([&read, &takes, &paths, delayMs, i, at = done + i] {
+                    if (delayMs > 0)
+                        QThread::msleep(static_cast<unsigned long>(delayMs));
+                    takes[std::size_t(i)] = read(paths[at]);
+                });
             readers.waitForDone();
             done += n;
             for (auto& take : takes)

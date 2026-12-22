@@ -686,6 +686,9 @@ if(EMULE_ED3K)
     # archive contents records (hoster.md §6.1): reading, extracting chosen entries, Kad publish + lookup
     emule_add_test(tst_Ed3kArchiveContents FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Usenet)
     set_tests_properties(tst_Ed3kArchiveContents PROPERTIES TIMEOUT 300)
+    # SET records of folder links (hoster.md §4)
+    emule_add_test(tst_Ed3kFolderLinks FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Usenet)
+    set_tests_properties(tst_Ed3kFolderLinks PROPERTIES TIMEOUT 300)
     # #224 ArchiveFill (daemon): a stored volume filled from its entry on disk via par2
     emule_add_test(tst_ArchiveFill FOLDER "Ed3k"
         SOURCES tst_ArchiveFill.cpp "${CMAKE_SOURCE_DIR}/src/daemon/ArchiveFill.cpp"
@@ -2122,6 +2125,17 @@ target_include_directories(tst_TrayMeterIcon PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui"
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_link_libraries(tst_TrayMeterIcon PRIVATE Qt6::Widgets)
+
+# App/tray donkey: Santa hat season, resources of every variant
+emule_add_test(tst_AppIcon FOLDER "Gui"
+    SOURCES tst_AppIcon.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/app/AppIcon.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/app/SkinIcons.cpp"
+            "${CMAKE_SOURCE_DIR}/resources/emuleqt.qrc")
+target_include_directories(tst_AppIcon PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
+target_link_libraries(tst_AppIcon PRIVATE Qt6::Widgets)
 
 # Taskbar / Dock download progress -- state rules, cache, Dock icon painting.
 # Only the platform-free source; the native backends are not compiled in.

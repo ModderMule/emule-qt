@@ -335,22 +335,41 @@ void tst_SharedFilesModel::hiddenColumnsCarryMfcsText()
 void tst_SharedFilesModel::sharedNetworksCellIsIconsOnly()
 {
     SharedFilesModel model;
-    SharedFileRow both = row(1, "both"), kad = row(2, "kad"), none = row(3, "none");
+    SharedFileRow both = row(1, "both"), kad = row(2, "kad"), none = row(3, "none"), ed3k = row(4, "ed3k"), anon = row(5, "anon");
     both.publishedED2K = both.kadPublished = true;
     kad.kadPublished = true;
-    model.setFiles({both, kad, none});
+    none.ed3kKey = QStringLiteral("Node");   // hashed, its records not out: no icon
+    ed3k.ed3kPublished = anon.ed3kPublished = true;
+    ed3k.ed3kKey = QStringLiteral("Node");
+    anon.ed3kKey = QStringLiteral("Anonymous");
+    model.setFiles({both, kad, none, ed3k, anon});
 
     const auto cell = [&](int r) { return model.index(r, SharedFilesModel::ColSharedNetworks); };
     QCOMPARE(model.headerData(SharedFilesModel::ColSharedNetworks, Qt::Horizontal).toString(),
-             QStringLiteral("Shared eD2K|Kad"));
-    for (int r = 0; r < 3; ++r)
+             QStringLiteral("Shared eD2K|Kad|ed3k"));
+    for (int r = 0; r < 5; ++r)
         QCOMPARE(cell(r).data().toString(), QString());
     QVERIFY(cell(0).data(Qt::DecorationRole).isValid());
     QVERIFY(cell(1).data(Qt::DecorationRole).isValid());
     QVERIFY(!cell(2).data(Qt::DecorationRole).isValid());
-    QVERIFY(cell(0).data(Qt::ToolTipRole).toString().contains(QStringLiteral("Yes|Yes")));
-    QVERIFY(cell(1).data(Qt::ToolTipRole).toString().contains(QStringLiteral("No|Yes")));
-    // eD2K is the first sort key, Kad the second
+    QVERIFY(cell(0).data(Qt::ToolTipRole).toString().contains(QStringLiteral("Yes|Yes|No")));
+    QVERIFY(cell(1).data(Qt::ToolTipRole).toString().contains(QStringLiteral("No|Yes|No")));
+    QVERIFY(cell(3).data(Qt::ToolTipRole).toString().contains(QStringLiteral("No|No|Yes")));
+    // ed3k right of Kad; grey under the anonymous key
+    const auto image = [&](int r) { return cell(r).data(Qt::DecorationRole).value<QPixmap>().toImage(); };
+    const QImage node = image(3), grey = image(4);
+    QVERIFY(!node.isNull());
+    QVERIFY(node != grey);
+    int left = 0, right = 0;
+    for (int y = 0; y < node.height(); ++y)
+        for (int x = 0; x < node.width(); ++x)
+            if (qAlpha(node.pixel(x, y)) > 0)
+                ++(x < 40 ? left : right);
+    QCOMPARE(left, 0);
+    QVERIFY(right > 0);
+    // eD2K is the first sort key, Kad the second, ed3k the third
+    QVERIFY(cell(1).data(Qt::UserRole).toInt() > cell(3).data(Qt::UserRole).toInt());
+    QVERIFY(cell(3).data(Qt::UserRole).toInt() > cell(2).data(Qt::UserRole).toInt());
     QVERIFY(cell(0).data(Qt::UserRole).toInt() > cell(1).data(Qt::UserRole).toInt());
     QVERIFY(cell(1).data(Qt::UserRole).toInt() > cell(2).data(Qt::UserRole).toInt());
 }

@@ -86,6 +86,17 @@ public:
         /// @p linkPriorities their own
         std::function<void(const QList<quint32>& ids, int packagePriority, const QHash<QString, int>& linkPriorities)>
             prioritize;
+        /// the folder or list link @p url stands for @p links (not a deep crawl of a page)
+        std::function<void(const QString& url, const QList<ResolverLink>& links)> expanded;
+        /// the resolver expands @p url now (not a deep crawl)
+        std::function<void(const QString& url)> crawling;
+        /// it gave no list for @p url: the one published in ed3k (hoster.md §4), to @p done once;
+        /// false: none is looked for, @p done not called
+        std::function<bool(const QString& url, std::function<void(const QList<ResolverLink>&)> done)> published;
+        /// whether a published list names the file of @p url: ed3k users may have it, link dead or not
+        std::function<bool(const QString& url)> knownInEd3k;
+        /// other links of the file of @p url in that list: mirrors of its download
+        std::function<QStringList(const QString& url)> mirrorsOf;
     };
 
     /// How grab() delivers what it found.
@@ -149,6 +160,9 @@ public:
     /// A link check's result (Ed3kHosterJoin::linkChecked); @p status a LinkStatus value.
     void onLinkChecked(const QString& url, int status, const QString& host, const QString& name, std::uint64_t size);
 
+    /// Backend::knownInEd3k() is true now for @p urls: those offline at the hoster may be tried.
+    void onKnownInEd3k(const QStringList& urls);
+
     /// Renames packages (@p name not empty) and replaces their passwords (@p passwords set).
     bool editPackages(const QList<quint32>& ids, const QString& name, const std::optional<QStringList>& passwords);
     /// "Download to" of @p packageIds and of the packages of @p linkIds: @p dir, absolute. Only some
@@ -183,7 +197,7 @@ public:
     [[nodiscard]] const Package* package(quint32 id) const;
     [[nodiscard]] const Link* link(quint32 id) const;
     /// Links being crawled or waiting for it.
-    [[nodiscard]] int crawling() const { return int(m_crawls.size()) + int(m_queue.size()); }
+    [[nodiscard]] int crawling() const { return int(m_crawls.size()) + int(m_queue.size()) + int(m_publishedWaits.size()); }
 
     /// The package name for a file: archive volumes of one set share it (".part2.rar", ".r01",
     /// ".7z.001", ...), else the name without its extension.
@@ -238,6 +252,10 @@ private:
     [[nodiscard]] QString defaultDestDir() const;
     [[nodiscard]] bool knownToBackend(const QString& url) const;
     void pump();
+    /// Expands @p c; the task takes a crawl slot.
+    void expand(const Crawl& c);
+    /// The resolver has no list for @p c (@p code why): the published one is waited for. false: none.
+    bool askPublished(const Crawl& c, const QString& code);
     void crawlDone(quint64 token, const QList<ResolverLink>& links, const QString& code);
     /// The package for a link of @p source: @p name, or one of that name made now.
     quint32 packageFor(const QString& name, const QString& source, const QStringList& passwords,
@@ -267,6 +285,8 @@ private:
     std::map<quint64, Grab> m_grabs;
     QList<Crawl> m_queue;
     std::map<Ed3kResolver::TaskId, Task> m_crawls;   ///< running match/expand tasks
+    std::map<quint64, Crawl> m_publishedWaits;       ///< askPublished(): no crawl slot
+    quint64 m_nextWait = 1;
     Delta m_delta;
     QTimer m_emit;
     QTimer m_save;

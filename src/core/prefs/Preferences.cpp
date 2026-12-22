@@ -829,6 +829,7 @@ struct Preferences::Data {
     bool minimizeToTray = true;
     bool showTrayIcon = true;               // off = no tray icon, tray options inert
     bool closeToTray = false;               // close button hides to tray (qBittorrent); MFC quits
+    bool xmasIcons = true;                  // YAML only, see xmasIcons()
     bool transferDoubleClick = true;
     bool showDwlPercentage = false;
     int downloadBarMode = 0;                // DownloadBarMode, 0 = MFC
@@ -4840,6 +4841,10 @@ bool Preferences::closeToTray() const { return get(&Data::closeToTray); }
 
 void Preferences::setCloseToTray(bool val) { set(&Data::closeToTray, val); }
 
+bool Preferences::xmasIcons() const { return get(&Data::xmasIcons); }
+
+void Preferences::setXmasIcons(bool val) { set(&Data::xmasIcons, val); }
+
 bool Preferences::transferDoubleClick() const { return get(&Data::transferDoubleClick); }
 
 void Preferences::setTransferDoubleClick(bool val) { set(&Data::transferDoubleClick, val); }
@@ -7049,6 +7054,7 @@ bool Preferences::load(const QString& filePath)
             m_data->minimizeToTray = d["minimizeToTray"].as<bool>(m_data->minimizeToTray);
             m_data->showTrayIcon = d["showTrayIcon"].as<bool>(m_data->showTrayIcon);
             m_data->closeToTray = d["closeToTray"].as<bool>(m_data->closeToTray);
+            m_data->xmasIcons = d["xmasIcons"].as<bool>(m_data->xmasIcons);
             m_data->transferDoubleClick = d["transferDoubleClick"].as<bool>(m_data->transferDoubleClick);
             m_data->showDwlPercentage = d["showDwlPercentage"].as<bool>(m_data->showDwlPercentage);
             if (auto mode = d["downloadBarMode"])
@@ -8931,6 +8937,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "minimizeToTray" << YAML::Value << m_data->minimizeToTray;
     out << YAML::Key << "showTrayIcon" << YAML::Value << m_data->showTrayIcon;
     out << YAML::Key << "closeToTray" << YAML::Value << m_data->closeToTray;
+    out << YAML::Key << "xmasIcons" << YAML::Value << m_data->xmasIcons;
     out << YAML::Key << "transferDoubleClick" << YAML::Value << m_data->transferDoubleClick;
     out << YAML::Key << "showDwlPercentage" << YAML::Value << m_data->showDwlPercentage;
     out << YAML::Key << "downloadBarMode" << YAML::Value << m_data->downloadBarMode;

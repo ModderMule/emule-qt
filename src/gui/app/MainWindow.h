@@ -667,7 +667,7 @@ private:
     // What the tray icon currently shows, so an unchanged picture costs nothing.
     int     m_trayMeterLevel = -1;
     QString m_trayIconPath;
-    int m_dockLowId = -1;   // dock icon state, -1 = not set yet
+    int m_dockState = -1;   // dock icon: bit 0 LowID, bit 1 Santa hat; -1 = not set yet
     QColor  m_trayMeterColor;
     QString m_trayToolTip;
 

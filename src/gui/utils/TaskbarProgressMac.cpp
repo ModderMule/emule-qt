@@ -25,9 +25,15 @@ public:
 
     void apply(const TaskbarProgressValue& value) override
     {
+        // App icon changed underneath (LowID ears, Santa hat): paint onto the new one
+        if (const QIcon shown = QGuiApplication::windowIcon(); shown.cacheKey() != m_shownKey) {
+            m_base = shown;
+            m_shownKey = shown.cacheKey();
+            m_lastKey = kPlain;
+        }
         if (value.state == TaskbarState::None) {
             if (m_lastKey != kPlain)
-                QGuiApplication::setWindowIcon(m_base);
+                show(m_base);
             m_lastKey = kPlain;
             return;
         }
@@ -37,14 +43,21 @@ public:
         if (key == m_lastKey)
             return;
         m_lastKey = key;
-        QGuiApplication::setWindowIcon(QIcon(renderDockProgressIcon(m_base, value, kIconSize)));
+        show(QIcon(renderDockProgressIcon(m_base, value, kIconSize)));
     }
 
 private:
     static constexpr int kIconSize = 256;
     static constexpr int kPlain = -1;
 
+    void show(const QIcon& icon)
+    {
+        QGuiApplication::setWindowIcon(icon);
+        m_shownKey = icon.cacheKey();
+    }
+
     QIcon m_base;
+    qint64 m_shownKey = 0;   ///< icon we last saw or set
     int m_lastKey = kPlain;
 };
 

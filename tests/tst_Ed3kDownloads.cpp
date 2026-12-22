@@ -152,6 +152,7 @@ private slots:
     void aCopyToAnotherVolumeRunsOnAWorker();
     void aPartFileIsTakenUpAfterARestart();
     void aBackgroundScanTakesUpAPartFile();
+    void aStartJoinsTheRunningScan();
     void aBackgroundStartIsDroppedByStop();
     void aCancelledRootIsRememberedAfterARestart();
     void blockValuesOutliveTwoRestarts_data();
@@ -639,6 +640,85 @@ void tst_Ed3kDownloads::aBackgroundScanTakesUpAPartFile()
     d.addSourceTo(a.root, sourceOf(a.session));
     QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 60000);
     QVERIFY(readFile(d.info(a.root)->path) == data);
+    d.stop();
+}
+
+// slow mount: start() joins the scan of setDirs() and goes on with its next batch (was: all of it,
+// then a 2nd scan). What comes in later: a link added meanwhile keeps its part file, a duplicate
+// of a shared file is dropped
+void tst_Ed3kDownloads::aStartJoinsTheRunningScan()
+{
+    constexpr int kFiles = 480;
+    QTemporaryDir db;
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    const QString temp = QDir(db.path()).filePath(QStringLiteral("temp"));
+    const QString in = QDir(db.path()).filePath(QStringLiteral("in"));
+    const auto rootOf = [](int i) {
+        ::ed3k::Root r{};
+        r.bytes[0] = decltype(r.bytes)::value_type(i >> 8);   // listed in this order
+        r.bytes[1] = decltype(r.bytes)::value_type(i & 0xFF);
+        r.bytes[31] = decltype(r.bytes)::value_type(1);
+        return r;
+    };
+    const auto partOf = [&](const ::ed3k::Root& r) {
+        const QByteArray raw(reinterpret_cast<const char*>(r.bytes.data()), qsizetype(r.bytes.size()));
+        return QDir(temp).filePath(QString::fromLatin1(raw.toHex()) + QStringLiteral(".ed3k.part"));
+    };
+    {
+        Ed3kDownloads d(b, db.path());
+        d.setSearchEnabled(false);
+        d.setDirs(temp, in);
+        d.start();
+        QVERIFY(d.add(Ed3kDownloadSpec{rootOf(0), 3 * kBlock, QStringLiteral("slow.bin"), {}, {}, 0, true, 1}).has_value());
+        d.stop();
+    }
+    BackgroundFileWriter::instance().flush();
+    const QByteArray met = readFile(partOf(rootOf(0)) + QStringLiteral(".met"));
+    const auto first = rootOf(0);
+    const qsizetype at = met.indexOf(QByteArray(reinterpret_cast<const char*>(first.bytes.data()), 32));
+    QVERIFY(at > 0);
+    for (int i = 1; i < kFiles; ++i) {
+        const auto r = rootOf(i);
+        QByteArray copy = met;
+        copy.replace(at, 32, QByteArray(reinterpret_cast<const char*>(r.bytes.data()), 32));
+        QVERIFY(writeFile(partOf(r) + QStringLiteral(".met"), copy));
+    }
+    const auto linked = rootOf(kFiles - 1);
+    const auto duplicate = rootOf(kFiles - 2);
+    QVERIFY(writeFile(partOf(linked), QByteArray(1000, 'x')));
+
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setBackgroundScans(true);
+    d.setMetReadDelayForTests(100);   // 8 at once: ~6 s in all
+    d.setSharedElsewhere([duplicate](const ::ed3k::Root& r) { return r == duplicate; });
+    d.setDirs(temp, in);
+    // under way before the start, as in the daemon
+    QTRY_VERIFY_WITH_TIMEOUT(!d.list().empty(), 10000);
+    QVERIFY(!d.isStarted());
+    d.start();
+    QVERIFY(d.isStarting());
+    QTRY_VERIFY_WITH_TIMEOUT(d.isStarted(), 30000);
+    QVERIFY(!d.isStarting());
+    const int taken = int(d.list().size());
+    QVERIFY2(taken < kFiles / 2, qPrintable(QString::number(taken)));
+
+    // its .met is not read yet: known all the same
+    QVERIFY(!d.contains(linked));
+    QVERIFY(!d.add(Ed3kDownloadSpec{linked, 3 * kBlock, QStringLiteral("again.bin"), {}, {}, 0, true, 1}).has_value());
+    QVERIFY(d.info(linked));
+    QCOMPARE(d.info(linked)->name, QStringLiteral("slow.bin"));
+    QCOMPARE(QFileInfo(partOf(linked)).size(), 1000);
+
+    // the rest comes in behind it, each once
+    QSignalSpy removed(&d, &Ed3kDownloads::removed);
+    QTRY_VERIFY_WITH_TIMEOUT(!d.metsLoading(), 30000);
+    QCOMPARE(int(d.list().size()), kFiles - 1);
+    QVERIFY(!d.contains(duplicate));
+    QCOMPARE(removed.count(), 1);
+    QTest::qWait(300);
+    QCOMPARE(int(d.list().size()), kFiles - 1);   // no 2nd scan brings anything
     d.stop();
 }
 

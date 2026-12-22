@@ -328,14 +328,17 @@ private slots:
         QCOMPARE(p.showTrayIcon(), true);
         QCOMPARE(p.closeToTray(), false);
         QCOMPARE(p.minimizeToTray(), true);
+        QCOMPARE(p.xmasIcons(), true);
         p.setShowTrayIcon(false);
         p.setCloseToTray(true);
+        p.setXmasIcons(false);
         p.save();
 
         Preferences p2;
         p2.load(file);
         QCOMPARE(p2.showTrayIcon(), false);
         QCOMPARE(p2.closeToTray(), true);
+        QCOMPARE(p2.xmasIcons(), false);
     }
 
     // #112: validators of automatic downloads survive a restart and stay tied to
