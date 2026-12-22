@@ -32,6 +32,7 @@
 #include "utils/ReadOnceHint.h"
 #include "utils/FileDate.h"
 #include "utils/FileRelocate.h"
+#include "utils/HashReads.h"
 #include "utils/Log.h"
 #include "utils/PathUtils.h"
 #include "utils/StorageWatch.h"
@@ -89,7 +90,8 @@ PartFile::~PartFile()
     // the next part and wait. It does not start the move once interrupted.
     if (m_moveThread) {
         m_moveThread->requestInterruption();
-        m_moveThread->wait();
+        if (!HashReads::leave(m_moveThread))   // left in its check at shutdown: never deleted
+            m_moveThread.clear();
     }
     if (m_relocateThread) {
         m_relocateThread->requestInterruption();
@@ -3963,6 +3965,7 @@ void FileMoveThread::run()
     const bool wantAICH = m_aichFileSize > 0 && AICHRecoveryHashSet::hasKnown2MetPath();
     AICHRecoveryHashSet aich(m_aichFileSize);
     bool haveAICH = false;
+    std::optional<HashReads::Scope> hashing(std::in_place);   // up to the move
 
     if (m_verify) {
         const QByteArray partOk = PartFile::verifyPartData(
@@ -3997,6 +4000,9 @@ void FileMoveThread::run()
         if (aich.saveHashSet())   // frees the set
             emit aichHashSetStored(master);
     }
+    hashing.reset();
+    if (isInterruptionRequested())
+        return;
     emit moveStarted();
 
     // Ensure destination directory exists
@@ -6144,8 +6150,8 @@ void PartFile::recoverWithAICH(uint32 partNumber, int flushes)
     request.aichLeftBranch = verifiedHash->m_isLeftBranch;
     request.aichBaseSize = verifiedHash->getBaseSize();
     QPointer<const PartFileNotifier> alive(&m_partNotifier);
-    QThreadPool::globalInstance()->start([this, alive, request, path = partFilePath(),
-                                          missing = blockGaps(partStart, partLen)] {
+    HashReads::pool()->start([this, alive, request, path = partFilePath(),
+                              missing = blockGaps(partStart, partLen)] {
         auto tree = std::make_shared<AICHHashTree>(request.aichDataSize, request.aichLeftBranch, request.aichBaseSize);
         PartDigest digest;
         QFile f(path);

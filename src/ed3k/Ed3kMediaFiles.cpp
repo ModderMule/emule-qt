@@ -7,6 +7,7 @@
 #include "Ed3kSession.h"
 
 #include "net/GuardedNetworkAccessManager.h"
+#include "utils/HashReads.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -924,7 +925,7 @@ void Ed3kMediaFiles::verifyWhole(const ffi::Root& root, std::function<void(std::
         }
         QPointer<Ed3kMediaFiles> self(this);
         // a big file takes a while: never on the main thread
-        QThreadPool::globalInstance()->start([self, cancel = m_cancel, root, part, size, then = std::move(then)]() mutable {
+        HashReads::pool()->start([self, cancel = m_cancel, root, part, size, then = std::move(then)]() mutable {
             std::optional<ffi::Bytes> blob;
             if (auto h = Ed3kJoinBase::hashFileBlob(part, *cancel); h && std::get<0>(*h) == root && std::get<1>(*h) == size)
                 blob = std::move(std::get<2>(*h));

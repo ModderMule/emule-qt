@@ -14,6 +14,7 @@
 #include "utils/Log.h"
 #include "utils/PathUtils.h"
 #include "utils/FileRelocate.h"
+#include "utils/HashReads.h"
 #include "utils/SafeRemove.h"
 #include "utils/ArgStr.h"
 #include "utils/CounterRate.h"
@@ -691,7 +692,7 @@ QString Ed3kHosterJoin::fileDigest(const QString& path, const QString& type)
     const auto crcHex = [](quint32 v) { return QStringLiteral("%1").arg(v, 8, 16, QLatin1Char('0')); };
     if (type == u"crc32") {
         quint32 crc = 0;
-        while (!f.atEnd())
+        while (!f.atEnd() && !shuttingDown())
             crc = usenet::yencCrc32(crc, f.read(kChunk));
         return f.error() == QFile::NoError ? crcHex(crc) : QString();
     }
@@ -708,7 +709,7 @@ QString Ed3kHosterJoin::fileDigest(const QString& path, const QString& type)
             return t;
         }();
         quint32 crc = 0xFFFFFFFFu;
-        while (!f.atEnd())
+        while (!f.atEnd() && !shuttingDown())
             for (const char ch : f.read(kChunk))
                 crc = table[(crc ^ quint8(ch)) & 0xFF] ^ (crc >> 8);
         return f.error() == QFile::NoError ? crcHex(crc ^ 0xFFFFFFFFu) : QString();
@@ -721,7 +722,9 @@ QString Ed3kHosterJoin::fileDigest(const QString& path, const QString& type)
                    : type == u"sha384" ? A::Sha384
                                        : A::Sha512;
     QCryptographicHash h(algo);
-    if (!h.addData(&f))
+    while (!f.atEnd() && !shuttingDown())
+        h.addData(f.read(kChunk));
+    if (f.error() != QFile::NoError)
         return {};
     return QString::fromLatin1(h.result().toHex());
 }
@@ -4623,8 +4626,10 @@ bool Ed3kHosterJoin::checkHash(Entry& e)
     // read once its queued writes landed, never waited for here (8 s on a busy disk)
     const auto read = [this](Entry& e) {
         QPointer<Ed3kHosterJoin> self(this);
-        QThreadPool::globalInstance()->start([self, id = e.item.id, link = e.link, path = e.item.file, type = e.hashType] {
+        HashReads::pool()->start([self, id = e.item.id, link = e.link, path = e.item.file, type = e.hashType] {
             const QString digest = fileDigest(path, type);
+            if (shuttingDown())
+                return;   // cut short: checked at the next start
             QMetaObject::invokeMethod(
                 QCoreApplication::instance(), [self, id, link, digest] {
                     if (self)

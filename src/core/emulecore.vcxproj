@@ -338,6 +338,7 @@
     <ClCompile Include="utils\BackgroundFileWriter.cpp" />
     <ClCompile Include="utils\BlockFileWriter.cpp" />
     <ClCompile Include="utils\DiskLoadLimiter.cpp" />
+    <ClCompile Include="utils\HashReads.cpp" />
     <ClCompile Include="utils\DiskPool.cpp" />
     <ClCompile Include="utils\StorageWatch.cpp" />
     <ClCompile Include="utils\ReadOnceHint.cpp" />
@@ -697,6 +698,7 @@
     <ClInclude Include="files\HashProgress.h" />
     <ClInclude Include="files\SideHasher.h" />
     <ClInclude Include="utils\DiskLoadLimiter.h" />
+    <ClInclude Include="utils\HashReads.h" />
     <ClInclude Include="utils\ReadOnceHint.h" />
     <ClInclude Include="utils\StallWatchdog.h" />
     <ClInclude Include="utils\BuildId.h" />

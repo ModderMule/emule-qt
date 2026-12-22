@@ -3,6 +3,7 @@
 
 #include "BtCreateBridge.h"
 #include "utils/ArgStr.h"
+#include "utils/HashReads.h"
 
 #include "BtBridge.h"
 #include "app/AppConfig.h"
@@ -54,8 +55,7 @@ QThreadPool& pool()
 {
     // hashing is disk-bound: one torrent at a time, the rest queue
     static QThreadPool* p = [] {
-        auto* tp = new QThreadPool;
-        tp->setMaxThreadCount(1);
+        auto* tp = HashReads::makePool(1);
         tp->setObjectName(QStringLiteral("BtTorrentCreator"));
         return tp;
     }();
@@ -224,9 +224,11 @@ void shutdown()
     for (const Job& j : std::as_const(s_jobs))
         if (j.creator)
             j.creator->cancel();
-    pool().waitForDone();
-    for (const Job& j : std::as_const(s_jobs))
-        delete j.creator.data();
+    // the torrent is lost anyway: a read on a slow drive is left behind, its creator kept
+    if (HashReads::leavePool(&pool())) {
+        for (const Job& j : std::as_const(s_jobs))
+            delete j.creator.data();
+    }
     s_jobs.clear();
     s_done.clear();
 #endif

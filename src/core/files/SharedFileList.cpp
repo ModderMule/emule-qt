@@ -33,6 +33,7 @@
 #include "utils/PathUtils.h"
 #include "utils/ShutdownFlag.h"
 #include "utils/FolderMounts.h"
+#include "utils/HashReads.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
@@ -168,6 +169,8 @@ void HashingThread::run()
             m_queue.pop_front();
         }
 
+        // left behind in a read when the core stops; saving the AICH set is waited for
+        const HashReads::Scope hashing;
         if (job.isRehash()) {
             runRehash(job);
             continue;
@@ -266,8 +269,14 @@ SharedFileList::~SharedFileList()
 {
     for (HashingThread* worker : m_hashWorkers)
         worker->requestStop();
-    for (HashingThread* worker : m_hashWorkers)
-        worker->wait();
+    const QDeadlineTimer grace(HashReads::kLeaveMs);   // one for all
+    for (HashingThread* worker : m_hashWorkers) {
+        if (HashReads::leave(worker, grace))
+            continue;
+        logInfo(QStringLiteral("Hashing: not waiting for a read of %1, hashed at the next start")
+                    .arg(QDir::toNativeSeparators(worker->currentPath())));
+        worker->setParent(nullptr);   // never deleted
+    }
     // An unfinished rehash pass changes nothing: the old records stay
     for (const auto& [item, fresh] : m_fullRehash.changed)
         delete fresh;

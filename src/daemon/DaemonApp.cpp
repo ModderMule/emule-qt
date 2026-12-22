@@ -157,6 +157,7 @@
 #include "utils/BackgroundFileWriter.h"
 #include "utils/BlockFileWriter.h"
 #include "utils/DiskPool.h"
+#include "utils/HashReads.h"
 #include "utils/OtherFunctions.h"
 #include "utils/ShutdownFlag.h"
 #include "utils/Log.h"
@@ -2054,7 +2055,10 @@ void DaemonApp::stop()
     announce("files");
     thePrefs.save();   // before the wait: a slow mount may hold that up to the quit deadline
     waitForFileWrites();
-    m_leftThreads = UploadDiskIOThread::leftReads();
+    // hashing goes on at the next start
+    if (!HashReads::leavePools())
+        logInfo(QStringLiteral("Hashing: not waiting for reads on a slow drive"));
+    m_leftThreads = UploadDiskIOThread::leftReads() || HashReads::left();
 #ifdef EMULE_HAVE_BITTORRENT
     // last: writes to a slow network mount may hold it up to the quit deadline, all else is
     // saved by now. Reads there are not waited for (main() leaves with _Exit then)

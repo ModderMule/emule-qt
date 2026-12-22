@@ -3,6 +3,7 @@
 #include "Ed3kJoinBase.h"
 #include "Ed3kSession.h"
 #include "files/LocalCopyWalk.h"
+#include "utils/HashReads.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
@@ -53,7 +54,7 @@ bool Ed3kLocalScan::start(const QStringList& folders, const Wanted& extra)
     QPointer<Ed3kLocalScan> self(this);
     const auto cancel = m_cancel;
     Wanted list(wanted.begin(), wanted.end());
-    QThreadPool::globalInstance()->start([self, cancel, folders, list = std::move(list)] {
+    HashReads::pool()->start([self, cancel, folders, list = std::move(list)] {
         const auto found = [self](const ffi::Root& root, const QString& path, std::uint64_t size, qint64 mtimeMs) {
             QMetaObject::invokeMethod(QCoreApplication::instance(), [self, root, path, size, mtimeMs] {
                 if (self)

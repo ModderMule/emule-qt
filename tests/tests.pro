@@ -139,6 +139,7 @@ SOURCES += \
     tst_ListenSocket.cpp \
     tst_Log.cpp \
     tst_BlockFileWriter.cpp \
+    tst_HashReads.cpp \
     tst_MD4.cpp \
     tst_MD5.cpp \
     tst_MediaInfo.cpp \

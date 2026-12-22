@@ -22,6 +22,7 @@
 
 #include "prefs/Preferences.h"
 #include "server/Server.h"
+#include "utils/PathUtils.h"
 
 #include <QDataStream>
 #include <QDir>

@@ -12,6 +12,7 @@
 #include "files/SharedFileList.h"
 #include "transfer/DownloadQueue.h"
 #include "utils/DiskLoadLimiter.h"
+#include "utils/HashReads.h"
 #include "utils/Log.h"
 #include "utils/SafeFile.h"
 
@@ -49,7 +50,7 @@ AICHSyncThread::AICHSyncThread(const QString& configDir, SharedFileList* sharedF
 AICHSyncThread::~AICHSyncThread()
 {
     requestStop();
-    wait();
+    wait();   // CoreSession leaves it in a read at shutdown
 }
 
 void AICHSyncThread::requestStop()
@@ -103,6 +104,7 @@ void AICHSyncThread::run()
             m_jobs.pop_front();
         }
 
+        const HashReads::Scope hashing;   // saveHashSet() is waited for
         // Missing, locked or resized: fails at once and is worth another try next time.
         const QFileInfo info(job.path);
         const bool readInFull = info.isFile() && info.isReadable()

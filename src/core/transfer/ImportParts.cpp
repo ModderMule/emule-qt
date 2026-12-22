@@ -11,6 +11,7 @@
 #include "files/PartFile.h"
 #include "transfer/DownloadQueue.h"
 #include "app/AppContext.h"
+#include "utils/HashReads.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 
@@ -216,7 +217,7 @@ void stepPartImport(const QString& hashHex)
         return;
     }
     // Read and hashed on a worker; taken in here
-    QThreadPool::globalInstance()->start([hashHex, run = it->run, path = it->path, wanted = *wanted] {
+    HashReads::pool()->start([hashHex, run = it->run, path = it->path, wanted = *wanted] {
         const QByteArray data = readPart(path, wanted);
         QCoreApplication* const app = QCoreApplication::instance();
         if (!app)

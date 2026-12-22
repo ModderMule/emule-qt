@@ -57,6 +57,7 @@
 #include "stats/RouteCensus.h"
 #include "stats/StatsHistory.h"
 #include "utils/DiskPool.h"
+#include "utils/HashReads.h"
 #include "utils/ShutdownFlag.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
@@ -292,6 +293,11 @@ void CoreSession::stopWorkerThreads()
         m_uploadDiskIO->wait();
     }
     // Holds the shared list; gone before shutdownUploadPipeline() frees it.
+    if (m_aichSync) {
+        m_aichSync->requestStop();
+        if (!HashReads::leave(m_aichSync.get()))
+            (void)m_aichSync.release();   // still in a read on a slow drive
+    }
     m_aichSync.reset();
     if (m_lastCommonRouteFinder) {
         m_lastCommonRouteFinder->endThread();

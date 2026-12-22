@@ -15,6 +15,7 @@
 #include "stats/Statistics.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/CounterRate.h"
+#include "utils/HashReads.h"
 #include "utils/OtherFunctions.h"
 #include "utils/Log.h"
 #include "utils/ShareRatio.h"
@@ -2799,7 +2800,7 @@ void BtSession::locateFiles(const QString& id, const QStringList& folders, std::
     const quint64 run = l.run;
     const auto cancel = l.cancel;
     auto guard = d->alive;
-    QThreadPool::globalInstance()->start([guard, this, id, run, cancel, ti, folders, targets, current] {
+    HashReads::pool()->start([guard, this, id, run, cancel, ti, folders, targets, current] {
         BtLocateScan scan = locateTorrentFiles(*ti, folders, targets, current, cancel.get());
         Impl::postToSession(guard, this, [id, run, scan = std::move(scan)](BtSession* self) mutable {
             const auto it = self->d->locating.find(id);
@@ -5029,7 +5030,7 @@ void BtSession::locateCopyNext(const QString& id)
     const quint64 batch = ++l.copyBatch;
     const auto cancel = l.cancel;
     auto guard = d->alive;
-    QThreadPool::globalInstance()->start([guard, this, id, run, batch, cancel, ti, jobs = std::move(jobs)] {
+    HashReads::pool()->start([guard, this, id, run, batch, cancel, ti, jobs = std::move(jobs)] {
         std::vector<std::tuple<int, int, std::vector<char>>> data;
         for (const auto& j : jobs) {
             if (cancel->load())

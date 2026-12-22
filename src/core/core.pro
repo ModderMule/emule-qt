@@ -242,6 +242,7 @@ SOURCES += \
     utils/BackgroundFileWriter.cpp \
     utils/BlockFileWriter.cpp \
     utils/DiskLoadLimiter.cpp \
+    utils/HashReads.cpp \
     utils/ReadOnceHint.cpp \
     utils/StallWatchdog.cpp \
     utils/BuildId.cpp \
@@ -482,6 +483,7 @@ HEADERS += \
     utils/BlockFileWriter.h \
     utils/CounterRate.h \
     utils/DiskLoadLimiter.h \
+    utils/HashReads.h \
     utils/ReadOnceHint.h \
     utils/StallWatchdog.h \
     utils/BuildId.h \
