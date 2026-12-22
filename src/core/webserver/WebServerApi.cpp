@@ -113,7 +113,7 @@ using L = QLatin1StringView;
 /// hint when the ratio is what holds it down. KB/s, 0 = unlimited.
 [[nodiscard]] QJsonObject downloadLimitJson(const Preferences& prefs)
 {
-    const uint64 upBytes = DownloadQueue::ratioUploadBytes();
+    const uint64 upBytes = DownloadQueue::ratioUploadBytes(prefs);
     const uint64 upKb = upBytes / 1024;
     const uint64 downKb = prefs.maxDownload();
     const uint64 capBytes = DownloadQueue::ratioLimitedDownload(0, upBytes);

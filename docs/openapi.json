@@ -7444,6 +7444,11 @@
                                         "minLength": 0,
                                         "type": "string"
                                     },
+                                    "indexOnly": {
+                                        "default": false,
+                                        "description": "With an ed3k or ed3kLive search: ask the connected index node alone, no Kad walk. Refused while no index node is connected.",
+                                        "type": "boolean"
+                                    },
                                     "maxSize": {
                                         "description": "Largest file size in bytes.",
                                         "minimum": 0,

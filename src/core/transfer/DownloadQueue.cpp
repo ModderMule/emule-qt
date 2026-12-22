@@ -1692,13 +1692,18 @@ uint64 DownloadQueue::ratioLimitedDownload(uint64 maxDownBytes, uint64 maxUpByte
 
 uint64 DownloadQueue::ratioUploadBytes()
 {
-    if (thePrefs.isDynUpEnabled() && theApp.uploadQueue
+    return ratioUploadBytes(thePrefs);
+}
+
+uint64 DownloadQueue::ratioUploadBytes(const Preferences& prefs)
+{
+    if (prefs.isDynUpEnabled() && theApp.uploadQueue
         && theApp.uploadQueue->waitingUserCount() > 0 && theApp.uploadQueue->datarate() > 0)
         return theApp.uploadQueue->datarate();
-    if (thePrefs.maxUploadLimit() != UNLIMITED)
-        return static_cast<uint64>(thePrefs.maxUploadLimit()) * 1024;
+    if (prefs.maxUploadLimit() != UNLIMITED)
+        return static_cast<uint64>(prefs.maxUploadLimit()) * 1024;
     // Unlimited: line capacity, the recent average when far off it
-    const uint32 lineKB = thePrefs.uploadLineKB();
+    const uint32 lineKB = prefs.uploadLineKB();
     const uint64 capBytes = lineKB == UNLIMITED ? 0 : uint64{lineKB} * 1024;
     const UploadQueue* uq = theApp.uploadQueue;
     const uint64 avgBytes = uq ? uq->recentAverageDatarate() : 0;

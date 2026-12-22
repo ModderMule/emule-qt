@@ -2153,14 +2153,18 @@ void tst_WebServer::rest_patchReportsRatioCappedDownload()
     QCOMPARE(o.value(QStringLiteral("effectiveKb")).toInt(), 65);
     QVERIFY(o.value(QStringLiteral("ratioCapped")).toBool());
 
-    // Below the cap, or 20 KB/s up and more: no hint
+    // Below the cap: no hint
     o = limit(R"({"maxUpload":12,"maxDownload":40})");
     QCOMPARE(o.value(QStringLiteral("effectiveKb")).toInt(), 40);
     QVERIFY(!o.value(QStringLiteral("ratioCapped")).toBool());
     QVERIFY(!o.contains(QStringLiteral("hint")));
-    o = limit(R"({"maxUpload":20,"maxDownload":500})");
+    o = limit(R"({"maxUpload":100,"maxDownload":500})");
     QCOMPARE(o.value(QStringLiteral("effectiveKb")).toInt(), 500);
     QVERIFY(!o.contains(QStringLiteral("hint")));
+    // No free tier any more (was 20 KB/s): still 5x
+    o = limit(R"({"maxUpload":20,"maxDownload":500})");
+    QCOMPARE(o.value(QStringLiteral("effectiveKb")).toInt(), 100);
+    QVERIFY(o.value(QStringLiteral("ratioCapped")).toBool());
 }
 
 void tst_WebServer::rest_patchPortsReportsListenPorts()

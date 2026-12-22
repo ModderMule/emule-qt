@@ -40,6 +40,7 @@ class HostResolver;
 class IPFilter;
 class KnownFileList;
 class PartFile;
+class Preferences;
 struct PartMetPreload;
 class SafeMemFile;
 class SearchFile;
@@ -258,6 +259,8 @@ public:
     /// Unlimited upload: the line capacity, or the few-minute average upload when that is
     /// off from the capacity by more than 50 % (ratioBaseForUnlimited).
     [[nodiscard]] static uint64 ratioUploadBytes();
+    /// Same, limits read from @p prefs (the webserver's prefs object)
+    [[nodiscard]] static uint64 ratioUploadBytes(const Preferences& prefs);
     /// Ratio base for an unlimited upload, bytes/s: @p capBytes, or @p avgBytes when it
     /// diverges more than 50 % from it; a low avg only counts with @p demand (clients
     /// waiting). 0 avg = no measurement yet; 0 result = no ratio.
