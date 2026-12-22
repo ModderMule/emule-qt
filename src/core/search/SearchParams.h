@@ -172,6 +172,8 @@ struct SearchParams {
     // Flags
     bool clientSharedFiles = false;
     bool matchKeywords = false;
+    /// ed3k keyword searches: at the connected index node alone, no Kad walk (spec §11)
+    bool ed3kIndexOnly = false;
     /// kBlendMeta* bits: Meta API searches run beside an ED2K / Kad search, rows in the
     /// same list (first page only). Not persisted.
     uint8 blendMeta = 0;

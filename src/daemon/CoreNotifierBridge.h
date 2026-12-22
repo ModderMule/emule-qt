@@ -131,7 +131,7 @@ public slots:
     /// A listen port did not open: an urgent event (CoreSession::portBindFailed).
     void onPortBindFailed(int port);
     /// An ed3k file of the anonymous key is shared on @p networks too: an urgent event.
-    void onEd3kAnonExposed(const QString& name, const QString& networks);
+    void onEd3kAnonExposed(const QString& name, const QString& networks, int more);
     /// A download of a declined root (decline.txt) was added paused: an urgent event.
     void onEd3kDeclinedAdded(const QString& name);
 

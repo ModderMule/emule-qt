@@ -50,17 +50,19 @@ struct BtAddReply {
 [[nodiscard]] QString btAddOutcomeText(BtAddOutcome outcome, const QString& title,
                                        const QString& detail = {});
 
-/// AddTorrentFile [data, savePath, paused, i2pOnly?, stopAfterMetadata?, wantedFiles?]. A nullopt
-/// choice: the daemon's default. @p wantedFiles: file indices to download; empty = all.
+/// AddTorrentFile [data, savePath, paused, i2pOnly?, stopAfterMetadata?, wantedFiles?, category?].
+/// A nullopt choice: the daemon's default. @p wantedFiles: file indices to download; empty = all.
+/// @p category: download category, 0 = the core's auto-category by name.
 [[nodiscard]] Ipc::IpcMessage torrentFileRequest(const QByteArray& data, const QString& savePath,
                                                  bool paused, std::optional<bool> i2pOnly = std::nullopt,
                                                  std::optional<bool> stopAfterMetadata = std::nullopt,
-                                                 const QList<int>& wantedFiles = {});
+                                                 const QList<int>& wantedFiles = {}, int category = 0);
 
-/// AddMagnet [uri, savePath, paused, i2pOnly?, stopAfterMetadata?].
+/// AddMagnet [uri, savePath, paused, i2pOnly?, stopAfterMetadata?, null, category?].
 [[nodiscard]] Ipc::IpcMessage magnetRequest(const QString& uri, const QString& savePath,
                                             bool paused, std::optional<bool> i2pOnly = std::nullopt,
-                                            std::optional<bool> stopAfterMetadata = std::nullopt);
+                                            std::optional<bool> stopAfterMetadata = std::nullopt,
+                                            int category = 0);
 
 /// Send @p request; Added and Duplicate go to the status bar, the rest to a box
 /// one event-loop turn later (never inside the reply's stack, see NzbAdd.h).

@@ -72,6 +72,7 @@ struct SearchRequest {
     QString tabTitle;        ///< empty → use expression (MFC's strSpecialTitle)
     int blendMeta = 0;       ///< kBlendMeta* bits: Meta API networks asked beside ED2K / Kad
     QString targetKeyword;   ///< Kad / ed3k: the word to look up; empty = the longest
+    bool ed3kIndexOnly = false; ///< ed3k: the connected index node alone, no Kad walk
     // indexer methods only
     int indexerCategory = 0; ///< newznab top-level id, 0 = any
     int season = 0;          ///< TV: 0 = none
@@ -414,6 +415,10 @@ private:
     /// Fill the method combo: network on and not hidden in Options. A dropped current
     /// method falls back to Kad, else to the first entry.
     void rebuildMethodCombo();
+    /// "Index node only": ext controls on, an ed3k method picked and an index node up
+    void updateIndexOnlyCheck();
+    /// GetNetworkInfo: is an ed3k index node connected (state 2)? Updates the check box.
+    void requestIndexNodeState();
     /// "Torrent results" ticked and not hidden by a switched-off BitTorrent
     [[nodiscard]] bool torrentResultsShown() const;
     /// Hide the rows of unticked networks. A tab that asked for one network shows all.
@@ -439,6 +444,9 @@ private:
     int m_forcedMethod = -1;              ///< in the combo although hidden, see selectMethod()
     QPushButton* m_resetBtn = nullptr;
     QPushButton* m_feedsBtn = nullptr;    ///< ext controls only
+    QCheckBox* m_indexOnlyCheck = nullptr; ///< ext controls + ed3k methods only
+    QTimer* m_indexNodeTimer = nullptr;    ///< polls the index node state while the box could show
+    bool m_indexNodeUp = false;            ///< an ed3k index node is connected
     QProgressBar* m_sweepProgress = nullptr;
 
     // Live ED2K global (UDP) sweep, as reported by PushGlobalSearchProgress.

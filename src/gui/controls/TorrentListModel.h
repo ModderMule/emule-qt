@@ -112,6 +112,7 @@ struct TorrentRow {
     qint64 totalSize = 0;     ///< the whole torrent, wanted or not
     double availability = -1; ///< copies in the swarm, -1 = unknown
     double moveProgress = -1; ///< 0..1 of a running move, -1 = unknown
+    int category = 0;         ///< download category index, 0 = none
 
     /// shareRatio() (qBittorrent rule): -1 = none yet, -2 = infinite.
     [[nodiscard]] double ratio() const;
@@ -160,6 +161,7 @@ public:
         ColSessionUploaded,  ///< since the core started; hidden by default
         ColDownloaded,       ///< all time; hidden by default
         ColNetworks,         ///< #261: Public / I2P / ed3k icons
+        ColCategory,         ///< the download category's name
         ColCount
     };
 
@@ -204,6 +206,9 @@ public:
     /// SetTorrentFilePriorities. Empty before setFiles().
     [[nodiscard]] QList<int> priorities(const QString& id) const;
 
+    /// Category titles by index (CategoryTabBar::categoryNames), for the Category column.
+    void setCategoryNames(QStringList names);
+
 signals:
     /// A torrent was expanded and its files are not loaded yet.
     void filesWanted(const QString& id);
@@ -228,6 +233,7 @@ private:
     std::vector<quintptr> m_keys;            ///< parallel to m_rows
     QHash<quintptr, FileSet> m_files;        ///< by key, loaded torrents only
     quintptr m_nextKey = 1;
+    QStringList m_categoryNames;
 };
 
 } // namespace eMule

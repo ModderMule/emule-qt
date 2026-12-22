@@ -285,6 +285,7 @@ int Ed3kSearch::rejudge()
     f.minBitrate = params.minBitrate;
     f.codec = params.codec.trimmed().toUtf8().toStdString();
     f.keyword = params.targetKeyword.toUtf8().toStdString();
+    f.indexOnly = params.ed3kIndexOnly;
     return f;
 }
 
@@ -343,12 +344,21 @@ void Ed3kSearch::startMetaSearch(uint32 searchID, SearchType type, const SearchP
     // const bool anon = !live && m_session.hide().hiding();
     // (done: channel searches too; the files are fetched and watched under the same key)
     const bool anon = m_session.hide().keyForUse() == ::ed3k::KeyKind::Anon;
+    // the anonymous node has no index node: it searches through a last hop
+    if (anon && filter.indexOnly) {
+        finishLater(searchID, tr("\"Index node only\" is not available while hiding."));
+        return;
+    }
     const std::string_view text(query.constData(), std::size_t(query.size()));
     // was: auto lookup = e->search(m_session.now(), text, filter);
     auto lookup = anon ? e->anonSearch(m_session.now(), text, filter) : e->search(m_session.now(), text, filter);
     if (!lookup) {
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k search %1 refused (error %2)").arg(argStr(searchID), argStr(int(lookup.error()))); });
-        finishLater(searchID, tr("ed3k refused the search (no keyword of at least 3 characters?)."));
+        // was: finishLater(searchID, tr("ed3k refused the search (no keyword of at least 3 characters?)."));
+        if (filter.indexOnly && lookup.error() == ::ed3k::Error::State)
+            finishLater(searchID, tr("No ed3k index node is connected."));
+        else
+            finishLater(searchID, tr("ed3k refused the search (no keyword of at least 3 characters?)."));
         return;
     }
     const std::uint64_t keyed = lookupKey(*lookup, anon ? ::ed3k::KeyKind::Anon : ::ed3k::KeyKind::Node);

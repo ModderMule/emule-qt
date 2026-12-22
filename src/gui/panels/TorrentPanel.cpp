@@ -8,6 +8,7 @@
 #include "app/IpcClient.h"
 #include "app/UiState.h"
 #include "controls/AbstractListView.h"
+#include "controls/CategoryTabBar.h"
 #include "controls/SortableItems.h"
 #include "controls/FilterEdit.h"
 #include "controls/StatusFilterBar.h"
@@ -105,20 +106,32 @@ TorrentPanel::~TorrentPanel() = default;
 // Public
 // ---------------------------------------------------------------------------
 
+void TorrentPanel::setStreamToken(const QString& token)
+{
+    m_streamToken = token;
+    m_categoryTabBar->setStreamToken(token);
+}
+
 void TorrentPanel::setIpcClient(IpcClient* ipc)
 {
     m_ipc = ipc;
     // row-update pushes only while this list is on screen
     m_poller->setOnScreenHook(ipc ? ipc->pushGroupHold(Ipc::PushGroupTorrents) : nullptr);
     m_pane->setIpcClient(ipc);
+    m_categoryTabBar->setIpcClient(ipc);
     if (!m_ipc)
         return;
+
+    // the list is shared with Transfers and Usenet: edited there, relabelled here
+    connect(m_ipc, &IpcClient::categoriesChanged, this, [this] { m_categoryTabBar->requestCategories(); });
 
     auto enable = [this] {
         // was: pollingInterval(), the whole list twice a second next to the pushes
         m_poller->setInterval(std::max(m_ipc->pollingInterval(), kSafetyPollMs));
         m_poller->setEnabled(true);
         requestStatus();
+        // here, not beside: before the handshake requestCategories() asks nothing
+        m_categoryTabBar->requestCategories();
     };
     connect(m_ipc, &IpcClient::connected, this, enable);   // reconnects too
     if (m_ipc->isConnected())
@@ -246,7 +259,8 @@ void TorrentPanel::promptAddMagnets(const QStringList& prefill)
         QMessageBox::warning(this, tr("Add Magnet Links"), tr("Not connected to the eMule core."));
         return;
     }
-    AddTorrentDialog dlg(m_ipc, AddTorrentDialog::Mode::Magnets, prefill, this);
+    AddTorrentDialog dlg(m_ipc, AddTorrentDialog::Mode::Magnets, prefill, this, categoryChoices(),
+                         m_categoryTabBar->newCategoryFn(), currentCategory());
     if (dlg.exec() == QDialog::Accepted)
         m_poller->refreshNow();
 }
@@ -271,7 +285,8 @@ void TorrentPanel::promptAddTorrentPaths(const QStringList& paths)
         QMessageBox::warning(this, tr("Add Torrent Files"), tr("Not connected to the eMule core."));
         return;
     }
-    AddTorrentDialog dlg(m_ipc, AddTorrentDialog::Mode::Files, paths, this);
+    AddTorrentDialog dlg(m_ipc, AddTorrentDialog::Mode::Files, paths, this, categoryChoices(),
+                         m_categoryTabBar->newCategoryFn(), currentCategory());
     if (dlg.exec() == QDialog::Accepted)
         m_poller->refreshNow();
 }
@@ -293,7 +308,8 @@ void TorrentPanel::promptAddTorrentData(const QString& name, const QByteArray& t
         return;
     }
     f.close();
-    AddTorrentDialog dlg(m_ipc, AddTorrentDialog::Mode::Files, {f.fileName()}, this);
+    AddTorrentDialog dlg(m_ipc, AddTorrentDialog::Mode::Files, {f.fileName()}, this, categoryChoices(),
+                         m_categoryTabBar->newCategoryFn(), currentCategory());
     if (dlg.exec() == QDialog::Accepted)
         m_poller->refreshNow();
 }
@@ -345,7 +361,8 @@ void TorrentPanel::applyDisplayOptions()
 {
     m_filterBar->setRowOn(theUiState.showTorrentStatusFilter());
     m_textFilter->setShown(thePrefs.showExtControls());
-    updateSummary();   // DHT v4/v6 split follows ext controls
+    m_categoryTabBar->applyDisplayOptions();   // the active tab may turn bold
+    updateSummary();   // DHT v4/v6 split follows ext controls, the tab info its option
     m_pane->filesTree()->viewport()->update();   // bars or text
     m_pane->refresh();
 }
@@ -445,6 +462,9 @@ void TorrentPanel::setupUi()
     m_textFilter->setFixedWidth(200);
     m_textFilter->setShown(thePrefs.showExtControls());
     toolRow->addWidget(m_textFilter);
+    // category tabs right of it, as on Transfers and Usenet
+    m_categoryTabBar = new CategoryTabBar;
+    toolRow->addWidget(m_categoryTabBar);
     layout->addLayout(toolRow);
     layout->addWidget(createFilterBar());
 
@@ -463,6 +483,32 @@ void TorrentPanel::setupUi()
     m_proxy->setDynamicSortFilter(true);
 
     m_view->setModel(m_proxy);
+
+    connect(m_categoryTabBar, &CategoryTabBar::currentCategoryChanged, this, [this](int cat) {
+        m_proxy->setCategoryFilter(cat);
+        updateSummary();   // the state counts are per tab
+        onSelectionChanged();
+    });
+    connect(m_categoryTabBar, &CategoryTabBar::categoriesReloaded, this, [this] {
+        m_model->setCategoryNames(m_categoryTabBar->categoryNames());
+        m_proxy->setCategories(m_categoryTabBar->categories());
+        updateSummary();
+    });
+    connect(m_categoryTabBar, &CategoryTabBar::menuRequested, this, &TorrentPanel::populateCategoryMenu);
+    connect(m_categoryTabBar, &CategoryTabBar::downloadsDropped, this,
+            [this](int category, const QStringList& ids) { sendSetCategory(ids, category); });
+    // drag the selection onto a category tab (MFC CTransferWnd::OnLvnBegindrag)
+    m_view->setDragEnabled(true);
+    m_view->setDragDropMode(QAbstractItemView::DragOnly);
+    view->setDragPayload([this]() -> QMimeData* {
+        const QStringList ids = selectedIds();
+        if (ids.isEmpty())
+            return nullptr;
+        auto* mime = new QMimeData;
+        mime->setData(QLatin1String(CategoryTabBar::kDownloadsMime), ids.join(QLatin1Char('\n')).toUtf8());
+        return mime;
+    });
+
     m_textFilter->setIgnoredColumns({TorrentListModel::ColNetworks});   // icons only
     m_textFilter->setHeader(m_view->header());
     connect(m_textFilter, &FilterEdit::filterChanged, this, [this](const QStringList& tokens, int column) {
@@ -494,7 +540,7 @@ void TorrentPanel::setupUi()
                                <= TorrentListModel::ColNetworks;
     // After setModel(): a header without sections cannot take a restore
     view->bindColumns(QStringLiteral("torrentList"),
-                      {260, 80, 80, 150, 110, 80, 80, 75, 75, 50, 90, 120, 90, 90, 90, 60},
+                      {260, 80, 80, 150, 110, 80, 80, 75, 75, 50, 90, 120, 90, 90, 90, 60, 90},
                       {TorrentListModel::ColUploaded, TorrentListModel::ColSessionUploaded,
                        TorrentListModel::ColDownloaded});
     if (placeNetworks) {
@@ -621,11 +667,14 @@ void TorrentPanel::applyStatus(const QCborMap& status)
 QStringList TorrentPanel::selectedIds() const
 {
     QStringList ids;
+    QSet<QString> seen;   // a long selection: no search of the list per row
     // a file row stands for its torrent; a torrent with its files selected counts once
     for (const QModelIndex& index : m_view->selectionModel()->selectedRows()) {
         const QString id = m_model->idOf(m_proxy->mapToSource(index));
-        if (!id.isEmpty() && !ids.contains(id))
+        if (!id.isEmpty() && !seen.contains(id)) {
+            seen.insert(id);
             ids << id;
+        }
     }
     return ids;
 }
@@ -670,6 +719,21 @@ void TorrentPanel::onContextMenu(const QPoint& pos)
         menu.addAction(m_reannounceAction);
         menu.addAction(m_editTrackersAction);
         menu.addAction(m_optionsAction);
+        // as Transfers: "(Unassign)" = no category, "New..." creates one and files them there
+        QMenu* catMenu = menu.addMenu(menuIcon("Category.ico"), tr("Assign To Category"));
+        catMenu->addAction(tr("(Unassign)"), this, [this, ids] { sendSetCategory(ids, 0); });
+        if (m_categoryTabBar->categories().size() > 1)
+            catMenu->addSeparator();
+        for (int i = 1; i < m_categoryTabBar->categories().size(); ++i)
+            catMenu->addAction(m_categoryTabBar->categoryTitle(i), this, [this, ids, i] { sendSetCategory(ids, i); });
+        catMenu->addSeparator();
+        catMenu->addAction(tr("New..."), this, [this, ids, self = QPointer<TorrentPanel>(this)] {
+            m_categoryTabBar->addCategory([self, ids](int index) {
+                if (self)
+                    self->sendSetCategory(ids, index);
+            });
+        });
+        catMenu->setEnabled(engineRunning());
         menu.addSeparator();
         if (thePrefs.showExtControls())
             menu.addAction(m_moveAction);   // #187
@@ -701,17 +765,7 @@ void TorrentPanel::onContextMenu(const QPoint& pos)
 
 void TorrentPanel::sendForSelection(IpcMsgType type)
 {
-    if (!m_ipc || !m_ipc->isConnected())
-        return;
-    for (const QString& id : selectedIds()) {
-        IpcMessage msg(type);
-        msg.append(id);
-        m_ipc->sendRequest(std::move(msg), [](const IpcMessage& resp) {
-            if (resp.isValid() && resp.type() == IpcMsgType::Error)
-                StatusBarNotifier::post(tr("BitTorrent: %1").arg(resp.fieldString(1)), 5000);
-        });
-    }
-    m_poller->refreshNow();
+    sendForIds(selectedIds(), type);
 }
 
 void TorrentPanel::onRemove()
@@ -1104,7 +1158,8 @@ void TorrentPanel::updateFilterCounts()
     std::array<int, TorrentFilterProxy::FilterCount> counts{};
     for (int i = 0; i < m_model->count(); ++i) {
         const TorrentRow* r = m_model->rowAt(i);
-        if (!r)
+        // the selected category tab's torrents only
+        if (!r || !m_proxy->inCategory(*r))
             continue;
         for (int f = 0; f < TorrentFilterProxy::FilterCount; ++f)
             if (TorrentFilterProxy::matches(*r, static_cast<TorrentFilterProxy::Filter>(f)))
@@ -1170,6 +1225,7 @@ void TorrentPanel::updateActions()
 void TorrentPanel::updateSummary()
 {
     updateFilterCounts();
+    updateCategoryTabInfo();
     const bool connected = m_ipc && m_ipc->isConnected();
     const bool available = m_status.value(QStringLiteral("available")).toBool(true);
     const bool running = engineRunning();
@@ -1286,6 +1342,123 @@ bool TorrentPanel::takesDrop(const QMimeData* mime) const
     if (!gui::linkDropLinks(mime).isEmpty())
         return false;
     return !gui::torrentDropFiles(mime).isEmpty() || TorrentCreatorDialog::acceptsDrop(m_ipc, mime);
+}
+
+// ---------------------------------------------------------------------------
+// Private — categories
+// ---------------------------------------------------------------------------
+
+void TorrentPanel::populateCategoryMenu(QMenu* menu, int index)
+{
+    if (!menu)
+        return;
+    m_categoryTabBar->addViewFilterMenu(menu, index);
+    menu->addSeparator();
+
+    // No Stop, no Resume next: those are eD2K's (sources, a4af priority)
+    const bool running = engineRunning();
+    menu->addAction(menuIcon("Pause.ico"), tr("&Pause"), this,
+                    [this, index] { sendForIds(idsInCategory(index), IpcMsgType::PauseTorrent); })
+        ->setEnabled(running);
+    menu->addAction(menuIcon("Start.ico"), tr("&Resume"), this,
+                    [this, index] { sendForIds(idsInCategory(index), IpcMsgType::ResumeTorrent); })
+        ->setEnabled(running);
+    menu->addAction(menuIcon("Delete.ico"), tr("Remove…"), this, [this, index] {
+        const QStringList ids = idsInCategory(index);
+        if (ids.isEmpty() || !m_ipc || !m_ipc->isConnected())
+            return;
+        // asked as the list's Remove: the files stay unless ticked
+        QMessageBox box(QMessageBox::Question, tr("Remove Torrents"),
+                        tr("Remove %n torrent(s) of \"%1\" from the list?", nullptr, int(ids.size()))
+                            .arg(m_categoryTabBar->categoryTitle(index)),
+                        QMessageBox::Yes | QMessageBox::No, this);
+        box.setDefaultButton(QMessageBox::No);
+        auto* deleteFiles = new QCheckBox(tr("Also delete the downloaded files"), &box);
+        box.setCheckBox(deleteFiles);
+        if (box.exec() != QMessageBox::Yes)
+            return;
+        const bool del = deleteFiles->isChecked();
+        for (const QString& id : ids) {
+            IpcMessage msg(IpcMsgType::RemoveTorrent);
+            msg.append(id);
+            msg.append(del);
+            m_ipc->sendRequest(std::move(msg));
+        }
+        m_poller->refreshNow();
+    })->setEnabled(running);
+}
+
+void TorrentPanel::updateCategoryTabInfo()
+{
+    // as Transfers ("Show download info on category tabs")
+    if (!thePrefs.showCatTabInfos()) {
+        m_categoryTabBar->setTabInfo({});
+        return;
+    }
+    QStringList info;
+    const int count = int(m_categoryTabBar->categories().size());
+    for (int cat = 0; cat < count; ++cat) {
+        const int downloading = m_proxy->rowsShownIn(
+            cat, [](const CategoryRowFacts& row) { return row.state == CategoryRowFacts::Transferring; });
+        info << QStringLiteral("%1/%2").arg(downloading).arg(m_proxy->rowsShownIn(cat));
+    }
+    m_categoryTabBar->setTabInfo(info);
+}
+
+void TorrentPanel::sendSetCategory(const QStringList& ids, int category)
+{
+    if (ids.isEmpty() || !m_ipc || !m_ipc->isConnected())
+        return;
+    IpcMessage msg(IpcMsgType::SetTorrentCategory);
+    msg.append(QCborArray::fromStringList(ids));
+    msg.append(qint64(category));
+    m_ipc->sendRequest(std::move(msg), [self = QPointer<TorrentPanel>(this)](const IpcMessage& resp) {
+        if (resp.isValid() && resp.type() == IpcMsgType::Error)
+            StatusBarNotifier::post(tr("BitTorrent: %1").arg(resp.fieldString(1)), 5000);
+        // the rows are pushed; this makes them leave the tab while the user looks
+        if (self)
+            self->m_poller->refreshNow();
+    });
+}
+
+QStringList TorrentPanel::idsInCategory(int category) const
+{
+    QStringList ids;
+    const auto& categories = m_categoryTabBar->categories();
+    for (int i = 0; i < m_model->count(); ++i)
+        if (const TorrentRow* r = m_model->rowAt(i);
+            r && categoryShowsRow(categories, category, TorrentFilterProxy::factsOf(*r)))
+            ids << r->id;
+    return ids;
+}
+
+void TorrentPanel::sendForIds(const QStringList& ids, IpcMsgType type)
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    for (const QString& id : ids) {
+        IpcMessage msg(type);
+        msg.append(id);
+        m_ipc->sendRequest(std::move(msg), [](const IpcMessage& resp) {
+            if (resp.isValid() && resp.type() == IpcMsgType::Error)
+                StatusBarNotifier::post(tr("BitTorrent: %1").arg(resp.fieldString(1)), 5000);
+        });
+    }
+    m_poller->refreshNow();
+}
+
+QStringList TorrentPanel::categoryChoices() const
+{
+    QStringList names;
+    const int count = int(m_categoryTabBar->categories().size());
+    for (int i = 0; i < count; ++i)
+        names.append(m_categoryTabBar->categoryTitle(i));
+    return names;
+}
+
+int TorrentPanel::currentCategory() const
+{
+    return m_categoryTabBar->currentCategory();
 }
 
 } // namespace eMule

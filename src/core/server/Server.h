@@ -189,7 +189,7 @@ public:
         return hasMetaApi() && (m_metaNetworks == 0 || (m_metaNetworks & (1u << network)) != 0);
     }
 
-    /// The ed3k index node this server names (ST_ED3K, an ed3k:node link); in memory only.
+    /// The ed3k index node this server names (ST_ED3K, an ed3k:node link); saved in server.met.
     [[nodiscard]] const QString& ed3kLink() const       { return m_ed3kLink; }
     void setEd3kLink(const QString& link)               { m_ed3kLink = link; }
 

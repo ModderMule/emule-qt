@@ -232,6 +232,11 @@ ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
     row.uploadFilePriority = static_cast<int>(m.value(QStringLiteral("uploadFilePriority")).toInteger(-1));
     row.uploadFileAutoPriority = m.value(QStringLiteral("uploadFileAutoPriority")).toBool();
     row.uploadFileSize = m.value(QStringLiteral("uploadFileSize")).toInteger();
+    if (row.network == ClientNetwork::Ed2k || row.network == ClientNetwork::Ed3k) {   // md4 / ed3k root
+        row.uploadFileHash = m.value(QStringLiteral("uploadFileHash")).toString();
+        row.uploadFilePath = m.value(QStringLiteral("uploadFilePath")).toString();
+        row.uploadFilePartial = m.value(QStringLiteral("uploadFilePartial")).toBool();
+    }
     row.uploadFileTransferred = m.value(QStringLiteral("uploadFileTransferred")).toInteger();
     row.uploadFileAllTimeTransferred =
         m.value(QStringLiteral("uploadFileAllTimeTransferred")).toInteger();
@@ -3455,6 +3460,7 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
             [this, view, model, key]() { fetchAndShowClientDetails(key, makeClientWalker(view, model, key)); }), ListKey::Details);
         setMenuDefaultAction(&ed3kMenu, detailsAct);
         ed3kMenu.addSeparator();
+        addUploadFileActions(ed3kMenu, model, client);   // its own separator after
         const QString node = key.section(QLatin1Char(':'), -1);   // key without "ed3k:[anon:]"
         ed3kMenu.addAction(tr("Copy ed3k Node ID"), this, [node]() { eMule::Clipboard::setText(node); });
         ed3kMenu.addSeparator();
@@ -3477,6 +3483,8 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
         // MFC ClientMenu.SetDefaultItem(MP_DETAIL) (srchybrid/ClientListCtrl.cpp:346).
         setMenuDefaultAction(&menu, detailsAct);
     }
+
+    addUploadFileActions(menu, model, client);
 
     // Known Clients takes several rows; the others act on one
     auto targets = (model->mode() == ClientListMode::KnownClients)
@@ -4113,6 +4121,86 @@ QString TransferPanel::fileNameOf(const QString& hash) const
 {
     const DownloadRow* dl = m_downloadModel->findByHash(hash);
     return dl ? dl->fileName : QString{};
+}
+
+void TransferPanel::addUploadFileActions(QMenu& menu, const ClientListModel* model, const ClientRow* client)
+{
+    // Uploading / On Queue, ext controls: the upload file's Preview, and Open File once complete
+    const bool uploadList = model->mode() == ClientListMode::Uploading
+                         || model->mode() == ClientListMode::OnQueue;
+    if (!uploadList || !thePrefs.showExtControls())
+        return;
+    const bool hasFile = client && !client->uploadFileHash.isEmpty();
+    const QString hash = hasFile ? client->uploadFileHash : QString();
+    const QString name = hasFile ? client->fileName : QString();
+    const QString path = hasFile ? client->uploadFilePath : QString();
+    auto* previewAct = menu.addAction(menuIcon("Preview.ico"), tr("Pre&view"), this,
+                                      [this, hash, name, path]() { previewUploadFile(hash, name, path); });
+    previewAct->setEnabled(hasFile);
+    if (hasFile && !client->uploadFilePartial) {
+        menu.addAction(menuIcon("FileOpen.ico"), tr("&Open File"), this,
+                       [this, hash, name, path]() { openUploadFile(hash, name, path); });
+    }
+    menu.addSeparator();
+}
+
+void TransferPanel::previewUploadFile(const QString& hash, const QString& name, const QString& path)
+{
+    // still downloading: as the download's Preview (preview apps, archives)
+    if (m_downloadModel->findByHash(hash)) {
+        sendPreview(hash);
+        return;
+    }
+    // complete, local core: a preview app of PreviewApps.dat gets the file itself
+    if (const int app = previewApps().appForFileName(name);
+        app >= 0 && m_ipc && m_ipc->isLocalConnection() && !path.isEmpty()) {
+        if (!requireLocalFile(this, path, name))
+            return;
+        const PreviewApp a = previewApps().apps().at(static_cast<size_t>(app));
+        if (!launchPlayer(a.command, a.commandArgs, path))
+            QMessageBox::warning(this, tr("Preview"), tr("Failed to execute: %1 %2").arg(a.command, a.commandArgs));
+        return;
+    }
+    const QString url = streamUrl(hash);
+    if (url.isEmpty()) {
+        logWarning(tr("Preview not available — web server is not running or stream token not received."));
+        return;
+    }
+    whenStreamFound(this, url, name, [url, name] { launchPreview(url, name); });
+}
+
+void TransferPanel::openUploadFile(const QString& hash, const QString& name, const QString& path)
+{
+    if (getED2KFileTypeID(name) == ED2KFileType::EmuleCollection) {
+        // local core: the file itself; remote: the core reads it (md4 or ed3k root)
+        if (m_ipc && m_ipc->isLocalConnection() && !path.isEmpty()) {
+            if (requireLocalFile(this, path, name))
+                CollectionViewDialog::showForPath(m_ipc, path, this);
+        } else {
+            CollectionViewDialog::showForFile(m_ipc, hash, this);
+        }
+        return;
+    }
+    // local core: its path is ours to open
+    if (m_ipc && m_ipc->isLocalConnection()) {
+        if (requireLocalFile(this, path, name))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        return;
+    }
+    // remote core: over its web server, media into the player
+    const QString url = streamUrl(hash);
+    if (url.isEmpty()) {
+        logWarning(tr("Open File not available — web server is not running or stream token not received."));
+        return;
+    }
+    const ED2KFileType ft = getED2KFileTypeID(name);
+    const bool media = ft == ED2KFileType::Video || ft == ED2KFileType::Audio;
+    whenStreamFound(this, url, name, [url, name, media] {
+        if (media)
+            launchPreview(url, name);
+        else
+            QDesktopServices::openUrl(QUrl(url));
+    });
 }
 
 } // namespace eMule

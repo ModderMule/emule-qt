@@ -64,6 +64,7 @@ private slots:
     void peerFlagsChokeDirection();
     void addDoesNotWait();
     void stopRightAfterAddKeepsIt();
+    void categoriesPersistAndRemap();
     void resumeFilesReadOnAWorker();
     void removeWhileAdding();
     void watchFolderAddsTorrents();
@@ -1084,6 +1085,47 @@ void tst_BtSmoke::stopRightAfterAddKeepsIt()
     again.start(quietSettings(dir));
     QTRY_VERIFY(again.torrent(id).has_value());
     again.stop();
+}
+
+// download categories: on the row, across a restart, renumbered running and stopped, dropped on remove
+void tst_BtSmoke::categoriesPersistAndRemap()
+{
+    QTemporaryDir dir;
+    const QString stateDir = quietSettings(dir).stateDir;
+    QString id;
+    {
+        BtSession session;
+        session.start(quietSettings(dir));
+        id = session.addMagnet(kMagnet, {}, true).id;
+        QVERIFY(!id.isEmpty());
+        QVERIFY(!session.setCategory(QStringLiteral("bt:v1:0000000000000000000000000000000000000000"), 1));
+        QSignalSpy changed(&session, &BtSession::torrentChanged);
+        QVERIFY(session.setCategory(id, 3));
+        QCOMPARE(changed.count(), 1);
+        QTRY_VERIFY(session.torrent(id).has_value());
+        QCOMPARE(session.torrent(id)->category, 3);
+        QCOMPARE(session.torrents().value(0).category, 3);
+        // 3 moved to 2 while running
+        session.remapCategories([](int c) { return c == 3 ? 2 : c; });
+        QCOMPARE(session.torrent(id)->category, 2);
+        session.stop();
+    }
+    // stopped: the file is renumbered, 2 -> 5
+    BtSession::remapCategoriesOnDisk(stateDir, [](int c) { return c == 2 ? 5 : c; });
+    {
+        BtSession again;
+        again.start(quietSettings(dir));
+        QTRY_VERIFY(again.torrent(id).has_value());
+        QCOMPARE(again.torrent(id)->category, 5);
+        // a deleted category: none
+        again.remapCategories([](int) { return 0; });
+        QCOMPARE(again.torrent(id)->category, 0);
+        QVERIFY(again.setCategory(id, 1));
+        QVERIFY(again.remove(id, false));
+        eMule::BackgroundFileWriter::instance().flush();
+        QVERIFY(!QFileInfo::exists(QDir(stateDir).filePath(QStringLiteral("categories.json"))));
+        again.stop();
+    }
 }
 
 // the daemon's start: resume files, sidecars and session.dat read on a worker, every id

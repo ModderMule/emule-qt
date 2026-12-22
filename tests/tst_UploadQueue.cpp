@@ -154,6 +154,9 @@ private slots:
     void powerShare_keepsItsSlotShare();
     void powerShare_passesTheSoftLimit();
     void powerShare_scoreKickStaysInItsLane();
+    void powerShare_preemptsTheNewestUpload();
+    void powerShare_preemptionStaysWithinTheCap();
+    void powerShare_preemptionCalledOff();
     void score_unreachableLowIdZeroOnlyForSysValue();
 
     // Score-based slot reclaim — MFC srchybrid/UploadQueue.cpp:781-836
@@ -3142,6 +3145,141 @@ void tst_UploadQueue::powerShare_scoreKickStaysInItsLane()
     power->setPowerShareOverride(static_cast<int>(PowerShareMode::Off));
     queue.updateMaxClientScore(true);
     QVERIFY(queue.checkForTimeOver(holders.front()));
+}
+
+// Two normal uploads on a full line and a PowerShare client waiting.
+void tst_UploadQueue::powerShare_preemptsTheNewestUpload()
+{
+    SlotGateGuard gates;
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(100);
+    thePrefs.setUploadSlotTargetRate(50);   // ladder: 2 slots
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    std::vector<UpDownClient*> holders;
+    queue.forEachUploading([&](UpDownClient* c) { holders.push_back(c); });
+    QCOMPARE(holders.size(), std::size_t{2});
+    UpDownClient* oldest = holders.front();
+    UpDownClient* newest = holders.back();
+    newest->restoreWaitStartTime(1'000);
+
+    KnownFile* power = env.addNamedFile(0xE4, QStringLiteral("power.bin"), 1000);
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    const auto enqueue = [&](int index, KnownFile* file, uint32 waitMs) {
+        auto* c = env.makeClient(index, file);
+        const bool ok = queue.addClientToQueue(c) && env.connectSocket(c);
+        c->restoreWaitStartTime(waitMs);
+        return ok ? c : nullptr;
+    };
+    auto* normal = enqueue(200, env.veryHigh(), 5'000'000);
+    auto* wanted = enqueue(201, power, 60'000);
+    auto* wanted2 = enqueue(202, power, 50'000);
+    QVERIFY(normal && wanted && wanted2);
+    QVERIFY(!queue.slotRoomLeft());
+
+    const uint64 t0 = getTickCount();
+    queue.preemptForPowerShare(t0);
+    queue.preemptForPowerShare(t0 + UploadQueue::kPreemptGraceMs - 1);
+    QVERIFY(queue.isDownloading(newest));
+    QVERIFY(!queue.isDownloading(wanted));
+
+    queue.preemptForPowerShare(t0 + UploadQueue::kPreemptGraceMs);
+    QVERIFY(queue.isDownloading(wanted));
+    QVERIFY(queue.isDownloading(oldest));
+    QCOMPARE(queue.uploadQueueLength(), 2);
+    // top of the queue: before the longest wait and before PowerShare
+    QCOMPARE(newest->uploadState(), UploadState::OnUploadQueue);
+    QCOMPARE(queue.waitingPosition(newest), 1);
+    QCOMPARE(queue.waitingPosition(wanted2), 2);
+    QCOMPARE(queue.waitingPosition(normal), 3);
+
+    // the next slot is its own, and PowerShare can't take that one
+    QVERIFY(queue.addUpNextClient());
+    QVERIFY(queue.isDownloading(newest));
+    QVERIFY(queue.removeFromUploadQueue(oldest));
+    thePrefs.setPowerShareSlotPercent(100);
+    const auto restore = qScopeGuard([] { thePrefs.setPowerShareSlotPercent(75); });
+    queue.preemptForPowerShare(t0 + 20'000);
+    queue.preemptForPowerShare(t0 + 40'000);
+    QVERIFY(queue.isDownloading(newest));
+    // over with that slot
+    QVERIFY(queue.removeFromUploadQueue(newest));
+    QVERIFY(!newest->slotPreempted());
+}
+
+void tst_UploadQueue::powerShare_preemptionStaysWithinTheCap()
+{
+    SlotGateGuard gates;
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(100);
+    thePrefs.setUploadSlotTargetRate(25);   // ladder: 4 slots
+    const uint32 saved = thePrefs.powerShareSlotPercent();
+    const auto restore = qScopeGuard([&] { thePrefs.setPowerShareSlotPercent(saved); });
+    thePrefs.setPowerShareSlotPercent(50);
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    for (int i = 0; i < 2; ++i) {
+        auto* c = env.makeClient(210 + i, env.veryLow());
+        QVERIFY(env.connectSocket(c));
+        QVERIFY(queue.addUpNextClient(c));
+    }
+    KnownFile* power = env.addNamedFile(0xE5, QStringLiteral("power.bin"), 1000);
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    std::vector<UpDownClient*> wanting;
+    for (int i = 0; i < 4; ++i) {
+        auto* c = env.makeClient(220 + i, power);
+        QVERIFY(queue.addClientToQueue(c));
+        QVERIFY(env.connectSocket(c));
+        c->restoreWaitStartTime(60'000);
+        wanting.push_back(c);
+    }
+    QVERIFY(!queue.slotRoomLeft());
+
+    const uint64 t0 = getTickCount();
+    for (uint64 t = 0; t <= 120'000; t += 1'000)
+        queue.preemptForPowerShare(t0 + t);
+    QCOMPARE(queue.uploadQueueLength(), 4);
+    QCOMPARE(std::ranges::count_if(wanting, [&](UpDownClient* c) { return queue.isDownloading(c); }), 2);
+}
+
+void tst_UploadQueue::powerShare_preemptionCalledOff()
+{
+    SlotGateGuard gates;
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(100);
+    thePrefs.setUploadSlotTargetRate(50);
+    QueueRankEnv env;
+    thePrefs.setQueueSize(1000);
+    UploadQueue queue;
+    env.wire(queue);
+    env.fillSlots(queue);
+    KnownFile* power = env.addNamedFile(0xE6, QStringLiteral("power.bin"), 1000);
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::On));
+    auto* wanted = env.makeClient(230, power);
+    QVERIFY(queue.addClientToQueue(wanted));
+    QVERIFY(env.connectSocket(wanted));
+    wanted->restoreWaitStartTime(60'000);
+
+    QSignalSpy ended(&queue, &UploadQueue::uploadEnded);
+    const uint64 t0 = getTickCount();
+    queue.preemptForPowerShare(t0);
+    // room for a slot of its own: nobody has to leave, and the grace starts over
+    thePrefs.setUploadSlotTargetRate(10);
+    QVERIFY(queue.slotRoomLeft());
+    queue.preemptForPowerShare(t0 + 5'000);
+    thePrefs.setUploadSlotTargetRate(50);
+    queue.preemptForPowerShare(t0 + 11'000);
+    QCOMPARE(ended.count(), 0);
+    // no longer PowerShare
+    power->setPowerShareOverride(static_cast<int>(PowerShareMode::Off));
+    queue.preemptForPowerShare(t0 + 30'000);
+    QCOMPARE(ended.count(), 0);
 }
 
 // A file we have uploaded less than half of once ranks its requesters 50 points up.

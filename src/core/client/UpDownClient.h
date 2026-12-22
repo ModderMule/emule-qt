@@ -1020,6 +1020,8 @@ public:
     static constexpr uint64 kFriendSlotScore = 0x0FFFFFFFull * 1000ull;
     /// Lane offset of queueScore(): above any normal score, below the friend slot.
     static constexpr uint64 kPowerShareLane = kFriendSlotScore / 2;
+    /// Lane of a client that gave its slot to PowerShare: next in line, above PowerShare.
+    static constexpr uint64 kPreemptedLane = kFriendSlotScore / 4 * 3;
     /// Score bonus for a file whose all-time upload is below this share of its size.
     static constexpr double kUnderServedRatio = 0.5;
     static constexpr double kUnderServedBonus = 50'000.0;   // 50 points as displayed
@@ -1052,6 +1054,10 @@ public:
     /// It asks for a PowerShare file and is not punished as a leecher. A friend slot is a
     /// lane of its own.
     [[nodiscard]] bool inPowerShareLane() const;
+    /// It lost its slot to a PowerShare client: top of the queue, and its next slot is
+    /// not taken for PowerShare again. Over with that slot.
+    [[nodiscard]] bool slotPreempted() const { return m_slotPreempted; }
+    void setSlotPreempted(bool val) { m_slotPreempted = val; }
     [[nodiscard]] float getCombinedFilePrioAndCredit() const;
     bool processExtendedInfo(SafeMemFile& data, KnownFile* file);
     void setUploadFileID(KnownFile* newReqFile);
@@ -1060,6 +1066,8 @@ public:
     void startBlockReads();
     void updateUploadingStatisticsData();
     void sendOutOfPartReqsAndAddToWaitingQueue();
+    /// Tell the peer its slot is over, once per slot. False if it was told already.
+    bool sendOutOfPartReqs();
 
     /// What an upload slot is doing, for the queue's dead-slot check.
     enum class UpSlotActivity {
@@ -1634,6 +1642,7 @@ private:
     bool m_needOurPublicIP = false;
     bool m_aichRequested = false;
     bool m_sentOutOfPartReqs = false;
+    bool m_slotPreempted = false;
     bool m_supportsLargeFiles = false;
     bool m_extMultiPacket = false;
     bool m_requestsCryptLayer = false;

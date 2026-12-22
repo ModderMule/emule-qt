@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <algorithm>
 #include <QDialog>
+#include <QCborArray>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -1044,8 +1045,12 @@ int main(int argc, char* argv[])
     std::unique_ptr<eMule::SingleInstance> singleInstance;
     // --core-host (connect script) never owns a core: a window of its own
     const bool coreOverride = !cli.coreHost().isEmpty();
+    // Picked in this GUI (Options, connect dialog); preferences.yml belongs to the local core
+    const eMule::RemoteCore savedCore = coreOverride ? eMule::RemoteCore{} : eMule::theUiState.remoteCore();
+    const bool savedRemote = !savedCore.host.isEmpty()
+                             && eMule::CoreAttachment::isRemoteAddress(savedCore.host);
     if (!cli.screenshotMode() && !cli.newInstance() && eMule::thePrefs.ipcEnabled() && !coreOverride
-        && !eMule::CoreAttachment::isRemoteAddress(eMule::thePrefs.ipcListenAddress())) {
+        && !savedRemote && !eMule::CoreAttachment::isRemoteAddress(eMule::thePrefs.ipcListenAddress())) {
         const QString ownedPath = resolveDaemonPath();
         if (!ownedPath.isEmpty() && ownedPath != QStringLiteral("local")) {
             const bool profile = !cli.configOverride().isEmpty()
@@ -1091,7 +1096,7 @@ int main(int argc, char* argv[])
     auto daemonPid = std::make_shared<qint64>(0);
     // The last core still holds its profile while saving on the way out
     bool previousCoreStopping = false;
-    if (eMule::thePrefs.ipcEnabled() && !coreOverride
+    if (eMule::thePrefs.ipcEnabled() && !coreOverride && !savedRemote
         && !eMule::CoreAttachment::isRemoteAddress(eMule::thePrefs.ipcListenAddress())) {
         const QString earlyPath = resolveDaemonPath();
         const bool ownsCore = !earlyPath.isEmpty() && earlyPath != QStringLiteral("local");
@@ -1208,6 +1213,8 @@ int main(int argc, char* argv[])
         QString connectHost = eMule::thePrefs.ipcListenAddress();
         uint16_t port = eMule::thePrefs.ipcPort();
         QString daemonPath;
+        // Remote core entered in a connect dialog: remembered once it answered
+        auto pendingRemote = std::make_shared<eMule::RemoteCore>();
 
         if (coreOverride) {
             // --core-host from a connect script: this run only, prefs untouched. Treated
@@ -1217,6 +1224,12 @@ int main(int argc, char* argv[])
                 port = cli.corePort();
             isRemote = true;
             eMule::logInfo(QStringLiteral("Core given on the command line: %1:%2")
+                               .arg(eMule::argStr(connectHost), eMule::argStr(port)));
+        } else if (savedRemote) {
+            connectHost = savedCore.host;
+            port = savedCore.port;
+            isRemote = true;
+            eMule::logInfo(QStringLiteral("Saved remote core at %1:%2, skipping local daemon discovery.")
                                .arg(eMule::argStr(connectHost), eMule::argStr(port)));
         } else if (eMule::CoreAttachment::isRemoteAddress(connectHost)) {
             // FAST PATH: remote address configured — skip daemon discovery
@@ -1238,11 +1251,16 @@ int main(int argc, char* argv[])
                 ipcClient.setAuthToken(dlg.token());
                 isRemote = true;
 
-                // Persist to prefs so next launch uses the remote fast-path
-                eMule::thePrefs.setIpcListenAddress(connectHost);
-                eMule::thePrefs.setIpcPort(port);
-                if (dlg.saveToken())
-                    eMule::thePrefs.setIpcTokens({dlg.token()});
+                // Next launch uses the remote fast path. Not in prefs: every connect
+                // reloads those from the file
+                if (eMule::CoreAttachment::isRemoteAddress(connectHost)) {
+                    *pendingRemote = {connectHost, port, dlg.saveToken() ? dlg.token() : QString()};
+                } else {
+                    eMule::thePrefs.setIpcListenAddress(connectHost);
+                    eMule::thePrefs.setIpcPort(port);
+                    if (dlg.saveToken())
+                        eMule::thePrefs.setIpcTokens({dlg.token()});
+                }
             } else if (daemonPath == QStringLiteral("local")) {
                 // "local" mode — assume daemon is already running on localhost
                 eMule::logInfo(QStringLiteral("Local mode — connecting to localhost:%1").arg(port));
@@ -1255,7 +1273,11 @@ int main(int argc, char* argv[])
         // core is dialed on one of this machine's own non-loopback addresses: it
         // trusts loopback only.
         const QHostAddress dialAddr(connectHost);
-        if (isRemote || daemonPath == QStringLiteral("local")
+        if (savedRemote) {
+            ipcClient.setAuthToken(savedCore.token);
+        } else if (!pendingRemote->host.isEmpty()) {
+            // token set from the dialog above
+        } else if (isRemote || daemonPath == QStringLiteral("local")
             || (!dialAddr.isNull() && !dialAddr.isLoopback())) {
             if (!eMule::thePrefs.ipcTokens().isEmpty())
                 ipcClient.setAuthToken(eMule::thePrefs.ipcTokens().first());
@@ -1557,8 +1579,8 @@ int main(int argc, char* argv[])
         };
         // quitOnCancel: the automatic one (local mode, nothing else to fall back on);
         // opened from the status bar, Cancel only closes it
-        const auto openConnectDialog = [&mainWindow, &ipcClient, lastCore, connectDlg,
-                                        startLocalCoreIfDown](bool quitOnCancel) {
+        const auto openConnectDialog = [&mainWindow, &ipcClient, lastCore, connectDlg, prefsPath,
+                                        pendingRemote, startLocalCoreIfDown](bool quitOnCancel) {
             if (auto open = *connectDlg) {
                 open->show();
                 open->raise();
@@ -1580,7 +1602,8 @@ int main(int argc, char* argv[])
             dlg->setLastCoreAvailable(haveLast);
             // Repeatable; auto-reconnect keeps trying meanwhile, connected() closes it
             QObject::connect(dlg, &eMule::CoreConnectDialog::retryLastCoreRequested,
-                             &mainWindow, [&ipcClient, lastCore, startLocalCoreIfDown] {
+                             &mainWindow, [&ipcClient, lastCore, pendingRemote, startLocalCoreIfDown] {
+                *pendingRemote = {};
                 eMule::logInfo(QStringLiteral("Retrying last core at %1:%2...")
                                    .arg(eMule::argStr(lastCore->host), eMule::argStr(lastCore->port)));
                 const bool remote = eMule::CoreAttachment::isRemoteAddress(lastCore->host);
@@ -1590,13 +1613,21 @@ int main(int argc, char* argv[])
                     startLocalCoreIfDown();
                 ipcClient.connectToDaemon(lastCore->host, lastCore->port);
             });
-            QObject::connect(dlg, &QDialog::accepted, &mainWindow, [dlg, &ipcClient, startLocalCoreIfDown] {
-                eMule::thePrefs.setIpcListenAddress(dlg->address());
-                eMule::thePrefs.setIpcPort(dlg->port());
+            QObject::connect(dlg, &QDialog::accepted, &mainWindow, [dlg, &ipcClient, prefsPath, pendingRemote, startLocalCoreIfDown] {
                 const bool remote = eMule::CoreAttachment::isRemoteAddress(dlg->address());
+                *pendingRemote = {};
+                if (remote) {
+                    *pendingRemote = {dlg->address(), dlg->port(),
+                                      dlg->saveToken() ? dlg->token() : QString()};
+                } else {
+                    eMule::theUiState.setRemoteCore({});
+                    eMule::CoreAttachment::forgetRemoteInPrefs(prefsPath, dlg->address(), dlg->port());
+                    eMule::thePrefs.setIpcListenAddress(dlg->address());
+                    eMule::thePrefs.setIpcPort(dlg->port());
+                }
                 eMule::CoreAttachment::instance().setTarget(dlg->address(), dlg->port(), remote);
                 ipcClient.setAuthToken(dlg->token());
-                if (dlg->saveToken() && !dlg->token().isEmpty())
+                if (!remote && dlg->saveToken() && !dlg->token().isEmpty())
                     eMule::thePrefs.setIpcTokens({dlg->token()});
                 if (!remote)
                     startLocalCoreIfDown();
@@ -1608,7 +1639,11 @@ int main(int argc, char* argv[])
             eMule::ModalHost::open(dlg);   // usable over Options too
         };
         QObject::connect(&ipcClient, &eMule::IpcClient::connected,
-                         &mainWindow, [&ipcClient, lastCore, connectDlg]() {
+                         &mainWindow, [&ipcClient, lastCore, connectDlg, pendingRemote]() {
+            if (!pendingRemote->host.isEmpty()) {
+                eMule::theUiState.setRemoteCore(*pendingRemote);
+                *pendingRemote = {};
+            }
             *lastCore = {ipcClient.daemonHost(), ipcClient.daemonPort(), ipcClient.authToken()};
             // Back by auto-reconnect or retry: the dialog has nothing left to ask
             if (auto dlg = *connectDlg) {
@@ -1645,6 +1680,8 @@ int main(int argc, char* argv[])
                 eMule::logWarning(QStringLiteral("Daemon not reachable (%1)").arg(error));
                 if (ipcClient.daemonRestarting())
                     return;   // it starts itself again
+                if (eMule::CoreAttachment::instance().isRemote())
+                    return;   // switched to a remote core meanwhile: nothing to launch here
                 // Ours and never lost: it was launched and has not come up. Not twice.
                 if (*weOwnDaemon && !*daemonLost)
                     return;
@@ -1742,9 +1779,9 @@ int main(int argc, char* argv[])
             using eMule::Ipc::NotifierEvent;
             const auto kind = static_cast<NotifierEvent>(msg.fieldInt(0));
             const bool added = kind == NotifierEvent::DownloadAdded;
+            const QCborArray exposed = kind == NotifierEvent::Ed3kAnonExposed ? msg.fieldArray(2) : QCborArray();
             const eMule::NotifierText note = eMule::notifierEventText(
-                kind, msg.fieldString(1), added ? msg.fieldInt(2) : 0,
-                kind == NotifierEvent::Ed3kAnonExposed ? msg.fieldString(2) : QString());
+                kind, msg.fieldString(1), added ? msg.fieldInt(2) : exposed.at(1).toInteger(), exposed.at(0).toString());
             const bool wanted = added ? eMule::thePrefs.notifyOnDownloadAdded()
                               : note.urgent ? eMule::thePrefs.notifyOnUrgent()
                                             : eMule::thePrefs.notifyOnDownloadFinished();
@@ -2014,14 +2051,16 @@ int main(int argc, char* argv[])
             if (launchesCore) {
                 probes.coreAlive = [&ipcClient, weOwnDaemon, daemonPid] {
                     // Unknown pid (console start), not ours, or restarting itself
-                    if (!*weOwnDaemon || *daemonPid <= 0 || ipcClient.daemonRestarting())
+                    if (!*weOwnDaemon || *daemonPid <= 0 || ipcClient.daemonRestarting()
+                        || eMule::CoreAttachment::instance().isRemote())
                         return true;
                     return processAlive(*daemonPid);
                 };
             }
             if (!isRemote) {
                 probes.portFree = [] {
-                    return ipcPortFree(eMule::thePrefs.ipcListenAddress(), eMule::thePrefs.ipcPort());
+                    return !eMule::CoreAttachment::instance().isRemote()
+                        && ipcPortFree(eMule::thePrefs.ipcListenAddress(), eMule::thePrefs.ipcPort());
                 };
             }
             startWatch->setProbes(std::move(probes));
@@ -2030,7 +2069,7 @@ int main(int argc, char* argv[])
             // then wait for it afresh. Shared by Retry and the one automatic relaunch.
             const auto relaunchCore = [&ipcClient, startWatch, launchesCore, daemonPath,
                                        weOwnDaemon, daemonLost, daemonPid] {
-                if (launchesCore
+                if (launchesCore && !eMule::CoreAttachment::instance().isRemote()
                     && ipcPortFree(eMule::thePrefs.ipcListenAddress(), eMule::thePrefs.ipcPort())
                     && launchDaemon(daemonPath, false, *daemonPid)) {
                     *weOwnDaemon = true;
@@ -2121,8 +2160,19 @@ int main(int argc, char* argv[])
     // Only save preferences when connected to a remote daemon — the GUI owns
     // its local copy in that scenario.  When connected to a local daemon we
     // launched, the daemon is the sole writer of preferences.yml.
-    if (isRemote)
+    // A core picked in this GUI leaves the file alone: it is the local core's profile.
+    if (isRemote && !savedRemote && eMule::CoreAttachment::instance().isRemote()) {
         eMule::thePrefs.save();
+    } else if (savedRemote && !eMule::AppConfig::coreRunningFor(configDir)) {
+        // Only what the next GUI start reads before it connects
+        eMule::Preferences own;
+        if (own.load(prefsPath)) {
+            own.setStartMinimized(eMule::thePrefs.startMinimized());
+            own.setShowSplashScreen(eMule::thePrefs.showSplashScreen());
+            own.setLogFont(eMule::thePrefs.logFont());
+            own.save();
+        }
+    }
 
     // uistate.yml, StoredSearches.json: queued, on disk before the process goes
     eMule::BackgroundFileWriter::instance().flush();

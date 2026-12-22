@@ -562,9 +562,12 @@ QStringList HosterUploadsPanel::selectedLinks() const
 QStringList HosterUploadsPanel::selectedJobIds() const
 {
     QStringList ids;
+    QSet<QString> seen;   // a long selection: no search of the list per row
     for (QTreeWidgetItem* row : m_tree->selectedItems())
-        if (const QString id = row->data(ColName, kJobIdRole).toString(); !id.isEmpty() && !ids.contains(id))
+        if (const QString id = row->data(ColName, kJobIdRole).toString(); !id.isEmpty() && !seen.contains(id)) {
+            seen.insert(id);
             ids << id;
+        }
     return ids;
 }
 

@@ -289,11 +289,14 @@ QWidget* ClientDetailDialog::buildContent(const QCborMap& d)
         addGridRow(grid, 4, 2, tr("Identification"),
                    !creditsKnown ? unknown
                    : ident == QLatin1String("ok") ? tr("Successful")
+                   : ident == QLatin1String("pending") ? tr("Pending")
                    : ident == QLatin1String("failed") ? tr("Invalid")
                    : tr("Not supported or disabled"),
                    tr("Secure identification: the client proved with its public key that it owns "
                       "its user hash.\n"
                       "Successful: credits are given to it.\n"
+                      "Pending: not checked yet since the core started (e.g. a restored queue "
+                      "entry), or the client has not answered yet. No credits until it is.\n"
                       "Invalid: the proof failed, no credits.\n"
                       "Not supported or disabled: no proof, credits are still given, "
                       "but the user hash is not protected."));

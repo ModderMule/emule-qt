@@ -24,7 +24,8 @@ struct NotifierText {
     QString text;
 };
 
-/// @p total: DownloadAdded only, how many were added (arg lists the first few)
+/// @p total: DownloadAdded: how many were added (arg lists the first few);
+///           Ed3kAnonExposed: how many files besides arg
 /// @p arg2: Ed3kAnonExposed only, the other networks (empty: eD2K/Kad)
 [[nodiscard]] inline NotifierText notifierEventText(Ipc::NotifierEvent kind, const QString& arg,
                                                    qint64 total = 0, const QString& arg2 = {})
@@ -53,11 +54,15 @@ struct NotifierText {
         return {true, QCoreApplication::translate("Notifier", "Port not available"),
                 QCoreApplication::translate("Notifier", "Fatal Error: Unable to create socket on port %1").arg(arg)};
     case Ipc::NotifierEvent::Ed3kAnonExposed:     // ed3k hops.md §1: no MFC counterpart
-        return {true, QCoreApplication::translate("Notifier", "Hidden file not hidden"),
-                QCoreApplication::translate("Notifier", "\"%1\" is shared on ed3k under the anonymous key but also "
-                                                        "on %2, where peers see your address next to it. Stop it "
-                                                        "there, or move it to the node key in Shared Files.")
-                    .arg(arg, arg2.isEmpty() ? QStringLiteral("eD2K/Kad") : arg2)};
+    {
+        QString text = QCoreApplication::translate("Notifier", "\"%1\" is shared on ed3k under the anonymous key but also "
+                                                               "on %2, where peers see your address next to it. Stop it "
+                                                               "there, or move it to the node key in Shared Files.")
+                           .arg(arg, arg2.isEmpty() ? QStringLiteral("eD2K/Kad") : arg2);
+        if (total > 0)
+            text += u'\n' + QCoreApplication::translate("Notifier", "... and %n more", nullptr, static_cast<int>(total));
+        return {true, QCoreApplication::translate("Notifier", "Hidden file not hidden"), text};
+    }
     case Ipc::NotifierEvent::Ed3kDeclinedAdded:   // ed3k declined-records.md §2: no MFC counterpart
         return {true, QCoreApplication::translate("Notifier", "Declined file added paused"),
                 QCoreApplication::translate("Notifier", "\"%1\" is in your declined records list. It was added "

@@ -1657,6 +1657,7 @@ void IpcClientHandler::handleStartSearch(const IpcMessage& msg)
     if (canBlendMetaSearch(params.type))
         params.blendMeta = static_cast<uint8>(msg.fieldInt(14) & (kBlendMetaUsenet | kBlendMetaTorrent | kBlendMetaWeb));
     params.targetKeyword = msg.fieldString(15).trimmed();
+    params.ed3kIndexOnly = isEd3kSearchType(params.type) && msg.fieldInt(16) != 0;
 
     // Shared with REST and the web interface: search/SearchStarter.
     const SearchStartResult outcome = startSearch(*theApp.searchList, params);
@@ -6377,37 +6378,18 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
 // handleGetCollectionInfo
 // ---------------------------------------------------------------------------
 
-void IpcClientHandler::handleGetCollectionInfo(const IpcMessage& msg)
+namespace {
+QCborMap collectionInfo(const Collection& coll)
 {
-    const QString hash = msg.fieldString(0);
-    if (hash.size() != 32) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Invalid hash")));
-        return;
-    }
-
-    if (!theApp.sharedFileList) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 503, QStringLiteral("Shared list unavailable")));
-        return;
-    }
-
-    const QByteArray hashBytes = QByteArray::fromHex(hash.toLatin1());
-    KnownFile* kf = theApp.sharedFileList->getFileByID(
-        reinterpret_cast<const uint8*>(hashBytes.constData()));
-    if (!kf || !kf->collection()) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("No collection for this file")));
-        return;
-    }
-
-    const Collection* coll = kf->collection();
     QCborMap result;
-    result.insert(QStringLiteral("name"), coll->m_name);
-    result.insert(QStringLiteral("authorName"), coll->m_authorName);
-    result.insert(QStringLiteral("authorKeyHash"), coll->authorKeyHashString());
-    result.insert(QStringLiteral("authorKeyHex"), coll->authorKeyString());
-    result.insert(QStringLiteral("textFormat"), coll->m_textFormat);
+    result.insert(QStringLiteral("name"), coll.m_name);
+    result.insert(QStringLiteral("authorName"), coll.m_authorName);
+    result.insert(QStringLiteral("authorKeyHash"), coll.authorKeyHashString());
+    result.insert(QStringLiteral("authorKeyHex"), coll.authorKeyString());
+    result.insert(QStringLiteral("textFormat"), coll.m_textFormat);
 
     QCborArray filesArr;
-    for (const auto& [key, cf] : coll->files()) {
+    for (const auto& [key, cf] : coll.files()) {
         QCborMap fm;
         fm.insert(QStringLiteral("hash"), md4str(cf->fileHash()));
         fm.insert(QStringLiteral("fileName"), cf->fileName());
@@ -6415,8 +6397,55 @@ void IpcClientHandler::handleGetCollectionInfo(const IpcMessage& msg)
         filesArr.append(fm);
     }
     result.insert(QStringLiteral("files"), filesArr);
+    return result;
+}
+} // namespace
 
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(result)));
+void IpcClientHandler::handleGetCollectionInfo(const IpcMessage& msg)
+{
+    const QString hash = msg.fieldString(0);
+    if (hash.size() != 32 && hash.size() != 64) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Invalid hash")));
+        return;
+    }
+
+    if (hash.size() == 64) {
+        // ed3k root: whole file from the upload lists, read off the main thread (NAS)
+        QString path;
+        QString name;
+        if (!Ed3kUploadsBridge::fileOf(hash, path, name)) {
+            sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("No collection for this file")));
+            return;
+        }
+        QThreadPool::globalInstance()->start([self = QPointer<IpcClientHandler>(this), seqId = msg.seqId(),
+                                              path, name] {
+            Collection coll;
+            const bool ok = coll.initFromFile(path, name);
+            const QCborMap result = ok ? collectionInfo(coll) : QCborMap();
+            QMetaObject::invokeMethod(self, [self, seqId, ok, result] {
+                if (!self)
+                    return;
+                if (ok)
+                    self->sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(result)));
+                else
+                    self->sendMessage(IpcMessage::makeError(seqId, 404, QStringLiteral("No collection for this file")));
+            }, Qt::QueuedConnection);
+        });
+        return;
+    }
+
+    if (!theApp.sharedFileList) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 503, QStringLiteral("Shared list unavailable")));
+        return;
+    }
+    const QByteArray hashBytes = QByteArray::fromHex(hash.toLatin1());
+    const KnownFile* kf = theApp.sharedFileList->getFileByID(reinterpret_cast<const uint8*>(hashBytes.constData()));
+    const Collection* coll = kf ? kf->collection() : nullptr;
+    if (!coll) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("No collection for this file")));
+        return;
+    }
+    sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(collectionInfo(*coll))));
 }
 
 // ---------------------------------------------------------------------------
@@ -7623,6 +7652,8 @@ ops::Status IpcClientHandler::storeCategories(const QCborArray& incoming)
     if (usenet::theUsenetSession)
         usenet::theUsenetSession->remapCategories(oldToNew);
     remapFeedCategories(oldToNew);
+    // and the torrents (BT/categories.json while the engine is off)
+    BtBridge::remapCategories(oldToNew);
 
     thePrefs.setCategories(categories);
 

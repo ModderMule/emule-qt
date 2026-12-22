@@ -60,6 +60,7 @@ constexpr int kHashRunSaveDelayMs = 30'000;
 constexpr qint64 kSlowHashReadMs = 2 * 60 * 1000;
 /// queued `ed2k` ALIAS records per main-thread turn, and the pause between turns
 constexpr int kAliasBatch = 32;
+constexpr int kExposedQuietMs = 3000;   ///< a burst of tellExposed is over after this long without one
 constexpr int kAliasDrainMs = 20;
 /// unlisted cache entries checked for their file at most this often (off the main thread)
 constexpr qint64 kPruneEveryMs = 60 * 60 * 1000;
@@ -170,6 +171,9 @@ Ed3kShared::Ed3kShared(Ed3kSession& session, SharedFileSource& source, const QSt
     m_aliasDrain.setSingleShot(true);
     m_aliasDrain.setInterval(kAliasDrainMs);
     connect(&m_aliasDrain, &QTimer::timeout, this, &Ed3kShared::drainEd2kAliases);
+    m_exposedTimer.setSingleShot(true);
+    m_exposedTimer.setInterval(kExposedQuietMs);
+    connect(&m_exposedTimer, &QTimer::timeout, this, &Ed3kShared::tellExposedBurst);
     m_stoppedSave.setSingleShot(true);
     m_stoppedSave.setInterval(kHashRunSaveDelayMs);
     connect(&m_stoppedSave, &QTimer::timeout, this, &Ed3kShared::flushStoppedSave);
@@ -446,11 +450,18 @@ bool Ed3kShared::tellExposed(const ffi::Root& root, const QString& name, const Q
 {
     if (!m_exposedTold.insert(root).second)
         return false;
+    // a line and a pop-up per file of a share of 44000: the GUI drowned (report 100)
+    const bool burst = m_exposedTimer.isActive();
+    m_exposedTimer.start();
+    if (burst) {
+        Exposed& e = m_exposedBurst[networks];
+        e.name = name;
+        ++e.count;
+        return true;
+    }
     // was: "... is under the anonymous key and on %2 too: sources there show this address (hops.md §1). Remove it
     // there or move it to the node key."
-    logWarning(QStringLiteral("\"%1\" is shared on ed3k under the anonymous key but also on %2, where peers see "
-                              "this computer's address next to it. Stop it there, or move it to the node key in "
-                              "Shared Files.").arg(name, networks));
+    warnExposed(name, networks, 0);
     emit anonExposed(name, networks);
     return true;
 }
@@ -1124,6 +1135,22 @@ void Ed3kShared::publishEd2kAlias(File& f, const ffi::Root& root, std::uint64_t 
         logDebug([&]() -> QString { return QStringLiteral("ed2k record of \"%1\" not published (error %2)").arg(f.entry.name, errorName(ok.error())); });
         f.aliasWaits = ok.error() != ffi::Error::Malformed && ok.error() != ffi::Error::TooLarge;
         m_aliasBusy = m_aliasBusy || ok.error() == ffi::Error::Busy;
+    }
+}
+
+void Ed3kShared::warnExposed(const QString& name, const QString& networks, int more) const
+{
+    const QString others = more > 0 ? QStringLiteral(" (and %1 more file(s))").arg(more) : QString();
+    logWarning(QStringLiteral("\"%1\"%2 is shared on ed3k under the anonymous key but also on %3, where peers see "
+                              "this computer's address next to it. Stop it there, or move it to the node key in "
+                              "Shared Files.").arg(name, others, networks));
+}
+
+void Ed3kShared::tellExposedBurst()
+{
+    for (const auto& [networks, e] : std::exchange(m_exposedBurst, {})) {
+        warnExposed(e.name, networks, e.count - 1);
+        emit anonExposed(e.name, networks, e.count - 1);
     }
 }
 

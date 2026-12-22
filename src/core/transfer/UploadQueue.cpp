@@ -489,8 +489,9 @@ UpDownClient* UploadQueue::findBestClientInQueue()
 
     // Alternate only when both families actually have a candidate — otherwise fall
     // through to the plain best, so a slot is never held back for an absent family.
-    // Within one lane only: PowerShare goes first whatever the family.
+    // Within one lane only: PowerShare and preempted clients go first whatever the family.
     if (thePrefs.separateIPv6Queue() && bestV4 && bestV6
+        && bestV4->slotPreempted() == bestV6->slotPreempted()
         && bestV4->inPowerShareLane() == bestV6->inPowerShareLane())
         return m_lastSlotWasIPv6 ? bestV4 : bestV6;
 
@@ -509,14 +510,11 @@ bool UploadQueue::mayTakeSlot(const UpDownClient* client, uint64 curTick) const
 
 bool UploadQueue::powerShareCapped(uint64 curTick) const
 {
-    const auto held = std::ranges::count_if(m_uploadingList,
-                                            [](const UpDownClient* c) { return c->inPowerShareLane(); });
+    const auto held = powerShareSlotsHeld();
     if (held == 0)
         return false;
     const auto total = static_cast<std::ptrdiff_t>(m_uploadingList.size()) + 1;   // with the slot to give
-    const auto allowed = std::clamp<std::ptrdiff_t>(
-        total * static_cast<std::ptrdiff_t>(thePrefs.powerShareSlotPercent()) / 100, 1, total - 1);
-    if (held < allowed)
+    if (held < powerShareSlotsAllowed(total))
         return false;
     // Only for someone: no slot stays empty over it
     return std::ranges::any_of(m_waitingList, [&](const UpDownClient* c) {
@@ -1224,6 +1222,9 @@ bool UploadQueue::removeFromUploadQueue(UpDownClient* client, const QString& rea
     }
 
     m_uploadingList.erase(it);
+    if (m_preemptClient == client)
+        m_preemptClient = nullptr;
+    client->setSlotPreempted(false);
 
     if (m_diskIO)
         m_diskIO->releaseClient(client);
@@ -1444,6 +1445,17 @@ uint32 UploadQueue::datarateOver(uint32 windowMs) const
     return ms > 0 ? static_cast<uint32>(bytes * 1000 / ms) : 0;
 }
 
+uint32 UploadQueue::recentAverageDatarate() const
+{
+    if (m_recentAvgSamples.empty())
+        return 0;
+    const auto& [tick, bytes] = m_recentAvgSamples.front();
+    const uint64 ms = getTickCount() - tick;
+    if (ms < SEC2MS(30))
+        return 0;
+    return static_cast<uint32>((m_sentBytesTotal - bytes) * 1000 / ms);
+}
+
 void UploadQueue::updateDatarates()
 {
     const uint64 curTick = getTickCount();
@@ -1511,11 +1523,7 @@ bool UploadQueue::requeueFailedCallback(UpDownClient* client, const QString& rea
     // Not MFC: MFC drops a peer whose connect failed. This one we dialled out of turn, it
     // is still waiting on its side and would lose its place for nothing. The wait time
     // lives in its credits, so the rank is kept.
-    if (std::ranges::find(m_waitingList, client) == m_waitingList.end()) {
-        m_waitingList.push_back(client);
-        client->setUploadState(UploadState::OnUploadQueue);
-        emit clientAddedToQueue(client);
-    }
+    putBackInLine(client);
     return true;
 }
 
@@ -1563,6 +1571,7 @@ void UploadQueue::purgeStaleWaiters(uint64 curTick)
             continue;
         }
         cur->clearWaitStartTime();
+        cur->setSlotPreempted(false);
         it = m_waitingList.erase(it);
         cur->setUploadState(UploadState::None);
         cur->setAddNextConnect(false);
@@ -1639,6 +1648,57 @@ void UploadQueue::recycleDeadSlots(uint64 curTick)
         dead->sendOutOfPartReqsAndAddToWaitingQueue();
 }
 
+void UploadQueue::preemptForPowerShare(uint64 curTick)
+{
+    const auto mayLose = [](const UpDownClient* c) {
+        return c->uploadState() == UploadState::Uploading && c->socket() && !c->inPowerShareLane()
+            && !c->friendSlot() && !c->collectionUploadSlot() && !c->slotPreempted();
+    };
+    const auto findWaiter = [&]() -> UpDownClient* {
+        const auto total = static_cast<std::ptrdiff_t>(m_uploadingList.size());
+        if (total < 2 || powerShareSlotsHeld() >= powerShareSlotsAllowed(total))
+            return nullptr;
+        UpDownClient* best = nullptr;
+        uint64 bestScore = 0;
+        for (UpDownClient* c : m_waitingList) {
+            if (!c->inPowerShareLane() || !mayTakeSlot(c, curTick) || !c->isReachableForSlot())
+                continue;
+            if (const uint64 s = c->queueScore(); s > bestScore) {
+                bestScore = s;
+                best = c;
+            }
+        }
+        return best;
+    };
+
+    UpDownClient* const waiter = findWaiter();
+    if (!waiter || slotRoomLeft()) {
+        m_preemptClient = nullptr;
+        return;
+    }
+
+    if (!m_preemptClient || !mayLose(m_preemptClient)) {
+        const auto newest = std::find_if(m_uploadingList.rbegin(), m_uploadingList.rend(), mayLose);
+        m_preemptClient = newest != m_uploadingList.rend() ? *newest : nullptr;
+        m_preemptSince = curTick;
+        return;
+    }
+    if (curTick - m_preemptSince < kPreemptGraceMs)
+        return;
+
+    // The waiter first: if it can't be dialled nobody loses a slot for it.
+    if (!addUpNextClient(waiter))
+        return;
+    UpDownClient* const loser = m_preemptClient;   // null: the dial ended its slot
+    if (!loser || !removeFromUploadQueue(loser, QStringLiteral("Slot given to a PowerShare client")))
+        return;
+    loser->sendOutOfPartReqs();
+    loser->setSlotPreempted(true);
+    loser->setLastUpRequest(curTick);   // or a long slot counts as an hour of silence
+    putBackInLine(loser);
+    loser->sendRankingInfo();
+}
+
 void UploadQueue::process()
 {
     const uint64 curTick = getTickCount();
@@ -1705,6 +1765,12 @@ void UploadQueue::process()
         m_noCandidateWaiting = waiting;
     }
 
+    // After the promotion: a slot free anyway needs nobody to leave
+    if (curTick - m_lastPreemptCheck >= kPreemptCheckMs) {
+        m_lastPreemptCheck = curTick;
+        preemptForPowerShare(curTick);
+    }
+
     // Process each uploading client.
     //
     // Iterated over a snapshot because both removal paths below go through
@@ -1762,6 +1828,12 @@ void UploadQueue::process()
         uint64 sentBytes = m_throttler->getSentBytesSinceLastCallAndReset();
         m_averageDRList.push_back(sentBytes);
         m_averageDRSum += sentBytes;
+        m_sentBytesTotal += sentBytes;
+        if (m_recentAvgSamples.empty() || curTick >= m_recentAvgSamples.back().first + SEC2MS(5))
+            m_recentAvgSamples.emplace_back(curTick, m_sentBytesTotal);
+        while (m_recentAvgSamples.size() > 2
+               && curTick >= m_recentAvgSamples[1].first + kRecentAvgWindowMs)
+            m_recentAvgSamples.pop_front();
 
         // Discard overhead stat
         m_throttler->getSentBytesOverheadSinceLastCallAndReset();
@@ -2008,6 +2080,26 @@ void UploadQueue::dropSlotsServedOverEd3k()
         logDebug([&]() -> QString { return QStringLiteral("eD2K slot of %1 ended: served over ed3k").arg(cur->userName()); });
         removeFromUploadQueue(cur, QStringLiteral("Served over ed3k"));
     }
+}
+
+std::ptrdiff_t UploadQueue::powerShareSlotsHeld() const
+{
+    return std::ranges::count_if(m_uploadingList, [](const UpDownClient* c) { return c->inPowerShareLane(); });
+}
+
+std::ptrdiff_t UploadQueue::powerShareSlotsAllowed(std::ptrdiff_t total)
+{
+    return std::clamp<std::ptrdiff_t>(
+        total * static_cast<std::ptrdiff_t>(thePrefs.powerShareSlotPercent()) / 100, 1, total - 1);
+}
+
+void UploadQueue::putBackInLine(UpDownClient* client)
+{
+    if (isOnUploadQueue(client))
+        return;
+    m_waitingList.push_back(client);
+    client->setUploadState(UploadState::OnUploadQueue);
+    emit clientAddedToQueue(client);
 }
 
 } // namespace eMule

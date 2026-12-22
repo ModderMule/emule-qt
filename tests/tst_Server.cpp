@@ -32,6 +32,7 @@ private slots:
     void writeTags_ipv6RoundTrip();
     void writeTags_noIPv6TagForIPv4();
     void writeTags_metaApiRoundTrip();
+    void writeTags_ed3kLinkRoundTrip();
     void writeTags_natRendezvousRoundTrip();
 
     // Dual-stack (one row per server)
@@ -306,6 +307,27 @@ void tst_Server::writeTags_ipv6RoundTrip()
 // The Meta API a server announced in its ident survives a restart, so a Usenet /
 // torrent search can ask it without logging in again. String-named tags: MFC and
 // older builds skip what they do not know.
+void tst_Server::writeTags_ed3kLinkRoundTrip()
+{
+    // the index node a server names (ST_ED3K) survives a restart: server list icon
+    auto reload = [](const Server& original) {
+        SafeMemFile f;
+        const uint32 tagCount = original.writeTags(f);
+        f.seek(0, 0);
+        Server restored(0x01020304, 4661);
+        for (uint32 i = 0; i < tagCount; ++i) {
+            Tag tag(f, true);
+            restored.addTagFromFile(tag);
+        }
+        return restored;
+    };
+    Server original(0x01020304, 4661);
+    QVERIFY(reload(original).ed3kLink().isEmpty());
+    const QString link = QStringLiteral("ed3k:node?id=00112233445566778899aabbccddeeff&ep=192.0.2.1:4232");
+    original.setEd3kLink(link);
+    QCOMPARE(reload(original).ed3kLink(), link);
+}
+
 void tst_Server::writeTags_metaApiRoundTrip()
 {
     auto reload = [](const Server& original) {

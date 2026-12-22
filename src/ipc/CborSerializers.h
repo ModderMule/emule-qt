@@ -628,6 +628,11 @@ inline void insertDownloadSeed(QCborMap& m, const SearchFile& f)
     m.insert(QStringLiteral("noViewSharedFiles"), !c.viewSharedFilesSupport());
     if (const auto* uf = c.uploadFile()) {
         m.insert(QStringLiteral("uploadFileName"), uf->fileName());
+        // Preview / Open File of the upload lists (ext controls)
+        m.insert(QStringLiteral("uploadFileHash"), md4str(uf->fileHash()));
+        m.insert(QStringLiteral("uploadFilePartial"), uf->isPartFile());
+        if (!uf->isPartFile())
+            m.insert(QStringLiteral("uploadFilePath"), uf->filePath());
         m.insert(QStringLiteral("uploadFilePriority"), static_cast<int>(uf->upPriority()));
         m.insert(QStringLiteral("uploadFileAutoPriority"), uf->isAutoUpPriority());
         // Ratio / Session Ratio columns of the Uploading and On Queue lists
@@ -859,13 +864,15 @@ namespace eMule::Ipc {
 
     // Without credits MFC shows "?" for the totals, the modifier and the ident state
     m.insert(QStringLiteral("creditsKnown"), c.credits() != nullptr);
-    // Identification: "ok" | "failed" | "none". userAddress(), the key scoreRatio() uses.
+    // Identification: "ok" | "pending" | "failed" | "none". userAddress(), the key scoreRatio()
+    // uses. Not MFC (lumps IdNeeded into failed): a key from clients.met is unchecked until the
+    // peer's first connection this session, so a restored queue would read all "failed".
     if (c.credits()) {
         const char* ident = "none";
         if (app.clientCredits && app.clientCredits->cryptoAvailable()) {
             switch (c.credits()->currentIdentState(c.userAddress())) {
             case IdentState::Identified: ident = "ok"; break;
-            case IdentState::IdNeeded:
+            case IdentState::IdNeeded:   ident = "pending"; break;
             case IdentState::IdFailed:
             case IdentState::IdBadGuy:   ident = "failed"; break;
             default:                     break;

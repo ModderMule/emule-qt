@@ -368,9 +368,9 @@ void CoreNotifierBridge::onPortBindFailed(int port)
     raiseNotifierEvent(Ipc::NotifierEvent::PortBindFailed, QString::number(port));
 }
 
-void CoreNotifierBridge::onEd3kAnonExposed(const QString& name, const QString& networks)
+void CoreNotifierBridge::onEd3kAnonExposed(const QString& name, const QString& networks, int more)
 {
-    raiseNotifierEvent(Ipc::NotifierEvent::Ed3kAnonExposed, name, networks);
+    raiseNotifierEvent(Ipc::NotifierEvent::Ed3kAnonExposed, name, QCborArray{networks, more});
 }
 
 void CoreNotifierBridge::onEd3kDeclinedAdded(const QString& name)

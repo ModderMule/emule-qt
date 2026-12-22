@@ -640,9 +640,12 @@ void LinkGrabberPanel::onItemChanged(QTreeWidgetItem* row, int column)
 QList<qint64> LinkGrabberPanel::selectedLinkIds() const
 {
     QList<qint64> out;
-    const auto take = [&out](const QTreeWidgetItem* row) {
-        if (const qint64 id = row->data(ColName, kLinkIdRole).toLongLong(); id != 0 && !out.contains(id))
+    QSet<qint64> seen;   // a long selection: no search of the list per row
+    const auto take = [&out, &seen](const QTreeWidgetItem* row) {
+        if (const qint64 id = row->data(ColName, kLinkIdRole).toLongLong(); id != 0 && !seen.contains(id)) {
+            seen.insert(id);
             out << id;
+        }
     };
     for (QTreeWidgetItem* row : m_tree->selectedItems()) {
         take(row);
@@ -664,10 +667,13 @@ QList<qint64> LinkGrabberPanel::selectedPackageIds() const
 QList<qint64> LinkGrabberPanel::touchedPackageIds() const
 {
     QList<qint64> out;
+    QSet<qint64> seen;
     for (QTreeWidgetItem* row : m_tree->selectedItems()) {
         const QTreeWidgetItem* pkg = row->parent() ? row->parent() : row;
-        if (const qint64 id = pkg->data(ColName, kPackageIdRole).toLongLong(); id != 0 && !out.contains(id))
+        if (const qint64 id = pkg->data(ColName, kPackageIdRole).toLongLong(); id != 0 && !seen.contains(id)) {
+            seen.insert(id);
             out << id;
+        }
     }
     return out;
 }

@@ -820,33 +820,36 @@ void MainWindow::setEd2kStatus(bool connected, bool connecting, bool firewalled,
     m_ed2kLowID = lowID;
     updateNetworkStatsLabel();
 
+    // Pane shows the full state where it fits, else the network name; colour carries the state
+    QString state;
     if (connected) {
         // Orange for LowID, green for HighID — same convention as setKadStatus().
-        const QString label = lowID
+        state = lowID
             ? tr("eD2K: Connected (LowID)")
             : tr("eD2K: Connected");
-        m_statusEd2k->setText(label);
         setStatusRole(m_statusEd2k, static_cast<int>(lowID ? TextRole::Caution : TextRole::Good));
         m_connStatus->setEd2kState(lowID
             ? ConnectionStatusWidget::Firewalled
             : ConnectionStatusWidget::Connected);
     } else if (connecting) {
-        m_statusEd2k->setText(tr("eD2K: Connecting..."));
+        state = tr("eD2K: Connecting...");
         setStatusRole(m_statusEd2k, static_cast<int>(TextRole::Caution));
         m_connStatus->setEd2kState(ConnectionStatusWidget::Firewalled);
     } else if (m_netBlocked) {
-        m_statusEd2k->setText(tr("Blocked: network interface not available"));
+        state = tr("Blocked: network interface not available");
         setStatusRole(m_statusEd2k, static_cast<int>(TextRole::Error));
         m_connStatus->setEd2kState(ConnectionStatusWidget::Disconnected);
     } else if (m_connOffline) {
-        m_statusEd2k->setText(tr("eD2K: Offline (no internet connection)"));
+        state = tr("eD2K: Offline (no internet connection)");
         setStatusRole(m_statusEd2k, static_cast<int>(TextRole::Error));
         m_connStatus->setEd2kState(ConnectionStatusWidget::Disconnected);
     } else {
-        m_statusEd2k->setText(tr("eD2K: Disconnected"));
+        state = tr("eD2K: Disconnected");
         setStatusRole(m_statusEd2k, -1);
         m_connStatus->setEd2kState(ConnectionStatusWidget::Disconnected);
     }
+    m_ed2kPaneText = state;
+    updateNetworkPaneTexts();
     // MFC CMuleStatusBarCtrl::GetPaneToolTipText (MuleStatusBarCtrl.cpp:86-105)
     QString tip = m_netBlocked ? m_netBlockReason : QString();
     if (tip.isEmpty() && m_connOffline && !connected && !connecting)
@@ -855,7 +858,7 @@ void MainWindow::setEd2kStatus(bool connected, bool connecting, bool firewalled,
         tip = tr("eD2K Server: %1  (%2 Users)")
                   .arg(m_ed2kServerName, QLocale().toString(m_ed2kServerUsers));
     }
-    m_statusEd2k->setToolTip(tip);
+    m_statusEd2k->setToolTip(tip.isEmpty() ? state : state + QLatin1Char('\n') + tip);
     if constexpr (VpnPromo::kEnabled) {
         const auto pitch = lowID ? VpnPromo::Pitch::HighId : VpnPromo::Pitch::Anonymity;
         if (m_statusVpn) {
@@ -940,23 +943,26 @@ void MainWindow::setKadStatus(bool running, bool kadConnected, bool firewalled,
     if (m_transferPanel)
         m_transferPanel->setKadStatus(running, kadConnected);
 
+    // Pane shows the full state where it fits, else the network name; colour carries the state
     if (kadConnected && !firewalled) {
-        m_statusKad->setText(tr("Kad: Connected"));
+        m_kadPaneText = tr("Kad: Connected");
         setStatusRole(m_statusKad, static_cast<int>(TextRole::Good));
         m_connStatus->setKadState(ConnectionStatusWidget::Connected);
     } else if (kadConnected && firewalled) {
-        m_statusKad->setText(tr("Kad: Connected (Firewalled)"));
+        m_kadPaneText = tr("Kad: Connected (Firewalled)");
         setStatusRole(m_statusKad, static_cast<int>(TextRole::Caution));
         m_connStatus->setKadState(ConnectionStatusWidget::Firewalled);
     } else if (running) {
-        m_statusKad->setText(tr("Kad: Connecting..."));
+        m_kadPaneText = tr("Kad: Connecting...");
         setStatusRole(m_statusKad, static_cast<int>(TextRole::Caution));
         m_connStatus->setKadState(ConnectionStatusWidget::Firewalled);
     } else {
-        m_statusKad->setText(tr("Kad: Disconnected"));
+        m_kadPaneText = tr("Kad: Disconnected");
         setStatusRole(m_statusKad, -1);
         m_connStatus->setKadState(ConnectionStatusWidget::Disconnected);
     }
+    m_statusKad->setToolTip(m_kadPaneText);
+    updateNetworkPaneTexts();
     updateConnectButton();
     scheduleLowIdHint();
 }
@@ -1000,19 +1006,21 @@ void MainWindow::setEd3kStatus(const QCborMap& status)
     const bool natChecking = status.value(QStringLiteral("natChecking")).toInteger() != 0;
     const bool firewalled = !router && !natChecking && class4 != 1 && class6 != 1
         && (class4 > 1 || class6 > 1);
+    // Pane shows the full state where it fits, else the network name; colour carries the state
+    QString state;
     // if (contacts > 0 && !firewalled) {
     if (connected && !firewalled) {
-        m_statusEd3k->setText(tr("ed3k: Connected"));
+        state = tr("ed3k: Connected");
         setStatusRole(m_statusEd3k, static_cast<int>(TextRole::Good));
         m_statusEd3kIcon->setState(ConnectionStatusWidget::Connected);
     // } else if (contacts > 0) {
     } else if (connected) {
-        m_statusEd3k->setText(tr("ed3k: Connected (Firewalled)"));
+        state = tr("ed3k: Connected (Firewalled)");
         setStatusRole(m_statusEd3k, static_cast<int>(TextRole::Caution));
         m_statusEd3kIcon->setState(ConnectionStatusWidget::Firewalled);
     } else {
         // like Kad: connecting shows orange (as firewalled), too few answers yet
-        m_statusEd3k->setText(tr("ed3k: Connecting..."));
+        state = tr("ed3k: Connecting...");
         setStatusRole(m_statusEd3k, static_cast<int>(TextRole::Caution));
         // m_statusEd3kIcon->setState(ConnectionStatusWidget::Disconnected);
         m_statusEd3kIcon->setState(ConnectionStatusWidget::Firewalled);
@@ -1027,7 +1035,7 @@ void MainWindow::setEd3kStatus(const QCborMap& status)
     };
     const QString nodeId = status.value(QStringLiteral("nodeId")).toString();
     // was: m_statusEd3k->setToolTip(tr("ed3k node %1\nUDP port: ...").arg(...));
-    QString tip = tr("ed3k node %1\nUDP port: %2\nContacts: %3\nIPv4: %4\nIPv6: %5\nRouter: %6")
+    QString tip = state + QLatin1Char('\n') + tr("ed3k node %1\nUDP port: %2\nContacts: %3\nIPv4: %4\nIPv6: %5\nRouter: %6")
                       .arg(argStr(nodeId.left(8).toUpper()),
                            argStr(status.value(QStringLiteral("udpPort")).toInteger()),
                            argStr(contacts),
@@ -1054,6 +1062,8 @@ void MainWindow::setEd3kStatus(const QCborMap& status)
         tip += QLatin1Char('\n') + tr("hidden (%1/%2 paths)")
                                        .arg(argStr(hide.value(QStringLiteral("built")).toInteger()),
                                             argStr(hide.value(QStringLiteral("paths")).toInteger()));
+    m_ed3kPaneText = state;
+    updateNetworkPaneTexts();
     m_statusEd3k->setToolTip(tip);
     m_statusEd3kIcon->setToolTip(tip);
     m_statusEd3kIcon->show();
@@ -1674,6 +1684,12 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
     if (event->type() == QEvent::Show && obj != this && obj->isWidgetType()
         && windowFlags().testFlag(Qt::WindowStaysOnTopHint))
         liftAbovePinned(static_cast<QWidget*>(obj), true);
+    // status bar width or its panes changed: full network states or short names
+    if ((event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest)
+        && obj == statusBar()) {
+        updateNetworkPaneTexts();
+        return false;
+    }
     if (event->type() == QEvent::MouseButtonDblClick) {
         if (obj == m_statusEd3k) {
             showEd3kNetworkInfo();
@@ -2793,6 +2809,8 @@ void MainWindow::setupStatusBar()
     m_statusMsg->installEventFilter(this);
     // Clipped, as MFC's pane: sized to its text, a long log line widened the window
     m_statusMsg->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    // ...but never squeezed to nothing by the panes on the right: ~25 chars always show
+    m_statusMsg->setMinimumWidth(m_statusMsg->fontMetrics().averageCharWidth() * 25);
     sb->addWidget(m_statusMsg, 1);
 
     // Free space of the current window's save folder (#165, as qBittorrent's)
@@ -2824,11 +2842,13 @@ void MainWindow::setupStatusBar()
     updateTransferStateIcon(false, false);
 
     m_statusUpLabel = new QLabel(tr("Up: %1").arg(formatByteRate(0)));
+    shrinkableStatusLabel(m_statusUpLabel);
     udLayout->addWidget(m_statusUpLabel);
 
     udLayout->addWidget(new QLabel(QStringLiteral("|")));
 
     m_statusDownLabel = new QLabel(tr("Down: %1").arg(formatByteRate(0)));
+    shrinkableStatusLabel(m_statusDownLabel);
     udLayout->addWidget(m_statusDownLabel);
 
     m_statusUpDownWidget->installEventFilter(this);
@@ -2862,8 +2882,10 @@ void MainWindow::setupStatusBar()
             this, &MainWindow::showNetworkInfo);
     sb->addPermanentWidget(m_connStatus);
 
-    m_statusEd2k = new QLabel(tr("eD2K: Disconnected"), this);
+    m_statusEd2k = new QLabel(QStringLiteral("eD2K"), this);
+    m_statusEd2k->setToolTip(tr("eD2K: Disconnected"));
     m_statusEd2k->installEventFilter(this);
+    m_statusEd2k->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);   // the info panes give way first
     sb->addPermanentWidget(m_statusEd2k);
 
     // ToDo: VpnPromo status bar entry hidden for now, maybe show it again later
@@ -2877,8 +2899,10 @@ void MainWindow::setupStatusBar()
     //     sb->addPermanentWidget(m_statusVpn);
     // }
 
-    m_statusKad = new QLabel(tr("Kad: Disconnected"), this);
+    m_statusKad = new QLabel(QStringLiteral("Kad"), this);
+    m_statusKad->setToolTip(tr("Kad: Disconnected"));
     m_statusKad->installEventFilter(this);
+    m_statusKad->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);   // the info panes give way first
     sb->addPermanentWidget(m_statusKad);
 
     // ed3k node: no MFC original; shown like Kad's while it runs
@@ -2890,6 +2914,7 @@ void MainWindow::setupStatusBar()
     m_statusEd3k = new QLabel(this);
     m_statusEd3k->installEventFilter(this);
     m_statusEd3k->hide();
+    m_statusEd3k->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     sb->addPermanentWidget(m_statusEd3k);
 
     // Speed limits, right of the networks: double-click for the tray menu's sliders
@@ -2930,11 +2955,18 @@ void MainWindow::setupStatusBar()
     connect(m_ircPanel, &IrcPanel::unreadChanged, this, [this](bool unread) { setChatUnread(TabIRC, unread); });
     connect(m_ircPanel, &IrcPanel::messageArrived, this, [this](bool mention) { chatAttention(mention); });
 
-    // The texts clip in a narrow window instead of setting its minimum width (#271)
+    // The texts clip in a narrow window instead of setting its minimum width (#271);
+    // the network panes stay whole: full state where it fits, else the short name
     for (auto* label : sb->findChildren<QLabel*>()) {
+        if (label == m_statusEd2k || label == m_statusKad || label == m_statusEd3k)
+            continue;
         if (label->minimumWidth() == 0)
             label->setMinimumWidth(1);
     }
+    m_ed2kPaneText = tr("eD2K: Disconnected");
+    m_kadPaneText = tr("Kad: Disconnected");
+    sb->installEventFilter(this);
+    updateNetworkPaneTexts();
 }
 
 void MainWindow::requestEd3kStatus()
@@ -3684,14 +3716,23 @@ void MainWindow::updateTransferStateIcon(bool uploading, bool downloading)
 
 bool MainWindow::lowIdHintDue() const
 {
-    return m_firstStartWizardAllowed && !m_lowIdHintShown && !theUiState.lowIdHintDisabled()
-        && theUiState.startCount() >= 3
-        && m_kadConnected && m_kadFirewalled
-        // Kad's firewall check finished, never while one runs: its startup default and
-        // a check awaiting TCP acks both read firewalled
-        && m_kadFirewalledVerified
-        // and eD2K agrees with a Low ID, or no server
-        && (!m_ed2kConnected || m_ed2kLowID);
+    if (!m_firstStartWizardAllowed || m_lowIdHintShown || theUiState.lowIdHintDisabled()
+        || theUiState.startCount() < 3)
+        return false;
+    // Kad found us open: an eD2K Low ID is the server's callback failing, not our ports
+    if (m_kadConnected && !m_kadFirewalled)
+        return false;
+    // eD2K with a High ID disagrees
+    if (m_ed2kConnected && !m_ed2kLowID)
+        return false;
+    // eD2K Low ID is enough while Kad is off, connecting or still checking
+    return (m_ed2kConnected && m_ed2kLowID) || kadFirewalledVerified();
+}
+
+bool MainWindow::kadFirewalledVerified() const
+{
+    // only a finished check: its startup default and one awaiting TCP acks read firewalled
+    return m_kadConnected && m_kadFirewalled && m_kadFirewalledVerified;
 }
 
 void MainWindow::scheduleLowIdHint()
@@ -3718,9 +3759,16 @@ void MainWindow::scheduleLowIdHint()
 void MainWindow::showLowIdHint()
 {
     m_lowIdHintShown = true;
-    const QString cause = m_ed2kConnected
+    const bool ed2kLow = m_ed2kConnected && m_ed2kLowID;
+    const bool kadLow = kadFirewalledVerified();
+    logInfo(QStringLiteral("Low ID hint shown (eD2K Low ID: %1, Kad firewalled: %2)")
+                .arg(ed2kLow ? QStringLiteral("yes") : QStringLiteral("no"),
+                     kadLow ? QStringLiteral("yes") : QStringLiteral("no")));
+    const QString cause = ed2kLow && kadLow
         ? tr("Other clients cannot connect to you: eD2K gives you a Low ID and Kad "
              "reports you as firewalled.")
+        : ed2kLow
+        ? tr("Other clients cannot connect to you: eD2K gives you a Low ID.")
         : tr("Other clients cannot connect to you: Kad's firewall check reports you "
              "as firewalled.");
     QMessageBox box(QMessageBox::Information, tr("Low ID"),
@@ -3953,9 +4001,16 @@ QWidget* MainWindow::addStatusPane(const QString& icon, QLabel*& label)
     setSkinPixmap(iconLabel, icon);
     layout->addWidget(iconLabel);
     label = new QLabel(pane);
+    shrinkableStatusLabel(label);
     layout->addWidget(label);
     statusBar()->addPermanentWidget(pane);
     return pane;
+}
+
+void MainWindow::shrinkableStatusLabel(QLabel* label)
+{
+    // A narrow window clips these info panes (as MFC's) instead of the message or network panes
+    label->setMinimumWidth(label->fontMetrics().averageCharWidth() * 6);
 }
 
 void MainWindow::updateFreeSpaceLabel()
@@ -4174,6 +4229,41 @@ void MainWindow::applyToolbarKeyTips()
         action->setToolTip(show && !keys.isEmpty()
             ? QStringLiteral("%1 (%2)").arg(action->iconText(), keys.toString(QKeySequence::NativeText))
             : QString());
+    }
+}
+
+void MainWindow::updateNetworkPaneTexts()
+{
+    if (!m_statusEd2k || !m_statusKad || !m_statusEd3k)
+        return;
+    QStatusBar* sb = statusBar();
+    const std::pair<QLabel*, const QString*> panes[] = {
+        {m_statusEd2k, &m_ed2kPaneText}, {m_statusKad, &m_kadPaneText}, {m_statusEd3k, &m_ed3kPaneText}};
+    // full states fit when every other pane keeps its minimum (info panes clip first)
+    int need = 0;
+    for (QWidget* w : sb->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+        if (!w->isVisibleTo(sb))
+            continue;
+        need += 8;   // layout spacing, generous
+        const auto it = std::ranges::find(panes, w, [](const auto& p) { return static_cast<QWidget*>(p.first); });
+        if (it != std::end(panes)) {
+            const QFontMetrics fm = it->first->fontMetrics();
+            const int frame = it->first->sizeHint().width() - fm.horizontalAdvance(it->first->text());
+            need += fm.horizontalAdvance(*it->second) + frame;
+            continue;
+        }
+        const auto policy = w->sizePolicy().horizontalPolicy();
+        need += w->minimumWidth() > 0 ? w->minimumWidth()
+              : policy == QSizePolicy::Ignored ? 0
+              : (policy & QSizePolicy::ShrinkFlag) ? w->minimumSizeHint().width()
+              : w->sizeHint().width();
+    }
+    const bool full = need <= sb->width();
+    const QString names[] = {QStringLiteral("eD2K"), QStringLiteral("Kad"), QStringLiteral("ed3k")};
+    for (std::size_t i = 0; i < std::size(panes); ++i) {
+        const QString& text = full && !panes[i].second->isEmpty() ? *panes[i].second : names[i];
+        if (panes[i].first->text() != text)
+            panes[i].first->setText(text);
     }
 }
 

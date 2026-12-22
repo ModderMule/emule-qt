@@ -41,16 +41,19 @@ QCborMap DaemonTorrentWebBackend::details(const QString& id) const
 
 // ToDo: an "I2P only" choice in the web UI's add form (field 3 of AddTorrentFile/AddMagnet);
 // without it the daemon's btI2pOnlyNew default applies
-TorrentWebAddResult DaemonTorrentWebBackend::addTorrentFile(const QByteArray& data,
-                                                            const QString& savePath, bool paused)
+// fields 3-5 null: the daemon's defaults (I2P only, stop at metadata, every file)
+TorrentWebAddResult DaemonTorrentWebBackend::addTorrentFile(const QByteArray& data, const QString& savePath,
+                                                            bool paused, int category)
 {
-    return addResult(ask(IpcMsgType::AddTorrentFile, {data, savePath, paused}));
+    return addResult(ask(IpcMsgType::AddTorrentFile,
+                         {data, savePath, paused, QCborValue(), QCborValue(), QCborValue(), category}));
 }
 
-TorrentWebAddResult DaemonTorrentWebBackend::addMagnet(const QString& uri, const QString& savePath,
-                                                       bool paused)
+TorrentWebAddResult DaemonTorrentWebBackend::addMagnet(const QString& uri, const QString& savePath, bool paused,
+                                                       int category)
 {
-    return addResult(ask(IpcMsgType::AddMagnet, {uri, savePath, paused}));
+    return addResult(ask(IpcMsgType::AddMagnet,
+                         {uri, savePath, paused, QCborValue(), QCborValue(), QCborValue(), category}));
 }
 
 bool DaemonTorrentWebBackend::remove(const QString& id, bool deleteFiles)
@@ -89,6 +92,19 @@ bool DaemonTorrentWebBackend::setFilePriorities(const QString& id, const QList<i
 bool DaemonTorrentWebBackend::setOptions(const QString& id, const QCborMap& options)
 {
     return askBool(IpcMsgType::SetTorrentOptions, {id, options});
+}
+
+bool DaemonTorrentWebBackend::setCategory(const QStringList& ids, int category)
+{
+    return ask(IpcMsgType::SetTorrentCategory, {QCborArray::fromStringList(ids), category}).isInteger();
+}
+
+QCborMap DaemonTorrentWebBackend::options(const QStringList& ids) const
+{
+    // one field, the id list: {array} alone would copy the array as the field list
+    QCborArray fields;
+    fields.append(QCborArray::fromStringList(ids));
+    return ask(IpcMsgType::GetTorrentOptionsMany, fields).toMap();
 }
 
 bool DaemonTorrentWebBackend::addTrackers(const QString& id, const QStringList& urls)

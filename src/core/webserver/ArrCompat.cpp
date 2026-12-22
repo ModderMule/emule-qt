@@ -14,6 +14,7 @@
 #include <QXmlStreamWriter>
 
 #include <algorithm>
+#include <cmath>
 
 namespace eMule::arr {
 
@@ -136,6 +137,48 @@ QString qbitState(const DownloadState& s)
     if (s.datarate > 0)
         return QStringLiteral("downloading");
     return s.sources > 0 ? QStringLiteral("queuedDL") : QStringLiteral("stalledDL");
+}
+
+QString qbitTorrentState(const TorrentState& s)
+{
+    // qBittorrent 4.x names (paused*, not stopped*): what kQBitVersion claims
+    const auto up = [&s](const char* down, const char* seed) {
+        return QString::fromLatin1(s.complete ? seed : down);
+    };
+    if (s.error || s.btState == 8)
+        return QStringLiteral("error");
+    if (s.btState == 9)
+        return QStringLiteral("moving");
+    if (s.btState == 1 || s.btState == 6)
+        return up("checkingDL", "checkingUP");
+    if (s.paused || s.btState == 7)
+        return up("pausedDL", "pausedUP");
+    if (s.btState == 2)
+        return QStringLiteral("metaDL");
+    if (s.btState == 0)
+        return up("queuedDL", "queuedUP");
+    if (s.complete)
+        return s.rateUp > 0 ? QStringLiteral("uploading") : QStringLiteral("stalledUP");
+    return s.rateDown > 0 ? QStringLiteral("downloading") : QStringLiteral("stalledDL");
+}
+
+QString qbitTorrentHash(const QString& hashV1, const QString& hashV2)
+{
+    return (hashV1.isEmpty() ? hashV2.left(40) : hashV1).toLower();
+}
+
+double qbitLimit(int mode, double custom)
+{
+    return mode == 1 ? -1.0 : mode == 2 ? custom : -2.0;
+}
+
+std::pair<int, int> btLimit(double qbit, double scale, int least)
+{
+    if (qbit <= -2.0)
+        return {0, 0};
+    if (qbit < 0)
+        return {1, 0};
+    return {2, std::max(least, int(std::lround(qbit * scale)))};
 }
 
 // --- Torznab -------------------------------------------------------------------

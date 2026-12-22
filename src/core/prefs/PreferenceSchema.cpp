@@ -125,7 +125,7 @@ using Kind = PrefSpec::Kind;
     t << number("queueSize", 2000, 50000, "", "Upload queue length in clients.");
     t << number("uploadSlotTargetRate", 0, Preferences::kMaxUploadSlotTargetRate, "KiB/s",
                 "Target rate per upload slot; fewer slots at a higher rate. 0 = automatic, else 12 or more "
-                "(Options slider up to 256, 512 from a 500 Mbit/s upload line).");
+                "(Options slider up to 384, 1024 from a 500 Mbit/s upload line).");
     t << flag("uploadUnderfillSlots", "Open extra upload slots, up to twice the normal count, while the "
               "upload limit is not reached because the peers take too little.");
     t << number("powerShareMode", 0, 2, "", "PowerShare for shared files without a mode of their own: their "

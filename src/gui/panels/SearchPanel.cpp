@@ -278,6 +278,7 @@ void SearchPanel::applyDisplayOptions()
     rebuildMethodCombo();
     m_resultView->applyExtColumns(thePrefs.showExtControls());
     m_feedsBtn->setVisible(thePrefs.showExtControls());
+    updateIndexOnlyCheck();
 }
 
 void SearchPanel::setEd3kMethodVisible(bool visible)
@@ -513,6 +514,12 @@ QWidget* SearchPanel::createSearchBar()
     rebuildMethodCombo();
     connect(m_methodCombo, &QComboBox::currentIndexChanged, this, &SearchPanel::onMethodChanged);
     typeRow->addWidget(m_methodCombo);
+    // ed3k: skip the Kad walk, ask only the index node the eD2K server named (spec §11)
+    m_indexOnlyCheck = new QCheckBox(tr("Index node only"), container);
+    m_indexOnlyCheck->setToolTip(tr("Ask only the connected ed3k index node, no Kad walk. "
+                                    "Finds what was published to that node."));
+    typeRow->addWidget(m_indexOnlyCheck);
+    updateIndexOnlyCheck();
     m_resetBtn = new QPushButton(tr("&Reset"), container);
     connect(m_resetBtn, &QPushButton::clicked, this, [this] {
         onResetFilters();
@@ -798,6 +805,7 @@ void SearchPanel::sendSearchRequest(const SearchRequest& req)
     msg.append(req.artist);                               // field 13
     msg.append(static_cast<qint64>(req.blendMeta));       // field 14
     msg.append(req.targetKeyword);                        // field 15
+    msg.append(static_cast<qint64>(req.ed3kIndexOnly));   // field 16
 
     const QString expression = req.expression;
     const int method = req.method;
@@ -1400,6 +1408,8 @@ void SearchPanel::onResetFilters()
     m_seasonSpin->setValue(0);
     m_episodeSpin->setValue(0);
     m_imdbEdit->clear();
+    if (m_indexOnlyCheck)
+        m_indexOnlyCheck->setChecked(false);
 }
 
 void SearchPanel::onMethodChanged()
@@ -1413,6 +1423,7 @@ void SearchPanel::onMethodChanged()
     for (QWidget* w : std::as_const(m_indexerOnlyFilters))
         w->setVisible(indexer);
     updateNetworkChecks();
+    updateIndexOnlyCheck();
     onTypeChanged();
 }
 
@@ -3034,6 +3045,8 @@ QJsonObject requestToJson(const SearchRequest& req)
         o[QStringLiteral("episode")] = req.episode;
     if (!req.imdbId.isEmpty())
         o[QStringLiteral("imdbId")] = req.imdbId;
+    if (req.ed3kIndexOnly)
+        o[QStringLiteral("ed3kIndexOnly")] = true;
     return o;
 }
 
@@ -3057,6 +3070,7 @@ SearchRequest requestFromJson(const QJsonObject& o)
     req.season = o[QStringLiteral("season")].toInt();
     req.episode = o[QStringLiteral("episode")].toInt();
     req.imdbId = o[QStringLiteral("imdbId")].toString();
+    req.ed3kIndexOnly = o[QStringLiteral("ed3kIndexOnly")].toBool();
     return req;
 }
 
@@ -3627,6 +3641,8 @@ SearchRequest SearchPanel::requestFromUi() const
                       | (torrentResultsShown() ? kBlendMetaTorrent : 0)
                       | (m_showWebCheck->isChecked() ? kBlendMetaWeb : 0);
     }
+    // hidden: never sent, also when ticked before the method or ext controls changed
+    req.ed3kIndexOnly = m_indexOnlyCheck->isVisibleTo(this) && m_indexOnlyCheck->isChecked();
     return req;
 }
 
@@ -3658,6 +3674,7 @@ void SearchPanel::applyRequestToUi(const SearchRequest& req)
     m_titleEdit->setText(req.title);
     m_albumEdit->setText(req.album);
     m_artistEdit->setText(req.artist);
+    m_indexOnlyCheck->setChecked(req.ed3kIndexOnly);
 }
 
 void SearchPanel::showEvent(QShowEvent* event)
@@ -3668,6 +3685,9 @@ void SearchPanel::showEvent(QShowEvent* event)
     // them now so the list is current the moment it comes back on screen.
     drainDirtySearches();
     m_loadMoreTimer->start();
+    // the index node may have come or gone while hidden
+    if (m_indexNodeTimer && m_indexNodeTimer->isActive())
+        requestIndexNodeState();
 }
 
 void SearchPanel::updateSweepProgress()
@@ -4262,6 +4282,52 @@ QModelIndexList SearchPanel::selectedResultRows() const
 {
     const auto* sm = m_resultView->selectionModel();
     return sm ? sm->selectedRows() : QModelIndexList{};
+}
+
+void SearchPanel::updateIndexOnlyCheck()
+{
+    if (!m_indexOnlyCheck || !m_methodCombo)
+        return;
+    const auto method = static_cast<SearchType>(m_methodCombo->currentData().toInt());
+    const bool wanted = thePrefs.showExtControls() && isEd3kSearchType(method);
+    // no index node: the box would only refuse every search
+    m_indexOnlyCheck->setVisible(wanted && m_indexNodeUp);
+    if (!wanted) {
+        if (m_indexNodeTimer)
+            m_indexNodeTimer->stop();
+        return;
+    }
+    if (!m_indexNodeTimer) {
+        m_indexNodeTimer = new QTimer(this);
+        m_indexNodeTimer->setInterval(15'000);
+        connect(m_indexNodeTimer, &QTimer::timeout, this, [this] {
+            if (isVisible())
+                requestIndexNodeState();
+        });
+    }
+    if (!m_indexNodeTimer->isActive()) {
+        m_indexNodeTimer->start();
+        requestIndexNodeState();
+    }
+}
+
+void SearchPanel::requestIndexNodeState()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetNetworkInfo),
+                       [self = QPointer<SearchPanel>(this)](const Ipc::IpcMessage& resp) {
+        if (!self || resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0))
+            return;
+        const QCborMap ed3k = resp.fieldMap(1).value(QStringLiteral("ed3k")).toMap();
+        bool up = false;
+        for (const auto& v : ed3k.value(QStringLiteral("indexNodes")).toArray())
+            up = up || v.toMap().value(QStringLiteral("state")).toInteger() == 2;
+        if (up == self->m_indexNodeUp)
+            return;
+        self->m_indexNodeUp = up;
+        self->updateIndexOnlyCheck();
+    });
 }
 
 } // namespace eMule

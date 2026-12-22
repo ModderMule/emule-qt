@@ -50,6 +50,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QScrollBar>
+#include <QSet>
 #include <QHBoxLayout>
 #include <QSortFilterProxyModel>
 #include <QToolBar>
@@ -617,6 +618,7 @@ void UsenetPanel::restoreSelection(const SelectionState& state)
 QStringList UsenetPanel::selectedItemIds() const
 {
     QStringList ids;
+    QSet<QString> seen;   // a long selection: no search of the list per row
     const auto rows = m_view->selectionModel()->selectedIndexes();
     for (const QModelIndex& proxyIdx : rows) {
         if (proxyIdx.column() != 0)
@@ -626,8 +628,10 @@ QStringList UsenetPanel::selectedItemIds() const
         if (m_model->isFileRow(src))
             src = src.parent();
         const QString id = m_model->idAt(src.row());
-        if (!id.isEmpty() && !ids.contains(id))
+        if (!id.isEmpty() && !seen.contains(id)) {
+            seen.insert(id);
             ids << id;
+        }
     }
     return ids;
 }

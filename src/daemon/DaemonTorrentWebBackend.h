@@ -26,9 +26,10 @@ public:
     [[nodiscard]] QCborMap torrent(const QString& id) const override;
     [[nodiscard]] QCborMap details(const QString& id) const override;
 
-    TorrentWebAddResult addTorrentFile(const QByteArray& data, const QString& savePath,
-                                       bool paused) override;
-    TorrentWebAddResult addMagnet(const QString& uri, const QString& savePath, bool paused) override;
+    TorrentWebAddResult addTorrentFile(const QByteArray& data, const QString& savePath, bool paused,
+                                       int category) override;
+    TorrentWebAddResult addMagnet(const QString& uri, const QString& savePath, bool paused,
+                                  int category) override;
 
     bool remove(const QString& id, bool deleteFiles) override;
     bool pause(const QString& id) override;
@@ -38,6 +39,8 @@ public:
 
     bool setFilePriorities(const QString& id, const QList<int>& priorities) override;
     bool setOptions(const QString& id, const QCborMap& options) override;
+    bool setCategory(const QStringList& ids, int category) override;
+    [[nodiscard]] QCborMap options(const QStringList& ids) const override;
     bool addTrackers(const QString& id, const QStringList& urls) override;
     bool removeTrackers(const QString& id, const QStringList& urls) override;
 

@@ -191,7 +191,13 @@ private:
     void sendOpenFolder(const QString& hash);
     /// the download's file name; empty when not listed
     [[nodiscard]] QString fileNameOf(const QString& hash) const;
+    /// Upload lists (ext controls): Preview, and Open File once the upload file is complete.
+    void addUploadFileActions(QMenu& menu, const ClientListModel* model, const ClientRow* client);
     void sendPreview(const QString& hash);
+    /// Uploading / On Queue file: a download's Preview, else the shared file streamed
+    void previewUploadFile(const QString& hash, const QString& name, const QString& path);
+    /// Uploading / On Queue file, complete: opened from @p path (local core) or streamed
+    void openUploadFile(const QString& hash, const QString& name, const QString& path);
     /// Build the web-server HTTP streaming URL for a download (preview / remote open).
     /// Empty if the web server / stream token is unavailable.
     [[nodiscard]] QString streamUrl(const QString& hash) const;

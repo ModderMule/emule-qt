@@ -21,6 +21,7 @@
 
 #include <QCborMap>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -133,6 +134,7 @@ private slots:
     void newSharesGoAnonymousOldOnesKeepTheirKey();
     void movingAFileClosesItUnderTheOtherKey();
     void aNodeKeyJoinNeverTakesTheSharedFilesKey();
+    void aWholeShareMovedTellsOnce();
     void anAnonymousShareIsNotToldOnEd2kWhileEd2kIsOff();
     void aJoinsAnonSwitchTakesItsFilesAndSetAlong();
     void downloadsFollowTheSwitch();
@@ -454,6 +456,52 @@ void tst_Ed3kHide::movingAFileClosesItUnderTheOtherKey()
     QCOMPARE(*s.engine()->fileKey(root), std::optional(::ed3k::KeyKind::Node));
     QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4Of('m')), 5000);   // ALIAS queued
     shared.stop();
+    s.stop();
+}
+
+// report 100: a share of 44000 files moved to the anonymous key (and each start after it) blocked
+// the core for minutes and sent a warning and a pop-up per file
+void tst_Ed3kHide::aWholeShareMovedTellsOnce()
+{
+    const int n = std::max(3, qEnvironmentVariableIsSet("EMULE_STRESS_KEYMOVE") ? qEnvironmentVariableIntValue("EMULE_STRESS_KEYMOVE") : 200);
+    QTemporaryDir dir;
+    Ed3kSession s;
+    QVERIFY(s.start(loopback(dir.path())));
+    FakeSource src;
+    const auto md4 = [](int i) { return QByteArray::number(i).rightJustified(16, '0'); };
+    for (int i = 0; i < n; ++i) {
+        const QString name = QStringLiteral("Series part%1 common.bin").arg(i);
+        const QByteArray data = QByteArray::number(i).leftJustified(600, 'x');
+        QVERIFY(writeFile(QDir(dir.path()).filePath(name), data));
+        src.entries.push_back(SharedEntry{md4(i), QDir(dir.path()).filePath(name), name, std::uint64_t(data.size())});
+    }
+    auto shared = std::make_unique<Ed3kShared>(s, src, dir.path());
+    shared->start();   // hiding off: under the node key
+    QTRY_VERIFY_WITH_TIMEOUT(std::ranges::all_of(src.entries, [&](const auto& e) { return shared->rootOf(e.md4).has_value(); }), 200000);
+    s.setHideSettings(hidden());
+    QSignalSpy told(shared.get(), &Ed3kShared::anonExposed);
+    QElapsedTimer t;
+    t.start();
+    for (int i = 0; i < n; ++i)
+        QVERIFY(shared->moveFileKey(*shared->rootOf(md4(i)), ::ed3k::KeyKind::Anon, md4(i)));
+    qInfo("%d files moved in %lld ms", n, static_cast<long long>(t.elapsed()));
+    for (int i = 0; i < n; ++i)
+        QCOMPARE(shared->keyOfFile(md4(i)), std::optional(::ed3k::KeyKind::Anon));
+    // the first by name at once, the rest as one
+    QCOMPARE(told.count(), 1);
+    QCOMPARE(told.at(0).at(2).toInt(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(told.count(), 2, 10000);
+    QCOMPARE(told.at(1).at(1).toString(), QStringLiteral("eD2K/Kad"));
+    QCOMPARE(told.at(1).at(2).toInt(), n - 2);
+    // the restart: every file taken back, then shared again in one pass
+    t.start();
+    shared->stop();
+    qInfo("stopped in %lld ms", static_cast<long long>(t.restart()));
+    shared->start();
+    qInfo("started in %lld ms", static_cast<long long>(t.elapsed()));
+    QVERIFY(std::ranges::all_of(src.entries, [&](const auto& e) { return shared->rootOf(e.md4).has_value(); }));
+    QCOMPARE(shared->keyOfFile(md4(n - 1)), std::optional(::ed3k::KeyKind::Anon));
+    shared.reset();
     s.stop();
 }
 

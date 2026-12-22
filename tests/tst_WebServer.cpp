@@ -46,6 +46,7 @@
 
 #include <QCborArray>
 #include <QCborMap>
+#include <QHash>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
@@ -247,8 +248,11 @@ public:
     TorrentWebAddResult nextAdd;
     QByteArray lastFile;
     QString lastMagnet;
+    QString lastSavePath;
     bool lastPaused = false;
-    QCborMap options{{QStringLiteral("downloadLimitKb"), 0}, {QStringLiteral("uploadLimitKb"), 0},
+    int lastCategory = -1;
+    QHash<QString, int> categories;
+    QCborMap optionMap{{QStringLiteral("downloadLimitKb"), 0}, {QStringLiteral("uploadLimitKb"), 0},
                      {QStringLiteral("maxPeers"), 0},        {QStringLiteral("ratioMode"), 0},
                      {QStringLiteral("ratioPercent"), 100},  {QStringLiteral("seedTimeMode"), 0},
                      {QStringLiteral("seedTimeMinutes"), 60}};
@@ -270,14 +274,21 @@ public:
                     {QStringLiteral("done"), 40}, {QStringLiteral("hasMetadata"), true},
                     {QStringLiteral("rateDown"), 500}, {QStringLiteral("rateUp"), 0},
                     {QStringLiteral("paused"), false}, {QStringLiteral("error"), QString()},
-                    {QStringLiteral("pieceMap"), QByteArray(4, '\x80')}};
+                    {QStringLiteral("pieceMap"), QByteArray(4, '\x80')},
+                    {QStringLiteral("hashV1"), QString(40, QLatin1Char('a'))},
+                    {QStringLiteral("savePath"), QStringLiteral("/dl")},
+                    {QStringLiteral("category"), categories.value(id)}};
         if (id == idB())
             return {{QStringLiteral("id"), id}, {QStringLiteral("name"), QStringLiteral("Beta")},
                     {QStringLiteral("state"), 5}, {QStringLiteral("size"), 50}, {QStringLiteral("numFiles"), 1},
                     {QStringLiteral("done"), 50}, {QStringLiteral("hasMetadata"), true},
                     {QStringLiteral("rateDown"), 0}, {QStringLiteral("rateUp"), 0},
                     {QStringLiteral("paused"), false}, {QStringLiteral("error"), QString()},
-                    {QStringLiteral("pieceMap"), QByteArray(4, '\xff')}};
+                    {QStringLiteral("pieceMap"), QByteArray(4, '\xff')},
+                    {QStringLiteral("hashV1"), QString(40, QLatin1Char('b'))},
+                    {QStringLiteral("savePath"), QStringLiteral("/dl")},
+                    {QStringLiteral("uploaded"), 100}, {QStringLiteral("downloaded"), 50},
+                    {QStringLiteral("category"), categories.value(id)}};
         return {};
     }
     QCborMap details(const QString& id) const override
@@ -299,19 +310,40 @@ public:
                                                               {QStringLiteral("flags"), QStringLiteral("DE")}}}},
                 {QStringLiteral("trackers"), trackers},
                 {QStringLiteral("availabilityMap"), QByteArray(4, '\x02')},
-                {QStringLiteral("options"), options}};
+                {QStringLiteral("options"), optionMap}};
     }
-    TorrentWebAddResult addTorrentFile(const QByteArray& data, const QString&, bool paused) override
+    TorrentWebAddResult addTorrentFile(const QByteArray& data, const QString& savePath, bool paused,
+                                       int category) override
     {
         lastFile = data;
+        lastSavePath = savePath;
         lastPaused = paused;
+        lastCategory = category;
         return nextAdd;
     }
-    TorrentWebAddResult addMagnet(const QString& uri, const QString&, bool paused) override
+    TorrentWebAddResult addMagnet(const QString& uri, const QString& savePath, bool paused, int category) override
     {
         lastMagnet = uri;
+        lastSavePath = savePath;
         lastPaused = paused;
+        lastCategory = category;
         return nextAdd;
+    }
+    bool setCategory(const QStringList& ids, int category) override
+    {
+        for (const QString& id : ids)
+            categories[id] = category;
+        calls << QStringLiteral("category:%1:%2").arg(ids.join(u','), QString::number(category));
+        return true;
+    }
+    QCborMap options(const QStringList& ids) const override
+    {
+        QCborMap out;
+        for (const QString& id : ids) {
+            if (!torrent(id).isEmpty())
+                out.insert(id, optionMap);
+        }
+        return out;
     }
     bool remove(const QString& id, bool deleteFiles) override
     {
@@ -329,7 +361,7 @@ public:
     }
     bool setOptions(const QString&, const QCborMap& o) override
     {
-        options = o;
+        optionMap = o;
         return true;
     }
     bool addTrackers(const QString&, const QStringList& urls) override
@@ -873,6 +905,9 @@ private slots:
     void webOptionsForm_savesOrChangesNothing();
     void rest_emptyApiKeyLetsNobodyIn();
     void arr_qbitLoginAndTorznab();
+#ifdef EMULE_HAVE_BITTORRENT
+    void arr_qbitRealTorrents();
+#endif
     void rest_patchPreferencesIsAllOrNothing();
     void rest_patchPortsReportsListenPorts();
     void rest_patchReportsRatioCappedDownload();
@@ -1915,9 +1950,10 @@ void tst_WebServer::arr_qbitLoginAndTorznab()
     QCOMPARE(info.statusCode, 200);
     QVERIFY(QJsonDocument::fromJson(info.rawBody).isArray());
     const auto prefs = sendRaw(port, "GET", QStringLiteral("/api/v2/app/preferences"), {}, {}, session);
-    QCOMPARE(QJsonDocument::fromJson(prefs.rawBody).object().value(QLatin1StringView("max_ratio_enabled")).toBool(true),
-             false);
-    // a real torrent is no eD2K file
+    // the BitTorrent seed limits stand for a torrent's "global" (-2) limits
+    QCOMPARE(QJsonDocument::fromJson(prefs.rawBody).object().value(QLatin1StringView("max_ratio_enabled")).toBool(),
+             m_preferences->btSeedRatioPercent() > 0);
+    // a real torrent while BitTorrent is not there
     const auto add = sendRaw(port, "POST", QStringLiteral("/api/v2/torrents/add"),
                              "urls=" + QUrl::toPercentEncoding(QStringLiteral("magnet:?xt=urn:btih:%1&xl=5")
                                                                    .arg(QString(40, u'a'))), form, session);
@@ -1940,6 +1976,115 @@ void tst_WebServer::arr_qbitLoginAndTorznab()
     QVERIFY(feed.rawBody.contains("value=\"5030\""));
     server->stop();
 }
+
+#ifdef EMULE_HAVE_BITTORRENT
+void tst_WebServer::arr_qbitRealTorrents()
+{
+    // Arr's category (the fake ApiBackend creates none in the preferences)
+    const QList<DownloadCategory> categoriesBefore = m_preferences->categories();
+    const auto restore = qScopeGuard([&] { m_preferences->setCategories(categoriesBefore); });
+    QList<DownloadCategory> categories = categoriesBefore;
+    if (categories.isEmpty())
+        categories.append(DownloadCategory{});
+    DownloadCategory tv;
+    tv.title = QStringLiteral("tv-sonarr");
+    categories.append(tv);
+    m_preferences->setCategories(categories);
+    const int sonarr = int(categories.size()) - 1;
+
+    FakeTorrentBackend fake;
+    auto server = startServer(false, false, {}, [&fake](WebServer& s, WebServerConfig& config) {
+        config.arrApiEnabled = true;
+        s.setTorrentBackend(&fake);
+    });
+    const uint16 port = server->port();
+    const QByteArray form = "application/x-www-form-urlencoded";
+    const QList<std::pair<QByteArray, QByteArray>> key{{"X-Api-Key", m_apiKey.toUtf8()}};
+    const QString hashA(40, u'a');
+    const QString hashB(40, u'b');
+    const auto rowsOf = [&](const QString& query) {
+        const auto r = sendRaw(port, "GET", QStringLiteral("/api/v2/torrents/info") + query, {}, {}, key);
+        return QJsonDocument::fromJson(r.rawBody).array();
+    };
+    const auto post = [&](const QString& path, const QByteArray& body) {
+        return sendRaw(port, "POST", QStringLiteral("/api/v2/torrents/") + path, body, form, key);
+    };
+
+    // both torrents listed with their own hashes; A downloads, B seeds
+    QJsonArray rows = rowsOf({});
+    QJsonObject a;
+    QJsonObject b;
+    for (const QJsonValue& v : rows) {
+        const QJsonObject o = v.toObject();
+        if (o.value(QLatin1StringView("hash")).toString() == hashA)
+            a = o;
+        if (o.value(QLatin1StringView("hash")).toString() == hashB)
+            b = o;
+    }
+    QVERIFY2(!a.isEmpty() && !b.isEmpty(), QJsonDocument(rows).toJson());
+    QCOMPARE(a.value(QLatin1StringView("state")).toString(), QStringLiteral("downloading"));
+    QCOMPARE(a.value(QLatin1StringView("progress")).toDouble(), 0.4);
+    QCOMPARE(b.value(QLatin1StringView("state")).toString(), QStringLiteral("stalledUP"));
+    QCOMPARE(b.value(QLatin1StringView("ratio")).toDouble(), 2.0);
+    QCOMPARE(b.value(QLatin1StringView("ratio_limit")).toDouble(), -2.0);   // global
+    QCOMPARE(b.value(QLatin1StringView("content_path")).toString(), QDir::toNativeSeparators(QStringLiteral("/dl/Beta")));
+    QCOMPARE(rowsOf(QStringLiteral("?filter=completed")).size(), 1);
+    QCOMPARE(rowsOf(QStringLiteral("?hashes=") + hashA).size(), 1);
+
+    // a magnet in Arr's category: created, then given to the engine with the save path
+    fake.nextAdd = {TorrentWebAddOutcome::Added, FakeTorrentBackend::idA(), {}};
+    const QString magnet = QStringLiteral("magnet:?xt=urn:btih:%1&dn=Show.S01E01").arg(QString(40, u'c'));
+    QCOMPARE(post(QStringLiteral("add"), "category=tv-sonarr&savepath=%2Fmedia&urls=" + QUrl::toPercentEncoding(magnet))
+                 .rawBody, QByteArray("Ok."));
+    QCOMPARE(fake.lastMagnet, magnet);
+    QCOMPARE(fake.lastSavePath, QStringLiteral("/media"));
+    QCOMPARE(fake.lastCategory, sonarr);
+
+    // a .torrent upload, already there in another category: moved to Arr's
+    const QByteArray torrent = QByteArrayLiteral("d4:infod4:name1:xee");
+    const QByteArray boundary = "----arr";
+    fake.nextAdd = {TorrentWebAddOutcome::Duplicate, FakeTorrentBackend::idB(), {}};
+    const auto upload = sendRaw(port, "POST", QStringLiteral("/api/v2/torrents/add"),
+                                multipartBody(boundary, {{"category", "tv-sonarr"}}, {{"torrents", "x.torrent", torrent}}),
+                                "multipart/form-data; boundary=" + boundary, key);
+    QCOMPARE(upload.rawBody, QByteArray("Ok."));
+    QCOMPARE(fake.lastFile, torrent);
+    QCOMPARE(fake.categories.value(FakeTorrentBackend::idB()), sonarr);
+    QCOMPARE(rowsOf(QStringLiteral("?category=tv-sonarr")).size(), 1);
+
+    // engine refuses: Fails.
+    fake.nextAdd = {TorrentWebAddOutcome::Invalid, {}, QStringLiteral("bad")};
+    QCOMPARE(post(QStringLiteral("add"), "urls=" + QUrl::toPercentEncoding(magnet)).rawBody, QByteArray("Fails."));
+
+    // actions reach the engine by hash
+    fake.calls.clear();
+    post(QStringLiteral("pause"), "hashes=" + hashA.toUtf8());
+    post(QStringLiteral("resume"), "hashes=" + hashA.toUtf8());
+    post(QStringLiteral("setCategory"), "category=&hashes=" + hashB.toUtf8());
+    post(QStringLiteral("delete"), "deleteFiles=true&hashes=" + hashB.toUtf8());
+    QCOMPARE(fake.calls, (QStringList{QStringLiteral("pause:") + FakeTorrentBackend::idA(),
+                                      QStringLiteral("resume:") + FakeTorrentBackend::idA(),
+                                      QStringLiteral("category:%1:0").arg(FakeTorrentBackend::idB()),
+                                      QStringLiteral("remove:%1:true").arg(FakeTorrentBackend::idB())}));
+
+    // seed limits: ratio 1.5, no time limit
+    post(QStringLiteral("setShareLimits"), "ratioLimit=1.5&seedingTimeLimit=-1&hashes=" + hashB.toUtf8());
+    QCOMPARE(fake.optionMap.value(QStringLiteral("ratioMode")).toInteger(), 2);
+    QCOMPARE(fake.optionMap.value(QStringLiteral("ratioPercent")).toInteger(), 150);
+    QCOMPARE(fake.optionMap.value(QStringLiteral("seedTimeMode")).toInteger(), 1);
+    const auto props = sendRaw(port, "GET", QStringLiteral("/api/v2/torrents/properties?hash=") + hashB, {}, {}, key);
+    QCOMPARE(QJsonDocument::fromJson(props.rawBody).object().value(QLatin1StringView("name")).toString(),
+             QStringLiteral("Beta"));
+    const auto files = sendRaw(port, "GET", QStringLiteral("/api/v2/torrents/files?hash=") + hashA, {}, {}, key);
+    QCOMPARE(QJsonDocument::fromJson(files.rawBody).array().size(), 3);
+
+    // BitTorrent off: no rows, adds fail
+    fake.isRunning = false;
+    QVERIFY(rowsOf({}).isEmpty());
+    QCOMPARE(post(QStringLiteral("add"), "urls=" + QUrl::toPercentEncoding(magnet)).rawBody, QByteArray("Fails."));
+    server->stop();
+}
+#endif
 
 void tst_WebServer::rest_emptyApiKeyLetsNobodyIn()
 {
@@ -6516,10 +6661,10 @@ void tst_WebServer::restTorrentsEditOptionsFilesTrackers()
     Response r = sendRequest("PATCH", base,
                              QByteArrayLiteral("{\"uploadLimitKb\":50,\"ratioMode\":\"custom\",\"ratio\":2.5}"));
     QCOMPARE(r.statusCode, 200);
-    QCOMPARE(fake.options.value(QStringLiteral("uploadLimitKb")).toInteger(), 50);
-    QCOMPARE(fake.options.value(QStringLiteral("ratioMode")).toInteger(), 2);
-    QCOMPARE(fake.options.value(QStringLiteral("ratioPercent")).toInteger(), 250);
-    QCOMPARE(fake.options.value(QStringLiteral("seedTimeMinutes")).toInteger(), 60);
+    QCOMPARE(fake.optionMap.value(QStringLiteral("uploadLimitKb")).toInteger(), 50);
+    QCOMPARE(fake.optionMap.value(QStringLiteral("ratioMode")).toInteger(), 2);
+    QCOMPARE(fake.optionMap.value(QStringLiteral("ratioPercent")).toInteger(), 250);
+    QCOMPARE(fake.optionMap.value(QStringLiteral("seedTimeMinutes")).toInteger(), 60);
     QCOMPARE(r.json.object().value(QStringLiteral("ratioMode")).toString(), QStringLiteral("custom"));
     QCOMPARE(sendRequest("PATCH", base, QByteArrayLiteral("{}")).statusCode, 400);
     QCOMPARE(sendRequest("PATCH", base, QByteArrayLiteral("{\"ratioMode\":\"sometimes\"}")).statusCode, 400);

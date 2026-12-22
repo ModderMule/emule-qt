@@ -23,6 +23,7 @@
 
 #include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
+#include "utils/OwnerOnly.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -175,6 +176,15 @@ void UiState::load(const QString& configDir)
         m_knownLinkPopup = root["knownLinkPopup"].as<bool>(m_knownLinkPopup);
         m_miniMuleAutoClose = root["miniMuleAutoClose"].as<bool>(m_miniMuleAutoClose);
         m_firstStartWizardDone = root["firstStartWizardDone"].as<bool>(m_firstStartWizardDone);
+        if (const auto core = root["remoteCore"]; core && core.IsMap()) {
+            const int port = core["port"].as<int>(0);
+            m_remoteCore = {};
+            if (port > 0 && port <= 65535) {
+                m_remoteCore.host = QString::fromStdString(core["host"].as<std::string>(std::string{}));
+                m_remoteCore.port = static_cast<quint16>(port);
+                m_remoteCore.token = QString::fromStdString(core["token"].as<std::string>(std::string{}));
+            }
+        }
         if (const auto lang = root["language"]; lang && lang.IsScalar())
             m_language = QString::fromStdString(lang.as<std::string>());
         m_dateFormat = std::clamp(root["dateFormat"].as<int>(m_dateFormat), 0, 2);
@@ -341,6 +351,14 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "knownLinkPopup" << YAML::Value << m_knownLinkPopup;
     out << YAML::Key << "miniMuleAutoClose" << YAML::Value << m_miniMuleAutoClose;
     out << YAML::Key << "firstStartWizardDone" << YAML::Value << m_firstStartWizardDone;
+    if (!m_remoteCore.host.isEmpty()) {
+        out << YAML::Key << "remoteCore" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "host" << YAML::Value << m_remoteCore.host.toStdString();
+        out << YAML::Key << "port" << YAML::Value << static_cast<int>(m_remoteCore.port);
+        // quoted: an all-digit token stays text
+        out << YAML::Key << "token" << YAML::Value << YAML::DoubleQuoted << m_remoteCore.token.toStdString();
+        out << YAML::EndMap;
+    }
     if (m_language)
         out << YAML::Key << "language" << YAML::Value << m_language->toStdString();
     out << YAML::Key << "dateFormat" << YAML::Value << m_dateFormat;
@@ -485,8 +503,18 @@ void UiState::save(const QString& configDir)
     // off the GUI thread: a commit waits for the disk (report 43); the writer logs a failure
     QByteArray bytes(out.c_str(), static_cast<qsizetype>(out.size()));
     bytes.append('\n');
+    // Holds the remote core's token: only the user reads it, as preferences.yml
+    BackgroundFileWriter::WriteFn writeFn;
+    if (!m_remoteCore.token.isEmpty())
+        writeFn = [](const QString& file, const QByteArray& data) {
+            if (!BackgroundFileWriter::saveFile(file, data))
+                return false;
+            if (QString error; !makeOwnerOnly(file, &error))
+                logWarning(QStringLiteral("uistate.yml: %1").arg(error));
+            return true;
+        };
     if (lowIdHintDisabled()) {
-        BackgroundFileWriter::instance().write(path, std::move(bytes), {});
+        BackgroundFileWriter::instance().write(path, std::move(bytes), std::move(writeFn));
         return;
     }
     // Another GUI window on this config may have ticked "Don't show this again" (#146): the
@@ -502,7 +530,7 @@ void UiState::save(const QString& configDir)
             kept.replace("lowIdHintDisabled: false", "lowIdHintDisabled: true");
             return kept;
         },
-        {});
+        std::move(writeFn));
 }
 
 // ---------------------------------------------------------------------------

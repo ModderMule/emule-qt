@@ -16,6 +16,7 @@
 #include <QHostAddress>
 #include <QHostInfo>
 #include <QNetworkInterface>
+#include <QTemporaryDir>
 #include <QTest>
 
 using eMule::CoreAttachment;
@@ -56,6 +57,7 @@ private slots:
     void dialHostOfLanNameIsLoopback();
     void refreshReplacesCachedAnswer();
     void failedRefreshKeepsCachedAnswer();
+    void forgetRemoteInPrefs();
 
 private:
     /// DNS answer per name; a missing name times out
@@ -378,6 +380,32 @@ void tst_CoreAddress::failedRefreshKeepsCachedAnswer()
     QVERIFY(called);
     QVERIFY(!answered);
     QCOMPARE(OwnAddress::resolve(QStringLiteral("nas.example")), QList{a});
+}
+
+// Back to a local core: only a remote address in the file is replaced
+void tst_CoreAddress::forgetRemoteInPrefs()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("preferences.yml"));
+    const auto stored = [&path] {
+        Preferences p;
+        p.load(path);
+        return std::pair(p.ipcListenAddress(), p.ipcPort());
+    };
+    const auto store = [&path](const QString& host) {
+        Preferences p;
+        p.load(path);
+        p.setIpcListenAddress(host);
+        p.setIpcPort(4712);
+        p.save();
+    };
+    store(QStringLiteral("0.0.0.0"));
+    CoreAttachment::forgetRemoteInPrefs(path, QStringLiteral("127.0.0.1"), 4799);
+    QCOMPARE(stored(), std::pair(QStringLiteral("0.0.0.0"), eMule::uint16(4712)));
+
+    store(QStringLiteral("192.0.2.7"));
+    CoreAttachment::forgetRemoteInPrefs(path, QString(), 4799);
+    QCOMPARE(stored(), std::pair(QStringLiteral("127.0.0.1"), eMule::uint16(4799)));
 }
 
 QTEST_GUILESS_MAIN(tst_CoreAddress)

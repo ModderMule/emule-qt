@@ -1868,10 +1868,10 @@ void ServerConnect::onServerMessage(ServerSocket* socket, const QString& message
         } else if (line.startsWith(QLatin1String("ERROR"))) {
             // Case-sensitive, matching the reference's _tcsncmp. Diverted to the log
             // (with the server identified) and never echoed into the info pane.
-            logError(serverMessageLogLine(QStringLiteral("ERROR"), entry, socket, line.mid(5)));
+            logStatusError(serverMessageLogLine(QStringLiteral("ERROR"), entry, socket, line.mid(5)));
             outputMessage = false;
         } else if (line.startsWith(QLatin1String("WARNING"))) {
-            logWarning(serverMessageLogLine(QStringLiteral("WARNING"), entry, socket, line.mid(7)));
+            logStatusWarning(serverMessageLogLine(QStringLiteral("WARNING"), entry, socket, line.mid(7)));
             outputMessage = false;
         }
 

@@ -500,14 +500,14 @@ struct Preferences::Data {
     int hashingDiskLoad = 80;        // % of the time hashing may keep a disk busy (10-100, 100 = no limit)
     int extractMetaData = 1;         // 0=never, 1=MediaInfo library
     uint32 queueSize = 5000;         // Upload queue size (2000-50000)
-    uint32 uploadSlotTargetRate = 0; // KiB/s per upload slot (12+, slider 12-256/512), 0 = automatic
+    uint32 uploadSlotTargetRate = 0; // KiB/s per upload slot (12+, slider 12-384/1024), 0 = automatic
     uint32 powerShareMode = 0;        // PowerShareMode of files without their own: off
     uint32 powerShareOnSources = 2;   // automatic: on at this many complete sources or fewer
     uint32 powerShareOffSources = 5;  // automatic: off at this many or more
     uint32 powerShareStopCopies = 3;  // automatic: off after this many copies uploaded, 0 = never
     QString powerShareKeywords;       // automatic: only files with one of these in the name
     uint32 powerShareSlotPercent = 75; // most upload slots PowerShare takes while others wait
-    bool uploadUnderfillSlots = false; // open extra slots (up to 2x) while the upload limit is not reached
+    bool uploadUnderfillSlots = false; // open extra slots (up to 2x) while the upload limit is not reached; off on purpose
 
     // Upload SpeedSense (USS)
     bool dynUpEnabled = false;

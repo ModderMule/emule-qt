@@ -14,6 +14,7 @@
 
 #include <QCborArray>
 #include <QCborMap>
+#include <QHash>
 #include <QSet>
 #include <QString>
 
@@ -125,10 +126,16 @@ void insertRates(QCborMap& stats);
 
 /// Adds .torrent bytes to the download dir: AddTorrentFile's {outcome, id, message}.
 /// Outcome 3 (not running) without an engine. @p wantedFiles: as AddTorrentFile field 5.
-[[nodiscard]] QCborMap addTorrentData(const QByteArray& data, bool paused, const QList<int>& wantedFiles = {});
+/// @p category: download category, 0 = auto-category by name; one with its own folder saves there.
+[[nodiscard]] QCborMap addTorrentData(const QByteArray& data, bool paused, const QList<int>& wantedFiles = {},
+                                      int category = 0);
 
-/// Adds a magnet URI to the download dir: AddMagnet's {outcome, id, message}.
-[[nodiscard]] QCborMap addMagnetUri(const QString& uri, bool paused);
+/// Adds a magnet URI to the download dir: AddMagnet's {outcome, id, message}. @p category: as addTorrentData.
+[[nodiscard]] QCborMap addMagnetUri(const QString& uri, bool paused, int category = 0);
+
+/// The category list changed (SetCategories): each torrent's category to its new index, 0 = gone.
+/// The engine off: BT/categories.json rewritten for the next start.
+void remapCategories(const QHash<uint32, uint32>& oldToNew);
 
 /// A .torrent read without adding it: {id, name, infoHashV1, infoHashV2, totalSize,
 /// pieceLength, pieceCount, private, comment, creator, creationDate,

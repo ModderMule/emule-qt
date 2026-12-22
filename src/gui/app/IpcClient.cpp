@@ -231,6 +231,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetTorrentFilePreview: return QStringLiteral("GetTorrentFilePreview");
     case T::GetTorrentKnownTypes: return QStringLiteral("GetTorrentKnownTypes");
     case T::InspectTorrentFile:   return QStringLiteral("InspectTorrentFile");
+    case T::SetTorrentCategory:   return QStringLiteral("SetTorrentCategory");
     case T::GetBtStats:           return QStringLiteral("GetBtStats");
     case T::CreateTorrent:        return QStringLiteral("CreateTorrent");
     case T::CancelTorrentCreation: return QStringLiteral("CancelTorrentCreation");

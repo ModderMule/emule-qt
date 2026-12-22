@@ -31,6 +31,11 @@ public:
     /// value, loopback for wildcards.
     [[nodiscard]] static QString dialHost(const QString& host);
 
+    /// The user went back to a local core: a remote address still in the preferences file
+    /// @p prefsPath would win at the next start (and the core could not listen on it).
+    /// A local one there stays: it is the core's own.
+    static void forgetRemoteInPrefs(const QString& prefsPath, const QString& host, uint16_t port);
+
     /// Where the core is. @p remote = another machine.
     void setTarget(const QString& host, uint16_t port, bool remote);
     /// This GUI started the core (shown in the location text)

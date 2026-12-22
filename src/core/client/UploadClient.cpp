@@ -183,9 +183,11 @@ uint64 UpDownClient::queueScore(bool sysValue) const
 {
     // 0 (banned, identity mismatch, unreachable) stays 0
     const uint64 s = score(sysValue);
-    if (s == 0 || s >= kFriendSlotScore || !inPowerShareLane())
+    if (s == 0 || s >= kFriendSlotScore)
         return s;
-    return std::min(s + kPowerShareLane, kFriendSlotScore - 1);
+    if (m_slotPreempted)
+        return std::min(s + kPreemptedLane, kFriendSlotScore - 1);
+    return inPowerShareLane() ? std::min(s + kPowerShareLane, kPreemptedLane - 1) : s;
 }
 
 bool UpDownClient::inPowerShareLane() const
@@ -610,10 +612,10 @@ void UpDownClient::addUpRateSample(uint32 sentBytesFile, uint64 curTick)
 // sendOutOfPartReqsAndAddToWaitingQueue
 // ===========================================================================
 
-void UpDownClient::sendOutOfPartReqsAndAddToWaitingQueue()
+bool UpDownClient::sendOutOfPartReqs()
 {
     if (m_sentOutOfPartReqs)
-        return;
+        return false;
 
     if (m_socket) {
         auto packet = std::make_unique<Packet>(OP_OUTOFPARTREQS, 0);
@@ -623,6 +625,13 @@ void UpDownClient::sendOutOfPartReqsAndAddToWaitingQueue()
 
     // MFC: set flag AFTER sending packet
     m_sentOutOfPartReqs = true;
+    return true;
+}
+
+void UpDownClient::sendOutOfPartReqsAndAddToWaitingQueue()
+{
+    if (!sendOutOfPartReqs())
+        return;
 
     // ignoreTimeLimit (MFC srchybrid/UploadClient.cpp:499): we put the peer back, it
     // did not ask — so this is not one of its requests and must not count as one.

@@ -21,6 +21,7 @@
 #include "net/BindAddress.h"
 #include "prefs/PreferenceSchema.h"
 #include "prefs/Preferences.h"
+#include "prefs/SpeedRules.h"
 #include "search/SearchFile.h"
 #include "search/SearchList.h"
 #include "search/SearchParams.h"
@@ -112,9 +113,10 @@ using L = QLatin1StringView;
 /// hint when the ratio is what holds it down. KB/s, 0 = unlimited.
 [[nodiscard]] QJsonObject downloadLimitJson(const Preferences& prefs)
 {
-    const uint32 upKb = prefs.maxUploadLimit() == UNLIMITED ? 0 : prefs.maxUploadLimit();
+    const uint64 upBytes = DownloadQueue::ratioUploadBytes();
+    const uint64 upKb = upBytes / 1024;
     const uint64 downKb = prefs.maxDownload();
-    const uint64 capBytes = DownloadQueue::ratioLimitedDownload(0, uint64{upKb} * 1024);
+    const uint64 capBytes = DownloadQueue::ratioLimitedDownload(0, upBytes);
     const bool capped = capBytes > 0 && (downKb == 0 || capBytes < downKb * 1024);
     const uint64 effectiveKb = capped ? capBytes / 1024 : downKb;
     QJsonObject o{{s("configuredKb"), static_cast<qint64>(downKb)},
@@ -122,10 +124,11 @@ using L = QLatin1StringView;
                   {s("ratioCapped"), capped}};
     if (capped) {
         o.insert(s("hint"),
-                 s("Download limited to %1 KB/s by the upload limit of %2 KB/s: below 20 KB/s "
-                   "upload the download may be at most %3x the upload (3x under 4 KB/s, 4x under "
-                   "10 KB/s, 5x above). Set the upload limit to 20 KB/s or more to lift it.")
-                     .arg(effectiveKb).arg(upKb).arg(capBytes / (uint64{upKb} * 1024)));
+                 s("Download limited to %1 KB/s by an upload of %2 KB/s: the download may be at "
+                   "most %3x the upload (3x under 4 KB/s, 4x up to 12 KB/s, 5x above). An "
+                   "unlimited upload counts as the line capacity, or the average upload of the "
+                   "last minutes when that is off by more than half. Raise the upload limit to lift it.")
+                     .arg(effectiveKb).arg(upKb).arg(SpeedRules::ratioCoefBytes(upBytes)));
     }
     return o;
 }
@@ -738,6 +741,8 @@ void WebServer::buildApiTable()
             bodyStr(s("artist"), s("Media artist.")).range(0, 255),
             bodyInt(s("minBitrate"), s("Minimum bitrate in kbit/s.")).atLeast(0),
             bodyInt(s("minLength"), s("Minimum media length in seconds.")).atLeast(0),
+            bodyBool(s("indexOnly"), s("With an ed3k or ed3kLive search: ask the connected index node alone, "
+                                       "no Kad walk. Refused while no index node is connected.")).def(false),
             bodyArray(s("alsoAsk"), s("With an ed2kServer, ed2kGlobal or kad search: also ask the servers' "
                                       "catalogues of these networks (usenet, torrent, web). Their rows show "
                                       "only with withMeta.")).range(0, 3),
@@ -2268,6 +2273,8 @@ Result WebServer::apiSearchStart(const Call& call)
                 : type == L("ed2kGlobal") ? SearchType::Ed2kGlobal
                 : type == L("ed2kServer") ? SearchType::Ed2kServer
                                           : SearchType::Automatic;
+
+    params.ed3kIndexOnly = isEd3kSearchType(params.type) && call.flag(L("indexOnly"));
 
     if (canBlendMetaSearch(params.type)) {
         for (const QJsonValue& v : call.args.value(L("alsoAsk")).toArray()) {

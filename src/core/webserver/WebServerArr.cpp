@@ -1,13 +1,15 @@
 #include "pch.h"
 /// @file WebServerArr.cpp
 /// @brief Sonarr/Radarr bridge: a qBittorrent Web API v2 subset (/api/v2) over the
-///        eD2K download queue, and a Torznab indexer (/torznab/api) over eD2K/Kad
-///        searches plus the synthetic feed (ArrSearchBridge).
+///        eD2K download queue and the real torrents (TorrentWebBackend), and a Torznab
+///        indexer (/torznab/api) over eD2K/Kad searches plus the synthetic feed
+///        (ArrSearchBridge).
 ///
 /// Arr setup: download client "qBittorrent", host/port of this web server, any user
 /// name, password = the REST API key. Indexer "Torznab", URL http://host:port/torznab,
 /// API key = the same key. An eD2K file poses as a torrent whose info hash is the
-/// MD4 plus eight zeros (ArrCompat.h).
+/// MD4 plus eight zeros (ArrCompat.h); a real torrent is itself, its v1 hash (v2 cut
+/// to 40 hex) as qBittorrent shows it. Both share the download categories.
 
 #include "webserver/WebServer.h"
 
@@ -17,6 +19,7 @@
 #include "files/PartFile.h"
 #include "prefs/Preferences.h"
 #include "transfer/DownloadQueue.h"
+#include "utils/ShareRatio.h"
 #include "webserver/ApiBackend.h"
 #include "webserver/ApiOpBuilder.h"
 #include "webserver/ArrCompat.h"
@@ -33,11 +36,14 @@
 #include <QHttpServer>
 #include <QHttpServerRequest>
 #include <QHttpServerResponse>
+#include <QCborArray>
+#include <QCborMap>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPromise>
 #include <QRandomGenerator>
+#include <QSet>
 #include <QUrlQuery>
 
 #include <memory>
@@ -111,12 +117,26 @@ constexpr qint64 kEtaInfinite = 8640000;
         return args;
     }
     for (const FormPart& part : parts) {
-        if (part.fileName)   // a .torrent upload: not an eD2K file
+        if (part.fileName)   // a .torrent upload: torrentUploads()
             continue;
         args.addQueryItem(QString::fromLatin1(QUrl::toPercentEncoding(part.name)),
                           QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(part.data))));
     }
     return args;
+}
+
+/// The .torrent files of a multipart torrents/add (Sonarr fetches them itself).
+[[nodiscard]] QList<QByteArray> torrentUploads(const QHttpServerRequest& req)
+{
+    QList<QByteArray> out;
+    if (req.method() != QHttpServerRequest::Method::Post)
+        return out;
+    for (const FormPart& part : multipartParts(req.headers().combinedValue(QByteArrayLiteral("Content-Type")),
+                                               req.body())) {
+        if (part.fileName && !part.data.isEmpty())
+            out.append(part.data);
+    }
+    return out;
 }
 
 [[nodiscard]] QString arg(const QUrlQuery& args, const char* key)
@@ -189,6 +209,66 @@ constexpr qint64 kEtaInfinite = 8640000;
     return QDir::toNativeSeparators(incomingDirOf(int(file.category())) + u'/' + file.fileName());
 }
 
+[[nodiscard]] QString categoryTitle(const Preferences& prefs, int category)
+{
+    return category > 0 && category < prefs.categoryCount() ? prefs.category(category).title : QString();
+}
+
+// --- real torrents: GetTorrents rows (BtBridge toCbor) ---
+
+[[nodiscard]] QString str(const QCborMap& row, const char* key)
+{
+    return row.value(QLatin1StringView(key)).toString();
+}
+
+[[nodiscard]] qint64 i64(const QCborMap& row, const char* key, qint64 def = 0)
+{
+    return row.value(QLatin1StringView(key)).toInteger(def);
+}
+
+[[nodiscard]] QString torrentIdOf(const QCborMap& row)
+{
+    return str(row, "id");
+}
+
+[[nodiscard]] QString qbitHashOf(const QCborMap& row)
+{
+    return arr::qbitTorrentHash(str(row, "hashV1"), str(row, "hashV2"));
+}
+
+[[nodiscard]] QStringList torrentIdsOf(const QList<QCborMap>& rows)
+{
+    QStringList out;
+    for (const QCborMap& row : rows)
+        out.append(torrentIdOf(row));
+    return out;
+}
+
+/// bt::isComplete() on a row: every wanted byte here
+[[nodiscard]] bool torrentComplete(const QCborMap& row)
+{
+    const qint64 state = i64(row, "state");
+    const qint64 size = i64(row, "size");
+    return state == 4 || state == 5 || (row.value(L("hasMetadata")).toBool() && size > 0 && i64(row, "done") >= size);
+}
+
+[[nodiscard]] QString magnetOf(const QCborMap& row)
+{
+    QString out = QStringLiteral("magnet:?");
+    if (const QString v1 = str(row, "hashV1"); !v1.isEmpty())
+        out += QStringLiteral("xt=urn:btih:") + v1;
+    if (const QString v2 = str(row, "hashV2"); !v2.isEmpty())
+        out += (out.endsWith(u'?') ? QString() : QStringLiteral("&")) + QStringLiteral("xt=urn:btmh:1220") + v2;
+    return out + QStringLiteral("&dn=") + QString::fromLatin1(QUrl::toPercentEncoding(str(row, "name")));
+}
+
+/// A magnet's dn, for the log
+[[nodiscard]] QString magnetName(const QString& magnet)
+{
+    const QString dn = QUrlQuery(QUrl(magnet).query()).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
+    return dn.isEmpty() ? magnet.left(80) : dn;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -244,14 +324,18 @@ QHttpServerResponse WebServer::handleQBit(const QString& group, const QString& n
                                                   {s("libtorrent"), s("eD2K")}, {s("bitness"), 64}}));
         }
         if (name == L("preferences")) {
-            // no seeding limits: Arr decides by each row's ratio_limit
+            // the BitTorrent seed limits: what a torrent row's -2 ("global") limits mean.
+            // eD2K rows carry their own (ratio_limit 0), max_ratio_act 0 = pause
+            const Preferences& prefs = m_preferences ? *m_preferences : thePrefs;
+            const int ratioPercent = prefs.btSeedRatioPercent();
+            const int seedMinutes = prefs.btSeedTimeLimitMinutes();
             return json(QJsonDocument(QJsonObject{
-                {s("save_path"), QDir::toNativeSeparators(thePrefs.incomingDir())},
+                {s("save_path"), QDir::toNativeSeparators(prefs.incomingDir())},
                 {s("temp_path_enabled"), false},
-                {s("max_ratio_enabled"), false},
-                {s("max_ratio"), -1},
-                {s("max_seeding_time_enabled"), false},
-                {s("max_seeding_time"), -1},
+                {s("max_ratio_enabled"), ratioPercent > 0},
+                {s("max_ratio"), ratioPercent > 0 ? ratioPercent / 100.0 : -1.0},
+                {s("max_seeding_time_enabled"), seedMinutes > 0},
+                {s("max_seeding_time"), seedMinutes > 0 ? seedMinutes : -1},
                 {s("max_inactive_seeding_time_enabled"), false},
                 {s("max_inactive_seeding_time"), -1},
                 {s("max_ratio_act"), 0},
@@ -268,11 +352,16 @@ QHttpServerResponse WebServer::handleQBit(const QString& group, const QString& n
         return qbitTorrents(name, args, req);
     if (group == L("transfer") && name == L("info")) {
         qint64 down = 0;
+        qint64 up = 0;
         if (m_downloadQueue) {
             for (const auto& f : m_downloadQueue->files())
                 down += qint64(f->shownDatarate());
         }
-        return json(QJsonDocument(QJsonObject{{s("dl_info_speed"), down}, {s("up_info_speed"), 0},
+        for (const QCborMap& row : qbitTorrentRows(QStringLiteral("all"))) {
+            down += i64(row, "rateDown");
+            up += i64(row, "rateUp");
+        }
+        return json(QJsonDocument(QJsonObject{{s("dl_info_speed"), down}, {s("up_info_speed"), up},
                                               {s("connection_status"), s("connected")}}));
     }
     return text({}, QHttpServerResponse::StatusCode::NotFound);
@@ -346,18 +435,21 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
         const QString category = arg(args, "category");
         const bool anyCategory = !args.hasQueryItem(QStringLiteral("category"));
         const QString filter = arg(args, "filter");
-        const QList<PartFile*> files = qbitFiles(args.hasQueryItem(QStringLiteral("hashes"))
-                                                     ? arg(args, "hashes") : QStringLiteral("all"));
+        const QString hashes = args.hasQueryItem(QStringLiteral("hashes")) ? arg(args, "hashes") : QStringLiteral("all");
         QJsonArray rows;
-        for (const PartFile* file : files) {
-            const QJsonObject row = qbitTorrentJson(*file);
+        const auto keep = [&](const QJsonObject& row, bool done) {
             if (!anyCategory && row.value(L("category")).toString() != category)
-                continue;
-            const bool done = file->status() == PartFileStatus::Complete;
+                return;
             if ((filter == L("completed") && !done) || (filter == L("downloading") && done))
-                continue;
+                return;
             rows.append(row);
-        }
+        };
+        for (const PartFile* file : qbitFiles(hashes))
+            keep(qbitTorrentJson(*file), file->status() == PartFileStatus::Complete);
+        const QList<QCborMap> torrents = qbitTorrentRows(hashes);
+        const QCborMap options = torrents.isEmpty() ? QCborMap{} : m_torrentBackend->options(torrentIdsOf(torrents));
+        for (const QCborMap& row : torrents)
+            keep(qbitTorrentRowJson(row, options.value(torrentIdOf(row)).toMap()), torrentComplete(row));
         return json(QJsonDocument(rows));
     }
     if (name == L("categories")) {
@@ -387,6 +479,12 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
     }
 
     if (name == L("properties") || name == L("files")) {
+        if (arg(args, "hash").compare(L("all"), Qt::CaseInsensitive) != 0) {
+            if (const QList<QCborMap> torrents = qbitTorrentRows(arg(args, "hash")); !torrents.isEmpty()) {
+                return name == L("files") ? json(QJsonDocument(qbitTorrentFiles(torrents.first())))
+                                          : json(QJsonDocument(qbitTorrentProperties(torrents.first())));
+            }
+        }
         const QList<PartFile*> files = qbitFiles(arg(args, "hash"));
         if (files.isEmpty() || arg(args, "hash").compare(L("all"), Qt::CaseInsensitive) == 0)
             return text("Not Found", QHttpServerResponse::StatusCode::NotFound);
@@ -415,7 +513,6 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
         return json(QJsonDocument(props));
     }
 
-    const QStringList hashes = md4List(arg(args, "hashes"));
     if (name == L("delete") || name == L("pause") || name == L("stop") || name == L("resume")
         || name == L("start") || name == L("setCategory") || name == L("topPrio")
         || name == L("bottomPrio") || name == L("increasePrio") || name == L("decreasePrio")
@@ -425,6 +522,8 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
         if (req.method() != QHttpServerRequest::Method::Post)
             return text("Method Not Allowed", QHttpServerResponse::StatusCode::MethodNotAllowed);
     }
+    // the real torrents among the hashes; the eD2K files come from qbitFiles()
+    const QList<QCborMap> torrents = qbitTorrentRows(arg(args, "hashes"));
     if (name == L("delete")) {
         const bool deleteFiles = truthy(arg(args, "deleteFiles"));
         for (PartFile* file : qbitFiles(arg(args, "hashes"))) {
@@ -443,6 +542,10 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
                     logWarning(QStringLiteral("Arr: cancel %1 failed: %2").arg(file->fileName(), st.message));
             }
         }
+        for (const QCborMap& row : torrents) {
+            if (!m_torrentBackend->remove(torrentIdOf(row), deleteFiles))
+                logWarning(QStringLiteral("Arr: remove torrent %1 failed").arg(str(row, "name")));
+        }
         return text({});
     }
     if (name == L("pause") || name == L("stop") || name == L("resume") || name == L("start")) {
@@ -453,6 +556,8 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
             const QString hash = md4Hex(*file);
             (void)(pause ? ops::pauseDownload(hash) : ops::resumeDownload(hash));
         }
+        for (const QCborMap& row : torrents)
+            (void)(pause ? m_torrentBackend->pause(torrentIdOf(row)) : m_torrentBackend->resume(torrentIdOf(row)));
         return text({});
     }
     if (name == L("setCategory")) {
@@ -462,11 +567,24 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
             return text("Category does not exist", QHttpServerResponse::StatusCode::Conflict);
         for (PartFile* file : qbitFiles(arg(args, "hashes")))
             (void)ops::setDownloadCategory(md4Hex(*file), uint32(index));
+        if (!torrents.isEmpty())
+            (void)m_torrentBackend->setCategory(torrentIdsOf(torrents), index);
+        return text({});
+    }
+    if (name == L("recheck") || name == L("reannounce")) {
+        for (const QCborMap& row : torrents) {
+            (void)(name == L("recheck") ? m_torrentBackend->recheck(torrentIdOf(row))
+                                        : m_torrentBackend->reannounce(torrentIdOf(row)));
+        }
+        return text({});
+    }
+    if (name == L("setShareLimits")) {
+        qbitTorrentShareLimits(torrents, args);   // eD2K files: no seeding
         return text({});
     }
     if (name == L("topPrio") || name == L("bottomPrio") || name == L("increasePrio")
         || name == L("decreasePrio")) {
-        // no queue order in eD2K: the priority stands in for it
+        // no queue order in eD2K: the priority stands in for it; torrents: queueing is off (preferences)
         const bool up = name == L("topPrio") || name == L("increasePrio");
         for (PartFile* file : qbitFiles(arg(args, "hashes"))) {
             if (file->status() != PartFileStatus::Complete)
@@ -474,11 +592,9 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
         }
         return text({});
     }
-    // accepted, nothing to do for eD2K
-    if (name == L("setShareLimits") || name == L("setForceStart") || name == L("setSuperSeeding")
-        || name == L("addTags") || name == L("removeTags") || name == L("setAutoManagement")
-        || name == L("recheck") || name == L("reannounce") || name == L("setLocation")) {
-        Q_UNUSED(hashes);
+    // accepted, nothing to do
+    if (name == L("setForceStart") || name == L("setSuperSeeding") || name == L("addTags")
+        || name == L("removeTags") || name == L("setAutoManagement") || name == L("setLocation")) {
         return text({});
     }
     return text({}, QHttpServerResponse::StatusCode::NotFound);
@@ -486,7 +602,6 @@ QHttpServerResponse WebServer::qbitTorrents(const QString& name, const QUrlQuery
 
 QHttpServerResponse WebServer::qbitAdd(const QUrlQuery& args, const QHttpServerRequest& req)
 {
-    Q_UNUSED(req);
     const QString category = arg(args, "category").trimmed();
     int categoryIndex = 0;
     if (!category.isEmpty()) {
@@ -499,11 +614,18 @@ QHttpServerResponse WebServer::qbitAdd(const QUrlQuery& args, const QHttpServerR
 
     int added = 0;
     int failed = 0;
-    for (const QString& line : arg(args, "urls").split(u'\n', Qt::SkipEmptyParts)) {
+    QStringList magnets;
+    for (const QString& raw : arg(args, "urls").split(u'\n', Qt::SkipEmptyParts)) {
+        const QString line = raw.trimmed();
         const auto ref = arr::parseArrLink(line);
         if (!ref) {
+            // a real torrent's magnet (a padded btih is an eD2K file, parsed above)
+            if (line.startsWith(L("magnet:"), Qt::CaseInsensitive)) {
+                magnets.append(line);
+                continue;
+            }
             ++failed;
-            logWarning(QStringLiteral("Arr: not an eD2K link: %1").arg(line.left(120)));
+            logWarning(QStringLiteral("Arr: neither an eD2K link nor a magnet: %1").arg(line.left(120)));
             continue;
         }
         const ops::AddOutcome out = ops::addDownloadFromLink(arr::ed2kLinkFor(*ref), categoryIndex, paused);
@@ -519,6 +641,8 @@ QHttpServerResponse WebServer::qbitAdd(const QUrlQuery& args, const QHttpServerR
         if (!out.added && categoryIndex > 0)
             (void)ops::setDownloadCategory(ref->hashHex, uint32(categoryIndex));
     }
+    if (const QList<QByteArray> files = torrentUploads(req); !magnets.isEmpty() || !files.isEmpty())
+        qbitAddTorrents(magnets, files, arg(args, "savepath").trimmed(), categoryIndex, paused, added, failed);
     if (added == 0 && failed > 0)
         return text("Fails.");
     if (added == 0)
@@ -570,8 +694,7 @@ QJsonObject WebServer::qbitTorrentJson(const PartFile& file) const
     const double progress = size > 0 ? double(done) / double(size) : 0.0;
     const qint64 remaining = file.shownTimeRemaining();
     const QString hash = md4Hex(file);
-    const int cat = int(file.category());
-    const QString catTitle = cat > 0 && cat < thePrefs.categoryCount() ? thePrefs.category(cat).title : QString();
+    const QString catTitle = categoryTitle(m_preferences ? *m_preferences : thePrefs, int(file.category()));
     const qint64 now = QDateTime::currentSecsSinceEpoch();
 
     return QJsonObject{
@@ -627,6 +750,211 @@ QList<PartFile*> WebServer::qbitFiles(const QString& hashes) const
             out.append(file);
     }
     return out;
+}
+
+QList<QCborMap> WebServer::qbitTorrentRows(const QString& hashes) const
+{
+    QList<QCborMap> out;
+    if (!m_torrentBackend || !m_torrentBackend->running())
+        return out;
+    QSet<QString> wanted;
+    bool all = false;
+    for (const QString& h : hashes.split(u'|', Qt::SkipEmptyParts)) {
+        const QString t = h.trimmed().toLower();
+        all = all || t == L("all");
+        wanted.insert(t);
+    }
+    if (wanted.isEmpty())
+        return out;
+    for (const QCborValue& v : m_torrentBackend->torrents()) {
+        const QCborMap row = v.toMap();
+        // the full v2 hash too: a client may keep it
+        if (all || wanted.contains(qbitHashOf(row)) || wanted.contains(str(row, "hashV2").toLower()))
+            out.append(row);
+    }
+    return out;
+}
+
+QJsonObject WebServer::qbitTorrentRowJson(const QCborMap& row, const QCborMap& options) const
+{
+    arr::TorrentState state;
+    state.btState = int(i64(row, "state"));
+    state.paused = row.value(L("paused")).toBool();
+    state.complete = torrentComplete(row);
+    state.error = !str(row, "error").isEmpty();
+    state.rateDown = i64(row, "rateDown");
+    state.rateUp = i64(row, "rateUp");
+
+    const QString hash = qbitHashOf(row);
+    const qint64 size = i64(row, "size");
+    const qint64 done = state.complete ? size : i64(row, "done");
+    const qint64 downloaded = i64(row, "downloaded");
+    const qint64 uploaded = i64(row, "uploaded");
+    const double ratio = shareRatio(uploaded, downloaded, i64(row, "haveBytes"));
+    const qint64 eta = i64(row, "eta", -1);
+    const qint64 completedAt = i64(row, "completedAt");
+    const int seeds = int(i64(row, "seeds"));
+    const int leechs = std::max(0, int(i64(row, "peers")) - seeds);
+    const qint64 seedsTotal = i64(row, "seedsTotal", -1);
+    const qint64 peersTotal = i64(row, "peersTotal", -1);
+    const qint64 queuePosition = i64(row, "queuePosition", -1);
+    const QString savePath = str(row, "savePath");
+
+    return QJsonObject{
+        {s("hash"), hash},
+        {s("infohash_v1"), str(row, "hashV1").toLower()},
+        {s("infohash_v2"), str(row, "hashV2").toLower()},
+        {s("name"), str(row, "name")},
+        {s("size"), size},
+        {s("total_size"), i64(row, "totalSize", size)},
+        {s("progress"), size > 0 ? double(done) / double(size) : (state.complete ? 1.0 : 0.0)},
+        {s("downloaded"), downloaded},
+        {s("uploaded"), uploaded},
+        {s("amount_left"), std::max<qint64>(0, size - done)},
+        {s("completed"), done},
+        {s("dlspeed"), state.rateDown},
+        {s("upspeed"), state.rateUp},
+        {s("eta"), state.complete ? 0 : (eta >= 0 ? eta : kEtaInfinite)},
+        {s("state"), arr::qbitTorrentState(state)},
+        {s("category"), categoryTitle(m_preferences ? *m_preferences : thePrefs, int(i64(row, "category")))},
+        {s("tags"), QString()},
+        {s("save_path"), QDir::toNativeSeparators(savePath)},
+        // multi-file: the root folder, named as the torrent; one file: that file
+        {s("content_path"), QDir::toNativeSeparators(QDir(savePath).filePath(str(row, "name")))},
+        {s("download_path"), QString()},
+        {s("ratio"), ratio == kShareRatioInfinite ? kMaxShareRatio : std::max(0.0, ratio)},
+        // -2 = the global limits of app/preferences; the engine pauses at them (max_ratio_act 0)
+        {s("ratio_limit"), arr::qbitLimit(int(options.value(L("ratioMode")).toInteger()),
+                                          options.value(L("ratioPercent")).toInteger() / 100.0)},
+        {s("seeding_time"), i64(row, "finishedSeconds")},
+        {s("seeding_time_limit"), arr::qbitLimit(int(options.value(L("seedTimeMode")).toInteger()),
+                                                 double(options.value(L("seedTimeMinutes")).toInteger()))},
+        {s("inactive_seeding_time_limit"), -2},
+        {s("num_seeds"), seeds},
+        {s("num_complete"), seedsTotal >= 0 ? seedsTotal : qint64(seeds)},
+        {s("num_leechs"), leechs},
+        {s("num_incomplete"), peersTotal >= 0 ? peersTotal : qint64(leechs)},
+        {s("priority"), !state.complete && queuePosition >= 0 ? queuePosition + 1 : 0},
+        {s("added_on"), i64(row, "addedAt")},
+        {s("completion_on"), completedAt > 0 ? completedAt : -1},
+        {s("last_activity"), i64(row, "lastActivity")},
+        {s("availability"), row.value(L("availability")).toDouble(-1)},
+        {s("auto_tmm"), false},
+        {s("force_start"), false},
+        {s("super_seeding"), false},
+        {s("magnet_uri"), magnetOf(row)},
+    };
+}
+
+QJsonObject WebServer::qbitTorrentProperties(const QCborMap& row) const
+{
+    const QJsonObject r = qbitTorrentRowJson(row, {});
+    return QJsonObject{
+        {s("save_path"), r.value(L("save_path"))},
+        {s("total_size"), r.value(L("total_size"))},
+        {s("total_downloaded"), r.value(L("downloaded"))},
+        {s("total_uploaded"), r.value(L("uploaded"))},
+        {s("seeding_time"), r.value(L("seeding_time"))},
+        {s("share_ratio"), r.value(L("ratio"))},
+        {s("addition_date"), r.value(L("added_on"))},
+        {s("completion_date"), r.value(L("completion_on"))},
+        {s("dl_speed"), r.value(L("dlspeed"))},
+        {s("up_speed"), r.value(L("upspeed"))},
+        {s("eta"), r.value(L("eta"))},
+        {s("seeds"), r.value(L("num_seeds"))},
+        {s("seeds_total"), r.value(L("num_complete"))},
+        {s("peers"), r.value(L("num_leechs"))},
+        {s("peers_total"), r.value(L("num_incomplete"))},
+        {s("nb_connections"), int(i64(row, "peers"))},
+        {s("pieces_num"), int(i64(row, "pieces"))},
+        {s("piece_size"), int(i64(row, "pieceLength"))},
+        {s("comment"), str(row, "comment")},
+        {s("hash"), r.value(L("hash"))},
+        {s("name"), r.value(L("name"))},
+    };
+}
+
+QJsonArray WebServer::qbitTorrentFiles(const QCborMap& row) const
+{
+    QJsonArray out;
+    for (const QCborValue& v : m_torrentBackend->details(torrentIdOf(row)).value(L("files")).toArray()) {
+        const QCborMap f = v.toMap();
+        if (f.value(L("pad")).toBool())
+            continue;
+        const qint64 size = i64(f, "size");
+        const qint64 done = i64(f, "done");
+        out.append(QJsonObject{
+            {s("index"), i64(f, "index")},
+            {s("name"), str(f, "path")},
+            {s("size"), size},
+            {s("progress"), size > 0 ? double(done) / double(size) : 1.0},
+            {s("priority"), std::clamp<qint64>(i64(f, "priority"), 0, 7)},
+            {s("is_seed"), done >= size},
+            {s("availability"), f.value(L("availability")).toDouble(-1)},
+        });
+    }
+    return out;
+}
+
+void WebServer::qbitTorrentShareLimits(const QList<QCborMap>& rows, const QUrlQuery& args)
+{
+    if (rows.isEmpty())
+        return;
+    const bool ratio = args.hasQueryItem(QStringLiteral("ratioLimit"));
+    const bool time = args.hasQueryItem(QStringLiteral("seedingTimeLimit"));
+    if (!ratio && !time)
+        return;
+    const QCborMap current = m_torrentBackend->options(torrentIdsOf(rows));
+    for (const QCborMap& row : rows) {
+        const QString id = torrentIdOf(row);
+        QCborMap o = current.value(id).toMap();
+        if (o.isEmpty())
+            continue;
+        // a limit of 0 = stop at once; the engine reads 0 as none, so the least it knows
+        if (ratio) {
+            const auto [mode, percent] = arr::btLimit(arg(args, "ratioLimit").toDouble(), 100.0, 1);
+            o.insert(QStringLiteral("ratioMode"), mode);
+            if (mode == 2)
+                o.insert(QStringLiteral("ratioPercent"), percent);
+        }
+        if (time) {
+            const auto [mode, minutes] = arr::btLimit(arg(args, "seedingTimeLimit").toDouble(), 1.0, 1);
+            o.insert(QStringLiteral("seedTimeMode"), mode);
+            if (mode == 2)
+                o.insert(QStringLiteral("seedTimeMinutes"), minutes);
+        }
+        if (!m_torrentBackend->setOptions(id, o))
+            logWarning(QStringLiteral("Arr: seed limits of %1 not set").arg(str(row, "name")));
+    }
+}
+
+void WebServer::qbitAddTorrents(const QStringList& magnets, const QList<QByteArray>& files,
+                                const QString& savePath, int category, bool paused, int& added, int& failed)
+{
+    if (!m_torrentBackend || !m_torrentBackend->running()) {
+        failed += int(magnets.size() + files.size());
+        logWarning(QStringLiteral("Arr: BitTorrent is off, %1 torrent(s) not added")
+                       .arg(magnets.size() + files.size()));
+        return;
+    }
+    const auto note = [&](const TorrentWebAddResult& r, const QString& what) {
+        if (r.outcome != TorrentWebAddOutcome::Added && r.outcome != TorrentWebAddOutcome::Duplicate) {
+            ++failed;
+            logWarning(QStringLiteral("Arr: torrent %1 not added: %2").arg(what, r.message));
+            return;
+        }
+        ++added;
+        const bool duplicate = r.outcome == TorrentWebAddOutcome::Duplicate;
+        logInfo(QStringLiteral("Arr: added torrent %1%2").arg(what, duplicate ? QStringLiteral(" (already there)")
+                                                                              : QString()));
+        // there already under another category: Arr looks for it in its own
+        if (duplicate && category > 0 && !r.id.isEmpty())
+            (void)m_torrentBackend->setCategory({r.id}, category);
+    };
+    for (const QString& magnet : magnets)
+        note(m_torrentBackend->addMagnet(magnet, savePath, paused, category), magnetName(magnet));
+    for (const QByteArray& data : files)
+        note(m_torrentBackend->addTorrentFile(data, savePath, paused, category), QStringLiteral("(.torrent file)"));
 }
 
 // ---------------------------------------------------------------------------

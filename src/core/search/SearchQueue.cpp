@@ -360,6 +360,7 @@ QString SearchQueue::dedupKeyFor(const SearchParams& p)
          + QString::number(p.completeSources) + sep + p.codec.toLower() + sep
          + QString::number(p.minBitrate) + sep + QString::number(p.minLength) + sep
          + p.title.toLower() + sep + p.album.toLower() + sep + p.artist.toLower()
+         + (p.ed3kIndexOnly ? QStringLiteral("\x1FindexOnly") : QString())
          + (p.internal ? QStringLiteral("\x1Finternal") : QString());   // never merged with a user's
 }
 

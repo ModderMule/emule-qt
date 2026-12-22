@@ -142,6 +142,7 @@ private slots:
     void torrentCreatorPrivateAndDrop();
     void filterBuckets();
     void filterProxyHidesRows();
+    void categoryTabsFilterRows();
     void filesTree();
     void filesPieceBars();
     void filesTreeDropsGoneFolders();
@@ -199,6 +200,55 @@ void tst_TorrentDetailsGui::filterProxyHidesRows()
     TorrentRow done = makeRow(QStringLiteral("a"), TorrentState::Seeding);
     model.upsertRow(done);
     QCOMPARE(proxy.rowCount(), 0);
+}
+
+// Torrents tab category tabs: membership, a tab's view filter, the column, the state filter on top
+void tst_TorrentDetailsGui::categoryTabsFilterRows()
+{
+    TorrentRow movie = makeRow(QStringLiteral("a"), TorrentState::Downloading);
+    movie.category = 1;
+    TorrentRow seed = makeRow(QStringLiteral("b"), TorrentState::Seeding);
+    seed.category = 1;
+    TorrentRow loose = makeRow(QStringLiteral("c"), TorrentState::Downloading);
+    TorrentListModel model;
+    model.setRows({movie, seed, loose});
+    model.setCategoryNames({QStringLiteral("All"), QStringLiteral("Movies")});
+    QCOMPARE(model.index(0, TorrentListModel::ColCategory).data().toString(), QStringLiteral("Movies"));
+    QVERIFY(model.index(2, TorrentListModel::ColCategory).data().toString().isEmpty());
+
+    QList<DownloadCategory> cats(2);
+    cats[0].title = QStringLiteral("All");
+    cats[1].title = QStringLiteral("Movies");
+    TorrentFilterProxy proxy;
+    proxy.setSourceModel(&model);
+    proxy.setCategories(cats);
+    QCOMPARE(proxy.rowCount(), 3);
+    proxy.setCategoryFilter(1);
+    QCOMPARE(proxy.rowCount(), 2);
+    QCOMPARE(proxy.rowsShownIn(0), 3);
+    QCOMPARE(proxy.rowsShownIn(1), 2);
+    // the state filter narrows the tab
+    proxy.setFilter(TorrentFilterProxy::Seeding);
+    QCOMPARE(proxy.rowCount(), 1);
+    proxy.setFilter(TorrentFilterProxy::All);
+    // "All" with view filter Uncategorized: the torrent in no category only
+    cats[0].filter = CategoryViewFilter::Uncategorized;
+    proxy.setCategories(cats);
+    proxy.setCategoryFilter(0);
+    QCOMPARE(proxy.rowCount(), 1);
+    // a tab's Completed view filter on a finished torrent
+    cats[0].filter = CategoryViewFilter::All;
+    cats[1].filter = CategoryViewFilter::Completed;
+    proxy.setCategories(cats);
+    proxy.setCategoryFilter(1);
+    QCOMPARE(proxy.rowCount(), 1);
+    QCOMPARE(proxy.index(0, TorrentListModel::ColName).data().toString(), seed.name);
+    // reassigned: leaves the tab
+    seed.category = 0;
+    model.upsertRow(seed);
+    QCOMPARE(proxy.rowCount(), 0);
+    QVERIFY(!TorrentFilterProxy::factsOf(seed).unfinished);
+    QCOMPARE(TorrentFilterProxy::factsOf(movie).state, CategoryRowFacts::Waiting);
 }
 
 void tst_TorrentDetailsGui::filesTree()

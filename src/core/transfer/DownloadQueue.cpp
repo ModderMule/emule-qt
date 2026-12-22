@@ -1686,7 +1686,7 @@ bool DownloadQueue::startNextFile(int category)
 
 uint64 DownloadQueue::ratioLimitedDownload(uint64 maxDownBytes, uint64 maxUpBytes)
 {
-    // MFC srchybrid/Preferences.cpp:693-714 ("don't be a Lam3r")
+    // MFC srchybrid/Preferences.cpp:693-714 ("don't be a Lam3r"), tiers changed
     return SpeedRules::ratioLimitedDownloadBytes(maxDownBytes, maxUpBytes);
 }
 
@@ -1697,7 +1697,24 @@ uint64 DownloadQueue::ratioUploadBytes()
         return theApp.uploadQueue->datarate();
     if (thePrefs.maxUploadLimit() != UNLIMITED)
         return static_cast<uint64>(thePrefs.maxUploadLimit()) * 1024;
-    return 0;
+    // Unlimited: line capacity, the recent average when far off it
+    const uint32 lineKB = thePrefs.uploadLineKB();
+    const uint64 capBytes = lineKB == UNLIMITED ? 0 : uint64{lineKB} * 1024;
+    const UploadQueue* uq = theApp.uploadQueue;
+    const uint64 avgBytes = uq ? uq->recentAverageDatarate() : 0;
+    return ratioBaseForUnlimited(capBytes, avgBytes, uq && uq->waitingUserCount() > 0);
+}
+
+uint64 DownloadQueue::ratioBaseForUnlimited(uint64 capBytes, uint64 avgBytes, bool demand)
+{
+    if (avgBytes == 0)
+        return capBytes;   // no measurement yet
+    // Low upload without anybody waiting is no lack of sharing
+    if (capBytes == 0)
+        return demand ? avgBytes : 0;   // capacity unknown
+    if (avgBytes * 2 > capBytes * 3)
+        return avgBytes;
+    return avgBytes * 2 < capBytes && demand ? avgBytes : capBytes;
 }
 
 void DownloadQueue::sortByPriority()

@@ -729,7 +729,7 @@ void TestOptionsDialogSizing::theSlotTargetRateSurvivesTheSlider()
 {
     const auto slotSlider = [](OptionsDialog& dlg) -> QSlider* {
         for (QSlider* s : stackOf(dlg)->widget(OptionsDialog::PageConnection)->findChildren<QSlider*>())
-            if (s->maximum() == 256)   // KiB/s
+            if (s->minimum() == 12)   // KiB/s, kMinUploadSlotTargetRate
                 return s;
         return nullptr;
     };
@@ -739,7 +739,7 @@ void TestOptionsDialogSizing::theSlotTargetRateSurvivesTheSlider()
         OptionsDialog dlg(nullptr, nullptr);
         QSlider* slider = slotSlider(dlg);
         QVERIFY(slider);
-        QCOMPARE(slider->minimum(), 12);
+        QCOMPARE(slider->maximum(), 384);
         QVERIFY(!slider->isEnabled());
     }
 
@@ -751,7 +751,25 @@ void TestOptionsDialogSizing::theSlotTargetRateSurvivesTheSlider()
         QVERIFY(slider->isEnabled());
         QCOMPARE(slider->value(), 200);
     }
-    thePrefs.setUploadSlotTargetRate(0);
+
+    // a 500 Mbit/s line: up to 1024
+    const uint32 savedLimit = thePrefs.maxUpload();
+    const uint32 savedCapacity = thePrefs.maxGraphUploadRate();
+    const auto restore = qScopeGuard([&] {
+        thePrefs.setMaxGraphUploadRate(savedCapacity);
+        thePrefs.setMaxUpload(savedLimit);
+        thePrefs.setUploadSlotTargetRate(0);
+    });
+    thePrefs.setMaxGraphUploadRate(Preferences::kFastUploadLineKB);
+    thePrefs.setMaxUpload(Preferences::kFastUploadLineKB);
+    thePrefs.setUploadSlotTargetRate(1000);
+    {
+        OptionsDialog dlg(nullptr, nullptr);
+        QSlider* slider = slotSlider(dlg);
+        QVERIFY(slider);
+        QCOMPARE(slider->maximum(), 1024);
+        QCOMPARE(slider->value(), 1000);
+    }
 }
 
 /// The spin stopped at 10 000, so a larger stored connection limit was cut down by

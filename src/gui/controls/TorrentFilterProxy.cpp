@@ -47,6 +47,70 @@ void TorrentFilterProxy::setTextFilter(const QStringList& tokens, int column)
 #endif
 }
 
+void TorrentFilterProxy::setCategoryFilter(int category)
+{
+    if (category == m_category)
+        return;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    m_category = category;
+    endFilterChange();
+#else
+    m_category = category;
+    invalidateFilter();
+#endif
+}
+
+void TorrentFilterProxy::setCategories(const QList<DownloadCategory>& categories)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    m_categories = categories;
+    endFilterChange();
+#else
+    m_categories = categories;
+    invalidateFilter();
+#endif
+}
+
+int TorrentFilterProxy::rowsShownIn(int category, const std::function<bool(const CategoryRowFacts&)>& also) const
+{
+    if (!m_torrents)
+        return 0;
+    int n = 0;
+    for (int i = 0; i < m_torrents->count(); ++i) {
+        const TorrentRow* row = m_torrents->rowAt(i);
+        if (!row)
+            continue;
+        const CategoryRowFacts facts = factsOf(*row);
+        if (categoryShowsRow(m_categories, category, facts) && (!also || also(facts)))
+            ++n;
+    }
+    return n;
+}
+
+bool TorrentFilterProxy::inCategory(const TorrentRow& row) const
+{
+    return categoryShowsRow(m_categories, m_category, factsOf(row));
+}
+
+CategoryRowFacts TorrentFilterProxy::factsOf(const TorrentRow& row)
+{
+    CategoryRowFacts facts;
+    facts.category = row.category;
+    facts.fileName = row.name;
+    facts.unfinished = !row.isComplete();
+    // every piece seen in the swarm
+    facts.seenComplete = row.availability >= 1.0 || row.seeds > 0;
+    if (row.state == TorrentState::Error || !row.error.isEmpty())
+        facts.state = CategoryRowFacts::Erroneous;
+    else if (row.paused)
+        facts.state = CategoryRowFacts::Paused;
+    else if (facts.unfinished)
+        facts.state = row.rateDown > 0 ? CategoryRowFacts::Transferring : CategoryRowFacts::Waiting;
+    return facts;
+}
+
 bool TorrentFilterProxy::matches(const TorrentRow& row, Filter filter)
 {
     switch (filter) {
@@ -98,10 +162,10 @@ bool TorrentFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex& sour
         return true;
     if (!m_text.accepts(*m_torrents, sourceRow, sourceParent))
         return false;
-    if (m_filter == All)
-        return true;
     const TorrentRow* row = m_torrents->rowAt(sourceRow);
-    return row && matches(*row, m_filter);
+    if (!row || !inCategory(*row))
+        return false;
+    return m_filter == All || matches(*row, m_filter);
 }
 
 } // namespace eMule

@@ -51,10 +51,12 @@ public:
     /// The GetTorrentDetails map (files, peers, trackers, options); empty for an unknown id.
     [[nodiscard]] virtual QCborMap details(const QString& id) const = 0;
 
+    /// @p category: download category index, 0 = none (auto category by name).
+    /// An empty @p savePath means the category's folder, else the default one.
     virtual TorrentWebAddResult addTorrentFile(const QByteArray& data, const QString& savePath,
-                                               bool paused) = 0;
+                                               bool paused, int category) = 0;
     virtual TorrentWebAddResult addMagnet(const QString& uri, const QString& savePath,
-                                          bool paused) = 0;
+                                          bool paused, int category) = 0;
 
     virtual bool remove(const QString& id, bool deleteFiles) = 0;
     virtual bool pause(const QString& id) = 0;
@@ -66,6 +68,10 @@ public:
     virtual bool setFilePriorities(const QString& id, const QList<int>& priorities) = 0;
     /// A SetTorrentOptions map, every field present.
     virtual bool setOptions(const QString& id, const QCborMap& options) = 0;
+    /// Relabels @p ids (files stay); 0 = none. False for an unknown category.
+    virtual bool setCategory(const QStringList& ids, int category) = 0;
+    /// GetTorrentOptionsMany: id -> SetTorrentOptions map; unknown ids left out.
+    [[nodiscard]] virtual QCborMap options(const QStringList& ids) const = 0;
     virtual bool addTrackers(const QString& id, const QStringList& urls) = 0;
     virtual bool removeTrackers(const QString& id, const QStringList& urls) = 0;
 };

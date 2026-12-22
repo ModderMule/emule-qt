@@ -6,6 +6,7 @@
 /// A standalone tab like UsenetPanel. The GUI links eMule::Core and eMule::Ipc
 /// only, never eMule::Bt: every row comes off the wire as CBOR (BtBridge.cpp).
 /// Polls GetTorrents while visible and upserts rows on the 950-954 pushes.
+/// Category tabs as Transfers and Usenet: one shared list (CategoryTabBar).
 
 #include <QCborMap>
 #include <QPointer>
@@ -17,6 +18,7 @@
 
 class QAction;
 class QLabel;
+class QMenu;
 class QMimeData;
 class QPushButton;
 class QSplitter;
@@ -24,6 +26,7 @@ class QTreeView;
 
 namespace eMule {
 
+class CategoryTabBar;
 class IpcClient;
 class PanelPoller;
 class FilterEdit;
@@ -84,8 +87,9 @@ public:
     /// Peers/Trackers/Files, 3-5 the inspector's Info/Activity/Options. For --subtab.
     void switchToSubTab(int tab);
 
-    /// For Preview: the daemon's stream token (IpcClientHandler "streamToken").
-    void setStreamToken(const QString& token) { m_streamToken = token; }
+    /// For Preview and a category tab's "Open Incoming Folder": the daemon's stream token
+    /// (IpcClientHandler "streamToken").
+    void setStreamToken(const QString& token);
 
     /// The engine as last reported by GetBtStatus / PushBtStatus.
     [[nodiscard]] bool engineRunning() const;
@@ -143,6 +147,22 @@ private:
     /// "Save Torrent File…" (#196): the .torrent of each selected torrent with metadata.
     void onSaveTorrentFiles();
     void onPasteMagnets();
+
+    /// The torrent half of a category tab's menu (CategoryTabBar::menuRequested).
+    void populateCategoryMenu(QMenu* menu, int index);
+    /// "transferring/total" per tab, with "Show download info on category tabs".
+    void updateCategoryTabInfo();
+    /// "Assign To Category" for @p ids; 0 takes them out of their category.
+    void sendSetCategory(const QStringList& ids, int category);
+    /// Torrents the tab of @p category shows (its view filter applied).
+    [[nodiscard]] QStringList idsInCategory(int category) const;
+    /// Pause / Resume / Remove every torrent of a tab, one request each.
+    void sendForIds(const QStringList& ids, Ipc::IpcMsgType type);
+    /// The tab bar's category titles, index 0 first, for the add dialogs; empty before the list came.
+    [[nodiscard]] QStringList categoryChoices() const;
+    /// The selected tab, the category an add dialog starts with.
+    [[nodiscard]] int currentCategory() const;
+
     void showDetails(const QString& id);
     /// GetTorrentDetails for the file rows of @p id.
     void fetchFiles(const QString& id);
@@ -158,6 +178,7 @@ private:
 
     QTreeView* m_view = nullptr;
     TorrentListModel* m_model = nullptr;
+    CategoryTabBar* m_categoryTabBar = nullptr;
     qint64 m_serial = 0;   ///< of the last GetTorrents reply, 0 = none
     TorrentFilterProxy* m_proxy = nullptr;
     StatusFilterBar* m_filterBar = nullptr;

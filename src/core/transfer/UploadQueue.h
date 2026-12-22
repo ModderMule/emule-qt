@@ -123,6 +123,10 @@ public:
     /// Bytes/s over the last @p windowMs (at least one sample interval), for the
     /// daemon's upload split; datarate() is MFC's 30 s average.
     [[nodiscard]] uint32 datarateOver(uint32 windowMs) const;
+    /// Bytes/s over the last kRecentAvgWindowMs (few minutes), 0 = under 30 s of data.
+    /// UL:DL ratio base when the upload is unlimited.
+    [[nodiscard]] uint32 recentAverageDatarate() const;
+    static constexpr uint64 kRecentAvgWindowMs = 3 * 60 * 1000;
     /// The upload line in KB/s before any split, UNLIMITED when uncapped: USS's live
     /// limit when on, else thePrefs.uploadLineKB().
     [[nodiscard]] static uint32 lineCapKB();
@@ -166,6 +170,10 @@ public:
     /// ban, it may simply be busy with another file — and its address is passed over
     /// for a slot for kSlotCooldownMs, doubling each time it happens again — unless the
     /// session it lost sent a part or more: then the doubling starts over.
+    ///
+    /// Slow is not dead, on purpose: a peer that takes data, however slowly, never loses
+    /// its slot for its speed before it got its chunks, also on an underfilled line. Other
+    /// mods swap slow peers for faster ones; we don't intend to.
     /// One slot per call. @p curTick is passed in so a test can move time.
     void recycleDeadSlots(uint64 curTick);
     /// Drop waiters not heard from in MAX_PURGEQUEUETIME, or whose file is gone. Run
@@ -239,6 +247,16 @@ public:
     /// PowerShare holds its share of the slots (thePrefs.powerShareSlotPercent(), always
     /// at least one, one kept for the rest) and a normal client could take the next one.
     [[nodiscard]] bool powerShareCapped(uint64 curTick) const;
+
+    /// MorphXT's preemption (CUploadQueue::CheckForHighPrioClient): the line has no room
+    /// for one more slot, a PowerShare client waits and its lane is under
+    /// thePrefs.powerShareSlotPercent(): the newest normal upload is picked, and after
+    /// kPreemptGraceMs its slot goes to the waiter. It gets the top of the queue, and its
+    /// next slot is safe. Called off if a slot opens or the waiter leaves meanwhile.
+    /// One slot at a time. @p curTick is passed in so a test can move time.
+    void preemptForPowerShare(uint64 curTick);
+    static constexpr uint32 kPreemptGraceMs = 10'000;
+    static constexpr uint32 kPreemptCheckMs = 1'000;
 
     /// Upload slots of another network on the same line (ed3k, set by the daemon): counted
     /// with ours by acceptNewClient() and the slot ladder, not by the minimum. 0 = none.
@@ -373,6 +391,11 @@ private:
     // Slot management
     /// Not passed over for this slot round: no cooldown, no failing sessions.
     [[nodiscard]] bool mayTakeSlot(const UpDownClient* client, uint64 curTick) const;
+    /// Slots PowerShare holds / may hold of @p total (2 or more).
+    [[nodiscard]] std::ptrdiff_t powerShareSlotsHeld() const;
+    [[nodiscard]] static std::ptrdiff_t powerShareSlotsAllowed(std::ptrdiff_t total);
+    /// Back on the waiting list past the admission rules: we ended the slot out of turn.
+    void putBackInLine(UpDownClient* client);
     UpDownClient* findBestClientInQueue();
     bool forceNewClient(bool allowEmptyWaitingQueue = false);
 
@@ -395,6 +418,9 @@ private:
     uint32 m_datarate = 0;
     uint32 m_friendDatarate = 0;
     uint64 m_lastCalculatedDataRateTick = 0;
+    // Few-minute average: (tick, cumulative sent bytes), one sample per 5 s
+    std::deque<std::pair<uint64, uint64>> m_recentAvgSamples;
+    uint64 m_sentBytesTotal = 0;
 
     // Active client tracking
     std::deque<int> m_activeClientsList;
@@ -419,6 +445,11 @@ private:
     uint64 m_maxPowerShareScore = 0;   // same, of the PowerShare lane
     int m_foreignSlots = 0;
     uint64 m_lastCalculatedMaxScore = 0;
+
+    // preemptForPowerShare(): the upload about to give its slot up
+    UpDownClient* m_preemptClient = nullptr;
+    uint64 m_preemptSince = 0;
+    uint64 m_lastPreemptCheck = 0;
 
     // Dead-slot recycling (recycleDeadSlots)
     uint64 m_underfillSince = 0;                              // 0: the line is full

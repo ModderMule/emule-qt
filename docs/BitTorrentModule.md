@@ -236,6 +236,30 @@ drops seed-to-seed links), so it needs a tracker scrape; DHT-only torrents never
 does not rate-limit peers on the local network. Trackers: 811 add (last tier, no duplicates),
 812 remove.
 
+## Categories
+
+The Transfers/Usenet category list (`categories:` in `preferences.yml`), shared, qBittorrent-style:
+tabs right of the toolbar (`CategoryTabBar`), the tab's view filter and the state filter on top
+(`TorrentFilterProxy`), Category column, "Assign To Category" menu, drag rows onto a tab, a category
+box in the Add dialogs. Tab menu: view filter, Pause, Resume, Remove… (no Stop / Resume next: eD2K's).
+
+- stored per torrent in `<config>/BT/categories.json` `{id: index}`; 0 not stored. Same life as
+  `torrent-options.json`: dropped on remove, v2 id migrated to v1, saves held during the resume read
+- add (`AddTorrentFile`/`AddMagnet` field 6, `BtBridge::addTorrentData`/`addMagnetUri`): category 0 =
+  `matchAutoCategory()` on the name (.torrent name / magnet `dn`); a category with its own existing
+  folder is the save path when none was given. Feeds and indexer grabs pass their category
+- `SetTorrentCategory` (827) relabels only: files stay (qBittorrent manual mode; Move To Folder moves)
+- `SetCategories` renumbers torrents with the other stores (`BtBridge::remapCategories`); engine off:
+  the file is rewritten (`BtSession::remapCategoriesOnDisk`)
+- REST rows carry `category` (index)
+- Sonarr/Radarr bridge (`WebServerArr.cpp`, qBittorrent API v2): torrents listed next to the eD2K
+  files, hash = v1 (v2 cut to 40 hex, qBittorrent's way); `add` takes real magnets and `.torrent`
+  uploads with `category`/`savepath`; `delete`, `pause`/`resume`, `setCategory`, `recheck`,
+  `reannounce`, `setShareLimits` (→ per-torrent ratio/seed time options; 0 = the least the engine
+  knows: 1 %, 1 min). `ratio_limit`/`seeding_time_limit` -2 = global, from `app/preferences`
+  (`btSeedRatioPercent`, `btSeedTimeLimitMinutes`); `seeding_time` = `finishedSeconds` (what the
+  engine counts)
+
 ## Per-torrent I2P mode (#231)
 
 Torrent options › I2P: Direct only / I2P only / I2P and direct.

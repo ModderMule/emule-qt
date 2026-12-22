@@ -339,6 +339,11 @@ void Server::addTagFromFile(const Tag& tag)
         if (tag.isStr())
             m_auxPortsList = tag.strValue();
         break;
+    case ST_ED3K:
+        // its ed3k index node: the server list icon before the next ident/desc reply
+        if (tag.isStr())
+            m_ed3kLink = tag.strValue();
+        break;
     case ST_LOWIDUSERS:
         if (tag.isInt())
             m_lowIDUsers = tag.intValue();
@@ -523,6 +528,12 @@ uint32 Server::writeTags(FileDataIO& file) const
 
     if (!m_auxPortsList.isEmpty()) {
         Tag(ST_AUXPORTSLIST, m_auxPortsList).writeNewEd2kTag(file, UTF8Mode::OptBOM);
+        ++count;
+    }
+
+    // kept for the icon; an ident without ST_ED3K clears it (ServerConnect::onServerIdent)
+    if (!m_ed3kLink.isEmpty()) {
+        Tag(ST_ED3K, m_ed3kLink).writeNewEd2kTag(file, UTF8Mode::OptBOM);
         ++count;
     }
 

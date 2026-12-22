@@ -250,12 +250,18 @@ public:
     /// the same category but fall back; only the same category.
     void startNextFileIfPrefs(int category);
 
-    /// The download limit an upload of @p maxUpBytes allows: below 4 / 10 / 20 KB/s up,
-    /// at most 3x / 4x / 5x comes down. Bytes per second, 0 = unlimited on both sides.
+    /// The download limit an upload of @p maxUpBytes allows: below 4 KB/s up at most
+    /// 3x comes down, up to 12 KB/s 4x, above 5x (SpeedRules.h). Bytes per second, 0 = unlimited on both sides.
     [[nodiscard]] static uint64 ratioLimitedDownload(uint64 maxDownBytes, uint64 maxUpBytes);
     /// The upload the ratio is taken from, bytes/s, 0 = unlimited: the measured rate while USS
     /// steers it and somebody waits, else the configured limit (MFC GetMaxDownloadInBytesPerSec(true)).
+    /// Unlimited upload: the line capacity, or the few-minute average upload when that is
+    /// off from the capacity by more than 50 % (ratioBaseForUnlimited).
     [[nodiscard]] static uint64 ratioUploadBytes();
+    /// Ratio base for an unlimited upload, bytes/s: @p capBytes, or @p avgBytes when it
+    /// diverges more than 50 % from it; a low avg only counts with @p demand (clients
+    /// waiting). 0 avg = no measurement yet; 0 result = no ratio.
+    [[nodiscard]] static uint64 ratioBaseForUnlimited(uint64 capBytes, uint64 avgBytes, bool demand);
 
     void sortByPriority();
     /// Sort at the start of the next process() pass; safe while the list is being walked.

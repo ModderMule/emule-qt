@@ -984,8 +984,8 @@ public:
     static constexpr uint32 kMaxUploadSlotTargetRate = 1'000'000;
     /// Options slider max; above it only via preferences.yml. A line of 500 Mbit/s
     /// (kFastUploadLineKB, limit or capacity when unlimited) gets the Fast max.
-    static constexpr uint32 kMaxUploadSlotTargetRateGui = 256;
-    static constexpr uint32 kMaxUploadSlotTargetRateGuiFast = 512;
+    static constexpr uint32 kMaxUploadSlotTargetRateGui = 384;
+    static constexpr uint32 kMaxUploadSlotTargetRateGuiFast = 1024;
     static constexpr uint32 kFastUploadLineKB = (500'000'000 / 8 + 1023) / 1024;
     static_assert(uint64{kMaxUploadSlotTargetRate} * 1024 * 3 <= UINT32_MAX);
     [[nodiscard]] uint32 uploadSlotTargetRate() const;
@@ -1008,7 +1008,8 @@ public:
     void setPowerShareSlotPercent(uint32 val);
 
     /// Open extra upload slots (up to twice the normal count) while the upload limit
-    /// is not reached because the peers take too little. Off by default.
+    /// is not reached because the peers take too little. Off by default on purpose: extra
+    /// slots are the user's choice, don't switch it on for everyone.
     [[nodiscard]] bool uploadUnderfillSlots() const;
     void setUploadUnderfillSlots(bool val);
 

@@ -152,6 +152,15 @@ public:
     bool setFilePriorities(const QString& id, const QList<int>& priorities);
 
     /// Per-torrent speed, peer and seed limits. nullopt: unknown id.
+    /// Download category of @p id (Preferences::categories() index), 0 = none. Kept in
+    /// BT/categories.json. false: unknown id.
+    bool setCategory(const QString& id, int category);
+    /// After the category list changed: every stored index through @p remap (0 = gone).
+    /// Stopped: the file on disk is rewritten instead, for the next start.
+    void remapCategories(const std::function<int(int)>& remap);
+    /// remapCategories() for an engine never started this run: the file in @p stateDir.
+    static void remapCategoriesOnDisk(const QString& stateDir, const std::function<int(int)>& remap);
+
     [[nodiscard]] std::optional<BtTorrentOptions> options(const QString& id) const;
     bool setOptions(const QString& id, const BtTorrentOptions& options);
     /// Adds trackers to the last tier, skipping those already there.

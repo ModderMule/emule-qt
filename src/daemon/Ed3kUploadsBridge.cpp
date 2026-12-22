@@ -6,6 +6,7 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QHash>
 #include <QDateTime>
 #include <QHostAddress>
@@ -185,6 +186,36 @@ QCborMap rowToCbor(const ed3k::Ed3kUploads::Row& r, qint64 nowMs)
         m.insert(QStringLiteral("upStatus"), bar);
     }
     return m;
+}
+
+/// Preview / Open File of the upload lists (ext controls): root, and the local copy once whole.
+/// Not whole and an eD2K download: its md4 instead (GUI previews it as that download).
+struct UploadFile {
+    QString hash;
+    QString path;
+};
+
+/// files: per list build, many queue rows ask for one root.
+void addUploadFile(QCborMap& m, const ed3k::Ed3kUploads::Row& r, QHash<QByteArray, UploadFile>& files)
+{
+    if (r.proxy || !s_uploads)   // hoster proxy stream: no file of ours behind the root
+        return;
+    const QByteArray key(reinterpret_cast<const char*>(r.root.bytes.data()), qsizetype(r.root.bytes.size()));
+    auto it = files.find(key);
+    if (it == files.end()) {
+        UploadFile f{hexOf(r.root.bytes), ed3k::Ed3kJoinBase::localCopyPath(s_uploads->session(), r.root, r.fileSize)};
+        if (f.path.isEmpty())
+            for (const auto& job : ed3k::Ed3kJoinBase::aliasJobsAt(s_uploads->session(), r.root))
+                if (job.tag == QLatin1String("ed2k") && job.owner.size() == 32) {
+                    f.hash = job.owner;   // Ed3kEd2kJoin::ownerOf: md4 hex
+                    break;
+                }
+        it = files.insert(key, f);
+    }
+    m.insert(QStringLiteral("uploadFileHash"), it->hash);
+    m.insert(QStringLiteral("uploadFilePartial"), it->path.isEmpty());
+    if (!it->path.isEmpty())
+        m.insert(QStringLiteral("uploadFilePath"), it->path);
 }
 
 /// rowToCbor plus what only the details show: key, node ID, totals, derived eD2K hash.
@@ -453,6 +484,23 @@ QString nickOf(const QByteArray& node)
     return {};
 }
 
+bool fileOf([[maybe_unused]] const QString& hexRoot, [[maybe_unused]] QString& path, [[maybe_unused]] QString& name)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!s_uploads || hexRoot.size() != 64)
+        return false;
+    for (const auto& list : {s_uploads->uploading(), s_uploads->waiting()})
+        for (const auto& r : list) {
+            if (r.proxy || hexOf(r.root.bytes) != hexRoot)
+                continue;
+            path = ed3k::Ed3kJoinBase::localCopyPath(s_uploads->session(), r.root, r.fileSize);
+            name = r.fileName.isEmpty() ? QFileInfo(path).fileName() : r.fileName;
+            return !path.isEmpty();
+        }
+#endif
+    return false;
+}
+
 void appendRows(QCborArray& uploading, QCborArray& waiting, bool withWaiting)
 {
 #ifdef EMULE_HAVE_ED3K
@@ -463,15 +511,20 @@ void appendRows(QCborArray& uploading, QCborArray& waiting, bool withWaiting)
     qint64 slot = 0;
     for (const auto& v : std::as_const(uploading))
         slot = std::max(slot, v.toMap().value(QStringLiteral("slot")).toInteger());
+    QHash<QByteArray, UploadFile> files;
     for (const auto& r : s_uploads->uploading()) {
         QCborMap m = rowToCbor(r, now);
         m.insert(QStringLiteral("slot"), ++slot);
+        addUploadFile(m, r, files);
         uploading.append(m);
     }
     if (!withWaiting)
         return;
-    for (const auto& r : s_uploads->waiting())
-        waiting.append(rowToCbor(r, now));
+    for (const auto& r : s_uploads->waiting()) {
+        QCborMap m = rowToCbor(r, now);
+        addUploadFile(m, r, files);
+        waiting.append(m);
+    }
 #else
     (void)uploading;
     (void)waiting;

@@ -25,6 +25,7 @@
 #include <QHttpHeaders>
 #include <QHttpServerResponder>
 #include <QHttpServerResponse>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -414,6 +415,17 @@ private:
     [[nodiscard]] int qbitCategoryIndex(const QString& title, bool create);
     [[nodiscard]] QJsonObject qbitTorrentJson(const PartFile& file) const;
     [[nodiscard]] QList<PartFile*> qbitFiles(const QString& hashes) const;
+    /// GetTorrents rows whose qBit hash is in @p hashes ("all": every one); empty while BT is off.
+    [[nodiscard]] QList<QCborMap> qbitTorrentRows(const QString& hashes) const;
+    /// @p options: the torrent's SetTorrentOptions map (seed limits); empty = global ones.
+    [[nodiscard]] QJsonObject qbitTorrentRowJson(const QCborMap& row, const QCborMap& options) const;
+    [[nodiscard]] QJsonObject qbitTorrentProperties(const QCborMap& row) const;
+    [[nodiscard]] QJsonArray qbitTorrentFiles(const QCborMap& row) const;
+    /// torrents/setShareLimits for real torrents.
+    void qbitTorrentShareLimits(const QList<QCborMap>& rows, const QUrlQuery& args);
+    /// Real torrents of a torrents/add: magnets and .torrent uploads. Counts into @p added / @p failed.
+    void qbitAddTorrents(const QStringList& magnets, const QList<QByteArray>& files, const QString& savePath,
+                         int category, bool paused, int& added, int& failed);
 
     [[nodiscard]] QFuture<QHttpServerResponse> runOperation(const api::Operation& op,
                                                             const QStringList& pathValues,

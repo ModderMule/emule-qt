@@ -34,8 +34,8 @@ void addTorrentPayload(const QByteArray& payload, const IndexerGrabRequest& requ
                        const std::function<void(const IndexerGrabOutcome&)>& done)
 {
     const QCborMap added = isMagnetPayload(payload)
-                               ? BtBridge::addMagnetUri(QString::fromUtf8(payload), request.paused)
-                               : BtBridge::addTorrentData(payload, request.paused, request.keptFiles);
+                               ? BtBridge::addMagnetUri(QString::fromUtf8(payload), request.paused, request.category)
+                               : BtBridge::addTorrentData(payload, request.paused, request.keptFiles, request.category);
     const int outcome = int(added.value(QStringLiteral("outcome")).toInteger(4));
     IndexerGrabOutcome out;
     out.target = IndexerGrabOutcome::Target::Torrent;

@@ -98,6 +98,9 @@ struct ClientRow {
     int64_t uploadStartDelay = 0;  // ms since upload started (0 = not uploading)
     int uploadFilePriority = -1;   // up priority of the upload file (-1 = unknown)
     bool uploadFileAutoPriority = false;
+    QString uploadFileHash;        ///< eD2K upload file (md4 hex), empty = none
+    QString uploadFilePath;        ///< complete upload file on the core's host, empty for a part file
+    bool uploadFilePartial = false;
     int64_t uploadFileSize = 0;               // upload file, for the Ratio columns (0 = none)
     int64_t uploadFileTransferred = 0;        // its bytes sent this session, to anyone
     int64_t uploadFileAllTimeTransferred = 0; // ... and across restarts

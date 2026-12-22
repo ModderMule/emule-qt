@@ -72,6 +72,35 @@ private slots:
         QCOMPARE(qbitState({}), QStringLiteral("stalledDL"));
     }
 
+    void qbitTorrentState_mapsTheEngine()
+    {
+        QCOMPARE(qbitTorrentState({.btState = 3, .rateDown = 9}), QStringLiteral("downloading"));
+        QCOMPARE(qbitTorrentState({.btState = 3}), QStringLiteral("stalledDL"));
+        QCOMPARE(qbitTorrentState({.btState = 5, .complete = true, .rateUp = 1}), QStringLiteral("uploading"));
+        QCOMPARE(qbitTorrentState({.btState = 4, .complete = true}), QStringLiteral("stalledUP"));
+        // the seed limit paused it: what lets Arr remove it
+        QCOMPARE(qbitTorrentState({.btState = 4, .paused = true, .complete = true}), QStringLiteral("pausedUP"));
+        QCOMPARE(qbitTorrentState({.btState = 7}), QStringLiteral("pausedDL"));
+        QCOMPARE(qbitTorrentState({.btState = 2}), QStringLiteral("metaDL"));
+        QCOMPARE(qbitTorrentState({.btState = 1, .complete = true}), QStringLiteral("checkingUP"));
+        QCOMPARE(qbitTorrentState({.btState = 0}), QStringLiteral("queuedDL"));
+        QCOMPARE(qbitTorrentState({.btState = 9}), QStringLiteral("moving"));
+        QCOMPARE(qbitTorrentState({.btState = 3, .paused = true, .error = true}), QStringLiteral("error"));
+    }
+
+    void qbitTorrentHashAndLimits()
+    {
+        QCOMPARE(qbitTorrentHash(QString(40, u'A'), QString(64, u'b')), QString(40, u'a'));
+        QCOMPARE(qbitTorrentHash({}, QString(64, u'B')), QString(40, u'b'));
+        QCOMPARE(qbitLimit(0, 1.5), -2.0);
+        QCOMPARE(qbitLimit(1, 1.5), -1.0);
+        QCOMPARE(qbitLimit(2, 1.5), 1.5);
+        QCOMPARE(btLimit(-2, 100, 1), (std::pair<int, int>{0, 0}));
+        QCOMPARE(btLimit(-1, 100, 1), (std::pair<int, int>{1, 0}));
+        QCOMPARE(btLimit(1.5, 100, 1), (std::pair<int, int>{2, 150}));
+        QCOMPARE(btLimit(0, 100, 1), (std::pair<int, int>{2, 1}));   // 0 = stop at once, not "none"
+    }
+
     void categories_mapToEd2kTypes()
     {
         QCOMPARE(ed2kTypeForCategories({5000, 5030, 5040}), QStringLiteral("Video"));

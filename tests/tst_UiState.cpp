@@ -31,6 +31,7 @@ private slots:
     void language_roundTripAndFallback();
     void dateFormat_roundTripAndModes();
     void mainAlwaysOnTop_roundTrip();
+    void remoteCore_roundTripAndClear();
     void legacyStore_importedThenRemoved();
     void legacyStore_yamlValueWins();
     void headerState_newColumnsStayMovable();
@@ -169,6 +170,31 @@ void tst_UiState::dateFormat_roundTripAndModes()
 }
 
 // Tray menu "Always on Top": off unless chosen, kept across starts
+// A remote core picked in the GUI is there at the next start, until a local one is picked
+void tst_UiState::remoteCore_roundTripAndClear()
+{
+    QTemporaryDir cfg;
+    const RemoteCore core{QStringLiteral("192.0.2.7"), 4799, QStringLiteral("00123456")};
+    {
+        UiState s;
+        s.load(cfg.path());
+        QVERIFY(s.remoteCore().host.isEmpty());
+        s.setRemoteCore(core);   // no save(): on disk at once
+    }
+    BackgroundFileWriter::instance().flush();
+#ifndef Q_OS_WIN
+    const auto others = QFile::ReadGroup | QFile::ReadOther;
+    QVERIFY(!(QFile::permissions(cfg.filePath(QStringLiteral("uistate.yml"))) & others));   // token
+#endif
+    UiState r;
+    r.load(cfg.path());
+    QVERIFY(r.remoteCore() == core);
+    r.setRemoteCore({});
+    UiState again;
+    again.load(cfg.path());
+    QVERIFY(again.remoteCore().host.isEmpty());
+}
+
 void tst_UiState::mainAlwaysOnTop_roundTrip()
 {
     QTemporaryDir cfg;

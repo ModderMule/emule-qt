@@ -432,6 +432,10 @@ private:
     void setupStatusBar();
     /// A status bar pane: 16 px icon and @p label (made here)
     QWidget* addStatusPane(const QString& icon, QLabel*& label);
+    /// Info pane text: clipped first when the status bar is short of width
+    static void shrinkableStatusLabel(QLabel* label);
+    /// eD2K/Kad/ed3k panes: full state when the status bar has room, else the network name
+    void updateNetworkPaneTexts();
     /// m_statusFreeSpace for the current page: torrent, Usenet, hoster or incoming folder
     void updateFreeSpaceLabel();
     /// Double click on the free space pane: its save folder in the file manager, local core only
@@ -453,9 +457,10 @@ private:
     enum class ConnectButtonState { Connect, Cancel, Disconnect };
     [[nodiscard]] ConnectButtonState connectButtonState() const;
 
-    /// Low ID on eD2K and firewalled on Kad: from the third start on, offer help once
-    /// per session after the state held for a while.
+    /// Low ID on eD2K or Kad's check found us firewalled, and Kad did not find us open:
+    /// from the third start on, offer help once per session after it held for a while.
     [[nodiscard]] bool lowIdHintDue() const;
+    [[nodiscard]] bool kadFirewalledVerified() const;
     void scheduleLowIdHint();
     void showLowIdHint();
 
@@ -567,6 +572,7 @@ private:
     QLabel* m_statusKad = nullptr;
     QLabel* m_statusEd3k = nullptr;   ///< ed3k node, hidden while off
     Ed3kStatusIcon* m_statusEd3kIcon = nullptr;   ///< globe + arrow in front of m_statusEd3k
+    QString m_ed2kPaneText, m_kadPaneText, m_ed3kPaneText;   ///< full states, see updateNetworkPaneTexts
     QLabel* m_statusSpeed = nullptr;  ///< speed limits; double-click opens m_speedPopup
     SpeedLimitPopup* m_speedPopup = nullptr;
     QLabel* m_statusChat = nullptr;   ///< unread-message icon, MFC SBarChatMsg

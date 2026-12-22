@@ -61,6 +61,16 @@ QString CoreAttachment::dialHost(const QString& host)
     return Preferences::ipcDialHostOf(host);
 }
 
+void CoreAttachment::forgetRemoteInPrefs(const QString& prefsPath, const QString& host, uint16_t port)
+{
+    Preferences file;   // fresh: thePrefs may hold the remote core's settings
+    if (prefsPath.isEmpty() || !file.load(prefsPath) || !isRemoteAddress(file.ipcListenAddress()))
+        return;
+    file.setIpcListenAddress(host.isEmpty() ? QStringLiteral("127.0.0.1") : host);
+    file.setIpcPort(port);
+    file.save();
+}
+
 void CoreAttachment::setTarget(const QString& host, uint16_t port, bool remote)
 {
     const QString h = host.isEmpty() ? QStringLiteral("127.0.0.1") : host;

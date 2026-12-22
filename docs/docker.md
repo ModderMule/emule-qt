@@ -281,6 +281,12 @@ ipc:
     - "<token from docker logs or EMULEQT_IPC_TOKEN>"
 ```
 
+A remote core entered in the connect dialog, or in Options → General → Core while
+the GUI's own core is detached, is kept in the GUI's `uistate.yml` (`remoteCore`)
+and wins over `preferences.yml` at the next start. Entering `127.0.0.1` goes back
+to the local core. While the core is attached, a remote address entered in Options
+is not kept.
+
 The link runs over TLS whenever a token is sent. The core creates a
 self-signed certificate on first start (`/config/ipc-cert.pem`, `ipc-key.pem`)
 and logs its SHA-256 fingerprint. The GUI pins that fingerprint on its first
@@ -335,6 +341,13 @@ search time (default 30 s). eD2K files pose as torrents whose info hash is the
 MD4 plus eight zeros; the magnet carries the name and size, so the add builds
 the ed2k link from it. Finished files stay in the list until Sonarr or Radarr
 removes them after import.
+
+Real torrents are in the same list, with BitTorrent switched on: a magnet or a
+`.torrent` that Sonarr/Radarr sends goes to the Torrents list, in the category
+it names (created when missing), and the rows show their real info hash. Seed
+limits are the BitTorrent options' ratio and seed time, or the ones Sonarr sets
+per indexer; at the limit the torrent pauses and Sonarr/Radarr may remove it
+after import. A torrent stopped by "minimum seeds" alone is not removed by them.
 
 eD2K has no feed. Add the Sonarr/Radarr instances (address and API key) in
 Options → Advanced → Integrations: their Wanted › Missing lists are read every

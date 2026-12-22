@@ -594,7 +594,7 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
                 refuse(link, tr("BitTorrent is off."));
                 continue;
             }
-            const TorrentWebAddResult r = m_torrentBackend->addMagnet(link, {}, paused);
+            const TorrentWebAddResult r = m_torrentBackend->addMagnet(link, {}, paused, 0);
             if (r.outcome == TorrentWebAddOutcome::Added)
                 ++added;
             else
@@ -639,7 +639,7 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
                 refuse(file.fileName, tr("BitTorrent is off."));
                 continue;
             }
-            const TorrentWebAddResult r = m_torrentBackend->addTorrentFile(file.data, {}, paused);
+            const TorrentWebAddResult r = m_torrentBackend->addTorrentFile(file.data, {}, paused, 0);
             if (r.outcome == TorrentWebAddOutcome::Added)
                 ++added;
             else

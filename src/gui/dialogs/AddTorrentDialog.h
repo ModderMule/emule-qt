@@ -3,8 +3,9 @@
 /// @file AddTorrentDialog.h
 /// @brief Add BitTorrent magnet links (one per line) or picked .torrent files.
 ///
-/// Both modes share the PasteTextDialog shape plus a "Save to" row, "Start
-/// paused", "Stop after metadata" and "I2P only". Files travel as their bytes, never their path: the daemon may run
+/// Both modes share the PasteTextDialog shape plus a category box, a "Save to" row, "Start
+/// paused", "Stop after metadata" and "I2P only". A category with its own folder saves there
+/// when "Save to" is empty. Files travel as their bytes, never their path: the daemon may run
 /// on another machine (same rule as UsenetPanel::addNzbFile).
 ///
 /// Files mode shows a tree instead of the box: one row per .torrent, its files
@@ -30,8 +31,11 @@ public:
     enum class Mode { Magnets, Files };
 
     /// @p items: magnets to pre-fill (Magnets) or the picked paths (Files).
+    /// @p categories: the user's categories, index 0 first (CategoryTabBar::categoryNames);
+    /// empty = no category box. @p category: the one picked at first.
     AddTorrentDialog(IpcClient* ipc, Mode mode, const QStringList& items = {},
-                     QWidget* parent = nullptr);
+                     QWidget* parent = nullptr, const QStringList& categories = {},
+                     NewCategoryFn newCategory = {}, int category = 0);
 
     /// Cap per paste, as AddNzbUrlDialog has.
     static constexpr int kMaxItems = 100;

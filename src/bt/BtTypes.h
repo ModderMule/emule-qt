@@ -252,6 +252,8 @@ struct BtTorrentRow {
     int i2pMode = 0;
     /// share 0..1 of a running move (moveStorage) done; -1 = no move or not measured yet
     double moveProgress = -1;
+    /// download category (Preferences::categories() index), 0 = none; set by BtSession::torrents()/torrent()
+    int category = 0;
 };
 
 /// Every wanted byte is there (seeding, finished, or all done).

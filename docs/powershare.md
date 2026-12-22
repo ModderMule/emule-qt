@@ -21,6 +21,12 @@ Code: `transfer/PowerShare.{h,cpp}` (automatic mode), `transfer/PowerShareMode.h
 - `powerShareSlotPercent` (75): at most that share of the slots while someone else could take the
   next one; at least one slot, and one always left for the rest. No KB/s caps as in MorphXT: the
   bandwidth coordinator splits the line.
+- Preemption (as MorphXT), `preemptForPowerShare()`: no room for one more slot, a reachable PowerShare
+  client waits and the lane is under its share: the newest normal upload keeps its slot 10 s more, then
+  the waiter gets it. Never friend, collection or PowerShare slots; one at a time. Called off if a slot
+  opens or the waiter leaves. If the waiter can't be dialled nobody loses a slot.
+- Who lost the slot goes to the top of the queue: above PowerShare, below the friend slot, wait time
+  kept. Its next slot is not taken again, else the same client would go round. Not kept over a restart.
 - Score kick (full chunks off) compares within a lane. Else PowerShare waiters would end every normal upload.
 - IPv4/IPv6 slot alternation only within a lane.
 
@@ -35,6 +41,7 @@ files too. Files another join serves (torrent, hoster, Usenet) have no lane on e
 - Whoever pays with credits comes before PowerShare: a free slot goes to the credit lane first, a
   PowerShare request doesn't take it at once while an eligible bid waits. The bidder's rank in the
   normal queue doesn't change (credit.md §5.1: a bid doesn't move the entry).
+- No preemption on ed3k: a running turn ends only as the spec says.
 - Same slot share (`ed3k_power_share_slots`, set from `powerShareSlotPercent`), per key; a paid turn
   and a LAN peer don't count.
 - A due turn (16 MiB / 1 h) ends as any other; then one other waiter gets a slot first, as with the

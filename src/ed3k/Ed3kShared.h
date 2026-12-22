@@ -154,7 +154,8 @@ public:
     /// under the anonymous key: the user is told once (anonExposed). true: told now.
     bool tellDownloadElsewhere(const QByteArray& md4, const QString& name, const QString& networks);
     /// The user is told once per run that @p root (anonymous key) is on @p networks too.
-    /// true: told now; false: told before.
+    /// Many at once (a whole share moved, a start): the first by name, the rest as one count
+    /// once the burst is over. true: told now or counted; false: told before.
     bool tellExposed(const ::ed3k::Root& root, const QString& name, const QString& networks);
     /// The root @p md4 was hashed to, shared or not (a file of the anonymous key waits while
     /// hiding is off); nullopt: not hashed yet.
@@ -261,7 +262,8 @@ signals:
     void fileShared(const QByteArray& md4);
     /// hops.md §1 SHOULD: a file shared under the anonymous key is also on @p networks
     /// (eD2K/Kad: the share list is eD2K's): sources there show the address. Once per file a run.
-    void anonExposed(const QString& name, const QString& networks);
+    /// @p more: that many other files too (a burst).
+    void anonExposed(const QString& name, const QString& networks, int more = 0);
 
 protected:
     [[nodiscard]] std::vector<std::uint64_t> wantedBlocks(const Download& d) const override;
@@ -338,6 +340,9 @@ private:
     /// The `ed2k` ALIAS of shared @p f queued: a share-list scan of thousands of files
     /// published them all in one main-thread pass (report 82: 8 s core stall)
     void queueEd2kAlias(File& f, const QByteArray& md4);
+    void warnExposed(const QString& name, const QString& networks, int more) const;
+    /// The rest of a burst of tellExposed as one line and one anonExposed per networks.
+    void tellExposedBurst();
     /// up to kAliasBatch queued ALIAS records out; the rest on the next turn
     void drainEd2kAliases();
     /// The `ed2k` ALIAS of a shared file; refused: aliasWaits, tried again each minute.
@@ -439,6 +444,13 @@ private:
     std::map<QByteArray, File> m_files;
     /// anonExposed told for these roots (once per file a run)
     std::set<::ed3k::Root> m_exposedTold;
+    /// a burst of anonExposed after its first: networks → last name and how many
+    struct Exposed {
+        QString name;
+        int count = 0;
+    };
+    std::map<QString, Exposed> m_exposedBurst;
+    QTimer m_exposedTimer;   ///< runs while a burst lasts: tellExposedBurst
     std::map<int, QByteArray> m_members;
     int m_nextMember = 0;
     /// md4 → what was hashed (loaded from shared-index.dat, kept while the path exists)

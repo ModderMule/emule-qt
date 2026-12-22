@@ -1234,9 +1234,15 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
     // ed3k: a 64-hex root names its part file (or the finished file)
     if (hash.size() == 64 && seeking && m_ed3kStreamResolver) {
         auto probe = [this, hash, claim = claimPlayer(hash)](qint64 offset) {
-            return m_ed3kStreamResolver
+            UsenetStreamSource src = m_ed3kStreamResolver
                 ? m_ed3kStreamResolver(hash, offset, steersPlayer(hash, claim.get()))
                 : UsenetStreamSource{};
+            // no download of it: a whole shared file (upload lists' Preview)
+            QString path;
+            QString fileName;
+            if (!src.found && m_ed3kFileResolver && m_ed3kFileResolver(hash, path, fileName))
+                return wholeFileSource(path, fileName);
+            return src;
         };
         serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
                            QStringLiteral("ed3k preview"), std::move(drop));
@@ -4660,7 +4666,7 @@ void WebServer::webTorrentAction(const QUrlQuery& form, const QList<WebUpload>& 
         int added = 0;
         QStringList errors;
         for (const QString& link : pastedLines(form)) {
-            const TorrentWebAddResult r = m_torrentBackend->addMagnet(link, {}, paused);
+            const TorrentWebAddResult r = m_torrentBackend->addMagnet(link, {}, paused, 0);
             if (r.outcome == TorrentWebAddOutcome::Added)
                 ++added;
             else if (!r.message.isEmpty())
@@ -4669,7 +4675,7 @@ void WebServer::webTorrentAction(const QUrlQuery& form, const QList<WebUpload>& 
         for (const WebUpload& file : uploads) {
             if (file.field != QLatin1String("torrents"))
                 continue;
-            const TorrentWebAddResult r = m_torrentBackend->addTorrentFile(file.data, {}, paused);
+            const TorrentWebAddResult r = m_torrentBackend->addTorrentFile(file.data, {}, paused, 0);
             if (r.outcome == TorrentWebAddOutcome::Added)
                 ++added;
             else

@@ -39,7 +39,8 @@ enum Column { ColName, ColSize };
 /// On a torrent row: its files are listed under it (else it stands for all of them)
 constexpr int kListedRole = Qt::UserRole + 10;
 
-PasteTextDialog::Chrome chromeFor(AddTorrentDialog::Mode mode)
+PasteTextDialog::Chrome chromeFor(AddTorrentDialog::Mode mode, const QStringList& categories,
+                                  PasteTextDialog::NewCategoryFn newCategory)
 {
     const bool magnets = mode == AddTorrentDialog::Mode::Magnets;
     PasteTextDialog::Chrome c;
@@ -54,6 +55,9 @@ PasteTextDialog::Chrome chromeFor(AddTorrentDialog::Mode mode)
     c.acceptText = AddTorrentDialog::tr("Download");
     c.defaultSize = magnets ? QSize(500, 300) : QSize(560, 480);
     c.readOnlyText = !magnets;
+    c.queueCategories = categories;
+    c.categoryOnly = true;   // paused has its own box
+    c.newCategory = std::move(newCategory);
     c.savePathLabel = AddTorrentDialog::tr("Save to:");
     c.pausedOption = true;
     c.optionLabels = {AddTorrentDialog::tr("Stop after metadata to pick the files"),
@@ -64,11 +68,13 @@ PasteTextDialog::Chrome chromeFor(AddTorrentDialog::Mode mode)
 } // namespace
 
 AddTorrentDialog::AddTorrentDialog(IpcClient* ipc, Mode mode, const QStringList& items,
-                                   QWidget* parent)
-    : PasteTextDialog(chromeFor(mode), parent)
+                                   QWidget* parent, const QStringList& categories,
+                                   NewCategoryFn newCategory, int category)
+    : PasteTextDialog(chromeFor(mode, categories, std::move(newCategory)), parent)
     , m_ipc(ipc)
     , m_mode(mode)
 {
+    setQueueCategory(category);
     // A remote core's folders are not this machine's: type, don't browse
     setSavePathBrowsable(m_ipc && m_ipc->isLocalConnection());
     // the core's prefs as last synced; off = the box sends nothing (the core's default)
@@ -204,6 +210,7 @@ void AddTorrentDialog::confirmAndSend(const QStringList& keys, const QHash<QStri
 void AddTorrentDialog::sendAll(const QStringList& keys, const QHash<QString, QByteArray>& fileData)
 {
     const QString savePath = this->savePath();
+    const int category = queueCategory();
     const bool paused = queuePaused();
     const std::optional<bool> i2pOnly = option(kI2pOption);
     const std::optional<bool> stop = option(kStopOption);
@@ -222,10 +229,10 @@ void AddTorrentDialog::sendAll(const QStringList& keys, const QHash<QString, QBy
     setBusy(true);
     m_ipc->sendBatchRequest(
         keys,
-        [files, fileData, wanted, savePath, paused, i2pOnly, stop](const QString& key) {
+        [files, fileData, wanted, savePath, paused, i2pOnly, stop, category](const QString& key) {
             return files ? gui::torrentFileRequest(fileData.value(key), savePath, paused, i2pOnly, stop,
-                                                   wanted.value(key))
-                         : gui::magnetRequest(key, savePath, paused, i2pOnly, stop);
+                                                   wanted.value(key), category)
+                         : gui::magnetRequest(key, savePath, paused, i2pOnly, stop, category);
         },
         this,
         [self, added, problems, duplicates] {

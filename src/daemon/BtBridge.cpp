@@ -30,6 +30,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QStringList>
 
 #include <algorithm>
@@ -197,6 +198,8 @@ QCborMap toCbor(const bt::BtTorrentRow& r)
         {QStringLiteral("addedAt"), r.addedAt},
         {QStringLiteral("completedAt"), r.completedAt},
         {QStringLiteral("seedingSeconds"), r.seedingSeconds},
+        // since every wanted file was done: what the seed time limit counts (qBit API)
+        {QStringLiteral("finishedSeconds"), r.finishedSeconds},
         {QStringLiteral("queuePosition"), r.queuePosition},
         {QStringLiteral("pieceMap"), r.pieceMap},
         {QStringLiteral("lackMap"), r.lackMap},
@@ -216,6 +219,7 @@ QCborMap toCbor(const bt::BtTorrentRow& r)
         // Networks column (#261): BtI2pMode, and whether ed3k serves it too
         {QStringLiteral("i2pMode"), r.i2pMode},
         {QStringLiteral("moveProgress"), r.moveProgress},
+        {QStringLiteral("category"), r.category},
         {QStringLiteral("ed3kJoined"), Ed3kUploadsBridge::jobJoined(QStringLiteral("torrent"), r.id)},
     };
     // #320: its files' candidate files (Networks column)
@@ -232,7 +236,7 @@ size_t stampOf(const bt::BtTorrentRow& r)
     h = qHashMulti(h, r.failedBytes, r.error, r.hashV1, r.hashV2, r.paused, r.hasMetadata, r.isPrivate, r.addedAt,
                    r.completedAt, r.queuePosition, r.pieceMap, r.lackMap, r.pieces, r.pieceLength, r.numFiles);
     h = qHashMulti(h, r.eta, r.comment, r.creator, r.createdAt, r.lastActivity, r.haveBytes, r.totalSize, r.availability,
-                   r.i2p, r.i2pMode, r.moveProgress);
+                   r.i2p, r.i2pMode, r.moveProgress, r.category);
     QCborMap candidates;
     Ed3kBridge::appendTorrentCandidates(candidates, r.id);
     return qHashMulti(h, Ed3kUploadsBridge::jobJoined(QStringLiteral("torrent"), r.id), candidates);
@@ -333,6 +337,57 @@ QCborMap addResultToCbor(const bt::BtAddResult& r)
         {QStringLiteral("id"), r.id},
         {QStringLiteral("message"), r.message},
     };
+}
+
+/// Where an add goes: its category (@p category, else auto-category by @p name; 0 = none)
+/// and the save path (@p savePath, else the category's own folder; empty = the engine's default)
+struct AddPlace {
+    int category = 0;
+    QString savePath;
+};
+
+AddPlace placeOf(int category, const QString& name, const QString& savePath)
+{
+    AddPlace out;
+    out.category = category > 0 && category < thePrefs.categoryCount() ? category : 0;
+    // as an eD2K add: no category picked = the auto-category patterns decide
+    if (out.category == 0 && !name.isEmpty())
+        out.category = matchAutoCategory(thePrefs.categories(), name);
+    out.savePath = savePath;
+    if (out.savePath.isEmpty() && out.category > 0) {
+        // a folder of its own only; none or gone = the BitTorrent download dir
+        if (const QString dir = thePrefs.category(out.category).incomingPath; !dir.isEmpty() && QDir(dir).exists())
+            out.savePath = dir;
+    }
+    return out;
+}
+
+/// The name a .torrent adds under, for the auto-category; empty when unreadable.
+QString torrentNameOf(const QByteArray& data)
+{
+    const auto preview = bt::BtSession::inspectTorrentFile(data);
+    return preview ? preview->name : QString();
+}
+
+/// A magnet's dn; empty when it has none (the name comes with the metadata).
+QString magnetNameOf(const QString& uri)
+{
+    return QUrlQuery(QUrl(uri)).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
+}
+
+/// An Added result gets its category; a duplicate keeps the one it has.
+QCborMap filed(const bt::BtAddResult& added, int category)
+{
+    if (added.outcome == bt::BtAddOutcome::Added && !added.id.isEmpty())
+        (void)s_session->setCategory(added.id, category);
+    return addResultToCbor(added);
+}
+
+/// AddTorrentFile / AddMagnet field 6: category index; absent or null = none picked.
+int categoryOf(const IpcMessage& msg)
+{
+    const QCborValue v = msg.field(6);
+    return v.isInteger() ? int(v.toInteger()) : 0;
 }
 
 QCborMap detailsToCbor(const QString& id, bool withPieces)
@@ -791,6 +846,20 @@ void setI2pRouter(I2pRouter* router)
     s_router = router;
 }
 
+void remapCategories(const QHash<uint32, uint32>& oldToNew)
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    const auto remap = [&oldToNew](int category) { return remapCategoryIndex(category, oldToNew); };
+    // a stopped engine reads the file again at its next start
+    if (s_session && s_session->isRunning())
+        s_session->remapCategories(remap);
+    else
+        bt::BtSession::remapCategoriesOnDisk(thePrefs.btStateDir(), remap);
+#else
+    Q_UNUSED(oldToNew)
+#endif
+}
+
 bool available()
 {
 #ifdef EMULE_HAVE_BITTORRENT
@@ -1050,28 +1119,35 @@ QCborMap statusToCbor()
     return out;
 }
 
-QCborMap addTorrentData(const QByteArray& data, bool paused, const QList<int>& wantedFiles)
+QCborMap addTorrentData(const QByteArray& data, bool paused, const QList<int>& wantedFiles, int category)
 {
 #ifdef EMULE_HAVE_BITTORRENT
-    if (s_session && s_session->isRunning())
-        return addResultToCbor(s_session->addTorrentFile(data, {}, paused, std::nullopt, std::nullopt, wantedFiles));
+    if (s_session && s_session->isRunning()) {
+        const AddPlace place = placeOf(category, torrentNameOf(data), {});
+        return filed(s_session->addTorrentFile(data, place.savePath, paused, std::nullopt, std::nullopt, wantedFiles),
+                     place.category);
+    }
 #else
     Q_UNUSED(data)
     Q_UNUSED(paused)
     Q_UNUSED(wantedFiles)
+    Q_UNUSED(category)
 #endif
     return QCborMap{{QStringLiteral("outcome"), 3},   // BtAddOutcome::NotRunning
                     {QStringLiteral("message"), QStringLiteral("The BitTorrent engine is not running.")}};
 }
 
-QCborMap addMagnetUri(const QString& uri, bool paused)
+QCborMap addMagnetUri(const QString& uri, bool paused, int category)
 {
 #ifdef EMULE_HAVE_BITTORRENT
-    if (s_session && s_session->isRunning())
-        return addResultToCbor(s_session->addMagnet(uri, {}, paused));
+    if (s_session && s_session->isRunning()) {
+        const AddPlace place = placeOf(category, magnetNameOf(uri), {});
+        return filed(s_session->addMagnet(uri, place.savePath, paused), place.category);
+    }
 #else
     Q_UNUSED(uri)
     Q_UNUSED(paused)
+    Q_UNUSED(category)
 #endif
     return QCborMap{{QStringLiteral("outcome"), 3},   // BtAddOutcome::NotRunning
                     {QStringLiteral("message"), QStringLiteral("The BitTorrent engine is not running.")}};
@@ -1267,15 +1343,32 @@ void dispatchRequest(const IpcMessage& msg, const std::function<void(const IpcMe
     }
     case IpcMsgType::AddTorrentFile: {
         const QByteArray data = msg.field(0).toByteArray();
-        const auto added = s_session->addTorrentFile(data, msg.fieldString(1), msg.fieldBool(2), i2pOnlyOf(msg),
+        const AddPlace place = placeOf(categoryOf(msg), torrentNameOf(data), msg.fieldString(1));
+        const auto added = s_session->addTorrentFile(data, place.savePath, msg.fieldBool(2), i2pOnlyOf(msg),
                                                      stopAfterMetadataOf(msg), wantedFilesOf(msg));
-        reply(IpcMessage::makeResult(seq, true, addResultToCbor(added)));
+        reply(IpcMessage::makeResult(seq, true, filed(added, place.category)));
         break;
     }
     case IpcMsgType::AddMagnet: {
-        const auto added = s_session->addMagnet(id, msg.fieldString(1), msg.fieldBool(2), i2pOnlyOf(msg),
+        const AddPlace place = placeOf(categoryOf(msg), magnetNameOf(id), msg.fieldString(1));
+        const auto added = s_session->addMagnet(id, place.savePath, msg.fieldBool(2), i2pOnlyOf(msg),
                                                 stopAfterMetadataOf(msg));
-        reply(IpcMessage::makeResult(seq, true, addResultToCbor(added)));
+        reply(IpcMessage::makeResult(seq, true, filed(added, place.category)));
+        break;
+    }
+    case IpcMsgType::SetTorrentCategory: {
+        const qint64 category = msg.fieldInt(1);
+        if (category < 0 || category >= thePrefs.categoryCount()) {
+            reply(IpcMessage::makeError(seq, 400, QStringLiteral("Unknown category")));
+            break;
+        }
+        int changed = 0;
+        for (const QString& tid : stringsOf(msg.fieldArray(0))) {
+            const auto row = s_session->torrent(tid);
+            if (row && row->category != category && s_session->setCategory(tid, int(category)))
+                ++changed;
+        }
+        reply(IpcMessage::makeResult(seq, true, changed));
         break;
     }
     case IpcMsgType::RemoveTorrent: boolResult(s_session->remove(id, msg.fieldBool(1))); break;

@@ -132,6 +132,8 @@ const QString kResumeDir = QStringLiteral("resume");
 const QString kResumeSuffix = QStringLiteral(".fastresume");
 /// per-torrent seed limits; speeds and peers are in the resume data
 const QString kOptionsFile = QStringLiteral("torrent-options.json");
+/// download category per torrent: {id: index}, index 0 not stored
+const QString kCategoriesFile = QStringLiteral("categories.json");
 /// the ed3k:file links torrents were added with (torrent.md §4.1)
 const QString kLinksFile = QStringLiteral("ed3k-links.json");
 /// #224: torrent files used where they were found
@@ -356,7 +358,7 @@ ResumeRead readResumes(const QString& resumeDirPath)
 /// start()'s files: session.dat, the sidecars, the resume files. Any thread
 struct StateRead {
     std::optional<lt::dht::dht_state> dht;   ///< none: no or unreadable session.dat
-    QJsonDocument options, i2pOnly, i2pListWait, links, located, stops, defaultListWait;
+    QJsonDocument options, i2pOnly, i2pListWait, links, located, stops, defaultListWait, categories;
     ResumeRead resumes;
 };
 
@@ -374,6 +376,7 @@ StateRead readState(const QString& stateDir, bool withResumes)
         }
     }
     out.options = readJson(dir.filePath(kOptionsFile));
+    out.categories = readJson(dir.filePath(kCategoriesFile));
     out.i2pOnly = readJson(dir.filePath(kI2pOnlyFile));
     out.i2pListWait = readJson(dir.filePath(kI2pListWaitFile));
     out.links = readJson(dir.filePath(kLinksFile));
@@ -591,6 +594,8 @@ struct BtSession::Impl {
     QSet<QString> limitOverride;
     /// seed limits that differ from the global ones
     std::map<QString, BtTorrentOptions> seedLimits;
+    /// download category of a torrent; 0 = none, not stored (kCategoriesFile)
+    std::map<QString, int> categories;
     /// I2P only, also while the session mixes: no clearnet tracker, web seed, DHT, ut_pex or
     /// LSD; the peer gate refuses direct peers. Back as they were when it leaves (kI2pOnlyFile)
     struct I2pOnly {
@@ -1379,6 +1384,7 @@ struct BtSession::Impl {
     void adoptState(StateRead& st)
     {
         loadSeedLimits(st.options);
+        loadCategories(st.categories);
         loadI2pOnly(st.i2pOnly);
         loadI2pListWait(st.i2pListWait);
         loadLinks(st.links);
@@ -1397,6 +1403,7 @@ struct BtSession::Impl {
         }
         if (std::exchange(savesHeld, false)) {
             saveSeedLimits();
+            saveCategories();
             saveI2pOnly();
             saveI2pListWait();
             saveLinks();
@@ -1434,6 +1441,7 @@ struct BtSession::Impl {
         // Hybrid torrents added via a v2-only magnet in the previous run were stored under
         // their v2 id; migrate their sidecars and resume file to the canonical v1 id.
         bool seedLimitsDirty = false;
+        bool categoriesDirty = false;
         bool i2pOnlyDirty = false;
         bool i2pListWaitDirty = false;
         bool linksDirty = false;
@@ -1465,6 +1473,7 @@ struct BtSession::Impl {
                     migrateMap(located, locatedDirty);
                     migrateMap(links, linksDirty);
                     migrateMap(seedLimits, seedLimitsDirty);
+                    migrateMap(categories, categoriesDirty);
                     migrateMap(i2pListWait, i2pListWaitDirty);
                     migrateSet(stopAtMeta, stopsDirty);
                     migrateSet(defaultListWait, defaultListWaitDirty);
@@ -1538,6 +1547,8 @@ struct BtSession::Impl {
         }
         if (seedLimitsDirty)
             saveSeedLimits();
+        if (categoriesDirty)
+            saveCategories();
         if (i2pOnlyDirty)
             saveI2pOnly();
         if (i2pListWaitDirty)
@@ -1679,6 +1690,14 @@ struct BtSession::Impl {
     [[nodiscard]] QString optionsPath() const { return QDir(settings.stateDir).filePath(kOptionsFile); }
     void loadSeedLimits(const QJsonDocument& doc);
     void saveSeedLimits() const;
+    [[nodiscard]] QString categoriesPath() const { return QDir(settings.stateDir).filePath(kCategoriesFile); }
+    void loadCategories(const QJsonDocument& doc);
+    void saveCategories() const;
+    [[nodiscard]] int categoryOf(const QString& id) const
+    {
+        const auto it = categories.find(id);
+        return it != categories.end() ? it->second : 0;
+    }
     [[nodiscard]] QString i2pOnlyPath() const { return QDir(settings.stateDir).filePath(kI2pOnlyFile); }
     void loadI2pOnly(const QJsonDocument& doc);
     void saveI2pOnly() const;
@@ -1905,6 +1924,7 @@ void BtSession::start(const BtSettings& settings)
     d->settings = settings;
     // the sidecars of the last run fill these: what a stop left is not merged in again
     d->seedLimits.clear();
+    d->categories.clear();
     d->i2pOnly.clear();
     d->i2pListWait.clear();
     d->links.clear();
@@ -2611,6 +2631,8 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     d->joins.erase(id);
     if (d->seedLimits.erase(id) > 0)
         d->saveSeedLimits();
+    if (d->categories.erase(id) > 0)
+        d->saveCategories();
     d->i2pOnlySweep.remove(id);
     if (d->i2pOnly.erase(id) > 0) {
         d->peerGate.setStrict(hashes, false);
@@ -2874,6 +2896,76 @@ bool BtSession::setFilePriorities(const QString& id, const QList<int>& prioritie
     return true;
 }
 
+bool BtSession::setCategory(const QString& id, int category)
+{
+    if (!d->handle(id).is_valid() && !d->adding.contains(id))
+        return false;
+    category = std::max(0, category);
+    if (d->categoryOf(id) == category)
+        return true;
+    if (category == 0)
+        d->categories.erase(id);
+    else
+        d->categories[id] = category;
+    d->saveCategories();
+    emit torrentChanged(id);
+    return true;
+}
+
+void BtSession::remapCategories(const std::function<int(int)>& remap)
+{
+    if (!d->ses) {
+        remapCategoriesOnDisk(d->settings.stateDir, remap);
+        return;
+    }
+    QStringList changed;
+    for (auto it = d->categories.begin(); it != d->categories.end();) {
+        const int to = remap(it->second);
+        if (to == it->second) {
+            ++it;
+            continue;
+        }
+        changed << it->first;
+        if (to <= 0) {
+            it = d->categories.erase(it);
+            continue;
+        }
+        it->second = to;
+        ++it;
+    }
+    if (changed.isEmpty())
+        return;
+    d->saveCategories();
+    for (const QString& id : std::as_const(changed))
+        emit torrentChanged(id);
+}
+
+void BtSession::remapCategoriesOnDisk(const QString& stateDir, const std::function<int(int)>& remap)
+{
+    if (stateDir.isEmpty())
+        return;
+    const QString path = QDir(stateDir).filePath(kCategoriesFile);
+    QJsonObject root = readJson(path).object();
+    bool dirty = false;
+    for (auto it = root.begin(); it != root.end();) {
+        const int from = it.value().toInt();
+        const int to = remap(from);
+        if (to == from) {
+            ++it;
+            continue;
+        }
+        dirty = true;
+        if (to <= 0) {
+            it = root.erase(it);
+            continue;
+        }
+        *it = to;
+        ++it;
+    }
+    if (dirty)
+        writeQueued(path, QJsonDocument(root).toJson(QJsonDocument::Indented));
+}
+
 std::optional<BtTorrentOptions> BtSession::options(const QString& id) const
 {
     const auto h = d->handle(id);
@@ -3092,6 +3184,7 @@ QList<BtTorrentRow> BtSession::torrents() const
             continue;
         out.append(row);
         out.back().i2pMode = static_cast<int>(d->cachedI2pModeOf(id));
+        out.back().category = d->categoryOf(id);
     }
     return out;
 }
@@ -3110,6 +3203,7 @@ std::optional<BtTorrentRow> BtSession::torrent(const QString& id) const
         return std::nullopt;
     BtTorrentRow row = it->second;
     row.i2pMode = static_cast<int>(d->cachedI2pModeOf(id));
+    row.category = d->categoryOf(id);
     return row;
 }
 
@@ -4428,6 +4522,28 @@ void BtSession::Impl::loadSeedLimits(const QJsonDocument& doc)
         limits.minSeeds = std::max(1, o.value(QStringLiteral("minSeeds")).toInt(2));
         seedLimits.try_emplace(it.key(), limits);
     }
+}
+
+void BtSession::Impl::loadCategories(const QJsonDocument& doc)
+{
+    const QJsonObject root = doc.object();
+    for (auto it = root.begin(); it != root.end(); ++it)
+        if (const int cat = it.value().toInt(); cat > 0)
+            categories.try_emplace(it.key(), cat);
+}
+
+void BtSession::Impl::saveCategories() const
+{
+    if (holdSave())
+        return;
+    if (categories.empty()) {
+        BackgroundFileWriter::instance().removeWithBak(categoriesPath());
+        return;
+    }
+    QJsonObject root;
+    for (const auto& [id, cat] : categories)
+        root.insert(id, cat);
+    writeQueued(categoriesPath(), QJsonDocument(root).toJson(QJsonDocument::Indented));
 }
 
 void BtSession::Impl::saveSeedLimits() const

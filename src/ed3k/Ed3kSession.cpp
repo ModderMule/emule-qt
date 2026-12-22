@@ -222,6 +222,7 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
     cfg.smallNetS = settings.smallNetS;
     cfg.storeMiB = settings.storeMiB;
     cfg.farEvict = settings.farEvict;
+    cfg.queueMax = settings.queueMax;
     // a named network is a test or rig of a few nodes: stores need 1 contact, not 10
     cfg.storeMinContacts = settings.storeMinContacts ? settings.storeMinContacts : (settings.network.isEmpty() ? 0u : 1u);
     // was: ToDo: one pref per optional extension (cfg.extOff), socket-modes.md "extensions"

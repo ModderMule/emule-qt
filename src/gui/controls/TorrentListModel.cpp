@@ -149,6 +149,7 @@ TorrentRow torrentRowFromCbor(const QCborMap& m)
     r.done = i64("done");
     r.progress = m.value(QLatin1StringView("progress")).toDouble();
     r.moveProgress = m.value(QLatin1StringView("moveProgress")).toDouble(-1);
+    r.category = std::max(0, i32("category"));
     r.rateDown = i64("rateDown");
     r.rateUp = i64("rateUp");
     r.peers = i32("peers");
@@ -352,8 +353,19 @@ QVariant TorrentListModel::headerData(int section, Qt::Orientation orientation, 
     case ColSessionUploaded: return tr("Uploaded (Session)");
     case ColDownloaded: return tr("Downloaded");
     case ColNetworks:  return tr("Networks");
+    case ColCategory:  return tr("Category");
     default:           return {};
     }
+}
+
+void TorrentListModel::setCategoryNames(QStringList names)
+{
+    if (m_categoryNames == names)
+        return;
+    m_categoryNames = std::move(names);
+    // one column's text: no reset, the selection and expanded rows stay
+    if (!m_rows.empty())
+        emit dataChanged(index(0, ColCategory), index(count() - 1, ColCategory), {Qt::DisplayRole});
 }
 
 void TorrentListModel::applyRows(const QList<TorrentRow>& rows, const QStringList& removed, bool full)
@@ -602,6 +614,11 @@ QVariant TorrentListModel::displayData(const TorrentRow& r, int column) const
     case ColUploaded:        return formatByteSize(r.uploaded);
     case ColSessionUploaded: return formatByteSize(r.sessionUploaded);
     case ColDownloaded:      return formatByteSize(r.downloaded);
+    case ColCategory:
+        // blank, not "All": 0 is no category; an index the list no longer has shows as a number
+        if (r.category <= 0)
+            return QString();
+        return r.category < m_categoryNames.size() ? m_categoryNames.at(r.category) : QString::number(r.category);
     default:
         return {};
     }
@@ -634,6 +651,7 @@ QVariant TorrentListModel::sortData(const TorrentRow& r, int column) const
     case ColSessionUploaded: return QVariant::fromValue(r.sessionUploaded);
     case ColDownloaded:      return QVariant::fromValue(r.downloaded);
     case ColNetworks:        return transferNetsText(torrentNetworks(r));
+    case ColCategory:        return r.category;   // the user's tab order, as Transfers
     default:           return {};
     }
 }

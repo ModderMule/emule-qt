@@ -1205,7 +1205,10 @@ QWidget* OptionsDialog::createGeneralPage()
     };
     refreshAttach();
     connect(&CoreAttachment::instance(), &CoreAttachment::changed, attachLabel, refreshAttach);
-    connect(attachBtn, &QPushButton::clicked, this, [] { CoreAttachment::instance().toggle(); });
+    connect(attachBtn, &QPushButton::clicked, this, [this] {
+        CoreAttachment::instance().toggle();
+        markDirty();   // a remote address below is kept only while detached: Apply again
+    });
 
     m_coreAddressEdit = new QLineEdit(coreGroup);
     m_coreAddressEdit->setPlaceholderText(QStringLiteral("127.0.0.1"));
@@ -7878,9 +7881,13 @@ void OptionsDialog::loadSettings()
     }
 
     // Core settings
-    m_coreAddressEdit->setText(thePrefs.ipcListenAddress());
-    m_corePortSpin->setValue(thePrefs.ipcPort());
-    if (!thePrefs.ipcTokens().isEmpty())
+    const RemoteCore& savedCore = theUiState.remoteCore();
+    const bool savedRemote = !savedCore.host.isEmpty();
+    m_coreAddressEdit->setText(savedRemote ? savedCore.host : thePrefs.ipcListenAddress());
+    m_corePortSpin->setValue(savedRemote ? savedCore.port : thePrefs.ipcPort());
+    if (savedRemote)
+        m_coreTokenEdit->setText(savedCore.token);
+    else if (!thePrefs.ipcTokens().isEmpty())
         m_coreTokenEdit->setText(thePrefs.ipcTokens().first());
     m_trustedCoresTree->clear();
     m_trustedCoresRemoved.clear();
@@ -8125,24 +8132,34 @@ void OptionsDialog::saveSettings()
 
     // Core settings — changes require restart
     {
-        bool coreChanged = false;
-        if (m_coreAddressEdit->text().trimmed() != thePrefs.ipcListenAddress()) {
-            thePrefs.setIpcListenAddress(m_coreAddressEdit->text().trimmed());
-            coreChanged = true;
-        }
-        if (static_cast<uint16_t>(m_corePortSpin->value()) != thePrefs.ipcPort()) {
-            thePrefs.setIpcPort(static_cast<uint16_t>(m_corePortSpin->value()));
-            coreChanged = true;
-        }
-        const QString newToken = m_coreTokenEdit->text().trimmed();
-        const QString oldToken = thePrefs.ipcTokens().isEmpty() ? QString{} : thePrefs.ipcTokens().first();
-        if (newToken != oldToken) {
-            thePrefs.setIpcTokens(newToken.isEmpty() ? QStringList{} : QStringList{newToken});
-            coreChanged = true;
-        }
-        if (coreChanged) {
-            QMessageBox::information(this, tr("Core"),
-                tr("Core connection settings will take effect after restarting the application."));
+        const RemoteCore saved = theUiState.remoteCore();
+        const RemoteCore prefs{thePrefs.ipcListenAddress(), thePrefs.ipcPort(),
+                               thePrefs.ipcTokens().isEmpty() ? QString{} : thePrefs.ipcTokens().first()};
+        const RemoteCore shown = saved.host.isEmpty() ? prefs : saved;
+        const RemoteCore wanted{m_coreAddressEdit->text().trimmed(),
+                                static_cast<quint16>(m_corePortSpin->value()),
+                                m_coreTokenEdit->text().trimmed()};
+        if (wanted != shown) {
+            const bool remote = CoreAttachment::isRemoteAddress(wanted.host);
+            // Attached: this GUI keeps its local core, the next start uses that one again
+            const bool attached = m_ipc && CoreAttachment::instance().stopsOnExit();
+            if (remote && m_ipc && !attached) {
+                // GUI-only file: the local core writes preferences.yml with its own address
+                theUiState.setRemoteCore(wanted);
+            } else if (!remote || !attached) {
+                if (!remote) {
+                    theUiState.setRemoteCore({});
+                    CoreAttachment::forgetRemoteInPrefs(thePrefs.filePath(), wanted.host, wanted.port);
+                }
+                thePrefs.setIpcListenAddress(wanted.host);
+                thePrefs.setIpcPort(wanted.port);
+                if (wanted.token != shown.token)
+                    thePrefs.setIpcTokens(wanted.token.isEmpty() ? QStringList{} : QStringList{wanted.token});
+            }
+            QMessageBox::information(this, tr("Core"), remote && attached
+                ? tr("The core is attached to this GUI, so the next start uses the local core again.\n\n"
+                     "To keep the remote address, detach the core first, then apply the address again.")
+                : tr("Core connection settings will take effect after restarting the application."));
         }
     }
 

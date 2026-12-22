@@ -30,6 +30,10 @@ void setUploads(ed3k::Ed3kUploads* uploads);
 /// Appends the ed3k rows to GetUploads' two lists. @p withWaiting off: slots only.
 void appendRows(QCborArray& uploading, QCborArray& waiting, bool withWaiting = true);
 
+/// Path and name of a whole local copy of a root in the upload lists (their Preview stream);
+/// false: none there.
+[[nodiscard]] bool fileOf(const QString& hexRoot, QString& path, QString& name);
+
 /// The user name (Hello.nick) of a node in the upload queue, by its 16 id bytes; empty: not there.
 [[nodiscard]] QString nickOf(const QByteArray& node);
 

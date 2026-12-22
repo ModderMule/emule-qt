@@ -430,11 +430,11 @@ void WebServer::addTorrentOperations()
                 }
             }
             if (!torrentFile.isEmpty())
-                return addReply(m_torrentBackend->addTorrentFile(torrentFile, {}, paused));
+                return addReply(m_torrentBackend->addTorrentFile(torrentFile, {}, paused, 0));
             if (!magnet.startsWith(L("magnet:"), Qt::CaseInsensitive))
                 return error(400, s("Post the .torrent as the request body, or a JSON "
                                     "object with a \"magnet\" link"));
-            return addReply(m_torrentBackend->addMagnet(magnet, {}, paused));
+            return addReply(m_torrentBackend->addMagnet(magnet, {}, paused, 0));
         };
         add(op);
     }

@@ -2346,10 +2346,15 @@ QStringList SharedFilesPanel::selectedHashes() const
 
     QStringList hashes;
     hashes.reserve(rows.size());
+    // was: hashes.contains(hash): Select All on 44000 files froze the GUI (report 100)
+    QSet<QString> seen;
+    seen.reserve(rows.size());
     for (const QModelIndex& proxyIdx : rows) {
         const QString hash = m_model->hashAt(m_proxy->mapToSource(proxyIdx).row());
-        if (!hash.isEmpty() && !hashes.contains(hash))
+        if (!hash.isEmpty() && !seen.contains(hash)) {
+            seen.insert(hash);
             hashes.append(hash);
+        }
     }
     return hashes;
 }

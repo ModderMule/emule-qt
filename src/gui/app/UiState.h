@@ -29,6 +29,15 @@
 
 namespace eMule {
 
+/// The core on another computer the user picked in this GUI. Not in preferences.yml: a
+/// local core owns that file and would write its own address back.
+struct RemoteCore {
+    QString host;   ///< empty = none
+    quint16 port = 0;
+    QString token;
+    bool operator==(const RemoteCore&) const = default;
+};
+
 class UiState {
 public:
     /// Load saved state from {configDir}/uistate.yml.
@@ -283,6 +292,16 @@ public:
             return;
         m_firstStartWizardDone = done;
         scheduleSave();
+    }
+
+    /// Remote core to dial at start; wins over preferences.yml. Saved at once.
+    [[nodiscard]] const RemoteCore& remoteCore() const { return m_remoteCore; }
+    void setRemoteCore(const RemoteCore& core)
+    {
+        if (m_remoteCore == core)
+            return;
+        m_remoteCore = core;
+        save();
     }
 
     /// GUI starts so far, this one included. The Low ID hint waits for the third.
@@ -779,6 +798,7 @@ private:
     bool m_knownLinkPopup = true;
     bool m_miniMuleAutoClose = false;
     bool m_firstStartWizardDone = false;
+    RemoteCore m_remoteCore;
     std::optional<QString> m_language;   // unset = take preferences.yml's
     int m_dateFormat = 0;
     int m_startCount = 0;

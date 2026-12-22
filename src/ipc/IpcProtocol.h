@@ -30,8 +30,9 @@ enum class NotifierEvent : int {
     OutOfDiskSpace   = 2,   ///< text: file name (MFC PartFile.cpp:4292)
     PortBindFailed   = 3,   ///< text: port number (MFC emuleDlg.cpp:718-730)
     DownloadAdded    = 4,   ///< text: file names, '\n' separated, batched ~1 s (MFC DownloadQueue.cpp:317)
-    /// text: file name, field 2: networks ("eD2K/Kad"): an ed3k file of the anonymous key is
-    /// also shared there, its address shows (ed3k hops.md §1 SHOULD warn)
+    /// text: file name, field 2: [networks ("eD2K/Kad"), more: int]: an ed3k file of the
+    /// anonymous key (and that many more) is also shared there, its address shows (ed3k
+    /// hops.md §1 SHOULD warn)
     Ed3kAnonExposed  = 5,
     /// text: file name: an ed3k download of a root or eD2K hash in decline.txt was added
     /// paused (ed3k declined-records.md §2)
@@ -901,15 +902,17 @@ enum class IpcMsgType : int {
     ///         activeSeconds, haveBytes, totalSize, availability}]
     /// [since: int64] -> {serial, full, count, rows, removed}, as GetUsenetQueue.
     GetTorrents             = 800,
-    /// [data: bytes, savePath: string (empty = BT download dir), paused: bool,
-    ///  i2pOnly: bool?, stopAfterMetadata: bool?, wantedFiles: [int]?] -> {outcome, id, message};
+    /// [data: bytes, savePath: string (empty = BT download dir, or the category's folder), paused: bool,
+    ///  i2pOnly: bool?, stopAfterMetadata: bool?, wantedFiles: [int]?, category: int?] -> {outcome, id, message};
     /// outcome is BtAddOutcome (0 added, 1 duplicate, 2 invalid, 3 not running,
     /// 4 failed). An optional field absent or null = the core's default.
     /// wantedFiles: file indices to download, the rest skipped; absent/empty = all.
     /// On a duplicate those files are switched on in the listed torrent.
+    /// category: download category index; absent/null/0 = auto-category by name. Added only,
+    /// a duplicate keeps its own.
     AddTorrentFile          = 801,
     /// [uri: string, savePath: string, paused: bool, i2pOnly: bool?,
-    ///  stopAfterMetadata: bool?] -> {outcome, id, message}
+    ///  stopAfterMetadata: bool?, (field 5 unused: null), category: int?] -> {outcome, id, message}
     AddMagnet               = 802,
     /// [id: string, deleteFiles: bool] -> bool
     RemoveTorrent           = 803,
@@ -1000,6 +1003,9 @@ enum class IpcMsgType : int {
     /// .torrent without adding it: the Add Torrent dialog's file tree. `files[].index` is
     /// what AddTorrentFile's wantedFiles names. Works with the engine off.
     InspectTorrentFile      = 826,
+    /// [ids: [string], category: int (0 = none)] -> [ok, changed: int]. Files stay where they
+    /// are; the category's folder only decides where a new torrent is saved.
+    SetTorrentCategory      = 827,
 
     // -- ed3k (1000-1049; more in 1100-1149) -----------------------------------------------------
     //

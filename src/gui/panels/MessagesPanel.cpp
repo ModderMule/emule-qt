@@ -705,6 +705,7 @@ void MessagesPanel::updateInfoSection(int row)
             }
             const QString ident = d.value(QStringLiteral("identification")).toString();
             self->m_infoIdent->setText(ident == QLatin1String("ok") ? tr("Successful")
+                                       : ident == QLatin1String("pending") ? tr("Pending")
                                        : ident == QLatin1String("failed") ? tr("Invalid")
                                        : tr("Not supported or disabled"));
             self->m_infoUploaded->setText(formatByteSize(

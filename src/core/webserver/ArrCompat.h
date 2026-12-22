@@ -14,6 +14,7 @@
 #include <QString>
 
 #include <optional>
+#include <utility>
 
 namespace eMule::arr {
 
@@ -49,6 +50,25 @@ struct DownloadState {
     int sources = 0;
 };
 [[nodiscard]] QString qbitState(const DownloadState& s);
+
+/// A real torrent as Arr sees it (a GetTorrents row, BtState numbers).
+struct TorrentState {
+    int btState = 0;       ///< bt::BtState: 0 queued, 1 checking, 2 metadata, 3 down, 4 finished,
+                           ///< 5 seeding, 6 checking resume, 7 paused, 8 error, 9 moving
+    bool paused = false;
+    bool complete = false; ///< every wanted byte here
+    bool error = false;
+    qint64 rateDown = 0;
+    qint64 rateUp = 0;
+};
+[[nodiscard]] QString qbitTorrentState(const TorrentState& s);
+/// The hash qBittorrent shows: v1, else the v2 hash cut to 40 hex. Lower case; empty without either.
+[[nodiscard]] QString qbitTorrentHash(const QString& hashV1, const QString& hashV2);
+/// qBit limit from a BtLimitMode (0 global, 1 unlimited, 2 custom): -2, -1 or @p custom.
+[[nodiscard]] double qbitLimit(int mode, double custom);
+/// qBit limit (-2 global, -1 none, else a value) -> {BtLimitMode, value × @p scale}; a custom
+/// value under @p least becomes @p least (the engine reads 0 as no limit).
+[[nodiscard]] std::pair<int, int> btLimit(double qbit, double scale, int least);
 
 // --- Torznab -------------------------------------------------------------------
 

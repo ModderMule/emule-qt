@@ -2053,7 +2053,10 @@ void DaemonApp::startWebServer()
     // the one object that links both, which is exactly the seam setLogProvider
     // below already uses.
     // ed3k preview: same seam, core never links ed3k
-    m_webServer->setEd3kFileResolver(&Ed3kDownloadsBridge::fileOf);
+    // a download, else a whole shared file of the upload lists
+    m_webServer->setEd3kFileResolver([](const QString& root, QString& path, QString& name) {
+        return Ed3kDownloadsBridge::fileOf(root, path, name) || Ed3kUploadsBridge::fileOf(root, path, name);
+    });
     m_webServer->setEd3kStreamResolver(&Ed3kDownloadsBridge::streamFrom);
     m_webServer->setBtStreamResolver(&BtBridge::streamFrom);
     m_webServer->setHosterStreamResolver(&Ed3kHosterBridge::streamFrom);
@@ -2506,6 +2509,7 @@ void DaemonApp::applyEd3kConfig()
         }
         settings.storeMiB = static_cast<std::uint32_t>(thePrefs.ed3kKadStoreMiB());
         settings.farEvict = thePrefs.ed3kKadFarEvict();
+        settings.queueMax = thePrefs.queueSize();   // same limit as the eD2K upload queue
         if (bind) {
             settings.bindAddress = *bind;
             m_ed3kBind = BindAddress::current();
@@ -3041,8 +3045,8 @@ void DaemonApp::connectIndexerFeedSink()
             if (request.torrent) {
                 // Torznab row: .torrent or magnet to the Torrents tab
                 const QCborMap added = request.payload.startsWith("magnet:")
-                    ? BtBridge::addMagnetUri(QString::fromUtf8(request.payload), false)
-                    : BtBridge::addTorrentData(request.payload, false);
+                    ? BtBridge::addMagnetUri(QString::fromUtf8(request.payload), false, request.downloadCategory)
+                    : BtBridge::addTorrentData(request.payload, false, {}, request.downloadCategory);
                 error = added.value(QStringLiteral("message")).toString();
                 // BtAddOutcome values (IPC): 0 added, 1 duplicate, 2 invalid, 3 not running, 4 failed
                 switch (added.value(QStringLiteral("outcome")).toInteger(4)) {

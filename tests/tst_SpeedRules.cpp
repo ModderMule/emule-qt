@@ -1,10 +1,11 @@
 /// @file tst_SpeedRules.cpp
-/// @brief UL:DL ratio (MFC), linked sliders, throttle floors; the core's stored-pair clamp.
+/// @brief UL:DL ratio (3x/4x, 5x past 12), linked sliders, throttle floors; the core's stored-pair clamp.
 
 #include "TestHelpers.h"
 
 #include "prefs/Preferences.h"
 #include "prefs/SpeedRules.h"
+#include "transfer/DownloadQueue.h"
 
 #include <QTest>
 
@@ -22,40 +23,53 @@ private slots:
     void throttle_halvesDownToTheFloors();
     void throttle_capacityBelowTheFloors();
     void enforceSpeedRatio_holdsTheStoredPair();
+    void ratioBaseForUnlimited_capacityOrRecentAverage();
 };
 
 void tst_SpeedRules::ratioCoef_mfcTiers()
 {
-    // srchybrid/Preferences.cpp:693-714: 3x under 4, 4x under 10, 5x under 20
+    // 3x under 4, 4x up to 12 inclusive, 5x above with no upper end
     QCOMPARE(ratioCoef(0), 0u);
     QCOMPARE(ratioCoef(1), 3u);
     QCOMPARE(ratioCoef(3), 3u);
     QCOMPARE(ratioCoef(4), 4u);
-    QCOMPARE(ratioCoef(9), 4u);
-    QCOMPARE(ratioCoef(10), 5u);
-    QCOMPARE(ratioCoef(19), 5u);
-    QCOMPARE(ratioCoef(20), 0u);
-    QCOMPARE(ratioCoefBytes(10 * 1024 - 1), uint64{4});
+    QCOMPARE(ratioCoef(10), 4u);
+    QCOMPARE(ratioCoef(12), 4u);
+    QCOMPARE(ratioCoef(13), 5u);
+    QCOMPARE(ratioCoef(20), 5u);
+    QCOMPARE(ratioCoef(100000), 5u);
+    QCOMPARE(ratioCoefBytes(4 * 1024 - 1), uint64{3});
+    QCOMPARE(ratioCoefBytes(12 * 1024), uint64{4});
+    QCOMPARE(ratioCoefBytes(12 * 1024 + 1), uint64{5});
 }
 
 void tst_SpeedRules::clampDownForUp_mfcCheckUp()
 {
     QCOMPARE(clampDownForUp(3, 500), 9u);
     QCOMPARE(clampDownForUp(5, 500), 20u);
-    QCOMPARE(clampDownForUp(10, 500), 50u);
+    QCOMPARE(clampDownForUp(10, 500), 40u);
+    QCOMPARE(clampDownForUp(12, 500), 48u);
+    QCOMPARE(clampDownForUp(13, 500), 65u);
     QCOMPARE(clampDownForUp(10, 30), 30u);       // already below
-    QCOMPARE(clampDownForUp(20, 500), 500u);     // free upload
+    QCOMPARE(clampDownForUp(20, 500), 100u);     // no free upload any more
+    QCOMPARE(clampDownForUp(200, 2000), 1000u);
+    QCOMPARE(clampDownForUp(200, 500), 500u);
+    QCOMPARE(clampDownForUp(100, 0), 500u);      // unlimited download capped
     QCOMPARE(clampDownForUp(0, 500), 500u);      // unlimited upload
     QCOMPARE(clampDownForUp(5, 0), 20u);         // unlimited download capped all the same
-    QCOMPARE(clampDownForUp(50, 900, 600), 600u);   // capacity
+    QCOMPARE(clampDownForUp(500, 900, 600), 600u);   // capacity
 }
 
 void tst_SpeedRules::raiseUpForDown_mfcCheckDown()
 {
     QCOMPARE(raiseUpForDown(1, 12), 4u);    // (12+2)/3
     QCOMPARE(raiseUpForDown(5, 40), 10u);   // (40+3)/4
-    QCOMPARE(raiseUpForDown(5, 60), 12u);   // (60+4)/5
-    QCOMPARE(raiseUpForDown(30, 900), 30u); // free upload
+    QCOMPARE(raiseUpForDown(5, 48), 12u);   // 4x tier end
+    QCOMPARE(raiseUpForDown(5, 49), 13u);   // past it: 5x from 13
+    QCOMPARE(raiseUpForDown(5, 60), 13u);
+    QCOMPARE(raiseUpForDown(5, 66), 14u);   // (66+4)/5
+    QCOMPARE(raiseUpForDown(30, 900), 180u);
+    QCOMPARE(raiseUpForDown(400, 900), 400u);   // already carries it
     QCOMPARE(raiseUpForDown(5, 60, 8), 8u); // capacity
     QCOMPARE(raiseUpForDown(0, 900), 0u);   // unlimited upload
 }
@@ -63,7 +77,7 @@ void tst_SpeedRules::raiseUpForDown_mfcCheckDown()
 void tst_SpeedRules::raiseUpForDown_alwaysCarriesTheDownload()
 {
     for (uint32 down = 1; down <= 200; ++down) {
-        for (uint32 up = 1; up <= 25; ++up) {
+        for (uint32 up = 1; up <= 80; ++up) {
             const uint32 raised = raiseUpForDown(up, down);
             QVERIFY2(raised >= up, qPrintable(QStringLiteral("%1/%2").arg(up).arg(down)));
             QVERIFY2(clampDownForUp(raised, down) == down,
@@ -86,14 +100,14 @@ void tst_SpeedRules::throttle_halvesDownToTheFloors()
         cur = next;
         QVERIFY(++clicks < 20);
     }
-    QCOMPARE(throttleStep({capUp, capDown}, capUp, capDown), (Limits{500, 5000}));
+    QCOMPARE(throttleStep({capUp, capDown}, capUp, capDown), (Limits{500, 2500}));
     // stops once either side reached its floor
     QVERIFY(cur.up == kThrottleFloorUp || cur.down == kThrottleFloorDown);
     QVERIFY(!canThrottle({10, 400}, capUp, capDown));
     QVERIFY(!canThrottle({100, 40}, capUp, capDown));
     QVERIFY(canThrottle({11, 41}, capUp, capDown));
-    // unlimited halves from the capacity
-    QCOMPARE(throttleStep({0, 0}, capUp, capDown), (Limits{500, 5000}));
+    // unlimited halves from the capacity (5x of the upload holds the download)
+    QCOMPARE(throttleStep({0, 0}, capUp, capDown), (Limits{500, 2500}));
 }
 
 void tst_SpeedRules::throttle_capacityBelowTheFloors()
@@ -124,7 +138,7 @@ void tst_SpeedRules::enforceSpeedRatio_holdsTheStoredPair()
     // download moved: upload pushed up
     prefs.setMaxDownload(60);
     QVERIFY(prefs.enforceSpeedRatio(true));
-    QCOMPARE(prefs.configuredMaxUpload(), 12u);
+    QCOMPARE(prefs.configuredMaxUpload(), 13u);
     QCOMPARE(prefs.configuredMaxDownload(), 60u);
 
     // within the ratio, or unlimited upload: untouched
@@ -133,6 +147,20 @@ void tst_SpeedRules::enforceSpeedRatio_holdsTheStoredPair()
     prefs.setMaxDownload(0);
     QVERIFY(!prefs.enforceSpeedRatio(false));
     QCOMPARE(prefs.configuredMaxDownload(), 0u);
+}
+
+void tst_SpeedRules::ratioBaseForUnlimited_capacityOrRecentAverage()
+{
+    constexpr uint64 cap = 100 * 1024;
+    QCOMPARE(DownloadQueue::ratioBaseForUnlimited(cap, 0, true), cap);              // no data
+    QCOMPARE(DownloadQueue::ratioBaseForUnlimited(cap, 60 * 1024, true), cap);      // within 50 %
+    QCOMPARE(DownloadQueue::ratioBaseForUnlimited(cap, 140 * 1024, true), cap);
+    QCOMPARE(DownloadQueue::ratioBaseForUnlimited(cap, 40 * 1024, true), uint64{40 * 1024});
+    QCOMPARE(DownloadQueue::ratioBaseForUnlimited(cap, 40 * 1024, false), cap);     // nobody waits
+    QCOMPARE(DownloadQueue::ratioBaseForUnlimited(cap, 200 * 1024, false), uint64{200 * 1024});
+    QCOMPARE(DownloadQueue::ratioBaseForUnlimited(0, 40 * 1024, true), uint64{40 * 1024});
+    QCOMPARE(DownloadQueue::ratioBaseForUnlimited(0, 40 * 1024, false), uint64{0}); // no ratio
+    QCOMPARE(DownloadQueue::ratioBaseForUnlimited(0, 0, true), uint64{0});
 }
 
 QTEST_GUILESS_MAIN(tst_SpeedRules)
