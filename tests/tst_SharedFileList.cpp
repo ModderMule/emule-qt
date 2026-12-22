@@ -17,6 +17,7 @@
 #include "files/SharedFileList.h"
 #include "files/ShareDiskWorker.h"
 #include "utils/FileDate.h"
+#include "utils/PathUtils.h"
 #include "client/UpDownClient.h"
 
 #include "prefs/Preferences.h"
