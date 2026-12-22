@@ -365,7 +365,8 @@ void WebServer::addIndexerAccountOperations()
         Operation op = make("indexers.edit", Method::Patch, "/api/v1/indexers/{name}", "Indexers",
                             "Change an indexer",
                             "Only the fields sent change. No apiKey keeps the stored one, an "
-                            "empty one clears it. A new name must not be taken (409).");
+                            "empty one clears it. A url with another scheme, host or port drops "
+                            "the stored key: send apiKey again. A new name must not be taken (409).");
         op.mcpTool = s("indexer_edit");
         op.params = {
             indexerNameParam(),
@@ -389,8 +390,12 @@ void WebServer::addIndexerAccountOperations()
                     return error(409, s("An indexer called \"%1\" exists already").arg(name));
                 config.name = name;
             }
-            if (c.has(L("url")))
-                config.url = c.str(L("url")).trimmed();
+            if (c.has(L("url"))) {
+                const QString url = c.str(L("url")).trimmed();
+                if (!sameUrlOrigin(url, config.url))   // the stored key stays with its server
+                    config.apiKey.clear();
+                config.url = url;
+            }
             if (c.has(L("network")))
                 config.kind = indexerKindOf(c.str(L("network")));
             if (c.has(L("enabled")))

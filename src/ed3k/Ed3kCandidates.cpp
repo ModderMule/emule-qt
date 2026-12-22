@@ -745,7 +745,7 @@ void Ed3kCandidates::runStep(Job& job, qint64 now)
     }
     // no network could run (none connected): soon again, not a day later
     if (!job.ranNetwork)
-        job.retryAt = now + kOfflineRetryMs;
+        job.retryAt = now + m_offlineRetryMs;
     job.ranNetwork = false;
 }
 

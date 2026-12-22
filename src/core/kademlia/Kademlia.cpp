@@ -1060,7 +1060,9 @@ void Kademlia::sendBuddyRefresh(const UpDownClient& buddy, bool onDemand)
                         argStr(kadId == 0 ? QStringLiteral("Kad ID") : QStringLiteral("receiver key"))));
         return;
     }
-    m_udpListener->sendFindBuddyReq(ip, port, key, &kadId);
+    // Only our own buddy gets the block, for the requesters it hints to (natt-rendezvous.md)
+    m_udpListener->sendFindBuddyReq(ip, port, key, &kadId,
+                                    theApp.natRendezvous ? theApp.natRendezvous->ownServedBlock() : QByteArray());
     logKad(QStringLiteral("Kad: buddy refresh → %1:%2%3")
                .arg(argStr(ipToString(ip)), argStr(port),
                     argStr(onDemand ? QStringLiteral(" (rendezvous)") : QString())));

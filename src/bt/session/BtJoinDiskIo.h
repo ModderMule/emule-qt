@@ -26,10 +26,12 @@
 #include <libtorrent/io_context.hpp>
 #include <libtorrent/session_params.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace libtorrent {
@@ -66,8 +68,9 @@ public:
     static libtorrent::disk_io_constructor_type constructor(std::function<void(BtJoinDiskIo*)> made = {});
 
     /// The session plugin that hands late verdicts back on libtorrent's tick. `io` gives
-    /// the instance, or null; it is called on the network thread.
-    static std::shared_ptr<libtorrent::plugin> pumpPlugin(std::function<BtJoinDiskIo*()> io);
+    /// the instance, or null; `ending` runs when the session starts to end, before its
+    /// torrents are stopped. Both are called on the network thread.
+    static std::shared_ptr<libtorrent::plugin> pumpPlugin(std::function<BtJoinDiskIo*()> io, std::function<void()> ending = {});
 
     /// Hands queued verdicts back. On libtorrent's network thread only.
     void pump();
@@ -123,19 +126,28 @@ public:
     void settings_updated() override;
 
 private:
+    /// A hash job waiting for the hook's verdict. Its handler holds the libtorrent torrent,
+    /// which must die on the network thread: never leaves Ready, the hook gets a number.
+    struct Pending;
+    class Verdict;
     /// Late verdicts waiting for pump(); after abort() they are dropped.
     struct Ready {
         std::mutex mutex;
         bool alive = true;
-        std::vector<std::function<void()>> jobs;
+        std::uint64_t nextId = 0;
+        std::map<std::uint64_t, std::shared_ptr<Pending>> pending;   ///< network thread adds and takes
+        std::vector<std::pair<std::uint64_t, bool>> verdicts;        ///< id, spoil
         std::function<void()> wake;
         bool wakeAsked = false;   ///< cleared by pump()
+
+        /// Network thread: gives the job its verdict, if it still waits.
+        void finish(std::uint64_t id, bool spoil);
+        /// Network thread: frees every waiting job; no verdict is taken any more.
+        void close();
     };
 
     [[nodiscard]] std::shared_ptr<BtJoinHook> hookOf(libtorrent::storage_index_t storage) const;
     [[nodiscard]] BtDiskJobs::PlacePtr placeOf(libtorrent::storage_index_t storage) const;
-    /// A hash job waiting for the hook's verdict.
-    struct Pending;
     /// Reads a hashed piece through the inner disk I/O, then asks the hook.
     void readForHook(libtorrent::storage_index_t storage, int pieceSize, std::shared_ptr<BtJoinHook> hook,
                      std::shared_ptr<Pending> pending, libtorrent::disk_job_flags_t flags);

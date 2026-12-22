@@ -89,6 +89,7 @@ public:
 
     /// Ask the running tool to stop. Safe from the queue's thread while the run
     /// is on its own; that is the only reason ExternalUnpacker::cancel() exists.
+    /// For good: no run() after it does anything.
     void cancel();
 
 public slots:

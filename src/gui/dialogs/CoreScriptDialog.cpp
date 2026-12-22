@@ -9,6 +9,7 @@
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
 #include "prefs/Preferences.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/CoreConnectScript.h"
 #include "utils/DialogSizing.h"
 #include "utils/Log.h"
@@ -32,6 +33,7 @@
 #include <QSaveFile>
 #include <QSpinBox>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace eMule {
@@ -277,7 +279,7 @@ void CoreScriptDialog::pairPhone()
         if (!self)
             return;
         if (!resp.isValid() || !resp.fieldBool(0)) {
-            show({}, {});
+            QTimer::singleShot(0, self, [show] { show({}, {}); });
             return;
         }
         const QCborMap m = resp.fieldMap(1);
@@ -291,7 +293,10 @@ void CoreScriptDialog::pairPhone()
             for (const QCborValue& v : m.value(QStringLiteral("relays")).toArray())
                 tunnel.relays.append(v.toString());
         }
-        show(m.value(QStringLiteral("fingerprint")).toString(), tunnel);
+        // not inside the reply: the dialog runs its own event loop
+        QTimer::singleShot(0, self, [show, tunnel, fingerprint = m.value(QStringLiteral("fingerprint")).toString()] {
+            show(fingerprint, tunnel);
+        });
     });
 }
 
@@ -325,7 +330,7 @@ void CoreScriptDialog::listenOn(const QString& value)
         self->m_listenBusy = false;
         if (!resp.isValid()) {
             self->updateListenRow();
-            QMessageBox::warning(self, self->windowTitle(), tr("The core did not answer."));
+            AsyncMessageBox::warning(self, self->windowTitle(), tr("The core did not answer."));
             return;
         }
         QStringList addrs;
@@ -339,18 +344,21 @@ void CoreScriptDialog::listenOn(const QString& value)
         const QString error = resp.fieldString(1);
         if (resp.fieldBool(4) && value != u'*') {
             // A router's public address or a name for it: only "all addresses" works
-            const auto answer = QMessageBox::question(
-                self, self->windowTitle(),
-                tr("%1 is no address of this computer, so the core cannot listen on it.\n\n"
-                   "If it is your router's public address, the core must listen on all "
-                   "addresses and the router forward TCP port %2 to this computer.\n\n"
-                   "Listen on all addresses?").arg(value).arg(self->m_portSpin->value()));
-            if (answer == QMessageBox::Yes)
-                self->listenOn(QStringLiteral("*"));
+            // (not inside the reply: the question runs its own event loop)
+            QTimer::singleShot(0, self, [self, value] {
+                const auto answer = QMessageBox::question(
+                    self, self->windowTitle(),
+                    tr("%1 is no address of this computer, so the core cannot listen on it.\n\n"
+                       "If it is your router's public address, the core must listen on all "
+                       "addresses and the router forward TCP port %2 to this computer.\n\n"
+                       "Listen on all addresses?").arg(value).arg(self->m_portSpin->value()));
+                if (self && answer == QMessageBox::Yes)   // may be gone by the answer
+                    self->listenOn(QStringLiteral("*"));
+            });
             return;
         }
-        QMessageBox::warning(self, self->windowTitle(),
-                             tr("The core cannot listen on %1:\n%2").arg(value, error));
+        AsyncMessageBox::warning(self, self->windowTitle(),
+                                 tr("The core cannot listen on %1:\n%2").arg(value, error));
     });
 }
 

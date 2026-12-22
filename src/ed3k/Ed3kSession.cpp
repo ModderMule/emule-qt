@@ -56,6 +56,7 @@ const QString kSetsFile = QStringLiteral("sets.dat");
 const QString kFriendFile = QStringLiteral("friend.dat");
 const QString kFilterFile = QStringLiteral("filter.dat");
 const QString kHopsFile = QStringLiteral("hops.dat");
+const QString kAliasBanFile = QStringLiteral("aliasban.dat");   ///< publishers of false ALIAS claims
 const QString kRoomsFile = QStringLiteral("rooms.dat");   // secret (generation keys): owner-only
 const QString kNamesFile = QStringLiteral("names.dat");
 const QString kPaidFile = QStringLiteral("paid.dat");
@@ -219,11 +220,14 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
     }
     cfg.forceOpen4 = settings.forceOpen;
     cfg.forceOpen6 = settings.forceOpen;
-    cfg.smallNetS = settings.smallNetS;
+    cfg.index = settings.indexNode;
+    // a named network is a test or rig of a few nodes: connected after 1 s, not 45 s
+    cfg.smallNetS = settings.smallNetS ? settings.smallNetS : (settings.network.isEmpty() ? 0u : 1u);
+    cfg.idleS = settings.idleS;
     cfg.storeMiB = settings.storeMiB;
     cfg.farEvict = settings.farEvict;
     cfg.queueMax = settings.queueMax;
-    // a named network is a test or rig of a few nodes: stores need 1 contact, not 10
+    // and stores need 1 contact, not 10
     cfg.storeMinContacts = settings.storeMinContacts ? settings.storeMinContacts : (settings.network.isEmpty() ? 0u : 1u);
     // was: ToDo: one pref per optional extension (cfg.extOff), socket-modes.md "extensions"
     // (done: pref ed3k.extOff → settings.extOff)
@@ -437,6 +441,21 @@ QString Ed3kSession::nodeIdHex() const
 {
     const auto id = nodeId();
     return id ? hex(id->bytes) : QString();
+}
+
+std::set<ffi::Key32> Ed3kSession::bannedPublishers() const
+{
+    std::set<ffi::Key32> out;
+    ffi::Buffer keys;
+    if (!m_engine || ed3k_alias_banned(m_engine->raw(), keys.raw()) != ED3K_OK)
+        return out;
+    const auto bytes = keys.bytes();
+    ffi::Key32 key{};
+    for (std::size_t at = 0; at + key.size() <= bytes.size(); at += key.size()) {
+        std::ranges::copy(bytes.subspan(at, key.size()), std::as_writable_bytes(std::span{key}).begin());
+        out.insert(key);
+    }
+    return out;
 }
 
 std::uint64_t Ed3kSession::contactCount() const
@@ -1009,6 +1028,8 @@ void Ed3kSession::dispatch(ffi::Event& ev, ffi::KeyKind key)
         saveFriends();
     } else if (std::holds_alternative<e::FilterChanged>(ev)) {
         saveExport(m_engine->filterExportState(), kFilterFile);
+    } else if (std::holds_alternative<e::AliasBanned>(ev)) {
+        saveExport(m_engine->aliasBannedExport(), kAliasBanFile);
     } else if (const auto* h = std::get_if<e::HttpRequest>(&ev)) {
         // the Proxy page as it is now: a change needs no node restart (report 34)
         m_http->setProxy(toNetworkProxy(thePrefs.proxySettings()));
@@ -1397,6 +1418,10 @@ void Ed3kSession::loadState()
     if (const QByteArray hops = readBlob(filePath(kHopsFile)); !hops.isEmpty())
         if (auto ok = m_engine->hopsImportState(spanOf(hops)); !ok && ok.error() != ffi::Error::Unsupported)
             logEd3kWarning(QStringLiteral("ed3k: %1 dropped (error %2)").arg(kHopsFile, errorName(ok.error())));
+    // alias.md §3: whose claim proved false is ignored from then on, over a restart too
+    if (const QByteArray banned = readBlob(filePath(kAliasBanFile)); !banned.isEmpty())
+        if (auto ok = m_engine->aliasBannedImport(spanOf(banned)); !ok)
+            logEd3kWarning(QStringLiteral("ed3k: %1 dropped (error %2)").arg(kAliasBanFile, errorName(ok.error())));
     // the KAD blob counts as loaded; without one the contacts are loaded all the same
     if (!put(ffi::State::KadContacts, kKadFile))
         (void)m_engine->contactsLoaded(t);
@@ -1431,6 +1456,8 @@ void Ed3kSession::saveState(bool all)
     // filter.dat also on FilterChanged, hops.dat; loaded in loadState)
     saveExport(m_engine->filterExportState(), kFilterFile);
     saveExport(m_engine->hopsExportState(), kHopsFile);
+    if (!bannedPublishers().empty())   // also saved on AliasBanned; none: no file
+        saveExport(m_engine->aliasBannedExport(), kAliasBanFile);
 }
 
 void Ed3kSession::saveSlot(ffi::State slot, const QString& file)

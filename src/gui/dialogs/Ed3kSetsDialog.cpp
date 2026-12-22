@@ -11,6 +11,7 @@
 #include "IpcMessage.h"
 #include "protocol/ED2KLink.h"
 #include "utils/Clipboard.h"
+#include "utils/ScrollMessageBox.h"
 #include "utils/FileTypeFilter.h"
 #include "utils/Log.h"
 #include "utils/StringUtils.h"
@@ -40,6 +41,7 @@
 #include <QSplitter>
 #include <QTabWidget>
 #include <QStyle>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QUrl>
@@ -268,8 +270,9 @@ Ed3kSetsDialog::Ed3kSetsDialog(IpcClient* ipc, QWidget* parent)
             m_saleRows = msg.fieldMap(0).value(QStringLiteral("sales")).toArray();
             updateButtons();
         });
+        // queued: it asks, and a dialog inside the push would stop all IPC
         connect(m_ipc, &IpcClient::ed3kPaidAnonWarn, this,
-                [this](const IpcMessage& msg) { onAnonWarn(msg.fieldString(0), msg.fieldString(1)); });
+                [this](const IpcMessage& msg) { onAnonWarn(msg.fieldString(0), msg.fieldString(1)); }, Qt::QueuedConnection);
         connect(m_ipc, &IpcClient::connected, this, &Ed3kSetsDialog::refresh);
     }
     refresh();
@@ -486,14 +489,16 @@ void Ed3kSetsDialog::addPassLink(QWidget* parent, IpcClient* ipc, const QString&
         const QCborMap m = r.fieldMap(1);
         if (r.type() != IpcMsgType::Result || !r.fieldBool(0)) {
             const QString why = m.value(QStringLiteral("error")).toString();
-            PlainMessageBox::warning(where, tr("ed3k Pass"), why.isEmpty() ? tr("The pass link could not be taken.") : why);
+            ScrollMessageBox::open(QMessageBox::Warning, where, tr("ed3k Pass"),
+                                   why.isEmpty() ? tr("The pass link could not be taken.") : why, Qt::PlainText);
             return;
         }
         const QString scope = m.value(QStringLiteral("scope")).toString();
         const QString title = m.value(QStringLiteral("title")).toString();
         const int scopes = int(m.value(QStringLiteral("scopes")).toInteger(1));
         if (m.value(QStringLiteral("waits")).toBool()) {
-            askPassScopes(where, client, scope, title, scopes - 1);
+            // not inside the reply: the question runs its own event loop
+            QTimer::singleShot(0, qApp, [=] { askPassScopes(where, client, scope, title, scopes - 1); });
             return;
         }
         QString text = title.isEmpty() ? tr("The pass was taken.") : tr("The pass for \"%1\" was taken.").arg(title);
@@ -501,7 +506,7 @@ void Ed3kSetsDialog::addPassLink(QWidget* parent, IpcClient* ipc, const QString&
         if (m.value(QStringLiteral("voucher")).toBool())
             text += QStringLiteral("\n\n") + tr("This was a voucher: whoever has the link holds the pass. Don't hand it on; "
                                                "a voucher used twice is one pass for two people.");
-        PlainMessageBox::information(where, tr("ed3k Pass"), text);
+        ScrollMessageBox::open(QMessageBox::Information, where, tr("ed3k Pass"), text, Qt::PlainText);
     });
 }
 
@@ -509,6 +514,7 @@ void Ed3kSetsDialog::askPassScopes(QWidget* parent, IpcClient* ipc, const QStrin
 {
     if (!ipc)
         return;
+    const QPointer<IpcClient> client(ipc);   // the question runs an event loop
     // subscription.md §5.1, ruling #10: told before the pass is first shown; no: kept unused
     const QString name = title.isEmpty() ? tr("this subscription") : QStringLiteral("\"%1\"").arg(title);
     const auto answer = PlainMessageBox::question(
@@ -519,7 +525,8 @@ void Ed3kSetsDialog::askPassScopes(QWidget* parent, IpcClient* ipc, const QStrin
            nullptr, others)
             .arg(name),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    ipc->answerEd3kPaidScopes(scope, answer == QMessageBox::Yes);
+    if (client)
+        client->answerEd3kPaidScopes(scope, answer == QMessageBox::Yes);
 }
 
 void Ed3kSetsDialog::enterPass(QWidget* parent, IpcClient* ipc)
@@ -1111,8 +1118,8 @@ void Ed3kSetsDialog::broadcast()
                                  }
                                  const QString link = r.fieldMap(1).value(QStringLiteral("link")).toString();
                                  QApplication::clipboard()->setText(link);
-                                 PlainMessageBox::information(self, tr("ed3k Live Stream"),
-                                                          tr("On air. The link was copied to the clipboard:\n%1").arg(link));
+                                 ScrollMessageBox::open(QMessageBox::Information, self, tr("ed3k Live Stream"),
+                                                        tr("On air. The link was copied to the clipboard:\n%1").arg(link), Qt::PlainText);
                                  self->refresh();
                              });
 }
@@ -1181,43 +1188,46 @@ void Ed3kSetsDialog::sellChannel()
         return;
     }
     // the defaults of a new offer first (GetEd3kSelling), then the terms, then SellEd3k
-    m_ipc->sendRequest(IpcMessage(IpcMsgType::GetEd3kSelling), [self = QPointer(this), id, title, isPrivate](const IpcMessage& r) {
-        if (!self || !self->m_ipc)
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::GetEd3kSelling), [self = QPointer(this), id, title, isPrivate](const IpcMessage& reply) {
+        if (!self)
             return;
-        // const QCborMap defaults = r.fieldBool(0) ? r.fieldMap(1).value(QStringLiteral("defaults")).toMap() : QCborMap{};
-        QCborMap defaults = r.fieldBool(0) ? r.fieldMap(1).value(QStringLiteral("defaults")).toMap() : QCborMap{};
-        // a private channel: the note on Ed3k-Offer in the terms dialog
-        if (isPrivate)
-            defaults.insert(QStringLiteral("private"), true);
-        const auto terms = Ed3kSellTermsDialog::ask(self, Ed3kSellTermsDialog::Mode::NewChannel, defaults, tr("Sell \"%1\"").arg(title));
-        if (!terms)
-            return;
-        IpcMessage req(IpcMsgType::SellEd3k);
-        req.append(qint64(1));
-        req.append(id);
-        req.append(title);
-        req.append(*terms);
-        self->m_ipc->sendRequest(std::move(req), [self, isPrivate](const IpcMessage& a) {
-            if (!self)
-                return;
-            if (!a.fieldBool(0)) {
-                self->showError(tr("The channel could not be sold."), a.fieldMap(1));
-                return;
-            }
-            const QString link = a.fieldMap(1).value(QStringLiteral("link")).toString();
-            QApplication::clipboard()->setText(link);
-            // live.md §10: a private link is a credential: not shown, marked private
+        // not inside the reply: the dialog runs its own event loop
+        QTimer::singleShot(0, self, [self, r = reply, id, title, isPrivate] {
+            // const QCborMap defaults = r.fieldBool(0) ? r.fieldMap(1).value(QStringLiteral("defaults")).toMap() : QCborMap{};
+            QCborMap defaults = r.fieldBool(0) ? r.fieldMap(1).value(QStringLiteral("defaults")).toMap() : QCborMap{};
+            // a private channel: the note on Ed3k-Offer in the terms dialog
             if (isPrivate)
-                PlainMessageBox::information(self, tr("ed3k Live Stream"),
-                                         tr("The private channel is on air as a paid one now; viewers need a pass and its "
-                                            "private link. Issue passes in Options → ed3k → Selling. The private link was "
-                                            "copied to the clipboard: give it to buyers only."));
-            else
-                PlainMessageBox::information(self, tr("ed3k Live Stream"),
-                                         tr("The channel is on air as a paid one now; viewers need a pass. Issue passes in "
-                                            "Options → ed3k → Selling. The link was copied to the clipboard:\n%1")
-                                             .arg(link));
-            self->refresh();
+                defaults.insert(QStringLiteral("private"), true);
+            const auto terms = Ed3kSellTermsDialog::ask(self, Ed3kSellTermsDialog::Mode::NewChannel, defaults, tr("Sell \"%1\"").arg(title));
+            if (!terms || !self || !self->m_ipc)
+                return;
+            IpcMessage req(IpcMsgType::SellEd3k);
+            req.append(qint64(1));
+            req.append(id);
+            req.append(title);
+            req.append(*terms);
+            self->m_ipc->sendRequest(std::move(req), [self, isPrivate](const IpcMessage& a) {
+                if (!self)
+                    return;
+                if (!a.fieldBool(0)) {
+                    self->showError(tr("The channel could not be sold."), a.fieldMap(1));
+                    return;
+                }
+                const QString link = a.fieldMap(1).value(QStringLiteral("link")).toString();
+                QApplication::clipboard()->setText(link);
+                // live.md §10: a private link is a credential: not shown, marked private
+                if (isPrivate)
+                    ScrollMessageBox::open(QMessageBox::Information, self, tr("ed3k Live Stream"),
+                                             tr("The private channel is on air as a paid one now; viewers need a pass and its "
+                                                "private link. Issue passes in Options → ed3k → Selling. The private link was "
+                                                "copied to the clipboard: give it to buyers only."), Qt::PlainText);
+                else
+                    ScrollMessageBox::open(QMessageBox::Information, self, tr("ed3k Live Stream"),
+                                             tr("The channel is on air as a paid one now; viewers need a pass. Issue passes in "
+                                                "Options → ed3k → Selling. The link was copied to the clipboard:\n%1")
+                                                 .arg(link), Qt::PlainText);
+                self->refresh();
+            });
         });
     });
 }
@@ -1446,7 +1456,8 @@ QStringList Ed3kSetsDialog::skippedPaths() const
 void Ed3kSetsDialog::showError(const QString& what, const QCborMap& reply)
 {
     const QString why = reply.value(QStringLiteral("error")).toString();
-    PlainMessageBox::warning(this, tr("ed3k Folders"), why.isEmpty() ? what : what + QLatin1Char('\n') + why);
+    ScrollMessageBox::open(QMessageBox::Warning, this, tr("ed3k Folders"),
+                           why.isEmpty() ? what : what + QLatin1Char('\n') + why, Qt::PlainText);
 }
 
 } // namespace eMule

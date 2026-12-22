@@ -24,6 +24,9 @@
 /// - Settle to spend: a highspeed download (per file or the autostart) that the balance can't
 ///   start but balance + pending can settles the receipts at least 30 min old, 2-10 min later
 ///   (random), at most once per hour (§6.2: not right after a transfer).
+/// - A ledger that moved (Ed3kCreditPrefs::ledgerMoves, credit.md §6.10): from switchAt on the new
+///   contract is used. What the old one still owes is settled there first, for an hour at
+///   most and only until settleUntil; then ledgerMoved() for the prefs.
 /// - Counters (balance, pending earned and spent, next settlement) go out within 1 s of a receipt
 ///   as countersChanged (PushEd3kCredits); the core reads the balance every visibleReadS while a
 ///   GUI shows it (setWatched).
@@ -247,11 +250,16 @@ public:
     /// A GUI shows the balance now (WatchEd3kCredits, sent every 30 s): watched for 75 s more.
     void watchBeat();
 
+    /// Tests: how far the settling at the old ledger of a move is spread, s.
+    void setMoveSpread(int s) { m_moveSpreadS = s; }
+
     /// Settle to spend: µ the highspeed downloads wanted now need at least; 0: none waits.
     [[nodiscard]] std::uint64_t spendWanted() const;
     [[nodiscard]] std::vector<StakeClaim> claims() const { return m_status.claims; }
 
 signals:
+    /// The ledger moved: @p contract is used now; the prefs keep it.
+    void ledgerMoved(const QString& contract);
     /// creditConfigure comes: the core drops its credit state (save it) / took it (give it back).
     void aboutToConfigure();
     void configured();
@@ -274,6 +282,8 @@ private:
     void onSessionStatus();
     /// Configures the running node when what it was configured with changed.
     void apply();
+    /// Goes over to the new contract of a due move; false: the old one is settled first.
+    bool followMove();
     void applyMarket();
     void bid(const ::ed3k::Root& root);
     /// AutoBid::update; a flip re-bids every download.
@@ -344,6 +354,9 @@ private:
     qint64 m_settleAt = 0;           ///< unix s of the next settleFirst(); 0: none
     QTimer m_spendSettle;            ///< settle to spend, after a random 2-10 min
     qint64 m_spendSettledAt = 0;     ///< unix s of the last one
+    qint64 m_moveSince = 0;          ///< unix s: the old ledger of a move is being settled; 0: no
+    qint64 m_moveAsk = 0;            ///< unix s: settle there again
+    int m_moveSpreadS = 600;         ///< the first try after 0 to this
     bool m_watched = false;          ///< a GUI shows the balance
     QTimer m_watchExpiry;            ///< no watchBeat for 75 s: not watched
     std::uint8_t m_sharePct = 50;    ///< the uploader's share as read (§6.2)

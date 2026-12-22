@@ -9,6 +9,7 @@
 /// sidecars). A snapshot of a running core: files are copied as they are on disk.
 
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <expected>
@@ -25,8 +26,10 @@ struct ConfigBackupResult {
 namespace ConfigBackup {
 
 /// Copies @p configDir into @p destParent/eMuleQt-config-<yyyyMMdd-HHmmss>. Error: the
-/// destination is missing, not writable, or inside the config folder. Any thread.
-[[nodiscard]] std::expected<ConfigBackupResult, QString> run(const QString& configDir, const QString& destParent);
+/// destination is missing, not writable, inside the config folder or in one of
+/// @p refusedRoots. The new folder is the owner's only (0700, not on Windows). Any thread.
+[[nodiscard]] std::expected<ConfigBackupResult, QString> run(const QString& configDir, const QString& destParent,
+                                                             const QStringList& refusedRoots = {});
 
 /// true: @p relPath (config-relative, '/' separators) is left out of a backup.
 [[nodiscard]] bool skipped(const QString& relPath);

@@ -15,6 +15,7 @@
 #include "controls/LogTextView.h"
 #include "controls/NoNeighbourSelect.h"
 #include "utils/Appearance.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/ChatEditDialogs.h"
 #include "dialogs/AddFriendDialog.h"
 #include "utils/StringUtils.h"
@@ -1421,7 +1422,7 @@ void MessagesPanel::copyMyEd3kLink()
         if (!self)
             return;
         if (resp.type() == IpcMsgType::Error || !resp.fieldBool(0)) {
-            QMessageBox::warning(self, tr("ed3k"), tr("The ed3k node is not running."));
+            AsyncMessageBox::warning(self, tr("ed3k"), tr("The ed3k node is not running."));
             return;
         }
         QApplication::clipboard()->setText(resp.fieldString(1));

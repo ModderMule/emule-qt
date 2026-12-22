@@ -30,6 +30,8 @@
 #include <QStringList>
 
 #include <atomic>
+#include <functional>
+#include <memory>
 
 namespace eMule::usenet {
 
@@ -61,6 +63,8 @@ enum class UsenetUnpackOutcome : quint8 {
 /// because direct unpack writes there too, and post-processing has to find the
 /// same files it would have produced itself.
 inline constexpr QLatin1StringView kUnpackDirName{"_unpacked"};
+
+struct UsenetPostTicket;
 
 /// Everything the pipeline needs. Passed by value across the thread boundary, so
 /// it holds no pointers into queue state.
@@ -133,6 +137,19 @@ struct UsenetPostJob {
     /// sets — unless a repair ran, which invalidates them by definition.
     QList<UsenetDirectUnpackResult> directUnpacked;
 
+    /// PAR2 rewrote volumes in an earlier round: what was unpacked from them is void.
+    bool volumesRewritten = false;
+
+    /// Another download round is allowed.
+    bool mayFetchMore = false;
+
+    /// Recovery volumes not fetched yet, by set (par2SetName()).
+    struct SetBlocks {
+        QString setName;
+        int blocks = 0;
+    };
+    QList<SetBlocks> recoveryLeft;
+
     /// A file the user skipped: absent on purpose, so its PAR2 blocks are not
     /// damage on their own. `names` are every sanitized name it may go by.
     struct SkippedFile {
@@ -144,6 +161,9 @@ struct UsenetPostJob {
     /// Bare names in workDir to delete once PAR2 is done: skipped files a repair
     /// fetched back or rebuilt. Checked with the rest, never published.
     QStringList discardAfterVerify;
+
+    /// Shared with the queue; null: nobody cancels this job alone.
+    std::shared_ptr<UsenetPostTicket> ticket;
 };
 
 /// One payload file on its way into the incoming directory.
@@ -164,6 +184,21 @@ struct UsenetStagedFile {
     QString finalPath;
 };
 
+/// What the queue and a job share while it runs.
+struct UsenetPostTicket {
+    /// Set by the queue, any time, also before the job starts: end it, put back what it staged.
+    std::atomic<bool> cancel{false};
+    /// Set by the job as its last step: the two below are filled and final. For a stop that
+    /// comes before finished() is delivered: the staged files left the work folder.
+    std::atomic<bool> staged{false};
+    QList<UsenetStagedFile> files;
+    QStringList consumed;
+};
+
+/// The name the files of a PAR2 set share: @p par2Name without ".volN+M.par2" or ".par2",
+/// sanitized and folded, to compare names of the NZB with names on disk.
+[[nodiscard]] QString par2SetName(const QString& par2Name);
+
 struct UsenetPostResult {
     QString itemId;
     bool success = false;
@@ -171,7 +206,8 @@ struct UsenetPostResult {
     /// Verification came up short and fetching recovery volumes would fix it.
     /// The queue turns this into another download round rather than a failure.
     bool needsMoreBlocks = false;
-    int  blocksNeeded = 0;
+    int  blocksNeeded = 0;              ///< all sets together
+    QList<UsenetPostJob::SetBlocks> shortSets;   ///< blocksNeeded by set
 
     /// Verification came up short and the repair needs files the user skipped,
     /// by NZB index. Fetching them costs less than their recovery blocks.
@@ -221,10 +257,12 @@ public:
     explicit UsenetPostProcessor(QObject* parent = nullptr);
     ~UsenetPostProcessor() override;
 
-    /// Ask the running job to stop at its next checkpoint. Safe from any thread —
-    /// this is the one piece of shared state in the module, and it is atomic
-    /// precisely so the queue can set it while the pipeline is mid-scan.
+    /// End the running job at its next checkpoint and every one after it: the processor
+    /// is going away. Safe from any thread. One job alone: UsenetPostTicket::cancel.
     void requestStop();
+
+    /// Staged files back to where they came from. Any thread; blocking.
+    static void unstage(const QList<UsenetStagedFile>& staged);
 
 public slots:
     /// Run one job. Queued from the daemon thread; the pipeline is synchronous
@@ -240,9 +278,11 @@ private:
 
     /// Copy @p files into destDir under the `.usenetpart` suffix and record the
     /// rename each one is waiting for. @p renames: source -> published name.
+    /// false (an error, or @p stopped): every file is back at its source.
     bool stageForPublish(const QStringList& files, const QString& destDir,
                          UsenetPostResult& result,
-                         const QHash<QString, QString>& renames = {});
+                         const QHash<QString, QString>& renames,
+                         const std::function<bool()>& stopped);
 
     std::atomic<bool> m_stopRequested{false};
 };

@@ -6,6 +6,7 @@
 
 #include "BtTypes.h"
 
+#include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/settings_pack.hpp>
 
 #include <string>
@@ -19,7 +20,17 @@ public:
     static libtorrent::settings_pack toPack(const BtSettings& s);
 
     /// KB/s of the preferences → bytes/s of libtorrent; 0 = unlimited both ways.
+    /// whether saved DHT nodes are too old to start from. @p seenSecs: when the session that
+    /// saved them last had some; 0 = none saved
+    static bool dhtNodesExpired(qint64 seenSecs, qint64 nowSecs, int maxAgeDays);
     static int rateBytes(quint32 kb);
+
+    /// Whether libtorrent may be given DHT nodes by name: it asks the system DNS for them,
+    /// proxy or not. No proxy: yes. SOCKS5: while dhtLookup. Others carry no UDP: never.
+    static bool dhtNamesAllowed(const BtSettings& s);
+
+    /// Drops the DHT nodes @p atp brings by name; those by address stay.
+    static void dropDhtNames(libtorrent::add_torrent_params& atp);
 
     /// listen_interfaces: the bound addresses, else both wildcards; empty when blocked.
     static std::string listenInterfaces(const BtSettings& s);

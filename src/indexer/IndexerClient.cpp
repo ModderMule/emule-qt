@@ -325,6 +325,8 @@ void IndexerClient::fetch(const IndexerConfig& config, const QUrl& url, FetchCal
     fetchUrl(url, config.timeoutMs, std::move(done));
 }
 
+// Accepted (user decision 2026-12-22): links, redirects and X-DNZB-Failure of a public indexer
+// or feed may name a LAN address, which goes around the proxy. Local Jackett/Prowlarr need it.
 void IndexerClient::fetchUrl(const QUrl& url, int timeoutMs, FetchCallback done)
 {
     if (!isHttpScheme(url)) {

@@ -586,6 +586,10 @@ vcpkg, or set BOOST_ROOT) or pass -DEMULE_BITTORRENT=OFF")
             COMMAND ${CMAKE_COMMAND}
                 -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-upload-slot-limits.patch
                 -P ${CMAKE_SOURCE_DIR}/cmake/ApplyPatch.cmake
+            # no session slot limit: a torrent's own slots go to its best peers (docs/BitTorrentModule.md)
+            COMMAND ${CMAKE_COMMAND}
+                -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-upload-slot-rotation.patch
+                -P ${CMAKE_SOURCE_DIR}/cmake/ApplyPatch.cmake
             # outgoing_interfaces "<v4>,<v6>": connects bind to an address of the peer's family
             COMMAND ${CMAKE_COMMAND}
                 -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-outgoing-interface-family.patch
@@ -686,6 +690,10 @@ endif()
 # The one place EMULE_HAVE_ED3K is set
 if(EMULE_ED3K)
     add_compile_definitions(EMULE_HAVE_ED3K=1)
+    set(EMULE_ED3K_ACTIVE ON CACHE INTERNAL "ed3k really built in")
+else()
+    # the option stays ON in the cache when packmule or cargo is missing: CI checks this one
+    set(EMULE_ED3K_ACTIVE OFF CACHE INTERNAL "ed3k really built in")
 endif()
 
 # ---------------------------------------------------------------------------

@@ -156,7 +156,8 @@ public:
     /// BT/categories.json. false: unknown id.
     bool setCategory(const QString& id, int category);
     /// After the category list changed: every stored index through @p remap (0 = gone).
-    /// Stopped: the file on disk is rewritten instead, for the next start.
+    /// Stopped: the file on disk is rewritten instead, for the next start. May be kept and
+    /// called later (the last run's files still being read): capture by value.
     void remapCategories(const std::function<int(int)>& remap);
     /// remapCategories() for an engine never started this run: the file in @p stateDir.
     static void remapCategoriesOnDisk(const QString& stateDir, const std::function<int(int)>& remap);

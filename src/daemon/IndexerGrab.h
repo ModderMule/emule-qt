@@ -70,6 +70,10 @@ void grabIndexerResult(const IndexerGrabRequest& request,
 /// Empty on success, else why. Caller re-applies the config afterwards.
 [[nodiscard]] QString saveIndexerConfigs(const QList<IndexerConfig>& configs);
 
+/// The API key stored for @p config's name, for a client that sent none. Empty when its URL
+/// has another scheme, host or port now: the key goes to the address it was entered for only.
+[[nodiscard]] QString storedIndexerKey(const IndexerConfig& config);
+
 struct IndexerTestOutcome {
     bool ok = false;
     QString message;   ///< ok: server title + category count

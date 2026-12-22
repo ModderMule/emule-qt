@@ -118,6 +118,9 @@ struct ResolverLink {
     /// media qualities (url is the one of variants[variant]); empty: none to choose
     QList<ResolverVariant> variants{};
     int variant = -1;
+    /// expand: the subfolder of the folder link it is in, one entry per level, as the hoster names
+    /// them; empty: in the folder itself, or not told. Not checked: never a path here
+    QStringList dir{};
 };
 
 struct ResolverEvent {

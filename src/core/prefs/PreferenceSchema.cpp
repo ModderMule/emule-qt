@@ -476,6 +476,9 @@ using Kind = PrefSpec::Kind;
                                  "interface (e.g. a VPN) and leave directly, like JDownloader. The hoster sees "
                                  "this computer's own address. P2P stays on the bound interface.");
     t << flag("ed3kHosterFromPeers", "Use hoster links that peers and Kad name for a download.");
+    t << flag("ed3kHosterFindOnEd3k", "Look hoster links and folder links up on ed3k: a known file also comes from ed3k "
+                                      "users. Unfinished downloads are looked up again every hour. Off: no lookup is sent, "
+                                      "and files bought from credit proxies are not proven by such records.");
     t << flag("ed3kHosterExtract", "Unpack finished hoster archives into incoming/<package>/ and share the files. "
                                    "The archives stay in Temp.");
     t << flag("ed3kHosterShareFiles", "Share finished hoster downloads (and what their archives held) on eD2K/Kad "

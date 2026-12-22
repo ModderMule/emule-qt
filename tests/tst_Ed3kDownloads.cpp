@@ -2221,16 +2221,20 @@ void tst_Ed3kDownloads::aDownloaderAskingUsBecomesASource()
     a.session.stop();
     QVERIFY(downB->info(a.root)->state != Ed3kDownloadInfo::State::Complete);
     QVERIFY(downC->info(a.root)->state != Ed3kDownloadInfo::State::Complete);
-    QTRY_COMPARE_WITH_TIMEOUT(downB->info(a.root)->sources, 0, 20000);
 
-    // C asks B; B's stream to C may close again (NNS: C holds only pieces B has)
-    int most = 0;
+    // C asks B; B's stream to C may close again (NNS: C holds only pieces B has). Looked for by
+    // its node: A may still count, its close is one datagram and a lost source is tried again
+    // was: QTRY_COMPARE_WITH_TIMEOUT(downB->info(a.root)->sources, 0, 20000); and most >= 1
+    bool seen = false;
     QTimer poll;
     poll.setInterval(0);
-    QObject::connect(&poll, &QTimer::timeout, downB.get(), [&] { most = std::max(most, downB->info(a.root)->sources); });
+    QObject::connect(&poll, &QTimer::timeout, downB.get(), [&] {
+        seen = seen || std::ranges::any_of(downB->sourcesOf(a.root), [&c](const auto& i) { return i.node == *c.nodeId(); });
+    });
+    QVERIFY(!seen);
     poll.start();
     downC->addSourceTo(a.root, sourceOf(b));
-    QTRY_VERIFY_WITH_TIMEOUT(most >= 1, 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(seen, 20000);
     poll.stop();
     downB->stop();
     downC->stop();

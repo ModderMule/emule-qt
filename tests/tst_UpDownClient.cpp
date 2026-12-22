@@ -8,6 +8,7 @@
 #include "app/AppContext.h"
 #include "client/UpDownClient.h"
 #include "client/ClientCensus.h"
+#include "stats/RouteCensus.h"
 #include "net/Address.h"
 #include "client/ClientCredits.h"
 #include "client/ClientList.h"
@@ -1207,7 +1208,9 @@ void tst_UpDownClient::hello_countsTheClientOnceInTheCensus()
     using Scope = CountryCensus::Scope;
     ClientCensus census;
     theApp.clientCensus = &census;
-    const auto restore = qScopeGuard([] { theApp.clientCensus = nullptr; });
+    RouteCensus routes;
+    theApp.routeCensus = &routes;
+    const auto restore = qScopeGuard([] { theApp.clientCensus = nullptr; theApp.routeCensus = nullptr; });
 
     std::vector<Tag> tags;
     tags.emplace_back(CT_NAME, QStringLiteral("Peer"));
@@ -1232,6 +1235,8 @@ void tst_UpDownClient::hello_countsTheClientOnceInTheCensus()
     QCOMPARE(census.seen(Scope::Session), uint64{1});
     hello(0xC2, true);
     QCOMPARE(census.seen(Scope::Session), uint64{2});
+    QCOMPARE(routes.count(RouteCensus::Route::Ed2kIPv4, Scope::Session), uint64{2});
+    QCOMPARE(routes.count(RouteCensus::Route::Ed2kIPv6, Scope::Session), uint64{0});
     // A hello proves nothing about the hash.
     QCOMPARE(census.identified(Scope::Session), uint64{0});
 }

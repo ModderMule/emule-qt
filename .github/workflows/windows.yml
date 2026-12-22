@@ -273,7 +273,7 @@ jobs:
         if: env.HAS_PACKMULE_TOKEN == 'true'
         shell: pwsh
         run: |
-          if (-not (Select-String -Path build\CMakeCache.txt -Pattern '^EMULE_ED3K:BOOL=ON' -Quiet)) {
+          if (-not (Select-String -Path build\CMakeCache.txt -Pattern '^EMULE_ED3K_ACTIVE:INTERNAL=ON' -Quiet)) {
             echo "::error::packmule was fetched but EMULE_ED3K is off"; exit 1
           }
 

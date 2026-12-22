@@ -145,7 +145,8 @@ Status recheckFirewall();
 
 /// Rescans the shared directories, or only re-reads media tags.
 Status reloadSharedFiles(bool metaDataOnly = false);
-/// Stores the shared directory list and rescans. Every entry must be an existing directory.
+/// Stores the shared directory list and rescans. Every entry must be an existing directory,
+/// not the config folder, anything inside it, or a temp folder.
 Status setSharedDirectories(const QStringList& dirs);
 /// Upload priority of a shared file (or a download's shared part): kPrVeryLow..kPrVeryHigh,
 /// ignored when @p isAuto.
@@ -192,6 +193,7 @@ struct BackupOutcome {
 };
 /// Tools › Backup Config: saves the settings, then copies the config folder into a new dated
 /// folder below @p destParent on a worker. @p done on the main thread, not once @p context went.
+/// No destination in a shared, incoming, category or temp folder.
 void backupConfig(const QString& destParent, QObject* context, std::function<void(const BackupOutcome&)> done);
 
 // --- Chat --------------------------------------------------------------------

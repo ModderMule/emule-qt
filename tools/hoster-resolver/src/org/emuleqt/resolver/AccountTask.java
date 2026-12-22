@@ -50,7 +50,7 @@ final class AccountTask extends Task {
         final PluginClassLoader.PluginClassLoaderChild cl = PluginClassLoader.getInstance().getChild();
         PluginClassLoader.setThreadPluginClassLoaderChild(cl, cl);
         final PluginForHost plugin = lazy.newInstance(cl);
-        plugin.setBrowser(plugin.createNewBrowserInstance());
+        plugin.setBrowser(GuardedBrowser.of(plugin));
         plugin.setLogger(Jd.quietLog(lazy.getDisplayName()));
         final jd.plugins.Account acc = account.toJd(lazy.getHost());
         final Map<String, Object> m = Out.event(id, "account");

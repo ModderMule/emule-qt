@@ -18,7 +18,8 @@ import org.appwork.utils.net.httpconnection.HTTPProxy;
  * Every HTTP socket JD opens: a direct one refuses a non-public address at its connect, so the
  * address checked is the one connected to. Covers what AddressGuard and GuardedBrowser can't see:
  * plugins with a browser class of their own, their redirects, a name that changes its address in
- * between. Through the user's proxy the peer is the proxy itself (may be local): not checked here.
+ * between. Through the user's HTTP proxy the peer is the proxy itself (may be local): the URL's host
+ * is checked by its name only. A SOCKS connection does not pass here.
  */
 final class GuardedSockets extends DefaultSocketFactory {
     static void install() {
@@ -29,6 +30,7 @@ final class GuardedSockets extends DefaultSocketFactory {
     public Socket createSocket(final HTTPConnection connection, final InetAddress bind) {
         final HTTPProxy proxy = connection == null ? null : connection.getProxy();
         if (proxy != null && !proxy.isLocal()) {
+            AddressGuard.check(connection.getURL().getHost(), false);
             return super.createSocket(connection, bind);
         }
         return new Guarded();

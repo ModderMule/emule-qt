@@ -492,6 +492,7 @@
     <ClInclude Include="utils\FolderLister.h" />
     <ClInclude Include="utils\AsyncMessageBox.h" />
     <ClInclude Include="utils\ScrollMessageBox.h" />
+    <ClInclude Include="utils\ModalHost.h" />
     <ClInclude Include="utils\InputHistory.h" />
     <ClInclude Include="utils\UrlPrefField.h" />
     <ClInclude Include="utils\ListActivation.h" />
@@ -690,6 +691,7 @@
     <QtMoc Include="panels\TransferPanel.h" />
     <QtMoc Include="controls\TransferToolbar.h" />
     <ClInclude Include="app\UiState.h" />
+    <ClInclude Include="app\ToolbarButtons.h" />
     <QtMoc Include="app\SkinColors.h" />
     <QtMoc Include="app\VersionChecker.h" />
     <QtMoc Include="app\SkinInstaller.h" />

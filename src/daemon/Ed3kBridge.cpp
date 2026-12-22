@@ -24,6 +24,7 @@
 #include "files/KnownFile.h"
 #include "files/SharedFileList.h"
 #include "stats/NetworkCounters.h"
+#include "stats/RouteCensus.h"
 #include "stats/Statistics.h"
 
 #include <QCborArray>
@@ -685,6 +686,12 @@ void sampleCounters()
         raiseCounter(c.maxDownRate, uint64(std::max<qint64>(snap.ed3kFileDownRate, 0)));
         raiseCounter(c.maxUpRate, uint64(std::max<qint64>(snap.ed3kFileUpRate, 0)));
     }
+    if (theApp.routeCensus) {
+        if (auto* e = s_session->engine())
+            if (const auto reached = e->takeReached())
+                for (const auto& n : *reached)
+                    theApp.routeCensus->note(n.family == 6 ? RouteCensus::Route::Ed3kIPv6 : RouteCensus::Route::Ed3kIPv4, n.id);
+    }
     raiseCounter(c.peakConnections, st.stats.connections);
     raiseCounter(c.peakContacts, st.contacts);
     raiseCounter(c.peakPublished, st.stats.published);
@@ -780,8 +787,17 @@ QCborMap statusToCbor()
     if (const QCborMap hide = hideToCbor(); !hide.isEmpty())
         out.insert(QStringLiteral("hide"), hide);
     if (const Statistics* stats = theApp.statistics) {
-        out.insert(QStringLiteral("session"), countersToCbor(stats->ed3kSession()));
-        out.insert(QStringLiteral("cumulative"), countersToCbor(stats->cumulativeEd3k()));
+        const auto scope = [](const Ed3kCounters& counters, CountryCensus::Scope s) {
+            QCborMap m = countersToCbor(counters);
+            if (theApp.routeCensus) {
+                const QCborMap clients = theApp.routeCensus->ed3kToCbor(s);
+                for (auto it = clients.cbegin(); it != clients.cend(); ++it)
+                    m.insert(it.key(), it.value());
+            }
+            return m;
+        };
+        out.insert(QStringLiteral("session"), scope(stats->ed3kSession(), CountryCensus::Scope::Session));
+        out.insert(QStringLiteral("cumulative"), scope(stats->cumulativeEd3k(), CountryCensus::Scope::Cumulative));
     }
     // the engine's upload queue policy (not `slots`: a Qt macro)
     if (const auto q = s_session->uploadQueueStats())

@@ -259,6 +259,7 @@ public:
         QSet<QString> incomingDirs;
         QSet<QString> sharedDirs;
         QString usenetTempRoot;
+        QString configDir;          ///< never shared itself, also as a download folder
         /// roots shared with all their subfolders (incoming dirs
         /// only, #131) and the folders below them that are not (temp, config)
         QStringList treeRoots;      ///< as on disk, to walk

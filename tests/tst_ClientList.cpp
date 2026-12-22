@@ -31,6 +31,7 @@
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 #include <QtEndian>
 
@@ -1006,7 +1007,8 @@ void tst_ClientList::callbackPacket_cryptFieldsDialWithTheHash()
     sendCallback(callback(e, 4662, true));
     QVERIFY(dialled(e));
 
-    // Not requiring: dialled plain at once, then again with the hash when the 0xAD comes
+    // Not requiring: dialled plain at once. The 0xAD comes while that dial runs: it goes on,
+    // the hash is for the dial after it
     thePrefs.setCryptLayerRequired(false);
     buddy->setRelaysKadCallbackCrypt(false);
     constexpr uint32 f = 0x4D0A0B06;
@@ -1014,7 +1016,29 @@ void tst_ClientList::callbackPacket_cryptFieldsDialWithTheHash()
     QVERIFY(dialled(f));
     QVERIFY(requester(f, 4662) && !requester(f, 4662)->hasValidHash());
     sendReask(reask(f, 4662));
-    QVERIFY(md4equ(requester(f, 4662)->userHash(), requesterHash.data()));
+    QVERIFY(requester(f, 4662) && !requester(f, 4662)->hasValidHash());
+
+    // The requester takes the plain dial and closes it unanswered: dialled again with the hash
+    const bool oldFilter = thePrefs.filterLANIPs();
+    const auto restoreFilter = qScopeGuard([&] { thePrefs.setFilterLANIPs(oldFilter); });
+    thePrefs.setFilterLANIPs(false);
+    QTcpServer peer;
+    QVERIFY(peer.listen(QHostAddress::LocalHost));
+    constexpr uint32 g = 0x7F000001;
+    std::vector<uint8> firstBytes;
+    connect(&peer, &QTcpServer::newConnection, &peer, [&] {
+        QTcpSocket* s = peer.nextPendingConnection();
+        connect(s, &QTcpSocket::readyRead, s, [&, s] {
+            firstBytes.push_back(static_cast<uint8>(s->readAll().at(0)));
+            s->disconnectFromHost();
+        });
+    });
+    sendCallback(callback(g, peer.serverPort(), false));
+    sendReask(reask(g, peer.serverPort()));
+    QTRY_VERIFY_WITH_TIMEOUT(firstBytes.size() >= 2, 10'000);
+    QCOMPARE(firstBytes[0], uint8(OP_EDONKEYPROT));   // plain hello
+    // MFC's obfuscated handshake never starts with a protocol byte
+    QVERIFY(firstBytes[1] != OP_EDONKEYPROT && firstBytes[1] != OP_EMULEPROT && firstBytes[1] != OP_PACKEDPROT);
 }
 
 // A banned IPv6 peer used to be back on the next address of its own prefix.
@@ -1624,6 +1648,16 @@ void tst_ClientList::refreshServedBuddy_keepsTheSeenUdpPort()
 
     QCOMPARE(list.refreshServedBuddy(ip, 40001, hash), served);
     QCOMPARE(served->servedUdpPort(), uint16{40001});
+
+    // the block after the refresh is kept for the hints; a refresh without one clears it
+    const QByteArray ext = eMule::natt::KadBuddyNatPath::extUdp6(
+        eMule::natt::KadBuddyNatPath::kExtServedUdp6,
+        Endpoint(Address::fromString(QStringLiteral("2a00:1450:4001:803::5")), 7000));
+    const std::span<const uint8> block(reinterpret_cast<const uint8*>(ext.constData()), size_t(ext.size()));
+    QCOMPARE(list.refreshServedBuddy(ip, 40001, hash, block), served);
+    QCOMPARE(eMule::natt::KadBuddyNatPath::ServedPeer::fromClient(*served).block, ext);
+    QCOMPARE(list.refreshServedBuddy(ip, 40001, hash), served);
+    QVERIFY(served->servedBlock().isEmpty());
 
     uint8 otherHash[16];
     std::memset(otherHash, 0xA8, 16);

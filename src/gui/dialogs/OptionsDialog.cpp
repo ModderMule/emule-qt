@@ -81,6 +81,8 @@
 #include <QFileDialog>
 
 #include <algorithm>
+#include <array>
+#include <tuple>
 #include <QFontDialog>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -117,6 +119,7 @@
 #include <QStyledItemDelegate>
 #include <QStyle>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTreeView>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -3264,23 +3267,23 @@ QWidget* OptionsDialog::createSecurityPage()
             Ipc::IpcMessage req(Ipc::IpcMsgType::UpdateIpFilterNow);
             req.append(url);
             m_ipc->sendRequest(std::move(req),
-                [this, loadBtn, self = QPointer<OptionsDialog>(this)](const Ipc::IpcMessage& resp) {
+                [loadBtn, self = QPointer<OptionsDialog>(this)](const Ipc::IpcMessage& resp) {
                     if (!self)
                         return;
                     loadBtn->setEnabled(true);
                     loadBtn->setText(tr("Load"));
                     if (!resp.isValid() || resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0)) {
-                        QMessageBox::warning(this, tr("IP Filter"),
+                        AsyncMessageBox::warning(self, tr("IP Filter"),
                             tr("Failed to download IP filter: %1").arg(tr("the core did not answer")));
                         return;
                     }
                     const QCborArray out = resp.field(1).toArray();
                     if (!out.at(0).toBool()) {
-                        QMessageBox::warning(this, tr("IP Filter"),
+                        AsyncMessageBox::warning(self, tr("IP Filter"),
                             tr("Failed to download IP filter: %1").arg(out.at(2).toString()));
                         return;
                     }
-                    QMessageBox::information(this, tr("IP Filter"),
+                    AsyncMessageBox::information(self, tr("IP Filter"),
                         tr("IP filter updated and reloaded (%n range(s)).", nullptr,
                            static_cast<int>(out.at(1).toInteger())));
                 });
@@ -4132,6 +4135,7 @@ QWidget* OptionsDialog::createUsenetPage()
     form->addRow(tr("Name:"), m_usenetNameEdit);
 
     m_usenetHostEdit = new QLineEdit(details);
+    m_usenetHostEdit->setObjectName(QStringLiteral("usenetHost"));
     m_usenetHostEdit->setPlaceholderText(QStringLiteral("news.example.com"));
     form->addRow(tr("Host:"), m_usenetHostEdit);
 
@@ -4143,6 +4147,7 @@ QWidget* OptionsDialog::createUsenetPage()
     portRow->addSpacing(12);
     portRow->addWidget(new QLabel(tr("Encryption:"), details));
     m_usenetTlsCombo = new QComboBox(details);
+    m_usenetTlsCombo->setObjectName(QStringLiteral("usenetTls"));
     // Order matches NntpTlsMode, so currentIndex() is the enum value.
     m_usenetTlsCombo->addItem(tr("None (119)"));
     m_usenetTlsCombo->addItem(tr("SSL/TLS (563)"));
@@ -4156,6 +4161,7 @@ QWidget* OptionsDialog::createUsenetPage()
     form->addRow(tr("User:"), m_usenetUserEdit);
 
     m_usenetPassEdit = new QLineEdit(details);
+    m_usenetPassEdit->setObjectName(QStringLiteral("usenetPassword"));
     m_usenetPassEdit->setEchoMode(QLineEdit::Password);
     form->addRow(tr("Password:"), m_usenetPassEdit);
 
@@ -4691,6 +4697,10 @@ QWidget* OptionsDialog::createUsenetPage()
     connect(m_usenetHostEdit, &QLineEdit::editingFinished, this, commit);
     connect(m_usenetUserEdit, &QLineEdit::editingFinished, this, commit);
     connect(m_usenetPassEdit, &QLineEdit::editingFinished, this, commit);
+    connect(m_usenetHostEdit, &QLineEdit::textChanged, this, &OptionsDialog::updateNewsServerPasswordHint);
+    connect(m_usenetUserEdit, &QLineEdit::textChanged, this, &OptionsDialog::updateNewsServerPasswordHint);
+    connect(m_usenetPortSpin, &QSpinBox::valueChanged, this, &OptionsDialog::updateNewsServerPasswordHint);
+    connect(m_usenetTlsCombo, &QComboBox::currentIndexChanged, this, &OptionsDialog::updateNewsServerPasswordHint);
     connect(m_usenetPortSpin, &QSpinBox::valueChanged, this, commit);
     connect(m_usenetConnSpin, &QSpinBox::valueChanged, this, commit);
     connect(m_usenetLevelSpin, &QSpinBox::valueChanged, this, commit);
@@ -4782,6 +4792,7 @@ void OptionsDialog::loadNewsServers()
                 m_newsServers.append(row.toMap());
         }
 
+        m_storedNewsServers = m_newsServers;
         m_currentNewsServer = -1;
         refreshNewsServerTable();
         selectNewsServer(m_newsServers.isEmpty() ? -1 : 0);
@@ -4799,11 +4810,25 @@ void OptionsDialog::saveNewsServers()
     for (const QCborMap& server : std::as_const(m_newsServers))
         rows.append(server);
 
+    // what the core has once it took them
+    QList<QCborMap> saved = m_newsServers;
+    for (QCborMap& row : saved) {
+        const bool typed = !row.take(QStringLiteral("password")).toString().isEmpty();
+        row.insert(QStringLiteral("hasPassword"), typed || storedPasswordState(row) == StoredSecret::Kept);
+    }
+
     Ipc::IpcMessage msg(Ipc::IpcMsgType::SetNewsServers);
     msg.append(rows);
     // OK saves and then destroys the dialog, so this reply usually finds it gone: the
     // box then has no parent, and a dropped connection shows none at all.
-    m_ipc->sendRequest(std::move(msg), [self = QPointer<OptionsDialog>(this)](const Ipc::IpcMessage& resp) {
+    m_ipc->sendRequest(std::move(msg), [self = QPointer<OptionsDialog>(this), saved](const Ipc::IpcMessage& resp) {
+        if (self && resp.isValid() && resp.fieldBool(0)) {
+            self->m_storedNewsServers = saved;
+            for (QCborMap& row : self->m_newsServers)
+                if (const QCborMap now = self->storedNewsServer(row); !now.isEmpty())
+                    row.insert(QStringLiteral("hasPassword"), now.value(QStringLiteral("hasPassword")));
+            self->updateNewsServerPasswordHint();
+        }
         if (resp.fieldBool(0) || !resp.isValid())
             return;
         AsyncMessageBox::warning(self, tr("News servers"),
@@ -4950,11 +4975,8 @@ void OptionsDialog::populateNewsServerDetails(int index)
     // The daemon sends `hasPassword`, never the password. Show that a secret is
     // stored without pretending to display it: typing here replaces it, leaving
     // it alone keeps it.
-    const bool stored = s.value(QStringLiteral("password")).isString()
-                        || s.value(QStringLiteral("hasPassword")).toBool(false);
     m_usenetPassEdit->setText(s.value(QStringLiteral("password")).toString());
-    m_usenetPassEdit->setPlaceholderText(
-        stored ? tr("(unchanged)") : tr("(none set)"));
+    updateNewsServerPasswordHint();
 
     // Again, now that the combo holds *this* row's kind. The call at the top of
     // this function ran against the previous row's, and the fill above is under
@@ -5266,6 +5288,7 @@ QWidget* OptionsDialog::createIndexersPage()
     form->addRow(tr("Name:"), m_indexerNameEdit);
 
     m_indexerUrlEdit = new QLineEdit(details);
+    m_indexerUrlEdit->setObjectName(QStringLiteral("indexerUrl"));
     m_indexerUrlEdit->setPlaceholderText(QStringLiteral("https://api.example.org/"));
     m_indexerUrlEdit->setToolTip(
         tr("The API base URL. A bare host gets \"/api\" added; a URL that already "
@@ -5274,6 +5297,7 @@ QWidget* OptionsDialog::createIndexersPage()
     form->addRow(tr("API URL:"), m_indexerUrlEdit);
 
     m_indexerApiKeyEdit = new QLineEdit(details);
+    m_indexerApiKeyEdit->setObjectName(QStringLiteral("indexerKey"));
     m_indexerApiKeyEdit->setEchoMode(QLineEdit::Password);
     form->addRow(tr("API key:"), m_indexerApiKeyEdit);
 
@@ -5361,6 +5385,8 @@ QWidget* OptionsDialog::createIndexersPage()
     connect(m_indexerNameEdit, &QLineEdit::editingFinished, this, commit);
     connect(m_indexerUrlEdit, &QLineEdit::editingFinished, this, commit);
     connect(m_indexerApiKeyEdit, &QLineEdit::editingFinished, this, commit);
+    connect(m_indexerNameEdit, &QLineEdit::textChanged, this, &OptionsDialog::updateIndexerKeyHint);
+    connect(m_indexerUrlEdit, &QLineEdit::textChanged, this, &OptionsDialog::updateIndexerKeyHint);
     connect(m_indexerKindCombo, &QComboBox::currentIndexChanged, this,
             [commit](int) { commit(); });
     connect(m_indexerEntryEnabledCheck, &QCheckBox::toggled, this,
@@ -5644,6 +5670,7 @@ void OptionsDialog::loadIndexers()
                 m_indexers.append(row.toMap());
         }
 
+        m_storedIndexers = m_indexers;
         m_currentIndexer = -1;
         refreshIndexerTable();
         selectIndexer(m_indexers.isEmpty() ? -1 : 0);
@@ -5661,10 +5688,26 @@ void OptionsDialog::saveIndexers()
     for (const QCborMap& indexer : std::as_const(m_indexers))
         rows.append(indexer);
 
+    // what the core has once it took them
+    QList<QCborMap> saved = m_indexers;
+    for (QCborMap& row : saved) {
+        const bool typed = !row.take(QStringLiteral("apiKey")).toString().isEmpty();
+        row.insert(QStringLiteral("hasApiKey"), typed || storedKeyState(row) == StoredSecret::Kept);
+    }
+
     Ipc::IpcMessage msg(Ipc::IpcMsgType::SetIndexers);
     msg.append(rows);
     // Same as saveNewsServers(): the dialog is usually gone by the reply.
-    m_ipc->sendRequest(std::move(msg), [self = QPointer<OptionsDialog>(this)](const Ipc::IpcMessage& resp) {
+    m_ipc->sendRequest(std::move(msg), [self = QPointer<OptionsDialog>(this), saved](const Ipc::IpcMessage& resp) {
+        if (self && resp.isValid() && resp.fieldBool(0)) {
+            self->m_storedIndexers = saved;
+            for (QCborMap& row : self->m_indexers)
+                if (const QCborMap now = self->storedIndexer(row); !now.isEmpty())
+                    row.insert(QStringLiteral("hasApiKey"), now.value(QStringLiteral("hasApiKey")));
+            for (int i = 0; i < self->m_indexers.size(); ++i)
+                self->updateIndexerRow(i);
+            self->updateIndexerKeyHint();
+        }
         if (resp.fieldBool(0) || !resp.isValid())
             return;
         AsyncMessageBox::warning(self, tr("Indexers"),
@@ -6148,10 +6191,10 @@ void OptionsDialog::updateIndexerRow(int index)
     item->setText(0, ix.value(QStringLiteral("name")).toString());
     item->setText(1, ix.value(QStringLiteral("url")).toString());
     item->setText(2, tr(kindNames[(kind >= 0 && kind <= 2) ? kind : 0]));
-    // Whether a key is stored, never the key. The daemon does not send it and the
-    // GUI has nowhere to get one.
-    item->setText(3, ix.value(QStringLiteral("hasApiKey")).toBool(false) ? tr("yes")
-                                                                        : tr("no"));
+    // Whether there is a key (typed, or stored and still usable), never the key. The
+    // daemon does not send it and the GUI has nowhere to get one.
+    const bool hasKey = ix.contains(QStringLiteral("apiKey")) || storedKeyState(ix) == StoredSecret::Kept;
+    item->setText(3, hasKey ? tr("yes") : tr("no"));
 
     const bool on = ix.value(QStringLiteral("enabled")).toBool(true);
     for (int c = 0; c < m_indexerTable->columnCount(); ++c) {
@@ -6217,10 +6260,7 @@ void OptionsDialog::populateIndexerDetails(int index)
     // sends it. The placeholder says so — otherwise an empty box reads as "no key
     // configured" and the user retypes one they already have.
     m_indexerApiKeyEdit->setText(ix.value(QStringLiteral("apiKey")).toString());
-    m_indexerApiKeyEdit->setPlaceholderText(
-        ix.value(QStringLiteral("hasApiKey")).toBool(false)
-            ? tr("(a key is stored — leave empty to keep it)")
-            : QString{});
+    updateIndexerKeyHint();
 }
 
 void OptionsDialog::applyIndexerDetails()
@@ -6238,12 +6278,10 @@ void OptionsDialog::applyIndexerDetails()
     // when the user actually typed one. SetIndexers reads a *missing* apiKey the
     // same way — sending an empty string would erase the key instead.
     const QString typed = m_indexerApiKeyEdit->text();
-    if (!typed.isEmpty()) {
+    if (!typed.isEmpty())
         ix.insert(QStringLiteral("apiKey"), typed);
-        ix.insert(QStringLiteral("hasApiKey"), true);
-    } else {
+    else
         ix.remove(QStringLiteral("apiKey"));
-    }
 
     m_indexers[m_currentIndexer] = ix;
 }
@@ -10470,19 +10508,19 @@ void OptionsDialog::rehashAllSharedFiles()
                 return;
             m_rehashAllBtn->setEnabled(true);
             if (!resp.isValid() || resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0)) {
-                QMessageBox::warning(this, tr("Rehash All Files"),
+                AsyncMessageBox::warning(self, tr("Rehash All Files"),
                                      tr("The core did not start the rehash."));
                 return;
             }
             const int queued = static_cast<int>(resp.field(1).toInteger());
             if (queued < 0) {
-                QMessageBox::information(this, tr("Rehash All Files"),
+                AsyncMessageBox::information(self, tr("Rehash All Files"),
                                          tr("A rehash of all files is already running."));
             } else if (queued == 0) {
-                QMessageBox::information(this, tr("Rehash All Files"),
+                AsyncMessageBox::information(self, tr("Rehash All Files"),
                                          tr("There are no shared files to rehash."));
             } else {
-                QMessageBox::information(this, tr("Rehash All Files"),
+                AsyncMessageBox::information(self, tr("Rehash All Files"),
                     tr("Rehashing %n shared file(s) in the background. known.met is replaced "
                        "when all are done; the log shows the result.", nullptr, queued));
             }
@@ -10893,7 +10931,7 @@ void OptionsDialog::reloadPreferencesFile()
         if (!reload.isValid())
             return;   // connection dropped
         if (reload.type() == Ipc::IpcMsgType::Error || !reload.fieldBool(0)) {
-            QMessageBox::warning(self, tr("Preferences File"),
+            AsyncMessageBox::warning(self, tr("Preferences File"),
                                  tr("Reload failed: %1").arg(reload.fieldString(1)));
             return;
         }
@@ -10903,14 +10941,14 @@ void OptionsDialog::reloadPreferencesFile()
                 ipc->sendRestart();
         });
         if (changed.isEmpty()) {
-            QMessageBox::information(self, tr("Preferences File"),
+            AsyncMessageBox::information(self, tr("Preferences File"),
                                      tr("Preferences reloaded. No setting changed."));
             return;
         }
         QStringList keys;
         for (const QCborValue& k : changed)
             keys.append(k.toString());
-        ScrollMessageBox::information(self, tr("Preferences File"),
+        ScrollMessageBox::open(QMessageBox::Information, self, tr("Preferences File"),
                                  tr("Preferences reloaded. %n setting(s) changed:\n%1", nullptr, int(keys.size()))
                                      .arg(keys.join(QStringLiteral(", "))));
 
@@ -11253,6 +11291,97 @@ void OptionsDialog::updateSlotRateRange()
     if (parked)
         m_slotRateSlider->setValue(static_cast<int>(std::min<quint32>(m_slotRateAboveGui, max)));
     updateSlotRateLabel();
+}
+
+QCborMap OptionsDialog::storedNewsServer(const QCborMap& server) const
+{
+    // as UsenetBridge::storedServerPassword: by account id, else by host:port/user
+    if (const QString id = server.value(QStringLiteral("accountId")).toString(); !id.isEmpty())
+        for (const QCborMap& s : m_storedNewsServers)
+            if (s.value(QStringLiteral("accountId")).toString() == id)
+                return s;
+    for (const QCborMap& s : m_storedNewsServers)
+        if (std::ranges::all_of(std::array{QStringLiteral("host"), QStringLiteral("port"), QStringLiteral("user")},
+                                [&](const QString& k) { return s.value(k).toVariant().toString() == server.value(k).toVariant().toString(); }))
+            return s;
+    return {};
+}
+
+OptionsDialog::StoredSecret OptionsDialog::storedPasswordState(const QCborMap& server) const
+{
+    const QCborMap stored = storedNewsServer(server);
+    if (!(stored.isEmpty() ? server : stored).value(QStringLiteral("hasPassword")).toBool())
+        return StoredSecret::None;
+    if (stored.isEmpty())
+        return StoredSecret::AskAgain;
+    if (stored.value(QStringLiteral("host")).toString().compare(server.value(QStringLiteral("host")).toString(),
+                                                                Qt::CaseInsensitive) != 0)
+        return StoredSecret::NewAddress;
+    const auto tls = [](const QCborMap& s) {
+        const auto mode = static_cast<NntpTlsMode>(s.value(QStringLiteral("tls")).toInteger(int(NntpTlsMode::Implicit)));
+        return mode == NntpTlsMode::Implicit || mode == NntpTlsMode::StartTls;
+    };
+    return tls(stored) && !tls(server) ? StoredSecret::AskAgain : StoredSecret::Kept;
+}
+
+void OptionsDialog::updateNewsServerPasswordHint()
+{
+    if (m_currentNewsServer < 0 || m_currentNewsServer >= m_newsServers.size())
+        return;
+    QCborMap s = m_newsServers.at(m_currentNewsServer);
+    s.insert(QStringLiteral("host"), m_usenetHostEdit->text().trimmed());
+    s.insert(QStringLiteral("tls"), m_usenetTlsCombo->currentIndex());
+    s.insert(QStringLiteral("port"), m_usenetPortSpin->value());
+    s.insert(QStringLiteral("user"), m_usenetUserEdit->text());
+    QString hint;
+    switch (storedPasswordState(s)) {
+    case StoredSecret::None: hint = tr("(none set)"); break;
+    case StoredSecret::Kept: hint = tr("(unchanged)"); break;
+    case StoredSecret::NewAddress: hint = tr("(new address: please enter the password again)"); break;
+    case StoredSecret::AskAgain: hint = tr("(please enter the password again)"); break;
+    }
+    m_usenetPassEdit->setPlaceholderText(hint);
+}
+
+QCborMap OptionsDialog::storedIndexer(const QCborMap& indexer) const
+{
+    // as storedIndexerKey() in the core: by name
+    const auto key = [](const QCborMap& m) { return m.value(QStringLiteral("name")).toString().trimmed().toCaseFolded(); };
+    const auto it = std::ranges::find_if(m_storedIndexers, [&, name = key(indexer)](const QCborMap& s) { return key(s) == name; });
+    return it == m_storedIndexers.cend() ? QCborMap{} : *it;
+}
+
+OptionsDialog::StoredSecret OptionsDialog::storedKeyState(const QCborMap& indexer) const
+{
+    const QCborMap stored = storedIndexer(indexer);
+    if (!(stored.isEmpty() ? indexer : stored).value(QStringLiteral("hasApiKey")).toBool())
+        return StoredSecret::None;
+    if (stored.isEmpty())
+        return StoredSecret::AskAgain;   // renamed
+    const auto origin = [](const QCborMap& m) {
+        IndexerConfig c;
+        c.url = m.value(QStringLiteral("url")).toString();
+        const QUrl u = c.apiUrl();
+        return std::tuple{u.scheme(), u.host(), u.port(u.scheme() == QLatin1StringView("https") ? 443 : 80)};
+    };
+    return origin(stored) == origin(indexer) ? StoredSecret::Kept : StoredSecret::NewAddress;
+}
+
+void OptionsDialog::updateIndexerKeyHint()
+{
+    if (m_currentIndexer < 0 || m_currentIndexer >= m_indexers.size())
+        return;
+    QCborMap ix = m_indexers.at(m_currentIndexer);
+    ix.insert(QStringLiteral("name"), m_indexerNameEdit->text().trimmed());
+    ix.insert(QStringLiteral("url"), m_indexerUrlEdit->text().trimmed());
+    QString hint;
+    switch (storedKeyState(ix)) {
+    case StoredSecret::None: break;
+    case StoredSecret::Kept: hint = tr("(a key is stored — leave empty to keep it)"); break;
+    case StoredSecret::NewAddress: hint = tr("(new address: please enter the key again)"); break;
+    case StoredSecret::AskAgain: hint = tr("(please enter the key again)"); break;
+    }
+    m_indexerApiKeyEdit->setPlaceholderText(hint);
 }
 
 } // namespace eMule

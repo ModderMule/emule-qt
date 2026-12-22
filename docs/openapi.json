@@ -383,7 +383,7 @@
     "info": {
         "description": "Control and observe an eMuleQt core: eD2K and Kad file sharing plus Usenet downloads.\n\n**Authentication.** Send the API key in the `X-Api-Key` header (or as `Authorization: Bearer <key>`). `/health`, `/openapi.json` and `/docs` need none. The stream routes take `?token=` instead.\n\n**Errors.** Every failure is `{\"error\": {\"code\": <HTTP status>, \"message\": \"...\"}}`. An unknown field or query parameter is a 400, never silently ignored. 409 means the request is fine but the core is in the wrong state for it; 503 that a part of the core is not running.\n\n**Lists.** Answer `{items, total, offset, limit}`; page with `?limit=` (1-1000, default 100) and `?offset=`.\n\n**Destructive calls** need `\"confirm\": true` (in the body, or `?confirm=true` on DELETE).\n\n**Identifiers.** A file is named by its eD2K hash, 32 hexadecimal digits. Sizes are bytes. A category is an index into `GET /categories`.\n\n**Terms.** *HighID*: reachable from outside, the normal state. *LowID* / *firewalled*: not reachable, so fewer sources and slower transfers — check port forwarding. *Kad*: the serverless network; it works alongside the eD2K servers. *Source*: a peer that has (part of) a file.\n\n**Typical flow.** `GET /snapshot` → `POST /search` → `GET /search/{id}/results` until `state` is `finished` → `POST /search/{id}/download` → watch `GET /downloads/{hash}` or the `/events` stream.\n\n**Changes.** Every response carries `X-Contract-Version`. `GET /events` pushes changes so clients need not poll.",
         "title": "eMuleQt REST API",
-        "version": "0.8.25",
+        "version": "0.8.26",
         "x-contract-version": 1
     },
     "openapi": "3.1.0",
@@ -441,7 +441,7 @@
                                 "additionalProperties": false,
                                 "properties": {
                                     "folder": {
-                                        "description": "Existing, writable folder on the core's disk, outside the config folder.",
+                                        "description": "Existing, writable folder on the core's disk, outside the config folder and any shared, incoming, category or temp folder.",
                                         "maxLength": 4096,
                                         "minLength": 1,
                                         "type": "string"
@@ -509,8 +509,7 @@
                 "summary": "Back up the config folder",
                 "tags": [
                     "App"
-                ],
-                "x-mcp-tool": "config_backup"
+                ]
             }
         },
         "/api/v1/app/restart": {
@@ -6285,7 +6284,7 @@
                 "x-mcp-tool": "indexer_delete"
             },
             "patch": {
-                "description": "Only the fields sent change. No apiKey keeps the stored one, an empty one clears it. A new name must not be taken (409).",
+                "description": "Only the fields sent change. No apiKey keeps the stored one, an empty one clears it. A url with another scheme, host or port drops the stored key: send apiKey again. A new name must not be taken (409).",
                 "operationId": "indexers.edit",
                 "parameters": [
                     {
@@ -8615,7 +8614,7 @@
                 "x-mcp-tool": "shared_directories_get"
             },
             "put": {
-                "description": "Paths are on the machine the core runs on and must exist. The share is rescanned; hashing new files takes a while.",
+                "description": "Paths are on the machine the core runs on and must exist. The config folder, anything inside it and the temp folders are refused (400). The share is rescanned; hashing new files takes a while.",
                 "operationId": "shared.setDirectories",
                 "requestBody": {
                     "content": {

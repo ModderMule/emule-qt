@@ -35,6 +35,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace eMule {
 
@@ -62,6 +63,15 @@ enum class HttpCacheServerAction : uint8 {
     UpdateKey,   ///< same base URL, different credential
     Unchanged,   ///< already configured, enabled, with this exact credential
     Full,        ///< the list is at kMaxHttpCacheServers and this is not in it
+};
+
+/// A ledger that moved to a new contract (credit.md §6.10, ed3k-chainctl `migrate`).
+struct Ed3kLedgerMove {
+    uint64 chainId = 0;
+    QString from;             ///< 0x + 40 hex
+    QString to;
+    qint64 switchAt = 0;      ///< unix s: the new one is used from here on
+    qint64 settleUntil = 0;   ///< unix s: receipts of the old one can be settled until then (snapshot)
 };
 
 /// Credits of the ed3k node (credit.md), YAML `ed3k: credit:`, IPC keys `ed3kCredit*`.
@@ -110,10 +120,13 @@ struct Ed3kCreditPrefs {
         c.contract = kPublicContract;
         return c;
     }
-    [[nodiscard]] bool isPublicLedger() const
-    {
-        return chainId == kPublicChainId && contract.compare(kPublicContract, Qt::CaseInsensitive) == 0;
-    }
+    /// The public network's ledger, also one it moved from or to.
+    [[nodiscard]] bool isPublicLedger() const;
+    /// Every move so far, oldest first; also of test networks. Changed by tests only.
+    [[nodiscard]] static std::vector<Ed3kLedgerMove>& ledgerMoves();
+    /// The move that takes this ledger away at @p now (unix s); null: none, or not yet.
+    /// A ledger the user set himself is never in one.
+    [[nodiscard]] const Ed3kLedgerMove* dueMove(qint64 now) const;
     bool operator==(const Ed3kCreditPrefs&) const = default;
 };
 
@@ -252,6 +265,7 @@ struct Ed3kHosterPrefs {
     bool direct = false;           ///< ed3kHosterDirect: JD sidecar + lockerup skip the bound interface (VPN), like JD itself
     bool publishLinks = true;      ///< ed3kHosterPublishLinks: publish and hand out vouched links (§4.1)
     bool fromPeers = true;         ///< ed3kHosterFromPeers: use links that peers name
+    bool findOnEd3k = true;        ///< ed3kHosterFindOnEd3k: look links and folder links up on ed3k (§4), again while unfinished
     bool checkSearchLinks = true;  ///< ed3kHosterCheckSearchLinks: a web row's links dialog checks its links
     bool extract = true;           ///< ed3kHosterExtract: unpack finished archives into incoming/<package>/
     bool shareFiles = true;        ///< ed3kHosterShareFiles: share landed files on eD2K/Kad (and ed3k)
@@ -1271,6 +1285,8 @@ public:
     void setCumKad(const KadCounters& val);
     [[nodiscard]] NattCounters cumNatt() const;
     void setCumNatt(const NattCounters& val);
+    [[nodiscard]] Ed2kRouteCounters cumEd2kRoute() const;
+    void setCumEd2kRoute(const Ed2kRouteCounters& val);
     [[nodiscard]] BtCounters cumBt() const;
     void setCumBt(const BtCounters& val);
     [[nodiscard]] HosterCounters cumHoster() const;
@@ -1746,6 +1762,9 @@ public:
 
     [[nodiscard]] bool btDht() const;
     void setBtDht(bool val);
+    /// With a SOCKS5 proxy the DHT's start servers are looked up (system DNS, around the proxy)
+    /// only without saved DHT nodes or with ones older than this; yaml only, 0 = at each start.
+    [[nodiscard]] int btDhtNodesMaxAgeDays() const;
     /// Local service discovery.
     [[nodiscard]] bool btLsd() const;
     void setBtLsd(bool val);

@@ -192,6 +192,10 @@ void UsenetStreamIndex::invalidate()
 {
     m_sets.clear();
     m_volumes.clear();
+    // passive reads of the old bytes, done or still out: those write into the old one
+    auto fresh = std::make_shared<PassiveReads>();
+    fresh->finished = m_reads->finished.load(std::memory_order_relaxed) + 1;
+    m_reads = std::move(fresh);
 }
 
 // --- private ---------------------------------------------------------------

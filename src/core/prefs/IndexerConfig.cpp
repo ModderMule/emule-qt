@@ -26,6 +26,16 @@ IndexerKind indexerKindFromString(const QString& text)
     return IndexerKind::Newznab;
 }
 
+bool sameUrlOrigin(const QString& a, const QString& b)
+{
+    const QUrl ua(a.trimmed());
+    const QUrl ub(b.trimmed());
+    if (ua.host().isEmpty() || ub.host().isEmpty())
+        return a.trimmed() == b.trimmed();
+    const auto port = [](const QUrl& u) { return u.port(u.scheme() == u"https" ? 443 : 80); };
+    return ua.scheme() == ub.scheme() && ua.host() == ub.host() && port(ua) == port(ub);   // lower case already
+}
+
 QString IndexerConfig::displayName() const
 {
     const QString trimmed = name.trimmed();

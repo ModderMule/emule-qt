@@ -117,6 +117,9 @@ struct NzbFileInfo {
     /// matched.
     [[nodiscard]] int par2RecoveryBlocks() const;
 
+    /// The name of a recovery volume: the file name, else what the subject quotes.
+    [[nodiscard]] QString par2VolumeName() const;
+
     /// A recovery volume as opposed to the index file. These are the files the
     /// initial download plan leaves out.
     [[nodiscard]] bool isPar2Volume() const { return par2RecoveryBlocks() > 0; }

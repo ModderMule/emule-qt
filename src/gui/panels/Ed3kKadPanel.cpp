@@ -13,6 +13,7 @@
 #include "controls/KadContactHistogram.h"
 #include "controls/KadLookupGraph.h"
 #include "utils/Appearance.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/CountryFlags.h"
 #include "utils/PanelLayout.h"
 #include "utils/PanelPoller.h"
@@ -562,7 +563,7 @@ void Ed3kKadPanel::onBootstrapClicked()
         if (resp.fieldBool(0))
             StatusBarNotifier::post(tr("ed3k: first contact started"));
         else
-            QMessageBox::warning(self, tr("ed3k Kad"), Ed3kLinkActions::replyError(resp));
+            AsyncMessageBox::warning(self, tr("ed3k Kad"), Ed3kLinkActions::replyError(resp));
     };
     if (m_linkRadio->isChecked()) {
         const QString link = m_linkEdit->text().trimmed();
@@ -618,7 +619,7 @@ void Ed3kKadPanel::fetchNodeLists(const QString& releaseLink)
         if (resp.fieldBool(0))
             StatusBarNotifier::post(tr("ed3k: first contact started"));
         else
-            QMessageBox::warning(self, tr("ed3k Kad"), Ed3kLinkActions::replyError(resp));
+            AsyncMessageBox::warning(self, tr("ed3k Kad"), Ed3kLinkActions::replyError(resp));
     });
 }
 
@@ -648,19 +649,22 @@ void Ed3kKadPanel::onExportClicked()
             return;
         if (!resp.fieldBool(0)) {
             const QString why = resp.fieldMap(1).value(QStringLiteral("message")).toString();
-            QMessageBox::warning(self, tr("Export Node List"), why.isEmpty() ? Ed3kLinkActions::replyError(resp) : why);
+            AsyncMessageBox::warning(self, tr("Export Node List"), why.isEmpty() ? Ed3kLinkActions::replyError(resp) : why);
             return;
         }
         const QByteArray file = resp.fieldMap(1).value(QStringLiteral("file")).toByteArray();
-        const QString path = QFileDialog::getSaveFileName(self, tr("Export Node List"), QStringLiteral("nodes.ed3knod"),
-                                                          tr("ed3k node lists (*.ed3knod)"));
-        if (path.isEmpty())
-            return;
-        QSaveFile out(path);
-        if (!out.open(QIODevice::WriteOnly) || out.write(file) != file.size() || !out.commit())
-            QMessageBox::warning(self, tr("Export Node List"), tr("Cannot write %1.").arg(path));
-        else
-            StatusBarNotifier::post(tr("ed3k node list saved to %1").arg(path));
+        // not inside the reply: the dialog runs its own event loop
+        QTimer::singleShot(0, self, [self, file] {
+            const QString path = QFileDialog::getSaveFileName(self, tr("Export Node List"), QStringLiteral("nodes.ed3knod"),
+                                                              tr("ed3k node lists (*.ed3knod)"));
+            if (path.isEmpty())
+                return;
+            QSaveFile out(path);
+            if (!out.open(QIODevice::WriteOnly) || out.write(file) != file.size() || !out.commit())
+                QMessageBox::warning(self, tr("Export Node List"), tr("Cannot write %1.").arg(path));
+            else
+                StatusBarNotifier::post(tr("ed3k node list saved to %1").arg(path));
+        });
     });
 }
 

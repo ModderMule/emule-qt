@@ -662,6 +662,7 @@ void tst_StatisticsReset::statisticsYaml_everyCumulativeStatRoundTrips()
     QVERIFY(planted.contains(QStringLiteral("cumIndexer.feedMatches")));
     QVERIFY(planted.contains(QStringLiteral("cumKad.contactsAdded")));
     QVERIFY(planted.contains(QStringLiteral("cumNatt.requestsOk")));
+    QVERIFY(planted.contains(QStringLiteral("cumEd2kRoute.quicUpBytes")));
     QVERIFY(planted.contains(QStringLiteral("cumEd3k.punchOk")));
 
     QVERIFY(prefs.restoreCumulativeStats());

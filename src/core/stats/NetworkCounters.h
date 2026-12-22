@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file NetworkCounters.h
-/// @brief Statistics counter blocks: Usenet, indexers, HTTP Cache, Kademlia, eD2K NAT-T, BitTorrent, hoster, ed3k.
+/// @brief Statistics counter blocks: Usenet, indexers, HTTP Cache, Kademlia, eD2K NAT-T, eD2K transports, BitTorrent, hoster, ed3k.
 ///
 /// Core owns the storage and the modules do the counting: Statistics holds the
 /// session half, Preferences the banked cumulative half, and the usenet/indexer
@@ -318,6 +318,26 @@ struct NattCounters {
     bool operator==(const NattCounters&) const = default;
 };
 
+/// eD2K file data by the transport of its connection: plain TCP or a QUIC NAT-T stream.
+/// The clients behind it are distinct counts, kept by RouteCensus.
+struct Ed2kRouteCounters {
+    uint64 tcpDownBytes = 0;
+    uint64 tcpUpBytes = 0;
+    uint64 quicDownBytes = 0;
+    uint64 quicUpBytes = 0;
+
+    template<class F> static constexpr void forEachField(F&& f)
+    {
+        using C = Ed2kRouteCounters;
+        f("tcpDownBytes", &C::tcpDownBytes, CounterAgg::Sum);
+        f("tcpUpBytes", &C::tcpUpBytes, CounterAgg::Sum);
+        f("quicDownBytes", &C::quicDownBytes, CounterAgg::Sum);
+        f("quicUpBytes", &C::quicUpBytes, CounterAgg::Sum);
+    }
+
+    bool operator==(const Ed2kRouteCounters&) const = default;
+};
+
 /// One news server account, this session only. Its all-time bytes are the
 /// billing meter's (usage.yml), which a statistics reset must never touch.
 struct UsenetServerCounters {
@@ -554,6 +574,7 @@ static_assert(sizeof(IndexerCounters) == counterFieldCount<IndexerCounters>() * 
 static_assert(sizeof(HttpCacheCounters) == counterFieldCount<HttpCacheCounters>() * sizeof(uint64));
 static_assert(sizeof(KadCounters) == counterFieldCount<KadCounters>() * sizeof(uint64));
 static_assert(sizeof(NattCounters) == counterFieldCount<NattCounters>() * sizeof(uint64));
+static_assert(sizeof(Ed2kRouteCounters) == counterFieldCount<Ed2kRouteCounters>() * sizeof(uint64));
 static_assert(sizeof(BtCounters) == counterFieldCount<BtCounters>() * sizeof(uint64));
 static_assert(sizeof(HosterCounters) == counterFieldCount<HosterCounters>() * sizeof(uint64));
 static_assert(sizeof(Ed3kCounters) == counterFieldCount<Ed3kCounters>() * sizeof(uint64));

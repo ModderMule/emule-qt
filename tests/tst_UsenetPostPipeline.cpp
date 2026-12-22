@@ -34,6 +34,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -63,6 +64,16 @@ QByteArray payload(int size, int seed)
     data.resize(size);
     for (int i = 0; i < size; ++i)
         data[i] = char((i * 17 + i / 64 * 5 + seed) & 0xFF);
+    return data;
+}
+
+/// No block twice: PAR2 takes a lost one from any file that has it, payload() repeats itself.
+QByteArray noise(int size, quint32 seed)
+{
+    QRandomGenerator rng(seed);
+    QByteArray data(size, Qt::Uninitialized);
+    for (char& c : data)
+        c = char(rng.generate() & 0xFF);
     return data;
 }
 
@@ -342,6 +353,9 @@ private slots:
     void corruptVolumesNeverReachThePublishedRelease();
     void aRepairDiscardsWhatWasUnpackedWhileDownloading();
     void aRepairedReleaseDoesNotPublishPar2sBackupCopy();
+    void anUncoveredFileOfACoveredLengthIsPublished();
+    void aCancelledJobLeavesItsFilesInPlace();
+    void aFailedStagingPutsTheFilesBack();
     void anObfuscatedReleaseIsNamedFromPar2WhileItDownloads();
     void theIndexPar2IsFetchedFirstOnAnObfuscatedRelease();
     void aReleaseWithNoPar2IsScheduledExactlyAsBefore();
@@ -362,6 +376,8 @@ private slots:
     void aReleaseThatCannotBeRepairedStopsBeforeTheRest();
     void aSkippedFileTheSetCoversNeedsNoRecoveryVolumes();
     void realDamageFetchesTheSkippedFileTheRepairNeeds();
+    void everyRecoverySetIsChecked();
+    void aSideSetBeyondRepairStillPublishes();
     void aRenamePassDoesNotPublishASkippedFile();
     void aRepairGoingBackForVolumesSaysWhatIsHoldingItUp();
     void aRepairGoingBackForASkippedFileSaysWhatIsHoldingItUp();
@@ -544,6 +560,113 @@ void tst_UsenetPostPipeline::realDamageFetchesTheSkippedFileTheRepairNeeds()
     QCOMPARE(readFile(incoming.filePath(QStringLiteral("Movie.mkv"))), movie);
     QVERIFY(!QFile::exists(incoming.filePath(QStringLiteral("Sample.mkv"))));
 
+    queue.stop();
+#endif
+}
+
+// Damage in a second set went unnoticed: only one index was ever handed to par2.
+void tst_UsenetPostPipeline::everyRecoverySetIsChecked()
+{
+#ifndef EMULE_HAVE_PAR2
+    QSKIP("built without libpar2-turbo");
+#else
+    eMule::testing::TempDir tmp;
+    const QString stage = tmp.filePath(QStringLiteral("stage"));
+    QVERIFY(QDir().mkpath(stage));
+
+    // "Bonus" sorts first, "Movie" covers more: that one decides
+    const QByteArray movie = noise(30000, 21);
+    const QByteArray bonus = noise(12000, 22);
+    QVERIFY(writeFile(QDir(stage).filePath(QStringLiteral("Movie.mkv")), movie));
+    QVERIFY(writeFile(QDir(stage).filePath(QStringLiteral("Bonus.mkv")), bonus));
+    QVERIFY(createPar2Set(stage, QStringLiteral("Movie"), {QStringLiteral("Movie.mkv")}, 4000, 8));
+    QVERIFY(createPar2Set(stage, QStringLiteral("Bonus"), {QStringLiteral("Bonus.mkv")}, 4000, 8));
+
+    FakeNntpServer server;
+    const PostedRelease release =
+        postRelease(stage, server, QStringLiteral("Bonus.mkv"), {}, {2});
+    const quint16 port = server.start();
+    QVERIFY(port != 0);
+
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({});
+
+    UsenetQueue queue;
+    queue.applyServers({serverConfig(port, 4)}, 60);
+    queue.setPostProcessingOptions({});
+    queue.start();
+
+    QSignalSpy finished(&queue, &UsenetQueue::itemFinished);
+    QString error;
+    const QString id = queue.addNzb(release.nzb, QStringLiteral("Rel"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+    QVERIFY2(finished.wait(90000), "no terminal outcome");
+    QVERIFY2(finished.at(0).at(1).toBool(), qPrintable(finished.at(0).at(2).toString()));
+
+    const QDir incoming(thePrefs.incomingDir());
+    QCOMPARE(readFile(incoming.filePath(QStringLiteral("Movie.mkv"))), movie);
+    QCOMPARE(readFile(incoming.filePath(QStringLiteral("Bonus.mkv"))), bonus);
+    QCOMPARE(namesIn(thePrefs.incomingDir()), (QStringList{QStringLiteral("Bonus.mkv"), QStringLiteral("Movie.mkv")}));
+    QVERIFY(requestedAnyRecoveryVolume(server.receivedCommands()));
+    // the other set's volumes repair nothing
+    for (const QString& cmd : server.receivedCommands())
+        QVERIFY2(!cmd.startsWith(QLatin1String("BODY")) || !cmd.contains(QLatin1String("Movie.vol")), qPrintable(cmd));
+    queue.stop();
+#endif
+}
+
+// Only the main set decides: a side set short of recovery data is a warning.
+void tst_UsenetPostPipeline::aSideSetBeyondRepairStillPublishes()
+{
+#ifndef EMULE_HAVE_PAR2
+    QSKIP("built without libpar2-turbo");
+#else
+    eMule::testing::TempDir tmp;
+    const QString stage = tmp.filePath(QStringLiteral("stage"));
+    QVERIFY(QDir().mkpath(stage));
+
+    // "Bonus" sorts first, "Movie" covers more: that one decides
+    const QByteArray movie = noise(30000, 21);
+    const QByteArray bonus = noise(12000, 22);
+    QVERIFY(writeFile(QDir(stage).filePath(QStringLiteral("Movie.mkv")), movie));
+    QVERIFY(writeFile(QDir(stage).filePath(QStringLiteral("Bonus.mkv")), bonus));
+    QVERIFY(createPar2Set(stage, QStringLiteral("Movie"), {QStringLiteral("Movie.mkv")}, 4000, 8));
+    QVERIFY(createPar2Set(stage, QStringLiteral("Bonus"), {QStringLiteral("Bonus.mkv")}, 4000, 1));
+
+    FakeNntpServer server;
+    const PostedRelease release =
+        postRelease(stage, server, QStringLiteral("Bonus.mkv"), {}, {1, 2, 3});
+    const quint16 port = server.start();
+    QVERIFY(port != 0);
+
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({});
+
+    UsenetQueue queue;
+    queue.applyServers({serverConfig(port, 4)}, 60);
+    queue.setPostProcessingOptions({});
+    queue.start();
+
+    QSignalSpy finished(&queue, &UsenetQueue::itemFinished);
+    QString error;
+    const QString id = queue.addNzb(release.nzb, QStringLiteral("Rel"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+    QVERIFY2(finished.wait(90000), "no terminal outcome");
+    QVERIFY2(finished.at(0).at(1).toBool(), qPrintable(finished.at(0).at(2).toString()));
+
+    const QDir incoming(thePrefs.incomingDir());
+    QCOMPARE(readFile(incoming.filePath(QStringLiteral("Movie.mkv"))), movie);
+    QVERIFY(QFile::exists(incoming.filePath(QStringLiteral("Bonus.mkv"))));
+    QVERIFY(readFile(incoming.filePath(QStringLiteral("Bonus.mkv"))) != bonus);
+    // its one block would not have been enough: not bought
+    QVERIFY(!requestedAnyRecoveryVolume(server.receivedCommands()));
+    // the other set's volumes repair nothing
+    for (const QString& cmd : server.receivedCommands())
+        QVERIFY2(!cmd.startsWith(QLatin1String("BODY")) || !cmd.contains(QLatin1String("Movie.vol")), qPrintable(cmd));
     queue.stop();
 #endif
 }
@@ -1968,6 +2091,107 @@ void tst_UsenetPostPipeline::aRepairGoingBackForASkippedFileSaysWhatIsHoldingItU
 
     queue.stop();
 #endif
+}
+
+// The volumes of a second archive, outside the set, are as long as the covered ones
+void tst_UsenetPostPipeline::anUncoveredFileOfACoveredLengthIsPublished()
+{
+#ifndef EMULE_HAVE_PAR2
+    QSKIP("built without libpar2-turbo");
+#else
+    eMule::testing::TempDir tmp;
+    const QString work = tmp.filePath(QStringLiteral("work"));
+    QVERIFY(QDir().mkpath(work));
+    const QByteArray other = payload(24000, 99);
+    QVERIFY(writeFile(QDir(work).filePath(QStringLiteral("One.bin")), payload(24000, 5)));
+    QVERIFY(createPar2Set(work, QStringLiteral("Rel"), {QStringLiteral("One.bin")}, 4000, 4));
+    QVERIFY(writeFile(QDir(work).filePath(QStringLiteral("Two.bin")), other));
+
+    UsenetPostJob job;
+    job.itemId = QStringLiteral("item");
+    job.workDir = work;
+    job.destDir = tmp.filePath(QStringLiteral("dest"));
+
+    UsenetPostProcessor processor;
+    QSignalSpy finished(&processor, &UsenetPostProcessor::finished);
+    processor.process(job);
+    const auto result = finished.first().at(0).value<UsenetPostResult>();
+    QVERIFY2(result.success, qPrintable(result.message));
+    QStringList sources;
+    for (const UsenetStagedFile& f : result.staged) {
+        sources << QFileInfo(f.source).fileName();
+        if (sources.last() == u"Two.bin")
+            QCOMPARE(readFile(f.stagedPath), other);
+    }
+    sources.sort();
+    QCOMPARE(sources, (QStringList{QStringLiteral("One.bin"), QStringLiteral("Two.bin")}));
+#endif
+}
+
+// Cancelled while still queued behind another job; the next job is not affected
+void tst_UsenetPostPipeline::aCancelledJobLeavesItsFilesInPlace()
+{
+    eMule::testing::TempDir tmp;
+    const QString work = tmp.filePath(QStringLiteral("work"));
+    QVERIFY(QDir().mkpath(work));
+    const QString movie = QDir(work).filePath(QStringLiteral("Movie.mkv"));
+    QVERIFY(writeFile(movie, payload(5000, 3)));
+
+    UsenetPostJob job;
+    job.itemId = QStringLiteral("item");
+    job.workDir = work;
+    job.destDir = tmp.filePath(QStringLiteral("dest"));
+    job.ticket = std::make_shared<UsenetPostTicket>();
+    job.ticket->cancel = true;
+
+    UsenetPostProcessor processor;
+    QSignalSpy finished(&processor, &UsenetPostProcessor::finished);
+    processor.process(job);
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(!finished.at(0).at(0).value<UsenetPostResult>().success);
+    QVERIFY(!job.ticket->staged);
+    QVERIFY(QFile::exists(movie));
+
+    job.ticket = std::make_shared<UsenetPostTicket>();
+    processor.process(job);
+    QCOMPARE(finished.count(), 2);
+    QVERIFY(finished.at(1).at(0).value<UsenetPostResult>().success);
+    QVERIFY(job.ticket->staged);
+    QCOMPARE(job.ticket->files.size(), 1);
+
+    UsenetPostProcessor::unstage(job.ticket->files);
+    QCOMPARE(readFile(movie), payload(5000, 3));
+    QVERIFY(!QFile::exists(job.ticket->files.first().stagedPath));
+}
+
+// The second file cannot be placed: the first one, moved already, is not lost
+void tst_UsenetPostPipeline::aFailedStagingPutsTheFilesBack()
+{
+    eMule::testing::TempDir tmp;
+    const QString work = tmp.filePath(QStringLiteral("work"));
+    const QString dest = tmp.filePath(QStringLiteral("dest"));
+    QVERIFY(QDir().mkpath(work));
+    const QString first = QDir(work).filePath(QStringLiteral("a.mkv"));
+    const QString second = QDir(work).filePath(QStringLiteral("b.mkv"));
+    QVERIFY(writeFile(first, payload(5000, 3)));
+    QVERIFY(writeFile(second, payload(5000, 4)));
+    // a folder where the second one's staged file goes
+    QVERIFY(QDir().mkpath(QDir(dest).filePath(QStringLiteral("b.mkv") + QString(Preferences::kUsenetPartSuffix))
+                          + QStringLiteral("/x")));
+
+    UsenetPostJob job;
+    job.itemId = QStringLiteral("item");
+    job.workDir = work;
+    job.destDir = dest;
+
+    UsenetPostProcessor processor;
+    QSignalSpy finished(&processor, &UsenetPostProcessor::finished);
+    processor.process(job);
+    const auto result = finished.first().at(0).value<UsenetPostResult>();
+    QVERIFY(!result.success);
+    QVERIFY(result.staged.isEmpty());
+    QCOMPARE(readFile(first), payload(5000, 3));
+    QCOMPARE(readFile(second), payload(5000, 4));
 }
 
 QTEST_MAIN(tst_UsenetPostPipeline)

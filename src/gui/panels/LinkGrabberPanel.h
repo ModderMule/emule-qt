@@ -16,6 +16,7 @@
 #include <QPointer>
 #include <QWidget>
 
+class QCheckBox;
 class QLabel;
 class QMenu;
 class QPushButton;
@@ -40,6 +41,8 @@ public:
     void setIpcClient(IpcClient* ipc);
     /// The resolver crawls pages: the Add Links dialog offers "Deep crawl".
     void setDeepCrawl(bool on) { m_deep = on; }
+    /// The core's "Find links on ed3k" switch.
+    void setFindOnEd3k(bool on);
     /// Asks for links (text, package, passwords, deep crawl, folder, paused); they are crawled into the list.
     void promptAddLinks(const QStringList& prefill = {});
     /// Crawls the http(s) links of @p text into the list. @p clipboard: only links a plugin takes.
@@ -54,6 +57,8 @@ public:
 signals:
     /// The number of packages or the crawling count changed (the tab's label).
     void countChanged(int packages, int crawling);
+    /// The user switched "Find links on ed3k" (the Hoster tab sends it).
+    void findOnEd3kClicked(bool on);
 
 private:
     /// The GrabLinks request of grab().
@@ -100,6 +105,7 @@ private:
     HosterHostsDelegate* m_hostsDelegate = nullptr;   ///< the Hoster column: favicons
     SortHold m_sortHold;   ///< a burst of pushes sorts once
     QLabel* m_statusLabel = nullptr;
+    QCheckBox* m_findCheck = nullptr;
     QPushButton* m_startBtn = nullptr;
     QPushButton* m_clearBtn = nullptr;
     bool m_deep = false;

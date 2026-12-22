@@ -571,6 +571,13 @@ void StatisticsPanel::buildTree()
     m_itemConnSesMaxDown = new QTreeWidgetItem(connSesDown, {tr("Max Download Rate: 0 KB/s")});
     m_itemConnSesMaxAvgDown = new QTreeWidgetItem(connSesDown, {tr("Max Average Download Rate: 0 KB/s")});
 
+    // Address family and transport (not in MFC)
+    auto* connSesRoute = new QTreeWidgetItem(connSession, {tr("Clients Reached (eD2K)")});
+    connSesRoute->setIcon(0, skinIcon(QStringLiteral(":/icons/Connection.ico")));
+    m_ed2kRouteSessionRows.clear();
+    buildCounterRows(connSesRoute, ed2kRouteRows(), true, m_ed2kRouteSessionRows);
+    fillCounterRows(m_ed2kRouteSessionRows, {});
+
     // eD2K NAT-T rendezvous (not in MFC)
     auto* connSesNatt = new QTreeWidgetItem(connSession, {tr("NAT Traversal")});
     connSesNatt->setIcon(0, skinIcon(QStringLiteral(":/icons/Connection.ico")));
@@ -600,6 +607,12 @@ void StatisticsPanel::buildTree()
     m_itemConnCumAvgDown = new QTreeWidgetItem(connCumDown, {tr("Average Download Rate: 0 KB/s")});
     m_itemConnCumMaxDown = new QTreeWidgetItem(connCumDown, {tr("Max Download Rate: 0 KB/s")});
     m_itemConnCumMaxAvgDown = new QTreeWidgetItem(connCumDown, {tr("Max Average Download Rate: 0 KB/s")});
+
+    auto* connCumRoute = new QTreeWidgetItem(connCum, {tr("Clients Reached (eD2K)")});
+    connCumRoute->setIcon(0, skinIcon(QStringLiteral(":/icons/Connection.ico")));
+    m_ed2kRouteCumulativeRows.clear();
+    buildCounterRows(connCumRoute, ed2kRouteRows(), false, m_ed2kRouteCumulativeRows);
+    fillCounterRows(m_ed2kRouteCumulativeRows, {});
 
     auto* connCumNatt = new QTreeWidgetItem(connCum, {tr("NAT Traversal")});
     connCumNatt->setIcon(0, skinIcon(QStringLiteral(":/icons/Connection.ico")));
@@ -1257,6 +1270,14 @@ void StatisticsPanel::updateTree(const QCborMap& stats)
                      + v.value(QStringLiteral("fetchesFailed")));
         fillCounterRows(*upRows, v);
         fillCounterRows(*downRows, v);
+    }
+
+    // === Clients Reached (eD2K) ===
+    for (const auto& [scope, rows] : {std::pair{QStringLiteral("ed2kRouteSession"), &m_ed2kRouteSessionRows},
+                                      std::pair{QStringLiteral("ed2kRouteCumulative"), &m_ed2kRouteCumulativeRows}}) {
+        QHash<QString, qint64> v = counterValues(stats.value(scope).toMap());
+        addRouteTotals(v);
+        fillCounterRows(*rows, v);
     }
 
     // === NAT Traversal (eD2K) ===
@@ -1977,6 +1998,7 @@ void StatisticsPanel::applyEd3kStatus(const QCborMap& st)
         v.insert(QStringLiteral("avgDownRate"), downMs > 0 ? v.value(QStringLiteral("wireRecv")) * 1000 / downMs : qint64(0));
         v.insert(QStringLiteral("avgUpRate"), upMs > 0 ? v.value(QStringLiteral("wireSent")) * 1000 / upMs : qint64(0));
         v.insert(QStringLiteral("runtimeMs"), runtimeSecs * 1000);
+        addRouteTotals(v);
         v.insert(QStringLiteral("punchDials"), v.value(QStringLiteral("punchOk")) + v.value(QStringLiteral("punchFailed")));
         return v;
     };
@@ -2714,6 +2736,11 @@ std::span<const StatisticsPanel::CounterRow> StatisticsPanel::ed3kCounterRows()
         {QT_TR_NOOP("Records Published: %1"), "published", F::Count, nullptr, 1, true},
         {QT_TR_NOOP("Most Records Published: %1"), "peakPublished", F::Count, nullptr, 1},
 
+        // distinct nodes, dialled or accepted; one met over both counts in both
+        {QT_TR_NOOP("Clients Reached"), nullptr},
+        {QT_TR_NOOP("IPv4: %1 %2"), "clientsIPv4", F::Count, "clientsByFamily", 1, false, true},
+        {QT_TR_NOOP("IPv6: %1 %2"), "clientsIPv6", F::Count, "clientsByFamily", 1, false, true},
+
         // dials that needed a hole punch (§9.5); a cancelled one is neither
         {QT_TR_NOOP("NAT Traversal"), nullptr},
         {QT_TR_NOOP("Punch Rounds: %1"), "punchRounds", F::Count, nullptr, 1},
@@ -3157,6 +3184,36 @@ std::span<const StatisticsPanel::CounterRow> StatisticsPanel::httpCacheDownloadR
         {QT_TR_NOOP("Chunks Found in Kad: %1"), "kadChunks"},
     };
     return kRows;
+}
+
+std::span<const StatisticsPanel::CounterRow> StatisticsPanel::ed2kRouteRows()
+{
+    using F = RowFormat;
+    // Keys are RouteCensus::ed2kToCbor's, Ed2kRouteCounters' and addRouteTotals()'
+    static constexpr CounterRow kRows[] = {
+        {QT_TR_NOOP("IPv4: %1 %2"), "clientsIPv4", F::Count, "clientsByFamily", 0, false, true},
+        {QT_TR_NOOP("IPv6: %1 %2"), "clientsIPv6", F::Count, "clientsByFamily", 0, false, true},
+        {QT_TR_NOOP("Transferred With: %1"), "clientsByTransport"},
+        {QT_TR_NOOP("TCP: %1 %2"), "clientsTcp", F::Count, "clientsByTransport", 1, false, true},
+        {QT_TR_NOOP("Downloaded Data: %1 %2"), "tcpDownBytes", F::Bytes, "routeDownBytes", 2, false, true},
+        {QT_TR_NOOP("Uploaded Data: %1 %2"), "tcpUpBytes", F::Bytes, "routeUpBytes", 2, false, true},
+        {QT_TR_NOOP("QUIC: %1 %2"), "clientsQuic", F::Count, "clientsByTransport", 1, false, true},
+        {QT_TR_NOOP("Downloaded Data: %1 %2"), "quicDownBytes", F::Bytes, "routeDownBytes", 2, false, true},
+        {QT_TR_NOOP("Uploaded Data: %1 %2"), "quicUpBytes", F::Bytes, "routeUpBytes", 2, false, true},
+    };
+    return kRows;
+}
+
+void StatisticsPanel::addRouteTotals(QHash<QString, qint64>& v)
+{
+    // a client met on two routes is in both, so the shares add up to 100 %
+    const auto sum = [&v](const char* to, const char* a, const char* b) {
+        v.insert(QString::fromLatin1(to), v.value(QLatin1StringView(a)) + v.value(QLatin1StringView(b)));
+    };
+    sum("clientsByFamily", "clientsIPv4", "clientsIPv6");
+    sum("clientsByTransport", "clientsTcp", "clientsQuic");
+    sum("routeDownBytes", "tcpDownBytes", "quicDownBytes");
+    sum("routeUpBytes", "tcpUpBytes", "quicUpBytes");
 }
 
 std::span<const StatisticsPanel::CounterRow> StatisticsPanel::nattCounterRows()

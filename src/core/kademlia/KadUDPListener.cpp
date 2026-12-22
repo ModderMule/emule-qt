@@ -36,7 +36,9 @@
 #include "net/natt/NatRendezvous.h"
 #include "utils/TimeUtils.h"
 
+#include <algorithm>
 #include <memory>
+#include <span>
 #include <variant>
 
 
@@ -470,7 +472,7 @@ bool KademliaUDPListener::outboundAllowed(uint32 ip, uint8 opcode, OutboundGuard
 }
 
 void KademliaUDPListener::sendFindBuddyReq(uint32 ip, uint16 udpPort, const KadUDPKey& targetKey,
-                                           const UInt128* cryptTargetID)
+                                           const UInt128* cryptTargetID, const QByteArray& block)
 {
     auto* prefs = Kademlia::getInstancePrefs();
     if (!prefs)
@@ -487,6 +489,8 @@ void KademliaUDPListener::sendFindBuddyReq(uint32 ip, uint16 udpPort, const KadU
     // Not MFC: our connect options. eMuleAI serves extra buddy slots only to NAT-T peers,
     // stock nodes ignore the byte
     packet.writeUInt8(prefs->myConnectOptions());
+    if (!block.isEmpty())
+        packet.write(block.constData(), block.size());
     sendPacket(packet, KADEMLIA_FINDBUDDY_REQ, ip, udpPort, targetKey, cryptTargetID);
 
     // Remember per IP for the refresh gap; entries past any gap go when the map grows
@@ -2141,7 +2145,9 @@ void KademliaUDPListener::process_KADEMLIA_FINDBUDDY_REQ(const uint8* data, uint
         io::readUInt128(rio);                        // buddy ID
         uint8 refreshHash[16];
         io::readUInt128(rio).toByteArray(refreshHash);   // same form as incomingBuddy()
-        if (UpDownClient* served = clientList->refreshServedBuddy(ip, udpPort, refreshHash)) {
+        constexpr uint32 kBlockAt = 35;                  // after TCP port and connect options
+        const std::span<const uint8> block(data + std::min(len, kBlockAt), len - std::min(len, kBlockAt));
+        if (UpDownClient* served = clientList->refreshServedBuddy(ip, udpPort, refreshHash, block)) {
             note.answered();
             if (theApp.natRendezvous)
                 theApp.natRendezvous->handleServedRefresh(*served);

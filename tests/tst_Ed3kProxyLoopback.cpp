@@ -457,6 +457,7 @@ void tst_Ed3kProxyLoopback::aProxyThatComesBackIsGoneOnWith()
     Rig r(6 * qsizetype(kProxyPiece) + 4321);
     r.hoster.pace = 256 << 10;
     r.hoster.hold = 2 * kProxyPiece + (kProxyPiece >> 1);
+    r.down.idleS = 10;   // a proxy gone without a word is noticed then
     QVERIFY(r.hubUp() && r.proxyUp() && r.downUp());
     QTRY_VERIFY_WITH_TIMEOUT(r.down.session.contactCount() > 0, 20000);
     const auto id = r.down.join->addLinks(kLink).first();

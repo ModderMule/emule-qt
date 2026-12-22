@@ -1567,7 +1567,7 @@ void Ed3kDownloads::launchScan()
     for (const auto& [root, e] : m_entries)
         known.insert(QFileInfo(metPathOf(e)).absoluteFilePath());
     scanMets(
-        m_tempDirs, kMetSuffix, /*subfolders*/ false, [] { flushBlobWrites(); },   // a .met still queued is listed too
+        m_tempDirs, kMetSuffix, /*subfolders*/ false, {},   // was: flushBlobWrites() first, never empty on a slow mount
         [this, incoming = m_incomingDir, known = std::move(known)](const QString& metPath) -> std::function<void()> {
             if (known.contains(QFileInfo(metPath).absoluteFilePath()))
                 return {};
@@ -1585,6 +1585,8 @@ void Ed3kDownloads::launchScan()
                 m_startState = StartState::None;
                 if (m_session.isRunning())
                     finishStart();
+            } else if (last && m_started) {
+                logInfo(QStringLiteral("%1 download(s)").arg(m_entries.size()));
             }
             if (last && std::exchange(m_scanAgain, false))
                 launchScan();
@@ -1642,7 +1644,8 @@ void Ed3kDownloads::finishStart()
     }
     // the complete ones: hashed again, then shared (keptMemberPath)
     shareKept();
-    logInfo(QStringLiteral("%1 download(s)").arg(m_entries.size()));
+    if (!metsLoading())   // was: "0 download(s)" before the scan's first file
+        logInfo(QStringLiteral("%1 download(s)").arg(m_entries.size()));
     markChanged();
     pumpSession();
 }

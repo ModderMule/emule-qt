@@ -433,6 +433,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::SetGrabberLinksEnabled: return QStringLiteral("SetGrabberLinksEnabled");
     case T::SetGrabberLinkVariant: return QStringLiteral("SetGrabberLinkVariant");
     case T::SetGrabberPriority: return QStringLiteral("SetGrabberPriority");
+    case T::SetGrabberFind: return QStringLiteral("SetGrabberFind");
     case T::MoveGrabberLinks:     return QStringLiteral("MoveGrabberLinks");
     case T::RemoveGrabberLinks:   return QStringLiteral("RemoveGrabberLinks");
     case T::RecheckGrabberLinks:  return QStringLiteral("RecheckGrabberLinks");
@@ -1306,10 +1307,12 @@ void IpcClient::postEd3kRoomMedia(const QString& room, const QString& text, cons
     // parts under MaxPayloadSize; the daemon posts at the last one
     constexpr qsizetype kChunk = 4 << 20;
     const QString token = QString::number(QRandomGenerator::global()->generate64(), 16);
+    // held by the pending reply only (weak in itself): gone with it, the bytes too
     auto sendPart = std::make_shared<std::function<void(qsizetype)>>();
-    *sendPart = [this, self = QPointer<IpcClient>(this), sendPart, room, text, replyTo, data, name, width, height, token,
-                 callback](qsizetype offset) {
-        if (!self)
+    *sendPart = [this, self = QPointer<IpcClient>(this), weak = std::weak_ptr(sendPart), room, text, replyTo, data, name,
+                 width, height, token, callback](qsizetype offset) {
+        const auto sendPart = weak.lock();
+        if (!self || !sendPart)
             return;
         IpcMessage msg(IpcMsgType::PostEd3kRoomMedia);
         msg.append(room);
@@ -1323,15 +1326,16 @@ void IpcClient::postEd3kRoomMedia(const QString& room, const QString& text, cons
         msg.append(qint64(width));
         msg.append(qint64(height));
         const qsizetype next = offset + kChunk;
-        sendRequest(std::move(msg), [sendPart, next, callback](const IpcMessage& r) {
+        const int seq = sendRequest(std::move(msg), [sendPart, next, callback](const IpcMessage& r) {
             if (r.isValid() && r.fieldBool(0) && r.fieldMap(1).value(QStringLiteral("more")).toBool()) {
                 (*sendPart)(next);
                 return;
             }
-            *sendPart = nullptr;   // breaks the cycle
             if (callback)
                 callback(r);
         });
+        if (seq < 0 && callback)   // not connected: as a dropped link
+            QTimer::singleShot(0, this, [callback] { callback(IpcMessage{}); });
     };
     (*sendPart)(0);
 }
@@ -1340,18 +1344,18 @@ void IpcClient::getEd3kRoomMedia(const QString& root, std::function<void(bool, c
 {
     auto buf = std::make_shared<QByteArray>();
     auto askPart = std::make_shared<std::function<void(qint64)>>();
-    *askPart = [this, self = QPointer<IpcClient>(this), askPart, buf, root, done](qint64 offset) {
-        if (!self)
+    *askPart = [this, self = QPointer<IpcClient>(this), weak = std::weak_ptr(askPart), buf, root, done](qint64 offset) {
+        const auto askPart = weak.lock();   // held by the pending reply only
+        if (!self || !askPart)
             return;
         IpcMessage msg(IpcMsgType::GetEd3kRoomMedia);
         msg.append(root);
         msg.append(offset);
-        sendRequest(std::move(msg), [askPart, buf, done](const IpcMessage& r) {
+        const int seq = sendRequest(std::move(msg), [askPart, buf, done](const IpcMessage& r) {
             const QCborMap m = r.isValid() && r.fieldBool(0) ? r.fieldMap(1) : QCborMap{};
             const QByteArray part = m.value(QStringLiteral("data")).toByteArray();
             const qint64 size = m.value(QStringLiteral("size")).toInteger();
             if (m.isEmpty() || m.value(QStringLiteral("offset")).toInteger() != buf->size() || (part.isEmpty() && buf->size() < size)) {
-                *askPart = nullptr;
                 done(false, {}, {});
                 return;
             }
@@ -1360,9 +1364,10 @@ void IpcClient::getEd3kRoomMedia(const QString& root, std::function<void(bool, c
                 (*askPart)(buf->size());
                 return;
             }
-            *askPart = nullptr;
             done(true, m.value(QStringLiteral("type")).toString(), *buf);
         });
+        if (seq < 0)   // not connected: as a dropped link
+            QTimer::singleShot(0, this, [done] { done(false, {}, {}); });
     };
     (*askPart)(0);
 }

@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "dialogs/Ed3kFilterPage.h"
 #include "dialogs/FitDialog.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/Clipboard.h"
 #include "controls/AbstractListView.h"
 
@@ -421,7 +422,7 @@ void Ed3kFilterPage::publishOwn(bool on)
         self->m_pubLink->setText(link);
         if (on && !link.isEmpty()) {
             QApplication::clipboard()->setText(link);
-            QMessageBox::information(self, tr("Publish my list"),
+            AsyncMessageBox::information(self, tr("Publish my list"),
                                      tr("Your filter list is published. Its link is in the clipboard: whoever follows "
                                         "it sees your verdicts."));
         }
@@ -440,7 +441,7 @@ bool Ed3kFilterPage::failed(const IpcMessage& reply, const QString& what)
     } else {
         why = reply.fieldString(1).isEmpty() ? tr("no answer from the core") : reply.fieldString(1);
     }
-    QMessageBox::warning(this, tr("ed3k"), tr("%1 failed: %2").arg(what, why));
+    AsyncMessageBox::warning(this, tr("ed3k"), tr("%1 failed: %2").arg(what, why));
     return true;
 }
 

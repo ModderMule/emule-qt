@@ -45,6 +45,7 @@
 #include <functional>
 #include <future>
 #include <map>
+#include <set>
 #include <tuple>
 #include <memory>
 #include <optional>
@@ -71,7 +72,9 @@ struct Ed3kSettings {
     QHostAddress bindAddress{QHostAddress::Any};   ///< Any = dual stack
     QString network;             ///< empty = the public network; tests and EMULE_ED3K_NETWORK only; a secret
     bool forceOpen = false;      ///< operator/tests: address open, no NAT tests (§9.2 first nodes)
-    std::uint32_t smallNetS = 0; ///< tests: Kad of a few nodes connected this long after the first answer; 0 = default (45 s)
+    bool indexNode = false;      ///< tests: an index node (§11), its Hello says INDEX
+    std::uint32_t smallNetS = 0; ///< Kad of a few nodes connected this long after the first answer; 0 = default: 45 s, or 1 s on a named network
+    std::uint32_t idleS = 0;       ///< tests: a silent connection ends after this; 0 = default (30 s)
     std::uint32_t storeMiB = 0;  ///< RAM for Kad records of others (pref ed3k.kadStoreMiB); 0 = default (128 MiB)
     std::uint32_t queueMax = 0;  ///< upload queue entries at most, then BUSY (pref queueSize, shared with eD2K); 0 = default (4096)
     bool farEvict = true;        ///< full Kad store: a Store evicts far out-of-zone records first (pref ed3k.kadFarEvict)
@@ -204,6 +207,8 @@ public:
     [[nodiscard]] std::optional<::ed3k::NodeId> nodeId() const;
     /// Contacts of the Kad routing table; 0 when not running.
     [[nodiscard]] std::uint64_t contactCount() const;
+    /// Publishers of false ALIAS claims, ignored for good (alias.md §3); empty when not running.
+    [[nodiscard]] std::set<::ed3k::Key32> bannedPublishers() const;
     /// Running, port, node, contacts, address class, router and the engine's counters.
     [[nodiscard]] Ed3kStatus status() const;
     /// The relay partners now.

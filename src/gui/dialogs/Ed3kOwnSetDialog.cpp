@@ -36,6 +36,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSet>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -356,7 +357,8 @@ bool Ed3kOwnSetDialog::askTerms()
             self->m_defaults = r.fieldBool(0) ? r.fieldMap(1).value(QStringLiteral("defaults")).toMap() : QCborMap{};
             if (self->m_defaults.isEmpty())
                 self->m_defaults.insert(QStringLiteral("passDays"), 30);
-            (void)self->askTerms();
+            // not inside the reply: the dialog runs its own event loop
+            QTimer::singleShot(0, self, [self] { (void)self->askTerms(); });
         });
         return false;
     }

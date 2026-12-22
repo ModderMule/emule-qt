@@ -58,6 +58,7 @@
 #include <QObject>
 #include <QSet>
 #include <QPair>
+#include <QPointer>
 #include <QSemaphore>
 #include <QString>
 
@@ -754,6 +755,7 @@ private:
     };
 
     struct PublishJob;
+    struct MoveJob;
 
     struct ItemRuntime {
         std::unique_ptr<UsenetQueueItem> item;
@@ -772,10 +774,12 @@ private:
         /// Guards the download → verify → download cycle. Incremented per round
         /// trip, never reset, and checked against kMaxPar2Rounds.
         int par2Rounds = 0;
+        bool volumesRewritten = false;   ///< PAR2 rewrote some in an earlier round
 
         /// A job is with the post-processing thread. Nothing may dispatch for
         /// this item, and no second job may start, until it comes back.
         bool postRunning = false;
+        std::shared_ptr<UsenetPostTicket> postTicket;   ///< of the last job
 
         /// The job is back and its files are being renamed into place on the
         /// disk pool. postRunning stays set; the processor is free already.
@@ -1057,6 +1061,21 @@ private:
     void releaseWorkDir(ItemRuntime& rt, const QString& dir);
     using ExtractionThreads = std::vector<std::pair<QObject*, QThread*>>;   ///< worker, its thread
     static void deleteWorkDir(const QString& dir, ExtractionThreads runs);
+    /// A "Move to" on a thread of its own.
+    struct MoveJob {
+        QString id;
+        QString from;             ///< work folder; empty: published files
+        QString to;
+        QList<QPair<QString, QString>> moved;   ///< published files, from -> to
+        QString error;
+        bool dropFiles = false;   ///< main thread: item removed with its files meanwhile
+        QPointer<QThread> thread;
+        QSemaphore done;          ///< released once moved and error are set
+    };
+    void startMoveThread(const std::shared_ptr<MoveJob>& job, std::function<void(MoveJob&)> body);
+    void moveDone(const std::shared_ptr<MoveJob>& job);
+    /// stop(): ends the moves under way and takes them in, with a bounded wait.
+    void finishMoves();
     /// moveItem(): copy once the in-flight articles are back (polls), then finishMove().
     void continueMove(const QString& id, int attempt);
     void finishMove(const QString& id, const QString& from, const QString& to, const QString& error);
@@ -1295,7 +1314,7 @@ private:
 
     /// Add the smallest set of unrequested recovery volumes covering @p blocks.
     /// False when there is nothing left to add, which is what ends the cycle.
-    bool requestPar2Volumes(ItemRuntime& rt, int blocks);
+    bool requestPar2Volumes(ItemRuntime& rt, const QString& setName, int blocks);
 
     /// Offer the staged files publishOnDisk() renamed into place to the share.
     void publishStaged(ItemRuntime& rt, const eMule::usenet::UsenetPostResult& result,
@@ -1591,6 +1610,15 @@ private:
 
     QThread* m_postThread = nullptr;
     UsenetPostProcessor* m_postProcessor = nullptr;
+    /// Items removed while their job ran: work folder to delete once it is back (empty: keep)
+    struct RemovedInPost {
+        QString dir;
+        std::shared_ptr<UsenetPostTicket> ticket;
+    };
+    QHash<QString, RemovedInPost> m_removedInPost;
+    /// What the job of a removed item left: staged files, the work folder.
+    static void dropPostLeftovers(const RemovedInPost& removed);
+    std::vector<std::shared_ptr<MoveJob>> m_moves;   ///< threads still out
     /// ed3k join: keeps a file unsealed while ed3k fills its holes
     SealHold m_sealHold;
     MoveHold m_moveHold;

@@ -386,6 +386,13 @@ bool WebServer::qbitAuthorized(const QHttpServerRequest& req)
     return true;
 }
 
+bool WebServer::hasQBitSession(const QHttpServerRequest& req) const
+{
+    const auto it = m_qbitSessions.constFind(cookieValue(req, "SID"));
+    return !m_config.apiKey.isEmpty() && it != m_qbitSessions.cend()
+        && QDateTime::currentMSecsSinceEpoch() - it.value() <= kQBitSessionIdleMs;
+}
+
 QHttpServerResponse WebServer::qbitLogin(const QHttpServerRequest& req, const QUrlQuery& form)
 {
     const QString client = QStringLiteral("qbit:") + req.remoteAddress().toString();

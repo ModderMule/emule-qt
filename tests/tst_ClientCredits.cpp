@@ -38,6 +38,7 @@ private slots:
     void scoreRatio_cappedAt10();
     void myScoreRatio_swapsTheTotals();
     void identState_initial();
+    void identState_oversizedKeyIsDropped();
     void identState_verified();
     void identState_badGuy();
     void identState_ipv6IsBoundToTheAddress();
@@ -222,6 +223,23 @@ void tst_ClientCredits::identState_initial()
 
     ClientCredits c2(cs);
     QCOMPARE(c2.currentIdentState(ip(0x01020304)), IdentState::IdNeeded);
+}
+
+// A damaged clients.met: keySize is one byte, the key buffer holds 80
+void tst_ClientCredits::identState_oversizedKeyIsDropped()
+{
+    CreditStruct cs{};
+    std::memcpy(cs.key.data(), testHash, 16);
+    cs.keySize = 255;
+    cs.secureIdent.fill(0xAA);
+
+    ClientCredits c(cs);
+    QCOMPARE(c.secIDKeyLen(), uint8{0});
+    QCOMPARE(c.currentIdentState(ip(0x01020304)), IdentState::NotAvailable);
+    // the peer's next key is taken
+    uint8 pubKey[20];
+    std::memset(pubKey, 0xDD, sizeof(pubKey));
+    QVERIFY(c.setSecureIdent(pubKey, 20));
 }
 
 void tst_ClientCredits::identState_verified()

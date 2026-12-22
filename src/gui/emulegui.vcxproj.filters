@@ -924,6 +924,12 @@
     <ClInclude Include="utils\ScrollMessageBox.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\ModalHost.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="app\ToolbarButtons.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\ViewNavigation.h">
       <Filter>Header Files</Filter>
     </ClInclude>

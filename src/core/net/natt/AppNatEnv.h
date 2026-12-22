@@ -33,6 +33,7 @@ public:
     [[nodiscard]] uint32 serverSeenIPv4() const override;
     [[nodiscard]] uint32 udpSeenIPv4() const override;
     [[nodiscard]] Address ourPublicIPv6() const override;
+    [[nodiscard]] bool proxied() const override;
     [[nodiscard]] bool firewalled() const override;
     [[nodiscard]] bool kadConnected() const override;
     [[nodiscard]] bool enabled() const override;

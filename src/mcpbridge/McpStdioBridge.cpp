@@ -112,6 +112,8 @@ void McpStdioBridge::handleLine(const QByteArray& lineIn)
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QString(kUserAgent + QStringLiteral(" mcp-bridge")));
     request.setTransferTimeout(kTimeoutMs);
+    // Qt sends the API key along to any host a redirect names
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::UserVerifiedRedirectPolicy);
 
     // On HTTP version, method and tool name are mirrored into headers; over
     // stdio the client had no reason to send them. A message naming no revision
@@ -142,6 +144,17 @@ void McpStdioBridge::handleLine(const QByteArray& lineIn)
 
     ++m_pending;
     QNetworkReply* reply = m_nam.post(request, line);
+    connect(reply, &QNetworkReply::redirected, reply, [reply, from = m_target.url](const QUrl& to) {
+        const bool downgrade = from.scheme() == QLatin1StringView("https") && to.scheme() != from.scheme();
+        // http -> https on the default ports stays allowed
+        const auto portOf = [](const QUrl& u) { return u.port(u.scheme() == QLatin1StringView("https") ? 443 : 80); };
+        const bool upgrade = from.scheme() != to.scheme() && from.port() == -1 && to.port() == -1;
+        // the token goes along: another port is another service
+        if (to.host() == from.host() && !downgrade && (upgrade || portOf(to) == portOf(from)))
+            emit reply->redirectAllowed();
+        else
+            reply->abort();
+    });
     if (m_target.insecureTls) {
         connect(reply, &QNetworkReply::sslErrors, reply, [reply] { reply->ignoreSslErrors(); });
     } else if (!m_target.pinnedCerts.isEmpty()) {
@@ -172,7 +185,8 @@ void McpStdioBridge::handleLine(const QByteArray& lineIn)
     connect(reply, &QNetworkReply::finished, this, [this, reply, id, expectsReply] {
         reply->deleteLater();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QByteArray body = reply->readAll().trimmed();
+        // closed after a refused redirect
+        const QByteArray body = reply->isOpen() ? reply->readAll().trimmed() : QByteArray();
 
         if (status == 200 && !body.isEmpty()) {
             // One line per message: compact whatever came.
@@ -182,7 +196,9 @@ void McpStdioBridge::handleLine(const QByteArray& lineIn)
             // a notification: nothing to say
         } else if ((status == 400 || status == 404) && body.startsWith('{')
                    && body.contains("\"jsonrpc\"")) {
-            m_writeLine(body);   // the daemon's own JSON-RPC error (parse, version, method)
+            // the daemon's own JSON-RPC error (parse, version, method), on one line too
+            const QJsonDocument out = QJsonDocument::fromJson(body);
+            m_writeLine(out.isNull() ? body.simplified() : out.toJson(QJsonDocument::Compact));
         } else {
             const QString where = m_target.url.toString(QUrl::RemoveUserInfo);
             QString text;

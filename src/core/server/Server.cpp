@@ -249,6 +249,8 @@ uint32 Server::sessionKeyUDP(qint64 sessionStartMs) const
 
 bool Server::isMetaApiUrl(const QString& url)
 {
+    // loopback and LAN hosts pass, a public server may name one too (then asked without the
+    // proxy): accepted by user decision (2026-12-22)
     const QUrl u(url);
     return u.isValid() && !u.host().isEmpty() && (u.scheme() == u"https" || u.scheme() == u"http");
 }

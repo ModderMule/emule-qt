@@ -231,6 +231,7 @@ struct World {
     {
         cand = std::make_unique<Ed3kCandidates>(b, queue, join.get(), *downloads, db.path(), hiddenDir());
         cand->setDelays(0, 60'000);
+        cand->setOfflineRetryForTests(1000);
         cand->setSearch([this](Ed3kCandidates::Step step, const Ed3kCandidates::Query&, Ed3kCandidates::Found found) {
             asked.push_back(step);
             const auto it = finds.find(step);
@@ -728,6 +729,7 @@ void tst_Ed3kCandidates::theNextCandidateFollowsAWrongOne()
     const QByteArray hash = ed2kOf(data).hash;
     // the wrong one has more sources: it comes first
     w.finds[Ed3kCandidates::Step::Ed3kKad] = {ed3kHit(roots[1], kOnePart, 1), ed3kHit(roots[0], kOnePart, 9)};
+    w.cand->setSearchGap(1000);   // the next lookup: 2 min otherwise
     QSignalSpy refused(w.cand.get(), &Ed3kCandidates::refused);
     QVERIFY(flushUntil([&] { w.cand->tick(); return !m_done.isEmpty(); }));
     QCOMPARE(refused.count(), 1);
@@ -1293,6 +1295,12 @@ void tst_Ed3kCandidates::aTorrentWithoutTrackersGetsTheRowsOrPublicOnes()
     QTRY_COMPARE_WITH_TIMEOUT(urls(e.id), QStringList{row}, 10000);
     QTest::qWait(500);
     QCOMPARE(urls(e.id), QStringList{row});
+    // an I2P magnet: never announced in the clear, also while the session mixes
+    const QString i2p = QStringLiteral("http://tracker.i2p/announce");
+    const auto f = leech.addCandidate(QStringLiteral("magnet:?xt=urn:btih:%1&tr=http%3A%2F%2Ftracker.i2p%2Fannounce")
+                                          .arg(QStringLiteral("cd").repeated(20)).toUtf8(), dir + QStringLiteral("/f"));
+    QCOMPARE(f.outcome, bt::BtAddOutcome::Added);
+    QTRY_COMPARE_WITH_TIMEOUT(urls(f.id), QStringList{i2p}, 10000);
     leech.stop();
 }
 

@@ -9,11 +9,20 @@
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
-#include <QSslConfiguration>
 #include <QSslSocket>
 #include <QDateTime>
 
 namespace eMule {
+
+namespace {
+
+/// One header or envelope line: a line break in it would start the next command.
+QString oneLine(QString text)
+{
+    return text.remove(u'\r').remove(u'\n');
+}
+
+} // namespace
 
 SmtpClient::SmtpClient(QObject* parent)
     : QObject(parent)
@@ -33,10 +42,11 @@ void SmtpClient::sendMail(const QString& server, int port, SmtpSecurity security
         return;
     }
 
-    m_from = from;
-    m_to = to;
-    m_subject = subject;
+    m_from = oneLine(from);
+    m_to = oneLine(to);
+    m_subject = oneLine(subject);
     m_body = body;
+    m_body.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));   // sendLine() adds its own
     m_authType = authType;
     m_user = user;
     m_password = password;
@@ -49,12 +59,8 @@ void SmtpClient::sendMail(const QString& server, int port, SmtpSecurity security
         connect(m_socket, &QSslSocket::errorOccurred, this, &SmtpClient::onError);
     }
 
-    // Allow self-signed certificates if requested
-    if (allowSelfSigned) {
-        QSslConfiguration sslConf = m_socket->sslConfiguration();
-        sslConf.setPeerVerifyMode(QSslSocket::VerifyNone);
-        m_socket->setSslConfiguration(sslConf);
-    }
+    // Allow self-signed certificates if requested. Set every time: the socket is reused
+    m_socket->setPeerVerifyMode(allowSelfSigned ? QSslSocket::VerifyNone : QSslSocket::VerifyPeer);
 
     // the Proxy page's proxy; it gets the name, so the local resolver never sees it
     const QNetworkProxy proxy = toNetworkProxy(thePrefs.proxySettings(), server);

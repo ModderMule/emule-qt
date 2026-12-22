@@ -42,7 +42,9 @@ find_app() {
     fi
     case "$(uname -s)" in
         Darwin)
-            for c in "/Applications/eMule Qt.app/Contents/MacOS/emuleqt" \
+            for c in "/Applications/emuleqt.app/Contents/MacOS/emuleqt" \
+                     "$HOME/Applications/emuleqt.app/Contents/MacOS/emuleqt" \
+                     "/Applications/eMule Qt.app/Contents/MacOS/emuleqt" \
                      "$HOME/Applications/eMule Qt.app/Contents/MacOS/emuleqt"; do
                 if [ -x "$c" ]; then APP=$c; return 0; fi
             done

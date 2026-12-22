@@ -5,7 +5,11 @@
 #include "TestHelpers.h"
 
 #include "Ed3kTunnelBridge.h"
+#include "IndexerGrab.h"
+#include "IpcConnection.h"
+#include "IpcServer.h"
 #include "IpcStreamBridge.h"
+#include "UsenetBridge.h"
 
 #include "app/AppContext.h"
 #include "files/KnownFile.h"
@@ -17,11 +21,16 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QTest>
 
 #include <cstring>
+#include <memory>
 #include <optional>
+#include <vector>
 
 using namespace eMule;
 using Ipc::IpcMessage;
@@ -40,6 +49,11 @@ private slots:
     void otherTypesNotHandled();
     void identityAnswers();
     void tunnelPeers();
+    void requestBeforeHandshakeCloses();
+    void tunnelClientsAreCappedPerNode();
+    void loginFailuresCountPerTunnelNode();
+    void storedIndexerKeyStaysWithItsAddress();
+    void storedServerPasswordStaysWithItsHost();
 
 private:
     /// Runs one request, waits for its reply
@@ -242,6 +256,156 @@ void tst_IpcStream::tunnelPeers()
     const QByteArray proof = Ed3kTunnelBridge::pairProof(QByteArray(16, 'k'), QByteArray::fromHex(node.toLatin1()));
     QCOMPARE(proof.size(), 32);
     QVERIFY(proof != Ed3kTunnelBridge::pairProof(QByteArray(16, 'j'), QByteArray::fromHex(node.toLatin1())));
+}
+
+namespace {
+
+/// A client end and what IpcServer said to it.
+struct Client {
+    std::unique_ptr<Ipc::IpcConnection> conn;
+    std::vector<IpcMessage> got;
+    bool gone = false;
+
+    explicit Client(QTcpSocket* socket)
+        : conn(std::make_unique<Ipc::IpcConnection>(socket))
+    {
+        QObject::connect(conn.get(), &Ipc::IpcConnection::messageReceived, conn.get(),
+                         [this](const IpcMessage& m) { got.push_back(m); });
+        QObject::connect(conn.get(), &Ipc::IpcConnection::disconnected, conn.get(), [this] { gone = true; });
+    }
+
+    /// The answer to a handshake with @p token: its type, or the error code.
+    int login(const QString& token)
+    {
+        IpcMessage hs(IpcMsgType::Handshake, 1);
+        hs.append(QString::fromLatin1(Ipc::ProtocolVersion)).append(token);
+        conn->sendMessage(hs);
+        if (!QTest::qWaitFor([this] { return !got.empty(); }, 5000))
+            return 0;
+        const IpcMessage& m = got.front();
+        return m.type() == IpcMsgType::Error ? int(m.fieldInt(0)) : int(m.type());
+    }
+};
+
+/// A phone's tunnel of @p node, its loopback pipe handed to @p server.
+std::unique_ptr<Client> tunnelClient(IpcServer& server, const QString& node)
+{
+    QTcpServer loop;
+    if (!loop.listen(QHostAddress::LocalHost, 0))
+        return {};
+    auto* socket = new QTcpSocket;
+    socket->connectToHost(QHostAddress::LocalHost, loop.serverPort());
+    if (!loop.waitForNewConnection(3000) || !socket->waitForConnected(3000)) {
+        delete socket;
+        return {};
+    }
+    server.adoptTunnel(loop.nextPendingConnection(), node, node);
+    return std::make_unique<Client>(socket);
+}
+
+} // namespace
+
+void tst_IpcStream::requestBeforeHandshakeCloses()
+{
+    IpcServer server;
+    auto c = tunnelClient(server, QStringLiteral("aa"));
+    QVERIFY(c);
+    c->conn->sendMessage(IpcMessage(IpcMsgType::Ping, 5));
+    QTRY_VERIFY(c->gone);
+    QCOMPARE(c->got.size(), size_t(1));
+    QCOMPARE(c->got.front().fieldInt(0), qint64(401));
+    QTRY_COMPARE(server.clientCount(), 0);
+}
+
+void tst_IpcStream::tunnelClientsAreCappedPerNode()
+{
+    IpcServer server;
+    std::vector<std::unique_ptr<Client>> clients;
+    for (int i = 0; i < 9; ++i) {
+        clients.push_back(tunnelClient(server, QStringLiteral("aa")));
+        QVERIFY(clients.back());
+    }
+    QTRY_VERIFY(clients.back()->gone);
+    QCOMPARE(server.clientCount(), 8);
+    // another phone still gets in, until the core stops
+    const auto other = tunnelClient(server, QStringLiteral("bb"));
+    QVERIFY(other);
+    QCOMPARE(server.clientCount(), 9);
+    server.beginShutdown();
+    const auto late = tunnelClient(server, QStringLiteral("cc"));
+    QVERIFY(late);
+    QTRY_VERIFY(late->gone);
+    QCOMPARE(server.clientCount(), 9);
+}
+
+void tst_IpcStream::loginFailuresCountPerTunnelNode()
+{
+    const QStringList before = thePrefs.ipcTokens();
+    thePrefs.setIpcTokens({QStringLiteral("right")});
+    const auto restore = qScopeGuard([&before] { thePrefs.setIpcTokens(before); });
+    IpcServer server;
+    const auto login = [&server](const char* node, const char* token) {
+        const auto c = tunnelClient(server, QString::fromLatin1(node));
+        return c ? c->login(QString::fromLatin1(token)) : -1;
+    };
+    for (int i = 0; i < 5; ++i)
+        QCOMPARE(login("a1", "wrong"), 403);
+    QCOMPARE(login("a1", "right"), 429);
+    QCOMPARE(login("b2", "right"), int(IpcMsgType::HandshakeOk));
+    QCOMPARE(login("a1", "right"), 429);   // the other's login clears nothing here
+}
+
+void tst_IpcStream::storedIndexerKeyStaysWithItsAddress()
+{
+    const auto before = thePrefs.indexers();
+    const auto restore = qScopeGuard([&before] { thePrefs.setIndexers(before); });
+    thePrefs.setIndexers({IndexerConfig{.name = QStringLiteral("One"),
+                                        .url = QStringLiteral("https://api.example.org/"),
+                                        .apiKey = QStringLiteral("secret")}});
+    const auto keyFor = [](const char* url, const char* name = "one") {
+        return storedIndexerKey(IndexerConfig{.name = QString::fromLatin1(name), .url = QString::fromLatin1(url)});
+    };
+    QCOMPARE(keyFor("https://API.example.org:443/other/api"), QStringLiteral("secret"));
+    QVERIFY(keyFor("http://api.example.org/").isEmpty());
+    QVERIFY(keyFor("https://api.example.org:8443/").isEmpty());
+    QVERIFY(keyFor("https://other.example.org/").isEmpty());
+    QVERIFY(keyFor("").isEmpty());
+    QVERIFY(keyFor("https://api.example.org/", "two").isEmpty());
+}
+
+void tst_IpcStream::storedServerPasswordStaysWithItsHost()
+{
+    const auto before = thePrefs.usenetServers();
+    const auto restore = qScopeGuard([&before] { thePrefs.setUsenetServers(before); });
+    NewsServer stored;
+    stored.host = QStringLiteral("news.example.org");
+    stored.user = QStringLiteral("me");
+    stored.pass = QStringLiteral("secret");
+    stored.accountId = QStringLiteral("id1");
+    thePrefs.setUsenetServers({stored});
+
+    NewsServer s = stored;
+    s.pass.clear();
+    s.port = 443;
+    s.tlsMode = NntpTlsMode::StartTls;
+    s.host = QStringLiteral("NEWS.example.org");
+    QCOMPARE(UsenetBridge::storedServerPassword(s), stored.pass);
+    s.host = QStringLiteral("evil.example.org");
+    QVERIFY(UsenetBridge::storedServerPassword(s).isEmpty());
+    s = stored;
+    s.tlsMode = NntpTlsMode::None;
+    QVERIFY(UsenetBridge::storedServerPassword(s).isEmpty());
+    s.accountId.clear();   // by host:port/user, the same rule
+    QVERIFY(UsenetBridge::storedServerPassword(s).isEmpty());
+    s.tlsMode = NntpTlsMode(7);   // the socket takes it as cleartext
+    QVERIFY(UsenetBridge::storedServerPassword(s).isEmpty());
+    s.tlsMode = NntpTlsMode::Implicit;
+    QCOMPARE(UsenetBridge::storedServerPassword(s), stored.pass);
+
+    // cleartext from the start: nothing was switched off
+    stored.tlsMode = NntpTlsMode::None;
+    thePrefs.setUsenetServers({stored});
+    QCOMPARE(UsenetBridge::storedServerPassword(stored), stored.pass);
 }
 
 QTEST_GUILESS_MAIN(tst_IpcStream)

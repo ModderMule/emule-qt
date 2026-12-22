@@ -15,10 +15,14 @@
 #include "utils/Log.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
+#include <QMetaObject>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QThreadPool>
 #include <QTimer>
 
 #include <atomic>
@@ -249,10 +253,14 @@ protected:
     /// Batches (kMetBatch files or kMetBatchMs) are taken up here as they come, @p batchDone(last)
     /// after each: a slow mount (rclone, NAS) shows its items while read, not after the whole scan.
     /// @p read runs on kMetReaders threads at once (a mount's latency, not its rate); taken up in list order.
-    /// @p listed gets the paths in read order before the first batch.
+    /// Folder by folder, local disks first; @p batchDone(false) runs once before any is listed
+    /// (a cloud mount lists for minutes), so the list goes on with what is there.
+    /// Never waits for the write queue: what is queued counts as listed (running downloads keep
+    /// it filled, a scan again waited for good). metsListed() is -1 while a folder is listed.
+    /// @p listed gets each folder's paths before their batches, @p last with the last ones.
     void scanMets(const QStringList& dirs, QStringView suffix, bool subfolders, std::function<void()> before,
                   MetRead read, std::function<void(bool last)> batchDone,
-                  std::function<void(const QStringList& paths)> listed = {});
+                  std::function<void(const QStringList& paths, bool last)> listed = {});
     /// The scan in flight is dropped (stop()): no batch of it is taken up any more.
     void dropMetScan();
     static constexpr std::size_t kMetBatch = 256;
@@ -656,6 +664,27 @@ protected:
     void copyInBackground(const QString& src, const QString& dst, std::shared_ptr<FileStep> step,
                           std::function<void(bool ok)> done);
 
+    /// @p ask (a stat, a mkpath: may block for minutes on a mount) on a worker, then @p done
+    /// with its answer on this thread; not at all once destroyed. Its own few threads: file
+    /// copies and reads fill the global pool.
+    template <class Ask, class Done>
+    void askDisk(Ask ask, Done done)
+    {
+        QPointer<Ed3kJoinBase> self(this);
+        askPool().start([self, ask = std::move(ask), done = std::move(done)]() mutable {
+            auto found = ask();
+            if (auto* app = QCoreApplication::instance())
+                QMetaObject::invokeMethod(
+                    app,
+                    [self, done = std::move(done), found = std::move(found)]() mutable {
+                        if (self)
+                            done(std::move(found));
+                    },
+                    Qt::QueuedConnection);
+        });
+    }
+    [[nodiscard]] static QThreadPool& askPool();
+
     // -- reads ---------------------------------------------------------------
 
     /// One read; nullopt: unreadable, short, or the file changed (size, mtimeMs).
@@ -1027,6 +1056,9 @@ private:
     bool m_keepPublishInfo = true;
     bool m_backgroundWrites = false;
     std::unique_ptr<BlockFileWriter> m_blockWriter;   ///< made on first background write
+    /// Worker: the @p suffix files of @p dir not in @p seen, added to it; queued writes count as
+    /// there, queued removals as gone.
+    [[nodiscard]] static QStringList metsOf(const QString& dir, const QString& suffix, bool subfolders, QSet<QString>& seen);
     quint32 m_metScanGen = 0;   ///< dropMetScan() drops scans in flight
     bool m_metsLoading = false;
     int m_metReadDelayMs = 0;   ///< setMetReadDelayForTests

@@ -154,6 +154,7 @@
 #include "files/PartFile.h"
 #include "files/SharedFileList.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/DiskPool.h"
 #include "utils/OtherFunctions.h"
 #include "utils/ShutdownFlag.h"
 #include "utils/Log.h"
@@ -749,6 +750,13 @@ bool DaemonApp::start()
         msg.append(Ed3kBridge::statusToCbor());
         m_ipcServer->broadcast(msg);
     });
+    // the ledger moved (credit.md §6.10): the config names the new one
+    connect(m_ed3kCredit.get(), &ed3k::Ed3kCredit::ledgerMoved, this, [](const QString& contract) {
+        Ed3kCreditPrefs c = thePrefs.ed3kCredit();
+        c.contract = contract;
+        thePrefs.setEd3kCredit(c);
+        thePrefs.saveInBackground();
+    });
     // stake claims and transactions (credit.md §6.7)
     Ed3kCreditBridge::connectPushes(*m_ed3kCredit, [this](const IpcMessage& msg) {
         if (m_ipcServer)
@@ -1129,12 +1137,10 @@ bool DaemonApp::start()
         return std::make_unique<ed3k::Ed3kContentsTap>([ac, cancel](ed3k::ArchiveListing listing) {
             if (cancel->load())
                 return;
-            QMetaObject::invokeMethod(
-                ac.data(), [ac, l = std::move(listing)] {
-                    if (ac)
-                        (void)ac->publishListing(l);
-                },
-                Qt::QueuedConnection);
+            postToMainThread([ac, l = std::move(listing)] {
+                if (ac)
+                    (void)ac->publishListing(l);
+            });
         });
     });
     ArchiveContentsBridge::setTargets(m_archiveContents.get(), m_ed3kDownloads.get(), m_hosterJoin.get(), nullptr);
@@ -1378,9 +1384,13 @@ bool DaemonApp::start()
             ed3k::Ed3kLinkGrabber::Backend b;
             auto* join = m_hosterJoin.get();
             b.check = [join](const QStringList& urls) { return join->checkLinks(urls); };
-            b.add = [join](const QList<QStringList>& files, const QString& package, const QStringList& passwords,
+            // the links' own "Find links on ed3k", for the add() right after
+            const auto nextFind = std::make_shared<ed3k::Ed3kHosterJoin::FindChoice>();
+            b.findOnEd3k = [] { return thePrefs.ed3kHoster().findOnEd3k; };
+            b.findNext = [nextFind](int package, const QHash<QString, int>& links) { *nextFind = {package, links}; };
+            b.add = [join, nextFind](const QList<QStringList>& files, const QString& package, const QStringList& passwords,
                            bool paused, const QString& destDir) {
-                return join->addMirrored(files, package, 0, passwords, {}, paused, destDir);
+                return join->addMirrored(files, package, 0, passwords, {}, paused, destDir, std::exchange(*nextFind, {}));
             };
             b.isItem = [join](const QString& url) {
                 const auto items = join->items();
@@ -1427,7 +1437,7 @@ bool DaemonApp::start()
             // and those of others: the files behind a folder link, also when the hoster gives no list
             m_folderLookup = std::make_unique<ed3k::Ed3kFolderLookup>(*m_ed3kSession, thePrefs.configDir());
             auto* lookup = m_folderLookup.get();
-            lookup->setEnabled(thePrefs.ed3kHoster().enabled);
+            lookup->setEnabled(thePrefs.ed3kHoster().enabled && thePrefs.ed3kHoster().findOnEd3k);
             lookup->loadAsync();
             join->setKnownFiles([lookup](const QString& url) { return lookup->knownFile(url); },
                                 [lookup](const QString& url) { lookup->claimFalse(url); });
@@ -2930,10 +2940,10 @@ void DaemonApp::applyHosterConfig()
     if (m_folderLinks)
         m_folderLinks->setConfig(h.publishLinks, h.enabled);
     if (m_folderLookup)
-        m_folderLookup->setEnabled(h.enabled);
+        m_folderLookup->setEnabled(h.enabled && h.findOnEd3k);
     applyHosterUpload();
     // the GUI shows the Link Grabber tab and watches the clipboard by these: tell it now
-    if (const int flags = (h.clipboard ? 1 : 0) | (h.linkGrabber ? 2 : 0) | (h.grabAll ? 4 : 0); flags != m_hosterUiFlags) {
+    if (const int flags = (h.clipboard ? 1 : 0) | (h.linkGrabber ? 2 : 0) | (h.grabAll ? 4 : 0) | (h.findOnEd3k ? 8 : 0); flags != m_hosterUiFlags) {
         const bool first = m_hosterUiFlags < 0;
         m_hosterUiFlags = flags;
         if (!first && m_ipcServer) {
@@ -3254,8 +3264,7 @@ void DaemonApp::watchTempDirs()
         return;
     m_tempDirLooking = true;
     // stat calls of an offline share block: on a worker, the .part.met files of a dir back too
-    QThreadPool::globalInstance()->start([self = QPointer<DaemonApp>(this), dirs = thePrefs.tempDirs(),
-                                          gone = m_tempDirsGone] {
+    diskPool().start([self = QPointer<DaemonApp>(this), dirs = thePrefs.tempDirs(), gone = m_tempDirsGone] {
         QSet<QString> nowGone;
         QStringList back;
         for (const QString& d : dirs) {
@@ -3270,7 +3279,7 @@ void DaemonApp::watchTempDirs()
                 return;   // nothing taken up any more
             mets.push_back(PartMetPreload::read(path));
         }
-        QMetaObject::invokeMethod(self.data(), [self, nowGone, back, mets = std::move(mets)] {
+        postToMainThread([self, nowGone, back, mets = std::move(mets)] {
             if (!self)
                 return;
             self->m_tempDirLooking = false;
@@ -3289,7 +3298,7 @@ void DaemonApp::watchTempDirs()
             if (self->m_hosterJoin)
                 self->m_hosterJoin->rescanTempDirs();
 #endif
-        }, Qt::QueuedConnection);
+        });
     });
 }
 

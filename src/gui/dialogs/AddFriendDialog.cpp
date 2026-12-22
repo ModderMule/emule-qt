@@ -20,6 +20,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTimer>
 #include <QUrlQuery>
 #include <QVBoxLayout>
 #include "utils/DateTimeFormat.h"
@@ -293,9 +294,13 @@ void AddFriendDialog::onAddClicked()
             self->accept();
             return;
         }
-        QMessageBox::warning(self, tr("Add Friend"),
-            tr("Friend not added.\n\nThere is already a friend with same IP address and port available."));
-        self->m_ipEdit->setFocus();
+        // not inside the reply: the box runs its own event loop
+        QTimer::singleShot(0, self, [self] {
+            QMessageBox::warning(self, tr("Add Friend"),
+                tr("Friend not added.\n\nThere is already a friend with same IP address and port available."));
+            if (self)
+                self->m_ipEdit->setFocus();
+        });
     });
 }
 
@@ -319,8 +324,11 @@ void AddFriendDialog::submitEd3k()
             self->accept();
             return;
         }
-        QMessageBox::warning(self, tr("Add Friend"), tr("Friend not added.\n\n%1").arg(self->ed3kError(result)));
-        self->m_ed3kLinkEdit->setFocus();
+        QTimer::singleShot(0, self, [self, text = self->ed3kError(result)] {
+            QMessageBox::warning(self, tr("Add Friend"), tr("Friend not added.\n\n%1").arg(text));
+            if (self)
+                self->m_ed3kLinkEdit->setFocus();
+        });
     });
 }
 

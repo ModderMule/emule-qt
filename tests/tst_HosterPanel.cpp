@@ -131,6 +131,44 @@ class tst_HosterPanel : public QObject {
     Q_OBJECT
 
 private slots:
+    /// "Find links on ed3k": one switch in both tabs, as the core has it; not sent: back
+    void findOnEd3k_oneSwitchInBothTabs()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* downloads = panel.findChild<QCheckBox*>(QStringLiteral("hosterFindOnEd3k"));
+        auto* grabber = panel.findChild<QCheckBox*>(QStringLiteral("grabberFindOnEd3k"));
+        QVERIFY(downloads && grabber);
+        QVERIFY(downloads->isChecked() && grabber->isChecked());
+        for (const bool on : {false, true}) {
+            IpcMessage msg(IpcMsgType::PushEd3kStatus, 0);
+            msg.append(QCborMap{{QStringLiteral("hoster"), QCborMap{{QStringLiteral("enabled"), true},
+                                                                    {QStringLiteral("linkGrabber"), true},
+                                                                    {QStringLiteral("findOnEd3k"), on}}}});
+            emit ipc.ed3kStatusChanged(msg);
+            QCOMPARE(downloads->isChecked(), on);
+            QCOMPARE(grabber->isChecked(), on);
+        }
+        shoot(&panel, QStringLiteral("find-downloads.png"));
+        // same place in both tabs: right before "Add Links..."
+        const auto beforeAddLinks = [](const QCheckBox* box) {
+            const QLayout* page = box->parentWidget()->layout();
+            for (int i = 0; page && i < page->count(); ++i)
+                if (const QLayout* row = page->itemAt(i)->layout())
+                    if (const int at = row->indexOf(box); at >= 0) {
+                        const auto* next = row->itemAt(at + 1) ? qobject_cast<QPushButton*>(row->itemAt(at + 1)->widget()) : nullptr;
+                        return next && next->text() == QLatin1StringView("Add Links...");
+                    }
+            return false;
+        };
+        QVERIFY(beforeAddLinks(downloads) && beforeAddLinks(grabber));
+        panel.showLinkGrabber();
+        shoot(&panel, QStringLiteral("find-grabber.png"));
+        grabber->click();   // no core
+        QVERIFY(downloads->isChecked() && grabber->isChecked());
+    }
+
     // links fetched for an ed3k node: one package per node, read only, menu greyed
     void servedRowsAreReadOnly()
     {
@@ -247,6 +285,57 @@ private slots:
         QCOMPARE(checkedPriority({rowA, rowB}), u"-"_s);   // mixed: none checked
     }
 
+    // "Find links on ed3k" of a package or link: "Show more controls" only; the first entry says
+    // what it follows
+    void findMenuOverridesTheSwitch()
+    {
+        const bool ext = thePrefs.showExtControls();
+        const auto restore = qScopeGuard([ext] { thePrefs.setShowExtControls(ext); });
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        QVERIFY(tree);
+        panel.resize(900, 300);
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
+        QCborMap a = item(1, u"a.mkv"_s, 2, u"Pack"_s);
+        a.insert(u"packageFind"_s, -1);
+        QCborMap b = item(2, u"b.mkv"_s, 2, u"Pack"_s);
+        b.insert(u"packageFind"_s, -1);
+        b.insert(u"find"_s, 1);
+        push(ipc, a);
+        push(ipc, b);
+        QTRY_COMPARE(tree->topLevelItemCount(), 1);
+        QTreeWidgetItem* pkg = tree->topLevelItem(0);
+        QTRY_COMPARE(pkg->childCount(), 2);
+        QTreeWidgetItem* rowA = pkg->child(0)->text(0) == u"a.mkv"_s ? pkg->child(0) : pkg->child(1);
+        QTreeWidgetItem* rowB = rowA == pkg->child(0) ? pkg->child(1) : pkg->child(0);
+        // the entries, the checked one with a *; empty: no such submenu
+        const auto entries = [&](QTreeWidgetItem* row) {
+            tree->clearSelection();
+            row->setSelected(true);
+            QStringList out;
+            QTimer::singleShot(0, [&out] {
+                auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                if (const auto* sub = menu->findChild<QMenu*>(QStringLiteral("hosterFindMenu")))
+                    for (const QAction* e : sub->actions())
+                        out << (e->isChecked() ? u"*"_s : QString()) + e->text();
+                menu->close();
+            });
+            emit tree->customContextMenuRequested(tree->visualItemRect(row).center());
+            return out;
+        };
+        thePrefs.setShowExtControls(false);
+        QVERIFY(entries(rowA).isEmpty());
+        thePrefs.setShowExtControls(true);
+        QCOMPARE(entries(pkg), (QStringList{u"Global (On)"_s, u"On"_s, u"*Off"_s}));
+        QCOMPARE(entries(rowA), (QStringList{u"*As its package (Off)"_s, u"On"_s, u"Off"_s}));
+        QCOMPARE(entries(rowB), (QStringList{u"As its package (Off)"_s, u"*On"_s, u"Off"_s}));
+    }
+
     // Number column: 1..n by id (order added), package = its first item, proxy rows blank, gaps close
     void numberColumnFollowsAddedOrder()
     {
@@ -302,7 +391,7 @@ private slots:
         HosterPanel panel;
         panel.setIpcClient(&ipc);
         auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
-        auto* box = panel.findChild<QCheckBox*>();
+        auto* box = panel.findChild<QCheckBox*>(QStringLiteral("hosterShowProxyCache"));
         QVERIFY(tree && box);
         const auto blob = [](const QString& link, const QString& name, bool whole, bool fetching, bool served) {
             return QCborMap{{QStringLiteral("link"), link},
@@ -763,6 +852,8 @@ private slots:
         msg.append(QCborArray{QCborMap{{QStringLiteral("url"), QStringLiteral("https://a.test/x")},
                                        {QStringLiteral("name"), QStringLiteral("x.bin")}}});
         emit ipc.hosterLinksExpanded(msg);
+        QCOMPARE(radios, -1);   // no dialog inside the push
+        QCoreApplication::processEvents();
         QCOMPARE(radios, 2);
         QCOMPARE(first, HosterPanel::tr("Add to the package \"%1\"").arg(QStringLiteral("Release")));
 
@@ -779,6 +870,7 @@ private slots:
         top.append(qint64(6));
         top.append(QCborArray{QCborMap{{QStringLiteral("url"), QStringLiteral("https://a.test/y")}}});
         emit ipc.hosterLinksExpanded(top);
+        QCoreApplication::processEvents();
         QCOMPARE(radios, 0);
     }
 

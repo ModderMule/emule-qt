@@ -228,6 +228,7 @@ private slots:
     void writeHeaderLinesMatchMorphXt();
     void writeIsReadableByMorphXtParser();
     void writeCreatesMissingDirectory();
+    void writeMakesNoStandInForAMissingTempDir();
 
     // -- save policy --
     void saveWritesEligibleSources();
@@ -742,6 +743,16 @@ void tst_SourceSaver::writeCreatesMissingDirectory()
                                   QString()));
     QVERIFY(QFile::exists(path));
     QCOMPARE(SourceListFile::read(path).size(), std::size_t(1));
+}
+
+// An unplugged disk: a folder made in its place would hide it
+void tst_SourceSaver::writeMakesNoStandInForAMissingTempDir()
+{
+    TempDir dir;
+    const QString temp = QDir(dir.path()).filePath(QStringLiteral("Unplugged"));
+    QVERIFY(!SourceListFile::write(temp + QStringLiteral("/Source Lists/002.part.met.txtsrc"),
+                                   {makeRecord(QStringLiteral("1.2.3.4"), 4662, 4)}, QString()));
+    QVERIFY(!QFile::exists(temp));
 }
 
 // ---------------------------------------------------------------------------

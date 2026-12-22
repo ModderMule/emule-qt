@@ -178,6 +178,8 @@ std::vector<ParsedLink> parseLines(const QString& text, QStringList& invalid,
 int queueDownloads(const std::vector<ParsedLink>& links, IpcClient* ipc, int category)
 {
     int sent = 0;
+    if (!ipc)
+        return sent;
     for (const ParsedLink& link : links) {
         if (link.kind != ParsedLink::Kind::Ed2k)
             continue;   // the other handlers'
@@ -724,11 +726,11 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
 
     const QPointer<QWidget> safeParent(parent);
     ipc->sendRequest(std::move(msg),
-        [links = std::move(links), result, ipc, safeParent, source, prompt, category,
+        [links = std::move(links), result, ipc = QPointer<IpcClient>(ipc), safeParent, source, prompt, category,
          done = std::move(done), beforePrompt = std::move(beforePrompt)]
         (const IpcMessage& resp) mutable
     {
-        if (!ipc->isConnected())
+        if (!ipc || !ipc->isConnected())
             return;
 
         // Everything below can open a modal box, and a box must never be opened
@@ -746,7 +748,7 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
             [links = std::move(links), result, ipc, safeParent, source, prompt, types, verdictOk, category,
              done = std::move(done), beforePrompt = std::move(beforePrompt)]() mutable
     {
-        if (!ipc->isConnected())
+        if (!ipc || !ipc->isConnected())
             return;
 
         std::vector<ParsedLink> wanted;
@@ -860,7 +862,7 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
             return;
         }
 
-        result.added = queueDownloads(wanted, ipc, category);
+        result.added = queueDownloads(wanted, ipc, category);   // a QPointer: null if gone while a box was open
         if (const QStringList files = linksOf(wanted, ParsedLink::Kind::Ed3k); !files.isEmpty() && s_ed3kLinkHandler) {
             result.ed3kLinks = static_cast<int>(files.size());
             s_ed3kLinkHandler(files, safeParent, source);

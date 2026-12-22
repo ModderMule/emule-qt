@@ -21,6 +21,7 @@
 #include "net/ListenSocket.h"
 #include "prefs/Preferences.h"
 #include "server/ServerList.h"
+#include "stats/RouteCensus.h"
 #include "transfer/DownloadQueue.h"
 #include "transfer/UploadQueue.h"
 #include "utils/DiskPool.h"
@@ -44,6 +45,17 @@ namespace eMule {
 namespace {
 
 std::optional<qint64> cachedFreeTempSpace(const QStringList& tempDirs);
+/// The byte counters plus the distinct clients of one scope.
+QCborMap ed2kRouteToCbor(const Ed2kRouteCounters& bytes, CountryCensus::Scope scope)
+{
+    QCborMap out = countersToCbor(bytes);
+    if (const auto* census = theApp.routeCensus) {
+        const QCborMap clients = census->ed2kToCbor(scope);
+        for (auto it = clients.cbegin(); it != clients.cend(); ++it)
+            out.insert(it.key(), it.value());
+    }
+    return out;
+}
 /// Heap totals and the biggest known consumers of the core's RAM.
 void collectMemoryBreakdown(StatsSnapshot& out);
 
@@ -312,6 +324,8 @@ void flushCumulativeStats(Preferences& prefs)
         census->save();
     if (auto* census = theApp.clientCensus)
         census->save();
+    if (auto* census = theApp.routeCensus)
+        census->save();
 }
 
 StatsSnapshot collectStatsSnapshot()
@@ -427,6 +441,7 @@ StatsSnapshot collectStatsSnapshot()
             out.sesHttpCache = hc->sessionCounters();
 
         out.sesNatt = s->nattSession();
+        out.sesEd2kRoute = ed2kRouteToCbor(s->ed2kRouteSession(), CountryCensus::Scope::Session);
 
         out.sesCompressionGain = static_cast<qint64>(s->sesCompressionGain());
         out.sesCorruptionLoss = static_cast<qint64>(s->sesCorruptionLoss());
@@ -458,6 +473,7 @@ StatsSnapshot collectStatsSnapshot()
 
         out.cumHttpCache = cum.httpCache;
         out.cumNatt = cum.natt;
+        out.cumEd2kRoute = ed2kRouteToCbor(cum.ed2kRoute, CountryCensus::Scope::Cumulative);
 
         out.cumUpSuccessful = static_cast<qint64>(cum.upSuccessfulSessions);
         out.cumUpFailed = static_cast<qint64>(cum.upFailedSessions);
@@ -882,6 +898,8 @@ QCborMap toCborMap(const StatsSnapshot& s)
     m.insert(QStringLiteral("httpCacheCumulative"), countersToCbor(s.cumHttpCache));
     m.insert(QStringLiteral("nattSession"), countersToCbor(s.sesNatt));
     m.insert(QStringLiteral("nattCumulative"), countersToCbor(s.cumNatt));
+    m.insert(QStringLiteral("ed2kRouteSession"), s.sesEd2kRoute);
+    m.insert(QStringLiteral("ed2kRouteCumulative"), s.cumEd2kRoute);
 
     // Cumulative sessions
     put(QStringLiteral("cumUpSuccessful"), s.cumUpSuccessful);

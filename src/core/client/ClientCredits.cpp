@@ -155,6 +155,10 @@ float ClientCredits::myScoreRatio(const Address& forIP, bool newFormula) const
 
 void ClientCredits::initializeIdent()
 {
+    if (m_credits.keySize > kMaxPubKeySize) {   // damaged clients.met: no key, the peer sends it again
+        m_credits.keySize = 0;
+        m_credits.secureIdent.fill(0);
+    }
     if (m_credits.keySize == 0) {
         m_publicKey.fill(0);
         m_publicKeyLen = 0;

@@ -396,6 +396,10 @@ private:
     [[nodiscard]] static std::span<const CounterRow> httpCacheUploadRows();
     [[nodiscard]] static std::span<const CounterRow> httpCacheDownloadRows();
     [[nodiscard]] static std::span<const CounterRow> nattCounterRows();
+    /// Clients by address family and transport (eD2K), Connection › … › Clients Reached
+    [[nodiscard]] static std::span<const CounterRow> ed2kRouteRows();
+    /// Derived keys of any block with RouteCensus counts: the shares' 100 % figures.
+    static void addRouteTotals(QHash<QString, qint64>& v);
     /// Derived keys of a NattCounters CBOR block: the shares' 100 % figures.
     [[nodiscard]] static QHash<QString, qint64> nattValues(const QCborMap& block);
     void buildUsenetBranch(const QIcon& detailIcon, const QIcon& cumulativeIcon);
@@ -422,6 +426,8 @@ private:
     QList<CounterItem> m_hcDownCumulativeRows;
     QList<CounterItem> m_nattSessionRows;      ///< Connection › Session › NAT Traversal (eD2K)
     QList<CounterItem> m_nattCumulativeRows;
+    QList<CounterItem> m_ed2kRouteSessionRows;
+    QList<CounterItem> m_ed2kRouteCumulativeRows;
 
     // --- Kademlia ---
     //

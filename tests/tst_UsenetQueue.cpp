@@ -350,6 +350,7 @@ private slots:
     void aRefetchedRangeIsAskedOfAnotherServer();
     void anExternallyWrittenRangeIsNotFetched();
     void aFileDoneWhileItMovesIsSealedAfterwards();
+    void aFileDoneWhileItMovesIsSealedAfterARestart();
     void theUsenetJoinFieldsSurviveTheRoundTrip();
 };
 
@@ -6032,6 +6033,67 @@ void tst_UsenetQueue::aFileDoneWhileItMovesIsSealedAfterwards()
     QVERIFY(f.open(QIODevice::ReadOnly));
     QCOMPARE(f.readAll(), whole);
     queue.stop();
+}
+
+// Stopped in the middle of that move: no article comes any more to seal it.
+void tst_UsenetQueue::aFileDoneWhileItMovesIsSealedAfterARestart()
+{
+    ScopedStatistics stats;
+    constexpr int kTotal = 4;
+    const QByteArray whole = payload(kPartSize * kTotal);
+    FakeNntpServer server;
+    server.addGroup(QStringLiteral("alt.binaries.test"), kTotal, 1, kTotal);
+    for (int p = 1; p <= kTotal; ++p)
+        server.addArticle(messageIdFor(p), makeArticle(whole, p, kTotal, QStringLiteral("midstop.bin")));
+    server.setHoldArticle(messageIdFor(2));
+    const quint16 port = server.start();
+    QVERIFY(port != 0);
+
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    thePrefs.setSharedDirs({});
+
+    UsenetQueue queue;
+    bool held = true;
+    queue.setMoveHold([&held](const QString&) { return held; });
+    queue.applyServers({serverConfig(port, 1)}, 60);
+    queue.start();
+    QSignalSpy moved(&queue, &UsenetQueue::itemMoved);
+    QSignalSpy decoded(&queue, &UsenetQueue::articleDecoded);
+    QString error;
+    const QString id = queue.addNzb(makeNzb(QStringLiteral("midstop.bin"), kTotal), QStringLiteral("midstop"), error);
+    QVERIFY(!id.isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(decoded.count() == 1, 20000);
+
+    QCOMPARE(queue.moveItem(id, tmp.filePath(QStringLiteral("elsewhere"))), QString());
+    {
+        QFile f(queue.findItem(id)->files.at(0).tempPath);
+        QVERIFY(f.open(QIODevice::ReadWrite));
+        QVERIFY(f.seek(kPartSize));
+        QCOMPARE(f.write(whole.mid(kPartSize)), qint64(whole.size()) - kPartSize);
+    }
+    server.releaseHeld();
+    const auto allDone = [&] {
+        (void)queue.acceptExternalRange(id, 0, kPartSize, whole.size() - kPartSize);
+        return queue.findItem(id)->files.at(0).allSegmentsDone();
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(allDone(), 20000);
+    QVERIFY(!queue.findItem(id)->files.at(0).finalized);
+    QCOMPARE(moved.count(), 0);
+
+    queue.stop();   // still moving: nobody sealed it
+    UsenetQueue again;
+    again.applyServers({serverConfig(port, 1)}, 60);
+    QSignalSpy finished(&again, &UsenetQueue::itemFinished);
+    again.start();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 30000);
+    QVERIFY(finished.at(0).at(1).toBool());
+    QFile f(QDir(thePrefs.incomingDir()).filePath(QStringLiteral("midstop.bin")));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), whole);
+    again.stop();
 }
 
 // Bytes ed3k wrote and verified: the articles under them are not fetched.

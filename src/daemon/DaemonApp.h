@@ -360,15 +360,15 @@ private:
     /// #224: Usenet volumes filled from archive entries on disk here
     std::unique_ptr<ArchiveFill> m_archiveFill;
     std::shared_ptr<std::atomic<bool>> m_archiveCancel = std::make_shared<std::atomic<bool>>(false);
+    /// SET records of the folder links the grabber expanded (hoster.md §4); dies after it, before the join
+    std::unique_ptr<ed3k::Ed3kFolderLinks> m_folderLinks;
+    /// SET records of others for the folder links the grabber expands; the join asks it, dies as m_folderLinks
+    std::unique_ptr<ed3k::Ed3kFolderLookup> m_folderLookup;
     /// the Link Grabber (hoster.md "Link Grabber"): links checked and edited before they become
     /// hoster downloads; dies before the join and the resolver
     std::unique_ptr<ed3k::Ed3kLinkGrabber> m_linkGrabber;
-    /// SET records of the folder links it expanded (hoster.md §4); dies after it, before the join
-    std::unique_ptr<ed3k::Ed3kFolderLinks> m_folderLinks;
-    /// SET records of others for the folder links it expands; the join asks it, dies as m_folderLinks
-    std::unique_ptr<ed3k::Ed3kFolderLookup> m_folderLookup;
     std::unique_ptr<ed3k::Ed3kHosterCatalog> m_hosterCatalog;   ///< Add account dialogs' lists
-    /// clipboard, linkGrabber and grabAll as last pushed (bits): a change pushes the status
+    /// clipboard, linkGrabber, grabAll and findOnEd3k as last pushed (bits): a change pushes the status
     int m_hosterUiFlags = -1;
     /// once a second: the node's totals into the ed3k statistics (Ed3kBridge::sampleCounters)
     QTimer* m_ed3kStatsTimer = nullptr;

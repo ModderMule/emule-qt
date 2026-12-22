@@ -502,7 +502,9 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
         QMetaObject::invokeMethod(qApp, [self, gen, imports, parsed, done = std::move(done)] {
             if (!self)
                 return;
-            self->m_refusedBytes = parsed->refused;   // done() asks for it
+            // done() asks for it; an older load says nothing about the newer one
+            if (gen == self->m_loadGen)
+                self->m_refusedBytes = parsed->refused;
             // else a newer load or a clear decides; refused: the ranges in use stay
             if (gen == self->m_loadGen && parsed->refused == 0) {
                 // a list imported meanwhile stays (was: lost with the swap)

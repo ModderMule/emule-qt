@@ -8,6 +8,7 @@
 #include "dialogs/Ed3kSetsDialog.h"
 #include "IpcMessage.h"
 
+#include "utils/AsyncMessageBox.h"
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QMessageBox>
@@ -40,7 +41,7 @@ void show(QWidget* window, IpcClient* ipc, bool ok, const QCborMap& data)
     if (!ok) {
         const QString why = data.value(QStringLiteral("error")).toString();
         if (window)
-            QMessageBox::warning(window, tr("ed3k live stream"), why.isEmpty() ? tr("The stream could not be watched.") : why);
+            AsyncMessageBox::warning(window, tr("ed3k live stream"), why.isEmpty() ? tr("The stream could not be watched.") : why);
         return;
     }
     // the stream is served on the core's loopback: a remote GUI only lists it

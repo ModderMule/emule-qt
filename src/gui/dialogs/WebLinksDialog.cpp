@@ -13,6 +13,7 @@
 #include "app/UiState.h"
 #include "prefs/Preferences.h"
 #include "utils/ArchiveContentsIpc.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/Clipboard.h"
 #include "utils/DialogSizing.h"
 #include "utils/HosterLinkStatus.h"
@@ -413,7 +414,7 @@ void WebLinksDialog::downloadWithEntries(const QHash<QString, QStringList>& entr
         if (!r.isValid())
             return;
         if (!r.fieldBool(0))
-            QMessageBox::warning(parent, tr("Hoster links"), r.fieldMap(1).value(QStringLiteral("error")).toString());
+            AsyncMessageBox::warning(parent, tr("Hoster links"), r.fieldMap(1).value(QStringLiteral("error")).toString());
         else
             StatusBarNotifier::post(tr("Added the links of \"%1\" to the Hoster tab.").arg(name));
     });

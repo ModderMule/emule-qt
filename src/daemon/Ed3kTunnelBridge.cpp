@@ -460,7 +460,8 @@ private:
                 continue;
             }
             da->ipcServer()->adoptTunnel(s, QStringLiteral("%1 (ed3k node %2)")
-                                                .arg(it->second.remote, QString::fromLatin1(it->second.peer.toHex().left(12))));
+                                                .arg(it->second.remote, QString::fromLatin1(it->second.peer.toHex().left(12))),
+                                            QString::fromLatin1(it->second.peer.toHex()));
         }
     }
 

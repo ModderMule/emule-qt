@@ -669,8 +669,15 @@ bool launchDaemon(const QString& daemonPath, bool holdConnect, qint64& pid)
                                    .arg(command);
         return QProcess::startDetached(QStringLiteral("osascript"), {QStringLiteral("-e"), script});
 #elif defined(Q_OS_WIN)
-        return QProcess::startDetached(QStringLiteral("cmd"),
-                                       QStringList{QStringLiteral("/k"), program} + daemonArgs);
+        // cmd strips the first and the last quote of what follows /k: an outer pair for
+        // that, or "C:\Program Files\..." "--config" "..." falls apart. Paths hold no quote
+        QStringList words;
+        for (const QString& word : QStringList{QDir::toNativeSeparators(program)} + daemonArgs)
+            words << QLatin1Char('"') + word + QLatin1Char('"');
+        QProcess console;
+        console.setProgram(QStringLiteral("cmd"));
+        console.setNativeArguments(QStringLiteral("/s /k \"") + words.join(QLatin1Char(' ')) + QLatin1Char('"'));
+        return console.startDetached();
 #else
         // No xterm on most desktops (issue #32): the desktop's own terminal, and
         // a plain start when there is none or it will not run

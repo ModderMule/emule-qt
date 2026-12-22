@@ -72,6 +72,9 @@ private:
     void writeResult(bool ok);
     void runLaunches();
     void fail(const std::string& error);
+    /// A symlink at @p link in the unpacked package @p root leaves it, other links on the way followed.
+    static bool leavesTree(const std::filesystem::path& link, const std::filesystem::path& linkTarget,
+                           const std::filesystem::path& root);
     const std::filesystem::path* editedDirFor(const std::filesystem::path& rel) const;
 
     Options m_opts;

@@ -16,6 +16,8 @@
 /// Being the one test that builds the real dialog, it also checks a few values the
 /// offline load path puts on the pages.
 
+#include "MockCore.h"
+#include "app/IpcClient.h"
 #include "app/UiState.h"
 #include "controls/AccordionSidebar.h"
 #include "dialogs/Ed3kOptionsPages.h"
@@ -222,6 +224,7 @@ private slots:
     void sharedDirsMenuSharesTheSubdirectories();
     void uploadsPageIsLeftAlignedAndMirrored();
     void btSecurityPageLoadsAndSaves();
+    void aMovedAddressAsksForTheSecretAgain();
 };
 
 /// The regression this file exists for. Named per page, because "the dialog is too tall"
@@ -1953,6 +1956,70 @@ void TestOptionsDialogSizing::btSecurityPageLoadsAndSaves()
         box->toggle();   // a click is lost on the box the list switch disables
     QCOMPARE(changed.count(), 5);
 #endif
+}
+
+/// The core drops a stored key or password when its address changes: the empty field says so
+void TestOptionsDialogSizing::aMovedAddressAsksForTheSecretAgain()
+{
+    testing::MockCore core;
+    core.onRequest = [&core](const Ipc::IpcMessage& m) {
+        if (m.type() == Ipc::IpcMsgType::GetIndexers)
+            core.reply(m, QCborArray{QCborMap{{QStringLiteral("name"), QStringLiteral("One")},
+                                              {QStringLiteral("url"), QStringLiteral("https://a.test/api")},
+                                              {QStringLiteral("hasApiKey"), true}}});
+        else if (m.type() == Ipc::IpcMsgType::GetNewsServers)
+            core.reply(m, QCborArray{QCborMap{{QStringLiteral("accountId"), QStringLiteral("id1")},
+                                              {QStringLiteral("host"), QStringLiteral("news.a.test")},
+                                              {QStringLiteral("port"), 563},
+                                              {QStringLiteral("tls"), 1},
+                                              {QStringLiteral("hasPassword"), true}}});
+        else
+            core.reply(m);
+    };
+    QVERIFY(core.listen());
+    IpcClient ipc;
+    ipc.connectToDaemon(QHostAddress(QHostAddress::LocalHost), core.port());
+    QTRY_VERIFY(ipc.isConnected());
+    OptionsDialog dlg(&ipc, nullptr);
+    auto* url = dlg.findChild<QLineEdit*>(QStringLiteral("indexerUrl"));
+    auto* key = dlg.findChild<QLineEdit*>(QStringLiteral("indexerKey"));
+    auto* host = dlg.findChild<QLineEdit*>(QStringLiteral("usenetHost"));
+    auto* pass = dlg.findChild<QLineEdit*>(QStringLiteral("usenetPassword"));
+    auto* tls = dlg.findChild<QComboBox*>(QStringLiteral("usenetTls"));
+    QVERIFY(url && key && host && pass && tls);
+    QTRY_COMPARE(url->text(), QStringLiteral("https://a.test/api"));
+    QTRY_COMPARE(host->text(), QStringLiteral("news.a.test"));
+
+    const QString kept = key->placeholderText();
+    const QString moved = OptionsDialog::tr("(new address: please enter the key again)");
+    QVERIFY(!kept.isEmpty() && kept != moved);
+    url->setText(QStringLiteral("https://A.test:443/other"));   // same origin
+    QCOMPARE(key->placeholderText(), kept);
+    for (const char* other : {"http://a.test/api", "https://b.test/api", "https://a.test:8443/api"}) {
+        url->setText(QLatin1StringView(other));
+        QCOMPARE(key->placeholderText(), moved);
+    }
+
+    const QString unchanged = pass->placeholderText();
+    QCOMPARE(unchanged, OptionsDialog::tr("(unchanged)"));
+    tls->setCurrentIndex(2);   // STARTTLS: still encrypted, another port
+    QCOMPARE(pass->placeholderText(), unchanged);
+    tls->setCurrentIndex(0);
+    QCOMPARE(pass->placeholderText(), OptionsDialog::tr("(please enter the password again)"));
+    tls->setCurrentIndex(1);
+    host->setText(QStringLiteral("news.b.test"));
+    QCOMPARE(pass->placeholderText(), OptionsDialog::tr("(new address: please enter the password again)"));
+
+    // saved with a key typed: the new address is the baseline, the old one is another
+    key->setText(QStringLiteral("k2"));
+    dlg.saveIndexers();      // not Apply: it also changes system settings
+    dlg.saveNewsServers();
+    QTRY_COMPARE(core.count(Ipc::IpcMsgType::SetIndexers), 1);
+    QTRY_COMPARE(pass->placeholderText(), OptionsDialog::tr("(none set)"));   // dropped by the core
+    key->clear();
+    QCOMPARE(key->placeholderText(), kept);
+    url->setText(QStringLiteral("https://a.test/api"));
+    QCOMPARE(key->placeholderText(), moved);
 }
 
 QTEST_MAIN(TestOptionsDialogSizing)

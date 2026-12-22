@@ -84,6 +84,7 @@ void EncryptedStreamSocket::attachTransport(std::shared_ptr<StreamTransport> tra
         std::lock_guard lock(m_transportMutex);
         m_transport = transport;
     }
+    m_transportSocket = true;
     transport->setSink(this);
 
     const Endpoint peer = transport->peerEndpoint();

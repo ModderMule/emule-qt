@@ -24,6 +24,7 @@ private slots:
     void columnsUseTableBase();
     void keepsColumnLayout();
     void reloadSaysWhyTheFileWasRefused();
+    void sortKeepsTheSelectionOnItsRanges();
 };
 
 void tst_IPFilterDialog::columnsUseTableBase()
@@ -86,6 +87,23 @@ void tst_IPFilterDialog::reloadSaysWhyTheFileWasRefused()
     // loaded, and a dropped connection: no box
     QCOMPARE(boxText(IpcMessage::makeResult(1, true, QCborValue(5)), true), QString());
     QCOMPARE(boxText(IpcMessage(), false), QString());
+}
+
+void tst_IPFilterDialog::sortKeepsTheSelectionOnItsRanges()
+{
+    IPFilterDialog dlg(nullptr);
+    auto* view = dlg.findChild<QTableView*>();
+    auto* model = dlg.findChild<IpFilterModel*>();
+    QVERIFY(model);
+    model->setRows(IpFilterModel::parse("4\t1\t1\t100\t0\tc\n4\t2\t2\t100\t0\ta\n4\t3\t3\t100\t0\tb\n"));
+    const QPersistentModelIndex second = model->index(1, IpFilterModel::ColDesc);
+    view->selectRow(1);
+    model->sort(IpFilterModel::ColDesc, Qt::DescendingOrder);   // c b a
+    QCOMPARE(second.row(), 2);
+    QCOMPARE(second.data().toString(), QStringLiteral("a"));
+    const QModelIndexList selected = view->selectionModel()->selectedRows(IpFilterModel::ColDesc);
+    QCOMPARE(selected.size(), 1);
+    QCOMPARE(selected.first().data().toString(), QStringLiteral("a"));
 }
 
 QTEST_MAIN(tst_IPFilterDialog)

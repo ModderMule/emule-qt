@@ -250,6 +250,11 @@ struct StatsSnapshot {
     NattCounters sesNatt;
     NattCounters cumNatt;
 
+    // --- eD2K routes --- ("ed2kRouteSession"/"ed2kRouteCumulative": Ed2kRouteCounters plus
+    // RouteCensus::ed2kToCbor's distinct clients)
+    QCborMap sesEd2kRoute;
+    QCborMap cumEd2kRoute;
+
     // --- Cumulative sessions ---
     qint64 cumUpSuccessful = 0;
     qint64 cumUpFailed = 0;

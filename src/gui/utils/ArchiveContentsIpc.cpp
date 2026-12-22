@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "utils/ArchiveContentsIpc.h"
 
+#include "utils/AsyncMessageBox.h"
+
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
 #include "app/IpcClient.h"
@@ -85,8 +87,8 @@ void attach(ArchiveContentsView* view, IpcClient* ipc, RequestFn request, QStrin
             if (!guard)
                 return;
             if (!resp.isValid() || !resp.fieldBool(0)) {
-                QMessageBox::warning(guard, ArchiveContentsView::tr("Archive"),
-                                     resp.isValid() ? resp.fieldString(1) : ArchiveContentsView::tr("The core did not answer."));
+                AsyncMessageBox::warning(guard, ArchiveContentsView::tr("Archive"),
+                                         resp.isValid() ? resp.fieldString(1) : ArchiveContentsView::tr("The core did not answer."));
                 return;
             }
             const int added = int(resp.fieldMap(1).value(QStringLiteral("added")).toInteger());

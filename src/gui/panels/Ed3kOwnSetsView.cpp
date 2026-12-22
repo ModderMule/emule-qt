@@ -329,15 +329,18 @@ void Ed3kOwnSetsView::saveFile(const QString& id)
             return;
         }
         const QCborMap m = r.fieldMap(1);
-        const QDir dir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
-        const QString path = QFileDialog::getSaveFileName(self, tr("Save ed3k Folder File"),
-                                                          dir.filePath(m.value(QStringLiteral("name")).toString()),
-                                                          gui::ed3kFolderFileFilter());
-        if (path.isEmpty())
-            return;
-        QSaveFile file(path);
-        if (!file.open(QIODevice::WriteOnly) || file.write(m.value(QStringLiteral("data")).toByteArray()) < 0 || !file.commit())
-            AsyncMessageBox::warning(self, tr("Save ed3k Folder File"), tr("Cannot write %1: %2").arg(path, file.errorString()));
+        // not inside the reply: the dialog runs its own event loop
+        QTimer::singleShot(0, self, [self, m] {
+            const QDir dir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+            const QString path = QFileDialog::getSaveFileName(self, tr("Save ed3k Folder File"),
+                                                              dir.filePath(m.value(QStringLiteral("name")).toString()),
+                                                              gui::ed3kFolderFileFilter());
+            if (path.isEmpty())
+                return;
+            QSaveFile file(path);
+            if (!file.open(QIODevice::WriteOnly) || file.write(m.value(QStringLiteral("data")).toByteArray()) < 0 || !file.commit())
+                AsyncMessageBox::warning(self, tr("Save ed3k Folder File"), tr("Cannot write %1: %2").arg(path, file.errorString()));
+        });
     });
 }
 
@@ -381,31 +384,34 @@ void Ed3kOwnSetsView::sell(const QString& id)
     const QString title = row.value(QStringLiteral("title")).toString();
     const QString scope = row.value(QStringLiteral("scope")).toString();
     // the defaults of a new offer (or the sale's terms), then the terms, then SellEd3k kind 2
-    m_ipc->sendRequest(IpcMessage(IpcMsgType::GetEd3kSelling), [self = QPointer(this), id, title, scope](const IpcMessage& r) {
-        if (!self || !self->m_ipc)
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::GetEd3kSelling), [self = QPointer(this), id, title, scope](const IpcMessage& reply) {
+        if (!self)
             return;
-        QCborMap terms = r.fieldBool(0) ? r.fieldMap(1).value(QStringLiteral("defaults")).toMap() : QCborMap{};
-        if (!scope.isEmpty())
-            for (const auto& v : r.fieldMap(1).value(QStringLiteral("sales")).toArray())
-                if (v.toMap().value(QStringLiteral("scope")).toString() == scope)
-                    terms = v.toMap();
-        const auto chosen = Ed3kSellTermsDialog::ask(self, scope.isEmpty() ? Ed3kSellTermsDialog::Mode::NewSet : Ed3kSellTermsDialog::Mode::Change,
-                                                     terms, tr("Sell \"%1\"").arg(title));
-        if (!chosen)
-            return;
-        IpcMessage req(IpcMsgType::SellEd3k);
-        req.append(qint64(2));
-        req.append(id);
-        req.append(title);
-        req.append(*chosen);
-        self->m_ipc->sendRequest(std::move(req), [self](const IpcMessage& a) {
-            if (!self)
+        // not inside the reply: the dialog runs its own event loop
+        QTimer::singleShot(0, self, [self, r = reply, id, title, scope] {
+            QCborMap terms = r.fieldBool(0) ? r.fieldMap(1).value(QStringLiteral("defaults")).toMap() : QCborMap{};
+            if (!scope.isEmpty())
+                for (const auto& v : r.fieldMap(1).value(QStringLiteral("sales")).toArray())
+                    if (v.toMap().value(QStringLiteral("scope")).toString() == scope)
+                        terms = v.toMap();
+            const auto chosen = Ed3kSellTermsDialog::ask(self, scope.isEmpty() ? Ed3kSellTermsDialog::Mode::NewSet : Ed3kSellTermsDialog::Mode::Change,
+                                                         terms, tr("Sell \"%1\"").arg(title));
+            if (!chosen || !self || !self->m_ipc)
                 return;
-            if (!a.fieldBool(0)) {
-                self->showError(tr("The folder could not be sold."), a);
-                return;
-            }
-            self->refresh();
+            IpcMessage req(IpcMsgType::SellEd3k);
+            req.append(qint64(2));
+            req.append(id);
+            req.append(title);
+            req.append(*chosen);
+            self->m_ipc->sendRequest(std::move(req), [self](const IpcMessage& a) {
+                if (!self)
+                    return;
+                if (!a.fieldBool(0)) {
+                    self->showError(tr("The folder could not be sold."), a);
+                    return;
+                }
+                self->refresh();
+            });
         });
     });
 }
@@ -596,17 +602,20 @@ void Ed3kOwnSetsView::joinCoOwner(QWidget* parent)
     m_ipc->sendRequest(IpcMessage(IpcMsgType::GetEd3kAuthorKeys), [self = QPointer(this), parent = QPointer(parent)](const IpcMessage& r) {
         if (!self || !self->m_ipc || !r.fieldBool(0))
             return;
-        const auto in = Ed3kJoinCoOwnerDialog::ask(parent ? parent.data() : self.data(), r.fieldMap(1).value(QStringLiteral("coOwnerKey")).toString());
-        if (!in)
-            return;
-        IpcMessage req(IpcMsgType::JoinEd3kCoOwner);
-        req.append(in->value(QStringLiteral("invite")).toString());
-        req.append(in->value(QStringLiteral("title")).toString());
-        req.append(in->value(QStringLiteral("folder")).toString());
-        req.append(QCborArray{});
-        self->m_ipc->sendRequest(std::move(req), [self](const IpcMessage& a) {
-            if (self && !a.fieldBool(0))
-                self->showError(tr("The folder was not joined."), a);
+        // not inside the reply: the dialog runs its own event loop
+        QTimer::singleShot(0, self, [self, parent, key = r.fieldMap(1).value(QStringLiteral("coOwnerKey")).toString()] {
+            const auto in = Ed3kJoinCoOwnerDialog::ask(parent ? parent.data() : self.data(), key);
+            if (!in || !self || !self->m_ipc)
+                return;
+            IpcMessage req(IpcMsgType::JoinEd3kCoOwner);
+            req.append(in->value(QStringLiteral("invite")).toString());
+            req.append(in->value(QStringLiteral("title")).toString());
+            req.append(in->value(QStringLiteral("folder")).toString());
+            req.append(QCborArray{});
+            self->m_ipc->sendRequest(std::move(req), [self](const IpcMessage& a) {
+                if (self && !a.fieldBool(0))
+                    self->showError(tr("The folder was not joined."), a);
+            });
         });
     });
 }
@@ -625,13 +634,16 @@ void Ed3kOwnSetsView::showAuthorKeys(QWidget* parent)
         const QCborMap m = r.fieldMap(1);
         QStringList items{tr("Co-owner key: %1").arg(m.value(QStringLiteral("coOwnerKey")).toString()),
                           tr("Issuer key: %1").arg(m.value(QStringLiteral("issuerKey")).toString())};
-        bool ok = false;
-        const QString chosen = QInputDialog::getItem(parent ? parent.data() : self.data(), tr("My Author Keys"),
-                                                     tr("Owners add your co-owner key; folders name your issuer key to take "
-                                                        "authors you certify. Copy:"),
-                                                     items, 0, false, &ok);
-        if (ok)
-            QApplication::clipboard()->setText(chosen.section(QStringLiteral(": "), 1));
+        // not inside the reply: the dialog runs its own event loop
+        QTimer::singleShot(0, self, [self, parent, items] {
+            bool ok = false;
+            const QString chosen = QInputDialog::getItem(parent ? parent.data() : self.data(), tr("My Author Keys"),
+                                                         tr("Owners add your co-owner key; folders name your issuer key to take "
+                                                            "authors you certify. Copy:"),
+                                                         items, 0, false, &ok);
+            if (ok)
+                QApplication::clipboard()->setText(chosen.section(QStringLiteral(": "), 1));
+        });
     });
 }
 

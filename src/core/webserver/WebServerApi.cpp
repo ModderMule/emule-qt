@@ -374,9 +374,10 @@ void WebServer::buildApiTable()
                             "temp files and what is downloaded again are left out. The copy holds "
                             "secrets: pick a folder only you can read. failed: files that could not be "
                             "copied (busy).");
-        op.mcpTool = s("config_backup");
+        op.flags = NoMcpWrite;   // the copy holds every secret
         op.params = {bodyStr(s("folder"), s("Existing, writable folder on the core's disk, outside the "
-                                            "config folder.")).req().range(1, 4096)};
+                                            "config folder and any shared, incoming, category or temp "
+                                            "folder.")).req().range(1, 4096)};
         op.resultSchema = schemaObject({
             {s("folder"), schemaString(s("The backup folder made."))},
             {s("files"), schemaInteger(s("Files copied."))},
@@ -1166,7 +1167,8 @@ void WebServer::buildApiTable()
         Operation op = make("shared.setDirectories", Method::Put, "/api/v1/shared/directories",
                             "Shared files", "Replace the shared directory list",
                             "Paths are on the machine the core runs on and must exist. The "
-                            "share is rescanned; hashing new files takes a while.");
+                            "config folder, anything inside it and the temp folders are refused "
+                            "(400). The share is rescanned; hashing new files takes a while.");
         op.mcpTool = s("shared_directories_set");
         op.params = {bodyArray(s("directories"), s("Absolute directory paths.")).req().range(0, 1000)};
         op.handler = [](const Call& c) {

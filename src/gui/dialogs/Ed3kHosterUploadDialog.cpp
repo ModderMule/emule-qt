@@ -8,6 +8,7 @@
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/MenuUtils.h"
 #include "utils/StatusBarNotifier.h"
 #include "utils/StringUtils.h"
@@ -170,7 +171,7 @@ void Ed3kHosterUploadDialog::start(IpcClient* ipc, QWidget* parent, const QStrin
             return;
         }
         if (parent)
-            QMessageBox::warning(parent, tr("Upload to Hosters"), resp.fieldMap(1).value(QStringLiteral("error")).toString());
+            AsyncMessageBox::warning(parent, tr("Upload to Hosters"), resp.fieldMap(1).value(QStringLiteral("error")).toString());
     });
 }
 
@@ -188,7 +189,7 @@ void Ed3kHosterUploadDialog::setKeep(IpcClient* ipc, QWidget* parent, const QStr
             return;
         }
         if (parent)
-            QMessageBox::warning(parent, tr("Keep on Hosters"), resp.fieldMap(1).value(QStringLiteral("error")).toString());
+            AsyncMessageBox::warning(parent, tr("Keep on Hosters"), resp.fieldMap(1).value(QStringLiteral("error")).toString());
     });
 }
 

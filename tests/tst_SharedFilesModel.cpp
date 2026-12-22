@@ -36,6 +36,7 @@ private slots:
     void newListKeepsSurvivorsInPlace();
     void upsertUpdatesOneRowOrAppends();
     void removeFilesDropsTheRowsAndKeepsTheIndexRight();
+    void lookupsInsideTheChangeSignalsAreRight();
     void thousandsOfFilesLeaveAtOnce();
     void hashesMatchInEitherCase();
     void browsedRowsWithoutAHashFallBackToAReset();
@@ -176,6 +177,32 @@ void tst_SharedFilesModel::removeFilesDropsTheRowsAndKeepsTheIndexRight()
     QVERIFY(!model.containsHash(row(2, "b").hash));
     model.upsertFiles({row(2, "b")});
     QCOMPARE(model.fileCount(), 1);
+}
+
+// selection slots run inside these signals and look rows up by hash
+void tst_SharedFilesModel::lookupsInsideTheChangeSignalsAreRight()
+{
+    SharedFilesModel model;
+    model.setFiles({row(1, "a"), row(2, "b"), row(3, "c"), row(4, "d"), row(5, "e")});
+    int calls = 0;
+    const auto check = [&] {
+        ++calls;
+        for (int i = 0; i < model.fileCount(); ++i)
+            QCOMPARE(model.findByHash(model.hashAt(i)), model.fileAt(i));
+    };
+    connect(&model, &QAbstractItemModel::rowsRemoved, this, check);
+    connect(&model, &QAbstractItemModel::rowsInserted, this, check);
+    connect(&model, &QAbstractItemModel::dataChanged, this, check);
+    connect(&model, &QAbstractItemModel::modelReset, this, check);
+    model.removeFiles({row(2, "b").hash, row(4, "d").hash});   // two runs
+    QCOMPARE(calls, 2);
+    model.setFiles({row(3, "c", 7), row(5, "e"), row(6, "f")});   // one leaves, one changes, one comes
+    QCOMPARE(calls, 5);
+    model.resetFiles({row(8, "h"), row(3, "c")});
+    QVERIFY(!model.containsHash(row(5, "e").hash));
+    model.clear();
+    QCOMPARE(calls, 7);
+    QVERIFY(!model.findByHash(row(3, "c").hash));
 }
 
 void tst_SharedFilesModel::thousandsOfFilesLeaveAtOnce()

@@ -1974,6 +1974,10 @@ Verification then decides what happens next:
   covering the shortfall, the item returns to `Downloading`, and post-processing
   resumes at repair when they land.
 
+A release can hold several PAR2 sets (par2 files are grouped by the set id in their packets). Each
+is verified and repaired, with volumes of its own name only. The set that covers most bytes decides:
+when another one cannot be repaired, that is a warning in the log and the release is still published.
+
 That makes completion a **cycle**, which is the one genuinely new hazard in this
 phase: every path out of it has to terminate. `requestPar2Volumes()` returning
 false — nothing left to ask for, or not enough left to cover the shortfall — is

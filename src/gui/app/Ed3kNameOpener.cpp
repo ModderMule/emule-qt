@@ -2,6 +2,7 @@
 #include "app/Ed3kNameOpener.h"
 
 #include "app/IpcClient.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 
@@ -15,6 +16,7 @@
 #include <QDesktopServices>
 #include <QLocale>
 #include <QMessageBox>
+#include <QTimer>
 #include <QUrl>
 #include "utils/DateTimeFormat.h"
 
@@ -45,7 +47,8 @@ Ed3kNameOpener::Ed3kNameOpener(IpcClient* ipc, LinkOpener openLink, QObject* par
     , m_openLink(std::move(openLink))
 {
     if (ipc) {
-        connect(ipc, &IpcClient::ed3kNameResolved, this, &Ed3kNameOpener::onResolved);
+        // queued: it may ask, and a dialog inside the push would stop all IPC
+        connect(ipc, &IpcClient::ed3kNameResolved, this, &Ed3kNameOpener::onResolved, Qt::QueuedConnection);
         connect(ipc, &IpcClient::ed3kNameFailed, this, &Ed3kNameOpener::onFailed);
         connect(ipc, &IpcClient::ed3kNameFriendListOffered, this, &Ed3kNameOpener::onFriendList);
     }
@@ -143,7 +146,7 @@ void Ed3kNameOpener::onFailed(const Ipc::IpcMessage& msg)
             zones << zoneText(t.toString());
         why += QLatin1Char('\n') + tr("Sources tie between the zones %1.").arg(zones.join(QStringLiteral(", ")));
     }
-    QMessageBox::warning(m_parent, tr("ed3k name"), tr("%1 could not be opened.\n\n%2").arg(name, why));
+    AsyncMessageBox::warning(m_parent, tr("ed3k name"), tr("%1 could not be opened.\n\n%2").arg(name, why));
 }
 
 bool Ed3kNameOpener::confirm(const QCborMap& r)
@@ -214,8 +217,11 @@ void Ed3kNameOpener::openResolved(qint64 id)
             //     self->m_ipc->sendRequest(std::move(add));
             //     continue;
             // }
-            if (self->m_openLink)
-                self->m_openLink(link);
+            // not inside the reply: some links ask first
+            QTimer::singleShot(0, self, [self, link] {
+                if (self->m_openLink)
+                    self->m_openLink(link);
+            });
         }
     });
 }

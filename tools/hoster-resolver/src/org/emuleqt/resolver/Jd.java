@@ -272,6 +272,17 @@ final class Jd {
         return p == null ? null : p.getDisplayName();
     }
 
+    /** Simple class name of the crawler plugin that takes @p url; null: none. No network. */
+    static String crawlerClass(final String url) {
+        for (final LazyCrawlerPlugin p : CrawlerPluginController.getInstance().list()) {
+            if (!isGeneric(p.getDisplayName()) && p.canHandle(url)) {
+                final String c = p.getClassName();
+                return c.substring(c.lastIndexOf('.') + 1);
+            }
+        }
+        return null;
+    }
+
     /** Runs the link through JD's crawler: decrypters first, then host plugins. */
     static List<DownloadLink> crawl(final String url) throws InterruptedException {
         return crawl(url, false);

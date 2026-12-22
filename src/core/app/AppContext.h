@@ -72,6 +72,7 @@ class UploadQueue;
 
 class ClientAnalyzer;
 class ClientCensus;
+class RouteCensus;
 class DlpLoader;
 namespace kad { class KadNodeCensus; }
 namespace natt { class NatRendezvous; }
@@ -102,6 +103,7 @@ struct AppContext {
     SeenFileIndex*   seenFileIndex  = nullptr;
     kad::KadNodeCensus* kadNodeCensus = nullptr;
     ClientCensus*    clientCensus   = nullptr;
+    RouteCensus*     routeCensus    = nullptr;
     /// specialdlp anti-leecher library; null in unit tests that do not set one.
     DlpLoader*       dlp            = nullptr;
     GlobalSearchScheduler* globalSearch = nullptr;

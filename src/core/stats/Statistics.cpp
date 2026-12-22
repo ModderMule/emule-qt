@@ -374,6 +374,12 @@ NattCounters& Statistics::nattSession()
     return m_nattSession;
 }
 
+Ed2kRouteCounters& Statistics::ed2kRouteSession()
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    return m_ed2kRouteSession;
+}
+
 BtCounters& Statistics::btSession()
 {
     Q_ASSERT(QThread::currentThread() == thread());
@@ -744,6 +750,7 @@ void Statistics::rebaseCumulative(const Preferences& prefs)
     b.indexer = prefs.cumIndexer();
     b.kad = prefs.cumKad();
     b.natt = prefs.cumNatt();
+    b.ed2kRoute = prefs.cumEd2kRoute();
     b.bt = prefs.cumBt();
     b.hoster = prefs.cumHoster();
     b.ed3k = prefs.cumEd3k();
@@ -858,6 +865,7 @@ Statistics::cumulativeTotals(const ExternalSessionCounters& ext) const
     t.indexer = combineCounters(m_cumBase.indexer, m_indexerSession);
     t.kad = combineCounters(m_cumBase.kad, m_kadSession);
     t.natt = combineCounters(m_cumBase.natt, m_nattSession);
+    t.ed2kRoute = combineCounters(m_cumBase.ed2kRoute, m_ed2kRouteSession);
     t.bt = combineCounters(m_cumBase.bt, m_btSession);
     t.hoster = combineCounters(m_cumBase.hoster, m_hosterSession);
     t.ed3k = combineCounters(m_cumBase.ed3k, m_ed3kSession);
@@ -952,6 +960,7 @@ void Statistics::flushCumulativeToPrefs(Preferences& prefs,
     prefs.setCumIndexer(t.indexer);
     prefs.setCumKad(t.kad);
     prefs.setCumNatt(t.natt);
+    prefs.setCumEd2kRoute(t.ed2kRoute);
     prefs.setCumBt(t.bt);
     prefs.setCumHoster(t.hoster);
     prefs.setCumEd3k(t.ed3k);

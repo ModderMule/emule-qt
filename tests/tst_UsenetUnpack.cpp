@@ -12,12 +12,14 @@
 /// archives are written by strangers, and a `../` member that escapes the
 /// destination directory fails silently and destructively.
 
+#include "archive/ArchiveContentsHook.h"
 #include "RarFixtures.h"
 #include "TestHelpers.h"
 
 #include "archive/ArchiveReader.h"
 #include "post/UsenetUnpacker.h"
 
+#include <QScopeGuard>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -94,6 +96,9 @@ private slots:
     void flagsASetWithoutItsFirstVolume();
     void leavesAHeadlessSetAlone();
     void unpacksAZipAndListsWhatItProduced();
+    void aSymlinkMemberIsNotListedAsProduced();
+    void aCancelledUnpackProducesNothing();
+    void aCancelledUnpackReadsNothingForTheTap();
     void reportsNothingToDoForAPlainDirectory();
     void refusesMembersThatEscapeTheDestination();
     void rewritesWindowsReservedNamesRatherThanDroppingThem();
@@ -254,6 +259,98 @@ void TestUsenetUnpack::unpacksAZipAndListsWhatItProduced()
     // consumedArchives is what cleanup deletes, so it must name the volume and
     // never anything that came out of it.
     QCOMPARE(QFileInfo(r.consumedArchives.first()).fileName(), QStringLiteral("Rel.zip"));
+}
+
+// Skipped on disk, so naming it failed the publish of the whole release
+void TestUsenetUnpack::aSymlinkMemberIsNotListedAsProduced()
+{
+    QTemporaryDir src;
+    QTemporaryDir dst;
+    QVERIFY(src.isValid() && dst.isValid());
+
+    auto* a = archive_write_new();
+    archive_write_set_format_zip(a);
+    QCOMPARE(archive_write_open_filename(a, QDir(src.path()).filePath(QStringLiteral("Rel.zip")).toUtf8().constData()),
+             ARCHIVE_OK);
+    auto* entry = archive_entry_new();
+    archive_entry_set_pathname(entry, "Movie.mkv");
+    archive_entry_set_size(entry, 4);
+    archive_entry_set_filetype(entry, AE_IFREG);
+    archive_entry_set_perm(entry, 0644);
+    QCOMPARE(archive_write_header(a, entry), ARCHIVE_OK);
+    QCOMPARE(archive_write_data(a, "data", 4), 4);
+    archive_entry_clear(entry);
+    archive_entry_set_pathname(entry, "link.mkv");
+    archive_entry_set_filetype(entry, AE_IFLNK);
+    archive_entry_set_symlink(entry, "Movie.mkv");
+    archive_entry_set_perm(entry, 0777);
+    QCOMPARE(archive_write_header(a, entry), ARCHIVE_OK);
+    archive_entry_free(entry);
+    archive_write_close(a);
+    archive_write_free(a);
+
+    UsenetUnpacker unpacker;
+    const auto r = unpacker.unpack(src.path(), dst.path());
+    QVERIFY(r.ok);
+    QCOMPARE(r.extractedFiles.size(), 1);
+    QCOMPARE(QFileInfo(r.extractedFiles.first()).fileName(), QStringLiteral("Movie.mkv"));
+}
+
+void TestUsenetUnpack::aCancelledUnpackProducesNothing()
+{
+    QTemporaryDir src;
+    QTemporaryDir dst;
+    QVERIFY(src.isValid() && dst.isValid());
+    QVERIFY(writeZip(QDir(src.path()).filePath(QStringLiteral("Rel.zip")),
+                     {{QStringLiteral("a.bin"), QByteArray("aaaa")}, {QStringLiteral("b.bin"), QByteArray("bbbb")}}));
+
+    int asked = 0;
+    UsenetUnpacker unpacker;
+    unpacker.setCancelCheck([&asked] { return ++asked > 2; });   // the set and a.bin's header pass
+    const auto r = unpacker.unpack(src.path(), dst.path());
+    QVERIFY(!r.ok);
+    QVERIFY(r.extractedFiles.isEmpty());
+    QVERIFY(r.consumedArchives.isEmpty());
+    QVERIFY(QDir(dst.path()).isEmpty());
+}
+
+// the contents tap read and hashed the whole archive after a cancel
+void TestUsenetUnpack::aCancelledUnpackReadsNothingForTheTap()
+{
+    struct Seen {
+        int entries = 0;
+        bool spoiled = false;
+    };
+    struct Tap : eMule::ArchiveContentsTap {
+        explicit Tap(Seen& s) : seen(s) {}
+        void volumeData(int, const char*, qint64) override {}
+        void volumeEnd(int) override {}
+        void entryBegin(const QString&) override { ++seen.entries; }
+        void entryData(const char*, qint64) override {}
+        void entryEnd() override {}
+        void spoil() override { seen.spoiled = true; }
+        void commit(const QString&, const QString&) override {}
+        Seen& seen;
+    };
+    QTemporaryDir src;
+    QTemporaryDir dst;
+    QVERIFY(src.isValid() && dst.isValid());
+    QList<QPair<QString, QByteArray>> members;
+    for (int i = 0; i < 10; ++i)
+        members.append({QStringLiteral("%1.bin").arg(i), QByteArray("data")});
+    QVERIFY(writeZip(QDir(src.path()).filePath(QStringLiteral("Rel.zip")), members));
+
+    Seen seen;
+    eMule::setArchiveContentsHook([&seen] { return std::make_unique<Tap>(seen); });
+    const auto unhook = qScopeGuard([] { eMule::setArchiveContentsHook({}); });
+    int asked = 0;
+    UsenetUnpacker unpacker;
+    unpacker.setCancelCheck([&asked] { return ++asked > 2; });
+    const auto r = unpacker.unpack(src.path(), dst.path());
+    QVERIFY(!r.ok);
+    QVERIFY(seen.spoiled);
+    QCOMPARE(seen.entries, 1);
+    QVERIFY(QDir(dst.path()).isEmpty());
 }
 
 void TestUsenetUnpack::reportsNothingToDoForAPlainDirectory()

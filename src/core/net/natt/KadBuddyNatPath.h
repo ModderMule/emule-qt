@@ -7,7 +7,11 @@
 ///   <our ip4 wire order><our udp port 2><transport hint 1>           (73 bytes, zeros = unknown)
 ///   [<type 1><len 1><value len>]...                                  extension block (#265)
 /// The block follows the full 73 bytes so stock parsers stop before it. An unknown type is
-/// skipped by its length; a length past the end voids the whole block.
+/// skipped by its length; a length past the end voids the whole block. The same block, one
+/// table of types, follows the 35 bytes of a served node's refresh and the 56 of a hint (#347):
+///   0x01 requester's IPv6 UDP endpoint     envelope
+///   0x02 served node's IPv6 UDP endpoint   refresh, then hint
+///   0x03 empty: reads a block after a hint envelope
 /// The buddy relays it as a stock OP_REASKCALLBACKTCP with the requester's endpoint as it
 /// saw it; a buddy that speaks the dialect also sends the requester a 56-byte
 /// OP_NATT_ENDPOINT_HINT and an OP_HOLEPUNCH. The target unwraps the zero file hash and
@@ -18,6 +22,7 @@
 
 #include "net/natt/NatPath.h"
 
+#include <QByteArray>
 #include <QSet>
 
 #include <array>
@@ -39,7 +44,11 @@ public:
     static constexpr uint32 kRendezvousMin    = 16 + 1 + 16;                 // after the opcode
     static constexpr uint32 kRendezvousFull   = kRendezvousMin + kEnvelopeTailSize; // block starts here
     static constexpr uint8  kExtUdp6          = 0x01;    // <ipv6 16><udp port 2>
+    static constexpr uint8  kExtServedUdp6    = 0x02;    // the same, the served node's
+    static constexpr uint8  kExtReadsHintBlock = 0x03;   // empty
     static constexpr uint8  kExtUdp6Size      = 16 + 2;
+    // a hint goes over UDP to an address nobody verified: keep it small (aMule)
+    static constexpr uint32 kMaxServedBlock   = 128;
     static constexpr uint32 kHintSize         = 56;
     static constexpr uint8  kHintVersion      = 1;
     static constexpr uint64 kRehintMs         = 3000;   ///< refresh after a hint re-hints
@@ -49,6 +58,7 @@ public:
         Hash16 hash{};
         Endpoint udp;           ///< its outside IPv4 UDP endpoint (seen, else Kad port)
         uint8 connectOptions = 0;
+        QByteArray block;       ///< servedBlock() of its latest refresh
 
         [[nodiscard]] static ServedPeer fromClient(const UpDownClient& client);
     };
@@ -68,13 +78,19 @@ public:
     /// envelope gets OP_NATT_FRAME_FAILED naming its buddy ID.
     void onRelayRefused(const Endpoint& requester, const uint8* data, uint32 size, FailReason reason);
     /// Buddy role: @p served refreshed its UDP endpoint; hints sent lately go out again
-    /// when it moved.
+    /// when it moved or its block changed.
     void onServedRefresh(const ServedPeer& served);
     /// Target role: our buddy relayed an OP_RENDEZVOUS; @p data starts after the opcode.
     /// No shared data path, or a limit holding it back: a failure frame to the requester.
     bool onRendezvous(const Endpoint& requester, const uint8* data, uint32 size);
     /// IPv6 UDP endpoint from an extension block, null when none or the block is bad.
-    [[nodiscard]] static Endpoint parseExtUdp6(const uint8* data, uint32 size);
+    [[nodiscard]] static Endpoint parseExtUdp6(const uint8* data, uint32 size, uint8 wanted = kExtUdp6);
+    /// One endpoint element, empty for a null or IPv4 endpoint.
+    [[nodiscard]] static QByteArray extUdp6(uint8 type, const Endpoint& udp6);
+    /// Buddy role: what we keep of the block after a refresh: a checked 0x02 first, then the
+    /// types we don't know as received (a new one needs no new buddy). Bad block: empty; over
+    /// kMaxServedBlock: only the 0x02.
+    [[nodiscard]] static QByteArray servedBlock(const uint8* data, uint32 size);
 
 private:
     /// The rendezvous envelope of an OP_REASKCALLBACKUDP payload (zero file hash, 0xA0).
@@ -87,8 +103,15 @@ private:
         std::array<uint8, 16> buddyID{};
         Hash16 fileHash{};
         Endpoint udp;
+        QByteArray block;           ///< what followed the hint
+        bool readsBlock = false;    ///< requester sent 0x03
+        bool hasUdp6 = false;       ///< requester named its own IPv6 endpoint (0x01)
         uint64 atMs = 0;
     };
+
+    /// What a hint to @p reader carries of @p served, a servedBlock(). The served node's IPv6
+    /// goes only to a requester that named its own.
+    [[nodiscard]] static QByteArray hintBlock(const QByteArray& served, const SentHint& reader);
 
     void sendEnvelope(Attempt& attempt);
     void onEndpointHint(const uint8* data, uint32 size, const Endpoint& from);

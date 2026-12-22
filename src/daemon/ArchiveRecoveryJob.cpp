@@ -7,11 +7,10 @@
 
 #include "archive/ArchiveRecovery.h"
 #include "files/PartFile.h"
+#include "utils/DiskPool.h"
 
-#include <QCoreApplication>
 #include <QFileInfo>
 #include <QSet>
-#include <QThread>
 
 #include <vector>
 
@@ -34,17 +33,14 @@ void start(const Source& source, const std::function<void(const QString& path, b
     }
     if (at < source.size)
         filled.push_back({static_cast<uint64>(at), static_cast<uint64>(source.size - 1)});
-    auto* thread = QThread::create([source, filled = std::move(filled), done] {
+    diskPool().start([source, filled = std::move(filled), done] {
         const QString out = ArchiveRecovery::recoverFile(source.path, filled, static_cast<uint64>(source.size),
                                                          source.outDir, QFileInfo(source.name).completeBaseName());
-        QMetaObject::invokeMethod(qApp, [out, key = source.key, done] {
+        postToMainThread([out, key = source.key, done] {
             s_running.remove(key);
             done(out, false);
-        }, Qt::QueuedConnection);
+        });
     });
-    thread->setObjectName(QStringLiteral("ArchiveRecovery"));
-    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    thread->start();
 }
 
 } // namespace eMule::ArchiveRecoveryJob

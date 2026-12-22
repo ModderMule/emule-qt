@@ -26,6 +26,37 @@ bool isZeroHash(const uint8* p)
     return std::all_of(p, p + 16, [](uint8 b) { return b == 0; });
 }
 
+/// visit(type, value, len) per element. False when one runs past the end or a lone byte is
+/// left: that voids the whole block, what was visited too.
+template <typename Visitor>
+bool walkBlock(const uint8* data, uint32 size, Visitor visit)
+{
+    uint32 pos = 0;
+    while (pos < size) {
+        if (size - pos < 2)
+            return false;
+        const uint8 type = data[pos];
+        const uint8 len = data[pos + 1];
+        pos += 2;
+        if (len > size - pos)
+            return false;
+        visit(type, data + pos, len);
+        pos += len;
+    }
+    return true;
+}
+
+/// The elements of a block without type @p skip, as received; empty when the block is bad.
+QByteArray elementsWithout(uint8 skip, const uint8* data, uint32 size)
+{
+    QByteArray out;
+    const bool ok = walkBlock(data, size, [&](uint8 type, const uint8* value, uint8 len) {
+        if (type != skip)
+            out.append(reinterpret_cast<const char*>(value - 2), 2 + len);
+    });
+    return ok ? out : QByteArray();
+}
+
 } // namespace
 
 KadBuddyNatPath::ServedPeer KadBuddyNatPath::ServedPeer::fromClient(const UpDownClient& client)
@@ -46,6 +77,7 @@ KadBuddyNatPath::ServedPeer KadBuddyNatPath::ServedPeer::fromClient(const UpDown
         (client.supportsCryptLayer() ? CONNECT_OPT_CRYPT_SUPPORTED : 0)
         | (client.requestsCryptLayer() ? CONNECT_OPT_CRYPT_REQUESTED : 0)
         | (client.requiresCryptLayer() ? CONNECT_OPT_CRYPT_REQUIRED : 0));
+    s.block = client.servedBlock();
     return s;
 }
 
@@ -78,11 +110,13 @@ void KadBuddyNatPath::sendEnvelope(Attempt& attempt)
 {
     // Always the full 73 bytes (zeros = unknown): stock parsers read up to the hint byte,
     // so the extension block after it is safe from them.
-    const Address v6 = env().ourPublicIPv6();
-    const bool withUdp6 = v6.isIPv6() && env().ourUdpPort() != 0;
-    const uint32 blockSize = withUdp6 ? 2u + kExtUdp6Size : 0u;
+    QByteArray block = extUdp6(kExtUdp6, env().ourUdp6());
+    if (!block.isEmpty())
+        attempt.offeredUdp6 = true;
+    block.append(static_cast<char>(kExtReadsHintBlock)).append('\0');
     auto packet = std::make_unique<Packet>(OP_REASKCALLBACKUDP,
-                                           kEnvelopeSize + kEnvelopeTailSize + blockSize, OP_EMULEPROT);
+                                           kEnvelopeSize + kEnvelopeTailSize + static_cast<uint32>(block.size()),
+                                           OP_EMULEPROT);
     auto* out = reinterpret_cast<uint8*>(packet->pBuffer);
     std::memcpy(out, attempt.peer.buddyID.data(), 16);
     std::memset(out + 16, 0, 16);              // zero file hash: embedded opcode follows
@@ -99,14 +133,7 @@ void KadBuddyNatPath::sendEnvelope(Attempt& attempt)
     pokeUInt32(out + 66, publicIP);            // self-reported; the buddy prefers what it sees
     pokeUInt16(out + 70, publicIP != 0 ? env().ourUdpPort() : uint16{0});
     out[72] = env().quicAvailable() ? kTransportHintQuic : kTransportHintNone;
-    if (withUdp6) {
-        // ToDo: the NAT66-mapped port once we learn one; the bound port is the fallback
-        out[73] = kExtUdp6;
-        out[74] = kExtUdp6Size;
-        std::memcpy(out + 75, v6.ipv6Bytes().data(), 16);
-        pokeUInt16(out + 91, env().ourUdpPort());
-        attempt.offeredUdp6 = true;
-    }
+    std::memcpy(out + 73, block.constData(), static_cast<size_t>(block.size()));
     attempt.lastRequestMs = env().now();
     ++attempt.requestCount;
     // Plain, like the stock reask via buddy: we do not know the buddy's Kad version.
@@ -142,6 +169,9 @@ void KadBuddyNatPath::onEndpointHint(const uint8* data, uint32 size, const Endpo
     }
     log(QStringLiteral("endpoint hint: target at %1").arg(udp.toString()));
     hub().endpointKnown(*a, udp);
+    // the served node's IPv6 endpoint: our punch opens our firewall for its handoff
+    if (const Endpoint udp6 = parseExtUdp6(data + kHintSize, size - kHintSize, kExtServedUdp6); udp6.port() != 0)
+        hub().addHintedUdp6(*a, udp6);
 }
 
 void KadBuddyNatPath::onBuddyRelay(const Endpoint& requester, const uint8* data, uint32 size,
@@ -159,6 +189,15 @@ void KadBuddyNatPath::onBuddyRelay(const Endpoint& requester, const uint8* data,
     std::memcpy(h.buddyID.data(), data, 16);       // buddy ID as the requester sent it
     std::memcpy(h.fileHash.data(), data + 50, 16);
     h.udp = served.udp;
+    constexpr uint32 kBlockAt = kEnvelopeSize + kEnvelopeTailSize;
+    if (size > kBlockAt) {
+        bool reads = false;
+        const bool ok = walkBlock(data + kBlockAt, size - kBlockAt,
+                                  [&](uint8 type, const uint8*, uint8) { reads |= type == kExtReadsHintBlock; });
+        h.readsBlock = ok && reads;
+        h.hasUdp6 = parseExtUdp6(data + kBlockAt, size - kBlockAt).port() != 0;
+    }
+    h.block = hintBlock(served.block, h);
     h.atMs = env().now();
     sendHint(h, served.connectOptions);
     env().sendPeerUdp(std::make_unique<Packet>(OP_HOLEPUNCH, 0, OP_EMULEPROT), requester, nullptr);
@@ -190,13 +229,17 @@ void KadBuddyNatPath::onServedRefresh(const ServedPeer& served)
     if (served.udp.port() == 0)
         return;
     for (SentHint& h : m_sentHints) {
-        if (h.servedHash != served.hash || h.udp == served.udp)
+        if (h.servedHash != served.hash)
+            continue;
+        const QByteArray block = hintBlock(served.block, h);
+        if (h.udp == served.udp && h.block == block)
             continue;
         if (!env().admit(h.requester.address()))
             continue;
-        log(QStringLiteral("served client moved %1 -> %2, hint again to %3")
-                .arg(h.udp.toString(), served.udp.toString(), h.requester.toString()));
+        log(QStringLiteral("served client %1 -> %2, %3 block bytes, hint again to %4")
+                .arg(h.udp.toString(), served.udp.toString()).arg(block.size()).arg(h.requester.toString()));
         h.udp = served.udp;
+        h.block = block;
         sendHint(h, served.connectOptions);
     }
 }
@@ -257,28 +300,49 @@ bool KadBuddyNatPath::onRendezvous(const Endpoint& requester, const uint8* data,
     return a != nullptr;
 }
 
-Endpoint KadBuddyNatPath::parseExtUdp6(const uint8* data, uint32 size)
+Endpoint KadBuddyNatPath::parseExtUdp6(const uint8* data, uint32 size, uint8 wanted)
 {
     Endpoint found;
-    uint32 pos = 0;
-    while (pos < size) {
-        if (size - pos < 2)
-            return {};
-        const uint8 type = data[pos];
-        const uint8 len = data[pos + 1];
-        pos += 2;
-        if (len > size - pos)
-            return {};                         // runs past the end: ignore the whole block
+    const bool ok = walkBlock(data, size, [&](uint8 type, const uint8* value, uint8 len) {
         // a longer value may grow later: read our 18 bytes
-        if (type == kExtUdp6 && len >= kExtUdp6Size && found.port() == 0) {
-            const Address addr = Address::fromIPv6Bytes(data + pos);
-            const uint16 port = peekUInt16(data + pos + 16);
-            if (addr.isIPv6() && isGoodIP(addr) && port != 0)
-                found = Endpoint(addr, port);
-        }
-        pos += len;
-    }
-    return found;
+        if (type != wanted || len < kExtUdp6Size || found.port() != 0)
+            return;
+        const Address addr = Address::fromIPv6Bytes(value);
+        const uint16 port = peekUInt16(value + 16);
+        if (addr.isIPv6() && isGoodIP(addr) && port != 0)
+            found = Endpoint(addr, port);
+    });
+    return ok ? found : Endpoint();
+}
+
+QByteArray KadBuddyNatPath::extUdp6(uint8 type, const Endpoint& udp6)
+{
+    if (!udp6.address().isIPv6() || udp6.port() == 0)
+        return {};
+    QByteArray out(2 + kExtUdp6Size, '\0');
+    auto* p = reinterpret_cast<uint8*>(out.data());
+    p[0] = type;
+    p[1] = kExtUdp6Size;
+    std::memcpy(p + 2, udp6.address().ipv6Bytes().data(), 16);
+    pokeUInt16(p + 18, udp6.port());
+    return out;
+}
+
+QByteArray KadBuddyNatPath::servedBlock(const uint8* data, uint32 size)
+{
+    QByteArray out = extUdp6(kExtServedUdp6, parseExtUdp6(data, size, kExtServedUdp6));
+    if (size <= kMaxServedBlock)
+        out.append(elementsWithout(kExtServedUdp6, data, size));
+    return out;
+}
+
+QByteArray KadBuddyNatPath::hintBlock(const QByteArray& served, const SentHint& reader)
+{
+    if (!reader.readsBlock || served.isEmpty())
+        return {};
+    return reader.hasUdp6 ? served
+                          : elementsWithout(kExtServedUdp6, reinterpret_cast<const uint8*>(served.constData()),
+                                            static_cast<uint32>(served.size()));
 }
 
 bool KadBuddyNatPath::isRendezvousEnvelope(const uint8* data, uint32 size)
@@ -288,7 +352,8 @@ bool KadBuddyNatPath::isRendezvousEnvelope(const uint8* data, uint32 size)
 
 void KadBuddyNatPath::sendHint(const SentHint& h, uint8 connectOptions)
 {
-    auto hint = std::make_unique<Packet>(OP_NATT_ENDPOINT_HINT, kHintSize, OP_EMULEPROT);
+    auto hint = std::make_unique<Packet>(OP_NATT_ENDPOINT_HINT,
+                                         kHintSize + static_cast<uint32>(h.block.size()), OP_EMULEPROT);
     auto* out = reinterpret_cast<uint8*>(hint->pBuffer);
     out[0] = kHintVersion;
     std::memcpy(out + 1, h.servedHash.data(), 16);
@@ -297,6 +362,8 @@ void KadBuddyNatPath::sendHint(const SentHint& h, uint8 connectOptions)
     pokeUInt32(out + 49, h.udp.address().toNetworkUint32());
     pokeUInt16(out + 53, h.udp.port());
     out[55] = connectOptions;
+    if (!h.block.isEmpty())
+        std::memcpy(out + kHintSize, h.block.constData(), static_cast<size_t>(h.block.size()));
     env().sendPeerUdp(std::move(hint), h.requester, nullptr);
 }
 

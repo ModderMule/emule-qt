@@ -31,6 +31,10 @@ enum class IndexerKind : quint8 {
 [[nodiscard]] QString indexerKindToString(IndexerKind kind);
 [[nodiscard]] IndexerKind indexerKindFromString(const QString& text);
 
+/// Same scheme, host and port (default ports filled in). A stored key or password must not
+/// follow an account to another origin. An unusable URL only equals itself.
+[[nodiscard]] bool sameUrlOrigin(const QString& a, const QString& b);
+
 /// An indexer account. Plain value type — copied freely, no identity of its own
 /// beyond `name`.
 struct IndexerConfig {

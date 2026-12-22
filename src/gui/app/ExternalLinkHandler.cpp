@@ -43,6 +43,7 @@
 #include <QEvent>
 #include <QFileOpenEvent>
 #include <QMessageBox>
+#include <QPointer>
 #include <QTimer>
 #include <QPushButton>
 #include <QUrl>
@@ -85,18 +86,17 @@ void ExternalLinkHandler::setIpcClient(IpcClient* ipc)
     if (ipc) {
         // Also fires on every later reconnect, which costs nothing: with the queue empty
         // flushPending() returns immediately.
-        connect(ipc, &IpcClient::connected, this, &ExternalLinkHandler::flushPending,
-                Qt::UniqueConnection);
-        connect(ipc, &IpcClient::ed3kBootstrapAsk, this, &ExternalLinkHandler::askBootstrapSource,
-                Qt::UniqueConnection);
+        // Queued: these may ask, and a dialog inside the push would stop all IPC
+        constexpr auto queued = Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection);
+        connect(ipc, &IpcClient::connected, this, &ExternalLinkHandler::flushPending, queued);
+        connect(ipc, &IpcClient::ed3kBootstrapAsk, this, &ExternalLinkHandler::askBootstrapSource, queued);
         // ed3k sets: a website that is none (name.md §6.1), a new version to take (file-set.md §5.3)
         // member slot: UniqueConnection asserts on a lambda
-        connect(ipc, &IpcClient::ed3kSetOffered, this, &ExternalLinkHandler::onEd3kSetOffered,
-                Qt::UniqueConnection);
+        connect(ipc, &IpcClient::ed3kSetOffered, this, &ExternalLinkHandler::onEd3kSetOffered, queued);
         connect(ipc, &IpcClient::ed3kJoinFilesAsked, this, &ExternalLinkHandler::askEd3kJoinFiles, Qt::UniqueConnection);
         connect(ipc, &IpcClient::ed3kSetVersion, this, &ExternalLinkHandler::tellEd3kSetVersion, Qt::UniqueConnection);
         // subscription.md §5.1: a bought pass of several scopes waits for the user's word
-        connect(ipc, &IpcClient::ed3kPaidScopesWarn, this, &ExternalLinkHandler::askEd3kPassScopes, Qt::UniqueConnection);
+        connect(ipc, &IpcClient::ed3kPaidScopesWarn, this, &ExternalLinkHandler::askEd3kPassScopes, queued);
         // name.md §6.6: a page posted to a website: the user says yes before anything is signed
         connect(ipc, &IpcClient::ed3kSitePost, this, &ExternalLinkHandler::askEd3kSitePost, Qt::UniqueConnection);
         // §9.3: ed3k:pass links pasted by hand (Paste Links, Transfers) come here too
@@ -334,7 +334,7 @@ void ExternalLinkHandler::openNow(const QString& link, bool askKnown)
 
     // Manual: the user clicked or typed this link, so a completed or cancelled file is a
     // genuine re-download request and is left alone.
-    MainWindow* window = m_mainWindow;
+    const QPointer<MainWindow> window = m_mainWindow;
     Ed2kLinkImporter::importLinks(
         link, m_ipc, window,
         Ed2kLinkImporter::Source::Manual,
@@ -536,12 +536,13 @@ void ExternalLinkHandler::openEd3kSet(const QString& link, bool noWebsite)
         return;
     }
     const int policy = choice->policy;
-    IpcClient* ipc = m_ipc;
+    const QPointer<IpcClient> ipc = m_ipc;
     m_ipc->followEd3kSet(link, policy, choice->exts, choice->dir, [window, ipc, policy](const Ipc::IpcMessage& reply) {
         if (!reply.fieldBool(0)) {
             const QString why = reply.fieldMap(1).value(QStringLiteral("error")).toString();
             if (window)
-                PlainMessageBox::warning(window, tr("ed3k set"), why.isEmpty() ? tr("The set could not be followed.") : why);
+                ScrollMessageBox::open(QMessageBox::Warning, window, tr("ed3k set"),
+                                       why.isEmpty() ? tr("The set could not be followed.") : why, Qt::PlainText);
             return;
         }
         if (!window)
@@ -562,7 +563,7 @@ void ExternalLinkHandler::watchEd3kLive(const QString& link)
         return;
     }
     QPointer<MainWindow> window = m_mainWindow;
-    IpcClient* ipc = m_ipc;
+    const QPointer<IpcClient> ipc = m_ipc;
     // shown as a channel file's watch is (Ed3kLiveWatch, batch 14); was inline:
     //     if (!reply.fieldBool(0)) { QMessageBox::warning(window, tr("ed3k live stream"), why or
     //         tr("The stream could not be watched.")); return; }
@@ -653,7 +654,7 @@ void ExternalLinkHandler::tellEd3kSetVersion(const Ipc::IpcMessage& msg)
     QPushButton* show = box->addButton(tr("Show"), QMessageBox::AcceptRole);
     box->addButton(tr("Later"), QMessageBox::RejectRole);
     QPointer<MainWindow> window = m_mainWindow;
-    IpcClient* ipc = m_ipc;
+    const QPointer<IpcClient> ipc = m_ipc;
     connect(box, &QMessageBox::buttonClicked, this, [window, ipc, show, id](QAbstractButton* b) {
         if (b == show && window && ipc)
             Ed3kSetsDialog::showDialog(window, ipc)->selectSet(id);
@@ -701,7 +702,8 @@ void ExternalLinkHandler::openEd3kNode(const QString& link)
     m_ipc->sendRequest(std::move(msg), [window](const Ipc::IpcMessage& reply) {
         if (reply.type() == Ipc::IpcMsgType::Result && reply.fieldBool(0))
             return;
-        PlainMessageBox::warning(window, tr("ed3k node"), tr("The node was not used.\n\n%1").arg(replyError(reply)));
+        ScrollMessageBox::open(QMessageBox::Warning, window, tr("ed3k node"),
+                               tr("The node was not used.\n\n%1").arg(replyError(reply)), Qt::PlainText);
     });
 }
 
@@ -743,7 +745,8 @@ void ExternalLinkHandler::addEd3kCache(const QString& link)
             logInfo(QStringLiteral("ed3k cache server %1 added").arg(host));
             return;
         }
-        PlainMessageBox::warning(window, tr("ed3k cache server"), tr("The cache server was not added.\n\n%1").arg(replyError(reply)));
+        ScrollMessageBox::open(QMessageBox::Warning, window, tr("ed3k cache server"),
+                               tr("The cache server was not added.\n\n%1").arg(replyError(reply)), Qt::PlainText);
     });
 }
 

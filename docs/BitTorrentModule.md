@@ -29,7 +29,8 @@ Only `BtSession.h`, `BtTypes.h`, `BtJoin.h` and `BtIds.h` are free of libtorrent
   because older configs stored the old default `enabled: false`.
 - Pushes: `PushTorrentAdded/Removed/Finished`, `PushBtStatus` uncoalesced,
   `PushTorrentUpdate` coalesced per id (250 ms).
-- State: `<config>/BT/session.dat` (DHT state), `<config>/BT/resume/<id>.fastresume`,
+- State: `<config>/BT/session.dat` (DHT nodes + when a session last had some; SOCKS5 looks the start servers up
+  only without nodes or with ones older than `dhtNodesMaxAgeDays`, yaml only, 30), `<config>/BT/resume/<id>.fastresume`,
   written atomically; resume data every 5 min for changed torrents and at stop.
 - CLI: `emulecored --add-torrent <file|magnet>`.
 - Port: mapped by the app's PortMapper (`PortMapPurpose::BtTcp/BtUdp`, needs UPnP on and
@@ -74,7 +75,9 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
   A changed default moves only the torrents still on the old one.
   Applies to running uploads: `fix-upload-slot-limits.patch` closes the slots above a lowered
   per-torrent limit (slowest peers first), keeps optimistic unchokes inside it and refills free
-  slots while the session limit is 0. `allowed_fast_set_size` = 0: libtorrent's default gives
+  slots while the session limit is 0. `fix-upload-slot-rotation.patch`: also with session limit 0
+  a torrent's own slots go to its best peers (`seed_choking_algorithm`), a fifth of them (at least
+  one) in turn to peers that wait. `allowed_fast_set_size` = 0: libtorrent's default gives
   every peer 5 pieces without a slot. Peers on the local network need no slot (its default, kept).
 - Who gets the slots (#330, defaults as qBittorrent). YAML only, read at start:
   `bittorrent.seedChokingAlgorithm` 0 = round robin (libtorrent's default: a peer loses its

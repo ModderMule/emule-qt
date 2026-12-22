@@ -164,6 +164,31 @@ void BackgroundFileWriter::flushUnder(const QString& dir)
     });
 }
 
+BackgroundFileWriter::Queued BackgroundFileWriter::queuedUnder(const QString& dir) const
+{
+    const QString prefix = QDir::cleanPath(dir) + u'/';
+    Queued out;
+    const auto add = [&](const QString& path, const Job& job) {
+        for (const QString& other : job.removes)
+            if (other.startsWith(prefix))
+                out.removals << other;
+        if (path.startsWith(prefix))
+            (job.removesPath ? out.removals : out.writes) << path;
+    };
+    std::lock_guard lock(m_mutex);
+    for (const auto& [path, job] : m_jobs)
+        add(path, job);
+    for (const Lane& lane : m_lanes) {
+        // queued again meanwhile: that job decides
+        if (lane.writing && !m_jobs.contains(*lane.writing))
+            add(*lane.writing, lane.writingJob);
+        for (const QString& path : lane.late.paths())
+            if (path.startsWith(prefix))
+                out.removals << path;
+    }
+    return out;
+}
+
 bool BackgroundFileWriter::failed(const QString& path) const
 {
     std::lock_guard lock(m_mutex);

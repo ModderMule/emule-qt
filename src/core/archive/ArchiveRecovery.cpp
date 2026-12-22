@@ -11,7 +11,8 @@
 #include "files/PartFile.h"
 #include "utils/Log.h"
 
-#include <QThread>
+#include "utils/DiskPool.h"
+#include <QPointer>
 
 
 
@@ -696,19 +697,25 @@ void ArchiveRecovery::recoverToCopyAsync(PartFile* partFile, const QString& outD
     }
     partFile->setRecoveringArchive(true);
 
-    auto* thread = QThread::create([partFile, outDir, cb = std::move(callback)]() {
-        const QString path = recoverToCopy(partFile, outDir);
-        partFile->setRecoveringArchive(false);
-        if (cb)
-            cb(path);
+    // all read here: the download may be gone before the copy is done
+    // was: read and marked on a thread of its own, through the bare pointer
+    std::vector<Gap> filled;
+    partFile->getFilledArray(filled);
+    diskPool().start([alive = QPointer<QObject>(partFile->partNotifier()), partFile, path = partFile->partDataPath(), filled = std::move(filled),
+                      size = static_cast<uint64>(partFile->fileSize()), outDir,
+                      base = QFileInfo(partFile->fileName()).completeBaseName(), cb = std::move(callback)]() mutable {
+        const QString copy = recoverFile(path, filled, size, outDir, base);
+        postToMainThread([alive, partFile, copy, cb = std::move(cb)] {
+            if (alive)
+                partFile->setRecoveringArchive(false);
+            if (cb)
+                cb(copy);
+        });
     });
-    thread->setObjectName(QStringLiteral("ArchiveRecoveryThread"));
-    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    thread->start();
 }
 
-void ArchiveRecovery::recoverAsync(PartFile* partFile, bool preview,
-                                    bool createCopy,
+void ArchiveRecovery::recoverAsync(PartFile* partFile, bool /*preview*/,
+                                    bool /*createCopy*/,
                                     std::function<void(bool)> callback)
 {
     if (!partFile) {
@@ -724,18 +731,10 @@ void ArchiveRecovery::recoverAsync(PartFile* partFile, bool preview,
         return;
     }
 
-    partFile->setRecoveringArchive(true);
-
-    auto* thread = QThread::create([partFile, preview, createCopy, cb = std::move(callback)]() {
-        bool result = recover(partFile, preview, createCopy);
-        partFile->setRecoveringArchive(false);
+    recoverToCopyAsync(partFile, {}, [cb = std::move(callback)](const QString& path) {
         if (cb)
-            cb(result);
+            cb(!path.isEmpty());
     });
-
-    thread->setObjectName(QStringLiteral("ArchiveRecoveryThread"));
-    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    thread->start();
 }
 
 } // namespace eMule

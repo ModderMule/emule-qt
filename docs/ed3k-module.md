@@ -316,7 +316,9 @@ follows `verbose` or `kadVerboseLog`.
   `GetEd3kStatus`: state, node ID, address class, router; Session (rates, connections,
   contacts, bans, traffic with file/other shares, Kad lookups/records, the upload queue);
   Cumulative (`Ed3kCounters`: traffic, avg/max rates, up/down time, peaks; sampled each
-  second by `Ed3kBridge::sampleCounters`, banked in prefs `cumEd3k`); Credits (state, address, balance, account, receipts, priority turns, stake). Hidden for a
+  second by `Ed3kBridge::sampleCounters`, banked in prefs `cumEd3k`); Clients Reached in both
+  scopes (distinct nodes connected over IPv4 / IPv6: `ed3k_reached_take` into `RouteCensus`,
+  `routecensus.dat`); Credits (state, address, balance, account, receipts, priority turns, stake). Hidden for a
   core without ed3k.
 - **GUI.** `MainWindow` shows an `ed3k:` label next to Kad's in the status bar, in Kad's
   style: "Connected", "Connected (Firewalled)" (no family open, no router duty) or

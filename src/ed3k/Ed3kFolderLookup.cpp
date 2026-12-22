@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <set>
 #include <utility>
 
 namespace eMule::ed3k {
@@ -97,6 +98,7 @@ void Ed3kFolderLookup::start()
     if (m_started || !m_session.isRunning())
         return;
     beginStart();
+    dropBanned();
 }
 
 void Ed3kFolderLookup::stop()
@@ -208,6 +210,7 @@ bool Ed3kFolderLookup::listFor(const QString& url, Done done)
 
 std::optional<Ed3kHosterJoin::KnownFile> Ed3kFolderLookup::knownFile(const QString& url) const
 {
+    // was: none while off; callers ask only for links they look up (a link's own choice)
     if (m_known.isEmpty())
         return std::nullopt;
     const auto it = m_known.constFind(idOf(url));
@@ -533,8 +536,11 @@ void Ed3kFolderLookup::remember(const Candidate& c, const Candidate::File& f, co
         m_known.erase(oldest);
     }
     Known& k = m_known[id];
-    // a link the hoster itself named stays one
-    const bool own = ownLink || k.file.ownLink;
+    // what a list says of a link the hoster itself names wins over a list nobody could compare
+    if (!ownLink && k.file.ownLink && nowMs() - k.at <= kKeepMs)
+        return;
+    // was: || k.file.ownLink; a list nobody could compare then took over the trust of an expired entry
+    const bool own = ownLink;
     k.manifest = c.manifest;
     k.file = {f.root, f.size, f.name, c.publishers, own};
     k.others = own ? QStringList() : f.links;
@@ -565,8 +571,22 @@ void Ed3kFolderLookup::adopt(QHash<QByteArray, Known> saved)
     for (auto it = m_known.cbegin(); it != m_known.cend(); ++it)
         saved.insert(it.key(), it.value());
     m_known = std::move(saved);
+    dropBanned();
     if (m_dirty)
         m_save.start();
+}
+
+void Ed3kFolderLookup::dropBanned()
+{
+    const auto banned = m_known.isEmpty() ? std::set<ffi::Key32>() : m_session.bannedPublishers();
+    if (banned.empty())
+        return;
+    const auto gone = m_known.removeIf([&banned](QHash<QByteArray, Known>::iterator it) {
+        auto& p = it.value().file.publishers;
+        return std::erase_if(p, [&banned](const ffi::Key32& k) { return banned.contains(k); }) > 0 && p.empty();
+    });
+    if (gone > 0)
+        changed();
 }
 
 QByteArray Ed3kFolderLookup::idOf(const QString& url)

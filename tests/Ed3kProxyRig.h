@@ -285,9 +285,15 @@ class DownloadSide {
 public:
     ~DownloadSide() { down(); }
 
+    /// A silent connection ends after this many seconds, 0 = 30 as in production. Below 20 (the
+    /// keepalive) only while nothing waits on a silent stream.
+    std::uint32_t idleS = 0;
+
     bool up(const QString& dir, Ed3kResolver* resolver, const FakeLedger& ledger, const Ed3kSession& hub)
     {
-        if (!session.start(rigSettings(dir, ledger.url())))
+        Ed3kSettings settings = rigSettings(dir, ledger.url());
+        settings.idleS = idleS;
+        if (!session.start(settings))
             return false;
         credit = std::make_unique<Ed3kCredit>(session, dir);
         credit->setConfig(testChain(), 1);

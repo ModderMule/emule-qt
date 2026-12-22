@@ -169,6 +169,8 @@ public:
     [[nodiscard]] const KadCounters& kadSession() const { return m_kadSession; }
     [[nodiscard]] NattCounters& nattSession();
     [[nodiscard]] const NattCounters& nattSession() const { return m_nattSession; }
+    [[nodiscard]] Ed2kRouteCounters& ed2kRouteSession();
+    [[nodiscard]] const Ed2kRouteCounters& ed2kRouteSession() const { return m_ed2kRouteSession; }
     [[nodiscard]] BtCounters& btSession();
     [[nodiscard]] const BtCounters& btSession() const { return m_btSession; }
     [[nodiscard]] HosterCounters& hosterSession();
@@ -365,6 +367,7 @@ public:
         IndexerCounters indexer;
         KadCounters kad;
         NattCounters natt;
+        Ed2kRouteCounters ed2kRoute;
         BtCounters bt;
         HosterCounters hoster;
         Ed3kCounters ed3k;
@@ -459,6 +462,7 @@ private:
     IndexerCounters m_indexerSession;
     KadCounters m_kadSession;
     NattCounters m_nattSession;
+    Ed2kRouteCounters m_ed2kRouteSession;
     BtCounters m_btSession;
     HosterCounters m_hosterSession;
     Ed3kCounters m_ed3kSession;

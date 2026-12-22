@@ -5,6 +5,7 @@
 ///
 /// A room link with `s` is a credential (§1.3): never logged, never in an error line.
 
+#include "utils/AsyncMessageBox.h"
 #include "utils/Clipboard.h"
 #include "dialogs/FitDialog.h"
 #include "panels/IrcPanel.h"
@@ -1426,12 +1427,13 @@ void IrcPanel::admitEd3kMember(const QString& room, const QString& memberKey)
         }
         const QString text = r.fieldMap(1).value(QStringLiteral("admit")).toString();
         Clipboard::setText(text);
-        QMessageBox box(QMessageBox::Information, tr("Admit"),
-                        tr("The admit is in the clipboard. Hand it to the newcomer, who imports it "
-                           "(Rooms (ed3k) tab, Import admit)."),
-                        QMessageBox::Ok, self);
-        box.setDetailedText(text);
-        box.exec();
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Admit"),
+                                    tr("The admit is in the clipboard. Hand it to the newcomer, who imports it "
+                                       "(Rooms (ed3k) tab, Import admit)."),
+                                    QMessageBox::Ok, self);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setDetailedText(text);
+        ModalHost::open(box);
     });
 }
 
@@ -1659,7 +1661,7 @@ void IrcPanel::ed3kRoomFailed(const QString& what, const IpcMessage& reply)
     const QString why = reply.isValid() ? errorText(reply.fieldMap(1).value(QStringLiteral("error")).toInteger())
                                         : tr("no core connection");
     appendInfo(m_statusKey, QStringLiteral("* %1: %2").arg(what, why), IrcRouting::LineColor::Notice);
-    QMessageBox::warning(this, tr("ed3k room"), QStringLiteral("%1: %2").arg(what, why));
+    AsyncMessageBox::warning(this, tr("ed3k room"), QStringLiteral("%1: %2").arg(what, why));
 }
 
 QString IrcPanel::ed3kNick() const

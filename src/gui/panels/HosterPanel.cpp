@@ -7,6 +7,7 @@
 #include "dialogs/AddLinksDialog.h"
 #include "dialogs/ArchiveContentsDialog.h"
 #include "dialogs/FitDialog.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/Log.h"
 
 #include "app/IpcClient.h"
@@ -48,6 +49,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCborArray>
+#include <QPointer>
 #include <QSet>
 #include <QCheckBox>
 #include <QClipboard>
@@ -470,6 +472,15 @@ HosterPanel::HosterPanel(QWidget* parent)
     bar->addWidget(title);
     m_statusLabel = new QLabel(this);
     bar->addWidget(m_statusLabel, 1);
+    // same place as in the Link Grabber
+    m_findCheck = new QCheckBox(tr("Find links on ed3k"), this);
+    m_findCheck->setObjectName(QStringLiteral("hosterFindOnEd3k"));
+    m_findCheck->setToolTip(tr("Asks the ed3k network for the file behind each link; a known file also comes from ed3k users. "
+                               "Unfinished downloads ask again every hour. Off: no link is looked up, in the Link Grabber too."));
+    m_findCheck->setChecked(m_findOnEd3k);
+    connect(m_findCheck, &QCheckBox::clicked, this, &HosterPanel::sendFindOnEd3k);
+    connect(m_grabber, &LinkGrabberPanel::findOnEd3kClicked, this, &HosterPanel::sendFindOnEd3k);
+    bar->addWidget(m_findCheck);
     auto* addBtn = new QPushButton(menuIcon("ListAdd.ico"), tr("Add Links..."), this);
     addBtn->setToolTip(tr("Links to files at hosters, one per line"));
     bar->addWidget(addBtn);
@@ -493,6 +504,7 @@ HosterPanel::HosterPanel(QWidget* parent)
     m_filterBar->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     filterRow->addWidget(m_filterBar);
     m_showCache = new QCheckBox(tr("Show proxy downloads"), this);
+    m_showCache->setObjectName(QStringLiteral("hosterShowProxyCache"));
     m_showCache->setToolTip(tr("Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only"));
     m_showCache->setChecked(theUiState.showHosterProxyCache());
     m_showCache->setVisible(thePrefs.showExtControls());
@@ -636,7 +648,9 @@ void HosterPanel::setIpcClient(IpcClient* ipc)
     connect(m_ipc, &IpcClient::hosterItemRemoved, this, [this](const IpcMessage& msg) { removeRow(msg.field(0).toInteger()); });
     connect(m_ipc, &IpcClient::hosterPuzzleAsked, this, &HosterPanel::onPuzzle);
     connect(m_ipc, &IpcClient::hosterAccountChecked, this, &HosterPanel::onAccountChecked);
-    connect(m_ipc, &IpcClient::hosterLinksExpanded, this, &HosterPanel::onLinks);
+    // its dialogs are modal: run them outside the IPC socket's readyRead, which Qt does not
+    // emit again while inside it, so no reply (next Click'n'Load post) could arrive
+    connect(m_ipc, &IpcClient::hosterLinksExpanded, this, &HosterPanel::onLinks, Qt::QueuedConnection);
     connect(m_ipc, &IpcClient::ed3kStatusChanged, this, [this](const IpcMessage& msg) { applyStatus(msg.fieldMap(0)); });
     connect(m_ipc, &IpcClient::proxyCacheChanged, this, [this](const IpcMessage& msg) {
         applyProxyCache(msg.fieldMap(0).value(QStringLiteral("rows")).toArray());
@@ -725,9 +739,9 @@ void HosterPanel::addLinks(const QList<QStringList>& files, const QString& packa
     IpcMessage req = addLinksRequest(files, package, packageId, passwords, paused, destDir, remember);
     if (req.field(1).toArray().isEmpty())
         return;
-    m_ipc->sendRequest(std::move(req), [this](const IpcMessage& r) {
-        if (!r.fieldBool(0))
-            QMessageBox::warning(this, tr("Hoster links"), r.fieldMap(1).value(QStringLiteral("error")).toString());
+    m_ipc->sendRequest(std::move(req), [self = QPointer<HosterPanel>(this)](const IpcMessage& r) {
+        if (self && r.isValid() && !r.fieldBool(0))
+            AsyncMessageBox::warning(self, tr("Hoster links"), r.fieldMap(1).value(QStringLiteral("error")).toString());
     });
 }
 
@@ -794,7 +808,7 @@ void HosterPanel::openContainerData(const QString& name, const QByteArray& conta
     QPointer<HosterPanel> self(this);
     m_ipc->sendRequest(std::move(req), [self](const IpcMessage& r) {
         if (self && r.isValid() && !r.fieldBool(0))
-            QMessageBox::warning(self, tr("Open DLC"), r.fieldMap(1).value(QStringLiteral("error")).toString());
+            AsyncMessageBox::warning(self, tr("Open DLC"), r.fieldMap(1).value(QStringLiteral("error")).toString());
     });
 }
 
@@ -902,9 +916,9 @@ void HosterPanel::promptArchivePassword(const QList<qint64>& ids)
             req.append(id);
             req.append(QStringLiteral("password"));
             req.append(text);
-            m_ipc->sendRequest(std::move(req), [this, failed, n = int(targets.size())](const IpcMessage& r) {
-                if (r.isValid() && !r.fieldBool(0) && ++*failed == n)
-                    QMessageBox::warning(this, tr("Set Password"), tr("The download no longer waits for a password."));
+            m_ipc->sendRequest(std::move(req), [self = QPointer<HosterPanel>(this), failed, n = int(targets.size())](const IpcMessage& r) {
+                if (self && r.isValid() && !r.fieldBool(0) && ++*failed == n)
+                    AsyncMessageBox::warning(self, tr("Set Password"), tr("The download no longer waits for a password."));
             });
         }
     });
@@ -1328,6 +1342,7 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     QList<qint64> prioPackages;
     QList<qint64> prioItems;
     QSet<int> prioNow;
+    gui::HosterFindNow findNow;
     for (const QTreeWidgetItem* r : selection) {
         if (r->data(ColName, kServedRole).toBool())
             continue;
@@ -1335,14 +1350,20 @@ void HosterPanel::showContextMenu(const QPoint& pos)
         const qint64 pkgId = r->data(ColName, kPackageIdRole).toLongLong();
         if (itemId == 0 && pkgId > 0 && pkgId < kCacheBase && r->childCount() > 0) {
             prioPackages << pkgId;
-            prioNow << int(m_items.value(r->child(0)->data(ColName, kItemIdRole).toLongLong())
-                               .value(QStringLiteral("packagePriority")).toInteger());
+            const QCborMap first = m_items.value(r->child(0)->data(ColName, kItemIdRole).toLongLong());
+            prioNow << int(first.value(QStringLiteral("packagePriority")).toInteger());
+            findNow.add(int(first.value(QStringLiteral("packageFind")).toInteger()), 0);
         } else if (itemId > 0 && itemId < kCacheBase && m_items.contains(itemId) && !prioItems.contains(itemId)) {
             prioItems << itemId;
-            prioNow << int(m_items.value(itemId).value(QStringLiteral("priority")).toInteger());
+            const QCborMap it = m_items.value(itemId);
+            prioNow << int(it.value(QStringLiteral("priority")).toInteger());
+            findNow.add(int(it.value(QStringLiteral("find")).toInteger()), int(it.value(QStringLiteral("packageFind")).toInteger()));
         }
     }
     QActionGroup* prioGroup = gui::addHosterPriorityMenu(menu, prioNow, !prioPackages.isEmpty() || !prioItems.isEmpty());
+    // its own "Find links on ed3k": "Show more controls" only
+    QActionGroup* findGroup = thePrefs.showExtControls()
+        ? gui::addHosterFindMenu(menu, findNow, m_findOnEd3k, !prioPackages.isEmpty() || !prioItems.isEmpty()) : nullptr;
     // hoster proxies (proxy.md): only with the switch on, or for what uses them already
     QList<qint64> proxyIds;
     QList<qint64> proxyStopIds;
@@ -1437,7 +1458,9 @@ void HosterPanel::showContextMenu(const QPoint& pos)
             a->setEnabled(false);
     QAction* chosen = menu.exec(m_tree->viewport()->mapToGlobal(pos));
     if (chosen && chosen->actionGroup() == prioGroup)
-        setPriority(prioPackages, prioItems, chosen->data().toInt());
+        sendValue(prioPackages, QStringLiteral("packagePriority"), prioItems, QStringLiteral("priority"), chosen->data().toInt());
+    else if (chosen && findGroup && chosen->actionGroup() == findGroup)
+        sendValue(prioPackages, QStringLiteral("packageFind"), prioItems, QStringLiteral("find"), chosen->data().toInt());
     else if (chosen == preview && previewId != 0)
         previewItem(previewId);
     else if (chosen == pause)
@@ -1502,11 +1525,12 @@ void HosterPanel::act(const QString& op)
     m_ipc->sendRequest(std::move(req));
 }
 
-void HosterPanel::setPriority(const QList<qint64>& packages, const QList<qint64>& items, int priority)
+void HosterPanel::sendValue(const QList<qint64>& packages, const QString& packageOp, const QList<qint64>& items,
+                            const QString& itemOp, int value)
 {
     if (!m_ipc)
         return;
-    const auto send = [this, priority](const QList<qint64>& ids, const QString& op) {
+    const auto send = [this, value](const QList<qint64>& ids, const QString& op) {
         if (ids.isEmpty())
             return;
         QCborArray list;
@@ -1515,11 +1539,11 @@ void HosterPanel::setPriority(const QList<qint64>& packages, const QList<qint64>
         IpcMessage req(IpcMsgType::HosterAction);
         req.append(list);
         req.append(op);
-        req.append(qint64(priority));
+        req.append(qint64(value));
         m_ipc->sendRequest(std::move(req));
     };
-    send(packages, QStringLiteral("packagePriority"));
-    send(items, QStringLiteral("priority"));
+    send(packages, packageOp);
+    send(items, itemOp);
 }
 
 void HosterPanel::proxyDownload(const QList<qint64>& ids)
@@ -1751,10 +1775,7 @@ void HosterPanel::onLinks(const IpcMessage& msg)
         return;
     }
     if (msg.field(0).toInteger() == 0 && msg.field(2).isMap()) {
-        // its dialog is modal: run it outside the IPC socket's readyRead, which Qt does not
-        // emit again while inside it, so no reply (next Click'n'Load post) could arrive
-        QMetaObject::invokeMethod(this, [this, c = msg.fieldMap(2), links] { onContainer(c, links); },
-                                  Qt::QueuedConnection);
+        onContainer(msg.fieldMap(2), links);
         return;
     }
     if (links.isEmpty())
@@ -1824,6 +1845,7 @@ void HosterPanel::applyStatus(const QCborMap& st)
     m_grabAll = h.value(QStringLiteral("grabAll")).toBool();
     m_grabber->setDeepCrawl(h.value(QStringLiteral("deepCrawl")).toBool());
     setGrabberOn(h.value(QStringLiteral("linkGrabber")).toBool());
+    showFindOnEd3k(h.value(QStringLiteral("findOnEd3k")).toBool(true));
     m_proxyBuy = int(h.value(QStringLiteral("proxyBuy")).toInteger(m_proxyBuy));
     if (const bool watch = h.value(QStringLiteral("clipboard")).toBool(); watch != m_watchClipboard) {
         m_watchClipboard = watch;
@@ -1940,6 +1962,31 @@ void HosterPanel::pasteLinks(const QStringList& links)
         return;
     }
     addLinks(links);
+}
+
+void HosterPanel::showFindOnEd3k(bool on)
+{
+    m_findOnEd3k = on;
+    m_findCheck->setChecked(on);
+    m_grabber->setFindOnEd3k(on);
+}
+
+void HosterPanel::sendFindOnEd3k(bool on)
+{
+    const bool before = m_findOnEd3k;
+    showFindOnEd3k(on);   // the other tab's box too
+    if (!m_ipc || !m_ipc->isConnected()) {
+        showFindOnEd3k(before);
+        return;
+    }
+    IpcMessage req(IpcMsgType::SetPreferences);
+    req.append(QStringLiteral("ed3kHosterFindOnEd3k"));
+    req.append(on);
+    const QPointer<HosterPanel> self(this);
+    m_ipc->sendRequest(std::move(req), [self, before](const IpcMessage& r) {
+        if (self && !r.fieldBool(0))
+            self->showFindOnEd3k(before);
+    });
 }
 
 void HosterPanel::setGrabberOn(bool on)

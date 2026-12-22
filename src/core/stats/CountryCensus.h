@@ -9,7 +9,8 @@
 /// in it. The country is the one the address resolved to when it was seen.
 ///
 /// The cumulative view is banked ∪ session and written absolutely, so saving
-/// twice changes nothing. Subclasses: kad::KadNodeCensus, ClientCensus.
+/// twice changes nothing. Subclasses: kad::KadNodeCensus, ClientCensus
+/// and RouteCensus, which counts by a key of its own instead of the country.
 /// Daemon thread only.
 
 #include "stats/CardinalitySketch.h"
@@ -56,6 +57,9 @@ protected:
 
     void addByCountry(uint64 lo, uint64 hi, const QString& cc);
     void addSecondary(uint64 lo, uint64 hi);
+    /// One sketch per @p key; not to be mixed with countries in one census.
+    void addByKey(uint64 lo, uint64 hi, uint16 key);
+    [[nodiscard]] uint64 countOfKey(uint16 key, Scope scope) const;
 
     /// Union of the countries.
     [[nodiscard]] uint64 total(Scope scope) const;

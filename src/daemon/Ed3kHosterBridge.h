@@ -106,7 +106,7 @@ bool transferControl(const QString& owner, int action, qint64 value);
 [[nodiscard]] QList<SingleTransfer::Job> progressJobs();
 
 /// The "hoster" map of GetEd3kStatus: {compiled, enabled, java: {state, path, version, error,
-/// progress}, resolver: {available, reason, description}, clipboard, linkGrabber, grabAll,
+/// progress}, resolver: {available, reason, description}, clipboard, linkGrabber, findOnEd3k, grabAll,
 /// deepCrawl}; empty without a join.
 [[nodiscard]] QCborMap statusToCbor();
 

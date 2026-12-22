@@ -206,7 +206,11 @@ void tst_CoreConnectScript::bashSyntaxOnEveryShell()
     QVERIFY(shells > 0);
     QFile written(path);
     QVERIFY(written.open(QIODevice::ReadOnly));
-    QVERIFY(!written.readAll().contains('\r'));
+    const QByteArray text = written.readAll();
+    QVERIFY(!text.contains('\r'));
+    // the bundle's real name first (find_app)
+    const auto bundle = text.indexOf("/Applications/emuleqt.app/Contents/MacOS/emuleqt");
+    QVERIFY(bundle > 0 && bundle < text.indexOf("/Applications/eMule Qt.app/Contents/MacOS/emuleqt"));
 #endif
 }
 

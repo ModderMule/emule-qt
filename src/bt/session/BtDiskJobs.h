@@ -40,11 +40,15 @@ public:
     public:
         explicit Place(std::string path) : m_path(std::move(path)) {}
 
-        /// libtorrent asked for its end: no new writes come
+        /// libtorrent asked for its end, or paused it: writes come again after a resume
         void setStopped() { m_stopped = true; }
         /// Files not wanted: their blocks go to a part file
         void setPartFile() { m_partFile = true; }
-        void noteWrite() { ++m_writes; }
+        void noteWrite()
+        {
+            m_stopped = false;
+            ++m_writes;
+        }
         /// Close, or PartFile when blocks came since the last one
         [[nodiscard]] Kind closeKind() const;
 
@@ -64,7 +68,10 @@ public:
     [[nodiscard]] PlacePtr addPlace(std::string path);
     [[nodiscard]] static Token begin(const PlacePtr& place, Kind kind);
 
-    /// Every torrent was asked to end: what is open now is all there will be
+    /// The session ends now: libtorrent stops every torrent next. On its network thread
+    void setEnding() { m_ending = true; }
+    /// Session ending and every torrent asked to end: what is open now is all there will
+    /// be. A pause stops a torrent too, so the places alone do not tell
     [[nodiscard]] bool allStopped() const;
     /// Jobs that must not be cut off
     [[nodiscard]] int mustFinish() const;
@@ -75,6 +82,7 @@ private:
     [[nodiscard]] static constexpr bool isMust(Kind kind) { return kind >= Kind::Write; }
     [[nodiscard]] std::vector<PlacePtr> places() const;
 
+    std::atomic<bool> m_ending{false};
     mutable std::mutex m_mutex;
     std::vector<std::weak_ptr<Place>> m_places;
 };

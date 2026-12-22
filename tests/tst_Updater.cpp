@@ -24,8 +24,10 @@ private slots:
     void keepEditedConfig();
     void corruptPackageLeavesTargetAndLaunches();
     void failedCopyRollsBack();
+    void symlinkChainOutOfTargetIsRefused();
     void waitPidTimeout();
     void waitPidThenInstall();
+    void dmgSwap_data();
     void dmgSwap();
     void badUsage_data();
     void badUsage();
@@ -180,6 +182,34 @@ void tst_Updater::failedCopyRollsBack()
     QCOMPARE(result().value(QStringLiteral("ok")).toBool(), false);
 }
 
+// each link looks fine by its text, the second leaves the target through the first
+void tst_Updater::symlinkChainOutOfTargetIsRefused()
+{
+#ifdef Q_OS_WIN
+    QSKIP("needs symlink rights");
+#else
+    makeTarget();
+    makePackage();
+    const QString dir = path(QStringLiteral("pkgsrc/eMuleQt/d1/d2/"));
+    QVERIFY(QDir().mkpath(dir));
+    QVERIFY(QFile::link(QStringLiteral("../.."), dir + QStringLiteral("l1")));
+    tarPackage();
+    QCOMPARE(runUpdater(baseArgs()), 0);   // to the target itself: inside
+
+    QVERIFY(QFile::link(QStringLiteral("l1/.."), dir + QStringLiteral("l2")));
+    tarPackage();
+    QCOMPARE(runUpdater(baseArgs()), 1);
+    QVERIFY(!QFileInfo(path(QStringLiteral("app/d1/d2/l2"))).isSymLink());
+    QVERIFY(result().value(QStringLiteral("error")).toString().contains(QStringLiteral("unsafe symlink")));
+
+    // l1 only installed, no longer in the package: its text looks fine there
+    QVERIFY(QFile::remove(dir + QStringLiteral("l1")));
+    tarPackage();
+    QCOMPARE(runUpdater(baseArgs()), 1);
+    QVERIFY(!QFileInfo(path(QStringLiteral("app/d1/d2/l2"))).isSymLink());
+#endif
+}
+
 void tst_Updater::waitPidTimeout()
 {
     makeTarget();
@@ -234,13 +264,33 @@ void tst_Updater::waitPidThenInstall()
     QCOMPARE(result().value(QStringLiteral("ok")).toBool(), true);
 }
 
+void tst_Updater::dmgSwap_data()
+{
+    QTest::addColumn<bool>("tampered");
+    QTest::newRow("signed ad hoc") << false;
+    QTest::newRow("broken signature") << true;
+}
+
 void tst_Updater::dmgSwap()
 {
 #ifndef Q_OS_MACOS
     QSKIP("dmg is macOS only");
 #else
-    // image root: Test.app + the Applications symlink a release dmg has
-    writeFile(path(QStringLiteral("dmgsrc/Test.app/Contents/MacOS/emuleqt")), "new gui", kExec);
+    QFETCH(bool, tampered);
+    // image root: Test.app, signed as bundle-macos.sh does + the Applications symlink a release dmg has
+    const QString app = path(QStringLiteral("dmgsrc/Test.app"));
+    writeFile(app + QStringLiteral("/Contents/Info.plist"),
+              "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>"
+              "<key>CFBundleExecutable</key><string>emuleqt</string>"
+              "<key>CFBundleIdentifier</key><string>org.example.test</string></dict></plist>");
+    writeFile(app + QStringLiteral("/Contents/Resources/data"), "sealed");
+    const QString exe = app + QStringLiteral("/Contents/MacOS/emuleqt");
+    writeFile(exe, "new gui", kExec);
+    QCOMPARE(QProcess::execute(QStringLiteral("/usr/bin/codesign"),
+                               {QStringLiteral("--force"), QStringLiteral("--sign"), QStringLiteral("-"),
+                                QStringLiteral("--timestamp=none"), app}), 0);
+    if (tampered)
+        writeFile(app + QStringLiteral("/Contents/Resources/data"), "changed");
     QVERIFY(QFile::link(QStringLiteral("/Applications"), path(QStringLiteral("dmgsrc/Applications"))));
     QDir().mkpath(path(QStringLiteral("update")));
     QProcess mk;
@@ -262,12 +312,19 @@ void tst_Updater::dmgSwap()
                                QStringLiteral("--version"), QStringLiteral("9.9.9"),
                                QStringLiteral("--log"), path(QStringLiteral("updater.log")),
                                QStringLiteral("--result"), path(QStringLiteral("result.json"))});
+    QVERIFY(!QFileInfo::exists(target + QStringLiteral(".old")));
+    QVERIFY(!QFileInfo::exists(target + QStringLiteral(".new")));
+    if (tampered) {   // the old app stays
+        QCOMPARE(rc, 1);
+        QCOMPARE(readFile(target + QStringLiteral("/Contents/MacOS/emuleqt")), QByteArray("old gui"));
+        QVERIFY(QFileInfo::exists(target + QStringLiteral("/Contents/MacOS/stale")));
+        QVERIFY(result().value(QStringLiteral("error")).toString().contains(QStringLiteral("signature")));
+        return;
+    }
     QCOMPARE(rc, 0);
     QCOMPARE(readFile(target + QStringLiteral("/Contents/MacOS/emuleqt")), QByteArray("new gui"));
     QVERIFY(QFileInfo(target + QStringLiteral("/Contents/MacOS/emuleqt")).isExecutable());
     QVERIFY(!QFileInfo::exists(target + QStringLiteral("/Contents/MacOS/stale")));
-    QVERIFY(!QFileInfo::exists(target + QStringLiteral(".old")));
-    QVERIFY(!QFileInfo::exists(target + QStringLiteral(".new")));
     QCOMPARE(result().value(QStringLiteral("ok")).toBool(), true);
 #endif
 }

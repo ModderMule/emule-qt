@@ -1,0 +1,165 @@
+--- a/include/libtorrent/aux_/choker.hpp
++++ b/include/libtorrent/aux_/choker.hpp
+@@ -30,6 +30,11 @@
+ 		, time_duration unchoke_interval
+ 		, aux::session_settings const& sett);
+ 
++	// moves the ``slots`` peers most worth an upload slot to the front, by the
++	// seed_choking_algorithm; no order within them
++	TORRENT_EXTRA_EXPORT void unchoke_partition(std::vector<peer_connection*>& peers
++		, int slots, aux::session_settings const& sett);
++
+ }
+ 
+ #endif // TORRENT_CHOKER_INCLUDED
+--- a/include/libtorrent/aux_/session_impl.hpp
++++ b/include/libtorrent/aux_/session_impl.hpp
+@@ -1149,6 +1149,10 @@
+ 				, int& lsd_limit, int& hard_limit, int type_limit);
+ 			void recalculate_auto_managed_torrents();
+ 			void recalculate_unchoke_slots();
++			// the slots of a torrent with a limit of its own while the session
++			// has none; peers: the ones that want a slot
++			void recalculate_torrent_slots(torrent& t, std::vector<peer_connection*>& peers);
++			void rotate_torrent_slots();
+ 			void recalculate_optimistic_unchoke_slots();
+ 
+ 			time_point m_created;
+--- a/src/choker.cpp
++++ b/src/choker.cpp
+@@ -246,6 +246,13 @@
+ 		// we use partial sort here, because we only care about the top
+ 		// upload_slots peers.
+ 
++		unchoke_partition(peers, upload_slots, sett);
++		return upload_slots;
++	}
++
++	void unchoke_partition(std::vector<peer_connection*>& peers
++		, int const upload_slots, aux::session_settings const& sett)
++	{
+ 		int const slots = std::min(upload_slots, int(peers.size()));
+ 		int const seed_choke = sett.get_int(settings_pack::seed_choking_algorithm);
+ 
+@@ -274,8 +281,6 @@
+ 					return unchoke_compare_rr(lhs, rhs, pieces);
+ 				});
+ 		}
+-
+-		return upload_slots;
+ 	}
+ 
+ }
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -30,6 +30,7 @@
+ 
+ #include <ctime>
+ #include <algorithm>
++#include <map>
+ #include <cctype>
+ #include <cstdio> // for snprintf
+ #include <cinttypes> // for PRId64 et.al.
+@@ -4671,6 +4672,91 @@
+ 		}
+ 	}
+ 
++	void session_impl::recalculate_torrent_slots(torrent& t
++		, std::vector<peer_connection*>& peers)
++	{
++		int const slots = t.max_uploads();
++		int const count = int(peers.size());
++		int opt = 0;
++		if (count > slots)
++		{
++			// as for a session limit: a fifth of them, at least one, for peers
++			// that have to show what they are worth
++			opt = std::max(1, slots / 5);
++			unchoke_partition(peers, slots - opt, m_settings);
++			int const now = session_time();
++			int const interval = m_settings.get_int(settings_pack::optimistic_unchoke_interval);
++			// 0: its try still runs, 1: waits for one, 2: had a slot and lost it
++			auto const key = [&](peer_connection const* p)
++			{
++				torrent_peer const* pi = p->peer_info_struct();
++				int const last = pi->last_optimistically_unchoked;
++				int const rank = pi->optimistically_unchoked
++					? (now - last < interval ? 0 : 2)
++					: (p->is_choked() ? 1 : 2);
++				return std::make_pair(rank, last);
++			};
++			std::sort(peers.begin() + (slots - opt), peers.end()
++				, [&](peer_connection const* lhs, peer_connection const* rhs)
++				{ return key(lhs) < key(rhs); });
++		}
++
++		int const open = std::min(slots, count);
++		int const keep = open - opt;
++		for (int i = open; i < count; ++i)
++		{
++			peer_connection* const p = peers[std::size_t(i)];
++			if (!p->is_choked()) t.choke_peer(*p);
++		}
++		for (int i = 0; i < count; ++i)
++		{
++			peer_connection* const p = peers[std::size_t(i)];
++			p->reset_choke_counters();
++			if (i >= open) continue;
++			torrent_peer* const pi = p->peer_info_struct();
++			if (i < keep && pi->optimistically_unchoked)
++			{
++				// it earned a slot
++				pi->optimistically_unchoked = false;
++				m_stats_counters.inc_stats_counter(counters::num_peers_up_unchoked_optimistic, -1);
++			}
++			if (!p->is_choked() || !t.unchoke_peer(*p) || i < keep) continue;
++			pi->optimistically_unchoked = true;
++			pi->last_optimistically_unchoked = std::uint16_t(session_time());
++			m_stats_counters.inc_stats_counter(counters::num_peers_up_unchoked_optimistic);
++		}
++	}
++
++	void session_impl::rotate_torrent_slots()
++	{
++		if (settings().get_int(settings_pack::choking_algorithm) != settings_pack::fixed_slots_choker
++			|| settings().get_int(settings_pack::unchoke_slots_limit) >= 0)
++			return;
++
++		std::map<torrent*, std::vector<peer_connection*>> limited;
++		for (auto i = m_connections.begin(); i != m_connections.end();)
++		{
++			std::shared_ptr<peer_connection> p = *i;
++			++i;
++			torrent* const t = p->associated_torrent().lock().get();
++			torrent_peer* const pi = p->peer_info_struct();
++			if (t == nullptr || pi == nullptr || pi->web_seed || t->is_paused()
++				|| t->max_uploads() >= (1 << 24) - 1
++				|| p->is_disconnecting() || p->is_connecting() || p->in_handshake()
++				|| p->ignore_unchoke_slots())
++				continue;
++			if (p->is_peer_interested())
++			{
++				limited[t].push_back(p.get());
++				continue;
++			}
++			if (!p->is_choked()) t->choke_peer(*p);
++			p->reset_choke_counters();
++		}
++		for (auto& entry : limited)
++			recalculate_torrent_slots(*entry.first, entry.second);
++	}
++
+ 	void session_impl::recalculate_unchoke_slots()
+ 	{
+ 		TORRENT_ASSERT(is_single_thread());
+@@ -4678,6 +4764,10 @@
+ 		time_point const now = aux::time_now();
+ 		time_duration const unchoke_interval = now - m_last_choke;
+ 		m_last_choke = now;
++
++		// no session limit: torrents with a limit of their own give their slots
++		// to their best peers
++		rotate_torrent_slots();
+ 
+ 		// if we unchoke everyone, skip this logic
+ 		if (settings().get_int(settings_pack::choking_algorithm) == settings_pack::fixed_slots_choker

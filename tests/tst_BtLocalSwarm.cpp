@@ -1372,6 +1372,25 @@ void tst_BtLocalSwarm::uploadSlotLimitsHold()
     QTRY_COMPARE_WITH_TIMEOUT(open(), 2, 5'000);
     h.set_max_uploads(4);
     QTRY_COMPARE_WITH_TIMEOUT(open(), 4, 5'000);
+
+    // the 4 slots don't stay with whoever came first (fix-upload-slot-rotation.patch): each of
+    // the peers gets its turn, never more than 4 at once
+    std::map<int, qint64> before;
+    for (const lt::peer_info& p : peers())
+        before[p.remote_endpoint().port()] = p.total_upload;
+    lt::settings_pack fast;
+    fast.set_int(lt::settings_pack::unchoke_interval, 1);
+    fast.set_int(lt::settings_pack::optimistic_unchoke_interval, 2);
+    seeder.apply_settings(std::move(fast));
+    int most = 0;
+    const auto served = [&] {
+        most = std::max(most, open());
+        const auto v = peers();
+        return static_cast<int>(std::ranges::count_if(v, [&](const lt::peer_info& p) {
+            return p.total_upload > before[p.remote_endpoint().port()]; }));
+    };
+    QTRY_COMPARE_WITH_TIMEOUT(served(), kPeers, 30'000);
+    QVERIFY2(most <= 4, qPrintable(QString::number(most)));
 }
 
 // a read that hangs (a slow network mount) holds neither the stop nor, once it returns, the
@@ -1482,6 +1501,8 @@ void tst_BtLocalSwarm::diskJobsThatMustFinish()
 {
     using Kind = BtDiskJobs::Kind;
     BtDiskJobs jobs;
+    QVERIFY(!jobs.allStopped());   // the session still runs
+    jobs.setEnding();
     QVERIFY(jobs.allStopped() && jobs.mustFinish() == 0 && jobs.summary().isEmpty());
     const auto place = jobs.addPlace("/nas");
     QVERIFY(!jobs.allStopped());
@@ -1509,6 +1530,10 @@ void tst_BtLocalSwarm::diskJobsThatMustFinish()
     QCOMPARE(place->closeKind(), Kind::PartFile);
     BtDiskJobs::begin(place, place->closeKind()).reset();
     QCOMPARE(place->closeKind(), Kind::Close);
+    place->setStopped();
+    QVERIFY(jobs.allStopped());
+    place->noteWrite();   // it was a pause: resumed since
+    QVERIFY(!jobs.allStopped());
     place->setStopped();
     QVERIFY(jobs.allStopped());
 }

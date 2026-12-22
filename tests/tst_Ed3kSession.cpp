@@ -55,6 +55,8 @@ private slots:
 
 private:
     static Ed3kSettings loopback(const QString& dir);
+    /// As loopback(), an index node: a client holds no other as one (§11)
+    static Ed3kSettings indexNode(const QString& dir);
     /// A and B on 127.0.0.1; A bootstraps from B. true: A has B as a contact.
     static bool connectPair(Ed3kSession& a, Ed3kSession& b);
 };
@@ -680,8 +682,8 @@ void tst_Ed3kSession::serverIndexNode_pickedByUser()
     QTemporaryDir dirA, dirB, dirC;
     QVERIFY(dirA.isValid() && dirB.isValid() && dirC.isValid());
     Ed3kSession a, b, c;
-    QVERIFY(b.start(loopback(dirB.path())));
-    QVERIFY(c.start(loopback(dirC.path())));
+    QVERIFY(b.start(indexNode(dirB.path())));
+    QVERIFY(c.start(indexNode(dirC.path())));
     const auto linkOf = [](const Ed3kSession& s) {
         return QStringLiteral("ed3k:node?id=%1&ep=127.0.0.1:%2").arg(s.nodeIdHex().toLower()).arg(s.udpPort());
     };
@@ -732,7 +734,7 @@ void tst_Ed3kSession::serverIndexNode_dialledOnlyWithAutoConnect()
     QTemporaryDir dirA, dirB;
     QVERIFY(dirA.isValid() && dirB.isValid());
     Ed3kSession a, b;
-    QVERIFY(b.start(loopback(dirB.path())));
+    QVERIFY(b.start(indexNode(dirB.path())));
     QVERIFY(a.start(loopback(dirA.path())));
     const QString link = QStringLiteral("ed3k:node?id=%1&ep=127.0.0.1:%2").arg(b.nodeIdHex().toLower()).arg(b.udpPort());
     const auto connectedToB = [&] {
@@ -956,6 +958,13 @@ Ed3kSettings tst_Ed3kSession::loopback(const QString& dir)
     s.bindAddress = QHostAddress::LocalHost;
     s.network = QStringLiteral("ed3k test");   // private addresses only in a named network
     s.forceOpen = true;
+    return s;
+}
+
+Ed3kSettings tst_Ed3kSession::indexNode(const QString& dir)
+{
+    Ed3kSettings s = loopback(dir);
+    s.indexNode = true;
     return s;
 }
 

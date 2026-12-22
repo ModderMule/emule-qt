@@ -63,8 +63,19 @@ public:
 
     /// A paired phone over the ed3k tunnel (Ed3kTunnelBridge): remote, token required, no
     /// inner TLS (QUIC encrypts and pins the node key).
-    void setTunnel(bool on) { m_isTunnel = on; }
+    /// @p node: its node id; login failures count per node, all come from loopback.
+    void setTunnel(const QString& node)
+    {
+        m_isTunnel = true;
+        m_peerKey = tunnelKey(node);
+    }
+    [[nodiscard]] static QString tunnelKey(const QString& node) { return QStringLiteral("ed3k:") + node; }
     [[nodiscard]] bool isTunnel() const { return m_isTunnel; }
+
+    /// On this machine, not remote or a tunnel.
+    [[nodiscard]] bool isLocal() const { return m_isLocal; }
+    /// Who a remote client is for login failures and caps: its address, a tunnel's node.
+    [[nodiscard]] QString peerKey() const { return m_peerKey; }
 
     /// A local GUI that named itself in the handshake (fields 2-4).
     [[nodiscard]] bool isLocalGui() const { return m_handshaked && m_isLocal && m_isGui; }
@@ -397,6 +408,7 @@ private:
     std::unique_ptr<Ipc::IpcConnection> m_connection;
     bool m_isLocal = true;
     bool m_isTunnel = false;
+    QString m_peerKey;   ///< peerKey()
     bool m_handshaked = false;
     bool m_stopped = false;   ///< stopReading()
     bool m_isGui = false;
@@ -404,7 +416,10 @@ private:
     qint64 m_guiPid = 0;
     QStringList m_guiRelaunch;
     static constexpr qint64 kPreHandshakeInput = 256 * 1024;
+    static constexpr int kPreHandshakeMessages = 64;
     static constexpr int kHandshakeTimeoutMs = 30'000;
+    static constexpr int kHandshakeWaitsMax = 4;   ///< more timeouts while its input waits here
+    int m_handshakeWaits = 0;
     QTimer m_handshakeTimer;
     /// Requests that arrived while theApp.loading and need the file lists.
     Ipc::DeferredRequests m_deferred;

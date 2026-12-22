@@ -128,6 +128,11 @@ constexpr qint64 kLackAskMs = 5000;
 constexpr int kLtNoLimit = (1 << 24) - 1;
 
 const QString kSessionFile = QStringLiteral("session.dat");
+/// in session.dat, ours: when (unix secs) the session that wrote it last had DHT nodes
+constexpr const char* kDhtSeenKey = "eMuleQt-dht-seen";
+/// SOCKS5 without a lookup and no DHT node yet: the saved ones are tried again this often
+constexpr int kDhtRetryTicks = 60;
+constexpr std::size_t kDhtRetryNodes = 100;
 const QString kResumeDir = QStringLiteral("resume");
 const QString kResumeSuffix = QStringLiteral(".fastresume");
 /// per-torrent seed limits; speeds and peers are in the resume data
@@ -358,6 +363,7 @@ ResumeRead readResumes(const QString& resumeDirPath)
 /// start()'s files: session.dat, the sidecars, the resume files. Any thread
 struct StateRead {
     std::optional<lt::dht::dht_state> dht;   ///< none: no or unreadable session.dat
+    qint64 dhtSeen = 0;                      ///< kDhtSeenKey; 0 = no saved nodes
     QJsonDocument options, i2pOnly, i2pListWait, links, located, stops, defaultListWait, categories;
     ResumeRead resumes;
 };
@@ -368,9 +374,12 @@ StateRead readState(const QString& stateDir, bool withResumes)
     StateRead out;
     if (const QByteArray state = readAll(dir.filePath(kSessionFile)); !state.isEmpty()) {
         try {
-            out.dht = lt::read_session_params(lt::span<char const>(state.constData(), static_cast<std::ptrdiff_t>(state.size())),
-                                              lt::session_handle::save_dht_state)
-                          .dht_state;
+            const lt::bdecode_node e = lt::bdecode(lt::span<char const>(state.constData(), static_cast<std::ptrdiff_t>(state.size())));
+            out.dht = lt::read_session_params(e, lt::session_handle::save_dht_state).dht_state;
+            // older files have no stamp; nodes in one are those of the session that wrote it
+            if (!out.dht->nodes.empty() || !out.dht->nodes6.empty())
+                out.dhtSeen = e.dict_find_int_value(
+                    kDhtSeenKey, QFileInfo(dir.filePath(kSessionFile)).lastModified().toSecsSinceEpoch());
         } catch (const std::exception& e) {
             logWarning(QStringLiteral("BitTorrent: session state unreadable, starting fresh: %1").arg(QString::fromUtf8(e.what())));
         }
@@ -596,6 +605,8 @@ struct BtSession::Impl {
     std::map<QString, BtTorrentOptions> seedLimits;
     /// download category of a torrent; 0 = none, not stored (kCategoriesFile)
     std::map<QString, int> categories;
+    /// remapCategories() while the read is out: for the entries still on disk
+    std::vector<std::function<int(int)>> categoryRemaps;
     /// I2P only, also while the session mixes: no clearnet tracker, web seed, DHT, ut_pex or
     /// LSD; the peer gate refuses direct peers. Back as they were when it leaves (kI2pOnlyFile)
     struct I2pOnly {
@@ -656,6 +667,17 @@ struct BtSession::Impl {
     /// listenPort 0 (random): the port picked at start, kept until stop
     mutable quint16 randomPort = 0;
     int dhtNodes = 0;
+    qint64 dhtSeen = 0;        ///< this session last had DHT nodes then (unix secs); 0 = never
+    bool dhtLookup = true;     ///< decided once, from the saved nodes: SOCKS5 may look up the start servers
+    std::vector<lt::udp::endpoint> dhtKnown;   ///< nodes to try again without a lookup
+    void noteSavedDht(const StateRead& st);
+    /// Behind a proxy: a torrent's own DHT nodes given by name go, addresses stay (no DNS leak)
+    void dropDhtNames(lt::add_torrent_params& atp) const;
+    /// dhtLookup as of now: nodes found meanwhile end it
+    [[nodiscard]] bool dhtLookupDue() const { return dhtLookup && dhtSeen == 0; }
+    void keepDhtNodes(const lt::dht::dht_state& state);
+    void retryDhtNodes();
+    void saveDhtState();
     /// one DHT node per listen socket (v4 + v6): routing table size per local endpoint
     std::map<lt::udp::endpoint, int> dhtNodesBySocket;
     /// last SAM error; cleared when the SAM bridge changes
@@ -747,6 +769,8 @@ struct BtSession::Impl {
         std::set<int> copiedFiles;
         quint64 copyBatch = 0;
         bool waitingPause = false;
+        bool renaming = false;    ///< links asked of libtorrent, an answer comes for each
+        bool stopped = false;     ///< by locateLink(): the two below are to be restored
         bool wasPaused = false;
         bool wasAuto = false;
     };
@@ -829,6 +853,7 @@ struct BtSession::Impl {
             finishLocate(id);
             return;
         }
+        l.renaming = true;
         for (const auto& [f, path] : l.links)
             h.rename_file(lt::file_index_t(f), path.toStdString());
     }
@@ -849,11 +874,8 @@ struct BtSession::Impl {
                 QFile::remove(aside->second);
         } else {
             ++l.report.failed;
-            if (aside != l.aside.end()) {
-                QString back = aside->second;
-                back.chop(kLocatedAside.size());
-                QFile::rename(aside->second, back);
-            }
+            if (aside != l.aside.end())
+                putBack(aside->second);
         }
         if (aside != l.aside.end())
             l.aside.erase(aside);
@@ -901,14 +923,56 @@ struct BtSession::Impl {
         if (l.copyWait.empty())
             QMetaObject::invokeMethod(q, [q, id] { q->locateCopyNext(id); }, Qt::QueuedConnection);
     }
-    void cancelLocate(const QString& id)
+    /// a partial moved off its path returns there, unless something took the place
+    static void putBack(const QString& aside)
+    {
+        QString back = aside;
+        back.chop(kLocatedAside.size());
+        if (!QFile::rename(aside, back))
+            logWarning(QStringLiteral("BitTorrent: could not move \"%1\" back").arg(aside));
+    }
+    enum class LocateEnd { Restore, Removed, RemovedWithFiles };
+    void cancelLocate(const QString& id, LocateEnd end = LocateEnd::Restore)
     {
         auto node = locating.extract(id);
         if (node.empty())
             return;
-        node.mapped().cancel->store(true);
-        if (node.mapped().done)
-            node.mapped().done(std::nullopt);
+        Locating& l = node.mapped();
+        l.cancel->store(true);
+        for (const auto& [f, aside] : l.aside) {
+            if (end == LocateEnd::RemovedWithFiles)
+                QFile::remove(aside);
+            else
+                putBack(aside);
+        }
+        // as finishLocate()
+        if (const auto h = handle(id); end == LocateEnd::Restore && l.stopped && h.is_valid()) {
+            if (l.wasAuto)
+                h.set_flags(lt::torrent_flags::auto_managed);
+            if (!l.wasPaused)
+                h.resume();
+        }
+        if (l.done)
+            l.done(std::nullopt);
+    }
+    /// The session stops: links libtorrent still works on are taken in first, else the file
+    /// is linked with nobody knowing (a remove with files would take the user's original)
+    void endLocates(BtSession& q)
+    {
+        QStringList drop;
+        for (const auto& [id, l] : locating)
+            if (!l.renaming)
+                drop << id;
+        for (const QString& id : drop)
+            cancelLocate(id);
+        QElapsedTimer waited;
+        waited.start();
+        while (!locating.empty() && waited.elapsed() < kStopWaitMs) {
+            if (ses->wait_for_alert(lt::milliseconds(200)))
+                q.drainAlerts();
+        }
+        while (!locating.empty())
+            cancelLocate(locating.begin()->first);
     }
     /// ids stopped at metadata (kStopsFile); default_dont_download is not in the resume data
     QSet<QString> stopAtMeta;
@@ -1120,7 +1184,7 @@ struct BtSession::Impl {
     void saveDefaultListWait() const
     {
         if (!holdSave())
-            writeIdSet(defaultListWaitPath(), defaultListWait);
+            writeIdSet(defaultListWaitPath(), QSet<QString>(defaultListWait).subtract(candidates));   // those are not kept
     }
     void forgetDefaultListWait(const QString& id)
     {
@@ -1393,12 +1457,11 @@ struct BtSession::Impl {
         loadDefaultListWait(st.defaultListWait);
         if (dhtHeld && ses) {
             dhtHeld = false;
+            noteSavedDht(st);
             if (st.dht)
                 ses->set_dht_state(std::move(*st.dht));
             if (settings.dht) {
-                lt::settings_pack p;
-                p.set_bool(lt::settings_pack::enable_dht, true);
-                ses->apply_settings(std::move(p));
+                ses->apply_settings(pack(settings));   // the DHT on, its start servers as decided
             }
         }
         if (std::exchange(savesHeld, false)) {
@@ -1606,6 +1669,7 @@ struct BtSession::Impl {
             const QString id = resolveId(r.atp.ti ? r.atp.ti->info_hashes() : r.atp.info_hashes);
             seedDetail(id, r.atp);
             noteLimits(id, r.atp);
+            dropDhtNames(r.atp);
             ses->async_add_torrent(std::move(r.atp));
         }
     }
@@ -1718,13 +1782,14 @@ struct BtSession::Impl {
     {
         if (holdSave())
             return;
-        if (i2pListWait.empty()) {
+        QJsonObject root;
+        for (const auto& [id, urls] : i2pListWait)
+            if (!candidates.contains(id))   // not kept
+                root.insert(id, QJsonArray::fromStringList(urls));
+        if (root.isEmpty()) {
             BackgroundFileWriter::instance().removeWithBak(i2pListWaitPath());
             return;
         }
-        QJsonObject root;
-        for (const auto& [id, urls] : i2pListWait)
-            root.insert(id, QJsonArray::fromStringList(urls));
         writeQueued(i2pListWaitPath(), QJsonDocument(root).toJson(QJsonDocument::Compact));
     }
     void forgetI2pListWait(const QString& id)
@@ -1935,10 +2000,14 @@ void BtSession::start(const BtSettings& settings)
 
     // the daemon: session.dat, sidecars and resume files read on a worker (a sleeping
     // disk held the core's IPC port ~20 s); the DHT starts once its state is back
+    d->dhtSeen = 0;
+    d->dhtLookup = true;
+    d->dhtKnown.clear();
     std::optional<StateRead> state;
     lt::session_params params;
     if (!d->backgroundResumeReads) {
         state = readState(settings.stateDir, true);
+        d->noteSavedDht(*state);
         if (state->dht)
             params.dht_state = std::move(*state->dht);
     }
@@ -1950,7 +2019,8 @@ void BtSession::start(const BtSettings& settings)
         params.flags |= lt::session::paused;
     d->blockedPeers = 0;
     params.extensions = extensions(settings, d->peerGate);
-    params.extensions.push_back(BtJoinDiskIo::pumpPlugin([impl = d.get()] { return impl->io.load(); }));
+    params.extensions.push_back(BtJoinDiskIo::pumpPlugin([impl = d.get()] { return impl->io.load(); },
+                                                          [impl = d.get()] { impl->diskJobs->setEnding(); }));
     params.extensions.push_back(d->peerGate.plugin());
     d->uploadGuard->configure({settings.antiLeech, settings.banLeecherClients, settings.antiLeechSkipPrivate,
                                settings.leechLimits});
@@ -2026,7 +2096,7 @@ bool BtSession::waitForWrites()
     qint64 nextLogMs = graceMs;
     while (*d->closing) {
         const qint64 ms = d->closingSince.elapsed();
-        // allStopped() first: no write comes after it
+        // allStopped() first: no write comes after it (a pause alone does not count)
         if (ms >= graceMs && d->diskJobs->allStopped() && d->diskJobs->mustFinish() == 0) {
             const QString open = openDiskJobs();
             logInfo(QStringLiteral("BitTorrent: all data written, not waiting for %1")
@@ -2053,8 +2123,7 @@ void BtSession::stopInBackground()
 {
     if (!d->ses)
         return;
-    while (!d->locating.empty())
-        d->cancelLocate(d->locating.begin()->first);
+    d->endLocates(*this);
     d->timer->stop();
     d->ses->pause();
     // read still out: the sidecars changed meanwhile merged now (resume folder made)
@@ -2110,7 +2179,7 @@ void BtSession::stopInBackground()
 
     // DHT never had its state: session.dat stays as it is
     if (!readOut)
-        writeAtomic(QDir(d->settings.stateDir).filePath(kSessionFile), lt::write_session_params_buf(d->ses->session_state(lt::session_handle::save_dht_state)));
+        d->saveDhtState();
 
     d->ses->set_alert_notify([] {});
     // the pump stops before the disk I/O goes
@@ -2206,6 +2275,7 @@ void BtSession::applySettings(const BtSettings& settings)
     const int oldUploadsPerTorrent = d->settings.maxUploadsPerTorrent;
     const bool wasBlocked = d->settings.networkBlocked;
     const bool wasPreviewFirst = d->settings.previewPiecesFirst;
+    const bool hadDht = d->settings.dht && !d->dhtHeld;
     if (d->settings.i2pSamHost != settings.i2pSamHost || d->settings.i2pSamPort != settings.i2pSamPort
         || d->settings.i2pEnabled != settings.i2pEnabled)
         d->i2pError.clear();
@@ -2230,6 +2300,8 @@ void BtSession::applySettings(const BtSettings& settings)
     if (settings.networkBlocked && !wasBlocked) {
         d->ses->pause();
     }
+    if (hadDht && !settings.dht)
+        d->keepDhtNodes(d->ses->session_state(lt::session_handle::save_dht_state).dht_state);
     d->ses->apply_settings(d->pack(settings));
     // preview pieces off: the file priorities set the pieces anew
     if (wasPreviewFirst != settings.previewPiecesFirst)
@@ -2504,8 +2576,8 @@ BtAddResult BtSession::addCandidate(const QByteArray& torrentOrMagnet, const QSt
         // the default list (add() below) waits for a magnet's metadata, its privacy unknown till
         // then; one without any clearnet tracker is no private torrent's (those have no DHT):
         // it gets them at once, else only DHT could fetch its metadata
-        const bool clearnet = std::ranges::any_of(atp->trackers, [](const std::string& u) { return !BtAddSource::isI2pTracker(u); });
-        if (isMagnet && !clearnet)
+        // was: no clearnet tracker; that announced an I2P magnet in the clear while mixing
+        if (isMagnet && atp->trackers.empty())
             for (const QString& url : d->settings.defaultTrackers)
                 addTracker(url.trimmed().toStdString());
     }
@@ -2574,7 +2646,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     const lt::info_hash_t hashes = d->hashesOf(id);
     const auto leaving = d->rows.find(id);
     const bool complete = leaving != d->rows.end() && isComplete(leaving->second);
-    d->cancelLocate(id);
+    d->cancelLocate(id, deleteFiles ? Impl::LocateEnd::RemovedWithFiles : Impl::LocateEnd::Removed);
     d->storageHeld.remove(id);
     lt::remove_flags_t flags = deleteFiles ? lt::session_handle::delete_files : lt::remove_flags_t{};
     // libtorrent's delete_files follows renames to absolute paths: it would delete the user's
@@ -2918,6 +2990,8 @@ void BtSession::remapCategories(const std::function<int(int)>& remap)
         remapCategoriesOnDisk(d->settings.stateDir, remap);
         return;
     }
+    if (d->resumeReadPending)   // most are still on disk: loadCategories() does those
+        d->categoryRemaps.push_back(remap);
     QStringList changed;
     for (auto it = d->categories.begin(); it != d->categories.end();) {
         const int to = remap(it->second);
@@ -3966,6 +4040,8 @@ void BtSession::drainAlerts()
             d->dhtNodes = 0;
             for (const auto& [_, n] : d->dhtNodesBySocket)
                 d->dhtNodes += n;
+            if (d->dhtNodes > 0)
+                d->dhtSeen = QDateTime::currentSecsSinceEpoch();
         } else if (auto* fp = lt::alert_cast<lt::file_prio_alert>(a)) {
             const QString id = d->resolveId(fp->handle.info_hashes());
             d->filePrioritiesApplied(id);
@@ -4074,6 +4150,8 @@ void BtSession::tick()
     // was: need_save_resume_data() first, a sync call: froze the core while libtorrent's
     // thread was busy (report 27). only_if_modified checks on libtorrent's thread instead
     ++d->ticks;
+    if (d->ticks % kDhtRetryTicks == 0)
+        d->retryDhtNodes();
     if (d->ticks % kResumeEveryTicks == 0) {
         auto flags = lt::torrent_handle::save_info_dict | lt::torrent_handle::if_metadata_changed
             | lt::torrent_handle::if_state_changed | lt::torrent_handle::if_config_changed
@@ -4195,6 +4273,7 @@ BtAddResult BtSession::Impl::add(BtSession& q, lt::add_torrent_params atp, const
         saveI2pOnly();
     }
     noteLimits(id, atp);
+    dropDhtNames(atp);
     ses->async_add_torrent(std::move(atp));
     // the flag alone means I2P only unless the session mixes (i2pModeOf)
     if (candidates.contains(id))
@@ -4527,9 +4606,17 @@ void BtSession::Impl::loadSeedLimits(const QJsonDocument& doc)
 void BtSession::Impl::loadCategories(const QJsonDocument& doc)
 {
     const QJsonObject root = doc.object();
-    for (auto it = root.begin(); it != root.end(); ++it)
-        if (const int cat = it.value().toInt(); cat > 0)
+    for (auto it = root.begin(); it != root.end(); ++it) {
+        const int stored = it.value().toInt();
+        int cat = stored;
+        for (const auto& remap : categoryRemaps)
+            cat = cat > 0 ? remap(cat) : cat;
+        if (cat != stored)
+            savesHeld = true;   // the file has the old numbers
+        if (cat > 0)
             categories.try_emplace(it.key(), cat);
+    }
+    categoryRemaps.clear();
 }
 
 void BtSession::Impl::saveCategories() const
@@ -4587,12 +4674,10 @@ void BtSession::Impl::saveI2pOnly() const
 {
     if (holdSave())
         return;
-    if (i2pOnly.empty()) {
-        BackgroundFileWriter::instance().removeWithBak(i2pOnlyPath());
-        return;
-    }
     QJsonObject root;
     for (const auto& [id, s] : i2pOnly) {
+        if (candidates.contains(id))
+            continue;   // not kept
         QJsonArray trackers;
         for (const auto& [url, tier] : s.trackers)
             trackers.append(QJsonObject{{QStringLiteral("url"), QString::fromStdString(url)}, {QStringLiteral("tier"), tier}});
@@ -4604,6 +4689,10 @@ void BtSession::Impl::saveI2pOnly() const
                             {QStringLiteral("webSeeds"), webSeeds},
                             {QStringLiteral("flagsSet"), static_cast<qint64>(static_cast<std::uint64_t>(s.flagsSet))},
                         });
+    }
+    if (root.isEmpty()) {
+        BackgroundFileWriter::instance().removeWithBak(i2pOnlyPath());
+        return;
     }
     writeQueued(i2pOnlyPath(), QJsonDocument(root).toJson(QJsonDocument::Indented));
 }
@@ -4625,6 +4714,8 @@ void BtSession::Impl::stripForI2pOnly(lt::add_torrent_params& atp, I2pOnly& s)
     atp.tracker_tiers = std::move(tiers);
     s.webSeeds = std::move(atp.url_seeds);
     atp.url_seeds.clear();
+    // names there go to the system DNS while the session mixes; DHT is off for it anyway
+    atp.dht_nodes.clear();
     s.flagsSet = kI2pOnlyOff & ~atp.flags;
     atp.flags |= kI2pOnlyOff;
 }
@@ -4762,6 +4853,8 @@ lt::settings_pack BtSession::Impl::pack(const BtSettings& s) const
             randomPort = freeTcpUdpPort();
         resolved.listenPort = randomPort;   // still 0 when none found: libtorrent picks
     }
+    // nodes found meanwhile: no lookup is due any more
+    resolved.dhtLookup = dhtLookupDue();
     lt::settings_pack p = BtSettingsMap::toPack(resolved);
     // no DHT state yet: a DHT started now would never take it (set_dht_state)
     if (dhtHeld)
@@ -4771,6 +4864,63 @@ lt::settings_pack BtSession::Impl::pack(const BtSettings& s) const
         p.set_int(lt::settings_pack::upload_rate_limit, rateLimits->second);
     }
     return p;
+}
+
+void BtSession::Impl::noteSavedDht(const StateRead& st)
+{
+    dhtLookup = BtSettingsMap::dhtNodesExpired(st.dhtSeen, QDateTime::currentSecsSinceEpoch(), settings.dhtNodesMaxAgeDays);
+    if (st.dht)
+        keepDhtNodes(*st.dht);
+}
+
+void BtSession::Impl::dropDhtNames(lt::add_torrent_params& atp) const
+{
+    BtSettings now = settings;
+    now.dhtLookup = dhtLookupDue();
+    if (BtSettingsMap::dhtNamesAllowed(now))
+        return;
+    BtSettingsMap::dropDhtNames(atp);
+}
+
+void BtSession::Impl::keepDhtNodes(const lt::dht::dht_state& state)
+{
+    if (state.nodes.empty() && state.nodes6.empty())
+        return;
+    dhtKnown = state.nodes;
+    dhtKnown.insert(dhtKnown.end(), state.nodes6.begin(), state.nodes6.end());
+}
+
+// libtorrent tries the saved nodes once, when its DHT starts: with the proxy not up yet, or
+// the DHT switched off and on, nothing was left to start from
+void BtSession::Impl::retryDhtNodes()
+{
+    if (dhtNodes > 0 || dhtHeld || dhtKnown.empty() || !settings.dht || settings.networkBlocked
+        || settings.proxyKind != BtSettings::ProxyKind::Socks5 || settings.proxyHost.isEmpty() || (dhtLookup && dhtSeen == 0))
+        return;
+    std::ranges::shuffle(dhtKnown, *QRandomGenerator::global());
+    for (std::size_t i = 0; i < std::min(dhtKnown.size(), kDhtRetryNodes); ++i)
+        ses->add_dht_node({dhtKnown[i].address().to_string(), dhtKnown[i].port()});   // numeric: no DNS
+}
+
+/// A session without nodes (DHT off, no network) leaves the saved ones and their stamp
+void BtSession::Impl::saveDhtState()
+{
+    const QString path = QDir(settings.stateDir).filePath(kSessionFile);
+    lt::session_params state = ses->session_state(lt::session_handle::save_dht_state);
+    bool nodes = !state.dht_state.nodes.empty() || !state.dht_state.nodes6.empty();
+    if (!nodes && !dhtKnown.empty()) {
+        if (dhtSeen == 0)
+            return;
+        for (const lt::udp::endpoint& ep : dhtKnown)   // had some, then switched off
+            (ep.address().is_v6() ? state.dht_state.nodes6 : state.dht_state.nodes).push_back(ep);
+        nodes = true;
+    }
+    lt::entry e = lt::write_session_params(state, lt::session_handle::save_dht_state);
+    if (nodes)
+        e[kDhtSeenKey] = dhtSeen != 0 ? dhtSeen : QDateTime::currentSecsSinceEpoch();
+    std::vector<char> out;
+    lt::bencode(std::back_inserter(out), e);
+    writeAtomic(path, out);
 }
 
 qint64 BtSession::Impl::rate(qint64 RateSample::*field, qint64 windowMs) const
@@ -4934,6 +5084,7 @@ void BtSession::locateLink(const QString& id)
     const auto flags = handle.flags();
     l.wasAuto = bool(flags & lt::torrent_flags::auto_managed);
     l.wasPaused = bool(flags & lt::torrent_flags::paused);
+    l.stopped = true;
     handle.unset_flags(lt::torrent_flags::auto_managed);
     if (l.wasPaused) {
         d->linkLocated(id);

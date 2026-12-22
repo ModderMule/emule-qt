@@ -78,7 +78,7 @@ RUN test -f external/enodemeta/README.md -a -n "$(ls -A external/specialdlp)" \
         || { echo "submodules missing: git submodule update --init" >&2; exit 1; } \
     && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEMULE_BITTORRENT=ON \
         -DEMULE_BUILD_TESTS=OFF -DEMULE_SEED_FROM_SOURCE_TREE=OFF \
-    && { [ ! -f libs/packmule/Cargo.toml ] || grep -q '^EMULE_ED3K:BOOL=ON' build/CMakeCache.txt \
+    && { [ ! -f libs/packmule/Cargo.toml ] || grep -q '^EMULE_ED3K_ACTIVE:INTERNAL=ON' build/CMakeCache.txt \
         || { echo "libs/packmule is in the context but EMULE_ED3K is off" >&2; exit 1; }; } \
     && cmake --build build --parallel "$(nproc)" \
     && for so in $(find /opt/qt/plugins/ -name '*.so'); do \

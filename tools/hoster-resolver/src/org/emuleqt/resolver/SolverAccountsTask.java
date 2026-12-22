@@ -180,7 +180,7 @@ final class SolverAccountsTask extends Task {
 
     private static PluginForHost newPlugin(final LazyHostPlugin lazy, final PluginClassLoader.PluginClassLoaderChild cl) throws Exception {
         final PluginForHost plugin = lazy.newInstance(cl);
-        plugin.setBrowser(plugin.createNewBrowserInstance());
+        plugin.setBrowser(GuardedBrowser.of(plugin));
         plugin.setLogger(Jd.quietLog(lazy.getDisplayName()));
         return plugin;
     }

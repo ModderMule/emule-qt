@@ -8,6 +8,7 @@
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
 #include "dialogs/FitDialog.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/ArgStr.h"
 
 #include <QCborArray>
@@ -118,7 +119,8 @@ Ed3kStakeGroup::Ed3kStakeGroup(IpcClient* ipc, QWidget* parent)
     if (m_ipc) {
         connect(m_ipc, &IpcClient::ed3kStakeClaimsChanged, this, [this](const IpcMessage& m) { fill(m.fieldMap(0)); });
         connect(m_ipc, &IpcClient::ed3kStakeTx, this, [this](const IpcMessage& m) { onTx(m.fieldMap(0)); });
-        connect(m_ipc, &IpcClient::ed3kStakeLookup, this, [this](const IpcMessage& m) { onLookup(m.fieldMap(0)); });
+        connect(m_ipc, &IpcClient::ed3kStakeLookup, this, [this](const IpcMessage& m) { onLookup(m.fieldMap(0)); },
+                Qt::QueuedConnection);   // it asks: a dialog inside the push would stop all IPC
         connect(m_ipc, &IpcClient::ed3kStatusChanged, this,
                 [this](const IpcMessage& m) { applyCredit(m.fieldMap(0).value(QStringLiteral("credit")).toMap()); });
     }
@@ -318,7 +320,7 @@ void Ed3kStakeGroup::burn()
             self->m_rateLabel->setText(tr("The burn was sent; its claim shows here once it is mined."));
             return;
         }
-        QMessageBox::warning(self, tr("Burn for stake"), tr("The burn was refused (error %1).")
+        AsyncMessageBox::warning(self, tr("Burn for stake"), tr("The burn was refused (error %1).")
                                                              .arg(r.fieldMap(1).value(QStringLiteral("error")).toInteger()));
     });
 }
@@ -357,7 +359,7 @@ void Ed3kStakeGroup::claimId()
         if (!self || (r.type() == IpcMsgType::Result && r.fieldBool(0)))
             return;
         self->m_lookingFor = 0;
-        QMessageBox::warning(self, tr("Claim id"), tr("The claim could not be read (error %1).")
+        AsyncMessageBox::warning(self, tr("Claim id"), tr("The claim could not be read (error %1).")
                                                        .arg(r.fieldMap(1).value(QStringLiteral("error")).toInteger()));
     });
 }
@@ -391,7 +393,7 @@ void Ed3kStakeGroup::sendClaim(qint64 id)
     req.append(id);
     m_ipc->sendRequest(std::move(req), [self = QPointer<Ed3kStakeGroup>(this)](const IpcMessage& r) {
         if (self && !(r.type() == IpcMsgType::Result && r.fieldBool(0)))
-            QMessageBox::warning(self, tr("Claim"), tr("The claim was refused (error %1).")
+            AsyncMessageBox::warning(self, tr("Claim"), tr("The claim was refused (error %1).")
                                                         .arg(r.fieldMap(1).value(QStringLiteral("error")).toInteger()));
     });
 }

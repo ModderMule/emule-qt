@@ -93,6 +93,8 @@ QCborMap itemToCbor(const ed3k::Ed3kHosterJoin::Item& it)
                     {QStringLiteral("package"), it.package},
                     {QStringLiteral("priority"), it.priority},
                     {QStringLiteral("packagePriority"), it.packagePriority},
+                    {QStringLiteral("find"), it.find},
+                    {QStringLiteral("packageFind"), it.packageFind},
                     {QStringLiteral("movePermille"), it.movePermille},
                     {QStringLiteral("missing"), it.missing}};
 }
@@ -135,7 +137,8 @@ QCborMap grabberPackageToCbor(const ed3k::Ed3kLinkGrabber::Package& p)
                     {QStringLiteral("source"), p.source},
                     {QStringLiteral("destDir"), p.destDir},
                     {QStringLiteral("added"), p.added},
-                    {QStringLiteral("priority"), p.priority}};
+                    {QStringLiteral("priority"), p.priority},
+                    {QStringLiteral("find"), p.find}};
 }
 
 QCborMap grabberLinkToCbor(const ed3k::Ed3kLinkGrabber::Link& k)
@@ -149,7 +152,8 @@ QCborMap grabberLinkToCbor(const ed3k::Ed3kLinkGrabber::Link& k)
                     {QStringLiteral("status"), int(k.status)},
                     {QStringLiteral("enabled"), k.enabled},
                     {QStringLiteral("dupe"), k.dupe},
-                    {QStringLiteral("priority"), k.priority}};
+                    {QStringLiteral("priority"), k.priority},
+                    {QStringLiteral("find"), k.find}};
     if (!k.variants.isEmpty()) {
         m.insert(QStringLiteral("variants"), variantsToCbor(k.variants));
         m.insert(QStringLiteral("variant"), k.variant);
@@ -269,6 +273,9 @@ QCborValue grabberRequest(const IpcMessage& msg, QString* error)
         return QCborValue{};
     case IpcMsgType::SetGrabberPriority:
         g.setPriority(idsOf(msg.field(0)), idsOf(msg.field(1)), int(std::clamp<qint64>(msg.field(2).toInteger(), -3, 3)));
+        return QCborValue{};
+    case IpcMsgType::SetGrabberFind:
+        g.setFind(idsOf(msg.field(0)), idsOf(msg.field(1)), int(std::clamp<qint64>(msg.field(2).toInteger(), -1, 1)));
         return QCborValue{};
     case IpcMsgType::SetGrabberLinkVariant:
         return QCborMap{{QStringLiteral("changed"), g.setVariant(idsOf(msg.field(0)), msg.fieldString(1))}};
@@ -927,7 +934,7 @@ bool isHosterRequest(IpcMsgType type)
     // account dialogs
     return (t >= 1100 && t <= 1109) || type == IpcMsgType::AddClickNLoad || type == IpcMsgType::GetHosterProxyBuy || (t >= 1210 && t <= 1221)
         || type == IpcMsgType::CheckHosterAccounts || type == IpcMsgType::SetGrabberLinkVariant
-        || type == IpcMsgType::SetGrabberPriority;
+        || type == IpcMsgType::SetGrabberPriority || type == IpcMsgType::SetGrabberFind;
 }
 
 bool carriesSecret(IpcMsgType type)
@@ -973,7 +980,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         return true;
     }
     if (const int t = static_cast<int>(msg.type()); (t >= 1210 && t <= 1218) || msg.type() == IpcMsgType::SetGrabberLinkVariant
-                                                     || msg.type() == IpcMsgType::SetGrabberPriority) {
+                                                     || msg.type() == IpcMsgType::SetGrabberPriority
+                                                     || msg.type() == IpcMsgType::SetGrabberFind) {
         if (!s_grabber) {
             reply(failure(seq, QStringLiteral("no link grabber")));
             return true;
@@ -1051,7 +1059,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
             const QString op = msg.fieldString(1);
             static const QStringList batchOps{QStringLiteral("pause"), QStringLiteral("resume"), QStringLiteral("retry"),
                                               QStringLiteral("remove"), QStringLiteral("delete"), QStringLiteral("priority"),
-                                              QStringLiteral("packagePriority")};
+                                              QStringLiteral("packagePriority"), QStringLiteral("find"),
+                                              QStringLiteral("packageFind")};
             if (!batchOps.contains(op)) {
                 reply(failure(seq, QStringLiteral("unknown op")));
                 break;
@@ -1059,12 +1068,15 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
             const QCborArray idList = msg.field(0).toArray();
             qint64 done = 0;
             // field 0 holds package ids here
-            if (op == QLatin1StringView("packagePriority")) {
-                const int prio = int(msg.field(2).toInteger());
+            if (op == QLatin1StringView("packagePriority") || op == QLatin1StringView("packageFind")) {
+                const int value = int(std::clamp<qint64>(msg.field(2).toInteger(), -3, 3));
                 s_join->batch([&] {
                     for (const QCborValue& v : idList)
                         if (const qint64 pkg = v.toInteger(); pkg > 0 && pkg <= std::numeric_limits<quint32>::max()) {
-                            s_join->setPackagePriority(quint32(pkg), prio);
+                            if (op == QLatin1StringView("packageFind"))
+                                s_join->setPackageFind(quint32(pkg), value);
+                            else
+                                s_join->setPackagePriority(quint32(pkg), value);
                             ++done;
                         }
                 });
@@ -1085,6 +1097,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
                         s_join->retry(id);
                     else if (op == QLatin1StringView("priority"))
                         s_join->setPriority(id, int(msg.field(2).toInteger()));
+                    else if (op == QLatin1StringView("find"))
+                        s_join->setFind(id, int(std::clamp<qint64>(msg.field(2).toInteger(), -1, 1)));
                     else
                         s_join->remove(id, op == QLatin1StringView("delete"));
                     ++done;
@@ -1550,6 +1564,7 @@ QCborMap statusToCbor()
     out.insert(QStringLiteral("clipboard"), h.clipboard);
     out.insert(QStringLiteral("proxyBuy"), h.proxyBuy);
     out.insert(QStringLiteral("linkGrabber"), h.linkGrabber);
+    out.insert(QStringLiteral("findOnEd3k"), h.findOnEd3k);
     out.insert(QStringLiteral("grabAll"), h.linkGrabber && h.grabAll);
     out.insert(QStringLiteral("deepCrawl"), s_grabber && s_grabber->canDeepCrawl());
     if (s_resolver)

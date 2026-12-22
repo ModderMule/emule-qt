@@ -17,8 +17,7 @@
 #include "stream/UsenetImagePreview.h"
 #include "stream/UsenetNfoPreview.h"
 
-#include "net/GuardedNetworkAccessManager.h"
-#include "net/HttpDefaults.h"
+#include "net/HttpFileDownload.h"
 #include "net/ProxySettings.h"
 #include "prefs/Preferences.h"
 #include "utils/DiskPool.h"
@@ -32,7 +31,6 @@
 #include <QThreadPool>
 #include <QSet>
 #include <QMutex>
-#include <QNetworkReply>
 #include <QPointer>
 #include <QCoreApplication>
 #include <QDir>
@@ -639,6 +637,30 @@ void insertDownloadSplit(QCborMap& stats)
                  q ? static_cast<double>(q->currentRate()) / 1024.0 : 0.0);
 }
 
+QString storedServerPassword(const NewsServer& server)
+{
+    const QList<NewsServer> all = thePrefs.usenetServers();
+    // By id first: key() is host:port/user, so matching on it alone lost the password
+    // whenever the user switched a provider to TLS, which changes the port.
+    auto it = server.accountId.isEmpty()
+                  ? all.cend()
+                  : std::ranges::find(all, server.accountId, &NewsServer::accountId);
+    if (it == all.cend())
+        it = std::ranges::find_if(all, [key = server.key()](const NewsServer& s) { return s.key() == key; });
+    if (it == all.cend())
+        return {};
+    // as NntpSocket: any other value is cleartext
+    const auto tls = [](const NewsServer& s) {
+        return s.tlsMode == NntpTlsMode::Implicit || s.tlsMode == NntpTlsMode::StartTls;
+    };
+    if (it->pass.isEmpty()
+        || (it->host.compare(server.host, Qt::CaseInsensitive) == 0 && (tls(server) || !tls(*it))))
+        return it->pass;
+    logUsenetWarning(QStringLiteral("Usenet: \"%1\": the stored password is not used for another host or without TLS, "
+                                    "enter it again").arg(server.displayName()));
+    return {};
+}
+
 bool categoryExists(int category)
 {
     return category >= 0 && category < int(thePrefs.categoryCount());
@@ -732,6 +754,7 @@ struct PreviewPending {
 struct PreviewEntry {
     QByteArray nzb;
     qint64 at = 0;
+    QUrl coverUrl;   ///< setPreviewCover()
     PreviewPending images;
     PreviewPending nfo;
     [[nodiscard]] bool busy() const { return !images.waiters.empty() || !nfo.waiters.empty(); }
@@ -923,15 +946,19 @@ QCborMap inspectNzb(const QByteArray& data, const QString& name, QString& error)
     };
 }
 
-void fetchPreviewImages(const QString& token, const QUrl& coverUrl,
-                        std::function<void(bool ok, const QCborValue& result)> done)
+void setPreviewCover(const QString& token, const QUrl& coverUrl)
+{
+    if (const auto it = previewEntries().find(token); it != previewEntries().end())
+        it->coverUrl = coverUrl;
+}
+
+void fetchPreviewImages(const QString& token, std::function<void(bool ok, const QCborValue& result)> done)
 {
     const auto parsed = beginPreview(token, &PreviewEntry::images, std::move(done));
     if (!parsed)
         return;
     const usenet::NzbInfo nzb = *parsed;
-
-    auto* app = QCoreApplication::instance();
+    const QUrl coverUrl = previewEntries().value(token).coverUrl;
     auto images = std::make_shared<QList<usenet::UsenetPreviewImage>>();
     // cover first (cheap, HTTP), then the articles
     auto runArticles = [token, nzb, images] {
@@ -956,22 +983,18 @@ void fetchPreviewImages(const QString& token, const QUrl& coverUrl,
         runArticles();
         return;
     }
-    auto* nam = new GuardedNetworkAccessManager(app);
-    QNetworkRequest request = Http::makeRequest(coverUrl);
-    request.setTransferTimeout(20'000);
-    QNetworkReply* reply = nam->get(request);
-    QObject::connect(reply, &QNetworkReply::finished, app, [reply, nam, images, coverUrl, runArticles] {
-        constexpr qint64 kMaxCover = 8 * 1024 * 1024;
-        if (reply->error() == QNetworkReply::NoError) {
-            const QByteArray data = reply->read(kMaxCover);
-            if (!data.isEmpty())
-                images->append({QFileInfo(coverUrl.path()).fileName(),
-                                usenet::UsenetPreviewImage::Kind::Cover, data});
-        } else {
-            logUsenetWarning(QStringLiteral("Usenet: cover not fetched: %1").arg(reply->errorString()));
-        }
-        reply->deleteLater();
-        nam->deleteLater();
+    HttpFileDownload::Options opts;
+    opts.timeoutMs = 20'000;
+    opts.maxBytes = 8 * 1024 * 1024;
+    opts.maxUnpackedBytes = opts.maxBytes;   // an image, no archive
+    opts.redactUrls = true;   // may carry the API key
+    HttpFileDownload::fetch(QCoreApplication::instance(), coverUrl, opts,
+                            [images, coverUrl, runArticles](const HttpFileDownload::Result& r) {
+        if (r.ok && !r.data.isEmpty())
+            images->append({QFileInfo(coverUrl.path()).fileName(),
+                            usenet::UsenetPreviewImage::Kind::Cover, r.data});
+        else if (!r.ok)
+            logUsenetWarning(QStringLiteral("Usenet: cover not fetched: %1").arg(r.error));
         runArticles();
     });
 }

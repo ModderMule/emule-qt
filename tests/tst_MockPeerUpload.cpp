@@ -28,6 +28,7 @@
 #include "net/Packet.h"
 #include "prefs/Preferences.h"
 #include "protocol/Tag.h"
+#include "stats/RouteCensus.h"
 #include "stats/Statistics.h"
 #include "transfer/DownloadQueue.h"
 #include "transfer/UploadBandwidthThrottler.h"
@@ -297,7 +298,7 @@ void tst_MockPeerUpload::uploadFlow_sendingPartMatchesFile()
 }
 
 // ---------------------------------------------------------------------------
-// Test: Rate-limited upload must survive >60 seconds (regression for 40s timeout bug)
+// Test: Rate-limited upload must survive >40 seconds (regression for 40s timeout bug)
 // ---------------------------------------------------------------------------
 
 void tst_MockPeerUpload::uploadFlow_longDurationRateLimited()
@@ -307,10 +308,10 @@ void tst_MockPeerUpload::uploadFlow_longDurationRateLimited()
 
     // Rate-limited process timer: ~1 KB per 100ms tick ≈ 10 KB/s.
     // We continuously request small blocks (10KB each like the existing test).
-    // At 10 KB/s, the upload runs for well over 60 seconds to transfer ~700KB,
+    // At 10 KB/s, the upload runs for well over 40 seconds,
     // proving the old 40-second CONNECTION_TIMEOUT no longer kills uploads.
     constexpr uint32 bytesPerTick = 1024;
-    constexpr int requiredSeconds = 60;
+    constexpr int requiredSeconds = 42;   // CONNECTION_TIMEOUT (40 s) and a bit
 
     QTimer rateLimitedTimer;
     connect(&rateLimitedTimer, &QTimer::timeout, this, [this] {
@@ -367,7 +368,7 @@ void tst_MockPeerUpload::uploadFlow_longDurationRateLimited()
     nextOffset += blockSize * 3;
     ++roundsSent;
 
-    // 6. Poll loop: keep requesting blocks until >60s has elapsed
+    // 6. Poll loop: keep requesting blocks until requiredSeconds have elapsed
     while (elapsed.elapsed() < (requiredSeconds + 5) * 1000) {
         QTest::qWait(500);
 
@@ -1003,6 +1004,9 @@ void tst_MockPeerUpload::uploadFlow_friendDatarateSurvivesPeerLeaving()
 void tst_MockPeerUpload::uploadFlow_sessionUpAndCreditsAreCounted()
 {
     ScopedStatistics stats;
+    RouteCensus routes;
+    theApp.routeCensus = &routes;
+    const auto noCensus = qScopeGuard([] { theApp.routeCensus = nullptr; });
 
     thePrefs.setMaxUpload(0);
     m_pipe.uploadQueue->setThrottler(nullptr);
@@ -1086,6 +1090,14 @@ void tst_MockPeerUpload::uploadFlow_sessionUpAndCreditsAreCounted()
     QVERIFY2(credited > 0,
              "ClientCredits::addUploaded() was never called — the credit system is inert");
     QCOMPARE(credited, sessionUp);
+
+    // The same bytes by transport: a plain TCP peer, counted once
+    const Ed2kRouteCounters& route = theApp.statistics->ed2kRouteSession();
+    QVERIFY(route.tcpUpBytes >= payload);
+    QCOMPARE(route.quicUpBytes + route.quicDownBytes, uint64{0});
+    QCOMPARE(routes.count(RouteCensus::Route::Ed2kTcp, CountryCensus::Scope::Session), uint64{1});
+    QCOMPARE(routes.count(RouteCensus::Route::Ed2kQuic, CountryCensus::Scope::Session), uint64{0});
+    QCOMPARE(routes.count(RouteCensus::Route::Ed2kIPv4, CountryCensus::Scope::Session), uint64{1});
 
     // -- The peer leaves: the slot must be booked as a success, not a failure. --------------
     //

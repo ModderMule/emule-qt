@@ -534,6 +534,12 @@ bool Updater::installDmg()
             fail("ditto failed");
             break;
         }
+        // before the swap, so the old app stays; releases are signed ad hoc, no Team ID to ask for
+        if (platform::runProcess({"/usr/bin/codesign", "--verify", "--deep", "--strict",
+                                  platform::fromPath(newApp)}, m_log) != 0) {
+            fail("the new app's code signature is not valid");
+            break;
+        }
         if (fs::exists(fs::symlink_status(target, ec))) {
             fs::rename(target, oldApp, ec);
             if (ec) {
@@ -551,14 +557,8 @@ bool Updater::installDmg()
     } while (false);
 
     if (ok) {
-        if (platform::runProcess({"/usr/bin/codesign", "--verify", "--deep", "--strict",
-                                  platform::fromPath(target)}, m_log) == 0) {
-            platform::runProcess({"/usr/bin/xattr", "-dr", "com.apple.quarantine",
-                                  platform::fromPath(target)}, m_log);
-        } else {
-            m_log.line("codesign verification failed — keeping com.apple.quarantine on "
-                       + platform::fromPath(target));
-        }
+        platform::runProcess({"/usr/bin/xattr", "-dr", "com.apple.quarantine",
+                              platform::fromPath(target)}, m_log);
         fs::remove_all(oldApp, ec);
         if (ec)
             m_log.line("could not remove " + platform::fromPath(oldApp) + ": " + ec.message());
@@ -744,7 +744,10 @@ bool Updater::overlay(const fs::path& from)
                 || linkTarget.has_root_directory()
                 || resolved.is_absolute()
                 || resolved.has_root_path()
-                || (!resolved.empty() && *resolved.begin() == "..")) {
+                || (!resolved.empty() && *resolved.begin() == "..")
+                || leavesTree(src, linkTarget, from)
+                // again among what is installed: a link of an older version may lead elsewhere
+                || leavesTree(dst, linkTarget, target)) {
                 fail("unsafe symlink target in package: " + platform::fromPath(rel)
                      + " -> " + platform::fromPath(linkTarget));
                 ok = false;
@@ -848,6 +851,25 @@ void Updater::runLaunches()
         else
             m_log.line("launch failed: " + quoteForLog(cmd) + ": " + error);
     }
+}
+
+bool Updater::leavesTree(const fs::path& link, const fs::path& linkTarget, const fs::path& root)
+{
+    std::error_code ec;
+    const fs::path top = fs::canonical(root, ec);
+    if (ec)
+        return true;
+    // a folder the user linked elsewhere: the package's own check above decides
+    const fs::path dir = fs::weakly_canonical(link.parent_path(), ec);
+    if (ec)
+        return true;
+    if (const fs::path at = dir.lexically_relative(top); at.empty() || *at.begin() == "..")
+        return false;
+    const fs::path real = fs::weakly_canonical(dir / linkTarget, ec);
+    if (ec)
+        return true;   // a loop
+    const fs::path rel = real.lexically_relative(top);
+    return rel.empty() || *rel.begin() == "..";
 }
 
 const fs::path* Updater::editedDirFor(const fs::path& rel) const

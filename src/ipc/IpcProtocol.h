@@ -798,7 +798,7 @@ enum class IpcMsgType : int {
     /// [] -> [ok, count]. Remove every Complete item from the list, files kept.
     /// The Usenet twin of ClearCompleted.
     ClearUsenetCompleted    = 742,
-    /// [previewToken, (coverUrl)] -> [true, {images: [{name, kind: posted|frame|cover,
+    /// [previewToken] (field 1, the cover's URL, is ignored: the token names it) -> [true, {images: [{name, kind: posted|frame|cover,
     /// data: bytes}], note}] or [false, error]. Search Details › Images: pictures of
     /// an NZB that InspectNzb/FetchMetaFile/InspectIndexerResult returned a
     /// `previewToken` for. Fetches only the articles needed; once per token (3 h).
@@ -1024,7 +1024,8 @@ enum class IpcMsgType : int {
     ///   rateUp, rateDown (B/s), limitUpKb, limitDownKb (0 = none),
     ///   stats: {connections, lookups, records, recordBytes, published, queueLen,
     ///           bannedNodes, bannedHosts, sentFile, sentOther, recvFile, recvOther},
-    ///   session, cumulative: Ed3kCounters (stats/NetworkCounters.h; session = this daemon run),
+    ///   session, cumulative: Ed3kCounters (stats/NetworkCounters.h; session = this daemon run)
+    ///     + clientsIPv4, clientsIPv6 (distinct nodes connected, RouteCensus),
     ///   queue: {slotCount, holders, waiting} (engine's upload queue policy, while running;
     ///          holders, waiting of both nodes while hiding),
     ///   credit: {enabled, configured, endpoints, address, problem, balance (µ, -1 unknown),
@@ -1236,6 +1237,9 @@ enum class IpcMsgType : int {
     /// [packageIds: [int], linkIds: [int], priority: int (-3..3)] -> [ok]; JD's Priority, the
     /// downloads made of them keep it
     SetGrabberPriority      = 1227,
+    /// [packageIds: [int], linkIds: [int], find: int] -> [ok]; "Find links on ed3k" of them alone:
+    /// 1 on, -1 off, 0 as the package, else as the switch; the downloads made of them keep it
+    SetGrabberFind          = 1228,
 
     // -- remote streaming + pairing (1230-1239): daemon/IpcStreamBridge.cpp. File bytes over the
     // IPC link itself, so a phone (qDonkey) needs no second port. id: 32 hex (eD2K hash of a
@@ -1372,7 +1376,9 @@ enum class IpcMsgType : int {
     /// with its package and tried first, the extraction runs again (failure: none is wanted);
     /// proxy: downloaded through hoster proxies from now on (credits), proxyStop: no longer.
     /// [[id], op, priority?] -> [ok, {done}]: many at once (pause|resume|retry|remove|delete|priority);
-    /// op "packagePriority": field 0 holds package ids. priority: -3..3 (JD's Priority), 0 default
+    /// op "packagePriority": field 0 holds package ids. priority: -3..3 (JD's Priority), 0 default.
+    /// ops "find" / "packageFind" the same way, value 1 on, -1 off, 0 follows: "Find links on ed3k"
+    /// of these alone (item fields find, packageFind)
     HosterAction            = 1102,
     /// [puzzle: int, text: string, skipHoster?: bool] -> [ok]; empty text skips the puzzle;
     /// skipHoster: also every later puzzle of that hoster, until a retry

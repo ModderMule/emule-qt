@@ -5,6 +5,7 @@
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/Log.h"
 
 #include <QCborValue>
@@ -66,10 +67,10 @@ void sendNodeListFile(QWidget* parent, IpcClient* ipc, const QString& path)
         if (reply.type() == Ipc::IpcMsgType::Result && reply.fieldBool(0)) {
             const qint64 nodes = reply.fieldMap(1).value(QStringLiteral("nodes")).toInteger();
             logInfo(QStringLiteral("ed3k node list file: %1 node(s) added").arg(nodes));
-            QMessageBox::information(window, Words::tr("ed3k node list"), Words::tr("%n ed3k node(s) of the list are tried.", nullptr, int(nodes)));
+            AsyncMessageBox::information(window, Words::tr("ed3k node list"), Words::tr("%n ed3k node(s) of the list are tried.", nullptr, int(nodes)));
             return;
         }
-        QMessageBox::warning(window, Words::tr("ed3k node list"), Words::tr("The node list was not used.\n\n%1").arg(replyError(reply)));
+        AsyncMessageBox::warning(window, Words::tr("ed3k node list"), Words::tr("The node list was not used.\n\n%1").arg(replyError(reply)));
     });
 }
 

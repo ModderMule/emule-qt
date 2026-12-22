@@ -577,8 +577,16 @@ YencDecoder::RawLine YencDecoder::handleRawLine(QByteArrayView lineWithEol)
         return RawLine::Consumed;
 
 #if EMULE_HAVE_RAPIDYENC
-    if (!s_lineModeForTests)
-        return RawLine::Payload;   // the caller decodes it, stuffed, as the first block
+    if (!s_lineModeForTests) {
+        if (!line.startsWith("=y"))
+            return RawLine::Payload;   // the caller decodes it, stuffed, as the first block
+        // an escaped 0x0F, no control line: the block decoder would stop at it and the
+        // line be lost
+        decodeInto(line);
+        if (m_rapidState != RYDEC_STATE_EQ)
+            m_rapidState = RYDEC_STATE_CRLF;   // the line end was cut off
+        return RawLine::PayloadNext;
+    }
 #endif
     decodeInto(line);
     return RawLine::Consumed;

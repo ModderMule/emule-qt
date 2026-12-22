@@ -38,6 +38,15 @@ public:
     [[nodiscard]] virtual uint32 ourPublicIPv4() const = 0;
     /// Confident global IPv6, null otherwise.
     [[nodiscard]] virtual Address ourPublicIPv6() const = 0;
+    /// A proxy is on: it carries IPv4 only, so naming our IPv6 would just show the address it hides.
+    [[nodiscard]] virtual bool proxied() const { return false; }
+    /// Our IPv6 UDP endpoint as a Kad rendezvous names it, null when none or behind a proxy.
+    // ToDo: the NAT66-mapped port once we learn one; the bound port is the fallback
+    [[nodiscard]] Endpoint ourUdp6() const
+    {
+        const Address v6 = proxied() ? Address() : ourPublicIPv6();
+        return v6.isIPv6() && ourUdpPort() != 0 ? Endpoint(v6, ourUdpPort()) : Endpoint();
+    }
     /// IPv4 the server sees our TCP session on (HighID, or OP_IDCHANGE), wire order, 0 if unknown.
     [[nodiscard]] virtual uint32 serverSeenIPv4() const = 0;
     /// IPv4 Kad nodes see our UDP socket on, wire order, 0 if unknown.

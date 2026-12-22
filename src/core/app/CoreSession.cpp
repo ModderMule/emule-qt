@@ -54,11 +54,13 @@
 #include "net/natt/NatRendezvous.h"
 #include "net/Packet.h"
 #include "prefs/Preferences.h"
+#include "stats/RouteCensus.h"
 #include "stats/StatsHistory.h"
 #include "utils/DiskPool.h"
 #include "utils/ShutdownFlag.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
+#include "utils/PathUtils.h"
 #include "utils/FolderMounts.h"
 #include "utils/SafeFile.h"
 #include "utils/TimeUtils.h"
@@ -1021,6 +1023,11 @@ void CoreSession::initClientInfra()
             QFileInfo(thePrefs.cumulativeStatsBackupPath()).absolutePath());
         theApp.clientCensus = m_clientCensus.get();
     }
+    if (!theApp.routeCensus) {
+        m_routeCensus = std::make_unique<RouteCensus>(
+            QFileInfo(thePrefs.cumulativeStatsBackupPath()).absolutePath());
+        theApp.routeCensus = m_routeCensus.get();
+    }
 
     // Anti-leecher rules (eMule Xtreme DLP); loaded even when off so the switch needs no restart
     if (!theApp.dlp) {
@@ -1146,6 +1153,11 @@ void CoreSession::shutdownClientInfra()
         m_clientCensus->save();
         theApp.clientCensus = nullptr;
         m_clientCensus.reset();
+    }
+    if (m_routeCensus) {
+        m_routeCensus->save();
+        theApp.routeCensus = nullptr;
+        m_routeCensus.reset();
     }
 
     // After the client list: no client may ask the rules any more
@@ -2413,7 +2425,10 @@ bool CoreSession::ensureDataDirectories(const QString& incomingDir, const QStrin
     QStringList dirs = tempDirs;
     dirs.prepend(incomingDir);
     for (const QString& dir : std::as_const(dirs)) {
-        if (dir.isEmpty() || QDir().mkpath(dir))
+        if (dir.isEmpty())
+            continue;
+        // unplugged: mkpath would make a stand-in on the boot disk that hides the mount
+        if (!volumeMissing(dir) && QDir().mkpath(dir))
             continue;
         logWarning(QStringLiteral("Cannot create directory %1").arg(dir));
         ok = false;

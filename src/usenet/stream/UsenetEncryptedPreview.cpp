@@ -43,7 +43,14 @@ void UsenetEncryptedPreview::run(const eMule::usenet::UsenetEncryptedPreviewJob&
     result.member = job.member;
     result.memberSize = job.memberSize;
 
-    m_cancelled.store(false);
+    // was: m_cancelled reset here; a cancel() before this queued call was lost and the
+    // queue waited for the whole extraction
+    if (m_cancelled.load()) {
+        result.cancelled = true;
+        result.path = job.outPath;
+        emit finished(result);
+        return;
+    }
 
     if (job.volumes.isEmpty() || job.outPath.isEmpty()) {
         emit finished(result);

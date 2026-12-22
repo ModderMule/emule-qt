@@ -8,6 +8,7 @@
 #include "app/IpcClient.h"
 #include "dialogs/Ed3kSellDialogs.h"
 #include "IpcMessage.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/ArgStr.h"
 
 #include <QApplication>
@@ -312,7 +313,7 @@ void Ed3kSellPage::copyLink()
         const QCborMap m = r.fieldMap(1);
         QApplication::clipboard()->setText(m.value(QStringLiteral("link")).toString());
         if (m.value(QStringLiteral("private")).toBool())
-            QMessageBox::information(self, tr("Private Channel Link"),
+            AsyncMessageBox::information(self, tr("Private Channel Link"),
                                      tr("The private link was copied to the clipboard. Whoever has it can find the channel: "
                                         "give it to buyers only, with their pass."));
     });
@@ -370,7 +371,7 @@ QCborMap Ed3kSellPage::currentSale() const
 void Ed3kSellPage::showFailure(const QString& what, const QCborMap& reply)
 {
     const QString why = reply.value(QStringLiteral("error")).toString();
-    QMessageBox::warning(this, tr("Selling"), why.isEmpty() ? what : what + QLatin1Char('\n') + why);
+    AsyncMessageBox::warning(this, tr("Selling"), why.isEmpty() ? what : what + QLatin1Char('\n') + why);
 }
 
 } // namespace eMule

@@ -15,6 +15,7 @@ Usage:
     python3 docker/kad/kadnet.py --logs             # follow logs
     python3 docker/kad/kadnet.py --firewall 3,4     # nodes 3 and 4 behind a NAT
     python3 docker/kad/kadnet.py --nat-test         # Kad buddy NAT rendezvous test, 20 nodes
+    python3 docker/kad/kadnet.py --nat-test-v6      # the same, IPv6 firewalled on both sides, no IPv4 path
 
 The entrypoint is bind-mounted and every per-node option is a container variable,
 so only daemon code changes need --build.
@@ -440,6 +441,19 @@ def ed2k_hash(path: str) -> str:
 
 
 def nat_test(args) -> int:
+    return run_nat_test(args, v6_punch=False)
+
+
+def nat_test_v6(args) -> int:
+    """Both ends behind a stateful IPv6 firewall (TCP and UDP), no IPv4 between them.
+
+    Only punches from both sides over IPv6 connect them: the source's buddy must hint the
+    source's IPv6 endpoint (ext 0x02, asked for with 0x03) to the downloader (#347).
+    """
+    return run_nat_test(args, v6_punch=True)
+
+
+def run_nat_test(args, v6_punch: bool) -> int:
     """Node N-1 shares behind a NAT and a v6 firewall, node N downloads behind a NAT.
 
     The source's v6 is never proven reachable (firewall), so the IPv6 peer gate keeps it
@@ -464,6 +478,10 @@ def nat_test(args) -> int:
               "PUBLIC_IPV6": node_ip6(network6, args.base_ip_offset, src)},
         dst: {**common, "PUBLIC_IPV6": node_ip6(network6, args.base_ip_offset, dst)},
     }
+    if v6_punch:
+        ips = node_ips(args.nodes, args.subnet, args.base_ip_offset)
+        for me, peer in ((src, dst), (dst, src)):
+            node_env[me].update({"FIREWALL6": "1", "FIREWALL6_UDP": "1", "BLOCK4_PEERS": ips[peer - 1]})
     node_volumes = {src: [f"./seed/kadnat-share/{NAT_TEST_FILE}:/root/incoming/{NAT_TEST_FILE}:ro"]}
 
     if os.path.exists(COMPOSE_FILE):
@@ -527,9 +545,25 @@ def nat_test(args) -> int:
             "now advertising it to peers" not in logs[src]
             and "IPv6 dial to LowID source" not in logs[dst],
         "rendezvous via Kad buddy": "via Kad buddy for" in logs[dst],
-        "IPv6 handoff dial": bool(re.search(r"NAT-T: #\d+ dialing \[", logs[src] + logs[dst])),
         "MD5 match": md5 == [expected_md5],
     }
+    if v6_punch:
+        src6 = node_ip6(network6, args.base_ip_offset, src)
+        dst6 = node_ip6(network6, args.base_ip_offset, dst)
+        dst4 = node_ips(args.nodes, args.subnet, args.base_ip_offset)[dst - 1]
+        checks.update({
+            "downloader punches the hinted IPv6 endpoint":
+                f"punching hinted IPv6 endpoint [{src6}]" in logs[dst],
+            "QUIC link over IPv6": f"NAT-T: QUIC connected [{src6}]" in logs[dst]
+                and f"NAT-T: QUIC connected [{dst6}]" in logs[src],
+            # whoever punched first met the other's closed firewall
+            "an IPv6 firewall dropped UDP":
+                sum(firewall_drops(i, "ip6tables", "udp") for i in (src, dst)) > 0,
+            "source's IPv4 packets to the downloader dropped":
+                firewall_drops(src, "iptables", dst4, "OUTPUT") > 0,
+        })
+    else:
+        checks["IPv6 handoff dial"] = bool(re.search(r"NAT-T: #\d+ dialing \[", logs[src] + logs[dst]))
     for what, ok in checks.items():
         stamp(f"{'PASS' if ok else 'FAIL'}  {what}")
     if not all(checks.values()):
@@ -537,6 +571,13 @@ def nat_test(args) -> int:
     stamp(f"PASS: {args.size_mb} MiB firewalled-to-firewalled via Kad buddy in {elapsed:.1f}s")
     nat_finish(args)
     return 0
+
+
+def firewall_drops(index: int, tool: str, match: str, chain: str = "INPUT") -> int:
+    """Packets the DROP rules of a node's chain naming `match` took."""
+    out = subprocess.run(["docker", "exec", f"kadnet-node-{index}", tool, "-nvxL", chain],
+                         capture_output=True, text=True).stdout
+    return sum(int(ln.split()[0]) for ln in out.splitlines() if " DROP " in ln and match in ln)
 
 
 def nat_fail(args, why: str) -> int:
@@ -607,6 +648,11 @@ def main():
         help="Run the Kad buddy NAT rendezvous test: the last two nodes are firewalled, "
              "the second-to-last shares a file, the last downloads it"
     )
+    parser.add_argument(
+        "--nat-test-v6", action="store_true",
+        help="Like --nat-test, but both ends sit behind a stateful IPv6 firewall and no IPv4 passes "
+             "between them: only IPv6 punches from both sides connect"
+    )
     parser.add_argument("--size-mb", type=int, default=25,
                         help="--nat-test file size in MiB (default: 25)")
     parser.add_argument("--buddy-timeout", type=int, default=900,
@@ -632,16 +678,16 @@ def main():
         return 0
 
     if args.nodes is None:
-        args.nodes = NAT_TEST_NODES if args.nat_test else 100
+        args.nodes = NAT_TEST_NODES if args.nat_test or args.nat_test_v6 else 100
     if args.build:
         build_image()
 
-    if args.nat_test:
+    if args.nat_test or args.nat_test_v6:
         if args.nodes < 4:
             print("--nat-test needs at least 4 nodes (20 for a buddy to appear)", file=sys.stderr)
             return 2
         args.ipv6 = True
-        return nat_test(args)
+        return nat_test_v6(args) if args.nat_test_v6 else nat_test(args)
 
     start_network(args, {}, {})
     print(f"\nKademlia LAN network started with {args.nodes} nodes.")

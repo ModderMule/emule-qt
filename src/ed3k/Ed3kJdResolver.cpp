@@ -31,6 +31,8 @@ namespace eMule::ed3k {
 
 namespace {
 
+constexpr std::size_t kMaxCandidates = 4;          // connections that sent no token yet
+constexpr qint64 kMaxAuthLine = 512;
 constexpr qsizetype kMaxLine = 16 * 1024 * 1024;   // a puzzle image is the largest event
 
 QString instanceRoot(const QString& dataDir)
@@ -713,6 +715,8 @@ std::optional<std::pair<Ed3kResolver::TaskId, ResolverEvent>> Ed3kJdResolver::pa
                           l.value(QStringLiteral("host")).toString(),
                           static_cast<std::uint64_t>(std::max<qint64>(0, l.value(QStringLiteral("size")).toInteger(0)))};
         link.package = l.value(QStringLiteral("package")).toString();
+        for (const QJsonValue& d : l.value(QStringLiteral("dir")).toArray())
+            link.dir << d.toString();
         for (const QJsonValue& pw : l.value(QStringLiteral("passwords")).toArray())
             if (const QString t = pw.toString(); !t.isEmpty())
                 link.passwords << t;
@@ -1201,6 +1205,7 @@ void Ed3kJdResolver::closeChannel()
     m_sendQueue.clear();
     m_outBuf.clear();
     m_token.clear();
+    dropCandidates();
     if (m_sock) {
         m_sock->disconnect(this);
         m_sock->abort();
@@ -1219,20 +1224,72 @@ void Ed3kJdResolver::onNewConnection()
 {
     while (m_server && m_server->hasPendingConnections()) {
         QTcpSocket* s = m_server->nextPendingConnection();
-        if (m_sock) {
-            // one candidate at a time; the sidecar retries nothing, so a second is not ours
-            s->abort();
-            s->deleteLater();
-            continue;
-        }
+        // was: the first one alone; any local program that connected before the sidecar kept it out
+        if (m_candidates.size() >= kMaxCandidates)
+            dropCandidate(m_candidates.front());   // the sidecar sends its token at once: the oldest is not ours
         s->setParent(this);   // the server is deleted after auth, its children with it
-        m_sock = s;
+        s->setReadBufferSize(kMaxAuthLine);
+        m_candidates.push_back(s);
         logHosterDebug([&]() -> QString { return QStringLiteral("hoster: resolver connected from port %1, waiting for its token")
                            .arg(s->peerPort()); });
-        m_outBuf.clear();
-        connect(s, &QTcpSocket::readyRead, this, &Ed3kJdResolver::onSocketRead);
-        connect(s, &QTcpSocket::disconnected, this, &Ed3kJdResolver::onSocketGone);
+        connect(s, &QTcpSocket::readyRead, this, [this, s] { onCandidateRead(s); });
+        connect(s, &QTcpSocket::disconnected, this, [this, s] { dropCandidate(s); });
     }
+}
+
+void Ed3kJdResolver::onCandidateRead(QTcpSocket* s)
+{
+    if (std::ranges::find(m_candidates, s) == m_candidates.end())
+        return;
+    if (!s->canReadLine()) {
+        if (s->bytesAvailable() >= kMaxAuthLine)
+            dropCandidate(s);
+        return;
+    }
+    const QJsonObject o = QJsonDocument::fromJson(s->readLine()).object();
+    const QByteArray token = o.value(QStringLiteral("token")).toString().toLatin1();
+    if (o.value(QStringLiteral("ev")).toString() != QLatin1StringView("auth") || m_token.isEmpty() || token != m_token) {
+        logHosterWarning(QStringLiteral("hoster: resolver socket: a connection without the token, dropped"));
+        dropCandidate(s);
+        return;
+    }
+    std::erase(m_candidates, s);
+    dropCandidates();
+    s->disconnect(this);
+    m_sock = s;
+    m_outBuf.clear();
+    m_authed = true;
+    m_connectTimer.stop();
+    if (m_server) {
+        m_server->disconnect(this);
+        m_server->close();
+        m_server->deleteLater();
+        m_server = nullptr;
+    }
+    connect(s, &QTcpSocket::readyRead, this, &Ed3kJdResolver::onSocketRead);
+    connect(s, &QTcpSocket::disconnected, this, &Ed3kJdResolver::onSocketGone);
+    s->setReadBufferSize(0);
+    s->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+    logHosterDebug([&]() -> QString { return QStringLiteral("hoster: resolver authenticated after %1 ms, %2 queued request(s) sent")
+                       .arg(m_sidecar.uptimeMs())
+                       .arg(m_sendQueue.count('\n')); });
+    s->write(std::exchange(m_sendQueue, {}));
+    onSocketRead();   // what came with the token
+}
+
+void Ed3kJdResolver::dropCandidate(QTcpSocket* s)
+{
+    if (std::erase(m_candidates, s) == 0)
+        return;
+    s->disconnect(this);
+    s->abort();
+    s->deleteLater();
+}
+
+void Ed3kJdResolver::dropCandidates()
+{
+    while (!m_candidates.empty())
+        dropCandidate(m_candidates.back());
 }
 
 void Ed3kJdResolver::onSocketRead()
@@ -1241,37 +1298,11 @@ void Ed3kJdResolver::onSocketRead()
         return;
     m_outBuf += m_sock->readAll();
     qsizetype nl;
-    while (m_sock && (nl = m_outBuf.indexOf('\n')) >= 0) {
+    // was: the limit for the unfinished line only
+    while (m_sock && (nl = m_outBuf.indexOf('\n')) >= 0 && nl <= kMaxLine) {
         const QByteArray line = m_outBuf.left(nl);
         m_outBuf.remove(0, nl + 1);
-        if (m_authed) {
-            handleLine(line);
-            continue;
-        }
-        const QJsonObject o = QJsonDocument::fromJson(line).object();
-        const QByteArray token = o.value(QStringLiteral("token")).toString().toLatin1();
-        if (o.value(QStringLiteral("ev")).toString() != QLatin1StringView("auth") || m_token.isEmpty() || token != m_token) {
-            logHosterWarning(QStringLiteral("hoster: resolver socket: a connection without the token, dropped"));
-            m_sock->disconnect(this);
-            m_sock->abort();
-            m_sock->deleteLater();
-            m_sock = nullptr;
-            m_outBuf.clear();
-            return;
-        }
-        m_authed = true;
-        m_connectTimer.stop();
-        if (m_server) {
-            m_server->disconnect(this);
-            m_server->close();
-            m_server->deleteLater();
-            m_server = nullptr;
-        }
-        m_sock->setSocketOption(QAbstractSocket::LowDelayOption, 1);
-        logHosterDebug([&]() -> QString { return QStringLiteral("hoster: resolver authenticated after %1 ms, %2 queued request(s) sent")
-                           .arg(m_sidecar.uptimeMs())
-                           .arg(m_sendQueue.count('\n')); });
-        m_sock->write(std::exchange(m_sendQueue, {}));
+        handleLine(line);
     }
     if (m_outBuf.size() > kMaxLine) {
         logHosterWarning(QStringLiteral("hoster: resolver line too long, stopping it"));
@@ -1282,15 +1313,12 @@ void Ed3kJdResolver::onSocketRead()
 
 void Ed3kJdResolver::onSocketGone()
 {
-    const bool authed = m_authed;
     if (m_sock) {
         m_sock->disconnect(this);
         m_sock->deleteLater();
     }
     m_sock = nullptr;
     m_outBuf.clear();
-    if (!authed)
-        return;   // an unauthenticated one; keep listening
     m_authed = false;
     // the sidecar closed its end: it is ending or broken either way
     if (!m_stopping)

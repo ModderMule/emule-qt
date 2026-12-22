@@ -66,6 +66,7 @@ private:
     QString m_name;              ///< Ipc::ConfigFileName
     bool m_loaded = false;
     bool m_saved = false;
+    QString m_savedText;         ///< as last saved; the editor may hold discarded edits
     bool m_saving = false;       ///< WriteConfigFile out
     bool m_closeAfterSave = false;
     int m_closeResult = 0;

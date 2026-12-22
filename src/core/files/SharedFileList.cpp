@@ -700,11 +700,13 @@ QString SharedFileList::pathKey(const QString& path)
 SharedFileList::ShareRules SharedFileList::shareRules() const
 {
     ShareRules rules;
-    for (const QString& dir : thePrefs.allIncomingDirs())
-        if (!dir.isEmpty())
+    rules.configDir = pathKey(QDir(thePrefs.configDir()).absolutePath());
+    const QStringList incoming = thePrefs.allIncomingDirs();
+    for (const QString& dir : incoming)
+        if (!dir.isEmpty() && pathKey(dir) != rules.configDir)
             rules.incomingDirs.insert(pathKey(dir));
     for (const QString& dir : thePrefs.sharedDirs())
-        if (!dir.isEmpty())
+        if (!dir.isEmpty() && pathKey(dir) != rules.configDir)
             rules.sharedDirs.insert(pathKey(dir));
     if (const QString root = thePrefs.usenetTempDir(); !root.isEmpty())
         rules.usenetTempRoot = pathKey(QDir(root).absolutePath());
@@ -712,11 +714,11 @@ SharedFileList::ShareRules SharedFileList::shareRules() const
     // #124: downloads land in subfolders (torrents, Usenet jobs, hoster packages).
     // Incoming dirs only: a separate BT download dir or a shared dir stays flat (#131)
     // Always on, no setting (#163): finished torrents/other networks' files need it; browsing stays gated by viewSharedFilesAccess
-    for (const QString& dir : thePrefs.allIncomingDirs()) {
+    for (const QString& dir : incoming) {
         if (dir.isEmpty())
             continue;
         const QString clean = QDir::cleanPath(QDir(dir).absolutePath());
-        if (!rules.treeRootKeys.contains(pathKey(clean))) {
+        if (pathKey(clean) != rules.configDir && !rules.treeRootKeys.contains(pathKey(clean))) {
             rules.treeRoots.append(clean);
             rules.treeRootKeys.append(pathKey(clean));
         }
@@ -809,6 +811,9 @@ bool SharedFileList::shouldBeShared(const ShareRules& rules, const QString& dirP
         return false;
 
     const QString dirKey = pathKey(dirPath);
+    if (!rules.configDir.isEmpty()
+        && (dirKey == rules.configDir || dirKey == rules.configDir + u"/ed3k" || dirKey.startsWith(rules.configDir + u"/ed3k/")))
+        return false;   // keys, tokens and passwords, before every other rule
 
     // The incoming directory is always shared and can never be unshared, and so
     // is every category that has an incoming directory of its own — those are
@@ -933,7 +938,9 @@ QStringList SharedFileList::addSingleSharedFiles(const QStringList& filePaths)
         }
 
         const QString dirPath = QFileInfo(filePath).absolutePath();
-        if (!thePrefs.isShareableDirectory(dirPath)) {
+        // the file's own folder too: it may be a link into the config folder
+        if (!thePrefs.isShareableDirectory(dirPath) || holdsAppSecrets(thePrefs.configDir(), dirPath)
+            || holdsAppSecrets(thePrefs.configDir(), QFileInfo(filePath).canonicalPath())) {
             logWarning(QStringLiteral("Cannot share \"%1\": its directory is not shareable")
                            .arg(filePath));
             refused.append(filePath);
@@ -2173,7 +2180,7 @@ QStringList SharedFileList::shareRoots(const ShareRules& rules) const
     QStringList roots;
     QSet<QString> seen;
     const auto add = [&](const QString& dir) {
-        if (dir.isEmpty() || seen.contains(pathKey(dir)))
+        if (dir.isEmpty() || pathKey(dir) == rules.configDir || seen.contains(pathKey(dir)))
             return;
         seen.insert(pathKey(dir));
         roots.append(dir);
@@ -2202,6 +2209,7 @@ QStringList SharedFileList::walkShareTrees(const ShareRules& rules)
     QSet<QString> walked;
     QString rootKey;   // the tree being walked: only folders below it are excluded
     const QStringList skipped = thePrefs.skippedShareExtensions();   // "@eadir/" ...
+    const QString configDir = thePrefs.configDir();
     const auto excluded = [&rules, &rootKey](const QString& key) {
         const auto hit = [&](const QString& ex) {
             return !ex.isEmpty() && ex.startsWith(rootKey + u'/')
@@ -2214,6 +2222,8 @@ QStringList SharedFileList::walkShareTrees(const ShareRules& rules)
         if (canonical.isEmpty() || walked.contains(canonical))
             return;
         walked.insert(canonical);
+        if (sameOnDisk(configDir, dir))   // reached by a link or another spelling
+            return;
         for (const QFileInfo& fi : QDir(dir).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
             if (fi.fileName().startsWith(u'.') || Preferences::isSkippedFolder(fi.fileName(), skipped))
                 continue;
@@ -2243,7 +2253,7 @@ QString SharedFileList::treeKey(const ShareRules& rules)
 QList<ListedFile> SharedFileList::scanDirectory(const QString& dir)
 {
     QList<ListedFile> listing;
-    if (!QDir(dir).exists())
+    if (!QDir(dir).exists() || holdsAppSecrets(thePrefs.configDir(), dir))
         return listing;
     // user list (Files page): other apps' unfinished downloads, never hashed;
     // folder entries ("@eadir/") drop the whole folder, also one shared by hand
@@ -2384,7 +2394,7 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
     for (auto single = m_singleSharedFiles.cbegin(); single != m_singleSharedFiles.cend(); ++single) {
         const QFileInfo fi(single.value());   // path strings only, no stat
         const QString key = pathKey(fi.absoluteFilePath());
-        if (!full && !scope.contains(pathKey(fi.absolutePath())))
+        if (pathKey(fi.absolutePath()) == rules.configDir || (!full && !scope.contains(pathKey(fi.absolutePath()))))
             continue;
         singlesInScope = true;
         if (onDisk.contains(key))

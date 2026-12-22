@@ -983,6 +983,9 @@ public:
     [[nodiscard]] const Address& servedUdpAddress() const { return m_servedUdpAddr; }
     [[nodiscard]] uint16 servedUdpPort() const { return m_servedUdpPort; }
     void setServedUdpSeen(const Address& addr, uint16 port) { m_servedUdpAddr = addr; m_servedUdpPort = port; }
+    /// Served buddy: what its latest refresh carries for requesters (KadBuddyNatPath::servedBlock).
+    [[nodiscard]] const QByteArray& servedBlock() const { return m_servedBlock; }
+    void setServedBlock(const QByteArray& block) { m_servedBlock = block; }
     /// Charges `bytes` relayed to this served buddy; false (nothing charged) when they
     /// would pass the per-minute byte budget.
     [[nodiscard]] bool allowBuddyRelay(uint32 bytes);
@@ -1515,6 +1518,7 @@ private:
     uint16 m_kadPort = 0;
     Address m_servedUdpAddr;         // served buddy: last seen UDP source
     uint16 m_servedUdpPort = 0;
+    QByteArray m_servedBlock;
     Address m_buddyAddress;
     uint16 m_buddyPort = 0;
     std::array<uint8, 16> m_buddyID{};
@@ -1620,6 +1624,8 @@ private:
         uint64 tick = 0;
     };
     std::vector<AbandonedBlock> m_abandonedBlocks;
+    /// File data of the live socket into the TCP / QUIC statistics.
+    void countFileData(uint64 bytes, bool upload);
     /// True when @p offset lies in a block given up in the last kUnmatchedWindowMs.
     [[nodiscard]] bool isInAbandonedBlock(uint64 offset);
     uint32 m_totalUDPPackets = 0;
@@ -1652,6 +1658,8 @@ private:
     bool m_supportsCaptcha = false;
     bool m_directUDPCallback = false;
     bool m_supportsFileIdent = false;
+    bool m_countedTcp = false;          // in RouteCensus as transferred with, per transport
+    bool m_countedQuic = false;
     bool m_supportsIPv6 = false;        // peer set CT_MOD_MISCOPTIONS bit 2
     bool m_openIPv6 = false;            // peer has a reachable public IPv6
     bool m_supportsExtendedXS = false;  // peer set CT_MOD_MISCOPTIONS bit 0
@@ -1722,6 +1730,9 @@ private:
     std::deque<QString> m_sharedDirsToAsk;
     bool m_dialedPlain = false;             // last outgoing dial had no obfuscation
     bool m_browseObfuscatedDial = false;    // next dial: obfuscated browse retry
+    /// 0xAD fields of a requester that takes no plain link, while our plain dial to it is
+    /// unanswered: dialled again with them once it closes. Not MFC.
+    std::unique_ptr<kad::callbackcrypt::Fields> m_callbackCryptRetry;
     uint8 m_supportSecIdent = 0;
     bool m_friendSlot = false;
     bool m_commentDirty = false;

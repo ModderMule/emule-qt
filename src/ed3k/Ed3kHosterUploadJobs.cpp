@@ -204,6 +204,11 @@ std::optional<UploadJob> jobFromJson(const QJsonObject& o)
         v.key = unhex(vo.value(QStringLiteral("key")));
         v.iv = unhex(vo.value(QStringLiteral("iv")));
         v.digest = unhex(vo.value(QStringLiteral("digest")));
+        // an edited or damaged file: none, as if never packed
+        const auto sized = [](QByteArray& b, qsizetype n) { if (b.size() != n) b.clear(); };
+        sized(v.key, 32);
+        sized(v.iv, 16);
+        sized(v.digest, 32);
         for (const QJsonValue& l : vo.value(QStringLiteral("links")).toArray())
             v.links.push_back(linkFromJson(l.toObject()));
         const QJsonObject refused = vo.value(QStringLiteral("refused")).toObject();

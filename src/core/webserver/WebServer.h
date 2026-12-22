@@ -407,6 +407,8 @@ private:
                                                  const QHttpServerRequest& req);
     [[nodiscard]] QFuture<QHttpServerResponse> handleTorznab(const QHttpServerRequest& req);
     [[nodiscard]] bool qbitAuthorized(const QHttpServerRequest& req);
+    /// A live qBittorrent login (SID cookie); its idle time is left alone.
+    [[nodiscard]] bool hasQBitSession(const QHttpServerRequest& req) const;
     [[nodiscard]] QHttpServerResponse qbitLogin(const QHttpServerRequest& req, const QUrlQuery& form);
     [[nodiscard]] QHttpServerResponse qbitTorrents(const QString& name, const QUrlQuery& args,
                                                    const QHttpServerRequest& req);
@@ -468,7 +470,7 @@ private:
     /// The request's key equals the configured one. No back-off.
     [[nodiscard]] bool apiKeyMatches(const QHttpHeaders& headers) const;
 
-    /// True when the body is over the cap: 64 KiB, 64 MiB with a session or key.
+    /// True when the body is over the cap: 64 KiB, 64 MiB with a session (web, qBittorrent) or key.
     [[nodiscard]] bool requestBodyTooLarge(const QHttpServerRequest& req);
 
     /// Stream-token gate of the preview and Incoming routes. Unset = allowed;
@@ -487,6 +489,11 @@ private:
     void handleUsenetPreviewStream(const QString& itemId, const QString& fileIndex,
                                    const QHttpServerRequest& req, QHttpServerResponder& responder);
 
+    /// A responder answered later, from the pool or a timer. Null once stop() dropped it:
+    /// check before use.
+    using PendingResponder = std::shared_ptr<std::unique_ptr<QHttpServerResponder>>;
+    [[nodiscard]] PendingResponder holdResponder(QHttpServerResponder& responder);
+
     /// Answers a preview Range request once @p probe reports the bytes at its
     /// start (availableEnd past it), polling until @p waitMs runs out (416).
     /// @p probe(offset) runs on every poll and as the stream reads on: it may renew
@@ -494,7 +501,7 @@ private:
     /// Not found: 404; a notSeekableReason: 406. @p what prefixes the log lines.
     /// @p conn closes the connection of a stream that ends short; a wait ends when the
     /// player hung up (a seek), so its probe stops steering the download.
-    void serveWhenAvailable(std::shared_ptr<QHttpServerResponder> responder,
+    void serveWhenAvailable(PendingResponder responder,
                             std::function<UsenetStreamSource(qint64 offset)> probe,
                             const QByteArray& rangeHeader, int waitMs, const QString& what,
                             StreamConnection conn);
@@ -504,7 +511,7 @@ private:
     /// resolve(true, offset) has the range fetched first and the answer waits for its bytes
     /// (serveWhenAvailable); else @p resolve(false, offset) and the file as it is on disk, gaps
     /// read as zeros, a source with no pieces yet still waited for.
-    void serveDownloadPreview(std::shared_ptr<QHttpServerResponder> responder,
+    void serveDownloadPreview(PendingResponder responder,
                               std::function<UsenetStreamSource(bool fetch, qint64 offset)> resolve,
                               const QByteArray& rangeHeader, int waitMs, const QString& what,
                               bool alwaysFetch, StreamConnection conn);
@@ -592,6 +599,7 @@ private:
         QString global;
         QHash<int, QString> categories;   ///< only categories with a folder of their own
         QString usenet;                   ///< usenetDownloadDir, "!u"; empty when unset or = global
+        QString config;                   ///< never served, unless the root sits inside it
     };
     [[nodiscard]] IncomingDirs incomingDirs() const;
 
@@ -984,6 +992,9 @@ private:
     };
     std::vector<EventClient> m_eventClients;
     QTimer* m_eventHeartbeat = nullptr;
+
+    // Held by holdResponder(); emptied by stop() before the server goes
+    std::vector<std::weak_ptr<std::unique_ptr<QHttpServerResponder>>> m_pendingResponders;
 
     // Web UI languages (injected by DaemonApp; not owned)
     TranslationRouter* m_translations = nullptr;

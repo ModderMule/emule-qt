@@ -58,7 +58,7 @@ final class UploadSessionTask extends Task {
         final PluginClassLoader.PluginClassLoaderChild cl = PluginClassLoader.getInstance().getChild();
         PluginClassLoader.setThreadPluginClassLoaderChild(cl, cl);
         final PluginForHost plugin = lazy.newInstance(cl);
-        plugin.setBrowser(plugin.createNewBrowserInstance());
+        plugin.setBrowser(GuardedBrowser.of(plugin));
         plugin.setLogger(Jd.quietLog(lazy.getDisplayName()));
         final jd.plugins.Account acc = account.toJd(lazy.getHost());
         // codes (2FA, mail confirm) and login captchas as in accountCheck; no browser login here
@@ -128,7 +128,7 @@ final class UploadSessionTask extends Task {
         return s.length() > 200 ? s.substring(0, 200) : s;
     }
 
-    /** @p br's cookies of @p sites and their subdomains: {name, value, domain, path}. */
+    /** @p br's cookies of @p sites and their subdomains: {name, value, domain, path, secure}. */
     private static List<Map<String, Object>> cookies(final Browser br, final List<String> sites) {
         final List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         if (br == null) {
@@ -156,6 +156,8 @@ final class UploadSessionTask extends Task {
                 m.put("value", c.getValue());
                 m.put("domain", domain);
                 m.put("path", c.getPath() != null && !c.getPath().isEmpty() ? c.getPath() : "/");
+                // only over https
+                m.put("secure", Boolean.TRUE.equals(c.isSecure()));
                 out.add(m);
             }
         }

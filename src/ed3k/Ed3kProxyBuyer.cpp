@@ -53,6 +53,7 @@ constexpr std::size_t kOutstanding = 16;            ///< ranges of a stream (Pro
 constexpr std::uint64_t kHoldsPct = 72;             ///< credit.md §5.4: of the balance, all holds
 constexpr std::uint64_t kHoldMib = 20;              ///< credit.md §5.2: a hold per proxy, at least
 constexpr std::uint64_t kHoldMibMax = 256;          ///< wanted: the uploader settles less often
+constexpr std::int64_t kVouchS = 120;               ///< a whole, proven file waits that long for the piece that vouches for its link
 constexpr std::int64_t kConflictS = 30 * 60;        ///< mirrors disagree: a third source is waited for that long
 constexpr std::int64_t kChangedS = 120;             ///< a link replaced: the Checks of the others take that long
 constexpr std::uint64_t kLateDay = 10ULL << 30;     ///< a late receipt: the pair limit per week (credit.md §6.3)
@@ -530,7 +531,7 @@ std::optional<ffi::Root> Ed3kProxyBuyer::computedRoot(quint32 id) const
 void Ed3kProxyBuyer::verify(quint32 id)
 {
     Buy* b = buy(id);
-    if (!b)
+    if (!b || b->rootUntold)
         return;
     setPhase(*b, Phase::Verifying);
     b->verifyFinal = true;
@@ -539,7 +540,7 @@ void Ed3kProxyBuyer::verify(quint32 id)
         return;   // one runs: its end tells
     b->claimLink = 0;
     b->hashTried = false;
-    b->alias = m_engine->aliasStart(b->links[0].id);
+    b->alias = looksUp(*b) ? m_engine->aliasStart(b->links[0].id) : std::nullopt;
     if (!b->alias)
         proofFailed(*b);
 }
@@ -674,6 +675,20 @@ void Ed3kProxyBuyer::ownFetched(quint32 id, std::uint32_t piece, const Key& cv, 
     b->ownFails = 0;
     // a mirror of the download: it tells about that link
     const auto at = url.isEmpty() ? std::nullopt : linkAt(*b, url);
+    // the root is proven, so this piece tells about the link only, never about a proxy
+    if (std::exchange(b->vouching, false)) {
+        if ((fromLink || at) && piece < b->cvs.size() && b->cvs[piece] == cv) {
+            b->vouched.insert(at.value_or(0));
+        } else {
+            b->vouchOff = true;
+            logHosterDebug([] { return QStringLiteral("proxy download: an own piece does not fit the proven root, the link is not published"); });
+        }
+        if (b->rootUntold)
+            return tellRoot(*b);
+        if (!b->wholeTold)
+            update(*b);
+        return;
+    }
     const auto o = b->plan.own(piece, {cv, day, proves || at, fromLink || at, at.value_or(0), now()});
     if (const int n = b->plan.ownInconclusive(); n > 0)
         logHosterDebug([n]() -> QString {
@@ -703,6 +718,9 @@ void Ed3kProxyBuyer::ownFailed(quint32 id)
     b->ownPiece.reset();
     ++b->ownFails;
     b->ownRetryAt = now() + kOwnRetryS;
+    b->vouching = false;
+    if (b->rootUntold)
+        return tellRoot(*b);
     b->plan.clearOwnPlanned();   // a proxy of another site instead
     if (const std::vector<Key> held = std::exchange(b->heldCvs, {}); !held.empty()) {
         proofFailed(*b);
@@ -715,18 +733,17 @@ void Ed3kProxyBuyer::ownFailed(quint32 id)
 bool Ed3kProxyBuyer::ownVouched(quint32 id) const
 {
     const Buy* b = buy(id);
-    return b && b->root && std::ranges::any_of(b->plan.owns(), [b](const auto& o) {
-        return o.second.link && o.second.at == 0 && o.first < b->cvs.size() && b->cvs[o.first] == o.second.cv;
-    });
+    // was: any own piece that fits the root, also one fetched before it was proven
+    return b && b->root && b->vouched.contains(0);
 }
 
 QStringList Ed3kProxyBuyer::ownVouchedMirrors(quint32 id) const
 {
     QStringList out;
     if (const Buy* b = buy(id); b && b->root)
-        for (const auto& [i, o] : b->plan.owns())
-            if (o.link && o.at > 0 && o.at < b->links.size() && i < b->cvs.size() && b->cvs[i] == o.cv && !out.contains(b->links[o.at].url))
-                out << b->links[o.at].url;
+        for (const std::uint32_t l : b->vouched)
+            if (l > 0 && l < b->links.size())
+                out << b->links[l].url;
     return out;
 }
 
@@ -1006,7 +1023,10 @@ void Ed3kProxyBuyer::tick()
     const std::int64_t t = now();
     for (const quint32 id : ids) {
         Buy* b = buy(id);
-        if (b && b->verifyUntil > 0 && b->verifyUntil <= t) {
+        if (b && b->rootUntold && b->verifyUntil <= t) {
+            cancelOwn(*b);
+            tellRoot(*b);
+        } else if (b && b->verifyUntil > 0 && b->verifyUntil <= t) {
             if (b->alias)
                 m_engine->aliasEnd(*b->alias);
             if (b->hashStream)
@@ -1025,7 +1045,7 @@ void Ed3kProxyBuyer::tick()
             && !b->plan.proxies().empty()) {
             b->verifyAt = t + kVerifyEveryS;
             b->hashTried = false;
-            b->alias = m_engine->aliasStart(b->links[0].id);
+            b->alias = looksUp(*b) ? m_engine->aliasStart(b->links[0].id) : std::nullopt;
             if (b->alias)
                 b->verifyUntil = t + kVerifyS;
         }
@@ -1261,7 +1281,7 @@ void Ed3kProxyBuyer::tendMirrors(Buy& b)
     for (Mirror& l : b.links)
         if (wanted && !l.url.isEmpty() && !l.alias && l.aliasAt <= t) {
             l.aliasAt = t + kVerifyEveryS;
-            l.alias = m_engine->aliasStart(l.id);
+            l.alias = looksUp(b) ? m_engine->aliasStart(l.id) : std::nullopt;
         }
     // "sample first", whatever the sample setting says
     b.plan.planMirrors(random(), connected(b));
@@ -1935,6 +1955,21 @@ void Ed3kProxyBuyer::proven(Buy& b, const std::vector<ffi::Key32>& cvs)
             (void)m_engine->rooted(s, root, std::span<const ffi::Key32>(b.cvs));
     }
     b.verifyFinal = false;
+    // whole: the host is done once told, so the link's piece comes first
+    if ((b.wholeTold || b.proofOnly) && vouch(b)) {
+        b.rootUntold = true;
+        b.verifyUntil = now() + kVouchS;
+        return;
+    }
+    tellRoot(b);
+}
+
+void Ed3kProxyBuyer::tellRoot(Buy& b)
+{
+    const quint32 id = b.id;
+    const ffi::Root root = *b.root;
+    b.rootUntold = false;
+    b.verifyUntil = 0;
     emit verified(id, QByteArray(reinterpret_cast<const char*>(root.bytes.data()), 32));
     if (Buy* still = buy(id); still && !still->wholeTold)
         update(*still);
@@ -1958,7 +1993,7 @@ bool Ed3kProxyBuyer::searchByHash(Buy& b)
     const auto id = Ed3kProxyLinkFilter::checksumId(l.checkType + QLatin1Char(':') + l.checkValue.toLower());
     if (!id)
         return false;
-    b.alias = m_engine->aliasStartHash(id->first, id->second);
+    b.alias = looksUp(b) ? m_engine->aliasStartHash(id->first, id->second) : std::nullopt;
     return b.alias.has_value();
 }
 
@@ -1985,8 +2020,13 @@ void Ed3kProxyBuyer::sample(Buy& b)
     // a root verifies every block: nothing to compare
     if (!m_config.samples || b.root || b.proofOnly) {
         b.plan.clearOwnPlanned();
-        if (b.heldCvs.empty())
+        if (b.heldCvs.empty() && !(b.vouching && m_config.samples))
             cancelOwn(b);
+        if (b.root && !b.proofOnly)
+            (void)vouch(b);
+        // samples off while the link's piece was fetched: told now, not after kVouchS
+        if (b.rootUntold && !b.vouching)
+            b.verifyUntil = now();   // tick()
         return;
     }
     b.plan.planSamples(random(), connected(b), ownCan(b), std::uint32_t(now() / 86'400));
@@ -2009,8 +2049,31 @@ void Ed3kProxyBuyer::fetchOwn(Buy& b)
     b.plan.clearOwnPlanned();
 }
 
+bool Ed3kProxyBuyer::vouch(Buy& b)
+{
+    if (b.vouching)
+        return true;
+    if (!b.root || b.cvs.empty() || b.vouchOff || !b.vouched.empty())
+        return false;
+    cancelOwn(b);   // one picked before the root tells nothing here
+    if (!ownCan(b))
+        return false;
+    // any piece, held or not: a false file must not know which one
+    const std::uint32_t i = random()(std::uint32_t(b.cvs.size()));
+    b.ownPiece = i;
+    b.vouching = true;
+    if (m_own->fetch(b.id, i, b.plan.size()))
+        return true;
+    b.ownPiece.reset();
+    b.vouching = false;
+    ++b.ownFails;
+    b.ownRetryAt = now() + kOwnRetryS;
+    return false;
+}
+
 void Ed3kProxyBuyer::cancelOwn(Buy& b)
 {
+    b.vouching = false;
     if (std::exchange(b.ownPiece, std::nullopt) && m_own)
         m_own->cancel(b.id);
 }

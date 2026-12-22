@@ -14,6 +14,7 @@
 #include "files/KnownFile.h"
 #include "files/PartFile.h"
 #include "files/SharedFileList.h"
+#include "stats/RouteCensus.h"
 #include "stats/Statistics.h"
 #include "net/EMSocket.h"
 #include "net/Packet.h"
@@ -555,6 +556,8 @@ void UpDownClient::updateUploadingStatisticsData()
         }
 
         // Per-client/port/source breakdown tracking
+        if (sentWire > 0)
+            countFileData(sentWire, true);
         if (sentWire > 0 && theApp.statistics) {
             if (sentBytesCompleteFile > 0)
                 theApp.statistics->addTransferData(clientSoft(), userPort(),
@@ -1868,6 +1871,22 @@ void UpDownClient::noteSentRange(const Requested_Block_Struct& block)
     }
     first = m_sentRanges.erase(first, last);
     m_sentRanges.insert(first, {start, end});
+}
+
+void UpDownClient::countFileData(uint64 bytes, bool upload)
+{
+    if (!m_socket || !theApp.statistics)
+        return;
+    const bool quic = m_socket->isTransportSocket();   // QUIC is the only transport
+    Ed2kRouteCounters& c = theApp.statistics->ed2kRouteSession();
+    (quic ? (upload ? c.quicUpBytes : c.quicDownBytes) : (upload ? c.tcpUpBytes : c.tcpDownBytes)) += bytes;
+
+    bool& counted = quic ? m_countedQuic : m_countedTcp;
+    if (!counted && theApp.routeCensus && hasValidHash()) {
+        counted = true;
+        theApp.routeCensus->note(quic ? RouteCensus::Route::Ed2kQuic : RouteCensus::Route::Ed2kTcp,
+                                 m_userHash.data());
+    }
 }
 
 } // namespace eMule

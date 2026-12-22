@@ -831,6 +831,7 @@ private slots:
     void previewCarriesTheArchiveEntryFromTheQuery();
     void previewRejectsABadArchiveEntry();
     void previewWithoutATotalMustNotAnswerTheOpeningRequestWith200();
+    void stopDropsPreviewsStillPending();
     void previewStreamsTheWholeRange();
     void previewWithoutARangeIsTheWholeFile();
     void previewStreamWaitsAtTheWriteHead();
@@ -859,6 +860,7 @@ private slots:
     void incomingListingShowsFilesAndFolders();
     void incomingListsTheUsenetFolderAsItsOwnRoot();
     void incomingRefusesToEscapeTheIncomingDir();
+    void incomingNeverServesTheConfigFolder();
     void incomingDownloadSendsTheWholeFileAsAnAttachment();
     void incomingLinksKeepAPercentInTheName();
     void contentDispositionQuotesTheName();
@@ -1960,6 +1962,12 @@ void tst_WebServer::arr_qbitLoginAndTorznab()
     QCOMPARE(add.rawBody, QByteArray("Fails."));
     QCOMPARE(sendRaw(port, "GET", QStringLiteral("/api/v2/torrents/properties?hash=%1").arg(QString(40, u'0')),
                      {}, {}, session).statusCode, 404);
+    // a season pack's .torrent is over the anonymous body cap: the login lifts it
+    const QByteArray large = "urls=" + QByteArray(100 * 1024, 'x');
+    QCOMPARE(sendRaw(port, "POST", QStringLiteral("/api/v2/torrents/add"), large, form).statusCode, 413);
+    QCOMPARE(sendRaw(port, "POST", QStringLiteral("/api/v2/torrents/add"), large, form,
+                     {{"Cookie", "SID=nope"}}).statusCode, 413);
+    QCOMPARE(sendRaw(port, "POST", QStringLiteral("/api/v2/torrents/add"), large, form, session).statusCode, 200);
     // the API key works without a login
     QCOMPARE(sendRaw(port, "GET", QStringLiteral("/api/v2/app/version"), {}, {},
                      {{"X-Api-Key", m_apiKey.toUtf8()}}).statusCode, 200);
@@ -2540,6 +2548,42 @@ void tst_WebServer::previewWithoutATotalMustNotAnswerTheOpeningRequestWith200()
              QStringLiteral("bytes 0-%1/*").arg(kSoFar - 1));
 
     m_webServer->setUsenetStreamResolver({});
+}
+
+// A responder must not outlive the server: stop() while a preview waits for its bytes, and
+// while the pool reads its window. Before: use after free in ~QHttpServerResponder.
+void tst_WebServer::stopDropsPreviewsStillPending()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = writePattern(dir, QStringLiteral("movie.mkv"), 64 * 1024);
+    QVERIFY(!path.isEmpty());
+
+    for (const bool waiting : {true, false}) {
+        auto server = startServer(false, true);
+        int calls = 0;
+        server->setUsenetStreamResolver([&](const UsenetStreamRequest&) {
+            UsenetStreamSource src;
+            src.found = true;
+            src.pieces = {{path, 0, 0, 64 * 1024}};
+            src.fileName = QStringLiteral("movie.mkv");
+            src.totalSize = waiting ? 128 * 1024 : 0;       // 0: one window, read on the pool
+            src.availableEnd = waiting ? 0 : 64 * 1024;
+            if (++calls == 1)
+                QTimer::singleShot(0, server.get(), [&] { server->stop(); });
+            return src;
+        });
+        QTcpSocket client;
+        client.connectToHost(QHostAddress::LocalHost, server->port());
+        QVERIFY(client.waitForConnected(3000));
+        client.write("GET /api/v1/usenet/item/0/preview?token=" + server->streamToken().toUtf8()
+                     + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        QTRY_VERIFY_WITH_TIMEOUT(calls > 0 && !server->isRunning(), 5000);
+        const int atStop = calls;
+        QThreadPool::globalInstance()->waitForDone();
+        QTest::qWait(1000);     // a poll left over would ask again, a late answer would crash
+        QCOMPARE(calls, atStop);
+    }
 }
 
 void tst_WebServer::previewStreamsTheWholeRange()
@@ -3997,6 +4041,50 @@ void tst_WebServer::incomingRefusesToEscapeTheIncomingDir()
             QVERIFY(!bytes.rawBody.contains(QByteArrayLiteral("root:")));
         }
     }
+}
+
+// Keys, tokens and passwords, also when a download folder was pointed at them
+void tst_WebServer::incomingNeverServesTheConfigFolder()
+{
+    QTemporaryDir top;
+    const QString config = top.filePath(QStringLiteral("cfg"));
+    QVERIFY(QDir().mkpath(config + QStringLiteral("/Incoming")));
+    for (const QString& path : QStringList{config + QStringLiteral("/preferences.yml"), config + QStringLiteral("/Incoming/a.txt"),
+                                top.filePath(QStringLiteral("b.txt"))}) {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("hello");
+    }
+    const QString savedConfig = m_preferences->configDir();
+    const QString savedIncoming = m_preferences->incomingDir();
+    const auto restore = qScopeGuard([&] {
+        m_preferences->setConfigDir(savedConfig);
+        m_preferences->setIncomingDir(savedIncoming);
+    });
+    m_preferences->setConfigDir(config);
+    const auto file = [this](const QString& route, const QString& rel) {
+        return sendRanged(incomingUrl(route, QStringLiteral("file"), rel), {}).statusCode;
+    };
+    const auto folder = [this](const QString& rel) {
+        return sendRanged(incomingUrl(QStringLiteral("/api/v1/incoming"), QStringLiteral("path"), rel), {}).statusCode;
+    };
+    const QString download = QStringLiteral("/api/v1/incoming/download");
+    const QString stream = QStringLiteral("/api/v1/incoming/stream");
+
+    m_preferences->setIncomingDir(config);   // the folder itself
+    QCOMPARE(folder({}), 404);
+    QCOMPARE(file(download, QStringLiteral("preferences.yml")), 404);
+    QCOMPARE(file(stream, QStringLiteral("preferences.yml")), 404);
+
+    m_preferences->setIncomingDir(top.path());   // a parent
+    QCOMPARE(folder({}), 200);
+    QCOMPARE(folder(QStringLiteral("cfg")), 404);
+    QCOMPARE(file(download, QStringLiteral("cfg/preferences.yml")), 404);
+    QCOMPARE(file(download, QStringLiteral("b.txt")), 200);
+
+    m_preferences->setIncomingDir(config + QStringLiteral("/Incoming"));   // inside it (--config)
+    QCOMPARE(folder({}), 200);
+    QCOMPARE(file(download, QStringLiteral("a.txt")), 200);
 }
 
 void tst_WebServer::incomingDownloadSendsTheWholeFileAsAnAttachment()
@@ -6368,8 +6456,19 @@ void tst_WebServer::restIndexerAccounts()
     r = sendRequest("PATCH", list + QStringLiteral("/Tz"), "{\"enabled\":true,\"newName\":\"Torz\"}");
     QCOMPARE(r.statusCode, 200);
     QVERIFY(r.json.object().value(QStringLiteral("enabled")).toBool());
-    QCOMPARE(sendRequest("PATCH", list + QStringLiteral("/Prowl"), "{\"url\":\"https://p2.example\"}").statusCode, 200);
+    // the key stays with its server: a path edit keeps it, another scheme, host or port drops it
+    const auto patchProwl = [&](const char* body) {
+        return sendRequest("PATCH", list + QStringLiteral("/Prowl"), body).statusCode;
+    };
+    QCOMPARE(patchProwl("{\"url\":\"https://P.example:443/x/api\"}"), 200);
     QCOMPARE(thePrefs.indexers().at(0).apiKey, QStringLiteral("k1"));
+    for (const char* other : {"{\"url\":\"https://p2.example/x/api\"}", "{\"url\":\"http://p.example/x/api\"}",
+                              "{\"url\":\"https://p.example:8443/x/api\"}"}) {
+        QCOMPARE(patchProwl(other), 200);
+        QVERIFY2(thePrefs.indexers().at(0).apiKey.isEmpty(), other);
+        QCOMPARE(patchProwl("{\"url\":\"https://p.example\",\"apiKey\":\"k1\"}"), 200);
+        QCOMPARE(thePrefs.indexers().at(0).apiKey, QStringLiteral("k1"));
+    }
     QCOMPARE(sendRequest("PATCH", list + QStringLiteral("/Prowl"), "{\"newName\":\"torz\"}").statusCode, 409);
     QCOMPARE(sendRequest("PATCH", list + QStringLiteral("/nope"), "{\"enabled\":true}").statusCode, 404);
     r = sendRequest("PATCH", list + QStringLiteral("/Prowl"), "{\"apiKey\":\"\"}");
@@ -6496,6 +6595,13 @@ void tst_WebServer::restBackupConfig()
     QVERIFY2(made.startsWith(QDir(dest.path()).canonicalPath()) || made.startsWith(dest.path()), qPrintable(made));
     QVERIFY(QFileInfo::exists(QDir(made).filePath(QStringLiteral("known.met"))));
     QVERIFY(r.json.object().value(QStringLiteral("files")).toInt() >= 1);
+
+    // not where others could fetch it
+    const QStringList savedShared = thePrefs.sharedDirs();
+    const auto restoreShared = qScopeGuard([&] { thePrefs.setSharedDirs(savedShared); });
+    thePrefs.setSharedDirs({dest.path()});
+    QCOMPARE(sendRequest("POST", path, QJsonDocument(QJsonObject{{QStringLiteral("folder"), dest.path()}}).toJson())
+                 .statusCode, 422);
 }
 
 void tst_WebServer::restUsenetAbsentWhenRestDisabled()
@@ -7425,6 +7531,31 @@ void tst_WebServer::api_overviewRoutesAnswer()
     QCOMPARE(sendRaw(m_port, "PUT", QStringLiteral("/api/v1/shared/directories"),
                      "{\"directories\":[\"/no/such/dir/anywhere\"]}", "application/json",
                      {{QByteArrayLiteral("X-Api-Key"), m_apiKey.toUtf8()}}).statusCode, 400);
+
+    // nor the config folder, anything inside it, or a temp folder; a parent is fine
+    QTemporaryDir top;
+    QVERIFY(QDir(top.path()).mkpath(QStringLiteral("cfg/ed3k")));
+    QVERIFY(QDir(top.path()).mkpath(QStringLiteral("tmp")));
+    const QString savedConfig = thePrefs.configDir();
+    const QStringList savedTemps = thePrefs.tempDirs();
+    const QStringList savedShared = thePrefs.sharedDirs();
+    const auto restore = qScopeGuard([&] {
+        thePrefs.setConfigDir(savedConfig);
+        thePrefs.setTempDirs(savedTemps);
+        thePrefs.setSharedDirs(savedShared);
+    });
+    thePrefs.setConfigDir(top.filePath(QStringLiteral("cfg")));
+    thePrefs.setTempDirs({top.filePath(QStringLiteral("tmp"))});
+    const auto put = [this](const QString& dir) {
+        const QByteArray body = QJsonDocument(QJsonObject{{QStringLiteral("directories"), QJsonArray{dir}}}).toJson();
+        return sendRaw(m_port, "PUT", QStringLiteral("/api/v1/shared/directories"), body, "application/json",
+                       {{QByteArrayLiteral("X-Api-Key"), m_apiKey.toUtf8()}}).statusCode;
+    };
+    for (const char* dir : {"cfg", "cfg/ed3k", "tmp"})
+        QCOMPARE(put(top.filePath(QString::fromLatin1(dir))), 400);
+    QCOMPARE(thePrefs.sharedDirs(), savedShared);
+    QVERIFY(put(top.path()) != 400);   // 500: no preferences.yml behind this fixture
+    QCOMPARE(thePrefs.sharedDirs(), QStringList{QDir::cleanPath(top.path())});
 }
 
 void tst_WebServer::api_openApiDescribesEveryRoute()

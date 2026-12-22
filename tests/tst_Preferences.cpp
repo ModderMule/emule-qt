@@ -676,6 +676,7 @@ private slots:
         QCOMPARE(prefs.btMaxDownloadKb(), uint32{0});
         QCOMPARE(prefs.btMaxUploadKb(), uint32{0});
         QCOMPARE(prefs.btDht(), true);
+        QCOMPARE(prefs.btDhtNodesMaxAgeDays(), 30);
         QCOMPARE(prefs.btLsd(), true);
         QCOMPARE(prefs.btLsdWhenBound(), false);
         QCOMPARE(prefs.btPex(), true);
@@ -1114,6 +1115,27 @@ private slots:
         QCOMPARE(mirror.ed3kHoster().proxyDeny, h.proxyDeny);
     }
 
+    // "Find links on ed3k": on by default, off survives YAML and IPC
+    void hosterFindOnEd3k_roundTrip()
+    {
+        QVERIFY(Ed3kHosterPrefs{}.findOnEd3k);
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("find.yaml"));
+        {
+            Preferences prefs;
+            Ed3kHosterPrefs h = prefs.ed3kHoster();
+            h.findOnEd3k = false;
+            prefs.setEd3kHoster(h);
+            QVERIFY(prefs.saveTo(file));
+        }
+        Preferences loaded;
+        QVERIFY(loaded.load(file));
+        QVERIFY(!loaded.ed3kHoster().findOnEd3k);
+        Preferences mirror;
+        mirror.updateFromCbor(loaded.toIpcMap());
+        QVERIFY(!mirror.ed3kHoster().findOnEd3k);
+    }
+
     // skip the bound interface: off by default, downloads (JD) and uploads (lockerup) apart
     void hosterDirect_roundTrip()
     {
@@ -1241,6 +1263,38 @@ private slots:
         QCOMPARE(off.ed3kCredit().chainId, uint64{0});
         QVERIFY(off.ed3kCredit().contract.isEmpty());
         QVERIFY(off.ed3kCreditRpc().isEmpty());
+    }
+
+    // credit.md §6.10: only a retired address moves, at its time; the public one stays public
+    void ed3kCredit_ledgerMoves()
+    {
+        auto& moves = Ed3kCreditPrefs::ledgerMoves();
+        const auto restore = qScopeGuard([&moves, was = moves] { moves = was; });
+        for (const Ed3kLedgerMove& m : moves) {
+            QVERIFY(m.chainId != 0 && m.from.size() == 42 && m.to.size() == 42);
+            QVERIFY(m.from.compare(m.to, Qt::CaseInsensitive) != 0);
+            QVERIFY(m.switchAt > 0 && m.switchAt <= m.settleUntil);
+        }
+        const QString b = QStringLiteral("0x5fbdb2315678afecb367f032d93f642f64180aa3");
+        const QString c = QStringLiteral("0xe7f1725e7734ce288f8367e1bb143e90bb3f0512");
+        const uint64 chain = Ed3kCreditPrefs::kPublicChainId;
+        moves = {{chain, Ed3kCreditPrefs::kPublicContract, b, 100, 200}, {chain, b, c, 300, 400}, {31337, b, c, 1, 2}};
+        Ed3kCreditPrefs p = Ed3kCreditPrefs::publicLedger();
+        QVERIFY(!p.dueMove(99));
+        QVERIFY(p.dueMove(100));
+        QCOMPARE(p.dueMove(100)->to, b);
+        p.contract = b.toUpper().replace(u'X', u'x');
+        QVERIFY(p.isPublicLedger());
+        QVERIFY(!p.dueMove(299));
+        QCOMPARE(p.dueMove(300)->to, c);
+        p.contract = c;
+        QVERIFY(p.isPublicLedger());
+        QVERIFY(!p.dueMove(1000));
+        // the same address on another chain is another ledger
+        p.chainId = 1;
+        p.contract = b;
+        QVERIFY(!p.isPublicLedger());
+        QVERIFY(!p.dueMove(1000));
     }
 
     void ed3kCredit_roundTrip()

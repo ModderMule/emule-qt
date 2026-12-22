@@ -54,6 +54,10 @@ constexpr int kSpendSettleMinMs = 2 * 60'000;
 constexpr int kSpendSettleMaxMs = 10 * 60'000;
 constexpr qint64 kSpendSettleGapS = 3600;
 constexpr std::uint64_t kSpendMinAgeS = 3600;
+/// a ledger that moved: the old one is settled for this long at most (a receipt has to be 30 min
+/// old, §6.2), asked again every minute
+constexpr qint64 kMoveSettleS = 3600;
+constexpr qint64 kMoveAskS = 60;
 /// the earning rate's window
 constexpr std::int64_t kEarnWindowMs = 15 * 60'000;
 /// §9.1: the anonymous credit key (a secret) and the anonymous node ID it belongs to (hex)
@@ -640,6 +644,7 @@ void Ed3kCredit::apply()
         unconfigure(QStringLiteral("turned off in the preferences (useCredits)"));
         return;
     }
+    (void)followMove();
     // §7.1: both parameters from the network
     const auto contract = parseAddress(m_prefs.contract);
     if (m_prefs.chainId == 0 || !contract) {
@@ -706,6 +711,53 @@ void Ed3kCredit::apply()
     if (const auto anon = engine->anonId(); anon && *anon)
         (void)applyAnonKey();
     m_session.pump();
+}
+
+bool Ed3kCredit::followMove()
+{
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    while (const Ed3kLedgerMove* move = m_prefs.dueMove(now)) {
+        auto* engine = m_session.engine();
+        // the old one's receipts are worth nothing at the new one: settled there while it counts
+        if (engine && m_endpoints > 0 && now < move->settleUntil && (m_moveSince == 0 || now - m_moveSince < kMoveSettleS)) {
+            const QString kept = QDir(m_dir).filePath(receiptsFileName(m_address, m_prefs.chainId, m_prefs.contract));
+            if (!m_configured) {
+                // a start: that ledger is configured when there may be something
+                if (!m_address.isEmpty() && QFileInfo(kept).size() > 0)
+                    return false;
+            } else if (m_receiptsPath == kept && (m_status.pendingReceipts > 0 || !m_receiptsLoaded)) {
+                if (m_moveSince == 0) {
+                    // not every node in the same second; in time for settleUntil
+                    m_moveSince = now;
+                    const qint64 spread = std::min(qint64(m_moveSpreadS), (move->settleUntil - now) / 2);
+                    m_moveAsk = now + QRandomGenerator::global()->bounded(spread + 1);
+                    logEd3k(QStringLiteral("ed3k: credits: the ledger moved to %1; settling %2 receipt(s) at the old one first")
+                                .arg(argStr(move->to), argStr(m_status.pendingReceipts)));
+                }
+                // again while something is left: a transaction carries only so many
+                if (now >= m_moveAsk && !m_status.settling && !m_status.ledgerDown) {
+                    m_moveAsk = now + kMoveAskS;
+                    (void)engine->creditSettle(m_session.now());
+                    m_session.pump();
+                }
+                return false;
+            }
+        }
+        if (m_configured && m_status.pendingReceipts > 0)
+            logEd3kWarning(QStringLiteral("ed3k: credits: %1 receipt(s) were not settled at the old ledger").arg(argStr(m_status.pendingReceipts)));
+        saveReceipts();
+        const QString to = move->to;
+        logEd3k(QStringLiteral("ed3k: credits: ledger %1 instead of %2").arg(to, m_prefs.contract));
+        m_prefs.contract = to;
+        m_moveSince = 0;
+        // read anew there
+        m_status.balance.reset();
+        m_status.mature = false;
+        m_auto.balance.reset();
+        m_fresh.clear();
+        emit ledgerMoved(to);
+    }
+    return true;
 }
 
 void Ed3kCredit::applyMarket()
@@ -1168,6 +1220,11 @@ void Ed3kCredit::onTick()
     loadReceipts();
     if (readPending())
         changed();
+    if (m_prefs.dueMove(QDateTime::currentSecsSinceEpoch()) && followMove()) {
+        apply();
+        changed(true);
+        return;
+    }
     settleFirst();
     checkSpendSettle();
     saveReceipts();

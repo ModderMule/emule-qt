@@ -58,6 +58,7 @@ private slots:
     void categoriesRoundTrip();
     void indexZeroNeverKeepsAPath();
     void missingFolderIsCreated();
+    void folderOnAnUnpluggedDiskIsKept();
     void reservedFolderFallsBackToIncoming();
     void listIsCapped();
     void untitledCategoryKeepsItsSlot();
@@ -190,6 +191,25 @@ void tst_CategoryPrefs::missingFolderIsCreated()
     QVERIFY(QDir(fresh).exists());
     QCOMPARE(p.category(1).incomingPath, QDir::cleanPath(fresh));
     QCOMPARE(p.incomingDirForCategory(1), QDir::cleanPath(fresh));
+}
+
+void tst_CategoryPrefs::folderOnAnUnpluggedDiskIsKept()
+{
+#ifdef Q_OS_MACOS
+    const QString disk = QStringLiteral("/Volumes/emuleqt-no-such-disk");
+#else
+    const QString disk = QStringLiteral("/mnt/emuleqt-no-such-disk");
+#endif
+    if (!QFileInfo(QFileInfo(disk).absolutePath()).isDir())
+        QSKIP("no mount parent here");
+
+    Preferences p;
+    setUpDirs(p);
+    const QString movies = disk + QStringLiteral("/Movies");
+    p.setCategories({makeCategory(QStringLiteral("All")), makeCategory(QStringLiteral("Movies"), movies)});
+    QCOMPARE(p.category(1).incomingPath, movies);
+    QVERIFY(!QFileInfo::exists(disk));
+    QCOMPARE(p.incomingDirForCategory(1), m_incoming);   // lands there meanwhile
 }
 
 void tst_CategoryPrefs::reservedFolderFallsBackToIncoming()

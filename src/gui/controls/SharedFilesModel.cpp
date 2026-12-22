@@ -398,45 +398,52 @@ QString SharedFilesModel::hashAt(int row) const
 
 bool SharedFilesModel::containsHash(const QString& hexHash) const
 {
-    return m_rowOf.contains(keyOf(hexHash));
+    return rowIndex().contains(keyOf(hexHash));
 }
 
 const SharedFileRow* SharedFilesModel::findByHash(const QString& hexHash) const
 {
-    const auto it = m_rowOf.constFind(keyOf(hexHash));
-    return it != m_rowOf.constEnd() ? rowAt(*it) : nullptr;
+    const auto& rowOf = rowIndex();
+    const auto it = rowOf.constFind(keyOf(hexHash));
+    return it != rowOf.constEnd() ? rowAt(*it) : nullptr;
 }
 
 // ---------------------------------------------------------------------------
 // Updates
 // ---------------------------------------------------------------------------
 
-void SharedFilesModel::reindex()
+const QHash<QString, int>& SharedFilesModel::rowIndex() const
 {
+    if (!m_rowOfStale)
+        return m_rowOf;
+    m_rowOfStale = false;
     m_rowOf.clear();
     m_rowOf.reserve(static_cast<qsizetype>(m_rows.size()));
     for (size_t i = 0; i < m_rows.size(); ++i)
         if (!m_rows[i].hash.isEmpty())
             m_rowOf.insert(keyOf(m_rows[i].hash), static_cast<int>(i));
+    return m_rowOf;
 }
 
 void SharedFilesModel::clear()
 {
-    AbstractTableModel::clear();
-    m_rowOf.clear();
+    if (!m_rows.empty())
+        resetFiles({});
 }
 
 void SharedFilesModel::resetFiles(std::vector<SharedFileRow> files)
 {
-    setRows(std::move(files));
-    reindex();
+    beginResetModel();
+    m_rows = std::move(files);
+    m_rowOfStale = true;
+    endResetModel();
 }
 
 bool SharedFilesModel::setFiles(std::vector<SharedFileRow> files)
 {
     // Matching is by hash; without one on every row there is nothing to match by.
     const auto hasHash = [](const SharedFileRow& r) { return !r.hash.isEmpty(); };
-    if (m_rows.empty() || m_rowOf.size() != static_cast<qsizetype>(m_rows.size())
+    if (m_rows.empty() || rowIndex().size() != static_cast<qsizetype>(m_rows.size())
         || !std::ranges::all_of(files, hasHash)) {
         resetFiles(std::move(files));
         return true;
@@ -476,10 +483,9 @@ bool SharedFilesModel::setFiles(std::vector<SharedFileRow> files)
         for (size_t i = 0; i < files.size(); ++i)
             if (!used[i])
                 m_rows.push_back(std::move(files[i]));
+        m_rowOfStale = true;
         endInsertRows();
     }
-
-    reindex();
     return false;
 }
 
@@ -488,11 +494,12 @@ void SharedFilesModel::upsertFiles(std::vector<SharedFileRow> files)
     std::vector<SharedFileRow> arrivals;
     QHash<QString, size_t> arrivalOf;
     ChangedRows changed;
+    const auto& rowOf = rowIndex();
     for (SharedFileRow& file : files) {
         if (file.hash.isEmpty())
             continue;
-        const auto it = m_rowOf.constFind(keyOf(file.hash));
-        if (it == m_rowOf.constEnd()) {
+        const auto it = rowOf.constFind(keyOf(file.hash));
+        if (it == rowOf.constEnd()) {
             // the same file twice in one batch: the later row wins
             const QString key = keyOf(file.hash);
             if (const auto dup = arrivalOf.constFind(key); dup != arrivalOf.constEnd()) {
@@ -525,8 +532,9 @@ void SharedFilesModel::upsertFiles(std::vector<SharedFileRow> files)
 SharedFilesModel::Removal SharedFilesModel::removeFiles(const QStringList& hexHashes)
 {
     QSet<QString> gone;
+    const auto& rowOf = rowIndex();
     for (const QString& hash : hexHashes)
-        if (const QString key = keyOf(hash); m_rowOf.contains(key))
+        if (const QString key = keyOf(hash); rowOf.contains(key))
             gone.insert(key);
     if (gone.isEmpty())
         return Removal::None;
@@ -536,12 +544,11 @@ SharedFilesModel::Removal SharedFilesModel::removeFiles(const QStringList& hexHa
         // in place: was a copy of every row first
         beginResetModel();
         std::erase_if(m_rows, [&leaves](const SharedFileRow& r) { return leaves(keyOf(r.hash)); });
-        reindex();
+        m_rowOfStale = true;
         endResetModel();
         return Removal::Reset;
     }
     dropRows(leaves, gone.size());
-    reindex();   // every row behind them moved up
     return Removal::Rows;
 }
 
@@ -562,6 +569,7 @@ void SharedFilesModel::dropRows(const std::function<bool(const QString&)>& leave
             --first;
         beginRemoveRows({}, first, last);
         m_rows.erase(m_rows.begin() + first, m_rows.begin() + last + 1);
+        m_rowOfStale = true;   // before the signal: its slots look rows up
         endRemoveRows();
         leaving -= last - first + 1;
         last = first;

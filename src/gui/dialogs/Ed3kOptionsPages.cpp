@@ -4,6 +4,7 @@
 #include "pch.h"
 #include "dialogs/Ed3kOptionsPages.h"
 #include "dialogs/FitDialog.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/CreditsText.h"
 #include "utils/Clipboard.h"
 #include "controls/AbstractListView.h"
@@ -57,6 +58,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
@@ -1218,12 +1220,12 @@ QWidget* Ed3kOptionsPages::buildNames(QWidget* parent)
     layout->addWidget(pinGroup);
     connect(unpin, &QPushButton::clicked, this, [this, selected] {
         if (auto* it = selected(m_pinsTree); it && m_ipc)
-            m_ipc->unpinEd3kName(it->text(0), [this](const IpcMessage& r) { failed(r, tr("Unpin")); });
+            m_ipc->unpinEd3kName(it->text(0), [self = QPointer<Ed3kOptionsPages>(this)](const IpcMessage& r) { if (self) self->failed(r, tr("Unpin")); });
     });
     connect(vouch, &QPushButton::clicked, this, [this, selected] {
         if (auto* it = selected(m_pinsTree); it && m_ipc)
             m_ipc->vouchEd3kName(it->text(0), !it->data(3, Qt::UserRole).toBool(),
-                                 [this](const IpcMessage& r) { failed(r, tr("Vouch")); });
+                                 [self = QPointer<Ed3kOptionsPages>(this)](const IpcMessage& r) { if (self) self->failed(r, tr("Vouch")); });
     });
 
     // -- Petnames
@@ -1238,7 +1240,7 @@ QWidget* Ed3kOptionsPages::buildNames(QWidget* parent)
     connect(addPet, &QPushButton::clicked, this, &Ed3kOptionsPages::addPetname);
     connect(removePet, &QPushButton::clicked, this, [this, selected] {
         if (auto* it = selected(m_petnamesTree); it && m_ipc)
-            m_ipc->removeEd3kPetname(it->text(0), [this](const IpcMessage& r) { failed(r, tr("Remove")); });
+            m_ipc->removeEd3kPetname(it->text(0), [self = QPointer<Ed3kOptionsPages>(this)](const IpcMessage& r) { if (self) self->failed(r, tr("Remove")); });
     });
 
     // -- Followed name lists, in order: the first wins
@@ -1257,7 +1259,7 @@ QWidget* Ed3kOptionsPages::buildNames(QWidget* parent)
     connect(unfollow, &QPushButton::clicked, this, [this, selected] {
         if (auto* it = selected(m_listsTree); it && m_ipc)
             m_ipc->unfollowEd3kNameList(it->data(0, Qt::UserRole).toLongLong(),
-                                        [this](const IpcMessage& r) { failed(r, tr("Unfollow")); });
+                                        [self = QPointer<Ed3kOptionsPages>(this)](const IpcMessage& r) { if (self) self->failed(r, tr("Unfollow")); });
     });
     connect(up, &QPushButton::clicked, this, [this] { moveList(-1); });
     connect(down, &QPushButton::clicked, this, [this] { moveList(1); });
@@ -1443,7 +1445,7 @@ void Ed3kOptionsPages::exportKey()
         }
         scrub(text);
         if (!ok)
-            QMessageBox::warning(self->m_parent, tr("ed3k credits"), tr("Could not write %1.").arg(path));
+            AsyncMessageBox::warning(self->m_parent, tr("ed3k credits"), tr("Could not write %1.").arg(path));
     });
 }
 
@@ -1595,8 +1597,8 @@ void Ed3kOptionsPages::migrateEd2kCompat()
         const int ed3kFrom = int(plan.value(QStringLiteral("ed3kFrom")).toInteger());
         const bool hashChange = plan.value(QStringLiteral("hashChange")).toBool();
         if (plan.value(QStringLiteral("busy")).toBool()) {
-            QMessageBox::warning(self->m_parent, tr("eD2K compatibility"),
-                                 tr("UDP port %1 is used by another program or by BitTorrent. Change the TCP "
+            AsyncMessageBox::warning(self->m_parent, tr("eD2K compatibility"),
+                                     tr("UDP port %1 is used by another program or by BitTorrent. Change the TCP "
                                     "port first.").arg(port));
             return;
         }
@@ -1608,37 +1610,41 @@ void Ed3kOptionsPages::migrateEd2kCompat()
         if (udpFrom != port)
             changes << tr("Open UDP port %1 in your router.").arg(port);
         if (changes.isEmpty()) {
-            QMessageBox::information(self->m_parent, tr("eD2K compatibility"), tr("Nothing to change."));
+            AsyncMessageBox::information(self->m_parent, tr("eD2K compatibility"), tr("Nothing to change."));
             return;
         }
         const QString text = tr("Switch to eD2K compatibility?") + QStringLiteral("\n\n• ")
                              + changes.join(QStringLiteral("\n• "));
-        if (QMessageBox::question(self->m_parent, tr("eD2K compatibility"), text, QMessageBox::Yes | QMessageBox::No,
-                                  QMessageBox::No)
-            != QMessageBox::Yes)
-            return;
-        IpcMessage apply(IpcMsgType::MigrateEd2kCompat);
-        apply.append(true);
-        self->m_ipc->sendRequest(std::move(apply), [self](const IpcMessage& done) {
-            if (!self || self->failed(done, tr("eD2K compatibility")))
+        // not inside the reply: the question runs its own event loop
+        QTimer::singleShot(0, self, [self, text] {
+            if (QMessageBox::question(self->m_parent, tr("eD2K compatibility"), text, QMessageBox::Yes | QMessageBox::No,
+                                      QMessageBox::No)
+                    != QMessageBox::Yes
+                || !self || !self->m_ipc)
                 return;
-            const QCborMap result = done.fieldMap(1);
-            if (result.value(QStringLiteral("busy")).toBool())
-                return;   // taken meanwhile: nothing applied
-            const int joined = int(result.value(QStringLiteral("port")).toInteger());
-            self->m_loading = true;
-            self->m_udpPortSpin->setValue(joined);
-            self->m_loading = false;
-            self->m_portJoined = true;
-            self->setJoinedPort(joined);
-            self->m_compatBtn->setEnabled(false);
-            emit self->portsJoined(joined);
-            // core connected: eD2K UDP and ed3k move on a restart; same notice as the Options OK
-            if (!result.value(QStringLiteral("restart")).toBool())
-                showPortChangeResult(self->m_parent, done, [ipc = QPointer<IpcClient>(self->m_ipc)] {
-                    if (ipc)
-                        ipc->sendRestart();
-                });
+            IpcMessage apply(IpcMsgType::MigrateEd2kCompat);
+            apply.append(true);
+            self->m_ipc->sendRequest(std::move(apply), [self](const IpcMessage& done) {
+                if (!self || self->failed(done, tr("eD2K compatibility")))
+                    return;
+                const QCborMap result = done.fieldMap(1);
+                if (result.value(QStringLiteral("busy")).toBool())
+                    return;   // taken meanwhile: nothing applied
+                const int joined = int(result.value(QStringLiteral("port")).toInteger());
+                self->m_loading = true;
+                self->m_udpPortSpin->setValue(joined);
+                self->m_loading = false;
+                self->m_portJoined = true;
+                self->setJoinedPort(joined);
+                self->m_compatBtn->setEnabled(false);
+                emit self->portsJoined(joined);
+                // core connected: eD2K UDP and ed3k move on a restart; same notice as the Options OK
+                if (!result.value(QStringLiteral("restart")).toBool())
+                    showPortChangeResult(self->m_parent, done, [ipc = QPointer<IpcClient>(self->m_ipc)] {
+                        if (ipc)
+                            ipc->sendRestart();
+                    });
+            });
         });
     });
 }
@@ -1655,7 +1661,7 @@ bool Ed3kOptionsPages::failed(const IpcMessage& reply, const QString& what)
     } else {
         why = reply.fieldString(1).isEmpty() ? tr("no answer from the core") : reply.fieldString(1);
     }
-    QMessageBox::warning(m_parent, tr("ed3k"), tr("%1 failed: %2").arg(what, why));
+    AsyncMessageBox::warning(m_parent, tr("ed3k"), tr("%1 failed: %2").arg(what, why));
     return true;
 }
 

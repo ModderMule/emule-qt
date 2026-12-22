@@ -447,6 +447,50 @@ private slots:
         QCOMPARE(given.size(), 1);
     }
 
+    /// "Find links on ed3k" of a package or link: kept over a restart, told before the add, no
+    /// mirrors of a published list for a link that is not looked up
+    void findGoesToDownloads()
+    {
+        QTemporaryDir tmp;
+        quint32 pid = 0;
+        const QString p1 = link(QStringLiteral("r.part1.rar")).url;
+        const QString p2 = link(QStringLiteral("r.part2.rar")).url;
+        {
+            Ed3kLinkGrabber g(tmp.path());
+            Backend b;
+            b.grabber = &g;
+            g.setBackend(b.make());
+            g.add({link(QStringLiteral("r.part1.rar")), link(QStringLiteral("r.part2.rar"))}, {});
+            pid = byName(g, QStringLiteral("r.part1.rar"))->packageId;
+            g.setFind({pid}, {byName(g, QStringLiteral("r.part2.rar"))->id}, 9);   // clamped
+            g.setFind({pid}, {}, -1);
+            const quint32 moved = g.moveLinks({byName(g, QStringLiteral("r.part1.rar"))->id}, 0, QStringLiteral("Moved"));
+            QCOMPARE(g.package(moved)->find, -1);
+            g.moveLinks({byName(g, QStringLiteral("r.part1.rar"))->id}, pid, {});
+            g.save();
+        }
+        eMule::BackgroundFileWriter::instance().flush();
+        Ed3kLinkGrabber g(tmp.path());
+        Backend b;
+        b.grabber = &g;
+        auto backend = b.make();
+        QList<std::pair<int, QHash<QString, int>>> told;
+        backend.findNext = [&](int pkg, const QHash<QString, int>& own) {
+            QVERIFY(b.added.isEmpty());   // before the add
+            told.append({pkg, own});
+        };
+        backend.mirrorsOf = [](const QString& url) { return QStringList{url + QStringLiteral("?mirror")}; };
+        g.setBackend(std::move(backend));
+        g.load();
+        QVERIFY(g.package(pid));
+        QCOMPARE(g.package(pid)->find, -1);
+        g.confirm({pid}, {}, true);
+        QCOMPARE(told.size(), 1);
+        QCOMPARE(told[0].first, -1);
+        QCOMPARE(told[0].second, (QHash<QString, int>{{p2, 1}}));
+        QCOMPARE(std::get<0>(b.added.first()), (QList<QStringList>{{p1}, {p2, p2 + QStringLiteral("?mirror")}}));
+    }
+
     /// loadAsync(): links added while the read is out keep their ids, saved ones that clash
     /// get new ones; a save() before the read is back reads first (nothing lost)
     void loadAsyncKeepsNewLinks()
@@ -925,6 +969,7 @@ private slots:
                                 {QStringLiteral("variants"), QJsonArray{variant("Yg", "2160p", 2160), variant("Yw", "1080p", 1080), bad}}};
         const QJsonObject plain{{QStringLiteral("url"), QStringLiteral("https://files.example/a.bin")},
                                 {QStringLiteral("name"), QStringLiteral("a.bin")},
+                                {QStringLiteral("dir"), QJsonArray{QStringLiteral("Disc 1"), QStringLiteral("x/y")}},
                                 {QStringLiteral("host"), QStringLiteral("files.example")}};
         const QByteArray line = QJsonDocument(QJsonObject{{QStringLiteral("ev"), QStringLiteral("links")},
                                                           {QStringLiteral("id"), 5},
@@ -939,6 +984,8 @@ private slots:
         QCOMPARE(links[0].url, QStringLiteral("https://www.youtube.com/watch?v=a#variant=Yw"));
         QCOMPARE(links[0].name, QStringLiteral("T (1080p).mp4"));
         QCOMPARE(links[0].package, QStringLiteral("T"));
+        QVERIFY(links[0].dir.isEmpty());   // an older resolver, or none told
+        QCOMPARE(links[1].dir, (QStringList{QStringLiteral("Disc 1"), QStringLiteral("x/y")}));
         QVERIFY(links[1].variants.isEmpty());
         QCOMPARE(links[1].variant, -1);
     }

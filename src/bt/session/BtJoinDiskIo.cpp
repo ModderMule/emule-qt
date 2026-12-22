@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <optional>
 #include <thread>
 
 namespace lt = libtorrent;
@@ -68,11 +69,79 @@ struct BtJoinDiskIo::Pending {
     }
 };
 
+/// The one answer of a hook, from any thread. Dropped unanswered: libtorrent's own verdict.
+class BtJoinDiskIo::Verdict {
+public:
+    Verdict(std::shared_ptr<Ready> ready, std::uint64_t id) : m_ready(std::move(ready)), m_id(id) {}
+    ~Verdict() { give(false); }
+    Verdict(const Verdict&) = delete;
+    Verdict& operator=(const Verdict&) = delete;
+
+    void give(bool spoil)
+    {
+        if (m_given.exchange(true))
+            return;
+        if (m_inside && std::this_thread::get_id() == m_caller) {
+            // still on libtorrent's thread inside its handler
+            m_ready->finish(m_id, spoil);
+            return;
+        }
+        std::function<void()> wake;
+        {
+            std::scoped_lock lock(m_ready->mutex);
+            if (!m_ready->alive)
+                return;
+            m_ready->verdicts.emplace_back(m_id, spoil);
+            if (!m_ready->wakeAsked && m_ready->wake) {
+                m_ready->wakeAsked = true;
+                wake = m_ready->wake;
+            }
+        }
+        // outside the lock: the wake may run pump() in place (dispatch on its thread)
+        if (wake)
+            wake();
+    }
+    /// The hook returned: verdicts are late from here
+    void setLate() { m_inside = false; }
+
+private:
+    const std::shared_ptr<Ready> m_ready;
+    const std::uint64_t m_id;
+    const std::thread::id m_caller = std::this_thread::get_id();
+    std::atomic<bool> m_inside{true};
+    std::atomic<bool> m_given{false};
+};
+
+void BtJoinDiskIo::Ready::finish(std::uint64_t id, bool spoil)
+{
+    std::shared_ptr<Pending> job;
+    {
+        std::scoped_lock lock(mutex);
+        if (auto node = pending.extract(id))
+            job = std::move(node.mapped());
+    }
+    // outside the lock: libtorrent may hash the next piece in here
+    if (job)
+        job->finish(spoil);
+}
+
+void BtJoinDiskIo::Ready::close()
+{
+    std::map<std::uint64_t, std::shared_ptr<Pending>> jobs;
+    {
+        std::scoped_lock lock(mutex);
+        alive = false;
+        verdicts.clear();
+        jobs.swap(pending);
+    }
+    // freed outside the lock: the last one takes its torrent along
+}
+
 /// Hands late verdicts back on libtorrent's network thread: at the tick, and on the
 /// dht_stats_alert a wake asked for (BtJoinDiskIo::setWake).
 class Pump final : public lt::plugin {
 public:
-    explicit Pump(std::function<BtJoinDiskIo*()> io) : m_io(std::move(io)) {}
+    Pump(std::function<BtJoinDiskIo*()> io, std::function<void()> ending) : m_io(std::move(io)), m_ending(std::move(ending)) {}
     lt::feature_flags_t implemented_features() override { return tick_feature | alert_feature; }
     void on_tick() override
     {
@@ -91,8 +160,17 @@ public:
             io->pump();
     }
 
+    // before libtorrent stops the torrents. The disk I/O's abort() comes too late: it waits
+    // for the peers, and a hung read holds one
+    void abort() override
+    {
+        if (m_ending)
+            m_ending();
+    }
+
 private:
     std::function<BtJoinDiskIo*()> m_io;
+    std::function<void()> m_ending;
     std::atomic<std::thread::id> m_network{};   ///< set at the first tick
 };
 
@@ -103,11 +181,7 @@ BtJoinDiskIo::BtJoinDiskIo(std::unique_ptr<lt::disk_interface> inner)
 
 BtJoinDiskIo::~BtJoinDiskIo()
 {
-    {
-        std::scoped_lock lock(m_ready->mutex);
-        m_ready->alive = false;
-        m_ready->jobs.clear();
-    }
+    m_ready->close();
     // inner holders first: they call back into m_inner
     std::scoped_lock lock(m_mutex);
     m_hooks.clear();
@@ -126,21 +200,22 @@ lt::disk_io_constructor_type BtJoinDiskIo::constructor(std::function<void(BtJoin
     };
 }
 
-std::shared_ptr<lt::plugin> BtJoinDiskIo::pumpPlugin(std::function<BtJoinDiskIo*()> io)
+std::shared_ptr<lt::plugin> BtJoinDiskIo::pumpPlugin(std::function<BtJoinDiskIo*()> io, std::function<void()> ending)
 {
-    return std::make_shared<Pump>(std::move(io));
+    return std::make_shared<Pump>(std::move(io), std::move(ending));
 }
 
 void BtJoinDiskIo::pump()
 {
-    std::vector<std::function<void()>> jobs;
+    const auto ready = m_ready;
+    std::vector<std::pair<std::uint64_t, bool>> verdicts;
     {
-        std::scoped_lock lock(m_ready->mutex);
-        jobs.swap(m_ready->jobs);
-        m_ready->wakeAsked = false;
+        std::scoped_lock lock(ready->mutex);
+        verdicts.swap(ready->verdicts);
+        ready->wakeAsked = false;
     }
-    for (auto& job : jobs)
-        job();
+    for (const auto& [id, spoil] : verdicts)
+        ready->finish(id, spoil);
 }
 
 void BtJoinDiskIo::setWake(std::function<void()> wake)
@@ -320,11 +395,7 @@ std::vector<lt::open_file_state> BtJoinDiskIo::get_status(lt::storage_index_t st
 
 void BtJoinDiskIo::abort(bool wait)
 {
-    {
-        std::scoped_lock lock(m_ready->mutex);
-        m_ready->alive = false;
-        m_ready->jobs.clear();
-    }
+    m_ready->close();   // on the network thread, the session still whole
     m_inner->abort(wait);
 }
 
@@ -355,30 +426,21 @@ void BtJoinDiskIo::readForHook(lt::storage_index_t storage, int pieceSize, std::
             state->finish(false);
             return;
         }
-        auto inside = std::make_shared<std::atomic<bool>>(true);
-        const auto caller = std::this_thread::get_id();
-        hook->pieceHashed(state->piece, std::move(read->data), [ready, state, inside, caller](bool spoil) {
-            if (inside->load() && std::this_thread::get_id() == caller) {
-                // still on libtorrent's thread inside its handler
-                state->finish(spoil);
-                return;
+        std::optional<std::uint64_t> id;
+        {
+            std::scoped_lock lock(ready->mutex);
+            if (ready->alive) {
+                id = ready->nextId++;
+                ready->pending.emplace(*id, state);
             }
-            std::function<void()> wake;
-            {
-                std::scoped_lock lock(ready->mutex);
-                if (!ready->alive)
-                    return;
-                ready->jobs.emplace_back([state, spoil] { state->finish(spoil); });
-                if (!ready->wakeAsked && ready->wake) {
-                    ready->wakeAsked = true;
-                    wake = ready->wake;
-                }
-            }
-            // outside the lock: the wake may run pump() in place (dispatch on its thread)
-            if (wake)
-                wake();
-        });
-        inside->store(false);
+        }
+        if (!id) {   // the session ends: no verdict would come back
+            state->finish(false);
+            return;
+        }
+        const auto verdict = std::make_shared<Verdict>(ready, *id);
+        hook->pieceHashed(state->piece, std::move(read->data), [verdict](bool spoil) { verdict->give(spoil); });
+        verdict->setLate();
     };
     const auto token = BtDiskJobs::begin(placeOf(storage), Kind::Read);   // the piece: one read
     for (int offset = 0; offset < pieceSize; offset += kReadBlock) {

@@ -276,6 +276,7 @@ private slots:
     void sessionParentsCarryTotalsAndShares();
     void downloadSessionOrderAndMeaning();
     void connectionRowsFollowMfc();
+    void clientsReachedByFamilyAndTransport();
     void clientsShowNetworkPortAndIdent();
     void clientSoftwareHasFixedRowsAndMinorVersions();
     void serversSplitWorkingFromAll();
@@ -332,7 +333,8 @@ void tst_StatisticsPanel::ed3kBranchShowsStatusQueueAndCredits()
         {QStringLiteral("rateUp"), 2048},
         {QStringLiteral("stats"), QCborMap{{QStringLiteral("lookups"), 3}}},
         {QStringLiteral("session"), QCborMap{{QStringLiteral("wireRecv"), 4000}, {QStringLiteral("recvFile"), 1000},
-                                             {QStringLiteral("downloadTimeMs"), 2000}}},
+                                             {QStringLiteral("downloadTimeMs"), 2000},
+                                             {QStringLiteral("clientsIPv4"), 6}, {QStringLiteral("clientsIPv6"), 2}}},
         {QStringLiteral("cumulative"), QCborMap{{QStringLiteral("wireRecv"), 9000}, {QStringLiteral("peakContacts"), 77}}},
         {QStringLiteral("queue"), QCborMap{{QStringLiteral("slotCount"), 5}, {QStringLiteral("holders"), 2},
                                            {QStringLiteral("waiting"), 7}}},
@@ -354,6 +356,8 @@ void tst_StatisticsPanel::ed3kBranchShowsStatusQueueAndCredits()
     QTreeWidgetItem* traffic = childNamed(session, QStringLiteral("Traffic"));
     QTreeWidgetItem* received = childNamed(traffic, QStringLiteral("Network Traffic Received:"));
     QVERIFY(childNamed(received, QStringLiteral("File Data:"))->text(0).contains(QStringLiteral("25")));
+    QTreeWidgetItem* reached = childNamed(session, QStringLiteral("Clients Reached"));
+    QVERIFY(childNamed(reached, QStringLiteral("IPv6:"))->text(0).startsWith(QStringLiteral("IPv6: 2 ")));
     QTreeWidgetItem* queue = childNamed(session, QStringLiteral("Upload Queue"));
     QCOMPARE(childNamed(queue, QStringLiteral("Waiting:"))->text(0), QStringLiteral("Waiting: 7"));
     QCOMPARE(childNamed(general, QStringLiteral("Average Download Rate:"))->text(0),
@@ -1341,6 +1345,33 @@ void tst_StatisticsPanel::downloadSessionOrderAndMeaning()
 }
 
 // MFC :1413-1439, :1449, :1471, :1488-1500.
+void tst_StatisticsPanel::clientsReachedByFamilyAndTransport()
+{
+    StatisticsPanel panel;
+    auto* tree = panel.findChild<QTreeWidget*>();
+    const QCborMap block{
+        {QStringLiteral("clientsIPv4"), 30}, {QStringLiteral("clientsIPv6"), 10},
+        {QStringLiteral("clientsTcp"), 4},   {QStringLiteral("clientsQuic"), 1},
+        {QStringLiteral("tcpDownBytes"), 3000}, {QStringLiteral("quicDownBytes"), 1000},
+    };
+    panel.updateTree(QCborMap{{QStringLiteral("ed2kRouteSession"), block}});
+    auto* node = path(tree, {QStringLiteral("Connection"), QStringLiteral("Session"), QStringLiteral("Clients Reached (eD2K)")});
+    QVERIFY(node);
+    QVERIFY(childNamed(node, QStringLiteral("IPv4:"))->text(0).startsWith(QStringLiteral("IPv4: 30 ")));
+    QVERIFY(childNamed(node, QStringLiteral("IPv4:"))->text(0).contains(QStringLiteral("75")));
+    QVERIFY(childNamed(node, QStringLiteral("IPv6:"))->text(0).contains(QStringLiteral("25")));
+    auto* with = childNamed(node, QStringLiteral("Transferred With:"));
+    QCOMPARE(with->text(0), QStringLiteral("Transferred With: 5"));
+    auto* quic = childNamed(with, QStringLiteral("QUIC:"));
+    QVERIFY(quic->text(0).contains(QStringLiteral("20")));
+    QVERIFY(childNamed(quic, QStringLiteral("Downloaded Data:"))->text(0).contains(QStringLiteral("25")));
+    // nothing uploaded: no share
+    QCOMPARE(childNamed(quic, QStringLiteral("Uploaded Data:"))->text(0), QStringLiteral("Uploaded Data: n/a"));
+    // cumulative has its own block
+    auto* cum = path(tree, {QStringLiteral("Connection"), QStringLiteral("Cumulative"), QStringLiteral("Clients Reached (eD2K)")});
+    QCOMPARE(childNamed(cum, QStringLiteral("IPv4:"))->text(0), QStringLiteral("IPv4: n/a"));
+}
+
 void tst_StatisticsPanel::connectionRowsFollowMfc()
 {
     StatisticsPanel panel;
@@ -1446,7 +1477,7 @@ void tst_StatisticsPanel::clientSoftwareHasFixedRowsAndMinorVersions()
     QVERIFY(soft);
     QCOMPARE(childTexts(soft),
              (QStringList{QStringLiteral("eMule: 45 (90.0%)"), QStringLiteral("eD Hybrid: 0 (0.0%)"),
-                          QStringLiteral("eDonkey: 0 (0.0%)"), QStringLiteral("aMule: 0 (0.0%)"),
+                          QStringLiteral("eDonkey: 0 (0.0%)"), QStringLiteral("eMuleQt: 0 (0.0%)"), QStringLiteral("aMule: 0 (0.0%)"),
                           QStringLiteral("MLdonkey: 0 (0.0%)"), QStringLiteral("Shareaza: 0 (0.0%)"),
                           QStringLiteral("eM Compat: 0 (0.0%)"), QStringLiteral("Unknown: 0 (0.0%)"),
                           QStringLiteral("URL: 5 (10.0%)")}));

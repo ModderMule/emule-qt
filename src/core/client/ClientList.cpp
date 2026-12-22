@@ -15,6 +15,7 @@
 #include "utils/OtherFunctions.h"
 #include "net/ClientReqSocket.h"
 #include "net/ListenSocket.h"
+#include "net/natt/KadBuddyNatPath.h"
 #include "server/Server.h"
 #include "server/ServerList.h"
 #include "kademlia/KadFirewallTester.h"
@@ -467,7 +468,8 @@ BuddyRefusal ClientList::incomingBuddy(uint32 ip, uint16 tcpPort, uint16 udpPort
     return {};
 }
 
-UpDownClient* ClientList::refreshServedBuddy(uint32 ip, uint16 udpPort, const uint8* clientID)
+UpDownClient* ClientList::refreshServedBuddy(uint32 ip, uint16 udpPort, const uint8* clientID,
+                                             std::span<const uint8> block)
 {
     // Repeat FINDBUDDY_REQ from a node we already serve: only its UDP mapping moves.
     // Caller checked the receiver key, so the IP is the sender's. Same IP as the first
@@ -488,6 +490,7 @@ UpDownClient* ClientList::refreshServedBuddy(uint32 ip, uint16 udpPort, const ui
             kad::logKad(QStringLiteral("Kad: served buddy %1 UDP port %2 -> %3")
                             .arg(argStr(ipstr(addr)), argStr(client->servedUdpPort()), argStr(udpPort)));
         client->setServedUdpSeen(addr, udpPort);
+        client->setServedBlock(natt::KadBuddyNatPath::servedBlock(block.data(), static_cast<uint32>(block.size())));
         return client;
     }
     return nullptr;

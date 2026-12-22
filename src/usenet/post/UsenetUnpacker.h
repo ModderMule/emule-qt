@@ -157,6 +157,10 @@ public:
     /// whose members only an external tool can list.
     void setVeto(VetoFn fn) { m_veto = std::move(fn); }
 
+    /// Asked before each set, archive member and block read: true ends the unpack, not ok. An
+    /// external tool already running is not cut short.
+    void setCancelCheck(std::function<bool()> fn) { m_cancelled = std::move(fn); }
+
     /// Extract every archive set in @p sourceDir into @p destDir.
     ///
     /// @p password comes from NzbInfo::password — the `<meta type="password">`
@@ -231,8 +235,11 @@ private:
                          const ArchiveReader& reader, Result& result,
                          const QSet<QString>* only = nullptr);
 
+    [[nodiscard]] bool cancelled() const { return m_cancelled && m_cancelled(); }
+
     ProgressFn m_progress;
     VetoFn m_veto;
+    std::function<bool()> m_cancelled;
     /// Options::onlyEntries of the running unpackAll(); nested sets take everything
     QHash<QString, QSet<QString>> m_onlyEntries;
 };

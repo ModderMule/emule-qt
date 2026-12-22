@@ -104,8 +104,9 @@ public:
     void notifyCategoriesChanged();
 
     /// Takes a plain socket that carries a paired phone's IPC from the ed3k tunnel
-    /// (Ed3kTunnelBridge): a remote client that needs the token. Re-parented here.
-    void adoptTunnel(QTcpSocket* socket, const QString& peer);
+    /// (Ed3kTunnelBridge): a remote client that needs the token. Re-parented here, or
+    /// aborted when full or stopping. @p peer for the log, @p node its node id.
+    void adoptTunnel(QTcpSocket* socket, const QString& peer, const QString& node);
 
 signals:
     /// A client finished its handshake.
@@ -140,6 +141,8 @@ private slots:
     void onClientDisconnected(IpcClientHandler* handler);
 
 private:
+    /// Room for one more local / remote client; remote ones not logged in are capped per peer.
+    [[nodiscard]] bool hasRoom(bool isLocal, const QString& peerKey) const;
     /// A handler for @p socket with its signals wired up.
     IpcClientHandler* addClient(QTcpSocket* socket, bool isLocal);
     /// Opens and keeps a listener on @p address at m_port; else why not in @p error.

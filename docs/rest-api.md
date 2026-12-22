@@ -145,8 +145,9 @@ Shared files, more:
 
 `POST /app/backup-config` with `folder` is Tools › Backup Config: settings saved, then the config
 folder copied into a new `eMuleQt-config-<date>` below it (`folder`, `files`, `bytes`, `failed`);
-`422` when the folder is missing, not writable or inside the config folder. The copy holds keys
-and passwords: pick a folder only you can read.
+`422` when the folder is missing, not writable or inside the config folder or any shared,
+incoming, category or temp folder. The copy holds keys and passwords: it is made readable by its
+owner only (not on Windows), and the call is no MCP tool.
 
 Added for the web pages, open to any API client:
 
@@ -192,7 +193,8 @@ Accounts are managed like Options › Indexers, with the same checks. `POST /ind
 `name`, `url`, `network` (`usenet`/`newznab`, `torrent`/`torznab` or `both`), `enabled` and
 `apiKey`; `409` when the name is taken (case ignored), `422` when the URL is unusable or the
 16-account list is full. `PATCH /indexers/{name}` changes only the fields sent (`newName` renames):
-no `apiKey` keeps the stored key, `""` clears it. `DELETE /indexers/{name}` drops the account with
+no `apiKey` keeps the stored key, `""` clears it. A `url` with another scheme, host or port drops
+the stored key, so send `apiKey` with it. `DELETE /indexers/{name}` drops the account with
 its key and cached categories. Keys are write-only; rows show `hasApiKey`.
 `POST /indexers/test` reads the indexer's capabilities and answers `200` with `ok` plus `message`
 (server title, category count) or `error`. Send `name` alone to test a stored account, or `url`

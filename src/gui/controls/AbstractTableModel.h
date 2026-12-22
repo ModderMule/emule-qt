@@ -97,25 +97,7 @@ public:
         // 2. survivors into the new relative order
         const auto posOf = [&](const Row& r) { return newPos.value(keyOf(r)); };
         if (!std::ranges::is_sorted(m_rows, {}, posOf)) {
-            emit this->layoutAboutToBeChanged({}, QAbstractItemModel::VerticalSortHint);
-            std::vector<int> order(m_rows.size());   // new row -> old row
-            std::iota(order.begin(), order.end(), 0);
-            std::ranges::sort(order, {}, [&](int r) { return posOf(m_rows[size_t(r)]); });
-            std::vector<int> moved(order.size());    // old row -> new row
-            std::vector<Row> sorted;
-            sorted.reserve(m_rows.size());
-            for (size_t i = 0; i < order.size(); ++i) {
-                moved[size_t(order[i])] = static_cast<int>(i);
-                sorted.push_back(std::move(m_rows[size_t(order[i])]));
-            }
-            m_rows = std::move(sorted);
-            const QModelIndexList from = this->persistentIndexList();
-            QModelIndexList to;
-            to.reserve(from.size());
-            for (const QModelIndex& idx : from)
-                to.append(this->index(moved[size_t(idx.row())], idx.column()));
-            this->changePersistentIndexList(from, to);
-            emit this->layoutChanged({}, QAbstractItemModel::VerticalSortHint);
+            sortRows([&](const Row& a, const Row& b) { return posOf(a) < posOf(b); });
         }
 
         // 3. arrivals at their place, a run at a time; survivors keep their row
@@ -178,6 +160,32 @@ protected:
     /// Column count to report when the parent index is invalid (top level).
     /// Most models return a fixed constant; mode-driven models switch on state.
     [[nodiscard]] virtual int columnCountValue() const = 0;
+
+    /// Stable sort as a layout change; selection and persistent indexes go with their rows
+    template<class Less>
+    void sortRows(Less less)
+    {
+        emit this->layoutAboutToBeChanged({}, QAbstractItemModel::VerticalSortHint);
+        std::vector<int> order(m_rows.size());   // new row -> old row
+        std::iota(order.begin(), order.end(), 0);
+        std::stable_sort(order.begin(), order.end(),
+                         [&](int a, int b) { return less(m_rows[size_t(a)], m_rows[size_t(b)]); });
+        std::vector<int> moved(order.size());    // old row -> new row
+        std::vector<Row> sorted;
+        sorted.reserve(m_rows.size());
+        for (size_t i = 0; i < order.size(); ++i) {
+            moved[size_t(order[i])] = static_cast<int>(i);
+            sorted.push_back(std::move(m_rows[size_t(order[i])]));
+        }
+        m_rows = std::move(sorted);
+        const QModelIndexList from = this->persistentIndexList();
+        QModelIndexList to;
+        to.reserve(from.size());
+        for (const QModelIndex& idx : from)
+            to.append(this->index(moved[size_t(idx.row())], idx.column()));
+        this->changePersistentIndexList(from, to);
+        emit this->layoutChanged({}, QAbstractItemModel::VerticalSortHint);
+    }
 
     std::vector<Row> m_rows;
 };

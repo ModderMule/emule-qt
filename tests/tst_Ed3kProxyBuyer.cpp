@@ -410,6 +410,7 @@ private slots:
     void ownSamplesReplaceProxySamples();
     void ownSamplesLiftTheCap();
     void anOwnFetchDecidesOnARecord();
+    void aLinkIsVouchedForAfterTheRoot();
     void anotherSizeIsAnotherFile();
     void aRefusedSizeIsAskedAnew();
     void changedIsNotBoughtAgain();
@@ -1317,7 +1318,76 @@ void tst_Ed3kProxyBuyer::anOwnFetchDecidesOnARecord()
         QCOMPARE(verified.size(), proxyLies ? 1 : 0);
         QCOMPARE(lost.size(), proxyLies ? 1 : 0);
         QCOMPARE(r.b->droppedForGood(node(1)), proxyLies);
-        QCOMPARE(r.b->ownVouched(1), proxyLies);   // §6.3: from the link, under the proven root
+        // §6.3 "Publishing the link": a piece fetched before the root was proven is not enough,
+        // another one is picked after it
+        QVERIFY(!r.b->ownVouched(1));
+        QCOMPARE(own.fetched.size(), proxyLies ? 2U : 1U);
+        if (proxyLies) {
+            r.b->ownFetched(1, own.fetched.back(), key(7, own.fetched.back()), 20000, true, true);
+            QVERIFY(r.b->ownVouched(1));
+            QCOMPARE(own.fetched.size(), 2U);   // one is enough
+        }
+    }
+}
+
+/// §6.3 "Publishing the link" of a whole file: the root is told once a piece picked after it is here.
+void tst_Ed3kProxyBuyer::aLinkIsVouchedForAfterTheRoot()
+{
+    enum { Fits, Differs, Fails, Late, NoAccount };
+    for (const int how : {Fits, Differs, Fails, Late, NoAccount}) {
+        Rig r;
+        FakeOwn own;
+        own.able = false;
+        r.clock = 20000LL * 86'400;
+        r.b->setOwn(&own);
+        QSignalSpy verified(r.b.get(), &Buyer::verified);
+        const std::uint64_t size = 2 * kPiece;
+        QVERIFY(r.b->start(1, kLink, 0, {}));
+        r.found({Rig::offer(1, 1)});
+        const std::uint64_t s = r.st.streams[0];
+        r.status(s, 2, size);
+        r.slot(s);
+        r.piece(1, 0, 1, size);
+        r.piece(1, 1, 1, size);
+        r.b->verify(1);
+        own.able = how != NoAccount;
+        r.b->setRandom([](std::uint32_t n) { return n - 1; });
+        const auto root = r.b->computedRoot(1);
+        QVERIFY(root);
+        r.st.aliases = {{*root, size, {::ed3k::NodeId{node(40)}}, 3}};
+        r.b->onEvent(::ed3k::Event{ev::AliasFound{std::uint32_t(r.st.lastAlias), 1}});
+        ev::KadFound kf{};
+        kf.lookup = r.st.lastSources;
+        ::ed3k::Source other{};
+        other.id = ::ed3k::NodeId{node(51)};
+        other.ep4 = ::ed3k::Address::v4(203, 0, 113, 9, 1);
+        kf.sources = {other};
+        r.b->onEvent(::ed3k::Event{kf});
+        own.fetched.clear();
+        r.b->onEvent(::ed3k::Event{ev::ProxyRootHashes{r.st.next - 1, *root, size, ::ed3k::NodeId{node(51)}, {key(1, 0), key(1, 1)}}});
+        if (how == NoAccount) {
+            QCOMPARE(verified.size(), 1);   // nothing to wait for
+            QVERIFY(!r.b->ownVouched(1));
+            continue;
+        }
+        QCOMPARE(own.fetched, (std::vector<std::uint32_t>{1}));   // the random one, not the first
+        QCOMPARE(verified.size(), 0);
+        r.b->verify(1);   // asked again meanwhile: no new search
+        QCOMPARE(verified.size(), 0);
+        if (how == Fits)
+            r.b->ownFetched(1, 1, key(1, 1), 20000, true, true);
+        else if (how == Differs)
+            r.b->ownFetched(1, 1, key(8, 1), 20000, true, true);
+        else if (how == Fails)
+            r.b->ownFailed(1);
+        else {
+            r.clock += 121;
+            r.b->tick();
+            QCOMPARE(own.cancelled, 1);
+        }
+        QCOMPARE(verified.size(), 1);
+        QCOMPARE(r.b->ownVouched(1), how == Fits);
+        QVERIFY(!r.b->droppedForGood(node(1)));   // its pieces fit the root: the link changed, not the proxy
     }
 }
 

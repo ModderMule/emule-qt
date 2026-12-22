@@ -87,6 +87,13 @@ public:
         std::erase_if(m_items, [&match](const auto& kv) { return match(kv.first); });
     }
     [[nodiscard]] bool contains(const QString& path) const { return m_items.contains(path); }
+    [[nodiscard]] QStringList paths() const
+    {
+        QStringList out;
+        for (const auto& [path, e] : m_items)
+            out << path;
+        return out;
+    }
 
     [[nodiscard]] std::optional<Clock::time_point> nextDue() const
     {

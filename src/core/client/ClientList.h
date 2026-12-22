@@ -24,6 +24,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -216,7 +217,9 @@ public:
     /// Not MFC: a repeat FINDBUDDY_REQ with a valid receiver key from a node we serve
     /// (same IP, same user hash) refreshes its UDP endpoint (UpDownClient::servedUdpPort).
     /// The served client, or nullptr when the request is not a refresh.
-    UpDownClient* refreshServedBuddy(uint32 ip, uint16 udpPort, const uint8* clientID);
+    /// @p block: the extension bytes after the request, kept for the hints to requesters.
+    UpDownClient* refreshServedBuddy(uint32 ip, uint16 udpPort, const uint8* clientID,
+                                     std::span<const uint8> block = {});
 
     /// Initiate a buddy request to a remote node found via Kad.
     /// Matches MFC CClientList::RequestBuddy (srchybrid/ClientList.cpp:694).

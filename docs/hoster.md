@@ -34,7 +34,7 @@ Downloads from links at file hosters, verified under ed3k roots. Spec:
    (`Preferences::hosterDownloadsOn`). Off: `Config/ed3k/resolver/plugins` is removed (#88).
 3. **§4 lookup**: `ALIAS` records of the link's `url` id. A root found: an ed3k download of it with
    Kad sources, and the link as one more source; the first block from the link tests the claim.
-   Skipped while the node has no contacts; given up after 45 s.
+   Skipped while the node has no contacts; given up after 45 s. See "Links known in ed3k".
 4. **§4.1 rootless**: no root: check (name, size), then the file is downloaded whole and its
    root computed at the end.
 5. The core asks the resolver (`LinkResolve`); the sidecar writes `<temp>/ed3k-hoster/<id>/jd-<link>/data.part`;
@@ -276,14 +276,42 @@ memory; packmule checks it again (`linkExpanded`, `linkSetPublish`).
 - Ends when: other links in the folder, a file or link no longer good, links held back, folder gone.
 - Every 7 days the folder is expanded again, one at a time. Captcha or login needed: turned down, never
   shown to the user (`setForeignTasksOf`), record kept, tried again a day later.
+- Subfolders: the resolver's `dir` (levels below the folder) where JD tells them, else the name alone (§4.2).
+  Downloads still land flat in the package folder.
 - Not published: links that may carry a login (`linkLooksPrivate`), media with qualities to choose.
 - Not tracked: folder links a download finds with the Link Grabber off (`linksExpanded`).
+
+## Links known in ed3k
+
+A `SAME` record (spec hoster.md §4) names the file a link delivers: root and size, no block values. Those come
+from an ed3k source. `Entry::claim` keeps what the record (or a folder link's list, below) says.
+
+- **Nobody online has the block values:** the link was read once under the root and nothing could be checked. After
+  30 s it is read again without the root (a second download at the hoster); for 1 h no claimed root is used for it.
+  The whole file's root is compared with the record: another one → its publishers are ignored (`aliasBan`). If the
+  hoster tells a checksum, only once the file has it. The hoster's file has another size: same way.
+- **Bytes kept from the link stay:** a record found later does not throw them away, it is compared at the end.
+- **Link dead** (or no plugin takes it), after its mirrors: on from ed3k users alone (`Reason::Ed3kOnly`).
+- **Looked up again:** unfinished downloads without a root every hour (`relook`, one per 15 s, the longest waiting first;
+  not paused ones, plain web links, proxy downloads, links that may carry a login). Found: a dead link goes on in
+  ed3k; one that waits with nothing downloaded gets ed3k users while it keeps its turn at the hoster; a running one
+  keeps the record for later.
+- **Per package or link** (context menu *Find links on ed3k* of the Downloads and Link Grabber lists, only with *Show
+  more controls*): Global / On / Off, wins over the switch in both directions. A link at 0 follows its package, a
+  package at 0 the switch; links added to a package later follow it. `Item::find` / `packageFind` (1 on, -1 off, 0),
+  `.met` / `items.json` `find` / `pkgFind`; the grabber's in `linkgrabber.json` `find`, given to the download before
+  its first lookup (`Backend::findNext`, `FindChoice`). IPC: `HosterAction` `[[ids], "find", v]`,
+  `[[packageIds], "packageFind", v]`; `SetGrabberFind` (1228) `[packageIds, linkIds, v]`. Set on: asked again soon.
+  Folder links are crawled before there is a package: the switch alone decides for them.
+- **`findOnEd3k` off:** (and nothing set for the link) none of these lookups, no folder link lookup, and none for files bought from credit proxies (without
+  another proof those stay unproven, so not shared). What was found before is not used. Not covered: lookups this
+  node does as a proxy for links others ask for.
 
 ## Folder links others published
 
 `Ed3kFolderLookup` (spec hoster.md §4 "Searcher, `SET`"). While the Link Grabber expands a link, the
 link's `SET` record is searched (after 1.5 s, or at once when it turns out to be a folder; a plain file
-link ends it) and up to 3 manifests are fetched. Needs *hoster downloads* on and Kad contacts; not for
+link ends it) and up to 3 manifests are fetched. Needs *hoster downloads* and *Find links on ed3k* on, and Kad contacts; not for
 links that may carry a login, not for deep crawls.
 
 - **The hoster gave a list:** it wins. Its links that a manifest names too get that file's root (compared by
@@ -293,8 +321,7 @@ links that may carry a login, not for deep crawls.
 - The root is used when a link's item finds no `SAME` record (`Ed3kHosterJoin::setKnownFiles`). First block
   from the link fails under it: every publisher of the record is ignored (`aliasBan`), the rest of its list
   forgotten. The item goes on from the link alone, or fails (`NotTheFile`) if only the list named the link.
-  Nobody online has the block hashes: after the first try (30 s) from the link alone, nobody blamed; the
-  whole file's root is then compared with the list, a mismatch counts as above.
+  Nobody online has the block hashes: as for `SAME` above, a mismatch at the end counts as here.
   A manifest that is not canonical (`folderCheck`): publishers ignored too.
 - **Link dead, file known:** the grabber shows it as unknown, not offline, so it is downloaded. The item goes on
   from ed3k users alone (`Reason::Ed3kOnly`), after its mirrors.
@@ -489,8 +516,11 @@ A stream that breaks goes on from where it stood instead of starting over:
 - Puzzle images JD saved (`jd/captchas/`) are deleted when the sidecar starts; it stops after
   5 min idle, so they don't pile up.
 - A rootless item goes on after a pause or a move (the core keeps its hash state) and after a
-  restart (`<part>.hash`, else the bytes kept are hashed again). `wholeAt` moves in 20 MiB
-  steps, `<part>.hash` may be further on. Below 1 MiB it starts over.
+  restart (`<part>.hash`, else the bytes kept are hashed again). The core hashes ahead of the
+  writes: its state is cut to the 256 KiB blocks written (`linkCheckpoint(link, max)`), so a
+  pause or a stop loses less than one block of what was written. A stop saves it to
+  `<part>.hash` at once, without `hashSaveDelay`. After a crash `wholeAt` counts, in 20 MiB
+  steps; `<part>.hash` may be further on. Below 1 MiB it starts over.
 
 ## Links of peers and sharing links
 
@@ -542,6 +572,7 @@ A stream that breaks goes on from where it stood instead of starting over:
 | `genericHttp` | `ed3kHosterGenericHttp` | on | plain http(s) links no plugin takes go to DirectHTTP (see "Plain web links") |
 | `publishLinks` | `ed3kHosterPublishLinks` | **on** | §4.1: vouched links get an `ALIAS` record and are handed out; switching on asks first. Off = holding links back; on is the `hoster.md` §4.1 default |
 | `fromPeers` | `ed3kHosterFromPeers` | on | use links peers name |
+| `findOnEd3k` | `ed3kHosterFindOnEd3k` | on | *Find links on ed3k* (Downloads and Link Grabber tab): look links, their checksums and folder links up in Kad (see "Links known in ed3k") |
 | `checkSearchLinks` | `ed3kHosterCheckSearchLinks` | on | a web search row's links dialog checks its links |
 | `extract` | `ed3kHosterExtract` | on | unpack archives into `<incoming>/<package>/`, archives stay in Temp |
 | `deleteArchives` | `ed3kHosterDeleteArchives` | off | delete archives after a good unpack; greyed out while `extract` is off |
@@ -556,7 +587,7 @@ A stream that breaks goes on from where it stood instead of starting over:
 | `reportRecheckHours` | — (YAML only) | 6 | 0-8760: 3 dead-link reports check a published link at once, at most this often; 0 = reports never check |
 | `accountCheckHours` | — (YAML only) | 3 | 0-8760: logins of hosters with active downloads (and multi-hosters taking them) checked again for traffic left; 0 = only on start and when changed |
 | `maxItems` | — (YAML only) | 50000 | 1000-1000000: hoster items at most (one per link, finished ones too); links past it are refused with an error line in the Hoster log, `.met` files past it are not loaded |
-| `hashSaveDelay` | — (YAML only) | 60 | 0-86400 s: a rootless download's hash state is saved to `<part>.hash` once its bytes are this old (a power loss can drop bytes written just now); a restart goes on from it instead of hashing the part file again; 0 = never saved |
+| `hashSaveDelay` | — (YAML only) | 60 | 0-86400 s: a rootless download's hash state is saved to `<part>.hash` once its bytes are this old (a power loss can drop bytes written just now), at a normal stop at once; a restart goes on from it instead of hashing the part file again; 0 = never saved |
 | `autoUpdate` | `ed3kHosterAutoUpdate` | on | fetch newer resolver plugins (see "Plugin updates"); Options › ed3k › Hoster, Java runtime group |
 | `autoUpdateHours` | — (YAML only) | 24 | 1-8760: manifest check interval |
 | `sharedPluginDir` | — (YAML only) | empty | resolver plugins, their updates and the Java runtime once for several instances (see "Shared plugins" below); relative = to the config folder; empty = per instance |

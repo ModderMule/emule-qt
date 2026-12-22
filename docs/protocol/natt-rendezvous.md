@@ -284,8 +284,8 @@ The compatibility target's dialect, adopted unchanged (`natt-transports-emuleai.
 - Requester: 6 `OP_HOLEPUNCH` to the source's Kad endpoint (when known), then
   `OP_REASKCALLBACKUDP` to its serving buddy, plain:
   `<buddy id 16><zero 16><0xA0><our hash 16><opts | 0x20 [| 0x40 while QUIC runs]><file hash 16><our ip 4><udp port 2><hint 1>[<block>]`
-  Always the full 73 bytes; IP and port are zeros when we don't know our public IPv4 (was 66
-  bytes until 2026-11-27). Hint is 2 (QUIC) while the QUIC transport runs, else 0.
+  Always the full 73 bytes, then the block; IP and port are zeros when we don't know our public
+  IPv4 (was 66 bytes until 2026-11-27). Hint is 2 (QUIC) while the QUIC transport runs, else 0.
 - Extension block (emule-qt#265, proposed to eMuleAI in eMuleAI#172, aMule buddies carry it
   since amule-org/amule#2649):
   `<type 1><len 1><value len>` repeated to the end of the body. Unknown type: skip by length.
@@ -295,15 +295,18 @@ The compatibility target's dialect, adopted unchanged (`natt-transports-emuleai.
 
   | Type | Value | Meaning |
   | --- | --- | --- |
-  | `0x01` | `<ipv6 16><udp port 2>` (port LE) | requester's IPv6 UDP endpoint. Sent while we have a confident public IPv6; port is the bound UDP port (ToDo: NAT66-mapped port). A longer value is read for its first 18 bytes |
+  | `0x01` | `<ipv6 16><udp port 2>` (port LE) | requester's IPv6 UDP endpoint, in the `0xA0`. Sent while we have a confident public IPv6 and no proxy; port is the bound UDP port (ToDo: NAT66-mapped port). A longer value is read for its first 18 bytes |
+  | `0x02` | as `0x01` | served node's IPv6 UDP endpoint: after the 35 bytes of its refresh, then after the 56 bytes of the hint |
+  | `0x03` | empty | in the `0xA0`, always: this requester reads a block after a hint |
 
-  Type values are proposed in eMuleAI#172 as the one shared table. New types go there first,
-  mentioning aMule: an aMule buddy drops every type it does not know.
-- Readers: both eMule Qt and aMule take the first `0x01` with a good global IPv6 and a nonzero
-  port, reading the first 18 bytes of a longer value.
-- aMule as buddy (`857acc9b6`): forwards only the checked `0x01`, rewritten as one 18-byte
-  element after the tail. As target and requester aMule ignores the block (its NAT-T has no
-  IPv6 UDP socket yet). eMule Qt as buddy forwards the block verbatim; the target checks it.
+  One table for all three places (envelope, refresh, hint). Type values are proposed in
+  eMuleAI#172 as the shared one; new types go there first, mentioning aMule.
+- Readers: both eMule Qt and aMule take the first `0x01` / `0x02` with a good global IPv6 and a
+  nonzero port, reading the first 18 bytes of a longer value.
+- aMule as buddy (`aee354c0d`): rewrites the checked `0x01`, keeps `0x03` to itself, passes
+  unknown types on unchanged (block up to 256 bytes; since amule-org/amule#2936). eMule Qt as
+  buddy forwards the block verbatim; the target checks it.
+- [IPv6 punch from both sides](#ipv6-punch-from-both-sides): `0x02` and `0x03`.
 - Buddy (we serve one): the existing relay forwards it as a stock `OP_REASKCALLBACKTCP`. When
   the envelope has the zero hash, `0xA0` and option `0x20`, we also send the requester
   `OP_NATT_ENDPOINT_HINT` (`0xAA`, 56 bytes:
@@ -317,8 +320,8 @@ The compatibility target's dialect, adopted unchanged (`natt-transports-emuleai.
   - Buddy keeps per client (never per IP) the source of the latest Kad packet from the
     served node: the `0x51` (`KADEMLIA_FINDBUDDY_REQ`) it accepted, then each refresh. The
     hello no longer overwrites it (`UpDownClient::servedUdpPort`).
-  - Refresh = the served node repeats its `0x51` unchanged (buddy ID, user hash, TCP port,
-    opts) from the client UDP socket, obfuscated to the buddy's Kad ID with the buddy's
+  - Refresh = the served node repeats its `0x51` (buddy ID, user hash, TCP port, opts; then
+    the extension block, if any) from the client UDP socket, obfuscated to the buddy's Kad ID with the buddy's
     receiver key. No new opcode.
   - Buddy takes a repeat as refresh only with a valid receiver key (proves the IP), the same
     user hash, and the IP of the first `0x51` (TCP IP for a client that claimed over TCP).
@@ -332,8 +335,8 @@ The compatibility target's dialect, adopted unchanged (`natt-transports-emuleai.
     relays drains it to a ban. No 60 s keepalive: the mappings measured outlived 150 s idle,
     and the on-demand refresh covers a moved one.
   - Buddy does not hold the hint for the refresh: it sends `0xAA` at once with the port it
-    has. A refresh that moves the port within 3 s of a hint sends one more `0xAA` (same
-    target, buddy ID, file) with the new port. The requester treats it like the first one:
+    has. A refresh that moves the port or changes the block within 3 s of a hint sends one more `0xAA` (same
+    target, buddy ID, file) with both. The requester treats it like the first one:
     one more endpoint to punch, the freshest.
   - Receiver key: the sender key of the buddy's `0x5A` (`KADEMLIA_FINDBUDDY_RES`), else the
     routing table contact's. Sent with key 0 the buddy takes it as a new request and refuses.
@@ -347,10 +350,9 @@ The compatibility target's dialect, adopted unchanged (`natt-transports-emuleai.
   (§ Punch and IPv6 handoff). Works when the IPv4 punch never opens (symmetric NAT on both
   sides). With no usable IPv4 endpoint, the IPv6 one alone starts the attempt.
 - Requester that sent `0x01`: takes a `0x11` handoff from an IPv6 address it never saw when
-  the hash names its target, and keeps that source as the peer's IPv6 UDP endpoint. The target
-  learns nothing of the requester's firewall: a stateful IPv6 firewall on the requester side
-  still drops the target's first datagrams, so this helps when the requester's IPv6 UDP port
-  is reachable (or the IPv4 handoff already got through).
+  the hash names its target, and keeps that source as the peer's IPv6 UDP endpoint. A stateful
+  IPv6 firewall on the requester side drops it until the requester has punched, see
+  [below](#ipv6-punch-from-both-sides).
 - The requester accepts a hint only from the source's buddy endpoint, naming the buddy ID it
   sent to. The target's punch from the target's IP also gives the endpoint.
 - Buddy that does not relay a `0xA0` (no served node with that buddy ID, relay budget spent):
@@ -366,6 +368,33 @@ The compatibility target's dialect, adopted unchanged (`natt-transports-emuleai.
 - Fixed 2026-10-26: a type 3/5 source now keeps its own IP (`FT_SOURCEIP`) as connect address,
   as eMuleAI does. MFC sets none (`srchybrid/DownloadQueue.cpp:1571`, its comment says it should).
   Without it the 6 punches above were never sent and replies could not be matched by address.
+
+#### IPv6 punch from both sides
+
+emule-qt#347, same as aMule since amule-org/amule#2989. Without it the requester never learns
+the source's IPv6 endpoint, so its own stateful IPv6 firewall drops the source's punches and
+handoffs. Needed when IPv4 does not connect (NAT that maps a port per destination on both
+sides, IPv4 blocked). All three nodes must know it; any older one = behaviour as before.
+
+- Source: `0x02` after the refresh to its own buddy only. The nodes a buddy search or the
+  remembered-buddy list asks get none.
+- Buddy: keeps the block of the latest refresh per served client: a checked `0x02` first, then
+  unknown types as received. Malformed: nothing; over 128 bytes: only the `0x02` (a hint goes
+  over UDP to an address nobody verified). A refresh without a block clears it.
+- Hint: the block follows the 56 bytes only for a requester that sent `0x03`; the `0x02` only
+  for one that also named its own IPv6 (`0x01`). Everyone else gets 56 bytes.
+- Requester: punches the hinted endpoint at once, then with its other punches (1 s). At most 2
+  hinted endpoints per attempt, only when it sent `0x01`, none once a handoff came.
+- A hinted endpoint is only punched: no QUIC, no handoff there, `Attempt::peerUdp6` stays
+  empty. A dead one must not take the QUIC dial from a working IPv4 path, nor shut out a
+  handoff from another IPv6 source (privacy address). The source's `0x11` over IPv6 sets it.
+- When that handoff comes after the QUIC dial already went to IPv4, IPv6 gets a dial of its
+  own. An aMule source never dials, so nothing else would connect the two.
+- Source: the first punch from the requester's IPv6 endpoint gets a handoff at once, once per
+  attempt; the 2 s repeats go on.
+- Proxy on: neither `0x01` nor `0x02` is sent. It carries IPv4 only, and the endpoint would
+  show the address it hides. The `0x11` handoff itself still carries our IPv6.
+- Test: `docker/kad/kadnet.py --nat-test-v6`.
 
 ### Direct UDP (Kad type 6 + `nat`)
 
@@ -447,8 +476,8 @@ NAT-T bits (0x40 = QUIC transport runs)
   target only after 6 s with nothing connected. Without QUIC the attempt fails as before.
 - When the endpoint is known (and again when a punch moves it), the hub arms the QUIC
   endpoint for the peer's address and sends a CAPS.
-- Peers that never send the `0x11` handoff (eMuleAI, aMule) are no longer waited for: QUIC
-  does not need it.
+- Peers that never send the `0x11` handoff (eMuleAI) are no longer waited for: QUIC does not
+  need it. aMule sends it as the source of a Kad rendezvous whose `0xA0` carries `0x01`.
 - `peerEndpointReady(hash, endpoint, role)` is still emitted once per attempt.
 
 `0x11` is not in use by the other `0xB2` frame types (`0x00`-`0x03`, `0xFF`: eMuleAI; `0x04`: aMule).
@@ -458,7 +487,7 @@ NAT-T bits (0x40 = QUIC transport runs)
 `0xB2` frame type `0x04` (`OP_NATT_FRAME_FAILED`), aMule's (amule-org/amule#2762, spec:
 aMule `docs/NAT_T_Protocol.md` § Failure frame; reserved on eMuleAI#191, emule-qt#313). Tells a
 requester its NAT-T request will not be served, so it stops waiting instead of the 45 s timeout.
-Covers peers without the `0x11` handoff (aMule, eMuleAI), where fail-by-inference can't work.
+Covers peers without the `0x11` handoff (eMuleAI, aMule on most paths), where fail-by-inference can't work.
 
 ```
 <id 16><reason 1>     id: serving buddy ID in a buddy's frame, else the sender's user hash

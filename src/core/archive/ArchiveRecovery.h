@@ -53,13 +53,13 @@ public:
 
     /// Async recovery — runs recover() on a background thread.
     /// Sets partFile->setRecoveringArchive() flag during operation.
-    /// @param callback  Called on completion with success/failure result (on worker thread)
+    /// @param callback  Called on completion with success/failure result (on the main thread)
     static void recoverAsync(PartFile* partFile, bool preview, bool createCopy,
                              std::function<void(bool)> callback = {});
 
-    /// recoverToCopy() on a thread of its own. @p callback gets the copy's path, empty
+    /// recoverToCopy() on the disk pool. @p callback gets the copy's path, empty
     /// on failure or when a recovery of this file is already running; it is called
-    /// on the worker thread.
+    /// on the main thread.
     static void recoverToCopyAsync(PartFile* partFile, const QString& outDir,
                                    std::function<void(const QString&)> callback);
 

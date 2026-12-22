@@ -17,6 +17,7 @@
 #include <QHash>
 #include <QList>
 #include <QPointer>
+#include <QByteArray>
 #include <QSet>
 #include <QString>
 #include <QTimer>
@@ -85,6 +86,7 @@ private:
     struct FolderLink {
         QString url;
         QString name;        ///< as the hoster names the file; empty: not told
+        QString dir;         ///< its subfolder, '/' between levels; empty: none or not told
         bool dead = false;   ///< the hoster said it is gone
     };
     struct Folder {
@@ -96,6 +98,8 @@ private:
         qint64 retryAt = 0;      ///< no expansion before (not saved)
         bool ready = false;      ///< every file held at the last look (not saved)
         std::optional<ffi::Root> out;   ///< the manifest published now (not saved)
+        QByteArray outOf;        ///< what was published then (not saved)
+        qint64 outAt = 0;        ///< told to the node (not saved)
         QString failed;          ///< the last error logged (not saved)
     };
 
@@ -104,6 +108,8 @@ private:
     void update(Folder& f, const QHash<QString, Ed3kHosterJoin::LinkFile>& files);
     void publish(Folder& f, const std::vector<ffi::FolderMember>& members, const std::vector<std::string>& urls);
     void withdraw(Folder& f);
+    /// Its record ends and the folder is forgotten.
+    void drop(QString url);
     void withdrawAll();
     /// Expands the next folder that is due again; one at a time.
     void expandDue();

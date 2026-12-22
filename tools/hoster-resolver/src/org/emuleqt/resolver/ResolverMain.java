@@ -258,7 +258,7 @@ public final class ResolverMain {
         t.begin();
     }
 
-    /** Links as events: {url, name?, size?, host, package?, variants?, variant?}; url always http(s) when the plugin has one. */
+    /** Links as events: {url, name?, size?, host, package?, variants?, variant?} (expand adds dir?); url always http(s) when the plugin has one. */
     static List<Map<String, Object>> describe(final List<DownloadLink> links) {
         final List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         for (final DownloadLink dl : links) {

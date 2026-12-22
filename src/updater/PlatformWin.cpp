@@ -230,7 +230,8 @@ bool verifyAuthenticode(const fs::path& package, Logger& log, std::string& error
         return true;
 
     // Unsigned releases rely on the HTTPS manifest + --sha256 check already done
-    // before launch; reject any present-but-invalid/untrusted/revoked signature.
+    // before launch; reject any present-but-invalid/untrusted signature.
+    // Revocation is not looked up (WTD_REVOKE_NONE): that needs the network.
     if (status == TRUST_E_NOSIGNATURE
         && (lastError == TRUST_E_NOSIGNATURE || lastError == ERROR_SUCCESS)) {
         log.line("installer is unsigned; relying on SHA-256 verification");

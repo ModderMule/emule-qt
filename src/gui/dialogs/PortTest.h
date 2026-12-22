@@ -23,6 +23,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -319,25 +320,31 @@ public:
                 fallback();
                 return;
             }
-            if (resp.type() == Ipc::IpcMsgType::Error) {
-                QMessageBox::warning(guard, tr("Test Ports"), failureText(int(resp.fieldInt(0)), resp.fieldString(1)) + listenText(resp.fieldMap(2)));
-                return;
-            }
-            if (!resp.fieldBool(0)) {
-                QMessageBox::warning(guard, tr("Test Ports"), tr("The core did not run the test."));
-                return;
-            }
-            bool all = false;
-            const QString text = reportText(resp.fieldMap(1), &all);
-            QMessageBox box(all ? QMessageBox::Information : QMessageBox::Warning, tr("Test Ports"), text,
-                            QMessageBox::Ok, guard);
-            // open ports: anonymity only
-            VpnPromo::addTo(box, all ? VpnPromo::Pitch::Anonymity : VpnPromo::Pitch::HighId);
-            box.exec();
+            // not inside the reply: a box runs its own event loop
+            QTimer::singleShot(0, guard, [guard, resp] { showAnswer(guard, resp); });
         });
     }
 
 private:
+    static void showAnswer(QWidget* parent, const Ipc::IpcMessage& resp)
+    {
+        if (resp.type() == Ipc::IpcMsgType::Error) {
+            QMessageBox::warning(parent, tr("Test Ports"), failureText(int(resp.fieldInt(0)), resp.fieldString(1)) + listenText(resp.fieldMap(2)));
+            return;
+        }
+        if (!resp.fieldBool(0)) {
+            QMessageBox::warning(parent, tr("Test Ports"), tr("The core did not run the test."));
+            return;
+        }
+        bool all = false;
+        const QString text = reportText(resp.fieldMap(1), &all);
+        QMessageBox box(all ? QMessageBox::Information : QMessageBox::Warning, tr("Test Ports"), text,
+                        QMessageBox::Ok, parent);
+        // open ports: anonymity only
+        VpnPromo::addTo(box, all ? VpnPromo::Pitch::Anonymity : VpnPromo::Pitch::HighId);
+        box.exec();
+    }
+
     /// Peers prove @p port ("tcp"/"udp") of @p target open at the tested address.
     [[nodiscard]] static bool proven(const QCborMap& target, const QString& port)
     {

@@ -19,6 +19,7 @@
 
 #include <deque>
 #include <memory>
+#include <set>
 
 using namespace eMule;
 using namespace eMule::ed3k;
@@ -157,11 +158,15 @@ private slots:
     void publishedOnceEveryLinkIsHeldOrGone();
     void ignoresWhatIsNoFolder();
     void endsWhenTheFolderChanges();
+    void subfoldersKept();
+    void endsWhenItIsNoFolderAnyMore();
     void heldBackLinksEndIt();
     void expandedAgainWithoutTheUser();
     void survivesARestart();
     void anotherNodeFindsTheFiles();
     void ownListWins();
+    void laterListLeavesTheOwnOne();
+    void bannedPublishersStayBanned();
     void publishedListWithoutAnOwnOne();
     void malformedListIsBlamed();
     void falseClaimIsBlamed();
@@ -232,6 +237,62 @@ void tst_Ed3kFolderLinks::endsWhenTheFolderChanges()
     r.folders->touch();
     QTRY_VERIFY_WITH_TIMEOUT(r.folders->published(kFolder), 10000);
     QVERIFY(*r.folders->published(kFolder) != first);
+}
+
+void tst_Ed3kFolderLinks::subfoldersKept()
+{
+    Rig r;
+    QVERIFY(r.start());
+    r.hold(1, QStringLiteral("a.bin"));
+    r.hold(2, QStringLiteral("b.bin"));
+    r.hold(3, QStringLiteral("c.bin"));
+    // one name in two subfolders; a slash within a name or a level is none
+    ResolverLink b = link(2, QStringLiteral("a.bin"));
+    b.dir = {QStringLiteral("Disc 1"), QStringLiteral("Extras")};
+    ResolverLink c = link(3, QStringLiteral("c/d.bin"));
+    c.dir = {QStringLiteral("x/y"), QString()};
+    r.folders->noteExpanded(kFolder, {link(1, QStringLiteral("a.bin")), b, c});
+    QTRY_VERIFY_WITH_TIMEOUT(r.folders->published(kFolder), 10000);
+    std::vector<::ed3k::FolderMember> members;
+    for (const auto& [n, path] : {std::pair{1, "a.bin"}, {2, "Disc 1/Extras/a.bin"}, {3, "x_y/c_d.bin"}}) {
+        const auto f = r.files.value(linkOf(n));
+        members.push_back({::ed3k::ContentEntry{path, f.size, *f.root}, {linkOf(n).toStdString()}});
+    }
+    const auto manifest = ::ed3k::folderManifest(members);
+    QVERIFY(manifest);
+    QVERIFY(*r.folders->published(kFolder) == manifest->root);
+
+    // kept over a restart
+    r.folders->save();
+    r.folders->stop();
+    r.folders.reset();
+    BackgroundFileWriter::instance().flush();
+    r.make();
+    QTRY_VERIFY_WITH_TIMEOUT(r.folders->published(kFolder), 10000);
+    QVERIFY(*r.folders->published(kFolder) == manifest->root);
+
+    // a level that leads out of the folder: no manifest
+    b.dir = {QStringLiteral("..")};
+    r.folders->noteExpanded(kFolder, {link(1, QStringLiteral("a.bin")), b, c});
+    QTRY_VERIFY_WITH_TIMEOUT(!r.folders->published(kFolder), 10000);
+}
+
+void tst_Ed3kFolderLinks::endsWhenItIsNoFolderAnyMore()
+{
+    Rig r;
+    QVERIFY(r.start());
+    r.hold(1, QStringLiteral("a.bin"));
+    ResolverLink video = link(1, QStringLiteral("a.bin"));
+    video.variants.push_back({linkOf(1), QStringLiteral("1080p"), QStringLiteral("a.bin"), 1080});
+    ResolverLink login = link(1, QStringLiteral("a.bin"));
+    login.url = QStringLiteral("https://user:secret@hoster.example/file/1");
+    for (const ResolverLink& now : {video, login}) {
+        r.folders->noteExpanded(kFolder, {link(1, QStringLiteral("a.bin"))});
+        QTRY_VERIFY_WITH_TIMEOUT(r.folders->published(kFolder), 10000);
+        r.folders->noteExpanded(kFolder, {now});
+        QVERIFY(!r.folders->published(kFolder));
+        QCOMPARE(r.folders->folders(), 0);
+    }
 }
 
 void tst_Ed3kFolderLinks::heldBackLinksEndIt()
@@ -445,6 +506,49 @@ void tst_Ed3kFolderLinks::ownListWins()
     QVERIFY(!r.lookup->knownFile(linkOf(9)));   // not of the hoster's list: not used
     QVERIFY(!r.banned(key));                    // and nobody blamed for it
     QCOMPARE(r.lookup->jobs(), 0);
+}
+
+void tst_Ed3kFolderLinks::laterListLeavesTheOwnOne()
+{
+    LookupRig r;
+    QVERIFY(r.start());
+    r.lookup->manifestForTests(kFolder, manifestOf({{linkOf(1)}}), {keyOf(1)});
+    r.lookup->expanded(kFolder, {link(1, QStringLiteral("a.bin"))});
+    const auto own = r.lookup->knownFile(linkOf(1));
+    QVERIFY(own && own->ownLink);
+    // a dead folder's list names the same link with another file
+    const QString dead = QStringLiteral("https://hoster.example/folder/9");
+    r.lookup->manifestForTests(dead, manifestOf({{linkOf(5)}, {linkOf(1)}}), {keyOf(2)});
+    bool done = false;
+    QVERIFY(r.lookup->listFor(dead, [&done](const QList<ResolverLink>&) { done = true; }));
+    QTRY_VERIFY(done);
+    const auto after = r.lookup->knownFile(linkOf(1));
+    QVERIFY(after && after->ownLink);
+    QVERIFY(after->root == own->root);
+    QVERIFY(after->publishers == own->publishers);
+    QVERIFY(r.lookup->knownFile(linkOf(5)));
+}
+
+void tst_Ed3kFolderLinks::bannedPublishersStayBanned()
+{
+    LookupRig r;
+    QVERIFY(r.start());
+    const auto key = keyOf(1);
+    r.lookup->manifestForTests(kFolder, manifestOf({{linkOf(1)}}), {key});
+    r.lookup->expanded(kFolder, {link(1, QStringLiteral("a.bin"))});
+    QVERIFY(r.lookup->knownFile(linkOf(1)));
+    r.lookup->save();
+    r.lookup.reset();
+    BackgroundFileWriter::instance().flush();
+    // found false while no lookup ran, then a restart: kept, and the saved list not used
+    QVERIFY(r.node.engine()->aliasBan(r.node.now(), std::vector<::ed3k::Key32>{key}));
+    r.node.stop();
+    BackgroundFileWriter::instance().flush();
+    QVERIFY(r.node.start(loopback(r.dir.path())));
+    QVERIFY(r.node.bannedPublishers() == std::set<::ed3k::Key32>{key});
+    r.make();
+    QTest::qWait(500);
+    QVERIFY(!r.lookup->knownFile(linkOf(1)));
 }
 
 void tst_Ed3kFolderLinks::publishedListWithoutAnOwnOne()

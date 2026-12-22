@@ -9,6 +9,7 @@
 #include <QString>
 
 #include <array>
+#include <vector>
 
 namespace eMule {
 
@@ -114,6 +115,10 @@ struct Attempt {
     bool peerSentNoAddress = false; ///< its handoff carried no IPv6
     bool peerNoQuic = false;        ///< its handoff said: no QUIC transport
     bool offeredUdp6 = false;       ///< requester: our IPv6 UDP endpoint went in the request
+    /// Requester: the peer's IPv6 UDP endpoints its buddy hinted. Punched only, to open our
+    /// firewall; nothing proves them, so no dial goes there. A handoff over IPv6 sets peerUdp6.
+    std::vector<Endpoint> hintedUdp6;
+    bool punchAnswered = false;     ///< a punch over IPv6 got its handoff at once (once per attempt)
 
     uint32 connAck = 0;             ///< PR_NAT pairing nonce
     uint64 startedMs = 0;

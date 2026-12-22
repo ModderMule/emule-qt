@@ -66,6 +66,13 @@ public:
     /// Waits until what is queued for every path under the folder @p dir is written; the
     /// other paths (a slow temp mount) go on meanwhile.
     void flushUnder(const QString& dir);
+    /// What is queued (or being done) right now below the folder @p dir, no wait: a folder
+    /// listing next misses the writes and still shows the removals.
+    struct Queued {
+        QStringList writes;
+        QStringList removals;
+    };
+    [[nodiscard]] Queued queuedUnder(const QString& dir) const;
     /// The last write of @p path failed after its retries and nothing newer is queued:
     /// the caller writes it again (e.g. on its next save).
     [[nodiscard]] bool failed(const QString& path) const;

@@ -262,8 +262,7 @@ void IpcServer::notifyCategoriesChanged()
 
 void IpcServer::onSocketReady(QSslSocket* socket, bool isLocal)
 {
-    constexpr std::size_t kMaxClients = 64;
-    if (m_clients.size() >= kMaxClients) {
+    if (!hasRoom(isLocal, socket->peerAddress().toString())) {
         logWarning(QStringLiteral("IPC client %1 dropped: too many connections").arg(socket->peerAddress().toString()));
         socket->abort();
         socket->deleteLater();
@@ -277,11 +276,18 @@ void IpcServer::onSocketReady(QSslSocket* socket, bool isLocal)
     addClient(socket, isLocal);
 }
 
-void IpcServer::adoptTunnel(QTcpSocket* socket, const QString& peer)
+void IpcServer::adoptTunnel(QTcpSocket* socket, const QString& peer, const QString& node)
 {
+    if (m_closing || !hasRoom(false, IpcClientHandler::tunnelKey(node))) {
+        if (!m_closing)
+            logWarning(QStringLiteral("IPC client %1 dropped: too many connections").arg(peer));
+        socket->abort();
+        socket->deleteLater();
+        return;
+    }
     logInfo(QStringLiteral("IPC client connected over the ed3k tunnel from %1 (remote)").arg(peer));
     socket->setParent(this);
-    addClient(socket, false)->setTunnel(true);
+    addClient(socket, false)->setTunnel(node);
 }
 
 void IpcServer::onClientDisconnected(IpcClientHandler* handler)
@@ -346,6 +352,28 @@ bool IpcServer::openListener(const QHostAddress& address, QString* error)
         break;
     }
     return false;
+}
+
+bool IpcServer::hasRoom(bool isLocal, const QString& peerKey) const
+{
+    // Counted apart: remote peers must not lock out the local GUI
+    constexpr int kMaxClients = 64;
+    constexpr int kMaxUnprovenPerPeer = 8;   // remote, before the handshake
+    constexpr int kMaxUnproven = 32;         // all of them: many addresses must not take every place
+    int clients = 0;
+    int allUnproven = 0;
+    int unproven = 0;
+    for (const auto& h : m_clients) {
+        if (h->isLocal() != isLocal)
+            continue;
+        ++clients;
+        if (h->isHandshaked())
+            continue;
+        ++allUnproven;
+        if (h->peerKey() == peerKey)
+            ++unproven;
+    }
+    return clients < kMaxClients && (isLocal || (unproven < kMaxUnprovenPerPeer && allUnproven < kMaxUnproven));
 }
 
 IpcClientHandler* IpcServer::addClient(QTcpSocket* socket, bool isLocal)

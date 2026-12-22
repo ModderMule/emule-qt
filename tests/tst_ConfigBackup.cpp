@@ -37,6 +37,8 @@ class tst_ConfigBackup : public QObject {
 private slots:
     void copiesTheProfileWithoutLogsAndCaches();
     void refusesAFolderInsideTheConfig();
+    void refusesFoldersOthersCanRead();
+    void theFolderIsTheOwnersOnly();
     void refusesAMissingFolder();
     void skipRules();
     void saveKeepsThePreviousFileAsBak();
@@ -81,6 +83,39 @@ void tst_ConfigBackup::refusesAFolderInsideTheConfig()
     QDir(cfg.path()).mkpath(QStringLiteral("backups"));
     QVERIFY(!ConfigBackup::run(cfg.path(), cfg.filePath(QStringLiteral("backups"))).has_value());
     QVERIFY(!ConfigBackup::run(cfg.path(), cfg.path()).has_value());
+}
+
+void tst_ConfigBackup::refusesFoldersOthersCanRead()
+{
+    QTemporaryDir cfg;
+    QTemporaryDir dest;
+    put(cfg.filePath(QStringLiteral("preferences.yml")), "a: 1\n");
+    QVERIFY(QDir(dest.path()).mkpath(QStringLiteral("shared/deep")));
+    QVERIFY(QDir(dest.path()).mkpath(QStringLiteral("shared2")));
+    const QStringList refused{dest.filePath(QStringLiteral("shared")), dest.filePath(QStringLiteral("gone")), {}};
+    QVERIFY(!ConfigBackup::run(cfg.path(), dest.filePath(QStringLiteral("shared")), refused).has_value());
+    QVERIFY(!ConfigBackup::run(cfg.path(), dest.filePath(QStringLiteral("shared/deep")), refused).has_value());
+    QVERIFY(ConfigBackup::run(cfg.path(), dest.filePath(QStringLiteral("shared2")), refused).has_value());
+    QVERIFY(ConfigBackup::run(cfg.path(), dest.path(), refused).has_value());   // the parent is not shared
+#ifndef Q_OS_WIN
+    QVERIFY(QFile::link(refused.first(), dest.filePath(QStringLiteral("link"))));
+    QVERIFY(!ConfigBackup::run(cfg.path(), dest.filePath(QStringLiteral("link")), refused).has_value());
+#endif
+}
+
+void tst_ConfigBackup::theFolderIsTheOwnersOnly()
+{
+#ifdef Q_OS_WIN
+    QSKIP("Unix permissions");
+#endif
+    QTemporaryDir cfg;
+    QTemporaryDir dest;
+    put(cfg.filePath(QStringLiteral("preferences.yml")), "a: 1\n");
+    const auto out = ConfigBackup::run(cfg.path(), dest.path());
+    QVERIFY(out.has_value());
+    const auto others = QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup
+        | QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
+    QVERIFY(!(QFileInfo(out->folder).permissions() & others));
 }
 
 void tst_ConfigBackup::refusesAMissingFolder()

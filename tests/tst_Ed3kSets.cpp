@@ -482,6 +482,9 @@ void tst_Ed3kSets::aTakenSetWithoutItsListHasARow()
     };
     QTRY_VERIFY_WITH_TIMEOUT(f.session->contactCount() > 0, 20000);
 
+    // a check begun before that is done again once connected
+    QTRY_VERIFY_WITH_TIMEOUT(f.session->status().kadConnected, 20000);
+
     // the website's follow, its check without an answer
     const QByteArray id("nobody has it");
     f.session->post([&](::ed3k::Engine& e, ::ed3k::Now now) {

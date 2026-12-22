@@ -160,7 +160,7 @@ jobs:
       - name: Check ed3k is configured
         if: env.HAS_PACKMULE_TOKEN == 'true'
         run: |
-          grep -q '^EMULE_ED3K:BOOL=ON' build/CMakeCache.txt \
+          grep -q '^EMULE_ED3K_ACTIVE:INTERNAL=ON' build/CMakeCache.txt \
             || { echo "::error::packmule was fetched but EMULE_ED3K is off"; exit 1; }
 
       - name: Build

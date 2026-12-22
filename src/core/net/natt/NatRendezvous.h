@@ -18,6 +18,7 @@
 #include "net/natt/NatTypes.h"
 #include "utils/Types.h"
 
+#include <QByteArray>
 #include <QHash>
 #include <QObject>
 #include <QTimer>
@@ -60,6 +61,7 @@ public:
     static constexpr uint64 kNoticePerIpMs      = 5000;
     static constexpr uint64 kRepeatNoticeMs     = 10000;  // servers re-send a notice for a few s
     static constexpr size_t kMaxAttempts        = 32;
+    static constexpr size_t kMaxHintedUdp6      = 2;      // the first, and one after a move (aMule)
     static constexpr uint8  kHandoffVersion     = 1;
     static constexpr uint8  kHandoffHasIPv6     = 0x01;
     static constexpr uint8  kHandoffAnswer      = 0x02;
@@ -156,6 +158,8 @@ public:
                           const UpDownClient& served);
     /// We serve @p served and its repeat FINDBUDDY_REQ refreshed its UDP endpoint.
     void handleServedRefresh(const UpDownClient& served);
+    /// The extension block for the refresh to our own buddy, empty when there is nothing to name.
+    [[nodiscard]] QByteArray ownServedBlock() const;
     /// Our serving buddy relayed an OP_RENDEZVOUS. @p data starts after the opcode byte.
     bool handleRendezvousFromBuddy(const Endpoint& requester, const uint8* data, uint32 size);
     /// OP_DIRECTCALLBACKREQ with CONNECT_OPT_NATT_QUIC: we are the UDP-open source, the
@@ -192,6 +196,9 @@ public:
     /// A second, IPv6 UDP endpoint of a punching peer (Kad rendezvous block, handoff over
     /// IPv6): punch it too and arm QUIC there. Ignored without an IPv6 of our own.
     void addPeerUdp6(Attempt& attempt, const Endpoint& udp6);
+    /// Requester: the peer's buddy hinted this IPv6 UDP endpoint. Punch it, so the peer's
+    /// handoff passes our firewall; at most kMaxHintedUdp6 per attempt.
+    void addHintedUdp6(Attempt& attempt, const Endpoint& udp6);
     void fail(Attempt& attempt, const QString& why);
     /// A path gave up on @p attempt (PR_NAT FAILED): try the next path, else fail it.
     void failOrNext(Attempt& attempt, const QString& why);
@@ -223,8 +230,9 @@ private:
     /// Paths in the order to try them for @p peer; see the constructor.
     /// @p probe false: no server probe (display).
     [[nodiscard]] std::vector<NatPath*> orderedPaths(const PeerInfo& peer, bool probe = true) const;
-    /// Firewalled: every path. HighID: only the foreign callback.
-    [[nodiscard]] bool pathAllowed(const NatPath& path) const;
+    /// Firewalled: every path. HighID: only the foreign callback. Not a Kad buddy that said
+    /// it serves no such node.
+    [[nodiscard]] bool pathAllowed(const NatPath& path, const PeerInfo& peer) const;
     /// Requester whose path never produced an endpoint: move to the next untried path
     /// that can serve the peer. False when none is left. @p why goes to the log.
     bool tryNextPath(Attempt& attempt, const QString& why);

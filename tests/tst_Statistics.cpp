@@ -54,6 +54,7 @@ private slots:
     void cumulativeUsenet_isBasePlusSession();
     void cumulativeKad_isBasePlusSessionAndFlushIsIdempotent();
     void cumulativeNatt_isBasePlusSessionAndFlushIsIdempotent();
+    void ed2kRoute_flushIsIdempotent();
     void cumulativeHoster_isBasePlusSessionAndFlushIsIdempotent();
     void cumulativeEd3k_isBasePlusSessionAndFlushIsIdempotent();
     void ed3kSampler_otherFallsWithoutARestart();
@@ -618,6 +619,24 @@ void tst_Statistics::cumulativeNatt_isBasePlusSessionAndFlushIsIdempotent()
     stats.flushCumulativeToPrefs(prefs, {});
     stats.flushCumulativeToPrefs(prefs, {});
     QCOMPARE(prefs.cumNatt(), total);
+}
+
+void tst_Statistics::ed2kRoute_flushIsIdempotent()
+{
+    Preferences prefs;
+    Ed2kRouteCounters banked;
+    banked.tcpDownBytes = 1'000;
+    prefs.setCumEd2kRoute(banked);
+
+    Statistics stats;
+    stats.init(prefs);
+    stats.ed2kRouteSession().tcpDownBytes += 50;
+    stats.ed2kRouteSession().quicUpBytes += 7;
+
+    stats.flushCumulativeToPrefs(prefs, {});
+    stats.flushCumulativeToPrefs(prefs, {});
+    QCOMPARE(prefs.cumEd2kRoute().tcpDownBytes, uint64{1'050});
+    QCOMPARE(prefs.cumEd2kRoute().quicUpBytes, uint64{7});
 }
 
 void tst_Statistics::cumulativeHoster_isBasePlusSessionAndFlushIsIdempotent()

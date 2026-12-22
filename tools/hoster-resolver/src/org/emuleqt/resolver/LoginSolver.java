@@ -4,10 +4,12 @@ package org.emuleqt.resolver;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 import jd.plugins.Plugin;
@@ -33,7 +35,8 @@ final class LoginSolver extends ChallengeSolver<Boolean> {
     /** plugin instance → the accountCheck task that runs it */
     private static final Map<Plugin, Long> CHECKS = new ConcurrentHashMap<Plugin, Long>();
     /** plugins whose login wanted a browser nobody was asked to open */
-    private static final Set<Plugin> NO_BROWSER = ConcurrentHashMap.newKeySet();
+    private static final Set<Plugin> NO_BROWSER = Collections.newSetFromMap(
+            Collections.synchronizedMap(new WeakHashMap<Plugin, Boolean>()));   // weak: opens never call done()
 
     private LoginSolver() {
         super(DialogSolverService.getInstance(), 1);

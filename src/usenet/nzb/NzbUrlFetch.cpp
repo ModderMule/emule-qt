@@ -90,6 +90,7 @@ void NzbUrlFetch::fetch(QObject* context, const QUrl& url, Callback done)
     HttpFileDownload::Options opts;
     opts.timeoutMs = 30000;
     opts.maxBytes = kMaxNzbBytes;
+    opts.redactUrls = true;   // the error text too: Qt's names the whole link
 
     HttpFileDownload::fetch(context, url, opts,
                             [done = std::move(done), url](const HttpFileDownload::Result& r) {

@@ -13,11 +13,13 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QtEndian>
 
 #include <memory>
 
@@ -93,6 +95,7 @@ private slots:
     void configureReachesTheLedger();
     void wrongChainIsNotUsed();
     void addressParsing();
+    void ledgerMoveIsFollowed();
     void receiptsAreKept();
     void oneRemoteChainEndpointIsNoted();
     void aRefusedChainAnswerIsShown();
@@ -309,6 +312,83 @@ void tst_Ed3kCredit::configureReachesTheLedger()
     QTest::qWait(300);
     QCOMPARE(ledger.methods.count(QStringLiteral("eth_chainId")), asked);
     s.stop();
+}
+
+// credit.md §6.10: a ledger that moved is followed, what the old one owes is settled there first
+void tst_Ed3kCredit::ledgerMoveIsFollowed()
+{
+    auto& moves = Ed3kCreditPrefs::ledgerMoves();
+    const auto restore = qScopeGuard([&moves, was = moves] { moves = was; });
+    const QString from = testChain().contract;
+    const QString to = QStringLiteral("0xe7f1725e7734ce288f8367e1bb143e90bb3f0512");
+    const QString last = QStringLiteral("0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0");
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto file = [&](const QString& address, const QString& contract) {
+        return QDir(eMule::ed3k::stateDir(dir.path())).filePath(Ed3kCredit::receiptsFileName(address, testChain().chainId, contract));
+    };
+    QString address;
+    {
+        Ed3kSession s;
+        QVERIFY(s.start(loopback(dir.path())));
+        Ed3kCredit c(s, dir.path());
+        const QSignalSpy moved(&c, &Ed3kCredit::ledgerMoved);
+        // not yet
+        moves = {{testChain().chainId, from, to, now + 3600, now + 7200}};
+        c.setConfig(testChain(), 1);
+        QVERIFY2(c.status().configured, qPrintable(c.status().problem));
+        address = c.status().address;
+        QVERIFY(moved.isEmpty());
+        QVERIFY(!QFile::exists(file(address, to)));
+        s.stop();
+    }
+    // one receipt waits there
+    QFile f(file(address, from));
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QByteArray saved = f.readAll();
+    f.close();
+    constexpr qsizetype payeeAt = 8 + 4 + 20 + 32 + 20 + 8;
+    QCOMPARE(saved.mid(payeeAt, 8), QByteArray::fromHex("0000000400000000"));
+    const auto num = [](auto v) {
+        QByteArray b(sizeof v, Qt::Uninitialized);
+        qToBigEndian(v, b.data());
+        return b;
+    };
+    const QByteArray payee = num(quint32(1)) + QByteArray(20, 0x11) + num(quint32(now / 86400)) + num(quint64(2048)) + num(quint64(0))
+                       + QByteArray(65, 0x22) + char(1) + QByteArray(16, 0) + num(quint64(now)) + QByteArray(24, 0);
+    saved.replace(payeeAt, 8, QByteArray(num(quint32(payee.size())) + payee));
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(f.write(saved), saved.size());
+    f.close();
+    {
+        Ed3kSession s;
+        QVERIFY(s.start(loopback(dir.path())));
+        Ed3kCredit c(s, dir.path());
+        c.setMoveSpread(0);
+        const QSignalSpy moved(&c, &Ed3kCredit::ledgerMoved);
+        moves = {{testChain().chainId, from.toUpper().replace(u'X', u'x'), to, now - 10, now + 3600}, {testChain().chainId, to, last, now - 5, now - 1}};
+        c.setConfig(testChain(), 1);
+        QVERIFY(c.status().configured);
+        QCOMPARE(c.status().pendingReceipts, 1u);
+        c.setConfig(testChain(), 1);
+        QVERIFY(moved.isEmpty());   // the old one first
+        // its time is over: both moves at once
+        moves[0].settleUntil = now - 6;
+        c.setConfig(testChain(), 1);
+        QCOMPARE(moved.size(), 2);
+        QCOMPARE(moved.last().first().toString(), last);
+        QVERIFY(c.status().configured);
+        QCOMPARE(c.status().pendingReceipts, 0u);
+        // an own ledger stays
+        Ed3kCreditPrefs own = testChain();
+        own.contract = QStringLiteral("0x2222222222222222222222222222222222222222");
+        c.setConfig(own, 1);
+        QCOMPARE(moved.size(), 2);
+        s.stop();
+    }
+    QVERIFY(QFile::exists(file(address, last)));
+    QVERIFY(QFileInfo(file(address, from)).size() >= saved.size());   // still there
 }
 
 void tst_Ed3kCredit::receiptsAreKept()

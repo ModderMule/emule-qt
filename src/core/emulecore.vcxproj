@@ -407,6 +407,7 @@
     <ClCompile Include="stats\CardinalitySketch.cpp" />
     <ClCompile Include="stats\CountryCensus.cpp" />
     <ClCompile Include="client\ClientCensus.cpp" />
+    <ClCompile Include="stats\RouteCensus.cpp" />
     <ClCompile Include="client\DlpLoader.cpp" />
     <ClCompile Include="stats\StatsHistory.cpp" />
     <ClCompile Include="stats\SaveFolderSpace.cpp" />
@@ -778,6 +779,7 @@
     <ClInclude Include="files\StatisticFile.h" />
     <ClInclude Include="stats\CardinalitySketch.h" />
     <ClInclude Include="stats\CountryCensus.h" />
+    <ClInclude Include="stats\RouteCensus.h" />
     <ClInclude Include="client\ClientCensus.h" />
     <ClInclude Include="client\DlpLoader.h" />
     <ClInclude Include="stats\NetworkCounters.h" />

@@ -121,6 +121,7 @@ private slots:
     void reload_aVolumeGoneAndBackRejoinsWithoutHashing();
     void incomingTree_sharesSubfoldersButNotOwnOnes();
     void incomingTree_otherDirsStayFlat();
+    void configFolder_isNeverShared();
     void usenetDownloadDir_sharedLikeIncoming();
     void stillWriting_keepsATorrentOutUntilDone();
     void stillWriting_blockedAfterScanIsNotHashed();
@@ -1643,6 +1644,66 @@ void tst_SharedFileList::incomingTree_sharesSubfoldersButNotOwnOnes()
     QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, deep), 10000);
 
     thePrefs.setTempDirs(oldTemps);
+}
+
+// Keys, tokens and passwords: the config folder stays out, even as the incoming, a category
+// or a shared folder; a download folder inside it (--config) is shared as ever
+void tst_SharedFileList::configFolder_isNeverShared()
+{
+    ShareEnv env;
+    const QString config = env.tmp.filePath(QStringLiteral("cfg"));
+    const QString oldConfig = thePrefs.configDir();
+    const QString oldIncoming = thePrefs.incomingDir();
+    const QStringList oldShared = thePrefs.sharedDirs();
+    const auto restore = qScopeGuard([&] {
+        thePrefs.setConfigDir(oldConfig);
+        thePrefs.setIncomingDir(oldIncoming);
+        thePrefs.setSharedDirs(oldShared);
+    });
+    const QString secret = writeFile(config, QStringLiteral("preferences.yml"), QByteArray(600, 's'));
+    const QString key = writeFile(config + QStringLiteral("/ed3k"), QStringLiteral("node.key"), QByteArray(610, 'k'));
+    const QString movie = writeFile(config + QStringLiteral("/Incoming/Job"), QStringLiteral("a.mkv"), QByteArray(620, 'm'));
+    const QString flat = env.put(QStringLiteral("c.bin"), QByteArray(630, 'c'));
+    thePrefs.setConfigDir(config);
+
+    // the config folder as incoming and as a shared folder
+    thePrefs.setIncomingDir(config);
+    thePrefs.setSharedDirs({env.shareDir, config});
+    {
+        KnownFileList knownFiles;
+        SharedFileList shared(&knownFiles);
+        QVERIFY(!shared.shouldBeShared(config, secret, false));
+        QVERIFY(!shared.shouldBeShared(config, secret, /*mustBeShared=*/true));
+        QVERIFY(!shared.shouldBeShared(QFileInfo(key).absolutePath(), key, false));
+        RESCAN(shared, reload());
+        QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, flat), 10000);
+        QVERIFY(!sharedAt(shared, secret));
+        QVERIFY(!sharedAt(shared, key));
+        QCOMPARE(shared.getCount(), 1);
+    }
+#ifndef Q_OS_WIN
+    // by a link: the text differs, the folder does not
+    const QString link = env.tmp.filePath(QStringLiteral("link"));
+    QVERIFY(QFile::link(config, link));
+    thePrefs.setIncomingDir(link);
+    thePrefs.setSharedDirs({env.shareDir});
+    {
+        KnownFileList knownFiles;
+        SharedFileList shared(&knownFiles);
+        RESCAN(shared, reload());
+        QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, flat), 10000);
+        QTest::qWait(300);   // the tree walk
+        QCOMPARE(shared.getCount(), 1);
+    }
+#endif
+    // incoming inside the config folder
+    thePrefs.setIncomingDir(config + QStringLiteral("/Incoming"));
+    thePrefs.setSharedDirs({});
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    RESCAN(shared, reload());
+    QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, movie), 10000);
+    QCOMPARE(shared.getCount(), 1);
 }
 
 // #131: only incoming shares its subfolders; a separate BT download dir and a shared

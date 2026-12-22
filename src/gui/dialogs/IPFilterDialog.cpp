@@ -14,6 +14,7 @@
 
 #include <QApplication>
 #include <QCborMap>
+#include <QPersistentModelIndex>
 #include <QPointer>
 #include <QFile>
 #include <QFileDialog>
@@ -94,13 +95,10 @@ void IpFilterModel::sort(int column, Qt::SortOrder order)
         default:       return false;
         }
     };
-    emit layoutAboutToBeChanged();
     if (order == Qt::AscendingOrder)
-        std::stable_sort(m_rows.begin(), m_rows.end(), less);
+        sortRows(less);
     else
-        std::stable_sort(m_rows.begin(), m_rows.end(),
-                         [&](const IpFilterRow& a, const IpFilterRow& b) { return less(b, a); });
-    emit layoutChanged();
+        sortRows([&less](const IpFilterRow& a, const IpFilterRow& b) { return less(b, a); });
 }
 
 std::vector<IpFilterRow> IpFilterModel::parse(const QByteArray& text)
@@ -306,6 +304,8 @@ void IPFilterDialog::reload()
 
 void IPFilterDialog::deleteSelected()
 {
+    if (m_busyCursor)   // the Del key while a request runs
+        return;
     const std::vector<int> rows = selectedRows();
     if (rows.empty() || !m_ipc || !m_ipc->isConnected())
         return;
@@ -335,15 +335,29 @@ void IPFilterDialog::deleteSelected()
     req.append(all);
     req.append(QCborValue(v4));
     req.append(QCborValue(v6));
+    // a header click may sort the list before the answer
+    std::vector<QPersistentModelIndex> gone;
+    gone.reserve(rows.size());
+    for (int row : rows)
+        gone.emplace_back(m_model->index(row, 0));
     setBusy(true);
     m_ipc->sendRequest(std::move(req),
-        [self = QPointer<IPFilterDialog>(this), rows](const Ipc::IpcMessage& resp) {
+        [self = QPointer<IPFilterDialog>(this), gone = std::move(gone)](const Ipc::IpcMessage& resp) mutable {
             if (!self)
                 return;
             self->setBusy(false);
             if (!IpcFeedback::checkOrWarn(resp, self, self->windowTitle()))
                 return;
             self->m_unsaved = true;
+            std::vector<int> rows;
+            rows.reserve(gone.size());
+            for (const QPersistentModelIndex& idx : gone)
+                if (idx.isValid())
+                    rows.push_back(idx.row());
+            gone.clear();   // or each removal below keeps them current
+            if (rows.empty())
+                return;
+            std::ranges::sort(rows);
             const int first = rows.front();
             self->m_model->removeRowsAt(rows);
             // Select the row that took the first deleted one's place

@@ -11,6 +11,7 @@
 #include "utils/Log.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -32,6 +33,7 @@ constexpr qint64 kDayMs = 24LL * 3600 * 1000;
 constexpr qint64 kExpandEveryMs = 7 * kDayMs;   ///< hoster.md §4 (initial)
 constexpr qint64 kRetryMs = kDayMs;             ///< after an expansion that could not tell
 constexpr qint64 kForgetMs = 90 * kDayMs;       ///< a folder never downloaded whole
+constexpr qint64 kRecheckMs = 3600 * 1000;      ///< a record that is out: told to the node again
 constexpr int kTickMs = 60 * 1000;
 constexpr int kSoonMs = 2000;
 constexpr int kSaveMs = 2000;
@@ -42,6 +44,27 @@ qint64 nowMs()
     return QDateTime::currentMSecsSinceEpoch();
 }
 
+/// What a published record stands for: another one is published anew.
+QByteArray digestOf(qint64 expandedAt, const std::vector<ffi::FolderMember>& members)
+{
+    QCryptographicHash h(QCryptographicHash::Sha256);
+    const auto add = [&h](const void* p, std::size_t n) { h.addData(QByteArrayView(static_cast<const char*>(p), qsizetype(n))); };
+    const auto text = [&add](const std::string& s) {
+        const std::uint64_t n = s.size();
+        add(&n, sizeof n);
+        add(s.data(), s.size());
+    };
+    add(&expandedAt, sizeof expandedAt);
+    for (const ffi::FolderMember& m : members) {
+        text(m.entry.path);
+        add(&m.entry.size, sizeof m.entry.size);
+        add(m.entry.root.bytes.data(), m.entry.root.bytes.size());
+        for (const std::string& l : m.links)
+            text(l);
+    }
+    return h.result();
+}
+
 /// One path component of what the hoster calls a file.
 QString component(const QString& name)
 {
@@ -49,6 +72,16 @@ QString component(const QString& name)
     n.replace(QLatin1Char('/'), QLatin1Char('_'));
     n.replace(QLatin1Char('\\'), QLatin1Char('_'));
     return n;
+}
+
+/// The subfolder a link is in (§4.2); a level file-set.md §2.2 refuses ("..") gives no manifest.
+QString dirOf(const QStringList& levels)
+{
+    QStringList out;
+    for (const QString& l : levels)
+        if (const QString c = component(l); !c.isEmpty())
+            out << c;
+    return out.join(QLatin1Char('/'));
 }
 
 } // namespace
@@ -147,6 +180,8 @@ void Ed3kFolderLinks::save()
         QJsonArray links;
         for (const FolderLink& l : f.links) {
             QJsonObject o{{QStringLiteral("url"), l.url}, {QStringLiteral("name"), l.name}};
+            if (!l.dir.isEmpty())
+                o.insert(QStringLiteral("dir"), l.dir);
             if (l.dead)
                 o.insert(QStringLiteral("dead"), true);
             links.append(o);
@@ -166,20 +201,26 @@ void Ed3kFolderLinks::save()
 
 void Ed3kFolderLinks::noteExpanded(const QString& url, const QList<ResolverLink>& links)
 {
-    if (url.isEmpty() || links.isEmpty() || std::size_t(links.size()) > kMaxLinks || linkLooksPrivate(url))
+    if (url.isEmpty() || links.isEmpty() || linkLooksPrivate(url))
         return;
+    if (std::size_t(links.size()) > kMaxLinks) {
+        drop(url);
+        return;
+    }
     std::vector<FolderLink> now;
     QSet<QString> seen;
     QString name;
     for (const ResolverLink& l : links) {
         // a file's own link, a video in a chosen quality, a link of somebody's account: no folder to tell of
-        if (l.url.isEmpty() || l.url == url || !l.variants.isEmpty() || linkLooksPrivate(l.url))
+        if (l.url.isEmpty() || l.url == url || !l.variants.isEmpty() || linkLooksPrivate(l.url)) {
+            drop(url);   // §4: one published before has other links now
             return;
+        }
         if (name.isEmpty())
             name = component(l.package);
         if (!seen.contains(l.url)) {
             seen.insert(l.url);
-            now.push_back({l.url, component(l.name)});
+            now.push_back({l.url, component(l.name), dirOf(l.dir)});
         }
     }
     if (name.isEmpty())
@@ -292,7 +333,9 @@ void Ed3kFolderLinks::update(Folder& f, const QHash<QString, Ed3kHosterJoin::Lin
                 withdraw(f);
                 return;
             }
-            const QString name = l.name.isEmpty() ? component(file->name) : l.name;
+            QString name = l.name.isEmpty() ? component(file->name) : l.name;
+            if (!l.dir.isEmpty())
+                name = l.dir + QLatin1Char('/') + name;
             members.push_back({ffi::ContentEntry{name.toStdString(), file->size, *file->root}, {l.url.toStdString()}});
             urls.push_back(l.url.toStdString());
         } else if (!l.dead && !(known && file->dead)) {
@@ -308,7 +351,14 @@ void Ed3kFolderLinks::update(Folder& f, const QHash<QString, Ed3kHosterJoin::Lin
     // the list is old: asked again first (expandDue); one published before stays meanwhile
     if (isDue(f, nowMs()) && !f.wasOut)
         return;
+    // out with exactly this: the manifest is not built again each minute, only now and then
+    // (the node ends a record by itself when a member is no longer held)
+    const QByteArray of = digestOf(f.expandedAt, members);
+    if (f.out && f.outOf == of && nowMs() - f.outAt < kRecheckMs && isShared(*f.out))
+        return;
     publish(f, members, urls);
+    f.outOf = of;
+    f.outAt = nowMs();
 }
 
 void Ed3kFolderLinks::publish(Folder& f, const std::vector<ffi::FolderMember>& members, const std::vector<std::string>& urls)
@@ -366,6 +416,16 @@ void Ed3kFolderLinks::withdraw(Folder& f)
     logInfo(QStringLiteral("folder link %1 no longer published").arg(QUrl(f.url).host()));
 }
 
+void Ed3kFolderLinks::drop(QString url)
+{
+    Folder* f = find(url);
+    if (!f)
+        return;
+    withdraw(*f);
+    std::erase_if(m_folders, [&url](const Folder& o) { return o.url == url; });
+    changed();
+}
+
 void Ed3kFolderLinks::withdrawAll()
 {
     for (Folder& f : m_folders)
@@ -408,10 +468,7 @@ void Ed3kFolderLinks::onTaskEvent(Ed3kResolver::TaskId task, const ResolverEvent
     if (!f)
         return;
     if (ev.kind == K::Gone) {
-        withdraw(*f);
-        const QString url = f->url;
-        std::erase_if(m_folders, [&url](const Folder& o) { return o.url == url; });
-        changed();
+        drop(f->url);
         return;
     }
     // can't tell: kept, asked again later; a fresh list clears it
@@ -464,7 +521,7 @@ std::vector<Ed3kFolderLinks::Folder> Ed3kFolderLinks::readSaved(const QString& p
         for (const QJsonValue& lv : links) {
             const QJsonObject l = lv.toObject();
             f.links.push_back({l.value(QStringLiteral("url")).toString(), l.value(QStringLiteral("name")).toString(),
-                               l.value(QStringLiteral("dead")).toBool()});
+                               l.value(QStringLiteral("dir")).toString(), l.value(QStringLiteral("dead")).toBool()});
         }
         if (!f.url.isEmpty() && !f.links.empty())
             out.push_back(std::move(f));

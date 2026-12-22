@@ -5,7 +5,10 @@
 # runtime variables (unset = the plain Kad rig):
 #   FIREWALL4=1          refuse unsolicited inbound IPv4 TCP and UDP on our ports
 #                        (a NAT: replies to our own traffic still pass)
-#   FIREWALL6=1          refuse unsolicited inbound IPv6 TCP (a home router's v6 firewall)
+#   FIREWALL6=1          refuse unsolicited inbound IPv6 TCP
+#   FIREWALL6_UDP=1      with FIREWALL6: drop unsolicited inbound IPv6 UDP too (a home router's
+#                        stateful v6 firewall)
+#   BLOCK4_PEERS=a,b     no IPv4 at all to and from these addresses (two NATs no punch opens)
 #   PUBLIC_IPV6=addr     network.publicIPv6Override
 #   NAT_TRAVERSAL=0|1    serverConnection.natTraversal (daemon default: on)
 #   LOG_TO_DISK=1        emulecored.log, _Verbose.log and _Kad.log in the config dir
@@ -27,6 +30,13 @@ IPC_TOKEN="${IPC_TOKEN:-kadnet-test-token}"
 USER_HASH="${USER_HASH:-}"
 
 # Firewall first, before the daemon opens a socket
+if [ -n "${BLOCK4_PEERS:-}" ]; then
+    for peer in $(echo "$BLOCK4_PEERS" | tr ',' ' '); do
+        iptables -A INPUT -s "$peer" -j DROP
+        iptables -A OUTPUT -d "$peer" -j DROP
+        echo "[entrypoint] IPv4 blocked to and from ${peer}"
+    done
+fi
 if [ "${FIREWALL4:-0}" = "1" ]; then
     iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     iptables -A INPUT -p tcp --dport "$TCP_PORT" -j REJECT --reject-with tcp-reset
@@ -37,6 +47,10 @@ if [ "${FIREWALL6:-0}" = "1" ]; then
     ip6tables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     ip6tables -A INPUT -p tcp --dport "$TCP_PORT" -j REJECT --reject-with tcp-reset
     echo "[entrypoint] IPv6 firewalled: inbound TCP ${TCP_PORT} only as replies"
+    if [ "${FIREWALL6_UDP:-0}" = "1" ]; then
+        ip6tables -A INPUT -p udp --dport "$UDP_PORT" -j DROP
+        echo "[entrypoint] IPv6 firewalled: inbound UDP ${UDP_PORT} only as replies"
+    fi
 fi
 
 # Optional preference lines

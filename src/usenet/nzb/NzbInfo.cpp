@@ -129,6 +129,15 @@ int NzbFileInfo::par2RecoveryBlocks() const
     return match.captured(2).toInt();
 }
 
+QString NzbFileInfo::par2VolumeName() const
+{
+    if (!fileName.isEmpty())
+        return fileName;
+    static const QRegularExpression re(QStringLiteral(R"(([^"/\\]*\.vol\d+\+\d+\.par2))"),
+                                       QRegularExpression::CaseInsensitiveOption);
+    return re.match(subject).captured(1).trimmed();
+}
+
 qint64 NzbInfo::totalEncodedBytes() const
 {
     qint64 total = 0;

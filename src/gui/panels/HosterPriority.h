@@ -2,7 +2,7 @@
 
 /// @file HosterPriority.h
 /// @brief JD's Priority (-3..3) in the Hoster and Link Grabber lists: words, icons, the
-///        column cell and the context submenu.
+///        column cell and the context submenu; the submenu "Find links on ed3k" of both.
 
 #include "utils/MenuUtils.h"
 
@@ -65,6 +65,42 @@ inline QActionGroup* addHosterPriorityMenu(QMenu& menu, const QSet<int>& now, bo
         a->setData(p);
         a->setCheckable(true);
         a->setChecked(now.size() == 1 && now.contains(p));
+        group->addAction(a);
+    }
+    return group;
+}
+
+/// "Find links on ed3k" of the selection (1 on, -1 off, 0 follows): their own values, and what
+/// those at 0 follow: the package's choice (@c packages) or the switch.
+struct HosterFindNow {
+    QSet<int> own;
+    QSet<int> packages;   ///< packageFind of the selected links; packages themselves: 0
+    void add(int find, int packageFind)
+    {
+        own << find;
+        packages << packageFind;
+    }
+};
+
+/// A "Find links on ed3k" submenu of @p menu: Global / On / Off; @p globalOn: the switch. The
+/// actions carry the value as data; the group to tell them.
+inline QActionGroup* addHosterFindMenu(QMenu& menu, const HosterFindNow& now, bool globalOn, bool enabled)
+{
+    const auto word = [](bool on) {
+        return on ? QCoreApplication::translate("eMule::HosterPanel", "On") : QCoreApplication::translate("eMule::HosterPanel", "Off");
+    };
+    QMenu* sub = menu.addMenu(menuIcon("Ed3k.ico"), QCoreApplication::translate("eMule::HosterPanel", "Find links on ed3k"));
+    sub->setObjectName(QStringLiteral("hosterFindMenu"));
+    sub->setEnabled(enabled);
+    auto* group = new QActionGroup(sub);
+    const int pkg = now.packages.size() == 1 ? *now.packages.cbegin() : 0;
+    const QString follows = pkg != 0 ? QCoreApplication::translate("eMule::HosterPanel", "As its package (%1)").arg(word(pkg > 0))
+                                     : QCoreApplication::translate("eMule::HosterPanel", "Global (%1)").arg(word(globalOn));
+    for (const auto& [value, text] : {std::pair{0, follows}, std::pair{1, word(true)}, std::pair{-1, word(false)}}) {
+        QAction* a = sub->addAction(text);
+        a->setData(value);
+        a->setCheckable(true);
+        a->setChecked(now.own.size() == 1 && now.own.contains(value));
         group->addAction(a);
     }
     return group;

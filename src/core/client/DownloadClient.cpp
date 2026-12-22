@@ -1019,6 +1019,8 @@ void UpDownClient::processBlockPacket(const uint8* data, uint32 size,
         throw FileException("bad data block (processBlockPacket)");
 
     // Per-client/port breakdown tracking
+    if (uTransferredFileDataSize > 0)
+        countFileData(uTransferredFileDataSize, false);
     if (uTransferredFileDataSize > 0 && theApp.statistics)
         theApp.statistics->addTransferData(clientSoft(), userPort(),
                                            false, false, uTransferredFileDataSize, isEmuleQt());

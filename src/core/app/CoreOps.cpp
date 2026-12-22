@@ -47,6 +47,7 @@
 #include <QTemporaryFile>
 #include <QUrl>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <memory>
@@ -801,6 +802,11 @@ Status setSharedDirectories(const QStringList& dirsIn)
         if (!info.isAbsolute() || !info.isDir())
             return Status::fail(400, QStringLiteral("Not an existing directory: %1").arg(entry));
         const QString path = QDir::cleanPath(info.absoluteFilePath());
+        // keys, tokens and passwords; a parent is fine, shared folders are flat
+        if (atOrBelowOnDisk(thePrefs.configDir(), path))
+            return Status::fail(400, QStringLiteral("The config folder cannot be shared: %1").arg(entry));
+        if (std::ranges::any_of(thePrefs.tempDirs(), [&path](const QString& t) { return sameOnDisk(t, path); }))
+            return Status::fail(400, QStringLiteral("A temp folder cannot be shared: %1").arg(entry));
         if (!dirs.contains(path))
             dirs.append(path);
     }
@@ -992,13 +998,15 @@ void findSimilarFiles(const QString& name, const QString& subjectHashHex, bool e
 
 void backupConfig(const QString& destParent, QObject* context, std::function<void(const BackupOutcome&)> done)
 {
+    // never where others could fetch it
+    const QStringList refusedRoots = thePrefs.sharedDirs() + thePrefs.allIncomingDirs() + thePrefs.tempDirs();
     // the latest settings first; queued saves are flushed on the worker
     thePrefs.save();
     QThreadPool::globalInstance()->start([dest = QDir::fromNativeSeparators(destParent.trimmed()),
-                                          configDir = thePrefs.configDir(), guard = QPointer(context),
-                                          done = std::move(done)] {
+                                          configDir = thePrefs.configDir(), refusedRoots,
+                                          guard = QPointer(context), done = std::move(done)] {
         BackgroundFileWriter::instance().flush();
-        const auto result = ConfigBackup::run(configDir, dest);
+        const auto result = ConfigBackup::run(configDir, dest, refusedRoots);
         BackupOutcome out;
         if (result)
             out = {{}, result->folder, result->files, static_cast<qint64>(result->bytes), result->failed};

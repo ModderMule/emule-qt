@@ -7,6 +7,7 @@
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
 
+#include "utils/AsyncMessageBox.h"
 #include <QCborArray>
 #include <QCborMap>
 #include <QDateTime>
@@ -185,8 +186,8 @@ void Ed3kDeclineDialog::save(bool close)
         self->m_okBtn->setEnabled(true);
         self->m_applyBtn->setEnabled(true);
         if (r.type() != IpcMsgType::Result || !r.fieldBool(0)) {
-            QMessageBox::warning(self, tr("Declined records"),
-                                 tr("The list was not saved: %1").arg(r.fieldMap(1).value(QStringLiteral("message")).toString()));
+            AsyncMessageBox::warning(self, tr("Declined records"),
+                                     tr("The list was not saved: %1").arg(r.fieldMap(1).value(QStringLiteral("message")).toString()));
             return;
         }
         self->fill(r.fieldMap(1), false);

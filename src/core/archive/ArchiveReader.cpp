@@ -313,6 +313,7 @@ struct ArchiveReader::Impl {
     QString filePath;
     QStringList passphrases;
     EntryFilter filter;
+    std::function<bool()> cancelCheck;
     QString formatName;
     QStringList rejected;
     QString lastError;
@@ -744,6 +745,11 @@ void ArchiveReader::setEntryFilter(EntryFilter wanted)
     m_impl->filter = std::move(wanted);
 }
 
+void ArchiveReader::setCancelCheck(std::function<bool()> check)
+{
+    m_impl->cancelCheck = std::move(check);
+}
+
 QString ArchiveReader::normalizedEntryPath(const QString& entryName)
 {
     QString p = QString(entryName).replace(u'\\', u'/');
@@ -1071,9 +1077,16 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
     // A cancelled live set ends mid-member, which the format readers report as
     // corruption. It is not, so it is not logged as such.
     const auto cancelled = [this] { return m_impl->source && m_impl->source->cancelled(); };
+    // the caller gave up: nothing more is read, not for the tap either
+    const auto stopped = [this] { return m_impl->cancelCheck && m_impl->cancelCheck(); };
 
     int status = ARCHIVE_OK;
     while ((status = archive_read_next_header(ar, &entry)) == ARCHIVE_OK) {
+        if (stopped()) {
+            if (m_impl->tap)
+                m_impl->tap->spoil();
+            return false;
+        }
         ++entryIndex;
         const char* pathname = archive_entry_pathname_utf8(entry);
         if (!pathname)
@@ -1119,6 +1132,10 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
         // only the tap reads it: the same pass hashes what is not written
         const auto tapOnly = [&] {
             for (;;) {
+                if (stopped()) {
+                    tap->spoil();
+                    return false;
+                }
                 const auto n = archive_read_data(ar, buf, kBufSize);
                 if (n < 0) {
                     noteReadFailure(ar, int(n));
@@ -1174,6 +1191,11 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
         };
 
         for (;;) {
+            if (stopped()) {   // the half member is listed as extracted and failed
+                allOk = false;
+                entryOk = false;
+                break;
+            }
             const auto readSize = archive_read_data(ar, buf, kBufSize);
             if (readSize < 0) {
                 // 7z and RAR5 only refuse encrypted *data*, having listed the

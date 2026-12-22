@@ -196,6 +196,7 @@ public:
     /// Longest gap between lookups of a file not found (kept over a restart); the ladder's
     /// steps are never longer.
     void setSearchGap(qint64 ms) { m_searchGapMs = ms; }
+    void setOfflineRetryForTests(int ms) { m_offlineRetryMs = ms; }
 
     // -- state ------------------------------------------------------------------
 
@@ -404,6 +405,7 @@ private:
     int m_warmupMs = kWarmupMs;
     int m_aliasWaitMs = kAliasWaitMs;
     int m_provisionalMs = 60 * 1000;
+    int m_offlineRetryMs = kOfflineRetryMs;
     qint64 m_searchGapMs = qint64(24) * 3600 * 1000;
 };
 

@@ -32,6 +32,8 @@ class QObject;
 
 namespace eMule {
 
+struct NewsServer;
+
 namespace DownloadProgress {
 struct Totals;
 }
@@ -116,6 +118,10 @@ void addNzbUrl(QObject* context, const QString& url, const usenet::UsenetAddOpti
 /// Empty when the probe started, else why not.
 [[nodiscard]] QString recheck(const QString& itemId);
 
+/// The password stored for @p server's account, for a client that sent none. Empty when the
+/// host is another one now, or TLS was switched off. A new port keeps it.
+[[nodiscard]] QString storedServerPassword(const NewsServer& server);
+
 /// The NZB inspectNzb() handed out @p token for; empty: unknown or expired.
 [[nodiscard]] QByteArray previewNzb(const QString& token);
 
@@ -123,13 +129,16 @@ void addNzbUrl(QObject* context, const QString& url, const usenet::UsenetAddOpti
 /// set when it does not parse.
 [[nodiscard]] QCborMap inspectNzb(const QByteArray& data, const QString& name, QString& error);
 
-/// FetchNzbImages: posted images, video frames and @p coverUrl of an NZB that
-/// inspectNzb() handed out a `previewToken` for (kept 3 h). Runs once per token;
+/// The indexer's cover for @p token's NZB, fetched with its images. From the search result,
+/// never from a client.
+void setPreviewCover(const QString& token, const QUrl& coverUrl);
+
+/// FetchNzbImages: posted images, video frames and the cover (setPreviewCover()) of an NZB
+/// that inspectNzb() handed out a `previewToken` for (kept 3 h). Runs once per token;
 /// accounts over their allowance are skipped and the bytes go on the meters;
 /// later calls get the cached answer. @p done: true + {images: [{name, kind, data}],
 /// note}, or false + error.
-void fetchPreviewImages(const QString& token, const QUrl& coverUrl,
-                        std::function<void(bool ok, const QCborValue& result)> done);
+void fetchPreviewImages(const QString& token, std::function<void(bool ok, const QCborValue& result)> done);
 
 /// FetchNzbNfo: the .nfo text of a previewToken's NZB, the same way.
 /// @p done: true + {nfos: [{name, text}], note}, or false + error.

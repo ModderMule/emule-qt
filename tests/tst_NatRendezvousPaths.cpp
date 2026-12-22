@@ -19,6 +19,9 @@
 #include <QTest>
 #include <QtEndian>
 
+#include <algorithm>
+#include <utility>
+
 using namespace eMule;
 using namespace eMule::natt;
 using namespace eMule::natt::test;
@@ -199,6 +202,13 @@ private slots:
     void kad_envelopeCarriesUdp6Block();
     void kad_rendezvousUdp6Block();
     void kad_requesterTakesHandoffOverIPv6();
+    void kad_servedBlock();
+    void kad_hintCarriesServedBlock();
+    void kad_requesterPunchesHintedIPv6();
+    void kad_deadHintedIPv6KeepsIPv4();
+    void kad_handoffOverIPv6RedialsQuic();
+    void kad_punchBringsHandoffAtOnce();
+    void kad_bothIPv6Firewalled_connect();
     void kad_ipv4Only_bothSidesReachQuic();
 
     // direct UDP (Kad type 6 + TAG_NATT)
@@ -1341,7 +1351,7 @@ void tst_NatRendezvousPaths::kad_ipv4Only_bothSidesReachQuic()
     QVERIFY(req.hub->hasDataPathNow());
     QVERIFY(req.hub->start(peer));
     const QByteArray envelope = req.env->udpWith(OP_EMULEPROT, OP_REASKCALLBACKUDP).front().payload;
-    QCOMPARE(envelope.size(), 73);                    // no IPv6 block
+    QCOMPARE(envelope.size(), 73 + 2);                    // no IPv6 block
 
     HubFixture tgt;
     tgt.env->publicIPv6 = {};
@@ -1499,7 +1509,8 @@ void tst_NatRendezvousPaths::kad_requestEnvelopeAndPunches()
     QCOMPARE(env[0].to, peer.buddyEndpoint);
     QVERIFY(!env[0].encrypted);
     const QByteArray& e = env[0].payload;
-    QCOMPARE(e.size(), 73);
+    QCOMPARE(e.size(), 73 + 2);
+    QCOMPARE(e.mid(73), QByteArray("\x03\x00", 2));  // reads a block after a hint
     QCOMPARE(e.mid(0, 16), hashBytes(peer.buddyID));
     QCOMPARE(e.mid(16, 16), QByteArray(16, '\0'));
     QCOMPARE(uint8(e[32]), uint8{OP_RENDEZVOUS});
@@ -1518,7 +1529,7 @@ void tst_NatRendezvousPaths::kad_requestEnvelopeAndPunches()
     g.env->quic = true;
     QVERIFY(g.hub->start(peer));
     const QByteArray z = g.env->udpWith(OP_EMULEPROT, OP_REASKCALLBACKUDP).front().payload;
-    QCOMPARE(z.size(), 73);
+    QCOMPARE(z.size(), 73 + 2);
     QCOMPARE(z.mid(66, 6), QByteArray(6, '\0'));
     QCOMPARE(uint8(z[49]) & CONNECT_OPT_NATT_QUIC, CONNECT_OPT_NATT_QUIC);   // transport without the tail
 
@@ -1713,10 +1724,10 @@ QByteArray rendezvousBody(const QByteArray& block)
     return r + block;
 }
 
-QByteArray udp6Element(const Address& v6, uint16 port)
+QByteArray udp6Element(const Address& v6, uint16 port, uint8 type = KadBuddyNatPath::kExtUdp6)
 {
     QByteArray b;
-    b.append(char(KadBuddyNatPath::kExtUdp6));
+    b.append(char(type));
     b.append(char(KadBuddyNatPath::kExtUdp6Size));
     b.append(reinterpret_cast<const char*>(v6.ipv6Bytes().data()), 16);
     char pp[2];
@@ -1734,10 +1745,22 @@ void tst_NatRendezvousPaths::kad_envelopeCarriesUdp6Block()
     f.env->publicIPv6 = kOurV6;
     QVERIFY(f.hub->start(kadPeer()));
     const QByteArray e = f.env->udpWith(OP_EMULEPROT, OP_REASKCALLBACKUDP).front().payload;
-    QCOMPARE(e.size(), 73 + 2 + 18);
+    QCOMPARE(e.size(), 73 + 2 + 18 + 2);
     QCOMPARE(e.mid(66, 6), QByteArray(6, '\0'));     // no IPv4 known: zero tail first
-    QCOMPARE(e.mid(73), udp6Element(kOurV6, f.env->udpPort));
+    QCOMPARE(e.mid(73), udp6Element(kOurV6, f.env->udpPort) + QByteArray("\x03\x00", 2));
     QVERIFY(f.hub->attempts().front()->offeredUdp6);
+    QCOMPARE(f.hub->ownServedBlock(), udp6Element(kOurV6, f.env->udpPort, KadBuddyNatPath::kExtServedUdp6));
+
+    // behind a proxy no IPv6 endpoint is named, to the buddy or in the request
+    HubFixture g;
+    g.env->isKadConnected = true;
+    g.env->publicIPv6 = kOurV6;
+    g.env->quic = true;
+    g.env->isProxied = true;
+    QVERIFY(g.hub->start(kadPeer()));
+    QCOMPARE(g.env->udpWith(OP_EMULEPROT, OP_REASKCALLBACKUDP).front().payload.mid(73), QByteArray("\x03\x00", 2));
+    QVERIFY(!g.hub->attempts().front()->offeredUdp6);
+    QVERIFY(g.hub->ownServedBlock().isEmpty());
 }
 
 void tst_NatRendezvousPaths::kad_rendezvousUdp6Block()
@@ -1822,6 +1845,295 @@ void tst_NatRendezvousPaths::kad_requesterTakesHandoffOverIPv6()
     // the IPv4 hint later keeps the IPv6 endpoint for QUIC
     f.hub->handlePeerPacket(OP_HOLEPUNCH, nullptr, 0, Endpoint(kPeerIP, 40001));
     QCOMPARE(a->peerUdp6, targetV6);
+}
+
+namespace {
+
+const Endpoint kSourceUdp6(Address::fromString(QStringLiteral("2a00:1450:4001:803::5")), 7000);
+
+QByteArray servedElement(const Endpoint& ep)
+{
+    return udp6Element(ep.address(), ep.port(), KadBuddyNatPath::kExtServedUdp6);
+}
+
+QByteArray keepServed(const QByteArray& b)
+{
+    return KadBuddyNatPath::servedBlock(bytes(b), uint32(b.size()));
+}
+
+/// OP_NATT_ENDPOINT_HINT for @p peer as its buddy sends it, @p block after the 56 bytes.
+QByteArray hintFor(const PeerInfo& peer, const Endpoint& udp, const QByteArray& block)
+{
+    QByteArray hint(56, '\0');
+    auto* p = reinterpret_cast<uint8*>(hint.data());
+    p[0] = 1;
+    std::memcpy(p + 1, peer.hash.data(), 16);
+    std::memcpy(p + 17, peer.buddyID.data(), 16);
+    std::memcpy(p + 33, peer.fileHash.data(), 16);
+    pokeUInt32(p + 49, udp.address().toNetworkUint32());
+    pokeUInt16(p + 53, udp.port());
+    return hint + block;
+}
+
+void giveHint(HubFixture& f, const PeerInfo& peer, const QByteArray& block, uint16 port = kPeerUdp)
+{
+    const QByteArray h = hintFor(peer, Endpoint(kPeerIP, port), block);
+    f.hub->handlePeerPacket(OP_NATT_ENDPOINT_HINT, bytes(h), uint32(h.size()), peer.buddyEndpoint);
+}
+
+int sentTo(const HubFixture& f, uint8 prot, uint8 opcode, const Endpoint& to)
+{
+    int n = 0;
+    for (const auto& u : f.env->udpWith(prot, opcode))
+        n += u.to == to;
+    return n;
+}
+
+/// A requester with IPv6 and QUIC that asked the buddy of @p peer.
+void startV6Requester(HubFixture& f, const PeerInfo& peer)
+{
+    f.env->isKadConnected = true;
+    f.env->publicIPv6 = kOurV6;
+    f.env->quic = true;
+    QVERIFY(f.hub->start(peer));
+}
+
+} // namespace
+
+// What a buddy keeps of a refresh: checked 0x02 first, unknown types as received, 128 bytes.
+void tst_NatRendezvousPaths::kad_servedBlock()
+{
+    const QByteArray v6 = servedElement(kSourceUdp6);
+    const QByteArray unknown("\x7F\x03xyz", 5);
+    QVERIFY(keepServed({}).isEmpty());
+    QCOMPARE(keepServed(v6), v6);
+    QCOMPARE(keepServed(unknown + v6), v6 + unknown);
+    QCOMPARE(keepServed(unknown), unknown);
+    // malformed: nothing
+    QVERIFY(keepServed(v6 + QByteArray("\x7F", 1)).isEmpty());
+    QVERIFY(keepServed(v6 + unknown + QByteArray("\x7F\x09x", 3)).isEmpty());
+    // not a global address: the element goes, the rest stays
+    QCOMPARE(keepServed(servedElement(Endpoint(Address::fromString(QStringLiteral("fe80::1")), 7000)) + unknown), unknown);
+    // exactly 128 bytes pass, one more keeps only the endpoint
+    const auto pad = [](int len) -> QByteArray { return QByteArray("\x7F", 1) + char(len) + QByteArray(len, 'p'); };
+    QCOMPARE(keepServed(v6 + pad(106)).size(), 128);
+    QCOMPARE(keepServed(v6 + pad(107)), v6);
+}
+
+// Buddy: the block goes only to a requester with 0x03, the IPv6 only to one with 0x01 too;
+// a changed block within kRehintMs is hinted again.
+void tst_NatRendezvousPaths::kad_hintCarriesServedBlock()
+{
+    const QByteArray unknown("\x7F\x03xyz", 5);
+    const QByteArray reads("\x03\x00", 2);
+    const QByteArray v6 = servedElement(kSourceUdp6);
+    const QByteArray own = udp6Element(kRequesterV6, 5662);
+    const Endpoint requester(Address::fromString(QStringLiteral("1.0.0.1")), 6000);
+
+    const auto envelope = [](const QByteArray& block) -> QByteArray {
+        QByteArray env(73, '\0');
+        auto* e = reinterpret_cast<uint8*>(env.data());
+        std::memset(e, 0xB0, 16);
+        e[32] = OP_RENDEZVOUS;
+        std::memset(e + 33, 0x42, 16);
+        e[49] = CONNECT_OPT_NATT_ENDPOINT_HINT;
+        return env + block;
+    };
+    KadBuddyNatPath::ServedPeer served;
+    served.hash.fill(0x55);
+    served.udp = Endpoint(kPeerIP, kPeerUdp);
+    served.block = v6 + unknown;
+
+    const struct { QByteArray block; QByteArray hinted; } rows[] = {
+        {{}, {}},                                              // older requester: 56 bytes
+        {own, {}},
+        {reads, unknown},                                      // no IPv6 named: none shown
+        {own + reads, v6 + unknown},
+        {own + reads + QByteArray("\x09", 1), {}},             // malformed
+    };
+    for (const auto& row : rows) {
+        HubFixture f;
+        auto* kad = dynamic_cast<KadBuddyNatPath*>(f.hub->path(PathKind::KadBuddy));
+        const QByteArray e = envelope(row.block);
+        kad->onBuddyRelay(requester, bytes(e), uint32(e.size()), served);
+        const auto hints = f.env->udpWith(OP_EMULEPROT, OP_NATT_ENDPOINT_HINT);
+        QCOMPARE(hints.size(), size_t{1});
+        QCOMPARE(hints[0].payload.mid(56), row.hinted);
+    }
+
+    // the block arrives with the refresh the rendezvous triggers: second hint, once, and
+    // none to a requester that cannot use it
+    for (const bool reader : {true, false}) {
+        HubFixture f;
+        auto* kad = dynamic_cast<KadBuddyNatPath*>(f.hub->path(PathKind::KadBuddy));
+        KadBuddyNatPath::ServedPeer bare = served;
+        bare.block.clear();
+        const QByteArray e = envelope(reader ? own + reads : own);
+        kad->onBuddyRelay(requester, bytes(e), uint32(e.size()), bare);
+        QCOMPARE(f.env->udpWith(OP_EMULEPROT, OP_NATT_ENDPOINT_HINT).front().payload.size(), 56);
+        f.env->udp.clear();
+        kad->onServedRefresh(served);
+        kad->onServedRefresh(served);
+        const auto hints = f.env->udpWith(OP_EMULEPROT, OP_NATT_ENDPOINT_HINT);
+        QCOMPARE(hints.size(), size_t(reader ? 1 : 0));
+        if (reader)
+            QCOMPARE(hints[0].payload.mid(56), v6 + unknown);
+    }
+}
+
+void tst_NatRendezvousPaths::kad_requesterPunchesHintedIPv6()
+{
+    const PeerInfo peer = kadPeer();
+    HubFixture f;
+    startV6Requester(f, peer);
+    giveHint(f, peer, servedElement(kSourceUdp6));
+    const Attempt* a = f.hub->attempts().front();
+    QCOMPARE(sentTo(f, OP_EMULEPROT, OP_HOLEPUNCH, kSourceUdp6), 1);
+    QCOMPARE(a->peerUdp, Endpoint(kPeerIP, kPeerUdp));
+    QCOMPARE(a->peerUdp6.port(), uint16{0});            // a hint proves nothing
+    f.advance(NatRendezvous::kPunchIntervalMs);
+    QCOMPARE(sentTo(f, OP_EMULEPROT, OP_HOLEPUNCH, kSourceUdp6), 2);
+
+    // at most kMaxHintedUdp6 endpoints
+    const Endpoint second(kSourceUdp6.address(), 7001);
+    const Endpoint third(kSourceUdp6.address(), 7002);
+    giveHint(f, peer, servedElement(second));
+    giveHint(f, peer, servedElement(third));
+    QVERIFY(sentTo(f, OP_EMULEPROT, OP_HOLEPUNCH, second) > 0);
+    QCOMPARE(sentTo(f, OP_EMULEPROT, OP_HOLEPUNCH, third), 0);
+
+    // the handoff, from a source nobody hinted, ends the punches to the hinted ones
+    const Endpoint real(Address::fromString(QStringLiteral("2a00:1450:4001:803::77")), 7000);
+    const QByteArray h = handoff(peer.hash, 1, 4662);
+    f.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(h), uint32(h.size()), real, true);
+    QCOMPARE(a->peerUdp6, real);
+    f.env->udp.clear();
+    f.advance(NatRendezvous::kPunchIntervalMs);
+    QCOMPARE(sentTo(f, OP_EMULEPROT, OP_HOLEPUNCH, kSourceUdp6), 0);
+    QCOMPARE(sentTo(f, OP_EMULEPROT, OP_HOLEPUNCH, real), 1);
+
+    // we named no IPv6 of ours: a hinted one is not punched
+    HubFixture g;
+    g.env->isKadConnected = true;
+    g.env->publicIPv6 = {};
+    g.env->quic = true;
+    QVERIFY(g.hub->start(peer));
+    giveHint(g, peer, servedElement(kSourceUdp6));
+    QCOMPARE(sentTo(g, OP_EMULEPROT, OP_HOLEPUNCH, kSourceUdp6), 0);
+    // nor a banned one
+    HubFixture b;
+    b.env->banned.insert(kSourceUdp6.address().toString());
+    startV6Requester(b, peer);
+    giveHint(b, peer, servedElement(kSourceUdp6));
+    QCOMPARE(sentTo(b, OP_EMULEPROT, OP_HOLEPUNCH, kSourceUdp6), 0);
+}
+
+// Nothing answers on the hinted IPv6: the QUIC dial still goes to IPv4, as without the hint.
+void tst_NatRendezvousPaths::kad_deadHintedIPv6KeepsIPv4()
+{
+    const PeerInfo peer = kadPeer();
+    HubFixture f;
+    startV6Requester(f, peer);
+    giveHint(f, peer, servedElement(kSourceUdp6));
+    for (int i = 0; i < 5; ++i)
+        f.advance(1000);
+    QCOMPARE(f.env->quicDials.size(), size_t{1});
+    QCOMPARE(f.env->quicDials.front().second, Endpoint(kPeerIP, kPeerUdp));
+}
+
+// IPv4 blocked and the handoff late: the QUIC dial to IPv4 is spent, IPv6 gets its own.
+void tst_NatRendezvousPaths::kad_handoffOverIPv6RedialsQuic()
+{
+    const PeerInfo peer = kadPeer();
+    HubFixture f;
+    startV6Requester(f, peer);
+    giveHint(f, peer, servedElement(kSourceUdp6));
+    for (int i = 0; i < 5; ++i)
+        f.advance(1000);
+    QCOMPARE(f.env->quicDials.size(), size_t{1});
+    const QByteArray h = handoff(peer.hash, 1, 4662, {}, false, 1);
+    f.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(h), uint32(h.size()), kSourceUdp6, true);
+    for (int i = 0; i < 5; ++i)
+        f.advance(1000);
+    QCOMPARE(f.env->quicDials.size(), size_t{2});
+    QCOMPARE(f.env->quicDials.back().second, kSourceUdp6);
+}
+
+// Target: the requester's first punch over IPv6 gets a handoff at once, a second one none.
+void tst_NatRendezvousPaths::kad_punchBringsHandoffAtOnce()
+{
+    HubFixture f;
+    f.env->publicIPv6 = kOurV6;
+    f.env->quic = true;
+    const Endpoint v6(kRequesterV6, 5662);
+    const QByteArray r = rendezvousBody(udp6Element(kRequesterV6, 5662));
+    QVERIFY(f.hub->handleRendezvousFromBuddy(Endpoint(kPeerIP, 6000), bytes(r), uint32(r.size())));
+    f.env->udp.clear();
+    f.hub->handlePeerPacket(OP_HOLEPUNCH, nullptr, 0, v6);
+    QCOMPARE(sentTo(f, OP_UDPRESERVEDPROT2, OP_NATT_FRAME_IPV6HANDOFF, v6), 1);
+    f.hub->handlePeerPacket(OP_HOLEPUNCH, nullptr, 0, v6);
+    QCOMPARE(sentTo(f, OP_UDPRESERVEDPROT2, OP_NATT_FRAME_IPV6HANDOFF, v6), 1);
+    f.advance(NatRendezvous::kHandoffIntervalMs);       // the repeats go on
+    QCOMPARE(sentTo(f, OP_UDPRESERVEDPROT2, OP_NATT_FRAME_IPV6HANDOFF, v6), 2);
+}
+
+// All three roles, IPv4 between the peers dead, a stateful IPv6 firewall on both: without
+// the block the requester never opens its own.
+void tst_NatRendezvousPaths::kad_bothIPv6Firewalled_connect()
+{
+    for (const bool buddyKnowsBlock : {true, false}) {
+        const Endpoint reqV4(Address::fromString(QStringLiteral("1.0.0.1")), 6000);
+        const Endpoint srcV4(kPeerIP, kPeerUdp);
+        HubFixture req, src, bud;
+        PeerInfo peer = kadPeer();
+        peer.hash = src.env->hash;
+        req.env->hash.fill(0x42);
+        const Endpoint reqV6(kOurV6, req.env->udpPort);
+        src.env->publicIPv6 = kSourceUdp6.address();
+        src.env->udpPort = kSourceUdp6.port();
+        src.env->quic = true;
+        startV6Requester(req, peer);
+
+        auto* kad = dynamic_cast<KadBuddyNatPath*>(bud.hub->path(PathKind::KadBuddy));
+        KadBuddyNatPath::ServedPeer served;
+        served.hash = src.env->hash;
+        served.udp = srcV4;
+        if (buddyKnowsBlock)
+            served.block = keepServed(src.hub->ownServedBlock());
+        const QByteArray e = req.env->udpWith(OP_EMULEPROT, OP_REASKCALLBACKUDP).front().payload;
+        kad->onBuddyRelay(reqV4, bytes(e), uint32(e.size()), served);
+        QVERIFY(src.hub->handleRendezvousFromBuddy(reqV4, bytes(e) + 33, uint32(e.size()) - 33));
+        const QByteArray h = bud.env->udpWith(OP_EMULEPROT, OP_NATT_ENDPOINT_HINT).front().payload;
+        req.hub->handlePeerPacket(OP_NATT_ENDPOINT_HINT, bytes(h), uint32(h.size()), peer.buddyEndpoint);
+
+        // IPv6 only, let in once the receiver has sent there itself
+        bool reqOpen = false;
+        bool srcOpen = false;
+        const auto pump = [](HubFixture& from, HubFixture& to, const Endpoint& fromEp, const Endpoint& toEp,
+                             bool& fromOpen, const bool& toOpen) {
+            const auto sent = std::exchange(from.env->udp, {});
+            for (const auto& u : sent) {
+                if (u.to != toEp)
+                    continue;
+                fromOpen = true;
+                if (!toOpen)
+                    continue;
+                if (u.prot == OP_UDPRESERVEDPROT2)
+                    to.hub->handleFrame(u.opcode, bytes(u.payload), uint32(u.payload.size()), fromEp, true);
+                else
+                    to.hub->handlePeerPacket(u.opcode, bytes(u.payload), uint32(u.payload.size()), fromEp);
+            }
+        };
+        for (int i = 0; i < 10; ++i) {
+            pump(src, req, kSourceUdp6, reqV6, srcOpen, reqOpen);
+            pump(req, src, reqV6, kSourceUdp6, reqOpen, srcOpen);
+            req.advance(1000);
+            src.advance(1000);
+        }
+        const bool dialled = std::ranges::any_of(req.env->quicDials,
+                                                 [](const auto& d) { return d.second == kSourceUdp6; });
+        QCOMPARE(dialled, buddyKnowsBlock);
+    }
 }
 
 namespace {
@@ -2037,13 +2349,22 @@ void tst_NatRendezvousPaths::failure_buddyUnknownTargetSkipsItsRoute()
 
     PeerInfo sibling = peer;
     sibling.hash.fill(0x5A);
-    QVERIFY(f.hub->hasFailed(sibling));
+    QVERIFY(!f.hub->canStart(sibling));
     PeerInfo otherBuddy = sibling;
     otherBuddy.buddyID.fill(0x6B);
-    QVERIFY(!f.hub->hasFailed(otherBuddy));
+    QVERIFY(f.hub->canStart(otherBuddy));
+
+    // only that route: a source with another one still takes it
+    PeerInfo direct = sibling;
+    direct.directUdp = true;
+    const auto paths = f.hub->routeView(direct).paths;
+    QCOMPARE(paths.size(), size_t{1});
+    QCOMPARE(paths.front(), PathKind::DirectUdp);
+    QVERIFY(!f.hub->hasFailed(direct));
+    QVERIFY(f.hub->canStart(direct));
 
     f.advance(NatRendezvous::kRetryLaterMs + 1);
-    QVERIFY(!f.hub->hasFailed(sibling));
+    QVERIFY(f.hub->canStart(sibling));
 }
 
 void tst_NatRendezvousPaths::failure_refusedRepeatsThenRetriesLater()

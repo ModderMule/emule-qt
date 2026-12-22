@@ -628,6 +628,7 @@ struct Preferences::Data {
     IndexerCounters cumIndexer;
     KadCounters cumKad;
     NattCounters cumNatt;
+    Ed2kRouteCounters cumEd2kRoute;
     BtCounters cumBt;
     HosterCounters cumHoster;
     Ed3kCounters cumEd3k;
@@ -977,6 +978,7 @@ struct Preferences::Data {
     uint32 btMaxDownloadKb = 0;        // 0 = unlimited
     uint32 btMaxUploadKb = 0;
     bool btDht = true;
+    int btDhtNodesMaxAgeDays = 30;     // yaml only
     bool btLsd = true;
     bool btLsdWhenBound = false;       // LSD binds 0.0.0.0:6771 even with an interface selected
     bool btPex = true;
@@ -2136,6 +2138,8 @@ KadCounters Preferences::cumKad() const { return get(&Data::cumKad); }
 void Preferences::setCumKad(const KadCounters& val) { set(&Data::cumKad, val); }
 NattCounters Preferences::cumNatt() const { return get(&Data::cumNatt); }
 void Preferences::setCumNatt(const NattCounters& val) { set(&Data::cumNatt, val); }
+Ed2kRouteCounters Preferences::cumEd2kRoute() const { return get(&Data::cumEd2kRoute); }
+void Preferences::setCumEd2kRoute(const Ed2kRouteCounters& val) { set(&Data::cumEd2kRoute, val); }
 BtCounters Preferences::cumBt() const { return get(&Data::cumBt); }
 void Preferences::setCumBt(const BtCounters& val) { set(&Data::cumBt, val); }
 HosterCounters Preferences::cumHoster() const { return get(&Data::cumHoster); }
@@ -2280,6 +2284,7 @@ void Preferences::forEachCumulativeStat(D& d, F&& f)
     f("cumIndexer", d.cumIndexer);
     f("cumKad", d.cumKad);
     f("cumNatt", d.cumNatt);
+    f("cumEd2kRoute", d.cumEd2kRoute);
     f("cumBt", d.cumBt);
     f("cumHoster", d.cumHoster);
     f("cumEd3k", d.cumEd3k);
@@ -2876,6 +2881,7 @@ bool Preferences::btMetaSelectedFileOnly() const { return get(&Data::btMetaSelec
 void Preferences::setBtMetaSelectedFileOnly(bool val) { set(&Data::btMetaSelectedFileOnly, val); }
 bool Preferences::btDht() const { return get(&Data::btDht); }
 void Preferences::setBtDht(bool val) { set(&Data::btDht, val); }
+int Preferences::btDhtNodesMaxAgeDays() const { return get(&Data::btDhtNodesMaxAgeDays); }
 
 bool Preferences::btLsd() const { return get(&Data::btLsd); }
 void Preferences::setBtLsd(bool val) { set(&Data::btLsd, val); }
@@ -3324,6 +3330,43 @@ void Preferences::setEd3kSitePort(uint16 val) { set(&Data::ed3kSitePort, val); }
 Ed3kCreditPrefs Preferences::ed3kCredit() const { return get(&Data::ed3kCredit); }
 void Preferences::setEd3kCredit(const Ed3kCreditPrefs& val) { set(&Data::ed3kCredit, val); }
 
+std::vector<Ed3kLedgerMove>& Ed3kCreditPrefs::ledgerMoves()
+{
+    // printed by `ed3k-chainctl migrate prepare`; an entry stays for good: old configs name its `from`
+    static std::vector<Ed3kLedgerMove> moves{
+        // the public ledger did not move so far (dev/ed3k-chainctl/docs/migration.md)
+        // test network (Fuji), 2026-12-22
+        {4672, QStringLiteral("0x8E973663b9547a2dBB6d05Aa194106C848f08847"), QStringLiteral("0x2fc27f69e4f7d270ed96e6aEF5B9A7527A47a032"), 1797939606, 1797941406},
+    };
+    return moves;
+}
+
+const Ed3kLedgerMove* Ed3kCreditPrefs::dueMove(qint64 now) const
+{
+    const auto& moves = ledgerMoves();
+    const auto it = std::ranges::find_if(moves, [&](const Ed3kLedgerMove& m) {
+        return m.chainId == chainId && m.switchAt <= now && contract.compare(m.from, Qt::CaseInsensitive) == 0;
+    });
+    return it == moves.end() ? nullptr : &*it;
+}
+
+bool Ed3kCreditPrefs::isPublicLedger() const
+{
+    if (chainId != kPublicChainId)
+        return false;
+    QString known = kPublicContract;
+    if (contract.compare(known, Qt::CaseInsensitive) == 0)
+        return true;
+    // oldest first: one pass follows a chain of moves
+    for (const Ed3kLedgerMove& m : ledgerMoves())
+        if (m.chainId == chainId && (known.compare(m.from, Qt::CaseInsensitive) == 0 || known.compare(m.to, Qt::CaseInsensitive) == 0)) {
+            if (contract.compare(m.from, Qt::CaseInsensitive) == 0 || contract.compare(m.to, Qt::CaseInsensitive) == 0)
+                return true;
+            known = m.to;
+        }
+    return false;
+}
+
 bool Preferences::applyEd3kCreditKey(Ed3kCreditPrefs& c, const QString& key, const QCborValue& val)
 {
     // a u64 as a number or a decimal string; anything else keeps the value
@@ -3658,6 +3701,8 @@ bool Preferences::applyEd3kHosterKey(Ed3kHosterPrefs& h, const QString& key, con
         h.publishLinks = val.toBool(h.publishLinks);
     else if (key == QLatin1StringView("ed3kHosterFromPeers"))
         h.fromPeers = val.toBool(h.fromPeers);
+    else if (key == QLatin1StringView("ed3kHosterFindOnEd3k"))
+        h.findOnEd3k = val.toBool(h.findOnEd3k);
     else if (key == QLatin1StringView("ed3kHosterCheckSearchLinks"))
         h.checkSearchLinks = val.toBool(h.checkSearchLinks);
     else if (key == QLatin1StringView("ed3kHosterExtract"))
@@ -5435,6 +5480,7 @@ QCborMap Preferences::toIpcMap() const
         prefs.insert(QStringLiteral("ed3kHosterDirect"), h.direct);
         prefs.insert(QStringLiteral("ed3kHosterPublishLinks"), h.publishLinks);
         prefs.insert(QStringLiteral("ed3kHosterFromPeers"), h.fromPeers);
+        prefs.insert(QStringLiteral("ed3kHosterFindOnEd3k"), h.findOnEd3k);
         prefs.insert(QStringLiteral("ed3kHosterCheckSearchLinks"), h.checkSearchLinks);
         prefs.insert(QStringLiteral("ed3kHosterExtract"), h.extract);
         prefs.insert(QStringLiteral("ed3kHosterShareFiles"), h.shareFiles);
@@ -6861,6 +6907,7 @@ bool Preferences::load(const QString& filePath)
             m_data->cumIndexer = readStatValue(st["cumIndexer"], m_data->cumIndexer);
             m_data->cumKad = readStatValue(st["cumKad"], m_data->cumKad);
             m_data->cumNatt = readStatValue(st["cumNatt"], m_data->cumNatt);
+            m_data->cumEd2kRoute = readStatValue(st["cumEd2kRoute"], m_data->cumEd2kRoute);
             m_data->cumBt = readStatValue(st["cumBt"], m_data->cumBt);
             m_data->cumHoster = readStatValue(st["cumHoster"], m_data->cumHoster);
             m_data->cumEd3k = readStatValue(st["cumEd3k"], m_data->cumEd3k);
@@ -7423,6 +7470,8 @@ bool Preferences::load(const QString& filePath)
             m_data->btMetaSelectedFileOnly =
                 bt["selectedFileOnly"].as<bool>(m_data->btMetaSelectedFileOnly);
             m_data->btDht = bt["dht"].as<bool>(m_data->btDht);
+            m_data->btDhtNodesMaxAgeDays = std::clamp(
+                bt["dhtNodesMaxAgeDays"].as<int>(m_data->btDhtNodesMaxAgeDays), 0, 3650);
             m_data->btLsd = bt["lsd"].as<bool>(m_data->btLsd);
             m_data->btLsdWhenBound = bt["lsdWhenBound"].as<bool>(m_data->btLsdWhenBound);
             m_data->btPex = bt["pex"].as<bool>(m_data->btPex);
@@ -7680,6 +7729,7 @@ bool Preferences::load(const QString& filePath)
                 h.direct = ho["direct"].as<bool>(h.direct);
                 h.publishLinks = ho["publishLinks"].as<bool>(h.publishLinks);
                 h.fromPeers = ho["fromPeers"].as<bool>(h.fromPeers);
+                h.findOnEd3k = ho["findOnEd3k"].as<bool>(h.findOnEd3k);
                 h.checkSearchLinks = ho["checkSearchLinks"].as<bool>(h.checkSearchLinks);
                 h.extract = ho["extract"].as<bool>(h.extract);
                 h.shareFiles = ho["shareFiles"].as<bool>(h.shareFiles);
@@ -8757,6 +8807,8 @@ QByteArray Preferences::encode(const QString& filePath) const
     emitStatValue(out, m_data->cumKad);
     out << YAML::Key << "cumNatt" << YAML::Value;
     emitStatValue(out, m_data->cumNatt);
+    out << YAML::Key << "cumEd2kRoute" << YAML::Value;
+    emitStatValue(out, m_data->cumEd2kRoute);
     out << YAML::Key << "cumBt" << YAML::Value;
     emitStatValue(out, m_data->cumBt);
     out << YAML::Key << "cumHoster" << YAML::Value;
@@ -9221,6 +9273,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "removeEmptiedTorrent" << YAML::Value << m_data->btRemoveEmptiedTorrent;
     out << YAML::Key << "selectedFileOnly" << YAML::Value << m_data->btMetaSelectedFileOnly;
     out << YAML::Key << "dht" << YAML::Value << m_data->btDht;
+    out << YAML::Key << "dhtNodesMaxAgeDays" << YAML::Value << m_data->btDhtNodesMaxAgeDays;
     out << YAML::Key << "lsd" << YAML::Value << m_data->btLsd;
     out << YAML::Key << "lsdWhenBound" << YAML::Value << m_data->btLsdWhenBound;
     out << YAML::Key << "pex" << YAML::Value << m_data->btPex;
@@ -9418,6 +9471,7 @@ QByteArray Preferences::encode(const QString& filePath) const
         out << YAML::Key << "direct" << YAML::Value << h.direct;
         out << YAML::Key << "publishLinks" << YAML::Value << h.publishLinks;
         out << YAML::Key << "fromPeers" << YAML::Value << h.fromPeers;
+        out << YAML::Key << "findOnEd3k" << YAML::Value << h.findOnEd3k;
         out << YAML::Key << "checkSearchLinks" << YAML::Value << h.checkSearchLinks;
         out << YAML::Key << "extract" << YAML::Value << h.extract;
         out << YAML::Key << "shareFiles" << YAML::Value << h.shareFiles;
@@ -9807,6 +9861,7 @@ Preferences::sanitizeCategories(const QList<DownloadCategory>& cats, const QStri
             if (!isShareableDirectory(entry.incomingPath, configDir, incomingDir, tempDirs)) {
                 entry.incomingPath.clear();
             } else if (!QDir(entry.incomingPath).exists()
+                       && !volumeMissing(entry.incomingPath)   // unplugged: kept, not made
                        && !QDir().mkpath(entry.incomingPath)) {
                 logWarning(QStringLiteral(
                                "Category \"%1\": cannot use incoming directory %2 — "

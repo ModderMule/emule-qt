@@ -135,6 +135,7 @@ public:
         std::uint64_t rootlessCap = 8ULL << 30;   ///< bytes; 0 = no cap
         std::uint64_t dayCap = 0;    ///< µ per local day; 0 = no cap
         bool samples = true;
+        bool linkLookups = true;     ///< ed3kHosterFindOnEd3k: the links' and checksums' ALIAS records are searched
         int maxProxies = 3;
         bool operator==(const Config&) const = default;
     };
@@ -196,6 +197,9 @@ public:
     /// The host has the piece from elsewhere (peers under a verified root).
     void setElsewhere(std::function<bool(quint32 id, std::uint32_t piece)> f) { m_elsewhere = std::move(f); }
 
+    /// Whether the links of buy @p id are looked up (its own choice); unset: Config::linkLookups.
+    void setLinkLookups(std::function<bool(quint32 id)> f) { m_linkLookups = std::move(f); }
+
     /// Samples by the user's own account; null: none.
     void setOwn(Ed3kProxyOwn* own) { m_own = own; }
     /// Asks the host to Check the links of an item again (ownCheck() follows).
@@ -205,7 +209,8 @@ public:
     /// fetched from, when one of the mirrors.
     void ownFetched(quint32 id, std::uint32_t piece, const Key& cv, std::uint32_t day, bool proves, bool fromLink, const QString& url = {});
     void ownFailed(quint32 id);
-    /// §6.3 "Publishing the link": an own fetch from the link agreed with the proven root.
+    /// §6.3 "Publishing the link": an own piece from the link, picked at random after the root was
+    /// proven, agreed with it.
     [[nodiscard]] bool ownVouched(quint32 id) const;
     /// The mirrors an own fetch vouched for the same way.
     [[nodiscard]] QStringList ownVouchedMirrors(quint32 id) const;
@@ -349,6 +354,10 @@ private:
         std::optional<std::uint32_t> ownPiece;   ///< being fetched with the own account
         int ownFails = 0;
         std::int64_t ownRetryAt = 0;
+        bool vouching = false;           ///< ownPiece was picked under the proven root (vouch())
+        bool vouchOff = false;           ///< that piece did not fit: the link has another file now
+        std::set<std::uint32_t> vouched; ///< links such a piece fitted for
+        bool rootUntold = false;         ///< verified() waits for that piece, until verifyUntil
         std::vector<Key> heldCvs;        ///< of the claimed root, an own fetch decides on them (§6.4)
         // §6.3 / §6.4
         std::optional<std::uint32_t> alias;
@@ -427,6 +436,11 @@ private:
     /// The own account fetches what planSamples() gave it; plans first.
     void sample(Buy& b);
     void fetchOwn(Buy& b);
+    /// §6.3 "Publishing the link": a random piece with the own account, under the proven root.
+    /// True: one runs.
+    bool vouch(Buy& b);
+    /// verified() goes out.
+    void tellRoot(Buy& b);
     void cancelOwn(Buy& b);
     [[nodiscard]] bool ownCan(const Buy& b) const;
     void queueLate(Buy& b);
@@ -464,6 +478,8 @@ private:
     Ed3kProxyOwn* m_own = nullptr;
     std::function<void(const ffi::Root&, bool)> m_bidGuard;
     std::function<bool(quint32, std::uint32_t)> m_elsewhere;
+    std::function<bool(quint32)> m_linkLookups;
+    [[nodiscard]] bool looksUp(const Buy& b) const { return m_linkLookups ? m_linkLookups(b.id) : m_config.linkLookups; }
     std::function<void(quint32)> m_recheck;
     std::function<std::int64_t()> m_clock;
     std::function<std::uint32_t(std::uint32_t)> m_random;

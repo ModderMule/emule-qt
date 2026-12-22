@@ -64,7 +64,7 @@ void TextFileEditDialog::editConfig(IpcClient* ipc, const char* name, const QStr
             return;
         dlg.exec();
         if (dlg.wasSaved() && onSaved)
-            onSaved(dlg.m_edit->toPlainText());
+            onSaved(dlg.m_savedText);
         return;
     }
 
@@ -92,7 +92,7 @@ void TextFileEditDialog::editConfig(IpcClient* ipc, const char* name, const QStr
             if (!dlg)
                 return;
             const bool saved = dlg->wasSaved();
-            const QString last = dlg->m_edit->toPlainText();
+            const QString last = dlg->m_savedText;
             delete dlg;
             if (saved && onSaved)
                 onSaved(last);
@@ -274,6 +274,7 @@ void TextFileEditDialog::finishCoreSave(bool ok, const QString& error)
     if (ok) {
         m_edit->document()->setModified(false);
         m_saved = true;
+        m_savedText = m_edit->toPlainText();   // read-only since it was sent
     }
     updateStatus();
     const bool close = ok && m_closeAfterSave;
@@ -299,6 +300,7 @@ bool TextFileEditDialog::saveLocal(QString text)
     }
     m_edit->document()->setModified(false);
     m_saved = true;
+    m_savedText = m_edit->toPlainText();
     return true;
 }
 

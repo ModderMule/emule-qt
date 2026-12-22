@@ -1,10 +1,12 @@
 #include "session/BtSettingsMap.h"
 
+#include <libtorrent/address.hpp>
 #include <libtorrent/alert.hpp>
 #include <libtorrent/config.hpp>
 #include <libtorrent/fingerprint.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 #include <limits>
 
 // libtorrent's `i2p` build option; off = the I2P settings below do nothing
@@ -142,6 +144,33 @@ void BtSettingsMap::applyProxy(lt::settings_pack& p, const BtSettings& s)
     p.set_bool(lt::settings_pack::proxy_peer_connections, true);
     p.set_bool(lt::settings_pack::proxy_tracker_connections, true);
     p.set_bool(lt::settings_pack::proxy_hostnames, true);
+    p.set_str(lt::settings_pack::dht_bootstrap_nodes,
+              !dhtNamesAllowed(s) ? std::string() : lt::default_settings().get_str(lt::settings_pack::dht_bootstrap_nodes));
+}
+
+bool BtSettingsMap::dhtNamesAllowed(const BtSettings& s)
+{
+    using K = BtSettings::ProxyKind;
+    if (s.proxyHost.isEmpty() || s.proxyPort == 0 || s.proxyKind == K::None)
+        return true;
+    // only SOCKS5 carries UDP: with the others the DHT sends nothing.
+    // SOCKS5: only when there are no saved nodes to start from
+    return s.proxyKind == K::Socks5 && s.dhtLookup;
+}
+
+void BtSettingsMap::dropDhtNames(lt::add_torrent_params& atp)
+{
+    std::erase_if(atp.dht_nodes, [](const auto& node) {
+        lt::error_code ec;
+        (void)lt::make_address(node.first, ec);
+        return bool(ec);
+    });
+}
+
+bool BtSettingsMap::dhtNodesExpired(qint64 seenSecs, qint64 nowSecs, int maxAgeDays)
+{
+    // a stamp far ahead (clock was wrong) counts as old too
+    return seenSecs <= 0 || std::abs(nowSecs - seenSecs) >= qint64(std::max(0, maxAgeDays)) * 86400;
 }
 
 int BtSettingsMap::rateBytes(quint32 kb)

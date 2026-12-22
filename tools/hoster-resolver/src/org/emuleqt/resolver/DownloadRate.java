@@ -26,6 +26,8 @@ final class DownloadRate {
 
     private static volatile long limit;
     private static long roundAt;
+    /** false: roundAt means nothing yet (nanoTime may be negative) */
+    private static boolean hasRound;
     private static Map<ThrottledConnection, Integer> shares = new IdentityHashMap<ThrottledConnection, Integer>();
     /** connection → (bytes transferred, share) at the last round */
     private static final Map<ThrottledConnection, long[]> LAST = new IdentityHashMap<ThrottledConnection, long[]>();
@@ -35,8 +37,18 @@ final class DownloadRate {
     private DownloadRate() {
     }
 
-    static void set(final long bytesPerSec) {
-        limit = Math.max(0, bytesPerSec);
+    static synchronized void set(final long bytesPerSec) {
+        final long to = Math.max(0, bytesPerSec);
+        if (limit <= 0) {
+            hasRound = false;   // a limit from now on: split at the next ask
+        } else if (to > 0 && to != limit) {
+            // another limit: the shares follow at once, the round's use counts stay
+            for (final Map.Entry<ThrottledConnection, Integer> e : shares.entrySet()) {
+                final double part = e.getValue().doubleValue() * to / limit;
+                e.setValue(Integer.valueOf((int) Math.min(Integer.MAX_VALUE, Math.max(1, part))));
+            }
+        }
+        limit = to;
     }
 
     static boolean limited() {
@@ -61,8 +73,9 @@ final class DownloadRate {
             return 0;
         }
         final long now = System.nanoTime();
-        if (now - roundAt >= ROUND_NS) {
-            final long ns = now - roundAt;
+        if (!hasRound || now - roundAt >= ROUND_NS) {
+            final long ns = hasRound ? now - roundAt : 0;
+            hasRound = true;
             roundAt = now;
             shares = split(to, ns);
         }
@@ -103,7 +116,7 @@ final class DownloadRate {
             for (int i = open.size() - 1; i >= 0; i--) {
                 final Long w = want.get(open.get(i));
                 if (w != null && w.longValue() < fair) {
-                    out.put(open.get(i), Integer.valueOf((int) Math.max(1, w.longValue())));
+                    out.put(open.get(i), Integer.valueOf((int) Math.min(Integer.MAX_VALUE, Math.max(1, w.longValue()))));
                     left -= w.longValue();
                     open.remove(i);
                     moved = true;

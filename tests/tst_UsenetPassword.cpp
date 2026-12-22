@@ -134,6 +134,7 @@ private slots:
     void headerEncryptedRarIsNeverSilentlyComplete();
     void dataEncryptedRarIsReportedAsNeedingAPassword();
     void anEncryptedSetWithNoPasswordNamesThePassword();
+    void aPreviewCancelledBeforeItsRunDoesNotRun();
 
     // -- libarchive's own decryption ---------------------------------------
     void encryptedZipUnpacksWithTheRightPassword();
@@ -578,6 +579,17 @@ void tst_UsenetPassword::chooseMemberPicksTheBiggestPlayableOne()
     QVERIFY(chooseEncryptedPreviewMember({nfoOnly}, QStringLiteral("secret123"),
                                          sevenZip(), size, refused).isEmpty());
     QVERIFY(refused);
+}
+
+// run() is queued: the cancel can come first
+void tst_UsenetPassword::aPreviewCancelledBeforeItsRunDoesNotRun()
+{
+    UsenetEncryptedPreview preview;
+    QSignalSpy finished(&preview, &UsenetEncryptedPreview::finished);
+    preview.cancel();
+    preview.run({});
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(finished.first().first().value<UsenetEncryptedPreviewResult>().cancelled);
 }
 
 // ---------------------------------------------------------------------------

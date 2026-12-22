@@ -157,6 +157,8 @@ private slots:
     void rawFeedMatchesAtEverySplit();
     void rawFeedUnstuffsEncodedDots_data();
     void rawFeedUnstuffsEncodedDots();
+    void rawFeedKeepsLinesStartingWithAnEscapedY_data();
+    void rawFeedKeepsLinesStartingWithAnEscapedY();
     void rawFeedHandlesSinglePartAndGluedHeaders_data();
     void rawFeedHandlesSinglePartAndGluedHeaders();
     void rawFeedReportsAMissingYend_data();
@@ -674,6 +676,41 @@ void tst_UsenetYenc::rawFeedUnstuffsEncodedDots()
     YencDecoder decoder;
     for (qsizetype k : {qsizetype(1), qsizetype(2), qsizetype(3), qsizetype(130), wire.size()}) {
         const RawResult r = decodeRaw(decoder, wire, {k});
+        QVERIFY(r.ended);
+        QCOMPARE(r.out, data);
+        QCOMPARE(decoder.status(), YencDecoder::Status::Ok);
+    }
+}
+
+void tst_UsenetYenc::rawFeedKeepsLinesStartingWithAnEscapedY_data()
+{
+    rawFeedMatchesAtEverySplit_data();
+}
+
+// 0x0F escaped without need reads "=y", as a control line does: first, middle and last line
+void tst_UsenetYenc::rawFeedKeepsLinesStartingWithAnEscapedY()
+{
+    QFETCH(bool, lineMode);
+    YencDecoder::setLineModeForTests(lineMode);
+
+    const QByteArray data = QByteArrayLiteral("\x0f" "first") + QByteArray(200, 'a') + QByteArrayLiteral("\x0f" "mid")
+                            + QByteArrayLiteral("\x0f" "last");
+    const auto encoded = [](const QByteArray& plain) {
+        QByteArray line = QByteArrayLiteral("=y");
+        for (const char c : plain.sliced(1))
+            line.append(static_cast<char>(static_cast<quint8>(c) + 42));
+        return line;
+    };
+    QByteArrayList lines = multipartArticle(data, 1, 1000);
+    const QByteArrayList head = lines.first(2);
+    const QByteArray end = lines.last();
+    lines = head;
+    lines << encoded(data.first(206)) << encoded(data.sliced(206, 4)) << encoded(data.sliced(210)) << end;
+    const QByteArray wire = toWire(lines);
+
+    YencDecoder decoder;
+    for (qsizetype k = 1; k <= wire.size(); ++k) {
+        const RawResult r = decodeRaw(decoder, wire, {k, wire.size()});
         QVERIFY(r.ended);
         QCOMPARE(r.out, data);
         QCOMPARE(decoder.status(), YencDecoder::Status::Ok);

@@ -5,6 +5,7 @@
 #include "dialogs/Ed3kHidingGroup.h"
 #include "app/IpcClient.h"
 #include "prefs/Preferences.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/Opcodes.h"
 #include "IpcMessage.h"
 #include "utils/ArgStr.h"
@@ -281,7 +282,7 @@ void Ed3kHidingGroup::newAnonKey()
         }
         const QString why = r.type() == IpcMsgType::Result ? r.fieldMap(1).value(QStringLiteral("error")).toString()
                                                            : r.fieldString(1);
-        QMessageBox::warning(self, tr("Hiding"), tr("No new anonymous key: %1").arg(why));
+        AsyncMessageBox::warning(self, tr("Hiding"), tr("No new anonymous key: %1").arg(why));
     });
 }
 

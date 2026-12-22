@@ -38,7 +38,7 @@ python3 docker/kad/kadnet.py --nodes 100 --raise-arp-limit
 ### runtime options
 The entrypoint is bind-mounted and every node option is a container variable, so only daemon
 code changes need `--build`. Variables (see `entrypoint.sh`): `FIREWALL4`, `FIREWALL6`,
-`PUBLIC_IPV6`, `NAT_TRAVERSAL`, `LOG_TO_DISK`, `UNLIMITED_BANDWIDTH`, `SKIP_LAN_FW_CHECKS`.
+`FIREWALL6_UDP`, `BLOCK4_PEERS`, `PUBLIC_IPV6`, `NAT_TRAVERSAL`, `LOG_TO_DISK`, `UNLIMITED_BANDWIDTH`, `SKIP_LAN_FW_CHECKS`.
 ```bash
 python3 docker/kad/kadnet.py --nodes 20 --ipv6 --firewall 5,6   # nodes 5 and 6 behind a NAT
 ```
@@ -66,3 +66,15 @@ python3 docker/kad/kadnet.py --nat-test --build --keep
   then still sees "firewalled" (as in MFC).
 - Logs: `emulecored.log`, `_Verbose.log`, `_Kad.log` in each node's `/root/eMuleQt/Config`
   (`--keep` to read them). Protocol: `docs/protocol/natt-rendezvous.md`.
+
+### IPv6 punch from both sides
+```bash
+python3 docker/kad/kadnet.py --nat-test-v6         # same options and timing as --nat-test
+```
+- As `--nat-test`, but both ends drop unsolicited IPv6 TCP *and* UDP (a home router's stateful
+  firewall), and no IPv4 passes between the two. Kad, the buddy and all other nodes are
+  reachable as before.
+- Only punches from both sides over IPv6 can connect them: node N-1 tells its buddy its IPv6
+  endpoint, the buddy adds it to the hint, node N punches it (emule-qt#347).
+- Checks: `via Kad buddy`, the punch to the hinted endpoint, the QUIC link over IPv6 on both
+  ends, packets dropped by an IPv6 firewall and by the IPv4 block, and the MD5.

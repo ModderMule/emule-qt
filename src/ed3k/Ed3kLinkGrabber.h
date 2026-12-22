@@ -49,6 +49,7 @@ public:
         bool paused = false;     ///< its downloads start paused (Add Links "Add paused")
         QString destDir;         ///< Add Links "Download to"; empty: incoming
         int priority = 0;        ///< JD's Priority, -3..3; its downloads' package priority
+        int find = 0;            ///< "Find links on ed3k": 1 on, -1 off, 0 the switch; its downloads keep it
     };
 
     struct Link {
@@ -65,6 +66,7 @@ public:
         QList<ResolverVariant> variants;   ///< media qualities; url is variants[variant]'s
         int variant = -1;
         int priority = 0;        ///< JD's Priority, -3..3; 0: follows its package
+        int find = 0;            ///< "Find links on ed3k": 1 on, -1 off, 0 its package's, else the switch
     };
 
     /// What the grabber needs of the hoster join; the daemon wires these, tests fake them.
@@ -86,6 +88,11 @@ public:
         /// @p linkPriorities their own
         std::function<void(const QList<quint32>& ids, int packagePriority, const QHash<QString, int>& linkPriorities)>
             prioritize;
+        /// the switch "Find links on ed3k"; unset: on
+        std::function<bool()> findOnEd3k;
+        /// right before add(): "Find links on ed3k" of its package and of single urls (1 on, -1 off,
+        /// 0 not set); not called when none is set
+        std::function<void(int package, const QHash<QString, int>& links)> findNext;
         /// the folder or list link @p url stands for @p links (not a deep crawl of a page)
         std::function<void(const QString& url, const QList<ResolverLink>& links)> expanded;
         /// the resolver expands @p url now (not a deep crawl)
@@ -172,6 +179,8 @@ public:
     void setLinksEnabled(const QList<quint32>& linkIds, bool on);
     /// JD's Priority (-3..3, clamped) of @p packageIds and of @p linkIds; their downloads keep it.
     void setPriority(const QList<quint32>& packageIds, const QList<quint32>& linkIds, int priority);
+    /// "Find links on ed3k" of @p packageIds and of @p linkIds: 1 on, -1 off, 0 not their own.
+    void setFind(const QList<quint32>& packageIds, const QList<quint32>& linkIds, int find);
     /// The links with a media quality named @p name switch to it (JD's Variant column) and are
     /// checked again. The number changed.
     int setVariant(const QList<quint32>& linkIds, const QString& name);
@@ -261,6 +270,8 @@ private:
     quint32 packageFor(const QString& name, const QString& source, const QStringList& passwords,
                        bool paused = false, const QString& destDir = {});
     void dropEmptyPackages();
+    /// Whether @p k is looked up on ed3k: its own choice, its package's, the switch.
+    [[nodiscard]] bool finds(const Link& k) const;
     void touchLink(quint32 id);
     void touchPackage(quint32 id);
     void touchAll();

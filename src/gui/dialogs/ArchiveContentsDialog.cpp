@@ -3,6 +3,7 @@
 
 #include "controls/ArchiveContentsView.h"
 #include "utils/ArchiveContentsIpc.h"
+#include "utils/AsyncMessageBox.h"
 
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
@@ -43,7 +44,7 @@ ArchiveContentsDialog::ArchiveContentsDialog(IpcClient* ipc, const QString& titl
             if (!self)
                 return;
             if (!resp.isValid() || !resp.fieldBool(0)) {
-                QMessageBox::warning(self, self->windowTitle(),
+                AsyncMessageBox::warning(self, self->windowTitle(),
                                      resp.isValid() ? resp.fieldString(1) : tr("The core did not answer."));
                 return;
             }
@@ -64,7 +65,7 @@ ArchiveContentsDialog::ArchiveContentsDialog(IpcClient* ipc, const QString& titl
             if (!self)
                 return;
             if (!resp.isValid() || !resp.fieldBool(0)) {
-                QMessageBox::warning(self, self->windowTitle(),
+                AsyncMessageBox::warning(self, self->windowTitle(),
                                      resp.isValid() ? resp.fieldString(1) : tr("The core did not answer."));
                 return;
             }

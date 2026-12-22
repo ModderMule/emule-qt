@@ -145,6 +145,8 @@ private:
     void blame(const std::vector<ffi::Key32>& publishers);
     void changed();
     void adopt(QHash<QByteArray, Known> saved);
+    /// Forgets what publishers banned before (an earlier run, before the read came back) alone named.
+    void dropBanned();
     [[nodiscard]] static QByteArray idOf(const QString& url);
     [[nodiscard]] static QHash<QByteArray, Known> readSaved(const QString& path);
     [[nodiscard]] QString file() const;

@@ -5,12 +5,12 @@
 
 #include "net/HttpFileDownload.h"
 #include "utils/Log.h"
+#include "utils/OwnerOnly.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QUrl>
 
 #include <algorithm>
@@ -141,9 +141,9 @@ void Ed3kDeclineUrls::onFetched(int n, const QString& url, bool ok, const QByteA
         emit statusChanged();
         return;
     }
-    QSaveFile f(cachePath(n));
-    if (m_dir.isEmpty() || !QDir().mkpath(m_dir) || !f.open(QIODevice::WriteOnly)
-        || f.write((kUrlHeader + url + QLatin1Char('\n')).toUtf8()) < 0 || f.write(data) < 0 || !f.commit()) {
+    // owner-only: the URL line may hold a token
+    const QByteArray out = QString(kUrlHeader + url + QLatin1Char('\n')).toUtf8() + data;
+    if (m_dir.isEmpty() || !QDir().mkpath(m_dir) || !writeOwnerOnly(cachePath(n), out)) {
         s.error = QStringLiteral("cannot write %1").arg(cacheName(n));
         logEd3kWarning(QStringLiteral("ed3k: decline list %1: %2").arg(n + 1).arg(s.error));
         emit statusChanged();

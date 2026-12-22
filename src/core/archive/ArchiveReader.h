@@ -185,6 +185,8 @@ public:
     /// (path as normalizedEntryPath() gives it); the rest are skipped. Empty: all.
     using EntryFilter = std::function<bool(const QString& path)>;
     void setEntryFilter(EntryFilter wanted);
+    /// Asked before each member and each block read: true ends extractAll*() at once, false returned.
+    void setCancelCheck(std::function<bool()> check);
     /// One pass over every regular-file member, its data in chunks: @p sink gets each
     /// chunk, then one call with @p end true (empty chunk). @p sink false stops the walk.
     /// False: the archive failed (lastError()) or the sink stopped it.

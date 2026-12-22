@@ -29,6 +29,7 @@ public:
 
     [[nodiscard]] quint16 port() const { return m_server.serverPort(); }
     QStringList lines;
+    QByteArray raw;
 
 private:
     void reply(const char* text) { m_peer->write(QByteArray(text) + "\r\n"); }
@@ -36,7 +37,9 @@ private:
     void onData()
     {
         while (m_peer->canReadLine()) {
-            const QString line = QString::fromUtf8(m_peer->readLine()).trimmed();
+            const QByteArray got = m_peer->readLine();
+            raw += got;
+            const QString line = QString::fromUtf8(got).trimmed();
             lines << line;
             if (m_inData) {
                 if (line == QStringLiteral(".")) {
@@ -97,6 +100,7 @@ private slots:
     void authLogin_refusalEndsTheSend();
     void authPlain_isOneLine();
     void noAuth_goesStraightToMailFrom();
+    void lineBreaks_stayOutOfHeadersAndAreNotDoubled();
     void securityModes_portsAndLegacySwitch();
 };
 
@@ -147,6 +151,20 @@ void tst_SmtpClient::noAuth_goesStraightToMailFrom()
     QVERIFY(send(smtp, server.port(), SmtpAuth::None, &ok));
     QVERIFY(ok);
     QCOMPARE(server.lines.at(1), QStringLiteral("MAIL FROM:<from@example.org>"));
+}
+
+void tst_SmtpClient::lineBreaks_stayOutOfHeadersAndAreNotDoubled()
+{
+    ScriptedSmtpServer server;
+    SmtpClient smtp;
+    QSignalSpy done(&smtp, &SmtpClient::finished);
+    smtp.sendMail(QStringLiteral("127.0.0.1"), server.port(), SmtpSecurity::None, SmtpAuth::None, {}, {},
+                  QStringLiteral("from@example.org"), QStringLiteral("to@example.org"),
+                  QStringLiteral("a\r\nBcc: b@example.org"), QStringLiteral("one\r\n.two\nthree"));
+    QVERIFY(done.wait(5000));
+    QVERIFY(done.first().at(0).toBool());
+    QVERIFY(server.lines.contains(QStringLiteral("Subject: aBcc: b@example.org")));
+    QVERIFY2(server.raw.contains("\r\n\r\none\r\n..two\r\nthree\r\n.\r\n"), server.raw.constData());
 }
 
 // MFC SMTPdialog.cpp:98-116, and what the one "use TLS" switch stood for before.

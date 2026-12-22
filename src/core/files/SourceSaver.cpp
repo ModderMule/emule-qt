@@ -39,6 +39,14 @@ constexpr uint32 kInvalidAddress = 0xFFFFFFFFu;
 /// 6-char "yymmdd"; those records are simply skipped rather than half-understood.
 constexpr qsizetype kExpirationLength = 10;
 
+/// "Source Lists" below the temp dir. mkdir, not mkpath: a temp dir that is gone is an
+/// unplugged disk, and a stand-in on the boot disk would hide it.
+[[nodiscard]] bool makeListDir(const QString& listPath)
+{
+    const QString dir = QFileInfo(listPath).absolutePath();
+    return QFileInfo(dir).isDir() || QDir().mkdir(dir) || QFileInfo(dir).isDir();
+}
+
 /// Split "host:port" at the last colon so a bracketed IPv6 literal survives.
 [[nodiscard]] bool splitHostPort(QStringView text, QStringView& host, uint16& port)
 {
@@ -157,9 +165,8 @@ bool SourceListFile::write(const QString& path, const std::vector<SavedSource>& 
         return false;
 
     // Created on the first save only: a temp dir without eD2K downloads gets no empty folder
-    const QString dirPath = QFileInfo(path).absolutePath();
-    if (!QDir().mkpath(dirPath)) {
-        logError(QStringLiteral("SourceSaver: cannot create %1").arg(dirPath));
+    if (!makeListDir(path)) {
+        logError(QStringLiteral("SourceSaver: cannot create %1").arg(QFileInfo(path).absolutePath()));
         return false;
     }
 
@@ -414,7 +421,7 @@ SourceSaver::SourceSaver()
 
 bool SourceSaver::process(PartFile* file)
 {
-    if (!file)
+    if (!file || !file->missingFolder().isEmpty())   // disk unplugged
         return false;
 
     const auto now = getTickCount();
@@ -466,6 +473,8 @@ bool SourceSaver::process(PartFile* file)
             const auto st = file->status();
             if (st == PartFileStatus::Completing || st == PartFileStatus::Complete)
                 return;
+            if (!file->missingFolder().isEmpty())   // unplugged meanwhile: read again later
+                return;
             self.loaded(file, std::move(records), reload);
         });
     });
@@ -474,7 +483,7 @@ bool SourceSaver::process(PartFile* file)
 
 bool SourceSaver::saveNow(PartFile* file)
 {
-    if (!file)
+    if (!file || !file->missingFolder().isEmpty())
         return false;
 
     const QString path = filePath(file->tmpPath(), file->partMetFileName());
@@ -593,7 +602,7 @@ void SourceSaver::saveCached(PartFile* file, std::vector<SavedSource>& previous)
             QFile::remove(p);
             return true;
         }
-        return BackgroundFileWriter::saveFile(p, bytes);
+        return makeListDir(p) && BackgroundFileWriter::saveFile(p, bytes);
     });
 }
 

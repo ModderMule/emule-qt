@@ -13,6 +13,7 @@
 #include "queue/UsenetQueue.h"
 #include "prefs/Preferences.h"
 #include "utils/ArgStr.h"
+#include "utils/Log.h"
 
 #include <QCoreApplication>
 #include <QSet>
@@ -179,6 +180,24 @@ QString saveIndexerConfigs(const QList<IndexerConfig>& configs)
     thePrefs.setIndexers(configs);
     if (!thePrefs.save())
         return trIpc("Could not write preferences.yml.");
+    return {};
+}
+
+QString storedIndexerKey(const IndexerConfig& config)
+{
+    const auto sameOrigin = [](const QUrl& a, const QUrl& b) {   // scheme and host: lower case already
+        const auto port = [](const QUrl& u) { return u.port(u.scheme() == QLatin1StringView("https") ? 443 : 80); };
+        return a.scheme() == b.scheme() && a.host() == b.host() && port(a) == port(b);
+    };
+    for (const auto& stored : thePrefs.indexers()) {
+        if (stored.key() != config.key())
+            continue;
+        if (stored.apiKey.isEmpty() || sameOrigin(stored.apiUrl(), config.apiUrl()))
+            return stored.apiKey;
+        logWarning(QStringLiteral("Indexer \"%1\": the stored API key is not used for another address, enter it again")
+                       .arg(config.displayName()));
+        return {};
+    }
     return {};
 }
 

@@ -23,6 +23,7 @@
 #include "controls/TrayMeterIcon.h"
 #include "dialogs/SkinBrowserDialog.h"
 #include "dialogs/NetworkInfoDialog.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/RichTextCopy.h"
 #include "dialogs/ImportDownloadsDialog.h"
 #include "dialogs/IPFilterDialog.h"
@@ -2117,7 +2118,7 @@ void MainWindow::onBackupConfig()
         if (!self)
             return;
         if (!resp.fieldBool(0)) {
-            QMessageBox::warning(self, tr("Backup Config"),
+            AsyncMessageBox::warning(self, tr("Backup Config"),
                                  tr("The backup failed: %1").arg(resp.fieldString(1)));
             return;
         }
@@ -2131,7 +2132,7 @@ void MainWindow::onBackupConfig()
             text += u'\n' + tr("%1 files could not be copied, see the log.").arg(failed);
         text += QStringLiteral("\n\n") + tr("To restore: quit eMule Qt and its core, then copy the "
                                               "folder's contents over the config folder.");
-        QMessageBox::information(self, tr("Backup Config"), text);
+        AsyncMessageBox::information(self, tr("Backup Config"), text);
     });
 }
 

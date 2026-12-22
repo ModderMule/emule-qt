@@ -849,7 +849,8 @@ void setI2pRouter(I2pRouter* router)
 void remapCategories(const QHash<uint32, uint32>& oldToNew)
 {
 #ifdef EMULE_HAVE_BITTORRENT
-    const auto remap = [&oldToNew](int category) { return remapCategoryIndex(category, oldToNew); };
+    // by value: kept while the engine still reads its files
+    const auto remap = [oldToNew](int category) { return remapCategoryIndex(category, oldToNew); };
     // a stopped engine reads the file again at its next start
     if (s_session && s_session->isRunning())
         s_session->remapCategories(remap);
@@ -1242,6 +1243,7 @@ bt::BtSettings settingsFromPrefs()
     s.maxDownloadKb = thePrefs.btMaxDownloadKb();
     s.maxUploadKb = thePrefs.btMaxUploadKb();
     s.dht = thePrefs.btDht();
+    s.dhtNodesMaxAgeDays = thePrefs.btDhtNodesMaxAgeDays();
     s.lsd = thePrefs.btLsd();
     s.lsdWhenBound = thePrefs.btLsdWhenBound();
     s.pex = thePrefs.btPex();

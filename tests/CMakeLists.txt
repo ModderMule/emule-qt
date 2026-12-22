@@ -644,7 +644,7 @@ if(EMULE_ED3K)
     set_tests_properties(tst_Ed3kUploads PROPERTIES TIMEOUT 240)
     # PowerShare on ed3k: the lane, source counts by root, requesters and uploaded bytes
     emule_add_test(tst_Ed3kPowerShare FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
-    set_tests_properties(tst_Ed3kPowerShare PROPERTIES TIMEOUT 400)
+    set_tests_properties(tst_Ed3kPowerShare PROPERTIES TIMEOUT 240)
     # endgame trim of ed3k downloads: slow and incomplete streams go (Ed3kJoinBase::endgameDrops)
     emule_add_test(tst_Ed3kEndgame FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     # filter lists (Ed3kFilters: follow, a FilterFetch answered, judging) and their IPC
@@ -685,10 +685,10 @@ if(EMULE_ED3K)
     # ed3k keyword search (Ed3kSearch): one node publishes a file, another finds it
     # archive contents records (hoster.md §6.1): reading, extracting chosen entries, Kad publish + lookup
     emule_add_test(tst_Ed3kArchiveContents FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Usenet)
-    set_tests_properties(tst_Ed3kArchiveContents PROPERTIES TIMEOUT 300)
+    set_tests_properties(tst_Ed3kArchiveContents PROPERTIES TIMEOUT 120)
     # SET records of folder links (hoster.md §4)
     emule_add_test(tst_Ed3kFolderLinks FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Usenet)
-    set_tests_properties(tst_Ed3kFolderLinks PROPERTIES TIMEOUT 300)
+    set_tests_properties(tst_Ed3kFolderLinks PROPERTIES TIMEOUT 180)
     # #224 ArchiveFill (daemon): a stored volume filled from its entry on disk via par2
     emule_add_test(tst_ArchiveFill FOLDER "Ed3k"
         SOURCES tst_ArchiveFill.cpp "${CMAKE_SOURCE_DIR}/src/daemon/ArchiveFill.cpp"
@@ -715,7 +715,7 @@ if(EMULE_ED3K)
                 "${CMAKE_SOURCE_DIR}/src/daemon/Ed3kDownloadsBridge.cpp"
         LIBRARIES eMule::Ed3k eMule::Ipc OpenSSL::Crypto)
     target_include_directories(tst_Ed3kSets PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
-    set_tests_properties(tst_Ed3kSets PROPERTIES TIMEOUT 600)
+    set_tests_properties(tst_Ed3kSets PROPERTIES TIMEOUT 240)
     # live streams (Ed3kLive): a broadcast in the test watched and served over loopback HTTP
     emule_add_test(tst_Ed3kLive FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     set_tests_properties(tst_Ed3kLive PROPERTIES TIMEOUT 240)
@@ -745,7 +745,7 @@ if(EMULE_ED3K)
                 "${CMAKE_SOURCE_DIR}/src/daemon/Ed3kPaidSellerBridge.cpp"
         LIBRARIES eMule::Ed3k eMule::Ipc)
     target_include_directories(tst_Ed3kOwnSets PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
-    set_tests_properties(tst_Ed3kOwnSets PROPERTIES TIMEOUT 600)
+    set_tests_properties(tst_Ed3kOwnSets PROPERTIES TIMEOUT 300)
     # hoster proxy (proxy.md §3, §10.1) without the engine: blob store and daily budget
     emule_add_test(tst_Ed3kProxyStore FOLDER "Ed3k"
         SOURCES tst_Ed3kProxyStore.cpp
@@ -766,14 +766,14 @@ if(EMULE_ED3K)
     set_tests_properties(tst_Ed3kProxyBuyer PROPERTIES TIMEOUT 120)
     # the same end to end: two nodes on loopback, a fake hoster, a fake ledger RPC
     emule_add_test(tst_Ed3kProxyLoopback FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
-    set_tests_properties(tst_Ed3kProxyLoopback PROPERTIES TIMEOUT 900)
-    set_property(TEST tst_Ed3kProxyLoopback APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=600000")
+    set_tests_properties(tst_Ed3kProxyLoopback PROPERTIES TIMEOUT 300)
+    set_property(TEST tst_Ed3kProxyLoopback APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=300000")
     # usenet join: a fake news server, a fake queue, two nodes on loopback
     emule_add_test(tst_Ed3kUsenetJoin FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Usenet)
     set_tests_properties(tst_Ed3kUsenetJoin PROPERTIES TIMEOUT 180)
     # hoster links: the hoster join with a fake resolver on loopback, the JD resolver's parts
     emule_add_test(tst_Ed3kHoster FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
-    set_tests_properties(tst_Ed3kHoster PROPERTIES TIMEOUT 240)
+    set_tests_properties(tst_Ed3kHoster PROPERTIES TIMEOUT 300)
     # the Link Grabber: crawls, grouping, edits, confirm, saving (fake resolver and join)
     emule_add_test(tst_LinkGrabber FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     # Add account dialogs: account plugins + favicons of the resolver, kept on disk (fake resolver)
@@ -788,7 +788,8 @@ if(EMULE_ED3K)
         set_property(TEST tst_HosterProxyLive APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=5400000")
         # hoster speed over real HTTP: loopback mock hoster, JD DirectHTTP in the sidecar (skips w/o resolver.zip)
         emule_add_test(tst_HosterSpeed FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
-        set_tests_properties(tst_HosterSpeed PROPERTIES TIMEOUT 900)
+        # measures throughput: alone on the machine
+        set_tests_properties(tst_HosterSpeed PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
     endif()
     # eMule shared files over ed3k: a fake share list, two nodes on loopback
     emule_add_test(tst_Ed3kShared FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
@@ -804,10 +805,10 @@ if(EMULE_ED3K)
         set_tests_properties(tst_Ed3kTorrentJoin PROPERTIES TIMEOUT 240)
         # candidate files: right and wrong ones of every network, recovery from the wrong
         emule_add_test(tst_Ed3kCandidates FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Bt)
-        set_tests_properties(tst_Ed3kCandidates PROPERTIES TIMEOUT 600)
+        set_tests_properties(tst_Ed3kCandidates PROPERTIES TIMEOUT 240)
         # an ed3k download fed by the torrent/post/hoster links of its sets (loopback mocks)
         emule_add_test(tst_Ed3kAliasHelpers FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Bt eMule::Usenet)
-        set_tests_properties(tst_Ed3kAliasHelpers PROPERTIES TIMEOUT 900)
+        set_tests_properties(tst_Ed3kAliasHelpers PROPERTIES TIMEOUT 240)
         # candidates on the real networks (EMULE_CANDIDATE_LIVE=1 and more in .env)
         if(TARGET emulecored)
             emule_add_test(tst_Ed3kCandidatesLive FOLDER "Ed3k" LIBRARIES eMule::Ed3k eMule::Bt)

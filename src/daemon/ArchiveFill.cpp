@@ -7,6 +7,7 @@
 #include "queue/UsenetQueueItem.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
+#include "utils/DiskPool.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -157,7 +158,7 @@ void ArchiveFill::tryFill(const QString& id)
     const QStringList sources = it->second.sources;
     QThreadPool::globalInstance()->start([self, cancel, id, index, sources, targets, indexOf] {
         const auto ranges = usenet::Par2LocalFill::fill(index, sources, targets, cancel.get());
-        QMetaObject::invokeMethod(self.data(), [self, id, ranges, indexOf] {
+        postToMainThread([self, id, ranges, indexOf] {
             if (!self)
                 return;
             const auto it = self->m_items.find(id);
@@ -176,7 +177,7 @@ void ArchiveFill::tryFill(const QString& id)
             logUsenet(QStringLiteral("Usenet: \"%1\": %2 byte(s) of its volumes from disk").arg(argStr(id), argStr(bytes)));
             emit self->filled(id, bytes);
             self->acceptPending(id);
-        }, Qt::QueuedConnection);
+        });
     });
 }
 

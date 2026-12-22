@@ -186,11 +186,6 @@ bool NatRendezvous::hasFailed(const PeerInfo& peer) const
     const QString key = peerKey(peer);
     if (m_failedPeers.contains(key))
         return true;
-    if (peer.buddyValid) {
-        const auto dead = m_deadBuddyRoutes.constFind(buddyRouteKey(peer));
-        if (dead != m_deadBuddyRoutes.cend() && m_env->now() - *dead < kRetryLaterMs)
-            return true;
-    }
     const auto it = m_retryLater.constFind(key);
     return it != m_retryLater.cend() && m_env->now() - *it < kRetryLaterMs;
 }
@@ -204,7 +199,7 @@ bool NatRendezvous::mayKeepLowIdSource(const PeerInfo& peer) const
 {
     if (!m_env->enabled() || !hasDataPathNow() || hasFailed(peer))
         return false;
-    return std::ranges::any_of(m_paths, [&](const auto& p) { return pathAllowed(*p) && p->canServe(peer); });
+    return std::ranges::any_of(m_paths, [&](const auto& p) { return pathAllowed(*p, peer) && p->canServe(peer); });
 }
 
 bool NatRendezvous::keepLowIdSource(const PeerInfo& peer)
@@ -437,6 +432,23 @@ void NatRendezvous::addPeerUdp6(Attempt& a, const Endpoint& udp6)
         m_env->armQuic(a);
 }
 
+void NatRendezvous::addHintedUdp6(Attempt& a, const Endpoint& udp6)
+{
+    // not peerUdp6: a dead or wrong hint would take the one QUIC dial from a working IPv4
+    // path, and shut out a handoff from another IPv6 source of the peer
+    if (a.finished || a.role != Role::Requester || !a.offeredUdp6 || a.peerHandoffSeen
+        || a.peerUdp6.port() != 0 || a.hintedUdp6.size() >= kMaxHintedUdp6
+        || std::ranges::find(a.hintedUdp6, udp6) != a.hintedUdp6.end()
+        || !udp6.address().isIPv6() || udp6.port() == 0
+        || !isGoodIP(udp6.address()) || !m_env->admit(udp6.address()))
+        return;
+    a.hintedUdp6.push_back(udp6);
+    logDebug([&]() -> QString { return QStringLiteral("NAT-T: #%1 punching hinted IPv6 endpoint %2")
+                 .arg(argStr(a.id), argStr(udp6.toString())); });
+    m_env->sendPeerUdp(std::make_unique<Packet>(OP_HOLEPUNCH, 0, OP_EMULEPROT), udp6,
+                       peerCryptHash(a, true));
+}
+
 void NatRendezvous::fail(Attempt& a, const QString& why)
 {
     if (a.finished)
@@ -582,6 +594,12 @@ void NatRendezvous::sendPunch(Attempt& a)
     if (a.peerUdp6.port() != 0 && a.peerUdp6 != a.peerUdp)
         m_env->sendPeerUdp(std::make_unique<Packet>(OP_HOLEPUNCH, 0, OP_EMULEPROT), a.peerUdp6,
                            peerCryptHash(a, true));
+    // hinted ones only until the peer's real endpoint is known
+    if (a.peerUdp6.port() == 0 && !a.peerHandoffSeen) {
+        for (const Endpoint& hinted : a.hintedUdp6)
+            m_env->sendPeerUdp(std::make_unique<Packet>(OP_HOLEPUNCH, 0, OP_EMULEPROT), hinted,
+                               peerCryptHash(a, true));
+    }
 }
 
 void NatRendezvous::sendHandoff(Attempt& a, bool answer)
@@ -813,6 +831,12 @@ void NatRendezvous::handleServedRefresh(const UpDownClient& served)
         kad->onServedRefresh(KadBuddyNatPath::ServedPeer::fromClient(served));
 }
 
+QByteArray NatRendezvous::ownServedBlock() const
+{
+    return m_env->enabled() ? KadBuddyNatPath::extUdp6(KadBuddyNatPath::kExtServedUdp6, m_env->ourUdp6())
+                            : QByteArray();
+}
+
 bool NatRendezvous::handleRendezvousFromBuddy(const Endpoint& requester, const uint8* data, uint32 size)
 {
     if (!m_env->enabled())
@@ -833,6 +857,12 @@ void NatRendezvous::handleHolePunch(const Endpoint& from)
     if (a->state == Attempt::State::Requested) {
         endpointKnown(*a, from);
         return;
+    }
+    // Its firewall lets us in now and may have dropped our handoffs before: one more at once,
+    // the repeats go on. Once: a forged punch must not aim frames at the endpoint (aMule).
+    if (from == a->peerUdp6 && !a->peerHandoffSeen && !a->punchAnswered) {
+        a->punchAnswered = true;
+        sendHandoff(*a, false);
     }
     // The datagram's source is the mapping that actually works.
     if (sameHost(a->peerUdp, from.address()) && a->peerUdp.port() != from.port()) {
@@ -891,8 +921,15 @@ void NatRendezvous::handleHandoff(const uint8* data, uint32 size, const Endpoint
     a->peerHandoffSeen = true;
     // older handoffs carry crypt bits only: a missing QUIC bit counts only with the caps flag
     a->peerNoQuic = (flags & kHandoffCaps) && !(data[22] & CONNECT_OPT_NATT_QUIC);
-    if (from.address().isIPv6() && a->peerUdp6.port() == 0)
+    if (from.address().isIPv6() && a->peerUdp6.port() == 0) {
         addPeerUdp6(*a, from);
+        // the QUIC dial went to IPv4 before we knew this path: it gets its own (an aMule
+        // source never dials)
+        if (a->quicDialed && a->peerUdp6.port() != 0) {
+            a->quicDialed = false;
+            a->quicDialAtMs = 0;
+        }
+    }
 
     a->peerIPv6 = Address();
     a->peerSentNoAddress = true;
@@ -975,7 +1012,7 @@ std::vector<NatPath*> NatRendezvous::orderedPaths(const PeerInfo& peer, bool pro
 {
     std::vector<NatPath*> out;
     for (const auto& p : m_paths) {
-        if (pathAllowed(*p) && (probe ? p->canServe(peer) : p->canServeKnown(peer)))
+        if (pathAllowed(*p, peer) && (probe ? p->canServe(peer) : p->canServeKnown(peer)))
             out.push_back(p.get());
     }
     // PR_NAT ahead of Lugdunum when both can serve: only an eNode-go server offers both.
@@ -1105,8 +1142,13 @@ void NatRendezvous::remember(QHash<QString, uint64>& map, const Attempt& a, uint
         map.insert(a.startKey, now);
 }
 
-bool NatRendezvous::pathAllowed(const NatPath& path) const
+bool NatRendezvous::pathAllowed(const NatPath& path, const PeerInfo& peer) const
 {
+    if (path.kind() == PathKind::KadBuddy && peer.buddyValid) {
+        const auto dead = m_deadBuddyRoutes.constFind(buddyRouteKey(peer));
+        if (dead != m_deadBuddyRoutes.cend() && m_env->now() - *dead < kRetryLaterMs)
+            return false;
+    }
     // HighID: direct UDP, server and Kad callbacks reach the peer; only a peer of another
     // server needs its server's foreign callback (it wakes the peer, we dial QUIC)
     return m_env->firewalled() || path.kind() == PathKind::ForeignCallback;

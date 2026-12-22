@@ -9,6 +9,7 @@
 #include "app/UiState.h"
 #include "dialogs/AddLinksDialog.h"
 #include "dialogs/FolderPickerDialog.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/Clipboard.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/HosterHostsDelegate.h"
@@ -24,6 +25,7 @@
 
 #include <QApplication>
 #include <QCborArray>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
@@ -117,6 +119,13 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     bar->addWidget(title);
     m_statusLabel = new QLabel(this);
     bar->addWidget(m_statusLabel, 1);
+    m_findCheck = new QCheckBox(tr("Find links on ed3k"), this);
+    m_findCheck->setObjectName(QStringLiteral("grabberFindOnEd3k"));
+    m_findCheck->setToolTip(tr("Asks the ed3k network which files are behind links and folder links. Known files also come "
+                               "from ed3k users. Off: no link is looked up, for downloads too."));
+    m_findCheck->setChecked(true);
+    connect(m_findCheck, &QCheckBox::clicked, this, &LinkGrabberPanel::findOnEd3kClicked);
+    bar->addWidget(m_findCheck);
     auto* addBtn = new QPushButton(menuIcon("ListAdd.ico"), tr("Add Links..."), this);
     addBtn->setToolTip(tr("Links to crawl into the list, one per line"));
     bar->addWidget(addBtn);
@@ -220,6 +229,11 @@ void LinkGrabberPanel::setIpcClient(IpcClient* ipc)
         refresh();
 }
 
+void LinkGrabberPanel::setFindOnEd3k(bool on)
+{
+    m_findCheck->setChecked(on);
+}
+
 void LinkGrabberPanel::promptAddLinks(const QStringList& prefill)
 {
     // nothing handed in: the clipboard's http(s) links, if any
@@ -246,7 +260,7 @@ void LinkGrabberPanel::grab(const QString& text, const QString& source, bool dee
                            // the clipboard asks quietly: a copied text without new links is no error
                            if (self && r.isValid() && !clipboard)
                                if (const QString error = AddLinksDialog::replyError(r); !error.isEmpty())
-                                   QMessageBox::warning(self, tr("Link Grabber"), error);
+                                   AsyncMessageBox::warning(self, tr("Link Grabber"), error);
                        });
 }
 
@@ -531,16 +545,24 @@ void LinkGrabberPanel::showContextMenu(const QPoint& pos)
     QList<qint64> prioPackages;
     QList<qint64> prioLinks;
     QSet<int> prioNow;
+    gui::HosterFindNow findNow;
     for (const QTreeWidgetItem* r : m_tree->selectedItems()) {
         if (const qint64 pkg = r->data(ColName, kPackageIdRole).toLongLong(); pkg != 0 && m_packages.contains(pkg)) {
             prioPackages << pkg;
             prioNow << int(m_packages.value(pkg).value(QStringLiteral("priority")).toInteger());
+            findNow.add(int(m_packages.value(pkg).value(QStringLiteral("find")).toInteger()), 0);
         } else if (const qint64 link = r->data(ColName, kLinkIdRole).toLongLong(); link != 0 && m_links.contains(link)) {
             prioLinks << link;
-            prioNow << int(m_links.value(link).value(QStringLiteral("priority")).toInteger());
+            const QCborMap k = m_links.value(link);
+            prioNow << int(k.value(QStringLiteral("priority")).toInteger());
+            findNow.add(int(k.value(QStringLiteral("find")).toInteger()),
+                        int(m_packages.value(k.value(QStringLiteral("packageId")).toInteger()).value(QStringLiteral("find")).toInteger()));
         }
     }
     QActionGroup* prioGroup = gui::addHosterPriorityMenu(menu, prioNow, !prioPackages.isEmpty() || !prioLinks.isEmpty());
+    // its own "Find links on ed3k": "Show more controls" only
+    QActionGroup* findGroup = thePrefs.showExtControls()
+        ? gui::addHosterFindMenu(menu, findNow, m_findCheck->isChecked(), !prioPackages.isEmpty() || !prioLinks.isEmpty()) : nullptr;
     menu.addSeparator();
     QAction* remove = menu.addAction(menuIcon("ListRemove.ico"), tr("Remove"));
     QMenu* cleanMenu = menu.addMenu(menuIcon("DeleteSelected.ico"), tr("Remove from List"));
@@ -565,8 +587,8 @@ void LinkGrabberPanel::showContextMenu(const QPoint& pos)
     QAction* chosen = menu.exec(m_tree->viewport()->mapToGlobal(pos));
     if (!chosen)
         return;
-    if (chosen->actionGroup() == prioGroup) {
-        IpcMessage req(IpcMsgType::SetGrabberPriority);
+    if (chosen->actionGroup() == prioGroup || (findGroup && chosen->actionGroup() == findGroup)) {
+        IpcMessage req(chosen->actionGroup() == prioGroup ? IpcMsgType::SetGrabberPriority : IpcMsgType::SetGrabberFind);
         req.append(toCbor(prioPackages));
         req.append(toCbor(prioLinks));
         req.append(qint64(chosen->data().toInt()));
@@ -692,14 +714,14 @@ void LinkGrabberPanel::confirm(const QList<qint64>& packageIds, const QList<qint
             return;
         const QCborMap res = r.fieldMap(1);
         if (!r.fieldBool(0))
-            QMessageBox::warning(self, tr("Link Grabber"), res.value(QStringLiteral("error")).toString());
+            AsyncMessageBox::warning(self, tr("Link Grabber"), res.value(QStringLiteral("error")).toString());
         else if (const int kept = int(res.value(QStringLiteral("kept")).toInteger()); kept > 0)
-            QMessageBox::warning(self, tr("Link Grabber"),
+            AsyncMessageBox::warning(self, tr("Link Grabber"),
                                  tr("%n link(s) not started: the hoster download list is full. Remove finished "
                                     "downloads, or raise ed3k: hoster: maxItems in preferences.yml.",
                                     nullptr, kept));
         else if (res.value(QStringLiteral("ids")).toArray().isEmpty())
-            QMessageBox::information(self, tr("Link Grabber"),
+            AsyncMessageBox::information(self, tr("Link Grabber"),
                                      tr("Nothing to start: the links are disabled, offline or downloading already."));
     });
 }
@@ -838,7 +860,7 @@ void LinkGrabberPanel::send(IpcMessage req)
     QPointer<LinkGrabberPanel> self(this);
     m_ipc->sendRequest(std::move(req), [self](const IpcMessage& r) {
         if (self && r.isValid() && !r.fieldBool(0))
-            QMessageBox::warning(self, tr("Link Grabber"), r.fieldMap(1).value(QStringLiteral("error")).toString());
+            AsyncMessageBox::warning(self, tr("Link Grabber"), r.fieldMap(1).value(QStringLiteral("error")).toString());
     });
 }
 

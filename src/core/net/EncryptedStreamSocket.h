@@ -102,6 +102,8 @@ public:
     /// connect would; an accepted link stays quiet like setSocketDescriptor().
     void attachTransport(std::shared_ptr<StreamTransport> transport, bool announce);
     [[nodiscard]] bool hasTransport() const { std::lock_guard lock(m_transportMutex); return m_transport != nullptr; }
+    /// Carried by a transport, also after that one closed: whose bytes the last counts are.
+    [[nodiscard]] bool isTransportSocket() const { return m_transportSocket; }
     [[nodiscard]] StreamTransport* transport() const { std::lock_guard lock(m_transportMutex); return m_transport.get(); }
     [[nodiscard]] std::shared_ptr<StreamTransport> transportSnapshot() const { std::lock_guard lock(m_transportMutex); return m_transport; }
 
@@ -196,6 +198,7 @@ private:
 
     mutable std::mutex m_transportMutex;
     std::shared_ptr<StreamTransport> m_transport;
+    bool m_transportSocket = false;   // main thread
     ObfuscationConfig m_config;
     std::optional<RC4Key> m_sendKey;
     std::optional<RC4Key> m_receiveKey;

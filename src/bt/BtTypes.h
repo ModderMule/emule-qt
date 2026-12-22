@@ -80,6 +80,11 @@ struct BtSettings {
     int seedTimeLimitMinutes = 0;
     /// stop seeding once the swarm has this many other seeds (tracker scrape); 0 = no limit
     int seedMinSeeds = 0;
+    /// SOCKS5: the DHT's start servers are looked up (system DNS, around the proxy) only with no
+    /// saved nodes or with ones older than this; 0 = at each start
+    int dhtNodesMaxAgeDays = 30;
+    /// set by BtSession: that lookup is due
+    bool dhtLookup = true;
     /// "eMuleQt/0.6.26", and its numbers for the peer ID
     QString userAgent;
     int versionMajor = 0;

@@ -2,6 +2,8 @@
 
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
+#include "utils/OwnerOnly.h"
+#include "utils/PathUtils.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -26,18 +28,6 @@ constexpr std::array kSkippedDirs{
     QLatin1StringView("ed3k/resolver"), QLatin1StringView("ed3k/java"),
 };
 
-bool isWithin(const QString& path, const QString& root)
-{
-    const QString p = QDir::cleanPath(path);
-    const QString r = QDir::cleanPath(root);
-#ifdef Q_OS_WIN
-    constexpr auto cs = Qt::CaseInsensitive;
-#else
-    constexpr auto cs = Qt::CaseSensitive;
-#endif
-    return p.compare(r, cs) == 0 || p.startsWith(r + u'/', cs);
-}
-
 } // namespace
 
 bool skipped(const QString& relPath)
@@ -51,7 +41,8 @@ bool skipped(const QString& relPath)
     return std::ranges::any_of(kSkippedSuffixes, [&name](QLatin1StringView s) { return name.endsWith(s); });
 }
 
-std::expected<ConfigBackupResult, QString> run(const QString& configDir, const QString& destParent)
+std::expected<ConfigBackupResult, QString> run(const QString& configDir, const QString& destParent,
+                                               const QStringList& refusedRoots)
 {
     const QFileInfo src(configDir);
     if (configDir.isEmpty() || !src.isDir())
@@ -60,16 +51,30 @@ std::expected<ConfigBackupResult, QString> run(const QString& configDir, const Q
     if (destParent.isEmpty() || !dst.isDir())
         return std::unexpected(QStringLiteral("backup folder not found: %1").arg(QDir::toNativeSeparators(destParent)));
     const QString srcRoot = src.canonicalFilePath();
-    if (isWithin(dst.canonicalFilePath(), srcRoot))
+    if (atOrBelowOnDisk(srcRoot, destParent))
         return std::unexpected(QStringLiteral("the backup folder must not be inside the config folder"));
+    for (const QString& root : refusedRoots)
+        if (atOrBelowOnDisk(root, destParent))
+            return std::unexpected(QStringLiteral("the backup holds keys and passwords: not inside a shared, "
+                                                  "incoming, category or temp folder"));
 
     ConfigBackupResult out;
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
     QString folder = QDir(dst.canonicalFilePath()).filePath(QStringLiteral("eMuleQt-config-") + stamp);
     for (int n = 2; QFileInfo::exists(folder); ++n)
         folder = QDir(dst.canonicalFilePath()).filePath(QStringLiteral("eMuleQt-config-%1-%2").arg(stamp).arg(n));
-    if (!QDir().mkpath(folder))
+#ifdef Q_OS_WIN
+    const bool made = QDir().mkdir(folder);
+#else
+    const bool made = QDir().mkdir(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+#endif
+    if (!made)
         return std::unexpected(QStringLiteral("cannot create %1").arg(QDir::toNativeSeparators(folder)));
+#ifdef Q_OS_WIN
+    // before the first copy: nothing inherited from the parent folder
+    if (QString error; !makeOwnerOnly(folder, &error))
+        logWarning(QStringLiteral("Config backup: %1").arg(error));
+#endif
     out.folder = folder;
 
     const QDir root(srcRoot);

@@ -58,8 +58,9 @@ public:
     /// KADEMLIA_FINDBUDDY_REQ: BuddyID (~our Kad ID), our client hash, our TCP port,
     /// our connect options (not MFC, trailing byte as eMuleAI).
     /// Out-tracked, so the node's FINDBUDDY_RES is accepted. MFC Search.cpp:810-837.
+    /// @p block: extension bytes, only for the refresh to our own buddy.
     void sendFindBuddyReq(uint32 ip, uint16 udpPort, const KadUDPKey& targetKey,
-                          const UInt128* cryptTargetID);
+                          const UInt128* cryptTargetID, const QByteArray& block = {});
     /// getTickCount() of the last FINDBUDDY_REQ sent to @p ip, 0 = none lately. The
     /// buddy's flood check charges each one, a refresh included (emule-qt#281).
     [[nodiscard]] uint64 lastFindBuddyReqTick(uint32 ip) const;

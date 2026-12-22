@@ -173,6 +173,10 @@ UsenetUnpacker::Result UsenetUnpacker::unpackAll(const QString& sourceDir, const
         // direct unpack may still have left archives inside its output
         if (options.nestedDepth > 0 && !options.nestedSeeds.isEmpty())
             unpackNested(options.nestedSeeds, options, result);
+        if (cancelled()) {
+            result.error = QObject::tr("Cancelled");
+            result.ok = false;
+        }
         return result;
     }
 
@@ -182,6 +186,11 @@ UsenetUnpacker::Result UsenetUnpacker::unpackAll(const QString& sourceDir, const
     m_onlyEntries = options.onlyEntries;
 
     for (const ArchiveSet& set : sets) {
+        if (cancelled()) {
+            result.error = QObject::tr("Cancelled");
+            allOk = false;
+            break;
+        }
         if (options.skipFirstVolumes.contains(set.firstVolume)) {
             ++setIndex;
             continue;   // already extracted while the download ran
@@ -222,6 +231,11 @@ UsenetUnpacker::Result UsenetUnpacker::unpackAll(const QString& sourceDir, const
         unpackNested(result.extractedFiles + options.nestedSeeds, options, result);
     if (!result.vetoed.isEmpty())
         allOk = false;
+    // was: a cancel inside the nested pass counted as unpacked
+    if (allOk && cancelled()) {
+        result.error = QObject::tr("Cancelled");
+        allOk = false;
+    }
 
     if (m_progress)
         m_progress(100, QString());
@@ -246,6 +260,8 @@ UsenetUnpacker::SetOutcome UsenetUnpacker::extractSet(const ArchiveSet& set, con
     const bool filtered = only != m_onlyEntries.constEnd() && !only->isEmpty();
     if (filtered)
         reader.setEntryFilter([wanted = *only](const QString& path) { return wanted.contains(path); });
+    // was: in the filter; the contents tap then still read and hashed the whole archive
+    reader.setCancelCheck(m_cancelled);
 
     // The whole list, not just volume one. libarchive reads a set as one
     // stream over the files the caller hands it and never opens a sibling
@@ -270,10 +286,6 @@ UsenetUnpacker::SetOutcome UsenetUnpacker::extractSet(const ArchiveSet& set, con
     }
 
     if (opened && !reader.encryptionBlocked()) {
-        // Collect the destinations before extracting: the sanitiser decides
-        // them, and asking it again afterwards is how the two lists drift
-        // apart.
-        QStringList produced;
         QStringList memberNames;
         for (int i = 0; i < reader.entryCount(); ++i) {
             if (reader.entryIsDir(i))
@@ -281,9 +293,6 @@ UsenetUnpacker::SetOutcome UsenetUnpacker::extractSet(const ArchiveSet& set, con
             if (filtered && !only->contains(ArchiveReader::normalizedEntryPath(reader.entryName(i))))
                 continue;
             memberNames.append(reader.entryName(i));
-            const QString out = ArchiveReader::safeEntryPath(destDir, reader.entryName(i));
-            if (!out.isEmpty())
-                produced.append(out);
         }
 
         // Before a byte is written: a set carrying what the caller refuses is
@@ -298,7 +307,18 @@ UsenetUnpacker::SetOutcome UsenetUnpacker::extractSet(const ArchiveSet& set, con
             }
         }
 
-        if (reader.extractAll(destDir)) {
+        const bool extracted = reader.extractAll(destDir);
+        if (cancelled()) {
+            for (const QString& path : reader.extractedFiles())
+                QFile::remove(path);
+            result.error = QObject::tr("Cancelled");
+            return SetOutcome::Failed;
+        }
+        if (extracted) {
+            // was: every listed entry; a symlink or a name listed twice then failed the
+            // publish of the whole release
+            QStringList produced = reader.extractedFiles();
+            produced.removeDuplicates();
             for (const QString& rejected : reader.rejectedEntries()) {
                 logUsenetWarning(
                     QStringLiteral("Usenet: skipped unsafe archive member \"%1\" in \"%2\"")
@@ -369,6 +389,8 @@ void UsenetUnpacker::unpackNested(QStringList seeds, const Options& options, Res
         QStringList next;
         for (const QString& dir : std::as_const(dirs)) {
             for (const ArchiveSet& set : findArchiveSets(dir)) {
+                if (cancelled())
+                    return;
                 if (set.headless || done.contains(set.firstVolume))
                     continue;
                 if (!std::ranges::all_of(set.volumes,

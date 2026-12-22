@@ -5,6 +5,7 @@
 /// tst_KadNodeCensus; this is what the client census adds.
 
 #include "client/ClientCensus.h"
+#include "stats/RouteCensus.h"
 #include "kademlia/KadNodeCensus.h"
 #include "utils/BackgroundFileWriter.h"
 
@@ -51,6 +52,8 @@ private slots:
     void hashesDifferingInOneHalfAreDifferentClients();
     void survivesARestartInItsOwnFile();
     void doesNotReadTheKadCensus();
+    void routesCountDistinctClientsAcrossSessions();
+    void routesSurviveResetAndRestore();
 };
 
 void tst_ClientCensus::countsDistinctHashesPerCountry()
@@ -152,6 +155,50 @@ void tst_ClientCensus::doesNotReadTheKadCensus()
 
     kad::KadNodeCensus kadAgain(dir.path());
     QCOMPARE(kadAgain.contacted(Scope::Cumulative), uint64{1});
+}
+
+void tst_ClientCensus::routesCountDistinctClientsAcrossSessions()
+{
+    using Route = RouteCensus::Route;
+    QTemporaryDir dir;
+    {
+        RouteCensus census(dir.path());
+        census.note(Route::Ed2kIPv4, hashOf(1).data());
+        census.note(Route::Ed2kIPv4, hashOf(1).data());
+        census.note(Route::Ed2kIPv4, hashOf(2).data());
+        census.note(Route::Ed2kIPv6, hashOf(1).data());   // both families: in both
+        census.note(Route::Ed3kIPv6, hashOf(9).data());
+        const std::array<uint8, 16> null{};
+        census.note(Route::Ed2kIPv6, null.data());
+        QCOMPARE(census.count(Route::Ed2kIPv4, Scope::Session), uint64{2});
+        QCOMPARE(census.count(Route::Ed2kIPv6, Scope::Session), uint64{1});
+        QCOMPARE(census.count(Route::Ed2kQuic, Scope::Session), uint64{0});
+        QCOMPARE(census.ed3kToCbor(Scope::Session).value(QStringLiteral("clientsIPv6")).toInteger(), 1);
+        QVERIFY(census.save());
+    }
+
+    RouteCensus next(dir.path());
+    next.note(Route::Ed2kIPv4, hashOf(2).data());   // met before: no new client
+    next.note(Route::Ed2kIPv4, hashOf(3).data());
+    QCOMPARE(next.count(Route::Ed2kIPv4, Scope::Session), uint64{2});
+    QCOMPARE(next.count(Route::Ed2kIPv4, Scope::Cumulative), uint64{3});
+    QCOMPARE(next.count(Route::Ed3kIPv6, Scope::Cumulative), uint64{1});
+}
+
+void tst_ClientCensus::routesSurviveResetAndRestore()
+{
+    using Route = RouteCensus::Route;
+    QTemporaryDir dir;
+    {
+        RouteCensus census(dir.path());
+        census.note(Route::Ed2kQuic, hashOf(1).data());
+        QVERIFY(census.save());
+    }
+    RouteCensus census(dir.path());
+    census.reset();
+    QCOMPARE(census.count(Route::Ed2kQuic, Scope::Cumulative), uint64{0});
+    QVERIFY(census.restore());
+    QCOMPARE(census.count(Route::Ed2kQuic, Scope::Cumulative), uint64{1});
 }
 
 QTEST_APPLESS_MAIN(tst_ClientCensus)

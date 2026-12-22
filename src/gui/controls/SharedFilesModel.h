@@ -216,7 +216,9 @@ private:
     }
     /// The daemon sends hashes in upper case, the GUI's own are lower case.
     [[nodiscard]] static QString keyOf(const QString& hexHash) { return hexHash.toLower(); }
-    void reindex();
+    /// m_rowOf, rebuilt first when rows moved. Every change marks it stale before its
+    /// end signal: selection slots look rows up from inside that.
+    [[nodiscard]] const QHash<QString, int>& rowIndex() const;
     /// Removing one by one from a large list is quadratic; when most of it goes, a reset
     /// is the cheaper answer.
     [[nodiscard]] bool mostLeave(qsizetype leaving) const
@@ -224,12 +226,12 @@ private:
         return leaving > 2000 && leaving > static_cast<qsizetype>(m_rows.size()) / 2;
     }
     [[nodiscard]] qsizetype countRows(const std::function<bool(const QString&)>& leaves) const;
-    /// The index is stale afterwards: reindex().
     void dropRows(const std::function<bool(const QString&)>& leaves, qsizetype leaving);
 
     bool m_browseMode = false;
     /// keyOf(hash) -> row. Rows without a hash (browse mode) are not in it.
-    QHash<QString, int> m_rowOf;
+    mutable QHash<QString, int> m_rowOf;
+    mutable bool m_rowOfStale = false;
 };
 
 // ---------------------------------------------------------------------------

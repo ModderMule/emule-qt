@@ -62,8 +62,25 @@ CountryCensus::CountryCensus(const QString& dir, const QString& baseName, quint3
 
 void CountryCensus::addByCountry(uint64 lo, uint64 hi, const QString& cc)
 {
-    m_session.byCountry[packCountry(cc)].add(hashOf(lo, hi));
+    addByKey(lo, hi, packCountry(cc));
+}
+
+void CountryCensus::addByKey(uint64 lo, uint64 hi, uint16 key)
+{
+    m_session.byCountry[key].add(hashOf(lo, hi));
     m_dirty = true;
+}
+
+uint64 CountryCensus::countOfKey(uint16 key, Scope scope) const
+{
+    CardinalitySketch sketch;
+    if (const auto it = m_session.byCountry.find(key); it != m_session.byCountry.end())
+        sketch = it->second;
+    if (scope == Scope::Cumulative) {
+        if (const auto it = m_base.byCountry.find(key); it != m_base.byCountry.end())
+            sketch.merge(it->second);
+    }
+    return sketch.estimate();
 }
 
 void CountryCensus::addSecondary(uint64 lo, uint64 hi)

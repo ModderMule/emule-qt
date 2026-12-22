@@ -55,7 +55,8 @@ BtDiskJobs::Token BtDiskJobs::begin(const PlacePtr& place, Kind kind)
 
 bool BtDiskJobs::allStopped() const
 {
-    return std::ranges::all_of(places(), [](const PlacePtr& p) { return p->m_stopped.load(); });
+    // first: no write starts after it
+    return m_ending && std::ranges::all_of(places(), [](const PlacePtr& p) { return p->m_stopped.load(); });
 }
 
 int BtDiskJobs::mustFinish() const

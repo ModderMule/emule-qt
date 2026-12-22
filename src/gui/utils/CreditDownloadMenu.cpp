@@ -4,6 +4,8 @@
 
 #include "utils/CreditDownloadMenu.h"
 
+#include "utils/AsyncMessageBox.h"
+
 #ifdef EMULE_CREDIT_DOWNLOAD_MENU
 
 #include "app/IpcClient.h"
@@ -64,8 +66,8 @@ QString errorText(qint64 error, qint64 needed)
 
 void showError(QWidget* parent, const QCborMap& m)
 {
-    QMessageBox::information(parent, Words::tr("Highspeed Download"),
-                             errorText(m.value(QStringLiteral("error")).toInteger(0), m.value(QStringLiteral("needed")).toInteger()));
+    AsyncMessageBox::information(parent, Words::tr("Highspeed Download"),
+                                 errorText(m.value(QStringLiteral("error")).toInteger(0), m.value(QStringLiteral("needed")).toInteger()));
 }
 
 void send(QWidget* parent, IpcClient* ipc, const QStringList& hashes, Mode mode, int factor)
