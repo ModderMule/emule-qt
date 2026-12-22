@@ -133,6 +133,7 @@ emule_add_test(tst_SafeFile        FOLDER "Utils")
 emule_add_test(tst_ConfigBackup    FOLDER "Utils")
 emule_add_test(tst_Log             FOLDER "Utils")
 emule_add_test(tst_BlockFileWriter FOLDER "Utils")
+emule_add_test(tst_HashReads       FOLDER "Utils")
 emule_add_test(tst_CorroborationTally FOLDER "Utils")
 
 # Module 29c: Cryptography

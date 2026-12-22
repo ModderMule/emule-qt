@@ -5,6 +5,7 @@
 #include "utils/DiskLoadLimiter.h"
 #include "prefs/Preferences.h"
 #include "utils/PathUtils.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/FolderMounts.h"
 
 #include <QCoreApplication>
@@ -139,7 +140,7 @@ void DiskLoadLimiter::endRead()
     const int percent = m_hooks.percent();
     const qint64 busy = m_busyNs;
     m_busyNs = 0;
-    if (percent >= 100)
+    if (percent >= 100 || shuttingDown())   // no pause before the worker sees the stop
         return;
     // shared: what other threads read from the same volume is waited for too
     const qint64 pause = m_ledger ? m_ledger->reserve(m_hooks.nowNs(), busy, percent) : pauseNs(busy, percent);

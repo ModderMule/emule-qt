@@ -6,6 +6,7 @@
 #include "files/PartFile.h"
 #include "transfer/DownloadQueue.h"
 #include "utils/DebugUtils.h"
+#include "utils/HashReads.h"
 #include "utils/Log.h"
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
@@ -482,6 +483,7 @@ bool AICHRecoveryHashSet::saveHashSet()
         return false;
     }
 
+    const HashReads::Saving saving;   // before the lock: a worker left behind halts here
     QMutexLocker lock(&s_mutKnown2File);
 
     qint64 rollbackPos = 0;

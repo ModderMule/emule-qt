@@ -12,6 +12,7 @@
 #include "transfer/DownloadQueue.h"
 #include "transfer/ImportParts.h"
 #include "utils/ArgStr.h"
+#include "utils/HashReads.h"
 #include "utils/Log.h"
 
 #include <QCoreApplication>
@@ -53,7 +54,7 @@ bool LocalCopyScan::start(const QStringList& folders)
     logInfo(QStringLiteral("Locate Files: %1 folder(s) for %2 eD2K download(s)").arg(argStr(folders.size()), argStr(wanted.size())));
     QPointer<LocalCopyScan> self(this);
     const auto cancel = m_cancel;
-    QThreadPool::globalInstance()->start([self, cancel, folders, wanted = std::move(wanted)] {
+    HashReads::pool()->start([self, cancel, folders, wanted = std::move(wanted)] {
         const auto found = [self](const QString& path, const Hashed& hashed) {
             QMetaObject::invokeMethod(qApp, [self, path, hashed] {
                 if (self)

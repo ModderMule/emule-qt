@@ -12,6 +12,7 @@
 #include "Ed3kSetManifest.h"
 
 #include "utils/ArgStr.h"
+#include "utils/HashReads.h"
 #include "utils/Log.h"
 
 #include <QCoreApplication>
@@ -783,7 +784,7 @@ void Ed3kMediaServer::hashOnWorker(const ffi::Root& root, std::uint64_t size, co
 {
     QPointer<Ed3kMediaServer> self(this);
     // a big file takes seconds: never on the main thread
-    QThreadPool::globalInstance()->start([self, cancel = m_cancel, root, size, path, data] {
+    HashReads::pool()->start([self, cancel = m_cancel, root, size, path, data] {
         std::optional<QByteArray> body;
         if (!path.isEmpty()) {
             // the copy is hashed anew: its root must still be this one

@@ -3,6 +3,7 @@
 ///        priority, persistence, block selection, source tracking.
 
 #include "TestHelpers.h"
+#include "utils/HashReads.h"
 #include "utils/BackgroundFileWriter.h"
 #include "TestFixtures.h"
 #include "app/AppContext.h"
@@ -596,7 +597,7 @@ void tst_PartFile::aichRecovery_blockInMeanwhileIsLeftAlone()
 
     // the read is done before the good block 2 is written, its answer comes after
     pf.aichRecoveryDataAvailable(0);
-    QVERIFY(QThreadPool::globalInstance()->waitForDone(10000));
+    QVERIFY(HashReads::pool()->waitForDone(10000));
     const uint64 at = 2 * uint64(EMBLOCKSIZE);
     pf.writeToBuffer(EMBLOCKSIZE, reinterpret_cast<const uint8*>(good.constData()) + at, at, at + EMBLOCKSIZE - 1, nullptr);
     QTRY_VERIFY(pf.totalGapSize() == 0);

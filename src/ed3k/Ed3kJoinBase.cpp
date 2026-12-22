@@ -14,6 +14,7 @@
 #include "utils/BlockFileWriter.h"
 #include "utils/DiskLoadLimiter.h"
 #include "utils/FileRelocate.h"
+#include "utils/HashReads.h"
 #include "utils/ReadOnceHint.h"
 #include "utils/Log.h"
 #include "utils/Opcodes.h"
@@ -84,14 +85,9 @@ constexpr quint32 kKeptHashesMagic = 0x454B4831;   // "EKH1"
 /// Own threads for hashing: they run at lowered priority, which is never undone (#136).
 QThreadPool* hashPool()
 {
-    static QThreadPool* pool = [] {
-        // the app's child: waited for at exit, as the global pool was
-        auto* p = new QThreadPool(QCoreApplication::instance());
-        // was: p->setMaxThreadCount(2);
-        // ed3k's share list hashes one file per disk (as eD2K, up to 4 disks); the joins too
-        p->setMaxThreadCount(4);
-        return p;
-    }();
+    // was: 2 threads
+    // ed3k's share list hashes one file per disk (as eD2K, up to 4 disks); the joins too
+    static QThreadPool* const pool = HashReads::makePool(4);
     return pool;
 }
 
@@ -99,11 +95,7 @@ QThreadPool* hashPool()
 // (hours on a slow network mount); one at a time, the reads stay sequential
 QThreadPool* resumePool()
 {
-    static QThreadPool* pool = [] {
-        auto* p = new QThreadPool(QCoreApplication::instance());
-        p->setMaxThreadCount(1);
-        return p;
-    }();
+    static QThreadPool* const pool = HashReads::makePool(1);
     return pool;
 }
 
