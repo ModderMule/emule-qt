@@ -13,6 +13,7 @@
 #include "stats/Statistics.h"
 
 #include "utils/Log.h"
+#include "utils/ShutdownFlag.h"
 #include "utils/PathUtils.h"
 #include "utils/TimeUtils.h"
 #include "utils/ArgStr.h"
@@ -61,6 +62,8 @@ struct MountTable {
 };
 
 constexpr uint64 kMountTableRefreshMs = 30'000;
+
+std::atomic<bool> s_leftReads{false};
 
 #if defined(Q_OS_LINUX)
 /// mountinfo escapes space, tab, newline and backslash as octal.
@@ -146,22 +149,40 @@ UploadDiskIOThread::~UploadDiskIOThread()
 
 void UploadDiskIOThread::endThread()
 {
-    m_run.store(false);
     std::vector<std::thread> workers;
     {
-        std::lock_guard lock(m_mutex);
-        for (auto& lane : m_lanes) {
+        std::unique_lock lock(m_mutex);
+        m_run.store(false);   // under the lock: a read ending now sees it before it goes on
+        for (auto& lane : m_lanes)
             lane->wake.notify_all();
-            if (lane->worker.joinable())
-                workers.push_back(std::move(lane->worker));
-        }
         m_condition.notify_all();
+        if (shuttingDown()) {
+            const auto reading = [this] { return std::ranges::any_of(m_lanes, [](const auto& l) { return l->inDisk; }); };
+            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(kLeaveReadMs);
+            m_readEnded.wait_until(lock, until, [&] { return !reading(); });
+        }
+        for (auto& lane : m_lanes) {
+            if (!lane->worker.joinable())
+                continue;
+            if (shuttingDown() && lane->inDisk) {
+                logInfo(QStringLiteral("Upload: not waiting for a read of %1").arg(QDir::toNativeSeparators(lane->readPath)));
+                lane->worker.detach();
+                s_leftReads.store(true);
+                continue;
+            }
+            workers.push_back(std::move(lane->worker));
+        }
     }
-    // A read hung on a dead drive holds this, as the single worker did before
+    // Not a shutdown: a read hung on a dead drive holds this, as the single worker did before
     for (std::thread& worker : workers)
         worker.join();
     if (isRunning())
         wait();
+}
+
+bool UploadDiskIOThread::leftReads()
+{
+    return s_leftReads.load();
 }
 
 void UploadDiskIOThread::wakeUp()
@@ -606,10 +627,23 @@ void UploadDiskIOThread::readBlock(Lane& lane, const BlockReadRequest& req)
     }
     QElapsedTimer timer;
     timer.start();
+    {
+        std::lock_guard lock(m_mutex);
+        if (!m_run.load())
+            return;
+        lane.inDisk = true;
+    }
     if (beforeRead)
         beforeRead(req.filePath);
     QByteArray data;
     const bool ok = readRange(req, data);
+    {
+        std::lock_guard lock(m_mutex);
+        lane.inDisk = false;
+        m_readEnded.notify_all();
+        if (!m_run.load())
+            return;   // nobody waits for it; the core may be half gone
+    }
     noteReadTime(lane, req, static_cast<uint64>(timer.elapsed()));
     if (!ok || static_cast<uint64>(data.size()) != dataLen) {
         emitReadError(req);

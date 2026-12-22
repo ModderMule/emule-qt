@@ -153,7 +153,9 @@
 #include "client/UpDownClient.h"
 #include "files/PartFile.h"
 #include "files/SharedFileList.h"
+#include "transfer/UploadDiskIOThread.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/BlockFileWriter.h"
 #include "utils/DiskPool.h"
 #include "utils/OtherFunctions.h"
 #include "utils/ShutdownFlag.h"
@@ -2050,17 +2052,19 @@ void DaemonApp::stop()
 
     // resume data and ed3k joins written in the background land before exit
     announce("files");
-    BackgroundFileWriter::instance().flush();
+    thePrefs.save();   // before the wait: a slow mount may hold that up to the quit deadline
+    waitForFileWrites();
+    m_leftThreads = UploadDiskIOThread::leftReads();
 #ifdef EMULE_HAVE_BITTORRENT
     // last: writes to a slow network mount may hold it up to the quit deadline, all else is
     // saved by now. Reads there are not waited for (main() leaves with _Exit then)
     if (m_btSession && m_btSession->isClosing()) {
-        thePrefs.save();
         logInfo(QStringLiteral("Waiting for BitTorrent's last disk writes..."));
         announce("bt");
         if (m_diskWaitHook)
             m_diskWaitHook(true);
-        m_leftThreads = !m_btSession->waitForWrites();
+        if (!m_btSession->waitForWrites())
+            m_leftThreads = true;
         if (m_diskWaitHook)
             m_diskWaitHook(false);
     }
@@ -3459,6 +3463,32 @@ void DaemonApp::installLogForwarder()
             m_ipcServer->sendLogs(entries);
     });
     s_previousHandler = qInstallMessageHandler(logMessageHandler);
+}
+
+void DaemonApp::waitForFileWrites()
+{
+    using namespace std::chrono_literals;
+    auto& writer = BackgroundFileWriter::instance();
+    QElapsedTimer waited;
+    waited.start();
+    bool told = false;
+    // most stops: done in no time. Later ones on record, a kill at the deadline then tells
+    // which files are missing
+    for (auto step = 2000ms; !writer.flushFor(step) || !BlockFileWriter::waitRetired(told ? 1000ms : step); step = 10'000ms) {
+        const QStringList left = writer.outstanding() + BlockFileWriter::retiredPaths();
+        if (left.isEmpty())
+            continue;
+        if (!std::exchange(told, true) && m_diskWaitHook)
+            m_diskWaitHook(true);   // expected: no stall dumps
+        logInfo(QStringLiteral("Still writing %1 file(s) after %2 s: %3%4")
+                    .arg(argStr(left.size()), argStr(waited.elapsed() / 1000), argStr(left.mid(0, 3).join(QStringLiteral(", "))),
+                         left.size() > 3 ? QStringLiteral(", ...") : QString()));
+    }
+    if (!told)
+        return;
+    if (m_diskWaitHook)
+        m_diskWaitHook(false);
+    logInfo(QStringLiteral("All files written after %1 s").arg(waited.elapsed() / 1000));
 }
 
 void DaemonApp::removeLogForwarder()

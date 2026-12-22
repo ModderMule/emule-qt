@@ -53,6 +53,9 @@ public:
         m_pass = std::move(pass);
     }
 
+    /// Every tunnel ends at loopback @p port, whatever address was asked for.
+    void setUpstreamPort(quint16 port) { m_upstreamPort = port; }
+
     /// Every tunnel asked for, as "host:port", in arrival order.
     [[nodiscard]] QStringList targets() const { return m_targets; }
 
@@ -270,7 +273,10 @@ private:
             if (s->client)
                 s->client->disconnectFromHost();
         });
-        upstream->connectToHost(loopbackFirst(host), port);
+        if (m_upstreamPort != 0)
+            upstream->connectToHost(QHostAddress(QHostAddress::LocalHost), m_upstreamPort);
+        else
+            upstream->connectToHost(loopbackFirst(host), port);
     }
 
     /// Darwin 27 reports a refused connect as EISCONN, so Qt never falls back
@@ -289,6 +295,7 @@ private:
     QStringList m_targets;
     bool m_sawDomain = false;
     int m_challenges = 0;
+    quint16 m_upstreamPort = 0;
     std::vector<std::unique_ptr<Session>> m_sessions;
 };
 

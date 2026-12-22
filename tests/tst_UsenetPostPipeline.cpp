@@ -354,6 +354,7 @@ private slots:
     void aRepairDiscardsWhatWasUnpackedWhileDownloading();
     void aRepairedReleaseDoesNotPublishPar2sBackupCopy();
     void anUncoveredFileOfACoveredLengthIsPublished();
+    void aCoveredFileInAnotherSpellingIsKept();
     void aCancelledJobLeavesItsFilesInPlace();
     void aFailedStagingPutsTheFilesBack();
     void anObfuscatedReleaseIsNamedFromPar2WhileItDownloads();
@@ -2125,6 +2126,40 @@ void tst_UsenetPostPipeline::anUncoveredFileOfACoveredLengthIsPublished()
     }
     sources.sort();
     QCOMPARE(sources, (QStringList{QStringLiteral("One.bin"), QStringLiteral("Two.bin")}));
+#endif
+}
+
+// macOS, Windows: "Movie.bin" is the "movie.bin" the set covers. It was deleted as a stale copy of itself.
+void tst_UsenetPostPipeline::aCoveredFileInAnotherSpellingIsKept()
+{
+#ifndef EMULE_HAVE_PAR2
+    QSKIP("built without libpar2-turbo");
+#else
+    eMule::testing::TempDir tmp;
+    const QString work = tmp.filePath(QStringLiteral("work"));
+    QVERIFY(QDir().mkpath(work));
+    const QByteArray movie = noise(24000, 5);
+    const QDir dir(work);
+    QVERIFY(writeFile(dir.filePath(QStringLiteral("movie.bin")), movie));
+    QVERIFY(createPar2Set(work, QStringLiteral("Rel"), {QStringLiteral("movie.bin")}, 4000, 4));
+    QVERIFY(QFile::rename(dir.filePath(QStringLiteral("movie.bin")), dir.filePath(QStringLiteral("x.tmp"))));
+    QVERIFY(QFile::rename(dir.filePath(QStringLiteral("x.tmp")), dir.filePath(QStringLiteral("Movie.bin"))));
+    if (!QFile::exists(dir.filePath(QStringLiteral("movie.bin"))))
+        QSKIP("a case-sensitive file system");
+
+    UsenetPostJob job;
+    job.itemId = QStringLiteral("item");
+    job.workDir = work;
+    job.destDir = tmp.filePath(QStringLiteral("dest"));
+    job.renameEnabled = false;
+
+    UsenetPostProcessor processor;
+    QSignalSpy finished(&processor, &UsenetPostProcessor::finished);
+    processor.process(job);
+    const auto result = finished.first().at(0).value<UsenetPostResult>();
+    QVERIFY2(result.success, qPrintable(result.message));
+    QCOMPARE(result.staged.size(), 1);
+    QCOMPARE(readFile(result.staged.first().stagedPath), movie);
 #endif
 }
 

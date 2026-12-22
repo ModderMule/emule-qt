@@ -69,8 +69,11 @@ enum class AppDir {
 /// Asks the disk.
 [[nodiscard]] bool atOrBelowOnDisk(const QString& root, const QString& path);
 
-/// Whether @p dir is the config folder or its ed3k subtree (keys, tokens, passwords), by any
-/// spelling or link. Other subfolders are not: with --config, incoming may sit there.
+/// The folders below the config folder that hold keys, tokens and passwords.
+[[nodiscard]] const QStringList& appSecretFolders();
+
+/// Whether @p dir is the config folder or one of appSecretFolders() with its subtree, by any
+/// spelling or link. Other subfolders are not: with --config, incoming and temp may sit there.
 [[nodiscard]] bool holdsAppSecrets(const QString& configDir, const QString& dir);
 
 /// Free disk space in bytes on the volume containing @p path.

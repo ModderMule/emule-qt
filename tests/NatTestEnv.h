@@ -48,6 +48,7 @@ public:
     uint32 udpSeenIP = 0;             // udpSeenIPv4()
     Address publicIPv6 = Address::fromString(QStringLiteral("2a00:1450:4001:800::1"));
     bool isProxied = false;
+    bool proxyIPv6 = false;           // proxyReachesIPv6()
     bool isFirewalled = true;
     bool isKadConnected = false;
     bool isEnabled = true;
@@ -123,8 +124,9 @@ public:
     [[nodiscard]] uint32 ourPublicIPv4() const override { return publicIPv4; }
     [[nodiscard]] uint32 serverSeenIPv4() const override { return serverSeenIP; }
     [[nodiscard]] uint32 udpSeenIPv4() const override { return udpSeenIP; }
-    [[nodiscard]] Address ourPublicIPv6() const override { return publicIPv6; }
+    [[nodiscard]] Address ourPublicIPv6() const override { return isProxied ? Address() : publicIPv6; }
     [[nodiscard]] bool proxied() const override { return isProxied; }
+    [[nodiscard]] bool proxyReachesIPv6() const override { return isProxied && proxyIPv6; }
     [[nodiscard]] bool firewalled() const override { return isFirewalled; }
     [[nodiscard]] bool kadConnected() const override { return isKadConnected; }
     [[nodiscard]] bool enabled() const override { return isEnabled; }

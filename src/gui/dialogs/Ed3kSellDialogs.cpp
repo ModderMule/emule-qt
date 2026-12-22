@@ -271,8 +271,10 @@ void Ed3kIssuePassDialog::run(QWidget* parent, IpcClient* ipc, const QCborArray&
 {
     if (!ipc)
         return;
+    const QPointer<IpcClient> client(ipc);   // the dialog runs an event loop
+    const QPointer<QWidget> where(parent);
     Ed3kIssuePassDialog d(sales, scope, passDays, parent);
-    if (d.exec() != QDialog::Accepted)
+    if (d.exec() != QDialog::Accepted || !client || !where)
         return;
     IpcMessage req(IpcMsgType::IssueEd3kPass);
     QCborArray scopes;

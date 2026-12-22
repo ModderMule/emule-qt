@@ -81,6 +81,8 @@ void AddNzbUrlDialog::onAccepted()
         ScrollMessageBox::warning(self, tr("Add NZB from URL"),
                              tr("These links could not be added:\n\n%1")
                                  .arg(failures->join(QLatin1Char('\n'))));
+        if (!self)
+            return;   // gone while the message was open
 
         // Everything that worked is queued, so leaving it in the box would
         // re-add it on a retry. Only the lines still to fix stay.
@@ -156,6 +158,8 @@ void AddNzbUrlDialog::onAccepted()
                        "", static_cast<int>(alreadyHave->size()))
                         .arg(alreadyHaveReasons->join(QLatin1Char('\n'))),
                     QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes;
+            if (!self)
+                return;
             if (!again || !self->m_ipc) {
                 finish();
                 return;
@@ -176,7 +180,7 @@ void AddNzbUrlDialog::onAccepted()
                     msg.append(paused);
                     return msg;
                 },
-                self, finish, onEach);
+                self, [finish] { QTimer::singleShot(0, qApp, finish); }, onEach);   // as above: off the reply's stack
             });
         },
         onEach);

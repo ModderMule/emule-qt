@@ -239,6 +239,8 @@ private:
 
     void installLogForwarder();
     void removeLogForwarder();
+    /// The last step of stop(): every queued file write lands; says what it waits for.
+    void waitForFileWrites();
     static void logMessageHandler(QtMsgType type, const QMessageLogContext& context,
                                   const QString& msg);
 

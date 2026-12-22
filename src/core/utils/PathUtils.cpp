@@ -20,6 +20,7 @@
 #include <QThread>
 #include <QThreadPool>
 
+#include <algorithm>
 #include <filesystem>
 #include <system_error>
 #include <utility>
@@ -288,11 +289,21 @@ bool atOrBelowOnDisk(const QString& root, const QString& path)
     return false;
 }
 
+const QStringList& appSecretFolders()
+{
+    // node keys; router keys; tracker URLs with passkeys; NZBs and archive passwords
+    static const QStringList folders{QStringLiteral("ed3k"), QStringLiteral("I2P"), QStringLiteral("BT"),
+                                     QStringLiteral("Usenet")};
+    return folders;
+}
+
 bool holdsAppSecrets(const QString& configDir, const QString& dir)
 {
     if (configDir.isEmpty() || dir.isEmpty())
         return false;
-    return sameOnDisk(configDir, dir) || atOrBelowOnDisk(QDir(configDir).filePath(QStringLiteral("ed3k")), dir);
+    return sameOnDisk(configDir, dir) || std::ranges::any_of(appSecretFolders(), [&](const QString& sub) {
+        return atOrBelowOnDisk(QDir(configDir).filePath(sub), dir);
+    });
 }
 
 std::uint64_t freeDiskSpace(const QString& path)

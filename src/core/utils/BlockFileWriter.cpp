@@ -3,6 +3,7 @@
 /// @brief Block writes into part files on one worker thread, off the main thread.
 
 #include "utils/BlockFileWriter.h"
+#include "utils/ShutdownFlag.h"
 
 #include <QDir>
 #include <QFile>
@@ -10,8 +11,22 @@
 #include <QMetaObject>
 
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 namespace eMule {
+
+namespace {
+struct Retired {
+    std::mutex mutex;
+    std::vector<std::unique_ptr<BlockFileWriter>> writers;
+};
+Retired& retired()
+{
+    static Retired r;
+    return r;
+}
+} // namespace
 
 BlockFileWriter::BlockFileWriter(QObject* context)
     : m_context(context)
@@ -21,14 +36,7 @@ BlockFileWriter::BlockFileWriter(QObject* context)
 
 BlockFileWriter::~BlockFileWriter()
 {
-    {
-        std::lock_guard lock(m_mutex);
-        m_stop = true;
-        // removes still run: a part file let go of must not stay
-        const auto dropped = std::ranges::remove_if(m_jobs, [](const Job& j) { return j.kind != Kind::Remove; });
-        m_jobs.erase(dropped.begin(), dropped.end());
-    }
-    m_wake.notify_all();
+    endSoon();
     if (m_thread.joinable())
         m_thread.join();
 }
@@ -59,6 +67,70 @@ void BlockFileWriter::discard(const QString& path)
     }
     m_idle.wait(lock, [&] { return m_writing != path && !m_open.contains(path); });
     m_bytes.erase(path);
+}
+
+void BlockFileWriter::dropQueued(const QString& path)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        const auto dropped = std::ranges::remove_if(m_jobs, [&path](const Job& j) {
+            return j.path == path && (j.kind == Kind::Write || j.kind == Kind::Barrier);
+        });
+        m_jobs.erase(dropped.begin(), dropped.end());
+        if (m_writing == path && m_writingBytes > 0)
+            m_bytes[path] = m_writingBytes;
+        else
+            m_bytes.erase(path);
+        if (m_open.contains(path) && m_writing != path)
+            m_jobs.push_front(Job{.path = path, .kind = Kind::Close});
+    }
+    m_wake.notify_one();
+}
+
+void BlockFileWriter::retire(std::unique_ptr<BlockFileWriter> writer)
+{
+    if (!writer || !shuttingDown())
+        return;   // its destructor waits
+    writer->endSoon();
+    Retired& r = retired();
+    std::lock_guard lock(r.mutex);
+    r.writers.push_back(std::move(writer));
+}
+
+bool BlockFileWriter::waitRetired(std::chrono::milliseconds limit)
+{
+    const auto until = std::chrono::steady_clock::now() + limit;
+    Retired& r = retired();
+    std::lock_guard lock(r.mutex);
+    while (!r.writers.empty()) {
+        BlockFileWriter& w = *r.writers.back();
+        {
+            std::unique_lock wait(w.m_mutex);
+            if (!w.m_idle.wait_until(wait, until, [&w] { return w.m_ended; }))
+                return false;
+        }
+        r.writers.pop_back();
+    }
+    return true;
+}
+
+QStringList BlockFileWriter::retiredPaths()
+{
+    Retired& r = retired();
+    std::lock_guard lock(r.mutex);
+    QStringList out;
+    for (const auto& w : r.writers) {
+        std::lock_guard wait(w->m_mutex);
+        if (w->m_writing)
+            out << *w->m_writing;
+        for (const QString& path : w->m_open)
+            if (!out.contains(path))
+                out << path;
+        for (const Job& job : w->m_jobs)
+            if (!out.contains(job.path))
+                out << job.path;
+    }
+    return out;
 }
 
 void BlockFileWriter::flush(const QString& path)
@@ -120,6 +192,18 @@ std::uint64_t BlockFileWriter::queuedBytes() const
     for (const auto& [path, bytes] : m_bytes)
         sum += bytes;
     return sum;
+}
+
+void BlockFileWriter::endSoon()
+{
+    {
+        std::lock_guard lock(m_mutex);
+        m_stop = true;
+        // removes still run: a part file let go of must not stay
+        const auto dropped = std::ranges::remove_if(m_jobs, [](const Job& j) { return j.kind != Kind::Remove; });
+        m_jobs.erase(dropped.begin(), dropped.end());
+    }
+    m_wake.notify_all();
 }
 
 void BlockFileWriter::run()
@@ -188,7 +272,9 @@ void BlockFileWriter::run()
     lock.unlock();
     m_files.clear();   // worker only, closed without the lock
     lock.lock();
+    m_open.clear();
     m_writing.reset();
+    m_ended = true;
     m_idle.notify_all();
 }
 

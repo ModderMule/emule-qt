@@ -392,9 +392,17 @@ sides, IPv4 blocked). All three nodes must know it; any older one = behaviour as
   own. An aMule source never dials, so nothing else would connect the two.
 - Source: the first punch from the requester's IPv6 endpoint gets a handoff at once, once per
   attempt; the 2 s repeats go on.
-- Proxy on: neither `0x01` nor `0x02` is sent. It carries IPv4 only, and the endpoint would
-  show the address it hides. The `0x11` handoff itself still carries our IPv6.
-- Test: `docker/kad/kadnet.py --nat-test-v6`.
+- Proxy on: our IPv6 is named nowhere (no `0x01`, no `0x02`, the `0x11` handoff goes without
+  address), no NAT-T UDP goes to an IPv6 address, no IPv6 `PR_NAT` registration: our UDP does not
+  go through the proxy and would show the address it hides. IPv4 as before.
+- Proxy with IPv6: the peer's IPv6 from its `0x11` is dialled by TCP through the proxy, at once
+  and whatever our role (the peer has no address of ours to dial). "With IPv6" = the proxy
+  carried a connection to a public IPv6 address before in this run (`proxyReachesIPv6()`).
+  ToDo: SOCKS5 UDP ASSOCIATE, then the UDP side could use such a proxy too.
+- The buddy has the block only from a refresh, so not in the first 45 s after the `0x51` that
+  found it (refresh gap above). A rendezvous in that window goes the old way.
+- Test: `docker/kad/kadnet.py --nat-test-v6`. 2026-12-22: 25 MiB with IPv4 blocked and IPv6
+  firewalled on both sides; the same rig with the daemon before this change timed out.
 
 ### Direct UDP (Kad type 6 + `nat`)
 

@@ -4,6 +4,7 @@
 #include "TestHelpers.h"
 
 #include "utils/BlockFileWriter.h"
+#include "utils/ShutdownFlag.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -33,6 +34,7 @@ private slots:
     void sizeOf_tellsAfterTheQueuedOnes();
     void remove_leavesNoBytesCounted();
     void discard_closesTheFile();
+    void retire_landsAfterTheOwnerWent();
     void remove_heldFileGoesOnceFree();
     void remove_heldFileWrittenAgainStays();
 };
@@ -319,6 +321,36 @@ void TestBlockFileWriter::discard_closesTheFile()
 #else
     QSKIP("looks at file descriptors");
 #endif
+}
+
+// a shutdown: the owner goes at once, the write in progress and the removes still land
+void TestBlockFileWriter::retire_landsAfterTheOwnerWent()
+{
+    setShuttingDown(true);
+    const auto unflag = qScopeGuard([] { setShuttingDown(false); });
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("r.part"));
+    const QString gone = dir.filePath(QStringLiteral("gone.part"));
+    { QFile f(gone); QVERIFY(f.open(QIODevice::WriteOnly)); }
+    constexpr qint64 kBig = 64 * 1024 * 1024;
+    bool told = false;
+    {
+        QObject owner;
+        auto w = std::make_unique<BlockFileWriter>(&owner);
+        w->write(path, 0, QByteArray(kBig, 'x'), [&told](const QString&) { told = true; });
+        QTRY_VERIFY(QFile::exists(path));   // in progress, or just done
+        w->write(path, kBig, QByteArray(1024, 'y'), {});
+        w->dropQueued(path);
+        w->remove(gone);
+        BlockFileWriter::retire(std::move(w));
+    }
+    while (!BlockFileWriter::waitRetired(std::chrono::seconds(20)))
+        QFAIL("still writing");
+    QVERIFY(BlockFileWriter::retiredPaths().isEmpty());
+    QVERIFY(QFileInfo(path).size() >= kBig);
+    QVERIFY(!QFile::exists(gone));
+    QCoreApplication::processEvents();
+    Q_UNUSED(told)   // only if it landed before the owner went
 }
 
 QTEST_MAIN(TestBlockFileWriter)

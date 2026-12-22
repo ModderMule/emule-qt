@@ -3,6 +3,7 @@
 
 #include "TestHelpers.h"
 #include "transfer/UploadDiskIOThread.h"
+#include "utils/ShutdownFlag.h"
 
 #include <QElapsedTimer>
 #include <QSemaphore>
@@ -43,6 +44,7 @@ private slots:
     void stalledDrive_doesNotHoldUpTheOthers();
     void releaseClient_doesNotWaitForAStalledRead();
     void driveOf_mountTable();
+    void shutdown_leavesAStalledReadBehind();
 };
 
 void tst_UploadDiskIOThread::construction_defaults()
@@ -469,6 +471,45 @@ void tst_UploadDiskIOThread::releaseClient_doesNotWaitForAStalledRead()
     stall.release();
     QTRY_COMPARE_WITH_TIMEOUT(rig.ready.count(), 2, 3000);
     QCOMPARE(rig.payload(1), QByteArray(EMBLOCKSIZE, 'b'));
+}
+
+// The core stops: nobody needs that read (was: joined, 17 s on a cloud mount)
+void tst_UploadDiskIOThread::shutdown_leavesAStalledReadBehind()
+{
+    QTemporaryDir dir;
+    const QString path = writeBlocks(dir, QStringLiteral("left.bin"), 1);
+    // leaked as the core does: the worker still uses them
+    auto* thread = new UploadDiskIOThread;
+    auto* entered = new QSemaphore;
+    auto* stall = new QSemaphore;
+    auto* over = new QSemaphore;
+    thread->setBeforeReadHook([=](const QString&) {
+        entered->release();
+        (void)stall->tryAcquire(1, 20'000);
+        over->release();
+    });
+    QSignalSpy ready(thread, &UploadDiskIOThread::blockPacketsReady);
+    QSignalSpy error(thread, &UploadDiskIOThread::readError);
+    UpDownClient client;
+    BlockReadRequest req;
+    req.filePath = path;
+    req.client = &client;
+    req.endOffset = EMBLOCKSIZE;
+    thread->queueBlockRead(req);
+    QVERIFY(entered->tryAcquire(1, 3000));
+
+    setShuttingDown(true);
+    const auto unflag = qScopeGuard([] { setShuttingDown(false); });
+    QVERIFY(!UploadDiskIOThread::leftReads());
+    QElapsedTimer timer;
+    timer.start();
+    thread->endThread();
+    QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
+    QVERIFY(UploadDiskIOThread::leftReads());
+    stall->release();
+    QVERIFY(over->tryAcquire(1, 3000));
+    QTest::qWait(200);
+    QCOMPARE(ready.count() + error.count(), 0);   // it ends quietly
 }
 
 void tst_UploadDiskIOThread::driveOf_mountTable()

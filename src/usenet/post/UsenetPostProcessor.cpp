@@ -11,6 +11,7 @@
 #include "prefs/Preferences.h"
 #include "queue/UsenetQueueItem.h"
 #include "utils/Log.h"
+#include "utils/PathUtils.h"
 
 #include <QDir>
 #include <QFile>
@@ -245,8 +246,8 @@ void removePar2Backups(const QStringList& backups)
     const auto uniform = [](const QByteArray& d) { return d.isEmpty() || d.count(d.front()) == d.size(); };
     const qint64 blocks = (size + kBlock - 1) / kBlock;
     const qint64 samples = std::min(blocks, kMaxBlocks);
-    int same = 0;
-    int different = 0;
+    qint64 same = 0;
+    qint64 different = 0;
     for (qint64 i = 0; i < samples; ++i) {
         const qint64 at = i * blocks / samples * kBlock;
         if (!a.seek(at) || !b.seek(at))
@@ -257,7 +258,8 @@ void removePar2Backups(const QStringList& backups)
             continue;
         ++(left == right ? same : different);
     }
-    return same > different;
+    // was: one equal block (a header) was enough, two mostly empty files counted as copies
+    return same > different && same >= std::min<qint64>(4, (samples + 1) / 2);
 }
 
 /// Delete copies of a covered file that are sitting under some other name.
@@ -300,6 +302,15 @@ void removeStaleCopiesOfCoveredFiles(const QString& par2Path, const QString& dir
     if (coveredNames.isEmpty())
         return;
 
+    // by identity, asked before a delete only: on macOS and Windows "Movie.rar" is the covered
+    // "movie.rar", and a name may come in another Unicode form.
+    // was: compared by name alone, the one good copy was deleted
+    const auto isNamedFile = [&dir](const QSet<QString>& wanted, const QFileInfo& fi) {
+        return std::ranges::any_of(wanted, [&](const QString& name) {
+            return sameOnDisk(fi.absoluteFilePath(), QDir(dir).filePath(name));
+        });
+    };
+
     for (const QFileInfo& fi : QDir(dir).entryInfoList(QDir::Files | QDir::NoDotAndDotDot)) {
         if (coveredNames.contains(fi.fileName()) || keep.contains(fi.fileName()))
             continue;
@@ -324,6 +335,8 @@ void removeStaleCopiesOfCoveredFiles(const QString& par2Path, const QString& dir
         // file, merely misnamed, and deleting it would destroy the release.
         const QString good = QFileInfo(of).fileName();
         if (!QFileInfo::exists(QDir(dir).filePath(good)))
+            continue;
+        if (isNamedFile(coveredNames, fi) || isNamedFile(keep, fi))
             continue;
 
         if (QFile::remove(fi.absoluteFilePath())) {
@@ -547,6 +560,7 @@ void UsenetPostProcessor::process(const UsenetPostJob& job)
     for (const Par2Set& set : sets)
         coveredByAny += set.covered;
     QList<UsenetPostJob::SetBlocks> shortExtras;
+    QStringList goodIndexes;
     for (qsizetype n = 0; n < sets.size(); ++n) {
         const bool main = n == 0;
         const QString& index = sets.at(n).index;
@@ -628,7 +642,14 @@ void UsenetPostProcessor::process(const UsenetPostJob& job)
             for (const UsenetPostJob::SetBlocks& v : job.recoveryLeft)
                 left += v.setName == setName ? v.blocks : 0;
             if (job.mayFetchMore && left >= check.blocksStillNeeded())
-                shortExtras.append({setName, check.blocksStillNeeded()});
+            {
+                // two sets may share a name: one request, the larger; a later round asks again
+                const auto same = std::ranges::find(shortExtras, setName, &UsenetPostJob::SetBlocks::setName);
+                if (same == shortExtras.end())
+                    shortExtras.append({setName, check.blocksStillNeeded()});
+                else
+                    same->blocks = std::max(same->blocks, check.blocksStillNeeded());
+            }
             else
                 warn(check.outcome);
             continue;
@@ -666,6 +687,7 @@ void UsenetPostProcessor::process(const UsenetPostJob& job)
             if (!main && !repaired.ok() && repaired.outcome != Par2Outcome::Cancelled) {
                 // it may have written some of them
                 par2Repaired = true;
+                result.repaired = true;
                 warn(repaired.outcome);
                 continue;
             }
@@ -687,11 +709,13 @@ void UsenetPostProcessor::process(const UsenetPostJob& job)
             return;
         }
 
-        // The set is good now, so every file it covers is on disk under its own
-        // name — and anything else that is a copy of one is a leftover of the
-        // repair, not part of the release.
-        removeStaleCopiesOfCoveredFiles(index, job.workDir, coveredByAny);
+        goodIndexes.append(index);
     }
+    // These sets are good now, so every file they cover is on disk under its own
+    // name — and anything else that is a copy of one is a leftover of the
+    // repair, not part of the release. After all sets: a later one names its files first.
+    for (const QString& index : std::as_const(goodIndexes))
+        removeStaleCopiesOfCoveredFiles(index, job.workDir, coveredByAny);
     if (!shortExtras.isEmpty()) {
         result.needsMoreBlocks = true;
         result.par2Outcome = Par2Outcome::NeedMoreBlocks;   // no verdict yet

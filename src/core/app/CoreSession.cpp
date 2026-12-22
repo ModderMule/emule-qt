@@ -458,6 +458,8 @@ void CoreSession::shutdownUploadPipeline()
         theApp.uploadBandwidthThrottler = nullptr;
 
     m_uploadQueue.reset();
+    if (UploadDiskIOThread::leftReads())
+        (void)m_uploadDiskIO.release();   // a read on a slow drive still uses it
     m_uploadDiskIO.reset();
     m_uploadThrottler.reset();
     m_sharedFileList.reset();

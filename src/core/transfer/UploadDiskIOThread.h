@@ -61,7 +61,12 @@ public:
     UploadDiskIOThread(const UploadDiskIOThread&) = delete;
     UploadDiskIOThread& operator=(const UploadDiskIOThread&) = delete;
 
+    /// Ends the workers. While the core stops, a read still on a slow drive is left behind
+    /// after kLeaveReadMs: nobody needs it. This object must then never be deleted
+    /// (leftReads()) and the process ends with _Exit.
     void endThread();
+    /// A read of this process was left behind.
+    [[nodiscard]] static bool leftReads();
     void wakeUp();
 
     /// Queue a block read for the given client/file.
@@ -81,6 +86,7 @@ public:
     /// A read still running this long is logged while it runs.
     static constexpr uint64 kStuckReadMs = 5000;
     static constexpr uint64 kSlowReadLogGapMs = 60'000;
+    static constexpr uint64 kLeaveReadMs = 500;
 
     /// A reader unused this long is closed. Settable for tests.
     void setIdleCloseMs(uint64 ms) { m_idleCloseMs.store(ms); }
@@ -166,6 +172,7 @@ private:
         // The read in progress, m_mutex
         QString readPath;
         uint64 readStartTick = 0;   // 0: none
+        bool inDisk = false;        // in the drive's hands: touches nothing of the core
         bool stuckLogged = false;
         // Slow-read log throttle, worker only
         uint64 lastSlowLogTick = 0;
@@ -192,6 +199,7 @@ private:
 
     std::mutex m_mutex;                        // lanes and their queues
     std::condition_variable m_condition;       // housekeeping
+    std::condition_variable m_readEnded;       // for endThread()
     std::vector<std::unique_ptr<Lane>> m_lanes;
     std::atomic<bool> m_run{true};
     std::atomic<int> m_busyLanes{0};

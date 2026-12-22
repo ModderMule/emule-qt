@@ -1675,6 +1675,15 @@ void tst_SharedFileList::configFolder_isNeverShared()
         QVERIFY(!shared.shouldBeShared(config, secret, false));
         QVERIFY(!shared.shouldBeShared(config, secret, /*mustBeShared=*/true));
         QVERIFY(!shared.shouldBeShared(QFileInfo(key).absolutePath(), key, false));
+        // router keys, tracker passkeys, archive passwords; the folder as a share of its own too
+        for (const QString& sub : appSecretFolders()) {
+            const QString dir = config + u'/' + sub;
+            const QString file = writeFile(dir + QStringLiteral("/deep"), QStringLiteral("x.dat"), QByteArray(640, 'x'));
+            QVERIFY2(!shared.shouldBeShared(QFileInfo(file).absolutePath(), file, false), qPrintable(sub));
+            QVERIFY2(holdsAppSecrets(config, dir) && holdsAppSecrets(config, dir + QStringLiteral("/deep")), qPrintable(sub));
+        }
+        QVERIFY(!holdsAppSecrets(config, config + QStringLiteral("/Incoming")));
+        thePrefs.setSharedDirs({env.shareDir, config, config + QStringLiteral("/Usenet/deep"), config + QStringLiteral("/BT/deep")});
         RESCAN(shared, reload());
         QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, flat), 10000);
         QVERIFY(!sharedAt(shared, secret));
@@ -1694,6 +1703,21 @@ void tst_SharedFileList::configFolder_isNeverShared()
         QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, flat), 10000);
         QTest::qWait(300);   // the tree walk
         QCOMPARE(shared.getCount(), 1);
+    }
+#endif
+#ifndef Q_OS_WIN
+    // links to single secrets in a folder that is shared
+    {
+        const QString toPrefs = QDir(env.shareDir).filePath(QStringLiteral("leak1.bin"));
+        const QString toKey = QDir(env.shareDir).filePath(QStringLiteral("leak2.bin"));
+        QVERIFY(QFile::link(secret, toPrefs) && QFile::link(key, toKey));
+        KnownFileList knownFiles;
+        SharedFileList shared(&knownFiles);
+        RESCAN(shared, reload());
+        QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, flat), 10000);
+        QTest::qWait(300);
+        QCOMPARE(shared.getCount(), 1);
+        QVERIFY(QFile::remove(toPrefs) && QFile::remove(toKey));
     }
 #endif
     // incoming inside the config folder

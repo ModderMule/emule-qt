@@ -533,12 +533,14 @@ void Ed3kSetsDialog::enterPass(QWidget* parent, IpcClient* ipc)
 {
     if (!ipc)
         return;
+    const QPointer<IpcClient> client(ipc);   // the input box runs an event loop
+    const QPointer<QWidget> where(parent);
     bool ok = false;
     const QString link = QInputDialog::getText(parent, tr("Enter ed3k Pass"), tr("ed3k:pass link or voucher:"), QLineEdit::Normal,
                                                Clipboard::firstLink(QLatin1StringView("ed3k:pass?")), &ok)
                              .trimmed();
-    if (ok && !link.isEmpty())
-        addPassLink(parent, ipc, link);
+    if (ok && !link.isEmpty() && client && where)
+        addPassLink(where, client, link);
 }
 
 std::optional<Ed3kSetsDialog::FollowChoice> Ed3kSetsDialog::askFollow(QWidget* parent, IpcClient* ipc, const QString& text,

@@ -190,6 +190,7 @@ protected:
     /// Set while onError() is called for a Qt socket error; the handler takes it.
     std::optional<QAbstractSocket::SocketError> m_socketErrorInFlight;
     mutable QString m_peerText;   ///< peerText()
+    bool m_dialsPublicIPv6 = false;   ///< connectToPeer() target
 
 private:
     // --- Internal send implementation ---

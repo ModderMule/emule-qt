@@ -70,6 +70,8 @@ void PasteLinksDialog::onAccepted()
                 ScrollMessageBox::warning(self, tr("Invalid Links"),
                     tr("The following links could not be parsed:\n\n%1")
                         .arg(result.invalid.join(QLatin1Char('\n'))));
+                if (!self)
+                    return;   // gone while the message was open
             }
 
             // Skipped links report themselves — the importer logs each one and, for a single

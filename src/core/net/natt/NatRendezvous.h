@@ -209,6 +209,8 @@ public:
     /// Peer crypt bits to apply to @p attempt; false (and the attempt failed) when one
     /// side requires obfuscation the other cannot do.
     bool applyPeerCrypt(Attempt& attempt, uint8 cryptOptions);
+    /// NAT-T datagrams may go to @p addr.
+    [[nodiscard]] bool udpAllowed(const Address& addr) const;
 
     /// Snapshot for tests and logging.
     [[nodiscard]] std::vector<const Attempt*> attempts() const;

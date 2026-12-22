@@ -270,6 +270,9 @@ void Ed3kProxyBuyer::setConfig(const Config& c)
         if (b->phase == Phase::TooLarge)
             b->stopped = false;
         b->capUntil = 0;
+        // samples off while the link's piece was fetched: told now, not after kVouchS
+        if (b->rootUntold && !m_config.samples)
+            b->verifyUntil = now();
     }
     tick();
 }
@@ -2024,9 +2027,6 @@ void Ed3kProxyBuyer::sample(Buy& b)
             cancelOwn(b);
         if (b.root && !b.proofOnly)
             (void)vouch(b);
-        // samples off while the link's piece was fetched: told now, not after kVouchS
-        if (b.rootUntold && !b.vouching)
-            b.verifyUntil = now();   // tick()
         return;
     }
     b.plan.planSamples(random(), connected(b), ownCan(b), std::uint32_t(now() / 86'400));

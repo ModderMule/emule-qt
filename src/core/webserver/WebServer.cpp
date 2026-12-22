@@ -2493,7 +2493,7 @@ QString WebServer::resolveIncomingPath(const IncomingDirs& dirs, const QString& 
         return {};
     // keys, tokens and passwords; with --config incoming itself may sit in the config folder
     const auto isConfig = [&](const QString& path) {
-        return atOrBelowOnDisk(QDir(dirs.config).filePath(QStringLiteral("ed3k")), path)
+        return holdsAppSecrets(dirs.config, path)
             || (atOrBelowOnDisk(dirs.config, path)
                 && (sameOnDisk(dirs.config, root) || !atOrBelowOnDisk(dirs.config, root)));
     };

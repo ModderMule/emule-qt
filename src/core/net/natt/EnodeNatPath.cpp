@@ -42,6 +42,8 @@ QByteArray EnodeNatPath::frame(uint8 opcode, const QByteArray& payload)
 
 Endpoint EnodeNatPath::natEndpoint(bool ipv6) const
 {
+    if (ipv6 && env().proxied())
+        return {};   // our IPv6 stays hidden from the server too
     const Endpoint learned = learnedEndpoint(ipv6);
     return learned.address().isNull() ? defaultNatEndpoint(ipv6) : learned;
 }

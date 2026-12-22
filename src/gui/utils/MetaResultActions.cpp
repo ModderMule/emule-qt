@@ -365,7 +365,7 @@ void MetaResultActions::sendDownload(quint32 searchID, const Row& row, int categ
                 const bool again = QMessageBox::question(
                     self->m_parent, tr("Download"), tr("%1\n\nDownload it again?").arg(reason),
                     QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes;
-                if (again)
+                if (again && self)
                     self->sendDownload(searchID, row, category, true, model);
                 return;
             }
@@ -517,10 +517,21 @@ void MetaResultActions::fetchAndAddTorrent(quint32 searchID, const Row& row)
             for (const QCborValue& v : data.value(QStringLiteral("rowFiles")).toArray())
                 wanted.append(int(v.toInteger(-1)));
         }
-        if (!Ed2kLinkImporter::sendTorrentFile(name, content, self->m_parent, wanted)
-            && !viaMagnet(QStringLiteral("empty torrent")))
-            self->warn(tr("Could not add \"%1\": the torrent is empty.").arg(row.name));
-    }, viaMagnet);
+        // one event-loop turn: the handler may ask or warn, never inside the reply's own stack
+        QTimer::singleShot(0, self, [self, row, viaMagnet, name, content, wanted] {
+            if (self && !Ed2kLinkImporter::sendTorrentFile(name, content, self->m_parent, wanted)
+                && !viaMagnet(QStringLiteral("empty torrent")) && self)
+                self->warn(tr("Could not add \"%1\": the torrent is empty.").arg(row.name));
+        });
+    }, [self, row, viaMagnet](const QString& reason) {
+        if (!self || row.magnet.isEmpty())
+            return false;
+        QTimer::singleShot(0, self, [self, row, viaMagnet, reason] {
+            if (!viaMagnet(reason) && self)
+                self->warn(tr("Could not download \"%1\": %2").arg(row.name, reason));
+        });
+        return true;
+    });
 }
 
 void MetaResultActions::fetchAndOpenContainer(quint32 searchID, const Row& row)

@@ -152,6 +152,7 @@ public:
 
     bool ready = true;           ///< false: like JD before the Java probe ends
     QStringList openSteps;       ///< open() sends these status events first
+    int timerS = 0;              ///< open() waits out a hoster's countdown first
     bool holdAfterSteps = false; ///< open() stops after its steps (a plugin stuck on a captcha)
     QSet<QString> puzzleUrls;    ///< open() asks an image puzzle; no answer ends needsUser{skipped}
     QSet<QString> downHosts;     ///< accountCheck(): no answer
@@ -314,6 +315,13 @@ public:
             w.seconds = 3600;
             later(t, w);
             return t;
+        }
+        if (timerS > 0) {
+            ResolverEvent w;
+            w.kind = ResolverEvent::Kind::Wait;
+            w.text = QStringLiteral("timer");
+            w.seconds = std::uint64_t(timerS);
+            later(t, w);
         }
         for (const QString& step : std::as_const(openSteps)) {
             ResolverEvent st;
@@ -1645,15 +1653,23 @@ private slots:
     {
         QTest::addColumn<bool>("honest");
         QTest::addColumn<bool>("resumes");
-        QTest::newRow("true claim") << true << true;
-        QTest::newRow("true claim, no resume at the hoster") << true << false;
-        QTest::newRow("false claim") << false << true;
+        QTest::addColumn<bool>("sameSize");
+        QTest::addColumn<bool>("timer");
+        QTest::newRow("true claim") << true << true << true << false;
+        QTest::newRow("true claim, no resume at the hoster") << true << false << true << false;
+        QTest::newRow("false claim") << false << true << true << false;
+        // was: completed unchecked
+        QTest::newRow("false claim, another size") << false << true << false << false;
+        // was: given up at the hoster's countdown, completed unchecked
+        QTest::newRow("false claim, a countdown first") << false << true << true << true;
     }
     void claim_wholeFromEd3kIsComparedWithTheLink()
     {
         using S = Ed3kHosterJoin::State;
         QFETCH(bool, honest);
         QFETCH(bool, resumes);
+        QFETCH(bool, sameSize);
+        QFETCH(bool, timer);
         SameNet net;
         const QString url = QStringLiteral("https://fake.example/s/claimed");
         Rig r;
@@ -1666,6 +1682,8 @@ private slots:
         if (!honest)
             for (char& c : told)
                 c = char(c ^ 0x5a);
+        if (!sameSize)
+            told.chop(told.size() / 3);
         QVERIFY(net.publish(url, told));
         const auto root = test::localHashOf(told).root;
         const auto ids = r.join->addLinks(url);
@@ -1677,6 +1695,7 @@ private slots:
         QVERIFY(f.open(QIODevice::WriteOnly) && f.write(told) == told.size());
         f.close();
         r.resolver.holdAfterSteps = false;
+        r.resolver.timerS = timer ? 1 : 0;
         test::LocalSharer sharer(net.keeper, net.dir.path());
         sharer.start();
         QVERIFY(sharer.shareFile(path, told));
@@ -2427,7 +2446,7 @@ private slots:
         QVERIFY(r.join->item(ids[0])->file.startsWith(r.tmp.filePath(QStringLiteral("temp"))));
         r.prefs.extract = false;
         r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
-        QCOMPARE(r.join->item(ids[0])->reason, Ed3kHosterJoin::Reason::None);
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->item(ids[0])->reason, Ed3kHosterJoin::Reason::None, 5000);
         QCOMPARE(QFileInfo(r.join->item(ids[0])->file).absolutePath(),
                  QDir(r.tmp.filePath(QStringLiteral("incoming"))).absolutePath());
     }
@@ -3953,6 +3972,7 @@ private slots:
         local.start();
         QVERIFY(local.shareFile(r.tmp.filePath(QStringLiteral("nothing.bin")), data, false));
         r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+        r.resolver.holdAfterSteps = true;   // no bytes of the link: what is there came from the copy
         r.join->setResolver(&r.resolver);
         r.prefs.enabled = true;
         r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
@@ -4320,7 +4340,7 @@ private slots:
         QVERIFY(QDir().rename(temp, off));
         r.resolver.stallAt = 0;
         r.join->resume(ids[0]);
-        QCOMPARE(r.state(ids[0]), Ed3kHosterJoin::State::Failed);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Failed, 5000);   // slow disk: asked on a worker
         QCOMPARE(r.join->item(ids[0])->missing, temp);
         QDir(temp).removeRecursively();
         QVERIFY(QDir().rename(off, temp));
@@ -4678,6 +4698,103 @@ private slots:
         QCOMPARE(files.size(), qsizetype(kFiles));
         eMule::BackgroundFileWriter::instance().flush();
         QVERIFY(QDir(temp).entryList({QStringLiteral("*.hoster.part*")}, QDir::Files).isEmpty());
+    }
+
+    /// a slow volume: listing an archive's folder and deleting its volumes run on workers; the
+    /// deleted volume's link stays published
+    void extract_slowDiskDeletesArchives()
+    {
+        const auto fast = qScopeGuard([was = Ed3kHosterJoin::setSlowDiskForTests(true)] {
+            (void)Ed3kHosterJoin::setSlowDiskForTests(was);
+        });
+        Rig r;
+        const QString zip = r.tmp.filePath(QStringLiteral("src.zip"));
+        QVERIFY(writeZip(zip, {{QStringLiteral("only.txt"), QByteArray("x")}}));
+        QFile zf(zip);
+        QVERIFY(zf.open(QIODevice::ReadOnly));
+        r.resolver.data = zf.readAll();
+        r.resolver.fileName = QStringLiteral("one.zip");
+        r.prefs.deleteArchives = true;
+        QVERIFY(r.start(true));
+        // two sets in one folder: the second waits for the first one's volumes to go
+        const auto a = r.join->addLinks(QStringLiteral("https://fake.example/z/s1"), QStringLiteral("Slow"));
+        QCOMPARE(a.size(), 1);
+        const auto b = r.join->addLinks(QStringLiteral("https://fake.example/z/s2"), {}, r.join->item(a[0])->packageId);
+        QCOMPARE(b.size(), 1);
+        for (const quint32 id : {a[0], b[0]}) {
+            QTRY_COMPARE_WITH_TIMEOUT(r.join->item(id)->reason, Ed3kHosterJoin::Reason::Unpacked, 60000);
+            QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(r.join->item(id)->file), 5000);
+        }
+        QCOMPARE(QDir(r.tmp.filePath(QStringLiteral("incoming/Slow"))).entryList(QDir::Files).size(), 2);
+        QCOMPARE(r.join->deletedCount(), std::size_t(1));   // one root
+    }
+
+    /// a slow volume: done files moved to one folder keep their date and get a name each
+    void move_slowDiskDoneSameNames()
+    {
+        const auto fast = qScopeGuard([was = Ed3kHosterJoin::setSlowDiskForTests(true)] {
+            (void)Ed3kHosterJoin::setSlowDiskForTests(was);
+        });
+        Rig r;
+        r.resolver.data = content(300 * 1024);
+        r.resolver.fileName = QStringLiteral("clip.bin");
+        QVERIFY(r.start(true));
+        std::vector<std::pair<QString, QString>> relocated;
+        r.join->setRelocatedHook([&](const QString& from, const QString& to) { relocated.emplace_back(from, to); });
+        QList<quint32> ids;
+        for (const char* n : {"m1", "m2", "m3"}) {
+            // a folder each: every file has the same name there
+            const auto one = r.join->addMirrored({{QStringLiteral("https://fake.example/f/") + QString::fromLatin1(n)}}, {}, 0, {}, {},
+                                                 false, r.tmp.filePath(QString::fromLatin1(n)));
+            QCOMPARE(one.size(), 1);
+            ids << one[0];
+        }
+        const QDateTime date = QDateTime::fromSecsSinceEpoch(1'700'000'000);
+        for (const quint32 id : std::as_const(ids)) {
+            QTRY_COMPARE_WITH_TIMEOUT(r.state(id), Ed3kHosterJoin::State::Complete, 60000);
+            QFile f(r.join->item(id)->file);
+            QCOMPARE(QFileInfo(f).fileName(), QStringLiteral("clip.bin"));
+            QVERIFY(f.open(QIODevice::ReadWrite));
+            QVERIFY(f.setFileTime(date, QFileDevice::FileModificationTime));
+        }
+        const QString dest = r.tmp.filePath(QStringLiteral("disk2"));
+        for (const quint32 id : std::as_const(ids))
+            QCOMPARE(r.join->moveTo(id, dest), QString());
+        QCOMPARE(r.join->moveTo(ids[0], dest), QStringLiteral("busy"));
+        QSet<QString> files;
+        for (const quint32 id : std::as_const(ids)) {
+            QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(r.join->item(id)->file).absolutePath(), QDir::cleanPath(dest), 10000);
+            QCOMPARE(r.join->item(id)->movePermille, -1);
+            const QFileInfo fi(r.join->item(id)->file);
+            QCOMPARE(fi.size(), qint64(r.resolver.data.size()));
+            QCOMPARE(fi.lastModified(), date);
+            files.insert(fi.filePath());
+        }
+        QCOMPARE(files.size(), ids.size());
+        QCOMPARE(relocated.size(), std::size_t(ids.size()));
+    }
+
+    /// a slow volume: an item removed from the list whose file is there keeps its links, one
+    /// whose file is gone does not
+    void remove_slowDiskFileGone()
+    {
+        const auto fast = qScopeGuard([was = Ed3kHosterJoin::setSlowDiskForTests(true)] {
+            (void)Ed3kHosterJoin::setSlowDiskForTests(was);
+        });
+        Rig r;
+        r.resolver.data = content(300 * 1024);
+        QVERIFY(r.start(true));
+        const quint32 kept = r.completeOne(QStringLiteral("https://fake.example/f/rk"));
+        const quint32 gone = r.completeOne(QStringLiteral("https://fake.example/f/rg"));
+        QVERIFY(kept != 0 && gone != 0);
+        QVERIFY(QFile::remove(r.join->item(gone)->file));
+        r.join->remove(gone, false);
+        QVERIFY(!r.join->item(gone));
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->sharedLinks(gone).isEmpty(), 5000);
+        r.join->remove(kept, false);
+        QVERIFY(!r.join->item(kept));
+        QTest::qWait(500);
+        QVERIFY(!r.join->sharedLinks(kept).isEmpty());
     }
 
     /// background scans: a stop() before the scan is in drops it; no start, nothing taken up

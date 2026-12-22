@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file BackgroundFileWriter.h
-/// @brief Atomic file writes on one worker thread, off the main thread.
+/// @brief Atomic file writes on worker threads, off the main thread.
 ///
 /// QSaveFile::commit() syncs and renames: seconds on a busy disk, and the core's main
 /// thread stood still meanwhile (report 23: resume data, ed3k joins). Writes queue here
@@ -16,7 +16,9 @@
 #include <QStringList>
 
 #include <array>
+#include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <map>
@@ -47,6 +49,9 @@ public:
     void write(const QString& path, QByteArray data, WriteFn fn);
     /// The same, the bytes made by @p produce on the worker.
     void writeProduced(const QString& path, ProduceFn produce, WriteFn fn);
+    /// write() that waits for every write queued before it, like removeLater(): @p fn takes
+    /// something away that an earlier write replaces elsewhere (a move).
+    void writeAfterOthers(const QString& path, QByteArray data, WriteFn fn);
     /// What is queued or being written for @p path; nullopt: nothing, the file is current.
     /// A produced job is made on the caller's thread for this.
     [[nodiscard]] std::optional<QByteArray> pending(const QString& path) const;
@@ -61,6 +66,10 @@ public:
     void discardUnder(const QString& dir);
     /// Waits until everything queued is written; what could not be removed yet gets one more try.
     void flush();
+    /// flush() for @p limit at most; false: outstanding() is still to do.
+    [[nodiscard]] bool flushFor(std::chrono::milliseconds limit);
+    /// What is queued or being done, by path; those being done first.
+    [[nodiscard]] QStringList outstanding() const;
     /// Waits until what is queued for @p path is written: a reader of the file itself
     void flush(const QString& path);
     /// Waits until what is queued for every path under the folder @p dir is written; the
@@ -99,23 +108,37 @@ private:
         QByteArray data{};
         ProduceFn produce{};   ///< set: data is made from it
         WriteFn fn{};
+        bool afterOthers = false;    ///< waits for the writes queued before it, on every temp lane
+        std::uint64_t seq = 0;       ///< place in the queue
     };
 
     /// One worker: the download folders' files have their own, a slow temp drive must not
-    /// hold up the config.
+    /// hold up the config. Several of them, by file: one call stuck on a cloud mount for
+    /// 67 s held up all the others.
     struct Lane {
         std::condition_variable wake;   ///< work came, or stop
         std::deque<QString> order;      ///< paths in queue order
         std::optional<QString> writing;
         Job writingJob;                 ///< what `writing` writes, for pending()
         bool dropped = false;           ///< discard() of `writing`: no more retries
+        bool heldBack = false;          ///< its first job waits for another lane's write
         LateRemovals late;              ///< could not be removed yet
         std::thread thread;
     };
 
+    /// The lane of @p path: a part file and all beside it (.met, .bak, .hash) share one, in order.
     [[nodiscard]] Lane& laneOf(const QString& path);
     [[nodiscard]] const Lane& laneOf(const QString& path) const;
     void enqueue(const QString& path, Job job);
+    /// Lock held: the first job of @p lane takes files away, and a write queued before it on
+    /// another lane is still out.
+    [[nodiscard]] bool mustWait(const Lane& lane) const;
+    /// Lock held: nothing queued, being done or due.
+    [[nodiscard]] bool allDone() const;
+    /// Lock held: held removals get their next try now.
+    void hurryRemovals();
+    /// Lock held: a job ended or was dropped.
+    void noteProgress();
     /// Lock held: forgets what is queued for @p path and ends the retries of its write.
     void dropQueued(const QString& path);
 
@@ -133,7 +156,9 @@ private:
     std::map<QString, Job> m_jobs;    ///< queued, by path
     std::set<QString> m_failed;      ///< last write failed, nothing newer queued
     bool m_stop = false;
-    std::array<Lane, 2> m_lanes;      ///< config, temp
+    std::uint64_t m_seq = 0;
+    static constexpr std::size_t kTempLanes = 8;
+    std::array<Lane, 1 + kTempLanes> m_lanes;   ///< config, then temp; those start with their first job
 };
 
 } // namespace eMule

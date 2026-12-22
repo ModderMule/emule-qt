@@ -6691,8 +6691,16 @@ void UsenetQueue::finishMoves()
     for (const auto& job : std::vector(m_moves)) {
         if (job->done.tryAcquire(1, deadline))
             moveDone(job);
-        else
+        else {
             logUsenetWarning(QStringLiteral("Usenet: the move of %1 still runs, not waited for").arg(job->id));
+            // moveItem() paused it for the move only. was: saved as paused, the next start left it so
+            if (ItemRuntime* rt = runtimeFor(job->id); rt && rt->moving && !job->from.isEmpty() && !job->dropFiles
+                && rt->resumeAfterMove && rt->item->status == UsenetItemStatus::Paused
+                && rt->item->stopReason == UsenetStopReason::None) {
+                rt->item->status = UsenetItemStatus::Queued;
+                rt->item->stalledReason.clear();
+            }
+        }
     }
     // still waiting for articles or a hash, no copy begun: moveItem() paused it for that.
     // was: saved as paused, the next start left it so
@@ -6748,7 +6756,8 @@ void UsenetQueue::finishMove(const QString& id, const QString& from, const QStri
     const bool resume = std::exchange(rt->resumeAfterMove, false);
     emit itemChanged(id);
     emit itemMoved(id);
-    if (resume)
+    // a failed item whose move the stop broke off stays failed. was: queued again
+    if (resume && (m_running || error.isEmpty() || rt->item->status != UsenetItemStatus::Failed))
         resumeItem(id, ResumeIntent::User);
     if (!m_running)
         return;   // stopping: no unpack or post-processing starts; the next start seals (onTick)

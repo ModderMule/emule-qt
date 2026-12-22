@@ -37,6 +37,7 @@
 #include "utils/StorageWatch.h"
 #include "utils/BlockFileWriter.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -773,6 +774,12 @@ private:
     [[nodiscard]] QStringList storageOf(const Entry& e) const;
     /// Stats now: true and noted (Item::missing) when @p e's storage is not available.
     bool noteIfStorageGone(Entry& e);
+    /// The same, on a slow volume looked up on a worker.
+    void noteStorageLater(Entry& e);
+    /// storageOf(), or the folder of an unfinished item's file.
+    [[nodiscard]] QStringList storageNeeds(const Entry& e) const;
+    /// @p entry (of StorageWatch) of @p e is not available: noted and logged.
+    void noteMissing(Entry& e, const QString& entry);
     void onMatched(Entry& e, const ResolverEvent& ev);
     void lookUp(Entry& e);
     void onAliasFound(const ::ed3k::event::AliasFound& found);
@@ -949,6 +956,25 @@ private:
     /// A file beside a finished part file goes; no wait on a slow volume.
     void removeBeside(const QString& path);
     QString moveComplete(Entry& e, const QString& dir);
+    /// Where a done file goes: a free name, the file's date (to keep over a copy); or why not.
+    struct Place {
+        QString to;
+        QDateTime date;
+        QString error;
+    };
+    /// A done file is at @p to (its item, if still there); before the save.
+    using MoveEnded = std::function<void(Entry* e, const QString& to)>;
+    /// Moves the done file of @p e into @p dir. All on workers when either end is a slow volume,
+    /// errors logged then; else why not. @p renames: at once where a rename does it.
+    QString moveDone(Entry& e, const QString& dir, bool renames, MoveEnded ended);
+    /// The Place in @p dir for @p from, on a worker; its name is taken (m_moveTargets) from then on.
+    void findPlace(const QString& from, const QString& dir, std::function<void(const Place&)> next);
+    void moveDoneEnded(quint32 id, const QString& from, const Place& p, bool held, const QString& error,
+                       const MoveEnded& ended);
+    void beginMove(Entry& e);
+    static void endMove(Entry& e);
+    /// A small file to a new place, also across volumes; false: not there, @p from gone.
+    static bool carryFile(const QString& from, const QString& to);
     /// "Move to" of an archive waiting for its set: unpacks into @p dest; moved to the
     /// hoster-archives folder of dest's disk (@p tempDir adopted if it has none), else stays.
     QString moveWaitingArchive(Entry& e, const QString& tempDir, const QString& dest, QString* folder);
@@ -971,9 +997,22 @@ private:
     /// Where archives wait for their unpack: <first temp>/hoster-archives/<package or "_">.
     [[nodiscard]] QString archiveDirOf(const Item& it) const;
     /// Starts the next archive set whose volumes are all done (one unpack at a time).
-    void queueUnpacks();
+    /// On a slow volume the folder is listed on a worker first, then @p listed has it.
+    struct ListedSets {
+        QString dir;
+        QList<quint32> ids;   ///< the set's items when asked
+        QString gone;         ///< storage entry not available: not listed
+        QList<Ed3kHosterUnpack::Set> sets;
+    };
+    void queueUnpacks(const ListedSets* listed = nullptr);
+    void listSets(const QString& dir, const QList<quint32>& ids, const QStringList& needs);
     /// Retired items whose file left incoming: links withdrawn, item dropped.
     void dropGoneRetired();
+    void dropRetired(const QList<quint32>& gone);
+    /// alias.md §3: a volume deleted after unpacking, its records still out.
+    [[nodiscard]] bool volumeDeleted(const Entry& e) const;
+    /// The unpacked @p volumes and then @p dir, if empty, go.
+    void dropVolumes(const QString& dir, const QStringList& volumes);
     /// alias.md §3 "Deleted file": the items of @p volumes, deleted after unpacking, keep their
     /// links' ALIAS records (rechecked as before) for deletedDays().
     void keepDeletedVolumes(const QStringList& volumes);
@@ -982,6 +1021,8 @@ private:
     /// recheckHours says (0: never, or over 168 h); results come to onRechecked.
     void checkDeleted(qint64 now) override;
     void onUnpacked(const HosterUnpackResult& r);
+    /// @p gone: failed for this storage entry, not available.
+    void unpackEnded(const HosterUnpackResult& r, const QString& gone);
     /// Extraction switched off: archives waiting in Temp go to incoming as they are.
     void releaseArchives();
     void published(const QStringList& files);
@@ -995,6 +1036,9 @@ private:
     void beginProxy(Entry& e);
     void startProxy(Entry& e, const std::optional<::ed3k::Root>& root, std::uint64_t size,
                     const std::vector<::ed3k::Key32>& publishers, std::uint32_t sites = 0);
+    /// startProxy() once its part file was looked for.
+    void startBuy(Entry& e, bool partThere, const std::optional<::ed3k::Root>& root, std::uint64_t size,
+                  const std::vector<::ed3k::NodeId>& nodes, std::uint32_t sites);
     /// A Hoster log line when a proxy download gets to another phase.
     void logProxyPhase(Entry& e, int phase, const QString& arg, qint64 until);
     void onProxyPhase(quint32 id, int phase, const QString& arg, qint64 until);
@@ -1176,6 +1220,10 @@ private:
     QSet<QString> m_scanUnknown;        ///< listed, not read yet, in no index
     bool m_scanListed = false;          ///< every folder of the scan
     QHash<QString, QString> m_landing;  ///< key → target of a move into incoming; in pending.json
+    QSet<QString> m_moveTargets;        ///< names moveDone() gives, not all there yet
+    QSet<QString> m_droppingDirs;       ///< archive folders with volumes being deleted
+    bool m_listingSets = false;         ///< listSets() waits for its worker
+    bool m_retiredLooking = false;      ///< dropGoneRetired() too
     static inline bool s_slowDiskForTests = false;
     QString m_incomingDir;
     std::map<quint32, std::unique_ptr<Entry>> m_items;
@@ -1291,8 +1339,8 @@ private:
     std::function<void(const QString&)> m_knownFileWrong;
     /// A limited login's traffic left counts this long for new downloads, then it is asked again
     qint64 m_trafficTtlMs = 5 * 60 * 1000;
-    /// block writes off the main thread; last: its worker stops before the rest goes
-    BlockFileWriter m_writer{this};
+    /// block writes off the main thread; let go of first (~Ed3kHosterJoin)
+    std::unique_ptr<BlockFileWriter> m_writer = std::make_unique<BlockFileWriter>(this);
 };
 
 } // namespace eMule::ed3k

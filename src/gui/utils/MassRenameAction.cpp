@@ -26,8 +26,10 @@ void run(QWidget* parent, IpcClient* ipc, QList<MassRenameDialog::Item> items,
     for (const auto& it : items)
         oldNames.insert(it.hash, it.name);
 
+    const QPointer<IpcClient> client(ipc);   // the dialog runs an event loop
+    const QPointer<QWidget> guard(parent);
     MassRenameDialog dlg(std::move(items), ipc, parent);
-    if (dlg.exec() != QDialog::Accepted || dlg.renames().isEmpty())
+    if (dlg.exec() != QDialog::Accepted || dlg.renames().isEmpty() || !client || !guard)
         return;
 
     QCborArray pairs;
@@ -36,8 +38,7 @@ void run(QWidget* parent, IpcClient* ipc, QList<MassRenameDialog::Item> items,
     Ipc::IpcMessage msg(Ipc::IpcMsgType::RenameFiles);
     msg.append(pairs);
 
-    QPointer<QWidget> guard(parent);
-    ipc->sendRequest(std::move(msg), [guard, oldNames, refresh](const Ipc::IpcMessage& resp) {
+    client->sendRequest(std::move(msg), [guard, oldNames, refresh](const Ipc::IpcMessage& resp) {
         if (!guard || !IpcFeedback::checkOrWarn(resp, guard, QCoreApplication::translate("MassRenameAction", "Mass Rename")))
             return;
         QStringList failed;

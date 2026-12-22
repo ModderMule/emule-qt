@@ -365,7 +365,8 @@ void CollectionCreateDialog::sendSave(bool overwrite)
                 if (QMessageBox::warning(self, tr("Collection"),
                                          tr("Do you want to replace existing file?"),
                                          QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-                    == QMessageBox::Yes)
+                        == QMessageBox::Yes
+                    && self)
                 {
                     self->sendSave(true);
                 }

@@ -51,6 +51,9 @@ CONFIG_DIR = "/root/eMuleQt/Config"
 # and an unverified node never serves as a buddy (10 nodes: none did).
 NAT_TEST_NODES = 20
 NAT_TEST_FILE = "kadnat-test.bin"
+# A node refreshes its buddy at the earliest 45 s after its last request to it
+# (kBuddyRefreshGapMs). Only a refresh carries its IPv6 endpoint.
+BUDDY_REFRESH_GAP = 50
 # ARP table limits for --raise-arp-limit. The table is one per Docker host,
 # shared by all containers; N nodes can need N*(N-1) entries, the default
 # hard limit is 1024.
@@ -493,23 +496,30 @@ def run_nat_test(args, v6_punch: bool) -> int:
 
     file_hash = ed2k_hash(test_file)
 
+    buddy_seen = 0.0
+
     def buddy_published():
-        # Test file's own publish (not testfile*.txt), buddy type, stored by a node
+        nonlocal buddy_seen
+        # Test file's own publish (not testfile*.txt), after the buddy: until then the source
+        # holds publishing back, so this record names the buddy. Replies = stored by nodes.
         kad = node_file(src, "emulecored_Kad.log")
         at = kad.rfind("Kad: buddy set")
         if at < 0:
             return None
+        buddy_seen = buddy_seen or time.monotonic()
         tail = kad[at:]
-        for sid in re.findall(rf"Started StoreFile search (\d+) for {file_hash}", tail):
-            if (re.search(rf"search {sid}: PUBLISH_SOURCE_REQ .*srcType=[35]", tail)
-                    and f"target={file_hash}" in tail):
-                return "yes"
-        return None
+        started = tail.find(f"publishing source for {NAT_TEST_FILE}")
+        if started < 0:
+            return None
+        return re.search(rf"\(StoreFile {file_hash[:8]}\) ended after .* [1-9]\d* publish replies",
+                         tail[started:])
 
     if not wait_until("buddy + source publish", buddy_published, args.buddy_timeout):
         return nat_fail(args, "the source never published with a buddy")
     kad = node_file(src, "emulecored_Kad.log")
     stamp(re.findall(r"Kad: buddy set.*", kad)[-1].strip())
+    if v6_punch:
+        time.sleep(max(0.0, buddy_seen + BUDDY_REFRESH_GAP - time.monotonic()))
     stamp(f"source published with its buddy after {time.monotonic() - t_start:.0f}s; adding {link}")
 
     t0 = time.monotonic()

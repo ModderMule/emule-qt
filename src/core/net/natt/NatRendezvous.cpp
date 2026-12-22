@@ -126,7 +126,8 @@ NatRendezvous::~NatRendezvous() = default;
 
 bool NatRendezvous::hasDataPath()
 {
-    return theApp.hasConfidentPublicIPv6() || quicAvailable();
+    return quicAvailable() || (theApp.natRendezvous ? theApp.natRendezvous->m_env->canDialIPv6()
+                                                    : theApp.hasConfidentPublicIPv6());
 }
 
 bool NatRendezvous::quicAvailable()
@@ -136,7 +137,7 @@ bool NatRendezvous::quicAvailable()
 
 bool NatRendezvous::hasDataPathNow() const
 {
-    return !m_env->ourPublicIPv6().isNull() || m_env->quicAvailable();
+    return m_env->canDialIPv6() || m_env->quicAvailable();
 }
 
 void NatRendezvous::setPath(std::unique_ptr<NatPath> replacement)
@@ -351,7 +352,7 @@ Attempt* NatRendezvous::acceptNotice(PathKind kind, const PeerInfo& peer, const 
         endpointKnown(*existing, peerUdp, peerTcpPort);
         return existing;
     }
-    if (peerUdp.port() == 0 || !m_env->admit(peerUdp.address())) {
+    if (peerUdp.port() == 0 || !udpAllowed(peerUdp.address())) {
         logDebug([&]() -> QString { return QStringLiteral("NAT-T: %1 notice for %2 dropped (endpoint %3)")
                      .arg(QLatin1StringView(pathName(kind)), peerKey(peer), peerUdp.toString()); });
         why = NoticeRefusal::Endpoint;
@@ -384,7 +385,7 @@ void NatRendezvous::endpointKnown(Attempt& a, const Endpoint& udp, uint16 tcpPor
 {
     if (a.finished)
         return;
-    if (udp.port() == 0 || !m_env->admit(udp.address())) {
+    if (udp.port() == 0 || !udpAllowed(udp.address())) {
         fail(a, QStringLiteral("bad peer endpoint %1").arg(udp.toString()));
         return;
     }
@@ -557,6 +558,12 @@ void NatRendezvous::wantFastTick()
         m_fastTimer.start();
 }
 
+bool NatRendezvous::udpAllowed(const Address& addr) const
+{
+    // our UDP bypasses the proxy: over IPv6 it would show the address nobody was told
+    return m_env->admit(addr) && !(addr.isIPv6() && m_env->proxied());
+}
+
 bool NatRendezvous::applyPeerCrypt(Attempt& a, uint8 cryptOptions)
 {
     a.peer.cryptOptions = cryptOptions;
@@ -632,7 +639,7 @@ void NatRendezvous::evaluateDial(Attempt& a)
         return;
     // a peer whose handoff says no QUIC: TCP/IPv6 or nothing
     const bool quic = m_env->quicAvailable() && !a.peerNoQuic;
-    const bool v6Both = a.peerHandoffSeen && !a.peerIPv6.isNull() && !m_env->ourPublicIPv6().isNull();
+    const bool v6Both = a.peerHandoffSeen && !a.peerIPv6.isNull() && m_env->canDialIPv6();
     // A punched IPv6 UDP endpoint (PR_NAT SYNC_IPV6) passes stateful IPv6 firewalls,
     // a TCP/IPv6 connect may not: QUIC first, TCP/IPv6 as the fallback.
     if (quic && a.peerUdp6.port() != 0) {
@@ -660,6 +667,12 @@ void NatRendezvous::evaluateTcpDial(Attempt& a, bool fallback)
 {
     if (a.dialed)
         return;
+    // behind a proxy we named no IPv6: the peer cannot dial us, whatever its role
+    if (m_env->proxied()) {
+        if (!m_env->peerConnected(a))
+            dial(a);
+        return;
+    }
     // A 30-byte 0x61 names the dialer (ed2k-server#39); both sides of such a pair obey it.
     if (a.serverRole == 1)
         return;

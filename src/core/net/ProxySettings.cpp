@@ -6,6 +6,19 @@
 
 namespace eMule {
 
+namespace {
+
+/// "type host:port" of the proxy last seen to reach IPv6
+QString g_ipv6Proxy;
+
+[[nodiscard]] QString proxyKey(const ProxySettings& s)
+{
+    return s.useProxy ? QStringLiteral("%1 %2:%3").arg(QString::number(s.type), s.host.toLower(), QString::number(s.port))
+                      : QString();
+}
+
+} // namespace
+
 QNetworkProxy toNetworkProxy(const ProxySettings& settings)
 {
     if (!settings.useProxy)
@@ -53,6 +66,17 @@ QNetworkProxy toNetworkProxy(const ProxySettings& settings, const QString& host)
     if (bypassesProxy(host))
         return QNetworkProxy(QNetworkProxy::NoProxy);
     return toNetworkProxy(settings);
+}
+
+void noteProxyReachedIPv6(const ProxySettings& settings)
+{
+    if (settings.useProxy)
+        g_ipv6Proxy = proxyKey(settings);
+}
+
+bool proxyReachesIPv6(const ProxySettings& settings)
+{
+    return settings.useProxy && g_ipv6Proxy == proxyKey(settings);
 }
 
 } // namespace eMule

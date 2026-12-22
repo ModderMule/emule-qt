@@ -1,12 +1,15 @@
 /// @file tst_EMSocket.cpp
 /// @brief Tests for EMSocket — packet framing over loopback TCP.
 
+#include "FakeProxyServer.h"
 #include "TestHelpers.h"
 #include "net/EMSocket.h"
 #include "net/SendBufferSizer.h"
 #include "net/StreamTransport.h"
 #include "app/AppContext.h"
 #include "net/Packet.h"
+#include "net/ProxySettings.h"
+#include "prefs/Preferences.h"
 #include "transfer/UploadBandwidthThrottler.h"
 #include "utils/Opcodes.h"
 
@@ -102,6 +105,7 @@ class tst_EMSocket : public QObject {
 
 private slots:
     void singlePacketFraming();
+    void proxiedIPv6Dial_provesTheProxyHasIPv6();
     void multiplePacketsInOneRead();
     void partialPacketReassembly();
     void partialPacket_reportsReceiveProgress();
@@ -1325,6 +1329,48 @@ void tst_EMSocket::transport_lossReachesTheSocket()
     QTRY_COMPARE(gone.count(), 1);
     QCOMPARE(b.state(), QAbstractSocket::UnconnectedState);
     QCOMPARE(b.lastErrorCode, int(QAbstractSocket::RemoteHostClosedError));
+}
+
+void tst_EMSocket::proxiedIPv6Dial_provesTheProxyHasIPv6()
+{
+    using eMule::testing::FakeProxyServer;
+    const int oldType = thePrefs.proxyType();
+    const QString oldHost = thePrefs.proxyHost();
+    const uint16 oldPort = thePrefs.proxyPort();
+    const auto restore = qScopeGuard([&] {
+        thePrefs.setProxyType(oldType);
+        thePrefs.setProxyHost(oldHost);
+        thePrefs.setProxyPort(oldPort);
+    });
+    QTcpServer peer;
+    QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+    for (const auto kind : {FakeProxyServer::Kind::Socks5, FakeProxyServer::Kind::HttpConnect}) {
+        FakeProxyServer proxy(kind);
+        proxy.setUpstreamPort(peer.serverPort());
+        thePrefs.setProxyType(kind == FakeProxyServer::Kind::Socks5 ? PROXYTYPE_SOCKS5 : PROXYTYPE_HTTP11);
+        thePrefs.setProxyHost(QStringLiteral("127.0.0.1"));
+        thePrefs.setProxyPort(proxy.start());
+        const ProxySettings route = thePrefs.proxySettings();
+
+        const auto dial = [&](const char* to) {
+            TestEMSocket socket;
+            socket.initProxySupport(route);
+            QSignalSpy up(&socket, &QTcpSocket::connected);
+            socket.connectToPeer(Address::fromString(QString::fromLatin1(to)), 4662);
+            return up.wait(5000);
+        };
+        QVERIFY(dial("8.8.8.8"));
+        QVERIFY(!proxyReachesIPv6(route));   // IPv4 proves nothing
+        QVERIFY(dial("2a00:1450:4001:800::1"));
+        QVERIFY(proxyReachesIPv6(route));
+
+        ProxySettings other = route;
+        other.host = QStringLiteral("192.0.2.1");
+        QVERIFY(!proxyReachesIPv6(other));
+        other = route;
+        other.useProxy = false;
+        QVERIFY(!proxyReachesIPv6(other));
+    }
 }
 
 QTEST_MAIN(tst_EMSocket)

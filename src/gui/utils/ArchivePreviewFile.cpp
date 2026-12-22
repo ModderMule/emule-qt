@@ -428,8 +428,10 @@ void extract(IpcClient* ipc, const ExtractRequest& request, bool remoteDisk, QWi
     static QString s_lastFolder;
     if (s_lastFolder.isEmpty())
         s_lastFolder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    const QPointer<IpcClient> client(ipc);   // the folder dialog runs an event loop
+    const QPointer<QWidget> window(parent);
     const QString chosen = folderPicker()(parent, s_lastFolder);
-    if (chosen.isEmpty())
+    if (chosen.isEmpty() || !client || !window)
         return;
     s_lastFolder = chosen;
     // a folder of its own, named as the archive: nothing there is overwritten
@@ -442,7 +444,7 @@ void extract(IpcClient* ipc, const ExtractRequest& request, bool remoteDisk, QWi
         QMessageBox::warning(parent, title(), QCoreApplication::translate("ArchivePreviewFile", "Cannot write %1").arg(QDir::toNativeSeparators(dir.filePath(name))));
         return;
     }
-    requestExtract(ipc, request, dir.filePath(name), remoteDisk, parent);
+    requestExtract(client, request, dir.filePath(name), remoteDisk, window);
 }
 
 QString folderName(const QString& archiveName)

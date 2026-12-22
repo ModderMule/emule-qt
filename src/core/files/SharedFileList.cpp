@@ -812,7 +812,10 @@ bool SharedFileList::shouldBeShared(const ShareRules& rules, const QString& dirP
 
     const QString dirKey = pathKey(dirPath);
     if (!rules.configDir.isEmpty()
-        && (dirKey == rules.configDir || dirKey == rules.configDir + u"/ed3k" || dirKey.startsWith(rules.configDir + u"/ed3k/")))
+        && (dirKey == rules.configDir || (dirKey.startsWith(rules.configDir + u'/') && std::ranges::any_of(appSecretFolders(), [&](const QString& sub) {
+               const QString key = pathKey(QDir(rules.configDir).filePath(sub));
+               return dirKey == key || dirKey.startsWith(key + u'/');
+           }))))
         return false;   // keys, tokens and passwords, before every other rule
 
     // The incoming directory is always shared and can never be unshared, and so
@@ -2285,6 +2288,9 @@ QList<ListedFile> SharedFileList::scanDirectory(const QString& dir)
                 continue;
         }
 #endif
+        // a link to a key or the preferences: its own folder is clean, the target's is not
+        if (fi.isSymLink() && holdsAppSecrets(thePrefs.configDir(), QFileInfo(fi.canonicalFilePath()).path()))
+            continue;
         // after link resolving: ".lnk" in the list must not kill resolveShellLinks (Windows)
         if (Preferences::hasSkippedExtension(fi.fileName(), skippedExts))
             continue;

@@ -40,6 +40,12 @@ struct ProxySettings {
 /// toNetworkProxy(), NoProxy for a host bypassesProxy() keeps local.
 [[nodiscard]] QNetworkProxy toNetworkProxy(const ProxySettings& settings, const QString& host);
 
+/// A connection to a public IPv6 address went through @p settings: that proxy has IPv6.
+void noteProxyReachedIPv6(const ProxySettings& settings);
+
+/// noteProxyReachedIPv6() was called for this very proxy. Main thread, not kept over a restart.
+[[nodiscard]] bool proxyReachesIPv6(const ProxySettings& settings);
+
 /// A type Qt can only approximate, see toNetworkProxy().
 [[nodiscard]] constexpr bool isSocks4ProxyType(int type)
 {

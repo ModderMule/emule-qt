@@ -670,12 +670,13 @@ struct BtSession::Impl {
     qint64 dhtSeen = 0;        ///< this session last had DHT nodes then (unix secs); 0 = never
     bool dhtLookup = true;     ///< decided once, from the saved nodes: SOCKS5 may look up the start servers
     std::vector<lt::udp::endpoint> dhtKnown;   ///< nodes to try again without a lookup
+    qint64 dhtKnownSeen = 0;   ///< when dhtKnown was alive (unix secs); 0 = not told
     void noteSavedDht(const StateRead& st);
     /// Behind a proxy: a torrent's own DHT nodes given by name go, addresses stay (no DNS leak)
     void dropDhtNames(lt::add_torrent_params& atp) const;
     /// dhtLookup as of now: nodes found meanwhile end it
     [[nodiscard]] bool dhtLookupDue() const { return dhtLookup && dhtSeen == 0; }
-    void keepDhtNodes(const lt::dht::dht_state& state);
+    void keepDhtNodes(const lt::dht::dht_state& state, qint64 seen);
     void retryDhtNodes();
     void saveDhtState();
     /// one DHT node per listen socket (v4 + v6): routing table size per local endpoint
@@ -2003,6 +2004,7 @@ void BtSession::start(const BtSettings& settings)
     d->dhtSeen = 0;
     d->dhtLookup = true;
     d->dhtKnown.clear();
+    d->dhtKnownSeen = 0;
     std::optional<StateRead> state;
     lt::session_params params;
     if (!d->backgroundResumeReads) {
@@ -2133,8 +2135,9 @@ void BtSession::stopInBackground()
         StateRead st = readState(d->settings.stateDir, false);
         d->adoptState(st);
     }
-    // what alerts queued lands first: the writes below must not be overtaken
-    BackgroundFileWriter::instance().flush();
+    // what alerts queued lands first: the writes below must not be overtaken. Its own files:
+    // was all, 67 s behind a hoster file on a cloud mount
+    BackgroundFileWriter::instance().flushUnder(d->settings.stateDir);
     for (const auto& [id, h] : d->handles)
         d->saveResume(h, lt::torrent_handle::save_info_dict | lt::torrent_handle::only_if_modified);
 
@@ -2301,7 +2304,7 @@ void BtSession::applySettings(const BtSettings& settings)
         d->ses->pause();
     }
     if (hadDht && !settings.dht)
-        d->keepDhtNodes(d->ses->session_state(lt::session_handle::save_dht_state).dht_state);
+        d->keepDhtNodes(d->ses->session_state(lt::session_handle::save_dht_state).dht_state, d->dhtSeen);
     d->ses->apply_settings(d->pack(settings));
     // preview pieces off: the file priorities set the pieces anew
     if (wasPreviewFirst != settings.previewPiecesFirst)
@@ -4870,7 +4873,7 @@ void BtSession::Impl::noteSavedDht(const StateRead& st)
 {
     dhtLookup = BtSettingsMap::dhtNodesExpired(st.dhtSeen, QDateTime::currentSecsSinceEpoch(), settings.dhtNodesMaxAgeDays);
     if (st.dht)
-        keepDhtNodes(*st.dht);
+        keepDhtNodes(*st.dht, st.dhtSeen);
 }
 
 void BtSession::Impl::dropDhtNames(lt::add_torrent_params& atp) const
@@ -4882,10 +4885,11 @@ void BtSession::Impl::dropDhtNames(lt::add_torrent_params& atp) const
     BtSettingsMap::dropDhtNames(atp);
 }
 
-void BtSession::Impl::keepDhtNodes(const lt::dht::dht_state& state)
+void BtSession::Impl::keepDhtNodes(const lt::dht::dht_state& state, qint64 seen)
 {
     if (state.nodes.empty() && state.nodes6.empty())
         return;
+    dhtKnownSeen = seen;
     dhtKnown = state.nodes;
     dhtKnown.insert(dhtKnown.end(), state.nodes6.begin(), state.nodes6.end());
 }
@@ -4907,6 +4911,7 @@ void BtSession::Impl::saveDhtState()
 {
     const QString path = QDir(settings.stateDir).filePath(kSessionFile);
     lt::session_params state = ses->session_state(lt::session_handle::save_dht_state);
+    qint64 seen = dhtSeen;
     bool nodes = !state.dht_state.nodes.empty() || !state.dht_state.nodes6.empty();
     if (!nodes && !dhtKnown.empty()) {
         if (dhtSeen == 0)
@@ -4914,10 +4919,13 @@ void BtSession::Impl::saveDhtState()
         for (const lt::udp::endpoint& ep : dhtKnown)   // had some, then switched off
             (ep.address().is_v6() ? state.dht_state.nodes6 : state.dht_state.nodes).push_back(ep);
         nodes = true;
+        // their own time: was this session's, old nodes looked fresh and never expired
+        if (dhtKnownSeen != 0)
+            seen = dhtKnownSeen;
     }
     lt::entry e = lt::write_session_params(state, lt::session_handle::save_dht_state);
     if (nodes)
-        e[kDhtSeenKey] = dhtSeen != 0 ? dhtSeen : QDateTime::currentSecsSinceEpoch();
+        e[kDhtSeenKey] = seen != 0 ? seen : QDateTime::currentSecsSinceEpoch();
     std::vector<char> out;
     lt::bencode(std::back_inserter(out), e);
     writeAtomic(path, out);

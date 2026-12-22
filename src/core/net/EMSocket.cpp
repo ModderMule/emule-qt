@@ -191,6 +191,9 @@ void EMSocket::setConState(EMSState val)
 
 void EMSocket::onConnected()
 {
+    // NAT-T dials IPv6 peers only through a proxy known to have IPv6
+    if (m_dialsPublicIPv6 && (proxy().type() == QNetworkProxy::Socks5Proxy || proxy().type() == QNetworkProxy::HttpProxy))
+        noteProxyReachedIPv6(thePrefs.proxySettings());
     logDebug([&]() -> QString { return QStringLiteral("EMSocket::onConnected — peer=%1 fd=%2")
                  .arg(argStr(Endpoint(Address::fromQHostAddress(peerAddress()), peerPort()).toString()),
                       argStr(socketDescriptor())); });
@@ -1204,6 +1207,7 @@ QString EMSocket::peerText() const
 void EMSocket::connectToPeer(const Address& addr, uint16 port)
 {
     m_peerText = Endpoint(addr, port).toString();
+    m_dialsPublicIPv6 = addr.isIPv6() && addr.isPublicIP();
     if (BindAddress::isConfigured()) {
         // A proxied socket connects to the proxy, which the user chose as the route;
         // Qt cannot bind one anyway.

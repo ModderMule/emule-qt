@@ -16,6 +16,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -51,6 +52,17 @@ public:
     /// Drops the writes queued for @p path (no done() for them) and waits for a write of it in
     /// progress: the caller removes or moves the file next. A queued remove() stays.
     void discard(const QString& path);
+    /// discard() without the wait, for a shutdown: a write in progress still lands, the file
+    /// is closed after it.
+    void dropQueued(const QString& path);
+    /// The owner lets go of @p writer. While the core stops nobody waits: a write in progress,
+    /// the close (a mount sends its data then) and the removes go on until waitRetired().
+    /// Otherwise as its destructor. No done() after this.
+    static void retire(std::unique_ptr<BlockFileWriter> writer);
+    /// Waits for the retired ones, @p limit at most; false: some still run.
+    [[nodiscard]] static bool waitRetired(std::chrono::milliseconds limit);
+    /// The files the retired ones still work on.
+    [[nodiscard]] static QStringList retiredPaths();
     /// Waits until everything queued for @p path is written and the file closed.
     void flush(const QString& path);
     /// flush() without the wait: @p then runs once what is queued for @p path now is written
@@ -89,6 +101,8 @@ private:
     };
 
     void run();
+    /// Ends the worker once its removes are done, no wait.
+    void endSoon();
     /// One more try at a removal that is due; lock held on entry and exit.
     void retryRemoval(std::unique_lock<std::mutex>& lock);
     /// Writes @p job, lock not held; the error, empty: written.
@@ -110,6 +124,7 @@ private:
     std::set<QString> m_open;           ///< paths of m_files, for discard()
     LateRemovals m_late;                ///< could not be removed yet
     bool m_stop = false;
+    bool m_ended = false;               ///< the worker touches no file any more
     // worker only: files with writes queued, closed once none are
     std::map<QString, std::unique_ptr<QFile>> m_files;
     std::thread m_thread;

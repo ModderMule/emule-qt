@@ -34,7 +34,8 @@ namespace {
     return url.scheme() == u"http" || url.scheme() == u"https";
 }
 
-/// Error text for a failed reply; never quotes the URL when @p redact is set.
+/// Error text for a failed reply; never quotes the URL when @p redact is set. Qt names the URL only
+/// in the text of an HTTP status; without one ("Connection refused", "Host x not found") it does not.
 [[nodiscard]] QString replyError(QNetworkReply* reply, int status, bool redact)
 {
     if (redact)

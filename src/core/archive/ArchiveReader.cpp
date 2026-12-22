@@ -1155,6 +1155,8 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
                 archive_read_data_skip(ar);
             else if (!tapOnly())
                 allOk = false;
+            if (stopped())
+                return false;   // as below: the rest of the member is not unpacked
             continue;
         }
 
@@ -1258,6 +1260,9 @@ bool ArchiveReader::extractAllInto(::archive* ar, const QString& destDir)
         m_impl->extracted.append(destPath);
         if (!entryOk)
             m_impl->failed.append(destPath);
+        // the next header would unpack the rest of this member first
+        if (stopped())
+            return false;
     }
 
     // Same trap as scanEntries(): the loop condition swallowed every reason the

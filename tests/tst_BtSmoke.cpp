@@ -28,8 +28,11 @@
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <atomic>
 #include <QUrl>
 
 using namespace eMule::bt;
@@ -40,6 +43,7 @@ class tst_BtSmoke : public QObject {
 private slots:
     void constructs();
     void startStopIsIdempotent();
+    void stopWaitsForItsOwnFilesOnly();
     void bindSelectionMapsToInterfaces();
     void blockedStartsPausedThenResumes();
     void listenSocketRules();
@@ -1168,6 +1172,29 @@ void tst_BtSmoke::categoriesPersistAndRemap()
         QVERIFY(!QFileInfo::exists(QDir(stateDir).filePath(QStringLiteral("categories.json"))));
         again.stop();
     }
+}
+
+// a hoster file stuck on a cloud mount held the stop, and every save after it, for 67 s
+void tst_BtSmoke::stopWaitsForItsOwnFilesOnly()
+{
+    QTemporaryDir dir;
+    QTemporaryDir other;
+    BtSession session;
+    session.start(quietSettings(dir));
+    QSemaphore stuck;
+    std::atomic<bool> landed{false};
+    eMule::BackgroundFileWriter::instance().write(other.filePath(QStringLiteral("a.hoster.part.hash")), "x",
+                                                  [&](const QString&, const QByteArray&) {
+        (void)stuck.tryAcquire(1, 30'000);
+        landed = true;
+        return true;
+    });
+    session.stop();
+    const bool before = landed.load();
+    stuck.release();
+    eMule::BackgroundFileWriter::instance().flush();
+    QVERIFY(!before);
+    QVERIFY(landed.load());
 }
 
 // the daemon's start: resume files, sidecars and session.dat read on a worker, every id

@@ -36,15 +36,23 @@ public:
     [[nodiscard]] virtual uint8 ourConnectOptions() const = 0;
     /// Our public IPv4, ED2K wire order (Address::fromNetworkOrder), 0 if unknown.
     [[nodiscard]] virtual uint32 ourPublicIPv4() const = 0;
-    /// Confident global IPv6, null otherwise.
+    /// Confident global IPv6, null otherwise and behind a proxy: naming it would show the
+    /// address the proxy hides, and NAT-T UDP does not go through one.
+    // ToDo: SOCKS5 UDP ASSOCIATE, then NAT-T UDP could use an IPv6 proxy too
     [[nodiscard]] virtual Address ourPublicIPv6() const = 0;
-    /// A proxy is on: it carries IPv4 only, so naming our IPv6 would just show the address it hides.
     [[nodiscard]] virtual bool proxied() const { return false; }
+    /// The proxy in use carried an IPv6 connection before.
+    [[nodiscard]] virtual bool proxyReachesIPv6() const { return false; }
+    /// TCP to a peer's IPv6 can work, directly or through the proxy.
+    [[nodiscard]] bool canDialIPv6() const
+    {
+        return proxied() ? proxyReachesIPv6() : !ourPublicIPv6().isNull();
+    }
     /// Our IPv6 UDP endpoint as a Kad rendezvous names it, null when none or behind a proxy.
     // ToDo: the NAT66-mapped port once we learn one; the bound port is the fallback
     [[nodiscard]] Endpoint ourUdp6() const
     {
-        const Address v6 = proxied() ? Address() : ourPublicIPv6();
+        const Address v6 = ourPublicIPv6();
         return v6.isIPv6() && ourUdpPort() != 0 ? Endpoint(v6, ourUdpPort()) : Endpoint();
     }
     /// IPv4 the server sees our TCP session on (HighID, or OP_IDCHANGE), wire order, 0 if unknown.

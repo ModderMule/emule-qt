@@ -251,7 +251,8 @@ void AddTorrentDialog::sendAll(const QStringList& keys, const QHash<QString, QBy
                     ScrollMessageBox::warning(self, self->windowTitle(),
                                          problems->join(QStringLiteral("\n\n")));
                 }
-                self->accept();
+                if (self)
+                    self->accept();
             });
         },
         [added, problems, duplicates, titleOf](const QString& key, const Ipc::IpcMessage& reply) {

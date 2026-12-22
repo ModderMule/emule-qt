@@ -1,6 +1,6 @@
 #include "pch.h"
 /// @file BackgroundFileWriter.cpp
-/// @brief Atomic file writes on one worker thread, off the main thread.
+/// @brief Atomic file writes on worker threads, off the main thread.
 
 #include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
@@ -29,8 +29,8 @@ constexpr std::array kRetryDelays{std::chrono::milliseconds(100), std::chrono::m
 
 BackgroundFileWriter::BackgroundFileWriter()
 {
-    for (Lane& lane : m_lanes)
-        lane.thread = std::thread([this, &lane] { run(lane); });
+    Lane& config = m_lanes.front();
+    config.thread = std::thread([this, &config] { run(config); });
 }
 
 BackgroundFileWriter::~BackgroundFileWriter()
@@ -68,6 +68,11 @@ void BackgroundFileWriter::write(const QString& path, QByteArray data, WriteFn f
 void BackgroundFileWriter::writeProduced(const QString& path, ProduceFn produce, WriteFn fn)
 {
     enqueue(path, Job{.produce = std::move(produce), .fn = std::move(fn)});
+}
+
+void BackgroundFileWriter::writeAfterOthers(const QString& path, QByteArray data, WriteFn fn)
+{
+    enqueue(path, Job{.data = std::move(data), .fn = std::move(fn), .afterOthers = true});
 }
 
 std::optional<QByteArray> BackgroundFileWriter::pending(const QString& path) const
@@ -130,20 +135,35 @@ void BackgroundFileWriter::discardUnder(const QString& dir)
             lane.wake.notify_all();
         }
     }
-    m_idle.notify_all();
+    noteProgress();
     waitNotWriting(lock, under);
 }
 
 void BackgroundFileWriter::flush()
 {
     std::unique_lock lock(m_mutex);
-    for (Lane& lane : m_lanes) {
-        lane.late.hurry();
-        lane.wake.notify_all();
-    }
-    m_idle.wait(lock, [this] {
-        return m_jobs.empty() && std::ranges::none_of(m_lanes, [](const Lane& l) { return l.writing || l.late.anyDue(); });
-    });
+    hurryRemovals();
+    m_idle.wait(lock, [this] { return allDone(); });
+}
+
+bool BackgroundFileWriter::flushFor(std::chrono::milliseconds limit)
+{
+    std::unique_lock lock(m_mutex);
+    hurryRemovals();
+    return m_idle.wait_for(lock, limit, [this] { return allDone(); });
+}
+
+QStringList BackgroundFileWriter::outstanding() const
+{
+    std::lock_guard lock(m_mutex);
+    QStringList out;
+    for (const Lane& lane : m_lanes)
+        if (lane.writing)
+            out << *lane.writing;
+    for (const auto& [path, job] : m_jobs)
+        if (!out.contains(path))
+            out << path;
+    return out;
 }
 
 void BackgroundFileWriter::flush(const QString& path)
@@ -283,7 +303,10 @@ const BackgroundFileWriter::Lane& BackgroundFileWriter::laneOf(const QString& pa
 {
     // NNN.part, NNN.part.met and the source lists beside them
     const qsizetype name = std::max(path.lastIndexOf(u'/'), path.lastIndexOf(u'\\')) + 1;
-    return m_lanes[path.indexOf(QLatin1String(".part"), name) >= 0 ? 1 : 0];
+    const qsizetype part = path.indexOf(QLatin1String(".part"), name);
+    if (part < 0)
+        return m_lanes.front();
+    return m_lanes[1 + qHash(QStringView(path).sliced(name, part - name)) % kTempLanes];
 }
 
 void BackgroundFileWriter::dropQueued(const QString& path)
@@ -297,7 +320,7 @@ void BackgroundFileWriter::dropQueued(const QString& path)
         lane.dropped = true;   // a retry waiting ends now
         lane.wake.notify_all();
     }
-    m_idle.notify_all();   // a flush may wait for what was dropped
+    noteProgress();   // a flush may wait for what was dropped
 }
 
 void BackgroundFileWriter::run(Lane& lane)
@@ -313,6 +336,12 @@ void BackgroundFileWriter::run(Lane& lane)
             if (m_stop)
                 return;   // all written
             retryRemoval(lock, lane);
+            continue;
+        }
+        if (mustWait(lane)) {
+            lane.heldBack = true;   // noteProgress() wakes it
+            lane.wake.wait(lock, [&] { return !mustWait(lane); });
+            lane.heldBack = false;
             continue;
         }
         const QString path = lane.order.front();
@@ -361,7 +390,7 @@ void BackgroundFileWriter::run(Lane& lane)
         lane.writing.reset();
         lane.writingJob = {};
         lane.dropped = false;
-        m_idle.notify_all();
+        noteProgress();
     }
 }
 
@@ -382,7 +411,7 @@ void BackgroundFileWriter::retryRemoval(std::unique_lock<std::mutex>& lock, Lane
     lane.writing.reset();
     lane.writingJob = {};
     lane.dropped = false;
-    m_idle.notify_all();
+    noteProgress();
 }
 
 bool BackgroundFileWriter::writeWithRetries(std::unique_lock<std::mutex>& lock, Lane& lane, const QString& path,
@@ -432,12 +461,16 @@ void BackgroundFileWriter::enqueue(const QString& path, Job job)
             for (const QString& other : std::as_const(it->second.removes))
                 if (!job.removes.contains(other))
                     job.removes.append(other);
+            job.seq = it->second.seq;   // it keeps its place
             it->second = std::move(job);
         } else {
+            job.seq = ++m_seq;
             m_jobs.emplace(path, std::move(job));
             lane.order.push_back(path);
         }
         m_failed.erase(path);
+        if (!lane.thread.joinable())
+            lane.thread = std::thread([this, &lane] { run(lane); });
     }
     lane.wake.notify_all();   // the worker: idle, or a retry of this path that can end
 }
@@ -448,6 +481,47 @@ void BackgroundFileWriter::waitNotWriting(std::unique_lock<std::mutex>& lock,
     m_idle.wait(lock, [&] {
         return std::ranges::none_of(m_lanes, [&](const Lane& l) { return l.writing && match(*l.writing); });
     });
+}
+
+bool BackgroundFileWriter::mustWait(const Lane& lane) const
+{
+    if (&lane == &m_lanes.front() || lane.order.empty())
+        return false;
+    const auto it = m_jobs.find(lane.order.front());
+    if (it == m_jobs.end())
+        return false;
+    const Job& job = it->second;
+    if (!job.removesPath && !job.afterOthers && job.removes.isEmpty())
+        return false;
+    // the oldest job never waits: no lanes waiting for each other
+    const auto before = [&job](const Job& other) { return !other.removesPath && other.seq < job.seq; };
+    for (std::size_t i = 1; i < m_lanes.size(); ++i)
+        if (m_lanes[i].writing && before(m_lanes[i].writingJob))
+            return true;
+    return std::ranges::any_of(m_jobs, [&](const auto& j) {
+        return before(j.second) && &laneOf(j.first) != &m_lanes.front();
+    });
+}
+
+bool BackgroundFileWriter::allDone() const
+{
+    return m_jobs.empty() && std::ranges::none_of(m_lanes, [](const Lane& l) { return l.writing || l.late.anyDue(); });
+}
+
+void BackgroundFileWriter::hurryRemovals()
+{
+    for (Lane& lane : m_lanes) {
+        lane.late.hurry();
+        lane.wake.notify_all();
+    }
+}
+
+void BackgroundFileWriter::noteProgress()
+{
+    m_idle.notify_all();
+    for (Lane& lane : m_lanes)
+        if (lane.heldBack)
+            lane.wake.notify_all();
 }
 
 } // namespace eMule

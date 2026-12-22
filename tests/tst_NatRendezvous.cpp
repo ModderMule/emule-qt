@@ -129,6 +129,7 @@ private slots:
     void info_withoutPeerId_matchesSingleRequest();
     void info_unsolicited_targetDialsOnHandoff();
     void requester_dialsAfterDelay();
+    void proxied_dialsOnlyThroughAnIPv6Proxy();
     void handoff_fromStrangerOrWrongHash_dropped();
     void handoff_withoutIPv6_failsAndMarks();
     void attempt_timesOut();
@@ -338,6 +339,37 @@ void tst_NatRendezvous::info_unsolicited_targetDialsOnHandoff()
     const auto handoffs = f.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_IPV6HANDOFF);
     QCOMPARE(handoffs.size(), size_t{2});
     QCOMPARE(uint8(handoffs.back().payload[1]) & 0x02, 0x02);
+}
+
+// behind a proxy our IPv6 is never named; a peer's is dialled when the proxy has IPv6
+void tst_NatRendezvous::proxied_dialsOnlyThroughAnIPv6Proxy()
+{
+    for (const bool v6Proxy : {false, true}) {
+        HubFixture f;
+        f.env->logIn(kServerIP, kServerPort, SrvTcpFlag::LowIdHolePunch);
+        f.env->isProxied = true;
+        f.env->proxyIPv6 = v6Proxy;
+        f.env->quic = true;   // the IPv4 path stays
+        const PeerInfo peer = f.peerOnServer(77);
+        QVERIFY(f.hub->start(peer));
+        f.hub->handleServerTcp(OP_LOWID_HOLEPUNCH_INFO, info(kPeerIP, kPeerTcp, kPeerUdp, peer.hash, 77));
+        const auto handoffs = f.env->udpWith(OP_UDPRESERVEDPROT2, OP_NATT_FRAME_IPV6HANDOFF);
+        QCOMPARE(handoffs.size(), size_t{1});
+        QCOMPARE(handoffs[0].payload.size(), 25);
+        QCOMPARE(uint8(handoffs[0].payload[1]) & 0x01, 0);
+
+        // the peer cannot dial us: we do, at once, though we are the requester
+        const QByteArray h = handoff(peer.hash, 77, kPeerTcp, kPeerV6, true, 1);
+        f.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(h), uint32(h.size()), Endpoint(kPeerIP, kPeerUdp), true);
+        QCOMPARE(f.env->dials.size(), size_t(v6Proxy ? 1 : 0));
+
+        // UDP bypasses the proxy: none of it goes to an IPv6 address
+        f.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(h), uint32(h.size()), Endpoint(kPeerV6, kPeerUdp), true);
+        f.advance(1000);
+        f.advance(1000);
+        for (const auto& u : f.env->udp)
+            QVERIFY(!u.to.address().isIPv6());
+    }
 }
 
 void tst_NatRendezvous::requester_dialsAfterDelay()
