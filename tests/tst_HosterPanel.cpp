@@ -37,7 +37,6 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTabWidget>
@@ -837,53 +836,6 @@ private slots:
         QKeyEvent again(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
         QApplication::sendEvent(tree, &again);
         QVERIFY(tree->selectedItems().isEmpty());
-    }
-
-    /// a folder inside a package: the user picks the package or a new one
-    void folderInPackageAsks()
-    {
-        IpcClient ipc;
-        HosterPanel panel;
-        panel.setIpcClient(&ipc);
-        push(ipc, item(5, QStringLiteral("Folder A"), 9, QStringLiteral("Release"), 8));
-
-        int radios = -1;
-        QString first;
-        QTimer::singleShot(50, [&] {
-            auto* dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-            if (!dlg)
-                return;
-            const auto buttons = dlg->findChildren<QRadioButton*>();
-            radios = int(buttons.size());
-            if (!buttons.isEmpty())
-                first = buttons.first()->text();
-            dlg->reject();
-        });
-        IpcMessage msg(IpcMsgType::PushHosterLinks, 0);
-        msg.append(qint64(5));
-        msg.append(QCborArray{QCborMap{{QStringLiteral("url"), QStringLiteral("https://a.test/x")},
-                                       {QStringLiteral("name"), QStringLiteral("x.bin")}}});
-        emit ipc.hosterLinksExpanded(msg);
-        QCOMPARE(radios, -1);   // no dialog inside the push
-        QCoreApplication::processEvents();
-        QCOMPARE(radios, 2);
-        QCOMPARE(first, HosterPanel::tr("Add to the package \"%1\"").arg(QStringLiteral("Release")));
-
-        // a folder at top level: no choice, it becomes a package
-        push(ipc, item(6, QStringLiteral("Folder B"), 0, {}, 8));
-        radios = -1;
-        QTimer::singleShot(50, [&] {
-            if (auto* dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
-                radios = int(dlg->findChildren<QRadioButton*>().size());
-                dlg->reject();
-            }
-        });
-        IpcMessage top(IpcMsgType::PushHosterLinks, 0);
-        top.append(qint64(6));
-        top.append(QCborArray{QCborMap{{QStringLiteral("url"), QStringLiteral("https://a.test/y")}}});
-        emit ipc.hosterLinksExpanded(top);
-        QCoreApplication::processEvents();
-        QCOMPARE(radios, 0);
     }
 
     /// the bar: Add Links (the text box) and Open DLC, beside the engine's version

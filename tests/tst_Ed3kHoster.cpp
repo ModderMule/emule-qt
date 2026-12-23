@@ -209,6 +209,10 @@ public:
         e.size = std::uint64_t(data.size());
         if (const auto hs = hashes.find(url); hs != hashes.end())
             std::tie(e.hashType, e.hash) = *hs;
+        if (folders.contains(url)) {
+            e = {};
+            e.kind = ResolverEvent::Kind::Folder;
+        }
         const QString h = QUrl(url).host();
         maxRunningChecks[h] = std::max(maxRunningChecks.value(h), ++runningChecks[h]);
         int all = 0;
@@ -221,6 +225,7 @@ public:
         });
         return t;
     }
+    QHash<QString, QList<ResolverLink>> folders;   ///< check(): folders; expand() gives these, none: gone
     QStringList expanded;   ///< expand() urls, in order
     TaskId expand(const QString& url) override
     {
@@ -228,6 +233,13 @@ public:
         expanded << url;
         ResolverEvent e;
         e.kind = ResolverEvent::Kind::Links;
+        if (const auto f = folders.constFind(url); f != folders.cend()) {
+            e.links = *f;
+            if (f->isEmpty())
+                e.kind = ResolverEvent::Kind::Gone;
+            later(t, e);
+            return t;
+        }
         // a DummyCNL link with "bad" in it: nothing decrypts, as with a wrong key
         if (!url.contains(QStringLiteral("dummycnl")) || !QString::fromLatin1(QByteArray::fromHex(url.section(u'#', 1).toLatin1())).contains(QStringLiteral("bad")))
             e.links = {{QStringLiteral("https://fake.example/f/a"), QStringLiteral("a"), QStringLiteral("fake.example"), 1}};
@@ -2096,6 +2108,112 @@ private slots:
         QCOMPARE(r.state(a[0]), Ed3kHosterJoin::State::Paused);
         r.join->resume(a[0]);
         QTRY_COMPARE_WITH_TIMEOUT(r.state(a[0]), Ed3kHosterJoin::State::Complete, 60000);
+    }
+
+    /// a folder link in a package: its links take its place there, with its priority, "Find links on
+    /// ed3k" and passwords; the folder is no removal of the user's
+    void folder_replacedInItsPackage()
+    {
+        Rig r;
+        QVERIFY(r.start(true));
+        const QString folder = QStringLiteral("https://fake.example/users/x/1/Pack");
+        const auto file = [](int i) { return QStringLiteral("https://fake.example/d/%1").arg(i); };
+        QList<ResolverLink> links;
+        for (int i = 0; i < 3; ++i) {
+            links.append({file(i), QStringLiteral("f%1.bin").arg(i), {}, 1});
+            links.last().package = QStringLiteral("Named by the plugin");
+        }
+        links.append({folder, {}, {}, 0});   // itself: skipped
+        r.resolver.folders[folder] = links;
+        const auto ids = r.join->addMirrored({{folder}}, QStringLiteral("Mega"), 0, {QStringLiteral("pw")});
+        QCOMPARE(ids.size(), 1);
+        const quint32 pkg = r.join->item(ids[0])->packageId;
+        r.join->setPriority(ids[0], 2);
+        r.join->setFind(ids[0], -1);
+
+        QTRY_VERIFY_WITH_TIMEOUT(!r.join->item(ids[0]), 20000);
+        QCOMPARE(r.resolver.expanded, QStringList{folder});
+        const auto items = r.join->items();
+        QCOMPARE(items.size(), 3);
+        for (const auto& it : items) {
+            QVERIFY(it.url.startsWith(QStringLiteral("https://fake.example/d/")));
+            QCOMPARE(it.packageId, pkg);
+            QCOMPARE(it.package, QStringLiteral("Mega"));
+            QCOMPARE(it.priority, 2);
+            QCOMPARE(it.find, -1);
+            QCOMPARE(it.passwords, QStringList{QStringLiteral("pw")});
+        }
+        QVERIFY(!r.join->wasRemoved(folder));
+        for (const auto& it : items)
+            QTRY_COMPARE_WITH_TIMEOUT(r.state(it.id), Ed3kHosterJoin::State::Complete, 60000);
+    }
+
+    /// no package: the plugin's names, else the folder's; a folder in a folder opens too, two
+    /// naming each other end
+    void folder_packagesAndNesting()
+    {
+        Rig r;
+        QVERIFY(r.start(true));
+        const QString folder = QStringLiteral("https://fake.example/u/Outer");
+        const QString inner = QStringLiteral("https://fake.example/u/Inner");
+        ResolverLink a{QStringLiteral("https://fake.example/d/a"), QStringLiteral("a"), {}, 1};
+        a.package = QStringLiteral("Title");
+        r.resolver.folders[folder] = {a, {QStringLiteral("https://fake.example/d/b"), QStringLiteral("b"), {}, 1}, {inner, {}, {}, 0}};
+        r.resolver.folders[inner] = {{QStringLiteral("https://fake.example/d/c"), QStringLiteral("c"), {}, 1}};
+        QCOMPARE(r.join->addLinks(folder).size(), 1);
+        const auto packageOf = [&](const QString& url) {
+            for (const auto& it : r.join->items())
+                if (it.url == url)
+                    return it.package;
+            return QString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(packageOf(QStringLiteral("https://fake.example/d/c")), QStringLiteral("Outer"), 20000);
+        QCOMPARE(packageOf(QStringLiteral("https://fake.example/d/a")), QStringLiteral("Title"));
+        QCOMPARE(packageOf(QStringLiteral("https://fake.example/d/b")), QStringLiteral("Outer"));
+        QCOMPARE(r.join->items().size(), 3);
+
+        const QString x = QStringLiteral("https://fake.example/u/x");
+        const QString y = QStringLiteral("https://fake.example/u/y");
+        r.resolver.folders[x] = {{y, {}, {}, 0}};
+        r.resolver.folders[y] = {{x, {}, {}, 0}};
+        QCOMPARE(r.join->addLinks(x).size(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(std::ranges::any_of(r.join->items(), [](const auto& it) {
+            return it.state == Ed3kHosterJoin::State::Complete && it.reason == Ed3kHosterJoin::Reason::Folder;
+        }), 30000);
+    }
+
+    /// a full list keeps the folder, Retry (after a restart too) puts its links in; an empty
+    /// folder is gone
+    void folder_keptWhenFullThenRetried()
+    {
+        Rig r;
+        r.prefs.maxItems = 2;
+        QVERIFY(r.start(true));
+        const QString folder = QStringLiteral("https://fake.example/u/Full");
+        r.resolver.folders[folder] = {{QStringLiteral("https://fake.example/d/1"), QStringLiteral("1"), {}, 1},
+                                      {QStringLiteral("https://fake.example/d/2"), QStringLiteral("2"), {}, 1}};
+        const auto ids = r.join->addLinks(folder, QStringLiteral("P"));
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Complete, 20000);
+        QCOMPARE(r.join->item(ids[0])->reason, Ed3kHosterJoin::Reason::Folder);
+        QCOMPARE(r.join->item(ids[0])->reasonArg, QStringLiteral("2"));
+        QCOMPARE(r.join->items().size(), 2);
+        const quint32 pkg = r.join->item(ids[0])->packageId;
+
+        r.prefs.maxItems = 100;
+        QVERIFY(r.restart());
+        QTRY_VERIFY(!r.join->isStarting());
+        QVERIFY(r.join->item(ids[0]));
+        r.join->retry(ids[0]);
+        QTRY_VERIFY_WITH_TIMEOUT(!r.join->item(ids[0]), 20000);
+        const auto items = r.join->items();
+        QCOMPARE(items.size(), 2);
+        for (const auto& it : items)
+            QCOMPARE(it.packageId, pkg);
+
+        const QString empty = QStringLiteral("https://fake.example/u/Empty");
+        r.resolver.folders[empty] = {};
+        const auto gone = r.join->addLinks(empty);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(gone[0]), Ed3kHosterJoin::State::Gone, 20000);
     }
 
     /// a package: one id and name for its items, its own folder under incoming, kept over a

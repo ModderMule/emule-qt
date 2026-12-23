@@ -470,30 +470,6 @@ IpcMessage failure(int seqId, const QString& error)
 #ifdef EMULE_HAVE_ED3K
 /// A container's links, one package per name with its passwords; with the Link Grabber
 /// taking all, into it instead. How many links went in.
-/// A media page's links (JD variants: a video, its audio, subtitles, ...) added straight away,
-/// each in its default quality (HD), no dialog (#344). Package: the folder item's, else JD's
-/// (the video's or playlist's title), else the folder's name. The number added.
-int addMediaLinks(quint32 folderId, const QList<ed3k::ResolverLink>& links)
-{
-    const auto folder = s_join->item(folderId);
-    const quint32 inPackage = folder ? folder->packageId : 0;
-    const QString destDir = folder ? folder->destDir : QString();
-    const QString fallback = folder && !folder->name.isEmpty() ? folder->name : QStringLiteral("Media");
-    QStringList packages;
-    for (const auto& l : links)
-        if (!packages.contains(l.package))
-            packages << l.package;
-    int added = 0;
-    for (const QString& pkg : std::as_const(packages)) {
-        QList<QStringList> files;
-        for (const auto& l : links)
-            if (l.package == pkg)
-                files.append(QStringList{l.url});
-        added += int(s_join->addMirrored(files, pkg.isEmpty() ? fallback : pkg, inPackage, {}, {}, false, destDir).size());
-    }
-    return added;
-}
-
 int addContainerLinks(const QList<ed3k::ResolverLink>& links, const QString& fileName)
 {
     const QString fallback = QFileInfo(fileName).completeBaseName();
@@ -1338,26 +1314,6 @@ void connectPushes(ed3k::Ed3kHosterJoin& join, const std::function<void(const Ip
         msg.append(qint64(0));
         broadcast(msg);
     });
-    QObject::connect(&join, &ed3k::Ed3kHosterJoin::linksExpanded, &join,
-                     [broadcast, j = &join](quint32 id, const QList<ed3k::ResolverLink>& links) {
-                         // the Link Grabber on: a folder's links go there, no dialog
-                         if (s_grabber && s_grabber->isEnabled()) {
-                             const auto it = j->item(id);
-                             s_grabber->add(links, it ? it->url : QString(), it ? it->name : QString());
-                             return;
-                         }
-                         // a video page (qualities to choose): every file of it, HD, no dialog
-                         // (queued: the join is inside its resolver event here)
-                         if (std::ranges::any_of(links, [](const auto& l) { return !l.variants.isEmpty(); })) {
-                             QMetaObject::invokeMethod(
-                                 j, [id, links] { if (s_join) addMediaLinks(id, links); }, Qt::QueuedConnection);
-                             return;
-                         }
-                         IpcMessage msg(IpcMsgType::PushHosterLinks, 0);
-                         msg.append(qint64(id));
-                         msg.append(linksToCbor(links));
-                         broadcast(msg);
-                     });
     QObject::connect(&join, &ed3k::Ed3kHosterJoin::containerOpened, &join,
                      [broadcast](quint64 token, const QString& fileName, const QList<ed3k::ResolverLink>& links,
                                  const QString& code, const QString& text) {

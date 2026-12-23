@@ -1919,8 +1919,8 @@ enum class IpcMsgType : int {
     /// the answer is the response it shows; user: the login being checked. timeout 0: ended, close it
     PushHosterPuzzle       = 1152,
     /// [item: int, links: [{url, name, host, size, package, passwords, variants?, variant?}], container?: {token,
-    ///  fileName, code, text}] — a folder link: ask which to add (AddHosterLinks). Item 0 with
-    ///  container: an OpenHosterContainer result; no links: it failed, code says why ("limit":
+    ///  fileName, code, text}] — item is always 0 (a folder link's links replace it in the
+    ///  core, no push). container: an OpenHosterContainer result; no links: it failed, code says why ("limit":
     ///  the DLC service refuses for a while, "invalid", "password", "noPlugin", "bad": the
     ///  resolver is too old, "unavailable", "io", "failed"), text the plugin's words.
     ///  container.grabbed: the links went to the Link Grabber (count), no dialog;

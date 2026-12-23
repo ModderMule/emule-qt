@@ -67,6 +67,7 @@ public:
         int variant = -1;
         int priority = 0;        ///< JD's Priority, -3..3; 0: follows its package
         int find = 0;            ///< "Find links on ed3k": 1 on, -1 off, 0 its package's, else the switch
+        int depth = 0;           ///< folder links it came out of (replaceFolder), not saved
     };
 
     /// What the grabber needs of the hoster join; the daemon wires these, tests fake them.
@@ -164,8 +165,10 @@ public:
     int add(const QList<ResolverLink>& links, const QString& source, const QString& package = {},
             const QStringList& passwords = {}, bool paused = false, const QString& destDir = {});
 
-    /// A link check's result (Ed3kHosterJoin::linkChecked); @p status a LinkStatus value.
-    void onLinkChecked(const QString& url, int status, const QString& host, const QString& name, std::uint64_t size);
+    /// A link check's result (Ed3kHosterJoin::linkChecked); @p status a LinkStatus value. @p folder:
+    /// it names several links (added uncrawled, e.g. by Click'n'Load): expanded, they take its place.
+    void onLinkChecked(const QString& url, int status, const QString& host, const QString& name, std::uint64_t size,
+                       bool folder = false);
 
     /// Backend::knownInEd3k() is true now for @p urls: those offline at the hoster may be tried.
     void onKnownInEd3k(const QStringList& urls);
@@ -239,6 +242,7 @@ private:
         int open = 0;                  ///< its crawls not answered yet
         QList<ResolverLink> found;     ///< Mode::Ask: collected
         QString code;                  ///< the last failure
+        quint32 folder = 0;            ///< the link in the list its links replace
     };
     enum class TaskKind { Match, Expand };
     struct Task {
@@ -266,6 +270,10 @@ private:
     /// The resolver has no list for @p c (@p code why): the published one is waited for. false: none.
     bool askPublished(const Crawl& c, const QString& code);
     void crawlDone(quint64 token, const QList<ResolverLink>& links, const QString& code);
+    /// Crawls link @p k of the list, a folder.
+    void openFolder(const Link& k);
+    /// @p links take the place of folder link @p id, in its package.
+    void replaceFolder(quint32 id, const QList<ResolverLink>& links);
     /// The package for a link of @p source: @p name, or one of that name made now.
     quint32 packageFor(const QString& name, const QString& source, const QStringList& passwords,
                        bool paused = false, const QString& destDir = {});

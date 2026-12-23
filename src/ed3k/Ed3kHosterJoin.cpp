@@ -214,7 +214,7 @@ struct Ed3kHosterJoin::Entry {
     QList<SharedLink> shared;            ///< §4.1: links the node vouches for, own first
     QStringList sharedOut;               ///< what linkShare was given last
     CounterRate rate{kSpeedWindowMs};    ///< done over the window: JD writes 400 KiB lumps
-    bool expandAfterCheck = false;
+    int folderDepth = 0;                 ///< folder links it came out of (replaceFolder), not saved
     QString key;                         ///< unfinished: <key>.hoster.part(.met) in Temp
     bool metDirty = false;               ///< the .met is to be written
     QString hashType;                    ///< the hoster's checksum of the link (check or open), if any
@@ -1210,6 +1210,21 @@ void Ed3kHosterJoin::retry(quint32 id)
         queueUnpacks();
         return;
     }
+    if (e && e->item.state == State::Complete && e->item.reason == Reason::Folder && !e->item.retired) {
+        // a folder still in the list: its links take its place now
+        if (!m_started)
+            return;
+        if (e->key.isEmpty()) {   // read from items.json
+            e->key = newKey();
+            e->item.file = partPathFor(*e);
+        }
+        e->tries = 0;
+        e->folderDepth = 0;
+        begin(*e);
+        save();
+        pumpAfterAction();
+        return;
+    }
     if (!e || e->item.state == State::Complete || e->moving)
         return;
     QStringList all = e->item.tried;
@@ -1267,34 +1282,7 @@ void Ed3kHosterJoin::remove(quint32 id, bool deleteFile)
             dropGoneRetired();
         return;
     }
-    unshareDone(*e);   // before its file goes
-    // its links are not this node's to vouch for any more
-    for (SharedLink& l : e->shared)
-        l.offline = true;
-    publishShared(*e);
-    if (e->root)
-        endDeleted(*e->root, QStringLiteral("removed by the user"));
-    m_aliasPending.erase(id);
-    release(*e, false);
-    if (!complete) {
-        removeBlobLater(metPathOf(*e));   // in order with a queued save
-        resetWhole(*e);   // its .hash
-    }
-    if (!complete || deleteFile) {
-        // a package folder goes with its last file (rmdir only takes an empty one)
-        QStringList rmdirs;
-        if (complete && !e->item.package.isEmpty())
-            rmdirs << destDirOf(e->item);
-        if (complete)
-            rmdirs << archiveDirOf(e->item);
-        removeFile(*e, std::move(rmdirs));
-    }
-    if (const QString work = workDir(id); slowDisk(work))
-        askDisk([work] { return removeDirTree(work); }, [](bool) {});
-    else
-        removeDirTree(work);
-    m_items.erase(id);
-    emit itemRemoved(id);
+    dropEntry(*e, deleteFile);
     save();
     pumpAfterAction();
 }
@@ -2109,6 +2097,149 @@ void Ed3kHosterJoin::setState(Entry& e, State s, Reason why, const QString& arg)
             setCheck(e.item.url, *ic);
     changed(e);
     touch(e);
+}
+
+void Ed3kHosterJoin::expandFolder(Entry& e)
+{
+    // the core's link and every ask of it end: nothing retries the folder as a file meanwhile
+    release(e, true);
+    e.nextAskAt = 0;
+    setState(e, State::Checking);
+    Ask x;
+    x.item = e.item.id;
+    x.url = e.item.url;
+    x.kind = ED3K_LINK_EXPAND;
+    e.task = m_resolver->expand(e.item.url);
+    m_asks[e.task] = x;
+}
+
+void Ed3kHosterJoin::expandFailed(Entry& e, const ResolverEvent& ev)
+{
+    using K = ResolverEvent::Kind;
+    e.task = 0;
+    if (ev.kind == K::Gone)
+        setState(e, State::Gone, Reason::Removed);
+    else if (ev.kind == K::Wait)
+        retryLater(e, int(std::min<std::uint64_t>(ev.seconds, 24 * 3600)),
+                   ev.text == QLatin1StringView("quota") ? Reason::HosterQuota : Reason::HosterBusy);
+    else if (ev.code == QLatin1StringView("noPlugin"))
+        setState(e, State::NoResolver, Reason::NoPlugin, e.item.host);
+    else if (ev.code == QLatin1StringView("private"))
+        setState(e, State::Failed, Reason::PrivateAddress, ev.text);
+    else
+        retryLater(e, 60, Reason::ResolverError, ev.text.isEmpty() ? ev.code : ev.text);
+}
+
+void Ed3kHosterJoin::replaceFolder(quint32 id, const QList<ResolverLink>& links)
+{
+    constexpr int kMaxFolderDepth = 5;   // folders naming each other end there
+    Entry* e = find(id);
+    // removed, moved or started over meanwhile (that run expands it again)
+    if (!e || e->moving || (e->item.state != State::Checking && e->item.state != State::Paused))
+        return;
+    const Item folder = e->item;
+    const int depth = e->folderDepth + 1;
+    // inside a package its links stay there; else the packages the plugin names, else the folder's name
+    QStringList packages;
+    QHash<QString, QList<QStringList>> files;
+    QHash<QString, QStringList> passwords;
+    QStringList urls;
+    HosterFindChoice choice;
+    for (const ResolverLink& l : links) {
+        const QStringList u = linksIn(l.url);
+        if (u.size() != 1 || u.first() == folder.url)
+            continue;
+        const QString pkg = folder.packageId != 0 || l.package.trimmed().isEmpty() ? QString() : l.package;
+        if (!files.contains(pkg)) {
+            packages << pkg;
+            passwords[pkg] = folder.passwords;
+        }
+        files[pkg].append(u);
+        for (const QString& pw : l.passwords)
+            if (!pw.isEmpty() && !passwords[pkg].contains(pw))
+                passwords[pkg] << pw;
+        urls << u.first();
+        if (folder.find != 0)
+            choice.links.insert(u.first(), folder.find);
+    }
+    const auto keep = [&](Entry& kept) {
+        setState(kept, State::Complete, Reason::Folder, QString::number(links.size()));
+        save();
+    };
+    if (urls.isEmpty() || depth > kMaxFolderDepth) {
+        keep(*e);
+        return;
+    }
+    noteMetaRelease(urls, folder.metaRelease);
+    batch([&] {
+        QList<quint32> added;
+        // before the folder goes: its package may hold nothing else
+        for (const QString& pkg : std::as_const(packages))
+            added << addMirrored(files[pkg], pkg.isEmpty() ? folder.name : pkg, folder.packageId, passwords[pkg],
+                                 folder.keptEntries, folder.state == State::Paused, folder.destDir, choice);
+        for (const quint32 a : std::as_const(added)) {
+            if (Entry* n = find(a))
+                n->folderDepth = depth;
+            if (folder.priority != 0)
+                setPriority(a, folder.priority);
+        }
+        logInfo(QStringLiteral("folder %1: %2 link(s), %3 added").arg(argStr(folder.name), argStr(urls.size()), argStr(added.size())));
+        e = find(id);
+        if (!e)
+            return;
+        // the list is full: the folder stays, Retry adds the rest
+        if (m_items.size() >= std::size_t(m_prefs.maxItems)) {
+            QSet<QString> held;
+            for (const auto& [i, it] : m_items) {
+                held.insert(it->item.url);
+                for (const QString& m : it->item.mirrors)
+                    held.insert(m);
+            }
+            if (std::ranges::any_of(urls, [&held](const QString& u) { return !held.contains(u); })) {
+                keep(*e);
+                return;
+            }
+        }
+        dropEntry(*e, false);
+        // a links dialog or the Link Grabber that waits for the folder's check
+        if (m_checks.contains(folder.url))
+            setCheck(folder.url, LinkCheck{LinkStatus::Online, folder.host, {}, 0, nowMs(), true});
+        save();
+    });
+}
+
+void Ed3kHosterJoin::dropEntry(Entry& e, bool deleteFile)
+{
+    const quint32 id = e.item.id;
+    const bool complete = e.item.state == State::Complete;
+    unshareDone(e);   // before its file goes
+    // its links are not this node's to vouch for any more
+    for (SharedLink& l : e.shared)
+        l.offline = true;
+    publishShared(e);
+    if (e.root)
+        endDeleted(*e.root, QStringLiteral("removed by the user"));
+    m_aliasPending.erase(id);
+    release(e, false);
+    if (!complete) {
+        removeBlobLater(metPathOf(e));   // in order with a queued save
+        resetWhole(e);   // its .hash
+    }
+    if (!complete || deleteFile) {
+        // a package folder goes with its last file (rmdir only takes an empty one)
+        QStringList rmdirs;
+        if (complete && !e.item.package.isEmpty())
+            rmdirs << destDirOf(e.item);
+        if (complete)
+            rmdirs << archiveDirOf(e.item);
+        removeFile(e, std::move(rmdirs));
+    }
+    if (const QString work = workDir(id); slowDisk(work))
+        askDisk([work] { return removeDirTree(work); }, [](bool) {});
+    else
+        removeDirTree(work);
+    m_items.erase(id);
+    emit itemRemoved(id);
 }
 
 void Ed3kHosterJoin::changed(const Entry& e)
@@ -3411,6 +3542,17 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
         return;
     }
 
+    // expandFolder(): the core holds no link that would end
+    if (e && !a.link && a.kind == ED3K_LINK_EXPAND && ev.kind != K::Links && ev.kind != K::NeedsUser
+        && (ev.isFinal() || ev.kind == K::Wait)) {
+        if (!ev.isFinal() && m_resolver)
+            m_resolver->cancel(task);
+        final();
+        expandFailed(*e, ev);
+        pumpSession();
+        return;
+    }
+
     switch (ev.kind) {
     case K::Found:
         if (e) {
@@ -3428,17 +3570,16 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
         final();
         break;
     case K::Folder:
-        // a folder link: its links become items of their own once the user picks them
-        if (!e && m_probes.contains(a.link))
-            probeDone(a.link, LinkStatus::Online);
-        answer(a.link, ED3K_RESOLVER_FAILED);
-        if (e && m_resolver) {
-            e->expandAfterCheck = true;
-            const auto t = m_resolver->expand(e->item.url);
-            Ask x;
-            x.item = e->item.id;
-            x.kind = ED3K_LINK_EXPAND;
-            m_asks[t] = x;
+        // a folder link: its links take its place (replaceFolder), as in JD
+        // no failure: the core counts those, two an hour per link, and would refuse the next ask
+        if (!e && m_probes.contains(a.link)) {
+            probeDone(a.link, LinkStatus::Online, {}, 0, true);
+            answer(a.link, ED3K_RESOLVER_CHECKED);
+        } else if (e && m_resolver && a.link == e->link && e->have.empty()) {
+            expandFolder(*e);   // ends this ask and the core's link, a is gone
+            break;
+        } else {
+            answer(a.link, ED3K_RESOLVER_FAILED);   // a peer's link, or one blocks came from: those named a file
         }
         final();
         break;
@@ -3450,8 +3591,9 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
             answer(a.link, ED3K_RESOLVER_EXPANDED, urls.join(QLatin1Char('\n')));
         if (e) {
             count(&HosterCounters::foldersExpanded);
-            emit linksExpanded(e->item.id, ev.links);
-            setState(*e, State::Complete, Reason::Folder, QString::number(ev.links.size()));
+            // out of the resolver's event: the new items ask it at once
+            QMetaObject::invokeMethod(
+                this, [this, id = e->item.id, links = ev.links] { replaceFolder(id, links); }, Qt::QueuedConnection);
         }
         final();
         break;
@@ -5030,14 +5172,14 @@ void Ed3kHosterJoin::pumpProbes()
     pumpSession();
 }
 
-void Ed3kHosterJoin::probeDone(std::uint64_t link, LinkStatus status, const QString& name, std::uint64_t size)
+void Ed3kHosterJoin::probeDone(std::uint64_t link, LinkStatus status, const QString& name, std::uint64_t size, bool folder)
 {
     const auto p = m_probes.find(link);
     if (p == m_probes.end() || !p->second.pending)
         return;
     p->second.pending = false;
     p->second.at = nowMs();
-    setCheck(p->second.url, LinkCheck{status, p->second.host, name, size, p->second.at});
+    setCheck(p->second.url, LinkCheck{status, p->second.host, name, size, p->second.at, folder});
     if (p->second.item)
         onRechecked(p->second.item, p->second.url, status);
     // an item took it while it ran: the link is the item's from now on
@@ -5096,6 +5238,7 @@ void Ed3kHosterJoin::directCheckDone(Ed3kResolver::TaskId task, const ResolverEv
         c.status = LinkStatus::Online;
         c.name = ev->name;
         c.size = ev->size;
+        c.folder = ev->kind == K::Folder;
     } else if (ev->kind == K::Gone) {
         c.status = LinkStatus::Offline;
     }

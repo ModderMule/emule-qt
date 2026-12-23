@@ -126,8 +126,12 @@ children, and one folder under incoming (`<incoming>/<package>/`) their files mo
 - A web search row's Download (`MetaResultActions`, `WebLinksDialog`): always a package named
   after the row, even with one file.
 - Add links dialog: the optional *Package Name* field. Empty: plain items, as before.
-- A folder link's files (`PushHosterLinks`): a new package named after the folder. A folder
-  item inside a package asks: add to that package, or a new package. Packages never nest.
+- A folder link's files (`Ed3kHosterJoin::replaceFolder`): they take the folder item's place, no
+  dialog, as in JD. In a package: that one. Else the packages JD's crawler names, else one named after
+  the folder. Priority, "Find links on ed3k", passwords, kept entries, *Download to* and paused are the
+  folder item's; its mirrors are dropped (another link of the folder is no mirror of one file). Folders
+  in folders open too (5 levels). The row stays (`Reason::Folder`, *Folder: n links*) only when the list
+  is full or no link is usable; *Retry* expands it again, also rows of older versions.
 
 `AddHosterLinks` field 2 `package` (name) makes a new package; field 3 `packageId` joins an
 existing one and wins. The same name twice is two packages that share a folder. Items carry
@@ -279,7 +283,7 @@ memory; packmule checks it again (`linkExpanded`, `linkSetPublish`).
 - Subfolders: the resolver's `dir` (levels below the folder) where JD tells them, else the name alone (§4.2).
   Downloads still land flat in the package folder.
 - Not published: links that may carry a login (`linkLooksPrivate`), media with qualities to choose.
-- Not tracked: folder links a download finds with the Link Grabber off (`linksExpanded`).
+- Not tracked: folder links a download finds (`replaceFolder`).
 
 ## Links known in ed3k
 
@@ -338,7 +342,8 @@ gets two tabs as the Kad window: **Downloads | Link Grabber (n)** (no tab bar wh
 | Source | Grabber on | + grabAll |
 |---|---|---|
 | clipboard | list | list |
-| folder link found by a download (`linksExpanded`) | list (package: the folder item's name) | list |
+| folder link found by a download (`replaceFolder`) | its links replace it in Downloads | same |
+| folder link in the list uncrawled (Click'n'Load; `LinkCheck::folder`) | crawled, its links replace it in its package | same |
 | Click'n'Load, Open DLC / drop / desktop | dialog | list (`container.grabbed`, GUI shows the tab; CNL raises the window) |
 | container dropped onto the Link Grabber tab | list (`grab` field 2, no dialog) | list |
 | Add Links..., Ctrl+V, Paste links | add at once | list (the grabber's Add Links dialog) |
@@ -399,8 +404,8 @@ dropped them, the folder dialog added nothing.
 - Core default = HD (`hdVariant`, Ed3kResolver.h): best video ≤ 1080 lines (first of a height: JD
   lists the better codec first), else the smallest above; no video (audio, image): JD's pick.
   `Ed3kJdResolver::parseEvent` sets `url`/`name` to it, so every consumer gets HD.
-- Added directly (Link Grabber off): a folder expand with any variant link adds every link at once,
-  HD, no dialog (`addMediaLinks` in Ed3kHosterBridge, queued out of the join's event); package: the
+- Added directly to the downloads: `replaceFolder` adds every link at once,
+  HD, no dialog (as any folder link); package: the
   folder item's, else JD's title.
 - Link Grabber: links keep `variants`/`variant` (saved in linkgrabber.json); column *Quality*,
   double-click or context menu *Quality* picks one; IPC `SetGrabberLinkVariant` (1226, [linkIds,

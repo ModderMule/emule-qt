@@ -130,7 +130,7 @@ public:
         ResolverError,       ///< arg: the resolver's code or text
         WriteFailed,         ///< arg: the file system's error
         MoveFailed,          ///< arg: the incoming folder
-        Folder,              ///< arg: the number of links found
+        Folder,              ///< Complete: a folder link not replaced by its links (list full, none usable); arg: their number
         PeerLink,            ///< downloading from a link a peer named; arg: its host
         LinkOffline,         ///< Complete: its link's recheck found it gone, no longer published
         HosterStep,          ///< Downloading, no bytes yet; arg: the resolver's status ("hoster", "puzzle", ...)
@@ -289,6 +289,7 @@ public:
         QString name;
         std::uint64_t size = 0;      ///< 0 = unknown
         qint64 at = 0;               ///< ms since the epoch
+        bool folder = false;         ///< it names several links: expand it
     };
 
     /// @p configDir: items go to <configDir>/ed3k/hoster.
@@ -587,8 +588,6 @@ signals:
                      const QString& explain, int timeoutS, const QString& page, const QString& user);
     /// @p puzzle needs no answer any more: its window closes.
     void puzzleEnded(quint64 puzzle);
-    /// The link of @p id names a folder: these are its links (the GUI asks which to add).
-    void linksExpanded(quint32 id, const QList<eMule::ed3k::ResolverLink>& links);
     void accountChecked(const QString& host, const QString& user, const eMule::ed3k::ResolverEvent& result);
     /// A stored login's plugin session changed (a browser login, a new token): for preferences.
     void sessionSaved(const QString& host, const QString& user, const QByteArray& session);
@@ -648,6 +647,14 @@ private:
     [[nodiscard]] static QString ownerOf(quint32 id);
     [[nodiscard]] static quint32 idOf(const QString& owner);
     void setState(Entry& e, State s, Reason why = Reason::None, const QString& arg = {});
+    /// The link of @p e names a folder: asks the resolver for its links.
+    void expandFolder(Entry& e);
+    /// expandFolder() gave no links.
+    void expandFailed(Entry& e, const ResolverEvent& ev);
+    /// The links of folder item @p id become items in its place (its package, else one of their own).
+    void replaceFolder(quint32 id, const QList<ResolverLink>& links);
+    /// Takes @p e out of the list, with what it has on disk (a complete one's file only with @p deleteFile).
+    void dropEntry(Entry& e, bool deleteFile);
     void changed(const Entry& e);
     [[nodiscard]] std::optional<ResolverAccount> accountFor(const QString& host) const;
     [[nodiscard]] const Ed3kHosterAccount* accountEntry(const QString& host) const;
@@ -725,7 +732,7 @@ private:
     void pumpDirectChecks();
     /// A direct check's answer (or its timeout, @p ev null): its result goes out.
     void directCheckDone(Ed3kResolver::TaskId task, const ResolverEvent* ev);
-    void probeDone(std::uint64_t link, LinkStatus status, const QString& name = {}, std::uint64_t size = 0);
+    void probeDone(std::uint64_t link, LinkStatus status, const QString& name = {}, std::uint64_t size = 0, bool folder = false);
     /// Stores @p c for @p url; a final one goes out with linkChecked().
     void setCheck(const QString& url, const LinkCheck& c);
     /// What the item of @p url (its current link) tells; none: no item on it.

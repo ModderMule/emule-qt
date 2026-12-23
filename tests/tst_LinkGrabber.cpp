@@ -163,6 +163,44 @@ class tst_LinkGrabber : public QObject {
     Q_OBJECT
 
 private slots:
+    /// a folder added uncrawled (Click'n'Load): its check says so, its links take its place
+    void folderLink_replaced()
+    {
+        QTemporaryDir dir;
+        FakeResolver res;
+        Backend be;
+        be.answer = false;
+        Ed3kLinkGrabber g(dir.path());
+        be.grabber = &g;
+        g.setResolver(&res);
+        g.setBackend(be.make());
+        g.setEnabled(true, true);
+        ResolverLink f = link(QStringLiteral("folder"), 0);
+        f.package = QStringLiteral("From CNL");
+        res.folders[f.url] = {link(QStringLiteral("a.rar")), link(QStringLiteral("b.rar")), f};
+        QCOMPARE(g.add({f}, QStringLiteral("cnl"), {}, {}, true, dir.path()), 1);
+        const auto pkg = g.links().first().packageId;
+        g.setPriority({}, {g.links().first().id}, 2);
+        g.onLinkChecked(f.url, 1, QStringLiteral("files.example"), {}, 0, true);
+        g.onLinkChecked(f.url, 1, QStringLiteral("files.example"), {}, 0, true);   // one crawl only
+        QTRY_COMPARE(g.links().size(), 2);
+        QCOMPARE(res.expanded, QStringList{f.url});
+        for (const auto& k : g.links()) {
+            QVERIFY(k.url != f.url);
+            QCOMPARE(k.packageId, pkg);
+            QCOMPARE(k.priority, 2);
+        }
+        QCOMPARE(g.packages().size(), 1);
+        QVERIFY(g.package(pkg)->paused);
+
+        // no list: the link stays
+        const ResolverLink none = link(QStringLiteral("none"), 0);
+        g.add({none}, QStringLiteral("cnl"));
+        g.onLinkChecked(none.url, 1, {}, {}, 0, true);
+        QTRY_COMPARE(g.crawling(), 0);
+        QCOMPARE(g.links().size(), 3);
+    }
+
     void packageNames()
     {
         QCOMPARE(Ed3kLinkGrabber::packageNameFor(QStringLiteral("Movie.part1.rar")), QStringLiteral("Movie"));

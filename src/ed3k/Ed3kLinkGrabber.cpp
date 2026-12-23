@@ -253,7 +253,7 @@ int Ed3kLinkGrabber::add(const QList<ResolverLink>& links, const QString& source
 }
 
 void Ed3kLinkGrabber::onLinkChecked(const QString& url, int status, const QString& host, const QString& name,
-                                    std::uint64_t size)
+                                    std::uint64_t size, bool folder)
 {
     const auto byUrl = m_byUrl.constFind(url);
     if (byUrl == m_byUrl.cend())
@@ -273,6 +273,10 @@ void Ed3kLinkGrabber::onLinkChecked(const QString& url, int status, const QStrin
     if (size > 0)
         k.size = size;
     touchLink(k.id);
+    if (folder) {
+        openFolder(k);
+        return;
+    }
     // no name when added: it joins the package its name says
     if (k.autoNamed && !k.name.isEmpty()) {
         k.autoNamed = false;
@@ -1025,6 +1029,12 @@ void Ed3kLinkGrabber::crawlDone(quint64 token, const QList<ResolverLink>& links,
     --g.open;
     if (!code.isEmpty())
         g.code = code;
+    if (const quint32 folder = g.folder; folder != 0) {
+        m_grabs.erase(it);
+        replaceFolder(folder, links);
+        m_emit.start();
+        return;
+    }
     QList<ResolverLink> fresh = links;
     if (g.clipboard)   // a copied folder link: its files already listed or removed stay out
         fresh.removeIf([this](const ResolverLink& l) { return knownToBackend(l.url); });
@@ -1046,6 +1056,67 @@ void Ed3kLinkGrabber::crawlDone(quint64 token, const QList<ResolverLink>& links,
     if (done.mode == Mode::Ask)
         emit grabbed(token, done.source, done.found, done.found.isEmpty() ? done.code : QString());
     m_emit.start();
+}
+
+void Ed3kLinkGrabber::openFolder(const Link& k)
+{
+    if (!m_resolver || std::ranges::any_of(m_grabs, [&k](const auto& g) { return g.second.folder == k.id; }))
+        return;
+    const quint64 token = m_nextToken++;
+    Grab g;
+    g.folder = k.id;
+    g.open = 1;
+    m_grabs[token] = g;
+    m_queue.append(Crawl{token, k.url});
+    pump();
+}
+
+void Ed3kLinkGrabber::replaceFolder(quint32 id, const QList<ResolverLink>& links)
+{
+    constexpr int kMaxFolderDepth = 5;   // folders naming each other end there
+    const auto it = m_links.find(id);
+    if (it == m_links.end() || it->second.depth >= kMaxFolderDepth)
+        return;   // removed or downloaded meanwhile
+    const Link folder = it->second;
+    const Package pkg = m_packages[folder.packageId];
+    QList<ResolverLink> files;
+    QStringList fresh;
+    for (ResolverLink l : links) {
+        if (l.url.isEmpty() || l.url == folder.url)
+            continue;
+        if (!folder.autoNamed)
+            l.package = pkg.name;   // named by its container or the user
+        if (!m_byUrl.contains(l.url))
+            fresh << l.url;
+        files << l;
+    }
+    if (files.isEmpty())
+        return;
+    // its own package keeps what it has; one the plugin names takes it along
+    add(files, pkg.source, pkg.name, pkg.passwords, folder.autoNamed && pkg.paused, folder.autoNamed ? pkg.destDir : QString());
+    bool all = true;
+    for (const QString& url : std::as_const(fresh)) {
+        const auto k = m_links.find(m_byUrl.value(url));
+        if (k == m_links.end()) {
+            all = false;   // the list is full: the folder stays for the rest
+            continue;
+        }
+        Link& n = k->second;
+        // two packages may share a name (their folders differ)
+        if (!folder.autoNamed && n.packageId != folder.packageId) {
+            touchPackage(n.packageId);
+            n.packageId = folder.packageId;
+        }
+        n.enabled = folder.enabled;
+        n.priority = folder.priority;
+        n.find = folder.find;
+        n.depth = folder.depth + 1;
+        touchLink(n.id);
+    }
+    if (all)
+        remove({id}, {});
+    else
+        dropEmptyPackages();
 }
 
 bool Ed3kLinkGrabber::knownToBackend(const QString& url) const

@@ -1457,7 +1457,7 @@ bool DaemonApp::start()
         }
         connect(m_hosterJoin.get(), &ed3k::Ed3kHosterJoin::linkChecked, m_linkGrabber.get(),
                 [g = m_linkGrabber.get()](const QString& url, const ed3k::Ed3kHosterJoin::LinkCheck& c) {
-                    g->onLinkChecked(url, int(c.status), c.host, c.name, c.size);
+                    g->onLinkChecked(url, int(c.status), c.host, c.name, c.size, c.folder);
                 });
         Ed3kHosterBridge::setGrabber(m_linkGrabber.get());
         Ed3kHosterBridge::connectGrabberPushes(*m_linkGrabber, [this](const IpcMessage& msg) {

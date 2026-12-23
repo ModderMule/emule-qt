@@ -68,7 +68,6 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
@@ -76,7 +75,6 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -126,6 +124,7 @@ constexpr int kStateFailed = 12;
 constexpr qint64 kMaxContainerBytes = 4 * 1024 * 1024;
 /// Ed3kHosterJoin::Reason
 constexpr int kReasonHosterQuota = 9;
+constexpr int kReasonFolder = 22;
 constexpr int kReasonUnpacked = 32;
 constexpr int kReasonUnpackFailed = 33;
 constexpr int kReasonUnpackPassword = 34;
@@ -1428,12 +1427,13 @@ void HosterPanel::showContextMenu(const QPoint& pos)
         }
     }
     folder->setEnabled(!folderDir.isEmpty());
-    // Waiting, Gone, Needs you, No resolver, Failed; a failed extraction
+    // Waiting, Gone, Needs you, No resolver, Failed; a failed extraction; a folder (its links replace it)
     retry->setEnabled(std::ranges::any_of(ids, [this](qint64 id) {
         const QCborMap it = m_items.value(id);
         const auto s = it.value(QStringLiteral("state")).toInteger();
         const auto r = it.value(QStringLiteral("reason")).toInteger();
-        return s == 4 || s >= 9 || (s == kStateComplete && (r == kReasonUnpackFailed || r == kReasonUnpackPassword));
+        return s == 4 || s >= 9
+            || (s == kStateComplete && (r == kReasonUnpackFailed || r == kReasonUnpackPassword || r == kReasonFolder));
     }));
     // an encrypted set, or a failed one (some tools say only "cannot open"); all selected
     QList<qint64> passwordIds;
@@ -1774,63 +1774,8 @@ void HosterPanel::onLinks(const IpcMessage& msg)
         showLinkGrabber();
         return;
     }
-    if (msg.field(0).toInteger() == 0 && msg.field(2).isMap()) {
+    if (msg.field(0).toInteger() == 0 && msg.field(2).isMap())
         onContainer(msg.fieldMap(2), links);
-        return;
-    }
-    if (links.isEmpty())
-        return;
-    // the folder becomes a package; inside one already, the user picks (never nested)
-    const QCborMap folderItem = m_items.value(msg.field(0).toInteger());
-    QString folderName = folderItem.value(QStringLiteral("name")).toString();
-    if (folderName.isEmpty())
-        folderName = QUrl(folderItem.value(QStringLiteral("url")).toString()).fileName();
-    const qint64 inPackage = folderItem.value(QStringLiteral("packageId")).toInteger();
-    const QString inPackageName = folderItem.value(QStringLiteral("package")).toString();
-    FitDialog dlg(window());
-    dlg.setWindowTitle(tr("Links of a folder"));
-    auto* layout = new QVBoxLayout(&dlg);
-    layout->addWidget(new QLabel(tr("The link names a folder. Add which of its files?"), &dlg));
-    auto* list = new QListWidget(&dlg);
-    for (const QCborValue& v : links) {
-        const QCborMap l = v.toMap();
-        const qint64 size = l.value(QStringLiteral("size")).toInteger();
-        QString text = l.value(QStringLiteral("name")).toString();
-        if (text.isEmpty())
-            text = l.value(QStringLiteral("url")).toString();
-        if (size > 0)
-            text += QStringLiteral(" (%1)").arg(formatByteSize(size));
-        auto* row = new QListWidgetItem(text, list);
-        row->setData(Qt::UserRole, l.value(QStringLiteral("url")).toString());
-        row->setToolTip(l.value(QStringLiteral("url")).toString());
-        row->setCheckState(Qt::Checked);
-    }
-    layout->addWidget(list);
-    QRadioButton* joinPackage = nullptr;
-    if (inPackage != 0) {
-        joinPackage = new QRadioButton(tr("Add to the package \"%1\"").arg(inPackageName), &dlg);
-        auto* newPackage = new QRadioButton(
-            folderName.isEmpty() ? tr("Add as a new package") : tr("Add as a new package \"%1\"").arg(folderName),
-            &dlg);
-        joinPackage->setChecked(true);
-        layout->addWidget(joinPackage);
-        layout->addWidget(newPackage);
-    }
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    layout->addWidget(buttons);
-    dlg.resize(dlg.sizeHint().expandedTo(QSize(560, 0)));
-    if (dlg.exec() != QDialog::Accepted)
-        return;
-    QList<QStringList> files;
-    for (int i = 0; i < list->count(); ++i)
-        if (list->item(i)->checkState() == Qt::Checked)
-            files.append(QStringList{list->item(i)->data(Qt::UserRole).toString()});
-    if (joinPackage && joinPackage->isChecked())
-        addLinks(files, {}, inPackage);
-    else
-        addLinks(files, folderName.isEmpty() ? tr("Folder") : folderName);
 }
 
 void HosterPanel::applyStatus(const QCborMap& st)
