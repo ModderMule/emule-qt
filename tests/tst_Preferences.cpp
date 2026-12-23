@@ -1621,6 +1621,27 @@ private slots:
         QCOMPARE(loaded.btMaxDownloadKb(), uint32{0});
     }
 
+    // display.statusMessageSecs: YAML only, 600 by default, 0 = stays, kept by a save, clamped
+    void statusMessageSecs_yamlOnly()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("status_msg.yaml"));
+        QCOMPARE(Preferences().statusMessageSecs(), 600);
+        const std::pair<int, int> cases[] = {{30, 30}, {0, 0}, {-5, 0}, {999999, 86400}};
+        for (const auto& [written, expected] : cases) {
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("display:\n  statusMessageSecs: " + QByteArray::number(written) + "\n");
+            f.close();
+            Preferences edited;
+            QVERIFY(edited.load(file));
+            QVERIFY(edited.saveTo(file));
+            Preferences again;
+            QVERIFY(again.load(file));
+            QCOMPARE(again.statusMessageSecs(), expected);
+        }
+    }
+
     // YAML only keys (#330): defaults, read, kept by a save, clamped
     void bittorrent_chokingYamlOnly()
     {

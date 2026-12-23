@@ -1094,8 +1094,14 @@ void MainWindow::setNetworkStats(quint32 ed2kUsers, quint32 ed2kFiles,
 
 void MainWindow::setStatusMessage(const QString& text)
 {
-    if (m_statusMsg)
-        m_statusMsg->setText(text);
+    if (!m_statusMsg)
+        return;
+    m_statusMsg->setText(text);
+    m_statusMsg->show();
+    if (const int secs = thePrefs.statusMessageSecs(); secs > 0)
+        m_statusMsgExpiry->start(std::chrono::seconds(secs));
+    else
+        m_statusMsgExpiry->stop();
 }
 
 void MainWindow::setStreamToken(const QString& token)
@@ -2876,13 +2882,18 @@ void MainWindow::setupStatusBar()
 {
     auto* sb = statusBar();
 
-    m_statusMsg = new QLabel(tr("Ready"), this);
+    m_statusMsg = new QLabel(this);
     m_statusMsg->installEventFilter(this);
     // Clipped, as MFC's pane: sized to its text, a long log line widened the window
     m_statusMsg->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     // ...but never squeezed to nothing by the panes on the right: ~25 chars always show
     m_statusMsg->setMinimumWidth(m_statusMsg->fontMetrics().averageCharWidth() * 25);
     sb->addWidget(m_statusMsg, 1);
+    // hidden, not just emptied: the panes get its minimum width too
+    m_statusMsgExpiry = new QTimer(this);
+    m_statusMsgExpiry->setSingleShot(true);
+    connect(m_statusMsgExpiry, &QTimer::timeout, m_statusMsg, &QWidget::hide);
+    setStatusMessage(tr("Ready"));
 
     // Free space of the current window's save folder (#165, as qBittorrent's)
     m_statusFreeSpaceWidget = addStatusPane(QStringLiteral(":/icons/HardDisk.ico"), m_statusFreeSpace);

@@ -839,6 +839,7 @@ struct Preferences::Data {
     bool showRatesInTitle = false;
     bool showStatusBarFreeSpace = false;   // #165, as qBittorrent: off
     bool showStatusBarSessionTotals = false;   // #223, session up/down beside free space
+    int statusMessageSecs = 600;    // YAML only: status bar message goes after this long; 0 = stays
     bool showCatTabInfos = false;
     bool autoRemoveFinishedDownloads = false;
     bool showTransToolbar = true;
@@ -4925,6 +4926,8 @@ bool Preferences::showStatusBarSessionTotals() const { return get(&Data::showSta
 
 void Preferences::setShowStatusBarSessionTotals(bool val) { set(&Data::showStatusBarSessionTotals, val); }
 
+int Preferences::statusMessageSecs() const { return get(&Data::statusMessageSecs); }
+
 bool Preferences::showCatTabInfos() const { return get(&Data::showCatTabInfos); }
 
 void Preferences::setShowCatTabInfos(bool val) { set(&Data::showCatTabInfos, val); }
@@ -7116,6 +7119,7 @@ bool Preferences::load(const QString& filePath)
             m_data->showRatesInTitle = d["showRatesInTitle"].as<bool>(m_data->showRatesInTitle);
             m_data->showStatusBarFreeSpace = d["showStatusBarFreeSpace"].as<bool>(m_data->showStatusBarFreeSpace);
             m_data->showStatusBarSessionTotals = d["showStatusBarSessionTotals"].as<bool>(m_data->showStatusBarSessionTotals);
+            m_data->statusMessageSecs = std::clamp(d["statusMessageSecs"].as<int>(m_data->statusMessageSecs), 0, 86400);
             m_data->showCatTabInfos = d["showCatTabInfos"].as<bool>(m_data->showCatTabInfos);
             m_data->autoRemoveFinishedDownloads = d["autoRemoveFinishedDownloads"].as<bool>(m_data->autoRemoveFinishedDownloads);
             m_data->showTransToolbar = d["showTransToolbar"].as<bool>(m_data->showTransToolbar);
@@ -9002,6 +9006,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "showRatesInTitle" << YAML::Value << m_data->showRatesInTitle;
     out << YAML::Key << "showStatusBarFreeSpace" << YAML::Value << m_data->showStatusBarFreeSpace;
     out << YAML::Key << "showStatusBarSessionTotals" << YAML::Value << m_data->showStatusBarSessionTotals;
+    out << YAML::Key << "statusMessageSecs" << YAML::Value << m_data->statusMessageSecs;
     out << YAML::Key << "showCatTabInfos" << YAML::Value << m_data->showCatTabInfos;
     out << YAML::Key << "autoRemoveFinishedDownloads" << YAML::Value << m_data->autoRemoveFinishedDownloads;
     out << YAML::Key << "showTransToolbar" << YAML::Value << m_data->showTransToolbar;

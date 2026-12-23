@@ -270,7 +270,8 @@ public:
     /// GetStats' sessionTotals: per-network {down, up} bytes this session (#223)
     void setSessionTotals(const QCborMap& totals);
 
-    /// Replace the free-text message on the left of the status bar.
+    /// Replace the free-text message on the left of the status bar; it goes after
+    /// Preferences::statusMessageSecs, each call starts that time anew.
     void setStatusMessage(const QString& text);
 
     /// Show a system tray notification popup (with optional sound).
@@ -554,6 +555,7 @@ private:
 
     // Status bar labels
     QLabel* m_statusMsg = nullptr;
+    QTimer* m_statusMsgExpiry = nullptr;      ///< hides m_statusMsg, frees its width
     QWidget* m_statusUsersWidget = nullptr;   // container for user icon + label
     QLabel* m_statusUsersLabel = nullptr;
     quint32 m_ed2kUsers = 0, m_ed2kFiles = 0, m_kadUsers = 0, m_kadFiles = 0;

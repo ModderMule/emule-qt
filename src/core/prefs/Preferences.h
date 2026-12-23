@@ -2857,6 +2857,10 @@ public:
     [[nodiscard]] bool showStatusBarSessionTotals() const;
     void setShowStatusBarSessionTotals(bool val);
 
+    /// YAML only (display.statusMessageSecs): the status bar's left message is removed after
+    /// this many seconds, its room goes to the other panes; 0 = stays
+    [[nodiscard]] int statusMessageSecs() const;
+
     [[nodiscard]] bool showCatTabInfos() const;
     void setShowCatTabInfos(bool val);
 
