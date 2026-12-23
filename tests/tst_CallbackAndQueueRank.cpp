@@ -25,6 +25,7 @@
 #include "net/Address.h"
 #include "net/ClientUDPSocket.h"
 #include "net/EMSocket.h"
+#include "net/IPv6SourcePin.h"
 #include "net/ListenSocket.h"
 #include "net/Packet.h"
 #include "prefs/Preferences.h"
@@ -472,6 +473,13 @@ private slots:
     void udpReask_payloadFollowsPeerUdpVersion_data();
     void udpReask_payloadFollowsPeerUdpVersion();
     void udpReask_abortsAboveThirtyPercentOfFourSends();
+    // #348: IPv4-firewalled, source last connected over IPv6
+    void udpReask_firewalledOnlyOverIPv6Session_data();
+    void udpReask_firewalledOnlyOverIPv6Session();
+    void udpReask_lowIdSourceAtItsHelloIPv6_data();
+    void udpReask_lowIdSourceAtItsHelloIPv6();
+    void udpReask_unansweredFallsBackToTcp_data();
+    void udpReask_unansweredFallsBackToTcp();
 
 private:
     // Shared helper for TCP QR tests
@@ -2900,6 +2908,253 @@ void tst_CallbackAndQueueRank::udpReask_abortsAboveThirtyPercentOfFourSends()
 
     client->udpReaskForDownload();
     QVERIFY2(!client->udpPacketPending(), "four unanswered re-asks out of four must end UDP");
+
+    m_downloadQueue->removeSource(client);
+    m_clientList->removeClient(client);
+    m_downloadQueue->removeFile(partFile);
+}
+
+void tst_CallbackAndQueueRank::udpReask_firewalledOnlyOverIPv6Session_data()
+{
+    QTest::addColumn<QString>("session");
+    QTest::addColumn<bool>("advertisesIPv6");
+    QTest::addColumn<bool>("pinned");
+    QTest::addColumn<bool>("sent");
+    QTest::newRow("IPv6 session") << QStringLiteral("::1") << true << true << true;
+    QTest::newRow("IPv6 session, no pinned source") << QStringLiteral("::1") << true << false << false;
+    QTest::newRow("IPv4 session") << QStringLiteral("127.0.0.1") << false << true << false;
+    // the uploader knows us by our IPv4 there and would not find us
+    QTest::newRow("IPv4 session, IPv6 advertised") << QStringLiteral("127.0.0.1") << true << true << false;
+}
+
+void tst_CallbackAndQueueRank::udpReask_firewalledOnlyOverIPv6Session()
+{
+    QFETCH(QString, session);
+    QFETCH(bool, advertisesIPv6);
+    QFETCH(bool, pinned);
+    QFETCH(bool, sent);
+
+    // UDP on, but no Kad and no server: firewalled
+    const uint16 savedPort = thePrefs.udpPort();
+    thePrefs.setUdpPort(5672);
+    const Address loopback6 = Address::fromString(QStringLiteral("::1"));
+    IPv6SourcePin::setPinAddress(pinned ? loopback6 : Address());
+    const auto restore = qScopeGuard([savedPort] {
+        thePrefs.setUdpPort(savedPort);
+        IPv6SourcePin::setPinAddress(Address());
+    });
+    QVERIFY(theApp.isFirewalled());
+    QVERIFY(theApp.listeningUdpPort() != 0);
+
+    auto* partFile = new PartFile();
+    partFile->setFileName(QStringLiteral("reask_v6.bin"));
+    partFile->setFileSize(EMFileSize(1024 * 1024));
+    uint8 fileHash[16];
+    std::memset(fileHash, 0x82, sizeof(fileHash));
+    partFile->setFileHash(fileHash);
+    QVERIFY(partFile->createPartFile(m_tmpDir->filePath(QStringLiteral("temp"))));
+    m_downloadQueue->addDownload(partFile);
+
+    auto* client = makeUdpSource(m_clientList, partFile, m_senderUDP->connectedPort(), 0x83);
+    client->setUserAddress(Address::fromString(session));   // as the hello does
+    client->setConnectOptions(0, false, false);   // plaintext, so the sink can read it
+    if (advertisesIPv6) {
+        client->setUserIPv6(loopback6);
+        client->setOpenIPv6(true);
+    }
+
+    Address from;
+    QObject sink;
+    connect(m_senderUDP, &ClientUDPSocket::reaskFilePingReceived, &sink,
+            [&from](const Endpoint& sender, const uint8*, uint32) { from = sender.address(); });
+
+    const uint32 sentBefore = m_downloadQueue->udpFileReasks();
+    client->udpReaskForDownload();
+    client->udpReaskForDownload();   // one in flight: no second one
+    QCOMPARE(client->udpPacketPending(), sent);
+    QCOMPARE(m_downloadQueue->udpFileReasks(), sentBefore + (sent ? 1u : 0u));
+    if (sent) {
+        flushUDPSocket(m_receiverUDP);
+        QTRY_COMPARE_WITH_TIMEOUT(from, loopback6, 5000);
+
+        // An answer replaces the TCP re-ask, no further one is due
+        client->udpReaskACK(7);
+        QVERIFY(client->timeUntilReask(partFile) > MIN2MS(2));
+    }
+
+    m_downloadQueue->removeSource(client);
+    m_clientList->removeClient(client);
+    m_downloadQueue->removeFile(partFile);
+}
+
+void tst_CallbackAndQueueRank::udpReask_lowIdSourceAtItsHelloIPv6_data()
+{
+    // As aMule: the IPv6 of an earlier hello, never a merely advertised one
+    QTest::addColumn<bool>("helloIPv6");
+    QTest::addColumn<bool>("firewalled");
+    QTest::addColumn<bool>("moved");
+    QTest::addColumn<QString>("target");   // empty: nothing sent, "buddy": through the buddy
+    const QString v6 = QStringLiteral("::1");
+    QTest::newRow("said hello over IPv6") << true << false << false << v6;
+    QTest::newRow("said hello over IPv6, we are firewalled") << true << true << false << v6;
+    QTest::newRow("said hello over IPv6, IPv4 changed since") << true << false << true << QStringLiteral("buddy");
+    QTest::newRow("only advertised") << false << false << false << QStringLiteral("buddy");
+    QTest::newRow("only advertised, we are firewalled") << false << true << false << QString();
+}
+
+void tst_CallbackAndQueueRank::udpReask_lowIdSourceAtItsHelloIPv6()
+{
+    QFETCH(bool, helloIPv6);
+    QFETCH(bool, firewalled);
+    QFETCH(bool, moved);
+    QFETCH(QString, target);
+
+    const uint16 savedPort = thePrefs.udpPort();
+    thePrefs.setUdpPort(5672);
+    std::optional<UdpReaskReadyGuard> udpReady;
+    if (!firewalled)
+        udpReady.emplace();
+    const Address loopback6 = Address::fromString(QStringLiteral("::1"));
+    IPv6SourcePin::setPinAddress(loopback6);
+    const auto restore = qScopeGuard([savedPort] {
+        thePrefs.setUdpPort(savedPort);
+        IPv6SourcePin::setPinAddress(Address());
+    });
+    QCOMPARE(theApp.isFirewalled(), firewalled);
+
+    auto* partFile = new PartFile();
+    partFile->setFileName(QStringLiteral("reask_alias.bin"));
+    partFile->setFileSize(EMFileSize(1024 * 1024));
+    uint8 fileHash[16];
+    std::memset(fileHash, 0x84, sizeof(fileHash));
+    partFile->setFileHash(fileHash);
+    QVERIFY(partFile->createPartFile(m_tmpDir->filePath(QStringLiteral("temp"))));
+    m_downloadQueue->addDownload(partFile);
+
+    QUdpSocket buddy;
+    QVERIFY(buddy.bind(QHostAddress::LocalHost, 0));
+
+    auto* client = makeUdpSource(m_clientList, partFile, m_senderUDP->connectedPort(), 0x85);
+    client->setUserIDHybrid(100);   // LowID
+    client->setConnectOptions(0, false, false);
+    client->setUserIPv6(loopback6);
+    client->setOpenIPv6(true);
+    uint8 buddyId[16];
+    std::memset(buddyId, 0x86, sizeof(buddyId));
+    client->setBuddyID(buddyId);
+    client->setBuddyAddress(Address::fromString(QStringLiteral("127.0.0.1")));
+    client->setBuddyPort(buddy.localPort());
+
+    if (helloIPv6)
+        client->noteHelloAddress(loopback6);
+    client->noteHelloAddress(Address::fromString(QStringLiteral("127.0.0.1")));
+    if (moved)
+        client->noteHelloAddress(Address::fromString(QStringLiteral("127.0.0.2")));
+    QVERIFY(client->connectAddress().isIPv4());
+
+    Address from;
+    QObject sink;
+    connect(m_senderUDP, &ClientUDPSocket::reaskFilePingReceived, &sink,
+            [&from](const Endpoint& sender, const uint8*, uint32) { from = sender.address(); });
+
+    const uint32 sentBefore = m_downloadQueue->udpFileReasks();
+    client->udpReaskForDownload();
+    client->udpReaskForDownload();
+    QCOMPARE(m_downloadQueue->udpFileReasks(), sentBefore + (target.isEmpty() ? 0u : 1u));
+    flushUDPSocket(m_receiverUDP);
+    if (target == QStringLiteral("buddy")) {
+        QTRY_VERIFY_WITH_TIMEOUT(buddy.hasPendingDatagrams(), 5000);
+    } else if (!target.isEmpty()) {
+        QTRY_COMPARE_WITH_TIMEOUT(from, loopback6, 5000);
+        QVERIFY(!buddy.hasPendingDatagrams());
+        // the answer comes from there and has to find the source
+        QCOMPARE(m_downloadQueue->downloadClientByIP_UDP(loopback6, client->udpPort(), true), client);
+    }
+
+    m_downloadQueue->removeSource(client);
+    m_clientList->removeClient(client);
+    m_downloadQueue->removeFile(partFile);
+}
+
+void tst_CallbackAndQueueRank::udpReask_unansweredFallsBackToTcp_data()
+{
+    QTest::addColumn<bool>("ipv6");
+    QTest::addColumn<bool>("queueFull");
+    QTest::newRow("IPv6, no answer") << true << false;
+    QTest::newRow("IPv6, OP_QUEUEFULL though queued") << true << true;
+    QTest::newRow("IPv4, no answer") << false << false;
+    QTest::newRow("IPv4, OP_QUEUEFULL though queued") << false << true;
+}
+
+void tst_CallbackAndQueueRank::udpReask_unansweredFallsBackToTcp()
+{
+    QFETCH(bool, ipv6);
+    QFETCH(bool, queueFull);
+
+    UdpReaskReadyGuard udpReady;
+    LabModeGuard lab(true);
+    const Address loopback6 = Address::fromString(QStringLiteral("::1"));
+    IPv6SourcePin::setPinAddress(loopback6);
+    const auto restore = qScopeGuard([] { IPv6SourcePin::setPinAddress(Address()); });
+
+    QTcpServer peer;
+    QVERIFY(peer.listen(ipv6 ? QHostAddress::LocalHostIPv6 : QHostAddress::LocalHost, 0));
+
+    auto* partFile = new PartFile();
+    partFile->setFileName(QStringLiteral("reask_fallback.bin"));
+    partFile->setFileSize(EMFileSize(1024 * 1024));
+    uint8 fileHash[16];
+    std::memset(fileHash, 0x87, sizeof(fileHash));
+    partFile->setFileHash(fileHash);
+    QVERIFY(partFile->createPartFile(m_tmpDir->filePath(QStringLiteral("temp"))));
+    m_downloadQueue->addDownload(partFile);
+
+    // Not makeUdpSource(): its clock stays unstamped, so the TCP re-ask is due
+    auto* client = new UpDownClient();
+    uint8 hash[16];
+    std::memset(hash, 0x88, sizeof(hash));
+    client->setUserHash(hash);
+    const auto miBuf = buildMinimalMuleInfo();
+    client->processMuleInfoPacket(reinterpret_cast<const uint8*>(miBuf.constData()),
+                                  static_cast<uint32>(miBuf.size()));
+    client->setUDPPort(m_senderUDP->connectedPort());
+    client->setUserPort(peer.serverPort());
+    client->setConnectOptions(0, false, false);
+    if (ipv6) {
+        client->setUserIDHybrid(100);   // LowID
+        client->noteHelloAddress(loopback6);
+    } else {
+        const Address loopback4 = Address::fromString(QStringLiteral("127.0.0.1"));
+        client->setUserIDHybrid(loopback4.toUint32());   // high ID
+        client->noteHelloAddress(loopback4);
+        client->setConnectAddress(loopback4);
+    }
+    client->setReqFile(partFile);
+    partFile->addSource(client);
+    client->setDownloadState(DownloadState::OnQueue);
+    m_clientList->addClient(client);
+
+    const uint32 failedBefore = m_downloadQueue->failedUDPFileReasks();
+    client->udpReaskForDownload();
+    QVERIFY(client->udpPacketPending());
+
+    if (queueFull) {
+        QVERIFY(!client->remoteQueueFull());
+        client->udpReaskQueueFull();
+        QVERIFY2(client->udpPacketPending(), "no answer: must not put off the TCP re-ask");
+        QCOMPARE(client->timeUntilReask(partFile), 0u);
+    }
+
+    partFile->process(0, 0);
+    QVERIFY(!client->udpPacketPending());
+    QCOMPARE(m_downloadQueue->failedUDPFileReasks(), failedBefore + 1);
+    QTRY_VERIFY_WITH_TIMEOUT(peer.hasPendingConnections(), 5000);
+
+    // A queue that was full at our last ask as well: a real answer
+    client->setRemoteQueueFull(true);
+    client->setUdpPacketPending(true);
+    client->udpReaskQueueFull();
+    QVERIFY(!client->udpPacketPending());
 
     m_downloadQueue->removeSource(client);
     m_clientList->removeClient(client);

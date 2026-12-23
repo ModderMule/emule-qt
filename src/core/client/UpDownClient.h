@@ -157,6 +157,10 @@ public:
     // logic prefer IPv6 even for an IPv4-LowID peer.
     [[nodiscard]] const Address& userIPv6() const  { return m_userIPv6; }
     void setUserIPv6(const Address& a)             { m_userIPv6 = a; sourceIdentityChanged(); }
+    /// The IPv6 the peer last said hello from, kept over a later IPv4 session. Unlike
+    /// userIPv6() proven, and the peer knows us by our IPv6 there. aMule: HelloIPv6Alias.
+    [[nodiscard]] const Address& helloIPv6() const { return m_helloIPv6; }
+    void noteHelloAddress(const Address& peer);
     /// The peer advertised a reachable IPv6 and we have a public one: a direct v6 dial
     /// reaches it whatever its IPv4 ID (the confidence gate, not shouldAdvertisePublicIPv6()).
     [[nodiscard]] bool canDialIPv6() const;
@@ -1213,6 +1217,7 @@ public:
     void setUdpPacketPending(bool v) { m_udpPending = v; }
     void udpReaskACK(uint16 newQR);
     void udpReaskFNF();
+    void udpReaskQueueFull();
     void udpReaskForDownload();
     [[nodiscard]] bool isSourceRequestAllowed() const;
     [[nodiscard]] bool isSourceRequestAllowed(PartFile* partFile,
@@ -1527,6 +1532,7 @@ private:
     bool m_connectedOnce = false;
     bool m_heldForBuddyClaim = false;
     Address m_userIPv6;              // peer's advertised public IPv6
+    Address m_helloIPv6;             // IPv6 of the peer's last hello over IPv6
     Address m_buddyIPv6;             // serving buddy's public IPv6
 
     // -- Protocol version ---------------------------------------------------

@@ -467,9 +467,9 @@ UpDownClient* DownloadQueue::downloadClientByIP_UDP(const Address& addr, uint16 
     if (!addr.isNull()) {
         for (auto* file : m_items) {
             for (auto* client : file->srcList()) {
-                // the reask goes to the dialled address, or the advertised IPv6
+                // the reask goes to the dialled address, or the hello or advertised IPv6
                 if (client->userAddress() != addr && client->connectAddress() != addr
-                    && client->userIPv6() != addr)
+                    && client->userIPv6() != addr && client->helloIPv6() != addr)
                     continue;
                 if (client->udpPort() == udpPort)
                     return client;

@@ -17,6 +17,7 @@
 #include "files/SharedFileList.h"
 #include "net/EMSocket.h"
 #include "net/ClientUDPSocket.h"
+#include "net/IPv6SourcePin.h"
 #include "net/ListenSocket.h"
 #include "net/Packet.h"
 #include "net/natt/NatRendezvous.h"
@@ -1586,6 +1587,20 @@ void UpDownClient::udpReaskACK(uint16 newQR)
     offerEd3kAfterEd2k();
 }
 
+void UpDownClient::udpReaskQueueFull()
+{
+    // Not MFC (amule#2832): sent only by an uploader that did not find us in its queue. If our
+    // last ask got us a place there, this re-ask just was not matched: it stays unanswered,
+    // so the TCP re-ask follows on schedule and keeps the place.
+    if (!m_remoteQueueFull) {
+        logDebug([&]() -> QString { return QStringLiteral("OP_QUEUEFULL from %1 though we are queued: the TCP re-ask follows")
+                     .arg(userName()); });
+        return;
+    }
+    setRemoteQueueFull(true);
+    udpReaskACK(0);
+}
+
 void UpDownClient::udpReaskFNF()
 {
     m_udpPending = false;
@@ -1650,18 +1665,34 @@ void UpDownClient::udpReaskForDownload()
     // link to is pure overhead, and it drags the A4AF swap below along with it — that
     // swap fires on every pass (nothing stamps the re-ask clock on the swap path), so an
     // actively downloading source was bounced between two files once a second.
-    if (theApp.listeningUdpPort() == 0 || theApp.isFirewalled()
+    if (theApp.listeningUdpPort() == 0
         || (m_socket && m_socket->isConnected())
         || thePrefs.proxySettings().useProxy)
+        return;
+
+    // Not MFC (#348, amule#2827/#2830): with IPv4 firewalled on either side the re-ask goes to
+    // the IPv6 the source said hello from. Not to a merely advertised one: the uploader finds
+    // us only by an address we said hello from, so ours has to be pinned too.
+    const bool firewalled = theApp.isFirewalled();
+    const bool overHelloIPv6 = (hasLowID() || firewalled) && !m_connectAddress.isIPv6()
+                            && !IPv6SourcePin::sourceFor(m_helloIPv6).isNull();
+
+    // m_connectAddress is only filled in by a dial or a hello, a source without one still has
+    // its advertised IPv6.
+    const Address& target = overHelloIPv6 ? m_helloIPv6
+                          : m_connectAddress.isNull() ? m_userIPv6 : m_connectAddress;
+
+    // isFirewalled() is IPv4 only. Over IPv6 our datagram opens our firewall for the answer.
+    if (firewalled && !overHelloIPv6
+        && !(m_userAddress.isIPv6() && !IPv6SourcePin::sourceFor(target).isNull()))
         return;
 
     // A source reachable over IPv6 takes the direct branch even though its ed2k ID reads as
     // a LowID: an IPv6-only source is constructed with the kNoIPv4SourceId placeholder, so
     // hasLowID() is true for every one of them and they would otherwise fall through to the
-    // buddy branch and wait forever for a buddy they will never have. Same predicate as the
-    // dial-address choice in tryToConnect().
-    const bool directReachable =
-        !hasLowID() || m_connectAddress.isIPv6() || (m_openIPv6 && !m_userIPv6.isNull());
+    // buddy branch and wait forever for a buddy they will never have. A LowID known only by
+    // its IPv4 takes the buddy, also when it advertises an IPv6: its NAT drops a direct ping.
+    const bool directReachable = !hasLowID() || target.isIPv6();
 
     // MFC DownloadClient.cpp:1347-1401
     if (directReachable) {
@@ -1674,12 +1705,9 @@ void UpDownClient::udpReaskForDownload()
                               true, false, false, nullptr, true, true))
             return; // swapped → need TCP
 
-        // Resolve the destination before committing to the send. m_connectAddress is only
-        // filled in by tryToConnect(), so a source we have not dialled yet still needs its
-        // advertised IPv6 — and if neither is usable there is nothing to send, so the
-        // in-flight flag must not be raised: it would latch until the next TCP re-ask and
-        // be charged there as a failure that never happened.
-        const Address& target = m_connectAddress.isNull() ? m_userIPv6 : m_connectAddress;
+        // No usable destination: nothing to send, so the in-flight flag must not be raised.
+        // It would latch until the next TCP re-ask and be charged there as a failure that
+        // never happened.
         if (!theApp.clientUDP || target.isNull())
             return;
 

@@ -648,6 +648,8 @@ void AppContext::noteInboundIPv4Peer(const Address& peer)
     // smart-LowID choice + late port after a network change; works without the watch pref
     if (serverConnect)
         serverConnect->notePortReachable(why);
+    // Idea: recheck a firewalled Kad here with the watch pref off too, else a stale verdict
+    // stands up to 1 h. Discarded for now to avoid overhead.
     if (reachabilityWatch)
         reachabilityWatch->onReachable(why);
 }

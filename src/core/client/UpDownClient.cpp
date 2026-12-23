@@ -422,6 +422,15 @@ bool UpDownClient::canDialIPv6() const
     return m_openIPv6 && !m_userIPv6.isNull() && theApp.hasConfidentPublicIPv6();
 }
 
+void UpDownClient::noteHelloAddress(const Address& peer)
+{
+    if (peer.isIPv6())
+        m_helloIPv6 = peer;
+    else if (m_userAddress.isIPv4() && m_userAddress != peer)
+        m_helloIPv6 = Address();   // moved: a new lease often brings a new IPv6 prefix too
+    setUserAddress(peer);
+}
+
 DeadSourceKey UpDownClient::deadSourceKey() const
 {
     DeadSourceKey key;
@@ -1489,7 +1498,7 @@ bool UpDownClient::processHelloTypePacket(SafeMemFile& data)
     if (m_socket) {
         const auto addr = m_socket->peerAddress();
         if (!addr.isNull())
-            setUserAddress(Address::fromQHostAddress(addr));
+            noteHelloAddress(Address::fromQHostAddress(addr));
     }
 
     // Learn the peer's server only when the user asked for it, and at low priority —
@@ -3197,6 +3206,7 @@ bool UpDownClient::disconnected(const QString& reason, bool fromSocket)
             logDebug([&]() -> QString { return QStringLiteral("IPv6 dial to LowID source %1 failed, trying its LowID route")
                          .arg(dbgGetClientInfo()); });
             m_openIPv6 = false;
+            m_helloIPv6 = Address();   // no UDP re-ask there either
             // Back to the IPv4 endpoint a Kad source came with (NAT-T needs it); null
             // for the others, as before
             m_connectAddress = std::exchange(m_ipv4BeforeIPv6Dial, Address());

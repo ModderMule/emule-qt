@@ -554,6 +554,8 @@ void Kademlia::process()
     // Own network down (not MFC). A tick far behind = machine slept: the table is
     // stale and the network may still be coming up, so start a fresh silence
     // window and recheck everything.
+    // Idea: add up short sleeps too (macOS dark wake: many naps < kSleepGap, never seen
+    // here) and recheck the firewall once awake. Discarded for now to avoid overhead.
     if (m_lastProcess != 0 && now - m_lastProcess > static_cast<time_t>(kSleepGap)) {
         m_netWatch.reset(now);
         startCatchUp(now, QStringLiteral("resumed after %1 s pause").arg(now - m_lastProcess));

@@ -780,6 +780,14 @@ void tst_UploadQueue::waitingClientByIP_UDP_exactThenUniqueIp()
     // An address nobody is waiting from.
     QVERIFY(queue.waitingClientByIP_UDP(
                 Address::fromString(QStringLiteral("10.20.30.42")), 5001) == nullptr);
+    QVERIFY(queue.waitingClientByIP_UDP(Address(), 5001) == nullptr);
+
+    // Known by its IPv4 again, still found by the IPv6 it said hello from before (amule#2827).
+    const Address v6 = Address::fromString(QStringLiteral("2001:db8::7"));
+    first->noteHelloAddress(v6);
+    first->noteHelloAddress(shared);
+    QCOMPARE(queue.waitingClientByIP_UDP(v6, 5001), first);
+    QCOMPARE(queue.waitingClientByIP_UDP(shared, 5001), first);
 
     for (auto& c : clients)
         queue.removeFromWaitingQueue(c.get());

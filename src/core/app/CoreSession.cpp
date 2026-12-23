@@ -1360,10 +1360,8 @@ void CoreSession::initClientUDP()
                 return;
             auto* sender = theApp.downloadQueue->downloadClientByIP_UDP(
                 senderEP.address(), senderEP.port(), true);
-            if (sender && sender->udpPacketPending()) {
-                sender->setRemoteQueueFull(true);
-                sender->udpReaskACK(0);
-            }
+            if (sender && sender->udpPacketPending())
+                sender->udpReaskQueueFull();
         });
 
     // OP_REASKCALLBACKUDP — firewalled client asks us to relay reask to our buddy.

@@ -282,7 +282,8 @@ UpDownClient* UploadQueue::waitingClientByIP_UDP(const Address& addr, uint16 udp
     uint32 matches = 0;
 
     for (auto* client : m_waitingList) {
-        if (client->userAddress() != addr)
+        // or the IPv6 it said hello from before an IPv4 session (amule#2827)
+        if (addr.isNull() || (client->userAddress() != addr && client->helloIPv6() != addr))
             continue;
         if (client->udpPort() == udpPort)
             return client;
