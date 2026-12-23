@@ -3117,6 +3117,15 @@ void tst_SearchList::spamRating_udpHeuristicAsInMfc()
     QVERIFY(file && file->isConsideredSpam());
     QCOMPARE(file->servers().size(), size_t{1});
     QVERIFY(file->servers().front().udpAnswer);
+    QCOMPARE(int(file->origins()), int(SearchFile::OriginGlobal));   // Networks column
+
+    // the connected server has it too
+    const QByteArray packet = buildSingleResultPacket(file->fileHash(), file->fileName(), 500000, 2);
+    const QByteArray tcp = QByteArray("\x01\x00\x00\x00", 4) + packet;
+    list.processSearchAnswer(reinterpret_cast<const uint8*>(tcp.constData()), static_cast<uint32>(tcp.size()),
+                             true, Endpoint(server, 4661));
+    QCOMPARE(int(file->origins()), int(SearchFile::OriginGlobal | SearchFile::OriginServer));
+    QCOMPARE(Ipc::toCbor(*file).value(QStringLiteral("origins")).toInteger(), qint64{3});
 }
 
 // Every name a search for "teen" returns holds "teen": that is no sign of one content.

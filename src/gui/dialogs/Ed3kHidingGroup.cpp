@@ -70,16 +70,18 @@ Ed3kHidingGroup::Ed3kHidingGroup(IpcClient* ipc, QWidget* parent)
     shareRow->addStretch();
     layout->addLayout(shareRow);
 
-    // subscription.md §5.3: share reports of the anonymous key only through a proxy of their own
+    // subscription.md §5.3: pass-sharing reports of the anonymous key only through a proxy of
+    // their own; the ws= sources below use it too
     auto* reportRow = new QHBoxLayout;
-    reportRow->addWidget(new QLabel(tr("Proxy for anonymous share reports:"), this));
+    reportRow->addWidget(new QLabel(tr("Proxy for anonymous web requests:"), this));
     m_reportProxyType = new QComboBox(this);
     m_reportProxyType->addItem(tr("None (no reports)"), PROXYTYPE_NOPROXY);
     m_reportProxyType->addItem(QStringLiteral("HTTP"), PROXYTYPE_HTTP11);
     m_reportProxyType->addItem(QStringLiteral("SOCKS5"), PROXYTYPE_SOCKS5);
-    m_reportProxyType->setToolTip(tr("Paid sets ask holders for share reports. Under the anonymous key they are sent "
-                                     "only through this proxy, never directly nor through the normal proxy. "
-                                     "None: no reports under the anonymous key."));
+    m_reportProxyType->setToolTip(tr("Web requests under the anonymous key go only through this proxy, never directly "
+                                     "nor through the normal proxy. Used for two things: telling the publisher of a set "
+                                     "that an access pass is used on multiple devices, and the HTTP sources below. "
+                                     "None: neither is done under the anonymous key."));
     reportRow->addWidget(m_reportProxyType);
     reportRow->addStretch();
     layout->addLayout(reportRow);

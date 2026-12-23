@@ -41,6 +41,23 @@ private slots:
         QVERIFY(s.empty());
     }
 
+    // Report 102: a log cut by characters outgrew the server's column with CJK names
+    void testUtf8HeadAndTail()
+    {
+        const QString cjk = QString(100, QChar(0x4F60));   // 3 bytes each
+        QCOMPARE(eMule::utf8Tail(cjk, 300), cjk);
+        QCOMPARE(eMule::utf8Tail(cjk, 100).size(), 33);    // whole characters only
+        QCOMPARE(eMule::utf8Head(cjk, 100).size(), 33);
+        QVERIFY(!eMule::utf8Tail(cjk, 100).contains(QChar::ReplacementCharacter));
+        QVERIFY(!eMule::utf8Head(cjk, 100).contains(QChar::ReplacementCharacter));
+
+        const QString lines = QStringLiteral("first\nsecond\nthird");
+        QCOMPARE(eMule::utf8Tail(lines, 8), QStringLiteral("third"));
+        QCOMPARE(eMule::utf8Head(lines, 8), QStringLiteral("first"));
+        QCOMPARE(eMule::utf8Head(lines, 0), QString());
+        QCOMPARE(eMule::utf8Tail(lines, 0), QString());
+    }
+
     // ---- Hex conversion ----
 
     void testToHexString()

@@ -2228,8 +2228,8 @@ Baixar novamente?</translation>
 <context>
     <name>Units</name>
     <message>
-        <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6079"/>
+        <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6080"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -4141,14 +4141,14 @@ M	os dados compactados ainda não foram totalmente baixados
 <context>
     <name>eMule::BugReportDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+65"/>
-        <location line="+139"/>
-        <location line="+148"/>
+        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+68"/>
+        <location line="+126"/>
+        <location line="+149"/>
         <source>Submit Bug Report</source>
         <translation>Enviar relatório de bug</translation>
     </message>
     <message>
-        <location line="-282"/>
+        <location line="-270"/>
         <source>Report Details</source>
         <translation>Detalhes do relatório</translation>
     </message>
@@ -4245,12 +4245,12 @@ M	os dados compactados ainda não foram totalmente baixados
         <translation>Enviar</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+30"/>
         <source>Please fill in both the title and description fields.</source>
         <translation>Preencha os campos de título e descrição.</translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+144"/>
         <source>Bug report submitted successfully.</source>
         <translation>Relatório de bug enviado com sucesso.</translation>
     </message>
@@ -7975,13 +7975,13 @@ Enviado:	%9</translation>
     <name>eMule::Ed3kHidingGroup</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kHidingGroup.cpp" line="+30"/>
-        <location line="+244"/>
+        <location line="+246"/>
         <location line="+16"/>
         <source>Hiding</source>
         <translation>Ocultação</translation>
     </message>
     <message>
-        <location line="-255"/>
+        <location line="-257"/>
         <source>Hide my node</source>
         <translation>Ocultar meu nó</translation>
     </message>
@@ -8050,22 +8050,20 @@ Enviado:	%9</translation>
         <translation>O encaminhamento transporta tráfego de outros nós ocultos; enquanto você está oculto, o tráfego deles encobre o seu. Esta parte do limite de envio vai para os caminhos deles.</translation>
     </message>
     <message>
-        <location line="+8"/>
         <source>Proxy for anonymous share reports:</source>
-        <translation>Proxy para relatórios de compartilhamento anônimos:</translation>
+        <translation type="vanished">Proxy para relatórios de compartilhamento anônimos:</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+11"/>
         <source>None (no reports)</source>
         <translation>Nenhum (sem relatórios)</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Paid sets ask holders for share reports. Under the anonymous key they are sent only through this proxy, never directly nor through the normal proxy. None: no reports under the anonymous key.</source>
-        <translation>Sets pagos pedem relatórios de compartilhamento aos titulares. Sob a chave anônima eles são enviados só por este proxy, nunca diretamente nem pelo proxy normal. Nenhum: sem relatórios sob a chave anônima.</translation>
+        <translation type="vanished">Sets pagos pedem relatórios de compartilhamento aos titulares. Sob a chave anônima eles são enviados só por este proxy, nunca diretamente nem pelo proxy normal. Nenhum: sem relatórios sob a chave anônima.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+11"/>
         <source>Host:</source>
         <translation>Host:</translation>
     </message>
@@ -8122,8 +8120,18 @@ Enviado:	%9</translation>
         <source>Not hiding.</source>
         <translation>Sem ocultação.</translation>
     </message>
+    <message>
+        <location line="-149"/>
+        <source>Proxy for anonymous web requests:</source>
+        <translation>Proxy para solicitações web anônimas:</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Web requests under the anonymous key go only through this proxy, never directly nor through the normal proxy. Used for two things: telling the publisher of a set that an access pass is used on multiple devices, and the HTTP sources below. None: neither is done under the anonymous key.</source>
+        <translation>As solicitações web sob a chave anônima passam só por este proxy, nunca diretamente nem pelo proxy normal. Ele serve para duas coisas: avisar ao editor de um set que um passe de acesso é usado em vários dispositivos, e as fontes HTTP abaixo. Nenhum: nenhuma das duas é feita sob a chave anônima.</translation>
+    </message>
     <message numerus="yes">
-        <location line="+4"/>
+        <location line="+148"/>
         <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared files move to your node key %1 to %2 days after hiding was turned off.</source>
         <translation>
             <numerusform>Sem ocultação. %n arquivo com a chave anônima aguarda até a ocultação ser ativada. Os arquivos compartilhados completos passam para sua chave de nó de %1 a %2 dias após a ocultação ser desativada.</numerusform>
@@ -19807,7 +19815,7 @@ A janela fecha sozinha se um serviço de captchas for mais rápido.</translation
 <context>
     <name>eMule::IndexerResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+27"/>
+        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+28"/>
         <source>today</source>
         <translation>hoje</translation>
     </message>
@@ -19832,7 +19840,7 @@ A janela fecha sozinha se um serviço de captchas for mais rápido.</translation
         <translation>%1 anos</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+111"/>
         <source>Posted: %1</source>
         <translation>Postado: %1</translation>
     </message>
@@ -19895,6 +19903,11 @@ A janela fecha sozinha se um serviço de captchas for mais rápido.</translation
         <location line="+1"/>
         <source>Confidence</source>
         <translation>Confiança</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>Redes</translation>
     </message>
 </context>
 <context>
@@ -32282,14 +32295,14 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <location filename="../src/gui/panels/SearchPanel.cpp" line="+447"/>
         <location line="+1369"/>
         <location line="+21"/>
-        <location line="+668"/>
-        <location line="+1741"/>
+        <location line="+669"/>
+        <location line="+1745"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location line="-3781"/>
+        <location line="-3786"/>
         <source>Close All Searches</source>
         <translation>Fechar todas as buscas</translation>
     </message>
@@ -32448,7 +32461,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation>Codec:</translation>
     </message>
     <message>
-        <location line="+3373"/>
+        <location line="+3378"/>
         <source>ed3k download added: %1</source>
         <translation>Download ed3k adicionado: %1</translation>
     </message>
@@ -32462,7 +32475,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation type="vanished">Taxa mín. [kbps]:</translation>
     </message>
     <message>
-        <location line="-3366"/>
+        <location line="-3371"/>
         <source>Min. Length [s]:</source>
         <translation>Duração mín. [s]:</translation>
     </message>
@@ -32678,13 +32691,13 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
     </message>
     <message>
         <location line="-81"/>
-        <location line="+2409"/>
+        <location line="+2414"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2409"/>
-        <location line="+2409"/>
+        <location line="-2414"/>
+        <location line="+2414"/>
         <source>Paused</source>
         <translation>Pausado</translation>
     </message>
@@ -32697,7 +32710,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation type="vanished">Baixar torrent</translation>
     </message>
     <message>
-        <location line="-2545"/>
+        <location line="-2550"/>
         <location line="+161"/>
         <source>Copy Magnet Link</source>
         <translation>Copiar link magnet</translation>
@@ -32902,13 +32915,13 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation>Marcar como não spam</translation>
     </message>
     <message>
-        <location line="+1284"/>
+        <location line="+1288"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation>Pré-visualização</translation>
     </message>
     <message>
-        <location line="-801"/>
+        <location line="-804"/>
         <source>You have already downloaded the following file(s). Download them again?
 
 %1</source>
@@ -32917,7 +32930,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
 %1</translation>
     </message>
     <message>
-        <location line="-2018"/>
+        <location line="-2019"/>
         <source>&amp;Name:</source>
         <translation>&amp;Nome:</translation>
     </message>
@@ -32979,7 +32992,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation>Serviços &amp;web</translation>
     </message>
     <message>
-        <location line="+671"/>
+        <location line="+672"/>
         <source>Del removes the highlighted history entry, Ctrl+Del clears the history</source>
         <translation>Del remove a entrada do histórico destacada, Ctrl+Del limpa o histórico</translation>
     </message>
@@ -32994,7 +33007,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation>Limpar histórico de pesquisa</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+414"/>
         <source>Preview requested - please wait</source>
         <translation>Pré-visualização solicitada - aguarde</translation>
     </message>
@@ -33004,7 +33017,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation>%1 não enviou nenhuma pré-visualização</translation>
     </message>
     <message>
-        <location line="+414"/>
+        <location line="+415"/>
         <source>Asking servers: %1 / %2</source>
         <translation>Consultando servidores: %1 / %2</translation>
     </message>
@@ -33096,7 +33109,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation>Mostrar linhas ocultas por listas de filtros</translation>
     </message>
     <message>
-        <location line="-2102"/>
+        <location line="-2107"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -33137,7 +33150,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation type="vanished">Serviços web</translation>
     </message>
     <message>
-        <location line="+1229"/>
+        <location line="+1233"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Pré-visualização indisponível — o servidor web não está em execução ou o token de stream não foi recebido.</translation>
     </message>
@@ -33145,7 +33158,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+50"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+52"/>
         <source>Fake</source>
         <translation>Falso</translation>
     </message>
@@ -33223,7 +33236,7 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation>Stream</translation>
     </message>
     <message numerus="yes">
-        <location line="+116"/>
+        <location line="+120"/>
         <source>%1 · %n name(s)</source>
         <translation>
             <numerusform>%1 · %n nome</numerusform>
@@ -33306,9 +33319,9 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <translation>ID do arquivo</translation>
     </message>
     <message>
-        <location line="-135"/>
-        <location line="+79"/>
-        <location line="+57"/>
+        <location line="-139"/>
+        <location line="+82"/>
+        <location line="+58"/>
         <source>Folder</source>
         <translation>Pasta</translation>
     </message>
@@ -33322,8 +33335,23 @@ As palavras-chave usadas em uma pesquisa na rede Kad precisam ter no mínimo 3 c
         <source>Local Folder</source>
         <translation>Pasta local</translation>
     </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>Redes</translation>
+    </message>
+    <message>
+        <location line="+449"/>
+        <source>Kad (Server)</source>
+        <translation>Kad (servidor)</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>eD2K Client</source>
+        <translation>Cliente eD2K</translation>
+    </message>
     <message numerus="yes">
-        <location line="+433"/>
+        <location line="+12"/>
         <source>%1 (%n source(s))</source>
         <translation>
             <numerusform>%1 (%n fonte)</numerusform>
@@ -39458,7 +39486,7 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
 <context>
     <name>eMule::TorrentListModel</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+74"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+75"/>
         <source>Queued</source>
         <translation>Na fila</translation>
     </message>
@@ -39479,12 +39507,12 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
     </message>
     <message>
         <location line="+1"/>
-        <location line="+264"/>
+        <location line="+281"/>
         <source>Completed</source>
         <translation>Concluído</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-280"/>
         <source>Seeding</source>
         <translation>Semeando</translation>
     </message>
@@ -39521,7 +39549,7 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>Aguardando</translation>
     </message>
     <message>
-        <location line="+221"/>
+        <location line="+238"/>
         <source>Private torrent (no DHT, PEX or LSD)</source>
         <translation>Torrent privado (sem DHT, PEX ou LSD)</translation>
     </message>
@@ -39620,7 +39648,12 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>Categoria</translation>
     </message>
     <message>
-        <location line="+392"/>
+        <location line="+478"/>
+        <source>Mixed</source>
+        <translation>Mista</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>%1 (#%2)</source>
         <translation>%1 (#%2)</translation>
     </message>
@@ -39658,7 +39691,7 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>Recebidos</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-634"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-757"/>
         <source>Skip</source>
         <translation>Ignorar</translation>
     </message>
@@ -39688,7 +39721,7 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>N/D</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+69"/>
         <source>Peer is connected over µTP</source>
         <translation>Par conectado via µTP</translation>
     </message>
@@ -39840,18 +39873,18 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
     </message>
     <message>
         <location line="+0"/>
-        <location line="+454"/>
+        <location line="+458"/>
         <source>Download</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location line="-454"/>
-        <location line="+445"/>
+        <location line="-458"/>
+        <location line="+449"/>
         <source>Priority</source>
         <translation>Prioridade</translation>
     </message>
     <message>
-        <location line="-444"/>
+        <location line="-448"/>
         <source>Availability</source>
         <translation>Disponibilidade</translation>
     </message>
@@ -39967,7 +40000,7 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>Trackers (%1)</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+119"/>
         <source>Files (%1)</source>
         <translation>Arquivos (%1)</translation>
     </message>
@@ -40205,12 +40238,12 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <location line="+12"/>
         <location line="+14"/>
         <location line="+12"/>
-        <location line="+938"/>
+        <location line="+945"/>
         <source>Not connected to the eMule core.</source>
         <translation>Não conectado ao núcleo do eMule.</translation>
     </message>
     <message>
-        <location line="-1046"/>
+        <location line="-1053"/>
         <location line="+118"/>
         <source>Cannot read %1.</source>
         <translation>Não é possível ler %1.</translation>
@@ -40254,12 +40287,12 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
     </message>
     <message>
         <location line="+9"/>
-        <location line="+952"/>
+        <location line="+960"/>
         <source>Remove…</source>
         <translation>Remover…</translation>
     </message>
     <message>
-        <location line="-949"/>
+        <location line="-957"/>
         <source>Details…</source>
         <translation>Detalhes…</translation>
     </message>
@@ -40289,29 +40322,29 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>Abrir pasta</translation>
     </message>
     <message>
-        <location line="+410"/>
+        <location line="+413"/>
         <source>Preview</source>
         <translation>Pré-visualização</translation>
     </message>
     <message>
-        <location line="-406"/>
+        <location line="-409"/>
         <source>Copy Magnet Link</source>
         <translation>Copiar link magnet</translation>
     </message>
     <message>
         <location line="-39"/>
-        <location line="+950"/>
+        <location line="+958"/>
         <source>&amp;Pause</source>
         <translation>&amp;Pausar</translation>
     </message>
     <message>
-        <location line="-948"/>
-        <location line="+951"/>
+        <location line="-956"/>
+        <location line="+959"/>
         <source>&amp;Resume</source>
         <translation>&amp;Retomar</translation>
     </message>
     <message>
-        <location line="-916"/>
+        <location line="-924"/>
         <source>Pre&amp;view</source>
         <translation>Pré-&amp;visualização</translation>
     </message>
@@ -40326,7 +40359,7 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>Colar links magnet</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+157"/>
         <source>BitTorrent Options…</source>
         <translation>Opções do BitTorrent…</translation>
     </message>
@@ -40351,7 +40384,7 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>Nova...</translation>
     </message>
     <message numerus="yes">
-        <location line="+642"/>
+        <location line="+647"/>
         <source>Remove %n torrent(s) of &quot;%1&quot; from the list?</source>
         <translation>
             <numerusform>Remover %n torrent de &quot;%1&quot; da lista?</numerusform>
@@ -40365,13 +40398,13 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>BitTorrent: %1</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+593"/>
+        <location line="-671"/>
+        <location line="+598"/>
         <source>Remove Torrents</source>
         <translation>Remover torrents</translation>
     </message>
     <message>
-        <location line="-591"/>
+        <location line="-596"/>
         <source>Remove &quot;%1&quot; from the list?</source>
         <translation>Remover &quot;%1&quot; da lista?</translation>
     </message>
@@ -40385,12 +40418,12 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
     </message>
     <message>
         <location line="+3"/>
-        <location line="+592"/>
+        <location line="+597"/>
         <source>Also delete the downloaded files</source>
         <translation>Excluir também os arquivos baixados</translation>
     </message>
     <message>
-        <location line="-553"/>
+        <location line="-558"/>
         <source>Saved on the core&apos;s machine: %1</source>
         <translation>Salvo na máquina do núcleo: %1</translation>
     </message>
@@ -40490,7 +40523,7 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>%1 salvo</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+160"/>
         <source>Asking the core for the BitTorrent state…</source>
         <translation>Consultando o núcleo sobre o estado do BitTorrent…</translation>
     </message>
@@ -40538,7 +40571,7 @@ Deixe todos desmarcados para um torrent privado; use abaixo a URL do tracker pri
         <translation>Nenhum torrent corresponde a este filtro.</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+51"/>
         <source>Could not change the file priorities.</source>
         <translation>Não foi possível alterar as prioridades dos arquivos.</translation>
     </message>

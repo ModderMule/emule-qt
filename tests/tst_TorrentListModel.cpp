@@ -67,6 +67,7 @@ private slots:
     void barRoles();
     void bucketColours();
     void filesAsChildren();
+    void filesInFolders();
     // FolderTreeModel (built here for the Torrent Creator's picker): UNC roots (#213)
     void folderTreeAddedRoots();
     void networksColumn();
@@ -382,6 +383,82 @@ void tst_TorrentListModel::filesAsChildren()
     QCOMPARE(over.data(Qt::UserRole).toDouble(), 1.0);
     model.removeRow(QStringLiteral("m"));
     QCOMPARE(model.rowCount(), 0);
+}
+
+// Report 101: folders and files as a tree, not a flat list
+void tst_TorrentListModel::filesInFolders()
+{
+    TorrentListModel model;
+    QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
+    for (const char* id : {"x", "t"}) {
+        QCborMap m = row(QString::fromLatin1(id), QStringLiteral("Show"), 100, 0, 3);
+        m.insert(QStringLiteral("numFiles"), 4);
+        model.upsertRow(torrentRowFromCbor(m));
+    }
+    const QString id = QStringLiteral("t");
+    const auto files = [](int subPrio, qint64 done, const QString& last = QStringLiteral("Show/S1/subs/en.srt")) {
+        const auto file = [](int index, const QString& path, qint64 size, qint64 have, int prio) {
+            return QCborMap{{QStringLiteral("index"), index}, {QStringLiteral("path"), path},
+                            {QStringLiteral("size"), size}, {QStringLiteral("done"), have},
+                            {QStringLiteral("priority"), prio}};
+        };
+        return QCborArray{file(0, QStringLiteral("Show/readme.txt"), 10, 10, 4),
+                          file(1, QStringLiteral("Show/S1/e1.mkv"), 60, done, 4),
+                          file(2, QStringLiteral("Show/S1/e2.mkv"), 20, 0, 4),
+                          file(3, last, 20, 0, subPrio)};
+    };
+    model.setFiles(id, files(0, 40));
+
+    // the torrent's own folder is left out: readme.txt and S1 are right below it
+    const QModelIndex t = model.index(1, 0);
+    QCOMPARE(model.rowCount(t), 2);
+    QVERIFY(!model.hasChildren(model.index(0, 0, t)));
+    const QModelIndex s1 = model.index(1, 0, t);
+    QCOMPARE(s1.data().toString(), QStringLiteral("S1"));
+    QVERIFY(model.hasChildren(s1));
+    QVERIFY(!model.canFetchMore(s1));
+    QCOMPARE(model.rowCount(s1), 3);
+    const QModelIndex subs = model.index(2, 0, s1);
+    const QModelIndex srt = model.index(0, 0, subs);
+    QCOMPARE(srt.data().toString(), QStringLiteral("en.srt"));
+    QCOMPARE(srt.parent(), subs);
+    QCOMPARE(subs.parent(), s1);
+    QCOMPARE(s1.parent(), t);
+    QCOMPARE(model.idOf(srt), id);
+    QCOMPARE(model.fileAt(srt)->index, 3);
+
+    // a folder: no file, but its files' sums and priority
+    QVERIFY(!model.fileAt(s1) && !TorrentListModel::isTorrent(s1) && TorrentListModel::isTorrent(t));
+    QList<int> under = model.filesUnder(s1);
+    std::ranges::sort(under);
+    QCOMPARE(under, (QList<int>{1, 2, 3}));
+    QCOMPARE(model.filesUnder(srt), (QList<int>{3}));
+    QVERIFY(model.filesUnder(t).isEmpty());
+    QCOMPARE(s1.siblingAtColumn(TorrentListModel::ColSize).data(Qt::UserRole).toLongLong(), 100);
+    QCOMPARE(s1.siblingAtColumn(TorrentListModel::ColDone).data(Qt::UserRole).toLongLong(), 40);
+    QCOMPARE(s1.siblingAtColumn(TorrentListModel::ColStatus).data().toString(), QStringLiteral("Mixed"));
+    QCOMPARE(subs.siblingAtColumn(TorrentListModel::ColStatus).data().toString(), torrentFilePriorityName(0));
+
+    // a poll changes values only: rows, and so open folders and the selection, stay
+    const QPersistentModelIndex kept(srt);
+    QSignalSpy removed(&model, &QAbstractItemModel::rowsRemoved);
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    model.setFiles(id, files(4, 60));
+    QCOMPARE(removed.count(), 0);
+    QVERIFY(changed.count() > 0);
+    QVERIFY(kept.isValid());
+    QCOMPARE(s1.siblingAtColumn(TorrentListModel::ColDone).data(Qt::UserRole).toLongLong(), 60);
+    QCOMPARE(s1.siblingAtColumn(TorrentListModel::ColStatus).data().toString(), torrentFilePriorityName(4));
+
+    // a torrent above it goes: its files stay with it
+    model.removeRow(QStringLiteral("x"));
+    QCOMPARE(model.idOf(kept), id);
+
+    // other paths: built anew
+    model.setFiles(id, files(4, 60, QStringLiteral("Show/en.srt")));
+    QCOMPARE(removed.count(), 2);
+    QVERIFY(!kept.isValid());
+    QCOMPARE(model.rowCount(model.index(0, 0)), 3);
 }
 
 void tst_TorrentListModel::folderTreeAddedRoots()

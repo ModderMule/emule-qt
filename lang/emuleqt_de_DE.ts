@@ -2228,8 +2228,8 @@ Erneut herunterladen?</translation>
 <context>
     <name>Units</name>
     <message>
-        <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6079"/>
+        <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6080"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -4141,14 +4141,14 @@ M	komprimierte Daten noch nicht vollständig heruntergeladen
 <context>
     <name>eMule::BugReportDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+65"/>
-        <location line="+139"/>
-        <location line="+148"/>
+        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+68"/>
+        <location line="+126"/>
+        <location line="+149"/>
         <source>Submit Bug Report</source>
         <translation>Fehlerbericht senden</translation>
     </message>
     <message>
-        <location line="-282"/>
+        <location line="-270"/>
         <source>Report Details</source>
         <translation>Berichtdetails</translation>
     </message>
@@ -4245,12 +4245,12 @@ M	komprimierte Daten noch nicht vollständig heruntergeladen
         <translation>Senden</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+30"/>
         <source>Please fill in both the title and description fields.</source>
         <translation>Bitte füllen Sie sowohl den Titel als auch die Beschreibung aus.</translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+144"/>
         <source>Bug report submitted successfully.</source>
         <translation>Fehlerbericht erfolgreich gesendet.</translation>
     </message>
@@ -7975,13 +7975,13 @@ Hochgeladen:	%9</translation>
     <name>eMule::Ed3kHidingGroup</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kHidingGroup.cpp" line="+30"/>
-        <location line="+244"/>
+        <location line="+246"/>
         <location line="+16"/>
         <source>Hiding</source>
         <translation>Verbergen</translation>
     </message>
     <message>
-        <location line="-255"/>
+        <location line="-257"/>
         <source>Hide my node</source>
         <translation>Meinen Knoten verbergen</translation>
     </message>
@@ -8050,22 +8050,20 @@ Hochgeladen:	%9</translation>
         <translation>Die Weiterleitung überträgt Verkehr für andere verborgene Knoten; beim Verbergen deckt ihr Verkehr deinen eigenen. Dieser Anteil des Upload-Limits geht an ihre Pfade.</translation>
     </message>
     <message>
-        <location line="+8"/>
         <source>Proxy for anonymous share reports:</source>
-        <translation>Proxy für anonyme Teilen-Berichte:</translation>
+        <translation type="vanished">Proxy für anonyme Teilen-Berichte:</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+11"/>
         <source>None (no reports)</source>
         <translation>Keiner (keine Berichte)</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Paid sets ask holders for share reports. Under the anonymous key they are sent only through this proxy, never directly nor through the normal proxy. None: no reports under the anonymous key.</source>
-        <translation>Bezahlte Sets bitten Inhaber um Teilen-Berichte. Unter dem anonymen Schlüssel werden sie nur über diesen Proxy gesendet, nie direkt und nie über den normalen Proxy. Keiner: keine Berichte unter dem anonymen Schlüssel.</translation>
+        <translation type="vanished">Bezahlte Sets bitten Inhaber um Teilen-Berichte. Unter dem anonymen Schlüssel werden sie nur über diesen Proxy gesendet, nie direkt und nie über den normalen Proxy. Keiner: keine Berichte unter dem anonymen Schlüssel.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+11"/>
         <source>Host:</source>
         <translation>Host:</translation>
     </message>
@@ -8122,8 +8120,18 @@ Hochgeladen:	%9</translation>
         <source>Not hiding.</source>
         <translation>Nicht verborgen.</translation>
     </message>
+    <message>
+        <location line="-149"/>
+        <source>Proxy for anonymous web requests:</source>
+        <translation>Proxy für anonyme Webanfragen:</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Web requests under the anonymous key go only through this proxy, never directly nor through the normal proxy. Used for two things: telling the publisher of a set that an access pass is used on multiple devices, and the HTTP sources below. None: neither is done under the anonymous key.</source>
+        <translation>Webanfragen unter dem anonymen Schlüssel laufen nur über diesen Proxy, nie direkt und nie über den normalen Proxy. Er dient zwei Zwecken: dem Herausgeber eines Sets zu melden, dass ein Zugangspass auf mehreren Geräten genutzt wird, und den HTTP-Quellen unten. Keiner: Unter dem anonymen Schlüssel geschieht beides nicht.</translation>
+    </message>
     <message numerus="yes">
-        <location line="+4"/>
+        <location line="+148"/>
         <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared files move to your node key %1 to %2 days after hiding was turned off.</source>
         <translation>
             <numerusform>Nicht verborgen. %n Datei unter dem anonymen Schlüssel wartet, bis Verbergen aktiv ist. Vollständige freigegebene Dateien wechseln %1 bis %2 Tage nach dem Ausschalten des Verbergens zu deinem Knotenschlüssel.</numerusform>
@@ -19807,7 +19815,7 @@ Das Fenster schließt sich von selbst, wenn ein Captcha-Löser schneller ist.</t
 <context>
     <name>eMule::IndexerResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+27"/>
+        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+28"/>
         <source>today</source>
         <translation>heute</translation>
     </message>
@@ -19832,7 +19840,7 @@ Das Fenster schließt sich von selbst, wenn ein Captcha-Löser schneller ist.</t
         <translation>%1 Jahre</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+111"/>
         <source>Posted: %1</source>
         <translation>Gepostet: %1</translation>
     </message>
@@ -19895,6 +19903,11 @@ Das Fenster schließt sich von selbst, wenn ein Captcha-Löser schneller ist.</t
         <location line="+1"/>
         <source>Confidence</source>
         <translation>Vertrauen</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>Netzwerke</translation>
     </message>
 </context>
 <context>
@@ -32282,14 +32295,14 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <location filename="../src/gui/panels/SearchPanel.cpp" line="+447"/>
         <location line="+1369"/>
         <location line="+21"/>
-        <location line="+668"/>
-        <location line="+1741"/>
+        <location line="+669"/>
+        <location line="+1745"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location line="-3781"/>
+        <location line="-3786"/>
         <source>Close All Searches</source>
         <translation>Alle Suchen schließen</translation>
     </message>
@@ -32448,7 +32461,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Codec:</translation>
     </message>
     <message>
-        <location line="+3373"/>
+        <location line="+3378"/>
         <source>ed3k download added: %1</source>
         <translation>ed3k-Download hinzugefügt: %1</translation>
     </message>
@@ -32462,7 +32475,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation type="vanished">Min. Bitrate [kbps]:</translation>
     </message>
     <message>
-        <location line="-3366"/>
+        <location line="-3371"/>
         <source>Min. Length [s]:</source>
         <translation>Min. Länge [s]:</translation>
     </message>
@@ -32678,13 +32691,13 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
     </message>
     <message>
         <location line="-81"/>
-        <location line="+2409"/>
+        <location line="+2414"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2409"/>
-        <location line="+2409"/>
+        <location line="-2414"/>
+        <location line="+2414"/>
         <source>Paused</source>
         <translation>Pausiert</translation>
     </message>
@@ -32697,7 +32710,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation type="vanished">Torrent herunterladen</translation>
     </message>
     <message>
-        <location line="-2545"/>
+        <location line="-2550"/>
         <location line="+161"/>
         <source>Copy Magnet Link</source>
         <translation>Magnet-Link kopieren</translation>
@@ -32902,13 +32915,13 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Nicht als Spam markieren</translation>
     </message>
     <message>
-        <location line="+1284"/>
+        <location line="+1288"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation>Vorschau</translation>
     </message>
     <message>
-        <location line="-801"/>
+        <location line="-804"/>
         <source>You have already downloaded the following file(s). Download them again?
 
 %1</source>
@@ -32917,7 +32930,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
 %1</translation>
     </message>
     <message>
-        <location line="-2018"/>
+        <location line="-2019"/>
         <source>&amp;Name:</source>
         <translation>&amp;Name:</translation>
     </message>
@@ -32979,7 +32992,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>&amp;Webdienste</translation>
     </message>
     <message>
-        <location line="+671"/>
+        <location line="+672"/>
         <source>Del removes the highlighted history entry, Ctrl+Del clears the history</source>
         <translation>Entf entfernt den markierten Verlaufseintrag, Strg+Entf löscht den Verlauf</translation>
     </message>
@@ -32994,7 +33007,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Suchverlauf löschen</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+414"/>
         <source>Preview requested - please wait</source>
         <translation>Vorschau angefordert - bitte warten</translation>
     </message>
@@ -33004,7 +33017,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>%1 hat keine Vorschau gesendet</translation>
     </message>
     <message>
-        <location line="+414"/>
+        <location line="+415"/>
         <source>Asking servers: %1 / %2</source>
         <translation>Server werden abgefragt: %1 / %2</translation>
     </message>
@@ -33096,7 +33109,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Von Filterlisten ausgeblendete Zeilen anzeigen</translation>
     </message>
     <message>
-        <location line="-2102"/>
+        <location line="-2107"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -33137,7 +33150,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation type="vanished">Webdienste</translation>
     </message>
     <message>
-        <location line="+1229"/>
+        <location line="+1233"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Vorschau nicht verfügbar — der Webserver läuft nicht oder es wurde kein Stream-Token empfangen.</translation>
     </message>
@@ -33145,7 +33158,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+50"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+52"/>
         <source>Fake</source>
         <translation>Fälschung</translation>
     </message>
@@ -33223,7 +33236,7 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Stream</translation>
     </message>
     <message numerus="yes">
-        <location line="+116"/>
+        <location line="+120"/>
         <source>%1 · %n name(s)</source>
         <translation>
             <numerusform>%1 · %n Name</numerusform>
@@ -33306,9 +33319,9 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <translation>Datei-ID</translation>
     </message>
     <message>
-        <location line="-135"/>
-        <location line="+79"/>
-        <location line="+57"/>
+        <location line="-139"/>
+        <location line="+82"/>
+        <location line="+58"/>
         <source>Folder</source>
         <translation>Ordner</translation>
     </message>
@@ -33322,8 +33335,23 @@ Die Schlüsselwörter in Kad-Suchausdrücken müssen mindestens 3 Zeichen lang s
         <source>Local Folder</source>
         <translation>Lokaler Ordner</translation>
     </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>Netzwerke</translation>
+    </message>
+    <message>
+        <location line="+449"/>
+        <source>Kad (Server)</source>
+        <translation>Kad (Server)</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>eD2K Client</source>
+        <translation>eD2K-Client</translation>
+    </message>
     <message numerus="yes">
-        <location line="+433"/>
+        <location line="+12"/>
         <source>%1 (%n source(s))</source>
         <translation>
             <numerusform>%1 (%n Quelle)</numerusform>
@@ -39458,7 +39486,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
 <context>
     <name>eMule::TorrentListModel</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+74"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+75"/>
         <source>Queued</source>
         <translation>In Warteschlange</translation>
     </message>
@@ -39479,12 +39507,12 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
     </message>
     <message>
         <location line="+1"/>
-        <location line="+264"/>
+        <location line="+281"/>
         <source>Completed</source>
         <translation>Abgeschlossen</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-280"/>
         <source>Seeding</source>
         <translation>Seeden</translation>
     </message>
@@ -39521,7 +39549,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Wartend</translation>
     </message>
     <message>
-        <location line="+221"/>
+        <location line="+238"/>
         <source>Private torrent (no DHT, PEX or LSD)</source>
         <translation>Privater Torrent (kein DHT, PEX oder LSD)</translation>
     </message>
@@ -39620,7 +39648,12 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Kategorie</translation>
     </message>
     <message>
-        <location line="+392"/>
+        <location line="+478"/>
+        <source>Mixed</source>
+        <translation>Gemischt</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>%1 (#%2)</source>
         <translation>%1 (#%2)</translation>
     </message>
@@ -39658,7 +39691,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Eingang</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-634"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-757"/>
         <source>Skip</source>
         <translation>Überspringen</translation>
     </message>
@@ -39688,7 +39721,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>k. A.</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+69"/>
         <source>Peer is connected over µTP</source>
         <translation>Peer ist über µTP verbunden</translation>
     </message>
@@ -39840,18 +39873,18 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
     </message>
     <message>
         <location line="+0"/>
-        <location line="+454"/>
+        <location line="+458"/>
         <source>Download</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location line="-454"/>
-        <location line="+445"/>
+        <location line="-458"/>
+        <location line="+449"/>
         <source>Priority</source>
         <translation>Priorität</translation>
     </message>
     <message>
-        <location line="-444"/>
+        <location line="-448"/>
         <source>Availability</source>
         <translation>Verfügbarkeit</translation>
     </message>
@@ -39967,7 +40000,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Tracker (%1)</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+119"/>
         <source>Files (%1)</source>
         <translation>Dateien (%1)</translation>
     </message>
@@ -40205,12 +40238,12 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <location line="+12"/>
         <location line="+14"/>
         <location line="+12"/>
-        <location line="+938"/>
+        <location line="+945"/>
         <source>Not connected to the eMule core.</source>
         <translation>Nicht mit dem eMule-Kern verbunden.</translation>
     </message>
     <message>
-        <location line="-1046"/>
+        <location line="-1053"/>
         <location line="+118"/>
         <source>Cannot read %1.</source>
         <translation>%1 kann nicht gelesen werden.</translation>
@@ -40254,12 +40287,12 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
     </message>
     <message>
         <location line="+9"/>
-        <location line="+952"/>
+        <location line="+960"/>
         <source>Remove…</source>
         <translation>Entfernen…</translation>
     </message>
     <message>
-        <location line="-949"/>
+        <location line="-957"/>
         <source>Details…</source>
         <translation>Details…</translation>
     </message>
@@ -40289,29 +40322,29 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Ordner öffnen</translation>
     </message>
     <message>
-        <location line="+410"/>
+        <location line="+413"/>
         <source>Preview</source>
         <translation>Vorschau</translation>
     </message>
     <message>
-        <location line="-406"/>
+        <location line="-409"/>
         <source>Copy Magnet Link</source>
         <translation>Magnet-Link kopieren</translation>
     </message>
     <message>
         <location line="-39"/>
-        <location line="+950"/>
+        <location line="+958"/>
         <source>&amp;Pause</source>
         <translation>&amp;Pausieren</translation>
     </message>
     <message>
-        <location line="-948"/>
-        <location line="+951"/>
+        <location line="-956"/>
+        <location line="+959"/>
         <source>&amp;Resume</source>
         <translation>&amp;Fortsetzen</translation>
     </message>
     <message>
-        <location line="-916"/>
+        <location line="-924"/>
         <source>Pre&amp;view</source>
         <translation>&amp;Vorschau</translation>
     </message>
@@ -40326,7 +40359,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Magnet-Links einfügen</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+157"/>
         <source>BitTorrent Options…</source>
         <translation>BitTorrent-Optionen…</translation>
     </message>
@@ -40351,7 +40384,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Neu...</translation>
     </message>
     <message numerus="yes">
-        <location line="+642"/>
+        <location line="+647"/>
         <source>Remove %n torrent(s) of &quot;%1&quot; from the list?</source>
         <translation>
             <numerusform>%n Torrent von „%1“ aus der Liste entfernen?</numerusform>
@@ -40365,13 +40398,13 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>BitTorrent: %1</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+593"/>
+        <location line="-671"/>
+        <location line="+598"/>
         <source>Remove Torrents</source>
         <translation>Torrents entfernen</translation>
     </message>
     <message>
-        <location line="-591"/>
+        <location line="-596"/>
         <source>Remove &quot;%1&quot; from the list?</source>
         <translation>&quot;%1&quot; aus der Liste entfernen?</translation>
     </message>
@@ -40385,12 +40418,12 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
     </message>
     <message>
         <location line="+3"/>
-        <location line="+592"/>
+        <location line="+597"/>
         <source>Also delete the downloaded files</source>
         <translation>Auch die heruntergeladenen Dateien löschen</translation>
     </message>
     <message>
-        <location line="-553"/>
+        <location line="-558"/>
         <source>Saved on the core&apos;s machine: %1</source>
         <translation>Auf dem Rechner des Kerns gespeichert: %1</translation>
     </message>
@@ -40490,7 +40523,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>%1 gespeichert</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+160"/>
         <source>Asking the core for the BitTorrent state…</source>
         <translation>BitTorrent-Status wird beim Kern abgefragt…</translation>
     </message>
@@ -40538,7 +40571,7 @@ Für einen privaten Torrent alle leer lassen und unten die URL des privaten Trac
         <translation>Keine Torrents entsprechen diesem Filter.</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+51"/>
         <source>Could not change the file priorities.</source>
         <translation>Die Dateiprioritäten konnten nicht geändert werden.</translation>
     </message>

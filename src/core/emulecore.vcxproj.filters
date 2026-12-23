@@ -1004,6 +1004,9 @@
     <ClInclude Include="utils\ContainerUtils.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\PathTree.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\ShareRatio.h">
       <Filter>Header Files</Filter>
     </ClInclude>

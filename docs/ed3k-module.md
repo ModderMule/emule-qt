@@ -977,7 +977,7 @@ ToDo (credits):
   does every HTTP request itself in `Ed3kHttp`, through `QNetworkProxy` from
   `thePrefs.proxySettings()`; nothing of the anonymous key goes over HTTP (§1), except:
 - **Report proxy** (subscription.md §5.3): share reports under the anonymous key only with a
-  proxy the user set up for them (`reportProxy:` pref, "Proxy for anonymous share reports" in
+  proxy the user set up for them (`reportProxy:` pref, "Proxy for anonymous web requests" in
   the Hiding group; `Ed3kHideSettings::reportProxy`). `Ed3kHide::applyReports` calls
   `anonReports(true)` only while it is set and hiding runs, else `false`. Their `HttpRequest`
   has `via` `ED3K_HTTP_VIA_ANON_REPORT_PROXY`: `Ed3kHttp` sends it through that proxy alone (no

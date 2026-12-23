@@ -2205,8 +2205,8 @@ Download it again?</source>
 <context>
     <name>Units</name>
     <message>
-        <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6079"/>
+        <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6080"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -4099,14 +4099,14 @@ M	압축된 데이터가 아직 모두 다운로드되지 않음
 <context>
     <name>eMule::BugReportDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+65"/>
-        <location line="+139"/>
-        <location line="+148"/>
+        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+68"/>
+        <location line="+126"/>
+        <location line="+149"/>
         <source>Submit Bug Report</source>
         <translation>버그 신고 제출</translation>
     </message>
     <message>
-        <location line="-282"/>
+        <location line="-270"/>
         <source>Report Details</source>
         <translation>신고 상세 정보</translation>
     </message>
@@ -4203,12 +4203,12 @@ M	압축된 데이터가 아직 모두 다운로드되지 않음
         <translation>제출</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+30"/>
         <source>Please fill in both the title and description fields.</source>
         <translation>제목과 설명을 모두 입력하세요.</translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+144"/>
         <source>Bug report submitted successfully.</source>
         <translation>버그 신고를 제출했습니다.</translation>
     </message>
@@ -7930,13 +7930,13 @@ Uploaded:	%9</source>
     <name>eMule::Ed3kHidingGroup</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kHidingGroup.cpp" line="+30"/>
-        <location line="+244"/>
+        <location line="+246"/>
         <location line="+16"/>
         <source>Hiding</source>
         <translation>숨기기</translation>
     </message>
     <message>
-        <location line="-255"/>
+        <location line="-257"/>
         <source>Hide my node</source>
         <translation>내 노드 숨기기</translation>
     </message>
@@ -8005,22 +8005,20 @@ Uploaded:	%9</source>
         <translation>전달은 다른 숨김 노드의 트래픽을 나릅니다. 숨기는 동안 그들의 트래픽이 당신의 것을 가려 줍니다. 업로드 제한의 이 비율이 그들의 경로에 쓰입니다.</translation>
     </message>
     <message>
-        <location line="+8"/>
         <source>Proxy for anonymous share reports:</source>
-        <translation>익명 공유 보고서용 프록시:</translation>
+        <translation type="vanished">익명 공유 보고서용 프록시:</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+11"/>
         <source>None (no reports)</source>
         <translation>없음 (보고서 없음)</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Paid sets ask holders for share reports. Under the anonymous key they are sent only through this proxy, never directly nor through the normal proxy. None: no reports under the anonymous key.</source>
-        <translation>유료 세트는 보유자에게 공유 보고서를 요청합니다. 익명 키에서는 이 프록시를 통해서만 전송되며, 직접 또는 일반 프록시로는 절대 전송되지 않습니다. 없음: 익명 키로는 보고서를 보내지 않습니다.</translation>
+        <translation type="vanished">유료 세트는 보유자에게 공유 보고서를 요청합니다. 익명 키에서는 이 프록시를 통해서만 전송되며, 직접 또는 일반 프록시로는 절대 전송되지 않습니다. 없음: 익명 키로는 보고서를 보내지 않습니다.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+11"/>
         <source>Host:</source>
         <translation>호스트:</translation>
     </message>
@@ -8076,8 +8074,18 @@ Uploaded:	%9</source>
         <source>Not hiding.</source>
         <translation>숨기기 꺼짐.</translation>
     </message>
+    <message>
+        <location line="-149"/>
+        <source>Proxy for anonymous web requests:</source>
+        <translation>익명 웹 요청용 프록시:</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Web requests under the anonymous key go only through this proxy, never directly nor through the normal proxy. Used for two things: telling the publisher of a set that an access pass is used on multiple devices, and the HTTP sources below. None: neither is done under the anonymous key.</source>
+        <translation>익명 키의 웹 요청은 이 프록시를 통해서만 전송되며, 직접 또는 일반 프록시로는 절대 전송되지 않습니다. 용도는 두 가지입니다. 액세스 패스가 여러 기기에서 사용되고 있음을 세트 게시자에게 알리는 것과 아래의 HTTP 소스입니다. 없음: 익명 키로는 둘 다 하지 않습니다.</translation>
+    </message>
     <message numerus="yes">
-        <location line="+4"/>
+        <location line="+148"/>
         <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared files move to your node key %1 to %2 days after hiding was turned off.</source>
         <translation>
             <numerusform>숨기기 꺼짐. 익명 키의 파일 %n개가 숨기기가 켜질 때까지 대기합니다. 완료된 공유 파일은 숨기기를 끈 후 %1~%2일이 지나면 노드 키로 옮겨집니다.</numerusform>
@@ -19711,7 +19719,7 @@ The window closes by itself when a captcha solver service is faster.</source>
 <context>
     <name>eMule::IndexerResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+27"/>
+        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+28"/>
         <source>today</source>
         <translation>오늘</translation>
     </message>
@@ -19736,7 +19744,7 @@ The window closes by itself when a captcha solver service is faster.</source>
         <translation>%1년</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+111"/>
         <source>Posted: %1</source>
         <translation>게시일: %1</translation>
     </message>
@@ -19799,6 +19807,11 @@ The window closes by itself when a captcha solver service is faster.</source>
         <location line="+1"/>
         <source>Confidence</source>
         <translation>신뢰도</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>네트워크</translation>
     </message>
 </context>
 <context>
@@ -32161,14 +32174,14 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <location filename="../src/gui/panels/SearchPanel.cpp" line="+447"/>
         <location line="+1369"/>
         <location line="+21"/>
-        <location line="+668"/>
-        <location line="+1741"/>
+        <location line="+669"/>
+        <location line="+1745"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>다운로드</translation>
     </message>
     <message>
-        <location line="-3781"/>
+        <location line="-3786"/>
         <source>Close All Searches</source>
         <translation>모든 검색 닫기</translation>
     </message>
@@ -32327,7 +32340,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>코덱:</translation>
     </message>
     <message>
-        <location line="+3373"/>
+        <location line="+3378"/>
         <source>ed3k download added: %1</source>
         <translation>ed3k 다운로드 추가됨: %1</translation>
     </message>
@@ -32341,7 +32354,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation type="vanished">최소 비트레이트 [kbps]:</translation>
     </message>
     <message>
-        <location line="-3366"/>
+        <location line="-3371"/>
         <source>Min. Length [s]:</source>
         <translation>최소 길이 [초]:</translation>
     </message>
@@ -32557,13 +32570,13 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
     </message>
     <message>
         <location line="-81"/>
-        <location line="+2409"/>
+        <location line="+2414"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2409"/>
-        <location line="+2409"/>
+        <location line="-2414"/>
+        <location line="+2414"/>
         <source>Paused</source>
         <translation>일시정지됨</translation>
     </message>
@@ -32576,7 +32589,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation type="vanished">토렌트 다운로드</translation>
     </message>
     <message>
-        <location line="-2545"/>
+        <location line="-2550"/>
         <location line="+161"/>
         <source>Copy Magnet Link</source>
         <translation>마그넷 링크 복사</translation>
@@ -32781,13 +32794,13 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>스팸 아님으로 표시</translation>
     </message>
     <message>
-        <location line="+1284"/>
+        <location line="+1288"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation>미리보기</translation>
     </message>
     <message>
-        <location line="-801"/>
+        <location line="-804"/>
         <source>You have already downloaded the following file(s). Download them again?
 
 %1</source>
@@ -32796,7 +32809,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
 %1</translation>
     </message>
     <message>
-        <location line="-2018"/>
+        <location line="-2019"/>
         <source>&amp;Name:</source>
         <translation>이름(&amp;N):</translation>
     </message>
@@ -32858,7 +32871,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>웹 서비스(&amp;W)</translation>
     </message>
     <message>
-        <location line="+671"/>
+        <location line="+672"/>
         <source>Del removes the highlighted history entry, Ctrl+Del clears the history</source>
         <translation>Del은 강조된 기록 항목을 삭제하고, Ctrl+Del은 기록을 모두 지웁니다</translation>
     </message>
@@ -32873,7 +32886,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>검색 기록 지우기</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+414"/>
         <source>Preview requested - please wait</source>
         <translation>미리 보기를 요청했습니다 - 잠시 기다려 주세요</translation>
     </message>
@@ -32883,7 +32896,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>%1 님이 미리 보기를 보내지 않았습니다</translation>
     </message>
     <message>
-        <location line="+414"/>
+        <location line="+415"/>
         <source>Asking servers: %1 / %2</source>
         <translation>서버 조회 중: %1 / %2</translation>
     </message>
@@ -32975,7 +32988,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>필터 목록으로 숨겨진 행 표시</translation>
     </message>
     <message>
-        <location line="-2102"/>
+        <location line="-2107"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -33016,7 +33029,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation type="vanished">웹 서비스</translation>
     </message>
     <message>
-        <location line="+1229"/>
+        <location line="+1233"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>미리보기를 사용할 수 없습니다 — 웹 서버가 실행 중이 아니거나 스트림 토큰을 받지 못했습니다.</translation>
     </message>
@@ -33024,7 +33037,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+50"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+52"/>
         <source>Fake</source>
         <translation>가짜</translation>
     </message>
@@ -33101,7 +33114,7 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>스트림</translation>
     </message>
     <message numerus="yes">
-        <location line="+116"/>
+        <location line="+120"/>
         <source>%1 · %n name(s)</source>
         <translation>
             <numerusform>%1 · 이름 %n개</numerusform>
@@ -33183,9 +33196,9 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <translation>파일 ID</translation>
     </message>
     <message>
-        <location line="-135"/>
-        <location line="+79"/>
-        <location line="+57"/>
+        <location line="-139"/>
+        <location line="+82"/>
+        <location line="+58"/>
         <source>Folder</source>
         <translation>폴더</translation>
     </message>
@@ -33199,8 +33212,23 @@ Kad 검색식 검색어는 최소 3자 이상이어야 합니다.</translation>
         <source>Local Folder</source>
         <translation>로컬 폴더</translation>
     </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>네트워크</translation>
+    </message>
+    <message>
+        <location line="+449"/>
+        <source>Kad (Server)</source>
+        <translation>Kad (서버)</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>eD2K Client</source>
+        <translation>eD2K 클라이언트</translation>
+    </message>
     <message numerus="yes">
-        <location line="+433"/>
+        <location line="+12"/>
         <source>%1 (%n source(s))</source>
         <translation>
             <numerusform>%1 (소스 %n개)</numerusform>
@@ -39309,7 +39337,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentListModel</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+74"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+75"/>
         <source>Queued</source>
         <translation>대기 중</translation>
     </message>
@@ -39330,12 +39358,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location line="+264"/>
+        <location line="+281"/>
         <source>Completed</source>
         <translation>완료됨</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-280"/>
         <source>Seeding</source>
         <translation>시딩 중</translation>
     </message>
@@ -39372,7 +39400,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>대기 중</translation>
     </message>
     <message>
-        <location line="+221"/>
+        <location line="+238"/>
         <source>Private torrent (no DHT, PEX or LSD)</source>
         <translation>비공개 토렌트 (DHT, PEX, LSD 없음)</translation>
     </message>
@@ -39471,7 +39499,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>카테고리</translation>
     </message>
     <message>
-        <location line="+392"/>
+        <location line="+478"/>
+        <source>Mixed</source>
+        <translation>혼합</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>%1 (#%2)</source>
         <translation>%1 (#%2)</translation>
     </message>
@@ -39509,7 +39542,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>받은 파일</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-634"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-757"/>
         <source>Skip</source>
         <translation>건너뛰기</translation>
     </message>
@@ -39539,7 +39572,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>N/A</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+69"/>
         <source>Peer is connected over µTP</source>
         <translation>피어가 µTP로 연결됨</translation>
     </message>
@@ -39691,18 +39724,18 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+454"/>
+        <location line="+458"/>
         <source>Download</source>
         <translation>다운로드</translation>
     </message>
     <message>
-        <location line="-454"/>
-        <location line="+445"/>
+        <location line="-458"/>
+        <location line="+449"/>
         <source>Priority</source>
         <translation>우선순위</translation>
     </message>
     <message>
-        <location line="-444"/>
+        <location line="-448"/>
         <source>Availability</source>
         <translation>가용성</translation>
     </message>
@@ -39818,7 +39851,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>트래커 (%1)</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+119"/>
         <source>Files (%1)</source>
         <translation>파일 (%1)</translation>
     </message>
@@ -40055,12 +40088,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+12"/>
         <location line="+14"/>
         <location line="+12"/>
-        <location line="+938"/>
+        <location line="+945"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule 코어에 연결되지 않았습니다.</translation>
     </message>
     <message>
-        <location line="-1046"/>
+        <location line="-1053"/>
         <location line="+118"/>
         <source>Cannot read %1.</source>
         <translation>%1을(를) 읽을 수 없습니다.</translation>
@@ -40104,12 +40137,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+9"/>
-        <location line="+952"/>
+        <location line="+960"/>
         <source>Remove…</source>
         <translation>제거…</translation>
     </message>
     <message>
-        <location line="-949"/>
+        <location line="-957"/>
         <source>Details…</source>
         <translation>세부 정보…</translation>
     </message>
@@ -40139,29 +40172,29 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>폴더 열기</translation>
     </message>
     <message>
-        <location line="+410"/>
+        <location line="+413"/>
         <source>Preview</source>
         <translation>미리보기</translation>
     </message>
     <message>
-        <location line="-406"/>
+        <location line="-409"/>
         <source>Copy Magnet Link</source>
         <translation>마그넷 링크 복사</translation>
     </message>
     <message>
         <location line="-39"/>
-        <location line="+950"/>
+        <location line="+958"/>
         <source>&amp;Pause</source>
         <translation>일시 정지(&amp;P)</translation>
     </message>
     <message>
-        <location line="-948"/>
-        <location line="+951"/>
+        <location line="-956"/>
+        <location line="+959"/>
         <source>&amp;Resume</source>
         <translation>재개(&amp;R)</translation>
     </message>
     <message>
-        <location line="-916"/>
+        <location line="-924"/>
         <source>Pre&amp;view</source>
         <translation>미리보기(&amp;V)</translation>
     </message>
@@ -40176,7 +40209,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>마그넷 링크 붙여넣기</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+157"/>
         <source>BitTorrent Options…</source>
         <translation>BitTorrent 옵션…</translation>
     </message>
@@ -40201,7 +40234,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>새로 만들기...</translation>
     </message>
     <message numerus="yes">
-        <location line="+642"/>
+        <location line="+647"/>
         <source>Remove %n torrent(s) of &quot;%1&quot; from the list?</source>
         <translation>
             <numerusform>&quot;%1&quot;의 토렌트 %n개를 목록에서 제거하시겠습니까?</numerusform>
@@ -40214,13 +40247,13 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>BitTorrent: %1</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+593"/>
+        <location line="-671"/>
+        <location line="+598"/>
         <source>Remove Torrents</source>
         <translation>토렌트 제거</translation>
     </message>
     <message>
-        <location line="-591"/>
+        <location line="-596"/>
         <source>Remove &quot;%1&quot; from the list?</source>
         <translation>&quot;%1&quot;을(를) 목록에서 제거하시겠습니까?</translation>
     </message>
@@ -40233,12 +40266,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+592"/>
+        <location line="+597"/>
         <source>Also delete the downloaded files</source>
         <translation>다운로드한 파일도 삭제</translation>
     </message>
     <message>
-        <location line="-553"/>
+        <location line="-558"/>
         <source>Saved on the core&apos;s machine: %1</source>
         <translation>코어 컴퓨터에 저장됨: %1</translation>
     </message>
@@ -40335,7 +40368,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>%1 저장됨</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+160"/>
         <source>Asking the core for the BitTorrent state…</source>
         <translation>코어에 BitTorrent 상태 요청 중…</translation>
     </message>
@@ -40382,7 +40415,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>이 필터와 일치하는 토렌트가 없습니다.</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+51"/>
         <source>Could not change the file priorities.</source>
         <translation>파일 우선순위를 변경할 수 없습니다.</translation>
     </message>

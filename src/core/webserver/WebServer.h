@@ -804,8 +804,9 @@ private:
     [[nodiscard]] QString buildTorrentsPage(bool isAdmin, const QString& sessionId, const QUrlQuery& query);
     /// One torrent's files with availability; empty for no or an unknown @p id.
     [[nodiscard]] QString buildTorrentFiles(const QString& id, const QString& streamToken);
-    /// One torrent's files through the template section @p section, one row each.
-    [[nodiscard]] QString torrentFileLines(const QString& id, const QString& streamToken, const QString& section);
+    /// One torrent's files as a folder tree, a row each; @p sections = "TORRENT_" (file table)
+    /// or "TORRENT_TREE_" (rows under the torrent): the prefix of the template sections.
+    [[nodiscard]] QString torrentFileLines(const QString& id, const QString& streamToken, const QString& sections);
     /// The hoster list: packages with their items under them, then what has no package.
     [[nodiscard]] QString buildHosterPage(bool isAdmin, const QUrlQuery& query);
     [[nodiscard]] QString hosterLine(const QCborMap& item, qint64 packageId) const;

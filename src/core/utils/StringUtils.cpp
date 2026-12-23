@@ -32,6 +32,37 @@ std::string toStdString(QStringView qsv)
     return std::string(utf8.constData(), static_cast<std::size_t>(utf8.size()));
 }
 
+QString utf8Tail(const QString& text, qsizetype maxBytes)
+{
+    const QByteArray utf8 = text.toUtf8();
+    if (utf8.size() <= maxBytes)
+        return text;
+    qsizetype from = utf8.size() - std::max<qsizetype>(maxBytes, 0);
+    const qsizetype nl = utf8.indexOf('\n', from);
+    if (nl >= 0 && nl < utf8.size() - 1) {
+        from = nl + 1;
+    } else {
+        while (from < utf8.size() && (utf8.at(from) & 0xC0) == 0x80)
+            ++from;   // inside a character
+    }
+    return QString::fromUtf8(utf8.sliced(from));
+}
+
+QString utf8Head(const QString& text, qsizetype maxBytes)
+{
+    const QByteArray utf8 = text.toUtf8();
+    if (utf8.size() <= maxBytes)
+        return text;
+    qsizetype end = std::max<qsizetype>(maxBytes, 0);
+    if (const qsizetype nl = end > 0 ? utf8.lastIndexOf('\n', end - 1) : -1; nl > 0) {
+        end = nl;
+    } else {
+        while (end > 0 && (utf8.at(end) & 0xC0) == 0x80)
+            --end;   // inside a character
+    }
+    return QString::fromUtf8(utf8.first(end));
+}
+
 QString toHexString(std::span<const uint8> data)
 {
     QString result;

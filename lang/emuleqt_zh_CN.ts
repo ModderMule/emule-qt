@@ -2205,8 +2205,8 @@ Download it again?</source>
 <context>
     <name>Units</name>
     <message>
-        <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6079"/>
+        <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6080"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -4099,14 +4099,14 @@ M	压缩数据尚未完全下载
 <context>
     <name>eMule::BugReportDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+65"/>
-        <location line="+139"/>
-        <location line="+148"/>
+        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+68"/>
+        <location line="+126"/>
+        <location line="+149"/>
         <source>Submit Bug Report</source>
         <translation>提交错误报告</translation>
     </message>
     <message>
-        <location line="-282"/>
+        <location line="-270"/>
         <source>Report Details</source>
         <translation>报告详情</translation>
     </message>
@@ -4203,12 +4203,12 @@ M	压缩数据尚未完全下载
         <translation>提交</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+30"/>
         <source>Please fill in both the title and description fields.</source>
         <translation>请填写标题和描述两项。</translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+144"/>
         <source>Bug report submitted successfully.</source>
         <translation>错误报告已成功提交。</translation>
     </message>
@@ -7930,13 +7930,13 @@ Uploaded:	%9</source>
     <name>eMule::Ed3kHidingGroup</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kHidingGroup.cpp" line="+30"/>
-        <location line="+244"/>
+        <location line="+246"/>
         <location line="+16"/>
         <source>Hiding</source>
         <translation>隐匿</translation>
     </message>
     <message>
-        <location line="-255"/>
+        <location line="-257"/>
         <source>Hide my node</source>
         <translation>隐匿我的节点</translation>
     </message>
@@ -8005,22 +8005,20 @@ Uploaded:	%9</source>
         <translation>转发会承载其他隐匿节点的流量；隐匿时，他们的流量掩护你的流量。上传限制的这一比例用于他们的路径。</translation>
     </message>
     <message>
-        <location line="+8"/>
         <source>Proxy for anonymous share reports:</source>
-        <translation>匿名分享报告的代理：</translation>
+        <translation type="vanished">匿名分享报告的代理：</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+11"/>
         <source>None (no reports)</source>
         <translation>无（不发送报告）</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Paid sets ask holders for share reports. Under the anonymous key they are sent only through this proxy, never directly nor through the normal proxy. None: no reports under the anonymous key.</source>
-        <translation>付费集合会向持有者索取分享报告。在匿名密钥下，它们只通过此代理发送，绝不直接发送，也不经普通代理。无：匿名密钥下不发送报告。</translation>
+        <translation type="vanished">付费集合会向持有者索取分享报告。在匿名密钥下，它们只通过此代理发送，绝不直接发送，也不经普通代理。无：匿名密钥下不发送报告。</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+11"/>
         <source>Host:</source>
         <translation>主机：</translation>
     </message>
@@ -8076,8 +8074,18 @@ Uploaded:	%9</source>
         <source>Not hiding.</source>
         <translation>未隐匿。</translation>
     </message>
+    <message>
+        <location line="-149"/>
+        <source>Proxy for anonymous web requests:</source>
+        <translation>匿名网络请求的代理：</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Web requests under the anonymous key go only through this proxy, never directly nor through the normal proxy. Used for two things: telling the publisher of a set that an access pass is used on multiple devices, and the HTTP sources below. None: neither is done under the anonymous key.</source>
+        <translation>匿名密钥下的网络请求只通过此代理发送，绝不直接发送，也不经普通代理。它有两个用途：告知集合发布者某张访问通行证在多台设备上使用；以及下方的 HTTP 来源。无：匿名密钥下两者都不进行。</translation>
+    </message>
     <message numerus="yes">
-        <location line="+4"/>
+        <location line="+148"/>
         <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared files move to your node key %1 to %2 days after hiding was turned off.</source>
         <translation>
             <numerusform>未隐匿。匿名密钥下的 %n 个文件将等待隐匿开启。完整的共享文件会在关闭隐匿 %1 至 %2 天后转到你的节点密钥。</numerusform>
@@ -19711,7 +19719,7 @@ The window closes by itself when a captcha solver service is faster.</source>
 <context>
     <name>eMule::IndexerResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+27"/>
+        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+28"/>
         <source>today</source>
         <translation>今天</translation>
     </message>
@@ -19736,7 +19744,7 @@ The window closes by itself when a captcha solver service is faster.</source>
         <translation>%1 年</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+111"/>
         <source>Posted: %1</source>
         <translation>发布于：%1</translation>
     </message>
@@ -19799,6 +19807,11 @@ The window closes by itself when a captcha solver service is faster.</source>
         <location line="+1"/>
         <source>Confidence</source>
         <translation>可信度</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>网络</translation>
     </message>
 </context>
 <context>
@@ -32161,14 +32174,14 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <location filename="../src/gui/panels/SearchPanel.cpp" line="+447"/>
         <location line="+1369"/>
         <location line="+21"/>
-        <location line="+668"/>
-        <location line="+1741"/>
+        <location line="+669"/>
+        <location line="+1745"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-3781"/>
+        <location line="-3786"/>
         <source>Close All Searches</source>
         <translation>关闭所有搜索</translation>
     </message>
@@ -32327,7 +32340,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>编解码器：</translation>
     </message>
     <message>
-        <location line="+3373"/>
+        <location line="+3378"/>
         <source>ed3k download added: %1</source>
         <translation>已添加 ed3k 下载：%1</translation>
     </message>
@@ -32341,7 +32354,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">最小比特率 [kbps]：</translation>
     </message>
     <message>
-        <location line="-3366"/>
+        <location line="-3371"/>
         <source>Min. Length [s]:</source>
         <translation>最小时长 [秒]：</translation>
     </message>
@@ -32557,13 +32570,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
     </message>
     <message>
         <location line="-81"/>
-        <location line="+2409"/>
+        <location line="+2414"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2409"/>
-        <location line="+2409"/>
+        <location line="-2414"/>
+        <location line="+2414"/>
         <source>Paused</source>
         <translation>已暂停</translation>
     </message>
@@ -32576,7 +32589,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">下载种子</translation>
     </message>
     <message>
-        <location line="-2545"/>
+        <location line="-2550"/>
         <location line="+161"/>
         <source>Copy Magnet Link</source>
         <translation>复制磁力链接</translation>
@@ -32781,13 +32794,13 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>标记为非垃圾</translation>
     </message>
     <message>
-        <location line="+1284"/>
+        <location line="+1288"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation>预览</translation>
     </message>
     <message>
-        <location line="-801"/>
+        <location line="-804"/>
         <source>You have already downloaded the following file(s). Download them again?
 
 %1</source>
@@ -32796,7 +32809,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 %1</translation>
     </message>
     <message>
-        <location line="-2018"/>
+        <location line="-2019"/>
         <source>&amp;Name:</source>
         <translation>名称(&amp;N)：</translation>
     </message>
@@ -32858,7 +32871,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>Web 服务(&amp;W)</translation>
     </message>
     <message>
-        <location line="+671"/>
+        <location line="+672"/>
         <source>Del removes the highlighted history entry, Ctrl+Del clears the history</source>
         <translation>Del 删除高亮的历史条目，Ctrl+Del 清空历史</translation>
     </message>
@@ -32873,7 +32886,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>清空搜索历史</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+414"/>
         <source>Preview requested - please wait</source>
         <translation>已请求预览 - 请稍候</translation>
     </message>
@@ -32883,7 +32896,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>%1 未发送预览</translation>
     </message>
     <message>
-        <location line="+414"/>
+        <location line="+415"/>
         <source>Asking servers: %1 / %2</source>
         <translation>正在询问服务器：%1 / %2</translation>
     </message>
@@ -32975,7 +32988,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>显示被过滤列表隐藏的行</translation>
     </message>
     <message>
-        <location line="-2102"/>
+        <location line="-2107"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -33016,7 +33029,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">Web 服务</translation>
     </message>
     <message>
-        <location line="+1229"/>
+        <location line="+1233"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>预览不可用 — Web 服务器未运行或未收到流令牌。</translation>
     </message>
@@ -33024,7 +33037,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+50"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+52"/>
         <source>Fake</source>
         <translation>伪造</translation>
     </message>
@@ -33101,7 +33114,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>流媒体</translation>
     </message>
     <message numerus="yes">
-        <location line="+116"/>
+        <location line="+120"/>
         <source>%1 · %n name(s)</source>
         <translation>
             <numerusform>%1 · %n 个名称</numerusform>
@@ -33183,9 +33196,9 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>文件 ID</translation>
     </message>
     <message>
-        <location line="-135"/>
-        <location line="+79"/>
-        <location line="+57"/>
+        <location line="-139"/>
+        <location line="+82"/>
+        <location line="+58"/>
         <source>Folder</source>
         <translation>文件夹</translation>
     </message>
@@ -33199,8 +33212,23 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <source>Local Folder</source>
         <translation>本地文件夹</translation>
     </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>网络</translation>
+    </message>
+    <message>
+        <location line="+449"/>
+        <source>Kad (Server)</source>
+        <translation>Kad（服务器）</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>eD2K Client</source>
+        <translation>eD2K 客户端</translation>
+    </message>
     <message numerus="yes">
-        <location line="+433"/>
+        <location line="+12"/>
         <source>%1 (%n source(s))</source>
         <translation>
             <numerusform>%1（%n 个来源）</numerusform>
@@ -39309,7 +39337,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentListModel</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+74"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+75"/>
         <source>Queued</source>
         <translation>排队中</translation>
     </message>
@@ -39330,12 +39358,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location line="+264"/>
+        <location line="+281"/>
         <source>Completed</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-280"/>
         <source>Seeding</source>
         <translation>做种中</translation>
     </message>
@@ -39372,7 +39400,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>等待中</translation>
     </message>
     <message>
-        <location line="+221"/>
+        <location line="+238"/>
         <source>Private torrent (no DHT, PEX or LSD)</source>
         <translation>私有种子（无 DHT、PEX 或 LSD）</translation>
     </message>
@@ -39471,7 +39499,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>分类</translation>
     </message>
     <message>
-        <location line="+392"/>
+        <location line="+478"/>
+        <source>Mixed</source>
+        <translation>混合</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>%1 (#%2)</source>
         <translation>%1 (#%2)</translation>
     </message>
@@ -39509,7 +39542,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>下载完成目录</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-634"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-757"/>
         <source>Skip</source>
         <translation>跳过</translation>
     </message>
@@ -39539,7 +39572,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>N/A</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+69"/>
         <source>Peer is connected over µTP</source>
         <translation>用户通过 µTP 连接</translation>
     </message>
@@ -39691,18 +39724,18 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+454"/>
+        <location line="+458"/>
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location line="-454"/>
-        <location line="+445"/>
+        <location line="-458"/>
+        <location line="+449"/>
         <source>Priority</source>
         <translation>优先级</translation>
     </message>
     <message>
-        <location line="-444"/>
+        <location line="-448"/>
         <source>Availability</source>
         <translation>可用性</translation>
     </message>
@@ -39818,7 +39851,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Tracker (%1)</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+119"/>
         <source>Files (%1)</source>
         <translation>文件 (%1)</translation>
     </message>
@@ -40055,12 +40088,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+12"/>
         <location line="+14"/>
         <location line="+12"/>
-        <location line="+938"/>
+        <location line="+945"/>
         <source>Not connected to the eMule core.</source>
         <translation>未连接到 eMule 核心。</translation>
     </message>
     <message>
-        <location line="-1046"/>
+        <location line="-1053"/>
         <location line="+118"/>
         <source>Cannot read %1.</source>
         <translation>无法读取 %1。</translation>
@@ -40104,12 +40137,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+9"/>
-        <location line="+952"/>
+        <location line="+960"/>
         <source>Remove…</source>
         <translation>删除…</translation>
     </message>
     <message>
-        <location line="-949"/>
+        <location line="-957"/>
         <source>Details…</source>
         <translation>详细信息…</translation>
     </message>
@@ -40139,29 +40172,29 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>打开文件夹</translation>
     </message>
     <message>
-        <location line="+410"/>
+        <location line="+413"/>
         <source>Preview</source>
         <translation>预览</translation>
     </message>
     <message>
-        <location line="-406"/>
+        <location line="-409"/>
         <source>Copy Magnet Link</source>
         <translation>复制磁力链接</translation>
     </message>
     <message>
         <location line="-39"/>
-        <location line="+950"/>
+        <location line="+958"/>
         <source>&amp;Pause</source>
         <translation>暂停(&amp;P)</translation>
     </message>
     <message>
-        <location line="-948"/>
-        <location line="+951"/>
+        <location line="-956"/>
+        <location line="+959"/>
         <source>&amp;Resume</source>
         <translation>继续(&amp;R)</translation>
     </message>
     <message>
-        <location line="-916"/>
+        <location line="-924"/>
         <source>Pre&amp;view</source>
         <translation>预览(&amp;V)</translation>
     </message>
@@ -40176,7 +40209,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>粘贴磁力链接</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+157"/>
         <source>BitTorrent Options…</source>
         <translation>BitTorrent 选项…</translation>
     </message>
@@ -40201,7 +40234,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>新建...</translation>
     </message>
     <message numerus="yes">
-        <location line="+642"/>
+        <location line="+647"/>
         <source>Remove %n torrent(s) of &quot;%1&quot; from the list?</source>
         <translation>
             <numerusform>要从列表中移除“%1”中的 %n 个种子吗？</numerusform>
@@ -40214,13 +40247,13 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>BitTorrent：%1</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+593"/>
+        <location line="-671"/>
+        <location line="+598"/>
         <source>Remove Torrents</source>
         <translation>删除种子</translation>
     </message>
     <message>
-        <location line="-591"/>
+        <location line="-596"/>
         <source>Remove &quot;%1&quot; from the list?</source>
         <translation>从列表中删除“%1”？</translation>
     </message>
@@ -40233,12 +40266,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+592"/>
+        <location line="+597"/>
         <source>Also delete the downloaded files</source>
         <translation>同时删除已下载的文件</translation>
     </message>
     <message>
-        <location line="-553"/>
+        <location line="-558"/>
         <source>Saved on the core&apos;s machine: %1</source>
         <translation>保存在核心所在的计算机上：%1</translation>
     </message>
@@ -40335,7 +40368,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>已保存 %1</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+160"/>
         <source>Asking the core for the BitTorrent state…</source>
         <translation>正在向核心查询 BitTorrent 状态…</translation>
     </message>
@@ -40382,7 +40415,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>没有符合此筛选条件的 Torrent。</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+51"/>
         <source>Could not change the file priorities.</source>
         <translation>无法更改文件优先级。</translation>
     </message>

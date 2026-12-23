@@ -2275,6 +2275,7 @@ void SearchPanel::fetchSearchResults(uint32_t searchID, quint64 since, quint64 c
             row.isKad              = m.value(QStringLiteral("isKad")).toBool();
             row.kadOrigin          = m.value(QStringLiteral("kadOrigin")).toBool();
             row.webOrigin          = m.value(QStringLiteral("webOrigin")).toBool();
+            row.origins            = static_cast<int>(m.value(QStringLiteral("origins")).toInteger());
             row.inDirectory        = m.value(QStringLiteral("inDirectory")).toBool();
             row.fileType           = m.value(QStringLiteral("fileType")).toString();
             row.knownType          = static_cast<int>(m.value(QStringLiteral("knownType")).toInteger());
@@ -2883,6 +2884,8 @@ QJsonObject ed2kRowToJson(const SearchResultRow& row)
     o[QStringLiteral("isKad")]               = row.isKad;
     o[QStringLiteral("kadOrigin")]           = row.kadOrigin;
     o[QStringLiteral("webOrigin")]           = row.webOrigin;
+    if (row.origins != 0)
+        o[QStringLiteral("origins")]         = row.origins;
     o[QStringLiteral("inDirectory")]         = row.inDirectory;
     o[QStringLiteral("artist")]              = row.artist;
     o[QStringLiteral("album")]               = row.album;
@@ -2966,6 +2969,7 @@ SearchResultRow ed2kRowFromJson(const QJsonObject& r)
     row.isKad               = r[QStringLiteral("isKad")].toBool();
     row.kadOrigin           = r[QStringLiteral("kadOrigin")].toBool();
     row.webOrigin           = r[QStringLiteral("webOrigin")].toBool();
+    row.origins             = r[QStringLiteral("origins")].toInt();
     row.inDirectory         = r[QStringLiteral("inDirectory")].toBool();
     row.artist              = r[QStringLiteral("artist")].toString();
     row.album               = r[QStringLiteral("album")].toString();
@@ -3555,8 +3559,8 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
                                 header->visualIndex(IndexerResultsModel::ColSize) + 1);
         }
         m_resultView->setDefaultSort(IndexerResultsModel::ColSeeders, Qt::DescendingOrder);
-        m_resultView->bindColumns(kTorrentIndexerHeaderKey, {380, 80, 70, 120, 60, 110, 60, 60, 80, 100},
-                                  {IndexerResultsModel::ColGrabs});
+        m_resultView->bindColumns(kTorrentIndexerHeaderKey, {380, 80, 70, 120, 60, 110, 60, 60, 80, 100, 120},
+                                  {IndexerResultsModel::ColGrabs, IndexerResultsModel::ColNetworks});
         m_resultView->setExtColumns({}, thePrefs.showExtControls());
         return;
     }
@@ -3573,7 +3577,8 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
             header->moveSection(header->visualIndex(IndexerResultsModel::ColConfidence),
                                 header->visualIndex(IndexerResultsModel::ColSize) + 1);
         }
-        m_resultView->bindColumns(kIndexerHeaderKey, {380, 80, 70, 120, 60, 110, 60, 60, 80, 100});
+        m_resultView->bindColumns(kIndexerHeaderKey, {380, 80, 70, 120, 60, 110, 60, 60, 80, 100, 120},
+                                  {IndexerResultsModel::ColNetworks});
         m_resultView->setColumnHidden(IndexerResultsModel::ColSeeders, true);
         m_resultView->setColumnHidden(IndexerResultsModel::ColPeers, true);
         m_resultView->setLockedColumns({IndexerResultsModel::ColSeeders, IndexerResultsModel::ColPeers});
@@ -3582,8 +3587,8 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
     }
 
     // File Name, Size, Availability, Confidence, Complete, Type, Artist, Album, Title,
-    // Length, Bitrate, Codec, Known, Seen, File ID, Folder, AICH Hash — the last three
-    // hidden by default as in MFC. A saved layout overrides these.
+    // Length, Bitrate, Codec, Known, Seen, File ID, Folder, AICH Hash (these three hidden
+    // by default as in MFC), Local Folder, Networks (hidden by default). A saved layout overrides these.
     if (!theUiState.hasHeaderState(kSearchHeaderKey)) {
         // Fresh layout: where MFC has them (SearchListCtrl.cpp:267-276)
         auto* header = m_resultView->header();
@@ -3599,9 +3604,9 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
                                       SearchResultsModel::ColComplete});
     m_resultView->setDefaultSort(SearchResultsModel::ColAvailability, Qt::DescendingOrder);
     m_resultView->bindColumns(kSearchHeaderKey,
-        {300, 80, 70, 100, 70, 70, 100, 100, 100, 60, 60, 60, 60, 110, 230, 150, 240, 240},
+        {300, 80, 70, 100, 70, 70, 100, 100, 100, 60, 60, 60, 60, 110, 230, 150, 240, 240, 130},
         {SearchResultsModel::ColFileID, SearchResultsModel::ColFolder,
-         SearchResultsModel::ColAichHash});
+         SearchResultsModel::ColAichHash, SearchResultsModel::ColNetworks});
     // Not MFC: where we keep the file, advanced mode only (#114)
     m_resultView->setExtColumns({SearchResultsModel::ColLocalFolder}, thePrefs.showExtControls());
 }

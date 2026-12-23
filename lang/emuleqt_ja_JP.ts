@@ -2205,8 +2205,8 @@ Download it again?</source>
 <context>
     <name>Units</name>
     <message>
-        <location filename="../src/core/utils/StringUtils.cpp" line="+74"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6079"/>
+        <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6080"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -4099,14 +4099,14 @@ M	圧縮データがまだ完全にダウンロードされていない
 <context>
     <name>eMule::BugReportDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+65"/>
-        <location line="+139"/>
-        <location line="+148"/>
+        <location filename="../src/gui/dialogs/BugReportDialog.cpp" line="+68"/>
+        <location line="+126"/>
+        <location line="+149"/>
         <source>Submit Bug Report</source>
         <translation>バグ報告を送信</translation>
     </message>
     <message>
-        <location line="-282"/>
+        <location line="-270"/>
         <source>Report Details</source>
         <translation>報告の詳細</translation>
     </message>
@@ -4203,12 +4203,12 @@ M	圧縮データがまだ完全にダウンロードされていない
         <translation>送信</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+30"/>
         <source>Please fill in both the title and description fields.</source>
         <translation>タイトルと説明の両方を入力してください。</translation>
     </message>
     <message>
-        <location line="+143"/>
+        <location line="+144"/>
         <source>Bug report submitted successfully.</source>
         <translation>バグ報告を送信しました。</translation>
     </message>
@@ -7930,13 +7930,13 @@ Uploaded:	%9</source>
     <name>eMule::Ed3kHidingGroup</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kHidingGroup.cpp" line="+30"/>
-        <location line="+244"/>
+        <location line="+246"/>
         <location line="+16"/>
         <source>Hiding</source>
         <translation>秘匿</translation>
     </message>
     <message>
-        <location line="-255"/>
+        <location line="-257"/>
         <source>Hide my node</source>
         <translation>自分のノードを秘匿する</translation>
     </message>
@@ -8005,22 +8005,20 @@ Uploaded:	%9</source>
         <translation>転送は他の秘匿ノードのトラフィックを運びます。秘匿中は、そのトラフィックがあなたのものを覆い隠します。アップロード制限のこの割合が彼らの経路に使われます。</translation>
     </message>
     <message>
-        <location line="+8"/>
         <source>Proxy for anonymous share reports:</source>
-        <translation>匿名共有レポート用プロキシ:</translation>
+        <translation type="vanished">匿名共有レポート用プロキシ:</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+11"/>
         <source>None (no reports)</source>
         <translation>なし (レポートなし)</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Paid sets ask holders for share reports. Under the anonymous key they are sent only through this proxy, never directly nor through the normal proxy. None: no reports under the anonymous key.</source>
-        <translation>有料セットは保有者に共有レポートを求めます。匿名キーではこのプロキシ経由でのみ送信され、直接や通常のプロキシ経由では送信されません。なし: 匿名キーではレポートを送りません。</translation>
+        <translation type="vanished">有料セットは保有者に共有レポートを求めます。匿名キーではこのプロキシ経由でのみ送信され、直接や通常のプロキシ経由では送信されません。なし: 匿名キーではレポートを送りません。</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+11"/>
         <source>Host:</source>
         <translation>ホスト:</translation>
     </message>
@@ -8076,8 +8074,18 @@ Uploaded:	%9</source>
         <source>Not hiding.</source>
         <translation>秘匿していません。</translation>
     </message>
+    <message>
+        <location line="-149"/>
+        <source>Proxy for anonymous web requests:</source>
+        <translation>匿名 Web リクエスト用プロキシ:</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Web requests under the anonymous key go only through this proxy, never directly nor through the normal proxy. Used for two things: telling the publisher of a set that an access pass is used on multiple devices, and the HTTP sources below. None: neither is done under the anonymous key.</source>
+        <translation>匿名キーでの Web リクエストはこのプロキシ経由でのみ送信され、直接や通常のプロキシ経由では送信されません。用途は 2 つです: アクセスパスが複数のデバイスで使われていることをセットの公開者に知らせること、および下の HTTP ソース。なし: 匿名キーではどちらも行いません。</translation>
+    </message>
     <message numerus="yes">
-        <location line="+4"/>
+        <location line="+148"/>
         <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared files move to your node key %1 to %2 days after hiding was turned off.</source>
         <translation>
             <numerusform>秘匿していません。匿名キーの %n 個のファイルは秘匿が有効になるまで待機します。完了した共有ファイルは、秘匿をオフにしてから %1～%2 日後にノードキーに移ります。</numerusform>
@@ -19711,7 +19719,7 @@ CAPTCHA 解決サービスの方が早い場合、このウィンドウは自動
 <context>
     <name>eMule::IndexerResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+27"/>
+        <location filename="../src/gui/controls/IndexerResultsModel.cpp" line="+28"/>
         <source>today</source>
         <translation>今日</translation>
     </message>
@@ -19736,7 +19744,7 @@ CAPTCHA 解決サービスの方が早い場合、このウィンドウは自動
         <translation>%1 年</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+111"/>
         <source>Posted: %1</source>
         <translation>投稿日: %1</translation>
     </message>
@@ -19799,6 +19807,11 @@ CAPTCHA 解決サービスの方が早い場合、このウィンドウは自動
         <location line="+1"/>
         <source>Confidence</source>
         <translation>信頼度</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>ネットワーク</translation>
     </message>
 </context>
 <context>
@@ -32161,14 +32174,14 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <location filename="../src/gui/panels/SearchPanel.cpp" line="+447"/>
         <location line="+1369"/>
         <location line="+21"/>
-        <location line="+668"/>
-        <location line="+1741"/>
+        <location line="+669"/>
+        <location line="+1745"/>
         <location line="+0"/>
         <source>Download</source>
         <translation>ダウンロード</translation>
     </message>
     <message>
-        <location line="-3781"/>
+        <location line="-3786"/>
         <source>Close All Searches</source>
         <translation>すべての検索を閉じる</translation>
     </message>
@@ -32327,7 +32340,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>コーデック：</translation>
     </message>
     <message>
-        <location line="+3373"/>
+        <location line="+3378"/>
         <source>ed3k download added: %1</source>
         <translation>ed3k ダウンロードを追加しました: %1</translation>
     </message>
@@ -32341,7 +32354,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation type="vanished">最小ビットレート [kbps]：</translation>
     </message>
     <message>
-        <location line="-3366"/>
+        <location line="-3371"/>
         <source>Min. Length [s]:</source>
         <translation>最小長さ [秒]：</translation>
     </message>
@@ -32557,13 +32570,13 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
     </message>
     <message>
         <location line="-81"/>
-        <location line="+2409"/>
+        <location line="+2414"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location line="-2409"/>
-        <location line="+2409"/>
+        <location line="-2414"/>
+        <location line="+2414"/>
         <source>Paused</source>
         <translation>一時停止</translation>
     </message>
@@ -32576,7 +32589,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation type="vanished">Torrent をダウンロード</translation>
     </message>
     <message>
-        <location line="-2545"/>
+        <location line="-2550"/>
         <location line="+161"/>
         <source>Copy Magnet Link</source>
         <translation>マグネットリンクをコピー</translation>
@@ -32781,13 +32794,13 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>スパムではないとマーク</translation>
     </message>
     <message>
-        <location line="+1284"/>
+        <location line="+1288"/>
         <location line="+34"/>
         <source>Preview</source>
         <translation>プレビュー</translation>
     </message>
     <message>
-        <location line="-801"/>
+        <location line="-804"/>
         <source>You have already downloaded the following file(s). Download them again?
 
 %1</source>
@@ -32796,7 +32809,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
 %1</translation>
     </message>
     <message>
-        <location line="-2018"/>
+        <location line="-2019"/>
         <source>&amp;Name:</source>
         <translation>名前(&amp;N)：</translation>
     </message>
@@ -32858,7 +32871,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>Web サービス(&amp;W)</translation>
     </message>
     <message>
-        <location line="+671"/>
+        <location line="+672"/>
         <source>Del removes the highlighted history entry, Ctrl+Del clears the history</source>
         <translation>Del で選択中の履歴項目を削除、Ctrl+Del で履歴をすべて消去</translation>
     </message>
@@ -32873,7 +32886,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>検索履歴を消去</translation>
     </message>
     <message>
-        <location line="+411"/>
+        <location line="+414"/>
         <source>Preview requested - please wait</source>
         <translation>プレビューを要求しました - お待ちください</translation>
     </message>
@@ -32883,7 +32896,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>%1 からプレビューは送られませんでした</translation>
     </message>
     <message>
-        <location line="+414"/>
+        <location line="+415"/>
         <source>Asking servers: %1 / %2</source>
         <translation>サーバーに問い合わせ中：%1 / %2</translation>
     </message>
@@ -32975,7 +32988,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>フィルターリストで非表示の行を表示</translation>
     </message>
     <message>
-        <location line="-2102"/>
+        <location line="-2107"/>
         <location line="+15"/>
         <location line="+10"/>
         <source>Mark as Spam</source>
@@ -33016,7 +33029,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation type="vanished">Web サービス</translation>
     </message>
     <message>
-        <location line="+1229"/>
+        <location line="+1233"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>プレビューは利用できません — Web サーバーが実行されていないか、ストリームトークンを受信していません。</translation>
     </message>
@@ -33024,7 +33037,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
 <context>
     <name>eMule::SearchResultsModel</name>
     <message>
-        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+50"/>
+        <location filename="../src/gui/controls/SearchResultsModel.cpp" line="+52"/>
         <source>Fake</source>
         <translation>偽物</translation>
     </message>
@@ -33101,7 +33114,7 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>ストリーム</translation>
     </message>
     <message numerus="yes">
-        <location line="+116"/>
+        <location line="+120"/>
         <source>%1 · %n name(s)</source>
         <translation>
             <numerusform>%1 · 名前 %n 件</numerusform>
@@ -33183,9 +33196,9 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <translation>ファイル ID</translation>
     </message>
     <message>
-        <location line="-135"/>
-        <location line="+79"/>
-        <location line="+57"/>
+        <location line="-139"/>
+        <location line="+82"/>
+        <location line="+58"/>
         <source>Folder</source>
         <translation>フォルダ</translation>
     </message>
@@ -33199,8 +33212,23 @@ Kad検索式で使用されるキーワードは最低3文字の長さが必要�
         <source>Local Folder</source>
         <translation>ローカルフォルダー</translation>
     </message>
+    <message>
+        <location line="+1"/>
+        <source>Networks</source>
+        <translation>ネットワーク</translation>
+    </message>
+    <message>
+        <location line="+449"/>
+        <source>Kad (Server)</source>
+        <translation>Kad (サーバー)</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>eD2K Client</source>
+        <translation>eD2K クライアント</translation>
+    </message>
     <message numerus="yes">
-        <location line="+433"/>
+        <location line="+12"/>
         <source>%1 (%n source(s))</source>
         <translation>
             <numerusform>%1 (%n ソース)</numerusform>
@@ -39309,7 +39337,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentListModel</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+74"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="+75"/>
         <source>Queued</source>
         <translation>キュー待ち</translation>
     </message>
@@ -39330,12 +39358,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location line="+264"/>
+        <location line="+281"/>
         <source>Completed</source>
         <translation>完了</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-280"/>
         <source>Seeding</source>
         <translation>シード中</translation>
     </message>
@@ -39372,7 +39400,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>待機中</translation>
     </message>
     <message>
-        <location line="+221"/>
+        <location line="+238"/>
         <source>Private torrent (no DHT, PEX or LSD)</source>
         <translation>プライベート Torrent (DHT・PEX・LSD なし)</translation>
     </message>
@@ -39471,7 +39499,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>カテゴリ</translation>
     </message>
     <message>
-        <location line="+392"/>
+        <location line="+478"/>
+        <source>Mixed</source>
+        <translation>混在</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>%1 (#%2)</source>
         <translation>%1 (#%2)</translation>
     </message>
@@ -39509,7 +39542,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>受信フォルダ</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-634"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-757"/>
         <source>Skip</source>
         <translation>スキップ</translation>
     </message>
@@ -39539,7 +39572,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>N/A</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+69"/>
         <source>Peer is connected over µTP</source>
         <translation>ピアは µTP で接続されています</translation>
     </message>
@@ -39691,18 +39724,18 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+454"/>
+        <location line="+458"/>
         <source>Download</source>
         <translation>ダウンロード</translation>
     </message>
     <message>
-        <location line="-454"/>
-        <location line="+445"/>
+        <location line="-458"/>
+        <location line="+449"/>
         <source>Priority</source>
         <translation>優先度</translation>
     </message>
     <message>
-        <location line="-444"/>
+        <location line="-448"/>
         <source>Availability</source>
         <translation>可用性</translation>
     </message>
@@ -39818,7 +39851,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>トラッカー (%1)</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+119"/>
         <source>Files (%1)</source>
         <translation>ファイル (%1)</translation>
     </message>
@@ -40055,12 +40088,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+12"/>
         <location line="+14"/>
         <location line="+12"/>
-        <location line="+938"/>
+        <location line="+945"/>
         <source>Not connected to the eMule core.</source>
         <translation>eMule コアに接続されていません。</translation>
     </message>
     <message>
-        <location line="-1046"/>
+        <location line="-1053"/>
         <location line="+118"/>
         <source>Cannot read %1.</source>
         <translation>%1 を読み取れません。</translation>
@@ -40104,12 +40137,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+9"/>
-        <location line="+952"/>
+        <location line="+960"/>
         <source>Remove…</source>
         <translation>削除…</translation>
     </message>
     <message>
-        <location line="-949"/>
+        <location line="-957"/>
         <source>Details…</source>
         <translation>詳細…</translation>
     </message>
@@ -40139,29 +40172,29 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>フォルダを開く</translation>
     </message>
     <message>
-        <location line="+410"/>
+        <location line="+413"/>
         <source>Preview</source>
         <translation>プレビュー</translation>
     </message>
     <message>
-        <location line="-406"/>
+        <location line="-409"/>
         <source>Copy Magnet Link</source>
         <translation>マグネットリンクをコピー</translation>
     </message>
     <message>
         <location line="-39"/>
-        <location line="+950"/>
+        <location line="+958"/>
         <source>&amp;Pause</source>
         <translation>一時停止(&amp;P)</translation>
     </message>
     <message>
-        <location line="-948"/>
-        <location line="+951"/>
+        <location line="-956"/>
+        <location line="+959"/>
         <source>&amp;Resume</source>
         <translation>再開(&amp;R)</translation>
     </message>
     <message>
-        <location line="-916"/>
+        <location line="-924"/>
         <source>Pre&amp;view</source>
         <translation>プレビュー(&amp;V)</translation>
     </message>
@@ -40176,7 +40209,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>マグネットリンクを貼り付け</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+157"/>
         <source>BitTorrent Options…</source>
         <translation>BitTorrent オプション…</translation>
     </message>
@@ -40201,7 +40234,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>新規...</translation>
     </message>
     <message numerus="yes">
-        <location line="+642"/>
+        <location line="+647"/>
         <source>Remove %n torrent(s) of &quot;%1&quot; from the list?</source>
         <translation>
             <numerusform>「%1」の %n 個のトレントを一覧から削除しますか?</numerusform>
@@ -40214,13 +40247,13 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>BitTorrent: %1</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+593"/>
+        <location line="-671"/>
+        <location line="+598"/>
         <source>Remove Torrents</source>
         <translation>Torrent を削除</translation>
     </message>
     <message>
-        <location line="-591"/>
+        <location line="-596"/>
         <source>Remove &quot;%1&quot; from the list?</source>
         <translation>「%1」をリストから削除しますか？</translation>
     </message>
@@ -40233,12 +40266,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+592"/>
+        <location line="+597"/>
         <source>Also delete the downloaded files</source>
         <translation>ダウンロードしたファイルも削除する</translation>
     </message>
     <message>
-        <location line="-553"/>
+        <location line="-558"/>
         <source>Saved on the core&apos;s machine: %1</source>
         <translation>コアのマシンに保存: %1</translation>
     </message>
@@ -40335,7 +40368,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>%1 を保存しました</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+160"/>
         <source>Asking the core for the BitTorrent state…</source>
         <translation>コアに BitTorrent の状態を問い合わせ中…</translation>
     </message>
@@ -40382,7 +40415,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>このフィルターに一致するトレントはありません。</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+51"/>
         <source>Could not change the file priorities.</source>
         <translation>ファイルの優先度を変更できませんでした。</translation>
     </message>

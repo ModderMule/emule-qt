@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
+#include <tuple>
 
 namespace eMule {
 
@@ -120,6 +121,7 @@ void UiState::load(const QString& configDir)
         m_windowHeight     = root["windowHeight"].as<int>(m_windowHeight);
         if (root["windowX"] && root["windowY"])
             m_windowPos = QPoint(root["windowX"].as<int>(0), root["windowY"].as<int>(0));
+        m_windowScreens    = readIntList(root, "windowScreens");
         m_windowMaximized  = root["windowMaximized"].as<bool>(m_windowMaximized);
         m_optionsLastPage  = root["optionsLastPage"].as<int>(m_optionsLastPage);
         if (auto ds = root["dialogSizes"]; ds && ds.IsMap()) {
@@ -332,6 +334,7 @@ void UiState::save(const QString& configDir)
     if (m_windowPos) {
         out << YAML::Key << "windowX"      << YAML::Value << m_windowPos->x();
         out << YAML::Key << "windowY"      << YAML::Value << m_windowPos->y();
+        writeIntList(out, "windowScreens", m_windowScreens);
     }
     out << YAML::Key << "windowMaximized"  << YAML::Value << m_windowMaximized;
     out << YAML::Key << "optionsLastPage"  << YAML::Value << m_optionsLastPage;
@@ -728,7 +731,8 @@ void UiState::bindMainWindow(QMainWindow* window)
         screens.append(screen->availableGeometry());
     const int titleBar = window->style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, window);
     // setGeometry, not move(): the frame size is unknown before the first show
-    if (const auto rect = reachableWindowRect({*m_windowPos, window->size()}, screens, titleBar))
+    if (const auto rect = restoredWindowRect({*m_windowPos, window->size()}, m_windowScreens,
+                                             screenLayout(), screens, titleBar))
         window->setGeometry(*rect);
 }
 
@@ -747,6 +751,7 @@ void UiState::captureMainWindow(QMainWindow* window)
         return;
     if (normal) {
         m_windowPos = window->geometry().topLeft();
+        m_windowScreens = screenLayout();
         return;
     }
     // Maximized: the normal rect must be on this screen, or it reopens on another one
@@ -762,6 +767,32 @@ void UiState::captureMainWindow(QMainWindow* window)
         centred.moveCenter(avail.center());
         m_windowPos = centred.topLeft();
     }
+    m_windowScreens = screenLayout();
+}
+
+std::optional<QRect> UiState::restoredWindowRect(const QRect& saved, const QList<int>& savedLayout,
+                                                 const QList<int>& layout, const QList<QRect>& screens,
+                                                 int titleBarHeight)
+{
+    const QRect frame = saved.adjusted(0, -titleBarHeight, 0, 0);
+    if (!savedLayout.isEmpty() && savedLayout == layout
+        && std::ranges::any_of(screens, [&](const QRect& screen) { return screen.intersects(frame); }))
+        return saved;
+    return reachableWindowRect(saved, screens, titleBarHeight);
+}
+
+QList<int> UiState::screenLayout()
+{
+    QList<QRect> rects;
+    for (const QScreen* screen : QGuiApplication::screens())
+        rects.append(screen->geometry());
+    std::ranges::sort(rects, {}, [](const QRect& r) {
+        return std::tuple(r.x(), r.y(), r.width(), r.height());
+    });
+    QList<int> layout;
+    for (const QRect& r : rects)
+        layout << r.x() << r.y() << r.width() << r.height();
+    return layout;
 }
 
 std::optional<QRect> UiState::reachableWindowRect(const QRect& saved, const QList<QRect>& screens,

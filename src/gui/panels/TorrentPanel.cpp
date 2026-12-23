@@ -550,6 +550,8 @@ void TorrentPanel::setupUi()
 
     connect(m_model, &TorrentListModel::filesWanted, this, &TorrentPanel::fetchFiles);
     connect(m_view, &QTreeView::expanded, this, [this](const QModelIndex& index) {
+        if (index.parent().isValid())
+            return;   // a folder in a torrent
         const QString id = m_model->idOf(m_proxy->mapToSource(index));
         if (id.isEmpty())
             return;
@@ -558,7 +560,8 @@ void TorrentPanel::setupUi()
             fetchFiles(id);   // was loaded before: refresh now, not on the next tick
     });
     connect(m_view, &QTreeView::collapsed, this, [this](const QModelIndex& index) {
-        m_expanded.remove(m_model->idOf(m_proxy->mapToSource(index)));
+        if (!index.parent().isValid())
+            m_expanded.remove(m_model->idOf(m_proxy->mapToSource(index)));
     });
     connect(m_view, &QWidget::customContextMenuRequested, this, &TorrentPanel::onContextMenu);
     connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged, this,
@@ -570,8 +573,8 @@ void TorrentPanel::setupUi()
     auto details = [this](const QModelIndex& index) {
         if (!index.isValid())
             return;
-        if (m_model->fileAt(m_proxy->mapToSource(index)))
-            return;   // a file row: expand/collapse only
+        if (index.parent().isValid())
+            return;   // a folder or file row: expand/collapse only
         const QString id = m_model->idOf(m_proxy->mapToSource(index));
         if (!id.isEmpty())
             showDetails(id);
@@ -696,7 +699,7 @@ void TorrentPanel::onContextMenu(const QPoint& pos)
     QMenu menu(this);
     bool fileRows = false;
     for (const QModelIndex& index : m_view->selectionModel()->selectedRows())
-        fileRows = fileRows || m_model->fileAt(m_proxy->mapToSource(index));
+        fileRows = fileRows || index.parent().isValid();   // a folder: every file in it
     if (fileRows) {
         // Same levels as the Files tab
         QMenu* prio = menu.addMenu(tr("Priority"));
@@ -1216,7 +1219,11 @@ void TorrentPanel::updateActions()
     m_locateAction->setEnabled(running && any);
     m_openFolderAction->setEnabled(any);
     const TorrentRow* one = ids.size() == 1 ? m_model->findById(ids.first()) : nullptr;
-    m_previewAction->setEnabled(running && one && one->hasMetadata);
+    // a folder has nothing of its own to play
+    const bool folder = std::ranges::any_of(m_view->selectionModel()->selectedRows(), [this](const QModelIndex& index) {
+        return index.parent().isValid() && !m_model->fileAt(m_proxy->mapToSource(index));
+    });
+    m_previewAction->setEnabled(running && one && one->hasMetadata && !folder);
     m_copyMagnetAction->setEnabled(hasMagnet);
     m_saveTorrentAction->setEnabled(running && hasMetadata);
     m_detailsAction->setEnabled(running && any);
@@ -1304,15 +1311,16 @@ void TorrentPanel::setFilePriority(int priority)
     QHash<QString, QList<int>> changed;
     for (const QModelIndex& index : m_view->selectionModel()->selectedRows()) {
         const QModelIndex src = m_proxy->mapToSource(index);
-        const TorrentFileRow* f = m_model->fileAt(src);
-        if (!f)
+        const QList<int> files = m_model->filesUnder(src);
+        if (files.isEmpty())
             continue;
         const QString id = m_model->idOf(src);
         auto it = changed.find(id);
         if (it == changed.end())
             it = changed.insert(id, m_model->priorities(id));
-        if (f->index >= 0 && f->index < it->size())
-            (*it)[f->index] = priority;
+        for (const int file : files)
+            if (file >= 0 && file < it->size())
+                (*it)[file] = priority;
     }
     for (auto it = changed.cbegin(); it != changed.cend(); ++it) {
         QCborArray arr;

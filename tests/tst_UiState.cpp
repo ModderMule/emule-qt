@@ -38,6 +38,8 @@ private slots:
     void mainWindowPosition_roundTrip();
     void mainWindowPosition_neverShownKeepsSaved();
     void mainWindowPosition_staysReachable();
+    void mainWindowPosition_sameScreensUnchanged();
+    void mainWindowPosition_offScreenRoundTrip();
     void dialogSizes_roundTripAndClear();
     void dialogSizes_legacyOptionsKeysImported();
     void lowIdHintDisabled_reachesDiskWithoutExplicitSave();
@@ -273,6 +275,67 @@ void tst_UiState::mainWindowPosition_staysReachable()
     QCOMPARE(at({1420, 100, 900, 600}, {main}), std::optional(QRect(540, 100, 900, 600)));
     // Larger than the screen: top left stays visible
     QCOMPARE(at({-50, -100, 2000, 1500}, {main}), std::optional(QRect(0, 30, 2000, 1500)));
+}
+
+// #339: left partly off screen on purpose, the program must not know better
+void tst_UiState::mainWindowPosition_sameScreensUnchanged()
+{
+    const QRect main(0, 0, 1440, 900);
+    const QList<int> layout{0, 0, 1440, 900};
+    const QList<int> two{-1920, 0, 1920, 1080, 0, 0, 1440, 900};
+    const auto at = [&](const QRect& saved, const QList<int>& savedLayout) {
+        return UiState::restoredWindowRect(saved, savedLayout, layout, {main}, 30);
+    };
+    const QRect above(100, -200, 900, 600);   // title bar over the top edge
+    const QRect sliver(1420, 100, 900, 600);  // 20 px left at the side
+    QCOMPARE(at(above, layout), std::optional(above));
+    QCOMPARE(at(sliver, layout), std::optional(sliver));
+    // Only the title bar left at the bottom
+    const QRect below(100, 910, 900, 600);
+    QCOMPARE(at(below, layout), std::optional(below));
+    // Screens changed, or saved by an older build: moved in
+    for (const QList<int>& other : {two, QList<int>{}}) {
+        QCOMPARE(at(above, other), std::optional(QRect(100, 30, 900, 600)));
+        QCOMPARE(at(sliver, other), std::optional(QRect(540, 100, 900, 600)));
+    }
+    // Nothing visible: never restored, same screens or not
+    QCOMPARE(at({3000, 100, 900, 600}, layout), std::nullopt);
+    QCOMPARE(at({3000, 100, 900, 600}, two), std::nullopt);
+}
+
+// Through uistate.yml. Not shown: a window manager may have its own say
+void tst_UiState::mainWindowPosition_offScreenRoundTrip()
+{
+    const QRect avail = QGuiApplication::primaryScreen()->availableGeometry();
+    const QRect saved(avail.right() - 19, avail.top() + 90, 420, 310);
+    const auto reopenedAt = [&](const QList<int>& layout) {
+        QTemporaryDir cfg;
+        QStringList numbers;
+        for (int v : layout)
+            numbers << QString::number(v);
+        QFile f(cfg.filePath(QStringLiteral("uistate.yml")));
+        if (!f.open(QIODevice::WriteOnly))
+            return QRect();
+        f.write(QStringLiteral("windowWidth: %1\nwindowHeight: %2\nwindowX: %3\nwindowY: %4\n"
+                               "windowScreens: [%5]\n")
+                    .arg(saved.width()).arg(saved.height()).arg(saved.x()).arg(saved.y())
+                    .arg(numbers.join(QStringLiteral(", "))).toUtf8());
+        f.close();
+        {
+            UiState s;
+            s.load(cfg.path());
+            s.save();   // the layout must survive a rewrite
+        }
+        BackgroundFileWriter::instance().flush();
+        UiState r;
+        r.load(cfg.path());
+        QMainWindow w;
+        r.bindMainWindow(&w);
+        return w.geometry();
+    };
+    QCOMPARE(reopenedAt(UiState::screenLayout()), saved);
+    if (QGuiApplication::screens().size() == 1)   // else the rest may be on the next screen
+        QCOMPARE(reopenedAt({0, 0, 1, 1}).right(), avail.right());
 }
 
 // #107: every resizable dialog reopens at the size it was left at

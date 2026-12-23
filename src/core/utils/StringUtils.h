@@ -103,6 +103,12 @@ template <std::integral T>
 /// plan would read 465.66 GB beside the spin box it was typed into.
 [[nodiscard]] QString formatQuotaGb(qint64 bytes);
 
+/// The end of @p text in at most @p maxBytes of UTF-8, starting at a line where it can.
+[[nodiscard]] QString utf8Tail(const QString& text, qsizetype maxBytes);
+
+/// The start of @p text in at most @p maxBytes of UTF-8, ending with a line where it can.
+[[nodiscard]] QString utf8Head(const QString& text, qsizetype maxBytes);
+
 /// Format a duration as "Xd Xh Xm Xs" or shorter forms.
 /// Replaces MFC CastSecondsToHM.
 [[nodiscard]] QString formatDuration(std::chrono::seconds duration);

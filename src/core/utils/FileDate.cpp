@@ -4,6 +4,8 @@
 
 #include "utils/FileDate.h"
 
+#include "utils/PathUtils.h"
+
 #include <QHash>
 #include <QMutex>
 #include <QMutexLocker>
@@ -32,12 +34,19 @@ ProbeState& probeState()
 }
 
 /// nullopt: not mounted (or gone), ask again later
-std::optional<bool> probeDisk(const QString& directory)
+std::optional<bool> probeVolume(const QString& root)
 {
-    const QStorageInfo info(directory);
-    if (!info.isValid())
+    QByteArray type;
+#if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
+    for (const MountEntry& m : mountEntries())   // no disk asked
+        if (m.path == root)
+            type = m.fsType.toLower();
+#else
+    if (const QStorageInfo info(root); info.isValid())
+        type = info.fileSystemType().toLower();
+#endif
+    if (type.isEmpty())
         return std::nullopt;
-    const QByteArray type = info.fileSystemType().toLower();
     return type.startsWith("fat") || type == "vfat" || type == "msdos" || type == "exfat";
 }
 
@@ -55,9 +64,21 @@ bool isLocalTimeVolume(const QString& directory)
     }
     // outside the lock: a sleeping disk must not hold up probes of other volumes.
     // An unplugged volume is not cached: it may be FAT once it is back
-    const std::optional<bool> local = probeDisk(directory);
+    const QString root = cachedVolumeRoot(directory);
+    if (root.isEmpty())
+        return false;
+    std::optional<bool> local;
+    {
+        QMutexLocker locker(&state.mutex);
+        if (const auto it = state.cache.constFind(root); it != state.cache.constEnd())
+            local = *it;
+    }
+    // asked once per volume, not per folder: a big share on a busy disk held the core for minutes
+    if (!local)
+        local = probeVolume(root);
     if (local) {
         QMutexLocker locker(&state.mutex);
+        state.cache.insert(root, *local);
         state.cache.insert(directory, *local);
     }
     return local.value_or(false);

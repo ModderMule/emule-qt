@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 #include "utils/DateTimeFormat.h"
 
 namespace eMule {
@@ -199,34 +200,44 @@ TorrentRow torrentRowFromCbor(const QCborMap& m)
 
 QModelIndex TorrentListModel::index(int row, int column, const QModelIndex& parent) const
 {
-    if (column < 0 || column >= ColCount || row < 0)
+    if (column < 0 || column >= ColCount || row < 0 || row >= rowCount(parent.siblingAtColumn(0)))
         return {};
     if (!parent.isValid())
-        return row < count() ? createIndex(row, column, quintptr(0)) : QModelIndex{};
-    if (parent.internalId() != 0 || parent.row() >= count())
-        return {};   // files have no children
-    const auto it = m_files.constFind(m_keys[size_t(parent.row())]);
-    if (it == m_files.cend() || row >= int(it->files.size()))
-        return {};
-    return createIndex(row, column, it.key());
+        return createIndex(row, column, quintptr(0));
+    if (parent.internalId() == 0)
+        return createIndex(row, column, childId(m_keys[size_t(parent.row())], -1));
+    return createIndex(row, column, childId(keyOf(parent), nodeOf(parent)));
 }
 
 QModelIndex TorrentListModel::parent(const QModelIndex& child) const
 {
     if (!child.isValid() || child.internalId() == 0)
         return {};
-    const int row = rowOfKey(child.internalId());
-    return row < 0 ? QModelIndex{} : createIndex(row, 0, quintptr(0));
+    const int folder = parentNodeOf(child);
+    if (folder < 0) {
+        const int row = rowOfKey(keyOf(child));
+        return row < 0 ? QModelIndex{} : createIndex(row, 0, quintptr(0));
+    }
+    const FileSet* set = fileSetOf(child);
+    if (!set || folder >= set->tree.nodes.size())
+        return {};
+    const PathTree::Node& n = set->tree.nodes.at(folder);
+    return createIndex(n.row, 0, childId(keyOf(child), n.parent));
 }
 
 int TorrentListModel::rowCount(const QModelIndex& parent) const
 {
     if (!parent.isValid())
         return count();
-    if (parent.internalId() != 0 || parent.column() != 0 || parent.row() >= count())
+    if (parent.column() != 0)
         return 0;
-    const auto it = m_files.constFind(m_keys[size_t(parent.row())]);
-    return it == m_files.cend() ? 0 : int(it->files.size());
+    const FileSet* set = fileSetOf(parent);
+    if (!set)
+        return 0;
+    if (parent.internalId() == 0)
+        return int(set->tree.roots.size());
+    const int node = nodeOf(parent);
+    return node < 0 ? 0 : int(set->tree.nodes.at(node).children.size());
 }
 
 int TorrentListModel::columnCount(const QModelIndex& /*parent*/) const
@@ -238,8 +249,10 @@ bool TorrentListModel::hasChildren(const QModelIndex& parent) const
 {
     if (!parent.isValid())
         return count() > 0;
-    if (parent.internalId() != 0 || parent.column() != 0)
+    if (parent.column() != 0)
         return false;
+    if (parent.internalId() != 0)
+        return rowCount(parent) > 0;   // a folder
     const TorrentRow* r = rowAt(parent.row());
     // the arrow shows before the files are loaded
     return r && r->numFiles > 1;
@@ -265,8 +278,13 @@ QVariant TorrentListModel::data(const QModelIndex& index, int role) const
         return {};
     if (index.internalId() != 0) {
         const TorrentRow* parentRow = parentRowOf(index);
-        const TorrentFileRow* f = fileAt(index);
-        return parentRow && f ? fileData(*parentRow, *f, index.column(), role) : QVariant{};
+        const FileSet* set = fileSetOf(index);
+        const int node = nodeOf(index);
+        if (!parentRow || node < 0)
+            return {};
+        const PathTree::Node& n = set->tree.nodes.at(node);
+        return n.item >= 0 ? fileData(*parentRow, set->files[size_t(n.item)], index.column(), role)
+                           : folderData(*parentRow, n, set->sums[size_t(node)], index.column(), role);
     }
     const TorrentRow* r = rowAt(index.row());
     if (!r)
@@ -496,17 +514,34 @@ QString TorrentListModel::idOf(const QModelIndex& index) const
 {
     if (!index.isValid())
         return {};
-    return index.internalId() == 0 ? idAt(index.row()) : idAt(rowOfKey(index.internalId()));
+    return index.internalId() == 0 ? idAt(index.row()) : idAt(rowOfKey(keyOf(index)));
 }
 
 const TorrentFileRow* TorrentListModel::fileAt(const QModelIndex& index) const
 {
-    if (!index.isValid() || index.internalId() == 0)
+    const int node = nodeOf(index);
+    if (node < 0)
         return nullptr;
-    const auto it = m_files.constFind(index.internalId());
-    if (it == m_files.cend() || index.row() >= int(it->files.size()))
-        return nullptr;
-    return &it->files[size_t(index.row())];
+    const FileSet* set = fileSetOf(index);
+    const int item = set->tree.nodes.at(node).item;
+    return item < 0 ? nullptr : &set->files[size_t(item)];
+}
+
+QList<int> TorrentListModel::filesUnder(const QModelIndex& index) const
+{
+    QList<int> out;
+    const int top = nodeOf(index);
+    if (top < 0)
+        return out;
+    const FileSet* set = fileSetOf(index);
+    QList<int> todo{top};
+    while (!todo.isEmpty()) {
+        const PathTree::Node& n = set->tree.nodes.at(todo.takeLast());
+        if (n.item >= 0)
+            out.append(set->files[size_t(n.item)].index);
+        todo.append(n.children);
+    }
+    return out;
 }
 
 bool TorrentListModel::hasFiles(const QString& id) const
@@ -544,26 +579,42 @@ void TorrentListModel::setFiles(const QString& id, const QCborArray& files)
     const quintptr key = m_keys[size_t(row)];
     const QModelIndex parent = index(row, 0);
     auto it = m_files.find(key);
-    const int oldCount = it == m_files.end() ? 0 : int(it->files.size());
-    const int newCount = int(set.files.size());
-    if (it != m_files.end() && oldCount == newCount) {
-        // same file list: update in place, selection stays
-        ChangedRows changed;
-        for (int i = 0; i < newCount; ++i)
-            if (it->files[size_t(i)] != set.files[size_t(i)])
-                changed.add(i);
-        *it = std::move(set);
-        changed.flush([&](int first, int last) {
-            emit dataChanged(index(first, 0, parent), index(last, ColCount - 1, parent));
-        });
+    if (it != m_files.end() && std::ranges::equal(it->files, set.files, {}, &TorrentFileRow::path, &TorrentFileRow::path)) {
+        // same file list: update in place, selection and open folders stay
+        set.tree = it->tree;
+        set.sumFolders();
+        const FileSet old = std::exchange(*it, std::move(set));
+        const PathTree& tree = it->tree;
+        const auto differs = [&](int node) {
+            const int item = tree.nodes.at(node).item;
+            return item >= 0 ? old.files[size_t(item)] != it->files[size_t(item)]
+                             : old.sums[size_t(node)] != it->sums[size_t(node)];
+        };
+        for (int folder = -1; folder < tree.nodes.size(); ++folder) {
+            const QList<int>& kids = tree.childrenOf(folder);
+            ChangedRows changed;
+            for (int i = 0; i < kids.size(); ++i)
+                if (differs(kids.at(i)))
+                    changed.add(i);
+            changed.flush([&](int first, int last) {
+                const quintptr child = childId(key, folder);
+                emit dataChanged(createIndex(first, 0, child), createIndex(last, ColCount - 1, child));
+            });
+        }
         return;
     }
-    if (oldCount > 0) {
+    if (const int oldCount = rowCount(parent); oldCount > 0) {
         beginRemoveRows(parent, 0, oldCount - 1);
-        it->files.clear();
+        *it = {};
         endRemoveRows();
     }
-    if (newCount > 0) {
+    QStringList paths;
+    paths.reserve(qsizetype(set.files.size()));
+    for (const TorrentFileRow& f : set.files)
+        paths.append(f.path);
+    set.tree = PathTree::build(paths);
+    set.sumFolders();
+    if (const int newCount = int(set.tree.roots.size()); newCount > 0) {
         beginInsertRows(parent, 0, newCount - 1);
         m_files.insert(key, std::move(set));
         endInsertRows();
@@ -674,6 +725,54 @@ QVariant TorrentListModel::barData(const TorrentRow& r, int role) const
     }
 }
 
+void TorrentListModel::FileSet::sumFolders()
+{
+    sums.assign(size_t(tree.nodes.size()), {});
+    QList<bool> seen(tree.nodes.size(), false);
+    // bottom up: a parent's node always comes before its children's
+    for (qsizetype i = tree.nodes.size() - 1; i >= 0; --i) {
+        const PathTree::Node& n = tree.nodes.at(i);
+        if (n.parent < 0)
+            continue;
+        FolderSum own = sums[size_t(i)];
+        if (n.item >= 0) {
+            const TorrentFileRow& f = files[size_t(n.item)];
+            own = {f.size, std::clamp<qint64>(f.done, 0, std::max<qint64>(f.size, 0)), f.priority,
+                   f.lacking && f.priority > 0};
+        }
+        FolderSum& up = sums[size_t(n.parent)];
+        up.size += own.size;
+        up.done += own.done;
+        up.lacking = up.lacking || own.lacking;
+        up.priority = !seen.at(n.parent) || up.priority == own.priority ? own.priority : -1;
+        seen[n.parent] = true;
+    }
+}
+
+const TorrentListModel::FileSet* TorrentListModel::fileSetOf(const QModelIndex& index) const
+{
+    if (!index.isValid())
+        return nullptr;
+    quintptr key = 0;
+    if (index.internalId() != 0)
+        key = keyOf(index);
+    else if (index.row() < count())
+        key = m_keys[size_t(index.row())];
+    const auto it = m_files.constFind(key);
+    return it == m_files.cend() ? nullptr : &it.value();
+}
+
+int TorrentListModel::nodeOf(const QModelIndex& child) const
+{
+    if (!child.isValid() || child.internalId() == 0)
+        return -1;
+    const FileSet* set = fileSetOf(child);
+    const int folder = parentNodeOf(child);
+    if (!set || folder >= set->tree.nodes.size())
+        return -1;
+    return set->tree.childrenOf(folder).value(child.row(), -1);
+}
+
 int TorrentListModel::rowOfKey(quintptr key) const
 {
     const auto it = std::ranges::find(m_keys, key);
@@ -682,7 +781,7 @@ int TorrentListModel::rowOfKey(quintptr key) const
 
 const TorrentRow* TorrentListModel::parentRowOf(const QModelIndex& child) const
 {
-    return rowAt(rowOfKey(child.internalId()));
+    return rowAt(rowOfKey(keyOf(child)));
 }
 
 QVariant TorrentListModel::fileData(const TorrentRow& r, const TorrentFileRow& f, int column,
@@ -737,6 +836,31 @@ QVariant TorrentListModel::fileData(const TorrentRow& r, const TorrentFileRow& f
     default:
         return {};
     }
+}
+
+QVariant TorrentListModel::folderData(const TorrentRow& r, const PathTree::Node& n, const FolderSum& sum,
+                                      int column, int role) const
+{
+    if (role == Qt::DecorationRole) {
+        static const QIcon folder = skinIcon(QStringLiteral(":/icons/FolderOpen.ico"));
+        return column == ColName ? QVariant(folder) : QVariant{};
+    }
+    if (role == Qt::ToolTipRole)
+        return column == ColName ? QVariant(n.path) : QVariant{};
+    if (column == ColStatus && sum.priority < 0) {
+        if (role == Qt::DisplayRole)
+            return tr("Mixed");   // its files have different priorities
+        if (role == Qt::UserRole)
+            return -1;
+    }
+    // the rest as a file of the summed size
+    TorrentFileRow f;
+    f.path = n.name;
+    f.size = sum.size;
+    f.done = sum.done;
+    f.priority = sum.priority < 0 ? 4 : sum.priority;
+    f.lacking = sum.lacking;
+    return fileData(r, f, column, role);
 }
 
 QString TorrentListModel::statusText(const TorrentRow& r) const

@@ -6,6 +6,7 @@
 #include "controls/ConfidenceStyle.h"
 #include "controls/KnownTypeStyle.h"
 
+#include "utils/SearchMethods.h"
 #include "utils/StringUtils.h"
 
 #include <QColor>
@@ -99,6 +100,8 @@ QVariant IndexerResultsModel::data(const QModelIndex& index, int role) const
         case ColPeers:    return row->peers >= 0 ? QString::number(row->peers) : QString{};
         case ColKnown:    return knownTypeString(row->knownType);
         case ColConfidence: return confidenceText(row->confidence, row->fakeScore);
+        case ColNetworks:
+            return searchMethodText(row->isUsenet ? SearchType::UsenetIndexer : SearchType::TorrentIndexer);
         default:          return {};
         }
     }
@@ -187,6 +190,7 @@ QVariant IndexerResultsModel::headerData(int section, Qt::Orientation orientatio
     case ColPeers:    return tr("Peers");
     case ColKnown:    return tr("Known");
     case ColConfidence: return tr("Confidence");
+    case ColNetworks: return tr("Networks");
     default:          return {};
     }
 }

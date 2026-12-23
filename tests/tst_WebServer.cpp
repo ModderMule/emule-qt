@@ -257,6 +257,7 @@ public:
                      {QStringLiteral("ratioPercent"), 100},  {QStringLiteral("seedTimeMode"), 0},
                      {QStringLiteral("seedTimeMinutes"), 60}};
     QList<int> priorities{4, 4, 4};
+    QStringList paths;   ///< of the files; empty: f0, f1, …
     QStringList trackerUrls{QStringLiteral("udp://tracker.test:6969/announce")};
 
     bool running() const override { return isRunning; }
@@ -299,7 +300,7 @@ public:
         QCborArray files;
         for (qsizetype i = 0; i < priorities.size(); ++i)
             files.append(QCborMap{{QStringLiteral("index"), i},
-                                  {QStringLiteral("path"), QStringLiteral("f%1").arg(i)},
+                                  {QStringLiteral("path"), paths.value(i, QStringLiteral("f%1").arg(i))},
                                   {QStringLiteral("priority"), priorities.at(i)},
                                   {QStringLiteral("availability"), i == 0 ? 0.25 : -1.0}});
         QCborArray trackers;
@@ -5337,6 +5338,21 @@ void tst_WebServer::webTorrentsPage_listsAndActs()
     QVERIFY(!page.contains(QStringLiteral("data-in=\"%1\"").arg(FakeTorrentBackend::idB())));
     QVERIFY(page.indexOf(QStringLiteral("data-in=")) < page.indexOf(QStringLiteral("Beta")));
     QVERIFY(!page.contains(QStringLiteral("[Torrent")));
+
+    // folders as rows of their own, before what is in them (report 101)
+    fake.paths = {QStringLiteral("Alpha/x/deep/a.mkv"), QStringLiteral("Alpha/b.txt"), QStringLiteral("Alpha/x/c.mkv")};
+    page = rawGetBody(port, QStringLiteral("/?ses=%1&w=torrents&open=%2").arg(ses, FakeTorrentBackend::idA()));
+    QCOMPARE(page.count(QStringLiteral("data-in=\"%1\"").arg(FakeTorrentBackend::idA())), 5);
+    const qsizetype folderX = page.indexOf(QStringLiteral("data-under=\"\" data-dir=\"x\""));
+    const qsizetype folderDeep = page.indexOf(QStringLiteral("data-under=\"x\" data-dir=\"x/deep\""));
+    const qsizetype fileA = page.indexOf(QStringLiteral("data-under=\"x/deep\""));
+    QVERIFY(folderX > 0 && folderX < folderDeep && folderDeep < fileA);
+    QVERIFY(fileA < page.indexOf(QStringLiteral("title=\"Alpha/b.txt\"")));
+    QVERIFY(!page.contains(QStringLiteral("[Torrent")));
+    page = rawGetBody(port, QStringLiteral("/?ses=%1&w=torrents&id=%2").arg(ses, FakeTorrentBackend::idA()));
+    QVERIFY(page.contains(QStringLiteral("style=\"width:32px\"")));   // a.mkv, two folders down
+    QVERIFY(!page.contains(QStringLiteral("[Torrent")));
+    fake.paths.clear();
 
     // the name links to its file table, with qBittorrent's availability column
     const QString idUrl = QString::fromLatin1(QUrl::toPercentEncoding(FakeTorrentBackend::idA()));

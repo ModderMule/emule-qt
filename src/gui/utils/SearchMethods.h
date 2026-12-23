@@ -43,4 +43,13 @@ struct SearchMethodEntry {
     };
 }
 
+/// The menu name of @p type; empty for a type without one.
+[[nodiscard]] inline QString searchMethodText(SearchType type)
+{
+    for (const SearchMethodEntry& e : searchMethodEntries())
+        if (e.type == type)
+            return e.text;
+    return {};
+}
+
 } // namespace eMule

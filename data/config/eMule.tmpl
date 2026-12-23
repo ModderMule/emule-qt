@@ -937,6 +937,7 @@ img { border: 0; }
 .data-table tr.tree-head td { font-weight:bold; }
 .data-table tr.tree-child td { background:#2A86B8; }
 .data-table tr.tree-child td.tree-name { padding-left:34px; }
+.tree-indent { display:inline-block; }
 .un-expander { display:inline-block; width:14px; text-align:center; cursor:pointer; }
 .un-lock { margin-right:3px; }
 .un-summary { background:#003C6E; padding:3px 8px; }
@@ -1204,7 +1205,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
 <div id="searchmenu" class="popmenu"></div>
 <div id="usenetmenu" class="popmenu"></div>
 <script src="ui/strings.js"></script>
-<script src="webui.js?v=14"></script>
+<script src="webui.js?v=15"></script>
 </body>
 </html>
 <--TMPL_FOOTER_END-->
@@ -2032,7 +2033,7 @@ unRestore();
 
 <--TMPL_TORRENT_FILE_LINE-->
 <tr class="[TorrentFileClass]">
- <td class="left" title="[TorrentFileTitle]"><span class="icon icon-filetype_[TorrentFileType]" style="vertical-align:middle"></span>&nbsp;[TorrentFileName]</td>
+ <td class="left" title="[TorrentFileTitle]"><span class="tree-indent" style="width:[TorrentFileIndent]px"></span><span class="icon icon-filetype_[TorrentFileType]" style="vertical-align:middle"></span>&nbsp;[TorrentFileName]</td>
  <td class="right">[TorrentFileSize]</td>
  <td class="center">
   <div class="progress-bar">
@@ -2045,6 +2046,23 @@ unRestore();
  <td class="center"><a href="[TorrentFilePreviewUrl]" target="_blank" title="{{Open in the browser, or copy the link into a media player}}" [TorrentFilePreviewOff]>{{Preview}}</a> <a href="#" data-kind="torrent" data-id="[TorrentId]" data-file="[TorrentFileIndex]" onclick="return showContents(this)" [TorrentFileContentsOff]>{{Contents}}</a></td>
 </tr>
 <--TMPL_TORRENT_FILE_LINE_END-->
+
+
+<--TMPL_TORRENT_FOLDER_LINE-->
+<tr class="[TorrentFileClass]">
+ <td class="left" title="[TorrentFileTitle]"><span class="tree-indent" style="width:[TorrentFileIndent]px"></span><span class="icon icon-l_shared" style="vertical-align:middle"></span>&nbsp;[TorrentFileName]</td>
+ <td class="right">[TorrentFileSize]</td>
+ <td class="center">
+  <div class="progress-bar">
+   <div class="progress-fill" style="width:[TorrentFilePercent]%"></div>
+   <div class="progress-text">[TorrentFilePercent]%</div>
+  </div>
+ </td>
+ <td class="center">[TorrentFilePriority]</td>
+ <td></td>
+ <td></td>
+</tr>
+<--TMPL_TORRENT_FOLDER_LINE_END-->
 
 
 <--TMPL_TORRENT_LINE-->
@@ -2070,9 +2088,9 @@ unRestore();
 
 
 <--TMPL_TORRENT_TREE_LINE-->
-<tr class="flt-skip tree-child [TorrentFileClass]" data-in="[TorrentId]" hidden>
+<tr class="flt-skip tree-child [TorrentFileClass]" data-in="[TorrentId]" data-under="[TorrentFileFolder]" hidden>
  <td></td>
- <td class="left tree-name" title="[TorrentFileTitle]"><span class="icon icon-filetype_[TorrentFileType]" style="vertical-align:middle"></span>&nbsp;[TorrentFileName] &nbsp;<a href="[TorrentFilePreviewUrl]" target="_blank" title="{{Open in the browser, or copy the link into a media player}}" [TorrentFilePreviewOff]>{{Preview}}</a> <a href="#" data-kind="torrent" data-id="[TorrentId]" data-file="[TorrentFileIndex]" onclick="return showContents(this)" [TorrentFileContentsOff]>{{Contents}}</a></td>
+ <td class="left tree-name" title="[TorrentFileTitle]"><span class="tree-indent" style="width:[TorrentFileIndent]px"></span><span class="tree-indent" style="width:16px"></span><span class="icon icon-filetype_[TorrentFileType]" style="vertical-align:middle"></span>&nbsp;[TorrentFileName] &nbsp;<a href="[TorrentFilePreviewUrl]" target="_blank" title="{{Open in the browser, or copy the link into a media player}}" [TorrentFilePreviewOff]>{{Preview}}</a> <a href="#" data-kind="torrent" data-id="[TorrentId]" data-file="[TorrentFileIndex]" onclick="return showContents(this)" [TorrentFileContentsOff]>{{Contents}}</a></td>
  <td class="right opt">[TorrentFileSize]</td>
  <td class="center">
   <div class="progress-bar">
@@ -2084,6 +2102,23 @@ unRestore();
  <td></td><td class="opt"></td><td class="opt"></td><td class="opt"></td><td class="opt"></td><td class="opt"></td>
 </tr>
 <--TMPL_TORRENT_TREE_LINE_END-->
+
+
+<--TMPL_TORRENT_TREE_FOLDER_LINE-->
+<tr class="flt-skip tree-child [TorrentFileClass]" data-in="[TorrentId]" data-under="[TorrentFileFolder]" data-dir="[TorrentFileTitle]" hidden>
+ <td></td>
+ <td class="left tree-name" title="[TorrentFileTitle]"><span class="tree-indent" style="width:[TorrentFileIndent]px"></span><button type="button" class="tree-toggle" aria-expanded="false" aria-label="{{Show or hide the files}}" title="{{Show or hide the files}}"></button><span class="icon icon-l_shared" style="vertical-align:middle"></span>&nbsp;[TorrentFileName]</td>
+ <td class="right opt">[TorrentFileSize]</td>
+ <td class="center">
+  <div class="progress-bar">
+   <div class="progress-fill" style="width:[TorrentFilePercent]%"></div>
+   <div class="progress-text">[TorrentFilePercent]%</div>
+  </div>
+ </td>
+ <td class="left" title="{{Priority}}">[TorrentFilePriority]</td>
+ <td></td><td class="opt"></td><td class="opt"></td><td class="opt"></td><td class="opt"></td><td class="opt"></td>
+</tr>
+<--TMPL_TORRENT_TREE_FOLDER_LINE_END-->
 
 
 <--TMPL_TORRENTS_UNAVAILABLE-->

@@ -7,6 +7,7 @@
 #include "controls/FilterEdit.h"
 #include "prefs/Preferences.h"
 #include "controls/SearchResultsModel.h"
+#include "search/SearchFile.h"
 #include "controls/SearchResultsProxy.h"
 #include "dialogs/MetaAccountDialog.h"
 #include "dialogs/WebLinksDialog.h"
@@ -105,6 +106,7 @@ private slots:
     void webLinksDialog_listsOnionLinks();
     void webLinksDialog_downloadLabelAndMenu();
     void alternativeNamesAreChildRows();
+    void networksColumnNamesWhatFoundARow();
     void usenetParRowsGoUnderTheirFile();
     void refreshKeepsExpansionAndSelection();
     void mergeTouchesOnlyTheChangedRows();
@@ -923,6 +925,34 @@ SearchResultRow twoNames(const QString& hash, const QString& best, const QString
 }
 
 } // namespace
+
+void tst_MetaSearchGui::networksColumnNamesWhatFoundARow()
+{
+    std::vector<SearchResultRow> rows(8);
+    for (size_t i = 0; i < rows.size(); ++i) {
+        rows[i].hash = QString::number(i).repeated(32);
+        rows[i].fileName = QStringLiteral("f%1.bin").arg(i);
+        rows[i].fileSize = 1000 + int64_t(i);
+    }
+    rows[0].origins = SearchFile::OriginServer | SearchFile::OriginGlobal;
+    rows[1].isKad = true;
+    rows[2].origins = SearchFile::OriginServer;
+    rows[2].kadOrigin = true;
+    rows[3].metaKind = 1;
+    rows[4].metaKind = 3;
+    rows[5].metaKind = 5;
+    rows[6].metaKind = 7;
+    rows[7].origins = SearchFile::OriginClient;
+    SearchResultsModel model;
+    model.setResults(rows);
+    QStringList shown;
+    for (int i = 0; i < model.rowCount(); ++i)
+        shown << model.index(i, SearchResultsModel::ColNetworks).data().toString();
+    QCOMPARE(shown, (QStringList{QStringLiteral("Ed2k Server, Ed2k Global"), QStringLiteral("Kad Network"),
+                                 QStringLiteral("Kad (Server)"), QStringLiteral("Torrent (Server)"),
+                                 QStringLiteral("Usenet (Server)"), QStringLiteral("Web (Server)"),
+                                 QStringLiteral("ed3k"), QStringLiteral("eD2K Client")}));
+}
 
 void tst_MetaSearchGui::alternativeNamesAreChildRows()
 {

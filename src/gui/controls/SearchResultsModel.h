@@ -62,6 +62,7 @@ struct SearchResultRow {
     bool isKad = false;         ///< Kad results carry no complete-source count
     bool kadOrigin = false;     ///< server result the server found on Kad (or a web page): Kad badge
     bool webOrigin = false;     ///< with kadOrigin: found on a web page, web eD2K badge
+    int origins = 0;            ///< SearchFile::Origin bits: who answered with an eD2K row
     bool inDirectory = false;   ///< from browsing a client's shared files
     bool isSpam = false;
     bool hasComment = false;
@@ -211,6 +212,7 @@ public:
         ColFolder,
         ColAichHash,
         ColLocalFolder,  ///< not MFC: our copy's folder, ext controls only (#114)
+        ColNetworks,     ///< not MFC: what found the file, hidden by default
         ColCount
     };
 
@@ -316,6 +318,8 @@ private:
     [[nodiscard]] bool isDownloadPaused(const SearchResultRow& r) const;
     /// Pairs eD2K / ed3k rows with torrent / eD2K rows of one file (twinsOf), while candidate files are on.
     void updateTwins();
+    /// "Ed2k Server, Ed2k Global": the search methods that find such a row, merged twins included.
+    [[nodiscard]] QString networksText(const SearchResultRow& r) const;
     [[nodiscard]] QString twinsTooltip(const SearchResultRow& r) const;
     /// Groups Usenet PAR2 rows under their release's main row; child rows inserted/removed.
     void updateParGroups();

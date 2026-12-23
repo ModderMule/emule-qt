@@ -1,17 +1,17 @@
 #pragma once
 
 /// @file TorrentListModel.h
-/// @brief Model for the Torrents tab: one row per torrent, files as children.
+/// @brief Model for the Torrents tab: one row per torrent, its folders and files below.
 ///
 /// Rows come off the wire as the CBOR maps of src/daemon/BtBridge.cpp (the GUI
 /// never links eMule::Bt). Updates are incremental — upsert/remove per push and
 /// a keyed merge per poll — so selection and scroll survive the once-a-second
 /// refresh, as in UsenetQueueModel.
 ///
-/// Multi-file torrents get one child row per file. Files are not part of the
-/// torrent row: they come from GetTorrentDetails, asked for when a torrent is
-/// expanded (fetchMore -> filesWanted). internalId of a child = its torrent's
-/// key (stable, never a row number), 0 = top level.
+/// Multi-file torrents hold their files as a folder tree (PathTree). Files are not part
+/// of the torrent row: they come from GetTorrentDetails, asked for when a torrent is
+/// expanded (fetchMore -> filesWanted). internalId of a child = its torrent's key
+/// (stable, never a row number) and the folder it is in, 0 = top level.
 
 #include <QAbstractItemModel>
 #include <QByteArray>
@@ -23,6 +23,7 @@
 #include <QStringList>
 
 #include "utils/ClientIcons.h"
+#include "utils/PathTree.h"
 
 #include <vector>
 
@@ -193,10 +194,14 @@ public:
     [[nodiscard]] int rowOf(const QString& id) const;
     [[nodiscard]] int count() const { return static_cast<int>(m_rows.size()); }
 
-    /// Torrent id of @p index, a torrent or one of its files.
+    /// Torrent id of @p index, a torrent or one of its folders and files.
     [[nodiscard]] QString idOf(const QModelIndex& index) const;
-    /// The file of a child @p index, else nullptr.
+    /// Whether @p index is a torrent, not a folder or file in one.
+    [[nodiscard]] static bool isTorrent(const QModelIndex& index) { return index.isValid() && index.internalId() == 0; }
+    /// The file of a child @p index, else nullptr (a torrent or a folder).
     [[nodiscard]] const TorrentFileRow* fileAt(const QModelIndex& index) const;
+    /// File indices of a child @p index: the file, or every file in the folder.
+    [[nodiscard]] QList<int> filesUnder(const QModelIndex& index) const;
     /// Whether the files of @p id were loaded (expanded once).
     [[nodiscard]] bool hasFiles(const QString& id) const;
 
@@ -214,13 +219,45 @@ signals:
     void filesWanted(const QString& id);
 
 private:
-    struct FileSet {
-        std::vector<TorrentFileRow> files;   ///< child rows, no pad files
-        QList<int> priorities;               ///< by file index, pad files too
+    /// What a folder row shows, summed over the files in it
+    struct FolderSum {
+        qint64 size = 0;
+        qint64 done = 0;
+        int priority = -1;      ///< shared by all, -1 = they differ
+        bool lacking = false;   ///< a wanted file has a piece no connected peer has
+
+        [[nodiscard]] bool operator==(const FolderSum&) const = default;
     };
+    struct FileSet {
+        std::vector<TorrentFileRow> files;   ///< no pad files
+        QList<int> priorities;               ///< by file index, pad files too
+        PathTree tree;                       ///< of `files`, item = place in it
+        std::vector<FolderSum> sums;         ///< by tree node, folders only filled
+
+        void sumFolders();
+    };
+
+    // internalId of a child: torrent key, then its parent node + 1 (0 = right below the torrent)
+    static_assert(sizeof(quintptr) == 8);
+    static constexpr int kNodeBits = 32;
+    [[nodiscard]] static quintptr keyOf(const QModelIndex& child) { return child.internalId() >> kNodeBits; }
+    [[nodiscard]] static int parentNodeOf(const QModelIndex& child)
+    {
+        return int(child.internalId() & 0xFFFFFFFFu) - 1;
+    }
+    [[nodiscard]] static quintptr childId(quintptr key, int parentNode)
+    {
+        return (key << kNodeBits) | quintptr(parentNode + 1);
+    }
+    /// The files @p index belongs to, nullptr when not loaded.
+    [[nodiscard]] const FileSet* fileSetOf(const QModelIndex& index) const;
+    /// Tree node of a child @p index, -1 = none.
+    [[nodiscard]] int nodeOf(const QModelIndex& child) const;
 
     [[nodiscard]] int rowOfKey(quintptr key) const;
     [[nodiscard]] const TorrentRow* parentRowOf(const QModelIndex& child) const;
+    [[nodiscard]] QVariant folderData(const TorrentRow& r, const PathTree::Node& n, const FolderSum& sum,
+                                      int column, int role) const;
     [[nodiscard]] QVariant fileData(const TorrentRow& r, const TorrentFileRow& f,
                                     int column, int role) const;
 

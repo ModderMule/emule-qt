@@ -356,6 +356,7 @@ SearchList::TcpSearchAnswer SearchList::processSearchAnswer(const uint8* packet,
     const uint32 filesBefore = foundFiles(m_currentEd2kSearchID);
     for (auto& file : files) {
         file->setSearchID(m_currentEd2kSearchID);
+        file->addOrigins(SearchFile::OriginServer);
         noteCatalogueSender(m_currentEd2kSearchID, *file, server.address());
         addToList(file.release(), false, 0);
     }
@@ -416,6 +417,7 @@ uint32 SearchList::processClientSharedFiles(UpDownClient& sender, const uint8* p
             const ED2KFileType type = getED2KFileTypeID(file->fileName());
             file->setPreviewPossible(sender.supportsPreview()
                                      && (type == ED2KFileType::Video || type == ED2KFileType::Image));
+            file->addOrigins(SearchFile::OriginClient);
             file->setSearchID(searchID);
             addToList(file, true);
         }
@@ -465,6 +467,7 @@ void SearchList::processUDPSearchAnswer(const uint8* packet, uint32 size,
         file->setSearchID(m_currentEd2kSearchID);
         // Nobody set this: the UDP-server spam criteria never saw a UDP answer
         file->markServersUdpAnswer();
+        file->addOrigins(SearchFile::OriginGlobal);
         noteCatalogueSender(m_currentEd2kSearchID, *file, server.address());
 
         auto& record = m_udpServerRecords[serverIP];
@@ -502,6 +505,8 @@ void SearchList::addMetaSearchResult(uint32 searchID, SearchFile* file)
         return;
     }
     file->setSearchID(searchID);
+    if (!file->isEd3kResult())
+        file->addOrigins(SearchFile::OriginServer);
     const QString filter = std::exchange(m_resultFileType, {});
     addToList(file, false, 0);
     m_resultFileType = filter;
@@ -570,6 +575,8 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
 
     if (parent) {
         // --- Found existing parent with same hash ---
+
+        parent->addOrigins(fileOwner->origins());
 
         // Kad badge once any answer says the server found it on Kad (or a web page),
         // in either arrival order: legacy clients re-share Kad finds to their servers

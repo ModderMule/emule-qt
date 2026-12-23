@@ -48,6 +48,7 @@
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
 #include "utils/PathUtils.h"
+#include "utils/PathTree.h"
 #include "utils/ShareRatio.h"
 #include "utils/StringUtils.h"
 #include "utils/UsenetDisplay.h"
@@ -4426,7 +4427,7 @@ QString WebServer::buildTorrentsPage(bool isAdmin, const QString& sessionId, con
                                                                          : QString::number(ratio, 'f', 2);
         lines += WebTemplateEngine::substitute(lineTmpl, v);
         if (multiFile && openIds.contains(id))
-            lines += torrentFileLines(id, token, QStringLiteral("TORRENT_TREE_LINE"));
+            lines += torrentFileLines(id, token, QStringLiteral("TORRENT_TREE_"));
     }
 
     QHash<QString, QString> vars;
@@ -6432,30 +6433,76 @@ QString WebServer::buildTorrentFiles(const QString& id, const QString& streamTok
     QHash<QString, QString> vars;
     vars[QStringLiteral("TorrentName")] = htmlText(row.value(QStringLiteral("name")).toString());
     vars[QStringLiteral("TorrentIdUrl")] = htmlText(QString::fromLatin1(QUrl::toPercentEncoding(id)));
-    vars[QStringLiteral("TorrentFileLines")] = torrentFileLines(id, streamToken, QStringLiteral("TORRENT_FILE_LINE"));
+    vars[QStringLiteral("TorrentFileLines")] = torrentFileLines(id, streamToken, QStringLiteral("TORRENT_"));
     return WebTemplateEngine::substitute(m_templateEngine->section(QStringLiteral("TORRENT_FILES")),
                                          vars);
 }
 
-QString WebServer::torrentFileLines(const QString& id, const QString& streamToken, const QString& section)
+QString WebServer::torrentFileLines(const QString& id, const QString& streamToken, const QString& sections)
 {
-    const QCborMap d = m_torrentBackend->details(id);
-    const QString lineTmpl = m_templateEngine->section(section);
+    // the files as a folder tree (as the GUI's lists), a folder's row before what is in it
+    QList<QCborMap> files;
+    QStringList paths;
+    for (const auto& v : m_torrentBackend->details(id).value(QStringLiteral("files")).toArray()) {
+        const QCborMap f = v.toMap();
+        if (f.value(QStringLiteral("pad")).toBool())
+            continue;   // alignment padding, not a real file
+        files.append(f);
+        paths.append(f.value(QStringLiteral("path")).toString());
+    }
+    const PathTree tree = PathTree::build(paths);
+    const QString lineTmpl = m_templateEngine->section(
+        sections + (sections.endsWith(QStringLiteral("TREE_")) ? QStringLiteral("LINE") : QStringLiteral("FILE_LINE")));
+    const QString folderTmpl = m_templateEngine->section(sections + QStringLiteral("FOLDER_LINE"));
+
+    struct Sum { qint64 size = 0; qint64 done = 0; int priority = -2; };   // -2 none yet, -1 they differ
+    QList<Sum> sums(tree.nodes.size());
+    for (qsizetype i = tree.nodes.size() - 1; i >= 0; --i) {   // a parent comes before its children
+        const PathTree::Node& n = tree.nodes.at(i);
+        if (n.item >= 0) {
+            const QCborMap& f = files.at(n.item);
+            sums[i] = {f.value(QStringLiteral("size")).toInteger(), f.value(QStringLiteral("done")).toInteger(),
+                       int(f.value(QStringLiteral("priority")).toInteger(4))};
+        }
+        if (n.parent < 0)
+            continue;
+        Sum& up = sums[n.parent];
+        up.size += sums.at(i).size;
+        up.done += sums.at(i).done;
+        up.priority = up.priority == -2 || up.priority == sums.at(i).priority ? sums.at(i).priority : -1;
+    }
     // Same route the GUI's Preview opens; ':' kept so the id stays readable in the URL
     const QString previewBase = QStringLiteral("api/v1/torrents/")
         + QString::fromLatin1(QUrl::toPercentEncoding(id, QByteArrayLiteral(":"))) + QLatin1Char('/');
     const QString tokenQuery = QStringLiteral("/preview?token=")
         + QString::fromLatin1(QUrl::toPercentEncoding(streamToken));
     QString lines;
-    for (const auto& fv : d.value(QStringLiteral("files")).toArray()) {
-        const QCborMap f = fv.toMap();
-        if (f.value(QStringLiteral("pad")).toBool())
-            continue;   // alignment padding, not a real file
+    constexpr int kIndentPx = 16;
+    QList<int> todo(tree.roots.crbegin(), tree.roots.crend());
+    while (!todo.isEmpty()) {
+        const int node = todo.takeLast();
+        const PathTree::Node& n = tree.nodes.at(node);
+        QHash<QString, QString> v;
+        v[QStringLiteral("TorrentId")] = htmlText(id);
+        v[QStringLiteral("TorrentFileIndent")] = QString::number(n.depth * kIndentPx);
+        v[QStringLiteral("TorrentFileFolder")] = n.parent < 0 ? QString() : htmlText(tree.nodes.at(n.parent).path);
+        v[QStringLiteral("TorrentFileName")] = htmlText(n.name);
+        if (n.item < 0) {
+            const Sum& sum = sums.at(node);
+            v[QStringLiteral("TorrentFileTitle")] = htmlText(n.path);
+            v[QStringLiteral("TorrentFileSize")] = formatByteSize(sum.size);
+            v[QStringLiteral("TorrentFilePercent")] = percentText(sum.done, sum.size);
+            v[QStringLiteral("TorrentFilePriority")] = sum.priority < 0 ? QString() : htmlText(torrentFilePriorityText(sum.priority));
+            v[QStringLiteral("TorrentFileClass")] = sum.priority == 0 ? QStringLiteral("tf-skip") : QString();
+            lines += WebTemplateEngine::substitute(folderTmpl, v);
+            todo.append(QList<int>(n.children.crbegin(), n.children.crend()));
+            continue;
+        }
+        const QCborMap& f = files.at(n.item);
         const QString path = f.value(QStringLiteral("path")).toString();
         const qint64 size = f.value(QStringLiteral("size")).toInteger();
         const int priority = int(f.value(QStringLiteral("priority")).toInteger(4));
         const qint64 index = f.value(QStringLiteral("index")).toInteger(-1);
-        QHash<QString, QString> v;
         v[QStringLiteral("TorrentFilePreviewUrl")] = index >= 0 && !streamToken.isEmpty()
             ? htmlText(previewBase + QString::number(index) + tokenQuery) : QString();
         v[QStringLiteral("TorrentFilePreviewOff")] = v.value(QStringLiteral("TorrentFilePreviewUrl")).isEmpty()
@@ -6465,8 +6512,6 @@ QString WebServer::torrentFileLines(const QString& id, const QString& streamToke
         v[QStringLiteral("TorrentFileContentsOff")] = archive && index >= 0 && priority > 0 ? QString()
                                                                                            : QStringLiteral("hidden");
         v[QStringLiteral("TorrentFileIndex")] = QString::number(index);
-        v[QStringLiteral("TorrentId")] = htmlText(id);
-        v[QStringLiteral("TorrentFileName")] = htmlText(path.section(QLatin1Char('/'), -1));
         v[QStringLiteral("TorrentFileTitle")] = htmlText(path);
         v[QStringLiteral("TorrentFileType")] = webFileTypeToken(path);
         v[QStringLiteral("TorrentFileSize")] = formatByteSize(size);

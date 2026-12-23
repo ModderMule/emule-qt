@@ -513,8 +513,12 @@ QString cachedVolumeRoot(const QString& dir)
             && (!it->root.isEmpty() || nowMs - it->atMs < kMissingRetryMs))
             return it->root;
     }
-    const QStorageInfo info(dir);   // outside the lock: may take seconds
-    const QString root = info.isValid() ? info.rootPath() : QString();
+    // the mount table first: a busy disk answered QStorageInfo after minutes for a big share
+    QString root = mountedVolumeOf(dir);
+    if (root.isEmpty()) {
+        const QStorageInfo info(dir);   // outside the lock: may take seconds
+        root = info.isValid() ? info.rootPath() : QString();
+    }
     QMutexLocker locker(&mutex);
     roots.insert(key, {root, nowMs});
     return root;

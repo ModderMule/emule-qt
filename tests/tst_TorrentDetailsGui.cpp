@@ -156,6 +156,8 @@ private slots:
     void optionsFormLowRateLimit();
     void pieceGridColours();
     void archivePreview();
+    void pausedTorrentExpands_data();
+    void pausedTorrentExpands();
 };
 
 void tst_TorrentDetailsGui::filterBuckets()
@@ -824,6 +826,64 @@ void tst_TorrentDetailsGui::torrentCreatorDialog()
 }
 
 // a native NSAlert runs its own modal loop the tests cannot close
+void tst_TorrentDetailsGui::pausedTorrentExpands_data()
+{
+    QTest::addColumn<int>("firstFiles");
+    QTest::newRow("files known at once") << 3;
+    QTest::newRow("first row without its files") << 0;
+}
+
+// QTreeView keeps "has children" from its layout: a file count that came later made no
+// arrow until something sorted, which a list of paused torrents never does
+void tst_TorrentDetailsGui::pausedTorrentExpands()
+{
+    QFETCH(int, firstFiles);
+    TorrentListModel model;
+    TorrentFilterProxy proxy;
+    proxy.setSourceModel(&model);
+    proxy.setSortRole(Qt::UserRole);
+    QTreeView view;
+    view.setUniformRowHeights(true);
+    view.setSortingEnabled(true);
+    view.setModel(&proxy);
+    view.resize(600, 300);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    const auto rowWith = [](int files) {
+        TorrentRow r = makeRow(QStringLiteral("t"), TorrentState::Paused);
+        r.paused = true;
+        r.numFiles = files;
+        return r;
+    };
+    model.upsertRow(rowWith(firstFiles));
+    QCoreApplication::processEvents();
+    view.grab();   // laid out
+    model.upsertRow(rowWith(3));
+    QCoreApplication::processEvents();
+
+    // the core's answer comes after the click
+    connect(&model, &TorrentListModel::filesWanted, &model, [&model](const QString& id) {
+        QTimer::singleShot(20, &model, [&model, id] {
+            QCborArray files;
+            for (int i = 0; i < 3; ++i)
+                files.append(file(i, QStringLiteral("T/%1").arg(i ? QStringLiteral("d/f%1").arg(i) : QStringLiteral("a")), 5, 0, 4));
+            model.setFiles(id, files);
+        });
+    });
+    // as the user does: the arrow, left of the row
+    const QModelIndex t = proxy.index(0, 0);
+    const QRect rect = view.visualRect(t);
+    QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, QPoint(rect.left() - view.indentation() / 2, rect.center().y()));
+    QVERIFY(view.isExpanded(t));
+    QTRY_COMPARE(proxy.rowCount(t), 2);   // a, d
+    const QModelIndex a = proxy.index(0, 0, t);
+    const QModelIndex d = proxy.hasChildren(a) ? a : proxy.index(1, 0, t);
+    QVERIFY(view.visualRect(d).isValid());
+    view.expand(d);
+    QTRY_VERIFY(view.visualRect(proxy.index(1, 0, d)).isValid());
+}
+
 int main(int argc, char** argv)
 {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);

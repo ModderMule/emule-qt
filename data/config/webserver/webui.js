@@ -330,13 +330,19 @@ function treeOpen(key, list) {
   if (list) sset('tree:' + key, JSON.stringify(list.slice(-MAX_OPEN)), true);
   try { return JSON.parse(sget('tree:' + key, true) || '[]') || []; } catch (e) { return []; }
 }
+// Open folders in a torrent: "<torrent>\n<path>", kept beside the open torrents.
+function dirsOpen(key, list) {
+  if (list) sset('treedirs:' + key, JSON.stringify(list.slice(-1000)), true);
+  try { return JSON.parse(sget('treedirs:' + key, true) || '[]') || []; } catch (e) { return []; }
+}
 function openRows() {
   var t = $('table[data-filter="torrents"]'); if (!t) return [];
   var open = treeOpen('torrents');
   return $$('tr[data-group]', t).map(function (r) { return r.dataset.group; }).filter(function (g) { return g && open.indexOf(g) >= 0; });
 }
 function treeShow(t, key, all, kids) {
-  var open = treeOpen(key), heads = {};
+  var open = treeOpen(key), dirs = {}, shut = {}, heads = {};
+  dirsOpen(key).forEach(function (d) { dirs[d] = true; });
   all.forEach(function (r) {
     var g = r.dataset.group; if (!g) return;
     heads[g] = r;
@@ -345,7 +351,13 @@ function treeShow(t, key, all, kids) {
   kids.forEach(function (r) {
     var h = heads[r.dataset.in];
     r._kept = !r._out && !!h && !h.hidden;
-    r.hidden = !r._kept || open.indexOf(r.dataset.in) < 0;
+    // a folder's row comes before what is in it, so its own state is known here
+    var g = r.dataset.in + '\n', off = !!r.dataset.under && shut[g + r.dataset.under];
+    if (r.dataset.dir) {
+      shut[g + r.dataset.dir] = off || !dirs[g + r.dataset.dir];
+      $('.tree-toggle', r).setAttribute('aria-expanded', !!dirs[g + r.dataset.dir]);
+    }
+    r.hidden = !r._kept || off || open.indexOf(r.dataset.in) < 0;
   });
   treeChecks(t);
 }
@@ -363,6 +375,12 @@ function treeChecks(t) {
 }
 function treeToggle(tr) {
   var t = tr.closest('table'), key = t.getAttribute('data-filter'), g = tr.dataset.group;
+  if (tr.dataset.dir) {
+    var d = tr.dataset.in + '\n' + tr.dataset.dir, dirs = dirsOpen(key);
+    dirsOpen(key, dirs.indexOf(d) >= 0 ? dirs.filter(function (x) { return x !== d; }) : dirs.concat(d));
+    filterApply(key);
+    return;
+  }
   var open = treeOpen(key), was = open.indexOf(g) >= 0;
   treeOpen(key, was ? open.filter(function (x) { return x !== g; }) : open.concat(g));
   filterApply(key);
@@ -388,8 +406,8 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('.tree-toggle'); if (b) treeToggle(b.closest('tr'));
 });
 document.addEventListener('dblclick', function (e) {
-  var r = e.target.closest && !e.target.closest('a,input,button') && e.target.closest('table[data-filter] tr[data-group]');
-  if (r && r.dataset.group) treeToggle(r);
+  var r = e.target.closest && !e.target.closest('a,input,button') && e.target.closest('table[data-filter] tr:is([data-group],[data-dir])');
+  if (r && (r.dataset.group || r.dataset.dir)) treeToggle(r);
 });
 document.addEventListener('change', function (e) {
   var c = e.target, t = c.closest && c.closest('table[data-filter]'); if (!t) return;

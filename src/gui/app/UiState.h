@@ -142,6 +142,16 @@ public:
     [[nodiscard]] static std::optional<QRect> reachableWindowRect(
         const QRect& saved, const QList<QRect>& screens, int titleBarHeight);
 
+    /// Same screens as when the rect was saved and any part of it visible: unchanged, the
+    /// user left it there (#339). Otherwise reachableWindowRect(). Layouts are screenLayout().
+    [[nodiscard]] static std::optional<QRect> restoredWindowRect(
+        const QRect& saved, const QList<int>& savedLayout, const QList<int>& layout,
+        const QList<QRect>& screens, int titleBarHeight);
+
+    /// x, y, width, height of every connected screen, sorted. Full size, so a moved
+    /// taskbar is no change.
+    [[nodiscard]] static QList<int> screenLayout();
+
     /// True if the window should be restored maximized.
     [[nodiscard]] bool isWindowMaximized() const { return m_windowMaximized; }
 
@@ -790,6 +800,7 @@ private:
     int  m_windowWidth     = 0;
     int  m_windowHeight    = 0;
     std::optional<QPoint> m_windowPos;   // client area, unset = never saved
+    QList<int> m_windowScreens;          // screenLayout() m_windowPos belongs to
     bool m_windowMaximized = false;
     int  m_optionsLastPage = 0;
     int64_t m_lastVersionCheck = 0;

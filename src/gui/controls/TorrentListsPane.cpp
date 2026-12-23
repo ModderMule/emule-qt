@@ -147,27 +147,6 @@ void forEachFile(QTreeWidgetItem* item, const std::function<void(QTreeWidgetItem
         forEachFile(item->child(i), fn);
 }
 
-/// Length of "Root/" when one root folder holds every file, else 0
-qsizetype commonRootLength(const QCborArray& files)
-{
-    QString root;
-    for (const auto& v : files) {
-        const QCborMap f = v.toMap();
-        if (f.value(QStringLiteral("pad")).toBool())
-            continue;
-        const QString path = f.value(QStringLiteral("path")).toString();
-        if (root.isEmpty()) {
-            const qsizetype slash = path.indexOf(QLatin1Char('/'));
-            if (slash <= 0)
-                return 0;
-            root = path.left(slash + 1);
-        } else if (!path.startsWith(root)) {
-            return 0;
-        }
-    }
-    return root.size();
-}
-
 } // namespace
 
 QString torrentPeerFlagsTooltip(const QString& flags)
@@ -625,7 +604,11 @@ void TorrentListsPane::applyFiles(const QCborArray& files, bool hasPeers, bool p
     QSet<QTreeWidgetItem*> usedFolders;
     QSet<int> seen;
     // the torrent's own folder as the only row says nothing: show what is in it
-    const qsizetype rootLength = commonRootLength(files);
+    QStringList paths;
+    for (const auto& v : files)
+        if (const QCborMap f = v.toMap(); !f.value(QStringLiteral("pad")).toBool())
+            paths.append(f.value(QStringLiteral("path")).toString());
+    const qsizetype rootLength = commonRootLength(paths);
     for (const auto& v : files) {
         const QCborMap f = v.toMap();
         const int index = int(f.value(QStringLiteral("index")).toInteger());

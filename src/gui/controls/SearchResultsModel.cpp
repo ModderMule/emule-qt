@@ -12,12 +12,14 @@
 #include "media/MediaInfo.h"
 #include "prefs/Preferences.h"
 #include "protocol/ED2KLink.h"
+#include "search/SearchFile.h"
 #include "utils/Appearance.h"
 #include "utils/ColorUtils.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/FileTypeText.h"
 #include "utils/Opcodes.h"
 #include "utils/RatingIcons.h"
+#include "utils/SearchMethods.h"
 #include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
 #include "utils/CandidateName.h"
@@ -473,12 +475,15 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         case ColFolder:       return r.directory;
         case ColAichHash:     return r.aichHash;
         case ColLocalFolder:  return r.localFolder;
+        case ColNetworks:     return networksText(r);
         default: break;
         }
     }
 
     if (role == Qt::ToolTipRole && index.column() == ColLocalFolder && !r.localFolder.isEmpty())
         return r.localFolder;
+    if (role == Qt::ToolTipRole && index.column() == ColNetworks)
+        return networksText(r);
     if (role == Qt::ToolTipRole && r.isEd3k() && (r.ed3kVerdict != 0 || r.ed3kHidden)
         && (index.column() == ColConfidence || index.column() == ColFileName))
         return ed3kVerdictTooltip(r);
@@ -551,6 +556,7 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         case ColFolder:       return r.directory;
         case ColAichHash:     return r.aichHash;
         case ColLocalFolder:  return r.localFolder;
+        case ColNetworks:     return networksText(r);
         default: break;
         }
     }
@@ -594,6 +600,7 @@ QVariant SearchResultsModel::headerData(int section, Qt::Orientation orientation
     case ColFolder:       return tr("Folder");
     case ColAichHash:     return tr("AICH Hash");
     case ColLocalFolder:  return tr("Local Folder");
+    case ColNetworks:     return tr("Networks");
     default:              return {};
     }
 }
@@ -1020,6 +1027,40 @@ void SearchResultsModel::updateTwins()
         if (const int row = rowOfUid(uid); row >= 0)
             emit dataChanged(index(row, ColFileName), index(row, ColFileName), {Qt::DecorationRole, Qt::ToolTipRole});
     emit twinsChanged();
+}
+
+QString SearchResultsModel::networksText(const SearchResultRow& r) const
+{
+    QStringList names;
+    const auto add = [&names](const QString& name) {
+        if (!name.isEmpty() && !names.contains(name))
+            names.append(name);
+    };
+    const auto addRow = [&add](const SearchResultRow& row) {
+        // eNode rows: a server's catalogue
+        if (row.isEd3k())
+            return add(searchMethodText(SearchType::Ed3k));
+        if (row.isTorrent())
+            return add(searchMethodText(SearchType::MetaTorrent));
+        if (row.isUsenet())
+            return add(searchMethodText(SearchType::MetaUsenet));
+        if (row.isWeb() || row.isContainer() || row.webOrigin)
+            return add(searchMethodText(SearchType::MetaWeb));
+        if (row.isKad)
+            add(searchMethodText(SearchType::Kademlia));
+        if (row.kadOrigin)
+            return add(tr("Kad (Server)"));   // the server found it there
+        if (row.origins & SearchFile::OriginServer)
+            add(searchMethodText(SearchType::Ed2kServer));
+        if (row.origins & SearchFile::OriginGlobal)
+            add(searchMethodText(SearchType::Ed2kGlobal));
+        if (row.origins & SearchFile::OriginClient)
+            add(tr("eD2K Client"));
+    };
+    addRow(r);
+    for (const SearchResultRow* twin : twinsOf(r))
+        addRow(*twin);
+    return names.join(QStringLiteral(", "));
 }
 
 QString SearchResultsModel::twinsTooltip(const SearchResultRow& r) const

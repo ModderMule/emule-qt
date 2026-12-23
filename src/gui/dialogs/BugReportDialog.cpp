@@ -15,6 +15,7 @@
 #include "utils/DialogSizing.h"
 #include "utils/Log.h"
 #include "utils/ScrollMessageBox.h"
+#include "utils/StringUtils.h"
 
 #include <QApplication>
 #include <QBuffer>
@@ -47,7 +48,9 @@
 namespace eMule {
 
 static constexpr auto kBugReportApiKey = "tKBLaiRDQ8QA5Sp5HxSfpA2zo4xdI9Zr"; // live tKBLaiRDQ8QA5Sp5HxSfpA2zo4xdI9Zr // local 1YwgLj72qVYs71CGSFFUWmSihF1zYcxb
-static constexpr int kMaxLogChars = 60000; // MySQL TEXT column limit is 65,535 bytes; leave margin for UTF-8
+// The server keeps each text part in a MySQL TEXT column, 65,535 bytes, and refuses the whole
+// report over one longer part (report 102: CJK names, 3 bytes a character)
+static constexpr qsizetype kMaxPartBytes = 60000;
 static constexpr auto kBaseUrl = "https://emule-qt.org";
 static constexpr auto kSentSuffix = ".sent"; // marker next to a dump already submitted
 static constexpr auto kBugReportWebUrl = "https://emule-qt.org/submit-bug-report/";
@@ -182,19 +185,6 @@ BugReportDialog::BugReportDialog(LogWidget* logWidget, const QString& coreVersio
 // Private slots
 // ---------------------------------------------------------------------------
 
-/// Truncate text to at most kMaxLogChars, cutting at the previous line boundary
-/// so the result starts at the beginning of a line (keeps the most recent tail).
-static QString truncateLog(const QString& text)
-{
-    if (text.size() <= kMaxLogChars)
-        return text;
-    const QString tail = text.right(kMaxLogChars);
-    const qsizetype nl = tail.indexOf(u'\n');
-    if (nl >= 0 && nl < tail.size() - 1)
-        return tail.mid(nl + 1);
-    return tail;
-}
-
 void BugReportDialog::onSubmitClicked()
 {
     const QString title = m_titleEdit->text().trimmed();
@@ -265,28 +255,29 @@ void BugReportDialog::onSubmitClicked()
         part.setBodyDevice(buf);
         multiPart->append(part);
     };
+    const auto lastLines = [](const QString& text) { return utf8Tail(text, kMaxPartBytes); };
     if (m_logWidget) {
         // the version line survives the tail cut and servers without the appVersion field
-        addLogFile("logfile",     "logfile.txt",     versionLine() + u'\n' + truncateLog(m_logWidget->logText()));
-        addLogFile("logVerbose",  "logVerbose.txt",  truncateLog(m_logWidget->verboseText()));
-        addLogFile("logKad",      "logKad.txt",      truncateLog(m_logWidget->kadText()));
-        addLogFile("logUsenet",   "logUsenet.txt",   truncateLog(m_logWidget->usenetText()));
+        addLogFile("logfile",     "logfile.txt",     versionLine() + u'\n' + lastLines(m_logWidget->logText()));
+        addLogFile("logVerbose",  "logVerbose.txt",  lastLines(m_logWidget->verboseText()));
+        addLogFile("logKad",      "logKad.txt",      lastLines(m_logWidget->kadText()));
+        addLogFile("logUsenet",   "logUsenet.txt",   lastLines(m_logWidget->usenetText()));
         // tabs that are off stay empty and aren't sent (plugins before 1.6.2 drop these)
-        addLogFile("logLeecher",        "logLeecher.txt",        truncateLog(m_logWidget->leecherText()));
-        addLogFile("logTorrent",        "logTorrent.txt",        truncateLog(m_logWidget->torrentText()));
-        addLogFile("logTorrentVerbose", "logTorrentVerbose.txt", truncateLog(m_logWidget->torrentVerboseText()));
-        addLogFile("logHoster",         "logHoster.txt",         truncateLog(m_logWidget->hosterText()));
-        addLogFile("logHosterVerbose",  "logHosterVerbose.txt",  truncateLog(m_logWidget->hosterVerboseText()));
-        addLogFile("logEd3k",           "logEd3k.txt",           truncateLog(m_logWidget->ed3kText()));
-        addLogFile("logEd3kVerbose",    "logEd3kVerbose.txt",    truncateLog(m_logWidget->ed3kVerboseText()));
-        addLogFile("logEd3kKad",        "logEd3kKad.txt",        truncateLog(m_logWidget->ed3kKadText()));
+        addLogFile("logLeecher",        "logLeecher.txt",        lastLines(m_logWidget->leecherText()));
+        addLogFile("logTorrent",        "logTorrent.txt",        lastLines(m_logWidget->torrentText()));
+        addLogFile("logTorrentVerbose", "logTorrentVerbose.txt", lastLines(m_logWidget->torrentVerboseText()));
+        addLogFile("logHoster",         "logHoster.txt",         lastLines(m_logWidget->hosterText()));
+        addLogFile("logHosterVerbose",  "logHosterVerbose.txt",  lastLines(m_logWidget->hosterVerboseText()));
+        addLogFile("logEd3k",           "logEd3k.txt",           lastLines(m_logWidget->ed3kText()));
+        addLogFile("logEd3kVerbose",    "logEd3kVerbose.txt",    lastLines(m_logWidget->ed3kVerboseText()));
+        addLogFile("logEd3kKad",        "logEd3kKad.txt",        lastLines(m_logWidget->ed3kKadText()));
     }
     // Statistics tree, every node (plugins before 1.6.2 drop it)
     if (m_statsText)
-        addLogFile("statistics", "statistics.txt", m_statsText());
+        addLogFile("statistics", "statistics.txt", utf8Head(m_statsText(), kMaxPartBytes));
     // Network Information page (globe icon); plugins before 1.9.1 drop it
     if (m_networkInfoText)
-        addLogFile("networkInfo", "networkInfo.txt", m_networkInfoText());
+        addLogFile("networkInfo", "networkInfo.txt", utf8Head(m_networkInfoText(), kMaxPartBytes));
 
     // Screenshot files
     for (int i = 0; i < m_screenshotList->count(); ++i) {
