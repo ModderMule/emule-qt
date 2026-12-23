@@ -23,6 +23,8 @@ import jd.plugins.download.HashInfo;
 final class CheckTask extends Task {
     private final String url;
     private final Account account;
+    /** The user waits for it: ahead of the others at the gate. */
+    final boolean first;
     /** Taken into another check's mass check (CheckGate.claim; under the gate's lock). */
     volatile boolean claimed;
     /** Checks alone: a mass check left it unchecked. */
@@ -32,10 +34,11 @@ final class CheckTask extends Task {
     /** The plugin at work: cancel() cuts its connection (a socket read ignores interrupts). */
     private volatile PluginForHost working;
 
-    CheckTask(final long id, final String url, final Account account) {
+    CheckTask(final long id, final String url, final Account account, final boolean first) {
         super(id);
         this.url = url;
         this.account = account;
+        this.first = first;
     }
 
     @Override

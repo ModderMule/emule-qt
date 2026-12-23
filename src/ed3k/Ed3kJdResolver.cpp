@@ -481,6 +481,14 @@ Ed3kResolver::TaskId Ed3kJdResolver::check(const QString& url, const std::option
     return request(r, true);
 }
 
+Ed3kResolver::TaskId Ed3kJdResolver::checkFirst(const QString& url, const std::optional<ResolverAccount>& account)
+{
+    QJsonObject r{{QStringLiteral("op"), QStringLiteral("check")}, {QStringLiteral("url"), url}, {QStringLiteral("first"), true}};
+    if (const QJsonObject a = accountJson(account); !a.isEmpty())
+        r.insert(QStringLiteral("account"), a);
+    return request(r, true);
+}
+
 Ed3kResolver::TaskId Ed3kJdResolver::expand(const QString& url)
 {
     return request({{QStringLiteral("op"), QStringLiteral("expand")}, {QStringLiteral("url"), url}}, true);

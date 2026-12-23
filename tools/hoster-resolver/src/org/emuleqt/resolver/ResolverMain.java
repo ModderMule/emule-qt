@@ -191,7 +191,7 @@ public final class ResolverMain {
             start(new FaviconTask(id, str(req.get("host"))));
             break;
         case "check":
-            start(new CheckTask(id, str(req.get("url")), Account.of(req)));
+            start(new CheckTask(id, str(req.get("url")), Account.of(req), Boolean.TRUE.equals(req.get("first"))));
             break;
         case "expand":
             start(new ExpandTask(id, str(req.get("url")), Boolean.TRUE.equals(req.get("deep"))));

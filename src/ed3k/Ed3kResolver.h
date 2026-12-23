@@ -239,6 +239,8 @@ public:
     /// Which plugin takes @p url, without network access.
     virtual TaskId match(const QString& url) = 0;
     virtual TaskId check(const QString& url, const std::optional<ResolverAccount>& account) = 0;
+    /// check, ahead of the plain ones that wait (the user added or retried the link).
+    virtual TaskId checkFirst(const QString& url, const std::optional<ResolverAccount>& account) { return check(url, account); }
     virtual TaskId expand(const QString& url) = 0;
     /// expand, and every hoster link on the page @p url names (JD's deep crawl).
     virtual TaskId expandDeep(const QString& url) { return expand(url); }

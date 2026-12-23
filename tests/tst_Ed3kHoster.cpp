@@ -225,6 +225,12 @@ public:
         });
         return t;
     }
+    QStringList firsts;   ///< checkFirst() urls, in order
+    TaskId checkFirst(const QString& url, const std::optional<ResolverAccount>& account) override
+    {
+        firsts << url;
+        return check(url, account);
+    }
     QHash<QString, QList<ResolverLink>> folders;   ///< check(): folders; expand() gives these, none: gone
     QStringList expanded;   ///< expand() urls, in order
     TaskId expand(const QString& url) override
@@ -2674,6 +2680,37 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(QDateTime::currentMSecsSinceEpoch() - r.join->sharedLinks(id)[0].checkedAt < 60000, 10000);
         QVERIFY(!r.join->sharedLinks(id)[0].offline);
         QCOMPARE(r.join->item(id)->reason, Ed3kHosterJoin::Reason::None);
+    }
+
+    /// what the user adds, retries or checks goes ahead at the resolver; a recheck does not
+    void check_usersFirst()
+    {
+        Rig r;
+        r.prefs.maxItems = 2;   // full: the folder below stays
+        QVERIFY(r.start(true));
+        const QString u = QStringLiteral("https://fake.example/s/first");
+        QVERIFY(r.completeOne(u));
+        QCOMPARE(r.resolver.firsts, QStringList{u});
+        const int checks = r.resolver.checks;
+        QVERIFY(r.restart(stale));
+        QTRY_COMPARE_WITH_TIMEOUT(r.resolver.checks, checks + 1, 20000);
+        QCOMPARE(r.resolver.firsts.size(), 1);
+
+        const QString dead = QStringLiteral("https://fake.example/s/dead");
+        r.resolver.goneUrls << dead;
+        CheckSpy spy(*r.join);
+        QVERIFY(r.join->checkLinks({dead}));
+        QTRY_COMPARE_WITH_TIMEOUT(spy.status(dead), Ed3kHosterJoin::LinkStatus::Offline, 5000);
+        QCOMPARE(r.resolver.firsts, (QStringList{u, dead}));
+
+        const QString folder = QStringLiteral("https://fake.example/u/First");
+        r.resolver.folders[folder] = {{QStringLiteral("https://fake.example/s/in"), QStringLiteral("in"), {}, 1}};
+        const auto ids = r.join->addLinks(folder);
+        QCOMPARE(ids.size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Complete, 20000);
+        r.resolver.firsts.clear();
+        r.join->retry(ids[0]);
+        QTRY_COMPARE_WITH_TIMEOUT(r.resolver.firsts, QStringList{folder}, 20000);
     }
 
     /// a recheck finds the link gone: withdrawn, the item says so, a links dialog sees it offline
@@ -5504,6 +5541,14 @@ private slots:
         QCOMPARE(failed.first().at(1).toString(), QStringLiteral("login"));
         QCOMPARE(failed.first().at(2).toString(), QStringLiteral("wrong password"));
         QCOMPARE(ready.size(), 1);
+
+        // check: "first" only for the user's
+        (void)r.check(QStringLiteral("https://x.example/1"), std::nullopt);
+        QTRY_VERIFY_WITH_TIMEOUT(readReqs(QStringLiteral("check")), 5000);
+        QVERIFY(!reqs.last().contains(QStringLiteral("first")));
+        (void)r.checkFirst(QStringLiteral("https://x.example/2"), std::nullopt);
+        QTRY_VERIFY_WITH_TIMEOUT(readReqs(QStringLiteral("check")) && reqs.last().value(QStringLiteral("url")) == QStringLiteral("https://x.example/2"), 5000);
+        QCOMPARE(reqs.last().value(QStringLiteral("first")), QJsonValue(true));
         sock.disconnectFromHost();
         QTRY_VERIFY_WITH_TIMEOUT(!r.running(), 10000);
 #endif

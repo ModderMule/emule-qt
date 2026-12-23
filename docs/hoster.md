@@ -495,6 +495,10 @@ wait, no plugin or 60 s without an answer = unknown. Puzzles are skipped. At mos
 `checkMaxPerHost` (5) at one hoster, its domains counted as one; a link that waits for a slot or a
 busy hoster over 2 min is unknown.
 
+The resolver runs 2 checks per plugin at once (`CheckGate`). Links the user added, retried or checks
+here go first (`checkFirst`, `"first":true` in the `check` request), also in the core's own queue;
+rechecks and items picked up after a start, maybe hundreds, wait behind them.
+
 - The result and the core's link are kept 30 min: Download soon after starts from the link the
   core already judged. A dead one is refused at once (*Gone*, then the next mirror), no second check.
 - An item's current link is never checked beside it: its state answers (downloading or complete

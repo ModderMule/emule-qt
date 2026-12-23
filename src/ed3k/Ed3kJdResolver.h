@@ -137,6 +137,7 @@ public:
 
     TaskId match(const QString& url) override;
     TaskId check(const QString& url, const std::optional<ResolverAccount>& account) override;
+    TaskId checkFirst(const QString& url, const std::optional<ResolverAccount>& account) override;
     TaskId expand(const QString& url) override;
     TaskId expandDeep(const QString& url) override;
     /// Until a sidecar said hello: assumed (an older one ignores the flag, a plain crawl)

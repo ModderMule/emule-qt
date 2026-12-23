@@ -214,6 +214,7 @@ struct Ed3kHosterJoin::Entry {
     QList<SharedLink> shared;            ///< §4.1: links the node vouches for, own first
     QStringList sharedOut;               ///< what linkShare was given last
     CounterRate rate{kSpeedWindowMs};    ///< done over the window: JD writes 400 KiB lumps
+    bool checkFirst = false;             ///< added or retried by the user: its next check goes ahead (not saved)
     int folderDepth = 0;                 ///< folder links it came out of (replaceFolder), not saved
     QString key;                         ///< unfinished: <key>.hoster.part(.met) in Temp
     bool metDirty = false;               ///< the .met is to be written
@@ -869,6 +870,7 @@ QList<quint32> Ed3kHosterJoin::addMirrored(const QList<QStringList>& files, cons
         e->key = newKey();
         e->item.file = partPathFor(*e);
         e->metDirty = true;
+        e->checkFirst = true;
         Entry& ref = *e;
         m_items.emplace(ref.item.id, std::move(e));
         index(ref.item);   // a later file of this call with the same link finds it
@@ -1220,6 +1222,7 @@ void Ed3kHosterJoin::retry(quint32 id)
         }
         e->tries = 0;
         e->folderDepth = 0;
+        e->checkFirst = true;
         begin(*e);
         save();
         pumpAfterAction();
@@ -1246,6 +1249,7 @@ void Ed3kHosterJoin::retry(quint32 id)
     }
     e->tries = 0;
     e->nextAskAt = 0;
+    e->checkFirst = true;
     logInfo(QStringLiteral("retry of %1 from %2").arg(e->item.name, e->item.host));
     if (m_started)
         begin(*e);
@@ -2999,6 +3003,7 @@ void Ed3kHosterJoin::startRootless(Entry& e)
         if (p->second.pending) {
             // its check runs: the answer is the item's now
             p->second.adopted = true;
+            e.checkFirst = false;
             for (auto& [task, a] : m_asks)
                 if (a.link == *link) {
                     a.item = e.item.id;
@@ -3215,7 +3220,9 @@ void Ed3kHosterJoin::onResolve(const ev::LinkResolve& r)
         a.link = r.link;
         a.kind = r.ask;
         a.url = url;
-        m_asks[m_resolver->check(url, accountFor(p->second.host))] = a;
+        const auto account = accountFor(p->second.host);
+        // a recheck of a shared link waits behind what the user asked for
+        m_asks[p->second.item ? m_resolver->check(url, account) : m_resolver->checkFirst(url, account)] = a;
         return;
     }
     // a link of a peer for a root that is not ours: nobody here writes its bytes
@@ -3234,7 +3241,7 @@ void Ed3kHosterJoin::onResolve(const ev::LinkResolve& r)
     Ed3kResolver::TaskId task = 0;
     switch (r.ask) {
     case ED3K_LINK_CHECK:
-        task = m_resolver->check(url, account);
+        task = !peer && std::exchange(e->checkFirst, false) ? m_resolver->checkFirst(url, account) : m_resolver->check(url, account);
         break;
     case ED3K_LINK_EXPAND:
         task = m_resolver->expand(url);
@@ -3364,7 +3371,9 @@ void Ed3kHosterJoin::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEv
         const QString url = it->second;
         m_probeMatches.erase(it);
         if (ev.kind == K::Matched && !ev.host.isEmpty()) {
-            m_probeQueue.append({url, ev.host, nowMs()});
+            // before the rechecks (item set): those may be hundreds
+            const auto at = std::ranges::find_if(m_probeQueue, [](const QueuedProbe& q) { return q.item != 0; });
+            m_probeQueue.insert(at, QueuedProbe{url, ev.host, nowMs()});
             pumpProbes();
         } else {
             setCheck(url, LinkCheck{LinkStatus::Unknown, {}, {}, 0, nowMs()});
@@ -5210,7 +5219,8 @@ void Ed3kHosterJoin::pumpDirectChecks()
             setCheck(q.url, *c);
             continue;
         }
-        const Ed3kResolver::TaskId task = m_resolver->check(q.url, accountFor(q.host));
+        const auto account = accountFor(q.host);
+        const Ed3kResolver::TaskId task = q.item ? m_resolver->check(q.url, account) : m_resolver->checkFirst(q.url, account);
         m_directChecks[task] = DirectCheck{q.url, q.host};
         ++running;
         ++perHost[site];

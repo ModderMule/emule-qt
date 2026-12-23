@@ -1260,7 +1260,7 @@ private:
     std::map<Ed3kResolver::TaskId, CodeAsk> m_codeAsks;
     /// checkLinks(): match tasks → url, links waiting, links checking, results by url
     std::map<Ed3kResolver::TaskId, QString> m_probeMatches;
-    QList<QueuedProbe> m_probeQueue;
+    QList<QueuedProbe> m_probeQueue;   ///< the user's (item 0) before rechecks
     std::vector<quint32> m_streamWaiters;   ///< listStreamWaiters(), per tick
     std::map<std::uint64_t, Probe> m_probes;
     std::map<Ed3kResolver::TaskId, DirectCheck> m_directChecks;

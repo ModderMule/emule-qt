@@ -2,7 +2,6 @@
 // GPL v3 or later, see ../../../../LICENSE
 package org.emuleqt.resolver;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -10,7 +9,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Few link checks per hoster plugin at once, in arrival order. The daemon sends a package's checks
+ * Few link checks per hoster plugin at once, in arrival order, the user's (CheckTask.first)
+ * before the others: after a start hundreds of rechecks may wait. The daemon sends a package's checks
  * all together; plugins like K2SApi run every API call under one static lock (unfair, not
  * interruptible), so dozens of check threads there starve an account check or a download open
  * for minutes, cancelled ones included. JD's own LinkChecker checks one batch per host too.
@@ -26,7 +26,7 @@ final class CheckGate {
     private static final Map<String, CheckGate> GATES = new ConcurrentHashMap<String, CheckGate>();
 
     private int free = PER_HOST;
-    private final ArrayDeque<CheckTask> waiting = new ArrayDeque<CheckTask>();
+    private final List<CheckTask> waiting = new ArrayList<CheckTask>();
 
     private CheckGate() {
     }
@@ -42,14 +42,18 @@ final class CheckGate {
 
     /** Waits for a turn (true; leave() after) or for a check with a turn to claim @p t (false). */
     synchronized boolean enter(final CheckTask t) throws InterruptedException {
-        waiting.addLast(t);
+        int at = waiting.size();
+        while (t.first && at > 0 && !waiting.get(at - 1).first) {
+            at--;
+        }
+        waiting.add(at, t);
         try {
             while (true) {
                 if (t.claimed) {
                     return false;
                 }
-                if (free > 0 && waiting.peekFirst() == t) {
-                    waiting.pollFirst();
+                if (free > 0 && waiting.get(0) == t) {
+                    waiting.remove(0);
                     free--;
                     return true;
                 }
