@@ -118,6 +118,7 @@ private slots:
     void onRefreshTimer();
     void onDownloadContextMenu(const QPoint& pos);
     void updateActionStates();
+    void updateOpenFileAction();
 
 private:
     /// The client lists, in toolbar button order — the order of both toolbars
@@ -187,6 +188,8 @@ private:
     /// HTTP via the web server (media in the configured player, otherwise the
     /// system default handler / browser).
     void openDownload(const QString& hash);
+    /// Open File of the menu and the toolbar: a folder, or a complete file within reach
+    [[nodiscard]] bool canOpenDownload(const DownloadRow* dl) const;
     void sendOpenFile(const QString& hash);
     void sendOpenFolder(const QString& hash);
     /// the download's file name; empty when not listed
@@ -218,6 +221,8 @@ private:
     void searchRelated(const QStringList& hashes, const QStringList& names);
     [[nodiscard]] QString saveDownloadSelection() const;
     [[nodiscard]] QStringList saveDownloadSelectionMulti() const;
+    /// the one selected download; empty with none or several
+    [[nodiscard]] QString singleSelectedDownload() const;
     /// Selected rows of a client list; the row under @p clicked when it isn't selected.
     [[nodiscard]] std::vector<const ClientRow*> selectedClients(QTreeView* view, ClientListModel* model,
                                                                 const QModelIndex& clicked) const;
@@ -401,6 +406,7 @@ private:
     QAction* m_actStop = nullptr;
     QAction* m_actResume = nullptr;
     QAction* m_actCancel = nullptr;
+    QAction* m_actOpenFile = nullptr;
 
     // Toolbar "Clear Completed" action (greyed when no completed downloads)
     QAction* m_clearCompletedAction = nullptr;

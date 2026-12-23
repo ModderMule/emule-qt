@@ -6458,10 +6458,10 @@ void IpcClientHandler::handleGetCollectionInfo(const IpcMessage& msg)
     }
 
     if (hash.size() == 64) {
-        // ed3k root: whole file from the upload lists, read off the main thread (NAS)
+        // ed3k root: a download or a whole file from the upload lists, read off the main thread (NAS)
         QString path;
         QString name;
-        if (!Ed3kUploadsBridge::fileOf(hash, path, name)) {
+        if (!Ed3kDownloadsBridge::fileOf(hash, path, name) && !Ed3kUploadsBridge::fileOf(hash, path, name)) {
             sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("No collection for this file")));
             return;
         }

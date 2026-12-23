@@ -331,6 +331,7 @@ void TransferPanel::setStreamToken(const QString& token)
     // The tab bar needs it too: "Open Incoming Folder" against a remote core
     // goes through the web server's browse page.
     m_categoryTabBar->setStreamToken(token);
+    updateOpenFileAction();
 }
 
 void TransferPanel::setIpcClient(IpcClient* client)
@@ -636,9 +637,14 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
                                     [this, singleHash]() { sendOpenFolder(singleHash); })
         : m_downloadMenu->addAction(menuIcon("FileOpen.ico"), tr("&Open File"), this,
                                     [this, singleHash]() { openDownload(singleHash); });
-    openAct->setEnabled(singleSel && dl && (dl->isComplete() || folder));
+    openAct->setEnabled(singleSel && canOpenDownload(dl));
     showListKey(openAct, ListKey::Activate);
 
+    // Open File and Preview are both needed, not the same:
+    // - Open File: complete files. Local core: system default app; remote core: media plays
+    //   in the player of Options over the stream
+    // - Preview: unfinished media / archives, in the preview app or player. Grey once
+    //   complete (isPreviewPossible, as MFC); the toolbar's Preview still plays those
     // Advanced mode: a Preview submenu with the per-file preview settings
     // (MFC DownloadListCtrl.cpp:1903-1913)
     const bool canPreview = singleSel && dl && (dl->isPreviewPossible || previewsAsArchive(dl));
@@ -1557,12 +1563,11 @@ QToolBar* TransferPanel::createActionToolbar()
     toolbar->addSeparator();
 
     // Group 2: Open File / Open Folder / Preview / Details / Comments / eD2K Links
-    auto* actOpenFile = toolbar->addAction(
+    m_actOpenFile = toolbar->addAction(
         skinIcon(QStringLiteral(":/icons/FileOpen.ico")), tr("Open File"));
-    connect(actOpenFile, &QAction::triggered, this, [this]() {
-        openDownload(saveDownloadSelection());
+    connect(m_actOpenFile, &QAction::triggered, this, [this]() {
+        openDownload(singleSelectedDownload());
     });
-    m_selectionActions.append(actOpenFile);
 
     auto* actOpenFolder = toolbar->addAction(
         skinIcon(QStringLiteral(":/icons/FolderOpen.ico")), tr("Open Folder"));
@@ -1651,6 +1656,7 @@ QToolBar* TransferPanel::createActionToolbar()
     // Start with all selection-dependent actions disabled (nothing selected)
     for (auto* act : m_selectionActions)
         act->setEnabled(false);
+    m_actOpenFile->setEnabled(false);
     m_actPause->setEnabled(false);
     m_actStop->setEnabled(false);
     m_actResume->setEnabled(false);
@@ -2602,6 +2608,21 @@ QString TransferPanel::streamUrl(const QString& hash) const
     return daemonStreamUrl(m_ipc, hash, m_streamToken);
 }
 
+bool TransferPanel::canOpenDownload(const DownloadRow* dl) const
+{
+    if (!dl || !m_ipc)
+        return false;
+    if (dl->isFolder())
+        return true;
+    if (!dl->isComplete())
+        return false;
+    if (m_ipc->isLocalConnection())
+        return true;
+    // remote: a job has no stream; a collection comes over IPC, the rest over the web server
+    return !dl->isNetworkJob()
+        && (getED2KFileTypeID(dl->fileName) == ED2KFileType::EmuleCollection || !streamUrl(dl->hash).isEmpty());
+}
+
 void TransferPanel::openDownload(const QString& hash)
 {
     if (hash.isEmpty())
@@ -2616,14 +2637,20 @@ void TransferPanel::openDownload(const QString& hash)
         }
     }
 
-    // ed3k: opened from its path by a local GUI (no stream of it over the web server)
+    // ed3k: a local GUI opens the path itself; a remote one takes the ways below, the web
+    // server and the collection viewer know the root too
     if (const DownloadRow* dl = m_downloadModel->findByHash(hash); dl && dl->isEd3k()) {
-        if (dl->isFolder())
+        if (dl->isFolder()) {
             sendOpenFolder(hash);
-        else if (m_ipc && m_ipc->isLocalConnection() && dl->isComplete()
-                 && requireLocalFile(this, dl->ed3kPath, dl->fileName))
+            return;
+        }
+        if (!dl->isComplete())
+            return;
+        const bool local = m_ipc && m_ipc->isLocalConnection();
+        if (local && requireLocalFile(this, dl->ed3kPath, dl->fileName))
             QDesktopServices::openUrl(QUrl::fromLocalFile(dl->ed3kPath));
-        return;
+        if (local || dl->isNetworkJob())   // a job has no root: no stream under its key
+            return;
     }
 
     // A finished collection opens in our viewer. MFC shell-opens it and gets the
@@ -2845,6 +2872,14 @@ QStringList TransferPanel::saveDownloadSelectionMulti() const
     return result;
 }
 
+QString TransferPanel::singleSelectedDownload() const
+{
+    QStringList hashes = saveDownloadSelectionMulti();
+    if (hashes.size() > 1)
+        hashes = filesOf(hashes);   // as the download menu counts them
+    return hashes.size() == 1 ? hashes.first() : QString();
+}
+
 std::vector<const ClientRow*> TransferPanel::selectedClients(QTreeView* view, ClientListModel* model,
                                                              const QModelIndex& clicked) const
 {
@@ -3029,6 +3064,13 @@ void TransferPanel::updateActionStates()
     m_actResume->setEnabled(hasSelection && canResume);
     m_actCancel->setEnabled(hasSelection);
     m_actCancel->setText(cancelActionText(selectedDls));
+    updateOpenFileAction();
+}
+
+void TransferPanel::updateOpenFileAction()
+{
+    if (m_actOpenFile)
+        m_actOpenFile->setEnabled(canOpenDownload(m_downloadModel->findByHash(singleSelectedDownload())));
 }
 
 QString TransferPanel::clientViewName(int clientView)
@@ -4134,12 +4176,17 @@ void TransferPanel::addUploadFileActions(QMenu& menu, const ClientListModel* mod
     const QString hash = hasFile ? client->uploadFileHash : QString();
     const QString name = hasFile ? client->fileName : QString();
     const QString path = hasFile ? client->uploadFilePath : QString();
+    // both for a complete file: local core opens it in the system app, Preview in the
+    // preview app / player; see the download menu
     auto* previewAct = menu.addAction(menuIcon("Preview.ico"), tr("Pre&view"), this,
                                       [this, hash, name, path]() { previewUploadFile(hash, name, path); });
     previewAct->setEnabled(hasFile);
     if (hasFile && !client->uploadFilePartial) {
-        menu.addAction(menuIcon("FileOpen.ico"), tr("&Open File"), this,
-                       [this, hash, name, path]() { openUploadFile(hash, name, path); });
+        auto* openAct = menu.addAction(menuIcon("FileOpen.ico"), tr("&Open File"), this,
+                                       [this, hash, name, path]() { openUploadFile(hash, name, path); });
+        // remote core: over the web server, collections over IPC
+        openAct->setEnabled(m_ipc && (m_ipc->isLocalConnection() || !streamUrl(hash).isEmpty()
+                                      || getED2KFileTypeID(name) == ED2KFileType::EmuleCollection));
     }
     menu.addSeparator();
 }

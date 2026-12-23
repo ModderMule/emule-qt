@@ -579,9 +579,11 @@ void TestEd2kLinkImporter::clipboardLinksAskOnce()
 // with "add clicked links without asking" on
 void TestEd2kLinkImporter::clickedEd3kFileLinksAskWhenKnown()
 {
+    using namespace eMule;
+    using Ipc::IpcMessage;
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     const auto link = [](QChar first, const QString& name) {
-        return QStringLiteral("ed3k:file?b3=%1isem2ekvthpcezvk54zxpo74abcirtirkwm54itgvlxtg5537q&sz=5&dn=%2").arg(first).arg(name);
+        return QStringLiteral("ed3k:file?b3=%1qisem2ekvthpcezvk54zxpo74abcirtirkwm54itgvlxtg5537q&sz=5&dn=%2").arg(first).arg(name);
     };
     const QString fresh = link(u'a', QStringLiteral("fresh.bin"));
     const QString cancelled = link(u'b', QStringLiteral("cancelled.bin"));

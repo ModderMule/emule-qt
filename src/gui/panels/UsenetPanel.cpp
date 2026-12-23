@@ -687,6 +687,8 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
 
         menu.addSeparator();
         menu.addAction(m_checkAction);
+        // Kept next to Open File for complete media: a local core opens the file in the system
+        // app, Preview streams to the player of Options and picks among several videos
         menu.addAction(m_previewAction);
         if (!archiveTarget().first.isEmpty())
             menu.addAction(m_archiveAction);
@@ -740,7 +742,9 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
         });
         // One selection only: "open" names one file, and doing it for four rows
         // at once would spawn four windows nobody asked for.
-        openAct->setEnabled(openable && ids.size() == 1);
+        // Remote core: only its web server reaches the file.
+        const bool reachable = m_ipc && (m_ipc->isLocalConnection() || !m_streamToken.isEmpty());
+        openAct->setEnabled(openable && reachable && ids.size() == 1);
 
         // #187: unfinished jobs to another folder (out of disk space, mostly); complete ones
         // move their files, the history follows
