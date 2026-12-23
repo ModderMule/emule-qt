@@ -8139,8 +8139,8 @@ Hochgeladen:	%9</translation>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft: its cryptography has not been reviewed yet. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;Verbergen ist ein Entwurf: seine Kryptografie wurde noch nicht geprüft. Mit 1 Hop sieht dieser eine Knoten alles: das ist ein Relay, keine Anonymität. Jeder Hop lädt jedes Byte erneut hoch: Verbergen ist langsamer. Nur verbergende Knoten bilden die Menge: ein kleines Netz verbirgt wenig. eD2K-, HTTP-, Hoster- und LAN-Transfers laufen nie über Hops.&lt;/small&gt;</translation>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;Verbergen ist ein Entwurf. Mit 1 Hop sieht dieser eine Knoten alles: das ist ein Relay, keine Anonymität. Jeder Hop lädt jedes Byte erneut hoch: Verbergen ist langsamer. Nur verbergende Knoten bilden die Menge: ein kleines Netz verbirgt wenig. eD2K-, HTTP-, Hoster- und LAN-Transfers laufen nie über Hops.&lt;/small&gt;</translation>
     </message>
     <message>
         <location line="+17"/>

@@ -8139,8 +8139,8 @@ Enviado:	%9</translation>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft: its cryptography has not been reviewed yet. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;A ocultação é um rascunho: sua criptografia ainda não foi revisada. Com 1 salto, esse nó vê tudo: é um relay, não anonimato. Cada salto reenvia cada byte: a ocultação é mais lenta. Só os nós que se ocultam formam a multidão: uma rede pequena oculta pouco. Transferências eD2K, HTTP, de hospedagem e LAN nunca passam por saltos.&lt;/small&gt;</translation>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;A ocultação é um rascunho. Com 1 salto, esse nó vê tudo: é um relay, não anonimato. Cada salto reenvia cada byte: a ocultação é mais lenta. Só os nós que se ocultam formam a multidão: uma rede pequena oculta pouco. Transferências eD2K, HTTP, de hospedagem e LAN nunca passam por saltos.&lt;/small&gt;</translation>
     </message>
     <message>
         <location line="+17"/>

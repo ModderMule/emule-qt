@@ -7907,8 +7907,8 @@ Uploaded:	%9</source>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft: its cryptography has not been reviewed yet. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;Скрытие — черновик: его криптография ещё не проверена. С 1 переходом этот узел видит всё: это ретранслятор, а не анонимность. Каждый переход заново отдаёт каждый байт: скрытие медленнее. Толпу образуют только скрывающиеся узлы: маленькая сеть скрывает мало. Передачи eD2K, HTTP, через хостеры и по LAN никогда не идут через переходы.&lt;/small&gt;</translation>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;Скрытие — черновик. С 1 переходом этот узел видит всё: это ретранслятор, а не анонимность. Каждый переход заново отдаёт каждый байт: скрытие медленнее. Толпу образуют только скрывающиеся узлы: маленькая сеть скрывает мало. Передачи eD2K, HTTP, через хостеры и по LAN никогда не идут через переходы.&lt;/small&gt;</translation>
     </message>
     <message>
         <location line="+17"/>

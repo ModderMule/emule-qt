@@ -8093,8 +8093,8 @@ Uploaded:	%9</source>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft: its cryptography has not been reviewed yet. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;숨기기는 초안 단계입니다: 암호 방식이 아직 검토되지 않았습니다. 홉이 1개이면 그 노드가 모든 것을 봅니다: 이는 익명성이 아니라 중계일 뿐입니다. 각 홉은 모든 바이트를 다시 업로드하므로 숨기기는 더 느립니다. 숨기는 노드만이 군중을 이룹니다: 작은 네트워크는 잘 숨기지 못합니다. eD2K, HTTP, 호스터 및 LAN 전송은 홉을 거치지 않습니다.&lt;/small&gt;</translation>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;숨기기는 초안 단계입니다. 홉이 1개이면 그 노드가 모든 것을 봅니다: 이는 익명성이 아니라 중계일 뿐입니다. 각 홉은 모든 바이트를 다시 업로드하므로 숨기기는 더 느립니다. 숨기는 노드만이 군중을 이룹니다: 작은 네트워크는 잘 숨기지 못합니다. eD2K, HTTP, 호스터 및 LAN 전송은 홉을 거치지 않습니다.&lt;/small&gt;</translation>
     </message>
     <message>
         <location line="+17"/>

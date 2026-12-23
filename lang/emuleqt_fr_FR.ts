@@ -8139,8 +8139,8 @@ Envoyé :	%9</translation>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft: its cryptography has not been reviewed yet. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;Le masquage est expérimental : sa cryptographie n&apos;a pas encore été vérifiée. Avec 1 saut, ce nœud voit tout : c&apos;est un relais, pas de l&apos;anonymat. Chaque saut renvoie chaque octet : le masquage est plus lent. Seuls les nœuds masqués forment la foule : un petit réseau masque peu. Les transferts eD2K, HTTP, hébergeur et LAN ne passent jamais par des sauts.&lt;/small&gt;</translation>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;Le masquage est expérimental. Avec 1 saut, ce nœud voit tout : c&apos;est un relais, pas de l&apos;anonymat. Chaque saut renvoie chaque octet : le masquage est plus lent. Seuls les nœuds masqués forment la foule : un petit réseau masque peu. Les transferts eD2K, HTTP, hébergeur et LAN ne passent jamais par des sauts.&lt;/small&gt;</translation>
     </message>
     <message>
         <location line="+17"/>

@@ -250,8 +250,7 @@ int Ed3kHidingGroup::hops() const
 QString Ed3kHidingGroup::notesText()
 {
     // hops.md §6: what it does and does not give
-    return tr("<small>Hiding is a draft: its cryptography has not been reviewed yet. "
-              "With 1 hop that one node sees everything: it is a relay, not anonymity. "
+    return tr("<small>With 1 hop that one node sees everything: it is a relay, not anonymity. "
               "Each hop uploads every byte again: hiding is slower. "
               "Only nodes that hide make up the crowd: a small network hides little. "
               "eD2K, HTTP, hoster and LAN transfers never go through hops.</small>");

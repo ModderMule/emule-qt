@@ -7817,8 +7817,8 @@ Uploaded:	%9</source>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft: its cryptography has not been reviewed yet. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;隱匿仍是草案：其密碼學尚未經過審查。只有 1 跳時，該節點能看到一切：這只是中繼，而非匿名。每一跳都會重新上傳每個位元組：隱匿較慢。只有隱匿的節點才構成人群：小網路幾乎無法隱匿。eD2K、HTTP、託管站和 LAN 傳輸從不經過跳點。&lt;/small&gt;</translation>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;隱匿仍是草案。只有 1 跳時，該節點能看到一切：這只是中繼，而非匿名。每一跳都會重新上傳每個位元組：隱匿較慢。只有隱匿的節點才構成人群：小網路幾乎無法隱匿。eD2K、HTTP、託管站和 LAN 傳輸從不經過跳點。&lt;/small&gt;</translation>
     </message>
     <message>
         <location line="+17"/>

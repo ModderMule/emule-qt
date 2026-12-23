@@ -8093,8 +8093,8 @@ Uploaded:	%9</source>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft: its cryptography has not been reviewed yet. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;秘匿はドラフト段階です: 暗号方式はまだレビューされていません。ホップが 1 つだとそのノードがすべてを見られます: それは中継であり匿名性ではありません。各ホップはすべてのバイトを再アップロードするため、秘匿は遅くなります。秘匿しているノードだけが群衆を構成します: 小さなネットワークではほとんど隠れません。eD2K、HTTP、ホスター、LAN の転送はホップを経由しません。&lt;/small&gt;</translation>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;秘匿はドラフト段階です。ホップが 1 つだとそのノードがすべてを見られます: それは中継であり匿名性ではありません。各ホップはすべてのバイトを再アップロードするため、秘匿は遅くなります。秘匿しているノードだけが群衆を構成します: 小さなネットワークではほとんど隠れません。eD2K、HTTP、ホスター、LAN の転送はホップを経由しません。&lt;/small&gt;</translation>
     </message>
     <message>
         <location line="+17"/>
