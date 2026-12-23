@@ -558,7 +558,7 @@ public:
         std::optional<uint16> maxConnections;
         std::optional<uint16> maxSourcesPerFile;
         std::optional<uint16> maxConsPerFive;
-        std::optional<uint32> usenetMaxDownloadKb;   // KB/s, 0 = no cap; no stored twin
+        std::optional<uint32> usenetMaxDownloadKb;   // KB/s, 0 = no cap
         std::optional<uint32> btMaxDownloadKb;
         std::optional<uint32> btMaxUploadKb;
     };
@@ -568,10 +568,6 @@ public:
     /// Stored limits, without the scheduler layer
     [[nodiscard]] uint32 configuredMaxUpload() const;
     [[nodiscard]] uint32 configuredMaxDownload() const;
-    /// Holds the stored limit pair to MFC's UL:DL ratio (SpeedRules.h): a moved download
-    /// raises the upload (CheckDown), then the download is capped by it (CheckUp).
-    /// @return true when a limit was changed
-    bool enforceSpeedRatio(bool downloadMoved);
     [[nodiscard]] uint16 configuredMaxConnections() const;
     [[nodiscard]] uint16 configuredMaxSourcesPerFile() const;
     [[nodiscard]] uint16 configuredMaxConsPerFive() const;
@@ -1463,6 +1459,12 @@ public:
     /// only one engine is active — the idle one lends its whole share.
     [[nodiscard]] int usenetDownloadSharePercent() const;
     void setUsenetDownloadSharePercent(int val);
+
+    /// Usenet's own cap on top of its share, KB/s, 0 = unlimited. The getter includes a
+    /// running schedule; configured*() doesn't.
+    [[nodiscard]] uint32 usenetMaxDownloadKb() const;
+    void setUsenetMaxDownloadKb(uint32 val);
+    [[nodiscard]] uint32 configuredUsenetMaxDownloadKb() const;
 
     // -- Usenet post-processing ----------------------------------------------
     //

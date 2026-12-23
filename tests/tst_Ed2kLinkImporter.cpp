@@ -56,6 +56,7 @@ private slots:
     void ed3kPassLinksGoToTheirHandlerNeverInvalid();
     void ed3kLinksGoToTheLinkHandlerNeverInvalid();
     void clipboardLinksAskOnce();
+    void clickedEd3kFileLinksAskWhenKnown();
     void pastedEd3kFileLinksComeInOneCall();
     void searchRowMagnetsGoToTheTorrentHandler();
     void searchRowTorrentFilesGoToTheTorrentHandler();
@@ -572,6 +573,63 @@ void TestEd2kLinkImporter::clipboardLinksAskOnce()
                                   [&](const Ed2kLinkImporter::Result& r) { finished = r.torrentLinks == 0; });
     QVERIFY(finished);
     QCOMPARE(core.count(IpcMsgType::GetKnownTypes), 2);
+}
+
+// clicked or pasted ed3k:file links: shared ones dropped, cancelled ones asked about, also
+// with "add clicked links without asking" on
+void TestEd2kLinkImporter::clickedEd3kFileLinksAskWhenKnown()
+{
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    const auto link = [](QChar first, const QString& name) {
+        return QStringLiteral("ed3k:file?b3=%1isem2ekvthpcezvk54zxpo74abcirtirkwm54itgvlxtg5537q&sz=5&dn=%2").arg(first).arg(name);
+    };
+    const QString fresh = link(u'a', QStringLiteral("fresh.bin"));
+    const QString cancelled = link(u'b', QStringLiteral("cancelled.bin"));
+    const QString shared = link(u'c', QStringLiteral("shared.bin"));
+
+    testing::MockCore core;
+    core.onRequest = [&core](const IpcMessage& msg) {
+        QCborArray types;
+        for (const auto& k : msg.fieldArray(0)) {
+            // base32 'a', 'b', 'c' first: root byte 0x04, 0x0c, 0x14
+            const QString key = k.toString();
+            types.append(static_cast<int>(key.startsWith(QStringLiteral("0c")) ? KnownType::Cancelled
+                                          : key.startsWith(QStringLiteral("14")) ? KnownType::Shared
+                                                                                 : KnownType::Unknown));
+        }
+        core.reply(msg, types);
+    };
+    QVERIFY(core.listen());
+    IpcClient ipc;
+    ipc.connectToDaemon(QStringLiteral("127.0.0.1"), core.port());
+    QTRY_VERIFY(ipc.isConnected());
+
+    QStringList boxes;
+    auto answer = QMessageBox::No;
+    QTimer closer;
+    connect(&closer, &QTimer::timeout, this, [&] {
+        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+            boxes << box->text();
+            box->button(answer)->click();
+        }
+    });
+    closer.start(20);
+    QStringList added;
+    const auto take = [&added](const QStringList& l) { added << l; };
+
+    // no confirmation wanted: the cancelled one is asked about all the same
+    Ed2kLinkImporter::checkEd3kFileLinks({fresh, cancelled, shared}, &ipc, nullptr, Ed2kLinkImporter::Prompt::Silent, take);
+    QTRY_COMPARE(added, QStringList{fresh});
+    QCOMPARE(boxes.size(), 1);
+    QVERIFY2(boxes.first().contains(QStringLiteral("cancelled.bin (")), qPrintable(boxes.first()));
+    QVERIFY(!boxes.first().contains(QStringLiteral("fresh.bin")));
+
+    added.clear();
+    boxes.clear();
+    answer = QMessageBox::Yes;
+    Ed2kLinkImporter::checkEd3kFileLinks({cancelled}, &ipc, nullptr, Ed2kLinkImporter::Prompt::Ask, take);
+    QTRY_COMPARE(added, QStringList{cancelled});
+    QCOMPARE(boxes.size(), 1);   // one box for both questions
 }
 
 // pasted by hand: the file links together (the handler asks once), other ed3k links on their own

@@ -29,13 +29,17 @@ public:
 
     /// The page for a GetNetworkInfo reply. @p extended: advanced controls, which
     /// add the server's feature list (MFC NetworkInfoDlg.cpp:182).
-    /// @p promo: with the VPN pitch (off for Copy Info)
+    /// @p promo: with the VPN pitch (off for Copy Info, which gets real link targets too)
     [[nodiscard]] static QString infoHtml(const QCborMap& info, bool extended, bool promo = true);
     /// GetNetworkInfo "ed3k" block; empty for a core without it. @p compact: lines for
     /// the Server window's My Info instead of tables
     [[nodiscard]] static QString ed3kHtml(const QCborMap& ed3k, bool compact = false);
     /// GetNetworkInfo "shared": per network with @p extended, else combined
     [[nodiscard]] static QString sharedHtml(const QCborMap& shared, bool extended, bool compact = false);
+
+signals:
+    /// A clicked link, as plain text (TextLinks.h). In-app links close the dialog.
+    void linkActivated(const QString& link);
 
 private:
     void requestNetworkInfo();

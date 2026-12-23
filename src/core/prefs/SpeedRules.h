@@ -3,16 +3,16 @@
 /// @file SpeedRules.h
 /// @brief Upload/download limit rules shared by core and GUI.
 ///
-/// UL:DL ratio based on MFC's "don't be a Lam3r" (srchybrid/Preferences.cpp:693-714) and the
-/// linked Connection sliders (CPPgConnection::CheckUp/CheckDown, PPgConnection.cpp:386-418),
-/// plus the throttle floors of the speed controls. KB/s unless named Bytes; 0 = unlimited.
+/// UL:DL ratio based on MFC's "don't be a Lam3r" (srchybrid/Preferences.cpp:693-714), plus
+/// the throttle floors of the speed controls. KB/s unless named Bytes; 0 = unlimited.
+/// Port change: the ratio holds eD2K + ed3k in force only. The global limits stay as typed
+/// (no linked sliders as MFC CheckUp/CheckDown): Usenet, BitTorrent and hosters share them.
 /// Port change: 4x tier runs to 12 KB/s inclusive, 5x under 20, from there 10x with no
 /// upper end (MFC: 4x under 10, 5x under 20, then free). 10x fits common ISP lines (#349).
 
 #include "utils/Types.h"
 
 #include <algorithm>
-#include <array>
 
 namespace eMule::SpeedRules {
 
@@ -53,53 +53,16 @@ inline constexpr uint32 kThrottleFloorDown = 40;
     return maxDownBytes == 0 ? cap : std::min(cap, maxDownBytes);
 }
 
-/// MFC CheckUp: the upload moved, pull the download down to the ratio.
-/// @p capDown 0 = no capacity cap.
-[[nodiscard]] constexpr uint32 clampDownForUp(uint32 up, uint32 down, uint32 capDown = 0)
-{
-    if (const uint32 coef = ratioCoef(up); coef != 0 && (down == 0 || down > up * coef))
-        down = up * coef;
-    if (capDown != 0 && (down == 0 || down > capDown))
-        down = capDown;
-    return down;
-}
-
-/// MFC CheckDown: the download moved, push the upload up to carry it.
-/// Smallest upload >= @p up whose ratio allows @p down. @p capUp 0 = no capacity cap.
-[[nodiscard]] constexpr uint32 raiseUpForDown(uint32 up, uint32 down, uint32 capUp = 0)
-{
-    if (up == 0 || down == 0)
-        return up;   // unlimited upload: no ratio; unlimited download: clampDownForUp caps it
-    struct Tier {
-        uint32 lo, hi, coef;
-    };
-    constexpr std::array<Tier, 4> tiers{{{1, 3, 3},
-                                         {4, kLowTierMaxUpload, 4},
-                                         {kLowTierMaxUpload + 1, kTopTierMinUpload - 1, 5},
-                                         {kTopTierMinUpload, UINT32_MAX, 10}}};
-    uint32 best = UINT32_MAX;
-    for (const Tier& t : tiers) {
-        const uint32 need = std::max({up, t.lo, (down + t.coef - 1) / t.coef});
-        if (need <= t.hi)
-            best = std::min(best, need);
-    }
-    up = best;
-    if (capUp != 0 && up > capUp)
-        up = capUp;
-    return up;
-}
-
 /// Lowest upload the throttle goes to
 [[nodiscard]] constexpr uint32 floorUp(uint32 capUp)
 {
     return capUp != 0 ? std::min(kThrottleFloorUp, capUp) : kThrottleFloorUp;
 }
 
-/// Lowest download the throttle goes to; the ratio wins over the floor
-[[nodiscard]] constexpr uint32 floorDown(uint32 capUp, uint32 capDown)
+/// Lowest download the throttle goes to
+[[nodiscard]] constexpr uint32 floorDown(uint32 capDown)
 {
-    uint32 floor = capDown != 0 ? std::min(kThrottleFloorDown, capDown) : kThrottleFloorDown;
-    return clampDownForUp(floorUp(capUp), floor);
+    return capDown != 0 ? std::min(kThrottleFloorDown, capDown) : kThrottleFloorDown;
 }
 
 struct Limits {
@@ -111,18 +74,17 @@ struct Limits {
 /// Throttle can still lower something
 [[nodiscard]] constexpr bool canThrottle(Limits cur, uint32 capUp, uint32 capDown)
 {
-    return cur.up > floorUp(capUp) && cur.down > floorDown(capUp, capDown);
+    return cur.up > floorUp(capUp) || cur.down > floorDown(capDown);
 }
 
-/// One throttle click: both halved, held at the floors and the ratio.
+/// One throttle click: both halved, held at the floors; a limit already below stays.
 /// 0 (unlimited) halves from the capacity.
 [[nodiscard]] constexpr Limits throttleStep(Limits cur, uint32 capUp, uint32 capDown)
 {
     const uint32 up = cur.up != 0 ? cur.up : capUp;
     const uint32 down = cur.down != 0 ? cur.down : capDown;
-    Limits next{std::max(up / 2, floorUp(capUp)), std::max(down / 2, floorDown(capUp, capDown))};
-    next.down = clampDownForUp(next.up, next.down, capDown);
-    return next;
+    return {std::min(up, std::max(up / 2, floorUp(capUp))),
+            std::min(down, std::max(down / 2, floorDown(capDown)))};
 }
 
 } // namespace eMule::SpeedRules

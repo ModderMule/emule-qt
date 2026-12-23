@@ -392,7 +392,8 @@ void tst_CategoryDialog::networkInfo_listsServerFeaturesAndLanMode()
         {QStringLiteral("ed2k"),
          QCborMap{{QStringLiteral("connected"), true},
                   {QStringLiteral("server"),
-                   QCborMap{{QStringLiteral("name"), QStringLiteral("srv")},
+                   QCborMap{{QStringLiteral("name"), QStringLiteral("srv www.example.org")},
+                            {QStringLiteral("description"), QStringLiteral("see https://example.org/a?b=1&c=2")},
                             {QStringLiteral("version"), QStringLiteral("17<img src='file://h/s'>")},
                             {QStringLiteral("softFiles"), 1000}, {QStringLiteral("hardFiles"), 5000},
                             {QStringLiteral("ping"), 42}, {QStringLiteral("features"), features}}}}},
@@ -407,6 +408,11 @@ void tst_CategoryDialog::networkInfo_listsServerFeaturesAndLanMode()
         return doc.toPlainText();
     };
 
+    // links in the server's name and description are clickable; a copy has the real targets
+    QVERIFY(NetworkInfoDialog::infoHtml(info, true).contains(QStringLiteral("srv <a href='emuleqt:link?u=")));
+    const QString linked = NetworkInfoDialog::infoHtml(info, true, /*promo*/ false);
+    QVERIFY(linked.contains(QStringLiteral("srv <a href='http://www.example.org'>www.example.org</a>")));
+    QVERIFY(linked.contains(QStringLiteral("see <a href='https://example.org/a?b=1&amp;c=2'>")));
     // a server's text is never markup
     QVERIFY(!NetworkInfoDialog::infoHtml(info, true).contains(QStringLiteral("<img")));
     const QString extended = textOf(NetworkInfoDialog::infoHtml(info, /*extended*/ true));

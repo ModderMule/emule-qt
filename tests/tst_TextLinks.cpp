@@ -82,6 +82,7 @@ private slots:
     void lineWithNoLinkIsJustEscaped();
 
     // Shapes the chat and IRC panes feed in
+    void copiedPageHasRealHrefs();
     void ampersandInQueryReachesTheHandlerUnescaped();
     void mircControlByteEndsTheUrl();
     void gapRendererNeverSeesTheUrl();
@@ -222,6 +223,26 @@ void TestTextLinks::lineWithNoLinkIsJustEscaped()
 {
     const QString line = QStringLiteral("#################################");
     QCOMPARE(escapeAndLinkify(line), line);
+}
+
+void TestTextLinks::copiedPageHasRealHrefs()
+{
+    const QString magnet = QStringLiteral("magnet:?xt=urn:btih:00&dn=it's");
+    const QString room = QStringLiteral("ed3k:room?r=abc");
+    const QString html = escapeAndLinkify(QStringLiteral("<b> www.example.org %1 %2 %3 end").arg(kEd2kLink, room, magnet));
+    QCOMPARE(anchorCount(html), 4);
+    QCOMPARE(decodedHref(html, 1), kEd2kLink);
+    QCOMPARE(decodedHref(html, 2), room);
+
+    const QString copied = withRealHrefs(html);
+    QVERIFY(!copied.contains(QStringLiteral("emuleqt:")));
+    QVERIFY(copied.startsWith(QStringLiteral("&lt;b&gt; <a href='http://www.example.org'>www.example.org</a> ")));
+    QVERIFY(copied.contains(QStringLiteral("<a href='%1'>").arg(kEd2kLink.toHtmlEscaped())));
+    // a quote must not end the attribute
+    QVERIFY(copied.contains(QStringLiteral("<a href='magnet:?xt=urn:btih:00&amp;dn=it&#39;s'>")));
+    QVERIFY(copied.endsWith(QStringLiteral("</a> end")));
+    QCOMPARE(withRealHrefs(QStringLiteral("<a href='https://x.org/'>x</a>")),
+             QStringLiteral("<a href='https://x.org/'>x</a>"));
 }
 
 void TestTextLinks::ampersandInQueryReachesTheHandlerUnescaped()

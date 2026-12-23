@@ -3,7 +3,6 @@
 /// @brief Central preferences with YAML persistence — implementation.
 
 #include "prefs/Preferences.h"
-#include "prefs/SpeedRules.h"
 #include "net/SmtpClient.h"
 #include "utils/AtomicFile.h"
 #include "utils/OtherFunctions.h"
@@ -929,6 +928,7 @@ struct Preferences::Data {
     QList<NewsServer> usenetServers;
     int usenetRetryIntervalSeconds = 60;
     int usenetDownloadSharePercent = 50;
+    uint32 usenetMaxDownloadKb = 0;    // 0 = unlimited
     bool usenetPar2Repair = true;
     bool usenetPar2RenameFiles = true;
     bool usenetUnpack = true;
@@ -1401,8 +1401,8 @@ uint32 Preferences::downloadSplitCapacity() const
 
 uint32 Preferences::maxDownload() const
 {
-    if (altSpeed())   // the ratio rule holds the turtle pair too
-        return SpeedRules::clampDownForUp(get(&Data::altSpeedUp), get(&Data::altSpeedDown));
+    if (altSpeed())
+        return get(&Data::altSpeedDown);
     return getScheduled(&Data::maxDownload, &ScheduledLimits::maxDownload);
 }
 
@@ -1426,21 +1426,6 @@ void Preferences::setScheduledLimits(const ScheduledLimits& limits)
 }
 
 void Preferences::setMaxDownload(uint32 val) { set(&Data::maxDownload, val); }
-
-bool Preferences::enforceSpeedRatio(bool downloadMoved)
-{
-    const uint32 up = configuredMaxUpload();
-    const uint32 down = configuredMaxDownload();
-    uint32 newUp = up;
-    if (downloadMoved)
-        newUp = SpeedRules::raiseUpForDown(up, down, maxGraphUploadRate());
-    const uint32 newDown = SpeedRules::clampDownForUp(newUp, down);
-    if (newUp == up && newDown == down)
-        return false;
-    setMaxUpload(newUp);
-    setMaxDownload(newDown);
-    return true;
-}
 
 uint32 Preferences::minUpload() const { return get(&Data::minUpload); }
 
@@ -2477,6 +2462,13 @@ void Preferences::setUsenetDownloadSharePercent(int val)
 {
     set(&Data::usenetDownloadSharePercent, std::clamp(val, 1, 99));
 }
+
+uint32 Preferences::usenetMaxDownloadKb() const
+{
+    return getScheduled(&Data::usenetMaxDownloadKb, &ScheduledLimits::usenetMaxDownloadKb);
+}
+uint32 Preferences::configuredUsenetMaxDownloadKb() const { return get(&Data::usenetMaxDownloadKb); }
+void Preferences::setUsenetMaxDownloadKb(uint32 val) { set(&Data::usenetMaxDownloadKb, val); }
 
 bool Preferences::usenetPar2Repair() const
 {
@@ -5155,7 +5147,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("altSpeed"), altSpeed());
     prefs.insert(QStringLiteral("altSpeedUp"), static_cast<qint64>(altSpeedUp()));
     prefs.insert(QStringLiteral("altSpeedDown"), static_cast<qint64>(altSpeedDown()));
-    // read-only: the pair in force (turtle, schedule and ratio rule applied)
+    // read-only: the pair in force (turtle and schedule applied)
     prefs.insert(QStringLiteral("inForceUpload"), static_cast<qint64>(maxUpload()));
     prefs.insert(QStringLiteral("inForceDownload"), static_cast<qint64>(maxDownload()));
     prefs.insert(QStringLiteral("maxGraphDownloadRate"), static_cast<qint64>(maxGraphDownloadRate()));
@@ -5290,6 +5282,7 @@ QCborMap Preferences::toIpcMap() const
                  static_cast<qint64>(usenetRetryIntervalSeconds()));
     prefs.insert(QStringLiteral("usenetDownloadSharePercent"),
                  static_cast<qint64>(usenetDownloadSharePercent()));
+    prefs.insert(QStringLiteral("usenetMaxDownloadKb"), static_cast<qint64>(configuredUsenetMaxDownloadKb()));
     prefs.insert(QStringLiteral("usenetPar2Repair"), usenetPar2Repair());
     prefs.insert(QStringLiteral("usenetPar2RenameFiles"), usenetPar2RenameFiles());
     prefs.insert(QStringLiteral("usenetUnpack"), usenetUnpack());
@@ -5824,6 +5817,8 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->usenetSingleTransfer      = p.value(QStringLiteral("usenetSingleTransfer")).toBool(false);
     m_data->usenetRetryIntervalSeconds =
         int(p.value(QStringLiteral("usenetRetryIntervalSeconds")).toInteger(60));
+    m_data->usenetMaxDownloadKb = static_cast<uint32>(std::clamp<qint64>(
+        p.value(QStringLiteral("usenetMaxDownloadKb")).toInteger(), 0, std::numeric_limits<uint32>::max()));
     m_data->usenetMetaSelectedFileOnly =
         p.value(QStringLiteral("usenetMetaSelectedFileOnly")).toBool(true);
     m_data->usenetShareFiles          = p.value(QStringLiteral("usenetShareFiles")).toBool(true);
@@ -7299,6 +7294,9 @@ bool Preferences::load(const QString& filePath)
             m_data->usenetDownloadSharePercent = std::clamp(
                 un["downloadSharePercent"].as<int>(m_data->usenetDownloadSharePercent),
                 1, 99);
+            m_data->usenetMaxDownloadKb = static_cast<uint32>(std::clamp<long long>(
+                un["maxDownloadKb"].as<long long>(m_data->usenetMaxDownloadKb), 0,
+                std::numeric_limits<uint32>::max()));
             m_data->usenetHealthCheck = std::clamp(
                 un["healthCheck"].as<int>(m_data->usenetHealthCheck), 0, 2);
             m_data->usenetHealthMinPercent = std::clamp(
@@ -9160,6 +9158,7 @@ QByteArray Preferences::encode(const QString& filePath) const
         << m_data->usenetRetryIntervalSeconds;
     out << YAML::Key << "downloadSharePercent" << YAML::Value
         << m_data->usenetDownloadSharePercent;
+    out << YAML::Key << "maxDownloadKb" << YAML::Value << m_data->usenetMaxDownloadKb;
     out << YAML::Key << "par2Repair" << YAML::Value << m_data->usenetPar2Repair;
     out << YAML::Key << "par2RenameFiles" << YAML::Value << m_data->usenetPar2RenameFiles;
     out << YAML::Key << "unpack" << YAML::Value << m_data->usenetUnpack;

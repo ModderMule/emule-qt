@@ -15,6 +15,7 @@
 #include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
 #include "utils/RichTextCopy.h"
+#include "utils/TextLinks.h"
 
 #include <QCborArray>
 #include <QCborMap>
@@ -100,7 +101,12 @@ NetworkInfoDialog::NetworkInfoDialog(IpcClient* ipc, QWidget* parent, const QStr
     auto* layout = new QVBoxLayout(this);
 
     m_browser = new LocalTextBrowser(this);
-    m_browser->setOpenExternalLinks(true);
+    TextLinks::wireLinkClicks(m_browser, this, [this](const QString& link) {
+        emit linkActivated(link);
+        // its question and the tab it switches to are behind this modal window
+        if (TextLinks::opensInApp(link))
+            accept();
+    });
     m_browser->setReadOnly(true);
     layout->addWidget(m_browser);
 
@@ -294,9 +300,9 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
         html += heading(tr("eD2K Server"));
         html += QStringLiteral("<table cellpadding='1'>");
         html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Name:"),
-                         argStr(srv.value(QStringLiteral("name")).toString().toHtmlEscaped()));
+                         argStr(TextLinks::escapeAndLinkify(srv.value(QStringLiteral("name")).toString())));
         html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("Description:"))
-                    .arg(srv.value(QStringLiteral("description")).toString().toHtmlEscaped());
+                    .arg(TextLinks::escapeAndLinkify(srv.value(QStringLiteral("description")).toString()));
         html += QStringLiteral("<tr><td>%1</td><td>%2:%3</td></tr>").arg(tr("IP:Port:"),
                          argStr(srv.value(QStringLiteral("address")).toString().toHtmlEscaped()),
                          argStr(srv.value(QStringLiteral("port")).toInteger()));
@@ -512,7 +518,7 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
     html += QStringLiteral("</table>");
 
     html += QStringLiteral("</body></html>");
-    return html;
+    return promo ? html : TextLinks::withRealHrefs(html);
 }
 
 // ---------------------------------------------------------------------------
@@ -742,7 +748,7 @@ QString NetworkInfoDialog::ed3kIndexHtml(const QCborArray& links, bool compact)
     QString html = fmt.heading(tr("ed3k Index Node")) + fmt.open();
     const QString nick = l.value(QStringLiteral("nick")).toString();
     if (!nick.isEmpty())
-        html += fmt.row(tr("Name:"), nick.toHtmlEscaped());
+        html += fmt.row(tr("Name:"), TextLinks::escapeAndLinkify(nick));
     html += fmt.row(tr("IP:Port:"), l.value(QStringLiteral("address")).toString().toHtmlEscaped());
     html += fmt.row(tr("Node ID:"), l.value(QStringLiteral("node")).toString().toHtmlEscaped());
     QString state;

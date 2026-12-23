@@ -341,6 +341,8 @@ signals:
     /// Dropped on the window: a link (or lines of eD2K links) / an .emulecollection file.
     /// For ExternalLinkHandler, as a clicked link or a double-clicked file.
     void linkDropped(const QString& link);
+    /// Clicked in the Network Information window
+    void linkActivated(const QString& link);
     void fileDropped(const QString& path);
 
 protected:

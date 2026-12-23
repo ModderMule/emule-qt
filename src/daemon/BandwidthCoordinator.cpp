@@ -121,7 +121,7 @@ void BandwidthCoordinator::stop()
     thePrefs.setEd2kDownloadBudget(-1);
     thePrefs.setEd2kUploadBudget(-1);
     if (m_usenet && m_usenet->queue())
-        m_usenet->queue()->setRateLimit(0);
+        m_usenet->queue()->setRateLimit(qint64(thePrefs.usenetMaxDownloadKb()) * 1024);
 #ifdef EMULE_HAVE_BITTORRENT
     if (m_bt)
         m_bt->setRateLimits(thePrefs.btMaxDownloadKb(), thePrefs.btMaxUploadKb());
@@ -143,7 +143,9 @@ void BandwidthCoordinator::stop()
         m_ed3kSlots = 0;
         // the global limits, unshared (0 = none)
         const uint32 line = UploadQueue::lineCapKB();
-        m_ed3k->setLimits(line == UNLIMITED ? 0 : quint64(line) * 1024, quint64(thePrefs.maxDownload()) * 1024);
+        m_ed3k->setLimits(line == UNLIMITED ? 0 : quint64(line) * 1024,
+                          DownloadQueue::ratioLimitedDownload(quint64(thePrefs.maxDownload()) * 1024,
+                                                              DownloadQueue::ratioUploadBytes()));
     }
 #endif
     m_downState = {};
@@ -222,20 +224,21 @@ void BandwidthCoordinator::tick()
     // thePrefs.setEd2kDownloadBudget(down.ed2kBudgetKb);
     // s.ed2kDownKb = down.ed2kBudgetKb >= 0 ? down.ed2kBudgetKb : maxDown;
     // was: const qint64 emuleDownKb = down.ed2kBudgetKb >= 0 ? down.ed2kBudgetKb : qint64(maxDown);
-    // eMule's share, under the UL:DL ratio eD2K keeps (ed3k Protocol.md §12 MUST); 0 = none
+    // eMule's share, under the UL:DL ratio (ed3k Protocol.md §12 MUST); 0 = none. The only
+    // place besides DownloadQueue::process() that applies it: the global limit stays as set
     qint64 emuleDownKb = down.ed2kBudgetKb >= 0 ? down.ed2kBudgetKb : qint64(maxDown);
-    if (ed3kRunning)
-        emuleDownKb = qint64(DownloadQueue::ratioLimitedDownload(quint64(emuleDownKb) * 1024,
-                                                                 DownloadQueue::ratioUploadBytes()) / 1024);
+    // was: only with ed3k running; the limit shown for eD2K needs it too
+    emuleDownKb = qint64(DownloadQueue::ratioLimitedDownload(quint64(emuleDownKb) * 1024,
+                                                             DownloadQueue::ratioUploadBytes()) / 1024);
     qint64 ed2kBudgetKb = down.ed2kBudgetKb;
+    s.ed2kDownKb = emuleDownKb;
     if (ed3kRunning && emuleDownKb > 0 && m_ed3kDownRate > 0)
-        ed2kBudgetKb = std::max<qint64>(1, emuleDownKb - m_ed3kDownRate / 1024);
+        s.ed2kDownKb = ed2kBudgetKb = std::max<qint64>(1, emuleDownKb - m_ed3kDownRate / 1024);
     thePrefs.setEd2kDownloadBudget(ed2kBudgetKb);
-    s.ed2kDownKb = ed2kBudgetKb >= 0 ? ed2kBudgetKb : maxDown;
     if (usenetRunning) {
         // its 0 is unlimited, so it always gets the number
-        // a running schedule's cap on top of the share
-        const qint64 capKb = tighter(down.usenetCapKb, thePrefs.scheduledLimits().usenetMaxDownloadKb.value_or(0));
+        // its own cap (or a running schedule's) on top of the share
+        const qint64 capKb = tighter(down.usenetCapKb, thePrefs.usenetMaxDownloadKb());
         usenetQueue->setRateLimit(capKb * 1024);
         s.usenetDownKb = capKb;
     }
@@ -300,7 +303,8 @@ void BandwidthCoordinator::tick()
     const auto held = [](const EngineDemand& d, qint64 capKb, qint64 lineKb) {
         return d.active && lineKb > 0 && capKb > 0 && capKb < lineKb;
     };
-    s.contended = held(ed2kDown, s.ed2kDownKb, downLine) || held(usenetDown, s.usenetDownKb, downLine)
+    s.contended = held(ed2kDown, down.ed2kBudgetKb, downLine)   // not the ratio
+        || held(usenetDown, s.usenetDownKb, downLine)
         || held(btDown, down.btCapKb, downLine) || held(hosterDown, down.hosterCapKb, downLine) || held(ed2kUp, s.ed2kUpKb, s.uploadLineKb)
         || held(btUp, up.btCapKb, s.uploadLineKb) || held(hosterUp, up.hosterCapKb, s.uploadLineKb);
 

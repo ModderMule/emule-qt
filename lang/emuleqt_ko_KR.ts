@@ -1856,7 +1856,7 @@ Has comments</source>
         <translation type="vanished">%1 Bytes</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4015"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4012"/>
         <source>Test</source>
         <translation>테스트</translation>
     </message>
@@ -22589,12 +22589,12 @@ Post anyway?</source>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+173"/>
-        <location line="+987"/>
+        <location line="+993"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-764"/>
+        <location line="-770"/>
         <location line="+42"/>
         <source>New Version Available</source>
         <translation>새 버전 사용 가능</translation>
@@ -22616,13 +22616,13 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2098"/>
+        <location line="+2109"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: 연결 해제됨</translation>
     </message>
     <message>
-        <location line="-2077"/>
+        <location line="-2088"/>
         <source>Kad: Connected</source>
         <translation>Kad: 연결됨</translation>
     </message>
@@ -22638,7 +22638,7 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2002"/>
+        <location line="+2013"/>
         <location line="+64"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: 연결 해제됨</translation>
@@ -22711,7 +22711,7 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="vanished">수신 폴더 열기...</translation>
     </message>
     <message>
-        <location line="-2247"/>
+        <location line="-2252"/>
         <source>Import Downloads (eM,eD,ON)...</source>
         <translation>다운로드 가져오기 (eM,eD,ON)...</translation>
     </message>
@@ -22745,14 +22745,14 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>기능</translation>
     </message>
     <message>
-        <location line="-1520"/>
+        <location line="-1526"/>
         <location line="+7"/>
-        <location line="+1516"/>
+        <location line="+1522"/>
         <source>Version Check</source>
         <translation>버전 확인</translation>
     </message>
     <message>
-        <location line="-1646"/>
+        <location line="-1652"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt 종료</translation>
     </message>
@@ -22985,19 +22985,19 @@ IPv6: %5
         <translation type="vanished">다운: %1(%2)</translation>
     </message>
     <message>
-        <location line="+55"/>
-        <location line="+1786"/>
+        <location line="+61"/>
+        <location line="+1791"/>
         <source>Up: %1</source>
         <translation>업: %1</translation>
     </message>
     <message>
-        <location line="-1785"/>
-        <location line="+1791"/>
+        <location line="-1790"/>
+        <location line="+1796"/>
         <source>Down: %1</source>
         <translation>다운: %1</translation>
     </message>
     <message>
-        <location line="-1740"/>
+        <location line="-1745"/>
         <source>Connected</source>
         <translation>연결됨</translation>
     </message>
@@ -23221,12 +23221,12 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2163"/>
+        <location line="+2168"/>
         <source>Open Options</source>
         <translation>옵션 열기</translation>
     </message>
     <message>
-        <location line="-2075"/>
+        <location line="-2080"/>
         <location line="+20"/>
         <location line="+16"/>
         <location line="+14"/>
@@ -23396,12 +23396,12 @@ Back up to %1 anyway?</source>
         <translation>연결</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+136"/>
         <source>Ready</source>
         <translation>준비됨</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+14"/>
         <source>Users: 0 | Files: 0</source>
         <translation>사용자: 0 | 파일: 0</translation>
     </message>
@@ -23470,7 +23470,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>eD2K 링크</translation>
     </message>
     <message>
-        <location line="-2467"/>
+        <location line="-2472"/>
         <source>Up: %1 (%2)</source>
         <translation>업: %1 (%2)</translation>
     </message>
@@ -23505,7 +23505,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>수신 폴더 열기(&amp;O)...</translation>
     </message>
     <message>
-        <location line="+1033"/>
+        <location line="+1038"/>
         <source>Not connected to the core
 Double-click to reconnect</source>
         <translation>코어에 연결되지 않음
@@ -25640,7 +25640,7 @@ Download it again?</source>
 <context>
     <name>eMule::OptionsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+2547"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+2561"/>
         <source>Stop at minimum seeds:</source>
         <translation>최소 시드 수에서 중지:</translation>
     </message>
@@ -25650,38 +25650,38 @@ Download it again?</source>
         <translation>트래커가 보고하는 다른 시드 수가 이 값에 도달하면 시딩을 중지합니다.</translation>
     </message>
     <message>
-        <location line="-6411"/>
+        <location line="-6423"/>
         <location line="+522"/>
         <source>Options</source>
         <translation>옵션</translation>
     </message>
     <message>
         <location line="-441"/>
-        <location line="+2677"/>
+        <location line="+2675"/>
         <source>OK</source>
         <translation>확인</translation>
     </message>
     <message>
-        <location line="-2676"/>
-        <location line="+2677"/>
+        <location line="-2674"/>
+        <location line="+2675"/>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>
     <message>
-        <location line="-2676"/>
-        <location line="+7234"/>
+        <location line="-2674"/>
+        <location line="+7246"/>
         <source>Apply</source>
         <translation>적용</translation>
     </message>
     <message>
-        <location line="-7233"/>
+        <location line="-7245"/>
         <source>Help</source>
         <translation>도움말</translation>
     </message>
     <message>
         <location line="+325"/>
         <location line="+2"/>
-        <location line="+2647"/>
+        <location line="+2645"/>
         <location line="+68"/>
         <location line="+6"/>
         <location line="+4"/>
@@ -25693,7 +25693,7 @@ Download it again?</source>
         <translation>IP 필터</translation>
     </message>
     <message>
-        <location line="-2764"/>
+        <location line="-2762"/>
         <source>IP filter reloaded: %1 entries.</source>
         <translation>IP 필터 다시 로드됨: %1개 항목.</translation>
     </message>
@@ -25703,12 +25703,12 @@ Download it again?</source>
         <translation>옵션 -&gt; %1 -&gt; %2</translation>
     </message>
     <message>
-        <location line="+6037"/>
+        <location line="+6049"/>
         <source>Bandwidth</source>
         <translation>대역폭</translation>
     </message>
     <message>
-        <location line="-5796"/>
+        <location line="-5808"/>
         <source>General options</source>
         <translation>일반 옵션</translation>
     </message>
@@ -25720,30 +25720,30 @@ Download it again?</source>
     <message>
         <location line="-73"/>
         <location line="+74"/>
-        <location line="+3144"/>
-        <location line="+3678"/>
+        <location line="+3142"/>
+        <location line="+3692"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-6671"/>
+        <location line="-6683"/>
         <source>User Name</source>
         <translation>사용자 이름</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+7071"/>
+        <location line="+7083"/>
         <source>Language</source>
         <translation>언어</translation>
     </message>
     <message>
-        <location line="-7068"/>
+        <location line="-7080"/>
         <source>System Default</source>
         <translation>시스템 기본값</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1090"/>
+        <location line="+1088"/>
         <location line="+294"/>
         <location line="+594"/>
         <location line="+329"/>
@@ -25751,7 +25751,7 @@ Download it again?</source>
         <translation>기타</translation>
     </message>
     <message>
-        <location line="-2304"/>
+        <location line="-2302"/>
         <source>Bring to front on link click</source>
         <translation>링크 클릭 시 앞으로 가져오기</translation>
     </message>
@@ -25776,7 +25776,7 @@ Download it again?</source>
         <translation>실행 중 대기 모드 방지</translation>
     </message>
     <message>
-        <location line="+2708"/>
+        <location line="+2706"/>
         <source>Edit Web Services...</source>
         <translation>웹 서비스 편집...</translation>
     </message>
@@ -25797,7 +25797,7 @@ Download it again?</source>
         <translation type="vanished">eMule Qt를 ed2k:// 링크의 기본 앱으로 지정합니다. 끄면 이를 열 수 있는 다른 앱이 있을 경우 그 앱에 넘깁니다.</translation>
     </message>
     <message>
-        <location line="-2692"/>
+        <location line="-2690"/>
         <source>Handle eD2K Links</source>
         <translation>eD2K 링크 처리</translation>
     </message>
@@ -25844,25 +25844,25 @@ Download it again?</source>
     <message>
         <location line="+8"/>
         <location line="+45"/>
-        <location line="+6966"/>
+        <location line="+6978"/>
         <source>Core</source>
         <translation>코어</translation>
     </message>
     <message>
-        <location line="-6979"/>
+        <location line="-6991"/>
         <source>Address:</source>
         <translation>주소:</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1656"/>
+        <location line="+1654"/>
         <location line="+818"/>
         <location line="+462"/>
         <source>Port:</source>
         <translation>포트:</translation>
     </message>
     <message>
-        <location line="-2933"/>
+        <location line="-2931"/>
         <source>authentication token</source>
         <translation>인증 토큰</translation>
     </message>
@@ -25984,12 +25984,12 @@ Are you sure you want to continue?</source>
         <translation>원본 eMule 아이콘 사용</translation>
     </message>
     <message>
-        <location line="+9313"/>
+        <location line="+9328"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation>각 릴리스에는 데이터베이스가 포함되어 있습니다. 선택 사항인 무료 &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; 계정을 사용하면 릴리스 사이에도 최신 상태로 유지됩니다. 이 제품에는 MaxMind에서 만든 GeoLite2 데이터가 포함되어 있습니다.</translation>
     </message>
     <message>
-        <location line="-9260"/>
+        <location line="-9275"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation>CPU &amp;&amp; 메모리 사용량 절약</translation>
     </message>
@@ -26050,7 +26050,7 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+4958"/>
+        <location line="+4970"/>
         <source>Torrents</source>
         <translation>토렌트</translation>
     </message>
@@ -26063,7 +26063,7 @@ Are you sure you want to continue?</source>
         <translation type="vanished">이전에 정렬한 열이 현재 열의 동순위를 결정합니다: 남은 시간, 그다음 상태를 클릭하면 상태별로, 같은 상태 안에서는 남은 시간순으로 정렬됩니다</translation>
     </message>
     <message>
-        <location line="-4861"/>
+        <location line="-4873"/>
         <source>Disable Known Clients list</source>
         <translation>알려진 클라이언트 목록 비활성화</translation>
     </message>
@@ -26114,10 +26114,10 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2047"/>
+        <location line="+2045"/>
         <location line="+133"/>
         <location line="+329"/>
-        <location line="+1150"/>
+        <location line="+1164"/>
         <location line="+171"/>
         <location line="+1597"/>
         <location line="+333"/>
@@ -26126,7 +26126,7 @@ Are you sure you want to continue?</source>
         <translation>활성화됨</translation>
     </message>
     <message>
-        <location line="-5789"/>
+        <location line="-5801"/>
         <source>Reset</source>
         <translation>초기화</translation>
     </message>
@@ -26137,20 +26137,21 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3893"/>
+        <location line="+3905"/>
         <source>Download</source>
         <translation>다운로드</translation>
     </message>
     <message>
-        <location line="-3890"/>
+        <location line="-3902"/>
         <location line="+7"/>
-        <location line="+5078"/>
+        <location line="+2648"/>
+        <location line="+2442"/>
         <location line="+420"/>
         <source> KB/s</source>
         <translation> KB/s</translation>
     </message>
     <message>
-        <location line="-5501"/>
+        <location line="-5513"/>
         <source>Upload</source>
         <translation>업로드</translation>
     </message>
@@ -26165,7 +26166,12 @@ Are you sure you want to continue?</source>
         <translation>다운로드 제한</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+2"/>
+        <source>For all networks together. eD2K and ed3k are also held to a multiple of the upload: 3x below 4 KB/s, 4x up to 12 KB/s, 5x below 20 KB/s, 10x from there. Usenet, BitTorrent and hoster downloads are not.</source>
+        <translation>모든 네트워크를 합친 제한입니다. eD2K와 ed3k는 추가로 업로드의 배수로 제한됩니다: 4 KB/s 미만 3배, 12 KB/s까지 4배, 20 KB/s 미만 5배, 그 이상 10배. Usenet, BitTorrent, 호스터 다운로드에는 적용되지 않습니다.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Upload limit</source>
         <translation>업로드 제한</translation>
     </message>
@@ -26181,18 +26187,18 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+29"/>
-        <location line="+4900"/>
+        <location line="+4908"/>
         <source>Client Port</source>
         <translation>클라이언트 포트</translation>
     </message>
     <message>
-        <location line="-4897"/>
-        <location line="+9010"/>
+        <location line="-4905"/>
+        <location line="+9021"/>
         <source>TCP</source>
         <translation>TCP</translation>
     </message>
     <message>
-        <location line="-9004"/>
+        <location line="-9015"/>
         <source>UDP</source>
         <translation>UDP</translation>
     </message>
@@ -26202,24 +26208,24 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4905"/>
+        <location line="+4913"/>
         <source>Test Ports</source>
         <translation>포트 테스트</translation>
     </message>
     <message>
-        <location line="-4901"/>
-        <location line="+4909"/>
+        <location line="-4909"/>
+        <location line="+4917"/>
         <source>Open Router</source>
         <translation>라우터 열기</translation>
     </message>
     <message>
-        <location line="-4908"/>
-        <location line="+4909"/>
+        <location line="-4916"/>
+        <location line="+4917"/>
         <source>Opens the web page of this computer&apos;s router, where ports are forwarded</source>
         <translation>이 컴퓨터의 라우터 웹 페이지를 엽니다. 여기서 포트를 포워딩합니다</translation>
     </message>
     <message>
-        <location line="-4905"/>
+        <location line="-4913"/>
         <source>Use UPnP to Setup Ports</source>
         <translation>UPnP로 포트 설정</translation>
     </message>
@@ -26245,23 +26251,23 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1904"/>
-        <location line="+6572"/>
+        <location line="+1898"/>
+        <location line="+6589"/>
         <source>Any</source>
         <translation>모든</translation>
     </message>
     <message>
-        <location line="-8474"/>
+        <location line="-8485"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation>이 네트워크 인터페이스(예: VPN 터널)만 사용합니다. 목록에서 선택하거나 IP 주소 또는 10.64.0.0/10 같은 서브넷(해당 범위의 주소를 가진 인터페이스)을 입력하십시오. 프록시를 통한 연결은 바인딩되지 않습니다.</translation>
     </message>
     <message>
-        <location line="+8371"/>
+        <location line="+8382"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation>선택한 인터페이스를 사용할 수 없는 동안에는 모든 P2P, Usenet 및 업데이트 연결이 닫힌 상태로 유지됩니다.</translation>
     </message>
     <message>
-        <location line="-8357"/>
+        <location line="-8368"/>
         <source>Max. Sources/File</source>
         <translation>최대 소스/파일</translation>
     </message>
@@ -26280,12 +26286,12 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+4927"/>
+        <location line="+4935"/>
         <source>Connection Limits</source>
         <translation>연결 제한</translation>
     </message>
     <message>
-        <location line="-4925"/>
+        <location line="-4933"/>
         <source>Max. connections</source>
         <translation>최대 연결 수</translation>
     </message>
@@ -26363,14 +26369,14 @@ Are you sure you want to continue?</source>
         <translation>Kad가 꺼져 있습니다: URL을 설정하지 않으면 확인이 동작하지 않습니다.</translation>
     </message>
     <message>
-        <location line="-1083"/>
-        <location line="+1166"/>
+        <location line="-1087"/>
+        <location line="+1164"/>
         <location line="+1684"/>
         <source>General</source>
         <translation>일반</translation>
     </message>
     <message>
-        <location line="-2849"/>
+        <location line="-2847"/>
         <source>Display</source>
         <translation>표시</translation>
     </message>
@@ -26508,7 +26514,7 @@ Are you sure you want to continue?</source>
         <translation>코어 시작 이후 받고 보낸 데이터(모든 네트워크 합계). 도구 설명에서 네트워크별로 나눠 보여 줍니다.</translation>
     </message>
     <message>
-        <location line="+275"/>
+        <location line="+279"/>
         <source>More slots while below the upload limit</source>
         <translation>업로드 제한 미만일 때 슬롯 늘리기</translation>
     </message>
@@ -26530,7 +26536,7 @@ Are you sure you want to continue?</source>
         <translation type="vanished">열어 둘 ed3k 연결의 최대 수. 가득 차면 새 연결이 가장 오래 유휴 상태인 연결을 닫습니다. 전송 중인 연결은 절대 닫히지 않습니다. 0 = 제한 없음.</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="+261"/>
         <source>Enable proxy</source>
         <translation>프록시 활성화</translation>
     </message>
@@ -26614,13 +26620,13 @@ SOCKS4a, SOCKS5 및 HTTPS(CONNECT)를 허용하는 HTTP 프록시에서 작동�
     <message>
         <location line="+7"/>
         <location line="+2066"/>
-        <location line="+1153"/>
+        <location line="+1167"/>
         <location line="+171"/>
         <source>Name:</source>
         <translation>이름:</translation>
     </message>
     <message>
-        <location line="-3386"/>
+        <location line="-3400"/>
         <location line="+832"/>
         <location line="+881"/>
         <location line="+19"/>
@@ -26781,13 +26787,13 @@ SOCKS4a, SOCKS5 및 HTTPS(CONNECT)를 허용하는 HTTP 프록시에서 작동�
         <translation>공유 폴더와 수신 폴더에서 이름이 이 항목 중 하나로 끝나는 파일은 해시하지도 공유하지도 않습니다. 예: 다른 프로그램이 아직 완료하지 않은 다운로드(&quot;.crdownload&quot;)나 확장자가 없는 이름(&quot;SYNOINDEX_MEDIA_INFO&quot;). /로 끝나는 항목은 폴더 이름이며, 해당 폴더와 그 안의 모든 것은 공유되지 않습니다. 예: NAS 썸네일 및 휴지통 폴더(&quot;@eaDir/&quot;, &quot;#recycle/&quot;). 공백이나 쉼표로 구분하세요.</translation>
     </message>
     <message>
-        <location line="+8640"/>
+        <location line="+8621"/>
         <location line="+14"/>
         <source>Select Temporary Directory</source>
         <translation>임시 디렉터리 선택</translation>
     </message>
     <message>
-        <location line="-8868"/>
+        <location line="-8849"/>
         <source>Shared Directories (Ctrl+Click includes subdirectories)</source>
         <translation>공유 디렉터리(Ctrl+클릭으로 하위 디렉터리 포함)</translation>
     </message>
@@ -27079,8 +27085,8 @@ Each rule replaces a regex pattern with a replacement string.</source>
         <translation>사용자 이름:</translation>
     </message>
     <message>
-        <location line="-2083"/>
-        <location line="+2196"/>
+        <location line="-2081"/>
+        <location line="+2194"/>
         <source>Server</source>
         <translation>서버</translation>
     </message>
@@ -27102,13 +27108,13 @@ Each rule replaces a regex pattern with a replacement string.</source>
     <message>
         <location line="+4"/>
         <location line="+1057"/>
-        <location line="+1161"/>
+        <location line="+1175"/>
         <location line="+168"/>
         <source>Name</source>
         <translation>이름</translation>
     </message>
     <message>
-        <location line="-2384"/>
+        <location line="-2398"/>
         <source>Users</source>
         <translation>사용자</translation>
     </message>
@@ -27439,7 +27445,7 @@ Each rule replaces a regex pattern with a replacement string.</source>
         <translation>업로드 슬롯(오버헤드 없음)</translation>
     </message>
     <message>
-        <location line="-2012"/>
+        <location line="-2010"/>
         <source>Country flags (IP2Country)</source>
         <translation>국기 (IP2Country)</translation>
     </message>
@@ -27489,7 +27495,7 @@ Each rule replaces a regex pattern with a replacement string.</source>
         <translation type="vanished">무료 &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; 계정이 필요합니다. 이 제품에는 MaxMind가 만든 GeoLite2 데이터가 포함되어 있습니다.</translation>
     </message>
     <message>
-        <location line="+481"/>
+        <location line="+479"/>
         <source>Use for news servers</source>
         <translation>뉴스 서버에도 사용</translation>
     </message>
@@ -27523,15 +27529,15 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>검색에 나타난 파일과 그때의 이름을 로컬에 기록하여, 이후 검색에서 이전에 본 항목을 표시할 수 있게 합니다.</translation>
     </message>
     <message>
-        <location line="-1752"/>
+        <location line="-1750"/>
         <location line="+28"/>
         <location line="+8"/>
-        <location line="+2015"/>
+        <location line="+2013"/>
         <source>Connection</source>
         <translation>연결</translation>
     </message>
     <message>
-        <location line="-1043"/>
+        <location line="-1037"/>
         <source>eD2K sources per file. ed3k has its own limit on the ed3k Connection page.</source>
         <translation>파일당 eD2K 소스 수. ed3k는 ed3k 연결 페이지에 별도의 제한이 있습니다.</translation>
     </message>
@@ -27541,7 +27547,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>eD2K 연결만 해당됩니다. BitTorrent, Usenet, ed3k는 각자 제한이 있습니다.</translation>
     </message>
     <message>
-        <location line="+651"/>
+        <location line="+645"/>
         <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
         <translation>완료되지 않은 다운로드 미리 보기 (eD2K, ed3k, 웹 소스): 플레이어가 탐색하면 해당 위치의 파트를 먼저 다운로드하고 플레이어는 이를 기다립니다. 끄기: 파일을 디스크에 있는 그대로 재생합니다. BitTorrent, Usenet 및 호스터 미리 보기는 항상 플레이어가 읽는 부분을 가져옵니다.</translation>
     </message>
@@ -27672,12 +27678,12 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+15"/>
-        <location line="+3322"/>
+        <location line="+3336"/>
         <source>Auto</source>
         <translation>자동</translation>
     </message>
     <message>
-        <location line="-3309"/>
+        <location line="-3323"/>
         <source>Select Color</source>
         <translation>색상 선택</translation>
     </message>
@@ -27892,14 +27898,14 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="-33"/>
-        <location line="+747"/>
+        <location line="+761"/>
         <location line="+271"/>
         <location line="+15"/>
         <source>News servers</source>
         <translation>뉴스 서버</translation>
     </message>
     <message>
-        <location line="-1027"/>
+        <location line="-1041"/>
         <source>Host</source>
         <translation>호스트</translation>
     </message>
@@ -27991,13 +27997,13 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     <message>
         <location line="-860"/>
         <location line="+861"/>
-        <location line="+1138"/>
+        <location line="+1152"/>
         <location line="+190"/>
         <source> days</source>
         <translation> 일</translation>
     </message>
     <message>
-        <location line="-1327"/>
+        <location line="-1341"/>
         <source>Retention:</source>
         <translation>보존 기간:</translation>
     </message>
@@ -28028,16 +28034,16 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>엄격</translation>
     </message>
     <message>
-        <location line="-3375"/>
+        <location line="-3373"/>
         <location line="+72"/>
-        <location line="+4582"/>
+        <location line="+4594"/>
         <location line="+2240"/>
-        <location line="+3039"/>
+        <location line="+3042"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
     <message>
-        <location line="-9282"/>
+        <location line="-9297"/>
         <source>Show download progress on the Dock icon</source>
         <translation>Dock 아이콘에 다운로드 진행률 표시</translation>
     </message>
@@ -28093,7 +28099,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>목록, 메뉴, 대화 상자의 글자 크기입니다. 다시 시작한 후 적용됩니다.</translation>
     </message>
     <message>
-        <location line="+629"/>
+        <location line="+627"/>
         <source>Connect Low ID to Low ID through server or Kad buddy (NAT traversal)</source>
         <translation>서버 또는 Kad 버디를 통해 Low ID끼리 연결 (NAT 통과)</translation>
     </message>
@@ -28198,7 +28204,8 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+1"/>
-        <location line="+2303"/>
+        <location line="+71"/>
+        <location line="+2246"/>
         <location line="+8"/>
         <location line="+5"/>
         <location line="+183"/>
@@ -28207,7 +28214,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation>제한 없음</translation>
     </message>
     <message>
-        <location line="-2524"/>
+        <location line="-2538"/>
         <source>Allowance size:</source>
         <translation>허용량 크기:</translation>
     </message>
@@ -28263,24 +28270,24 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+7"/>
-        <location line="+2435"/>
+        <location line="+2449"/>
         <source>Share of the download limit:</source>
         <translation>다운로드 제한 중 할당 비율:</translation>
     </message>
     <message>
-        <location line="-2432"/>
-        <location line="+51"/>
-        <location line="+2373"/>
+        <location line="-2446"/>
+        <location line="+64"/>
+        <location line="+2374"/>
         <source> %</source>
         <translation> %</translation>
     </message>
     <message>
-        <location line="-2422"/>
+        <location line="-2436"/>
         <source>How much of the global download limit Usenet may take while eD2K is also downloading. Whichever engine is idle lends its whole share to the other, so this only applies when both are busy.</source>
         <translation>eD2K도 다운로드 중일 때 Usenet이 전체 다운로드 제한 중 얼마나 차지할 수 있는지 정합니다. 유휴 상태인 엔진은 자신의 몫을 모두 다른 쪽에 넘겨주므로, 이 값은 양쪽이 모두 바쁠 때만 적용됩니다.</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+33"/>
         <source>When adding</source>
         <translation>추가할 때</translation>
     </message>
@@ -28323,14 +28330,14 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>이 값 미만이면 일시 정지:</translation>
     </message>
     <message>
-        <location line="-1793"/>
-        <location line="+1797"/>
-        <location line="+1506"/>
+        <location line="-1806"/>
+        <location line="+1810"/>
+        <location line="+1507"/>
         <source>never</source>
         <translation>안 함</translation>
     </message>
     <message>
-        <location line="-4426"/>
+        <location line="-4438"/>
         <source>Show free disk space in status bar</source>
         <translation>상태 표시줄에 여유 디스크 공간 표시</translation>
     </message>
@@ -28369,7 +28376,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation type="vanished">여러 임시 폴더는 | 로 구분합니다</translation>
     </message>
     <message>
-        <location line="+760"/>
+        <location line="+758"/>
         <source>Add another temporary folder</source>
         <translation>임시 폴더 추가</translation>
     </message>
@@ -28508,7 +28515,7 @@ The answer is never a verdict. Nothing here can stop an article being fetched �
         <translation>업로드 호스터 프록시</translation>
     </message>
     <message>
-        <location line="+784"/>
+        <location line="+797"/>
         <source>Skip the bound network interface (VPN)</source>
         <translation>바인딩된 네트워크 인터페이스(VPN) 우회</translation>
     </message>
@@ -28565,12 +28572,12 @@ The Details window lets you choose the files either way.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6443"/>
+        <location line="+6447"/>
         <source>Off</source>
         <translation>꺼짐</translation>
     </message>
     <message>
-        <location line="-6441"/>
+        <location line="-6445"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation>몇 분 전에 게시된 릴리스는 아직 제공업체에 도달하지 않았을 수 있어 기사가 누락된 것처럼 보입니다. 가장 최근 게시물이 이만큼 지날 때까지 대기열에서 기다린 후 다운로드합니다.</translation>
     </message>
@@ -28606,23 +28613,23 @@ PROPER, REPACK, REAL 릴리스는 항상 통과합니다.</translation>
     <message>
         <location line="+36"/>
         <location line="+55"/>
-        <location line="+2019"/>
+        <location line="+2020"/>
         <source>Watch folder</source>
         <translation>감시 폴더</translation>
     </message>
     <message>
-        <location line="-2070"/>
+        <location line="-2071"/>
         <source>Any .nzb file left in this folder is queued and then moved into a _processed subfolder — or _failed, if it could not be read.</source>
         <translation>이 폴더에 남겨 둔 .nzb 파일은 대기열에 추가된 뒤 _processed 하위 폴더로 옮겨집니다 — 읽을 수 없었다면 _failed로 옮겨집니다.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+2050"/>
+        <location line="+2051"/>
         <source>No folder is being watched</source>
         <translation>감시 중인 폴더 없음</translation>
     </message>
     <message>
-        <location line="-2048"/>
+        <location line="-2049"/>
         <source>A file is only read once it has stopped changing, so a large .nzb still being copied in is left alone until it is complete.
 
 It cannot be inside your temp, incoming or configuration folders: the daemon writes there itself.</source>
@@ -28633,19 +28640,19 @@ It cannot be inside your temp, incoming or configuration folders: the daemon wri
     <message>
         <location line="-28"/>
         <location line="+33"/>
-        <location line="+1976"/>
+        <location line="+1977"/>
         <location line="+74"/>
         <source>Browse…</source>
         <translation>찾아보기…</translation>
     </message>
     <message>
-        <location line="-2042"/>
-        <location line="+2101"/>
+        <location line="-2043"/>
+        <location line="+2102"/>
         <source>Desktop</source>
         <translation>바탕 화면</translation>
     </message>
     <message>
-        <location line="-2097"/>
+        <location line="-2098"/>
         <source>Open .nzb files with eMule Qt</source>
         <translation>.nzb 파일을 eMule Qt로 열기</translation>
     </message>
@@ -28852,12 +28859,12 @@ Resume publishes it anyway.</source>
         <translation>원치 않는 파일 유형:</translation>
     </message>
     <message>
-        <location line="+215"/>
+        <location line="+216"/>
         <source>The news server list could not be saved.</source>
         <translation>뉴스 서버 목록을 저장하지 못했습니다.</translation>
     </message>
     <message>
-        <location line="+6503"/>
+        <location line="+6470"/>
         <source>(unchanged)</source>
         <translation>(변경 없음)</translation>
     </message>
@@ -28867,7 +28874,7 @@ Resume publishes it anyway.</source>
         <translation>(설정되지 않음)</translation>
     </message>
     <message>
-        <location line="-6299"/>
+        <location line="-6266"/>
         <source>not measured — the Usenet engine is stopped</source>
         <translation>측정되지 않음 — Usenet 엔진이 중지되었습니다</translation>
     </message>
@@ -28998,7 +29005,7 @@ It cannot be inside your temp, incoming or configuration folders: the daemon wri
         <translation>꺼져 있는 네트워크의 방법은 계속 숨겨집니다.</translation>
     </message>
     <message>
-        <location line="+4167"/>
+        <location line="+4134"/>
         <source>Open Folder</source>
         <translation>폴더 열기</translation>
     </message>
@@ -29064,7 +29071,7 @@ It cannot be inside your temp, incoming or configuration folders: the daemon wri
         <translation type="vanished">검색 인덱서는 키워드 검색에 답하고 NZB를 돌려줍니다. 뉴스 서버와는 별개입니다. Usenet에서는 다운로드하는 제공업체와 검색하는 서비스가 서로 다른 사업자입니다.</translation>
     </message>
     <message>
-        <location line="-5731"/>
+        <location line="-5698"/>
         <source>Detect per release</source>
         <translation>릴리스별로 감지</translation>
     </message>
@@ -29084,12 +29091,12 @@ It cannot be inside your temp, incoming or configuration folders: the daemon wri
         <translation>네트워크:</translation>
     </message>
     <message>
-        <location line="+5329"/>
+        <location line="+5332"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation>프록시 사용 중 조회 안 함: 이름의 국기 없음</translation>
     </message>
     <message>
-        <location line="+328"/>
+        <location line="+292"/>
         <source>Operating system locale (%1)</source>
         <translation>운영 체제 지역 설정 (%1)</translation>
     </message>
@@ -29110,7 +29117,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
 자동은 업로드 용량을 따릅니다: 1 Mbit/s 미만 2, 4 Mbit/s 미만 4, 20 Mbit/s 미만 8, 100 Mbit/s 미만 16, 그 이상 32.</translation>
     </message>
     <message>
-        <location line="-265"/>
+        <location line="-229"/>
         <location line="+5"/>
         <location line="+10"/>
         <location line="+5"/>
@@ -29173,7 +29180,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         </translation>
     </message>
     <message>
-        <location line="-5722"/>
+        <location line="-5725"/>
         <location line="+19"/>
         <location line="+464"/>
         <location line="+579"/>
@@ -29181,7 +29188,7 @@ Auto follows the upload capacity: 2 below 1 Mbit/s, 4 below 4 Mbit/s, 8 below 20
         <translation>인덱서</translation>
     </message>
     <message>
-        <location line="-4266"/>
+        <location line="-4280"/>
         <source>DNS through proxy:</source>
         <translation>프록시를 통한 DNS:</translation>
     </message>
@@ -29203,7 +29210,7 @@ HTTPS(CONNECT)를 허용하는 SOCKS4a, SOCKS5, HTTP 프록시에서 작동합�
         <translation type="vanished">완료되지 않은 다운로드 미리보기 (eD2K, ed3k, 웹 소스, BitTorrent, Usenet, 호스터 동영상 및 오디오 파일): 플레이어가 탐색하면 해당 위치의 파트를 먼저 다운로드하고 플레이어는 이를 기다립니다. 끄기: 파일을 디스크에 있는 그대로 재생합니다.</translation>
     </message>
     <message>
-        <location line="+3220"/>
+        <location line="+3234"/>
         <source>URL</source>
         <translation>URL</translation>
     </message>
@@ -29335,7 +29342,7 @@ Every page is an API call against the allowance your account has, so this is a s
         <translation>피드</translation>
     </message>
     <message>
-        <location line="-5922"/>
+        <location line="-5934"/>
         <source>Search options</source>
         <translation>옵션 검색</translation>
     </message>
@@ -29372,7 +29379,7 @@ Enter: 다음 페이지, Esc: 지우기</translation>
         <translation>이 데스크톱에는 시스템 트레이가 없습니다.</translation>
     </message>
     <message>
-        <location line="+737"/>
+        <location line="+735"/>
         <source>Disable dead servers after</source>
         <translation>죽은 서버 비활성화 재시도 횟수:</translation>
     </message>
@@ -29464,7 +29471,7 @@ Enter: 다음 페이지, Esc: 지우기</translation>
         <translation>끄기: ed2k, ed3k, magnet 링크만 클릭할 수 있습니다. 웹 링크를 열면 소유자에게 IP 주소가 알려집니다</translation>
     </message>
     <message>
-        <location line="+1326"/>
+        <location line="+1339"/>
         <source>Claim .nzb files for this copy of eMule Qt, so double-clicking one queues it. The setting is for you alone and needs no administrator. Shown off when another program took them since: ticking it takes them back.</source>
         <translation>.nzb 파일을 이 eMule Qt에 연결하여 더블클릭하면 대기열에 추가됩니다. 이 설정은 사용자 본인에게만 적용되며 관리자 권한이 필요 없습니다. 그 후 다른 프로그램이 가져간 경우 꺼짐으로 표시되며, 체크하면 다시 가져옵니다.</translation>
     </message>
@@ -29478,7 +29485,7 @@ This folder is shared like the incoming folder.</source>
 이 폴더는 받은 파일 폴더처럼 공유됩니다.</translation>
     </message>
     <message>
-        <location line="-3304"/>
+        <location line="-3315"/>
         <source>Makes eMule Qt the default app for ed2k:// and ed3k: links and .emulecollection files. Turning it off hands them to another app that opens them, if there is one.</source>
         <translation>eMule Qt를 ed2k:// 및 ed3k: 링크와 .emulecollection 파일의 기본 앱으로 지정합니다. 끄면 이를 열 수 있는 다른 앱이 있을 경우 그 앱에 넘깁니다.</translation>
     </message>
@@ -29488,7 +29495,7 @@ This folder is shared like the incoming folder.</source>
         <translation>eMule Qt를 ed2k:// 및 ed3k: 링크와 .emulecollection 파일 처리기로 지정합니다.</translation>
     </message>
     <message>
-        <location line="+2089"/>
+        <location line="+2087"/>
         <source>Enable</source>
         <translation>사용</translation>
     </message>
@@ -29502,7 +29509,12 @@ This folder is shared like the incoming folder.</source>
         <translation>IP 필터 편집</translation>
     </message>
     <message>
-        <location line="+1195"/>
+        <location line="+1079"/>
+        <source>Usenet never goes above this, even with bandwidth to spare. At most the global limit.</source>
+        <translation>대역폭이 남아도 Usenet은 이 값을 넘지 않습니다. 최대값은 전체 제한입니다.</translation>
+    </message>
+    <message>
+        <location line="+129"/>
         <source>Usenet download folder</source>
         <translation>Usenet 다운로드 폴더</translation>
     </message>
@@ -29516,7 +29528,7 @@ With this off they stay out of the share, also the ones downloaded before.</sour
 끄면 이전에 다운로드한 파일도 공유에서 제외됩니다.</translation>
     </message>
     <message>
-        <location line="+645"/>
+        <location line="+646"/>
         <source>RSS feeds</source>
         <translation>RSS 피드</translation>
     </message>
@@ -29737,7 +29749,7 @@ Switching back to Download does not queue what was listed before.</source>
         <translation>카테고리 없음</translation>
     </message>
     <message>
-        <location line="+5644"/>
+        <location line="+5611"/>
         <source>(new address: please enter the key again)</source>
         <translation>(새 주소: 키를 다시 입력하세요)</translation>
     </message>
@@ -29751,7 +29763,7 @@ Switching back to Download does not queue what was listed before.</source>
         <translation type="vanished">이 피드에 일치한 항목이 들어갈 다운로드 카테고리입니다. 카테고리가 완료될 폴더를 정하며, 그 값은 릴리스가 완료될 때 확정됩니다 — 따라서 카테고리를 다른 곳으로 바꾸면 아직 진행 중인 항목도 함께 옮겨집니다.</translation>
     </message>
     <message>
-        <location line="-5809"/>
+        <location line="-5776"/>
         <source>Download category:</source>
         <translation>다운로드 카테고리:</translation>
     </message>
@@ -29836,7 +29848,7 @@ Switching back to Download does not queue what was listed before.</source>
         <translation>아니오</translation>
     </message>
     <message>
-        <location line="+5143"/>
+        <location line="+5110"/>
         <source>(new address: please enter the password again)</source>
         <translation>(새 주소: 비밀번호를 다시 입력하세요)</translation>
     </message>
@@ -29851,7 +29863,7 @@ Switching back to Download does not queue what was listed before.</source>
         <translation>(키가 저장되어 있습니다 — 비워 두면 그대로 유지됩니다)</translation>
     </message>
     <message>
-        <location line="-5087"/>
+        <location line="-5054"/>
         <source>At most %1 indexers can be configured.</source>
         <translation>인덱서는 최대 %1개까지 설정할 수 있습니다.</translation>
     </message>
@@ -30152,7 +30164,7 @@ To keep the remote address, detach the core first, then apply the address again.
 원격 주소를 유지하려면 먼저 코어를 분리한 다음 주소를 다시 적용하세요.</translation>
     </message>
     <message>
-        <location line="+1974"/>
+        <location line="+1977"/>
         <source>This interface has no default route (split-tunnel VPN?): servers and peers outside its subnets are unreachable. Route all traffic through it, or choose another interface.</source>
         <translation>이 인터페이스에는 기본 경로가 없습니다(스플릿 터널 VPN?). 서브넷 밖의 서버와 피어에 연결할 수 없습니다. 모든 트래픽을 이 인터페이스로 보내거나 다른 인터페이스를 선택하세요.</translation>
     </message>
@@ -30235,7 +30247,7 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation type="vanished">TCP와 UDP 모두에 사용됩니다. eD2K 포트와 달라야 합니다.</translation>
     </message>
     <message>
-        <location line="-4137"/>
+        <location line="-4140"/>
         <source>Listen port (TCP/UDP):</source>
         <translation>수신 포트 (TCP/UDP):</translation>
     </message>
@@ -30300,9 +30312,9 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation>공유 비율 도달 시 중지:</translation>
     </message>
     <message>
-        <location line="-3995"/>
-        <location line="+1833"/>
-        <location line="+2166"/>
+        <location line="-4009"/>
+        <location line="+1846"/>
+        <location line="+2167"/>
         <source> min</source>
         <translation> 분</translation>
     </message>
@@ -30312,14 +30324,14 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation>시딩 시간 경과 후 중지:</translation>
     </message>
     <message>
-        <location line="-2140"/>
-        <location line="+2012"/>
+        <location line="-2141"/>
+        <location line="+2013"/>
         <source>Download folder</source>
         <translation>다운로드 폴더</translation>
     </message>
     <message>
-        <location line="-2007"/>
-        <location line="+2012"/>
+        <location line="-2008"/>
+        <location line="+2013"/>
         <source>Incoming folder</source>
         <translation>수신 폴더</translation>
     </message>
@@ -30381,12 +30393,12 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation>다운로드는 항상 검사되고 기록됩니다. 공유 파일은 시작할 때마다 다시 검사됩니다.</translation>
     </message>
     <message>
-        <location line="+2223"/>
+        <location line="+2225"/>
         <source>Could not update the file associations: %1</source>
         <translation>파일 연결을 업데이트할 수 없습니다: %1</translation>
     </message>
     <message>
-        <location line="+1139"/>
+        <location line="+1140"/>
         <location line="+16"/>
         <location line="+6"/>
         <location line="+3"/>
@@ -30464,8 +30476,8 @@ Look up the &quot;default gateway&quot; in this computer&apos;s network settings
         <translation type="vanished">라우터 페이지 열기</translation>
     </message>
     <message>
-        <location line="-9903"/>
-        <location line="+9762"/>
+        <location line="-9918"/>
+        <location line="+9777"/>
         <location line="+105"/>
         <source>Directories</source>
         <translation>폴더</translation>
@@ -30536,7 +30548,7 @@ Create it?</source>
 %1</translation>
     </message>
     <message>
-        <location line="-3839"/>
+        <location line="-3842"/>
         <source>Disabled</source>
         <translation>비활성화됨</translation>
     </message>
@@ -30561,7 +30573,7 @@ Create it?</source>
         <translation>글꼴 크기 변경은 응용 프로그램을 다시 시작한 후 적용됩니다.</translation>
     </message>
     <message>
-        <location line="+1343"/>
+        <location line="+1345"/>
         <source>specialdlp loaded, DLP v%1</source>
         <translation>specialdlp 로드됨, DLP v%1</translation>
     </message>
@@ -30571,7 +30583,7 @@ Create it?</source>
         <translation>specialdlp 라이브러리를 찾을 수 없어 검사가 비활성 상태입니다</translation>
     </message>
     <message>
-        <location line="+903"/>
+        <location line="+904"/>
         <source>Automatic</source>
         <translation>자동</translation>
     </message>
@@ -30585,7 +30597,7 @@ Create it?</source>
         <translation type="vanished">실행 중에만 eD2K 링크 자동 수락</translation>
     </message>
     <message>
-        <location line="-3623"/>
+        <location line="-3626"/>
         <source>Use credit system (reward uploaders)</source>
         <translation>크레딧 시스템 사용(업로더 보상)</translation>
     </message>
@@ -30608,7 +30620,7 @@ Create it?</source>
         <translation>서버 및 클라이언트 LAN IP 필터</translation>
     </message>
     <message>
-        <location line="-5425"/>
+        <location line="-5437"/>
         <source>Show more controls (advanced mode controls)</source>
         <translation>더 많은 컨트롤 표시(고급 모드)</translation>
     </message>
@@ -30730,7 +30742,7 @@ Create it?</source>
         <translation type="vanished">토렌트, Usenet, 호스터 다운로드가 받은 파일 폴더(및 BitTorrent 다운로드 폴더)의 하위 폴더에 저장한 파일을 eD2K와 ed3k에서 공유합니다. 토렌트는 완료된 후에 공유됩니다.</translation>
     </message>
     <message>
-        <location line="+1081"/>
+        <location line="+1079"/>
         <source>Rehash All Files...</source>
         <translation>모든 파일 다시 해시...</translation>
     </message>
@@ -30779,7 +30791,7 @@ RAR와 7z는 7-Zip 또는 unrar가 설치되어 있어야 하며, ZIP은 필요 
         <translation>코어가 이 컴퓨터에서 실행 중일 때만. 그렇지 않으면 클릭 시 전송 창을 표시합니다.</translation>
     </message>
     <message>
-        <location line="+2807"/>
+        <location line="+2821"/>
         <source>Which download category this feed&apos;s matches go into. The category decides the folder they finish in, and it is resolved when a release completes — so repointing the category moves what is still running with it.
 
 Torrents from a torznab indexer go to the BitTorrent download folder instead.</source>
@@ -30884,7 +30896,8 @@ Torrent files left out are never shared there, also inside the incoming folder. 
         <translation>eD2K와 Usenet이 우선합니다. BitTorrent는 이들이 사용 중일 때 자신의 몫을 유지하고, 남는 대역폭은 모두 사용합니다.</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="-2419"/>
+        <location line="+2453"/>
         <source>Max. download:</source>
         <translation>최대 다운로드:</translation>
     </message>
@@ -30973,8 +30986,8 @@ Also keeps which files automatic PowerShare is on for.</source>
         <translation>안전한 .met/.dat 파일 쓰기</translation>
     </message>
     <message>
-        <location line="-4201"/>
-        <location line="+4205"/>
+        <location line="-4215"/>
+        <location line="+4219"/>
         <location line="+15"/>
         <source>Never</source>
         <translation>안 함</translation>
@@ -31210,8 +31223,8 @@ News server connections switch over immediately.</source>
 뉴스 서버 연결은 즉시 전환됩니다.</translation>
     </message>
     <message>
-        <location line="-7277"/>
-        <location line="+7927"/>
+        <location line="-7289"/>
+        <location line="+7941"/>
         <source>Web Interface</source>
         <translation>웹 인터페이스</translation>
     </message>
@@ -31230,7 +31243,7 @@ News server connections switch over immediately.</source>
         <translation type="vanished">.nzb 파일 연결을 업데이트하지 못했습니다: %1</translation>
     </message>
     <message>
-        <location line="+855"/>
+        <location line="+856"/>
         <source>Port forwarding: %1</source>
         <translation>포트 전달: %1</translation>
     </message>
@@ -31284,20 +31297,20 @@ News server connections switch over immediately.</source>
         <translation>기본값으로 재설정</translation>
     </message>
     <message>
-        <location line="-9218"/>
+        <location line="-9233"/>
         <location line="+30"/>
-        <location line="+773"/>
+        <location line="+771"/>
         <location line="+2070"/>
-        <location line="+1153"/>
+        <location line="+1167"/>
         <location line="+173"/>
         <location line="+1948"/>
         <location line="+406"/>
-        <location line="+2663"/>
+        <location line="+2666"/>
         <source>Remove</source>
         <translation>제거</translation>
     </message>
     <message>
-        <location line="+625"/>
+        <location line="+589"/>
         <source>Remove %1</source>
         <translation>%1 제거</translation>
     </message>
@@ -31306,7 +31319,7 @@ News server connections switch over immediately.</source>
         <translation type="vanished">완료되지 않은 다운로드 미리 보기 (eD2K, ed3k, 웹 소스, BitTorrent): 플레이어가 탐색하면 해당 위치의 파트를 먼저 다운로드하고 플레이어는 이를 기다립니다. 끄기: 파일을 디스크에 있는 그대로 재생합니다. Usenet 및 호스터 미리 보기는 항상 플레이어가 읽는 부분을 가져옵니다.</translation>
     </message>
     <message>
-        <location line="-8313"/>
+        <location line="-8294"/>
         <source>New eMule Qt version detected</source>
         <translation>새 eMule Qt 버전이 감지되었습니다</translation>
     </message>
@@ -31316,7 +31329,7 @@ News server connections switch over immediately.</source>
         <translation>URL에서 업데이트: (filter.dat 또는 PeerGuardian 형식, .gz/.zip 허용)</translation>
     </message>
     <message>
-        <location line="+2727"/>
+        <location line="+2741"/>
         <source>%1 queued on the last check; %2 releases remembered, %3 listed.</source>
         <translation>마지막 확인에서 %1개 대기열 추가, 릴리스 %2개 기억됨, %3개 목록 표시.</translation>
     </message>
@@ -31406,19 +31419,19 @@ News server connections switch over immediately.</source>
         <translation>요청 임대 시간:</translation>
     </message>
     <message>
-        <location line="-2969"/>
-        <location line="+1049"/>
+        <location line="-2983"/>
+        <location line="+1063"/>
         <location line="+1924"/>
         <source> s</source>
         <translation> 초</translation>
     </message>
     <message>
-        <location line="-5836"/>
+        <location line="-5848"/>
         <source>Downloads that are receiving data, and the sources sending it, are drawn in bold. A source listed under another file (A4AF) is bold too while it transfers. The connected server and the selected category tab are bold as well.</source>
         <translation>데이터를 받는 다운로드와 이를 보내는 소스를 굵게 표시합니다. 다른 파일 아래에 있는 소스(A4AF)도 전송 중에는 굵게 표시됩니다. 연결된 서버와 선택된 카테고리 탭도 굵게 표시됩니다.</translation>
     </message>
     <message>
-        <location line="+1109"/>
+        <location line="+1107"/>
         <source>Rename downloads to the name most sources use</source>
         <translation>다운로드 이름을 대부분의 소스가 쓰는 이름으로 변경</translation>
     </message>
@@ -31472,7 +31485,7 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation type="vanished">모든 토렌트 공유(비공개 트래커 토렌트(ALT) 포함)</translation>
     </message>
     <message>
-        <location line="+2280"/>
+        <location line="+2294"/>
         <source>Queue</source>
         <translation>대기열</translation>
     </message>
@@ -31680,12 +31693,12 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation>새 일정</translation>
     </message>
     <message>
-        <location line="-5137"/>
+        <location line="-5151"/>
         <location line="+1767"/>
-        <location line="+1153"/>
+        <location line="+1167"/>
         <location line="+173"/>
         <location line="+2289"/>
-        <location line="+2723"/>
+        <location line="+2726"/>
         <source>Add</source>
         <translation>추가</translation>
     </message>
@@ -31698,7 +31711,7 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation type="vanished">값 입력:</translation>
     </message>
     <message>
-        <location line="-2666"/>
+        <location line="-2669"/>
         <source>Edit Value</source>
         <translation>값 편집</translation>
     </message>
@@ -31708,8 +31721,8 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation>설정 페이지 %1은(는) 아직 구현되지 않았습니다.</translation>
     </message>
     <message>
-        <location line="-7060"/>
-        <location line="+7282"/>
+        <location line="-7072"/>
+        <location line="+7294"/>
         <location line="+7"/>
         <source>Proxy</source>
         <translation>프록시</translation>
@@ -35159,7 +35172,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>업로드:</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+69"/>
         <source> KB/s</source>
         <translation> KB/s</translation>
     </message>
@@ -41662,12 +41675,12 @@ With no reachable client waiting, the speed depends only on what the clients alr
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1066"/>
+        <location line="+1070"/>
         <source>Pause All</source>
         <translation>모두 일시정지</translation>
     </message>
     <message>
-        <location line="-1059"/>
+        <location line="-1063"/>
         <source>Add NZB from URL…</source>
         <translation>URL에서 NZB 추가…</translation>
     </message>
@@ -41780,18 +41793,18 @@ With no reachable client waiting, the speed depends only on what the clients alr
     </message>
     <message>
         <location line="-598"/>
-        <location line="+1118"/>
+        <location line="+1122"/>
         <source>&amp;Pause</source>
         <translation>일시 정지(&amp;P)</translation>
     </message>
     <message>
-        <location line="-1114"/>
-        <location line="+1117"/>
+        <location line="-1118"/>
+        <location line="+1121"/>
         <source>&amp;Resume</source>
         <translation>재개(&amp;R)</translation>
     </message>
     <message>
-        <location line="-1112"/>
+        <location line="-1116"/>
         <source>C&amp;lear Completed</source>
         <translation>완료됨 삭제(&amp;L)</translation>
     </message>
@@ -41871,7 +41884,12 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation> — %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
+        <source> — limited to %1 KB/s</source>
+        <translation> — %1 KB/s로 제한됨</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source> — limited to %1 KB/s while eD2K downloads</source>
         <translation> — eD2K 다운로드 중에는 %1 KB/s로 제한</translation>
     </message>

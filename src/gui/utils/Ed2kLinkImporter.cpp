@@ -253,11 +253,185 @@ bool confirmDownload(const std::vector<ParsedLink>& links, QWidget* parent,
         beforePrompt();
 
     return ScrollMessageBox::question(
-               parent, QObject::tr("eD2K Link"),
+               parent, boxTitle(known),
                QObject::tr("You have already downloaded the following file(s). "
                            "Download them again?\n\n%1")
                    .arg(describe(known).join(QLatin1Char('\n'))),
                QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes;
+}
+
+/// Known-file check, boxes and hand-over of @p links; the wanted ed3k ones go to @p takeEd3k.
+void checkAndQueue(std::vector<ParsedLink> links, Ed2kLinkImporter::Result result, IpcClient* ipc, QWidget* parent,
+                   Ed2kLinkImporter::Source source, Ed2kLinkImporter::Prompt prompt,
+                   std::function<void(const Ed2kLinkImporter::Result&)> done, std::function<void()> beforePrompt,
+                   int category, std::function<void(const QStringList&, QWidget*)> takeEd3k)
+{
+    if (links.empty() || !ipc || !ipc->isConnected()) {
+        if (done)
+            done(result);
+        return;
+    }
+
+    // Ask the daemon which of these it already has. Only it can see the known-file and
+    // cancelled lists; the GUI models cover downloading and currently-shared files alone.
+    QCborArray hashes;
+    for (const ParsedLink& link : links)
+        hashes.append(link.hashHex);
+
+    IpcMessage msg(IpcMsgType::GetKnownTypes);
+    msg.append(hashes);
+
+    const QPointer<QWidget> safeParent(parent);
+    ipc->sendRequest(std::move(msg),
+        [links = std::move(links), result, ipc = QPointer<IpcClient>(ipc), safeParent, source, prompt, category,
+         done = std::move(done), beforePrompt = std::move(beforePrompt), takeEd3k = std::move(takeEd3k)]
+        (const IpcMessage& resp) mutable
+    {
+        if (!ipc || !ipc->isConnected())
+            return;
+
+        // Everything below can open a modal box, and a box must never be opened
+        // from inside the call stack that delivered this reply: it spins a nested
+        // event loop, and a quit arriving during that loop unwinds every loop at
+        // once — main() then destroys the IpcClient and its socket while the
+        // socket-read notification is still below us, and Qt returns into freed
+        // memory. One turn of the event loop puts the dialogs outside that stack.
+        QCborArray types;
+        if (resp.fieldBool(0))
+            types = resp.fieldArray(1);
+        const bool verdictOk = resp.fieldBool(0);
+
+        QTimer::singleShot(0, qApp,
+            [links = std::move(links), result, ipc, safeParent, source, prompt, types, verdictOk, category,
+             done = std::move(done), beforePrompt = std::move(beforePrompt), takeEd3k = std::move(takeEd3k)]() mutable
+    {
+        if (!ipc || !ipc->isConnected())
+            return;
+
+        std::vector<ParsedLink> wanted;
+        QString singleSkipMessage;
+        const size_t linkCount = links.size();  // links is moved from below
+        int knownCount = 0;                     // wanted entries carrying a note
+        std::array<int, 3> skippedOf{};         // result.skipped by kind
+
+        if (!verdictOk) {
+            // No verdict from the daemon. An automatic import must not guess and prompt;
+            // a manual one goes ahead unfiltered, and DownloadQueue::addDownloadFromED2KLink
+            // still rejects anything already in the transfer list.
+            logWarning(QStringLiteral("Ed2kLinkImporter: known-file lookup failed"));
+            if (source == Ed2kLinkImporter::Source::Automatic) {
+                if (done)
+                    done(result);
+                return;
+            }
+            wanted = std::move(links);
+        } else {
+            wanted.reserve(links.size());
+
+            for (size_t i = 0; i < links.size(); ++i) {
+                const auto type = i < static_cast<size_t>(types.size())
+                    ? static_cast<SearchFile::KnownType>(types.at(static_cast<qsizetype>(i)).toInteger())
+                    : SearchFile::KnownType::Unknown;
+
+                if (!Ed2kLinkImporter::shouldSkip(type, source)) {
+                    // Not skipped, but worth mentioning. The note follows the link
+                    // into whichever box gets shown, so neither one has to work out
+                    // a second time which links these were.
+                    if (Ed2kLinkImporter::shouldConfirm(type, source)) {
+                        links[i].note = Ed2kLinkImporter::skipReason(type);
+                        ++knownCount;
+                    }
+                    wanted.push_back(std::move(links[i]));
+                    continue;
+                }
+
+                ++result.skipped;
+                ++skippedOf[static_cast<size_t>(links[i].kind)];
+                result.skipDescriptions
+                    << QStringLiteral("%1 — %2").arg(links[i].name, Ed2kLinkImporter::skipReason(type));
+                singleSkipMessage = Ed2kLinkImporter::skipMessage(type, links[i].name);
+
+                // A link the user pasted or clicked that goes nowhere deserves more than an
+                // info line; the clipboard watcher is a background convenience and stays quiet.
+                if (source == Ed2kLinkImporter::Source::Manual)
+                    logError(singleSkipMessage);
+                else
+                    logInfo(singleSkipMessage);
+            }
+        }
+
+        // A skipped link surfaces here whoever asked for the import — MFC posts these
+        // unconditionally via LOG_STATUSBAR (CDownloadQueue::IsFileExisting,
+        // srchybrid/DownloadQueue.cpp:326). One post per import, not one per skipped file,
+        // and before the box below so the line is already painted behind it.
+        if (result.skipped == 1)
+            StatusBarNotifier::post(singleSkipMessage);
+        else if (result.skipped > 1 && skippedOf[0] == result.skipped)
+            StatusBarNotifier::post(Ed2kLinkImporter::tr("%n eD2K link(s) not added — already known",
+                                       nullptr, result.skipped));
+        else if (result.skipped > 1 && skippedOf[1] == result.skipped)
+            StatusBarNotifier::post(Ed2kLinkImporter::tr("%n ed3k link(s) not added — already known",
+                                       nullptr, result.skipped));
+        else if (result.skipped > 1)
+            StatusBarNotifier::post(Ed2kLinkImporter::tr("%n link(s) not added — already known",
+                                       nullptr, result.skipped));
+
+        // One link, and we are not adding it: saying nothing looks like the paste failed.
+        // Several links stay log-only — the survivors are being queued, and a box per skip
+        // would be noise.
+        // Options › Files can turn it off: clicking each link twice in a browser made a box per link
+        if (source == Ed2kLinkImporter::Source::Manual && result.skipped == 1 && linkCount == 1 && theUiState.knownLinkPopup()) {
+            if (beforePrompt)
+                beforePrompt();  // raise the main window; a browser click must not hide this
+            QMessageBox::information(safeParent, boxTitle(links), singleSkipMessage);
+        }
+
+        if (wanted.empty()) {
+            if (done)
+                done(result);
+            return;
+        }
+
+        // Prompt::Ask already lists everything, notes included, so one box covers
+        // both questions. Prompt::Silent means the caller confirmed the download
+        // and not the *re*-download, which is what this second box asks.
+        if (prompt == Ed2kLinkImporter::Prompt::Silent && knownCount > 0) {
+            std::vector<ParsedLink> known;
+            known.reserve(static_cast<size_t>(knownCount));
+            for (const ParsedLink& link : wanted) {
+                if (!link.note.isEmpty())
+                    known.push_back(link);
+            }
+            if (!confirmRedownload(known, safeParent, beforePrompt)) {
+                std::erase_if(wanted, [](const ParsedLink& l) { return !l.note.isEmpty(); });
+                result.skipped += knownCount;
+                if (wanted.empty()) {
+                    if (done)
+                        done(result);
+                    return;
+                }
+            }
+        }
+
+        if (!confirmDownload(wanted, safeParent, prompt, beforePrompt)) {
+            if (done)
+                done(result);
+            return;
+        }
+
+        result.added = queueDownloads(wanted, ipc, category);   // a QPointer: null if gone while a box was open
+        if (const QStringList files = linksOf(wanted, ParsedLink::Kind::Ed3k); !files.isEmpty()) {
+            result.ed3kLinks = static_cast<int>(files.size());
+            takeEd3k(files, safeParent);
+        }
+        if (const QStringList magnets = linksOf(wanted, ParsedLink::Kind::Magnet); !magnets.isEmpty() && s_torrentLinkHandler) {
+            result.torrentLinks = static_cast<int>(magnets.size());
+            s_torrentLinkHandler(magnets, safeParent);
+        }
+        if (done)
+            done(result);
+        });
+    });
 }
 
 } // anonymous namespace
@@ -709,172 +883,23 @@ void Ed2kLinkImporter::importLinks(const QString& text, IpcClient* ipc, QWidget*
         }
     }
 
-    if (links.empty() || !ipc || !ipc->isConnected()) {
-        if (done)
-            done(result);
-        return;
-    }
+    checkAndQueue(std::move(links), std::move(result), ipc, parent, source, prompt, std::move(done),
+                  std::move(beforePrompt), category,
+                  [source](const QStringList& files, QWidget* p) {
+                      if (s_ed3kLinkHandler)
+                          s_ed3kLinkHandler(files, p, source);
+                  });
+}
 
-    // Ask the daemon which of these it already has. Only it can see the known-file and
-    // cancelled lists; the GUI models cover downloading and currently-shared files alone.
-    QCborArray hashes;
-    for (const ParsedLink& link : links)
-        hashes.append(link.hashHex);
-
-    IpcMessage msg(IpcMsgType::GetKnownTypes);
-    msg.append(hashes);
-
-    const QPointer<QWidget> safeParent(parent);
-    ipc->sendRequest(std::move(msg),
-        [links = std::move(links), result, ipc = QPointer<IpcClient>(ipc), safeParent, source, prompt, category,
-         done = std::move(done), beforePrompt = std::move(beforePrompt)]
-        (const IpcMessage& resp) mutable
-    {
-        if (!ipc || !ipc->isConnected())
-            return;
-
-        // Everything below can open a modal box, and a box must never be opened
-        // from inside the call stack that delivered this reply: it spins a nested
-        // event loop, and a quit arriving during that loop unwinds every loop at
-        // once — main() then destroys the IpcClient and its socket while the
-        // socket-read notification is still below us, and Qt returns into freed
-        // memory. One turn of the event loop puts the dialogs outside that stack.
-        QCborArray types;
-        if (resp.fieldBool(0))
-            types = resp.fieldArray(1);
-        const bool verdictOk = resp.fieldBool(0);
-
-        QTimer::singleShot(0, qApp,
-            [links = std::move(links), result, ipc, safeParent, source, prompt, types, verdictOk, category,
-             done = std::move(done), beforePrompt = std::move(beforePrompt)]() mutable
-    {
-        if (!ipc || !ipc->isConnected())
-            return;
-
-        std::vector<ParsedLink> wanted;
-        QString singleSkipMessage;
-        const size_t linkCount = links.size();  // links is moved from below
-        int knownCount = 0;                     // wanted entries carrying a note
-        std::array<int, 3> skippedOf{};         // result.skipped by kind
-
-        if (!verdictOk) {
-            // No verdict from the daemon. An automatic import must not guess and prompt;
-            // a manual one goes ahead unfiltered, and DownloadQueue::addDownloadFromED2KLink
-            // still rejects anything already in the transfer list.
-            logWarning(QStringLiteral("Ed2kLinkImporter: known-file lookup failed"));
-            if (source == Source::Automatic) {
-                if (done)
-                    done(result);
-                return;
-            }
-            wanted = std::move(links);
-        } else {
-            wanted.reserve(links.size());
-
-            for (size_t i = 0; i < links.size(); ++i) {
-                const auto type = i < static_cast<size_t>(types.size())
-                    ? static_cast<SearchFile::KnownType>(types.at(static_cast<qsizetype>(i)).toInteger())
-                    : SearchFile::KnownType::Unknown;
-
-                if (!shouldSkip(type, source)) {
-                    // Not skipped, but worth mentioning. The note follows the link
-                    // into whichever box gets shown, so neither one has to work out
-                    // a second time which links these were.
-                    if (shouldConfirm(type, source)) {
-                        links[i].note = skipReason(type);
-                        ++knownCount;
-                    }
-                    wanted.push_back(std::move(links[i]));
-                    continue;
-                }
-
-                ++result.skipped;
-                ++skippedOf[static_cast<size_t>(links[i].kind)];
-                result.skipDescriptions
-                    << QStringLiteral("%1 — %2").arg(links[i].name, skipReason(type));
-                singleSkipMessage = skipMessage(type, links[i].name);
-
-                // A link the user pasted or clicked that goes nowhere deserves more than an
-                // info line; the clipboard watcher is a background convenience and stays quiet.
-                if (source == Source::Manual)
-                    logError(singleSkipMessage);
-                else
-                    logInfo(singleSkipMessage);
-            }
-        }
-
-        // A skipped link surfaces here whoever asked for the import — MFC posts these
-        // unconditionally via LOG_STATUSBAR (CDownloadQueue::IsFileExisting,
-        // srchybrid/DownloadQueue.cpp:326). One post per import, not one per skipped file,
-        // and before the box below so the line is already painted behind it.
-        if (result.skipped == 1)
-            StatusBarNotifier::post(singleSkipMessage);
-        else if (result.skipped > 1 && skippedOf[0] == result.skipped)
-            StatusBarNotifier::post(tr("%n eD2K link(s) not added — already known",
-                                       nullptr, result.skipped));
-        else if (result.skipped > 1 && skippedOf[1] == result.skipped)
-            StatusBarNotifier::post(tr("%n ed3k link(s) not added — already known",
-                                       nullptr, result.skipped));
-        else if (result.skipped > 1)
-            StatusBarNotifier::post(tr("%n link(s) not added — already known",
-                                       nullptr, result.skipped));
-
-        // One link, and we are not adding it: saying nothing looks like the paste failed.
-        // Several links stay log-only — the survivors are being queued, and a box per skip
-        // would be noise.
-        // Options › Files can turn it off: clicking each link twice in a browser made a box per link
-        if (source == Source::Manual && result.skipped == 1 && linkCount == 1 && theUiState.knownLinkPopup()) {
-            if (beforePrompt)
-                beforePrompt();  // raise the main window; a browser click must not hide this
-            QMessageBox::information(safeParent, tr("eD2K Link"), singleSkipMessage);
-        }
-
-        if (wanted.empty()) {
-            if (done)
-                done(result);
-            return;
-        }
-
-        // Prompt::Ask already lists everything, notes included, so one box covers
-        // both questions. Prompt::Silent means the caller confirmed the download
-        // and not the *re*-download, which is what this second box asks.
-        if (prompt == Prompt::Silent && knownCount > 0) {
-            std::vector<ParsedLink> known;
-            known.reserve(static_cast<size_t>(knownCount));
-            for (const ParsedLink& link : wanted) {
-                if (!link.note.isEmpty())
-                    known.push_back(link);
-            }
-            if (!confirmRedownload(known, safeParent, beforePrompt)) {
-                std::erase_if(wanted, [](const ParsedLink& l) { return !l.note.isEmpty(); });
-                result.skipped += knownCount;
-                if (wanted.empty()) {
-                    if (done)
-                        done(result);
-                    return;
-                }
-            }
-        }
-
-        if (!confirmDownload(wanted, safeParent, prompt, beforePrompt)) {
-            if (done)
-                done(result);
-            return;
-        }
-
-        result.added = queueDownloads(wanted, ipc, category);   // a QPointer: null if gone while a box was open
-        if (const QStringList files = linksOf(wanted, ParsedLink::Kind::Ed3k); !files.isEmpty() && s_ed3kLinkHandler) {
-            result.ed3kLinks = static_cast<int>(files.size());
-            s_ed3kLinkHandler(files, safeParent, source);
-        }
-        if (const QStringList magnets = linksOf(wanted, ParsedLink::Kind::Magnet); !magnets.isEmpty() && s_torrentLinkHandler) {
-            result.torrentLinks = static_cast<int>(magnets.size());
-            s_torrentLinkHandler(magnets, safeParent);
-        }
-        if (done)
-            done(result);
-        });
-    });
+void Ed2kLinkImporter::checkEd3kFileLinks(const QStringList& files, IpcClient* ipc, QWidget* parent, Prompt prompt,
+                                          std::function<void(const QStringList&)> confirmed,
+                                          std::function<void()> beforePrompt)
+{
+    std::vector<ParsedLink> links;
+    for (const QString& l : files)
+        links.push_back(fromEd3kLink(l));
+    checkAndQueue(std::move(links), {}, ipc, parent, Source::Manual, prompt, {}, std::move(beforePrompt), 0,
+                  [confirmed = std::move(confirmed)](const QStringList& wanted, QWidget*) { confirmed(wanted); });
 }
 
 } // namespace eMule

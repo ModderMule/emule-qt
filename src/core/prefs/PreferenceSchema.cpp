@@ -110,7 +110,7 @@ using Kind = PrefSpec::Kind;
     t << number("altSpeedUp", 0, kMaxU32, "KiB/s", "Turtle upload limit. 0 = unlimited.");
     t << number("altSpeedDown", 0, kMaxU32, "KiB/s", "Turtle download limit. 0 = unlimited.");
     t << readOnly(number("inForceUpload", 0, kMaxU32, "KiB/s", "Upload limit in force now (turtle, "
-                         "schedule and ratio rule applied). 0 = unlimited."));
+                         "schedule applied). 0 = unlimited."));
     t << readOnly(number("inForceDownload", 0, kMaxU32, "KiB/s", "Download limit in force now. 0 = unlimited."));
     t << number("maxConnections", 1, 65535, "", "Maximum simultaneous connections.");
     t << number("maxSourcesPerFile", 1, 5000, "", "Hard limit of sources kept per download.");
@@ -259,6 +259,7 @@ using Kind = PrefSpec::Kind;
     t << flag("usenetShareFiles", "Share finished Usenet downloads on eD2K/Kad (and ed3k). Off keeps them out, also ones already done.");
     t << number("usenetDownloadSharePercent", 1, 99, "%", "Share of the download limit Usenet may "
                 "use while eD2K is downloading too.");
+    t << number("usenetMaxDownloadKb", 0, kMaxU32, "KiB/s", "Usenet download limit. 0 = unlimited.");
     t << flag("usenetDeobfuscateNames", "Rename an obfuscated release (random file names, no PAR2 "
               "names) to its job name.");
     t << number("usenetPropagationDelayMinutes", 0, 1440, "min", "Wait this long after a release "

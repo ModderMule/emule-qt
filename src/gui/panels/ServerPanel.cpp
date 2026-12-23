@@ -12,6 +12,7 @@
 #include "controls/SortableItems.h"
 #include "controls/LogWidget.h"
 #include "utils/RichTextCopy.h"
+#include "utils/TextLinks.h"
 #include "controls/ServerListModel.h"
 #include "dialogs/FindInListDialog.h"
 #include "dialogs/NetworkInfoDialog.h"
@@ -902,7 +903,8 @@ QWidget* ServerPanel::createControlsPanel()
     // wider than the viewport at large text sizes, clipping the right edge.
     // Scrolls like MFC's My Info box and doesn't pin the window's minimum height.
     m_infoView = new LocalTextBrowser;
-    m_infoView->setOpenExternalLinks(true);
+    TextLinks::wireLinkClicks(m_infoView, this,
+                              [this](const QString& link) { emit linkActivated(link); });
     m_infoView->setTextInteractionFlags(Qt::TextBrowserInteraction);
     m_infoView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_infoView->setLineWrapMode(QTextEdit::WidgetWidth);
@@ -1017,9 +1019,9 @@ void ServerPanel::refreshMyInfo()
         const bool      obfuscated = m_ed2kObfuscated;
         if (!srvName.isEmpty()) {
             html += QStringLiteral("<br>") + sp + QStringLiteral("<b>") + tr("eD2K Server") + QStringLiteral("</b><br>");
-            html += sp + tr("Name:") + QStringLiteral("\t") + srvName.toHtmlEscaped() + QStringLiteral("<br>");
+            html += sp + tr("Name:") + QStringLiteral("\t") + TextLinks::escapeAndLinkify(srvName) + QStringLiteral("<br>");
             if (!srvDesc.isEmpty())
-                html += sp + tr("Description:") + QStringLiteral("\t") + srvDesc.toHtmlEscaped() + QStringLiteral("<br>");
+                html += sp + tr("Description:") + QStringLiteral("\t") + TextLinks::escapeAndLinkify(srvDesc) + QStringLiteral("<br>");
             html += sp + tr("IP:Port:") + QStringLiteral("\t%1:%2<br>").arg(srvAddr.toHtmlEscaped()).arg(srvPort);
             if (!srvVersion.isEmpty())
                 html += sp + tr("Version:") + QStringLiteral("\t") + srvVersion.toHtmlEscaped() + QStringLiteral("<br>");
@@ -1100,7 +1102,8 @@ void ServerPanel::refreshMyInfo()
         return;
     m_infoHtml = html;
     // the pitch is a block that replaced a <br>
-    m_infoCopyHtml = vpn.isEmpty() ? html : QString(html).replace(vpn, QStringLiteral("<br>"));
+    m_infoCopyHtml = TextLinks::withRealHrefs(
+        vpn.isEmpty() ? html : QString(html).replace(vpn, QStringLiteral("<br>")));
     // setHtml() jumps to the top and drops the selection; keep both on periodic refreshes
     QScrollBar* bar = m_infoView->verticalScrollBar();
     const int pos = bar->value();

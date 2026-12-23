@@ -65,8 +65,7 @@ void SpeedLimitWidget::refresh(bool ipcConnected)
 
 void SpeedLimitWidget::setFull()
 {
-    const uint32 up = capUp();
-    showLimits({up, SpeedRules::clampDownForUp(up, capDown(), capDown())});
+    showLimits({capUp(), capDown()});
     commit();
 }
 
@@ -103,7 +102,7 @@ QSlider* SpeedLimitWidget::addRow(int row, const QString& iconPath, const QStrin
     slider->setMinimumWidth(120);
     spin = new QSpinBox(this);
     spin->setSuffix(tr(" KB/s"));
-    spin->setKeyboardTracking(false);   // "50" must not pass through 5 and pull the other down
+    spin->setKeyboardTracking(false);   // "50" must not pass through 5
 
     grid->addWidget(icon, row, 0);
     grid->addWidget(new QLabel(label, this), row, 1);
@@ -114,21 +113,14 @@ QSlider* SpeedLimitWidget::addRow(int row, const QString& iconPath, const QStrin
 
 void SpeedLimitWidget::onUpMoved(int value)
 {
-    // MFC CheckUp: a lower upload pulls the download down
-    Limits l{static_cast<uint32>(value), static_cast<uint32>(m_downSlider->value())};
-    l.down = SpeedRules::clampDownForUp(l.up, l.down, capDown());
-    showLimits(l);
+    showLimits({static_cast<uint32>(value), static_cast<uint32>(m_downSlider->value())});
     showDragSpeed(m_upSlider, m_upSlider->value());
     commit();
 }
 
 void SpeedLimitWidget::onDownMoved(int value)
 {
-    // MFC CheckDown: a higher download pushes the upload up
-    Limits l{static_cast<uint32>(m_upSlider->value()), static_cast<uint32>(value)};
-    l.up = SpeedRules::raiseUpForDown(l.up, l.down, capUp());
-    l.down = SpeedRules::clampDownForUp(l.up, l.down, capDown());   // capacity held the upload
-    showLimits(l);
+    showLimits({static_cast<uint32>(m_upSlider->value()), static_cast<uint32>(value)});
     showDragSpeed(m_downSlider, m_downSlider->value());
     commit();
 }
@@ -148,7 +140,7 @@ void SpeedLimitWidget::showLimits(Limits limits)
         spin->setValue(v);
     };
     apply(m_upSlider, m_upSpin, limits.up, SpeedRules::floorUp(capUp()), capUp());
-    apply(m_downSlider, m_downSpin, limits.down, SpeedRules::floorDown(capUp(), capDown()), capDown());
+    apply(m_downSlider, m_downSpin, limits.down, SpeedRules::floorDown(capDown()), capDown());
 }
 
 void SpeedLimitWidget::commit()
@@ -170,20 +162,7 @@ void SpeedLimitWidget::sendLimits()
     req.append(static_cast<qint64>(l.up));
     req.append(QStringLiteral("maxDownload"));
     req.append(static_cast<qint64>(l.down));
-    m_ipc->sendRequest(std::move(req), [self = QPointer(this)](const Ipc::IpcMessage& resp) {
-        // The core held the pair to the ratio: show what is in force
-        if (!self || !resp.isValid() || !resp.fieldBool(0))
-            return;
-        const QCborMap held = resp.fieldMap(1);
-        if (!held.contains(QStringLiteral("maxUpload")))
-            return;
-        const auto up = static_cast<uint32>(held.value(QStringLiteral("maxUpload")).toInteger());
-        const auto down = static_cast<uint32>(held.value(QStringLiteral("maxDownload")).toInteger());
-        thePrefs.setMaxUpload(up);
-        thePrefs.setMaxDownload(down);
-        self->showLimits({up != 0 ? up : self->capUp(), down != 0 ? down : self->capDown()});
-        emit self->limitsChanged();
-    });
+    m_ipc->sendRequest(std::move(req));
 }
 
 uint32 SpeedLimitWidget::capUp() const

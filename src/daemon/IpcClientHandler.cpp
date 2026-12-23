@@ -2928,10 +2928,6 @@ void IpcClientHandler::handleSetPreferences(const IpcMessage& msg)
 
     QCborMap result;
     insertPortResult(result, outcome);
-    if (outcome.speedRatioHeld) {   // the limits in force, for the sender to show
-        result.insert(QStringLiteral("maxUpload"), static_cast<qint64>(thePrefs.configuredMaxUpload()));
-        result.insert(QStringLiteral("maxDownload"), static_cast<qint64>(thePrefs.configuredMaxDownload()));
-    }
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, result));
 }
 
@@ -3247,18 +3243,6 @@ IpcClientHandler::PrefApplyOutcome IpcClientHandler::applyPreferenceChanges(cons
     // a share root like incoming: rescan only when it moved
     if (before.value(QStringLiteral("usenetDownloadDir")).toString() != thePrefs.usenetDownloadDir())
         sharedDirsChanged = true;
-
-    // MFC's UL:DL ratio holds whoever sets the limits (GUI, web, REST, MCP)
-    const auto hasKey = [&](QLatin1StringView name) {
-        return std::ranges::any_of(changes, [&](const auto& c) { return c.first == name; });
-    };
-    const bool upMoved = hasKey(QLatin1StringView("maxUpload"));
-    const bool downMoved = hasKey(QLatin1StringView("maxDownload"));
-    if ((upMoved || downMoved) && thePrefs.enforceSpeedRatio(downMoved && !upMoved)) {
-        outcome.speedRatioHeld = true;
-        logInfo(QStringLiteral("Speed limits held to the UL:DL ratio: upload %1 KB/s, download %2 KB/s")
-                    .arg(thePrefs.configuredMaxUpload()).arg(thePrefs.configuredMaxDownload()));
-    }
 
     const QCborMap after = thePrefs.toIpcMap();
     for (const auto& [key, val] : changes) {
@@ -5676,6 +5660,8 @@ bool IpcClientHandler::applyPreferenceNotify(const QString& key, const QCborValu
         thePrefs.setUsenetRetryIntervalSeconds(int(val.toInteger()));
     else if (key == QStringLiteral("usenetDownloadSharePercent"))
         thePrefs.setUsenetDownloadSharePercent(int(val.toInteger()));
+    else if (key == QStringLiteral("usenetMaxDownloadKb"))
+        thePrefs.setUsenetMaxDownloadKb(static_cast<uint32>(std::max<qint64>(0, val.toInteger())));
     else if (key == QStringLiteral("usenetPar2Repair"))
         thePrefs.setUsenetPar2Repair(val.toBool());
     else if (key == QStringLiteral("usenetPar2RenameFiles"))

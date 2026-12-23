@@ -101,6 +101,7 @@ void tst_UsenetPrefs::serversRoundTrip()
         Preferences p;
         p.setUsenetEnabled(true);
         p.setUsenetRetryIntervalSeconds(120);
+        p.setUsenetMaxDownloadKb(4096);
 
         NewsServer main = makeServer(QStringLiteral("main"),
                                      QStringLiteral("news.example.com"), 563);
@@ -129,6 +130,8 @@ void tst_UsenetPrefs::serversRoundTrip()
     QVERIFY(p.load(m_file));
     QCOMPARE(p.usenetEnabled(), true);
     QCOMPARE(p.usenetRetryIntervalSeconds(), 120);
+    QCOMPARE(p.usenetMaxDownloadKb(), uint32{4096});
+    QCOMPARE(p.toIpcMap().value(QStringLiteral("usenetMaxDownloadKb")).toInteger(), 4096);
 
     const auto servers = p.usenetServers();
     QCOMPARE(servers.size(), 2);

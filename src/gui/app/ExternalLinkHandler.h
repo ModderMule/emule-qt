@@ -110,10 +110,10 @@ private:
     /// An ed3k:cache link (http-source.md §4.1): asked (host, dn, kid; never the key), then
     /// configured and kept (AddEd3kCacheLink).
     void addEd3kCache(const QString& link);
-    /// ed3k:file links (no bt=): asked in one box (confirmClickedDownload), then added;
+    /// ed3k:file links (no bt=): known files checked and asked in one box, then added;
     /// Transfers shown. @p confirmed: the clipboard watcher, its import asked already.
     void addEd3kFileLinks(const QStringList& links, bool confirmed);
-    /// Clicked download links (magnet, ed3k:file): one box for all @p names, unless "add clicked
+    /// Clicked download links (magnets): one box for all @p names, unless "add clicked
     /// links without asking" is on; the window comes to the front only for the box (#119).
     [[nodiscard]] bool confirmClickedDownload(const QString& title, const QStringList& names);
     void flushPending();

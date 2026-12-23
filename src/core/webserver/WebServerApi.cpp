@@ -109,8 +109,8 @@ using L = QLatin1StringView;
     return s("unchanged");
 }
 
-/// Download limit after the upload ratio (DownloadQueue::ratioLimitedDownload), with a
-/// hint when the ratio is what holds it down. KB/s, 0 = unlimited.
+/// eD2K + ed3k download limit after the upload ratio (DownloadQueue::ratioLimitedDownload),
+/// the other networks keep configuredKb. With a hint when the ratio is what holds it down. KB/s, 0 = unlimited.
 [[nodiscard]] QJsonObject downloadLimitJson(const Preferences& prefs)
 {
     const uint64 upBytes = DownloadQueue::ratioUploadBytes(prefs);
@@ -124,11 +124,12 @@ using L = QLatin1StringView;
                   {s("ratioCapped"), capped}};
     if (capped) {
         o.insert(s("hint"),
-                 s("Download limited to %1 KB/s by an upload of %2 KB/s: the download may be at "
+                 s("eD2K and ed3k downloads limited to %1 KB/s by an upload of %2 KB/s: the download may be at "
                    "most %3x the upload (3x under 4 KB/s, 4x up to 12 KB/s, 5x under 20 KB/s, "
                    "10x from there). The upload is its limit, without one the line capacity, or "
                    "the average upload of the last minutes when that is off by more than half "
-                   "while clients wait. Upload more to lift it.")
+                   "while clients wait. Upload more to lift it. Usenet, BitTorrent and hoster "
+                   "downloads are held by the configured limit only.")
                      .arg(effectiveKb).arg(upKb).arg(SpeedRules::ratioCoefBytes(upBytes)));
     }
     return o;

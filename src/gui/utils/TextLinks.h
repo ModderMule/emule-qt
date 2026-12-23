@@ -44,12 +44,13 @@
 
 namespace eMule::TextLinks {
 
-/// URL prefixes to linkify (s_apszSchemes — srchybrid/OtherFunctions.cpp:89-100).
+/// URL prefixes to linkify (s_apszSchemes — srchybrid/OtherFunctions.cpp:89-100), plus ed3k.
 inline constexpr std::array kSchemes = {
     QLatin1StringView{"ed2k://"},  QLatin1StringView{"http://"},
     QLatin1StringView{"https://"}, QLatin1StringView{"ftp://"},
     QLatin1StringView{"www."},     QLatin1StringView{"ftp."},
     QLatin1StringView{"mailto:"},  QLatin1StringView{"magnet:?"},
+    QLatin1StringView{"ed3k:"},
 };
 
 /// Chats: links that open in eMule Qt only; a click tells nobody our IP (ed3k:<kind>?…).
@@ -184,6 +185,37 @@ template <typename RenderText>
 [[nodiscard]] inline QString escapeAndLinkify(const QString& line)
 {
     return linkify(line, [](const QString& text) { return text.toHtmlEscaped(); });
+}
+
+/// @p html with linkify()'s wrapper hrefs turned back into the real links: for copying a
+/// page to other programs. Our own browsers need the wrapper (see the file comment).
+[[nodiscard]] inline QString withRealHrefs(const QString& html)
+{
+    const QString open = QStringLiteral("<a href='") + kHrefPrefix;
+    QString out;
+    qsizetype pos = 0;
+    for (;;) {
+        const qsizetype at = html.indexOf(open, pos);
+        const qsizetype from = at + open.size();
+        const qsizetype end = at < 0 ? -1 : html.indexOf(u'\'', from);
+        if (end < 0)
+            break;
+        out += QStringView{html}.mid(pos, at - pos);
+        // toHtmlEscaped() leaves ' alone: it would end the attribute
+        out += QStringLiteral("<a href='")
+               + QUrl::fromPercentEncoding(html.mid(from, end - from).toLatin1())
+                     .toHtmlEscaped().replace(u'\'', QStringLiteral("&#39;"));
+        pos = end;
+    }
+    return out + QStringView{html}.mid(pos);
+}
+
+/// True for links eMule Qt handles itself; the others go to the browser.
+[[nodiscard]] inline bool opensInApp(const QString& link)
+{
+    return link.startsWith(QLatin1StringView{"ed2k:"}, Qt::CaseInsensitive)
+           || link.startsWith(QLatin1StringView{"ed3k:"}, Qt::CaseInsensitive)
+           || link.startsWith(QLatin1StringView{"magnet:"}, Qt::CaseInsensitive);
 }
 
 /// Route @p browser's anchor clicks to @p onLink as plain text, owned by @p context.

@@ -68,6 +68,10 @@ public:
     /// Add the servers of eD2K server links; the list selects them when they arrive.
     void addServerLinks(const std::vector<ED2KServerLink>& links);
 
+signals:
+    /// A link clicked in My Info, as plain text (TextLinks.h). main.cpp routes it.
+    void linkActivated(const QString& link);
+
 protected:
     void showEvent(QShowEvent* event) override;
 

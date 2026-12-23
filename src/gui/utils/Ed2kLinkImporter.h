@@ -170,6 +170,13 @@ public:
                             std::function<void(const Result&)> done = {},
                             std::function<void()> beforePrompt = {}, int category = 0);
 
+    /// The known-file check and the box of a manual import for ed3k:file links: already shared or
+    /// downloading ones are dropped with a message, downloaded or cancelled ones asked about.
+    /// @p confirmed gets what is left to add; not called when nothing is.
+    static void checkEd3kFileLinks(const QStringList& files, IpcClient* ipc, QWidget* parent, Prompt prompt,
+                                   std::function<void(const QStringList&)> confirmed,
+                                   std::function<void()> beforePrompt = {});
+
     /// The DownloadSearchFile request for one link: [hash, name, size, raw link, category].
     [[nodiscard]] static Ipc::IpcMessage downloadRequest(const QString& hashHex, const QString& name,
                                                          quint64 size, const QString& rawLink,

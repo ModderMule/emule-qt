@@ -42,7 +42,6 @@
 #include "ipfilter/IpFilterUpdater.h"
 #include "net/HttpFileDownload.h"
 #include "prefs/Preferences.h"
-#include "prefs/SpeedRules.h"
 #include "net/SmtpClient.h"
 #include "dialogs/PortTest.h"
 #include "dialogs/RouterPage.h"
@@ -1671,6 +1670,10 @@ QWidget* OptionsDialog::createConnectionPage()
     auto* limLayout = new QGridLayout(limGroup);
 
     m_downloadLimitCheck = new QCheckBox(tr("Download limit"), limGroup);
+    m_downloadLimitCheck->setToolTip(
+        tr("For all networks together. eD2K and ed3k are also held to a multiple of the "
+           "upload: 3x below 4 KB/s, 4x up to 12 KB/s, 5x below 20 KB/s, 10x from there. "
+           "Usenet, BitTorrent and hoster downloads are not."));
     limLayout->addWidget(m_downloadLimitCheck, 0, 0);
     m_downloadLimitLabel = new QLabel(QStringLiteral("0 KB/s"), limGroup);
     m_downloadLimitLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -1958,12 +1961,6 @@ QWidget* OptionsDialog::createConnectionPage()
     connect(m_uploadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::updateSlotRateLabel);
     connect(m_uploadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::updateSlotRateLabel);
     updateSlotRateLabel();
-
-    // UL:DL ratio, live while sliding (MFC CPPgConnection::OnHScroll)
-    connect(m_uploadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::linkDownToUp);
-    connect(m_uploadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::linkDownToUp);
-    connect(m_downloadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::linkDownToUp);
-    connect(m_downloadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::linkUpToDown);
 
     return page;
 }
@@ -4306,6 +4303,19 @@ QWidget* OptionsDialog::createUsenetPage()
     shareRow->addStretch();
     limitsLayout->addLayout(shareRow);
 
+    auto* maxRow = new QHBoxLayout;
+    maxRow->addWidget(new QLabel(tr("Max. download:"), limitsGroup));
+    m_usenetMaxDownSpin = new QSpinBox(limitsGroup);
+    m_usenetMaxDownSpin->setRange(0, 1000000);
+    m_usenetMaxDownSpin->setSuffix(tr(" KB/s"));
+    m_usenetMaxDownSpin->setSpecialValueText(tr("No limit"));
+    m_usenetMaxDownSpin->setToolTip(
+        tr("Usenet never goes above this, even with bandwidth to spare. "
+           "At most the global limit."));
+    maxRow->addWidget(m_usenetMaxDownSpin);
+    maxRow->addStretch();
+    limitsLayout->addLayout(maxRow);
+
     // same switch as Hoster › Downloading
     m_usenetDirectCheck = new QCheckBox(tr("Skip the bound network interface (VPN)"), limitsGroup);
     m_usenetDirectCheck->setToolTip(
@@ -4631,6 +4641,7 @@ QWidget* OptionsDialog::createUsenetPage()
     connect(m_usenetSingleCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_usenetRetrySpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
     connect(m_usenetShareSpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
+    connect(m_usenetMaxDownSpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
 
     for (QCheckBox* box : {m_usenetPar2Check, m_usenetRenameCheck, m_usenetUnpackCheck,
                            m_usenetDirectUnpackCheck, m_usenetEncryptedPreviewCheck,
@@ -8607,6 +8618,8 @@ void OptionsDialog::saveSettings()
         req.append(static_cast<qint64>(m_usenetRetrySpin->value()));
         req.append(QStringLiteral("usenetDownloadSharePercent"));
         req.append(static_cast<qint64>(m_usenetShareSpin->value()));
+        req.append(QStringLiteral("usenetMaxDownloadKb"));
+        req.append(static_cast<qint64>(m_usenetMaxDownSpin->value()));
         req.append(QStringLiteral("usenetPar2Repair"));
         req.append(m_usenetPar2Check->isChecked());
         req.append(QStringLiteral("usenetPar2RenameFiles"));
@@ -9656,6 +9669,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
         static_cast<int>(prefs.value(QStringLiteral("usenetRetryIntervalSeconds")).toInteger(60)));
     m_usenetShareSpin->setValue(
         static_cast<int>(prefs.value(QStringLiteral("usenetDownloadSharePercent")).toInteger(50)));
+    m_usenetMaxDownSpin->setValue(int(prefs.value(QStringLiteral("usenetMaxDownloadKb")).toInteger(0)));
     m_usenetPar2Check->setChecked(
         prefs.value(QStringLiteral("usenetPar2Repair")).toBool(true));
     m_usenetRenameCheck->setChecked(
@@ -10970,42 +10984,6 @@ void OptionsDialog::reloadPreferencesFile()
             self->m_applyBtn->setEnabled(false);
         });
     });
-}
-
-void OptionsDialog::linkDownToUp()
-{
-    // Unlimited upload: no ratio
-    if (m_loading || m_linkingLimits || !m_uploadLimitCheck->isChecked())
-        return;
-    const auto up = static_cast<uint32>(m_uploadLimitSlider->value());
-    const bool downLimited = m_downloadLimitCheck->isChecked();
-    const auto down = downLimited ? static_cast<uint32>(m_downloadLimitSlider->value()) : 0u;
-    const uint32 held = SpeedRules::clampDownForUp(up, down);
-    if (held == down)
-        return;
-    m_linkingLimits = true;
-    if (!downLimited)   // an unlimited download is capped all the same: show it
-        m_downloadLimitCheck->setChecked(true);
-    m_downloadLimitSlider->setValue(static_cast<int>(held));
-    m_linkingLimits = false;
-}
-
-void OptionsDialog::linkUpToDown()
-{
-    if (m_loading || m_linkingLimits || !m_uploadLimitCheck->isChecked()
-        || !m_downloadLimitCheck->isChecked())
-        return;
-    const auto up = static_cast<uint32>(m_uploadLimitSlider->value());
-    const auto down = static_cast<uint32>(m_downloadLimitSlider->value());
-    const uint32 raised = SpeedRules::raiseUpForDown(up, down,
-                                                     static_cast<uint32>(m_uploadLimitSlider->maximum()));
-    m_linkingLimits = true;
-    if (raised != up)
-        m_uploadLimitSlider->setValue(static_cast<int>(raised));
-    // The capacity held the upload below what the download needs
-    if (const uint32 held = SpeedRules::clampDownForUp(raised, down); held != down)
-        m_downloadLimitSlider->setValue(static_cast<int>(held));
-    m_linkingLimits = false;
 }
 
 QStringList OptionsDialog::tempDirsFromEdit() const

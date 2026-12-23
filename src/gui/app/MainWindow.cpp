@@ -2869,12 +2869,16 @@ void MainWindow::updateTrayIcon(bool force)
 void MainWindow::showNetworkInfo()
 {
     NetworkInfoDialog dlg(m_ipc, this);
+    // queued: an in-app link closes the dialog first
+    connect(&dlg, &NetworkInfoDialog::linkActivated, this, &MainWindow::linkActivated, Qt::QueuedConnection);
     dlg.exec();
 }
 
 void MainWindow::showEd3kNetworkInfo()
 {
     NetworkInfoDialog dlg(m_ipc, this, QString::fromLatin1(NetworkInfoDialog::kEd3kAnchor));
+    // queued: an in-app link closes the dialog first
+    connect(&dlg, &NetworkInfoDialog::linkActivated, this, &MainWindow::linkActivated, Qt::QueuedConnection);
     dlg.exec();
 }
 

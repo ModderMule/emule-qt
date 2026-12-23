@@ -275,9 +275,9 @@ private slots:
         QCOMPARE(p.maxDownload(), 30u);
         QCOMPARE(p.configuredMaxUpload(), 100u);   // untouched
         QCOMPARE(p.configuredMaxDownload(), 400u);
-        // the UL:DL ratio holds the turtle pair too (3 KiB/s up: at most 9 down)
+        // the UL:DL ratio holds eD2K + ed3k only, never the global limit
         p.setAltSpeedUp(3);
-        QCOMPARE(p.maxDownload(), 9u);
+        QCOMPARE(p.maxDownload(), 30u);
         p.save();
 
         Preferences p2;
@@ -288,7 +288,7 @@ private slots:
         QCOMPARE(p2.toIpcMap().value(QStringLiteral("altSpeed")).toBool(), true);
         // GUIs show the pair in force, not the stored one
         QCOMPARE(p2.toIpcMap().value(QStringLiteral("inForceUpload")).toInteger(), 3);
-        QCOMPARE(p2.toIpcMap().value(QStringLiteral("inForceDownload")).toInteger(), 9);
+        QCOMPARE(p2.toIpcMap().value(QStringLiteral("inForceDownload")).toInteger(), 30);
         QCOMPARE(p2.toIpcMap().value(QStringLiteral("maxUpload")).toInteger(), 100);
         p2.setAltSpeed(false);
         QCOMPARE(p2.maxUpload(), 100u);

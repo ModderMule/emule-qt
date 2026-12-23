@@ -139,8 +139,8 @@ enum class IpcMsgType : int {
     /// usenetLimitKb, ed2kBudgetKb}. streamToken is empty while the web server is not
     /// listening; the two stream* fields come only while it is (TLS, host for a local player).
     /// The last three are the live download split, effective caps in KB/s with
-    /// every sentinel resolved: 0 only when maxDownloadKb is 0 (unlimited), and a
-    /// cap below maxDownloadKb means the other engine is busy.
+    /// every sentinel resolved: 0 = unlimited (maxDownloadKb is 0 then too). A cap below
+    /// maxDownloadKb: another engine is busy, Usenet's own maximum, or eD2K's UL:DL ratio.
     GetStats             = 180,
     GetPreferences       = 190,
     SetPreferences       = 191,  ///< [key, value, ...]

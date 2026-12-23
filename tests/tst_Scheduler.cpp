@@ -533,6 +533,8 @@ void tst_Scheduler::network_capsInOverlay()
     const uint32 origBtUp = thePrefs.configuredBtMaxUploadKb();
     thePrefs.setBtMaxDownloadKb(1000);
     thePrefs.setBtMaxUploadKb(0);
+    const uint32 origUsenetDown = thePrefs.configuredUsenetMaxDownloadKb();
+    thePrefs.setUsenetMaxDownloadKb(700);
 
     Scheduler scheduler;
     auto e = windowEntry(QStringLiteral("Caps"));
@@ -546,6 +548,8 @@ void tst_Scheduler::network_capsInOverlay()
 
     scheduler.check(true);
     QCOMPARE(thePrefs.scheduledLimits().usenetMaxDownloadKb, std::optional<uint32>(100));
+    QCOMPARE(thePrefs.usenetMaxDownloadKb(), uint32(100));
+    QCOMPARE(thePrefs.configuredUsenetMaxDownloadKb(), uint32(700));
     QCOMPARE(thePrefs.btMaxDownloadKb(), uint32(200));
     QCOMPARE(thePrefs.btMaxUploadKb(), uint32(300));
     QCOMPARE(thePrefs.configuredBtMaxDownloadKb(), uint32(1000));
@@ -553,6 +557,8 @@ void tst_Scheduler::network_capsInOverlay()
 
     scheduler.stop();
     QVERIFY(!thePrefs.scheduledLimits().usenetMaxDownloadKb);
+    QCOMPARE(thePrefs.usenetMaxDownloadKb(), uint32(700));
+    thePrefs.setUsenetMaxDownloadKb(origUsenetDown);
     QCOMPARE(thePrefs.btMaxDownloadKb(), uint32(1000));
     QCOMPARE(thePrefs.btMaxUploadKb(), uint32(0));
 

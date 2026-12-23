@@ -254,6 +254,20 @@ void tst_Ed3kBridge::coordinatorLimitsAndCountsTheNode()
         thePrefs.setMaxDownload(100);
         bw.tick();
         QCOMPARE(a.limits().down, std::uint64_t(100 * 1024));
+
+        // the UL:DL ratio (10x of 50) holds eD2K + ed3k only: hosters keep the whole limit
+        quint64 hosterRate = 0;
+        bw.setHosterDownload([] { return std::pair<bool, quint64>{false, 0}; },
+                             [&hosterRate](quint64 bytes) { hosterRate = bytes; });
+        thePrefs.setMaxDownload(5000);
+        bw.tick();
+        QCOMPARE(thePrefs.maxDownload(), uint32(5000));
+        QCOMPARE(a.limits().down, std::uint64_t(500 * 1024));
+        QVERIFY(bw.snapshot().ed2kDownKb <= 500);
+        QVERIFY(hosterRate > 4000 * 1024);
+        bw.setHosterDownload({}, {});
+        thePrefs.setMaxDownload(100);
+        bw.tick();
     }
     // stopped: the global line, unshared
     QCOMPARE(a.limits().down, std::uint64_t(100 * 1024));

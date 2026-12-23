@@ -1363,6 +1363,9 @@ int main(int argc, char* argv[])
         // handed to us by the OS or the command line.
         const auto onLink = [&linkHandler](const QString& link) { linkHandler.open(link); };
         QObject::connect(logWidget, &eMule::LogWidget::linkActivated, &mainWindow, onLink);
+        QObject::connect(mainWindow.serverPanel(), &eMule::ServerPanel::linkActivated,
+                         &mainWindow, onLink);
+        QObject::connect(&mainWindow, &eMule::MainWindow::linkActivated, &mainWindow, onLink);
         // dropped on the window: same door
         QObject::connect(&mainWindow, &eMule::MainWindow::linkDropped, &mainWindow, onLink);
         QObject::connect(&mainWindow, &eMule::MainWindow::fileDropped, &mainWindow,

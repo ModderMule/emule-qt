@@ -760,15 +760,20 @@ void ExternalLinkHandler::addEd3kFileLinks(const QStringList& links, bool confir
             logWarning(QStringLiteral("Cannot open the ed3k link, no core connection: %1").arg(redactLinkSecret(link)));
         return;
     }
-    // #119: asked as an eD2K link is
+    // #119: asked as an eD2K link is, known and cancelled files included
     if (!confirmed) {
-        QStringList names;
-        for (const QString& link : links)
-            names << ed3kQuery(link).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
-        if (!confirmClickedDownload(tr("ed3k link"), names))
-            return;
-        if (!m_ipc)
-            return;   // gone while the box was open
+        Ed2kLinkImporter::checkEd3kFileLinks(
+            links, m_ipc, m_mainWindow,
+            theUiState.addLinksWithoutConfirm() ? Ed2kLinkImporter::Prompt::Silent : Ed2kLinkImporter::Prompt::Ask,
+            [self = QPointer(this)](const QStringList& wanted) {
+                if (self)
+                    self->addEd3kFileLinks(wanted, true);
+            },
+            [window = m_mainWindow] {
+                if (window && thePrefs.bringToFrontOnLinkClick())
+                    window->restoreWindow();
+            });
+        return;
     }
     // one box for all links not taken, once the last reply is in
     struct Batch {

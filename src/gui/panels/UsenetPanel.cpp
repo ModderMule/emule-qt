@@ -1373,8 +1373,12 @@ void UsenetPanel::updateSummary()
     // Only with a limit set and something to download: otherwise there is no
     // split, and a cap on an idle queue answers a question nobody asked.
     QString splitTip;
+    const qint64 ownCapKb = thePrefs.usenetMaxDownloadKb();
+    const bool ownCapHolds = ownCapKb > 0 && m_usenetLimitKb == ownCapKb;
+    if (active > 0 && ownCapHolds)   // Usenet's own maximum, not another network
+        text += tr(" — limited to %1 KB/s").arg(m_usenetLimitKb);
     if (active > 0 && m_maxDownloadKb > 0) {
-        if (m_usenetLimitKb < m_maxDownloadKb) {
+        if (m_usenetLimitKb < m_maxDownloadKb && !ownCapHolds) {
             text += tr(" — limited to %1 KB/s while eD2K downloads").arg(m_usenetLimitKb);
         }
         splitTip = tr("Download limit %1 KB/s: Usenet up to %2 KB/s, eD2K up to %3 KB/s.\n"

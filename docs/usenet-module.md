@@ -2380,6 +2380,12 @@ BitTorrent sits below both: it is split against eD2K and Usenet together first, 
 split runs on what they get (BitTorrentModule.md, Bandwidth). With BitTorrent idle nothing
 below changes.
 
+`usenetMaxDownloadKb` (0 = none; Options › Usenet › Extended, or the scheduler's Usenet
+download action while it runs) is a hard cap on top of the share.
+
+The UL:DL ratio (`core/prefs/SpeedRules.h`) holds eD2K + ed3k only. `maxDownload` is stored
+as typed, so an upload limit never slows Usenet, BitTorrent or hosters.
+
 `usenetDownloadSharePercent` (default 50) is a **floor while both engines are
 busy, never a cap on an engine whose counterpart is idle.** Each engine reports
 whether it is *active* — structurally, never from its rate, or a throttled engine
