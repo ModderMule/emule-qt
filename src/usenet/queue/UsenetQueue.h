@@ -1056,10 +1056,11 @@ private:
     [[nodiscard]] bool itemDiskBlocked(const ItemRuntime& rt);
     void applyRootProbe(const QString& root, const DiskProbe& probe);
     [[nodiscard]] static bool rootBlocked(const DiskProbe& probe);
-    /// Ends @p rt's extractions without waiting for them and, with @p dir, deletes that folder
-    /// on the pool once they are out of it. The folder is renamed aside now.
-    void releaseWorkDir(ItemRuntime& rt, const QString& dir);
     using ExtractionThreads = std::vector<std::pair<QObject*, QThread*>>;   ///< worker, its thread
+    /// Ends @p rt's extractions without waiting for them; deleteWorkDir() waits and frees them.
+    [[nodiscard]] ExtractionThreads takeExtractions(ItemRuntime& rt);
+    /// Deletes @p dir (empty: none) on the pool once @p runs are out of it, and frees those.
+    /// The folder is renamed aside now.
     static void deleteWorkDir(const QString& dir, ExtractionThreads runs);
     /// A "Move to" on a thread of its own.
     struct MoveJob {
@@ -1614,6 +1615,7 @@ private:
     struct RemovedInPost {
         QString dir;
         std::shared_ptr<UsenetPostTicket> ticket;
+        ExtractionThreads runs;   ///< may still read the folder
     };
     QHash<QString, RemovedInPost> m_removedInPost;
     /// What the job of a removed item left: staged files, the work folder.

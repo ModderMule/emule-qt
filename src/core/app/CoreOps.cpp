@@ -996,22 +996,23 @@ void findSimilarFiles(const QString& name, const QString& subjectHashHex, bool e
     });
 }
 
-void backupConfig(const QString& destParent, QObject* context, std::function<void(const BackupOutcome&)> done)
+void backupConfig(const QString& destParent, bool allowReadable, QObject* context,
+                  std::function<void(const BackupOutcome&)> done)
 {
     // never where others could fetch it
     const QStringList refusedRoots = thePrefs.sharedDirs() + thePrefs.allIncomingDirs() + thePrefs.tempDirs();
     // the latest settings first; queued saves are flushed on the worker
     thePrefs.save();
     QThreadPool::globalInstance()->start([dest = QDir::fromNativeSeparators(destParent.trimmed()),
-                                          configDir = thePrefs.configDir(), refusedRoots,
+                                          configDir = thePrefs.configDir(), refusedRoots, allowReadable,
                                           guard = QPointer(context), done = std::move(done)] {
         BackgroundFileWriter::instance().flush();
-        const auto result = ConfigBackup::run(configDir, dest, refusedRoots);
+        const auto result = ConfigBackup::run(configDir, dest, refusedRoots, allowReadable);
         BackupOutcome out;
         if (result)
-            out = {{}, result->folder, result->files, static_cast<qint64>(result->bytes), result->failed};
+            out = {{}, false, result->folder, result->files, static_cast<qint64>(result->bytes), result->failed};
         else
-            out.error = result.error();
+            out = {result.error().text, result.error().readable, {}, 0, 0, 0};
         QMetaObject::invokeMethod(qApp, [guard, done, out] {
             if (guard)
                 done(out);

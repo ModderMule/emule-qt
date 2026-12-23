@@ -777,6 +777,7 @@ struct BtSession::Impl {
         bool wasAuto = false;
     };
     std::map<QString, Locating> locating;
+    std::function<void()> linksAskedHook;   ///< tests
     quint64 locateRuns = 0;
     /// removed with files, some linked: libtorrent deleted only the part file, these go after
     struct DeleteAfter {
@@ -858,6 +859,8 @@ struct BtSession::Impl {
         l.renaming = true;
         for (const auto& [f, path] : l.links)
             h.rename_file(lt::file_index_t(f), path.toStdString());
+        if (linksAskedHook)
+            linksAskedHook();   // last: it may remove the torrent
     }
     void fileLinked(const QString& id, int file, bool ok)
     {
@@ -2650,6 +2653,9 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     const lt::info_hash_t hashes = d->hashesOf(id);
     const auto leaving = d->rows.find(id);
     const bool complete = leaving != d->rows.end() && isComplete(leaving->second);
+    // links libtorrent has not answered yet may be made already: the originals count as linked
+    if (const auto l = d->locating.find(id); l != d->locating.end() && l->second.renaming)
+        d->located[id].insert(l->second.links.begin(), l->second.links.end());
     d->cancelLocate(id, deleteFiles ? Impl::LocateEnd::RemovedWithFiles : Impl::LocateEnd::Removed);
     d->storageHeld.remove(id);
     lt::remove_flags_t flags = deleteFiles ? lt::session_handle::delete_files : lt::remove_flags_t{};
@@ -2836,6 +2842,11 @@ bool BtSession::recheck(const QString& id)
     }
     h.force_recheck();
     return true;
+}
+
+void BtSession::setLinksAskedHookForTests(std::function<void()> hook)
+{
+    d->linksAskedHook = std::move(hook);
 }
 
 QStringList BtSession::skipDeletedFile(const QString& path)

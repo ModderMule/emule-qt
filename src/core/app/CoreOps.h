@@ -186,6 +186,7 @@ void findSimilarFiles(const QString& name, const QString& subjectHashHex, bool e
 /// What backupConfig() made: the folder, files, bytes and failed copies; error set otherwise.
 struct BackupOutcome {
     QString error;
+    bool readable = false;   ///< refused only because others could read it: allowReadable
     QString folder;
     int files = 0;
     qint64 bytes = 0;
@@ -193,8 +194,10 @@ struct BackupOutcome {
 };
 /// Tools › Backup Config: saves the settings, then copies the config folder into a new dated
 /// folder below @p destParent on a worker. @p done on the main thread, not once @p context went.
-/// No destination in a shared, incoming, category or temp folder.
-void backupConfig(const QString& destParent, QObject* context, std::function<void(const BackupOutcome&)> done);
+/// No destination in a shared, incoming, category or temp folder. @p allowReadable: also where
+/// the copy cannot be closed to others (FAT).
+void backupConfig(const QString& destParent, bool allowReadable, QObject* context,
+                  std::function<void(const BackupOutcome&)> done);
 
 // --- Chat --------------------------------------------------------------------
 

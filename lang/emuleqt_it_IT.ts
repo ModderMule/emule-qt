@@ -13,12 +13,12 @@
         <location line="+50"/>
         <location line="+22"/>
         <location line="+104"/>
-        <location line="+141"/>
+        <location line="+143"/>
         <source>Cannot write %1</source>
         <translation>Impossibile scrivere %1</translation>
     </message>
     <message>
-        <location line="-272"/>
+        <location line="-274"/>
         <source>The core no longer has the file.</source>
         <translation>Il core non ha più il file.</translation>
     </message>
@@ -62,7 +62,7 @@
         <translation>Recupero dei file estratti dal core...</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+77"/>
         <source>Extracted</source>
         <translation>Estratto</translation>
     </message>
@@ -72,7 +72,7 @@
         <translation>Estrai in</translation>
     </message>
     <message>
-        <location line="-397"/>
+        <location line="-399"/>
         <source>Cancel</source>
         <translation>Annulla</translation>
     </message>
@@ -100,7 +100,7 @@
 <context>
     <name>ClientIcons</name>
     <message>
-        <location filename="../src/gui/utils/ClientIcons.cpp" line="+159"/>
+        <location filename="../src/gui/utils/ClientIcons.cpp" line="+173"/>
         <source>ed3k, anonymous key</source>
         <translation>ed3k, chiave anonima</translation>
     </message>
@@ -892,7 +892,7 @@ La Cache HTTP verrà attivata e questa chiave salvata per gli upload.</translati
     <name>MassRenameAction</name>
     <message>
         <location filename="../src/gui/utils/MassRenameAction.cpp" line="+22"/>
-        <location line="+19"/>
+        <location line="+20"/>
         <location line="+12"/>
         <source>Mass Rename</source>
         <translation>Rinomina multipla</translation>
@@ -2841,12 +2841,12 @@ Esiste già un amico con lo stesso indirizzo IP e la stessa porta.</translation>
         <location filename="../src/gui/dialogs/AddNzbUrlDialog.cpp" line="+20"/>
         <location line="+30"/>
         <location line="+31"/>
-        <location line="+73"/>
+        <location line="+75"/>
         <source>Add NZB from URL</source>
         <translation>Aggiungi NZB da URL</translation>
     </message>
     <message>
-        <location line="-132"/>
+        <location line="-134"/>
         <source>NZB URLs:</source>
         <translation>URL NZB:</translation>
     </message>
@@ -2898,7 +2898,7 @@ Esiste già un amico con lo stesso indirizzo IP e la stessa porta.</translation>
 %1</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
         <source>Could not reach the eMule core.</source>
         <translation>Impossibile raggiungere il core di eMule.</translation>
     </message>
@@ -3029,7 +3029,7 @@ Esiste già un amico con lo stesso indirizzo IP e la stessa porta.</translation>
         <translation>Attiva prima I2P in Opzioni &gt; BitTorrent &gt; I2P.</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+184"/>
         <source>Files to download:</source>
         <translation>File da scaricare:</translation>
     </message>
@@ -3069,7 +3069,7 @@ Esiste già un amico con lo stesso indirizzo IP e la stessa porta.</translation>
         <translation type="vanished">Attiva prima I2P in Opzioni &gt; BitTorrent &gt; Connessione.</translation>
     </message>
     <message>
-        <location line="-237"/>
+        <location line="-238"/>
         <source>Not Connected</source>
         <translation>Non connesso</translation>
     </message>
@@ -3139,7 +3139,7 @@ Esiste già un amico con lo stesso indirizzo IP e la stessa porta.</translation>
         </translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>Could not reach the eMule core.</source>
         <translation>Impossibile raggiungere il core di eMule.</translation>
     </message>
@@ -6180,12 +6180,12 @@ La pausa dipende da lui, ad esempio dal suo limite di velocità o perché non gl
         <location line="+26"/>
         <location line="+6"/>
         <location line="+42"/>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Collection</source>
         <translation>Collezione</translation>
     </message>
     <message>
-        <location line="-57"/>
+        <location line="-58"/>
         <source>Please enter a collection name.</source>
         <translation>Inserisci un nome per la collezione.</translation>
     </message>
@@ -6200,7 +6200,7 @@ La pausa dipende da lui, ad esempio dal suo limite di velocità o perché non gl
         <translation>Vuoi sostituire il file esistente?</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Failed to save collection: %1</source>
         <translation>Impossibile salvare la collezione: %1</translation>
     </message>
@@ -8648,12 +8648,12 @@ Creare una nuova chiave anonima?</translation>
     <name>eMule::Ed3kIssuePassDialog</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kSellDialogs.cpp" line="+199"/>
-        <location line="+90"/>
+        <location line="+92"/>
         <source>Issue ed3k Pass</source>
         <translation>Emetti pass ed3k</translation>
     </message>
     <message>
-        <location line="-88"/>
+        <location line="-90"/>
         <source>The pass covers:</source>
         <translation>Il pass copre:</translation>
     </message>
@@ -8733,7 +8733,7 @@ Creare una nuova chiave anonima?</translation>
         <translation>Emetti</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+53"/>
         <source>The pass could not be issued.</source>
         <translation>Impossibile emettere il pass.</translation>
     </message>
@@ -14172,7 +14172,7 @@ Gli acquirenti vedono che non è più in vendita. I pass posseduti funzionano fi
 <context>
     <name>eMule::Ed3kSellTermsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kSellDialogs.cpp" line="-278"/>
+        <location filename="../src/gui/dialogs/Ed3kSellDialogs.cpp" line="-280"/>
         <source>e.g. 4.99 EUR / month</source>
         <translation>ad es. 4,99 EUR / mese</translation>
     </message>
@@ -14559,12 +14559,12 @@ Gli acquirenti vedono che non è più in vendita. I pass posseduti funzionano fi
     <message>
         <location line="+4"/>
         <location line="+53"/>
-        <location line="+587"/>
+        <location line="+589"/>
         <source>Buy Pass...</source>
         <translation>Acquista pass...</translation>
     </message>
     <message>
-        <location line="-638"/>
+        <location line="-640"/>
         <source>Enter Pass...</source>
         <translation>Inserisci pass...</translation>
     </message>
@@ -14649,12 +14649,12 @@ Gli acquirenti vedono che non è più in vendita. I pass posseduti funzionano fi
     </message>
     <message>
         <location line="+1"/>
-        <location line="+615"/>
+        <location line="+617"/>
         <source>Sell...</source>
         <translation>Vendi...</translation>
     </message>
     <message>
-        <location line="-614"/>
+        <location line="-616"/>
         <source>Sells this channel as a paid subscription: every segment is sealed, viewers need a pass.</source>
         <translation>Vende questo canale come abbonamento a pagamento: ogni segmento è sigillato, gli spettatori hanno bisogno di un pass.</translation>
     </message>
@@ -14893,7 +14893,7 @@ Usare questo pass? Altrimenti viene conservato inutilizzato; puoi usarlo in segu
         </translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+17"/>
         <source>Enter ed3k Pass</source>
         <translation>Inserisci pass ed3k</translation>
     </message>
@@ -15037,13 +15037,13 @@ Usare questo pass? Altrimenti viene conservato inutilizzato; puoi usarlo in segu
         <translation>Sfoglia...</translation>
     </message>
     <message>
-        <location line="-967"/>
-        <location line="+1344"/>
+        <location line="-969"/>
+        <location line="+1346"/>
         <source>ed3k Folders</source>
         <translation>Cartelle ed3k</translation>
     </message>
     <message>
-        <location line="-1312"/>
+        <location line="-1314"/>
         <source>Browse only: new files of the folder are listed, nothing downloads until you tick it.
 Download automatically: new files of the chosen file types download as they come.</source>
         <translation>Solo sfoglia: i nuovi file della cartella vengono elencati, nulla viene scaricato finché non lo selezioni.
@@ -15055,7 +15055,7 @@ Scarica automaticamente: i nuovi file dei tipi scelti vengono scaricati appena a
         <translation>Cartelle</translation>
     </message>
     <message>
-        <location line="+673"/>
+        <location line="+675"/>
         <source>Follow this ed3k folder?</source>
         <translation>Seguire questa cartella ed3k?</translation>
     </message>
@@ -15104,7 +15104,7 @@ ffmpeg … -f hls -hls_segment_type fmp4 -hls_time 2 -hls_list_size 6 live.m3u8<
         <translation>Cartella:</translation>
     </message>
     <message>
-        <location line="-952"/>
+        <location line="-954"/>
         <source>New files:</source>
         <translation>Nuovi file:</translation>
     </message>
@@ -15144,7 +15144,7 @@ Scarica automaticamente: i nuovi file dei tipi scelti vengono scaricati appena a
         <translation>Solo sfoglia</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+121"/>
         <source>Browse only: the files are listed, nothing downloads until you tick it</source>
         <translation>Solo sfoglia: i file sono elencati, nulla viene scaricato finché non lo spunti</translation>
     </message>
@@ -17701,11 +17701,12 @@ Verso di esso: %2</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+66"/>
         <source>Default</source>
         <translation>Predefinito</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="-8"/>
         <source>On</source>
         <translation>Attivo</translation>
     </message>
@@ -17715,7 +17716,7 @@ Verso di esso: %2</translation>
         <translation>Disattivato</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>As its package (%1)</source>
         <translation>Come il suo pacchetto (%1)</translation>
     </message>
@@ -17992,7 +17993,7 @@ Verso di esso: %2</translation>
     </message>
     <message>
         <location line="-30"/>
-        <location filename="../src/gui/panels/HosterPriority.h" line="-6"/>
+        <location filename="../src/gui/panels/HosterPriority.h" line="-8"/>
         <source>Find links on ed3k</source>
         <translation>Cerca i link su ed3k</translation>
     </message>
@@ -22701,13 +22702,13 @@ Inviare comunque?</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2041"/>
+        <location line="+2063"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Disconnesso</translation>
     </message>
     <message>
-        <location line="-2020"/>
+        <location line="-2042"/>
         <source>Kad: Connected</source>
         <translation>Kad: Connesso</translation>
     </message>
@@ -22723,7 +22724,7 @@ Inviare comunque?</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1945"/>
+        <location line="+1967"/>
         <location line="+64"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Disconnesso</translation>
@@ -22796,7 +22797,7 @@ Attivali in Opzioni → ed3k → Hoster, poi riprova.</translation>
         <translation type="vanished">Apri cartella in arrivo...</translation>
     </message>
     <message>
-        <location line="-2225"/>
+        <location line="-2247"/>
         <source>Import Downloads (eM,eD,ON)...</source>
         <translation>Importa download (eM,eD,ON)...</translation>
     </message>
@@ -23071,18 +23072,18 @@ Router: %6</translation>
     </message>
     <message>
         <location line="+55"/>
-        <location line="+1729"/>
+        <location line="+1751"/>
         <source>Up: %1</source>
         <translation>Inv: %1</translation>
     </message>
     <message>
-        <location line="-1728"/>
-        <location line="+1734"/>
+        <location line="-1750"/>
+        <location line="+1756"/>
         <source>Down: %1</source>
         <translation>Ric: %1</translation>
     </message>
     <message>
-        <location line="-1688"/>
+        <location line="-1710"/>
         <source>Connected</source>
         <translation>Connesso</translation>
     </message>
@@ -23305,24 +23306,34 @@ Abilitala in Opzioni → Interfaccia web, poi riprova.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2141"/>
+        <location line="+2163"/>
         <source>Open Options</source>
         <translation>Apri opzioni</translation>
     </message>
     <message>
-        <location line="-2053"/>
-        <location line="+14"/>
+        <location line="-2075"/>
+        <location line="+20"/>
+        <location line="+16"/>
         <location line="+14"/>
         <source>Backup Config</source>
         <translation>Backup della configurazione</translation>
     </message>
     <message>
-        <location line="-23"/>
+        <location line="-45"/>
         <source>Backup Config: folder for the backup</source>
         <translation>Backup della configurazione: cartella per il backup</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+16"/>
+        <source>The backup holds your keys and passwords, and this drive cannot protect them: anybody who gets hold of it can read them.
+
+Back up to %1 anyway?</source>
+        <translation>Il backup contiene le tue chiavi e password, e questa unità non può proteggerle: chiunque ne entri in possesso può leggerle.
+
+Eseguire comunque il backup in %1?</translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>The backup failed: %1</source>
         <translation>Il backup non è riuscito: %1</translation>
     </message>
@@ -23544,7 +23555,7 @@ Attivalo in Opzioni → BitTorrent, poi riprova.</translation>
         <translation>Link eD2K</translation>
     </message>
     <message>
-        <location line="-2410"/>
+        <location line="-2432"/>
         <source>Up: %1 (%2)</source>
         <translation>Inv: %1 (%2)</translation>
     </message>
@@ -23559,7 +23570,7 @@ Attivalo in Opzioni → BitTorrent, poi riprova.</translation>
         <translation>&amp;Apri cartella in arrivo...</translation>
     </message>
     <message>
-        <location line="+1011"/>
+        <location line="+1033"/>
         <source>Not connected to the core
 Double-click to reconnect</source>
         <translation>Non connesso al core
@@ -24491,25 +24502,26 @@ Scaricarlo di nuovo?</translation>
     <message>
         <location line="+43"/>
         <location line="+90"/>
-        <location line="+24"/>
+        <location line="+26"/>
+        <location line="+9"/>
         <location line="+29"/>
         <source>Could not download &quot;%1&quot;: %2</source>
         <translation>Impossibile scaricare «%1»: %2</translation>
     </message>
     <message>
-        <location line="-123"/>
-        <location line="+153"/>
+        <location line="-134"/>
+        <location line="+164"/>
         <source>Could not write %1: %2</source>
         <translation>Impossibile scrivere %1: %2</translation>
     </message>
     <message>
-        <location line="-150"/>
-        <location line="+153"/>
+        <location line="-161"/>
+        <location line="+164"/>
         <source>Saved %1</source>
         <translation>%1 salvato</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-157"/>
         <location line="+24"/>
         <source>Could not fetch the links of &quot;%1&quot;: %2</source>
         <translation>Impossibile recuperare i link di &quot;%1&quot;: %2</translation>
@@ -24529,7 +24541,7 @@ Scaricarlo di nuovo?</translation>
         </translation>
     </message>
     <message>
-        <location line="+253"/>
+        <location line="+264"/>
         <location line="+20"/>
         <source>Not connected to the core.</source>
         <translation>Non connesso al core.</translation>
@@ -24542,17 +24554,17 @@ Scaricarlo di nuovo?</translation>
         </translation>
     </message>
     <message>
-        <location line="-270"/>
+        <location line="-281"/>
         <source>Could not add the links of &quot;%1&quot;: downloads from hosters are off.</source>
         <translation>Impossibile aggiungere i link di &quot;%1&quot;: i download dagli hoster sono disattivati.</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+36"/>
         <source>Could not add &quot;%1&quot;: the torrent is empty.</source>
         <translation>Impossibile aggiungere &quot;%1&quot;: il torrent è vuoto.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+26"/>
         <source>Could not open &quot;%1&quot;: downloads from hosters are off.</source>
         <translation>Impossibile aprire &quot;%1&quot;: i download dagli hoster sono disattivati.</translation>
     </message>

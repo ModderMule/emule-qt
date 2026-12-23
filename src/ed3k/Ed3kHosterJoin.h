@@ -808,7 +808,8 @@ private:
     void forgetRoot(Entry& e);
     /// Its last link is gone (or no plugin takes it), but a record named the file:
     /// on from ed3k users alone. false: not such an item.
-    bool goEd3kOnly(Entry& e);
+    /// Refused for a rootless item with bytes of its link kept, unless @p linkGone: a root drops them.
+    bool goEd3kOnly(Entry& e, bool linkGone = false);
     /// linkAsk when a stream is free; else Queued and tried by the tick.
     void askOpen(Entry& e);
     /// Queued until a stream of its hoster is free; a peer's link elsewhere goes meanwhile.

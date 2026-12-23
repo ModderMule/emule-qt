@@ -4,10 +4,12 @@
 #include "TestHelpers.h"
 
 #include "app/ConfigBackup.h"
+#include "utils/OwnerOnly.h"
 #include "utils/BackgroundFileWriter.h"
 
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -39,6 +41,7 @@ private slots:
     void refusesAFolderInsideTheConfig();
     void refusesFoldersOthersCanRead();
     void theFolderIsTheOwnersOnly();
+    void refusesAFolderItCannotClose();
     void refusesAMissingFolder();
     void skipRules();
     void saveKeepsThePreviousFileAsBak();
@@ -58,7 +61,7 @@ void tst_ConfigBackup::copiesTheProfileWithoutLogsAndCaches()
     put(cfg.filePath(QStringLiteral("crashes/a.dmp")), "x");
 
     const auto out = ConfigBackup::run(cfg.path(), dest.path());
-    QVERIFY2(out.has_value(), qPrintable(out ? QString() : out.error()));
+    QVERIFY2(out.has_value(), qPrintable(out ? QString() : out.error().text));
     QCOMPARE(out->files, 3);
     QCOMPARE(out->failed, 0);
     const QDir b(out->folder);
@@ -105,17 +108,39 @@ void tst_ConfigBackup::refusesFoldersOthersCanRead()
 
 void tst_ConfigBackup::theFolderIsTheOwnersOnly()
 {
-#ifdef Q_OS_WIN
-    QSKIP("Unix permissions");
-#endif
     QTemporaryDir cfg;
     QTemporaryDir dest;
     put(cfg.filePath(QStringLiteral("preferences.yml")), "a: 1\n");
     const auto out = ConfigBackup::run(cfg.path(), dest.path());
     QVERIFY(out.has_value());
-    const auto others = QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup
-        | QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
-    QVERIFY(!(QFileInfo(out->folder).permissions() & others));
+    QVERIFY(isOwnerOnly(out->folder));
+}
+
+/// its access cannot be set: refused, no secret copied and no folder left; made when allowed
+void tst_ConfigBackup::refusesAFolderItCannotClose()
+{
+#ifndef Q_OS_WIN
+    QSKIP("Windows ACLs");
+#else
+    QTemporaryDir cfg;
+    QTemporaryDir dest;
+    put(cfg.filePath(QStringLiteral("preferences.yml")), "a: 1\n");
+    // OWNER RIGHTS: what is made in it cannot have its DACL changed, not even by its owner
+    QCOMPARE(QProcess::execute(QStringLiteral("icacls"), {QDir::toNativeSeparators(dest.path()), QStringLiteral("/deny"),
+                                                          QStringLiteral("*S-1-3-4:(OI)(CI)(IO)(WDAC)")}), 0);
+    const auto out = ConfigBackup::run(cfg.path(), dest.path());
+    QVERIFY(!out.has_value());
+    QVERIFY(out.error().readable);
+    QVERIFY(QDir(dest.path()).isEmpty());
+
+    const auto allowed = ConfigBackup::run(cfg.path(), dest.path(), {}, true);
+    QVERIFY2(allowed.has_value(), qPrintable(allowed ? QString() : allowed.error().text));
+    QCOMPARE(slurp(QDir(allowed->folder).filePath(QStringLiteral("preferences.yml"))), QByteArray("a: 1\n"));
+    // allowed says nothing about the folders never backed up to
+    const auto shared = ConfigBackup::run(cfg.path(), dest.path(), {dest.path()}, true);
+    QVERIFY(!shared.has_value());
+    QVERIFY(!shared.error().readable);
+#endif
 }
 
 void tst_ConfigBackup::refusesAMissingFolder()

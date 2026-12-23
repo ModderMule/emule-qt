@@ -199,6 +199,10 @@ struct UsenetPostTicket {
 /// sanitized and folded, to compare names of the NZB with names on disk.
 [[nodiscard]] QString par2SetName(const QString& par2Name);
 
+/// What par2 moved aside in @p run over @p dir: deleted after a good one. After a failed or
+/// cancelled one each goes back, unless the file now under its name is whole.
+void settlePar2Backups(const Par2Result& run, const QString& dir);
+
 struct UsenetPostResult {
     QString itemId;
     bool success = false;

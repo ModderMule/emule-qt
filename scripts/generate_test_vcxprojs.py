@@ -131,7 +131,7 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
       <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
         <ClCompile>
           <AdditionalIncludeDirectories>{includes}..;..\\..\\src;..\\..\\src\\core;..\\..\\external\\specialdlp\\include;..\\..\\src\\core\\GeneratedFiles\\enodemeta_proto;..\\..\\src\\ipc;..\\..\\src\\usenet;..\\..\\src\\indexer;..\\..\\src\\vcpkg_installed\\x64-windows\\include;..\\..\\src\\vcpkg_installed\\x64-windows\\include\\miniupnpc;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-          <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 %(AdditionalOptions)</AdditionalOptions>
+          <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458{bigobj} %(AdditionalOptions)</AdditionalOptions>
           <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
           <BrowseInformation>false</BrowseInformation>
           <DebugInformationFormat>None</DebugInformationFormat>
@@ -186,7 +186,7 @@ VCXPROJ_TEMPLATE = textwrap.dedent("""\
       <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
         <ClCompile>
           <AdditionalIncludeDirectories>{includes}..;..\\..\\src;..\\..\\src\\core;..\\..\\external\\specialdlp\\include;..\\..\\src\\core\\GeneratedFiles\\enodemeta_proto;..\\..\\src\\ipc;..\\..\\src\\usenet;..\\..\\src\\indexer;..\\..\\src\\vcpkg_installed\\x64-windows\\include;..\\..\\src\\vcpkg_installed\\x64-windows\\include\\miniupnpc;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-          <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458 %(AdditionalOptions)</AdditionalOptions>
+          <AdditionalOptions>-Zc:rvalueCast -Zc:inline -Zc:strictStrings -Zc:throwingNew -permissive- -Zc:__cplusplus -Zc:externConstexpr -utf-8 -w34100 -w34189 -w44996 -w44456 -w44457 -w44458{bigobj} %(AdditionalOptions)</AdditionalOptions>
           <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
           <BrowseInformation>false</BrowseInformation>
           <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
@@ -308,6 +308,9 @@ ED3K_EXTRAS = TestExtras(
 # Only what tests/CMakeLists.txt can't give: paths of built files, .sln deps and folders.
 # Sources, include dirs and module libs need no entry here.
 CORED = "EMULECORED_PATH=../../bin/$(Configuration)/emulecored.exe;"
+# over MSVC's 2^16 sections (C1128); CMake sets /bigobj for them too
+BIGOBJ_TESTS = {"tst_Ed3kHoster"}
+
 TEST_EXTRAS: dict[str, TestExtras] = {
     # loads the real specialdlp.dll from the build tree (CMake: $<TARGET_FILE:specialdlp>)
     "tst_Dlp": TestExtras(defines='SPECIALDLP_LIB_PATH="../../../bin/$(Configuration)/specialdlp.dll";',
@@ -554,6 +557,7 @@ def generate_vcxproj(name: str) -> str:
         defines=extras.defines,
         moc_defines=moc_defines(name, extras.defines),
         libs=extras.libs,
+        bigobj=" /bigobj" if name in BIGOBJ_TESTS else "",
         qt_modules=DEFAULT_QT_MODULES + (";widgets" if extras.widgets else ""),
         sources=sources_xml(extras),
     ).rstrip("\r\n")

@@ -2298,7 +2298,9 @@ QList<ListedFile> SharedFileList::scanDirectory(const QString& dir)
         }
 #endif
         // a link to a key or the preferences: its own folder is clean, the target's is not
-        if (fi.isSymLink() && holdsAppSecrets(thePrefs.configDir(), QFileInfo(fi.canonicalFilePath()).path()))
+        // (sharedDirectory set: a shell link's target, no link itself any more)
+        if ((fi.isSymLink() || !sharedDirectory.isEmpty())
+            && holdsAppSecrets(thePrefs.configDir(), QFileInfo(fi.canonicalFilePath()).path()))
             continue;
         // after link resolving: ".lnk" in the list must not kill resolveShellLinks (Windows)
         if (Preferences::hasSkippedExtension(fi.fileName(), skippedExts))
@@ -3787,12 +3789,18 @@ SharedFileList::DirListings SharedFileList::listByVolume(const QStringList& dirs
 
 void SharedFileList::requestSingleStats()
 {
-    diskWorker()->run(QStringLiteral("singles"), [this, files = m_singleSharedFiles]() -> ShareDiskApply {
+    diskWorker()->run(QStringLiteral("singles"), [this, files = m_singleSharedFiles, configDir = thePrefs.configDir()]() -> ShareDiskApply {
         QHash<QString, std::optional<DiskEntry>> stats;
+        // shared before the config folder was closed, or a link into it: a known file joins unasked
+        QHash<QString, bool> secretDirs;
+        const auto isSecret = [&](const QString& dir) {
+            const auto it = secretDirs.constFind(dir);
+            return it != secretDirs.cend() ? *it : *secretDirs.insert(dir, holdsAppSecrets(configDir, dir));
+        };
         for (auto file = files.cbegin(); file != files.cend(); ++file) {
             const QFileInfo fi(file.value());
             std::optional<DiskEntry> entry;
-            if (!fi.isShortcut() && isShareableFile(fi))
+            if (!fi.isShortcut() && isShareableFile(fi) && !isSecret(fi.canonicalPath()))
                 entry = DiskEntry{fi.absolutePath(), fi.fileName(), {}, static_cast<uint64>(fi.size()),
                                   static_cast<time_t>(fi.lastModified().toSecsSinceEpoch())};
             stats.insert(file.key(), std::move(entry));

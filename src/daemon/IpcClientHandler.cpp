@@ -3902,9 +3902,12 @@ void IpcClientHandler::handleImportLegacyProfile(const IpcMessage& msg)
 
 void IpcClientHandler::handleBackupConfig(const IpcMessage& msg)
 {
-    ops::backupConfig(msg.fieldString(0), this, [this, seqId = msg.seqId()](const ops::BackupOutcome& out) {
+    ops::backupConfig(msg.fieldString(0), msg.fieldBool(1), this,
+                      [this, seqId = msg.seqId()](const ops::BackupOutcome& out) {
         if (!out.error.isEmpty()) {
-            sendMessage(IpcMessage::makeResult(seqId, false, out.error));
+            IpcMessage resp = IpcMessage::makeResult(seqId, false, out.error);
+            resp.append(out.readable);
+            sendMessage(std::move(resp));
             return;
         }
         sendMessage(IpcMessage::makeResult(seqId, true,

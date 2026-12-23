@@ -68,7 +68,7 @@ constexpr int kMaxWriteFailures = 3;
 /// tick runs four times a second and QStorageInfo is a syscall; the answer does
 /// not change that fast.
 constexpr int kDiskCheckIntervalMs = 2000;
-/// A work folder on its way out (releaseWorkDir)
+/// A work folder on its way out (deleteWorkDir)
 constexpr QLatin1StringView kRemovingSuffix{".removing"};
 /// The sweep of part files without an item waits this long after the start, at random
 constexpr int kPartSweepMinSecs = 2 * 60;
@@ -765,7 +765,9 @@ bool UsenetQueue::removeItem(const QString& id, bool deleteFiles)
         if (const ItemRuntime& rt = *m_items.at(size_t(i));
             rt.postRunning && !rt.publishing && m_postProcessor && rt.postTicket) {
             rt.postTicket->cancel = true;
-            m_removedInPost.insert(id, {std::exchange(dir, QString()), rt.postTicket});
+            // its previews too: was dropped here, a file they had open kept the folder (Windows)
+            m_removedInPost.insert(id, {std::exchange(dir, QString()), rt.postTicket,
+                                        takeExtractions(*m_items.at(size_t(i)))});
         }
         // Its folder is being copied elsewhere: both go once that ended (moveDone)
         if (deleteFiles) {
@@ -785,7 +787,7 @@ bool UsenetQueue::removeItem(const QString& id, bool deleteFiles)
         // except it is ours to join: it blocks in a read of a directory that is
         // about to be deleted.
         // was: both joined and the folder deleted here, seconds for a big release
-        releaseWorkDir(*m_items.at(size_t(i)), dir);
+        deleteWorkDir(dir, takeExtractions(*m_items.at(size_t(i))));
         // Recorded before the erase, while the item is still readable. A release
         // that finished and is only now being cleared is still Downloaded —
         // record() keeps that, so clearing a row cannot read back as giving up.
@@ -4705,7 +4707,7 @@ void UsenetQueue::dropPostLeftovers(const RemovedInPost& removed)
                 QFile::remove(f.stagedPath);
         });
     }
-    deleteWorkDir(removed.dir, {});
+    deleteWorkDir(removed.dir, removed.runs);
 }
 
 void UsenetQueue::startPublish(ItemRuntime& rt, const UsenetPostResult& result, const QStringList& probe)
@@ -6567,7 +6569,7 @@ bool UsenetQueue::rootBlocked(const DiskProbe& probe)
     return !probe.free || qint64(*probe.free) < qint64(thePrefs.minFreeDiskSpace());
 }
 
-void UsenetQueue::releaseWorkDir(ItemRuntime& rt, const QString& dir)
+UsenetQueue::ExtractionThreads UsenetQueue::takeExtractions(ItemRuntime& rt)
 {
     ExtractionThreads runs;
     const auto release = [this, &runs](auto& run, int& counter) {
@@ -6588,7 +6590,7 @@ void UsenetQueue::releaseWorkDir(ItemRuntime& rt, const QString& dir)
     rt.directUnpack.clear();
     release(rt.encryptedPreview, m_encryptedPreviewRuns);
     rt.encryptedPreview.rerunWanted = false;
-    deleteWorkDir(dir, std::move(runs));
+    return runs;
 }
 
 void UsenetQueue::deleteWorkDir(const QString& dir, ExtractionThreads runs)

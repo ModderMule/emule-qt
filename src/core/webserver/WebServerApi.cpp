@@ -372,12 +372,15 @@ void WebServer::buildApiTable()
                             "(preferences, identity keys, credits, known files, download, torrent, Usenet "
                             "and hoster state) into a new folder eMuleQt-config-<date> below folder. Logs, "
                             "temp files and what is downloaded again are left out. The copy holds "
-                            "secrets: pick a folder only you can read. failed: files that could not be "
-                            "copied (busy).");
+                            "secrets: 422 where it cannot be closed to others (a FAT or exFAT drive), "
+                            "unless allowReadable is true. failed: files that could not be copied "
+                            "(busy).");
         op.flags = NoMcpWrite;   // the copy holds every secret
         op.params = {bodyStr(s("folder"), s("Existing, writable folder on the core's disk, outside the "
                                             "config folder and any shared, incoming, category or temp "
-                                            "folder.")).req().range(1, 4096)};
+                                            "folder.")).req().range(1, 4096),
+                     bodyBool(s("allowReadable"), s("Back up even where anybody with access to the drive "
+                                                    "can read the keys and passwords.")).def(false)};
         op.resultSchema = schemaObject({
             {s("folder"), schemaString(s("The backup folder made."))},
             {s("files"), schemaInteger(s("Files copied."))},
@@ -389,7 +392,8 @@ void WebServer::buildApiTable()
             promise->start();
             QFuture<Result> future = promise->future();
             logInfo(QStringLiteral("Config backup requested over the REST API"));
-            ops::backupConfig(c.str(L("folder")), this, [promise](const ops::BackupOutcome& out) {
+            ops::backupConfig(c.str(L("folder")), c.flag(L("allowReadable")), this,
+                              [promise](const ops::BackupOutcome& out) {
                 promise->addResult(out.error.isEmpty()
                     ? ok(QJsonObject{{s("folder"), out.folder}, {s("files"), out.files},
                                      {s("bytes"), out.bytes}, {s("failed"), out.failed}})

@@ -147,7 +147,8 @@ Shared files, more:
 folder copied into a new `eMuleQt-config-<date>` below it (`folder`, `files`, `bytes`, `failed`);
 `422` when the folder is missing, not writable or inside the config folder or any shared,
 incoming, category or temp folder. The copy holds keys and passwords: it is made readable by its
-owner only (not on Windows), and the call is no MCP tool.
+owner only, and the call is no MCP tool. Where that is not possible (FAT, exFAT) also `422`, unless
+`allowReadable` is `true`: then anybody with the drive can read them.
 
 Added for the web pages, open to any API client:
 

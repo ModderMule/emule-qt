@@ -43,6 +43,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThreadPool>
 #include <QStandardPaths>
 #include <QProcess>
 
@@ -1590,6 +1591,72 @@ private slots:
                 ++kept;
             }
         QCOMPARE(kept, 1);
+    }
+
+    /// bytes a failed link left are kept for its resume: a record found later never drops them
+    void relook_keepsThePartialFile_data()
+    {
+        QTest::addColumn<QString>("url");
+        QTest::addColumn<int>("state");
+        QTest::addColumn<int>("reason");
+        QTest::newRow("failed") << QStringLiteral("https://fake.example/s/part") << int(Ed3kHosterJoin::State::Failed)
+                                << int(Ed3kHosterJoin::Reason::EndedEarly);
+        QTest::newRow("no plugin") << QStringLiteral("https://other.example/s/part") << int(Ed3kHosterJoin::State::NoResolver)
+                                   << int(Ed3kHosterJoin::Reason::NoPlugin);
+    }
+    void relook_keepsThePartialFile()
+    {
+        using S = Ed3kHosterJoin::State;
+        QFETCH(const QString, url);
+        QFETCH(const int, state);
+        QFETCH(const int, reason);
+        const std::uint64_t kept = 1024 * 1024;
+        const QString dead = QStringLiteral("https://fake.example/s/dead2");
+        SameNet net;
+        Rig r;
+        r.resolver.data = content(3 * 1024 * 1024 + 77);
+        r.resolver.openGone = true;
+        const QString temp = r.tmp.filePath(QStringLiteral("temp"));
+        const QString partPath = QDir(temp).filePath(QStringLiteral("00000000000000c1.hoster.part"));
+        QVERIFY(QDir().mkpath(temp));
+        QFile part(partPath);
+        QVERIFY(part.open(QIODevice::WriteOnly) && part.write(r.resolver.data.left(qsizetype(kept))) == qint64(kept));
+        part.close();
+        const QJsonObject o{{QStringLiteral("format"), QStringLiteral("ed3k-hoster-met")},
+                            {QStringLiteral("v"), 1},
+                            {QStringLiteral("url"), url},
+                            {QStringLiteral("host"), QUrl(url).host()},
+                            {QStringLiteral("name"), QStringLiteral("movie.bin")},
+                            {QStringLiteral("size"), qint64(r.resolver.data.size())},
+                            {QStringLiteral("state"), state},
+                            {QStringLiteral("reason"), reason},
+                            {QStringLiteral("wholeAt"), qint64(kept)}};
+        QFile met(partPath + QStringLiteral(".met"));
+        QVERIFY(met.open(QIODevice::WriteOnly) && met.write(QJsonDocument(o).toJson()) > 0);
+        met.close();
+
+        QVERIFY(net.start(r));
+        r.join->setRelookMsForTests(1000);
+        const quint32 id = idOf(*r.join, url);
+        QVERIFY(id != 0);
+        QTRY_COMPARE_WITH_TIMEOUT(int(r.state(id)), state, 20000);
+        QVERIFY(net.join(r));
+        QVERIFY(net.publish(url, r.resolver.data) && net.publish(dead, r.resolver.data));
+        // one with nothing kept goes on in ed3k: the lookups run
+        const auto d = r.join->addLinks(dead);
+        QTRY_COMPARE_WITH_TIMEOUT(r.join->item(d[0])->reason, Ed3kHosterJoin::Reason::Ed3kOnly, 25000);
+        QTest::qWait(4000);   // several looks' time
+        QCOMPARE(int(r.state(id)), state);
+        QCOMPARE(r.join->item(id)->done, kept);
+        QVERIFY(r.join->item(id)->rootHex.isEmpty());
+        QCOMPARE(QFileInfo(partPath).size(), qint64(kept));
+        if (r.state(id) != S::Failed)
+            return;
+        // and the link goes on there
+        r.resolver.openGone = false;
+        r.join->resume(id);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(id), S::Complete, 60000);
+        QCOMPARE(r.resolver.lastHave, kept);
     }
 
     /// unfinished downloads are looked up again: a dead link goes on in ed3k, one that waits for
@@ -4482,7 +4549,8 @@ private slots:
                         ++wrong;
             });
             r.join->start();
-            QTRY_VERIFY_WITH_TIMEOUT(r.join->isStarted(), 20000);
+            // started with the first batch, the rest still comes in
+            QTRY_VERIFY_WITH_TIMEOUT(r.join->isStarted() && !r.join->metsLoading(), 20000);
             QVERIFY(checks > 0);
             QCOMPARE(wrong, 0);
             QCOMPARE(sawAll > 0, expectAll);
@@ -4698,6 +4766,57 @@ private slots:
         QCOMPARE(files.size(), qsizetype(kFiles));
         eMule::BackgroundFileWriter::instance().flush();
         QVERIFY(QDir(temp).entryList({QStringLiteral("*.hoster.part*")}, QDir::Files).isEmpty());
+    }
+
+    /// a link without a root, read whole, and a quit while its file goes to incoming on a slow
+    /// volume: the next start places it, the hoster is not asked again
+    void finish_quitWhileMovingKeepsTheFile()
+    {
+        const auto fast = qScopeGuard([was = Ed3kHosterJoin::setSlowDiskForTests(true)] {
+            (void)Ed3kHosterJoin::setSlowDiskForTests(was);
+        });
+        Rig r;
+        QVERIFY(r.start(true));
+        // the pool taken as the move starts, so it never runs: a quit in the middle of a copy
+        auto* pool = QThreadPool::globalInstance();
+        QSemaphore go;
+        int blocked = 0;
+        const auto unblock = qScopeGuard([&] {
+            go.release(blocked);
+            pool->waitForDone();
+        });
+        QObject::connect(r.join.get(), &Ed3kHosterJoin::itemChanged, r.join.get(), [&](quint32 id) {
+            if (blocked > 0 || r.join->item(id)->movePermille < 0)
+                return;
+            blocked = pool->maxThreadCount();
+            for (int i = 0; i < blocked; ++i)
+                pool->start([&go] { go.acquire(); }, 100);
+        });
+        const QString url = QStringLiteral("https://fake.example/f/quit");
+        QCOMPARE(r.join->addLinks(url).size(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(blocked > 0, 60000);
+        const int opens = r.resolver.opens;
+        r.join->stop();
+        r.join.reset();
+        pool->clear();   // the move
+        go.release(blocked);
+        blocked = 0;
+        pool->waitForDone();
+        eMule::BackgroundFileWriter::instance().flush();
+        const QDir temp(r.tmp.filePath(QStringLiteral("temp")));
+        QCOMPARE(temp.entryList({QStringLiteral("*.hoster.part")}, QDir::Files).size(), qsizetype(1));
+
+        r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+        r.join->setResolver(&r.resolver);
+        r.join->setConfig(r.prefs, temp.path(), r.tmp.filePath(QStringLiteral("incoming")));
+        r.join->start();
+        const quint32 id = idOf(*r.join, url);
+        QVERIFY(id != 0);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(id), Ed3kHosterJoin::State::Complete, 30000);
+        QCOMPARE(r.resolver.opens, opens);
+        QFile f(r.join->item(id)->file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), r.resolver.data);
     }
 
     /// a slow volume: listing an archive's folder and deleting its volumes run on workers; the

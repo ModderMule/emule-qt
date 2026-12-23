@@ -162,8 +162,9 @@ void BtSettingsMap::dropDhtNames(lt::add_torrent_params& atp)
 {
     std::erase_if(atp.dht_nodes, [](const auto& node) {
         lt::error_code ec;
-        (void)lt::make_address(node.first, ec);
-        return bool(ec);
+        const auto addr = lt::make_address(node.first, ec);
+        // Windows takes short forms too: "10" is 0.0.0.10 there
+        return ec || (addr.is_v4() && addr.to_string() != node.first);
     });
 }
 
