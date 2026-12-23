@@ -4310,7 +4310,7 @@ void MainWindow::updateNetworkPaneTexts()
     QStatusBar* sb = statusBar();
     const std::pair<QLabel*, const QString*> panes[] = {
         {m_statusEd2k, &m_ed2kPaneText}, {m_statusKad, &m_kadPaneText}, {m_statusEd3k, &m_ed3kPaneText}};
-    // full states fit when every other pane keeps its minimum (info panes clip first)
+    // full states only while every info pane shows its whole text, else short names first (#350)
     int need = 0;
     for (QWidget* w : sb->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
         if (!w->isVisibleTo(sb))
@@ -4323,13 +4323,15 @@ void MainWindow::updateNetworkPaneTexts()
             need += fm.horizontalAdvance(*it->second) + frame;
             continue;
         }
-        const auto policy = w->sizePolicy().horizontalPolicy();
-        need += w->minimumWidth() > 0 ? w->minimumWidth()
-              : policy == QSizePolicy::Ignored ? 0
-              : (policy & QSizePolicy::ShrinkFlag) ? w->minimumSizeHint().width()
-              : w->sizeHint().width();
+        // the message clips by design: only its minimum counts, whatever its length
+        need += w == m_statusMsg ? w->minimumWidth()
+                                 : std::max(w->minimumWidth(), std::min(w->sizeHint().width(), w->maximumWidth()));
     }
+    // some slack before going back to full: the rates change width every second
+    if (!m_networkPanesFull)
+        need += sb->fontMetrics().averageCharWidth() * 6;
     const bool full = need <= sb->width();
+    m_networkPanesFull = full;
     const QString names[] = {QStringLiteral("eD2K"), QStringLiteral("Kad"), QStringLiteral("ed3k")};
     for (std::size_t i = 0; i < std::size(panes); ++i) {
         const QString& text = full && !panes[i].second->isEmpty() ? *panes[i].second : names[i];

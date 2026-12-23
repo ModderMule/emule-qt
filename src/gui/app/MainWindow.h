@@ -438,9 +438,9 @@ private:
     void setupStatusBar();
     /// A status bar pane: 16 px icon and @p label (made here)
     QWidget* addStatusPane(const QString& icon, QLabel*& label);
-    /// Info pane text: clipped first when the status bar is short of width
+    /// Info pane text: clipped once the network panes are down to their short names
     static void shrinkableStatusLabel(QLabel* label);
-    /// eD2K/Kad/ed3k panes: full state when the status bar has room, else the network name
+    /// eD2K/Kad/ed3k panes: full state while the info panes fit unclipped, else the network name
     void updateNetworkPaneTexts();
     /// m_statusFreeSpace for the current page: torrent, Usenet, hoster or incoming folder
     void updateFreeSpaceLabel();
@@ -579,6 +579,7 @@ private:
     QLabel* m_statusEd3k = nullptr;   ///< ed3k node, hidden while off
     Ed3kStatusIcon* m_statusEd3kIcon = nullptr;   ///< globe + arrow in front of m_statusEd3k
     QString m_ed2kPaneText, m_kadPaneText, m_ed3kPaneText;   ///< full states, see updateNetworkPaneTexts
+    bool m_networkPanesFull = true;   ///< full states shown now
     QLabel* m_statusSpeed = nullptr;  ///< speed limits; double-click opens m_speedPopup
     SpeedLimitPopup* m_speedPopup = nullptr;
     QLabel* m_statusChat = nullptr;   ///< unread-message icon, MFC SBarChatMsg
