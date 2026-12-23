@@ -166,6 +166,9 @@ public:
     /// under its key, shared under the other. false: not shared here, or the same key.
     /// @p md4 known: looked up, not searched (a whole share moved file by file).
     bool moveFileKey(const ::ed3k::Root& root, ::ed3k::KeyKind key, const QByteArray& md4 = {});
+    /// Hiding off for long enough (Ed3kHide::fallbackDue): files of the anonymous key are shared
+    /// under the node key, a batch per call (once a minute). The number moved.
+    int fallBackKeys();
     /// Tests: an unreadable file is hashed again after @p ms (default kRehashMs).
     void setRehashDelay(int ms) { m_rehashMs = ms; }
     /// Files hashed since construction (cache misses).

@@ -12,10 +12,12 @@
 ///   per-use counts too (HideCfg), not offered here.
 /// - Forwarding for others (§5) is always on while hiding: no switch here (packmule keeps one).
 /// - Key per use (§1): keyForUse() = anonymous while hiding is wanted, else node key; a file keeps
-///   keyFor(root). Hiding off: nothing under the anonymous key, nothing falls back.
+///   keyFor(root). Hiding off: nothing under the anonymous key.
+/// - Fallback: hiding off for fallbackDays + 0 to 7 random days (per file), a complete shared
+///   file goes to the node key, so a switch turned off by accident ends no share for good.
+///   Never: unfinished downloads, members of own sets, rooms, live. A moved file stays there.
 /// - The seed is Config/ed3k/anon.key (owner-only, a secret, never logged).
-/// - Files of the anonymous key are not served while hiding is off: nothing of them goes
-///   under the node key behind the user's back.
+/// - Files of the anonymous key are not served while hiding is off, until the fallback.
 /// - HTTP, hoster, eD2K and LAN never go anonymous (ffi.md MUST): only the joins that say
 ///   so (Ed3kJoinBase::anonCapable) use the anonymous key. Joins of other networks do when
 ///   their Kad publishing switch is on (setAnonKey): their ed3k side only, the download on
@@ -56,6 +58,8 @@ struct Ed3kHideSettings {
     bool anonHttp = false;
     /// forward for others' paths also while not hiding (§5; on = always)
     bool forward = false;
+    /// hiding off this many days: shared files go to the node key; 0 = never
+    int fallbackDays = 14;
 
     friend bool operator==(const Ed3kHideSettings&, const Ed3kHideSettings&) = default;
 };
@@ -70,6 +74,7 @@ struct Ed3kHideStatus {
     int built = 0;              ///< of them built
     bool waitingForHops = false;   ///< hiding, no path built yet (20 hops needed first)
     int anonFiles = 0;          ///< files recorded under the anonymous key
+    int fallbackDays = 0;       ///< Ed3kHideSettings::fallbackDays
     bool hop = false;           ///< the anonymous node sets HOP (anonState)
     bool router = false;        ///< it sets ROUTER
     /// running with a gate: its files can be found; false while running at 0 hops on a
@@ -120,6 +125,13 @@ public:
     [[nodiscard]] std::optional<::ed3k::KeyKind> recorded(const ::ed3k::Root& root) const;
     /// Records @p root under @p key (saved, debounced).
     void record(const ::ed3k::Root& root, ::ed3k::KeyKind key);
+    /// Hiding is off for long enough that a file of the anonymous key may go to the node key:
+    /// fallbackDays + this root's random part. Joins ask Ed3kJoinBase::keyFallsBack.
+    [[nodiscard]] bool fallbackDue(const ::ed3k::Root& root) const;
+    /// The first files may be due (cheap: asked before walking a share).
+    [[nodiscard]] bool fallbackBegun() const;
+    /// Tests: the fallback's clock runs @p secs ahead.
+    void setFallbackClockAhead(qint64 secs) { m_clockAhead = secs; }
     /// The key a file is held under now (ed3k_file_key), else the recorded one.
     [[nodiscard]] std::optional<::ed3k::KeyKind> keyOf(const ::ed3k::Root& root) const;
 
@@ -157,6 +169,10 @@ private:
     void applyReports();
     /// http-source.md §3.2: the engine's switch for anonymous downloads' HTTP sources.
     void applyHttp();
+    /// Notes when hiding went off (kept in keys.json); forgotten while it is on.
+    void stampOff();
+    void clearOff();
+    [[nodiscard]] qint64 fallbackNow() const;
     void load();
     void save();
     void scheduleSave();
@@ -170,6 +186,10 @@ private:
     std::optional<bool> m_appliedReports;
     std::optional<bool> m_appliedHttp;
     std::map<::ed3k::Root, ::ed3k::KeyKind> m_keys;
+    qint64 m_offSince = 0;      ///< Unix s hiding went off; 0: on, or nothing to move
+    QByteArray m_offSalt;       ///< random per switch-off: spreads the files over a week
+    bool m_wasOn = false;       ///< on since keys.json was due: its offSince is void
+    qint64 m_clockAhead = 0;
     QString m_dir;
     bool m_loaded = false;
     QTimer m_saveTimer;

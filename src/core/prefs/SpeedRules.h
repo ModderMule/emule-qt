@@ -6,8 +6,8 @@
 /// UL:DL ratio based on MFC's "don't be a Lam3r" (srchybrid/Preferences.cpp:693-714) and the
 /// linked Connection sliders (CPPgConnection::CheckUp/CheckDown, PPgConnection.cpp:386-418),
 /// plus the throttle floors of the speed controls. KB/s unless named Bytes; 0 = unlimited.
-/// Port change: 4x tier runs to 12 KB/s inclusive, above it 5x with no upper end
-/// (MFC: 4x under 10, 5x under 20, then free).
+/// Port change: 4x tier runs to 12 KB/s inclusive, 5x under 20, from there 10x with no
+/// upper end (MFC: 4x under 10, 5x under 20, then free). 10x fits common ISP lines (#349).
 
 #include "utils/Types.h"
 
@@ -16,8 +16,10 @@
 
 namespace eMule::SpeedRules {
 
-/// Up to this upload (inclusive) the 3x/4x tiers apply; above it 5x for good
+/// Up to this upload (inclusive) the 3x/4x tiers apply; above it 5x
 inline constexpr uint32 kLowTierMaxUpload = 12;
+/// From this upload on 10x (ed3k Protocol.md §12 holds 5x below it)
+inline constexpr uint32 kTopTierMinUpload = 20;
 /// Throttle never goes below these, unless the line capacity is lower
 inline constexpr uint32 kThrottleFloorUp = 10;
 inline constexpr uint32 kThrottleFloorDown = 40;
@@ -31,7 +33,9 @@ inline constexpr uint32 kThrottleFloorDown = 40;
         return 3;
     if (upBytes <= uint64{kLowTierMaxUpload} * 1024)
         return 4;
-    return 5;
+    if (upBytes < uint64{kTopTierMinUpload} * 1024)
+        return 5;
+    return 10;
 }
 
 [[nodiscard]] constexpr uint32 ratioCoef(uint32 upKB)
@@ -69,9 +73,10 @@ inline constexpr uint32 kThrottleFloorDown = 40;
     struct Tier {
         uint32 lo, hi, coef;
     };
-    constexpr std::array<Tier, 3> tiers{{{1, 3, 3},
+    constexpr std::array<Tier, 4> tiers{{{1, 3, 3},
                                          {4, kLowTierMaxUpload, 4},
-                                         {kLowTierMaxUpload + 1, UINT32_MAX, 5}}};
+                                         {kLowTierMaxUpload + 1, kTopTierMinUpload - 1, 5},
+                                         {kTopTierMinUpload, UINT32_MAX, 10}}};
     uint32 best = UINT32_MAX;
     for (const Tier& t : tiers) {
         const uint32 need = std::max({up, t.lo, (down + t.coef - 1) / t.coef});

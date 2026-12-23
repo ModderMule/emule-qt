@@ -26,6 +26,12 @@
 
 #ifdef Q_OS_WIN
 #  include <windows.h>
+#else
+#  include <cerrno>
+#  include <signal.h>
+#endif
+#ifdef Q_OS_MACOS
+#  include <libproc.h>
 #endif
 
 #include <QDeadlineTimer>
@@ -59,6 +65,51 @@ bool isNumber(const QString& s)
     bool ok = false;
     s.toInt(&ok);
     return ok;
+}
+
+struct ProcessInfo {
+    bool alive = false;
+    QString program;   ///< empty = not ours to read
+};
+
+ProcessInfo processInfo(qint64 pid)
+{
+    ProcessInfo out;
+#ifdef Q_OS_WIN
+    const HANDLE h = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (!h) {
+        out.alive = ::GetLastError() == ERROR_ACCESS_DENIED;
+        return out;
+    }
+    DWORD code = 0;
+    out.alive = ::GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
+    std::vector<wchar_t> buf(32768);
+    DWORD len = static_cast<DWORD>(buf.size());
+    if (::QueryFullProcessImageNameW(h, 0, buf.data(), &len))
+        out.program = QDir::fromNativeSeparators(QString::fromWCharArray(buf.data(), static_cast<int>(len)));
+    ::CloseHandle(h);
+#else
+    out.alive = ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+#  if defined(Q_OS_MACOS)
+    char buf[PROC_PIDPATHINFO_MAXSIZE];
+    if (const int len = ::proc_pidpath(static_cast<int>(pid), buf, sizeof buf); len > 0)
+        out.program = QFile::decodeName(QByteArray(buf, len));
+#  elif defined(Q_OS_LINUX)
+    out.program = QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(pid));
+#  endif
+#endif
+    return out;
+}
+
+bool sameDir(const QString& a, const QString& b)
+{
+#ifdef Q_OS_WIN
+    constexpr auto cs = Qt::CaseInsensitive;
+#else
+    constexpr auto cs = Qt::CaseSensitive;
+#endif
+    const QString x = QDir(a).canonicalPath();   // empty = does not exist here
+    return !x.isEmpty() && x.compare(QDir(b).canonicalPath(), cs) == 0;
 }
 
 } // namespace
@@ -162,6 +213,24 @@ QStringList AutoUpdater::guiRelaunch(const QString& appDir, const QString& confi
         return QStringList{QStringLiteral("/usr/bin/open"), QStringLiteral("-a"), bundle, QStringLiteral("--args")} + args;
 #endif
     return QStringList{QDir::toNativeSeparators(gui)} + args;
+}
+
+bool AutoUpdater::isOwnGui(const QString& appDir, qint64 pid, const QStringList& asked)
+{
+    if (pid <= 0 || asked.isEmpty())
+        return false;
+    // [exe, args...], or on macOS [/usr/bin/open, -a, bundle, ...]
+    const bool bundle = asked.first() == QStringLiteral("/usr/bin/open");
+    const QString dir = bundle ? asked.value(2) : QFileInfo(QDir::fromNativeSeparators(asked.first())).path();
+    if (!sameDir(dir, bundle ? installRoot(appDir) : appDir))
+        return false;
+    // same folder on another machine (ssh -L): that pid is not our GUI here
+    const ProcessInfo p = processInfo(pid);
+    if (!p.alive)
+        return false;
+    if (p.program.isEmpty())
+        return true;   // another user's process: the folder has to do
+    return sameDir(QFileInfo(p.program).path(), appDir);
 }
 
 int AutoUpdater::clampHours(int hours)

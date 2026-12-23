@@ -71,6 +71,11 @@ public:
     bool setWithheld(const QString& owner, const std::vector<::ed3k::Root>& members) const { return withholdSet(owner, members); }
     using Ed3kJoinBase::anonCapable;
     using Ed3kJoinBase::blobKeyOf;
+    using Ed3kJoinBase::isShared;
+    using Ed3kJoinBase::keepBlob;
+    using Ed3kJoinBase::keepMember;
+    using Ed3kJoinBase::shareKept;
+    QHash<int, QString> keptPaths;   ///< member files of the kept jobs
     using Ed3kJoinBase::setKeyOf;
     /// a verified member of job @p owner, as a torrent join shares it
     bool shareFile(const FileHash& h, const QString& owner, int member)
@@ -86,6 +91,8 @@ protected:
     void onBlobFetched(const QString&, int, const ::ed3k::Root&, const QByteArray&) override {}
     std::optional<FileRead> sharedRead(const Shared&, std::uint64_t, std::uint32_t) const override { return std::nullopt; }
     bool hasOwner(const QString&) const override { return false; }
+    bool keepsOwner(const QString&) const override { return !keptPaths.isEmpty(); }
+    QString keptMemberPath(const QString&, int member) const override { return keptPaths.value(member); }
     void saveOwner(const QString&) override {}
 };
 
@@ -132,11 +139,13 @@ private slots:
     void newUsesFollowTheSwitch();
     void keyedEventsReachOnlyAnonCapableJoins();
     void newSharesGoAnonymousOldOnesKeepTheirKey();
+    void sharesFallBackToTheNodeKeyLongAfterHidingWentOff();
     void movingAFileClosesItUnderTheOtherKey();
     void aNodeKeyJoinNeverTakesTheSharedFilesKey();
     void aWholeShareMovedTellsOnce();
     void anAnonymousShareIsNotToldOnEd2kWhileEd2kIsOff();
     void aJoinsAnonSwitchTakesItsFilesAndSetAlong();
+    void aManifestNeverNamesAnonymousFilesUnderTheNodeKey();
     void downloadsFollowTheSwitch();
     void aDownloadBeforeTheAnonymousNodeRunsFollowsThePref();
     void anonymousHttpSourcesNeedTheProxy();
@@ -411,6 +420,96 @@ void tst_Ed3kHide::newSharesGoAnonymousOldOnesKeepTheirKey()
     s.stop();
 }
 
+// ed3k.hideFallbackDays: hiding turned off by accident ends no share for good. 14 days + 0 to 7
+// random ones per file; reset by hiding on; the time kept over a restart; 0 = never; an
+// unfinished download stays anonymous
+void tst_Ed3kHide::sharesFallBackToTheNodeKeyLongAfterHidingWentOff()
+{
+    constexpr qint64 kDay = 24 * 3600;
+    constexpr int kFiles = 40;
+    QTemporaryDir dir;
+    Ed3kSession s;
+    QVERIFY(s.start(loopback(dir.path())));
+    s.setHideSettings(hidden());
+    FakeSource src;
+    const auto md4 = [](int i) { return QByteArray::number(i).rightJustified(16, '0'); };
+    for (int i = 0; i < kFiles; ++i) {
+        const QString path = QDir(dir.path()).filePath(QStringLiteral("f%1.bin").arg(i));
+        const QByteArray data = payload(700, i);
+        QVERIFY(writeFile(path, data));
+        src.entries.push_back(SharedEntry{md4(i), path, QFileInfo(path).fileName(), std::uint64_t(data.size())});
+    }
+    Ed3kShared shared(s, src, dir.path());
+    shared.start();
+    const auto on = [&](::ed3k::KeyKind key) {
+        return int(std::ranges::count_if(src.entries, [&](const auto& e) { return shared.rootOf(e.md4) && shared.keyOfFile(e.md4) == key; }));
+    };
+    QTRY_COMPARE_WITH_TIMEOUT(on(::ed3k::KeyKind::Anon), kFiles, 20000);
+    Ed3kDownloads d(s, dir.path());
+    d.setSearchEnabled(false);
+    d.setDirs(QDir(dir.path()).filePath(QStringLiteral("temp")), QDir(dir.path()).filePath(QStringLiteral("incoming")));
+    d.start();
+    Ed3kDownloadSpec spec;
+    spec.root.bytes.fill(0x44);
+    spec.size = 600 * 1024;
+    spec.name = QStringLiteral("unfinished.bin");
+    QVERIFY(d.add(spec));
+
+    s.hide().setFallbackClockAhead(100 * kDay);
+    QCOMPARE(shared.fallBackKeys(), 0);   // hiding: never
+    s.hide().setFallbackClockAhead(0);
+    Ed3kHideSettings off;
+    QCOMPARE(off.fallbackDays, 14);
+    s.setHideSettings(off);
+    s.hide().setFallbackClockAhead(14 * kDay - 60);
+    QCOMPARE(shared.fallBackKeys(), 0);
+    // on and off again: counted anew
+    s.setHideSettings(hidden());
+    s.setHideSettings(off);   // off since day 14
+    s.hide().setFallbackClockAhead(22 * kDay);
+    QCOMPARE(shared.fallBackKeys(), 0);
+
+    // the time is kept over a restart
+    d.stop();
+    shared.stop();
+    s.stop();
+    eMule::BackgroundFileWriter::instance().flush();
+    Ed3kSession s2;
+    s2.setHideSettings(off);
+    QVERIFY(s2.start(loopback(dir.path())));
+    Ed3kDownloads d2(s2, dir.path());
+    d2.setSearchEnabled(false);
+    d2.setDirs(QDir(dir.path()).filePath(QStringLiteral("temp")), QDir(dir.path()).filePath(QStringLiteral("incoming")));
+    d2.start();
+    Ed3kShared again(s2, src, dir.path());
+    again.start();
+    QTRY_VERIFY_WITH_TIMEOUT(std::ranges::all_of(src.entries, [&](const auto& e) { return again.hashedRootOf(e.md4).has_value(); }), 20000);
+    // spread over the week: some at its middle, not all
+    s2.hide().setFallbackClockAhead(28 * kDay + 3 * kDay + kDay / 2);
+    const int first = again.fallBackKeys();
+    QVERIFY2(first > 0 && first < kFiles, qPrintable(QString::number(first)));
+    // 0 = never
+    Ed3kHideSettings never = off;
+    never.fallbackDays = 0;
+    s2.setHideSettings(never);
+    s2.hide().setFallbackClockAhead(1000 * kDay);
+    QCOMPARE(again.fallBackKeys(), 0);
+    s2.setHideSettings(off);
+    s2.hide().setFallbackClockAhead(36 * kDay);
+    QCOMPARE(again.fallBackKeys(), kFiles - first);
+    for (const auto& e : src.entries) {
+        QVERIFY(again.rootOf(e.md4).has_value());
+        QCOMPARE(*s2.engine()->fileKey(*again.rootOf(e.md4)), std::optional(::ed3k::KeyKind::Node));
+    }
+    QCOMPARE(d2.keyOfRoot(spec.root), ::ed3k::KeyKind::Anon);
+    // hiding on again: a moved file stays under the node key
+    s2.setHideSettings(hidden());
+    QCOMPARE(again.keyOfFile(md4(0)), std::optional(::ed3k::KeyKind::Node));
+    again.stop();
+    d2.stop();
+    s2.stop();
+}
+
 void tst_Ed3kHide::movingAFileClosesItUnderTheOtherKey()
 {
     QTemporaryDir dir;
@@ -641,7 +740,7 @@ void tst_Ed3kHide::aJoinsAnonSwitchTakesItsFilesAndSetAlong()
     QCOMPARE(s.hide().recorded(newHash->root), std::optional(::ed3k::KeyKind::Anon));
     QCOMPARE(usenet.setKeyOf(QStringLiteral("u1"), std::vector{newHash->root}), std::optional(::ed3k::KeyKind::Anon));
     QVERIFY(!usenet.setWithheld(QStringLiteral("u1"), {newHash->root}));
-    QCOMPARE(usenet.blobKeyOf(QStringLiteral("u1")), ::ed3k::KeyKind::Anon);
+    QCOMPARE(usenet.blobKeyOf(QStringLiteral("u1")), std::optional(::ed3k::KeyKind::Anon));
     // the old one keeps its key (§1: moved only when the user asks)
     QCOMPARE(s.hide().recorded(oldHash->root), std::optional(::ed3k::KeyKind::Node));
     // a set of both keys is left out (§1: one key per set)
@@ -668,6 +767,72 @@ void tst_Ed3kHide::aJoinsAnonSwitchTakesItsFilesAndSetAlong()
     QCOMPARE(offRow->reason, QStringLiteral("anonKey"));
     QVERIFY(usenet.shareFile(*oldHash, QStringLiteral("u0"), 0));
     usenet.stop();
+    s.stop();
+}
+
+// hops.md §1: a kept manifest names its files: started with hiding off it is not shared (was:
+// under the node key), until its files fell back.
+void tst_Ed3kHide::aManifestNeverNamesAnonymousFilesUnderTheNodeKey()
+{
+    constexpr qint64 kDay = 24 * 3600;
+    const QString owner = QStringLiteral("u1");
+    QTemporaryDir dir;
+    Ed3kSession s;
+    QVERIFY(s.start(loopback(dir.path())));
+    s.setHideSettings(hidden());
+    const QString path = QDir(dir.path()).filePath(QStringLiteral("a.bin"));
+    QVERIFY(writeFile(path, payload(270 * 1024, 21)));
+    const auto h = NodeJoin::hash(path);
+    QVERIFY(h);
+    const QByteArray manifest = payload(900, 22);
+    ::ed3k::Hasher hasher;
+    QVERIFY(hasher.update({reinterpret_cast<const std::byte*>(manifest.constData()), std::size_t(manifest.size())}));
+    const ::ed3k::Root blob = hasher.finish()->root;
+
+    NodeJoin join(s, dir.path(), QStringLiteral("usenet"));
+    join.setAnonKey(true);
+    join.keptPaths.insert(0, path);
+    join.start();
+    QVERIFY(join.shareFile(*h, owner, 0));
+    join.keepMember(owner, 0, h->root, h->size, QStringLiteral("a.bin"));
+    join.keepBlob(owner, manifest, QStringLiteral("a.ed3kset"), blob);
+    QVERIFY(join.isShared(blob));
+    QCOMPARE(*s.engine()->fileKey(blob), std::optional(::ed3k::KeyKind::Anon));
+
+    const auto restart = [&] {
+        join.stop();
+        eMule::BackgroundFileWriter::instance().flush();
+        QSignalSpy done(&join, &Ed3kJoinBase::keptRecordsPublished);
+        join.start();
+        join.shareKept();
+        return done.wait(20000);
+    };
+    // hiding off: neither the file nor what names it
+    s.setHideSettings(Ed3kHideSettings{});
+    QVERIFY(restart());
+    QVERIFY(!join.blobKeyOf(owner));
+    QVERIFY(!join.isShared(h->root));
+    QVERIFY(!join.isShared(blob));
+    join.keepBlob(owner, manifest, QStringLiteral("a.ed3kset"), blob);
+    QVERIFY(!join.isShared(blob));
+    // nor by a join that is not anonymous
+    join.setAnonKey(false);
+    QVERIFY(restart());
+    QVERIFY(!join.isShared(blob));
+    join.setAnonKey(true);
+    // on again: both back under the anonymous key
+    s.setHideSettings(hidden());
+    QVERIFY(restart());
+    QCOMPARE(*s.engine()->fileKey(blob), std::optional(::ed3k::KeyKind::Anon));
+    // the file fell back: its manifest follows in the same start
+    s.setHideSettings(Ed3kHideSettings{});
+    s.hide().setFallbackClockAhead(22 * kDay);
+    QVERIFY(restart());
+    QCOMPARE(s.hide().recorded(h->root), std::optional(::ed3k::KeyKind::Node));
+    QVERIFY(join.isShared(h->root));
+    QVERIFY(join.isShared(blob));
+    QCOMPARE(*s.engine()->fileKey(blob), std::optional(::ed3k::KeyKind::Node));
+    join.stop();
     s.stop();
 }
 

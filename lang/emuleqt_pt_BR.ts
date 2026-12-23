@@ -1600,7 +1600,7 @@ Confiar no novo certificado?</translation>
         <translation type="vanished">Um novo download foi adicionado.</translation>
     </message>
     <message>
-        <location line="+442"/>
+        <location line="+444"/>
         <source>Message from %1</source>
         <translation>Mensagem de %1</translation>
     </message>
@@ -2117,7 +2117,7 @@ Baixar novamente?</translation>
         <translation type="vanished">Iniciando BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1548"/>
+        <location filename="../src/gui/app/main.cpp" line="-1550"/>
         <source>Connecting to the core...</source>
         <translation>Conectando ao núcleo...</translation>
     </message>
@@ -7975,13 +7975,13 @@ Enviado:	%9</translation>
     <name>eMule::Ed3kHidingGroup</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kHidingGroup.cpp" line="+30"/>
-        <location line="+239"/>
+        <location line="+244"/>
         <location line="+16"/>
         <source>Hiding</source>
         <translation>Ocultação</translation>
     </message>
     <message>
-        <location line="-250"/>
+        <location line="-255"/>
         <source>Hide my node</source>
         <translation>Ocultar meu nó</translation>
     </message>
@@ -8110,7 +8110,7 @@ Enviado:	%9</translation>
         <translation>Uma nova identidade anônima. As posições na fila e o que os uploaders lembram são perdidos.</translation>
     </message>
     <message numerus="yes">
-        <location line="+105"/>
+        <location line="+109"/>
         <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on.</source>
         <translation>
             <numerusform>Sem ocultação. %n arquivo com a chave anônima aguarda até a ocultação ser ativada.</numerusform>
@@ -8118,12 +8118,20 @@ Enviado:	%9</translation>
         </translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-2"/>
         <source>Not hiding.</source>
         <translation>Sem ocultação.</translation>
     </message>
+    <message numerus="yes">
+        <location line="+4"/>
+        <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared files move to your node key %1 to %2 days after hiding was turned off.</source>
+        <translation>
+            <numerusform>Sem ocultação. %n arquivo com a chave anônima aguarda até a ocultação ser ativada. Os arquivos compartilhados completos passam para sua chave de nó de %1 a %2 dias após a ocultação ser desativada.</numerusform>
+            <numerusform>Sem ocultação. %n arquivos com a chave anônima aguardam até a ocultação ser ativada. Os arquivos compartilhados completos passam para sua chave de nó de %1 a %2 dias após a ocultação ser desativada.</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>Hiding as anonymous node %1: %2 of %3 path(s) built.</source>
         <translation>Oculto como nó anônimo %1: %2 de %3 caminho(s) criado(s).</translation>
     </message>
@@ -8139,11 +8147,15 @@ Enviado:	%9</translation>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;A ocultação é um rascunho. Com 1 salto, esse nó vê tudo: é um relay, não anonimato. Cada salto reenvia cada byte: a ocultação é mais lenta. Só os nós que se ocultam formam a multidão: uma rede pequena oculta pouco. Transferências eD2K, HTTP, de hospedagem e LAN nunca passam por saltos.&lt;/small&gt;</translation>
+        <source>&lt;small&gt;With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;Com 1 salto, esse nó vê tudo: é um relay, não anonimato. Cada salto reenvia cada byte: a ocultação é mais lenta. Só os nós que se ocultam formam a multidão: uma rede pequena oculta pouco. Transferências eD2K, HTTP, de hospedagem e LAN nunca passam por saltos.&lt;/small&gt;</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation type="vanished">&lt;small&gt;A ocultação é um rascunho. Com 1 salto, esse nó vê tudo: é um relay, não anonimato. Cada salto reenvia cada byte: a ocultação é mais lenta. Só os nós que se ocultam formam a multidão: uma rede pequena oculta pouco. Transferências eD2K, HTTP, de hospedagem e LAN nunca passam por saltos.&lt;/small&gt;</translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>A new anonymous key is a new anonymous identity: queue places and what uploaders remember of the old one are lost, and its running downloads start over at the sources.
 
 Make a new anonymous key?</source>
@@ -22675,18 +22687,18 @@ Enviar mesmo assim?</translation>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+173"/>
-        <location line="+975"/>
+        <location line="+987"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-757"/>
+        <location line="-764"/>
         <location line="+42"/>
         <source>New Version Available</source>
         <translation>Nova versão disponível</translation>
     </message>
     <message>
-        <location line="+396"/>
+        <location line="+402"/>
         <source>eD2K: Connected (LowID)</source>
         <translation>eD2K: Conectado (LowID)</translation>
     </message>
@@ -22702,13 +22714,13 @@ Enviar mesmo assim?</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2063"/>
+        <location line="+2098"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: Desconectado</translation>
     </message>
     <message>
-        <location line="-2042"/>
+        <location line="-2077"/>
         <source>Kad: Connected</source>
         <translation>Kad: Conectado</translation>
     </message>
@@ -22724,7 +22736,7 @@ Enviar mesmo assim?</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1967"/>
+        <location line="+2002"/>
         <location line="+64"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: Desconectado</translation>
@@ -22831,19 +22843,19 @@ Ative-os em Opções → ed3k → Hoster e tente novamente.</translation>
         <translation>Recursos</translation>
     </message>
     <message>
-        <location line="-1479"/>
+        <location line="-1520"/>
         <location line="+7"/>
-        <location line="+1475"/>
+        <location line="+1516"/>
         <source>Version Check</source>
         <translation>Verificar versão</translation>
     </message>
     <message>
-        <location line="-1600"/>
+        <location line="-1646"/>
         <source>Quit eMule Qt</source>
         <translation>Sair do eMule Qt</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+57"/>
         <source>eMule Qt %1 has been released.</source>
         <translation>O eMule Qt %1 foi lançado.</translation>
     </message>
@@ -22924,7 +22936,7 @@ Enable at least one under Options → Connection to connect.</source>
 Ative pelo menos uma em Opções → Conexão para conectar.</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+110"/>
         <source>eMule Version %1 ready</source>
         <translation>eMule versão %1 pronto</translation>
     </message>
@@ -23072,18 +23084,18 @@ Roteador: %6</translation>
     </message>
     <message>
         <location line="+55"/>
-        <location line="+1751"/>
+        <location line="+1786"/>
         <source>Up: %1</source>
         <translation>Up: %1</translation>
     </message>
     <message>
-        <location line="-1750"/>
-        <location line="+1756"/>
+        <location line="-1785"/>
+        <location line="+1791"/>
         <source>Down: %1</source>
         <translation>Down: %1</translation>
     </message>
     <message>
-        <location line="-1710"/>
+        <location line="-1740"/>
         <source>Connected</source>
         <translation>Conectado</translation>
     </message>
@@ -23192,7 +23204,7 @@ O núcleo está desvinculado: ele continua em execução com todos os downloads 
         <translation>Entrada de log</translation>
     </message>
     <message>
-        <location line="+205"/>
+        <location line="+235"/>
         <source>Newer Version in Use</source>
         <translation>Versão mais recente em uso</translation>
     </message>
@@ -23212,7 +23224,8 @@ O núcleo está desvinculado: ele continua em execução com todos os downloads 
         <translation>Verificar agora</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-35"/>
+        <location line="+36"/>
         <source>Later</source>
         <translation>Mais tarde</translation>
     </message>
@@ -23555,7 +23568,7 @@ Ative-o em Opções → BitTorrent e tente novamente.</translation>
         <translation>Link eD2K</translation>
     </message>
     <message>
-        <location line="-2432"/>
+        <location line="-2467"/>
         <source>Up: %1 (%2)</source>
         <translation>Up: %1 (%2)</translation>
     </message>
@@ -23565,7 +23578,27 @@ Ative-o em Opções → BitTorrent e tente novamente.</translation>
         <translation>Down: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+748"/>
+        <location line="+37"/>
+        <source>Core v%1</source>
+        <translation>Núcleo v%1</translation>
+    </message>
+    <message>
+        <location line="+495"/>
+        <source>Core Is Newer</source>
+        <translation>O núcleo é mais recente</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The core at %1 runs eMule Qt %2, but this GUI is still %3. Update the GUI to the same version.</source>
+        <translation>O núcleo em %1 executa o eMule Qt %2, mas esta interface ainda está na %3. Atualize a interface para a mesma versão.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Open the eMule Qt website?</source>
+        <translation>Abrir o site do eMule Qt?</translation>
+    </message>
+    <message>
+        <location line="+244"/>
         <source>&amp;Open Incoming Folder...</source>
         <translation>&amp;Abrir pasta de entrada...</translation>
     </message>
@@ -35319,17 +35352,17 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <location line="+165"/>
         <location line="+39"/>
         <location line="+457"/>
-        <location line="+2217"/>
+        <location line="+2227"/>
         <source>Uploads</source>
         <translation>Uploads</translation>
     </message>
     <message>
-        <location line="-2874"/>
+        <location line="-2884"/>
         <location line="+67"/>
         <location line="+83"/>
         <location line="+82"/>
         <location line="+43"/>
-        <location line="+1909"/>
+        <location line="+1919"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -35339,7 +35372,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation>Sessão</translation>
     </message>
     <message>
-        <location line="-2860"/>
+        <location line="-2870"/>
         <location line="+35"/>
         <source>Uploaded Data: 0 Bytes</source>
         <translation>Dados enviados: 0 Bytes</translation>
@@ -35391,14 +35424,14 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <location line="+105"/>
         <location line="+38"/>
         <location line="+466"/>
-        <location line="+1566"/>
+        <location line="+1576"/>
         <location line="+184"/>
         <location line="+456"/>
         <source>Downloads</source>
         <translation>Downloads</translation>
     </message>
     <message>
-        <location line="-2808"/>
+        <location line="-2818"/>
         <location line="+43"/>
         <source>Downloaded Data: 0 Bytes</source>
         <translation>Dados baixados: 0 Bytes</translation>
@@ -35539,7 +35572,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <location line="+80"/>
         <location line="+53"/>
         <location line="+32"/>
-        <location line="+1914"/>
+        <location line="+1924"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -35549,7 +35582,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation>Acumulado</translation>
     </message>
     <message>
-        <location line="-2789"/>
+        <location line="-2799"/>
         <location line="+43"/>
         <source>Completed Downloads: 0</source>
         <translation>Downloads concluídos: 0</translation>
@@ -35596,7 +35629,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     <message>
         <location line="+15"/>
         <location line="+40"/>
-        <location line="+1935"/>
+        <location line="+1945"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35608,7 +35641,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation type="vanished">Conexões médias: 0.0</translation>
     </message>
     <message>
-        <location line="-2237"/>
+        <location line="-2247"/>
         <source>Upload Speed: 0 KB/s</source>
         <translation>Velocidade de upload: 0 KB/s</translation>
     </message>
@@ -35675,12 +35708,12 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <location line="+67"/>
         <location line="+70"/>
         <location line="+351"/>
-        <location line="+1141"/>
+        <location line="+1151"/>
         <source>Unknown</source>
         <translation>Desconhecido</translation>
     </message>
     <message>
-        <location line="-2853"/>
+        <location line="-2863"/>
         <source>Statistics Tree</source>
         <translation>Árvore de estatísticas</translation>
     </message>
@@ -35692,20 +35725,20 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     </message>
     <message>
         <location line="-1189"/>
-        <location line="+2585"/>
+        <location line="+2595"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-2508"/>
+        <location line="-2518"/>
         <location line="+820"/>
         <location line="+45"/>
-        <location line="+1248"/>
+        <location line="+1258"/>
         <source>Waiting...</source>
         <translation>Esperando...</translation>
     </message>
     <message>
-        <location line="-2110"/>
+        <location line="-2120"/>
         <location line="+755"/>
         <source>Session UL:DL Ratio (Friends UL excluded): %1</source>
         <translation>Proporção UL:DL sessão (exclui upload para amigos): %1</translation>
@@ -35716,7 +35749,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation>Reconsultas de arquivo UDP: 0, falhas: 0 (0.0%)</translation>
     </message>
     <message>
-        <location line="+2332"/>
+        <location line="+2342"/>
         <source>Corrupt (Failed yEnc Check): %1</source>
         <translation>Corrompido (falha na verificação yEnc): %1</translation>
     </message>
@@ -35746,7 +35779,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation type="vanished">Blocos obtidos: 0</translation>
     </message>
     <message>
-        <location line="-2613"/>
+        <location line="-2623"/>
         <source>Run Time: 0:00:00</source>
         <translation>Tempo de execução: 0:00:00</translation>
     </message>
@@ -35916,12 +35949,12 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     <message>
         <location line="+3"/>
         <location line="+74"/>
-        <location line="+1317"/>
+        <location line="+1327"/>
         <source>Uploaded Data: %1</source>
         <translation>Dados enviados: %1</translation>
     </message>
     <message>
-        <location line="-1380"/>
+        <location line="-1390"/>
         <location line="+73"/>
         <location line="+69"/>
         <location line="+99"/>
@@ -35967,13 +36000,13 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation type="vanished">Bem-sucedidos: %1%2</translation>
     </message>
     <message>
-        <location line="+1651"/>
+        <location line="+1661"/>
         <location line="+49"/>
         <source>Failed: %1</source>
         <translation>Falhos: %1</translation>
     </message>
     <message>
-        <location line="-1676"/>
+        <location line="-1686"/>
         <location line="+45"/>
         <source>Average Upload Per Session: %1</source>
         <translation>Upload médio por sessão: %1</translation>
@@ -36057,7 +36090,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     <message>
         <location line="-132"/>
         <location line="+99"/>
-        <location line="+1148"/>
+        <location line="+1158"/>
         <location line="+80"/>
         <location line="+186"/>
         <source>Downloaded Data: %1</source>
@@ -36068,7 +36101,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation type="vanished">Downloads ativos: %1</translation>
     </message>
     <message>
-        <location line="-1492"/>
+        <location line="-1502"/>
         <source>Found Sources: %1</source>
         <translation>Fontes encontradas: %1</translation>
     </message>
@@ -36080,13 +36113,13 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     <message>
         <location line="+5"/>
         <location line="+61"/>
-        <location line="+1142"/>
+        <location line="+1152"/>
         <location line="+85"/>
         <source>Completed Downloads: %1</source>
         <translation>Downloads concluídos: %1</translation>
     </message>
     <message>
-        <location line="-1258"/>
+        <location line="-1268"/>
         <location line="+36"/>
         <source>Gain Due To Compression: %1 %2</source>
         <translation>Ganho por compressão: %1 %2</translation>
@@ -36104,7 +36137,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation>Partes salvas pelo ICH: %1</translation>
     </message>
     <message>
-        <location line="+1385"/>
+        <location line="+1395"/>
         <source>Active Connections: %1</source>
         <translation>Conexões ativas: %1</translation>
     </message>
@@ -36119,7 +36152,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation type="vanished">Limite máx. de conexões alcançado: %1</translation>
     </message>
     <message>
-        <location line="-2252"/>
+        <location line="-2262"/>
         <location line="+40"/>
         <location line="+841"/>
         <location line="+33"/>
@@ -36132,28 +36165,28 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     </message>
     <message>
         <location line="-9"/>
-        <location line="+1070"/>
+        <location line="+1080"/>
         <location line="+182"/>
         <source>Upload Speed: %1</source>
         <translation>Velocidade de upload: %1</translation>
     </message>
     <message>
-        <location line="-1251"/>
+        <location line="-1261"/>
         <location line="+17"/>
-        <location line="+1056"/>
+        <location line="+1066"/>
         <location line="+180"/>
         <source>Max Upload Rate: %1</source>
         <translation>Taxa máxima de upload: %1</translation>
     </message>
     <message>
-        <location line="-1252"/>
+        <location line="-1262"/>
         <location line="+17"/>
         <source>Max Average Upload Rate: %1</source>
         <translation>Taxa média máxima de upload: %1</translation>
     </message>
     <message>
         <location line="-16"/>
-        <location line="+1066"/>
+        <location line="+1076"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36161,9 +36194,9 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation>Velocidade de download: %1</translation>
     </message>
     <message>
-        <location line="-1337"/>
+        <location line="-1347"/>
         <location line="+17"/>
-        <location line="+1051"/>
+        <location line="+1061"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36171,7 +36204,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation>Taxa máxima de download: %1</translation>
     </message>
     <message>
-        <location line="-1338"/>
+        <location line="-1348"/>
         <location line="+17"/>
         <source>Max Average Download Rate: %1</source>
         <translation>Taxa média máxima de download: %1</translation>
@@ -36186,14 +36219,14 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     </message>
     <message>
         <location line="-5"/>
-        <location line="+1056"/>
+        <location line="+1066"/>
         <location line="+180"/>
         <source>Average Upload Rate: %1</source>
         <translation>Taxa média de upload: %1</translation>
     </message>
     <message>
-        <location line="-1233"/>
-        <location line="+1051"/>
+        <location line="-1243"/>
+        <location line="+1061"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36201,7 +36234,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation>Taxa média de download: %1</translation>
     </message>
     <message>
-        <location line="-1309"/>
+        <location line="-1319"/>
         <location line="+5"/>
         <source>Time Since Last Reset: %1</source>
         <translation>Tempo desde último reset: %1</translation>
@@ -36220,15 +36253,15 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     <message>
         <location line="-18"/>
         <location line="+20"/>
-        <location line="+998"/>
+        <location line="+1008"/>
         <location line="+180"/>
         <source>Upload Time: %1 %2</source>
         <translation>Tempo de upload: %1 %2</translation>
     </message>
     <message>
-        <location line="-1196"/>
+        <location line="-1206"/>
         <location line="+20"/>
-        <location line="+995"/>
+        <location line="+1005"/>
         <location line="+84"/>
         <location line="+96"/>
         <location line="+89"/>
@@ -36240,7 +36273,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation type="vanished">Duração do servidor: %1 %2</translation>
     </message>
     <message>
-        <location line="-1270"/>
+        <location line="-1280"/>
         <source>Run Time: %1</source>
         <translation>Tempo de execução: %1</translation>
     </message>
@@ -36396,13 +36429,13 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1104"/>
+        <location line="+1114"/>
         <source>Number of Downloads: %1</source>
         <translation>Número de downloads: %1</translation>
     </message>
     <message>
-        <location line="-1103"/>
-        <location line="+796"/>
+        <location line="-1113"/>
+        <location line="+806"/>
         <location line="+97"/>
         <location line="+218"/>
         <source>Total Size of Downloads: %1</source>
@@ -36427,7 +36460,7 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
         <translation type="vanished">Espaço livre no disco: %1</translation>
     </message>
     <message>
-        <location line="-822"/>
+        <location line="-832"/>
         <source>Clients Seen: ≈%1</source>
         <translation>Clientes vistos: ≈%1</translation>
     </message>
@@ -36494,12 +36527,12 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     <message>
         <location line="-29"/>
         <location line="+35"/>
-        <location line="+2128"/>
+        <location line="+2138"/>
         <source>NAT Traversal</source>
         <translation>Travessia de NAT</translation>
     </message>
     <message>
-        <location line="-2018"/>
+        <location line="-2028"/>
         <source>Disk Space</source>
         <translation>Espaço em disco</translation>
     </message>
@@ -37147,18 +37180,18 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     </message>
     <message>
         <location line="+25"/>
-        <location line="+49"/>
+        <location line="+53"/>
         <source>Reset Statistics</source>
         <translation>Redefinir estatísticas</translation>
     </message>
     <message>
-        <location line="-48"/>
-        <location line="+68"/>
+        <location line="-52"/>
+        <location line="+72"/>
         <source>Restore Statistics</source>
         <translation>Restaurar estatísticas</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-64"/>
         <source>Expand Main Sections</source>
         <translation>Expandir seções principais</translation>
     </message>
@@ -37174,36 +37207,36 @@ Eles serão publicados com o endereço deste nó: qualquer um pode ver que este 
     </message>
     <message>
         <location line="+5"/>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Copy Branch</source>
         <translation>Copiar ramo</translation>
     </message>
     <message>
         <location line="-8"/>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Copy All Visible</source>
         <translation>Copiar tudo visível</translation>
     </message>
     <message>
-        <location line="-8"/>
-        <location line="+9"/>
+        <location line="-9"/>
+        <location line="+10"/>
         <source>Copy All Statistics</source>
         <translation>Copiar todas as estatísticas</translation>
     </message>
     <message>
-        <location line="-3"/>
+        <location line="-4"/>
         <source>HTML Features</source>
         <translation>Recursos HTML</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+80"/>
+        <location line="+6"/>
+        <location line="+86"/>
         <location line="+7"/>
         <source>Export Statistics...</source>
         <translation>Exportar estatísticas...</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-74"/>
         <source>Are you sure you wish to reset your cumulative statistics?
 
 If you change your mind, you can reverse this action by clicking the &apos;Restore Stats&apos; button.</source>
@@ -37221,7 +37254,7 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
 Clicar em &quot;Restaurar estatísticas&quot; novamente recarregará suas estatísticas atuais.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+49"/>
         <source>HTML Files (*.html);;All Files (*)</source>
         <translation>Arquivos HTML (*.html);;Todos os arquivos (*)</translation>
     </message>
@@ -37319,9 +37352,9 @@ Clicar em &quot;Restaurar estatísticas&quot; novamente recarregará suas estat�
         <translation>Erro: %1</translation>
     </message>
     <message>
-        <location line="-2354"/>
+        <location line="-2364"/>
         <location line="+13"/>
-        <location line="+2255"/>
+        <location line="+2265"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
@@ -37344,7 +37377,7 @@ Clicar em &quot;Restaurar estatísticas&quot; novamente recarregará suas estat�
         <translation>Sobrecarga: %1 %2</translation>
     </message>
     <message>
-        <location line="-847"/>
+        <location line="-857"/>
         <source>ed3k Block Hashes: %1 of %2</source>
         <translation>Hashes de bloco ed3k: %1 de %2</translation>
     </message>
@@ -37369,7 +37402,13 @@ Clicar em &quot;Restaurar estatísticas&quot; novamente recarregará suas estat�
         <translation>Registro inacessível</translation>
     </message>
     <message>
-        <location line="+587"/>
+        <location line="+140"/>
+        <location line="+10"/>
+        <source>Copy Branch (Expanded)</source>
+        <translation>Copiar ramo (expandido)</translation>
+    </message>
+    <message>
+        <location line="+447"/>
         <source>From Hoster Proxies: %1 %2</source>
         <translation>De proxies Hoster: %1 %2</translation>
     </message>
@@ -37780,9 +37819,9 @@ Clicar em &quot;Restaurar estatísticas&quot; novamente recarregará suas estat�
         <translation>Solicitações na fila: %1</translation>
     </message>
     <message>
-        <location line="-2442"/>
+        <location line="-2452"/>
         <location line="+13"/>
-        <location line="+2436"/>
+        <location line="+2446"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -37878,8 +37917,8 @@ Clicar em &quot;Restaurar estatísticas&quot; novamente recarregará suas estat�
         <translation>Concluídos: %1</translation>
     </message>
     <message>
-        <location line="-2351"/>
-        <location line="+2363"/>
+        <location line="-2361"/>
+        <location line="+2373"/>
         <source>Hoster</source>
         <translation>Hospedagem</translation>
     </message>
@@ -38167,8 +38206,8 @@ Clicar em &quot;Restaurar estatísticas&quot; novamente recarregará suas estat�
         <translation>Nós</translation>
     </message>
     <message>
-        <location line="-2354"/>
-        <location line="+2357"/>
+        <location line="-2364"/>
+        <location line="+2367"/>
         <source>By Country</source>
         <translation>Por país</translation>
     </message>
@@ -38178,8 +38217,8 @@ Clicar em &quot;Restaurar estatísticas&quot; novamente recarregará suas estat�
         <translation>Nós que nos enviaram um pacote, pelo país do endereço de origem.</translation>
     </message>
     <message>
-        <location line="-2384"/>
-        <location line="+2388"/>
+        <location line="-2394"/>
+        <location line="+2398"/>
         <source>Network</source>
         <translation>Rede</translation>
     </message>
@@ -38284,12 +38323,12 @@ Clicar em &quot;Restaurar estatísticas&quot; novamente recarregará suas estat�
         <translation>Blocos encontrados no Kad: %1</translation>
     </message>
     <message>
-        <location line="-1205"/>
+        <location line="-1215"/>
         <location line="+55"/>
         <location line="+1"/>
         <location line="+1"/>
         <location line="+11"/>
-        <location line="+1286"/>
+        <location line="+1296"/>
         <source>n/a</source>
         <translation>n/d</translation>
     </message>

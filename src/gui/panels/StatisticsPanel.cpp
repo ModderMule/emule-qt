@@ -2172,6 +2172,9 @@ QMenu* StatisticsPanel::buildStatsMenu()
     menu->addSeparator();
 
     menu->addAction(tr("Copy Branch"), this, &StatisticsPanel::copyBranch);
+    // Advanced mode only, not in MFC: the collapsed rows below come along
+    if (thePrefs.showExtControls())
+        menu->addAction(tr("Copy Branch (Expanded)"), this, &StatisticsPanel::copyBranchExpanded);
     menu->addAction(tr("Copy All Visible"), this, &StatisticsPanel::copyAllVisible);
     menu->addAction(tr("Copy All Statistics"), this, &StatisticsPanel::copyAllStats);
     if (!thePrefs.showExtControls())
@@ -2181,6 +2184,7 @@ QMenu* StatisticsPanel::buildStatsMenu()
     // MFC's "HTML Features" submenu (srchybrid/StatisticsTree.cpp:144-151), advanced mode only
     QMenu* html = menu->addMenu(skinIcon(QStringLiteral(":/icons/Web.ico")), tr("HTML Features"));
     html->addAction(tr("Copy Branch"), this, [this] { copyHtml(true, true); });
+    html->addAction(tr("Copy Branch (Expanded)"), this, [this] { copyHtml(false, true); });
     html->addAction(tr("Copy All Visible"), this, [this] { copyHtml(true, false); });
     html->addAction(tr("Copy All Statistics"), this, [this] { copyHtml(false, false); });
     html->addSeparator();
@@ -2242,6 +2246,12 @@ void StatisticsPanel::copyBranch()
 {
     if (auto* item = m_tree->currentItem())
         eMule::Clipboard::setText(treeText(true, item));
+}
+
+void StatisticsPanel::copyBranchExpanded()
+{
+    if (auto* item = m_tree->currentItem())
+        eMule::Clipboard::setText(treeText(false, item));
 }
 
 void StatisticsPanel::copyAllVisible()

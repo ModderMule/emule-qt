@@ -109,6 +109,7 @@ private:
     /// Deletes itself when it closes; the caller pops it up.
     class QMenu* buildStatsMenu();
     void copyBranch();
+    void copyBranchExpanded();
     void copyAllVisible();
     void copyAllStats();
     void resetStats();

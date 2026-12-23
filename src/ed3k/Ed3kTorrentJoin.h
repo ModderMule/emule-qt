@@ -176,6 +176,8 @@ private:
 
     [[nodiscard]] Join* ensureJoin(const QString& id);
     [[nodiscard]] Join* findJoin(const QString& id) const;
+    /// The ed3k roots known of its members.
+    [[nodiscard]] static std::vector<ffi::Root> memberRoots(const Join& j);
     void dropJoin(const QString& id, bool keepBlob);
     /// libtorrent hashed a piece (hopped onto this thread by the Sink).
     void onPieceHashed(const QString& id, int piece, const QByteArray& data, std::function<void(bool)> done);

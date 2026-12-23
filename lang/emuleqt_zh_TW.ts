@@ -1539,7 +1539,7 @@ Trust the new certificate?</source>
         <translation type="vanished">已加入新的下載。</translation>
     </message>
     <message>
-        <location line="+442"/>
+        <location line="+444"/>
         <source>Message from %1</source>
         <translation>來自 %1 的訊息</translation>
     </message>
@@ -2022,7 +2022,7 @@ Has comments</source>
         <translation type="vanished">正在啟動 BitTorrent...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1548"/>
+        <location filename="../src/gui/app/main.cpp" line="-1550"/>
         <source>Connecting to the core...</source>
         <translation>正在連線核心...</translation>
     </message>
@@ -7654,13 +7654,13 @@ Uploaded:	%9</source>
     <name>eMule::Ed3kHidingGroup</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kHidingGroup.cpp" line="+30"/>
-        <location line="+239"/>
+        <location line="+244"/>
         <location line="+16"/>
         <source>Hiding</source>
         <translation>隱匿</translation>
     </message>
     <message>
-        <location line="-250"/>
+        <location line="-255"/>
         <source>Hide my node</source>
         <translation>隱匿我的節點</translation>
     </message>
@@ -7789,19 +7789,26 @@ Uploaded:	%9</source>
         <translation>新的匿名身分。佇列位置和上傳者記住的資訊將遺失。</translation>
     </message>
     <message numerus="yes">
-        <location line="+105"/>
+        <location line="+109"/>
         <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on.</source>
         <translation>
             <numerusform>未隱匿。匿名金鑰下的 %n 個檔案將等待隱匿開啟。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-2"/>
         <source>Not hiding.</source>
         <translation>未隱匿。</translation>
     </message>
+    <message numerus="yes">
+        <location line="+4"/>
+        <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared files move to your node key %1 to %2 days after hiding was turned off.</source>
+        <translation>
+            <numerusform>未隱匿。匿名金鑰下的 %n 個檔案將等待隱匿開啟。完整的共用檔案會在關閉隱匿 %1 至 %2 天後轉到你的節點金鑰。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>Hiding as anonymous node %1: %2 of %3 path(s) built.</source>
         <translation>以匿名節點 %1 隱匿中：已建立 %2/%3 條路徑。</translation>
     </message>
@@ -7817,11 +7824,15 @@ Uploaded:	%9</source>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;隱匿仍是草案。只有 1 跳時，該節點能看到一切：這只是中繼，而非匿名。每一跳都會重新上傳每個位元組：隱匿較慢。只有隱匿的節點才構成人群：小網路幾乎無法隱匿。eD2K、HTTP、託管站和 LAN 傳輸從不經過跳點。&lt;/small&gt;</translation>
+        <source>&lt;small&gt;With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;只有 1 跳時，該節點能看到一切：這只是中繼，而非匿名。每一跳都會重新上傳每個位元組：隱匿較慢。只有隱匿的節點才構成人群：小網路幾乎無法隱匿。eD2K、HTTP、託管站和 LAN 傳輸從不經過跳點。&lt;/small&gt;</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation type="vanished">&lt;small&gt;隱匿仍是草案。只有 1 跳時，該節點能看到一切：這只是中繼，而非匿名。每一跳都會重新上傳每個位元組：隱匿較慢。只有隱匿的節點才構成人群：小網路幾乎無法隱匿。eD2K、HTTP、託管站和 LAN 傳輸從不經過跳點。&lt;/small&gt;</translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>A new anonymous key is a new anonymous identity: queue places and what uploaders remember of the old one are lost, and its running downloads start over at the sources.
 
 Make a new anonymous key?</source>
@@ -22165,17 +22176,17 @@ Post anyway?</source>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+173"/>
-        <location line="+975"/>
+        <location line="+987"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-808"/>
+        <location line="-820"/>
         <source>Quit eMule Qt</source>
         <translation>結束 eMule Qt</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+56"/>
         <location line="+42"/>
         <source>New Version Available</source>
         <translation>有新版本可用</translation>
@@ -22236,12 +22247,12 @@ You are running %2, but at least %3 is required: this version may have major bug
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1475"/>
+        <location line="+1516"/>
         <source>Version Check</source>
         <translation>版本檢查</translation>
     </message>
     <message>
-        <location line="-1481"/>
+        <location line="-1522"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>您正在執行最新版本的 eMule Qt (v%1)。</translation>
     </message>
@@ -22269,7 +22280,7 @@ Enable at least one under Options → Connection to connect.</source>
 請在「選項 → 連線」中至少啟用一個後再連線。</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+110"/>
         <source>eMule Version %1 ready</source>
         <translation>eMule 版本 %1 已就緒</translation>
     </message>
@@ -22300,13 +22311,13 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2063"/>
+        <location line="+2098"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K：已中斷連線</translation>
     </message>
     <message>
-        <location line="-2132"/>
+        <location line="-2167"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>eD2K 伺服器：%1  (%2 位使用者)</translation>
     </message>
@@ -22347,13 +22358,13 @@ Enable at least one under Options → Connection to connect.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1967"/>
+        <location line="+2002"/>
         <location line="+64"/>
         <source>Kad: Disconnected</source>
         <translation>Kad：已中斷連線</translation>
     </message>
     <message>
-        <location line="-1978"/>
+        <location line="-2013"/>
         <source>ed3k: Connected</source>
         <translation>ed3k：已連線</translation>
     </message>
@@ -22433,7 +22444,27 @@ IPv6：%5
         <translation>下載: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+533"/>
+        <location line="+37"/>
+        <source>Core v%1</source>
+        <translation>核心 v%1</translation>
+    </message>
+    <message>
+        <location line="+495"/>
+        <source>Core Is Newer</source>
+        <translation>核心版本較新</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The core at %1 runs eMule Qt %2, but this GUI is still %3. Update the GUI to the same version.</source>
+        <translation>%1 上的核心執行 eMule Qt %2，但此介面仍為 %3。請將介面更新到相同版本。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Open the eMule Qt website?</source>
+        <translation>開啟 eMule Qt 網站？</translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>Newer Version in Use</source>
         <translation>已有較新版本在使用</translation>
     </message>
@@ -22453,7 +22484,8 @@ IPv6：%5
         <translation>立即檢查</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-35"/>
+        <location line="+36"/>
         <source>Later</source>
         <translation>稍後</translation>
     </message>
@@ -22609,19 +22641,19 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="vanished">下載: %1(%2)</translation>
     </message>
     <message>
-        <location line="-3011"/>
-        <location line="+1751"/>
+        <location line="-3046"/>
+        <location line="+1786"/>
         <source>Up: %1</source>
         <translation>上傳: %1</translation>
     </message>
     <message>
-        <location line="-1750"/>
-        <location line="+1756"/>
+        <location line="-1785"/>
+        <location line="+1791"/>
         <source>Down: %1</source>
         <translation>下載: %1</translation>
     </message>
     <message>
-        <location line="-1710"/>
+        <location line="-1740"/>
         <source>Connected</source>
         <translation>已連線</translation>
     </message>
@@ -22730,7 +22762,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>記錄項目</translation>
     </message>
     <message>
-        <location line="+285"/>
+        <location line="+315"/>
         <source>eMule Log</source>
         <translation>eMule 記錄</translation>
     </message>
@@ -22759,7 +22791,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>eMule 首次執行精靈...</translation>
     </message>
     <message>
-        <location line="-1069"/>
+        <location line="-1104"/>
         <source>Unlimited</source>
         <translation>無限制</translation>
     </message>
@@ -22788,7 +22820,7 @@ Double-click to change</source>
         <translation>連接埠測試失敗：探測封包未能到達</translation>
     </message>
     <message>
-        <location line="+845"/>
+        <location line="+880"/>
         <source>IP Filter...</source>
         <translation>IP 過濾器...</translation>
     </message>
@@ -34594,12 +34626,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+67"/>
         <location line="+70"/>
         <location line="+351"/>
-        <location line="+1141"/>
+        <location line="+1151"/>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
     <message>
-        <location line="-2819"/>
+        <location line="-2829"/>
         <location line="+13"/>
         <source>Session average</source>
         <translation>工作階段平均值</translation>
@@ -34612,12 +34644,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="-11"/>
-        <location line="+2585"/>
+        <location line="+2595"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-2581"/>
+        <location line="-2591"/>
         <location line="+12"/>
         <source>Hoster proxy</source>
         <translation>網盤代理</translation>
@@ -34671,12 +34703,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+3"/>
         <location line="+820"/>
         <location line="+45"/>
-        <location line="+1248"/>
+        <location line="+1258"/>
         <source>Waiting...</source>
         <translation>等待中...</translation>
     </message>
     <message>
-        <location line="-2112"/>
+        <location line="-2122"/>
         <location line="+755"/>
         <source>Session UL:DL Ratio: %1</source>
         <translation>工作階段 上傳:下載 比率：%1</translation>
@@ -34698,17 +34730,17 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+165"/>
         <location line="+39"/>
         <location line="+457"/>
-        <location line="+2217"/>
+        <location line="+2227"/>
         <source>Uploads</source>
         <translation>上傳</translation>
     </message>
     <message>
-        <location line="-2874"/>
+        <location line="-2884"/>
         <location line="+67"/>
         <location line="+83"/>
         <location line="+82"/>
         <location line="+43"/>
-        <location line="+1909"/>
+        <location line="+1919"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -34718,7 +34750,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>工作階段</translation>
     </message>
     <message>
-        <location line="-2860"/>
+        <location line="-2870"/>
         <location line="+35"/>
         <source>Uploaded Data: 0 Bytes</source>
         <translation>已上傳資料：0 Bytes</translation>
@@ -34818,7 +34850,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+80"/>
         <location line="+53"/>
         <location line="+32"/>
-        <location line="+1914"/>
+        <location line="+1924"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -34828,18 +34860,18 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>累積</translation>
     </message>
     <message>
-        <location line="-2805"/>
+        <location line="-2815"/>
         <location line="+105"/>
         <location line="+38"/>
         <location line="+466"/>
-        <location line="+1566"/>
+        <location line="+1576"/>
         <location line="+184"/>
         <location line="+456"/>
         <source>Downloads</source>
         <translation>下載</translation>
     </message>
     <message>
-        <location line="-2808"/>
+        <location line="-2818"/>
         <location line="+43"/>
         <source>Downloaded Data: 0 Bytes</source>
         <translation>已下載資料：0 Bytes</translation>
@@ -34907,7 +34939,7 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+7"/>
         <location line="+40"/>
-        <location line="+1935"/>
+        <location line="+1945"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -34915,7 +34947,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>一般</translation>
     </message>
     <message>
-        <location line="-2245"/>
+        <location line="-2255"/>
         <location line="+40"/>
         <location line="+841"/>
         <location line="+33"/>
@@ -34965,12 +34997,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-29"/>
         <location line="+35"/>
-        <location line="+2128"/>
+        <location line="+2138"/>
         <source>NAT Traversal</source>
         <translation>NAT 穿透</translation>
     </message>
     <message>
-        <location line="-2144"/>
+        <location line="-2154"/>
         <source>Average Upload Rate: 0 KB/s</source>
         <translation>平均上傳速率：0 KB/s</translation>
     </message>
@@ -35047,12 +35079,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2388"/>
+        <location line="+2398"/>
         <source>Network</source>
         <translation>網路</translation>
     </message>
     <message>
-        <location line="-2382"/>
+        <location line="-2392"/>
         <source>Low ID: 0 (0.0%)</source>
         <translation>Low ID：0 (0.0%)</translation>
     </message>
@@ -35083,12 +35115,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2357"/>
+        <location line="+2367"/>
         <source>By Country</source>
         <translation>依國家</translation>
     </message>
     <message>
-        <location line="-2356"/>
+        <location line="-2366"/>
         <source>Clients by the country of the address they connected from.</source>
         <translation>依連線來源位址所屬國家分類的用戶端。</translation>
     </message>
@@ -35364,12 +35396,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+68"/>
         <location line="+74"/>
-        <location line="+1317"/>
+        <location line="+1327"/>
         <source>Uploaded Data: %1</source>
         <translation>已上傳資料：%1</translation>
     </message>
     <message>
-        <location line="-1380"/>
+        <location line="-1390"/>
         <location line="+73"/>
         <location line="+69"/>
         <location line="+99"/>
@@ -35456,14 +35488,14 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+80"/>
         <location line="+99"/>
-        <location line="+1148"/>
+        <location line="+1158"/>
         <location line="+80"/>
         <location line="+186"/>
         <source>Downloaded Data: %1</source>
         <translation>已下載資料：%1</translation>
     </message>
     <message>
-        <location line="-1495"/>
+        <location line="-1505"/>
         <source>Active Downloads (chunks): %1</source>
         <translation>使用中下載（區塊）：%1</translation>
     </message>
@@ -35567,13 +35599,13 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+5"/>
         <location line="+61"/>
-        <location line="+1142"/>
+        <location line="+1152"/>
         <location line="+85"/>
         <source>Completed Downloads: %1</source>
         <translation>已完成下載：%1</translation>
     </message>
     <message>
-        <location line="-1277"/>
+        <location line="-1287"/>
         <location line="+10"/>
         <source>Average Download Per Session: %1</source>
         <translation>每個工作階段平均下載：%1</translation>
@@ -35642,28 +35674,28 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1070"/>
+        <location line="+1080"/>
         <location line="+182"/>
         <source>Upload Speed: %1</source>
         <translation>上傳速度：%1</translation>
     </message>
     <message>
-        <location line="-1251"/>
+        <location line="-1261"/>
         <location line="+17"/>
-        <location line="+1056"/>
+        <location line="+1066"/>
         <location line="+180"/>
         <source>Max Upload Rate: %1</source>
         <translation>最大上傳速率：%1</translation>
     </message>
     <message>
-        <location line="-1252"/>
+        <location line="-1262"/>
         <location line="+17"/>
         <source>Max Average Upload Rate: %1</source>
         <translation>最大平均上傳速率：%1</translation>
     </message>
     <message>
         <location line="-16"/>
-        <location line="+1066"/>
+        <location line="+1076"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35671,9 +35703,9 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>下載速度：%1</translation>
     </message>
     <message>
-        <location line="-1337"/>
+        <location line="-1347"/>
         <location line="+17"/>
-        <location line="+1051"/>
+        <location line="+1061"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35681,21 +35713,21 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>最大下載速率：%1</translation>
     </message>
     <message>
-        <location line="-1338"/>
+        <location line="-1348"/>
         <location line="+17"/>
         <source>Max Average Download Rate: %1</source>
         <translation>最大平均下載速率：%1</translation>
     </message>
     <message>
         <location line="-5"/>
-        <location line="+1056"/>
+        <location line="+1066"/>
         <location line="+180"/>
         <source>Average Upload Rate: %1</source>
         <translation>平均上傳速率：%1</translation>
     </message>
     <message>
-        <location line="-1233"/>
-        <location line="+1051"/>
+        <location line="-1243"/>
+        <location line="+1061"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35703,7 +35735,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>平均下載速率：%1</translation>
     </message>
     <message>
-        <location line="-1309"/>
+        <location line="-1319"/>
         <location line="+5"/>
         <source>Time Since Last Reset: %1</source>
         <translation>自上次重設以來的時間：%1</translation>
@@ -35722,15 +35754,15 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-18"/>
         <location line="+20"/>
-        <location line="+998"/>
+        <location line="+1008"/>
         <location line="+180"/>
         <source>Upload Time: %1 %2</source>
         <translation>上傳時間：%1 %2</translation>
     </message>
     <message>
-        <location line="-1196"/>
+        <location line="-1206"/>
         <location line="+20"/>
-        <location line="+995"/>
+        <location line="+1005"/>
         <location line="+84"/>
         <location line="+96"/>
         <location line="+89"/>
@@ -35738,7 +35770,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>下載時間：%1 %2</translation>
     </message>
     <message>
-        <location line="-1282"/>
+        <location line="-1292"/>
         <source>Current Server Duration: %1 %2</source>
         <translation>目前伺服器連線時間：%1 %2</translation>
     </message>
@@ -35891,20 +35923,20 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+10"/>
-        <location line="+1104"/>
+        <location line="+1114"/>
         <source>Number of Downloads: %1</source>
         <translation>下載數量：%1</translation>
     </message>
     <message>
-        <location line="-1103"/>
-        <location line="+796"/>
+        <location line="-1113"/>
+        <location line="+806"/>
         <location line="+97"/>
         <location line="+218"/>
         <source>Total Size of Downloads: %1</source>
         <translation>下載總大小：%1</translation>
     </message>
     <message>
-        <location line="-1110"/>
+        <location line="-1120"/>
         <source>Total Completed Size: %1 (%2%)</source>
         <translation>已完成總大小：%1 (%2%)</translation>
     </message>
@@ -36191,18 +36223,18 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+25"/>
-        <location line="+49"/>
+        <location line="+53"/>
         <source>Reset Statistics</source>
         <translation>重設統計</translation>
     </message>
     <message>
-        <location line="-48"/>
-        <location line="+68"/>
+        <location line="-52"/>
+        <location line="+72"/>
         <source>Restore Statistics</source>
         <translation>還原統計</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-64"/>
         <source>Expand Main Sections</source>
         <translation>展開主要部分</translation>
     </message>
@@ -36218,36 +36250,36 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+5"/>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Copy Branch</source>
         <translation>複製分支</translation>
     </message>
     <message>
         <location line="-8"/>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Copy All Visible</source>
         <translation>複製所有可見項目</translation>
     </message>
     <message>
-        <location line="-8"/>
-        <location line="+9"/>
+        <location line="-9"/>
+        <location line="+10"/>
         <source>Copy All Statistics</source>
         <translation>複製所有統計</translation>
     </message>
     <message>
-        <location line="-3"/>
+        <location line="-4"/>
         <source>HTML Features</source>
         <translation>HTML 功能</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+80"/>
+        <location line="+6"/>
+        <location line="+86"/>
         <location line="+7"/>
         <source>Export Statistics...</source>
         <translation>匯出統計...</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-74"/>
         <source>Are you sure you wish to reset your cumulative statistics?
 
 If you change your mind, you can reverse this action by clicking the &apos;Restore Stats&apos; button.</source>
@@ -36265,7 +36297,7 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
 再次按「還原統計」將重新載入目前的統計。</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+49"/>
         <source>HTML Files (*.html);;All Files (*)</source>
         <translation>HTML 檔案 (*.html);;所有檔案 (*)</translation>
     </message>
@@ -36363,9 +36395,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>錯誤：%1</translation>
     </message>
     <message>
-        <location line="-2354"/>
+        <location line="-2364"/>
         <location line="+13"/>
-        <location line="+2255"/>
+        <location line="+2265"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
@@ -36790,9 +36822,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>排隊的請求：%1</translation>
     </message>
     <message>
-        <location line="-2442"/>
+        <location line="-2452"/>
         <location line="+13"/>
-        <location line="+2436"/>
+        <location line="+2446"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -36888,8 +36920,8 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>已完成: %1</translation>
     </message>
     <message>
-        <location line="-2351"/>
-        <location line="+2363"/>
+        <location line="-2361"/>
+        <location line="+2373"/>
         <source>Hoster</source>
         <translation>託管站</translation>
     </message>
@@ -36951,7 +36983,7 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>最多聯絡點：%1</translation>
     </message>
     <message>
-        <location line="-978"/>
+        <location line="-988"/>
         <source>ed3k Block Hashes: %1 of %2</source>
         <translation>ed3k 區塊雜湊：%1 / %2</translation>
     </message>
@@ -36976,7 +37008,13 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>帳本無法連線</translation>
     </message>
     <message>
-        <location line="+587"/>
+        <location line="+140"/>
+        <location line="+10"/>
+        <source>Copy Branch (Expanded)</source>
+        <translation>複製分支(展開)</translation>
+    </message>
+    <message>
+        <location line="+447"/>
         <source>From Hoster Proxies: %1 %2</source>
         <translation>來自網盤代理: %1 %2</translation>
     </message>
@@ -37394,12 +37432,12 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>HTTP 快取</translation>
     </message>
     <message>
-        <location line="-1278"/>
+        <location line="-1288"/>
         <location line="+55"/>
         <location line="+1"/>
         <location line="+1"/>
         <location line="+11"/>
-        <location line="+1286"/>
+        <location line="+1296"/>
         <source>n/a</source>
         <translation>無資料</translation>
     </message>

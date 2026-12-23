@@ -515,7 +515,7 @@ void Ed3kTorrentJoin::onBlobFetched(const QString& owner, int member, const ffi:
     if (j->link && root == *j->link) {
         // torrent.md §7: manifest must pass §3 and match magnet's btih; else ignore xs and fall back to §4.2
         if (setManifest(owner, spanOf(data))) {
-            keepBlob(owner, data, name(owner), root);
+            keepBlob(owner, data, name(owner), root, memberRoots(*j));
             return;
         }
         reportProblem(owner, -1, tr("ed3k: the ed3k link of \"%1\" names no set of this torrent").arg(name(owner)));
@@ -540,7 +540,8 @@ void Ed3kTorrentJoin::onSetManifest(const QString& owner, const ffi::Root& root,
 {
     // §4.2: a set a record claims
     if (setManifest(owner, spanOf(data), setPublishers(owner))) {
-        keepBlob(owner, data, name(owner), root);
+        const Join* j = findJoin(owner);
+        keepBlob(owner, data, name(owner), root, j ? memberRoots(*j) : std::vector<ffi::Root>{});
         return;
     }
     (void)refuseSet(owner, root);
@@ -744,6 +745,15 @@ Ed3kTorrentJoin::Join* Ed3kTorrentJoin::findJoin(const QString& id) const
 {
     const auto it = m_joins.find(id);
     return it == m_joins.end() ? nullptr : it->second.get();
+}
+
+std::vector<ffi::Root> Ed3kTorrentJoin::memberRoots(const Join& j)
+{
+    std::vector<ffi::Root> roots;
+    for (std::size_t i = 0; i < j.members.size(); ++i)
+        if (const auto m = j.torrent.member(i); m && m->root)
+            roots.push_back(*m->root);
+    return roots;
 }
 
 void Ed3kTorrentJoin::dropJoin(const QString& id, bool keepBlob)
@@ -1220,17 +1230,14 @@ void Ed3kTorrentJoin::onTorrentComplete(const QString& id)
     j->completedManifest = QByteArray(reinterpret_cast<const char*>(done->manifest.data()), qsizetype(done->manifest.size()));
     // was: ToDo: the manifest and info dictionary are kept in memory only (done: keepBlob,
     // shared again at start)
-    keepBlob(id, j->completedManifest, torrentName, done->root);
-    keepBlob(id, m_bt.infoSection(id), torrentName + QStringLiteral(".info"), done->infoRoot);
+    const std::vector<ffi::Root> roots = memberRoots(*j);
+    keepBlob(id, j->completedManifest, torrentName, done->root, roots);
+    keepBlob(id, m_bt.infoSection(id), torrentName + QStringLiteral(".info"), done->infoRoot, roots);
     // published again after a restart, as below
     keepRecords(id, done->root, torrentName, done->aliases);
     // MEMBER rows (file-set.md §6); not while a member is under the anonymous key (hops.md §1)
-    std::vector<ffi::Root> memberRoots;
-    for (std::size_t i = 0; i < j->members.size(); ++i)
-        if (const auto m = j->torrent.member(i); m && m->root)
-            memberRoots.push_back(*m->root);
     // was: if (withholdSet(id, memberRoots)) (node key only); now under the members' one key
-    const auto setKey = setKeyOf(id, memberRoots);
+    const auto setKey = setKeyOf(id, roots);
     if (!setKey)
         logInfo(QStringLiteral("set of \"%1\" not published: its members are not under one key it may use (hops.md §1)").arg(torrentName));
     // was: else if (auto ok = e->setPublish(t, done->manifest, done->root, nameView); !ok)

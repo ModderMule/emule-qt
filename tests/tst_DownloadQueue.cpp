@@ -3502,14 +3502,14 @@ void tst_DownloadQueue::ratioLimitedDownload_followsTheUploadLimit()
         return DownloadQueue::ratioLimitedDownload(kb(downKB), kb(upKB));
     };
 
-    // No upload limit: the download limit stands. 5x above it, also past MFC's free 20 KB/s.
+    // No upload limit: the download limit stands. 10x from 20 KB/s, where MFC is free.
     QCOMPARE(limit(500, 100), kb(500));
-    QCOMPARE(limit(500, 20), kb(100));
+    QCOMPARE(limit(500, 20), kb(200));
     QCOMPARE(limit(500, 0), kb(500));
-    QCOMPARE(limit(0, 20), kb(100));
+    QCOMPARE(limit(0, 20), kb(200));
     QCOMPARE(limit(0, 0), uint64{0});
 
-    // 3x under 4, 4x up to 12 inclusive, 5x above (SpeedRules.h; MFC: 4x under 10).
+    // 3x under 4, 4x up to 12 inclusive, 5x under 20 (SpeedRules.h; MFC: 4x under 10).
     QCOMPARE(limit(500, 3), kb(9));
     QCOMPARE(limit(500, 4), kb(16));
     QCOMPARE(limit(500, 9), kb(36));

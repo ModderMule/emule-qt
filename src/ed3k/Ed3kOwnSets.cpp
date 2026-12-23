@@ -936,6 +936,14 @@ void Ed3kOwnSets::saveOwner(const QString& owner)
     save();
 }
 
+bool Ed3kOwnSets::keepsKey(const ffi::Root& root) const
+{
+    return Ed3kJoinBase::keepsKey(root) || std::ranges::any_of(m_sets, [&](const auto& kv) {
+        return kv.second.key == ffi::KeyKind::Anon
+            && std::ranges::any_of(kv.second.members, [&](const Member& m) { return m.root == root; });
+    });
+}
+
 void Ed3kOwnSets::onHideChanged(bool hiding)
 {
     for (auto& [id, s] : m_sets) {

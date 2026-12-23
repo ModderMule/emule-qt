@@ -1717,7 +1717,7 @@ enum class IpcMsgType : int {
 
     // -- Responses (Core -> GUI) ---------------------------------------------
 
-    HandshakeOk          = 300,  ///< [version, motd, sessionToken, loading: bool, loadStage: string, pid, autoUpdate: bool, appVersion]
+    HandshakeOk          = 300,  ///< [version, motd, sessionToken, loading: bool, loadStage: string, pid, autoUpdate: bool, appVersion, updatesThisGui: bool]
     Result               = 301,  ///< [success, data]
     Error                = 302,  ///< [code, message]
     /// [last: bool, bytes] — either way: a piece of a message above MaxPayloadSize. The pieces
@@ -1754,8 +1754,8 @@ enum class IpcMsgType : int {
     /// The connection drops; wait for it to come back instead of launching one.
     PushCoreRestarting   = 441,
     /// [version, reopened: bool] — the core installs an update and restarts
-    /// (--autoupdate). reopened: a local GUI the updater starts again; it quits
-    /// without stopping the core. Others stay and reconnect.
+    /// (--autoupdate). reopened: a GUI of the core's own install, the updater starts it
+    /// again; it quits without stopping the core. Others stay and reconnect.
     PushCoreUpdating     = 442,
     /// [stage: string] — the core is stopping and on this step: begin, ed3k, usenet,
     /// bt, ed2k, files. The IPC server goes last, so the connection's end is the core's.

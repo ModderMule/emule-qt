@@ -218,9 +218,15 @@ void Ed3kHidingGroup::applyStatus(const QCborMap& h)
 {
     if (h.isEmpty() || !h.value(QStringLiteral("running")).toBool()) {
         const qint64 files = h.value(QStringLiteral("anonFiles")).toInteger(0);
-        m_statusLabel->setText(files > 0 ? tr("Not hiding. %n file(s) under the anonymous key wait until hiding is on.",
-                                              nullptr, int(files))
-                                         : tr("Not hiding."));
+        const qint64 days = h.value(QStringLiteral("fallbackDays")).toInteger(0);
+        if (files <= 0)
+            m_statusLabel->setText(tr("Not hiding."));
+        else if (days <= 0)   // ed3k.hideFallbackDays: 0
+            m_statusLabel->setText(tr("Not hiding. %n file(s) under the anonymous key wait until hiding is on.", nullptr, int(files)));
+        else   // + up to 7 random days (Ed3kHide::fallbackDue)
+            m_statusLabel->setText(tr("Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared "
+                                      "files move to your node key %1 to %2 days after hiding was turned off.",
+                                      nullptr, int(files)).arg(days).arg(days + 7));
         return;
     }
     const qint64 built = h.value(QStringLiteral("built")).toInteger();

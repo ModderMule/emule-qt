@@ -10,6 +10,8 @@
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -17,12 +19,16 @@
 #include <QRandomGenerator>
 
 #include <algorithm>
+#include <cstring>
 
 namespace eMule::ed3k {
 
 namespace ffi = ::ed3k;
 
 namespace {
+
+constexpr qint64 kDay = 24 * 3600;
+constexpr qint64 kFallbackSpread = 7 * kDay;   // random, per file: a share doesn't change keys at once
 
 QString hexOf(std::span<const std::uint8_t> bytes)
 {
@@ -62,6 +68,8 @@ void Ed3kHide::setSettings(const Ed3kHideSettings& settings)
     if (s == m_settings)
         return;
     m_settings = s;
+    if (s.on)
+        clearOff();   // also while ed3k is stopped
     if (!m_session.engine())
         return;
     apply();
@@ -160,6 +168,24 @@ void Ed3kHide::record(const ffi::Root& root, ffi::KeyKind key)
         emit keyMoved(root, key);
 }
 
+bool Ed3kHide::fallbackBegun() const
+{
+    return m_settings.fallbackDays > 0 && m_offSince > 0 && !hidingWanted()
+        && fallbackNow() >= m_offSince + m_settings.fallbackDays * kDay;
+}
+
+bool Ed3kHide::fallbackDue(const ffi::Root& root) const
+{
+    if (!fallbackBegun())
+        return false;
+    QCryptographicHash h(QCryptographicHash::Sha256);
+    h.addData(m_offSalt);
+    h.addData(QByteArrayView(reinterpret_cast<const char*>(root.bytes.data()), qsizetype(root.bytes.size())));
+    quint64 r = 0;
+    std::memcpy(&r, h.result().constData(), sizeof r);
+    return fallbackNow() >= m_offSince + m_settings.fallbackDays * kDay + qint64(r % quint64(kFallbackSpread + 1));
+}
+
 std::optional<ffi::KeyKind> Ed3kHide::keyOf(const ffi::Root& root) const
 {
     if (auto* e = m_session.engine())
@@ -201,6 +227,7 @@ Ed3kHideStatus Ed3kHide::status() const
     st.on = m_settings.on;
     st.hops = m_settings.hops;
     st.anonFiles = int(std::ranges::count(m_keys, ffi::KeyKind::Anon, &decltype(m_keys)::value_type::second));
+    st.fallbackDays = m_settings.fallbackDays;
     const auto id = anonId();
     if (!id)
         return st;
@@ -244,6 +271,7 @@ Ed3kHideSettings Ed3kHide::normalized(Ed3kHideSettings s)
 {
     s.hops = std::clamp(s.hops, 0, 3);
     s.sharePercent = std::clamp(s.sharePercent, 1, 100);
+    s.fallbackDays = std::clamp(s.fallbackDays, 0, 3650);
     return s;
 }
 
@@ -257,6 +285,32 @@ ffi::HideCfg Ed3kHide::hideCfg(int hops)
 // ---------------------------------------------------------------------------
 // private
 // ---------------------------------------------------------------------------
+
+qint64 Ed3kHide::fallbackNow() const
+{
+    return QDateTime::currentSecsSinceEpoch() + m_clockAhead;
+}
+
+void Ed3kHide::stampOff()
+{
+    if (m_offSince > 0 || std::ranges::find(m_keys, ffi::KeyKind::Anon, &decltype(m_keys)::value_type::second) == m_keys.end())
+        return;
+    m_offSince = fallbackNow();
+    m_offSalt.resize(16);
+    QRandomGenerator::system()->generate(m_offSalt.begin(), m_offSalt.end());
+    scheduleSave();
+}
+
+void Ed3kHide::clearOff()
+{
+    m_wasOn = true;
+    if (m_offSince == 0)
+        return;
+    m_offSince = 0;
+    m_offSalt.clear();
+    if (m_loaded)
+        scheduleSave();
+}
 
 void Ed3kHide::load()
 {
@@ -275,6 +329,10 @@ void Ed3kHide::load()
     take(QStringLiteral("node"), ffi::KeyKind::Node);
     // anonymous last: a root in both (a broken file) stays hidden
     take(QStringLiteral("anon"), ffi::KeyKind::Anon);
+    if (!m_wasOn) {
+        m_offSince = o.value(QStringLiteral("offSince")).toInteger();
+        m_offSalt = QByteArray::fromHex(o.value(QStringLiteral("offSalt")).toString().toLatin1());
+    }
 }
 
 void Ed3kHide::save()
@@ -286,8 +344,12 @@ void Ed3kHide::save()
     QJsonArray anon;
     for (const auto& [root, key] : m_keys)
         (key == ffi::KeyKind::Anon ? anon : node).append(hexOf(root.bytes));
-    const QByteArray raw = QJsonDocument(QJsonObject{{QStringLiteral("node"), node}, {QStringLiteral("anon"), anon}})
-                               .toJson(QJsonDocument::Compact);
+    QJsonObject o{{QStringLiteral("node"), node}, {QStringLiteral("anon"), anon}};
+    if (m_offSince > 0) {
+        o.insert(QStringLiteral("offSince"), m_offSince);
+        o.insert(QStringLiteral("offSalt"), QString::fromLatin1(m_offSalt.toHex()));
+    }
+    const QByteArray raw = QJsonDocument(o).toJson(QJsonDocument::Compact);
     // which files are hidden: owner-only like the keys
     writeBlobLater(QDir(m_dir).filePath(kKeysFile), std::as_bytes(std::span{raw.constData(), std::size_t(raw.size())}));
 }
@@ -317,6 +379,10 @@ void Ed3kHide::applyNode()
             m_appliedShare = m_settings.sharePercent;
     }
 
+    if (m_settings.on)
+        clearOff();
+    else
+        stampOff();
     if (m_settings.on) {
         if (m_appliedHops == m_settings.hops)
             return;
@@ -352,7 +418,11 @@ void Ed3kHide::applyNode()
     } else if (m_appliedHops) {
         (void)e->anonStop(t);
         m_appliedHops.reset();
-        logEd3k(QStringLiteral("ed3k: hiding stopped; files of the anonymous key are not shared until it is on again"));
+        logEd3k(m_settings.fallbackDays > 0
+                    ? QStringLiteral("ed3k: hiding stopped; files of the anonymous key are not shared until it is on again, or "
+                                     "under the node key after %1 to %2 days (ed3k.hideFallbackDays)")
+                          .arg(m_settings.fallbackDays).arg(m_settings.fallbackDays + kFallbackSpread / kDay)
+                    : QStringLiteral("ed3k: hiding stopped; files of the anonymous key are not shared until it is on again"));
         emit stopped();
         emit changed();
     }

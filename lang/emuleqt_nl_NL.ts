@@ -1561,7 +1561,7 @@ Het nieuwe certificaat vertrouwen?</translation>
         <translation type="vanished">Er is een nieuwe download toegevoegd.</translation>
     </message>
     <message>
-        <location line="+442"/>
+        <location line="+444"/>
         <source>Message from %1</source>
         <translation>Bericht van %1</translation>
     </message>
@@ -2045,7 +2045,7 @@ Heeft commentaren</translation>
         <translation type="vanished">BitTorrent starten...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1548"/>
+        <location filename="../src/gui/app/main.cpp" line="-1550"/>
         <source>Connecting to the core...</source>
         <translation>Verbinden met de core...</translation>
     </message>
@@ -7698,13 +7698,13 @@ Geüpload:	%9</translation>
     <name>eMule::Ed3kHidingGroup</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kHidingGroup.cpp" line="+30"/>
-        <location line="+239"/>
+        <location line="+244"/>
         <location line="+16"/>
         <source>Hiding</source>
         <translation>Verbergen</translation>
     </message>
     <message>
-        <location line="-250"/>
+        <location line="-255"/>
         <source>Hide my node</source>
         <translation>Mijn node verbergen</translation>
     </message>
@@ -7833,7 +7833,7 @@ Geüpload:	%9</translation>
         <translation>Een nieuwe anonieme identiteit. Wachtrijplaatsen en wat uploaders onthouden gaan verloren.</translation>
     </message>
     <message numerus="yes">
-        <location line="+105"/>
+        <location line="+109"/>
         <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on.</source>
         <translation>
             <numerusform>Niet verborgen. %n bestand onder de anonieme sleutel wacht tot verbergen aan staat.</numerusform>
@@ -7841,12 +7841,20 @@ Geüpload:	%9</translation>
         </translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-2"/>
         <source>Not hiding.</source>
         <translation>Niet verborgen.</translation>
     </message>
+    <message numerus="yes">
+        <location line="+4"/>
+        <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared files move to your node key %1 to %2 days after hiding was turned off.</source>
+        <translation>
+            <numerusform>Niet verborgen. %n bestand onder de anonieme sleutel wacht tot verbergen aan staat. Volledige gedeelde bestanden gaan %1 tot %2 dagen na het uitzetten van verbergen over naar je node-sleutel.</numerusform>
+            <numerusform>Niet verborgen. %n bestanden onder de anonieme sleutel wachten tot verbergen aan staat. Volledige gedeelde bestanden gaan %1 tot %2 dagen na het uitzetten van verbergen over naar je node-sleutel.</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>Hiding as anonymous node %1: %2 of %3 path(s) built.</source>
         <translation>Verborgen als anonieme node %1: %2 van %3 pad(en) opgebouwd.</translation>
     </message>
@@ -7862,11 +7870,15 @@ Geüpload:	%9</translation>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;Verbergen is een concept. Met 1 hop ziet die ene node alles: dat is een relay, geen anonimiteit. Elke hop uploadt elke byte opnieuw: verbergen is trager. Alleen verbergende nodes vormen de menigte: een klein netwerk verbergt weinig. eD2K-, HTTP-, hoster- en LAN-overdrachten gaan nooit via hops.&lt;/small&gt;</translation>
+        <source>&lt;small&gt;With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;Met 1 hop ziet die ene node alles: dat is een relay, geen anonimiteit. Elke hop uploadt elke byte opnieuw: verbergen is trager. Alleen verbergende nodes vormen de menigte: een klein netwerk verbergt weinig. eD2K-, HTTP-, hoster- en LAN-overdrachten gaan nooit via hops.&lt;/small&gt;</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation type="vanished">&lt;small&gt;Verbergen is een concept. Met 1 hop ziet die ene node alles: dat is een relay, geen anonimiteit. Elke hop uploadt elke byte opnieuw: verbergen is trager. Alleen verbergende nodes vormen de menigte: een klein netwerk verbergt weinig. eD2K-, HTTP-, hoster- en LAN-overdrachten gaan nooit via hops.&lt;/small&gt;</translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>A new anonymous key is a new anonymous identity: queue places and what uploaders remember of the old one are lost, and its running downloads start over at the sources.
 
 Make a new anonymous key?</source>
@@ -22274,17 +22286,17 @@ Toch versturen?</translation>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+173"/>
-        <location line="+975"/>
+        <location line="+987"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-808"/>
+        <location line="-820"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt afsluiten</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+56"/>
         <location line="+42"/>
         <source>New Version Available</source>
         <translation>Nieuwe versie beschikbaar</translation>
@@ -22345,12 +22357,12 @@ U gebruikt %2, maar minimaal %3 is vereist: deze versie kan ernstige fouten beva
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1475"/>
+        <location line="+1516"/>
         <source>Version Check</source>
         <translation>Versiecontrole</translation>
     </message>
     <message>
-        <location line="-1481"/>
+        <location line="-1522"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>U gebruikt de nieuwste versie van eMule Qt (v%1).</translation>
     </message>
@@ -22378,7 +22390,7 @@ Enable at least one under Options → Connection to connect.</source>
 Schakel er minstens één in onder Opties → Verbinding om te verbinden.</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+110"/>
         <source>eMule Version %1 ready</source>
         <translation>eMule versie %1 is klaar</translation>
     </message>
@@ -22409,13 +22421,13 @@ Schakel er minstens één in onder Opties → Verbinding om te verbinden.</trans
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2063"/>
+        <location line="+2098"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: verbinding verbroken</translation>
     </message>
     <message>
-        <location line="-2132"/>
+        <location line="-2167"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>eD2K-server: %1  (%2 gebruikers)</translation>
     </message>
@@ -22456,13 +22468,13 @@ Schakel er minstens één in onder Opties → Verbinding om te verbinden.</trans
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1967"/>
+        <location line="+2002"/>
         <location line="+64"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: verbinding verbroken</translation>
     </message>
     <message>
-        <location line="-1978"/>
+        <location line="-2013"/>
         <source>ed3k: Connected</source>
         <translation>ed3k: verbonden</translation>
     </message>
@@ -22542,7 +22554,27 @@ Router: %6</translation>
         <translation>In: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+533"/>
+        <location line="+37"/>
+        <source>Core v%1</source>
+        <translation>Kern v%1</translation>
+    </message>
+    <message>
+        <location line="+495"/>
+        <source>Core Is Newer</source>
+        <translation>Kern is nieuwer</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The core at %1 runs eMule Qt %2, but this GUI is still %3. Update the GUI to the same version.</source>
+        <translation>De kern op %1 draait eMule Qt %2, maar deze interface is nog %3. Werk de interface bij naar dezelfde versie.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Open the eMule Qt website?</source>
+        <translation>De eMule Qt-website openen?</translation>
+    </message>
+    <message>
+        <location line="+29"/>
         <source>Newer Version in Use</source>
         <translation>Nieuwere versie in gebruik</translation>
     </message>
@@ -22562,7 +22594,8 @@ Router: %6</translation>
         <translation>Nu controleren</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-35"/>
+        <location line="+36"/>
         <source>Later</source>
         <translation>Later</translation>
     </message>
@@ -22718,19 +22751,19 @@ Zet ze aan onder Opties → ed3k → Hoster en probeer het opnieuw.</translation
         <translation type="vanished">In: %1(%2)</translation>
     </message>
     <message>
-        <location line="-3011"/>
-        <location line="+1751"/>
+        <location line="-3046"/>
+        <location line="+1786"/>
         <source>Up: %1</source>
         <translation>Uit: %1</translation>
     </message>
     <message>
-        <location line="-1750"/>
-        <location line="+1756"/>
+        <location line="-1785"/>
+        <location line="+1791"/>
         <source>Down: %1</source>
         <translation>In: %1</translation>
     </message>
     <message>
-        <location line="-1710"/>
+        <location line="-1740"/>
         <source>Connected</source>
         <translation>Verbonden</translation>
     </message>
@@ -22839,7 +22872,7 @@ De core is losgekoppeld: hij blijft draaien met alle downloads en uploads. Open 
         <translation>Logregel</translation>
     </message>
     <message>
-        <location line="+285"/>
+        <location line="+315"/>
         <source>eMule Log</source>
         <translation>eMule-log</translation>
     </message>
@@ -22868,7 +22901,7 @@ De core is losgekoppeld: hij blijft draaien met alle downloads en uploads. Open 
         <translation>eMule-instellingenwizard voor eerste keer...</translation>
     </message>
     <message>
-        <location line="-1069"/>
+        <location line="-1104"/>
         <source>Unlimited</source>
         <translation>Onbeperkt</translation>
     </message>
@@ -22897,7 +22930,7 @@ Dubbelklik om te wijzigen</translation>
         <translation>Poorttest mislukt: een probe kwam niet door</translation>
     </message>
     <message>
-        <location line="+845"/>
+        <location line="+880"/>
         <source>IP Filter...</source>
         <translation>IP-filter...</translation>
     </message>
@@ -34736,12 +34769,12 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <location line="+67"/>
         <location line="+70"/>
         <location line="+351"/>
-        <location line="+1141"/>
+        <location line="+1151"/>
         <source>Unknown</source>
         <translation>Onbekend</translation>
     </message>
     <message>
-        <location line="-2819"/>
+        <location line="-2829"/>
         <location line="+13"/>
         <source>Session average</source>
         <translation>Sessiegemiddelde</translation>
@@ -34754,12 +34787,12 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     </message>
     <message>
         <location line="-11"/>
-        <location line="+2585"/>
+        <location line="+2595"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-2581"/>
+        <location line="-2591"/>
         <location line="+12"/>
         <source>Hoster proxy</source>
         <translation>Hoster-proxy</translation>
@@ -34813,12 +34846,12 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <location line="+3"/>
         <location line="+820"/>
         <location line="+45"/>
-        <location line="+1248"/>
+        <location line="+1258"/>
         <source>Waiting...</source>
         <translation>Wachten...</translation>
     </message>
     <message>
-        <location line="-2112"/>
+        <location line="-2122"/>
         <location line="+755"/>
         <source>Session UL:DL Ratio: %1</source>
         <translation>Sessie UL:DL-ratio: %1</translation>
@@ -34840,17 +34873,17 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <location line="+165"/>
         <location line="+39"/>
         <location line="+457"/>
-        <location line="+2217"/>
+        <location line="+2227"/>
         <source>Uploads</source>
         <translation>Uploads</translation>
     </message>
     <message>
-        <location line="-2874"/>
+        <location line="-2884"/>
         <location line="+67"/>
         <location line="+83"/>
         <location line="+82"/>
         <location line="+43"/>
-        <location line="+1909"/>
+        <location line="+1919"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -34860,7 +34893,7 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <translation>Sessie</translation>
     </message>
     <message>
-        <location line="-2860"/>
+        <location line="-2870"/>
         <location line="+35"/>
         <source>Uploaded Data: 0 Bytes</source>
         <translation>Geüploade data: 0 bytes</translation>
@@ -34960,7 +34993,7 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <location line="+80"/>
         <location line="+53"/>
         <location line="+32"/>
-        <location line="+1914"/>
+        <location line="+1924"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -34970,18 +35003,18 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <translation>Cumulatief</translation>
     </message>
     <message>
-        <location line="-2805"/>
+        <location line="-2815"/>
         <location line="+105"/>
         <location line="+38"/>
         <location line="+466"/>
-        <location line="+1566"/>
+        <location line="+1576"/>
         <location line="+184"/>
         <location line="+456"/>
         <source>Downloads</source>
         <translation>Downloads</translation>
     </message>
     <message>
-        <location line="-2808"/>
+        <location line="-2818"/>
         <location line="+43"/>
         <source>Downloaded Data: 0 Bytes</source>
         <translation>Gedownloade data: 0 bytes</translation>
@@ -35049,7 +35082,7 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     <message>
         <location line="+7"/>
         <location line="+40"/>
-        <location line="+1935"/>
+        <location line="+1945"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35057,7 +35090,7 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <translation>Algemeen</translation>
     </message>
     <message>
-        <location line="-2245"/>
+        <location line="-2255"/>
         <location line="+40"/>
         <location line="+841"/>
         <location line="+33"/>
@@ -35107,12 +35140,12 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     <message>
         <location line="-29"/>
         <location line="+35"/>
-        <location line="+2128"/>
+        <location line="+2138"/>
         <source>NAT Traversal</source>
         <translation>NAT-traversal</translation>
     </message>
     <message>
-        <location line="-2144"/>
+        <location line="-2154"/>
         <source>Average Upload Rate: 0 KB/s</source>
         <translation>Gemiddelde uploadsnelheid: 0 KB/s</translation>
     </message>
@@ -35189,12 +35222,12 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2388"/>
+        <location line="+2398"/>
         <source>Network</source>
         <translation>Netwerk</translation>
     </message>
     <message>
-        <location line="-2382"/>
+        <location line="-2392"/>
         <source>Low ID: 0 (0.0%)</source>
         <translation>Laag-ID: 0 (0.0%)</translation>
     </message>
@@ -35225,12 +35258,12 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2357"/>
+        <location line="+2367"/>
         <source>By Country</source>
         <translation>Per land</translation>
     </message>
     <message>
-        <location line="-2356"/>
+        <location line="-2366"/>
         <source>Clients by the country of the address they connected from.</source>
         <translation>Cliënten per land van het adres waarvandaan ze verbonden.</translation>
     </message>
@@ -35506,12 +35539,12 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     <message>
         <location line="+68"/>
         <location line="+74"/>
-        <location line="+1317"/>
+        <location line="+1327"/>
         <source>Uploaded Data: %1</source>
         <translation>Geüploade data: %1</translation>
     </message>
     <message>
-        <location line="-1380"/>
+        <location line="-1390"/>
         <location line="+73"/>
         <location line="+69"/>
         <location line="+99"/>
@@ -35598,14 +35631,14 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     <message>
         <location line="+80"/>
         <location line="+99"/>
-        <location line="+1148"/>
+        <location line="+1158"/>
         <location line="+80"/>
         <location line="+186"/>
         <source>Downloaded Data: %1</source>
         <translation>Gedownloade data: %1</translation>
     </message>
     <message>
-        <location line="-1495"/>
+        <location line="-1505"/>
         <source>Active Downloads (chunks): %1</source>
         <translation>Actieve downloads (delen): %1</translation>
     </message>
@@ -35709,13 +35742,13 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     <message>
         <location line="+5"/>
         <location line="+61"/>
-        <location line="+1142"/>
+        <location line="+1152"/>
         <location line="+85"/>
         <source>Completed Downloads: %1</source>
         <translation>Voltooide downloads: %1</translation>
     </message>
     <message>
-        <location line="-1277"/>
+        <location line="-1287"/>
         <location line="+10"/>
         <source>Average Download Per Session: %1</source>
         <translation>Gemiddelde download per sessie: %1</translation>
@@ -35784,28 +35817,28 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1070"/>
+        <location line="+1080"/>
         <location line="+182"/>
         <source>Upload Speed: %1</source>
         <translation>Uploadsnelheid: %1</translation>
     </message>
     <message>
-        <location line="-1251"/>
+        <location line="-1261"/>
         <location line="+17"/>
-        <location line="+1056"/>
+        <location line="+1066"/>
         <location line="+180"/>
         <source>Max Upload Rate: %1</source>
         <translation>Max. uploadsnelheid: %1</translation>
     </message>
     <message>
-        <location line="-1252"/>
+        <location line="-1262"/>
         <location line="+17"/>
         <source>Max Average Upload Rate: %1</source>
         <translation>Max. gemiddelde uploadsnelheid: %1</translation>
     </message>
     <message>
         <location line="-16"/>
-        <location line="+1066"/>
+        <location line="+1076"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35813,9 +35846,9 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <translation>Downloadsnelheid: %1</translation>
     </message>
     <message>
-        <location line="-1337"/>
+        <location line="-1347"/>
         <location line="+17"/>
-        <location line="+1051"/>
+        <location line="+1061"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35823,21 +35856,21 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <translation>Max. downloadsnelheid: %1</translation>
     </message>
     <message>
-        <location line="-1338"/>
+        <location line="-1348"/>
         <location line="+17"/>
         <source>Max Average Download Rate: %1</source>
         <translation>Max. gemiddelde downloadsnelheid: %1</translation>
     </message>
     <message>
         <location line="-5"/>
-        <location line="+1056"/>
+        <location line="+1066"/>
         <location line="+180"/>
         <source>Average Upload Rate: %1</source>
         <translation>Gemiddelde uploadsnelheid: %1</translation>
     </message>
     <message>
-        <location line="-1233"/>
-        <location line="+1051"/>
+        <location line="-1243"/>
+        <location line="+1061"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35845,7 +35878,7 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <translation>Gemiddelde downloadsnelheid: %1</translation>
     </message>
     <message>
-        <location line="-1309"/>
+        <location line="-1319"/>
         <location line="+5"/>
         <source>Time Since Last Reset: %1</source>
         <translation>Tijd sinds laatste reset: %1</translation>
@@ -35864,15 +35897,15 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     <message>
         <location line="-18"/>
         <location line="+20"/>
-        <location line="+998"/>
+        <location line="+1008"/>
         <location line="+180"/>
         <source>Upload Time: %1 %2</source>
         <translation>Uploadtijd: %1 %2</translation>
     </message>
     <message>
-        <location line="-1196"/>
+        <location line="-1206"/>
         <location line="+20"/>
-        <location line="+995"/>
+        <location line="+1005"/>
         <location line="+84"/>
         <location line="+96"/>
         <location line="+89"/>
@@ -35880,7 +35913,7 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
         <translation>Downloadtijd: %1 %2</translation>
     </message>
     <message>
-        <location line="-1282"/>
+        <location line="-1292"/>
         <source>Current Server Duration: %1 %2</source>
         <translation>Tijd op actieve server: %1 %2</translation>
     </message>
@@ -36033,20 +36066,20 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     </message>
     <message>
         <location line="+10"/>
-        <location line="+1104"/>
+        <location line="+1114"/>
         <source>Number of Downloads: %1</source>
         <translation>Aantal downloads: %1</translation>
     </message>
     <message>
-        <location line="-1103"/>
-        <location line="+796"/>
+        <location line="-1113"/>
+        <location line="+806"/>
         <location line="+97"/>
         <location line="+218"/>
         <source>Total Size of Downloads: %1</source>
         <translation>Totale grootte van downloads: %1</translation>
     </message>
     <message>
-        <location line="-1110"/>
+        <location line="-1120"/>
         <source>Total Completed Size: %1 (%2%)</source>
         <translation>Totaal voltooid: %1 (%2%)</translation>
     </message>
@@ -36333,18 +36366,18 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     </message>
     <message>
         <location line="+25"/>
-        <location line="+49"/>
+        <location line="+53"/>
         <source>Reset Statistics</source>
         <translation>Statistieken resetten</translation>
     </message>
     <message>
-        <location line="-48"/>
-        <location line="+68"/>
+        <location line="-52"/>
+        <location line="+72"/>
         <source>Restore Statistics</source>
         <translation>Statistieken herstellen</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-64"/>
         <source>Expand Main Sections</source>
         <translation>Hoofdsecties volledig tonen</translation>
     </message>
@@ -36360,36 +36393,36 @@ Ze worden dan gepubliceerd met het adres van deze node: iedereen kan zien dat de
     </message>
     <message>
         <location line="+5"/>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Copy Branch</source>
         <translation>Tak kopiëren</translation>
     </message>
     <message>
         <location line="-8"/>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Copy All Visible</source>
         <translation>Alles wat zichtbaar is kopiëren</translation>
     </message>
     <message>
-        <location line="-8"/>
-        <location line="+9"/>
+        <location line="-9"/>
+        <location line="+10"/>
         <source>Copy All Statistics</source>
         <translation>Alle statistieken kopiëren</translation>
     </message>
     <message>
-        <location line="-3"/>
+        <location line="-4"/>
         <source>HTML Features</source>
         <translation>HTML-mogelijkheden</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+80"/>
+        <location line="+6"/>
+        <location line="+86"/>
         <location line="+7"/>
         <source>Export Statistics...</source>
         <translation>Statistieken exporteren...</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-74"/>
         <source>Are you sure you wish to reset your cumulative statistics?
 
 If you change your mind, you can reverse this action by clicking the &apos;Restore Stats&apos; button.</source>
@@ -36407,7 +36440,7 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
 Opnieuw klikken op &apos;Statistieken herstellen&apos; herlaadt uw huidige statistieken.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+49"/>
         <source>HTML Files (*.html);;All Files (*)</source>
         <translation>HTML-bestanden (*.html);;Alle bestanden (*)</translation>
     </message>
@@ -36505,9 +36538,9 @@ Opnieuw klikken op &apos;Statistieken herstellen&apos; herlaadt uw huidige stati
         <translation>Fout: %1</translation>
     </message>
     <message>
-        <location line="-2354"/>
+        <location line="-2364"/>
         <location line="+13"/>
-        <location line="+2255"/>
+        <location line="+2265"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
@@ -36932,9 +36965,9 @@ Opnieuw klikken op &apos;Statistieken herstellen&apos; herlaadt uw huidige stati
         <translation>Verzoeken in wachtrij: %1</translation>
     </message>
     <message>
-        <location line="-2442"/>
+        <location line="-2452"/>
         <location line="+13"/>
-        <location line="+2436"/>
+        <location line="+2446"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -37030,8 +37063,8 @@ Opnieuw klikken op &apos;Statistieken herstellen&apos; herlaadt uw huidige stati
         <translation>Voltooid: %1</translation>
     </message>
     <message>
-        <location line="-2351"/>
-        <location line="+2363"/>
+        <location line="-2361"/>
+        <location line="+2373"/>
         <source>Hoster</source>
         <translation>Hoster</translation>
     </message>
@@ -37093,7 +37126,7 @@ Opnieuw klikken op &apos;Statistieken herstellen&apos; herlaadt uw huidige stati
         <translation>Max. contacten: %1</translation>
     </message>
     <message>
-        <location line="-978"/>
+        <location line="-988"/>
         <source>ed3k Block Hashes: %1 of %2</source>
         <translation>ed3k-blokhashes: %1 van %2</translation>
     </message>
@@ -37118,7 +37151,13 @@ Opnieuw klikken op &apos;Statistieken herstellen&apos; herlaadt uw huidige stati
         <translation>Grootboek niet bereikbaar</translation>
     </message>
     <message>
-        <location line="+587"/>
+        <location line="+140"/>
+        <location line="+10"/>
+        <source>Copy Branch (Expanded)</source>
+        <translation>Tak kopiëren (uitgeklapt)</translation>
+    </message>
+    <message>
+        <location line="+447"/>
         <source>From Hoster Proxies: %1 %2</source>
         <translation>Van Hoster-proxy&apos;s: %1 %2</translation>
     </message>
@@ -37536,12 +37575,12 @@ Opnieuw klikken op &apos;Statistieken herstellen&apos; herlaadt uw huidige stati
         <translation>HTTP-cache</translation>
     </message>
     <message>
-        <location line="-1278"/>
+        <location line="-1288"/>
         <location line="+55"/>
         <location line="+1"/>
         <location line="+1"/>
         <location line="+11"/>
-        <location line="+1286"/>
+        <location line="+1296"/>
         <source>n/a</source>
         <translation>n.v.t.</translation>
     </message>

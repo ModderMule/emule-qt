@@ -125,9 +125,10 @@ using L = QLatin1StringView;
     if (capped) {
         o.insert(s("hint"),
                  s("Download limited to %1 KB/s by an upload of %2 KB/s: the download may be at "
-                   "most %3x the upload (3x under 4 KB/s, 4x up to 12 KB/s, 5x above). An "
-                   "unlimited upload counts as the line capacity, or the average upload of the "
-                   "last minutes when that is off by more than half. Raise the upload limit to lift it.")
+                   "most %3x the upload (3x under 4 KB/s, 4x up to 12 KB/s, 5x under 20 KB/s, "
+                   "10x from there). The upload is its limit, without one the line capacity, or "
+                   "the average upload of the last minutes when that is off by more than half "
+                   "while clients wait. Upload more to lift it.")
                      .arg(effectiveKb).arg(upKb).arg(SpeedRules::ratioCoefBytes(upBytes)));
     }
     return o;
@@ -1619,8 +1620,8 @@ void WebServer::buildApiTable()
                             "(interface missing: nothing connects until it appears). "
                             "\"downloadLimit\": {configuredKb, effectiveKb, ratioCapped, hint?} "
                             "is the download limit in force (KB/s, 0 = unlimited): with an upload "
-                            "limit under 20 KB/s the download is capped at 3x (under 4), 4x (under "
-                            "10) or 5x the upload; a change to either limit is held to that ratio; \"hint\" explains it when that cap applies.");
+                            "limit the download is capped at 3x (under 4 KB/s), 4x (up to 12), 5x "
+                            "(under 20) or 10x the upload; a change to either limit is held to that ratio; \"hint\" explains it when that cap applies.");
         op.flags = FreeBody;
         op.mcpTool = s("preferences_set");
         op.handler = [this](const Call& c) {

@@ -712,6 +712,7 @@ QCborMap hideToCbor()
                     {QStringLiteral("built"), h.built},
                     {QStringLiteral("waitingForHops"), h.waitingForHops},
                     {QStringLiteral("anonFiles"), h.anonFiles},
+                    {QStringLiteral("fallbackDays"), h.fallbackDays},
                     {QStringLiteral("hop"), h.hop},
                     {QStringLiteral("router"), h.router},
                     {QStringLiteral("shares"), h.shares}};

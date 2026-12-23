@@ -13,6 +13,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cstring>
 #include <array>
 #include <memory>
 
@@ -300,6 +301,14 @@ bool Ed3kArchiveContents::publishListing(const ArchiveListing& listing)
     auto* e = m_session.engine();
     if (!m_started || !e || listing.entries.empty())
         return false;
+    // hops.md §1: names a file of the anonymous key: never under this node
+    std::vector<ffi::Root> named{listing.first};
+    for (const auto& en : listing.entries)
+        named.push_back(en.root);
+    if (withholdSet(keptOwner(listing.first), named)) {
+        logDebug([&]() -> QString { return QStringLiteral("contents of %1 not published: a file of it is under the anonymous key").arg(listing.firstName); });
+        return false;
+    }
     std::vector<ffi::ContentEntry> entries;
     entries.reserve(listing.entries.size());
     for (const auto& en : listing.entries)
@@ -593,7 +602,15 @@ bool Ed3kArchiveContents::keepsOwner(const QString& owner) const
 
 bool Ed3kArchiveContents::sharesKeptOwner(const QString& owner) const
 {
-    return m_publish && owner.startsWith(u'c');
+    if (!m_publish || !owner.startsWith(u'c'))
+        return false;
+    // hops.md §1: the archive went to the anonymous key since
+    const QByteArray raw = QByteArray::fromHex(owner.mid(1).toLatin1());
+    ffi::Root first;
+    if (raw.size() != qsizetype(first.bytes.size()))
+        return true;
+    std::memcpy(first.bytes.data(), raw.constData(), first.bytes.size());
+    return !anonHeld(first);
 }
 
 bool Ed3kArchiveContents::hasOwner(const QString&) const

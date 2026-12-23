@@ -162,6 +162,7 @@ Ed3kShared::Ed3kShared(Ed3kSession& session, SharedFileSource& source, const QSt
     m_priorityTimer.setInterval(60 * 1000);
     connect(&m_priorityTimer, &QTimer::timeout, this, [this] {
         refreshPriorities();
+        fallBackKeys();
         releaseRamHashes();
         applyHashRamBudget();
         logHashProgress();
@@ -507,6 +508,29 @@ bool Ed3kShared::moveFileKey(const ffi::Root& root, ffi::KeyKind key, const QByt
         return true;
     }
     return false;
+}
+
+int Ed3kShared::fallBackKeys()
+{
+    constexpr int kBatch = 500;   // due all at once after a long time off
+    if (!m_started || !m_session.engine() || !m_session.hide().fallbackBegun())
+        return 0;
+    std::vector<std::pair<QByteArray, ffi::Root>> due;
+    for (const auto& [md4, f] : m_files) {
+        if (f.aliasOnly || f.shared || f.queued)
+            continue;
+        if (const auto c = m_cache.find(md4); c != m_cache.end() && keyFallsBack(c->second.root))
+            due.emplace_back(md4, c->second.root);
+        if (due.size() >= std::size_t(kBatch))
+            break;
+    }
+    int moved = 0;
+    for (const auto& [md4, root] : due)
+        moved += moveFileKey(root, ffi::KeyKind::Node, md4) ? 1 : 0;
+    if (moved > 0)
+        logInfo(QStringLiteral("%1 file(s) of the anonymous key are shared under the node key now: hiding is off for more than "
+                               "%2 days (ed3k.hideFallbackDays)").arg(moved).arg(m_session.hide().settings().fallbackDays));
+    return moved;
 }
 
 void Ed3kShared::onHideChanged(bool hiding)
@@ -1039,6 +1063,9 @@ void Ed3kShared::share(File& f, Hashed& h)
     // was: const ffi::Bytes& hashes = fromDisk ? *fromDisk : h.hashes;
     const std::span<const std::byte> hashes = h.inRam ? std::span<const std::byte>{h.hashes} : std::span<const std::byte>{};
     const std::string name = utf8(f.entry.name);
+    // due already at a start: moved before its record is made (shareMember would do it too late)
+    if (keyFallsBack(h.root))
+        m_session.hide().record(h.root, ffi::KeyKind::Node);
     // hops.md §1: under the anonymous key nothing names it for eD2K (no MD4, no ALIAS)
     const bool anon = keyOf(h.root) == ffi::KeyKind::Anon;
     // was: const auto ed2k = ed2kOf(f.entry.md4);

@@ -175,6 +175,8 @@ private:
 
     [[nodiscard]] std::shared_ptr<Post> ensurePost(const QString& itemId);
     [[nodiscard]] std::shared_ptr<Post> findPost(const QString& itemId) const;
+    /// The ed3k roots known of its files.
+    [[nodiscard]] static std::vector<ffi::Root> memberRoots(const Post& post);
     void dropPost(const QString& itemId, bool keepBlob);
     /// Serves @p reads and those block_read gives, then drains the join's events.
     void serveReads(const QString& itemId, std::vector<::ed3k::TorrentRead> reads);

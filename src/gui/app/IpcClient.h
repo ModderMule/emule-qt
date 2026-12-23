@@ -61,6 +61,8 @@ public:
     [[nodiscard]] qint64 corePid() const { return m_corePid; }
     /// The core runs with --autoupdate: it installs new releases by itself.
     [[nodiscard]] bool coreAutoUpdates() const { return m_coreAutoUpdate; }
+    /// ...and this GUI with it (same install). False for a remote core: its GUI stays old.
+    [[nodiscard]] bool coreUpdatesThisGui() const { return m_coreUpdatesGui; }
     /// The connected core's app version, from the handshake; empty = older core.
     [[nodiscard]] QString coreVersion() const { return m_coreVersion; }
     /// Take the log lines of @p channels (Ipc::LogChannel bits) from now on; one that was
@@ -372,7 +374,7 @@ public:
     /// Ask the daemon to restart itself. The connection drops and auto-reconnect
     /// picks the new one up.
     void sendRestart();
-    /// A requested restart is under way; gives up after kRestartGraceMs.
+    /// A restart or an update of the core is under way; gives up after its grace time.
     [[nodiscard]] bool daemonRestarting() const;
 
     /// The local core was just launched: retry at a short fixed interval until it
@@ -671,7 +673,7 @@ private:
     /// Answer every pending request with a failure, one event-loop turn later.
     void failPendingRequests();
     /// The core restarts itself: a dropped link is expected, not a lost core.
-    void expectRestart();
+    void expectRestart(int graceMs = RestartGraceMs);
     /// [exe, args...] that starts this GUI again (auto-update)
     [[nodiscard]] static QStringList relaunchCommand();
 
@@ -727,6 +729,7 @@ private:
     QString m_loadStage;
     qint64 m_corePid = 0;
     bool m_coreAutoUpdate = false;
+    bool m_coreUpdatesGui = false;
     QString m_coreVersion;
     std::array<int, 16> m_pushGroupHolds{};   ///< per PushGroup bit
     bool m_pushGroupsHeld = false;            ///< a list has taken part
@@ -739,6 +742,8 @@ private:
     int m_keepaliveTimeoutMs   = 10'000;
 
     static constexpr int MaxReconnectDelay      = 10'000;
+    static constexpr int RestartGraceMs         = 60'000;  // graceful stop (saving part files) + start
+    static constexpr int UpdateGraceMs          = 600'000; // ...with an install in between
     static constexpr int StartRetryDelayMs      = 200;     // while a launched core loads
     /// A busy local core is waited for this many reply timeouts past the first (60 s at defaults)
     static constexpr int BusyCoreWaitFactor     = 6;

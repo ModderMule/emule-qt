@@ -1622,6 +1622,8 @@ void IpcClient::onMessageReceived(const IpcMessage& msg)
         m_coreAutoUpdate = msg.fieldBool(6);
         // Field 7: the core's app version; empty from a core before 0.7.21
         m_coreVersion = msg.fieldString(7);
+        // Field 8: its auto-update replaces this GUI too
+        m_coreUpdatesGui = msg.fieldBool(8);
         setCoreLink(msg.fieldBool(3) ? CoreLink::Loading : CoreLink::Ready);
         logInfo(QStringLiteral("IPC handshake complete — daemon version: %1")
                     .arg(msg.fieldString(0)));
@@ -1793,7 +1795,7 @@ void IpcClient::dispatchPushEvent(const IpcMessage& msg)
         expectRestart();
         break;
     case IpcMsgType::PushCoreUpdating:
-        expectRestart();
+        expectRestart(UpdateGraceMs);
         emit coreUpdating(msg.fieldString(0), msg.fieldBool(1));
         break;
     case IpcMsgType::PushLogBatch:
@@ -2233,11 +2235,9 @@ QStringList IpcClient::relaunchCommand()
     return QStringList{QDir::toNativeSeparators(exe)} + args;
 }
 
-void IpcClient::expectRestart()
+void IpcClient::expectRestart(int graceMs)
 {
-    // Time for a graceful stop (saving part files) plus the start
-    constexpr int kRestartGraceMs = 60'000;
-    m_restartDeadline = QDeadlineTimer(kRestartGraceMs);
+    m_restartDeadline = QDeadlineTimer(graceMs);
 }
 
 } // namespace eMule

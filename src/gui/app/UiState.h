@@ -176,6 +176,14 @@ public:
         scheduleSave();
     }
 
+    /// Core version the "core is newer than this GUI" notice was last shown for.
+    [[nodiscard]] QString coreNewerNotice() const { return m_coreNewerNotice; }
+    void setCoreNewerNotice(const QString& version)
+    {
+        m_coreNewerNotice = version;
+        scheduleSave();
+    }
+
     /// Claim .nzb with the desktop at every start, and give it up when off.
     ///
     /// GUI-only, and here rather than in preferences.yml for exactly the reason
@@ -786,6 +794,7 @@ private:
     int  m_optionsLastPage = 0;
     int64_t m_lastVersionCheck = 0;
     int64_t m_lastPeerNotice = 0;
+    QString m_coreNewerNotice;
     bool m_associateNzbFiles = true;
     bool m_associateTorrentFiles = true;
     bool m_associateDlcFiles = false;

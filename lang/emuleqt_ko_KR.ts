@@ -1578,7 +1578,7 @@ Trust the new certificate?</source>
         <translation type="vanished">새 다운로드가 추가되었습니다.</translation>
     </message>
     <message>
-        <location line="+442"/>
+        <location line="+444"/>
         <source>Message from %1</source>
         <translation>%1의 메시지</translation>
     </message>
@@ -2094,7 +2094,7 @@ Download it again?</source>
         <translation type="vanished">BitTorrent 시작 중...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1548"/>
+        <location filename="../src/gui/app/main.cpp" line="-1550"/>
         <source>Connecting to the core...</source>
         <translation>코어에 연결 중...</translation>
     </message>
@@ -7930,13 +7930,13 @@ Uploaded:	%9</source>
     <name>eMule::Ed3kHidingGroup</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kHidingGroup.cpp" line="+30"/>
-        <location line="+239"/>
+        <location line="+244"/>
         <location line="+16"/>
         <source>Hiding</source>
         <translation>숨기기</translation>
     </message>
     <message>
-        <location line="-250"/>
+        <location line="-255"/>
         <source>Hide my node</source>
         <translation>내 노드 숨기기</translation>
     </message>
@@ -8065,19 +8065,26 @@ Uploaded:	%9</source>
         <translation>새 익명 신원입니다. 대기열 순서와 업로더가 기억하는 정보가 사라집니다.</translation>
     </message>
     <message numerus="yes">
-        <location line="+105"/>
+        <location line="+109"/>
         <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on.</source>
         <translation>
             <numerusform>숨기기 꺼짐. 익명 키의 파일 %n개가 숨기기가 켜질 때까지 대기합니다.</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-2"/>
         <source>Not hiding.</source>
         <translation>숨기기 꺼짐.</translation>
     </message>
+    <message numerus="yes">
+        <location line="+4"/>
+        <source>Not hiding. %n file(s) under the anonymous key wait until hiding is on. Complete shared files move to your node key %1 to %2 days after hiding was turned off.</source>
+        <translation>
+            <numerusform>숨기기 꺼짐. 익명 키의 파일 %n개가 숨기기가 켜질 때까지 대기합니다. 완료된 공유 파일은 숨기기를 끈 후 %1~%2일이 지나면 노드 키로 옮겨집니다.</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>Hiding as anonymous node %1: %2 of %3 path(s) built.</source>
         <translation>익명 노드 %1(으)로 숨기는 중: 경로 %3개 중 %2개 구축됨.</translation>
     </message>
@@ -8093,11 +8100,15 @@ Uploaded:	%9</source>
     </message>
     <message>
         <location line="+17"/>
-        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
-        <translation>&lt;small&gt;숨기기는 초안 단계입니다. 홉이 1개이면 그 노드가 모든 것을 봅니다: 이는 익명성이 아니라 중계일 뿐입니다. 각 홉은 모든 바이트를 다시 업로드하므로 숨기기는 더 느립니다. 숨기는 노드만이 군중을 이룹니다: 작은 네트워크는 잘 숨기지 못합니다. eD2K, HTTP, 호스터 및 LAN 전송은 홉을 거치지 않습니다.&lt;/small&gt;</translation>
+        <source>&lt;small&gt;With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation>&lt;small&gt;홉이 1개이면 그 노드가 모든 것을 봅니다: 이는 익명성이 아니라 중계일 뿐입니다. 각 홉은 모든 바이트를 다시 업로드하므로 숨기기는 더 느립니다. 숨기는 노드만이 군중을 이룹니다: 작은 네트워크는 잘 숨기지 못합니다. eD2K, HTTP, 호스터 및 LAN 전송은 홉을 거치지 않습니다.&lt;/small&gt;</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <source>&lt;small&gt;Hiding is a draft. With 1 hop that one node sees everything: it is a relay, not anonymity. Each hop uploads every byte again: hiding is slower. Only nodes that hide make up the crowd: a small network hides little. eD2K, HTTP, hoster and LAN transfers never go through hops.&lt;/small&gt;</source>
+        <translation type="vanished">&lt;small&gt;숨기기는 초안 단계입니다. 홉이 1개이면 그 노드가 모든 것을 봅니다: 이는 익명성이 아니라 중계일 뿐입니다. 각 홉은 모든 바이트를 다시 업로드하므로 숨기기는 더 느립니다. 숨기는 노드만이 군중을 이룹니다: 작은 네트워크는 잘 숨기지 못합니다. eD2K, HTTP, 호스터 및 LAN 전송은 홉을 거치지 않습니다.&lt;/small&gt;</translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>A new anonymous key is a new anonymous identity: queue places and what uploaders remember of the old one are lost, and its running downloads start over at the sources.
 
 Make a new anonymous key?</source>
@@ -22565,18 +22576,18 @@ Post anyway?</source>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+173"/>
-        <location line="+975"/>
+        <location line="+987"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-757"/>
+        <location line="-764"/>
         <location line="+42"/>
         <source>New Version Available</source>
         <translation>새 버전 사용 가능</translation>
     </message>
     <message>
-        <location line="+396"/>
+        <location line="+402"/>
         <source>eD2K: Connected (LowID)</source>
         <translation>eD2K: 연결됨 (LowID)</translation>
     </message>
@@ -22592,13 +22603,13 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2063"/>
+        <location line="+2098"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: 연결 해제됨</translation>
     </message>
     <message>
-        <location line="-2042"/>
+        <location line="-2077"/>
         <source>Kad: Connected</source>
         <translation>Kad: 연결됨</translation>
     </message>
@@ -22614,7 +22625,7 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1967"/>
+        <location line="+2002"/>
         <location line="+64"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: 연결 해제됨</translation>
@@ -22721,19 +22732,19 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation>기능</translation>
     </message>
     <message>
-        <location line="-1479"/>
+        <location line="-1520"/>
         <location line="+7"/>
-        <location line="+1475"/>
+        <location line="+1516"/>
         <source>Version Check</source>
         <translation>버전 확인</translation>
     </message>
     <message>
-        <location line="-1600"/>
+        <location line="-1646"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt 종료</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+57"/>
         <source>eMule Qt %1 has been released.</source>
         <translation>eMule Qt %1이(가) 출시되었습니다.</translation>
     </message>
@@ -22814,7 +22825,7 @@ Enable at least one under Options → Connection to connect.</source>
 연결하려면 옵션 → 연결에서 최소한 하나를 활성화하세요.</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+110"/>
         <source>eMule Version %1 ready</source>
         <translation>eMule 버전 %1 준비됨</translation>
     </message>
@@ -22962,18 +22973,18 @@ IPv6: %5
     </message>
     <message>
         <location line="+55"/>
-        <location line="+1751"/>
+        <location line="+1786"/>
         <source>Up: %1</source>
         <translation>업: %1</translation>
     </message>
     <message>
-        <location line="-1750"/>
-        <location line="+1756"/>
+        <location line="-1785"/>
+        <location line="+1791"/>
         <source>Down: %1</source>
         <translation>다운: %1</translation>
     </message>
     <message>
-        <location line="-1710"/>
+        <location line="-1740"/>
         <source>Connected</source>
         <translation>연결됨</translation>
     </message>
@@ -23082,7 +23093,7 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>로그 항목</translation>
     </message>
     <message>
-        <location line="+205"/>
+        <location line="+235"/>
         <source>Newer Version in Use</source>
         <translation>더 새로운 버전이 사용 중</translation>
     </message>
@@ -23102,7 +23113,8 @@ The core is detached: it keeps running with all downloads and uploads. Open eMul
         <translation>지금 확인</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-35"/>
+        <location line="+36"/>
         <source>Later</source>
         <translation>나중에</translation>
     </message>
@@ -23445,7 +23457,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>eD2K 링크</translation>
     </message>
     <message>
-        <location line="-2432"/>
+        <location line="-2467"/>
         <source>Up: %1 (%2)</source>
         <translation>업: %1 (%2)</translation>
     </message>
@@ -23455,7 +23467,27 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>다운: %1 (%2)</translation>
     </message>
     <message>
-        <location line="+748"/>
+        <location line="+37"/>
+        <source>Core v%1</source>
+        <translation>코어 v%1</translation>
+    </message>
+    <message>
+        <location line="+495"/>
+        <source>Core Is Newer</source>
+        <translation>코어가 더 최신입니다</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The core at %1 runs eMule Qt %2, but this GUI is still %3. Update the GUI to the same version.</source>
+        <translation>%1의 코어는 eMule Qt %2이지만 이 GUI는 아직 %3입니다. GUI를 같은 버전으로 업데이트하세요.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Open the eMule Qt website?</source>
+        <translation>eMule Qt 웹사이트를 여시겠습니까?</translation>
+    </message>
+    <message>
+        <location line="+244"/>
         <source>&amp;Open Incoming Folder...</source>
         <translation>수신 폴더 열기(&amp;O)...</translation>
     </message>
@@ -35176,17 +35208,17 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+165"/>
         <location line="+39"/>
         <location line="+457"/>
-        <location line="+2217"/>
+        <location line="+2227"/>
         <source>Uploads</source>
         <translation>업로드</translation>
     </message>
     <message>
-        <location line="-2874"/>
+        <location line="-2884"/>
         <location line="+67"/>
         <location line="+83"/>
         <location line="+82"/>
         <location line="+43"/>
-        <location line="+1909"/>
+        <location line="+1919"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -35196,7 +35228,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>세션</translation>
     </message>
     <message>
-        <location line="-2860"/>
+        <location line="-2870"/>
         <location line="+35"/>
         <source>Uploaded Data: 0 Bytes</source>
         <translation>업로드된 데이터: 0 Bytes</translation>
@@ -35248,14 +35280,14 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+105"/>
         <location line="+38"/>
         <location line="+466"/>
-        <location line="+1566"/>
+        <location line="+1576"/>
         <location line="+184"/>
         <location line="+456"/>
         <source>Downloads</source>
         <translation>다운로드</translation>
     </message>
     <message>
-        <location line="-2808"/>
+        <location line="-2818"/>
         <location line="+43"/>
         <source>Downloaded Data: 0 Bytes</source>
         <translation>다운로드된 데이터: 0 Bytes</translation>
@@ -35396,7 +35428,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+80"/>
         <location line="+53"/>
         <location line="+32"/>
-        <location line="+1914"/>
+        <location line="+1924"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -35406,7 +35438,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>누적</translation>
     </message>
     <message>
-        <location line="-2789"/>
+        <location line="-2799"/>
         <location line="+43"/>
         <source>Completed Downloads: 0</source>
         <translation>완료된 다운로드: 0</translation>
@@ -35453,7 +35485,7 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+15"/>
         <location line="+40"/>
-        <location line="+1935"/>
+        <location line="+1945"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35465,7 +35497,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="vanished">평균 연결 수: 0.0</translation>
     </message>
     <message>
-        <location line="-2237"/>
+        <location line="-2247"/>
         <source>Upload Speed: 0 KB/s</source>
         <translation>업로드 속도: 0 KB/s</translation>
     </message>
@@ -35532,12 +35564,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+67"/>
         <location line="+70"/>
         <location line="+351"/>
-        <location line="+1141"/>
+        <location line="+1151"/>
         <source>Unknown</source>
         <translation>알 수 없음</translation>
     </message>
     <message>
-        <location line="-2853"/>
+        <location line="-2863"/>
         <source>Statistics Tree</source>
         <translation>통계 트리</translation>
     </message>
@@ -35549,20 +35581,20 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="-1189"/>
-        <location line="+2585"/>
+        <location line="+2595"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-2508"/>
+        <location line="-2518"/>
         <location line="+820"/>
         <location line="+45"/>
-        <location line="+1248"/>
+        <location line="+1258"/>
         <source>Waiting...</source>
         <translation>대기 중...</translation>
     </message>
     <message>
-        <location line="-2110"/>
+        <location line="-2120"/>
         <location line="+755"/>
         <source>Session UL:DL Ratio (Friends UL excluded): %1</source>
         <translation>세션 UL:DL 비율 (친구 업로드 제외): %1</translation>
@@ -35573,7 +35605,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>UDP 파일 재요청: 0, 실패: 0 (0.0%)</translation>
     </message>
     <message>
-        <location line="+2332"/>
+        <location line="+2342"/>
         <source>Corrupt (Failed yEnc Check): %1</source>
         <translation>손상됨 (yEnc 검사 실패): %1</translation>
     </message>
@@ -35603,7 +35635,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="vanished">가져온 청크: 0</translation>
     </message>
     <message>
-        <location line="-2613"/>
+        <location line="-2623"/>
         <source>Run Time: 0:00:00</source>
         <translation>실행 시간: 0:00:00</translation>
     </message>
@@ -35773,12 +35805,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+3"/>
         <location line="+74"/>
-        <location line="+1317"/>
+        <location line="+1327"/>
         <source>Uploaded Data: %1</source>
         <translation>업로드된 데이터: %1</translation>
     </message>
     <message>
-        <location line="-1380"/>
+        <location line="-1390"/>
         <location line="+73"/>
         <location line="+69"/>
         <location line="+99"/>
@@ -35824,13 +35856,13 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="vanished">성공: %1%2</translation>
     </message>
     <message>
-        <location line="+1651"/>
+        <location line="+1661"/>
         <location line="+49"/>
         <source>Failed: %1</source>
         <translation>실패: %1</translation>
     </message>
     <message>
-        <location line="-1676"/>
+        <location line="-1686"/>
         <location line="+45"/>
         <source>Average Upload Per Session: %1</source>
         <translation>세션당 평균 업로드: %1</translation>
@@ -35914,7 +35946,7 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-132"/>
         <location line="+99"/>
-        <location line="+1148"/>
+        <location line="+1158"/>
         <location line="+80"/>
         <location line="+186"/>
         <source>Downloaded Data: %1</source>
@@ -35925,7 +35957,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="vanished">활성 다운로드: %1</translation>
     </message>
     <message>
-        <location line="-1492"/>
+        <location line="-1502"/>
         <source>Found Sources: %1</source>
         <translation>발견된 소스: %1</translation>
     </message>
@@ -35937,13 +35969,13 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+5"/>
         <location line="+61"/>
-        <location line="+1142"/>
+        <location line="+1152"/>
         <location line="+85"/>
         <source>Completed Downloads: %1</source>
         <translation>완료된 다운로드: %1</translation>
     </message>
     <message>
-        <location line="-1258"/>
+        <location line="-1268"/>
         <location line="+36"/>
         <source>Gain Due To Compression: %1 %2</source>
         <translation>압축으로 인한 이득: %1 %2</translation>
@@ -35961,7 +35993,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>ICH로 복구된 파트: %1</translation>
     </message>
     <message>
-        <location line="+1385"/>
+        <location line="+1395"/>
         <source>Active Connections: %1</source>
         <translation>활성 연결: %1</translation>
     </message>
@@ -35976,7 +36008,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="vanished">최대 연결 제한 도달: %1</translation>
     </message>
     <message>
-        <location line="-2252"/>
+        <location line="-2262"/>
         <location line="+40"/>
         <location line="+841"/>
         <location line="+33"/>
@@ -35989,28 +36021,28 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="-9"/>
-        <location line="+1070"/>
+        <location line="+1080"/>
         <location line="+182"/>
         <source>Upload Speed: %1</source>
         <translation>업로드 속도: %1</translation>
     </message>
     <message>
-        <location line="-1251"/>
+        <location line="-1261"/>
         <location line="+17"/>
-        <location line="+1056"/>
+        <location line="+1066"/>
         <location line="+180"/>
         <source>Max Upload Rate: %1</source>
         <translation>최대 업로드 속도: %1</translation>
     </message>
     <message>
-        <location line="-1252"/>
+        <location line="-1262"/>
         <location line="+17"/>
         <source>Max Average Upload Rate: %1</source>
         <translation>최대 평균 업로드 속도: %1</translation>
     </message>
     <message>
         <location line="-16"/>
-        <location line="+1066"/>
+        <location line="+1076"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36018,9 +36050,9 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>다운로드 속도: %1</translation>
     </message>
     <message>
-        <location line="-1337"/>
+        <location line="-1347"/>
         <location line="+17"/>
-        <location line="+1051"/>
+        <location line="+1061"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36028,7 +36060,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>최대 다운로드 속도: %1</translation>
     </message>
     <message>
-        <location line="-1338"/>
+        <location line="-1348"/>
         <location line="+17"/>
         <source>Max Average Download Rate: %1</source>
         <translation>최대 평균 다운로드 속도: %1</translation>
@@ -36043,14 +36075,14 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="-5"/>
-        <location line="+1056"/>
+        <location line="+1066"/>
         <location line="+180"/>
         <source>Average Upload Rate: %1</source>
         <translation>평균 업로드 속도: %1</translation>
     </message>
     <message>
-        <location line="-1233"/>
-        <location line="+1051"/>
+        <location line="-1243"/>
+        <location line="+1061"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36058,7 +36090,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>평균 다운로드 속도: %1</translation>
     </message>
     <message>
-        <location line="-1309"/>
+        <location line="-1319"/>
         <location line="+5"/>
         <source>Time Since Last Reset: %1</source>
         <translation>마지막 초기화 이후 시간: %1</translation>
@@ -36077,15 +36109,15 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-18"/>
         <location line="+20"/>
-        <location line="+998"/>
+        <location line="+1008"/>
         <location line="+180"/>
         <source>Upload Time: %1 %2</source>
         <translation>업로드 시간: %1 %2</translation>
     </message>
     <message>
-        <location line="-1196"/>
+        <location line="-1206"/>
         <location line="+20"/>
-        <location line="+995"/>
+        <location line="+1005"/>
         <location line="+84"/>
         <location line="+96"/>
         <location line="+89"/>
@@ -36097,7 +36129,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="vanished">서버 접속 시간: %1 %2</translation>
     </message>
     <message>
-        <location line="-1270"/>
+        <location line="-1280"/>
         <source>Run Time: %1</source>
         <translation>실행 시간: %1</translation>
     </message>
@@ -36253,13 +36285,13 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1104"/>
+        <location line="+1114"/>
         <source>Number of Downloads: %1</source>
         <translation>다운로드 수: %1</translation>
     </message>
     <message>
-        <location line="-1103"/>
-        <location line="+796"/>
+        <location line="-1113"/>
+        <location line="+806"/>
         <location line="+97"/>
         <location line="+218"/>
         <source>Total Size of Downloads: %1</source>
@@ -36284,7 +36316,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation type="vanished">드라이브 여유 공간: %1</translation>
     </message>
     <message>
-        <location line="-822"/>
+        <location line="-832"/>
         <source>Clients Seen: ≈%1</source>
         <translation>확인한 클라이언트: ≈%1</translation>
     </message>
@@ -36351,12 +36383,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-29"/>
         <location line="+35"/>
-        <location line="+2128"/>
+        <location line="+2138"/>
         <source>NAT Traversal</source>
         <translation>NAT 통과</translation>
     </message>
     <message>
-        <location line="-2018"/>
+        <location line="-2028"/>
         <source>Disk Space</source>
         <translation>디스크 공간</translation>
     </message>
@@ -37004,18 +37036,18 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+25"/>
-        <location line="+49"/>
+        <location line="+53"/>
         <source>Reset Statistics</source>
         <translation>통계 초기화</translation>
     </message>
     <message>
-        <location line="-48"/>
-        <location line="+68"/>
+        <location line="-52"/>
+        <location line="+72"/>
         <source>Restore Statistics</source>
         <translation>통계 복원</translation>
     </message>
     <message>
-        <location line="-60"/>
+        <location line="-64"/>
         <source>Expand Main Sections</source>
         <translation>주요 섹션 펼치기</translation>
     </message>
@@ -37031,36 +37063,36 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+5"/>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Copy Branch</source>
         <translation>분기 복사</translation>
     </message>
     <message>
         <location line="-8"/>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Copy All Visible</source>
         <translation>보이는 모든 항목 복사</translation>
     </message>
     <message>
-        <location line="-8"/>
-        <location line="+9"/>
+        <location line="-9"/>
+        <location line="+10"/>
         <source>Copy All Statistics</source>
         <translation>모든 통계 복사</translation>
     </message>
     <message>
-        <location line="-3"/>
+        <location line="-4"/>
         <source>HTML Features</source>
         <translation>HTML 기능</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+80"/>
+        <location line="+6"/>
+        <location line="+86"/>
         <location line="+7"/>
         <source>Export Statistics...</source>
         <translation>통계 내보내기...</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-74"/>
         <source>Are you sure you wish to reset your cumulative statistics?
 
 If you change your mind, you can reverse this action by clicking the &apos;Restore Stats&apos; button.</source>
@@ -37078,7 +37110,7 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
 &apos;통계 복원&apos;을 다시 클릭하면 현재 통계가 다시 불러와집니다.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+49"/>
         <source>HTML Files (*.html);;All Files (*)</source>
         <translation>HTML 파일 (*.html);;모든 파일 (*)</translation>
     </message>
@@ -37176,9 +37208,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>오류: %1</translation>
     </message>
     <message>
-        <location line="-2354"/>
+        <location line="-2364"/>
         <location line="+13"/>
-        <location line="+2255"/>
+        <location line="+2265"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
@@ -37201,7 +37233,7 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>오버헤드: %1 %2</translation>
     </message>
     <message>
-        <location line="-847"/>
+        <location line="-857"/>
         <source>ed3k Block Hashes: %1 of %2</source>
         <translation>ed3k 블록 해시: %1 / %2</translation>
     </message>
@@ -37226,7 +37258,13 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>원장에 연결할 수 없음</translation>
     </message>
     <message>
-        <location line="+587"/>
+        <location line="+140"/>
+        <location line="+10"/>
+        <source>Copy Branch (Expanded)</source>
+        <translation>분기 복사(펼침)</translation>
+    </message>
+    <message>
+        <location line="+447"/>
         <source>From Hoster Proxies: %1 %2</source>
         <translation>호스터 프록시에서: %1 %2</translation>
     </message>
@@ -37637,9 +37675,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>대기열의 요청: %1</translation>
     </message>
     <message>
-        <location line="-2442"/>
+        <location line="-2452"/>
         <location line="+13"/>
-        <location line="+2436"/>
+        <location line="+2446"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -37735,8 +37773,8 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>완료: %1</translation>
     </message>
     <message>
-        <location line="-2351"/>
-        <location line="+2363"/>
+        <location line="-2361"/>
+        <location line="+2373"/>
         <source>Hoster</source>
         <translation>호스터</translation>
     </message>
@@ -38024,8 +38062,8 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>노드</translation>
     </message>
     <message>
-        <location line="-2354"/>
-        <location line="+2357"/>
+        <location line="-2364"/>
+        <location line="+2367"/>
         <source>By Country</source>
         <translation>국가별</translation>
     </message>
@@ -38035,8 +38073,8 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>우리에게 패킷을 보낸 노드를 보낸 주소의 국가별로 표시합니다.</translation>
     </message>
     <message>
-        <location line="-2384"/>
-        <location line="+2388"/>
+        <location line="-2394"/>
+        <location line="+2398"/>
         <source>Network</source>
         <translation>네트워크</translation>
     </message>
@@ -38141,12 +38179,12 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>Kad에서 찾은 청크: %1</translation>
     </message>
     <message>
-        <location line="-1205"/>
+        <location line="-1215"/>
         <location line="+55"/>
         <location line="+1"/>
         <location line="+1"/>
         <location line="+11"/>
-        <location line="+1286"/>
+        <location line="+1296"/>
         <source>n/a</source>
         <translation>데이터 없음</translation>
     </message>

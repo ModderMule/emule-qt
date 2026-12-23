@@ -290,6 +290,8 @@ protected:
     void saveOwner(const QString& owner) override;
     /// members and manifests go under the set's key (hops.md §1)
     [[nodiscard]] bool anonCapable() const override { return true; }
+    /// a set lists files of one key only: its files move with it (shareUnderKey), never alone
+    [[nodiscard]] bool keepsKey(const ::ed3k::Root& root) const override;
     void onHideChanged(bool hiding) override;
 
 private:

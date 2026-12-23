@@ -252,19 +252,20 @@ public:
     void startNextFileIfPrefs(int category);
 
     /// The download limit an upload of @p maxUpBytes allows: below 4 KB/s up at most
-    /// 3x comes down, up to 12 KB/s 4x, above 5x (SpeedRules.h). Bytes per second, 0 = unlimited on both sides.
+    /// 3x comes down, up to 12 KB/s 4x, below 20 5x, from there 10x (SpeedRules.h). Bytes per second, 0 = unlimited on both sides.
     [[nodiscard]] static uint64 ratioLimitedDownload(uint64 maxDownBytes, uint64 maxUpBytes);
     /// The upload the ratio is taken from, bytes/s, 0 = unlimited: the measured rate while USS
-    /// steers it and somebody waits, else the configured limit (MFC GetMaxDownloadInBytesPerSec(true)).
-    /// Unlimited upload: the line capacity, or the few-minute average upload when that is
-    /// off from the capacity by more than 50 % (ratioBaseForUnlimited).
+    /// steers it and somebody waits (MFC GetMaxDownloadInBytesPerSec(true)), else the configured
+    /// limit, without one the line capacity. The few-minute average upload replaces either when
+    /// it is off by more than 50 % (ratioBase), but never goes above a configured limit.
     [[nodiscard]] static uint64 ratioUploadBytes();
     /// Same, limits read from @p prefs (the webserver's prefs object)
     [[nodiscard]] static uint64 ratioUploadBytes(const Preferences& prefs);
-    /// Ratio base for an unlimited upload, bytes/s: @p capBytes, or @p avgBytes when it
+    /// Ratio base, bytes/s: @p capBytes (upload limit or line capacity), or @p avgBytes when it
     /// diverges more than 50 % from it; a low avg only counts with @p demand (clients
-    /// waiting). 0 avg = no measurement yet; 0 result = no ratio.
-    [[nodiscard]] static uint64 ratioBaseForUnlimited(uint64 capBytes, uint64 avgBytes, bool demand);
+    /// waiting and uploads running) and is measured against @p shareBytes, eMule's part of
+    /// @p capBytes next to BitTorrent and hoster uploads. 0 avg = no measurement yet; 0 result = no ratio.
+    [[nodiscard]] static uint64 ratioBase(uint64 capBytes, uint64 avgBytes, bool demand, uint64 shareBytes);
 
     void sortByPriority();
     /// Sort at the start of the next process() pass; safe while the list is being walked.

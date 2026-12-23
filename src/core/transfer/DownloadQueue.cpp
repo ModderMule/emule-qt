@@ -1700,17 +1700,22 @@ uint64 DownloadQueue::ratioUploadBytes(const Preferences& prefs)
     if (prefs.isDynUpEnabled() && theApp.uploadQueue
         && theApp.uploadQueue->waitingUserCount() > 0 && theApp.uploadQueue->datarate() > 0)
         return theApp.uploadQueue->datarate();
-    if (prefs.maxUploadLimit() != UNLIMITED)
-        return static_cast<uint64>(prefs.maxUploadLimit()) * 1024;
-    // Unlimited: line capacity, the recent average when far off it
+    // The limit, else the line capacity; the recent average when far off it
     const uint32 lineKB = prefs.uploadLineKB();
     const uint64 capBytes = lineKB == UNLIMITED ? 0 : uint64{lineKB} * 1024;
     const UploadQueue* uq = theApp.uploadQueue;
     const uint64 avgBytes = uq ? uq->recentAverageDatarate() : 0;
-    return ratioBaseForUnlimited(capBytes, avgBytes, uq && uq->waitingUserCount() > 0);
+    const bool demand = uq && uq->waitingUserCount() > 0 && uq->hasActiveUploads();
+    // BitTorrent/hoster hold the rest of the line: a low avg is judged by eMule's share.
+    // thePrefs: the budget is runtime only
+    const uint32 budgetKB = thePrefs.ed2kUploadBudget();
+    const uint64 shareBytes = budgetKB == UNLIMITED ? capBytes : std::min(capBytes, uint64{budgetKB} * 1024);
+    const uint64 base = ratioBase(capBytes, avgBytes, demand, shareBytes);
+    // avg still above a limit just lowered: the limit counts
+    return prefs.maxUploadLimit() != UNLIMITED ? std::min(base, capBytes) : base;
 }
 
-uint64 DownloadQueue::ratioBaseForUnlimited(uint64 capBytes, uint64 avgBytes, bool demand)
+uint64 DownloadQueue::ratioBase(uint64 capBytes, uint64 avgBytes, bool demand, uint64 shareBytes)
 {
     if (avgBytes == 0)
         return capBytes;   // no measurement yet
@@ -1719,7 +1724,7 @@ uint64 DownloadQueue::ratioBaseForUnlimited(uint64 capBytes, uint64 avgBytes, bo
         return demand ? avgBytes : 0;   // capacity unknown
     if (avgBytes * 2 > capBytes * 3)
         return avgBytes;
-    return avgBytes * 2 < capBytes && demand ? avgBytes : capBytes;
+    return avgBytes * 2 < shareBytes && demand ? avgBytes : capBytes;
 }
 
 void DownloadQueue::sortByPriority()

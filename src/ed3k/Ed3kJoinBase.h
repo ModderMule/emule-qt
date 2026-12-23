@@ -589,8 +589,9 @@ protected:
     /// keys, a member left out, or the anonymous key while hiding is off).
     [[nodiscard]] std::optional<ffi::KeyKind> setKeyOf(const QString& owner, std::span<const ffi::Root> members) const;
     /// The key blobs of @p owner (manifest, info dictionary, article list) are shared under:
-    /// setKeyOf of its members held and kept; withheld: the node key.
-    [[nodiscard]] ffi::KeyKind blobKeyOf(const QString& owner) const;
+    /// setKeyOf of its members held and kept, and of @p members. nullopt: withheld, not shared
+    /// (was: the node key, which showed the names of anonymous files under this node).
+    [[nodiscard]] std::optional<ffi::KeyKind> blobKeyOf(const QString& owner, std::span<const ffi::Root> members = {}) const;
     /// ALIAS records one by one, each under its file's key (hops.md §1: an anonymous file's
     /// only through a path): the node key; State (held under the anonymous key) on the
     /// anonymous node when anonCapable() and hiding. The count published; none: the last error.
@@ -610,6 +611,11 @@ protected:
     {
         return m_shared.contains(root) || m_downloads.contains(root);
     }
+    /// Hiding is off for long enough (Ed3kHide::fallbackDue) that the complete file @p root of
+    /// the anonymous key goes to the node key; false while a join of the session keeps it.
+    [[nodiscard]] bool keyFallsBack(const ffi::Root& root) const;
+    /// This join holds @p root to its key whatever the fallback says: default, a download.
+    [[nodiscard]] virtual bool keepsKey(const ffi::Root& root) const { return m_downloads.contains(root); }
     /// Moves an open download to @p key (hops.md §1: the user was asked): closed under its key,
     /// opened again under the other. false: no such download, or the key is the same.
     bool moveDownloadKey(const ffi::Root& root, ffi::KeyKind key);
@@ -737,8 +743,10 @@ protected:
 
     // -- kept for a restart (Config/ed3k/<tag>/<owner>/) -----------------
 
-    /// Shares @p data (shareBlob) and keeps it, to share it again after a restart.
-    void keepBlob(const QString& owner, const QByteArray& data, const QString& name, std::optional<ffi::Root> expect);
+    /// Shares @p data (shareBlob) and keeps it, to share it again after a restart. @p members:
+    /// the files it names (blobKeyOf); withheld: kept only, shared once they are under one key.
+    void keepBlob(const QString& owner, const QByteArray& data, const QString& name, std::optional<ffi::Root> expect,
+                  std::span<const ffi::Root> members = {});
     /// A verified member to share again after a restart; hashed again first.
     void keepMember(const QString& owner, int member, const ffi::Root& root, std::uint64_t size, const QString& name);
     /// What completion published, to publish again after a restart: the set (its manifest
@@ -928,6 +936,11 @@ private:
     /// A kept member's first hash is done; the last one publishes the kept records.
     void keptMemberDone(const QString& owner);
     void publishKeptRecords(const QString& owner);
+    /// The kept blobs (@p blobs: their data) shared under blobKeyOf; withheld: noted, and tried
+    /// again by publishKeptRecords (members moved to the node key meanwhile).
+    void shareBlobsOf(const QString& owner, const Kept& kept, const std::vector<QByteArray>& blobs);
+    /// Closes a shared blob, its SOURCE record taken back.
+    void unshareBlob(const ffi::Root& root);
     [[nodiscard]] std::vector<DeletedFile>& deletedRows() const;
     void saveDeleted() const;
     [[nodiscard]] QString deletedPath() const;
@@ -962,7 +975,8 @@ private:
     [[nodiscard]] bool heldByNodeJoinsOnly(const ffi::Root& root) const;
     /// Drops the skipped roots of @p owner (job gone, withdrawn).
     void dropSkipped(const QString& owner);
-    /// A member of @p owner yielded to the anonymous key: its kept set taken back (withholdSet).
+    /// A member of @p owner yielded to the anonymous key: its kept set and blobs taken back
+    /// (withholdSet).
     void withdrawSet(const QString& owner);
 
     /// The registries by session; turnsOf: the one of @p session (every join of it shares one).
@@ -1042,6 +1056,7 @@ private:
     std::size_t m_sourceSearches = 0;
     /// kept members of an owner whose first hash after start is still running
     std::map<QString, int> m_keptPending;
+    std::set<QString> m_withheldBlobs;   ///< owners whose kept blobs are not shared (blobKeyOf)
     std::map<QString, ReadQueue> m_reads;
     std::set<ffi::Root> m_goneChecks;   ///< running
     std::shared_ptr<std::atomic<bool>> m_cancel;

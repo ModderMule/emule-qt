@@ -620,6 +620,22 @@ private slots:
         QCOMPARE(loaded.ed3kCandidateAliasPercent(), 0);
     }
 
+    // ed3k.hideFallbackDays: YAML only, 14 by default, 0 = never
+    void ed3kHideFallbackDays_yamlOnly()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("preferences.yml"));
+        Preferences prefs;
+        prefs.load(file);
+        QCOMPARE(prefs.ed3kHideFallbackDays(), 14);
+        prefs.setEd3kHideFallbackDays(-3);
+        QCOMPARE(prefs.ed3kHideFallbackDays(), 0);
+        QVERIFY(prefs.save());
+        Preferences loaded;
+        loaded.load(file);
+        QCOMPARE(loaded.ed3kHideFallbackDays(), 0);
+    }
+
     // ed3k Kad record store RAM: 0 = engine default, clamped; YAML and IPC round trip
     void ed3kKadStore_roundTrips()
     {

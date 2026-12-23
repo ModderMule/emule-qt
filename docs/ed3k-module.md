@@ -161,6 +161,7 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `seedFromEd2k` | `true` | IPC/REST `ed3kSeedFromEd2k`: eD2K peers with a derived user hash seed ed3k Kad while it has < 10 contacts (§1 source 4). No restart |
 | `credit:` | | `useCredits` (true; YAML only, read at start: false = nothing earned, sold, signed or bid), `chainId` (0 = none), `contract` (empty = none); default the public ledger (`Ed3kCreditPrefs::publicLedger`, filled in once for older configs), never used with `EMULE_ED3K_NETWORK` (§7.1), `quorum` (2, held to 1..endpoints), `bidMaxPrice` (µ/MiB per download, 0 = receipts only), `sellFloor` (µ/MiB, at least and by default 2,000,000), `sellSlots` (0 = the queue's); IPC/REST `ed3kCreditChainId` (decimal text: a u64), `ed3kCreditContract`, `ed3kCreditQuorum`, `ed3kCreditBidMaxPrice`, `ed3kCreditSellFloor`, `ed3kCreditSellSlots` (`Preferences::applyEd3kCreditKey`). No restart |
 | `ownSetsWatch` | `true` | IPC/REST `ed3kOwnSetsWatch`, Options "Publish a new version of my updatable ed3k folders when they change": `Ed3kOwnSets::setWatchFolders`. No restart |
+| `hideFallbackDays` | `14` | YAML only (0–3650, 0 = never): hiding off this many days plus 0–7 random ones per file, shared files of the anonymous key go to the node key, see "Hiding" |
 | `anonEd2k`, `anonTorrent`, `anonUsenet`, `anonHoster` | `false`, `false`, `true`, `true` | IPC/REST `ed3kAnonEd2k` …, Options › ed3k › Extended › Kad publishing: that network's join follows hiding (`Ed3kJoinBase::setAnonKey`, hops.md §1). A change restarts the join; its kept sets and ALIAS records are taken back and go out under their files' key |
 | `reportProxy:` | | `type` (0 off, 3 SOCKS5, 5 HTTP), `host`, `port`, `user`, `password`; IPC `ed3kReportProxyType`, `…Host`, `…Port`, `…User`, `…Password` (REST: type, host, port). The proxy of share reports under the anonymous key (subscription.md §5.3), see "Hiding". No restart |
 | `shareUsenetPosts` | `true` | IPC/REST `ed3kShareUsenetPosts`, Options "Share Usenet posts over ed3k too". Off holds Usenet posts back (usenet.md §6): no article lists, post sets or `nzb`/`nzb-file` records; the members are shared all the same. A change restarts the usenet join; switching off withdraws the kept `ALIAS` records (`unpublishAlias`) |
@@ -704,7 +705,7 @@ Connect/Disconnect on the page switches `ed3kEnabled`. `--subtab 2`/`3` shows th
 GUI reads the contacts' `agent` (1200), but only while build date, last completed version check
 and last notice are all ≥ 30 days old. Shown when 2 distinct IPs run a newer `eMuleQt x.y.z`; names
 the version both reach. "Check Now" = the manual version check. Agents are self-declared: a hint
-only, never the `minVersion` dialog. Not with a core on `--autoupdate`.
+only, never the `minVersion` dialog. Not when the core's `--autoupdate` also updates this GUI.
 
 ## Declined records (Protocol.md §10.3, `Ed3kDecline`)
 
@@ -915,7 +916,17 @@ ToDo (credits):
   searches, followed sets, rooms, paid scopes. Files keep `keyFor(root)` (recorded in
   `keys.json`). An own set goes under the key of its member files (`keyOf`); mixed keys are
   refused with the offer to share the set under the files' key (also for `ED3K_ERR_STATE`).
-  Hiding off: nothing runs under the anonymous key, nothing falls back to the node key.
+  Hiding off: nothing runs under the anonymous key; shared files fall back to the node key
+  after a while (next item).
+- **Fallback** (`ed3k.hideFallbackDays`, default 14, 0 = never, YAML only): hiding off for that
+  long plus 0 to 7 random days per file, a complete shared file moves to the node key, so a
+  switch turned off by accident does not end the share for good. The time hiding went off and the
+  salt of the random part are in `keys.json` (`offSince`, `offSalt`); turning hiding on forgets
+  them; files left from before this setting count from the first start with it. The share list
+  moves in batches once a minute (`Ed3kShared::fallBackKeys`), kept members of other networks'
+  joins at a start (`shareMember`). Kept back (`Ed3kJoinBase::keepsKey`): unfinished downloads,
+  files of an own set of the anonymous key. Rooms, live and followed sets never move. A moved
+  file stays under the node key when hiding is on again.
 - **Keys:** the seed is `anon.key` (owner-only secret). While hiding, new ed3k keyword
   searches, downloads and new shares use the anonymous key (`ed3k_anon_*`); existing files keep
   theirs, kept in `keys.json`. A file is never under both keys. "Move to Anonymous/Node ed3k
@@ -927,7 +938,7 @@ ToDo (credits):
   address, §1 SHOULD NOT). Then they work as Ed3kShared does: new files under the anonymous
   key while hiding, old ones keep theirs; the set (manifest, info dictionary, article list,
   `setPublish`/MEMBER) goes under its members' one key (`setKeyOf`; both keys, a skipped
-  member or the anonymous key while not hiding: withheld; blobs `blobKeyOf`); ALIAS records
+  member or the anonymous key while not hiding: withheld; blobs `blobKeyOf`, withheld too: kept on disk, shared once the members are under one key); ALIAS records
   under their file's key (`publishAliasRecords`: node key, on `STATE` the anonymous node). A
   hoster file under the anonymous key hands out no link and no `url` ALIAS (ffi.md "nothing
   direct under the anonymous key"). File Details marks such a row `key: anon`.
@@ -974,7 +985,7 @@ ToDo (credits):
 - **Never anonymous:** HTTP, hoster, eD2K, LAN; no ed2k `ALIAS` or MD4 for an anonymous file.
   eD2K still shares the file itself (question 11 of batch 15).
 - **Status:** GetEd3kStatus `hide {on, running, nodeId, hops, paths, built, waitingForHops,
-  anonFiles, hop, router, shares}` (the last three from `anonState()`) and `kadOffline`; push
+  anonFiles, fallbackDays, hop, router, shares}` (the last three from `anonState()`) and `kadOffline`; push
   1081; status-bar tooltip "hidden (n/m paths)". At 0 hops without `shares` the Hiding group
   says "this computer (not a router) shares nothing under the anonymous key" (§2.6 Inwards).
 - **Chain writes of unknown outcome** (batch 16 `ChainTxUnknown`): not failed, not sent again;

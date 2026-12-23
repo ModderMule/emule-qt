@@ -835,6 +835,15 @@ std::shared_ptr<Ed3kUsenetJoin::Post> Ed3kUsenetJoin::findPost(const QString& it
     return it == m_posts.end() ? nullptr : it->second;
 }
 
+std::vector<ffi::Root> Ed3kUsenetJoin::memberRoots(const Post& post)
+{
+    std::vector<ffi::Root> roots;
+    for (std::uint64_t f = 0; f < std::uint64_t(post.members.size()); ++f)
+        if (const auto m = post.join.member(f); m && m->root)
+            roots.push_back(*m->root);
+    return roots;
+}
+
 void Ed3kUsenetJoin::dropPost(const QString& itemId, bool keepBlob)
 {
     const auto it = m_posts.find(itemId);
@@ -1199,17 +1208,14 @@ void Ed3kUsenetJoin::onPostComplete(const QString& itemId)
         const QByteArray list(reinterpret_cast<const char*>(done->list.data()), qsizetype(done->list.size()));
         // was: ToDo: the manifest and article list are kept in memory only; after a restart
         // they are not served any more (done: keepBlob, shared again at start)
-        keepBlob(itemId, manifest, name, done->root);
+        const std::vector<ffi::Root> roots = memberRoots(*post);
+        keepBlob(itemId, manifest, name, done->root, roots);
         keepRecords(itemId, *done->root, name, {});
         if (!list.isEmpty())
-            keepBlob(itemId, list, name + QStringLiteral(".articles"), std::nullopt);
+            keepBlob(itemId, list, name + QStringLiteral(".articles"), std::nullopt, roots);
         // MEMBER rows (file-set.md §6); not while a member is under the anonymous key (hops.md §1)
-        std::vector<ffi::Root> memberRoots;
-        for (std::uint64_t f = 0; f < std::uint64_t(post->members.size()); ++f)
-            if (const auto m = post->join.member(f); m && m->root)
-                memberRoots.push_back(*m->root);
         // was: if (withholdSet(itemId, memberRoots)) (node key only); now under the members' one key
-        const auto setKey = setKeyOf(itemId, memberRoots);
+        const auto setKey = setKeyOf(itemId, roots);
         if (!setKey)
             logEd3k(QStringLiteral("ed3k usenet: set of \"%1\" not published: its members are not under one key it may use (hops.md §1)").arg(name));
         // was: if (auto ok = e->setPublish(...); !ok)
@@ -1559,8 +1565,9 @@ void Ed3kUsenetJoin::onListFetched(const QString& itemId, const ffi::Root& root,
     logEd3k(QStringLiteral("ed3k usenet: \"%1\" has its post set %2").arg(postName(itemId), hexOf(setRoot.bytes)));
     // §6 held back: neither the post set nor the article list is shared
     if (!m_holdBack) {
-        keepBlob(itemId, manifest, postName(itemId), setRoot);
-        keepBlob(itemId, list, postName(itemId) + QStringLiteral(".articles"), root);
+        const std::vector<ffi::Root> roots = memberRoots(*post);
+        keepBlob(itemId, manifest, postName(itemId), setRoot, roots);
+        keepBlob(itemId, list, postName(itemId) + QStringLiteral(".articles"), root, roots);
     }
 }
 

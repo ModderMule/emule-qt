@@ -325,6 +325,10 @@ public:
     /// IPC connected handler can call it again on every reconnect.
     void startVersionChecks();
 
+    /// The core was updated and left this GUI behind (remote, other folder): say so,
+    /// once per core version. No request to anyone.
+    void checkCoreVersion();
+
     /// newerPeersNotice: no request to anyone, reads the core's ed3k routing table.
     void checkPeerVersions();
 
@@ -500,7 +504,7 @@ private:
 
     /// Version, connection state and both rates, as MFC's tray tooltip carries.
     void updateTrayToolTip();
-    /// "Show transfer rates on title".
+    /// "Show transfer rates on title"; "[Core vX]" while the core runs another version.
     void updateWindowTitle();
     void updateTransferStateIcon(bool uploading, bool downloading);
     /// Skin profile [Icons] changed: redraw what holds a copy of an icon.
@@ -593,6 +597,7 @@ private:
     VersionChecker* m_versionChecker = nullptr;
     QTimer* m_peerNoticeTimer = nullptr;       ///< checkPeerVersions() every 10 min
     QPointer<QMessageBox> m_peerNoticeBox;
+    QPointer<QMessageBox> m_coreNewerBox;
     // Manifest skins: install/auto-update, Browse Skins window
     SkinInstaller* m_skinInstaller = nullptr;
     QPointer<SkinBrowserDialog> m_skinBrowser;

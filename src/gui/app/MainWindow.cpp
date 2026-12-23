@@ -380,11 +380,16 @@ MainWindow::MainWindow(QWidget* parent)
     m_kadPanel->ed3kPanel()->setVersionChecker(m_versionChecker);
     connect(m_versionChecker, &VersionChecker::newVersionAvailable,
             this, [this](const VersionChecker::Manifest& info, bool manual) {
-        // A core with --autoupdate installs it by itself: only the menu item asks
-        if (!manual && m_ipc && m_ipc->coreAutoUpdates()) {
+        // A core with --autoupdate installs it for this GUI too: only the menu item asks.
+        // A remote core updates itself alone, so there we ask
+        if (!manual && m_ipc && m_ipc->isConnected() && m_ipc->coreUpdatesThisGui()) {
             logInfo(QStringLiteral("eMule Qt %1 is out, the core auto-updates to it").arg(info.latest));
             return;
         }
+        // The "core is newer" box is up and says the same
+        if (!manual && m_coreNewerBox && m_ipc && info.latest == m_ipc->coreVersion()
+            && !info.isBelowMinimum(QCoreApplication::applicationVersion()))
+            return;
         // Announced for both the menu item and the interval check — a new release is
         // worth interrupting for either way.
         if (thePrefs.notifyOnNewVersion())
@@ -647,6 +652,12 @@ void MainWindow::setIpcClient(IpcClient* ipc)
     if (ipc)
         connect(ipc, &IpcClient::preferencesMirrored, this, &MainWindow::applyFeatureSwitches,
                 Qt::UniqueConnection);
+
+    // Title names a core of another version
+    if (ipc) {
+        connect(ipc, &IpcClient::connected, this, &MainWindow::updateWindowTitle, Qt::UniqueConnection);
+        connect(ipc, &IpcClient::disconnected, this, &MainWindow::updateWindowTitle, Qt::UniqueConnection);
+    }
 
     // ed3k node label: asked once per connection, then pushed
     if (ipc) {
@@ -1145,7 +1156,12 @@ void MainWindow::updateWindowTitle()
 {
     // MFC ShowTransferRate (srchybrid/EmuleDlg.cpp:1147-1151). Unlike MFC the plain
     // title comes back when the option is switched off.
-    const QString plainTitle = tr("eMule Qt v%1").arg(QApplication::applicationVersion());
+    const QString guiVersion = QApplication::applicationVersion();
+    QString plainTitle = tr("eMule Qt v%1").arg(guiVersion);
+    // Core of another version, e.g. a remote one; empty from a core before 0.7.21
+    const QString coreVersion = m_ipc && m_ipc->isConnected() ? m_ipc->coreVersion() : QString();
+    if (!coreVersion.isEmpty() && coreVersion != guiVersion)
+        plainTitle += QStringLiteral(" [%1]").arg(tr("Core v%1").arg(coreVersion));
     if (thePrefs.showRatesInTitle()) {
         if (isVisible())
             setWindowTitle(QStringLiteral("(U:%1 D:%2) %3")
@@ -1625,11 +1641,41 @@ void MainWindow::startVersionChecks()
     }
 }
 
+void MainWindow::checkCoreVersion()
+{
+    if (!m_ipc || !m_ipc->isConnected() || m_ipc->coreUpdatesThisGui())
+        return;
+    const QString core = m_ipc->coreVersion();
+    const QString current = QCoreApplication::applicationVersion();
+    if (!VersionChecker::isNewer(core, current) || theUiState.coreNewerNotice() == core)
+        return;
+    logWarning(QStringLiteral("The core runs eMule Qt %1, this GUI is older (%2): update it").arg(core, current));
+    // The container's GUI comes with its image, there is nothing to install
+    if (qEnvironmentVariableIntValue("EMULEQT_DOCKER_GUI") == 1)
+        return;
+    theUiState.setCoreNewerNotice(core);   // once per version, the title keeps saying it
+
+    delete m_coreNewerBox;   // the core moved on while the last one was open
+    auto* box = new QMessageBox(QMessageBox::Information, tr("Core Is Newer"),
+                                tr("The core at %1 runs eMule Qt %2, but this GUI is still %3. "
+                                   "Update the GUI to the same version.")
+                                    .arg(argStr(m_ipc->daemonHost()), core, current),
+                                QMessageBox::NoButton, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setModal(false);
+    box->setInformativeText(tr("Open the eMule Qt website?"));
+    auto* open = box->addButton(QMessageBox::Yes);
+    box->setEscapeButton(box->addButton(tr("Later"), QMessageBox::RejectRole));
+    connect(open, &QAbstractButton::clicked, this, [] { QDesktopServices::openUrl(QUrl(QString(kWebsiteUrl))); });
+    m_coreNewerBox = box;
+    ModalHost::show(box);
+}
+
 void MainWindow::checkPeerVersions()
 {
     const auto due = [this] {
         return thePrefs.newerPeersNotice() && thePrefs.ed3kEnabled() && m_ipc && m_ipc->isConnected()
-            && !m_ipc->coreAutoUpdates() && !m_peerNoticeBox
+            && !m_ipc->coreUpdatesThisGui() && !m_peerNoticeBox
             && VersionChecker::isPeerNoticeDue(VersionManifest::buildDate(), theUiState.lastVersionCheck(),
                                                theUiState.lastPeerNotice(), QDateTime::currentSecsSinceEpoch());
     };

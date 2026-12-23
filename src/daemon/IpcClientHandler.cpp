@@ -2,6 +2,7 @@
 /// @brief Per-connection IPC request handler — implementation.
 
 #include "IpcClientHandler.h"
+#include "AutoUpdater.h"
 #include "KnownClientRows.h"
 #include "utils/RowSerial.h"
 #include "BandwidthCoordinator.h"
@@ -833,6 +834,12 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     }
 }
 
+bool IpcClientHandler::isReopenableGui() const
+{
+    return isLocalGui()
+        && AutoUpdater::isOwnGui(QCoreApplication::applicationDirPath(), m_guiPid, m_guiRelaunch);
+}
+
 void IpcClientHandler::onConnectionLost()
 {
     m_handshaked = false;  // Prevent broadcast() from writing to this dying connection
@@ -964,10 +971,12 @@ void IpcClientHandler::handleHandshake(const IpcMessage& msg)
     // Field 5: our pid. A restart on Windows is a new process, and the GUI that
     // launched us watches the pid to tell a crash from a slow start.
     reply.append(QCoreApplication::applicationPid());
-    // Field 6: --autoupdate is on; the GUI then skips its "new version" box
+    // Field 6: --autoupdate is on
     reply.append(DaemonApp::autoUpdateEnabled());
     // Field 7: app version (field 0 is the IPC protocol); bug reports name it
     reply.append(QCoreApplication::applicationVersion());
+    // Field 8: that update replaces this GUI too; it then skips its "new version" box
+    reply.append(DaemonApp::autoUpdateEnabled() && isReopenableGui());
     sendMessage(reply);
     emit handshakeCompleted();
 }

@@ -2512,6 +2512,7 @@ void DaemonApp::applyEd3kConfig()
     // hops.md §1: anonymous downloads' HTTP sources only through that proxy
     hide.anonHttp = thePrefs.ed3kAnonHttp();
     hide.forward = thePrefs.ed3kForward();
+    hide.fallbackDays = thePrefs.ed3kHideFallbackDays();
     m_ed3kSession->setHideSettings(hide);
     // a server's index node: on is live; off keeps a connection made (no restart)
     m_ed3kSession->setAutoIndexNodes(thePrefs.ed3kAutoIndexNode());

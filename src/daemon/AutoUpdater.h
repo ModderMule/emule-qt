@@ -73,6 +73,10 @@ public:
     /// authenticated on loopback: only the GUI next to the core starts, with our own
     /// arguments; a GUI of another config dir is left closed.
     [[nodiscard]] static QStringList guiRelaunch(const QString& appDir, const QString& configDir, const QStringList& asked);
+    /// The GUI with @p pid runs from the install in @p appDir, so an update replaces it too.
+    /// Loopback alone proves nothing: `ssh -L` and other installs on this machine look the
+    /// same. @p asked is the handshake's relaunch command, it names the GUI's folder.
+    [[nodiscard]] static bool isOwnGui(const QString& appDir, qint64 pid, const QStringList& asked);
     /// 1..720 h; out of range = 0 (use the pref).
     [[nodiscard]] static int clampHours(int hours);
     [[nodiscard]] static bool isDue(qint64 lastCheck, qint64 now, qint64 intervalSecs);

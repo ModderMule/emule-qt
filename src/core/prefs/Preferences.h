@@ -2118,6 +2118,11 @@ public:
     /// the anonymous key while on; files keep their key. Default off; live. IPC/REST `ed3kHide`.
     [[nodiscard]] bool ed3kHide() const;
     void setEd3kHide(bool val);
+    /// Hiding off this many days (plus 0 to 7 random ones per file): shared files of the
+    /// anonymous key go to the node key. 0 = never. YAML `ed3k.hideFallbackDays` only, no GUI.
+    /// Default 14.
+    [[nodiscard]] int ed3kHideFallbackDays() const;
+    void setEd3kHideFallbackDays(int val);
     /// HTTP sources (ws=/wh=) of anonymous downloads through the report proxy alone, never
     /// direct (hops.md §1); without that proxy they are not used. Default off; live. `ed3kAnonHttp`.
     [[nodiscard]] bool ed3kAnonHttp() const;

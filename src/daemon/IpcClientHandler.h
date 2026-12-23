@@ -79,11 +79,9 @@ public:
 
     /// A local GUI that named itself in the handshake (fields 2-4).
     [[nodiscard]] bool isLocalGui() const { return m_handshaked && m_isLocal && m_isGui; }
-    /// A local GUI the auto-updater can wait for and start again.
-    [[nodiscard]] bool isReopenableGui() const
-    {
-        return isLocalGui() && m_guiPid > 0 && !m_guiRelaunch.isEmpty();
-    }
+    /// A local GUI of this install: the auto-updater replaces it, waits for it and starts
+    /// it again. Not one through `ssh -L` or from another folder.
+    [[nodiscard]] bool isReopenableGui() const;
     /// The GUI's pid, 0 when not sent.
     [[nodiscard]] qint64 guiPid() const { return m_guiPid; }
     /// How to start the GUI again: [exe, args...]; empty when not sent.

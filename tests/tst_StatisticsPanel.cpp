@@ -18,9 +18,13 @@
 #include <QApplication>
 #include <QCborArray>
 #include <QCborMap>
+#include <QMenu>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTreeWidget>
+
+#include <algorithm>
 
 using namespace eMule;
 
@@ -267,6 +271,7 @@ private slots:
     void kademliaCountriesUpdateInPlace();
     void clientsSeenByCountryInBothScopes();
     void copiesFollowTheExpansionState();
+    void expandedBranchCopyIsAdvancedOnly();
     void htmlMarksSectionsAndExportsAPage();
     void expandMainSectionsOpensOnlySections();
     void foundSourcesListsStatesOriginsAndNetworks();
@@ -1040,6 +1045,40 @@ void tst_StatisticsPanel::copiesFollowTheExpansionState()
     QVERIFY(visible.contains(tree->topLevelItem(1)->text(0)));
     QVERIFY(all.size() > visible.size());
     QVERIFY(all.contains(QStringLiteral("\r\n      ")));
+}
+
+void tst_StatisticsPanel::expandedBranchCopyIsAdvancedOnly()
+{
+    StatisticsPanel panel;
+    auto* tree = panel.findChild<QTreeWidget*>();
+    QVERIFY(tree);
+    tree->collapseAll();
+    QTreeWidgetItem* transfer = tree->topLevelItem(0);
+
+    // the closed branch comes with its grandchildren, alone, and stays closed
+    const QString branch = panel.treeText(false, transfer);
+    QVERIFY(branch.contains(QStringLiteral("\r\n      ")));
+    QVERIFY(!branch.contains(tree->topLevelItem(1)->text(0)));
+    // HTML the same: the grandchildren are two levels in
+    const QString html = panel.treeHtml(false, transfer);
+    QVERIFY(html.contains(QStringLiteral("<br>") + QStringLiteral("&nbsp;").repeated(6)));
+    QVERIFY(!html.contains(tree->topLevelItem(1)->text(0).toHtmlEscaped()));
+    QVERIFY(!transfer->isExpanded());
+
+    const bool ext = thePrefs.showExtControls();
+    const auto restore = qScopeGuard([ext] { thePrefs.setShowExtControls(ext); });
+    for (const bool on : {false, true}) {
+        thePrefs.setShowExtControls(on);
+        QVERIFY(QMetaObject::invokeMethod(&panel, "onContextMenu", Q_ARG(QPoint, QPoint(5, 5))));
+        auto* menu = panel.findChild<QMenu*>(Qt::FindDirectChildrenOnly);
+        QVERIFY(menu);
+        // once in the menu, once under HTML Features
+        const auto actions = menu->findChildren<QAction*>();
+        QCOMPARE(std::ranges::count_if(actions, [](const QAction* a) {
+            return a->text() == QStringLiteral("Copy Branch (Expanded)");
+        }), on ? 2 : 0);
+        delete menu;
+    }
 }
 
 // MFC CStatisticsTree::GetHTML / ExportHTML

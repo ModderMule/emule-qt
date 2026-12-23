@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -80,6 +81,7 @@ private slots:
     void installRoot();
     void configKeepArgs();
     void guiRelaunchOnlyOurGui();
+    void ownGuiNeedsFolderAndProcess();
     void appImageBlocksSelfUpdate();
     void downloadsVerifiesAndHandsOver();
     void hashMismatchLaunchesNothing();
@@ -383,6 +385,39 @@ void TestAutoUpdater::guiRelaunchOnlyOurGui()
              (QStringList{exe, u"--after-update"_s, u"--config"_s, cfg}));
 #endif
     QVERIFY(AutoUpdater::guiRelaunch(dir.path(), cfg, {exe, u"--config"_s}).isEmpty());
+}
+
+// Loopback is no proof: a GUI over ssh -L or from another folder must not be told to quit
+void TestAutoUpdater::ownGuiNeedsFolderAndProcess()
+{
+    // this test plays the GUI: its folder is the install, its pid is alive
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const qint64 self = QCoreApplication::applicationPid();
+    const QStringList asked{QDir::toNativeSeparators(appDir + u"/emuleqt"_s), u"--after-update"_s};
+    QVERIFY(AutoUpdater::isOwnGui(appDir, self, asked));
+
+    QVERIFY(!AutoUpdater::isOwnGui(appDir, 0, asked));
+    QVERIFY(!AutoUpdater::isOwnGui(appDir, self, {}));
+
+    // another install on this machine, and a folder that only exists on the GUI's machine
+    QTemporaryDir other;
+    QVERIFY(!AutoUpdater::isOwnGui(appDir, self, {other.filePath(u"emuleqt"_s)}));
+    QVERIFY(!AutoUpdater::isOwnGui(appDir, self, {u"/no/such/dir/emuleqt"_s}));
+
+    // same folder on both machines, but the pid here is some other program
+    QVERIFY(!AutoUpdater::isOwnGui(other.path(), self, {other.filePath(u"emuleqt"_s)}));
+
+    // ...or nobody
+    QProcess p;
+#ifdef Q_OS_WIN
+    p.start(u"cmd"_s, {u"/c"_s, u"exit"_s});
+#else
+    p.start(u"/bin/sh"_s, {u"-c"_s, u"exit 0"_s});
+#endif
+    QVERIFY(p.waitForStarted());
+    const qint64 gone = p.processId();
+    QVERIFY(p.waitForFinished());
+    QVERIFY(!AutoUpdater::isOwnGui(appDir, gone, asked));
 }
 
 void TestAutoUpdater::appImageBlocksSelfUpdate()

@@ -2169,9 +2169,9 @@ void tst_WebServer::rest_patchReportsRatioCappedDownload()
     o = limit(R"({"maxUpload":100,"maxDownload":500})");
     QCOMPARE(o.value(QStringLiteral("effectiveKb")).toInt(), 500);
     QVERIFY(!o.contains(QStringLiteral("hint")));
-    // No free tier any more (was 20 KB/s): still 5x
+    // No free tier (MFC frees 20 KB/s): 10x
     o = limit(R"({"maxUpload":20,"maxDownload":500})");
-    QCOMPARE(o.value(QStringLiteral("effectiveKb")).toInt(), 100);
+    QCOMPARE(o.value(QStringLiteral("effectiveKb")).toInt(), 200);
     QVERIFY(o.value(QStringLiteral("ratioCapped")).toBool());
 }
 

@@ -37,3 +37,6 @@
 - start the GUI with  `--screenshot` cmd arg to take screenshots
 - local config for debugging is at `$HOME/eMuleQt/Config/preferences.yml`
 - use LLDB to fix crashes via stack trace: `lldb -o "settings set auto-confirm true" -o "process launch -- download_askedForAnotherFile download_completesLargeFileNoMultiPacket" -k "bt" -k "quit" -- ./tests/tst_TcpConnect 2>&1`
+
+## Building
+- always run builds and tests in the background so other work can continue meanwhile
