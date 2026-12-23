@@ -53,6 +53,9 @@ public:
     [[nodiscard]] static Result runExternal(const QString& commandTemplate, const QString& input, const Options& o,
                                             const std::atomic<bool>* cancel = nullptr);
 
+    /// Removes the files in o.dir whose name starts with o.baseName (left by a pack cut short).
+    static void removeVolumes(const Options& o);
+
     /// The template split into program + arguments with the placeholders filled: {in} {out} {dir} {name}
     /// {part} (bytes) {partMB} {password}. {out} = dir/baseName.
     [[nodiscard]] static QStringList expandCommand(const QString& commandTemplate, const QString& input, const Options& o);

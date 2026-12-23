@@ -57,7 +57,7 @@ QString networkText(const SharedFileRow& f)
 
 /// The cell itself: the server, Kad and ed3k icons, each at a fixed offset
 /// (MFC CSharedFilesCtrl::DrawItem case 11, SharedFilesCtrl.cpp:585-595; ed3k is ours).
-/// ed3k under the anonymous key: its grey icon, as in the Networks column.
+/// ed3k: the red globe; under the anonymous key greyed.
 QVariant networkIcons(const SharedFileRow& f)
 {
     const bool anon = f.ed3kPublished && f.ed3kKey == QLatin1String("Anonymous");
@@ -78,7 +78,7 @@ QVariant networkIcons(const SharedFileRow& f)
         if (f.kadPublished)
             skinIcon(QStringLiteral(":/icons/FileSharedKad.ico")).paint(&p, 20, 0, 16, 16);
         if (f.ed3kPublished)
-            ed3kClientIcon(anon).paint(&p, 40, 0, 16, 16);
+            ed3kNetworkIcon(anon).paint(&p, 40, 0, 16, 16);
     }
     return pm;
 }
