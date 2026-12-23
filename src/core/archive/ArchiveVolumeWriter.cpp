@@ -7,6 +7,7 @@
 #include "utils/Log.h"
 
 #include <QCollator>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -23,6 +24,7 @@ namespace eMule {
 namespace {
 
 constexpr qint64 kReadChunk = 1024 * 1024;
+constexpr int kCancelPollMs = 100;
 
 /// libarchive's output: cut into files of partBytes each
 struct Cutter {
@@ -93,6 +95,14 @@ void removeAll(const std::vector<ArchiveVolumeWriter::Volume>& volumes)
 {
     for (const auto& v : volumes)
         QFile::remove(v.path);
+}
+
+/// Files in o.dir named o.baseName*; compared by hand, a name may hold wildcards.
+QStringList filesOf(const ArchiveVolumeWriter::Options& o)
+{
+    QStringList names = QDir(o.dir).entryList(QDir::Files);
+    names.removeIf([&o](const QString& n) { return !n.startsWith(o.baseName); });
+    return names;
 }
 
 QString archiveError(struct archive* a)
@@ -200,24 +210,33 @@ ArchiveVolumeWriter::Result ArchiveVolumeWriter::runExternal(const QString& comm
         return r;
     }
     const QDir dir(o.dir);
-    const QString pattern = o.baseName + QLatin1Char('*');
-    const QStringList before = dir.entryList({pattern}, QDir::Files);
+    const QStringList before = filesOf(o);
     QProcess p;
     p.setProcessChannelMode(QProcess::MergedChannels);
     p.setWorkingDirectory(o.dir);
     p.start(cmd.front(), cmd.mid(1));
-    if (!p.waitForStarted(30000)) {
+    // both waits look at cancel often: a stopping core leaves this thread soon, never the tool
+    const QDeadlineTimer startBy(30000);
+    while (!p.waitForStarted(kCancelPollMs) && p.state() == QProcess::Starting && !startBy.hasExpired()
+           && !(cancel && cancel->load())) {
+    }
+    if (p.state() == QProcess::Starting && cancel && cancel->load()) {
+        p.kill();
+        r.error = QStringLiteral("cancelled");
+        return r;
+    }
+    if (p.state() == QProcess::Starting || p.error() == QProcess::FailedToStart) {
         r.error = QStringLiteral("cannot start %1: %2").arg(cmd.front(), p.errorString());
         return r;
     }
     // the password never goes to the log
     logDebug(QStringLiteral("ArchiveVolumeWriter: %1 for %2").arg(QFileInfo(cmd.front()).fileName(), o.baseName));
-    while (!p.waitForFinished(500)) {
+    while (!p.waitForFinished(kCancelPollMs)) {
         p.readAll();   // keep the pipe drained
         if (cancel && cancel->load()) {
             p.kill();
             p.waitForFinished(5000);
-            for (const QString& n : dir.entryList({pattern}, QDir::Files))
+            for (const QString& n : filesOf(o))
                 if (!before.contains(n))
                     QFile::remove(dir.filePath(n));
             r.error = QStringLiteral("cancelled");
@@ -228,7 +247,7 @@ ArchiveVolumeWriter::Result ArchiveVolumeWriter::runExternal(const QString& comm
     }
     const QString out = QString::fromLocal8Bit(p.readAll()).trimmed();
     QStringList made;
-    for (const QString& n : dir.entryList({pattern}, QDir::Files))
+    for (const QString& n : filesOf(o))
         if (!before.contains(n))
             made.append(n);
     if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0 || made.isEmpty()) {
@@ -243,6 +262,15 @@ ArchiveVolumeWriter::Result ArchiveVolumeWriter::runExternal(const QString& comm
     for (const QString& n : made)
         r.volumes.push_back({dir.filePath(n), std::uint64_t(QFileInfo(dir.filePath(n)).size())});
     return r;
+}
+
+void ArchiveVolumeWriter::removeVolumes(const Options& o)
+{
+    if (o.dir.isEmpty() || o.baseName.isEmpty())
+        return;
+    const QDir dir(o.dir);
+    for (const QString& n : filesOf(o))
+        QFile::remove(dir.filePath(n));
 }
 
 QStringList ArchiveVolumeWriter::expandCommand(const QString& commandTemplate, const QString& input, const Options& o)

@@ -108,6 +108,9 @@ public:
 
     [[nodiscard]] const Snapshot& snapshot() const { return m_snapshot; }
 
+    /// Any engine, hosters too, had work at the last tick (keeps the system awake).
+    [[nodiscard]] bool transferring() const { return m_transferring; }
+
     /// The running one, or null; for the stats pushes.
     [[nodiscard]] static const BandwidthCoordinator* instance();
 
@@ -166,6 +169,7 @@ private:
     UploadPlanState m_upState;
 
     Snapshot m_snapshot;
+    bool m_transferring = false;
     Snapshot m_logged;
     QElapsedTimer m_logClock;
 };

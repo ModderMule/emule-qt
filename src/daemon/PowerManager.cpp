@@ -13,10 +13,14 @@
 #include <windows.h>
 #elif defined(Q_OS_LINUX)
 #include <QDBusConnection>
-#include <QDBusInterface>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
 #include <QDBusReply>
 #include <QDBusUnixFileDescriptor>
+#include <fcntl.h>
 #include <unistd.h>
+
+#include <array>
 #endif
 
 #include <chrono>
@@ -24,6 +28,44 @@
 namespace eMule {
 
 using namespace std::chrono_literals;
+
+#ifdef Q_OS_LINUX
+namespace {
+
+/// on the main thread: a hung service must not hold it for D-Bus' 25 s
+constexpr int kDBusTimeoutMs = 3000;
+
+struct SessionInhibitor {
+    const char* service;
+    const char* path;
+    const char* interface;
+    const char* release;
+    bool gnome;      ///< Inhibit(app, xid, reason, flags), else Inhibit(app, reason)
+    bool fallback;   ///< only when nothing else holds: keeps the screen on too
+};
+
+constexpr std::array kSessionInhibitors{
+    // GNOME, Cinnamon, MATE
+    SessionInhibitor{"org.gnome.SessionManager", "/org/gnome/SessionManager",
+                     "org.gnome.SessionManager", "Uninhibit", true, false},
+    // KDE, Xfce
+    SessionInhibitor{"org.freedesktop.PowerManagement", "/org/freedesktop/PowerManagement/Inhibit",
+                     "org.freedesktop.PowerManagement.Inhibit", "UnInhibit", false, false},
+    SessionInhibitor{"org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
+                     "org.freedesktop.ScreenSaver", "UnInhibit", false, true},
+};
+
+/// GSM_INHIBITOR_FLAG_SUSPEND
+constexpr uint32_t kGnomeInhibitSuspend = 4;
+
+QDBusMessage sessionCall(const SessionInhibitor& i, const char* method)
+{
+    return QDBusMessage::createMethodCall(QLatin1StringView(i.service), QLatin1StringView(i.path),
+                                          QLatin1StringView(i.interface), QLatin1StringView(method));
+}
+
+} // namespace
+#endif
 
 PowerManager::PowerManager(std::function<bool()> isActive, QObject* parent)
     : QObject(parent)
@@ -88,45 +130,10 @@ void PowerManager::hold(bool prevent)
     else
         SetThreadExecutionState(ES_CONTINUOUS);
 #elif defined(Q_OS_LINUX)
-    if (prevent) {
-        // logind: works headless, blocks idle and idle-triggered suspend
-        QDBusInterface login1(QStringLiteral("org.freedesktop.login1"),
-                              QStringLiteral("/org/freedesktop/login1"),
-                              QStringLiteral("org.freedesktop.login1.Manager"),
-                              QDBusConnection::systemBus());
-        const QDBusReply<QDBusUnixFileDescriptor> reply = login1.call(
-            QStringLiteral("Inhibit"), QStringLiteral("idle:sleep"), QStringLiteral("eMule Qt"),
-            QStringLiteral("Connected or transferring"), QStringLiteral("block"));
-        if (reply.isValid() && reply.value().isValid()) {
-            m_inhibitFd = ::dup(reply.value().fileDescriptor());  // reply's copy closes with it
-            ok = m_inhibitFd >= 0;
-        } else {
-            // no systemd: desktop session idle inhibit
-            QDBusInterface saver(QStringLiteral("org.freedesktop.ScreenSaver"),
-                                 QStringLiteral("/org/freedesktop/ScreenSaver"),
-                                 QStringLiteral("org.freedesktop.ScreenSaver"),
-                                 QDBusConnection::sessionBus());
-            const QDBusReply<uint32_t> cookie = saver.call(
-                QStringLiteral("Inhibit"), QStringLiteral("eMule Qt"),
-                QStringLiteral("Connected or transferring"));
-            ok = cookie.isValid();
-            if (ok)
-                m_screenSaverCookie = cookie.value();
-        }
-    } else {
-        if (m_inhibitFd >= 0) {
-            ::close(m_inhibitFd);
-            m_inhibitFd = -1;
-        }
-        if (m_screenSaverCookie != 0) {
-            QDBusInterface saver(QStringLiteral("org.freedesktop.ScreenSaver"),
-                                 QStringLiteral("/org/freedesktop/ScreenSaver"),
-                                 QStringLiteral("org.freedesktop.ScreenSaver"),
-                                 QDBusConnection::sessionBus());
-            saver.call(QStringLiteral("UnInhibit"), m_screenSaverCookie);
-            m_screenSaverCookie = 0;
-        }
-    }
+    if (prevent)
+        ok = takeInhibitors();
+    else
+        releaseInhibitors();
 #endif
 
     if (!ok) {
@@ -137,8 +144,73 @@ void PowerManager::hold(bool prevent)
         return;
     }
     m_active = prevent;
-    logInfo(prevent ? QStringLiteral("Standby prevented: connected or transferring")
-                    : QStringLiteral("Standby allowed again: idle for %1 min").arg(kReleaseAfterChecks));
+    if (prevent)
+        logInfo(QStringLiteral("Standby prevented: connected or transferring"));
+    else if (m_idleChecks >= kReleaseAfterChecks)
+        logInfo(QStringLiteral("Standby allowed again: idle for %1 min").arg(kReleaseAfterChecks));
+    else
+        logInfo(QStringLiteral("Standby allowed again"));
 }
+
+#ifdef Q_OS_LINUX
+bool PowerManager::takeInhibitors()
+{
+    const QString app = QStringLiteral("eMule Qt");
+    const QString reason = QStringLiteral("Connected or transferring");
+
+    // a service or ssh daemon has no login session: polkit refuses "sleep", "idle" is free
+    for (const auto& what : {QStringLiteral("idle:sleep"), QStringLiteral("idle")}) {
+        QDBusMessage call = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.login1"), QStringLiteral("/org/freedesktop/login1"),
+            QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Inhibit"));
+        call << what << app << reason << QStringLiteral("block");
+        const QDBusReply<QDBusUnixFileDescriptor> reply =
+            QDBusConnection::systemBus().call(call, QDBus::Block, kDBusTimeoutMs);
+        if (reply.isValid() && reply.value().isValid()) {
+            // reply's copy closes with it; a child process must not inherit the hold
+            m_inhibitFd = ::fcntl(reply.value().fileDescriptor(), F_DUPFD_CLOEXEC, 0);
+            break;
+        }
+        if (reply.error().type() != QDBusError::AccessDenied
+            && reply.error().name() != QStringLiteral("org.freedesktop.DBus.Error.InteractiveAuthorizationRequired"))
+            break;
+    }
+
+    QDBusConnection session = QDBusConnection::sessionBus();
+    if (session.isConnected()) {
+        for (std::size_t n = 0; n < kSessionInhibitors.size(); ++n) {
+            const SessionInhibitor& i = kSessionInhibitors[n];
+            if (i.fallback && (m_inhibitFd >= 0 || !m_sessionCookies.empty()))
+                continue;
+            if (!session.interface()->isServiceRegistered(QLatin1StringView(i.service)).value())
+                continue;
+            QDBusMessage call = sessionCall(i, "Inhibit");
+            if (i.gnome)
+                call << app << uint32_t(0) << reason << kGnomeInhibitSuspend;
+            else
+                call << app << reason;
+            const QDBusReply<uint32_t> cookie = session.call(call, QDBus::Block, kDBusTimeoutMs);
+            if (cookie.isValid())
+                m_sessionCookies.emplace_back(n, cookie.value());
+        }
+    }
+    return m_inhibitFd >= 0 || !m_sessionCookies.empty();
+}
+
+void PowerManager::releaseInhibitors()
+{
+    if (m_inhibitFd >= 0) {
+        ::close(m_inhibitFd);
+        m_inhibitFd = -1;
+    }
+    for (const auto& [n, cookie] : m_sessionCookies) {
+        const SessionInhibitor& i = kSessionInhibitors[n];
+        QDBusMessage call = sessionCall(i, i.release);
+        call << cookie;
+        QDBusConnection::sessionBus().call(call, QDBus::Block, kDBusTimeoutMs);
+    }
+    m_sessionCookies.clear();
+}
+#endif
 
 } // namespace eMule

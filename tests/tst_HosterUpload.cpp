@@ -8,6 +8,9 @@
 #include "Ed3kSession.h"
 #include "Ed3kShared.h"
 #include "prefs/Preferences.h"
+#include "utils/BackgroundFileWriter.h"
+#include "utils/HashReads.h"
+#include "utils/ShutdownFlag.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -15,7 +18,11 @@
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QElapsedTimer>
+#include <QProcess>
+#include <QScopeGuard>
 #include <QThread>
+#include <QThreadPool>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -23,6 +30,12 @@
 
 #include <archive.h>
 #include <archive_entry.h>
+
+#ifndef Q_OS_WIN
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using namespace eMule;
 using namespace eMule::ed3k;
@@ -72,6 +85,14 @@ QByteArray unzip(const std::vector<ArchiveVolumeWriter::Volume>& volumes, QStrin
     return out;
 }
 
+[[maybe_unused]] void writeScript(const QString& path, const char* body)
+{
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly))
+        f.write(QByteArray("#!/bin/sh\n") + body);
+    f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+}
+
 UploadJob jobWith(const QStringList& hosts, int copies)
 {
     UploadJob j;
@@ -97,6 +118,8 @@ private slots:
     void zip_isDeterministic();
     void zip_withPassword();
     void zip_cancel();
+    void external_cancelKillsTheTool();
+    void shutdown_leavesAStuckPackAndPacksAgain();
     void expandCommand_dropsPasswordToken();
     void volumeName_numbers();
     void nextHostFor_copiesAndRefusals();
@@ -246,6 +269,129 @@ void tst_HosterUpload::zip_cancel()
     QCOMPARE(r.error, QStringLiteral("cancelled"));
     // nothing half-written stays
     QVERIFY(QDir(dir.path()).entryList({QStringLiteral("big.bin.zip*")}, QDir::Files).isEmpty());
+}
+
+// The archiver never outlives a stopping core; what it left does not disturb the next pack
+void tst_HosterUpload::external_cancelKillsTheTool()
+{
+#ifdef Q_OS_WIN
+    QSKIP("needs a shell script");
+#endif
+    QTemporaryDir dir;
+    const QString tool = dir.filePath(QStringLiteral("tool.sh"));
+    writeScript(tool, "echo $$ > \"$1.pid\"; echo half > \"$1.rar\"; exec sleep 60\n");
+    ArchiveVolumeWriter::Options o;
+    o.dir = dir.filePath(QStringLiteral("out"));
+    QVERIFY(QDir().mkpath(o.dir));
+    o.baseName = QStringLiteral("a [1].bin");
+    std::atomic<bool> cancel{false};
+    ArchiveVolumeWriter::Result r;
+    std::unique_ptr<QThread> t(QThread::create([&] {
+        r = ArchiveVolumeWriter::runExternal(tool + QStringLiteral(" {out}"), {}, o, &cancel);
+    }));
+    t->start();
+    const QString half = QDir(o.dir).filePath(o.baseName + QStringLiteral(".rar"));
+    QTRY_VERIFY(QFileInfo(half).size() > 0);
+    const int pid = readAll(QDir(o.dir).filePath(o.baseName + QStringLiteral(".pid"))).trimmed().toInt();
+    QVERIFY(pid > 0);
+    QElapsedTimer timer;
+    timer.start();
+    cancel = true;
+    QVERIFY(t->wait(10000));
+    QVERIFY2(timer.elapsed() < HashReads::kLeaveMs, qPrintable(QString::number(timer.elapsed())));
+    QCOMPARE(r.error, QStringLiteral("cancelled"));
+    QVERIFY(QProcess::execute(QStringLiteral("/bin/kill"), {QStringLiteral("-0"), QString::number(pid)}) != 0);
+    QVERIFY(QDir(o.dir).entryList(QDir::Files).isEmpty());
+
+    // other names stay
+    for (const char* n : {"a [1].bin.rar", "other.rar"}) {
+        QFile f(QDir(o.dir).filePath(QString::fromLatin1(n)));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+    }
+    ArchiveVolumeWriter::removeVolumes(o);
+    QCOMPARE(QDir(o.dir).entryList(QDir::Files), QStringList{QStringLiteral("other.rar")});
+}
+
+// A pack stuck in its read holds up no stop; the next start packs the whole file again
+void tst_HosterUpload::shutdown_leavesAStuckPackAndPacksAgain()
+{
+#ifdef Q_OS_WIN
+    QSKIP("needs a fifo");
+#else
+    QTemporaryDir tmp;
+    const QString in = tmp.filePath(QStringLiteral("in.bin"));
+    // a fifo without a writer: open() hangs like a dead mount
+    QCOMPARE(::mkfifo(QFile::encodeName(in).constData(), 0600), 0);
+    Ed3kSettings s;
+    s.configDir = tmp.path();
+    s.bindAddress = QHostAddress::LocalHost;
+    s.network = QStringLiteral("ed3k test");
+    s.forceOpen = true;
+    Ed3kSession session;
+    QVERIFY(session.start(s));
+    NoFiles source;
+    Ed3kShared shared(session, source, tmp.path());
+    const QString id = QStringLiteral("00000000000000aa");
+    UploadJob j = jobWith({QStringLiteral("gofile.io")}, 1);
+    j.id = id;
+    j.md4 = QByteArray(16, 'a');
+    j.path = in;
+    j.name = QStringLiteral("in.bin");
+    j.size = 300000;
+    j.mtime = 1'700'000'000;
+    const QString file = tmp.filePath(QStringLiteral("ed3k/hoster/upload/jobs.json"));
+    QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
+    {
+        QFile f(file);
+        const QJsonObject jobs{{QStringLiteral("jobs"), QJsonArray{jobToJson(j, true)}}};
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(QJsonDocument(jobs).toJson()) > 0);
+    }
+    Ed3kHosterUploadPrefs prefs;
+    prefs.enabled = true;
+    const auto make = [&] {
+        auto up = std::make_unique<Ed3kHosterUpload>(session, shared, tmp.path());
+        up->setWorkerBinary(tmp.filePath(QStringLiteral("none")));
+        up->setConfig(prefs, {}, {tmp.path()}, 72);
+        up->start();
+        return up;
+    };
+    auto up = make();
+    QTRY_VERIFY_WITH_TIMEOUT((up->tickForTests(), up->job(id)->state == UploadState::Packing), 20000);
+    QTest::qWait(200);   // in open()
+    {
+        setShuttingDown(true);
+        const auto unflag = qScopeGuard([] { setShuttingDown(false); });
+        QElapsedTimer timer;
+        timer.start();
+        up->stop();
+        up.reset();
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(0));   // the exit waits for that one
+        QVERIFY(!HashReads::leavePools());
+        QVERIFY(timer.elapsed() < 3000);
+    }
+    // free the thread left behind (a real core is gone here): it sees the cancel
+    const int fd = ::open(QFile::encodeName(in).constData(), O_WRONLY | O_NONBLOCK);
+    QVERIFY(fd >= 0);
+    ::close(fd);
+    QVERIFY(HashReads::leavePools());
+
+    QVERIFY(QFile::remove(in));
+    {
+        QFile f(in);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(pattern(300000)) == 300000);
+    }
+    // kept as "packing": queued again
+    QVERIFY(BackgroundFileWriter::instance().flushFor(std::chrono::seconds(5)));
+    QVERIFY(readAll(file).contains("\"packing\""));
+    up = make();
+    // no hoster here: packed is enough
+    QTRY_VERIFY_WITH_TIMEOUT((up->tickForTests(), !up->job(id)->volumes.empty()), 20000);
+    const auto& volumes = up->job(id)->volumes;
+    QCOMPARE(volumes.size(), std::size_t(1));
+    QString name;
+    QCOMPARE(unzip({{volumes[0].path, volumes[0].size}}, &name), pattern(300000));
+    up->stop();
+#endif
 }
 
 void tst_HosterUpload::expandCommand_dropsPasswordToken()

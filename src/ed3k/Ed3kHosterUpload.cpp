@@ -14,6 +14,7 @@
 #include "archive/ArchiveVolumeWriter.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/ArgStr.h"
+#include "utils/HashReads.h"
 #include "utils/Log.h"
 #include "utils/OwnerOnly.h"
 
@@ -94,6 +95,14 @@ bool domainMatches(const QString& account, const QString& domain)
 {
     const QString a = account.toLower(), d = domain.toLower();
     return a == d || a.endsWith(QLatin1Char('.') + d) || d.endsWith(QLatin1Char('.') + a);
+}
+
+/// Packing, one at a time. Not waited for at shutdown: a job stopped in it is queued again at
+/// the next start and writes every volume anew.
+QThreadPool& packPool()
+{
+    static QThreadPool* const p = HashReads::makePool(1);
+    return *p;
 }
 
 /// hashes the volumes of an external tool (one read each)
@@ -762,10 +771,12 @@ void Ed3kHosterUpload::startPack(UploadJob& job)
     const QPointer<Ed3kHosterUpload> self(this);
     const QString id = job.id;
     logHosterUpload(QStringLiteral("hoster upload: packing %1 (%2 MiB volumes)").arg(name).arg(job.partBytes >> 20));
-    QThreadPool::globalInstance()->start([self, id, o, input, name, external, command, cancel, oldRoots] {
+    packPool().start([self, id, o, input, name, external, command, cancel, oldRoots] {
         std::vector<UploadVolume> out;
         QString error;
         if (external) {
+            // volumes of a pack cut short: the tool would refuse or extend them
+            ArchiveVolumeWriter::removeVolumes(o);
             auto r = ArchiveVolumeWriter::runExternal(command, input, o, cancel.get());
             if (!r.ok()) {
                 error = r.error;

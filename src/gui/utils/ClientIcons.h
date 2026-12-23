@@ -27,6 +27,8 @@ enum class Ed3kJoin { None, Torrent, Usenet, Hoster };
 /// @p anonymous: the transfer runs on our anonymous key (hops.md §1), drawn as a grey
 /// shadow. Says nothing about the peer's key. @p join: that network's icon as a badge.
 [[nodiscard]] QIcon ed3kClientIcon(bool anonymous = false, Ed3kJoin join = Ed3kJoin::None);
+/// The ed3k network's red globe; @p anonymous: greyed. Not cached.
+[[nodiscard]] QIcon ed3kNetworkIcon(bool anonymous = false);
 
 /// Tooltip line for an ed3k row: "ed3k, anonymous key, for a torrent".
 [[nodiscard]] QString ed3kNetworkText(bool anonymous, Ed3kJoin join);

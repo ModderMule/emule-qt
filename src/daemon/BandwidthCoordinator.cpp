@@ -305,6 +305,8 @@ void BandwidthCoordinator::tick()
         || held(btUp, up.btCapKb, s.uploadLineKb) || held(hosterUp, up.hosterCapKb, s.uploadLineKb);
 
     m_snapshot = s;
+    m_transferring = ed2kDown.active || ed2kUp.active || usenetDown.active || btDown.active
+        || btUp.active || hosterDown.active || hosterUp.active;
     logChange();
 }
 

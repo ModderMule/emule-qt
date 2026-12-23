@@ -9,8 +9,11 @@
 ///
 /// macOS:   IOPMAssertionCreateWithName(NoIdleSleep) / IOPMAssertionRelease.
 /// Windows: SetThreadExecutionState(ES_SYSTEM_REQUIRED | ES_CONTINUOUS).
-/// Linux:   logind Inhibit("idle:sleep", "block") on the system bus; the hold is
-///          the returned fd. Falls back to org.freedesktop.ScreenSaver.Inhibit.
+/// Linux:   logind Inhibit("idle:sleep", "block") on the system bus; the hold is the
+///          returned fd. "idle" alone without a login session (polkit). Plus the desktop's
+///          own inhibitor (GNOME session, org.freedesktop.PowerManagement): its idle suspend
+///          passes a lock of the same user before systemd 257. Falls back to
+///          org.freedesktop.ScreenSaver.Inhibit.
 /// None of these need admin/root.
 
 #include <QObject>
@@ -18,6 +21,8 @@
 
 #include <cstdint>
 #include <functional>
+#include <utility>
+#include <vector>
 
 namespace eMule {
 
@@ -47,6 +52,11 @@ public:
 private:
     /// Platform hold/release. Idempotent.
     void hold(bool prevent);
+#ifdef Q_OS_LINUX
+    /// Any inhibitor taken: logind, desktop session, else screen saver.
+    bool takeInhibitors();
+    void releaseInhibitors();
+#endif
 
     std::function<bool()> m_isActive;
     QTimer m_timer;
@@ -57,7 +67,8 @@ private:
     uint32_t m_assertionId = 0;
 #elif defined(Q_OS_LINUX)
     int m_inhibitFd = -1;          ///< logind inhibitor fd; closing it releases
-    uint32_t m_screenSaverCookie = 0;  ///< fallback when logind is absent
+    /// session bus inhibitors held: (index into kSessionInhibitors, cookie)
+    std::vector<std::pair<std::size_t, uint32_t>> m_sessionCookies;
 #endif
 };
 

@@ -31,6 +31,18 @@ constexpr int SoftEDonkeyHybrid  = 50;
 // SoftEDonkey (51) and SoftOldEMule (52) fall through to default icon
 constexpr int SoftURL            = 53;
 
+/// @p img (ARGB32) as a dark grey shadow: our anonymous key
+void greyShadow(QImage& img)
+{
+    for (int y = 0; y < img.height(); ++y) {
+        auto* line = reinterpret_cast<QRgb*>(img.scanLine(y));
+        for (int x = 0; x < img.width(); ++x) {
+            const int g = qGray(line[x]) * 3 / 5;
+            line[x] = qRgba(g, g, g, qAlpha(line[x]));
+        }
+    }
+}
+
 } // namespace
 
 QIcon clientSoftwareIcon(int softwareId, bool hasCredit, bool isFriend)
@@ -114,6 +126,16 @@ Ed3kJoin ed3kJoinOf(const QString& tag)
     return Ed3kJoin::None;
 }
 
+QIcon ed3kNetworkIcon(bool anonymous)
+{
+    const QIcon base = skinIcon(QStringLiteral(":/icons/Ed3k.ico"));
+    if (!anonymous)
+        return base;
+    QImage img = base.pixmap(16, 16).toImage().convertToFormat(QImage::Format_ARGB32);
+    greyShadow(img);
+    return QIcon(QPixmap::fromImage(img));
+}
+
 QIcon ed3kClientIcon(bool anonymous, Ed3kJoin join)
 {
     static QHash<int, QIcon> cache;
@@ -131,16 +153,8 @@ QIcon ed3kClientIcon(bool anonymous, Ed3kJoin join)
     }
 
     QImage img = base.pixmap(16, 16).toImage().convertToFormat(QImage::Format_ARGB32);
-    if (anonymous) {
-        // our anonymous key: a dark grey shadow of the node icon
-        for (int y = 0; y < img.height(); ++y) {
-            auto* line = reinterpret_cast<QRgb*>(img.scanLine(y));
-            for (int x = 0; x < img.width(); ++x) {
-                const int g = qGray(line[x]) * 3 / 5;
-                line[x] = qRgba(g, g, g, qAlpha(line[x]));
-            }
-        }
-    }
+    if (anonymous)
+        greyShadow(img);   // our anonymous key
     QPixmap pixmap = QPixmap::fromImage(img);
     if (join != Ed3kJoin::None) {
         const QString badge = join == Ed3kJoin::Torrent  ? QStringLiteral(":/icons/Torrent.ico")

@@ -1739,14 +1739,21 @@ bool DaemonApp::start()
     if (m_usenetSession)
         m_usenetRetry = std::make_unique<UsenetRetryGrabber>(m_usenetSession.get());
 
-    // Prevent standby. MFC ResetStandByIdleTimer's condition, plus Usenet.
-    m_powerManager = std::make_unique<PowerManager>([] {
-        const auto* usenetSession = usenet::theUsenetSession;
-        return theApp.isConnected()
+    // Prevent standby. MFC ResetStandByIdleTimer's condition, plus ed3k, Usenet, BitTorrent, hosters.
+    m_powerManager = std::make_unique<PowerManager>([this] {
+        if (theApp.isConnectedAnyNetwork()
             || (theApp.uploadQueue && theApp.uploadQueue->uploadQueueLength() > 0)
             || (theApp.downloadQueue && theApp.downloadQueue->datarate() > 0)
-            || (usenetSession && usenetSession->queue()
-                && usenetSession->queue()->currentRate() > 0);
+            || (m_bandwidth && m_bandwidth->transferring()))
+            return true;
+        // verify, repair, unpack: no traffic, but still work
+        bool processing = false;
+        if (const auto* session = usenet::theUsenetSession; session && session->queue()) {
+            session->queue()->forEachItem([&](const usenet::UsenetQueueItem& item, quint64, bool) {
+                processing = processing || item.isPostProcessing();
+            });
+        }
+        return processing;
     });
     connect(m_ipcServer.get(), &IpcServer::standbyConfigChanged,
             m_powerManager.get(), &PowerManager::evaluate);
@@ -2055,9 +2062,9 @@ void DaemonApp::stop()
     announce("files");
     thePrefs.save();   // before the wait: a slow mount may hold that up to the quit deadline
     waitForFileWrites();
-    // hashing goes on at the next start
+    // hashing and packing start again at the next start
     if (!HashReads::leavePools())
-        logInfo(QStringLiteral("Hashing: not waiting for reads on a slow drive"));
+        logInfo(QStringLiteral("Hashing or packing: not waiting for a slow drive"));
     m_leftThreads = UploadDiskIOThread::leftReads() || HashReads::left();
 #ifdef EMULE_HAVE_BITTORRENT
     // last: writes to a slow network mount may hold it up to the quit deadline, all else is

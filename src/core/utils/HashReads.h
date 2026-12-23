@@ -45,7 +45,8 @@ public:
     [[nodiscard]] static bool leave(QThread* thread, QDeadlineTimer grace = QDeadlineTimer(kLeaveMs));
 
     /// For jobs that only read and hash, and whose result a stop drops. Never for a write:
-    /// those go to the global pool, the exit waits for it.
+    /// those go to the global pool, the exit waits for it. Only files the next start writes
+    /// anew from the beginning may be written here (hoster upload volumes).
     [[nodiscard]] static QThreadPool* pool();
     /// Another such pool with @p threads threads.
     [[nodiscard]] static QThreadPool* makePool(int threads);
