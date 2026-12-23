@@ -279,16 +279,33 @@ UpDownClient* UploadQueue::waitingClientByIP_UDP(const Address& addr, uint16 udp
                                                  bool* multipleIPs) const
 {
     UpDownClient* sameIP = nullptr;
+    UpDownClient* advertised = nullptr;
     uint32 matches = 0;
+    uint32 advertisedMatches = 0;
 
     for (auto* client : m_waitingList) {
+        if (addr.isNull())
+            break;
         // or the IPv6 it said hello from before an IPv4 session (amule#2827)
-        if (addr.isNull() || (client->userAddress() != addr && client->helloIPv6() != addr))
+        if (client->userAddress() != addr && client->helloIPv6() != addr) {
+            // Not MFC: queued over IPv4, asks from the IPv6 it only advertised. Unproven,
+            // so the port has to match too.
+            if (client->userIPv6() == addr && client->udpPort() == udpPort) {
+                advertised = client;
+                ++advertisedMatches;
+            }
             continue;
+        }
         if (client->udpPort() == udpPort)
             return client;
         sameIP = client;
         ++matches;
+    }
+
+    // A proven address wins over an advertised one
+    if (matches == 0) {
+        sameIP = advertised;
+        matches = advertisedMatches;
     }
 
     if (multipleIPs)

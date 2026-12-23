@@ -789,6 +789,24 @@ void tst_UploadQueue::waitingClientByIP_UDP_exactThenUniqueIp()
     QCOMPARE(queue.waitingClientByIP_UDP(v6, 5001), first);
     QCOMPARE(queue.waitingClientByIP_UDP(shared, 5001), first);
 
+    // Only advertised: found with its UDP port, not by the address alone.
+    const Address adv = Address::fromString(QStringLiteral("2001:db8::8"));
+    auto* v4Peer = addWaiting(Address::fromString(QStringLiteral("10.20.30.43")), 4662, 5004, 0x04);
+    v4Peer->setUserIPv6(adv);
+    QCOMPARE(queue.waitingClientByIP_UDP(adv, 5004, &multipleIPs), v4Peer);
+    QVERIFY(!multipleIPs);
+    QVERIFY(queue.waitingClientByIP_UDP(adv, 9999) == nullptr);
+
+    // Two claim the same endpoint: nobody.
+    auto* claimer = addWaiting(Address::fromString(QStringLiteral("10.20.30.44")), 4662, 5004, 0x05);
+    claimer->setUserIPv6(adv);
+    QVERIFY(queue.waitingClientByIP_UDP(adv, 5004, &multipleIPs) == nullptr);
+    QVERIFY(multipleIPs);
+
+    // One that really said hello from there wins over the claim.
+    v4Peer->noteHelloAddress(adv);
+    QCOMPARE(queue.waitingClientByIP_UDP(adv, 5004), v4Peer);
+
     for (auto& c : clients)
         queue.removeFromWaitingQueue(c.get());
 }

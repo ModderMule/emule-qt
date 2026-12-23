@@ -92,7 +92,8 @@ public:
 
     /// The waiting client at this UDP endpoint; failing that, the only waiting client at
     /// this IP, since a peer behind a rewriting NAT reaches us from a port it never
-    /// advertised. @p multipleIPs reports that several waiting clients share the IP, so
+    /// advertised. Last, the only one advertising this IPv6 with this UDP port (not MFC).
+    /// @p multipleIPs reports that several waiting clients share the IP, so
     /// they cannot be told apart. MFC CUploadQueue::GetWaitingClientByIP_UDP
     /// (srchybrid/UploadQueue.cpp:485), whose match counter counts every waiting client
     /// instead of the same-IP ones — with one waiter that answers pings from anywhere.
