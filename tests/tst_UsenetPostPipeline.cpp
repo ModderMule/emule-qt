@@ -379,6 +379,7 @@ private slots:
     void realDamageFetchesTheSkippedFileTheRepairNeeds();
     void everyRecoverySetIsChecked();
     void aSideSetBeyondRepairStillPublishes();
+    void aFailedRepairPutsTheOriginalsBack();
     void aRenamePassDoesNotPublishASkippedFile();
     void aRepairGoingBackForVolumesSaysWhatIsHoldingItUp();
     void aRepairGoingBackForASkippedFileSaysWhatIsHoldingItUp();
@@ -670,6 +671,45 @@ void tst_UsenetPostPipeline::aSideSetBeyondRepairStillPublishes()
         QVERIFY2(!cmd.startsWith(QLatin1String("BODY")) || !cmd.contains(QLatin1String("Movie.vol")), qPrintable(cmd));
     queue.stop();
 #endif
+}
+
+// Disk full or a stop mid-repair: the damaged originals were deleted for par2's empty targets
+void tst_UsenetPostPipeline::aFailedRepairPutsTheOriginalsBack()
+{
+    eMule::testing::TempDir tmp;
+    const QDir dir(tmp.path());
+    const auto at = [&](const char* name) { return dir.filePath(QString::fromLatin1(name)); };
+    const auto native = [&](const char* name) { return QDir::toNativeSeparators(at(name)); };   // as par2 names them
+    const auto lay = [&] {
+        for (const char* n : {"unfinished.bin", "whole.bin", "missing.bin", "unfinished.bin.1", "whole.bin.1", "missing.bin.1"})
+            QFile::remove(at(n));
+        return writeFile(at("unfinished.bin"), "zeros") && writeFile(at("unfinished.bin.1"), "original 1")
+            && writeFile(at("whole.bin"), "repaired") && writeFile(at("whole.bin.1"), "original 2")
+            && writeFile(at("missing.bin.1"), "original 3");
+    };
+    Par2Result run;
+    run.backupFiles = {native("unfinished.bin.1"), native("whole.bin.1"), native("missing.bin.1")};
+    run.files = {{QStringLiteral("unfinished.bin"), 1, false, true},
+                 {QStringLiteral("whole.bin"), 1, true, true},
+                 {QStringLiteral("missing.bin"), 1, false, false}};
+
+    for (const Par2Outcome failed : {Par2Outcome::RepairFailed, Par2Outcome::Cancelled, Par2Outcome::Error}) {
+        QVERIFY(lay());
+        run.outcome = failed;
+        settlePar2Backups(run, tmp.path());
+        QCOMPARE(readFile(at("unfinished.bin")), QByteArray("original 1"));
+        QCOMPARE(readFile(at("whole.bin")), QByteArray("repaired"));
+        QCOMPARE(readFile(at("missing.bin")), QByteArray("original 3"));
+        QCOMPARE(dir.entryList({QStringLiteral("*.1")}, QDir::Files), QStringList());
+    }
+    // a good run: the backups are scratch
+    QVERIFY(lay());
+    run.outcome = Par2Outcome::Repaired;
+    settlePar2Backups(run, tmp.path());
+    QCOMPARE(readFile(at("unfinished.bin")), QByteArray("zeros"));
+    QCOMPARE(readFile(at("whole.bin")), QByteArray("repaired"));
+    QVERIFY(!QFile::exists(at("missing.bin")));
+    QCOMPARE(dir.entryList({QStringLiteral("*.1")}, QDir::Files), QStringList());
 }
 
 void tst_UsenetPostPipeline::repairsUnpacksAndPublishesOnlyThePayload()

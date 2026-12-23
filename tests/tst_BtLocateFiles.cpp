@@ -154,6 +154,7 @@ private slots:
     void linksInPlaceAndCompletes();
     void copiesProvedPiecesOfAnUnprovableFile();
     void removeWithFilesKeepsTheOriginal();
+    void removeWithFilesWhileLinkingKeepsTheOriginal();
     void linkSurvivesARestart();
     void heldWhileSaveFolderGone();
     void stopBeforeSaveFolderProbe();
@@ -337,6 +338,37 @@ void tst_BtLocateFiles::removeWithFilesKeepsTheOriginal()
     QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(dir.filePath(QStringLiteral("save/set/b.bin"))), kTimeoutMs);
     QCOMPARE(get(original), a);
     session.stop();
+}
+
+// libtorrent has the link, its answer is not read yet: the file is the user's already
+void tst_BtLocateFiles::removeWithFilesWhileLinkingKeepsTheOriginal()
+{
+    QTemporaryDir dir;
+    const QByteArray a = noise(kPiece * 4, 8);
+    const QByteArray b = noise(kPiece * 4, 9);
+    put(dir.filePath(QStringLiteral("src/set/a.bin")), a);
+    put(dir.filePath(QStringLiteral("src/set/b.bin")), b);
+    const QByteArray bytes = makeTorrent(dir.filePath(QStringLiteral("src/set")), dir.filePath(QStringLiteral("src")), lt::create_torrent::v1_only);
+    const QString original = dir.filePath(QStringLiteral("library/a-kept.bin"));
+    const QString own = dir.filePath(QStringLiteral("save/set/b.bin"));
+    put(original, a);
+    put(own, b);
+
+    BtSession session;
+    session.start(sessionSettings(dir.filePath(QStringLiteral("state")), dir.filePath(QStringLiteral("save"))));
+    const BtAddResult added = session.addTorrentFile(bytes, dir.filePath(QStringLiteral("save")));
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    const QString id = added.id;
+    QTRY_VERIFY_WITH_TIMEOUT(session.torrent(id) && !session.files(id).isEmpty(), kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(checked(session, id), kTimeoutMs);
+
+    bool removed = false;
+    session.setLinksAskedHookForTests([&] { removed = session.remove(id, true); });
+    QVERIFY(!locate(session, id, dir.filePath(QStringLiteral("library"))).has_value());   // ended by the remove
+    QVERIFY(removed);
+    QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(own), kTimeoutMs);
+    session.stop();   // the disk work is done after it
+    QCOMPARE(get(original), a);
 }
 
 void tst_BtLocateFiles::linkSurvivesARestart()

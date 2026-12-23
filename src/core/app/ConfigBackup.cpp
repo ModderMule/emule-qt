@@ -41,8 +41,8 @@ bool skipped(const QString& relPath)
     return std::ranges::any_of(kSkippedSuffixes, [&name](QLatin1StringView s) { return name.endsWith(s); });
 }
 
-std::expected<ConfigBackupResult, QString> run(const QString& configDir, const QString& destParent,
-                                               const QStringList& refusedRoots)
+std::expected<ConfigBackupResult, ConfigBackupError> run(const QString& configDir, const QString& destParent,
+                                                         const QStringList& refusedRoots, bool allowReadable)
 {
     const QFileInfo src(configDir);
     if (configDir.isEmpty() || !src.isDir())
@@ -70,11 +70,24 @@ std::expected<ConfigBackupResult, QString> run(const QString& configDir, const Q
 #endif
     if (!made)
         return std::unexpected(QStringLiteral("cannot create %1").arg(QDir::toNativeSeparators(folder)));
+    // before the first copy
+    QString why;
 #ifdef Q_OS_WIN
-    // before the first copy: nothing inherited from the parent folder
-    if (QString error; !makeOwnerOnly(folder, &error))
-        logWarning(QStringLiteral("Config backup: %1").arg(error));
+    makeOwnerOnly(folder, &why);   // nothing inherited from the parent folder
 #endif
+    // looked at, not trusted: a drive without permissions (FAT) may take them and keep none
+    if (!isOwnerOnly(folder)) {
+        if (why.isEmpty())
+            why = QStringLiteral("the drive keeps no permissions");
+        if (!allowReadable) {
+            QDir().rmdir(folder);
+            return std::unexpected(ConfigBackupError(
+                QStringLiteral("the backup holds keys and passwords, and its folder cannot be closed to others: %1")
+                    .arg(why), true));
+        }
+        logWarning(QStringLiteral("Config backup: others can read %1: %2")
+                       .arg(argStr(QDir::toNativeSeparators(folder)), argStr(why)));
+    }
     out.folder = folder;
 
     const QDir root(srcRoot);

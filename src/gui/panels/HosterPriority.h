@@ -82,8 +82,8 @@ struct HosterFindNow {
     }
 };
 
-/// A "Find links on ed3k" submenu of @p menu: Global / On / Off; @p globalOn: the switch. The
-/// actions carry the value as data; the group to tell them.
+/// A "Find links on ed3k" submenu of @p menu: what 0 follows (Global, its package; Default when
+/// those differ) / On / Off; @p globalOn: the switch. The actions carry the value as data; the group to tell them.
 inline QActionGroup* addHosterFindMenu(QMenu& menu, const HosterFindNow& now, bool globalOn, bool enabled)
 {
     const auto word = [](bool on) {
@@ -94,7 +94,9 @@ inline QActionGroup* addHosterFindMenu(QMenu& menu, const HosterFindNow& now, bo
     sub->setEnabled(enabled);
     auto* group = new QActionGroup(sub);
     const int pkg = now.packages.size() == 1 ? *now.packages.cbegin() : 0;
-    const QString follows = pkg != 0 ? QCoreApplication::translate("eMule::HosterPanel", "As its package (%1)").arg(word(pkg > 0))
+    // packages that differ: no one value to name
+    const QString follows = now.packages.size() > 1 ? QCoreApplication::translate("eMule::HosterPanel", "Default")
+                          : pkg != 0 ? QCoreApplication::translate("eMule::HosterPanel", "As its package (%1)").arg(word(pkg > 0))
                                      : QCoreApplication::translate("eMule::HosterPanel", "Global (%1)").arg(word(globalOn));
     for (const auto& [value, text] : {std::pair{0, follows}, std::pair{1, word(true)}, std::pair{-1, word(false)}}) {
         QAction* a = sub->addAction(text);

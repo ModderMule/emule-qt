@@ -312,9 +312,11 @@ private slots:
         QTreeWidgetItem* rowA = pkg->child(0)->text(0) == u"a.mkv"_s ? pkg->child(0) : pkg->child(1);
         QTreeWidgetItem* rowB = rowA == pkg->child(0) ? pkg->child(1) : pkg->child(0);
         // the entries, the checked one with a *; empty: no such submenu
-        const auto entries = [&](QTreeWidgetItem* row) {
+        const auto entries = [&](QTreeWidgetItem* row, QTreeWidgetItem* with = nullptr) {
             tree->clearSelection();
             row->setSelected(true);
+            if (with)
+                with->setSelected(true);
             QStringList out;
             QTimer::singleShot(0, [&out] {
                 auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
@@ -334,6 +336,16 @@ private slots:
         QCOMPARE(entries(pkg), (QStringList{u"Global (On)"_s, u"On"_s, u"*Off"_s}));
         QCOMPARE(entries(rowA), (QStringList{u"*As its package (Off)"_s, u"On"_s, u"Off"_s}));
         QCOMPARE(entries(rowB), (QStringList{u"As its package (Off)"_s, u"*On"_s, u"Off"_s}));
+        // links of packages that differ: neither "Global" nor one package's value
+        QCborMap c = item(3, u"c.mkv"_s, 3, u"Other"_s);
+        c.insert(u"packageFind"_s, 1);
+        push(ipc, c);
+        QTRY_COMPARE(tree->topLevelItemCount(), 2);
+        pkg = tree->topLevelItem(0)->childCount() == 2 ? tree->topLevelItem(0) : tree->topLevelItem(1);
+        QTreeWidgetItem* other = tree->topLevelItem(pkg == tree->topLevelItem(0) ? 1 : 0);
+        rowA = pkg->child(0)->text(0) == u"a.mkv"_s ? pkg->child(0) : pkg->child(1);
+        QTreeWidgetItem* rowC = other->childCount() > 0 ? other->child(0) : other;
+        QCOMPARE(entries(rowA, rowC), (QStringList{u"*Default"_s, u"On"_s, u"Off"_s}));
     }
 
     // Number column: 1..n by id (order added), package = its first item, proxy rows blank, gaps close

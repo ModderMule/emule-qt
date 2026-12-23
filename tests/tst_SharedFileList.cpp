@@ -1721,6 +1721,29 @@ void tst_SharedFileList::configFolder_isNeverShared()
         QVERIFY(QFile::remove(toPrefs) && QFile::remove(toKey));
     }
 #endif
+#ifdef Q_OS_WIN
+    // the same by shell links, with the option that follows them
+    {
+        const bool before = thePrefs.resolveShellLinks();
+        const auto restoreLinks = qScopeGuard([before] { thePrefs.setResolveShellLinks(before); });
+        thePrefs.setResolveShellLinks(true);
+        thePrefs.setIncomingDir(env.tmp.filePath(QStringLiteral("incoming")));
+        thePrefs.setSharedDirs({env.shareDir});
+        const QString toPrefs = QDir(env.shareDir).filePath(QStringLiteral("leak1.lnk"));
+        const QString toKey = QDir(env.shareDir).filePath(QStringLiteral("leak2.lnk"));
+        const QString toMovie = QDir(env.shareDir).filePath(QStringLiteral("movie.lnk"));
+        QVERIFY(QFile::link(secret, toPrefs) && QFile::link(key, toKey) && QFile::link(movie, toMovie));
+        KnownFileList knownFiles;
+        SharedFileList shared(&knownFiles);
+        RESCAN(shared, reload());
+        QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, flat) && sharedAt(shared, movie), 10000);
+        QTest::qWait(300);
+        QVERIFY(!sharedAt(shared, secret));
+        QVERIFY(!sharedAt(shared, key));
+        QCOMPARE(shared.getCount(), 2);
+        QVERIFY(QFile::remove(toPrefs) && QFile::remove(toKey) && QFile::remove(toMovie));
+    }
+#endif
     // incoming inside the config folder
     thePrefs.setIncomingDir(config + QStringLiteral("/Incoming"));
     thePrefs.setSharedDirs({});
@@ -3623,6 +3646,7 @@ void tst_SharedFileList::rehashAllFiles_rebuildsKnownMetAtTheEnd()
     }
 
     QCOMPARE(knownFiles.findKnownFileByID(history->fileHash()), history);
+    BackgroundFileWriter::instance().flush();   // saves are queued
     QVERIFY(QFileInfo::exists(tmp.filePath(QStringLiteral("known.met"))));
 }
 

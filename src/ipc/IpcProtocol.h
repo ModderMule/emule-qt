@@ -194,8 +194,10 @@ enum class IpcMsgType : int {
     /// [id] -> [ok, {found, row of GetKadIncoming, wanted, own: {id}, asker: {id, addr, cc,
     /// version}, handed: [{id, addr, cc, version}]}] — one request for the incoming search graph
     GetKadIncomingGraph  = 228,
-    /// [destFolder: string] -> [ok, {folder, files, bytes, failed}] | [false, error] — copy of
-    /// the config folder into destFolder/eMuleQt-config-<stamp> on the core's disk (#268)
+    /// [destFolder: string, allowReadable?: bool] -> [ok, {folder, files, bytes, failed}] |
+    /// [false, error, readable: bool] — copy of the config folder into
+    /// destFolder/eMuleQt-config-<stamp> on the core's disk (#268). readable: others could read
+    /// it there; asked again with allowReadable it is made
     BackupConfig         = 229,
     SaveSchedules        = 222,  ///< [enabled: bool, schedules: CborArray] — replace all
     ScanImportFolder     = 230,  ///< [folder: string, removeSource: bool] → scan + queue + return jobs

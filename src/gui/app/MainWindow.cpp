@@ -2110,13 +2110,35 @@ void MainWindow::onBackupConfig()
     // on the core's disk: a remote core gets its folder tree
     const QString dir = FolderPickerDialog::getExistingDirectory(
         this, m_ipc, tr("Backup Config: folder for the backup"), QDir::homePath());
-    if (dir.isEmpty())
-        return;
+    if (!dir.isEmpty())
+        requestConfigBackup(dir, false);
+}
+
+void MainWindow::requestConfigBackup(const QString& dir, bool allowReadable)
+{
     Ipc::IpcMessage req(Ipc::IpcMsgType::BackupConfig);
     req.append(dir);
-    m_ipc->sendRequest(std::move(req), [self = QPointer<MainWindow>(this)](const Ipc::IpcMessage& resp) {
+    req.append(allowReadable);
+    m_ipc->sendRequest(std::move(req), [self = QPointer<MainWindow>(this), dir](const Ipc::IpcMessage& resp) {
         if (!self)
             return;
+        if (!resp.fieldBool(0) && resp.fieldBool(2)) {
+            // a FAT drive or the like. Not exec(): this is an IPC reply (AsyncMessageBox.h)
+            auto* box = new QMessageBox(QMessageBox::Warning, tr("Backup Config"),
+                                        tr("The backup holds your keys and passwords, and this drive cannot "
+                                           "protect them: anybody who gets hold of it can read them.\n\n"
+                                           "Back up to %1 anyway?").arg(QDir::toNativeSeparators(dir)),
+                                        QMessageBox::Yes | QMessageBox::No, self);
+            box->setTextFormat(Qt::PlainText);
+            box->setDefaultButton(QMessageBox::No);
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            connect(box, &QMessageBox::finished, self, [self, dir](int answer) {
+                if (answer == QMessageBox::Yes && self->m_ipc && self->m_ipc->isConnected())
+                    self->requestConfigBackup(dir, true);
+            });
+            ModalHost::open(box);
+            return;
+        }
         if (!resp.fieldBool(0)) {
             AsyncMessageBox::warning(self, tr("Backup Config"),
                                  tr("The backup failed: %1").arg(resp.fieldString(1)));

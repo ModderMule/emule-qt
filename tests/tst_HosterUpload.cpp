@@ -31,7 +31,9 @@
 #include <archive.h>
 #include <archive_entry.h>
 
-#ifndef Q_OS_WIN
+#ifdef Q_OS_WIN
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -274,12 +276,20 @@ void tst_HosterUpload::zip_cancel()
 // The archiver never outlives a stopping core; what it left does not disturb the next pack
 void tst_HosterUpload::external_cancelKillsTheTool()
 {
-#ifdef Q_OS_WIN
-    QSKIP("needs a shell script");
-#endif
     QTemporaryDir dir;
+#ifdef Q_OS_WIN
+    const QString script = dir.filePath(QStringLiteral("tool.ps1"));
+    {
+        QFile f(script);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("param($o)\n[IO.File]::WriteAllText(\"$o.pid\", \"$PID\")\n"
+                "[IO.File]::WriteAllText(\"$o.rar\", 'half')\nStart-Sleep 60\n");
+    }
+    const QString tool = QStringLiteral("powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"%1\"").arg(script);
+#else
     const QString tool = dir.filePath(QStringLiteral("tool.sh"));
     writeScript(tool, "echo $$ > \"$1.pid\"; echo half > \"$1.rar\"; exec sleep 60\n");
+#endif
     ArchiveVolumeWriter::Options o;
     o.dir = dir.filePath(QStringLiteral("out"));
     QVERIFY(QDir().mkpath(o.dir));
@@ -291,16 +301,25 @@ void tst_HosterUpload::external_cancelKillsTheTool()
     }));
     t->start();
     const QString half = QDir(o.dir).filePath(o.baseName + QStringLiteral(".rar"));
-    QTRY_VERIFY(QFileInfo(half).size() > 0);
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(half).size() > 0, 30000);
     const int pid = readAll(QDir(o.dir).filePath(o.baseName + QStringLiteral(".pid"))).trimmed().toInt();
     QVERIFY(pid > 0);
+#ifdef Q_OS_WIN
+    const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, DWORD(pid));
+    QVERIFY(process);
+    const auto closeProcess = qScopeGuard([process] { CloseHandle(process); });
+#endif
     QElapsedTimer timer;
     timer.start();
     cancel = true;
     QVERIFY(t->wait(10000));
     QVERIFY2(timer.elapsed() < HashReads::kLeaveMs, qPrintable(QString::number(timer.elapsed())));
     QCOMPARE(r.error, QStringLiteral("cancelled"));
+#ifdef Q_OS_WIN
+    QCOMPARE(WaitForSingleObject(process, 0), DWORD(WAIT_OBJECT_0));
+#else
     QVERIFY(QProcess::execute(QStringLiteral("/bin/kill"), {QStringLiteral("-0"), QString::number(pid)}) != 0);
+#endif
     QVERIFY(QDir(o.dir).entryList(QDir::Files).isEmpty());
 
     // other names stay

@@ -13,12 +13,12 @@
         <location line="+50"/>
         <location line="+22"/>
         <location line="+104"/>
-        <location line="+141"/>
+        <location line="+143"/>
         <source>Cannot write %1</source>
         <translation>%1에 쓸 수 없습니다</translation>
     </message>
     <message>
-        <location line="-272"/>
+        <location line="-274"/>
         <source>The core no longer has the file.</source>
         <translation>코어에 더 이상 파일이 없습니다.</translation>
     </message>
@@ -59,7 +59,7 @@
         <translation>코어에서 압축 해제한 파일을 가져오는 중...</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+77"/>
         <source>Extracted</source>
         <translation>압축 해제됨</translation>
     </message>
@@ -69,7 +69,7 @@
         <translation>압축 해제 위치</translation>
     </message>
     <message>
-        <location line="-397"/>
+        <location line="-399"/>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>
@@ -97,7 +97,7 @@
 <context>
     <name>ClientIcons</name>
     <message>
-        <location filename="../src/gui/utils/ClientIcons.cpp" line="+159"/>
+        <location filename="../src/gui/utils/ClientIcons.cpp" line="+173"/>
         <source>ed3k, anonymous key</source>
         <translation>ed3k, 익명 키</translation>
     </message>
@@ -876,7 +876,7 @@ HTTP 캐시가 활성화되고 이 키가 업로드용으로 저장됩니다.</t
     <name>MassRenameAction</name>
     <message>
         <location filename="../src/gui/utils/MassRenameAction.cpp" line="+22"/>
-        <location line="+19"/>
+        <location line="+20"/>
         <location line="+12"/>
         <source>Mass Rename</source>
         <translation>일괄 이름 변경</translation>
@@ -2815,12 +2815,12 @@ There is already a friend with same IP address and port available.</source>
         <location filename="../src/gui/dialogs/AddNzbUrlDialog.cpp" line="+20"/>
         <location line="+30"/>
         <location line="+31"/>
-        <location line="+73"/>
+        <location line="+75"/>
         <source>Add NZB from URL</source>
         <translation>URL에서 NZB 추가</translation>
     </message>
     <message>
-        <location line="-132"/>
+        <location line="-134"/>
         <source>NZB URLs:</source>
         <translation>NZB URL:</translation>
     </message>
@@ -2871,7 +2871,7 @@ There is already a friend with same IP address and port available.</source>
 %1</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+33"/>
         <source>Could not reach the eMule core.</source>
         <translation>eMule 코어에 연결할 수 없습니다.</translation>
     </message>
@@ -2999,7 +2999,7 @@ There is already a friend with same IP address and port available.</source>
         <translation>먼저 옵션 &gt; BitTorrent &gt; I2P에서 I2P를 켜세요.</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+184"/>
         <source>Files to download:</source>
         <translation>다운로드할 파일:</translation>
     </message>
@@ -3039,7 +3039,7 @@ There is already a friend with same IP address and port available.</source>
         <translation type="vanished">먼저 옵션 &gt; BitTorrent &gt; 연결에서 I2P를 켜세요.</translation>
     </message>
     <message>
-        <location line="-237"/>
+        <location line="-238"/>
         <source>Not Connected</source>
         <translation>연결되지 않음</translation>
     </message>
@@ -3107,7 +3107,7 @@ There is already a friend with same IP address and port available.</source>
         </translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>Could not reach the eMule core.</source>
         <translation>eMule 코어에 연결할 수 없습니다.</translation>
     </message>
@@ -6138,12 +6138,12 @@ The pause is on its side, for example its own speed limit or no needed parts. It
         <location line="+26"/>
         <location line="+6"/>
         <location line="+42"/>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Collection</source>
         <translation>컬렉션</translation>
     </message>
     <message>
-        <location line="-57"/>
+        <location line="-58"/>
         <source>Please enter a collection name.</source>
         <translation>컬렉션 이름을 입력하세요.</translation>
     </message>
@@ -6158,7 +6158,7 @@ The pause is on its side, for example its own speed limit or no needed parts. It
         <translation>기존 파일을 바꾸시겠습니까?</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Failed to save collection: %1</source>
         <translation>컬렉션을 저장하지 못했습니다: %1</translation>
     </message>
@@ -8598,12 +8598,12 @@ Make a new anonymous key?</source>
     <name>eMule::Ed3kIssuePassDialog</name>
     <message>
         <location filename="../src/gui/dialogs/Ed3kSellDialogs.cpp" line="+199"/>
-        <location line="+90"/>
+        <location line="+92"/>
         <source>Issue ed3k Pass</source>
         <translation>ed3k 패스 발급</translation>
     </message>
     <message>
-        <location line="-88"/>
+        <location line="-90"/>
         <source>The pass covers:</source>
         <translation>패스 적용 대상:</translation>
     </message>
@@ -8683,7 +8683,7 @@ Make a new anonymous key?</source>
         <translation>발급</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+53"/>
         <source>The pass could not be issued.</source>
         <translation>패스를 발급할 수 없습니다.</translation>
     </message>
@@ -14112,7 +14112,7 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
 <context>
     <name>eMule::Ed3kSellTermsDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kSellDialogs.cpp" line="-278"/>
+        <location filename="../src/gui/dialogs/Ed3kSellDialogs.cpp" line="-280"/>
         <source>e.g. 4.99 EUR / month</source>
         <translation>예: 4.99 EUR / 월</translation>
     </message>
@@ -14499,12 +14499,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     <message>
         <location line="+4"/>
         <location line="+53"/>
-        <location line="+587"/>
+        <location line="+589"/>
         <source>Buy Pass...</source>
         <translation>패스 구매...</translation>
     </message>
     <message>
-        <location line="-638"/>
+        <location line="-640"/>
         <source>Enter Pass...</source>
         <translation>패스 입력...</translation>
     </message>
@@ -14589,12 +14589,12 @@ Buyers see it is no longer sold. Passes held still work until they end, and you 
     </message>
     <message>
         <location line="+1"/>
-        <location line="+615"/>
+        <location line="+617"/>
         <source>Sell...</source>
         <translation>판매...</translation>
     </message>
     <message>
-        <location line="-614"/>
+        <location line="-616"/>
         <source>Sells this channel as a paid subscription: every segment is sealed, viewers need a pass.</source>
         <translation>이 채널을 유료 구독으로 판매합니다: 모든 세그먼트가 봉인되며 시청자에게 패스가 필요합니다.</translation>
     </message>
@@ -14830,7 +14830,7 @@ Use this pass? If not, it is kept unused; you can use it later with &quot;Use Pa
         </translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+17"/>
         <source>Enter ed3k Pass</source>
         <translation>ed3k 패스 입력</translation>
     </message>
@@ -14973,13 +14973,13 @@ Use this pass? If not, it is kept unused; you can use it later with &quot;Use Pa
         <translation>찾아보기...</translation>
     </message>
     <message>
-        <location line="-967"/>
-        <location line="+1344"/>
+        <location line="-969"/>
+        <location line="+1346"/>
         <source>ed3k Folders</source>
         <translation>ed3k 폴더</translation>
     </message>
     <message>
-        <location line="-1312"/>
+        <location line="-1314"/>
         <source>Browse only: new files of the folder are listed, nothing downloads until you tick it.
 Download automatically: new files of the chosen file types download as they come.</source>
         <translation>찾아보기만: 폴더의 새 파일이 목록에 표시되며, 선택하기 전에는 아무것도 다운로드되지 않습니다.
@@ -14991,7 +14991,7 @@ Download automatically: new files of the chosen file types download as they come
         <translation>폴더</translation>
     </message>
     <message>
-        <location line="+673"/>
+        <location line="+675"/>
         <source>Follow this ed3k folder?</source>
         <translation>이 ed3k 폴더를 팔로우할까요?</translation>
     </message>
@@ -15040,7 +15040,7 @@ ffmpeg … -f hls -hls_segment_type fmp4 -hls_time 2 -hls_list_size 6 live.m3u8<
         <translation>폴더:</translation>
     </message>
     <message>
-        <location line="-952"/>
+        <location line="-954"/>
         <source>New files:</source>
         <translation>새 파일:</translation>
     </message>
@@ -15080,7 +15080,7 @@ Download automatically: new files of the chosen file types download as they come
         <translation>찾아보기만</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+121"/>
         <source>Browse only: the files are listed, nothing downloads until you tick it</source>
         <translation>찾아보기만: 파일이 목록에 표시되며, 체크하기 전에는 아무것도 다운로드되지 않습니다</translation>
     </message>
@@ -17626,11 +17626,12 @@ Towards it: %2</source>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+66"/>
         <source>Default</source>
         <translation>기본값</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="-8"/>
         <source>On</source>
         <translation>사용</translation>
     </message>
@@ -17640,7 +17641,7 @@ Towards it: %2</source>
         <translation>꺼짐</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>As its package (%1)</source>
         <translation>패키지 설정 따름 (%1)</translation>
     </message>
@@ -17916,7 +17917,7 @@ Towards it: %2</source>
     </message>
     <message>
         <location line="-30"/>
-        <location filename="../src/gui/panels/HosterPriority.h" line="-6"/>
+        <location filename="../src/gui/panels/HosterPriority.h" line="-8"/>
         <source>Find links on ed3k</source>
         <translation>ed3k에서 링크 찾기</translation>
     </message>
@@ -22591,13 +22592,13 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2041"/>
+        <location line="+2063"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: 연결 해제됨</translation>
     </message>
     <message>
-        <location line="-2020"/>
+        <location line="-2042"/>
         <source>Kad: Connected</source>
         <translation>Kad: 연결됨</translation>
     </message>
@@ -22613,7 +22614,7 @@ Post anyway?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1945"/>
+        <location line="+1967"/>
         <location line="+64"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: 연결 해제됨</translation>
@@ -22686,7 +22687,7 @@ Turn them on under Options → ed3k → Hoster, then try again.</source>
         <translation type="vanished">수신 폴더 열기...</translation>
     </message>
     <message>
-        <location line="-2225"/>
+        <location line="-2247"/>
         <source>Import Downloads (eM,eD,ON)...</source>
         <translation>다운로드 가져오기 (eM,eD,ON)...</translation>
     </message>
@@ -22961,18 +22962,18 @@ IPv6: %5
     </message>
     <message>
         <location line="+55"/>
-        <location line="+1729"/>
+        <location line="+1751"/>
         <source>Up: %1</source>
         <translation>업: %1</translation>
     </message>
     <message>
-        <location line="-1728"/>
-        <location line="+1734"/>
+        <location line="-1750"/>
+        <location line="+1756"/>
         <source>Down: %1</source>
         <translation>다운: %1</translation>
     </message>
     <message>
-        <location line="-1688"/>
+        <location line="-1710"/>
         <source>Connected</source>
         <translation>연결됨</translation>
     </message>
@@ -23195,24 +23196,34 @@ Enable it under Options → Web Interface, then try again.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2141"/>
+        <location line="+2163"/>
         <source>Open Options</source>
         <translation>옵션 열기</translation>
     </message>
     <message>
-        <location line="-2053"/>
-        <location line="+14"/>
+        <location line="-2075"/>
+        <location line="+20"/>
+        <location line="+16"/>
         <location line="+14"/>
         <source>Backup Config</source>
         <translation>설정 백업</translation>
     </message>
     <message>
-        <location line="-23"/>
+        <location line="-45"/>
         <source>Backup Config: folder for the backup</source>
         <translation>설정 백업: 백업할 폴더</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+16"/>
+        <source>The backup holds your keys and passwords, and this drive cannot protect them: anybody who gets hold of it can read them.
+
+Back up to %1 anyway?</source>
+        <translation>백업에는 키와 비밀번호가 들어 있으며, 이 드라이브는 이를 보호할 수 없습니다. 드라이브를 손에 넣은 사람은 누구나 읽을 수 있습니다.
+
+그래도 %1에 백업하시겠습니까?</translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>The backup failed: %1</source>
         <translation>백업 실패: %1</translation>
     </message>
@@ -23434,7 +23445,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>eD2K 링크</translation>
     </message>
     <message>
-        <location line="-2410"/>
+        <location line="-2432"/>
         <source>Up: %1 (%2)</source>
         <translation>업: %1 (%2)</translation>
     </message>
@@ -23449,7 +23460,7 @@ Turn it on under Options → BitTorrent, then try again.</source>
         <translation>수신 폴더 열기(&amp;O)...</translation>
     </message>
     <message>
-        <location line="+1011"/>
+        <location line="+1033"/>
         <source>Not connected to the core
 Double-click to reconnect</source>
         <translation>코어에 연결되지 않음
@@ -24380,25 +24391,26 @@ Download it again?</source>
     <message>
         <location line="+43"/>
         <location line="+90"/>
-        <location line="+24"/>
+        <location line="+26"/>
+        <location line="+9"/>
         <location line="+29"/>
         <source>Could not download &quot;%1&quot;: %2</source>
         <translation>&quot;%1&quot;을(를) 다운로드할 수 없습니다: %2</translation>
     </message>
     <message>
-        <location line="-123"/>
-        <location line="+153"/>
+        <location line="-134"/>
+        <location line="+164"/>
         <source>Could not write %1: %2</source>
         <translation>%1을(를) 쓸 수 없습니다: %2</translation>
     </message>
     <message>
-        <location line="-150"/>
-        <location line="+153"/>
+        <location line="-161"/>
+        <location line="+164"/>
         <source>Saved %1</source>
         <translation>%1 저장됨</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-157"/>
         <location line="+24"/>
         <source>Could not fetch the links of &quot;%1&quot;: %2</source>
         <translation>&quot;%1&quot;의 링크를 가져올 수 없습니다: %2</translation>
@@ -24417,7 +24429,7 @@ Download it again?</source>
         </translation>
     </message>
     <message>
-        <location line="+253"/>
+        <location line="+264"/>
         <location line="+20"/>
         <source>Not connected to the core.</source>
         <translation>코어에 연결되지 않았습니다.</translation>
@@ -24429,17 +24441,17 @@ Download it again?</source>
         </translation>
     </message>
     <message>
-        <location line="-270"/>
+        <location line="-281"/>
         <source>Could not add the links of &quot;%1&quot;: downloads from hosters are off.</source>
         <translation>&quot;%1&quot;의 링크를 추가할 수 없습니다: 호스터 다운로드가 꺼져 있습니다.</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+36"/>
         <source>Could not add &quot;%1&quot;: the torrent is empty.</source>
         <translation>&quot;%1&quot;을(를) 추가할 수 없습니다: 토렌트가 비어 있습니다.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+26"/>
         <source>Could not open &quot;%1&quot;: downloads from hosters are off.</source>
         <translation>&quot;%1&quot;을(를) 열 수 없습니다: 호스터 다운로드가 꺼져 있습니다.</translation>
     </message>

@@ -432,7 +432,7 @@
         },
         "/api/v1/app/backup-config": {
             "post": {
-                "description": "Tools › Backup Config: saves the settings, then copies the config folder (preferences, identity keys, credits, known files, download, torrent, Usenet and hoster state) into a new folder eMuleQt-config-<date> below folder. Logs, temp files and what is downloaded again are left out. The copy holds secrets: pick a folder only you can read. failed: files that could not be copied (busy).",
+                "description": "Tools › Backup Config: saves the settings, then copies the config folder (preferences, identity keys, credits, known files, download, torrent, Usenet and hoster state) into a new folder eMuleQt-config-<date> below folder. Logs, temp files and what is downloaded again are left out. The copy holds secrets: 422 where it cannot be closed to others (a FAT or exFAT drive), unless allowReadable is true. failed: files that could not be copied (busy).",
                 "operationId": "app.backupConfig",
                 "requestBody": {
                     "content": {
@@ -440,6 +440,11 @@
                             "schema": {
                                 "additionalProperties": false,
                                 "properties": {
+                                    "allowReadable": {
+                                        "default": false,
+                                        "description": "Back up even where anybody with access to the drive can read the keys and passwords.",
+                                        "type": "boolean"
+                                    },
                                     "folder": {
                                         "description": "Existing, writable folder on the core's disk, outside the config folder and any shared, incoming, category or temp folder.",
                                         "maxLength": 4096,

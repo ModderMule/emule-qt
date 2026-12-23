@@ -302,7 +302,7 @@ struct Ed3kHosterJoin::Entry {
 };
 
 namespace {
-/// Rootless, read whole and not finished (its checksum checked, its last writes landing).
+/// Rootless, read whole and not finished (its checksum checked, its last writes landing, moved).
 bool wholeUnfinished(bool busy, bool rooted, const Ed3kHosterJoin::Item& it, bool anyBlocks)
 {
     return busy && rooted && !anyBlocks && it.size > 0 && it.done == it.size && !it.viaProxy
@@ -2620,11 +2620,14 @@ bool Ed3kHosterJoin::startFromFolder(Entry& e)
     return true;
 }
 
-bool Ed3kHosterJoin::goEd3kOnly(Entry& e)
+bool Ed3kHosterJoin::goEd3kOnly(Entry& e, bool linkGone)
 {
     auto* eng = m_session.engine();
     // another link first (mirrorDue)
     if (!eng || e.item.viaProxy || !e.item.mirrors.isEmpty())
+        return false;
+    // was: takeRoot() deleted what a failed link left, a resume would have gone on there
+    if (!e.root && !linkGone && e.item.state != State::Gone && (e.wholeAt > 0 || e.item.done > 0))
         return false;
     std::optional<KnownFile> known = e.claim;
     // blocks verified under its root, the claim not saved over a restart
@@ -2739,19 +2742,22 @@ bool Ed3kHosterJoin::relookable(const Entry& e) const
     const Item& it = e.item;
     if (it.viaProxy || it.generic || e.root || e.claim || e.search || e.moving || e.settling || e.hashing)
         return false;
+    const bool keepsBytes = e.wholeAt > 0 || it.done > 0;   // goEd3kOnly() refuses those: nothing to gain
     switch (it.state) {
     case State::Queued:
         return it.reason != Reason::WaitingForNode && !linkLooksPrivate(it.url);
     case State::Waiting:
     case State::Downloading:
-    case State::NoResolver:
     case State::Gone:
         return !linkLooksPrivate(it.url);
+    case State::NoResolver:
+        return !keepsBytes && !linkLooksPrivate(it.url);
     case State::NeedsUser:
         return it.reason != Reason::HostersOff && !linkLooksPrivate(it.url);
     case State::Failed:
         // the disk's fault, or the link's file is known to be another one
-        return (it.reason == Reason::EndedEarly || it.reason == Reason::TransferFailed || it.reason == Reason::ResolverError
+        return !keepsBytes
+               && (it.reason == Reason::EndedEarly || it.reason == Reason::TransferFailed || it.reason == Reason::ResolverError
                || it.reason == Reason::HosterBusy || it.reason == Reason::Busy || it.reason == Reason::HosterSkipped)
                && !linkLooksPrivate(it.url);
     default:
@@ -4093,7 +4099,7 @@ void Ed3kHosterJoin::onLinkEnded(std::uint64_t link, std::uint32_t code, std::ui
             e->link = 0;
             break;
         }
-        if (goEd3kOnly(*e))
+        if (goEd3kOnly(*e, /*linkGone=*/true))
             break;
         release(*e, false);
         setState(*e, State::Gone, Reason::Removed);
@@ -6059,6 +6065,9 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
         }
         have.append(QJsonArray{qint64(first), qint64(count)});
     }
+    // a quit before it landed: the next start only places it (was: read again from the hoster)
+    if (wholeUnfinished(e.moving, e.root.has_value(), it, !e.have.empty()))
+        have.append(QJsonArray{0, qint64((it.size + kBlock - 1) / kBlock)});
     QJsonArray links;
     for (const SharedLink& l : e.shared)
         links.append(QJsonObject{{QStringLiteral("url"), l.url},

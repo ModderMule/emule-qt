@@ -775,6 +775,10 @@ if(EMULE_ED3K)
     # hoster links: the hoster join with a fake resolver on loopback, the JD resolver's parts
     emule_add_test(tst_Ed3kHoster FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     set_tests_properties(tst_Ed3kHoster PROPERTIES TIMEOUT 300)
+    # over MSVC's 2^16 sections (C1128), as emuleed3k
+    if(MSVC)
+        target_compile_options(tst_Ed3kHoster PRIVATE /bigobj)
+    endif()
     # the Link Grabber: crawls, grouping, edits, confirm, saving (fake resolver and join)
     emule_add_test(tst_LinkGrabber FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     # Add account dialogs: account plugins + favicons of the resolver, kept on disk (fake resolver)

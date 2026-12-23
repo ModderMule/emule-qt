@@ -142,6 +142,8 @@ public:
     /// own hashes). Proved ones are used where they are (not copied), then the torrent is
     /// rechecked. Remove with files keeps them. @p done: nullopt = unknown id, busy or stopped.
     void locateFiles(const QString& id, const QStringList& folders, std::function<void(std::optional<BtLocateReport>)> done);
+    /// Called once the found files are asked of libtorrent, before its answers are read.
+    void setLinksAskedHookForTests(std::function<void()> hook);
     /// Files used in place (file index → path).
     [[nodiscard]] std::map<int, QString> locatedFiles(const QString& id) const;
     bool reannounce(const QString& id);

@@ -378,6 +378,8 @@ private slots:
     void onIPFilter();
     /// Tools › Backup Config (#268): the core copies its config folder to a folder picked
     void onBackupConfig();
+    /// Tools › Backup Config into @p dir; asks first where others could read the copy.
+    void requestConfigBackup(const QString& dir, bool allowReadable);
     void onPasteLinks();
     void onSchedulerToggle();
     void onToolbarContextMenu(const QPoint& pos);

@@ -102,22 +102,6 @@ struct Par2Set {
     return sets;
 }
 
-/// Takes back what a failed repair of @p backups moved aside, where nothing took its place.
-void restorePar2Backups(const QStringList& backups)
-{
-    static const QRegularExpression tail(QStringLiteral("\\.\\d+$"));
-    for (const QString& path : backups) {
-        QString name = path;
-        name.remove(tail);
-        if (name == path || !QFile::exists(path))
-            continue;
-        if (QFile::exists(name))
-            QFile::remove(path);
-        else if (!QFile::rename(path, name))
-            logUsenetWarning(QStringLiteral("Usenet: cannot restore \"%1\"").arg(name));
-    }
-}
-
 /// The par2 files of a release, by extension and then by content.
 ///
 /// The content check is not redundant. A post that obfuscates the .par2
@@ -472,6 +456,32 @@ QStringList orphanedSfvFiles(const QStringList& payload)
 
 } // namespace
 
+void settlePar2Backups(const Par2Result& run, const QString& dir)
+{
+    if (run.ok()) {
+        removePar2Backups(run.backupFiles);
+        return;
+    }
+    // was: deleted after a failed rename pass, which repairs as well
+    static const QRegularExpression tail(QStringLiteral("\\.\\d+$"));
+    for (const QString& backup : run.backupFiles) {
+        QString name = backup;
+        name.remove(tail);
+        if (name == backup || !QFile::exists(backup))
+            continue;
+        const bool good = std::ranges::any_of(run.files, [&](const Par2FileStatus& f) {
+            return f.complete && sameOnDisk(name, QDir(dir).filePath(f.fileName));
+        });
+        if (good) {
+            QFile::remove(backup);
+            continue;
+        }
+        // what stands there is par2's unfinished target
+        if ((QFile::exists(name) && !QFile::remove(name)) || !QFile::rename(backup, name))
+            logUsenetWarning(QStringLiteral("Usenet: cannot restore \"%1\"").arg(name));
+    }
+}
+
 QString par2SetName(const QString& par2Name)
 {
     static const QRegularExpression tail(QStringLiteral("(\\.vol\\d*[+-]\\d+)?\\.par2$"),
@@ -583,7 +593,7 @@ void UsenetPostProcessor::process(const UsenetPostJob& job)
                 emitStage(job.itemId, PostStage::Verifying, percent, file);
             });
             const Par2Result renamed = verifier.rename(index, job.workDir);
-            removePar2Backups(renamed.backupFiles);
+            settlePar2Backups(renamed, job.workDir);
             // par2's rename pass repairs as a side effect: RenameTargetFiles()
             // lives inside `if (dorepair)`, so a renameonly run still rewrites
             // damaged data. The verify that follows then reports Clean, which
@@ -674,10 +684,7 @@ void UsenetPostProcessor::process(const UsenetPostJob& job)
             });
 
             const Par2Result repaired = verifier.repair(index, job.workDir);
-            if (main || repaired.ok())
-                removePar2Backups(repaired.backupFiles);
-            else
-                restorePar2Backups(repaired.backupFiles);
+            settlePar2Backups(repaired, job.workDir);
             if (main)
                 result.par2Outcome = repaired.outcome;
             par2Repaired = par2Repaired || repaired.outcome == Par2Outcome::Repaired;
