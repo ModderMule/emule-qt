@@ -417,6 +417,10 @@ public:
     [[nodiscard]] QString moveTo(quint32 id, const QString& dir, QString* folder = nullptr, const QString& dest = {});
     /// Starts @p id over from its first link; puzzles of its hosters are asked again.
     void retry(quint32 id);
+    /// Extracts the archive sets of @p ids now, also with automatic extraction off or a scan
+    /// running; done ones again. @p overwrite: files of the same name are replaced, else " (n)".
+    /// Every item of a set must be complete. Returns the sets queued, @p why of the first refused.
+    int extract(const QList<quint32>& ids, bool overwrite, QString* why = nullptr);
     static constexpr int kMinPriority = -3;   ///< JD's Priority.LOWEST
     static constexpr int kMaxPriority = 3;    ///< JD's Priority.HIGHEST
     /// JD's link priority of @p id (clamped); started or running items keep going.
@@ -1014,6 +1018,15 @@ private:
     };
     void queueUnpacks(const ListedSets* listed = nullptr);
     void listSets(const QString& dir, const QList<quint32>& ids, const QStringList& needs);
+    /// A resume file not read yet, in no index, may be a volume of any set.
+    [[nodiscard]] bool scanUnsure() const { return m_scanRunning && (!m_scanListed || !m_scanUnknown.isEmpty()); }
+    /// Sets put off until the scan ends are tried again.
+    void dropScanHolds();
+    /// Volumes marked failed although their set was extracted (older builds, a disk gone for a
+    /// moment): proven on a worker by names and the archive's listing, once per start.
+    void confirmFailed();
+    /// What ed3k says the link of @p e delivers is a volume of another set than @p key.
+    [[nodiscard]] static bool aliasDisagrees(const Entry& e, const QString& key);
     /// Retired items whose file left incoming: links withdrawn, item dropped.
     void dropGoneRetired();
     void dropRetired(const QList<quint32>& gone);
@@ -1151,7 +1164,7 @@ private:
     /// After a scan batch; the start's first one calls finishStart(), the rest start as taken up.
     void scanBatchDone(bool last);
     /// A folder of the scan listed; @p last: all of them.
-    void scanListed(const QStringList& paths, bool last);
+    void scanListed(const QString& dir, const QStringList& paths, bool last);
     /// The .met of @p key is read: no longer waited for.
     void scanRead(const QString& key);
     /// pending.json: key → package and folder of the unfinished items, so a start's scan knows
@@ -1226,6 +1239,13 @@ private:
     bool m_hadIndex = false;            ///< pending.json was there, or a scan finished
     QSet<QString> m_scanSeen;           ///< keys listed by the scan
     QSet<QString> m_scanUnknown;        ///< listed, not read yet, in no index
+    QSet<QString> m_scanUnknownLocal;   ///< of them, not on a network or cloud mount
+    QSet<QString> m_scanLocalDirs;      ///< such temp dirs not listed yet
+    /// key → since when (ms) a listing lacks it. A cloud mount lists only a part at times: kept in
+    /// the index kUnlistedKeepMs, its package does not wait meanwhile; in pending.json
+    QHash<QString, qint64> m_unlisted;
+    static constexpr qint64 kUnlistedKeepMs = 30LL * 24 * 3600 * 1000;
+    bool m_unpackUnsure = false;        ///< the running unpack began while scanUnsure()
     bool m_scanListed = false;          ///< every folder of the scan
     QHash<QString, QString> m_landing;  ///< key → target of a move into incoming; in pending.json
     QSet<QString> m_moveTargets;        ///< names moveDone() gives, not all there yet

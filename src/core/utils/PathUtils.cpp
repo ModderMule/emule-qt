@@ -63,25 +63,30 @@ QList<MountEntry> mountEntries()
 
 namespace {
 
+struct MountPoint {
+    QString path;
+    QByteArray fsType;
+};
+
 /// Mount points from the kernel's table, longest first. Read without touching any disk
 /// (MNT_NOWAIT, /proc/self/mounts): a busy or sleeping disk cannot stall the caller.
 /// Cached a short while, any thread. Empty on Windows or when the table cannot be read.
-QStringList mountPoints()
+QList<MountPoint> mountPoints()
 {
 #if defined(Q_OS_WIN)
     return {};
 #else
     static constexpr qint64 kRefreshMs = 2000;
     static QMutex mutex;
-    static QStringList cached;
+    static QList<MountPoint> cached;
     static QElapsedTimer readAt;   // monotonic: a clock set back must not freeze the table
     QMutexLocker locker(&mutex);
     if (readAt.isValid() && readAt.elapsed() < kRefreshMs)
         return cached;
-    QStringList points;
+    QList<MountPoint> points;
 #if defined(Q_OS_MACOS) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
     for (const MountEntry& m : mountEntries())
-        points << m.path;
+        points.append({m.path, m.fsType});
 #else
     QFile f(QStringLiteral("/proc/self/mounts"));
     if (f.open(QIODevice::ReadOnly)) {
@@ -104,11 +109,11 @@ QStringList mountPoints()
                 }
                 out.append(mp.at(i));
             }
-            points << QFile::decodeName(out);
+            points.append({QFile::decodeName(out), parts.value(2)});
         }
     }
 #endif
-    std::ranges::sort(points, [](const QString& a, const QString& b) { return a.size() > b.size(); });
+    std::ranges::sort(points, [](const MountPoint& a, const MountPoint& b) { return a.path.size() > b.path.size(); });
     cached = points;
     readAt.start();
     return cached;
@@ -118,7 +123,7 @@ QStringList mountPoints()
 /// The mount point holding @p path by its name alone, no disk asked. Empty when it is
 /// only the root ("/") or unknown: a symlink or a folder of the root disk may lead
 /// anywhere, the caller asks the disk then.
-QString mountedVolumeOf(const QString& path)
+MountPoint mountPointOf(const QString& path)
 {
     if (path.isEmpty() || QDir::isRelativePath(path))
         return {};
@@ -128,13 +133,19 @@ QString mountedVolumeOf(const QString& path)
 #else
     constexpr auto cs = Qt::CaseSensitive;
 #endif
-    for (const QString& mp : mountPoints()) {
+    for (const MountPoint& m : mountPoints()) {
+        const QString& mp = m.path;
         if (mp.isEmpty() || mp == QLatin1String("/"))
             continue;
         if (p.compare(mp, cs) == 0 || (p.startsWith(mp, cs) && p.at(mp.size()) == u'/'))
-            return mp;
+            return m;
     }
     return {};
+}
+
+QString mountedVolumeOf(const QString& path)
+{
+    return mountPointOf(path).path;
 }
 
 } // namespace
@@ -489,6 +500,25 @@ bool onSlowVolume(const QString& path)
     }
 #else
     return !mountedVolumeOf(abs).isEmpty();
+#endif
+}
+
+bool onNetworkVolume(const QString& path)
+{
+    if (path.isEmpty())
+        return false;
+    const QString abs = QFileInfo(path).absoluteFilePath();
+    if (const auto mount = folderMountOf(abs))
+        return mount->remote;
+#if defined(Q_OS_WIN)
+    if (abs.startsWith(QLatin1String("//")))
+        return true;
+    if (abs.size() < 2 || abs.at(1) != u':' || !abs.at(0).isLetter())
+        return false;
+    const std::wstring root = QStringLiteral("%1:\\").arg(abs.at(0)).toStdWString();
+    return GetDriveTypeW(root.c_str()) == DRIVE_REMOTE;   // from the drive table
+#else
+    return remoteFileSystemType(mountPointOf(abs).fsType);
 #endif
 }
 

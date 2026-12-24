@@ -8,6 +8,7 @@
 ///   - Right: file list (QTreeView) with sortable columns
 ///   - Bottom: tab widget with Statistics / Content / eD2K Links
 
+#include <QHash>
 #include <QSet>
 #include <QStringList>
 #include <QWidget>
@@ -48,6 +49,7 @@ class Ed3kOwnSetsView;
 class Ed3kProxyCacheView;
 class SharedHashingView;
 class FilterEdit;
+class TreeTextFilter;
 class HashProgressBar;
 class IpcClient;
 class PanelPoller;
@@ -132,6 +134,10 @@ private:
     /// The removals pushed since the last call, in one go.
     void applySharedRemovals();
     void afterSharedRowsChanged();
+    /// Page @p page of m_listStack on screen, the filter box bound to its list.
+    void showListPage(QWidget* page);
+    /// The filter box's text on the list on screen.
+    void applyTextFilter(const QStringList& tokens, int column);
     /// Counts on the network filter buttons, for the selected folder and text filter.
     void updateNetworkCounts();
     /// "Shared Files (N)" or "Shared Files (N, Hashing M)" — MFC ShowFilesCount().
@@ -206,7 +212,11 @@ private:
     // Views
     QTreeView* m_fileView = nullptr;
     QTreeWidget* m_folderTree = nullptr;
-    FilterEdit* m_filterEdit = nullptr;
+    FilterEdit* m_filterEdit = nullptr;        ///< header row; filters the list of the selected node
+    QHash<QWidget*, int> m_filterColumns;      ///< picked column per page of m_listStack
+    TreeTextFilter* m_ownSetsFilter = nullptr;
+    TreeTextFilter* m_proxyCacheFilter = nullptr;
+    TreeTextFilter* m_hashingFilter = nullptr;
     bool m_ircConnected = false;
     Ed3kKeyState m_ed3kKeyState;
 

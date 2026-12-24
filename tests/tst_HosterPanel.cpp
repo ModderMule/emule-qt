@@ -45,6 +45,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 
 using namespace eMule;
 using namespace Qt::StringLiterals;
@@ -282,6 +283,77 @@ private slots:
         QCOMPARE(checkedPriority({rowA}), u"Default"_s);
         QCOMPARE(checkedPriority({rowB}), u"Lowest"_s);
         QCOMPARE(checkedPriority({rowA, rowB}), u"-"_s);   // mixed: none checked
+    }
+
+    // Extract: a complete package, a complete set of a package with several, a loose one-part archive
+    void extractOnlyWhatIsComplete()
+    {
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        QVERIFY(tree);
+        panel.resize(900, 300);
+        panel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&panel));
+        const auto archive = [](qint64 id, const QString& name, const QString& set, bool part, qint64 pkg, const QString& package,
+                                int state, int reason = 32) {
+            QCborMap it = item(id, name, pkg, package, state);
+            it.insert(u"archiveSet"_s, set);
+            it.insert(u"archivePart"_s, part);
+            it.insert(u"reason"_s, state == 8 ? reason : 0);
+            it.insert(u"movePermille"_s, -1);
+            it.insert(u"file"_s, QString(u"/nowhere/"_s + name));
+            return it;
+        };
+        const auto enabled = [&](qint64 id, bool package = false) {
+            tree->clearSelection();
+            QTreeWidgetItem* row = nullptr;
+            for (QTreeWidgetItemIterator it(tree); *it; ++it)
+                if ((*it)->data(0, Qt::UserRole + 1).toLongLong() == id)
+                    row = package ? (*it)->parent() : *it;
+            if (!row)
+                return -1;
+            tree->expandAll();
+            row->setSelected(true);
+            int on = -1;
+            QTimer::singleShot(0, [&on] {
+                auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                if (!menu)
+                    return;
+                for (const QAction* a : menu->actions())
+                    if (a->text() == u"Extract"_s)
+                        on = a->isEnabled() ? 1 : 0;
+                menu->close();
+            });
+            emit tree->customContextMenuRequested(tree->visualItemRect(row).center());
+            return on;
+        };
+        // no package
+        push(ipc, archive(1, u"one.zip"_s, u"one"_s, false, 0, {}, 8));
+        push(ipc, archive(2, u"half.zip"_s, u"half"_s, false, 0, {}, 5));
+        push(ipc, archive(3, u"split.part1.rar"_s, u"split"_s, true, 0, {}, 8));
+        push(ipc, item(4, u"film.mkv"_s, 0, {}, 8));
+        QCOMPARE(enabled(1), 1);
+        QCOMPARE(enabled(2), 0);
+        QCOMPARE(enabled(3), 0);
+        QCOMPARE(enabled(4), 0);
+        // one set in two parts: once both are there, not while it is being extracted
+        push(ipc, archive(11, u"p.part1.rar"_s, u"p"_s, true, 5, u"P"_s, 8, 30));
+        push(ipc, archive(12, u"p.part2.rar"_s, u"p"_s, true, 5, u"P"_s, 5));
+        QCOMPARE(enabled(11), 0);
+        QCOMPARE(enabled(11, true), 0);
+        push(ipc, archive(12, u"p.part2.rar"_s, u"p"_s, true, 5, u"P"_s, 8, 30));
+        QCOMPARE(enabled(12), 1);
+        QCOMPARE(enabled(11, true), 1);
+        push(ipc, archive(11, u"p.part1.rar"_s, u"p"_s, true, 5, u"P"_s, 8, 31));
+        QCOMPARE(enabled(11, true), 0);
+        // two sets: the complete one, although the other still loads
+        push(ipc, archive(21, u"a.zip"_s, u"a"_s, false, 6, u"M"_s, 8));
+        push(ipc, archive(22, u"b.zip"_s, u"b"_s, false, 6, u"M"_s, 5));
+        QCOMPARE(enabled(21), 1);
+        QCOMPARE(enabled(22), 0);
+        QCOMPARE(enabled(21, true), 1);
     }
 
     // "Find links on ed3k" of a package or link: "Show more controls" only; the first entry says

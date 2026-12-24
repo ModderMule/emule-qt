@@ -41,6 +41,7 @@ using Ipc::IpcMsgType;
 namespace {
 
 enum Col { ColName, ColFolder, ColSize, ColProgress, ColStatus, ColNetworks };
+static_assert(ColNetworks == SharedHashingView::kNetworksColumn);
 constexpr int kPercentRole = Qt::UserRole;
 constexpr int kPathRole = Qt::UserRole + 1;   ///< on ColName: the core's path
 constexpr int kRefreshMs = 1000;

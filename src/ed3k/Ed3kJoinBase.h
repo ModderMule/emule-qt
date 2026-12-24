@@ -258,9 +258,10 @@ protected:
     /// Never waits for the write queue: what is queued counts as listed (running downloads keep
     /// it filled, a scan again waited for good). metsListed() is -1 while a folder is listed.
     /// @p listed gets each folder's paths before their batches, @p last with the last ones.
+    /// Order: the local disk, external ones, then network and cloud mounts.
     void scanMets(const QStringList& dirs, QStringView suffix, bool subfolders, std::function<void()> before,
                   MetRead read, std::function<void(bool last)> batchDone,
-                  std::function<void(const QStringList& paths, bool last)> listed = {});
+                  std::function<void(const QString& dir, const QStringList& paths, bool last)> listed = {});
     /// The scan in flight is dropped (stop()): no batch of it is taken up any more.
     void dropMetScan();
     static constexpr std::size_t kMetBatch = 256;

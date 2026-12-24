@@ -74,6 +74,8 @@ struct BtSettings {
     int stopTrackerTimeoutSecs = 2;
     /// libtorrent's disk threads (aio_threads); 0 = its default. For tests.
     int diskThreads = 0;
+    /// resume data of changed torrents and running checks saved this often. For tests.
+    int resumeSaveSecs = 300;
     /// stop seeding at this ratio, percent; 0 = no limit
     int seedRatioPercent = 100;
     /// stop seeding after this long; 0 = no limit

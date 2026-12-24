@@ -21,7 +21,12 @@ namespace eMule::bt {
 
 /// Resume data with pieces wiped: an all-zero bitfield of a torrent that had data. Cleared,
 /// libtorrent checks the files on disk again (no resume data + any file = full check).
+/// Not the short bitfield of an unfinished check: that one goes on.
 [[nodiscard]] bool resumeLostPieces(const libtorrent::add_torrent_params& atp);
+
+/// Before writing resume data: the bitfield of an unfinished check cut to whole bytes. The file
+/// has no bit count, libtorrent reads it rounded up and skips up to 7 pieces never checked.
+void trimUnfinishedCheck(libtorrent::add_torrent_params& atp);
 
 /// Pieces of @p atp as bits; empty without a bitfield.
 [[nodiscard]] QBitArray resumePieces(const libtorrent::add_torrent_params& atp);

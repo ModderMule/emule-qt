@@ -40,6 +40,7 @@ public:
     [[nodiscard]] const QCborArray& rows() const { return m_rows; }
     /// Shows @p sets (GetEd3kOwnSets / PushEd3kOwnSetsChanged rows).
     void showRows(const QCborArray& sets);
+    [[nodiscard]] QTreeWidget* list() const { return m_list; }
 
     /// "Publish New Version…" of the Collection menu: the user picks one of the sets.
     void choosePublishNewVersion(QWidget* parent);

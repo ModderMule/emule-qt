@@ -8,12 +8,14 @@
 /// text is reported 400 ms after the last key (at once on focus loss).
 
 #include <QLineEdit>
+#include <QObject>
 #include <QPointer>
 
 class QAbstractItemModel;
 class QHeaderView;
 class QModelIndex;
 class QTimer;
+class QTreeWidget;
 
 namespace eMule {
 
@@ -27,6 +29,23 @@ struct TextFilter {
     [[nodiscard]] bool accepts(const QAbstractItemModel& model, int row, const QModelIndex& parent) const;
 };
 
+/// Filter box for a flat QTreeWidget: hides the top-level rows that do not match, also rows
+/// added or changed later. Hidden rows lose their selection.
+class TreeTextFilter : public QObject {
+public:
+    explicit TreeTextFilter(QTreeWidget* tree);
+
+    void set(const QStringList& tokens, int column);
+
+private:
+    void schedule();
+    void apply();
+
+    QTreeWidget* m_tree;
+    TextFilter m_filter;
+    bool m_queued = false;
+};
+
 class FilterEdit : public QLineEdit {
     Q_OBJECT
 
@@ -36,6 +55,9 @@ public:
     /// The header whose visible columns the column menu offers. The filter column
     /// falls back to 0 when its column is no longer there.
     void setHeader(QHeaderView* header);
+    /// Same for a box shared by several lists: now filters @p column of @p header's list,
+    /// the text stays. Reports a changed filter at once.
+    void setHeader(QHeaderView* header, int column);
 
     /// Columns the menu never offers (MFC CEditDelayed::OnInit's ignore list).
     void setIgnoredColumns(const QList<int>& columns) { m_ignored = columns; }

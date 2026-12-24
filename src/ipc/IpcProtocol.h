@@ -1381,6 +1381,9 @@ enum class IpcMsgType : int {
     /// op "packagePriority": field 0 holds package ids. priority: -3..3 (JD's Priority), 0 default.
     /// ops "find" / "packageFind" the same way, value 1 on, -1 off, 0 follows: "Find links on ed3k"
     /// of these alone (item fields find, packageFind)
+    /// [[id], "extract", overwrite: bool] -> [ok, {done: sets queued, error: why the first other one was not}]:
+    /// extracts the archive sets of these items now; item fields archiveSet (key its parts share with those of
+    /// its package, empty: no archive), archivePart (one of several by its name)
     HosterAction            = 1102,
     /// [puzzle: int, text: string, skipHoster?: bool] -> [ok]; empty text skips the puzzle;
     /// skipHoster: also every later puzzle of that hoster, until a retry

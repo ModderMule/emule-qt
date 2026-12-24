@@ -125,6 +125,7 @@ constexpr qint64 kMaxContainerBytes = 4 * 1024 * 1024;
 /// Ed3kHosterJoin::Reason
 constexpr int kReasonHosterQuota = 9;
 constexpr int kReasonFolder = 22;
+constexpr int kReasonUnpacking = 31;
 constexpr int kReasonUnpacked = 32;
 constexpr int kReasonUnpackFailed = 33;
 constexpr int kReasonUnpackPassword = 34;
@@ -1337,6 +1338,9 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     // from the first link again; skipped puzzles are asked again
     QAction* retry = menu.addAction(menuIcon("Restore.ico"), tr("Retry"));
     QAction* password = menu.addAction(menuIcon("Security.ico"), tr("Set Password…"));
+    const QList<ExtractSet> archives = extractable(ids);
+    QAction* extract = menu.addAction(menuIcon("FileTypeArchive.ico"), tr("Extract"));
+    extract->setEnabled(!archives.isEmpty());
     // JD's priority: a package row sets the package's (its items at Default follow), an item row its own
     QList<qint64> prioPackages;
     QList<qint64> prioItems;
@@ -1471,6 +1475,8 @@ void HosterPanel::showContextMenu(const QPoint& pos)
         act(QStringLiteral("retry"));
     else if (chosen == password)
         promptArchivePassword(passwordIds);
+    else if (chosen == extract)
+        extractArchives(archives);
     else if (chosen && chosen == proxy)
         proxyDownload(proxyIds);
     else if (chosen && chosen == proxyStop)
@@ -1506,6 +1512,109 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     } else if (chosen == paste) {
         pasteLinks(pasted);
     }
+}
+
+QList<HosterPanel::ExtractSet> HosterPanel::extractable(const QList<qint64>& ids) const
+{
+    struct Set {
+        ExtractSet out;
+        int items = 0;
+        bool chosen = false;
+        bool ready = true;
+        bool split = false;
+    };
+    const QSet<qint64> wanted(ids.cbegin(), ids.cend());
+    QSet<qint64> packages;
+    for (const qint64 id : ids)
+        packages.insert(m_items.value(id).value(QStringLiteral("packageId")).toInteger());
+    QMap<std::pair<qint64, QString>, Set> sets;
+    QSet<qint64> unfinished;   // packages
+    QHash<qint64, int> setsOf;
+    for (auto i = m_items.cbegin(); i != m_items.cend(); ++i) {
+        const QCborMap& it = i.value();
+        const qint64 pkg = it.value(QStringLiteral("packageId")).toInteger();
+        if (!packages.contains(pkg) || it.value(QStringLiteral("served")).toBool())
+            continue;
+        const bool done = shownState(it) == kStateComplete && it.value(QStringLiteral("movePermille")).toInteger(-1) < 0;
+        if (!done)
+            unfinished.insert(pkg);
+        const QString key = it.value(QStringLiteral("archiveSet")).toString();
+        if (key.isEmpty())
+            continue;
+        if (!sets.contains({pkg, key}))
+            ++setsOf[pkg];
+        Set& s = sets[{pkg, key}];
+        ++s.items;
+        const auto reason = it.value(QStringLiteral("reason")).toInteger();
+        s.ready = s.ready && done && reason != kReasonUnpacking;
+        s.split = s.split || it.value(QStringLiteral("archivePart")).toBool();
+        if (wanted.contains(i.key())) {
+            s.chosen = true;
+            s.out.id = i.key();
+        }
+        if (reason == kReasonUnpacked)
+            s.out.extracted = it.value(QStringLiteral("reasonArg")).toString();
+    }
+    QList<ExtractSet> out;
+    for (auto s = sets.cbegin(); s != sets.cend(); ++s) {
+        const qint64 pkg = s.key().first;
+        const bool allowed = pkg == 0 ? s->items == 1 && !s->split : !unfinished.contains(pkg) || setsOf.value(pkg) > 1;
+        if (s->chosen && s->ready && allowed)
+            out << s->out;
+    }
+    return out;
+}
+
+void HosterPanel::extractArchives(const QList<ExtractSet>& sets)
+{
+    QCborArray all;
+    QCborArray fresh;   // not extracted yet
+    QString folder;
+    for (const ExtractSet& s : sets) {
+        all.append(s.id);
+        if (s.extracted.isEmpty())
+            fresh.append(s.id);
+        else
+            folder = s.extracted;
+    }
+    const auto done = int(all.size() - fresh.size());
+    bool overwrite = false;
+    if (done > 0) {
+        QString text = done == 1 ? tr("Already extracted to %1.\n\nExtract again and overwrite the files there?").arg(QDir::toNativeSeparators(folder))
+                                 : tr("%n archive(s) are already extracted.\n\nExtract again and overwrite their files?", nullptr, done);
+        QMessageBox::StandardButtons buttons = QMessageBox::Yes | QMessageBox::No;
+        if (!fresh.isEmpty()) {
+            text += QStringLiteral("\n\n") + tr("No extracts only the others.");
+            buttons |= QMessageBox::Cancel;
+        }
+        const auto answer = QMessageBox::question(this, tr("Extract"), text, buttons, QMessageBox::No);
+        overwrite = answer == QMessageBox::Yes;
+        if (!overwrite && (answer != QMessageBox::No || fresh.isEmpty()))
+            return;
+    }
+    if (!m_ipc)
+        return;
+    const auto send = [this](const QCborArray& ids, bool replace) {
+        if (ids.isEmpty())
+            return;
+        IpcMessage req(IpcMsgType::HosterAction);
+        req.append(ids);
+        req.append(QStringLiteral("extract"));
+        req.append(replace);
+        m_ipc->sendRequest(std::move(req), [self = QPointer<HosterPanel>(this)](const IpcMessage& r) {
+            const QString why = r.isValid() && r.fieldBool(0) ? r.fieldMap(1).value(QStringLiteral("error")).toString() : QString();
+            if (self && !why.isEmpty())
+                AsyncMessageBox::warning(self, tr("Extract"), tr("Extraction failed: %1").arg(why));
+        });
+    };
+    // only what was extracted before replaces files; a first extraction gives a taken name " (n)"
+    QCborArray again;
+    if (overwrite)
+        for (const ExtractSet& s : sets)
+            if (!s.extracted.isEmpty())
+                again.append(s.id);
+    send(fresh, false);
+    send(again, true);
 }
 
 void HosterPanel::act(const QString& op)

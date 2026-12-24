@@ -10,12 +10,53 @@
 #include <QHeaderView>
 #include <QMenu>
 #include <QTimer>
+#include <QTreeWidget>
 
 namespace eMule {
 
 bool TextFilter::accepts(const QAbstractItemModel& model, int row, const QModelIndex& parent) const
 {
     return tokens.isEmpty() || FilterEdit::matches(tokens, model.index(row, column, parent).data().toString());
+}
+
+TreeTextFilter::TreeTextFilter(QTreeWidget* tree)
+    : QObject(tree)
+    , m_tree(tree)
+{
+    connect(tree->model(), &QAbstractItemModel::rowsInserted, this, &TreeTextFilter::schedule);
+    connect(tree->model(), &QAbstractItemModel::dataChanged, this, &TreeTextFilter::schedule);
+}
+
+void TreeTextFilter::set(const QStringList& tokens, int column)
+{
+    if (tokens == m_filter.tokens && column == m_filter.column)
+        return;
+    m_filter = {tokens, column};
+    apply();
+}
+
+void TreeTextFilter::schedule()
+{
+    if (m_queued || !m_filter.active())
+        return;
+    m_queued = true;   // a refresh writes many cells: one pass, before the repaint
+    QMetaObject::invokeMethod(this, [this] {
+        m_queued = false;
+        apply();
+    }, Qt::QueuedConnection);
+}
+
+void TreeTextFilter::apply()
+{
+    const QAbstractItemModel& model = *m_tree->model();
+    for (int row = 0; row < model.rowCount(); ++row) {
+        const bool hide = !m_filter.accepts(model, row, {});
+        if (hide)
+            m_tree->selectionModel()->select(model.index(row, 0),
+                                             QItemSelectionModel::Deselect | QItemSelectionModel::Rows);
+        if (hide != m_tree->isRowHidden(row, {}))
+            m_tree->setRowHidden(row, {}, hide);
+    }
 }
 
 FilterEdit::FilterEdit(QWidget* parent)
@@ -55,6 +96,14 @@ void FilterEdit::setHeader(QHeaderView* header)
     if (m_header && (m_column >= m_header->count() || m_header->isSectionHidden(m_column)))
         m_column = 0;
     updateHint();
+}
+
+void FilterEdit::setHeader(QHeaderView* header, int column)
+{
+    m_column = column;
+    setHeader(header);
+    m_timer->stop();
+    evaluate();
 }
 
 QStringList FilterEdit::tokens(const QString& text)

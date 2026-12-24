@@ -96,6 +96,16 @@ public:
     /// per folder; one for a whole selection, #143); the core keeps it with the package,
     /// tries it first and extracts again. Opens by itself when an extraction ends wanting one.
     void promptArchivePassword(const QList<qint64>& ids);
+    /// An archive set the Extract entry can take.
+    struct ExtractSet {
+        qint64 id = 0;       ///< one of its items
+        QString extracted;   ///< the folder it was extracted to; empty: not yet
+    };
+    /// Sets of @p ids whose parts are all complete: of a complete package, or of one with several
+    /// archives; without a package only an archive in one part.
+    [[nodiscard]] QList<ExtractSet> extractable(const QList<qint64>& ids) const;
+    /// Asks before files extracted earlier are overwritten.
+    void extractArchives(const QList<ExtractSet>& sets);
     /// Re-read the Display options this panel acts on: the status filter row.
     void applyDisplayOptions();
     /// Hoster downloads on (ed3kHosterEnabled), as the core last reported.

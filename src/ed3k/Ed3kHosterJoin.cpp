@@ -300,6 +300,9 @@ struct Ed3kHosterJoin::Entry {
     bool claimIdle = false;             ///< its link ended without one block value known: next try without the root
     qint64 linkAloneUntil = 0;           ///< nobody had the block values: no claimed root until then
     qint64 relookAt = 0;                 ///< its record is looked for again then (relook)
+    int extractNow = 0;                  ///< extract(): 1 asked by the user, 2 overwriting (saved)
+    QString unpackedTo;                  ///< extract() of a done one: where it was extracted to
+    bool scanHold = false;               ///< its set looked incomplete while scanUnsure(): waits for the scan
 };
 
 namespace {
@@ -1129,6 +1132,79 @@ bool Ed3kHosterJoin::setArchivePassword(quint32 id, const QString& password)
     return any;
 }
 
+int Ed3kHosterJoin::extract(const QList<quint32>& ids, bool overwrite, QString* why)
+{
+    const auto refuse = [why](const QString& text) {
+        if (why && why->isEmpty())
+            *why = text;
+    };
+    if (!m_started) {
+        refuse(QStringLiteral("hoster downloads are not running"));
+        return 0;
+    }
+    struct Set {
+        std::vector<Entry*> volumes;
+        QString name;
+        bool chosen = false;
+        bool ready = true;
+        bool busy = false;
+    };
+    const QSet<quint32> wanted(ids.cbegin(), ids.cend());
+    std::map<std::pair<quint32, QString>, Set> sets;   // one pass: a package may hold thousands
+    for (auto& [id, ep] : m_items) {
+        const Item& it = ep->item;
+        const bool done = it.state == State::Complete;
+        const QString file = done ? QFileInfo(it.file).fileName() : it.name;
+        const QString key = it.retired ? QString() : Ed3kHosterUnpack::setKey(file);
+        if (key.isEmpty())
+            continue;
+        Set& s = sets[{it.packageId, key}];
+        if (wanted.contains(id)) {
+            s.chosen = true;
+            s.name = file;
+        }
+        s.ready = s.ready && done && !ep->moving && it.missing.isEmpty();
+        s.busy = s.busy || (done && it.reason == Reason::Unpacking);
+        s.volumes.push_back(ep.get());
+    }
+    int queued = 0;
+    for (auto& [key, s] : sets) {
+        if (!s.chosen)
+            continue;
+        if (s.busy) {
+            refuse(QStringLiteral("%1 is being extracted").arg(s.name));
+            continue;
+        }
+        if (!s.ready) {
+            refuse(QStringLiteral("not all parts of %1 are there").arg(s.name));
+            continue;
+        }
+        // a slow volume is asked when its turn comes (queueUnpacks)
+        if (std::ranges::any_of(s.volumes, [this](const Entry* e) {
+                return volumeDeleted(*e) || (!slowDisk(e->item.file) && !QFileInfo::exists(e->item.file));
+            })) {
+            refuse(QStringLiteral("the archive %1 is gone").arg(s.name));
+            continue;
+        }
+        for (Entry* e : s.volumes) {
+            e->unpackedTo = e->item.reason == Reason::Unpacked ? e->item.reasonArg : QString();
+            e->item.reason = Reason::UnpackWaiting;   // not setState: Complete counted once
+            e->item.reasonArg.clear();
+            e->extractNow = overwrite ? 2 : 1;
+            e->scanHold = false;
+            changed(*e);
+        }
+        ++queued;
+    }
+    if (queued == 0) {
+        refuse(QStringLiteral("no archive"));
+        return 0;
+    }
+    save();
+    queueUnpacks();
+    return queued;
+}
+
 void Ed3kHosterJoin::setPriority(quint32 id, int priority)
 {
     Entry* e = find(id);
@@ -1205,6 +1281,7 @@ void Ed3kHosterJoin::retry(quint32 id)
     if (e && e->item.state == State::Complete
         && (e->item.reason == Reason::UnpackFailed || e->item.reason == Reason::UnpackPassword)) {
         // the archive's unpack again (a volume put in by hand, an unpacker installed)
+        e->scanHold = false;
         e->item.reason = Reason::UnpackWaiting;
         e->item.reasonArg.clear();
         changed(*e);
@@ -1774,7 +1851,10 @@ QSet<quint32> Ed3kHosterJoin::packagesLoading(bool* all) const
     *all = metsLoading() && !m_hadIndex && (!m_scanListed || !m_scanUnknown.isEmpty());
     if (!metsLoading() || *all || m_pendingIndex.isEmpty())
         return ids;
-    const QSet<PackageRef> waiting(m_pendingIndex.cbegin(), m_pendingIndex.cend());
+    QSet<PackageRef> waiting;
+    for (auto it = m_pendingIndex.cbegin(); it != m_pendingIndex.cend(); ++it)
+        if (!m_unlisted.contains(it.key()))   // not in this scan: nothing to wait for
+            waiting.insert(it.value());
     for (const auto& [id, e] : m_items) {
         const Item& it = e->item;
         if (it.packageId != 0 && !ids.contains(it.packageId) && waiting.contains({it.package, it.destDir}))
@@ -5729,12 +5809,16 @@ void Ed3kHosterJoin::load()
     // complete items; an unfinished one is in its .met in Temp (scanTempDirs)
     m_pendingIndex.clear();
     m_landing.clear();
+    m_unlisted.clear();
     if (const auto pending = BackgroundFileWriter::readFile(pendingIndexFile())) {
         const QJsonObject index = QJsonDocument::fromJson(*pending).object();
         m_hadIndex = index.contains(QStringLiteral("keys"));
         const QJsonObject landing = index.value(QStringLiteral("landing")).toObject();
         for (auto it = landing.begin(); it != landing.end(); ++it)
             m_landing.insert(it.key(), it.value().toString());
+        const QJsonObject unlisted = index.value(QStringLiteral("unlisted")).toObject();
+        for (auto it = unlisted.begin(); it != unlisted.end(); ++it)
+            m_unlisted.insert(it.key(), it.value().toInteger());
         const QJsonObject keys = index.value(QStringLiteral("keys")).toObject();
         m_pendingIndex.reserve(keys.size());
         for (auto it = keys.begin(); it != keys.end(); ++it) {
@@ -5930,7 +6014,13 @@ void Ed3kHosterJoin::launchScan()
     m_scanKnown.reset();
     m_scanSeen.clear();
     m_scanUnknown.clear();
+    m_scanUnknownLocal.clear();
     m_scanListed = false;
+    m_scanLocalDirs.clear();
+    for (const QString& d : std::as_const(m_tempDirs))
+        if (!onNetworkVolume(d))
+            m_scanLocalDirs.insert(d);
+    dropScanHolds();
     // the resolver's scratch of the last run; nothing of it is used again (no ask before finishStart).
     // Not started yet: start() may join this scan
     const QString scratch = m_started ? QString() : scratchDir();
@@ -5950,7 +6040,7 @@ void Ed3kHosterJoin::launchScan()
             return [this, metPath, e] { takeScanned(metPath, std::move(*e)); };
         },
         [this](bool last) { scanBatchDone(last); },
-        [this](const QStringList& paths, bool last) { scanListed(paths, last); });
+        [this](const QString& dir, const QStringList& paths, bool last) { scanListed(dir, paths, last); });
 }
 
 void Ed3kHosterJoin::takeScanned(const QString& metPath, std::unique_ptr<Entry> e)
@@ -5979,6 +6069,9 @@ void Ed3kHosterJoin::scanBatchDone(bool last)
         return;
     m_scanSeen.clear();
     m_scanUnknown.clear();
+    m_scanUnknownLocal.clear();
+    m_scanLocalDirs.clear();
+    dropScanHolds();
     m_hadIndex = true;
     savePendingIndex();   // all taken up now: the next start knows whose each .met is
     m_scanRunning = false;
@@ -5986,25 +6079,46 @@ void Ed3kHosterJoin::scanBatchDone(bool last)
         launchScan();
 }
 
-void Ed3kHosterJoin::scanListed(const QStringList& paths, bool last)
+void Ed3kHosterJoin::scanListed(const QString& dir, const QStringList& paths, bool last)
 {
+    const bool local = !onNetworkVolume(dir);
     const QSet<QString> items = itemKeys();   // skipped by the scan (a scan again)
     for (const QString& path : paths) {
         const QString key = QFileInfo(path).fileName().chopped(kMetSuffix.size());
         m_scanSeen.insert(key);
+        m_unlisted.remove(key);
         if (items.contains(key))
             m_pendingIndex.remove(key);
-        else if (!m_pendingIndex.contains(key))
+        else if (!m_pendingIndex.contains(key)) {
             m_scanUnknown.insert(key);   // older core, a copied-in .met: any package may get it
+            if (local)
+                m_scanUnknownLocal.insert(key);
+        }
     }
+    m_scanLocalDirs.remove(dir);
     if (!last)
         return;
     m_scanListed = true;
     // not there any more; an unplugged disk keeps its own, read once it is back
     if (std::ranges::none_of(m_tempDirs, [](const QString& d) { return volumeMissing(d); })) {
-        m_pendingIndex.removeIf([this](const auto& it) { return !m_scanSeen.contains(it.key()); });
+        // was: dropped at once; a cloud mount lists 48 of 490 at times, the next start then did
+        // not know whose the others are
+        const qint64 now = nowMs();
+        const auto keep = [&](const QString& key) {
+            if (m_scanSeen.contains(key))
+                return true;
+            auto since = m_unlisted.find(key);
+            if (since == m_unlisted.end())
+                since = m_unlisted.insert(key, now);
+            return now - *since < kUnlistedKeepMs;
+        };
+        m_pendingIndex.removeIf([&](const auto& it) { return !keep(it.key()); });
         // of a move under way: its item is in the list
-        m_landing.removeIf([&](const auto& it) { return !m_scanSeen.contains(it.key()) && !items.contains(it.key()); });
+        m_landing.removeIf([&](const auto& it) { return !items.contains(it.key()) && !keep(it.key()); });
+        m_unlisted.removeIf([this](const auto& it) { return !m_pendingIndex.contains(it.key()) && !m_landing.contains(it.key()); });
+        if (!m_unlisted.isEmpty())
+            logInfo(QStringLiteral("%1 unfinished download(s) known from the last run are not in the temp folders now, remembered for %2 days")
+                        .arg(argStr(m_unlisted.size()), argStr(kUnlistedKeepMs / (24LL * 3600 * 1000))));
     }
 }
 
@@ -6012,6 +6126,7 @@ void Ed3kHosterJoin::scanRead(const QString& key)
 {
     m_pendingIndex.remove(key);
     m_scanUnknown.remove(key);
+    m_scanUnknownLocal.remove(key);
 }
 
 QString Ed3kHosterJoin::pendingIndexFile() const
@@ -6041,6 +6156,12 @@ void Ed3kHosterJoin::savePendingIndex() const
         for (auto it = m_landing.cbegin(); it != m_landing.cend(); ++it)
             landing.insert(it.key(), it.value());
         o.insert(QStringLiteral("landing"), landing);
+    }
+    if (!m_unlisted.isEmpty()) {
+        QJsonObject unlisted;
+        for (auto it = m_unlisted.cbegin(); it != m_unlisted.cend(); ++it)
+            unlisted.insert(it.key(), it.value());
+        o.insert(QStringLiteral("unlisted"), unlisted);
     }
     auto& writer = BackgroundFileWriter::instance();
     if (!keys.isEmpty() || QFileInfo::exists(pendingIndexFile()) || writer.pending(pendingIndexFile()))
@@ -6146,6 +6267,7 @@ void Ed3kHosterJoin::finishStart()
     queueRechecks(nowMs());
     refreshAccounts();
     checkStorage();   // done files on an unplugged disk
+    confirmFailed();
     pumpSession();
 }
 
@@ -6256,6 +6378,8 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
         o.insert(QStringLiteral("hashName"), e.hashName);
     if (e.claimed)
         o.insert(QStringLiteral("claimed"), true);
+    if (e.extractNow != 0)
+        o.insert(QStringLiteral("extract"), e.extractNow);
     if (it.generic)
         o.insert(QStringLiteral("generic"), true);
     if (it.retired)
@@ -6311,6 +6435,7 @@ void Ed3kHosterJoin::fromJson(const QJsonObject& o, Entry& e)
     it.mirrorNo = int(o.value(QStringLiteral("mirrorNo")).toInteger());
     it.generic = o.value(QStringLiteral("generic")).toBool();
     e.claimed = o.value(QStringLiteral("claimed")).toBool();
+    e.extractNow = std::clamp(o.value(QStringLiteral("extract")).toInt(), 0, 2);
     it.viaProxy = o.value(QStringLiteral("viaProxy")).toInt() > 0;
     e.proxyAuto = o.value(QStringLiteral("viaProxy")).toInt() == 2;
     it.unverified = o.value(QStringLiteral("unverified")).toBool();
@@ -6601,15 +6726,28 @@ void Ed3kHosterJoin::queueUnpacks(const ListedSets* listed)
 {
     // a running scan may bring more volumes of a set (a disk back): its package waits.
     // was: all of them, for the whole read of a slow mount
-    if (m_unpack.busy() || !m_prefs.extract || (m_scanRunning && (!m_scanListed || !m_scanUnknown.isEmpty())))
+    if (m_unpack.busy())
         return;
+    const bool unsure = scanUnsure();
+    // was: any unknown .met held every package; ones on a cloud mount take hours to read. A set
+    // elsewhere that looks whole goes on, a failure then counts only once the scan is through
+    const bool localUnsure = m_scanRunning && (!m_scanLocalDirs.isEmpty() || !m_scanUnknownLocal.isEmpty());
     bool all = false;
     const QSet<quint32> unread = packagesLoading(&all);
-    const bool looseUnread = std::ranges::any_of(m_pendingIndex, [](const PackageRef& p) { return p.first.isEmpty(); });
+    QSet<QString> looseUnread;   // folders of the ones without a package
+    if (m_scanRunning)
+        for (auto it = m_pendingIndex.cbegin(); it != m_pendingIndex.cend(); ++it)
+            if (it->first.isEmpty() && !m_unlisted.contains(it.key()))
+                looseUnread.insert(it->second);
     for (auto& [id, ep] : m_items) {
         Entry& e = *ep;
         if (e.item.state != State::Complete || e.item.reason != Reason::UnpackWaiting || e.item.retired || e.moving
-            || !e.item.missing.isEmpty() || (m_scanRunning && (e.item.packageId == 0 ? looseUnread : unread.contains(e.item.packageId))))
+            || !e.item.missing.isEmpty())
+            continue;
+        const bool asked = e.extractNow != 0;   // by the user: now, with what is there
+        if (!asked && (!m_prefs.extract || e.scanHold || localUnsure || (unsure && onNetworkVolume(e.item.file))
+                       || (m_scanRunning && (e.item.packageId == 0 ? looseUnread.contains(e.item.destDir)
+                                                                   : unread.contains(e.item.packageId)))))
             continue;
         const QString dir = QFileInfo(e.item.file).absolutePath();
         if (m_droppingDirs.contains(dir))
@@ -6653,8 +6791,22 @@ void Ed3kHosterJoin::queueUnpacks(const ListedSets* listed)
         const auto set = std::ranges::find_if(sets, [&file](const Ed3kHosterUnpack::Set& s) {
             return std::ranges::any_of(s.volumes, [&file](const QString& v) { return QFileInfo(v).absoluteFilePath() == file; });
         });
+        if (unsure && !asked && (set == sets.end() || !Ed3kHosterUnpack::gapless(*set))) {
+            for (Entry* m : members)
+                m->scanHold = true;
+            continue;
+        }
         if (set == sets.end() || set->headless) {
             for (Entry* m : members) {
+                m->extractNow = 0;
+                if (const QString to = std::exchange(m->unpackedTo, {}); !to.isEmpty()) {
+                    // extracted before, only its archive went since
+                    logWarning(QStringLiteral("cannot extract %1 again: the archive is gone").arg(m->item.name));
+                    m->item.reason = Reason::Unpacked;
+                    m->item.reasonArg = to;
+                    changed(*m);
+                    continue;
+                }
                 m->item.reason = Reason::UnpackFailed;   // not setState: Complete counted once
                 m->item.reasonArg = set == sets.end() ? QStringLiteral("the archive is gone")
                                                       : QStringLiteral("the first volume is missing");
@@ -6670,7 +6822,10 @@ void Ed3kHosterJoin::queueUnpacks(const ListedSets* listed)
             if (s.firstVolume != set->firstVolume)
                 job.skip.insert(s.firstVolume);
         job.destDir = destDirOf(e.item);
-        job.scratchDir = QDir(dir).filePath(QStringLiteral(".unpack"));
+        // an archive in incoming (extraction off): scratch stays in Temp, out of sharing
+        job.scratchDir = QDir(dir.contains(QLatin1StringView("/hoster-archives/")) ? dir : archiveDirOf(e.item))
+                             .filePath(QStringLiteral(".unpack"));
+        job.overwrite = std::ranges::any_of(members, [](const Entry* m) { return m->extractNow == 2; });
         job.externalTool = thePrefs.usenetExternalUnpacker();
         // the package's passwords (typed ones first, then a container's), of every member
         for (const Entry* m : members)
@@ -6690,6 +6845,7 @@ void Ed3kHosterJoin::queueUnpacks(const ListedSets* listed)
                     job.onlyEntries[k.key()].insert(p);
         if (!m_unpack.start(job))
             return;
+        m_unpackUnsure = unsure && !asked;
         for (Entry* m : members) {
             m->item.reason = Reason::Unpacking;
             m->item.reasonArg = QStringLiteral("0");
@@ -6699,6 +6855,81 @@ void Ed3kHosterJoin::queueUnpacks(const ListedSets* listed)
         save();
         return;
     }
+}
+
+void Ed3kHosterJoin::dropScanHolds()
+{
+    for (auto& [id, e] : m_items)
+        e->scanHold = false;
+}
+
+bool Ed3kHosterJoin::aliasDisagrees(const Entry& e, const QString& key)
+{
+    return e.claim && !e.claim->name.isEmpty() && Ed3kHosterUnpack::setKey(e.claim->name) != key;
+}
+
+void Ed3kHosterJoin::confirmFailed()
+{
+    struct Look {
+        QList<quint32> ids;   ///< the failed ones
+        QStringList files;    ///< they and the extracted ones
+        QString dir;
+        QString destDir;
+        QSet<QString> only;
+    };
+    std::map<std::tuple<quint32, QString, QString>, Look> looks;
+    for (const auto& [id, ep] : m_items) {
+        const Item& it = ep->item;
+        if (it.state != State::Complete || it.reason != Reason::UnpackFailed || it.retired || ep->moving)
+            continue;
+        const QString dir = QFileInfo(it.file).absolutePath();
+        const QString key = Ed3kHosterUnpack::setKey(QFileInfo(it.file).fileName());
+        if (key.isEmpty() || aliasDisagrees(*ep, key))
+            continue;
+        Look& l = looks[{it.packageId, dir, key}];
+        l.ids << id;
+        l.files << it.file;
+        if (!l.dir.isEmpty())
+            continue;   // its siblings are in
+        l.dir = dir;
+        for (const auto& [oid, op] : m_items) {
+            const Item& o = op->item;
+            if (o.packageId != it.packageId || o.state != State::Complete || o.reason != Reason::Unpacked
+                || QFileInfo(o.file).absolutePath() != dir || Ed3kHosterUnpack::setKey(QFileInfo(o.file).fileName()) != key)
+                continue;
+            l.files << o.file;
+            l.destDir = o.reasonArg;
+            for (const QStringList& paths : o.keptEntries)
+                l.only.unite(QSet<QString>(paths.cbegin(), paths.cend()));
+        }
+    }
+    std::erase_if(looks, [](const auto& l) { return l.second.destDir.isEmpty(); });   // nothing of the set was extracted
+    if (looks.empty())
+        return;
+    askDisk(
+        [looks = std::move(looks)] {
+            QHash<quint32, QString> proven;
+            for (const auto& [key, l] : looks)
+                if (!shuttingDown() && Ed3kHosterUnpack::extractedTo(l.dir, l.files, l.destDir, l.only))
+                    for (const quint32 id : l.ids)
+                        proven.insert(id, l.destDir);
+            return proven;
+        },
+        [this](const QHash<quint32, QString>& proven) {
+            bool any = false;
+            for (auto it = proven.cbegin(); it != proven.cend(); ++it) {
+                Entry* e = find(it.key());
+                if (!e || e->item.state != State::Complete || e->item.reason != Reason::UnpackFailed)
+                    continue;
+                logInfo(QStringLiteral("%1 belongs to a set extracted to %2 already: not failed").arg(e->item.name, it.value()));
+                e->item.reason = Reason::Unpacked;
+                e->item.reasonArg = it.value();
+                changed(*e);
+                any = true;
+            }
+            if (any)
+                save();
+        });
 }
 
 void Ed3kHosterJoin::listSets(const QString& dir, const QList<quint32>& ids, const QStringList& needs)
@@ -6748,14 +6979,22 @@ void Ed3kHosterJoin::unpackEnded(const HosterUnpackResult& r, const QString& gon
 {
     const QString dir = QFileInfo(r.firstVolume).absolutePath();
     const QString key = Ed3kHosterUnpack::setKey(QFileInfo(r.firstVolume).fileName());
-    const bool drop = r.ok && m_prefs.deleteArchives;
+    const bool drop = r.ok && m_prefs.extract && m_prefs.deleteArchives;
+    // a volume may still be in an unread .met: not failed yet
+    const bool later = !r.ok && !r.passwordRequired && std::exchange(m_unpackUnsure, false);
     bool held = false;   // a volume bought through proxies and not proven (proxy.md §6.3)
+    QSet<quint32> packages;
     for (auto& [id, ep] : m_items) {
         Entry& e = *ep;
         if (e.item.state != State::Complete || e.item.reason != Reason::Unpacking
             || QFileInfo(e.item.file).absolutePath() != dir
             || Ed3kHosterUnpack::setKey(QFileInfo(e.item.file).fileName()) != key)
             continue;
+        packages.insert(e.item.packageId);
+        if (gone.isEmpty()) {
+            e.extractNow = 0;
+            e.unpackedTo.clear();
+        }
         if (r.ok) {
             e.item.reason = Reason::Unpacked;
             e.item.reasonArg = destDirOf(e.item);
@@ -6763,6 +7002,10 @@ void Ed3kHosterJoin::unpackEnded(const HosterUnpackResult& r, const QString& gon
             noteMissing(e, gone);
             e.item.reason = Reason::UnpackWaiting;
             e.item.reasonArg.clear();
+        } else if (later) {
+            e.item.reason = Reason::UnpackWaiting;
+            e.item.reasonArg.clear();
+            e.scanHold = scanUnsure();
         } else {
             e.item.reason = r.passwordRequired ? Reason::UnpackPassword : Reason::UnpackFailed;
             e.item.reasonArg = r.error;
@@ -6773,6 +7016,18 @@ void Ed3kHosterJoin::unpackEnded(const HosterUnpackResult& r, const QString& gon
         }
         changed(e);
     }
+    // volumes given up earlier: this unpack read them (same name, package and folder)
+    if (r.ok)
+        for (auto& [id, ep] : m_items) {
+            Entry& e = *ep;
+            if (e.item.state != State::Complete || (e.item.reason != Reason::UnpackFailed && e.item.reason != Reason::UnpackPassword)
+                || !packages.contains(e.item.packageId) || !r.volumes.contains(QFileInfo(e.item.file).absoluteFilePath())
+                || Ed3kHosterUnpack::setKey(QFileInfo(e.item.file).fileName()) != key || aliasDisagrees(e, key))
+                continue;
+            e.item.reason = Reason::Unpacked;
+            e.item.reasonArg = destDirOf(e.item);
+            changed(e);
+        }
     if (held && m_hold)
         m_hold(r.files, true);
     if (r.ok) {
@@ -6884,7 +7139,7 @@ void Ed3kHosterJoin::releaseArchives()
     QList<quint32> ids;
     for (const auto& [id, ep] : m_items) {
         const Entry& e = *ep;
-        if (e.item.state == State::Complete && !e.item.retired && !e.moving && e.item.missing.isEmpty()
+        if (e.item.state == State::Complete && !e.item.retired && !e.moving && e.item.missing.isEmpty() && e.extractNow == 0
             && (e.item.reason == Reason::UnpackWaiting || e.item.reason == Reason::UnpackFailed
                 || e.item.reason == Reason::UnpackPassword))
             ids << id;

@@ -14,6 +14,8 @@
 #include <libtorrent/create_torrent.hpp>
 #include <libtorrent/ip_filter.hpp>
 #include <libtorrent/load_torrent.hpp>
+#include <libtorrent/write_resume_data.hpp>
+#include <libtorrent/read_resume_data.hpp>
 #include <libtorrent/peer_info.hpp>
 #include <libtorrent/session.hpp>
 #include <libtorrent/session_params.hpp>
@@ -46,6 +48,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <thread>
 
 namespace lt = libtorrent;
@@ -112,6 +115,38 @@ public:
 
     std::mutex mutex;
     std::vector<std::function<void(bool)>> held;
+};
+
+/// Hands out a few verdicts at a time: a file check stands still between them.
+class StepHook final : public BtJoinHook {
+public:
+    void pieceHashed(lt::piece_index_t piece, std::vector<char>, std::function<void(bool)> done) override
+    {
+        std::scoped_lock lock(mutex);
+        seen.insert(static_cast<int>(piece));
+        held[static_cast<int>(piece)] = std::move(done);
+    }
+    void release(int count)
+    {
+        std::vector<std::function<void(bool)>> out;
+        {
+            std::scoped_lock lock(mutex);
+            while (count-- > 0 && !held.empty())
+                out.push_back(std::move(held.extract(held.begin()).mapped()));
+        }
+        for (auto& done : out)
+            done(false);
+    }
+    std::set<int> pieces()
+    {
+        std::scoped_lock lock(mutex);
+        return seen;
+    }
+
+private:
+    std::mutex mutex;
+    std::set<int> seen;
+    std::map<int, std::function<void(bool)>> held;   // by piece
 };
 
 /// A join sink with nothing to judge: libtorrent alone decides.
@@ -207,6 +242,7 @@ private slots:
     void joinHookSpoilsAPiece_data();
     void joinHookSpoilsAPiece();
     void fullCheckWithLateVerdictsIsFast();
+    void unfinishedCheckIsSaved();
     void resumeAfterRestart();
     void peersTrackersAndOptions();
     void ipFilterBlocksPeer();
@@ -407,6 +443,91 @@ void tst_BtLocalSwarm::fullCheckWithLateVerdictsIsFast()
     s.diskIo()->detach(torrent.hashes);
     s.stop();
     QTest::qWait(50);
+}
+
+// a check that finds no good piece is no change to libtorrent: was saved every 30 min only,
+// and begun again at piece 0 when the torrent had downloaded something
+void tst_BtLocalSwarm::unfinishedCheckIsSaved()
+{
+    constexpr int pieces = 32;
+    constexpr qsizetype kSize = qsizetype(pieces) * kPieceLength;
+    const QString dir = m_dir.filePath(QStringLiteral("wrongData"));
+    QVERIFY(QDir().mkpath(dir));
+    const QString file = dir + QStringLiteral("/payload.bin");
+    const auto fill = [&](char c) {
+        QFile f(file);
+        return f.open(QIODevice::WriteOnly) && f.write(QByteArray(kSize, c)) == kSize;
+    };
+    QVERIFY(fill('a'));
+    const Torrent torrent = makeTorrent(file, dir, lt::create_torrent::v1_only);
+    QVERIFY(fill('x'));
+    BtSettings settings = settingsIn(m_dir, QStringLiteral("unfinished"));
+    settings.resumeSaveSecs = 1;
+    const QDir resumeDir(settings.stateDir + QStringLiteral("/resume"));
+    const auto saved = [&] {
+        lt::add_torrent_params atp;
+        const QStringList files = resumeDir.entryList({QStringLiteral("*.fastresume")}, QDir::Files);
+        QFile f(files.isEmpty() ? QString() : resumeDir.filePath(files.first()));
+        if (!files.isEmpty() && f.open(QIODevice::ReadOnly)) {
+            const QByteArray raw = f.readAll();
+            lt::error_code ec;
+            atp = lt::read_resume_data(lt::span<char const>(raw.constData(), std::ptrdiff_t(raw.size())), ec);
+        }
+        return atp;
+    };
+
+    QString id;
+    {
+        BtSession s;
+        s.start(settings);
+        QVERIFY(s.diskIo() != nullptr);
+        auto hook = std::make_shared<StepHook>();
+        const auto end = qScopeGuard([&] {
+            s.stopInBackground();
+            hook->release(pieces);   // the end waits for them
+            s.waitStopped();
+        });
+        s.diskIo()->attach(torrent.hashes, hook);
+        id = s.addTorrentFile(torrent.bytes, dir).id;
+        QTRY_COMPARE_WITH_TIMEOUT(int(hook->pieces().size()), pieces, 10'000);
+        QTest::qWait(2500);   // the changes of the add are saved by now
+        // 12 checked: 8 saved, the file has whole bytes only
+        hook->release(12);
+        QTRY_COMPARE_WITH_TIMEOUT(saved().have_pieces.size(), 8, 10'000);
+        QVERIFY(saved().have_pieces.none_set());
+    }
+
+    // data was downloaded once: the zeros are still an unfinished check, no wiped torrent
+    {
+        lt::add_torrent_params atp = saved();
+        QCOMPARE(atp.have_pieces.size(), 8);
+        atp.total_downloaded = 2 * kPieceLength;
+        const std::vector<char> buf = lt::write_resume_data_buf(atp);
+        QFile f(resumeDir.filePath(resumeDir.entryList({QStringLiteral("*.fastresume")}, QDir::Files).first()));
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(f.write(buf.data(), qint64(buf.size())), qint64(buf.size()));
+    }
+
+    // goes on at piece 8; the quit saves it, no timed save here
+    settings.resumeSaveSecs = 300;
+    {
+        BtSession s;
+        s.start(settings);
+        auto hook = std::make_shared<StepHook>();
+        const auto end = qScopeGuard([&] {
+            s.stopInBackground();
+            hook->release(pieces);
+            s.waitStopped();
+        });
+        s.diskIo()->attach(torrent.hashes, hook);
+        QTRY_COMPARE_WITH_TIMEOUT(int(hook->pieces().size()), pieces - 8, 10'000);
+        QCOMPARE(*hook->pieces().begin(), 8);
+        hook->release(10);
+        QTRY_VERIFY_WITH_TIMEOUT(s.torrent(id) && s.torrent(id)->state == BtState::CheckingFiles
+                                     && qRound(s.torrent(id)->progress * pieces) == 18, 10'000);
+        QCOMPARE(saved().have_pieces.size(), 8);
+    }
+    QCOMPARE(saved().have_pieces.size(), 16);
 }
 
 void tst_BtLocalSwarm::runJoin(bool spoil, bool deferred)

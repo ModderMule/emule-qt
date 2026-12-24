@@ -49,8 +49,18 @@ bool resumeHadData(const lt::add_torrent_params& atp)
 
 bool resumeLostPieces(const lt::add_torrent_params& atp)
 {
+    // shorter than the torrent: a check not finished, libtorrent goes on where it ends
+    if (atp.ti && atp.ti->is_valid() && atp.have_pieces.size() < atp.ti->num_pieces())
+        return false;
     return !atp.have_pieces.empty() && atp.have_pieces.none_set() && !(atp.flags & lt::torrent_flags::seed_mode)
         && resumeHadData(atp);
+}
+
+void trimUnfinishedCheck(lt::add_torrent_params& atp)
+{
+    const int bits = atp.have_pieces.size();
+    if (bits % 8 != 0 && atp.ti && atp.ti->is_valid() && bits < atp.ti->num_pieces())
+        atp.have_pieces.resize(bits - bits % 8);
 }
 
 QBitArray resumePieces(const lt::add_torrent_params& atp)

@@ -68,7 +68,11 @@ constexpr int kItemWindowMs = 500;
 
 QCborMap itemToCbor(const ed3k::Ed3kHosterJoin::Item& it)
 {
+    // as Ed3kHosterJoin::extract() groups them
+    const QString file = it.state == ed3k::Ed3kHosterJoin::State::Complete ? QFileInfo(it.file).fileName() : it.name;
     return QCborMap{{QStringLiteral("id"), qint64(it.id)},
+                    {QStringLiteral("archiveSet"), ed3k::Ed3kHosterUnpack::setKey(file)},
+                    {QStringLiteral("archivePart"), ed3k::Ed3kHosterUnpack::isSplitVolume(file)},
                     {QStringLiteral("url"), it.url},
                     {QStringLiteral("host"), it.host},
                     {QStringLiteral("name"), it.name},
@@ -1033,6 +1037,16 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
         // field 0 an array: many items (a package) at once, one save and pump
         if (msg.field(0).isArray()) {
             const QString op = msg.fieldString(1);
+            if (op == QLatin1StringView("extract")) {
+                QList<quint32> ids;
+                for (const QCborValue& v : msg.field(0).toArray())
+                    if (const qint64 raw = v.toInteger(); raw > 0 && !isServedId(raw))
+                        ids << quint32(raw);
+                QString why;
+                const int sets = s_join->extract(ids, msg.field(2).toBool(), &why);
+                reply(IpcMessage::makeResult(seq, true, QCborMap{{QStringLiteral("done"), sets}, {QStringLiteral("error"), why}}));
+                break;
+            }
             static const QStringList batchOps{QStringLiteral("pause"), QStringLiteral("resume"), QStringLiteral("retry"),
                                               QStringLiteral("remove"), QStringLiteral("delete"), QStringLiteral("priority"),
                                               QStringLiteral("packagePriority"), QStringLiteral("find"),

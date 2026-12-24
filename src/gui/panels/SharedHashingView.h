@@ -25,6 +25,8 @@ class SharedHashingView : public QWidget {
     Q_OBJECT
 
 public:
+    static constexpr int kNetworksColumn = 5;   ///< icons only, no text to filter
+
     explicit SharedHashingView(QWidget* parent = nullptr);
 
     void setIpcClient(IpcClient* ipc);

@@ -107,6 +107,10 @@ struct CachedFreeSpace {
 /// on Windows a share, network/removable/optical drive. Judged without asking the disk.
 [[nodiscard]] bool onSlowVolume(const QString& path);
 
+/// @p path is on a network or cloud mount (remoteFileSystemType, a share); an external disk is
+/// not. Judged from the mount table, the disk is not asked (isOnNetworkShare() asks it).
+[[nodiscard]] bool onNetworkVolume(const QString& path);
+
 /// The volume of @p path is gone: an external disk unplugged (/Volumes/X, /media/user/X,
 /// /mnt/X), a drive letter or share missing. A folder not made yet on a present volume is not.
 [[nodiscard]] bool volumeMissing(const QString& path);

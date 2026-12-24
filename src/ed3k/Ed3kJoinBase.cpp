@@ -2535,7 +2535,7 @@ QStringList Ed3kJoinBase::metFilesIn(const QStringList& dirs, QStringView suffix
 
 void Ed3kJoinBase::scanMets(const QStringList& dirs, QStringView suffix, bool subfolders, std::function<void()> before,
                             MetRead read, std::function<void(bool last)> batchDone,
-                            std::function<void(const QStringList& paths, bool last)> listed)
+                            std::function<void(const QString& dir, const QStringList& paths, bool last)> listed)
 {
     const quint32 gen = ++m_metScanGen;
     m_metsLoading = true;
@@ -2573,7 +2573,9 @@ void Ed3kJoinBase::scanMets(const QStringList& dirs, QStringView suffix, bool su
         post({}, -1, 0, false);   // the list goes on: what is there already does not wait for a listing
         // a slow mount last: it held up the items of the local disks
         QStringList order = dirs;
-        std::ranges::stable_partition(order, [](const QString& d) { return !onSlowVolume(d); });
+        // was: an external disk behind a cloud mount when listed after it
+        const auto rank = [](const QString& d) { return !onSlowVolume(d) ? 0 : onNetworkVolume(d) ? 2 : 1; };
+        std::ranges::stable_sort(order, {}, rank);
         if (order.isEmpty())
             order << QString();   // the last batch below still comes
         // rclone/NAS: ~1 s a .met, latency bound; several at once, kept in list order
@@ -2589,9 +2591,9 @@ void Ed3kJoinBase::scanMets(const QStringList& dirs, QStringView suffix, bool su
             if (listed)
                 QMetaObject::invokeMethod(
                     QCoreApplication::instance(),
-                    [self, gen, listed, paths, lastDir] {
+                    [self, gen, listed, dir = order[d], paths, lastDir] {
                         if (self && gen == self->m_metScanGen)
-                            listed(paths, lastDir);
+                            listed(dir, paths, lastDir);
                     },
                     Qt::QueuedConnection);
             post({}, total, done, false);   // the count first: "n of m"

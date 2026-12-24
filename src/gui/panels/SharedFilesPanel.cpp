@@ -442,10 +442,10 @@ void SharedFilesPanel::onFolderSelectionChanged()
     const bool proxyCache = item == m_proxyCacheItem;
     // Hashing: the hash queue, likewise
     const bool hashing = item == m_hashingItem;
-    m_listStack->setCurrentWidget(ownSets      ? static_cast<QWidget*>(m_ownSetsView)
-                                  : proxyCache ? static_cast<QWidget*>(m_proxyCacheView)
-                                  : hashing    ? static_cast<QWidget*>(m_hashingView)
-                                               : m_fileView);
+    showListPage(ownSets      ? static_cast<QWidget*>(m_ownSetsView)
+                 : proxyCache ? static_cast<QWidget*>(m_proxyCacheView)
+                 : hashing    ? static_cast<QWidget*>(m_hashingView)
+                              : m_fileView);
     m_networkBar->setEnabled(!ownSets && !proxyCache && !hashing);   // filters the file list only
     if (hashing)
         return;   // the view polls while on screen
@@ -927,6 +927,9 @@ void SharedFilesPanel::setupUi()
     theUiState.bindSharedVertSplitter(m_vertSplitter);
 
     mainLayout->addWidget(m_vertSplitter, 1);
+
+    // the tree takes the first focus, not the filter box above it
+    setTabOrder(m_folderTree, m_filterEdit);
 }
 
 QWidget* SharedFilesPanel::createTopSection()
@@ -964,6 +967,14 @@ QWidget* SharedFilesPanel::createTopSection()
     headerRow->addWidget(m_diskWaitLabel);
     connect(m_diskWait, &DiskWaitWatch::waitingChanged, m_diskWaitLabel, &QWidget::setVisible);
     headerRow->addStretch(1);
+
+    // Filter box as on Transfers / Torrents, for the list of the selected tree node. MFC has it
+    // above the tree (emule.rc:417-430), always shown: so here without "Show more controls" too.
+    m_filterEdit = new FilterEdit;
+    m_filterEdit->setMinimumWidth(100);
+    m_filterEdit->setMaximumWidth(200);
+    m_filterEdit->setFixedHeight(22);
+    headerRow->addWidget(m_filterEdit, 1);
 
     // Files by the network they came from
     QStringList networks;
@@ -1038,7 +1049,7 @@ QWidget* SharedFilesPanel::createTopSection()
     // --- Folder tree ---
     auto* folderTree = new ListTreeWidget;
     m_folderTree = folderTree;
-    // MFC's tree has no header; the filter box sits above it (emule.rc:417-430)
+    // MFC's tree has no header
     m_folderTree->setHeaderHidden(true);
     m_folderTree->setIndentation(16);
     m_folderSpinner = new TreeLoadSpinner(m_folderTree);
@@ -1110,14 +1121,7 @@ QWidget* SharedFilesPanel::createTopSection()
     treeKeys.remove = [this] { unshareCurrentFolder(); };
     bindListKeys(m_folderTree, std::move(treeKeys));
 
-    auto* leftWidget = new QWidget;
-    auto* leftLayout = new QVBoxLayout(leftWidget);
-    leftLayout->setContentsMargins(0, 0, 0, 0);
-    leftLayout->setSpacing(2);
-    m_filterEdit = new FilterEdit;
-    leftLayout->addWidget(m_filterEdit);
-    leftLayout->addWidget(m_folderTree, 1);
-    m_horzSplitter->addWidget(leftWidget);
+    m_horzSplitter->addWidget(m_folderTree);
 
     // --- File list view ---
     auto* rightWidget = new QWidget;
@@ -1269,8 +1273,7 @@ QWidget* SharedFilesPanel::createTopSection()
     m_filterEdit->setIgnoredColumns({SharedFilesModel::ColSharedParts,
                                      SharedFilesModel::ColSharedNetworks});
     m_filterEdit->setHeader(header);
-    connect(m_filterEdit, &FilterEdit::filterChanged, m_proxy, &SharedFilesSortProxy::setTextFilter);
-    connect(m_filterEdit, &FilterEdit::filterChanged, m_networkCountTimer, qOverload<>(&QTimer::start));
+    connect(m_filterEdit, &FilterEdit::filterChanged, this, &SharedFilesPanel::applyTextFilter);
 
     m_fileView->setItemDelegateForColumn(SharedFilesModel::ColSharedParts,
                                           new SharedPartsDelegate(m_fileView));
@@ -1290,6 +1293,9 @@ QWidget* SharedFilesPanel::createTopSection()
     m_listStack->addWidget(m_hashingView);
     connect(m_hashingView, &SharedHashingView::totalChanged, this,
             [this](qint64 total) { updateHashingNode(static_cast<int>(total)); });
+    m_ownSetsFilter = new TreeTextFilter(m_ownSetsView->list());
+    m_proxyCacheFilter = new TreeTextFilter(m_proxyCacheView->list());
+    m_hashingFilter = new TreeTextFilter(m_hashingView->list());
     rightLayout->addWidget(m_listStack, 1);
     m_horzSplitter->addWidget(rightWidget);
 
@@ -1728,6 +1734,46 @@ void SharedFilesPanel::afterSharedRowsChanged()
     updateStatsTab();
     updateContentTab();
     updateEd2kTab();
+}
+
+void SharedFilesPanel::showListPage(QWidget* page)
+{
+    if (page == m_listStack->currentWidget())
+        return;
+    m_filterColumns.insert(m_listStack->currentWidget(), m_filterEdit->filterColumn());
+    m_listStack->setCurrentWidget(page);
+
+    const QTreeView* view = m_fileView;
+    QList<int> noText{SharedFilesModel::ColSharedParts, SharedFilesModel::ColSharedNetworks};
+    if (page == m_ownSetsView) {
+        view = m_ownSetsView->list();
+        noText.clear();
+    } else if (page == m_proxyCacheView) {
+        view = m_proxyCacheView->list();
+        noText.clear();
+    } else if (page == m_hashingView) {
+        view = m_hashingView->list();
+        noText = {SharedHashingView::kNetworksColumn};
+    }
+    m_filterEdit->setIgnoredColumns(noText);
+    m_filterEdit->setHeader(view->header(), m_filterColumns.value(page, 0));
+    // the text may be the same as before, this list has not seen it yet
+    applyTextFilter(FilterEdit::tokens(m_filterEdit->text()), m_filterEdit->filterColumn());
+}
+
+void SharedFilesPanel::applyTextFilter(const QStringList& tokens, int column)
+{
+    const QWidget* page = m_listStack->currentWidget();
+    if (page == m_ownSetsView) {
+        m_ownSetsFilter->set(tokens, column);
+    } else if (page == m_proxyCacheView) {
+        m_proxyCacheFilter->set(tokens, column);
+    } else if (page == m_hashingView) {
+        m_hashingFilter->set(tokens, column);
+    } else {
+        m_proxy->setTextFilter(tokens, column);
+        m_networkCountTimer->start();
+    }
 }
 
 void SharedFilesPanel::updateNetworkCounts()

@@ -3,6 +3,7 @@
 
 #include "TestHelpers.h"
 
+#include "controls/FilterEdit.h"
 #include "controls/HashProgressBar.h"
 #include "controls/SharedFilesModel.h"
 #include "dialogs/FileDetailsMerge.h"
@@ -10,10 +11,12 @@
 
 #include <QAbstractItemModelTester>
 #include <QElapsedTimer>
+#include <QHeaderView>
 #include <QPersistentModelIndex>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTreeWidget>
 
 using namespace eMule;
 
@@ -47,6 +50,8 @@ private slots:
     void rowsWithoutAValueSortLastBothWays();
     void sizeSortsByMagnitudeNotByDigits();
     void textFilterMatchesTheCellText();
+    void treeTextFilterFollowsRows();
+    void filterEditSwitchesLists();
     void networkFilterSplitsByOrigin();
     void categoryNodesFollowMfc();
     void incompleteCategoryFilterSplitsPartFiles();
@@ -503,6 +508,59 @@ void tst_SharedFilesModel::networkFilterSplitsByOrigin()
     QCOMPARE(listed(), QStringLiteral("both.iso,hoster.iso"));   // still text-filtered
     proxy.setTextFilter({}, SharedFilesModel::ColFileName);
     QCOMPARE(listed(), QStringLiteral("both.iso,hoster.iso,own.iso"));
+}
+
+// Hashing / Proxy cache / My ed3k Sets rows under the filter box
+void tst_SharedFilesModel::treeTextFilterFollowsRows()
+{
+    QTreeWidget tree;
+    tree.setColumnCount(2);
+    tree.setSelectionMode(QAbstractItemView::ExtendedSelection);
+    auto* linux = new QTreeWidgetItem(&tree, {QStringLiteral("linux.iso"), QStringLiteral("Waiting")});
+    auto* notes = new QTreeWidgetItem(&tree, {QStringLiteral("notes.txt"), QStringLiteral("Hashing")});
+    tree.selectAll();
+    TreeTextFilter filter(&tree);
+
+    filter.set({QStringLiteral("LINUX")}, 0);
+    QVERIFY(!linux->isHidden());
+    QVERIFY(notes->isHidden());
+    QCOMPARE(tree.selectedItems(), QList<QTreeWidgetItem*>{linux});   // actions skip hidden rows
+
+    // rows added or changed later
+    auto* late = new QTreeWidgetItem(&tree, {QStringLiteral("late.txt"), QStringLiteral("Waiting")});
+    QTRY_VERIFY(late->isHidden());
+    late->setText(0, QStringLiteral("late-linux.txt"));
+    QTRY_VERIFY(!late->isHidden());
+
+    filter.set({QStringLiteral("hashing")}, 1);
+    QVERIFY(linux->isHidden());
+    QVERIFY(!notes->isHidden());
+
+    filter.set({}, 1);
+    QVERIFY(!linux->isHidden() && !notes->isHidden() && !late->isHidden());
+}
+
+void tst_SharedFilesModel::filterEditSwitchesLists()
+{
+    QTreeWidget files, hashing;
+    files.setHeaderLabels({QStringLiteral("File Name"), QStringLiteral("Size"), QStringLiteral("Type")});
+    hashing.setHeaderLabels({QStringLiteral("Name"), QStringLiteral("Folder")});
+    FilterEdit edit;
+    edit.setHeader(files.header(), 2);
+    edit.setText(QStringLiteral("iso"));
+    QSignalSpy changed(&edit, &FilterEdit::filterChanged);
+
+    edit.setHeader(hashing.header(), 0);
+    QCOMPARE(edit.text(), QStringLiteral("iso"));
+    QCOMPARE(edit.placeholderText(), QStringLiteral("Name"));
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(changed.last().at(1).toInt(), 0);
+
+    edit.setHeader(files.header(), 2);
+    QCOMPARE(edit.placeholderText(), QStringLiteral("Type"));
+    QCOMPARE(changed.last().at(1).toInt(), 2);
+    edit.setHeader(hashing.header(), 2);   // no such column there
+    QCOMPARE(edit.filterColumn(), 0);
 }
 
 void tst_SharedFilesModel::textFilterMatchesTheCellText()

@@ -30,6 +30,7 @@ struct HosterUnpackJob {
     QString externalTool;  ///< usenetExternalUnpacker; empty = libarchive only
     int nestedDepth = 0;   ///< archives inside archives, levels; 0 = off
     bool deleteNestedArchives = true;   ///< an opened inner archive is not published
+    bool overwrite = false;   ///< files of the same name in destDir are replaced, else " (n)"
     /// chosen entries (hoster.md §6.1), as UsenetUnpacker::Options::onlyEntries; empty: all
     QHash<QString, QSet<QString>> onlyEntries;
 };
@@ -62,6 +63,14 @@ public:
         bool headless = false;
     };
     [[nodiscard]] static QList<Set> setsIn(const QString& dir);
+    /// @p fileName is one of several by its name (.partNN.rar, .rNN, .001).
+    [[nodiscard]] static bool isSplitVolume(const QString& fileName);
+    /// Its opening volume is there and no number is missing between the others.
+    [[nodiscard]] static bool gapless(const Set& set);
+    /// @p files are volumes of one set in @p dir, and what its listing names is in @p destDir with
+    /// the same sizes (@p only not empty: those entries). Reads the archive's headers: a worker.
+    [[nodiscard]] static bool extractedTo(const QString& dir, const QStringList& files, const QString& destDir,
+                                          const QSet<QString>& only = {});
 
     [[nodiscard]] bool busy() const { return !m_running.isEmpty(); }
     [[nodiscard]] const QString& running() const { return m_running; }

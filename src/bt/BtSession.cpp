@@ -98,8 +98,6 @@ quint16 freeTcpUdpPort()
 }
 
 constexpr int kTickMs = 1000;
-/// resume data of changed torrents every 5 min
-constexpr int kResumeEveryTicks = 300;
 /// a torrent that only moved data: its totals every 30 min (and at stop). libtorrent
 /// marks the totals changed each second a torrent is active, so every seed counted as
 /// modified and re-saved with its info dict every 5 min (report 28)
@@ -290,6 +288,7 @@ void writeIdSet(const QString& path, const QSet<QString>& ids)
 /// too, seconds of CPU for big seeds with many peers (report 28)
 void writeLater(const QString& path, lt::add_torrent_params params)
 {
+    bt::trimUnfinishedCheck(params);
     auto p = std::make_shared<const lt::add_torrent_params>(std::move(params));
     BackgroundFileWriter::instance().writeProduced(
         path,
@@ -1147,6 +1146,13 @@ struct BtSession::Impl {
     QSet<QString> checkWaited;
     /// files checked since the last (re)check began: before that, nobody else writes (#264)
     QSet<QString> checked;
+    /// running file checks: their progress at the last timed save
+    std::map<QString, double> checkSaved;
+    [[nodiscard]] bool checkingFiles(const QString& id) const
+    {
+        const auto r = rows.find(id);
+        return r != rows.end() && r->second.state == BtState::CheckingFiles;
+    }
     /// File priorities sent, not yet applied: libtorrent 2.x updates them only when the
     /// disk job returns (file_prio_alert), a poll in between read the old ones (report 21)
     struct PendingPriorities {
@@ -2142,8 +2148,13 @@ void BtSession::stopInBackground()
     // what alerts queued lands first: the writes below must not be overtaken. Its own files:
     // was all, 67 s behind a hoster file on a cloud mount
     BackgroundFileWriter::instance().flushUnder(d->settings.stateDir);
-    for (const auto& [id, h] : d->handles)
-        d->saveResume(h, lt::torrent_handle::save_info_dict | lt::torrent_handle::only_if_modified);
+    for (const auto& [id, h] : d->handles) {
+        // a check that found no good piece is no change to libtorrent: saved anyway
+        auto flags = lt::resume_data_flags_t(lt::torrent_handle::save_info_dict);
+        if (!d->checkingFiles(id))
+            flags |= lt::torrent_handle::only_if_modified;
+        d->saveResume(h, flags);
+    }
 
     // drain until every resume data came, or the time is up
     QElapsedTimer waited;
@@ -2174,8 +2185,10 @@ void BtSession::stopInBackground()
                 --d->outstandingResume;
                 // a candidate's is for its peers only, also of one removed meanwhile
                 if (const QString id = d->resolveId(rd->params.info_hashes);
-                    d->handles.contains(id) && !d->candidates.contains(id) && !d->storageHeld.contains(id))
+                    d->handles.contains(id) && !d->candidates.contains(id) && !d->storageHeld.contains(id)) {
+                    trimUnfinishedCheck(rd->params);
                     writeAtomic(d->resumePath(id), lt::write_resume_data_buf(rd->params));
+                }
             } else if (lt::alert_cast<lt::save_resume_data_failed_alert>(a)) {
                 --d->outstandingResume;
             }
@@ -2235,6 +2248,7 @@ void BtSession::stopInBackground()
     d->partial.clear();
     d->checkWaited.clear();
     d->checked.clear();
+    d->checkSaved.clear();
     d->recheckDue.clear();
     d->torrentDown.clear();
     d->torrentUp.clear();
@@ -2698,6 +2712,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     d->partial.erase(id);
     d->checkWaited.remove(id);
     d->checked.remove(id);
+    d->checkSaved.erase(id);
     d->pendingPriorities.erase(id);
     d->details.erase(id);
     d->i2pNameMisses.erase(id);
@@ -4167,14 +4182,26 @@ void BtSession::tick()
     ++d->ticks;
     if (d->ticks % kDhtRetryTicks == 0)
         d->retryDhtNodes();
-    if (d->ticks % kResumeEveryTicks == 0) {
+    if (d->ticks % std::max(1, d->settings.resumeSaveSecs) == 0) {
         auto flags = lt::torrent_handle::save_info_dict | lt::torrent_handle::if_metadata_changed
             | lt::torrent_handle::if_state_changed | lt::torrent_handle::if_config_changed
             | lt::torrent_handle::if_download_progress;
         if (d->ticks % kCountersEveryTicks == 0)
             flags |= lt::torrent_handle::if_counters_changed;
-        for (const auto& [id, h] : d->handles)
-            d->saveResume(h, flags);
+        for (const auto& [id, h] : d->handles) {
+            if (!d->checkingFiles(id)) {
+                d->checkSaved.erase(id);
+                d->saveResume(h, flags);
+                continue;
+            }
+            // libtorrent sees no change until a piece is good: a check that moved on is saved
+            // anyway, a paused or queued one is not written again
+            const double progress = d->rows[id].progress;
+            const auto [last, first] = d->checkSaved.try_emplace(id, progress);
+            const bool moved = first || last->second != progress;
+            last->second = progress;
+            d->saveResume(h, moved ? lt::resume_data_flags_t(lt::torrent_handle::save_info_dict) : flags);
+        }
     }
     if (d->ticks % kI2pNameRetryTicks == 0)
         d->retryI2pNames();

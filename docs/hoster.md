@@ -425,6 +425,20 @@ dropped them, the folder dialog added nothing.
   folders kept, taken names get ` (n)`) under the `.usenetpart` suffix the share scan skips.
   `Unpacking` (arg %), then `Unpacked` (arg = folder; *Open folder* opens it), `UnpackFailed`
   (headless set, broken archive) or `UnpackPassword`; *Retry* runs a failed one again.
+  Sets of one package are independent: each goes as soon as its own parts are there.
+- Temp dirs still scanned: a `.met` listed, unread and in no index (`pending.json`) may be a volume
+  of any set. On a local or external disk: all sets wait (read soon). On a network/cloud mount
+  (`onNetworkVolume`): only archives on such a mount wait; a set elsewhere without a gap in its
+  numbers goes on, and a failure then counts only when tried again after the scan.
+- `pending.json` `unlisted` {key: since ms}: known `.met` files a listing lacked (a cloud mount lists
+  only a part at times) stay in the index 30 days; no package waits for them meanwhile.
+- A volume marked failed becomes `Unpacked` only when proven part of an extracted set: same package,
+  folder and set key, no other set named by its link's ed3k record, and either the unpack read it or
+  (once per start, `confirmFailed`) every entry of the archive's listing is in the folder with its size.
+- Menu *Extract* (`HosterAction [[id], "extract", overwrite]`, `extract()`): now, also with `extract`
+  off (the archive stays where it is) or during a scan. Enabled for a complete package, for a complete
+  set of a package with several, for a complete one-part archive without a package. Extracted before:
+  asks, then replaces files of the same name.
 - Passwords: the empty one, then the package's (`Item::passwords` of the set's items, typed ones
   first, then a container's). None opens it → `UnpackPassword`; the GUI asks at once (*Set
   Password…*, one dialog per package, else per folder; rows loaded that way are not asked, the
