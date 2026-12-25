@@ -1,5 +1,5 @@
 /// @file tst_KadOutboundGuard.cpp
-/// @brief Tests for KadOutboundGuard.h — our requests stay inside MFC's per-IP flood buckets.
+/// @brief Tests for KadOutboundGuard.h — our requests stay inside MFC's per-IP flood allowance.
 
 #include "TestHelpers.h"
 
@@ -37,16 +37,38 @@ struct MfcBucket {
     uint64 latest = 0;
     bool started = false;
     bool dropped = false;
-    void receive(uint64 at)
+    void receive(uint64 at) { receive(at, cost); }
+    void receive(uint64 at, int64 charge)
     {
         if (!started) {
             started = true;
-            tokens = 60'000 - cost;
+            tokens = 60'000 - charge;
         } else {
-            tokens = std::min<int64>(60'000, tokens + static_cast<int64>(at - latest)) - cost;
+            tokens = std::min<int64>(60'000, tokens + static_cast<int64>(at - latest)) - charge;
         }
         latest = at;
         dropped = dropped || tokens < 0;
+    }
+};
+
+/// A receiver with one bucket per opcode, for all requests of one IP. @c wrongLookup:
+/// 0.70b PacketTracking.cpp:171, which picks the last bucket of another opcode.
+struct MfcReceiver {
+    bool wrongLookup;
+    std::vector<std::pair<uint8, MfcBucket>> buckets;
+    bool dropped = false;
+    void receive(uint8 opcode, uint64 at)
+    {
+        const int64 cost = 60'000 / mfcRequestsPerMinute(opcode);
+        auto it = std::find_if(buckets.rbegin(), buckets.rend(), [&](const auto& b) {
+            return (b.first == opcode) != wrongLookup;
+        });
+        if (it == buckets.rend()) {
+            buckets.emplace_back(opcode, MfcBucket{cost});
+            it = buckets.rbegin();
+        }
+        it->second.receive(at, cost);
+        dropped = dropped || it->second.dropped;
     }
 };
 } // namespace
@@ -60,12 +82,14 @@ private slots:
     void burst_backgroundLeavesThreeForSearches();
     void refill_oneMoreEverySixSeconds();
     void publishKey_countsAllPacketsOfOneNode();
-    void bucketsArePerIpAndOpcode();
+    void bucketIsPerIp();
+    void bucketIsSharedByAllOpcodes();
     void firewalled2SharesFirewalledBucket();
     void unlimitedOpcodesAlwaysAllowed();
     void charge_countsLastMinute();
     void cleanup_dropsIdleIps();
     void sustained_neverDroppedByMfcReceiver();
+    void mixed_neverDroppedByEitherReceiver();
 };
 
 void tst_KadOutboundGuard::table_matchesMfc()
@@ -94,7 +118,8 @@ void tst_KadOutboundGuard::burst_backgroundLeavesThreeForSearches()
     // the user's search still gets through to that node
     QCOMPARE(burst(g, KADEMLIA2_REQ, P::Foreground, kT0), 3u);
     // publishes have no foreground user, so no reserve
-    QCOMPARE(burst(g, KADEMLIA2_PUBLISH_SOURCE_REQ, P::Background, kT0), 2u);
+    OutboundGuard fresh;
+    QCOMPARE(burst(fresh, KADEMLIA2_PUBLISH_SOURCE_REQ, P::Background, kT0), 2u);
 }
 
 void tst_KadOutboundGuard::refill_oneMoreEverySixSeconds()
@@ -120,13 +145,28 @@ void tst_KadOutboundGuard::publishKey_countsAllPacketsOfOneNode()
     QVERIFY(g.allows(kIp, KADEMLIA2_PUBLISH_KEY_REQ, P::Background, 3, kT0 + 46'000));
 }
 
-void tst_KadOutboundGuard::bucketsArePerIpAndOpcode()
+void tst_KadOutboundGuard::bucketIsPerIp()
 {
     OutboundGuard g;
     burst(g, KADEMLIA2_REQ, P::Foreground, kT0);
     QVERIFY(!g.allows(kIp, KADEMLIA2_REQ, P::Foreground, 1, kT0));
     QVERIFY(g.allows(kOtherIp, KADEMLIA2_REQ, P::Foreground, 1, kT0));
-    QVERIFY(g.allows(kIp, KADEMLIA2_PUBLISH_SOURCE_REQ, P::Background, 1, kT0));
+}
+
+void tst_KadOutboundGuard::bucketIsSharedByAllOpcodes()
+{
+    // 0.70b charges what follows a HELLO to the HELLO's bucket: 40 s left
+    OutboundGuard g;
+    g.charge(kIp, KADEMLIA2_HELLO_REQ, kT0);
+    QCOMPARE(burst(g, KADEMLIA2_REQ, P::Background, kT0), 3u);
+    QCOMPARE(burst(g, KADEMLIA2_REQ, P::Foreground, kT0), 3u);
+    // 4 s left: a store takes 20 s plus the margin
+    QVERIFY(!g.allows(kIp, KADEMLIA2_PUBLISH_SOURCE_REQ, P::Background, 1, kT0 + 16'999));
+    QVERIFY(g.allows(kIp, KADEMLIA2_PUBLISH_SOURCE_REQ, P::Background, 1, kT0 + 17'000));
+
+    // A lookup step plus the largest keyword publish still fits a fresh node
+    g.charge(kOtherIp, KADEMLIA2_REQ, kT0);
+    QVERIFY(g.allows(kOtherIp, KADEMLIA2_PUBLISH_KEY_REQ, P::Background, 3, kT0));
 }
 
 void tst_KadOutboundGuard::firewalled2SharesFirewalledBucket()
@@ -194,6 +234,40 @@ void tst_KadOutboundGuard::sustained_neverDroppedByMfcReceiver()
         // burst of the bucket, then the refill rate
         QVERIFY(sent >= 10 * perMinute - 1);
         QVERIFY(sent <= 11 * perMinute);
+    }
+}
+
+void tst_KadOutboundGuard::mixed_neverDroppedByEitherReceiver()
+{
+    // Lookups, stores and searches to one node in random order for 30 min
+    constexpr uint8 kOpcodes[] = {KADEMLIA2_REQ, KADEMLIA2_REQ, KADEMLIA2_REQ,
+                                  KADEMLIA2_PUBLISH_SOURCE_REQ, KADEMLIA2_PUBLISH_KEY_REQ,
+                                  KADEMLIA2_SEARCH_KEY_REQ};
+    for (uint32 seed = 1; seed <= 20; ++seed) {
+        OutboundGuard g;
+        MfcReceiver correct{false, {}};
+        MfcReceiver wrong{true, {}};
+        std::mt19937 rng(seed);
+        std::uniform_int_distribution<int> delay(0, 900);
+        std::uniform_int_distribution<size_t> pick(0, std::size(kOpcodes) - 1);
+        uint64 lastArrival = 0;
+        uint32 sent = 0;
+        const auto send = [&](uint8 opcode, uint64 t) {
+            g.charge(kIp, opcode, t);
+            ++sent;
+            lastArrival = std::max<uint64>(lastArrival, t + static_cast<uint64>(delay(rng)));
+            correct.receive(opcode, lastArrival);
+            wrong.receive(opcode, lastArrival);
+        };
+        send(KADEMLIA2_HELLO_REQ, kT0);
+        for (uint64 t = kT0; t < kT0 + 1'800'000; t += 500) {
+            const uint8 opcode = kOpcodes[pick(rng)];
+            if (g.allows(kIp, opcode, P::Foreground, 1, t))
+                send(opcode, t);
+        }
+        QVERIFY2(!correct.dropped, qPrintable(QStringLiteral("0.50a, seed %1").arg(seed)));
+        QVERIFY2(!wrong.dropped, qPrintable(QStringLiteral("0.70b, seed %1").arg(seed)));
+        QVERIFY(sent > 90);   // still 3/min at the dearest mix
     }
 }
 

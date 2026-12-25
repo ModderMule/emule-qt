@@ -8,6 +8,7 @@
 
 #include "panels/StatisticsPanel.h"
 
+#include "controls/FilterEdit.h"
 #include "controls/StatsGraph.h"
 #include "prefs/NewsServer.h"
 #include "prefs/Preferences.h"
@@ -292,6 +293,7 @@ private slots:
     void graphLegendFollowsTheOptions();
     void graphDoubleClickAsksForTheOptions();
     void treeRemembersExpansionThreeLevelsDeep();
+    void searchFindsRowsInCollapsedBranches();
 };
 
 void tst_StatisticsPanel::usenetIsTheLastBranchAndMfcsOrderStays()
@@ -1766,6 +1768,88 @@ void tst_StatisticsPanel::treeRemembersExpansionThreeLevelsDeep()
     StatisticsPanel again;
     QVERIFY(!path(again)[2]->isExpanded());
     QVERIFY(path(again)[1]->isExpanded());
+}
+
+void tst_StatisticsPanel::searchFindsRowsInCollapsedBranches()
+{
+    StatisticsPanel panel;
+    auto* tree = panel.findChild<QTreeWidget*>();
+    auto* edit = panel.findChild<FilterEdit*>();
+    QVERIFY(tree && edit);
+    tree->collapseAll();
+    QTreeWidgetItem* servers = topLevelNamed(tree, QStringLiteral("Servers"));
+    QTreeWidgetItem* transfer = topLevelNamed(tree, QStringLiteral("Transfer"));
+    QTreeWidgetItem* memory = topLevelNamed(tree, QStringLiteral("Memory"));
+    QTreeWidgetItem* clients = topLevelNamed(tree, QStringLiteral("Clients"));
+    QVERIFY(servers && transfer && memory && clients);
+    servers->setExpanded(true);
+    QTreeWidgetItem* records = childNamed(servers, QStringLiteral("Records"));
+    QVERIFY(records);
+    const QString all = panel.treeText(false);
+
+    // a row two levels down: its branches open, everything else goes
+    edit->setText(QStringLiteral("most WORKING"));
+    QVERIFY(!servers->isHidden() && !records->isHidden() && records->isExpanded());
+    for (int i = 0; i < records->childCount(); ++i)
+        QCOMPARE(records->child(i)->isHidden(), i != 0);
+    QVERIFY(childNamed(servers, QStringLiteral("Failed Servers:"))->isHidden());
+    QVERIFY(transfer->isHidden());
+    QVERIFY(!panel.treeText(true).contains(transfer->text(0)));
+    QCOMPARE(panel.treeText(false), all);   // "all" stays all
+
+    // a refresh keeps the filter, and a branch closed meanwhile
+    records->setExpanded(false);
+    panel.updateTree(QCborMap{{QStringLiteral("srvWorking"), 3}});
+    QCoreApplication::processEvents();
+    QVERIFY(transfer->isHidden() && !records->isExpanded());
+
+    // words of the path count too; the branch keeps its rows
+    edit->setText(QStringLiteral("servers records"));
+    QVERIFY(!records->isHidden());
+    QVERIFY(!records->child(2)->isHidden());
+
+    // labels only: a value finds nothing
+    panel.updateTree(QCborMap{{QStringLiteral("srvWorking"), 98765}, {QStringLiteral("bannedClients"), 98765}});
+    QVERIFY(panel.treeText(false).contains(QStringLiteral("98765")));
+    edit->setText(QStringLiteral("98765"));
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+        QVERIFY(tree->topLevelItem(i)->isHidden());
+
+    // rows absent for another reason are never shown, and come back once there
+    edit->setText(QStringLiteral("heap"));
+    QVERIFY(memory->isHidden());
+    panel.updateTree(QCborMap{{QStringLiteral("memHeapInUse"), 1024}, {QStringLiteral("memHeapCommitted"), 4096}});
+    QCoreApplication::processEvents();
+    QVERIFY(!memory->isHidden() && memory->isExpanded());
+    QVERIFY(!childNamed(memory, QStringLiteral("Heap:"))->isHidden());
+
+    // the rebuilt software rows are filtered as well
+    const QCborMap software{{QStringLiteral("knownClients"), 5},
+        {QStringLiteral("clientSoftwareStats"), QCborArray{QCborMap{
+            {QStringLiteral("n"), QStringLiteral("eMule")}, {QStringLiteral("c"), 5},
+            {QStringLiteral("v"), QCborArray{QCborMap{{QStringLiteral("l"), QStringLiteral("v0.77")},
+                                                      {QStringLiteral("c"), 5}}}}}}}};
+    panel.updateTree(software);
+    edit->setText(QStringLiteral("v0.77"));
+    for (int round = 0; round < 2; ++round) {
+        QTreeWidgetItem* soft = childNamed(clients, QStringLiteral("Client Software"));
+        QVERIFY(clients->isExpanded() && soft->isExpanded() && soft->child(0)->isExpanded());
+        QVERIFY(!soft->child(0)->child(0)->isHidden());
+        QVERIFY(soft->child(1)->isHidden());
+        panel.updateTree(software);
+        QCoreApplication::processEvents();
+    }
+
+    // cleared: all rows and the expansion are back, nothing of it was remembered
+    edit->clear();
+    QVERIFY(!transfer->isHidden() && !transfer->isExpanded());
+    QVERIFY(servers->isExpanded() && !records->isExpanded());
+    QVERIFY(!clients->isExpanded() && !memory->isExpanded());
+    StatisticsPanel again;
+    auto* tree2 = again.findChild<QTreeWidget*>();
+    QVERIFY(topLevelNamed(tree2, QStringLiteral("Servers"))->isExpanded());
+    QVERIFY(!topLevelNamed(tree2, QStringLiteral("Clients"))->isExpanded());
+    QVERIFY(!topLevelNamed(tree2, QStringLiteral("Memory"))->isExpanded());
 }
 
 void tst_StatisticsPanel::previewTrafficIsNeitherOverheadNorRate()

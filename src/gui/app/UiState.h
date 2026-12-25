@@ -7,6 +7,7 @@
 /// layout data in memory.  Reads/writes its own file so the daemon
 /// cannot clobber GUI-only state when it saves preferences.yml.
 
+#include <functional>
 #include <QByteArray>
 #include <QColor>
 #include <QHeaderView>
@@ -78,7 +79,8 @@ public:
 
     /// Restore stats tree expansion state, connect to auto-capture on expand/collapse.
     /// Tracks root and first-level sub-items only.
-    void bindStatsTree(QTreeWidget* tree);
+    /// While @p paused returns true, expanding and collapsing is not remembered.
+    void bindStatsTree(QTreeWidget* tree, std::function<bool()> paused = {});
 
     /// Restore a header view's column widths/sort order, connect it to auto-update.
     /// Also installs a selection guard on the owning view (see guardSelectionOnReset).

@@ -1731,7 +1731,7 @@ Trust the new certificate?</source>
         <translation>Проверить</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/StatisticsPanel.cpp" line="+365"/>
+        <location filename="../src/gui/panels/StatisticsPanel.cpp" line="+373"/>
         <source>Total Overhead (Packets): 0 Bytes (0)</source>
         <translation>Всего служебного трафика (пакетов): 0 байт (0)</translation>
     </message>
@@ -33724,12 +33724,12 @@ ED2K хеш:	%2
 <context>
     <name>eMule::SharedFilesPanel</name>
     <message>
-        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+950"/>
+        <location filename="../src/gui/panels/SharedFilesPanel.cpp" line="+953"/>
         <source>Shared Files (0)</source>
         <translation>Файлы обмена (0)</translation>
     </message>
     <message>
-        <location line="-542"/>
+        <location line="-545"/>
         <source>All</source>
         <translation>Все</translation>
     </message>
@@ -33739,13 +33739,13 @@ ED2K хеш:	%2
     </message>
     <message>
         <location line="+148"/>
-        <location line="+1903"/>
+        <location line="+1949"/>
         <location line="+668"/>
         <source>Open Folder</source>
         <translation>Открыть папку</translation>
     </message>
     <message>
-        <location line="-2558"/>
+        <location line="-2604"/>
         <source>Rename...</source>
         <translation>Переименовать...</translation>
     </message>
@@ -33756,59 +33756,59 @@ ED2K хеш:	%2
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2543"/>
+        <location line="+2589"/>
         <source>Delete From Disk</source>
         <translation>Удалить с диска</translation>
     </message>
     <message>
-        <location line="-2528"/>
+        <location line="-2574"/>
         <source>Unshare</source>
         <translation>Убрать из обмена</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+2523"/>
+        <location line="+2569"/>
         <source>Priority (Upload)</source>
         <translation>Приоритет (отдача)</translation>
     </message>
     <message>
-        <location line="-2508"/>
-        <location line="+2525"/>
+        <location line="-2554"/>
+        <location line="+2571"/>
         <source>Very Low</source>
         <translation>Очень низкий</translation>
     </message>
     <message>
-        <location line="-2524"/>
-        <location line="+2525"/>
+        <location line="-2570"/>
+        <location line="+2571"/>
         <source>Low</source>
         <translation>Низкий</translation>
     </message>
     <message>
-        <location line="-2524"/>
-        <location line="+2525"/>
+        <location line="-2570"/>
+        <location line="+2571"/>
         <source>Normal</source>
         <translation>Нормальный</translation>
     </message>
     <message>
-        <location line="-2524"/>
-        <location line="+2525"/>
+        <location line="-2570"/>
+        <location line="+2571"/>
         <source>High</source>
         <translation>Высокий</translation>
     </message>
     <message>
-        <location line="-2524"/>
-        <location line="+2525"/>
+        <location line="-2570"/>
+        <location line="+2571"/>
         <source>Release</source>
         <translation>Релиз</translation>
     </message>
     <message>
-        <location line="-2523"/>
-        <location line="+2524"/>
+        <location line="-2569"/>
+        <location line="+2570"/>
         <source>Auto</source>
         <translation>Авто</translation>
     </message>
     <message>
-        <location line="-2467"/>
+        <location line="-2513"/>
         <source>Collection</source>
         <translation>Коллекция</translation>
     </message>
@@ -33822,12 +33822,12 @@ ED2K хеш:	%2
         <translation type="vanished">Создать набор ed3k...</translation>
     </message>
     <message>
-        <location line="+1722"/>
+        <location line="+1768"/>
         <source>Publish New Version...</source>
         <translation>Опубликовать новую версию...</translation>
     </message>
     <message>
-        <location line="-1711"/>
+        <location line="-1757"/>
         <source>Modify Collection...</source>
         <translation>Изменить коллекцию...</translation>
     </message>
@@ -33862,12 +33862,12 @@ ED2K хеш:	%2
     </message>
     <message>
         <location line="+42"/>
-        <location line="+2370"/>
+        <location line="+2416"/>
         <source>eD2K Links...</source>
         <translation>eD2K ссылки...</translation>
     </message>
     <message>
-        <location line="-2347"/>
+        <location line="-2393"/>
         <source>Move to Anonymous ed3k Key...</source>
         <translation>Перенести на анонимный ключ ed3k...</translation>
     </message>
@@ -33878,23 +33878,23 @@ ED2K хеш:	%2
     </message>
     <message>
         <location line="+21"/>
-        <location line="+1683"/>
+        <location line="+1729"/>
         <location line="+685"/>
         <source>Create Torrent...</source>
         <translation>Создать торрент...</translation>
     </message>
     <message>
-        <location line="-2335"/>
+        <location line="-2381"/>
         <source>&amp;Web Services</source>
         <translation>&amp;Веб-сервисы</translation>
     </message>
     <message>
-        <location line="+187"/>
+        <location line="+198"/>
         <source>My ed3k Folders</source>
         <translation>Мои папки ed3k</translation>
     </message>
     <message numerus="yes">
-        <location line="+2214"/>
+        <location line="+2249"/>
         <source>%n file(s) were not moved: %1</source>
         <translation>
             <numerusform>%n файл не перемещён: %1</numerusform>
@@ -33918,7 +33918,7 @@ ED2K хеш:	%2
         <translation>Удаляет торрент из списка торрентов и прекращает раздачу. Файлы остаются на диске и в общих файлах.</translation>
     </message>
     <message>
-        <location line="-2627"/>
+        <location line="-2673"/>
         <source>Add To IRC Clipboard</source>
         <translation>Добавить в буфер обмена IRC</translation>
     </message>
@@ -33954,30 +33954,30 @@ ED2K хеш:	%2
     </message>
     <message>
         <location line="+17"/>
-        <location line="+2802"/>
+        <location line="+2848"/>
         <source>Share as ed3k Folder...</source>
         <translation>Поделиться как папкой ed3k...</translation>
     </message>
     <message>
-        <location line="-2700"/>
-        <location line="+2384"/>
+        <location line="-2746"/>
+        <location line="+2430"/>
         <source>&amp;Details...</source>
         <translation>&amp;Детали...</translation>
     </message>
     <message>
-        <location line="-2377"/>
-        <location line="+2380"/>
+        <location line="-2423"/>
+        <location line="+2426"/>
         <source>Comm&amp;ents...</source>
         <translation>Комме&amp;нтарии...</translation>
     </message>
     <message>
-        <location line="-2370"/>
-        <location line="+2373"/>
+        <location line="-2416"/>
+        <location line="+2419"/>
         <source>Copy eD2K &amp;Links</source>
         <translation>&amp;Копировать eD2K ссылки</translation>
     </message>
     <message>
-        <location line="-2298"/>
+        <location line="-2344"/>
         <source>Find...</source>
         <translation>Найти...</translation>
     </message>
@@ -33986,12 +33986,12 @@ ED2K хеш:	%2
         <translation type="vanished">Веб-сервисы</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+92"/>
         <source>Waiting for disk...</source>
         <translation>Ожидание диска...</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+24"/>
         <source>Files by the network they came from. &quot;eD2K + ed3k&quot; also holds the files you shared yourself.</source>
         <translation>Файлы по сети, из которой они получены. «eD2K + ed3k» включает и файлы, которые вы открыли сами.</translation>
     </message>
@@ -34041,17 +34041,17 @@ ED2K хеш:	%2
     </message>
     <message>
         <location line="+6"/>
-        <location line="+2551"/>
+        <location line="+2586"/>
         <source>Hashing</source>
         <translation>Хеширование</translation>
     </message>
     <message>
-        <location line="-2547"/>
+        <location line="-2582"/>
         <source>All Directories</source>
         <translation>Все папки</translation>
     </message>
     <message>
-        <location line="+269"/>
+        <location line="+264"/>
         <source>Current Session</source>
         <translation>Текущая сессия</translation>
     </message>
@@ -34156,17 +34156,17 @@ ED2K хеш:	%2
     </message>
     <message>
         <location line="+16"/>
-        <location line="+586"/>
+        <location line="+626"/>
         <source>Requires a hostname configured in Preferences, or a public IPv6</source>
         <translation>Требуется имя хоста, заданное в настройках, или публичный IPv6</translation>
     </message>
     <message>
-        <location line="-582"/>
+        <location line="-622"/>
         <source>eD2K Links</source>
         <translation>eD2K ссылки</translation>
     </message>
     <message>
-        <location line="+228"/>
+        <location line="+268"/>
         <source>Shared Files (%1, Hashing %2, paused)</source>
         <translation>Файлы обмена (%1, хеширование %2, приостановлено)</translation>
     </message>
@@ -34496,7 +34496,7 @@ They are then published with this node&apos;s address: anyone can see that this 
 <context>
     <name>eMule::SharedHashingView</name>
     <message>
-        <location filename="../src/gui/panels/SharedHashingView.cpp" line="+80"/>
+        <location filename="../src/gui/panels/SharedHashingView.cpp" line="+81"/>
         <source>Hashing</source>
         <translation>Хеширование</translation>
     </message>
@@ -34956,43 +34956,48 @@ They are then published with this node&apos;s address: anyone can see that this 
 <context>
     <name>eMule::StatisticsPanel</name>
     <message>
-        <location filename="../src/gui/panels/StatisticsPanel.cpp" line="-177"/>
-        <location line="+116"/>
+        <location filename="../src/gui/panels/StatisticsPanel.cpp" line="-184"/>
+        <location line="+123"/>
         <source>Average (%1 mins)</source>
         <translation>Среднее (%1 мин.)</translation>
     </message>
     <message>
-        <location line="-88"/>
-        <location line="+112"/>
+        <location line="-95"/>
+        <location line="+119"/>
         <source>Active connections (1:%1)</source>
         <translation>Активные соединения (1:%1)</translation>
     </message>
     <message>
-        <location line="-59"/>
+        <location line="-66"/>
         <source>Statistics Tree</source>
         <translation>Дерево статистики</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+1220"/>
+        <location line="+1228"/>
         <source>Statistics last reset: %1</source>
         <translation>Последний сброс статистики: %1</translation>
     </message>
     <message>
-        <location line="-1220"/>
-        <location line="+347"/>
-        <location line="+695"/>
+        <location line="-1228"/>
+        <location line="+354"/>
+        <location line="+696"/>
         <location line="+167"/>
         <location line="+8"/>
         <location line="+67"/>
         <location line="+70"/>
         <location line="+351"/>
-        <location line="+1151"/>
+        <location line="+1152"/>
         <source>Unknown</source>
         <translation>Неизвестно</translation>
     </message>
     <message>
-        <location line="-2829"/>
+        <location line="-2843"/>
+        <source>Search</source>
+        <translation>Поиск</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <location line="+13"/>
         <source>Session average</source>
         <translation>Среднее за сессию</translation>
@@ -35005,12 +35010,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="-11"/>
-        <location line="+2595"/>
+        <location line="+2597"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-2591"/>
+        <location line="-2593"/>
         <location line="+12"/>
         <source>Hoster proxy</source>
         <translation>Прокси хостера</translation>
@@ -35062,46 +35067,46 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+820"/>
+        <location line="+821"/>
         <location line="+45"/>
-        <location line="+1258"/>
+        <location line="+1259"/>
         <source>Waiting...</source>
         <translation>Ожидание...</translation>
     </message>
     <message>
-        <location line="-2122"/>
-        <location line="+755"/>
+        <location line="-2124"/>
+        <location line="+756"/>
         <source>Session UL:DL Ratio: %1</source>
         <translation>Соотношение От:Пр сессии: %1</translation>
     </message>
     <message>
-        <location line="-753"/>
-        <location line="+755"/>
+        <location line="-754"/>
+        <location line="+756"/>
         <source>Session UL:DL Ratio (Friends UL excluded): %1</source>
         <translation>Соотношение От:Пр сессии (без От друзьям): %1</translation>
     </message>
     <message>
-        <location line="-754"/>
-        <location line="+756"/>
+        <location line="-755"/>
+        <location line="+757"/>
         <source>Cumulative UL:DL Ratio: %1</source>
         <translation>Суммарное соотношение От:Пр: %1</translation>
     </message>
     <message>
-        <location line="-753"/>
+        <location line="-754"/>
         <location line="+165"/>
         <location line="+39"/>
-        <location line="+457"/>
-        <location line="+2227"/>
+        <location line="+458"/>
+        <location line="+2228"/>
         <source>Uploads</source>
         <translation>Отдача</translation>
     </message>
     <message>
-        <location line="-2884"/>
+        <location line="-2886"/>
         <location line="+67"/>
         <location line="+83"/>
         <location line="+82"/>
         <location line="+43"/>
-        <location line="+1919"/>
+        <location line="+1921"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -35111,7 +35116,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Сессия</translation>
     </message>
     <message>
-        <location line="-2870"/>
+        <location line="-2872"/>
         <location line="+35"/>
         <source>Uploaded Data: 0 Bytes</source>
         <translation>Отданные данные: 0 байт</translation>
@@ -35122,12 +35127,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+32"/>
         <location line="+43"/>
         <location line="+140"/>
-        <location line="+393"/>
+        <location line="+394"/>
         <source>Clients</source>
         <translation>Клиенты</translation>
     </message>
     <message>
-        <location line="-640"/>
+        <location line="-641"/>
         <location line="+35"/>
         <location line="+32"/>
         <location line="+43"/>
@@ -35140,12 +35145,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+32"/>
         <location line="+43"/>
         <location line="+145"/>
-        <location line="+388"/>
+        <location line="+389"/>
         <source>Port</source>
         <translation>Порт</translation>
     </message>
     <message>
-        <location line="-642"/>
+        <location line="-643"/>
         <location line="+35"/>
         <location line="+32"/>
         <location line="+43"/>
@@ -35163,12 +35168,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-109"/>
         <location line="+35"/>
-        <location line="+616"/>
+        <location line="+617"/>
         <source>Data Source</source>
         <translation>Источник данных</translation>
     </message>
     <message>
-        <location line="-650"/>
+        <location line="-651"/>
         <location line="+35"/>
         <source>Complete File: 0 Bytes</source>
         <translation>Загруженный файл: 0 байт</translation>
@@ -35187,14 +35192,14 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+6"/>
         <location line="+28"/>
-        <location line="+615"/>
+        <location line="+616"/>
         <location line="+141"/>
         <location line="+45"/>
         <source>Upload Sessions</source>
         <translation>Сеансы отдачи</translation>
     </message>
     <message>
-        <location line="-824"/>
+        <location line="-825"/>
         <location line="+28"/>
         <source>Average Upload Per Session: 0 Bytes</source>
         <translation>Средняя отдача за сеанс: 0 байт</translation>
@@ -35211,7 +35216,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+80"/>
         <location line="+53"/>
         <location line="+32"/>
-        <location line="+1924"/>
+        <location line="+1926"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -35221,18 +35226,18 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Суммарное</translation>
     </message>
     <message>
-        <location line="-2815"/>
+        <location line="-2817"/>
         <location line="+105"/>
         <location line="+38"/>
-        <location line="+466"/>
-        <location line="+1576"/>
+        <location line="+467"/>
+        <location line="+1577"/>
         <location line="+184"/>
         <location line="+456"/>
         <source>Downloads</source>
         <translation>Приём</translation>
     </message>
     <message>
-        <location line="-2818"/>
+        <location line="-2820"/>
         <location line="+43"/>
         <source>Downloaded Data: 0 Bytes</source>
         <translation>Принятые данные: 0 байт</translation>
@@ -35256,14 +35261,14 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+3"/>
         <location line="+34"/>
-        <location line="+554"/>
+        <location line="+555"/>
         <location line="+282"/>
         <location line="+10"/>
         <source>Download Sessions</source>
         <translation>Сеансы приёма</translation>
     </message>
     <message>
-        <location line="-875"/>
+        <location line="-876"/>
         <location line="+34"/>
         <source>Average Download Per Session: 0 Bytes</source>
         <translation>Средний приём за сеанс: 0 байт</translation>
@@ -35300,7 +35305,7 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+7"/>
         <location line="+40"/>
-        <location line="+1945"/>
+        <location line="+1947"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -35308,15 +35313,15 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Основные</translation>
     </message>
     <message>
-        <location line="-2255"/>
+        <location line="-2257"/>
         <location line="+40"/>
-        <location line="+841"/>
+        <location line="+842"/>
         <location line="+33"/>
         <source>Reconnects: %1</source>
         <translation>Соединений заново: %1</translation>
     </message>
     <message>
-        <location line="-906"/>
+        <location line="-907"/>
         <source>Upload Speed: 0 KB/s</source>
         <translation>Скорость отдачи: 0 KB/s</translation>
     </message>
@@ -35358,12 +35363,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-29"/>
         <location line="+35"/>
-        <location line="+2138"/>
+        <location line="+2140"/>
         <source>NAT Traversal</source>
         <translation>Обход NAT</translation>
     </message>
     <message>
-        <location line="-2154"/>
+        <location line="-2156"/>
         <source>Average Upload Rate: 0 KB/s</source>
         <translation>Средняя скорость отдачи: 0 KB/s</translation>
     </message>
@@ -35379,13 +35384,13 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+864"/>
+        <location line="+865"/>
         <location line="+5"/>
         <source>Statistics Last Reset: %1</source>
         <translation>Последний сброс статистики: %1</translation>
     </message>
     <message>
-        <location line="-867"/>
+        <location line="-868"/>
         <source>Time Since Last Reset: -</source>
         <translation>Прошло с момента сброса статистики: -</translation>
     </message>
@@ -35440,12 +35445,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2398"/>
+        <location line="+2400"/>
         <source>Network</source>
         <translation>Сеть</translation>
     </message>
     <message>
-        <location line="-2392"/>
+        <location line="-2394"/>
         <source>Low ID: 0 (0.0%)</source>
         <translation>Low ID: 0 (0.0%)</translation>
     </message>
@@ -35476,12 +35481,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2367"/>
+        <location line="+2369"/>
         <source>By Country</source>
         <translation>По странам</translation>
     </message>
     <message>
-        <location line="-2366"/>
+        <location line="-2368"/>
         <source>Clients by the country of the address they connected from.</source>
         <translation>Клиенты по стране адреса, с которого они соединились.</translation>
     </message>
@@ -35543,12 +35548,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1030"/>
+        <location line="+1031"/>
         <source>Number of Shared Files: %1</source>
         <translation>Число файлов обмена: %1</translation>
     </message>
     <message>
-        <location line="-1017"/>
+        <location line="-1018"/>
         <source>Disk Space</source>
         <translation>Дисковое пространство</translation>
     </message>
@@ -35628,7 +35633,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Вся память кучи, которую сейчас занимает ed3k, включая хеши блоков и записи Kad.</translation>
     </message>
     <message>
-        <location line="+229"/>
+        <location line="+230"/>
         <source>Projected Averages</source>
         <translation>Предвидимые значения</translation>
     </message>
@@ -35757,12 +35762,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+68"/>
         <location line="+74"/>
-        <location line="+1327"/>
+        <location line="+1328"/>
         <source>Uploaded Data: %1</source>
         <translation>Отданные данные: %1</translation>
     </message>
     <message>
-        <location line="-1390"/>
+        <location line="-1391"/>
         <location line="+73"/>
         <location line="+69"/>
         <location line="+99"/>
@@ -35849,14 +35854,14 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+80"/>
         <location line="+99"/>
-        <location line="+1158"/>
+        <location line="+1159"/>
         <location line="+80"/>
         <location line="+186"/>
         <source>Downloaded Data: %1</source>
         <translation>Принятые данные: %1</translation>
     </message>
     <message>
-        <location line="-1505"/>
+        <location line="-1506"/>
         <source>Active Downloads (chunks): %1</source>
         <translation>Активно на приём (части): %1</translation>
     </message>
@@ -35960,13 +35965,13 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+5"/>
         <location line="+61"/>
-        <location line="+1152"/>
+        <location line="+1153"/>
         <location line="+85"/>
         <source>Completed Downloads: %1</source>
         <translation>Завершённые загрузки: %1</translation>
     </message>
     <message>
-        <location line="-1287"/>
+        <location line="-1288"/>
         <location line="+10"/>
         <source>Average Download Per Session: %1</source>
         <translation>Средний приём за сеанс: %1</translation>
@@ -36035,28 +36040,28 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1080"/>
+        <location line="+1081"/>
         <location line="+182"/>
         <source>Upload Speed: %1</source>
         <translation>Скорость отдачи: %1</translation>
     </message>
     <message>
-        <location line="-1261"/>
+        <location line="-1262"/>
         <location line="+17"/>
-        <location line="+1066"/>
+        <location line="+1067"/>
         <location line="+180"/>
         <source>Max Upload Rate: %1</source>
         <translation>Макс. скорость отдачи: %1</translation>
     </message>
     <message>
-        <location line="-1262"/>
+        <location line="-1263"/>
         <location line="+17"/>
         <source>Max Average Upload Rate: %1</source>
         <translation>Макс. средняя скорость отдачи: %1</translation>
     </message>
     <message>
         <location line="-16"/>
-        <location line="+1076"/>
+        <location line="+1077"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36064,9 +36069,9 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Скорость приёма: %1</translation>
     </message>
     <message>
-        <location line="-1347"/>
+        <location line="-1348"/>
         <location line="+17"/>
-        <location line="+1061"/>
+        <location line="+1062"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36074,21 +36079,21 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Макс. скорость приёма: %1</translation>
     </message>
     <message>
-        <location line="-1348"/>
+        <location line="-1349"/>
         <location line="+17"/>
         <source>Max Average Download Rate: %1</source>
         <translation>Макс. средняя скорость приёма: %1</translation>
     </message>
     <message>
         <location line="-5"/>
-        <location line="+1066"/>
+        <location line="+1067"/>
         <location line="+180"/>
         <source>Average Upload Rate: %1</source>
         <translation>Средняя скорость отдачи: %1</translation>
     </message>
     <message>
-        <location line="-1243"/>
-        <location line="+1061"/>
+        <location line="-1244"/>
+        <location line="+1062"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36096,7 +36101,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Средняя скорость приёма: %1</translation>
     </message>
     <message>
-        <location line="-1319"/>
+        <location line="-1320"/>
         <location line="+5"/>
         <source>Time Since Last Reset: %1</source>
         <translation>Прошло с момента сброса статистики: %1</translation>
@@ -36115,15 +36120,15 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-18"/>
         <location line="+20"/>
-        <location line="+1008"/>
+        <location line="+1009"/>
         <location line="+180"/>
         <source>Upload Time: %1 %2</source>
         <translation>Время отдачи: %1 %2</translation>
     </message>
     <message>
-        <location line="-1206"/>
+        <location line="-1207"/>
         <location line="+20"/>
-        <location line="+1005"/>
+        <location line="+1006"/>
         <location line="+84"/>
         <location line="+96"/>
         <location line="+89"/>
@@ -36131,7 +36136,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Время приёма: %1 %2</translation>
     </message>
     <message>
-        <location line="-1292"/>
+        <location line="-1293"/>
         <source>Current Server Duration: %1 %2</source>
         <translation>Соединён с текущим сервером: %1 %2</translation>
     </message>
@@ -36284,20 +36289,20 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+10"/>
-        <location line="+1114"/>
+        <location line="+1115"/>
         <source>Number of Downloads: %1</source>
         <translation>Число загрузок: %1</translation>
     </message>
     <message>
-        <location line="-1113"/>
-        <location line="+806"/>
+        <location line="-1114"/>
+        <location line="+807"/>
         <location line="+97"/>
         <location line="+218"/>
         <source>Total Size of Downloads: %1</source>
         <translation>Общий размер загрузок: %1</translation>
     </message>
     <message>
-        <location line="-1120"/>
+        <location line="-1121"/>
         <source>Total Completed Size: %1 (%2%)</source>
         <translation>Всего загружено: %1 (%2%)</translation>
     </message>
@@ -36679,7 +36684,7 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>eMule Qt v%1 %2 [%3]</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+167"/>
         <source>Connected Peers: %1</source>
         <translation>Подключённые пиры: %1</translation>
     </message>
@@ -36756,9 +36761,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>Ошибка: %1</translation>
     </message>
     <message>
-        <location line="-2364"/>
+        <location line="-2366"/>
         <location line="+13"/>
-        <location line="+2265"/>
+        <location line="+2267"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
@@ -37183,9 +37188,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>Запросов в очереди: %1</translation>
     </message>
     <message>
-        <location line="-2452"/>
+        <location line="-2454"/>
         <location line="+13"/>
-        <location line="+2446"/>
+        <location line="+2448"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -37281,8 +37286,8 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>Завершено: %1</translation>
     </message>
     <message>
-        <location line="-2361"/>
-        <location line="+2373"/>
+        <location line="-2363"/>
+        <location line="+2375"/>
         <source>Hoster</source>
         <translation>Хостер</translation>
     </message>
@@ -37344,7 +37349,7 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>Макс. контактов: %1</translation>
     </message>
     <message>
-        <location line="-988"/>
+        <location line="-989"/>
         <source>ed3k Block Hashes: %1 of %2</source>
         <translation>Хеши блоков ed3k: %1 из %2</translation>
     </message>
@@ -37375,7 +37380,7 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>Копировать выделенную секцию (развёрнутую)</translation>
     </message>
     <message>
-        <location line="+447"/>
+        <location line="+448"/>
         <source>From Hoster Proxies: %1 %2</source>
         <translation>От прокси хостеров: %1 %2</translation>
     </message>
@@ -37793,12 +37798,12 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>HTTP Cache</translation>
     </message>
     <message>
-        <location line="-1288"/>
+        <location line="-1289"/>
         <location line="+55"/>
         <location line="+1"/>
         <location line="+1"/>
         <location line="+11"/>
-        <location line="+1296"/>
+        <location line="+1297"/>
         <source>n/a</source>
         <translation>н/д</translation>
     </message>

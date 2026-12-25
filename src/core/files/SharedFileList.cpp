@@ -3392,13 +3392,14 @@ bool SharedFileList::canPublishToKad()
 // Not MFC, which starts one store per KADEMLIAPUBLISHTIME into 3 slots whatever the
 // share size. A store search holds its slot some 25 s, so that keeps under 3,000
 // files inside the KADEMLIAREPUBLISHTIMES window; the rest of a large share is
-// published late or expired. The pace follows the share instead, up to 2 starts/s.
+// published late or expired. The pace follows the share instead, one start/s per
+// 18,000 files, up to 3 (54,000 files in 5 h) in 90 slots.
 // Other nodes see no more of us per file: a search sends one PUBLISH_SOURCE_REQ to
-// the ~10 nodes nearest that hash (their limit: 2-3/min per sender), and at 2
-// lookups/s a routing-table contact gets about 1 KADEMLIA2_REQ/min against 10/min.
+// the ~10 nodes nearest that hash (their limit: 2-3/min per sender). First hops go
+// to our own contacts; kad::OutboundGuard keeps each under its KADEMLIA2_REQ limit.
 SharedFileList::PublishBudget SharedFileList::sourcePublishBudget(int sharedFiles)
 {
-    return publishBudget(sharedFiles, KADEMLIAREPUBLISHTIMES, 30, KADEMLIATOTALSTORESRC);
+    return publishBudget(sharedFiles, KADEMLIAREPUBLISHTIMES, 30, KADEMLIATOTALSTORESRC, 3, 90);
 }
 
 // Not MFC, which looks at one keyword per KADEMLIAPUBLISHTIME, due or not, into 3
@@ -3409,7 +3410,7 @@ SharedFileList::PublishBudget SharedFileList::sourcePublishBudget(int sharedFile
 // PUBLISH_KEY_REQ per node against their limit of 4/min per sender.
 SharedFileList::PublishBudget SharedFileList::keywordPublishBudget(int units)
 {
-    return publishBudget(units, KADEMLIAREPUBLISHTIMEK, 60, KADEMLIATOTALSTOREKEY);
+    return publishBudget(units, KADEMLIAREPUBLISHTIMEK, 60, KADEMLIATOTALSTOREKEY, 2, 60);
 }
 
 // MFC SharedFileList.cpp:1314-1329, paced by sourcePublishBudget().
@@ -3576,9 +3577,9 @@ QString SharedFileList::pseudoDirName(const ShareRules& rules, const QString& di
 }
 
 SharedFileList::PublishBudget SharedFileList::publishBudget(int units, time_t republishSecs,
-                                                            time_t slotHoldSecs, uint32 minSearches)
+                                                            time_t slotHoldSecs, uint32 minSearches,
+                                                            int maxStarts, uint32 maxSlots)
 {
-    constexpr uint32 kMaxSlots = 60;
     const int work = std::max(units, 0);
     const int perSlot = static_cast<int>(republishSecs / slotHoldSecs);
     // What one start per KADEMLIAPUBLISHTIME keeps current
@@ -3587,10 +3588,12 @@ SharedFileList::PublishBudget SharedFileList::publishBudget(int units, time_t re
     PublishBudget budget{1, KADEMLIAPUBLISHTIME, minSearches};
     if (work > mfcPace) {
         budget.spacingSecs = 1;
-        budget.startsPerProbe = work > 2 * mfcPace ? 2 : 1;
+        // One start/s keeps republishSecs publishes current
+        const int perStart = static_cast<int>(republishSecs);
+        budget.startsPerProbe = std::min((work + perStart - 1) / perStart, maxStarts);
     }
     budget.maxSearches = std::clamp(static_cast<uint32>((work + perSlot - 1) / perSlot),
-                                    minSearches, kMaxSlots);
+                                    minSearches, maxSlots);
     return budget;
 }
 

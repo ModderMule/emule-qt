@@ -7,6 +7,7 @@
 #include "app/IpcClient.h"
 #include "app/UiState.h"
 #include "app/SkinColors.h"
+#include "controls/FilterEdit.h"
 #include "controls/StatsGraph.h"
 #include "prefs/NewsServer.h"
 #include "prefs/Preferences.h"
@@ -295,6 +296,13 @@ void StatisticsPanel::setupUi()
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_tree, &QTreeWidget::customContextMenuRequested,
             this, &StatisticsPanel::onContextMenu);
+
+    // Search over every row label, also inside collapsed branches
+    m_treeFilter = new TreeBranchFilter(m_tree);
+    auto* searchEdit = new FilterEdit(treeContainer);
+    searchEdit->setPlaceholderText(tr("Search"));
+    connect(searchEdit, &FilterEdit::filterChanged, m_treeFilter, &TreeBranchFilter::set);
+    treeLayout->addWidget(searchEdit);
 
     treeLayout->addWidget(m_tree);
     m_hSplitter->addWidget(treeContainer);
@@ -734,7 +742,7 @@ void StatisticsPanel::buildTree()
     m_itemTotalDownNeeded = new QTreeWidgetItem(totalDown);
     for (auto& item : m_itemSaveFolderSpace) {
         item = new QTreeWidgetItem(totalDown);
-        item->setHidden(true);
+        m_treeFilter->setRowAbsent(item, true);
     }
 
     // ===== Memory ===== (not in MFC)
@@ -746,7 +754,7 @@ void StatisticsPanel::buildTree()
     m_itemMemHeap = new QTreeWidgetItem(memory);
     m_itemMemHeap->setToolTip(0, tr("Heap memory handed out to the core and ed3k, and what the heap holds from "
                                     "the system. A big gap means freed memory not given back yet."));
-    m_itemMemHeap->setHidden(true);
+    m_treeFilter->setRowAbsent(m_itemMemHeap, true);
     m_itemMemUpload = new QTreeWidgetItem(memory);
     m_itemMemUpload->setToolTip(0, tr("File data read for eD2K upload slots and not sent yet."));
     m_itemMemReadAhead = new QTreeWidgetItem(memory);
@@ -774,9 +782,9 @@ void StatisticsPanel::buildTree()
     m_itemMemEd3kRecords->setToolTip(0, tr("Records ed3k Kad stores for other nodes."));
     m_itemMemEd3kHeap = new QTreeWidgetItem(memory);
     m_itemMemEd3kHeap->setToolTip(0, tr("All heap memory ed3k holds now, block hashes and Kad records included."));
-    m_itemMemEd3kHashes->setHidden(true);
-    m_itemMemEd3kRecords->setHidden(true);
-    m_itemMemEd3kHeap->setHidden(true);
+    m_treeFilter->setRowAbsent(m_itemMemEd3kHashes, true);
+    m_treeFilter->setRowAbsent(m_itemMemEd3kRecords, true);
+    m_treeFilter->setRowAbsent(m_itemMemEd3kHeap, true);
 
     // ===== Kademlia ===== (not in MFC, which shows Kad only as overhead lines)
     buildKademliaBranch(detailIcon, cumulativeIcon);
@@ -797,7 +805,8 @@ void StatisticsPanel::buildTree()
     // Rows created empty get their wording from the one place that formats them.
     updateTree({});
 
-    theUiState.bindStatsTree(m_tree);
+    // branches the search opens are not the user's choice: not remembered
+    theUiState.bindStatsTree(m_tree, [this] { return m_treeFilter->opensBranches(); });
 }
 
 // ---------------------------------------------------------------------------
@@ -824,7 +833,7 @@ void StatisticsPanel::requestStats()
         if (!resp.isValid())
             return;   // dropped: leave the branch on screen, like the rest of the tree
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0)) {
-            m_itemUsenet->setHidden(true);
+            m_treeFilter->setRowAbsent(m_itemUsenet, true);
             return;
         }
         applyUsenetStats(resp.fieldMap(1));
@@ -835,7 +844,7 @@ void StatisticsPanel::requestStats()
         if (!resp.isValid())
             return;
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0)) {
-            m_itemBt->setHidden(true);   // a core built without BitTorrent
+            m_treeFilter->setRowAbsent(m_itemBt, true);   // a core built without BitTorrent
             return;
         }
         applyBtStats(resp.fieldMap(1));
@@ -846,7 +855,7 @@ void StatisticsPanel::requestStats()
         if (!resp.isValid())
             return;
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0)) {
-            m_itemHoster->setHidden(true);   // a core without ed3k, or from before the branch
+            m_treeFilter->setRowAbsent(m_itemHoster, true);   // a core without ed3k, or from before the branch
             return;
         }
         applyHosterStats(resp.fieldMap(1));
@@ -857,7 +866,7 @@ void StatisticsPanel::requestStats()
         if (!resp.isValid())
             return;
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0)) {
-            m_itemEd3k->setHidden(true);   // a daemon from before the branch
+            m_treeFilter->setRowAbsent(m_itemEd3k, true);   // a daemon from before the branch
             return;
         }
         applyEd3kStatus(resp.fieldMap(1));
@@ -868,7 +877,7 @@ void StatisticsPanel::requestStats()
         if (!resp.isValid())
             return;
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0)) {
-            m_itemKad->setHidden(true);   // a daemon from before the branch
+            m_treeFilter->setRowAbsent(m_itemKad, true);   // a daemon from before the branch
             return;
         }
         applyKadStats(resp.fieldMap(1));
@@ -880,7 +889,7 @@ void StatisticsPanel::requestStats()
             return;
         if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0)) {
             for (const ClientSeenItems& items : m_clientSeen)
-                items.scope->setHidden(true);   // a daemon from before the census
+                m_treeFilter->setRowAbsent(items.scope, true);   // a daemon from before the census
             return;
         }
         applyClientStats(resp.fieldMap(1));
@@ -1798,7 +1807,7 @@ void StatisticsPanel::updateTree(const QCborMap& stats)
             .arg(formatByteSize(cborInt(stats, QLatin1StringView("memDownloadBuffers")))));
         const qint64 heapUsed = cborInt(stats, QLatin1StringView("memHeapInUse"));
         const qint64 heapHeld = cborInt(stats, QLatin1StringView("memHeapCommitted"));
-        m_itemMemHeap->setHidden(heapHeld <= 0);
+        m_treeFilter->setRowAbsent(m_itemMemHeap, heapHeld <= 0);
         if (heapHeld > 0)
             m_itemMemHeap->setText(0, tr("Heap: %1 in use of %2 held").arg(formatByteSize(heapUsed), formatByteSize(heapHeld)));
         const auto setBytes = [&stats](QTreeWidgetItem* item, const QString& label, const char* key) {
@@ -1822,7 +1831,7 @@ void StatisticsPanel::updateTree(const QCborMap& stats)
         for (size_t i = 0; i < kKeys.size(); ++i) {
             const QCborMap folder = space.value(QLatin1StringView(kKeys[i])).toMap();
             QTreeWidgetItem* item = m_itemSaveFolderSpace[i];
-            item->setHidden(folder.isEmpty());
+            m_treeFilter->setRowAbsent(item, folder.isEmpty());
             if (folder.isEmpty())
                 continue;
             const QCborValue free = folder.value(QStringLiteral("free"));
@@ -1834,7 +1843,7 @@ void StatisticsPanel::updateTree(const QCborMap& stats)
 
 void StatisticsPanel::applyUsenetStats(const QCborMap& stats)
 {
-    m_itemUsenet->setHidden(false);
+    m_treeFilter->setRowAbsent(m_itemUsenet, false);
 
     const QCborMap usenet = stats.value(QStringLiteral("usenet")).toMap();
     const QCborMap indexer = stats.value(QStringLiteral("indexer")).toMap();
@@ -1886,7 +1895,7 @@ void StatisticsPanel::applyUsenetStats(const QCborMap& stats)
 
 void StatisticsPanel::applyBtStats(const QCborMap& stats)
 {
-    m_itemBt->setHidden(false);
+    m_treeFilter->setRowAbsent(m_itemBt, false);
 
     const QCborMap current = stats.value(QStringLiteral("current")).toMap();
 
@@ -1925,7 +1934,7 @@ void StatisticsPanel::applyBtStats(const QCborMap& stats)
 
 void StatisticsPanel::applyHosterStats(const QCborMap& stats)
 {
-    m_itemHoster->setHidden(false);
+    m_treeFilter->setRowAbsent(m_itemHoster, false);
 
     const QCborMap current = stats.value(QStringLiteral("current")).toMap();
 
@@ -1953,9 +1962,9 @@ void StatisticsPanel::applyEd3kStatus(const QCborMap& st)
     // a core without ed3k: no branch at all
     const QCborMap engine = st.value(QStringLiteral("stats")).toMap();
     const bool engineUp = st.value(QStringLiteral("available")).toBool() && !engine.isEmpty();
-    m_itemMemEd3kHashes->setHidden(!engineUp);
-    m_itemMemEd3kRecords->setHidden(!engineUp);
-    m_itemMemEd3kHeap->setHidden(!engineUp || !engine.contains(QStringLiteral("heapBytes")));
+    m_treeFilter->setRowAbsent(m_itemMemEd3kHashes, !engineUp);
+    m_treeFilter->setRowAbsent(m_itemMemEd3kRecords, !engineUp);
+    m_treeFilter->setRowAbsent(m_itemMemEd3kHeap, !engineUp || !engine.contains(QStringLiteral("heapBytes")));
     if (engineUp) {
         const qint64 budget = st.value(QStringLiteral("hashRamBudget")).toInteger(-1);
         const QString held = formatByteSize(engine.value(QStringLiteral("hashRamBytes")).toInteger());
@@ -1968,10 +1977,10 @@ void StatisticsPanel::applyEd3kStatus(const QCborMap& st)
     }
 
     if (!st.value(QStringLiteral("available")).toBool()) {
-        m_itemEd3k->setHidden(true);
+        m_treeFilter->setRowAbsent(m_itemEd3k, true);
         return;
     }
-    m_itemEd3k->setHidden(false);
+    m_treeFilter->setRowAbsent(m_itemEd3k, false);
     const bool running = st.value(QStringLiteral("running")).toBool();
     m_itemEd3kStatus->setText(0, running ? tr("Status: Running on UDP port %1").arg(st.value(QStringLiteral("udpPort")).toInteger())
                                          : tr("Status: Not running"));
@@ -2061,7 +2070,7 @@ void StatisticsPanel::applyClientStats(const QCborMap& stats)
         const QCborMap scope = seen.value(scopes[i]).toMap();
         const qint64 clients = scope.value(QLatin1StringView("seen")).toInteger();
         const qint64 identified = scope.value(QLatin1StringView("identified")).toInteger();
-        items.scope->setHidden(false);
+        m_treeFilter->setRowAbsent(items.scope, false);
         items.seen->setText(0, tr("Clients Seen: ≈%1").arg(clients));
         // Two estimates: the share can come out a little over 100%.
         items.identified->setText(0, tr("Identified: ≈%1 %2")
@@ -2073,7 +2082,7 @@ void StatisticsPanel::applyClientStats(const QCborMap& stats)
 
 void StatisticsPanel::applyKadStats(const QCborMap& stats)
 {
-    m_itemKad->setHidden(false);
+    m_treeFilter->setRowAbsent(m_itemKad, false);
 
     const QCborMap current = stats.value(QStringLiteral("current")).toMap();
     const QCborMap seen = stats.value(QStringLiteral("seen")).toMap();
@@ -2390,7 +2399,8 @@ QString StatisticsPanel::itemsText(bool onlyVisible, QTreeWidgetItem* parent, QT
         parent = m_tree->invisibleRootItem();
     for (int i = 0; i < parent->childCount(); ++i) {
         QTreeWidgetItem* item = parent->child(i);
-        if ((only && item != only) || item->isHidden())   // hidden: core lacks the branch
+        // absent: core lacks the branch; rows the search hides are only out of "visible"
+        if ((only && item != only) || (onlyVisible ? item->isHidden() : TreeBranchFilter::isRowAbsent(item)))
             continue;
         out += QString(3 * level, QLatin1Char(' ')) + item->text(0);
         if (lineBreaks)
@@ -2410,7 +2420,7 @@ QString StatisticsPanel::itemsHtml(bool onlyVisible, QTreeWidgetItem* parent, QT
         parent = m_tree->invisibleRootItem();
     for (int i = 0; i < parent->childCount(); ++i) {
         QTreeWidgetItem* item = parent->child(i);
-        if (only && item != only)
+        if ((only && item != only) || (onlyVisible && item->isHidden()))
             continue;
         for (int n = 0; n < level; ++n)
             out += QStringLiteral("&nbsp;&nbsp;&nbsp;");
@@ -3425,7 +3435,7 @@ void StatisticsPanel::updateNewsServers(const QCborArray& servers, qint64 sessio
             used += tr(" — spent");
 
         QTreeWidgetItem* meter = node->child(3);
-        meter->setHidden(kind == NntpQuotaKind::None);
+        m_treeFilter->setRowAbsent(meter, kind == NntpQuotaKind::None);
         meter->setText(0, kind == NntpQuotaKind::Block ? tr("Block: %1").arg(used)
                                                         : tr("This Period: %1").arg(used));
         node->child(4)->setText(0, tr("All Time: %1")

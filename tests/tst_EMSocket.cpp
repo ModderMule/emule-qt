@@ -137,6 +137,9 @@ private slots:
     void transport_carriesPacketsBothWays();
     void transport_backpressureMarksBusy();
     void transport_lossReachesTheSocket();
+    void requireObfuscation_plainHello_data();
+    void requireObfuscation_plainHello();
+    void requireObfuscation_obfuscatedInsideTransport();
 };
 
 /// Helper: write raw ED2K packet bytes to a socket.
@@ -1329,6 +1332,81 @@ void tst_EMSocket::transport_lossReachesTheSocket()
     QTRY_COMPARE(gone.count(), 1);
     QCOMPARE(b.state(), QAbstractSocket::UnconnectedState);
     QCOMPARE(b.lastErrorCode, int(QAbstractSocket::RemoteHostClosedError));
+}
+
+// #351: aMule sends its hello plain inside QUIC, which already encrypts it.
+void tst_EMSocket::requireObfuscation_plainHello_data()
+{
+    QTest::addColumn<bool>("overTransport");
+    QTest::addColumn<bool>("strict");
+    QTest::newRow("QUIC") << true << false;
+    QTest::newRow("QUIC, strict") << true << true;
+    QTest::newRow("TCP") << false << false;
+    QTest::newRow("TCP, strict") << false << true;
+}
+
+void tst_EMSocket::requireObfuscation_plainHello()
+{
+    QFETCH(bool, overTransport);
+    QFETCH(bool, strict);
+
+    ObfuscationConfig config;
+    config.cryptLayerEnabled = true;
+    config.cryptLayerRequired = true;
+    config.cryptLayerRequiredStrict = strict;
+
+    // hands the accepted descriptor to an EMSocket
+    struct AcceptInto final : QTcpServer {
+        TestEMSocket* target = nullptr;
+        void incomingConnection(qintptr handle) override { target->setSocketDescriptor(handle); }
+    };
+
+    TransportPair p;
+    TestEMSocket a, b;
+    AcceptInto server;
+    server.target = &b;
+    if (overTransport) {
+        a.attachTransport(p.a, true);
+        b.attachTransport(p.b, false);
+    } else {
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        a.connectToHost(QHostAddress::LocalHost, server.serverPort());
+        QTRY_COMPARE(b.state(), QAbstractSocket::ConnectedState);
+    }
+    b.setObfuscationConfig(config);
+    QTRY_VERIFY(a.isConnected());
+
+    a.sendPacket(std::make_unique<Packet>(OP_HELLO, 16, OP_EDONKEYPROT), true, 0, true);
+    if (overTransport) {
+        QTRY_COMPARE(b.receivedPackets.size(), std::size_t(1));
+        QCOMPARE(b.receivedPackets[0].opcode, uint8(OP_HELLO));
+        QCOMPARE(b.lastErrorCode, 0);
+    } else {
+        QTRY_COMPARE(b.lastErrorCode, kErrEncryptionNotAllowed);
+        QVERIFY(b.receivedPackets.empty());
+    }
+}
+
+void tst_EMSocket::requireObfuscation_obfuscatedInsideTransport()
+{
+    ObfuscationConfig config;
+    config.cryptLayerEnabled = true;
+    config.cryptLayerRequired = true;
+    config.userHash.fill(0x5A);
+
+    TransportPair p;
+    TestEMSocket a, b;
+    a.setObfuscationConfig(config);
+    a.setConnectionEncryption(true, config.userHash.data(), false);
+    a.attachTransport(p.a, true);
+    b.attachTransport(p.b, false);
+    b.setObfuscationConfig(config);
+    QTRY_VERIFY(a.isObfuscating());
+
+    a.sendPacket(std::make_unique<Packet>(OP_HELLO, 16, OP_EDONKEYPROT), true, 0, true);
+    QTRY_COMPARE(b.receivedPackets.size(), std::size_t(1));
+    QVERIFY(b.isObfuscating());
+    QCOMPARE(b.lastErrorCode, 0);
 }
 
 void tst_EMSocket::proxiedIPv6Dial_provesTheProxyHasIPv6()

@@ -338,7 +338,9 @@ int EncryptedStreamSocket::processReceivedData(void* buf, int len)
         // Not encrypted
         m_streamCryptState = StreamCryptState::None;
 
-        if (m_config.cryptLayerRequired) {
+        // Not MFC: a stream inside QUIC is already encrypted by TLS, and aMule sends its hello
+        // plain there (#351). As in aMule, the strict option doesn't change that.
+        if (m_config.cryptLayerRequired && !isTransportSocket()) {
             // Even with "require obfuscation" on, MFC still accepts unencrypted connections that are
             // server LowID/firewall-test callbacks — otherwise the option always yields LowID. Only
             // the (hidden) strict option rejects even those. Mirrors

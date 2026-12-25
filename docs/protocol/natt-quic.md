@@ -29,7 +29,9 @@ This page starts once a peer's public UDP endpoint is known.
 
 QUIC is used as a socket layer under the normal eD2K client connection. Once QUIC is up, the
 whole TCP byte stream rides inside it unchanged: hello, secure ident, file requests, blocks.
-The RC4 stream obfuscation runs inside it too, as on TCP. No eD2K opcode knows about it.
+The RC4 stream obfuscation may run inside it too, as on TCP. It is optional there: aMule sends
+its hello plain inside QUIC, and a receiver set to "require obfuscation" must accept that, as
+TLS already encrypts the stream. No eD2K opcode knows about it.
 HighID↔HighID connections stay on TCP. QUIC is used only where TCP cannot work: two firewalled
 peers whose NATs were opened by a hole punch.
 

@@ -687,7 +687,7 @@ static void restoreStatsExpansion(QTreeWidgetItem* parent, int depth, const QSet
     }
 }
 
-void UiState::bindStatsTree(QTreeWidget* tree)
+void UiState::bindStatsTree(QTreeWidget* tree, std::function<bool()> paused)
 {
     // Apply defaults on first run
     if (m_statsTreeExpanded.isEmpty()) {
@@ -701,14 +701,14 @@ void UiState::bindStatsTree(QTreeWidget* tree)
     restoreStatsExpansion(tree->invisibleRootItem(), 0, m_statsTreeExpanded);
 
     // Auto-capture on expand/collapse
-    QObject::connect(tree, &QTreeWidget::itemExpanded, tree, [this](QTreeWidgetItem* item) {
-        if (itemDepth(item) <= kStatsTreeMaxDepth) {
+    QObject::connect(tree, &QTreeWidget::itemExpanded, tree, [this, paused](QTreeWidgetItem* item) {
+        if (!(paused && paused()) && itemDepth(item) <= kStatsTreeMaxDepth) {
             m_statsTreeExpanded.insert(itemPath(item));
             scheduleSave();
         }
     });
-    QObject::connect(tree, &QTreeWidget::itemCollapsed, tree, [this](QTreeWidgetItem* item) {
-        if (itemDepth(item) <= kStatsTreeMaxDepth) {
+    QObject::connect(tree, &QTreeWidget::itemCollapsed, tree, [this, paused](QTreeWidgetItem* item) {
+        if (!(paused && paused()) && itemDepth(item) <= kStatsTreeMaxDepth) {
             m_statsTreeExpanded.remove(itemPath(item));
             scheduleSave();
         }

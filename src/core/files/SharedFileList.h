@@ -932,9 +932,11 @@ private:
     time_t m_lastPublishKadNotes = 0;
 
     /// The budget that keeps @p units publishes current within @p republishSecs when
-    /// one store search holds its slot some @p slotHoldSecs.
+    /// one store search holds its slot some @p slotHoldSecs; at most @p maxStarts
+    /// starts/s and @p maxSlots searches (the store counters are uint8).
     [[nodiscard]] static PublishBudget publishBudget(int units, time_t republishSecs,
-                                                     time_t slotHoldSecs, uint32 minSearches);
+                                                     time_t slotHoldSecs, uint32 minSearches,
+                                                     int maxStarts, uint32 maxSlots);
 };
 
 } // namespace eMule

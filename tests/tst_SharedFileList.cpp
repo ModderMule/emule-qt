@@ -3690,7 +3690,8 @@ void tst_SharedFileList::sourcePublishBudget_followsTheShareSize()
     const Row rows[] = {
         {0, 1, 2, 4}, {100, 1, 2, 4}, {2400, 1, 2, 4}, {2401, 1, 2, 5},
         {9000, 1, 2, 15}, {9001, 1, 1, 16}, {18000, 1, 1, 30}, {18001, 2, 1, 31},
-        {36000, 2, 1, 60}, {60000, 2, 1, 60},
+        {36000, 2, 1, 60}, {36001, 3, 1, 61}, {44000, 3, 1, 74}, {54000, 3, 1, 90},
+        {200000, 3, 1, 90},
     };
     for (const Row& row : rows) {
         const auto budget = SharedFileList::sourcePublishBudget(row.files);
@@ -3733,7 +3734,7 @@ void tst_SharedFileList::publishDueSource_usesTheBudget()
 }
 
 // MFC pace for a few thousand keyword publishes a day; more get more slots and
-// probes, up to the same ceiling as sources.
+// probes, up to 2 starts/s and 60 slots.
 void tst_SharedFileList::keywordPublishBudget_followsTheUnits()
 {
     struct Row { int units; int starts; time_t spacing; uint32 searches; };

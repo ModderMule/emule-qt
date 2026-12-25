@@ -10,12 +10,15 @@
 #include <QLineEdit>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
+#include <QStringList>
 
 class QAbstractItemModel;
 class QHeaderView;
 class QModelIndex;
 class QTimer;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 namespace eMule {
 
@@ -37,13 +40,46 @@ public:
 
     void set(const QStringList& tokens, int column);
 
-private:
-    void schedule();
-    void apply();
+protected:
+    virtual void apply();
 
     QTreeWidget* m_tree;
     TextFilter m_filter;
+
+private:
+    void schedule();
+
     bool m_queued = false;
+};
+
+/// Filter for a QTreeWidget with branches: searches every row, also in collapsed branches.
+/// The words are matched against the labels of the row's path (never the values after ':'), so a matching branch keeps its rows.
+/// Opens the branches down to each hit; clearing the filter restores the expansion.
+class TreeBranchFilter : public TreeTextFilter {
+public:
+    using TreeTextFilter::TreeTextFilter;
+
+    /// Hides or shows a row for the owner's own reasons. Use instead of setHidden():
+    /// the filter never shows an absent row.
+    void setRowAbsent(QTreeWidgetItem* item, bool absent);
+    [[nodiscard]] static bool isRowAbsent(const QTreeWidgetItem* item);
+
+    /// The expansion on screen is the filter's, not the user's.
+    [[nodiscard]] bool opensBranches() const { return m_opensBranches; }
+
+protected:
+    void apply() override;
+
+private:
+    struct Found {
+        bool shown = false;
+        bool hit = false;   ///< a word is in the label of this row or of one below
+    };
+    Found applyTo(QTreeWidgetItem* item, const QString& parentPath, bool newFilter);
+
+    QStringList m_applied;
+    QSet<QString> m_expanded;   ///< paths expanded before the filter
+    bool m_opensBranches = false;
 };
 
 class FilterEdit : public QLineEdit {
