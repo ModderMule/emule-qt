@@ -1,5 +1,5 @@
 /// @file tst_SpeedRules.cpp
-/// @brief UL:DL ratio (3x/4x, 5x past 12, 10x from 20), its base, throttle floors.
+/// @brief UL:DL ratio (3x/4x, 5x past 12, 10x from 20), its base, linked sliders, throttle floors.
 
 #include "TestHelpers.h"
 
@@ -17,6 +17,8 @@ class tst_SpeedRules : public QObject {
 
 private slots:
     void ratioCoef_mfcTiers();
+    void linkLimits_holdsThePair();
+    void raiseUpForDown_smallestThatCarries();
     void throttle_halvesDownToTheFloors();
     void throttle_capacityBelowTheFloors();
     void ratioBase_capOrRecentAverage();
@@ -40,6 +42,33 @@ void tst_SpeedRules::ratioCoef_mfcTiers()
     QCOMPARE(ratioCoefBytes(12 * 1024 + 1), uint64{5});
     QCOMPARE(ratioCoefBytes(20 * 1024 - 1), uint64{5});
     QCOMPARE(ratioCoefBytes(20 * 1024), uint64{10});
+}
+
+void tst_SpeedRules::linkLimits_holdsThePair()
+{
+    // download moved: the upload follows, up to its capacity
+    QCOMPARE(linkLimits({50, 900}, true, 200), (Limits{90, 900}));
+    QCOMPARE(linkLimits({50, 3000}, true, 200), (Limits{200, 2000}));
+    QCOMPARE(linkLimits({150, 900}, true, 200), (Limits{150, 900}));
+    // upload moved: the download follows
+    QCOMPARE(linkLimits({50, 900}, false, 200), (Limits{50, 500}));
+    QCOMPARE(linkLimits({12, 900}, false, 200), (Limits{12, 48}));
+    QCOMPARE(linkLimits({50, 300}, false, 200), (Limits{50, 300}));
+    // unlimited on either side: nothing to hold
+    QCOMPARE(linkLimits({0, 900}, true, 200), (Limits{0, 900}));
+    QCOMPARE(linkLimits({50, 0}, false, 200), (Limits{50, 0}));
+}
+
+void tst_SpeedRules::raiseUpForDown_smallestThatCarries()
+{
+    for (uint32 down = 1; down <= 400; ++down) {
+        for (uint32 up = 1; up <= 80; ++up) {
+            uint32 want = up;
+            while (clampDownForUp(want, down) != down)
+                ++want;
+            QCOMPARE(raiseUpForDown(up, down), want);
+        }
+    }
 }
 
 void tst_SpeedRules::throttle_halvesDownToTheFloors()

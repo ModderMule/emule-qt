@@ -3,8 +3,8 @@
 /// @file SpeedLimitWidget.h
 /// @brief Download/Upload limit sliders, shared by the tray menu and the status bar pop-up.
 ///
-/// Ranges run from the throttle floor to the line capacity. The sliders move on their own:
-/// the UL:DL ratio holds eD2K + ed3k in the core. Changes go there after a short pause.
+/// Ranges run from the throttle floor to the line capacity. Both follow the
+/// UL:DL ratio while moved (SpeedRules::linkLimits). Changes go to the core after a short pause.
 
 #include "prefs/SpeedRules.h"
 
@@ -29,9 +29,9 @@ public:
     /// Re-read capacity and limits from the preferences
     void refresh(bool ipcConnected);
 
-    /// Both limits to the line capacity
+    /// Both limits to the line capacity, the download held to the ratio
     void setFull();
-    /// Both limits halved, held at the floors
+    /// Both limits halved, held at the floors and the ratio
     void throttle();
     [[nodiscard]] bool canThrottle() const;
 

@@ -5,14 +5,16 @@
 ///
 /// UL:DL ratio based on MFC's "don't be a Lam3r" (srchybrid/Preferences.cpp:693-714), plus
 /// the throttle floors of the speed controls. KB/s unless named Bytes; 0 = unlimited.
-/// Port change: the ratio holds eD2K + ed3k in force only. The global limits stay as typed
-/// (no linked sliders as MFC CheckUp/CheckDown): Usenet, BitTorrent and hosters share them.
+/// Port change: in force the ratio holds eD2K + ed3k only; the core never rewrites the stored
+/// global limits, other networks may share them. The GUI limit sliders are linked by it
+/// (MFC CPPgConnection::CheckUp/CheckDown, PPgConnection.cpp:386-418).
 /// Port change: 4x tier runs to 12 KB/s inclusive, 5x under 20, from there 10x with no
 /// upper end (MFC: 4x under 10, 5x under 20, then free). 10x fits common ISP lines (#349).
 
 #include "utils/Types.h"
 
 #include <algorithm>
+#include <array>
 
 namespace eMule::SpeedRules {
 
@@ -53,6 +55,38 @@ inline constexpr uint32 kThrottleFloorDown = 40;
     return maxDownBytes == 0 ? cap : std::min(cap, maxDownBytes);
 }
 
+/// MFC CheckUp: the upload moved, pull the download down to the ratio.
+/// 0 = unlimited: no ratio without an upload limit, an unlimited download stays.
+[[nodiscard]] constexpr uint32 clampDownForUp(uint32 up, uint32 down)
+{
+    const uint64 cap = uint64{ratioCoef(up)} * up;
+    return cap != 0 && down > cap ? static_cast<uint32>(cap) : down;
+}
+
+/// MFC CheckDown: the download moved, push the upload up to carry it.
+/// Smallest upload >= @p up whose ratio allows @p down, at most @p capUp (0 = no cap).
+[[nodiscard]] constexpr uint32 raiseUpForDown(uint32 up, uint32 down, uint32 capUp = 0)
+{
+    if (up == 0 || clampDownForUp(up, down) == down)
+        return up;
+    struct Tier {
+        uint32 lo, hi, coef;
+    };
+    constexpr std::array<Tier, 4> tiers{{{1, 3, 3},
+                                         {4, kLowTierMaxUpload, 4},
+                                         {kLowTierMaxUpload + 1, kTopTierMinUpload - 1, 5},
+                                         {kTopTierMinUpload, UINT32_MAX, 10}}};
+    uint32 raised = up;
+    for (const Tier& t : tiers) {   // ascending: the first fit is the smallest
+        const uint32 need = std::max({up, t.lo, down / t.coef + (down % t.coef != 0 ? 1 : 0)});
+        if (need <= t.hi) {
+            raised = need;
+            break;
+        }
+    }
+    return capUp != 0 ? std::max(up, std::min(raised, capUp)) : raised;
+}
+
 /// Lowest upload the throttle goes to
 [[nodiscard]] constexpr uint32 floorUp(uint32 capUp)
 {
@@ -70,6 +104,16 @@ struct Limits {
     uint32 down = 0;
     constexpr bool operator==(const Limits&) const = default;
 };
+
+/// Slider pair after one was moved: a higher download raises the upload, up to @p capUp;
+/// what the upload cannot carry comes off the download.
+[[nodiscard]] constexpr Limits linkLimits(Limits l, bool downMoved, uint32 capUp)
+{
+    if (downMoved)
+        l.up = raiseUpForDown(l.up, l.down, capUp);
+    l.down = clampDownForUp(l.up, l.down);
+    return l;
+}
 
 /// Throttle can still lower something
 [[nodiscard]] constexpr bool canThrottle(Limits cur, uint32 capUp, uint32 capDown)

@@ -251,6 +251,8 @@ private:
     [[nodiscard]] quint32 slotRateValue() const;
     /// Slider max: 1024 from a 500 Mbit/s line (limit, else capacity), else 384.
     void updateSlotRateRange();
+    /// Holds the limit sliders to the UL:DL ratio while moved; only with both limits on
+    void linkLimitSliders(bool downMoved);
     void applyWizardResult(const QCborMap& applied);
     void loadSchedulerData();
     void saveSchedulerData();
@@ -390,6 +392,7 @@ private:
     DiskWaitWatch* m_diskWait = nullptr;   ///< slow folder reads show in the title
     bool m_checking = false;               ///< OK/Apply waits for the disk
     bool m_loading = false;              // true while IPC callback populates widgets
+    bool m_linkingLimits = false;        // one limit slider is moving the other
     bool m_daemonSettingsLoaded = false;  // true after IPC GetPreferences callback
     Ed3kOptionsPages* m_ed3kPages = nullptr;   ///< the ed3k group's pages
     QTabWidget* m_indexerTabs = nullptr;   ///< Indexers/RSS: 0 indexers, 1 feeds

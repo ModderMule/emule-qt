@@ -65,7 +65,7 @@ void SpeedLimitWidget::refresh(bool ipcConnected)
 
 void SpeedLimitWidget::setFull()
 {
-    showLimits({capUp(), capDown()});
+    showLimits(SpeedRules::linkLimits({capUp(), capDown()}, false, capUp()));
     commit();
 }
 
@@ -73,7 +73,8 @@ void SpeedLimitWidget::throttle()
 {
     if (!canThrottle())
         return;
-    showLimits(SpeedRules::throttleStep(limits(), capUp(), capDown()));
+    showLimits(SpeedRules::linkLimits(SpeedRules::throttleStep(limits(), capUp(), capDown()),
+                                      false, capUp()));
     commit();
 }
 
@@ -102,7 +103,7 @@ QSlider* SpeedLimitWidget::addRow(int row, const QString& iconPath, const QStrin
     slider->setMinimumWidth(120);
     spin = new QSpinBox(this);
     spin->setSuffix(tr(" KB/s"));
-    spin->setKeyboardTracking(false);   // "50" must not pass through 5
+    spin->setKeyboardTracking(false);   // "50" must not pass through 5 and pull the other down
 
     grid->addWidget(icon, row, 0);
     grid->addWidget(new QLabel(label, this), row, 1);
@@ -113,14 +114,18 @@ QSlider* SpeedLimitWidget::addRow(int row, const QString& iconPath, const QStrin
 
 void SpeedLimitWidget::onUpMoved(int value)
 {
-    showLimits({static_cast<uint32>(value), static_cast<uint32>(m_downSlider->value())});
+    // A lower upload pulls the download down
+    showLimits(SpeedRules::linkLimits(
+        {static_cast<uint32>(value), static_cast<uint32>(m_downSlider->value())}, false, capUp()));
     showDragSpeed(m_upSlider, m_upSlider->value());
     commit();
 }
 
 void SpeedLimitWidget::onDownMoved(int value)
 {
-    showLimits({static_cast<uint32>(m_upSlider->value()), static_cast<uint32>(value)});
+    // A higher download pushes the upload up
+    showLimits(SpeedRules::linkLimits(
+        {static_cast<uint32>(m_upSlider->value()), static_cast<uint32>(value)}, true, capUp()));
     showDragSpeed(m_downSlider, m_downSlider->value());
     commit();
 }

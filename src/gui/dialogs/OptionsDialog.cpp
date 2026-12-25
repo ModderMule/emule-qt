@@ -42,6 +42,7 @@
 #include "ipfilter/IpFilterUpdater.h"
 #include "net/HttpFileDownload.h"
 #include "prefs/Preferences.h"
+#include "prefs/SpeedRules.h"
 #include "net/SmtpClient.h"
 #include "dialogs/PortTest.h"
 #include "dialogs/RouterPage.h"
@@ -1985,6 +1986,12 @@ QWidget* OptionsDialog::createConnectionPage()
     connect(m_uploadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::updateSlotRateLabel);
     connect(m_uploadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::updateSlotRateLabel);
     updateSlotRateLabel();
+
+    // UL:DL ratio, live while sliding (MFC CPPgConnection::OnHScroll)
+    connect(m_downloadLimitSlider, &QSlider::valueChanged, this, [this] { linkLimitSliders(true); });
+    connect(m_uploadLimitSlider, &QSlider::valueChanged, this, [this] { linkLimitSliders(false); });
+    for (QCheckBox* box : {m_downloadLimitCheck, m_uploadLimitCheck})
+        connect(box, &QCheckBox::toggled, this, [this] { linkLimitSliders(false); });
 
     return page;
 }
@@ -11027,6 +11034,21 @@ void OptionsDialog::reloadPreferencesFile()
             self->m_applyBtn->setEnabled(false);
         });
     });
+}
+
+void OptionsDialog::linkLimitSliders(bool downMoved)
+{
+    if (m_loading || m_linkingLimits || !m_uploadLimitCheck->isChecked()
+        || !m_downloadLimitCheck->isChecked())
+        return;
+    const SpeedRules::Limits held = SpeedRules::linkLimits(
+        {static_cast<uint32>(m_uploadLimitSlider->value()),
+         static_cast<uint32>(m_downloadLimitSlider->value())},
+        downMoved, static_cast<uint32>(m_uploadLimitSlider->maximum()));
+    m_linkingLimits = true;
+    m_uploadLimitSlider->setValue(static_cast<int>(held.up));
+    m_downloadLimitSlider->setValue(static_cast<int>(held.down));
+    m_linkingLimits = false;
 }
 
 QStringList OptionsDialog::tempDirsFromEdit() const

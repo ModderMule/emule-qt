@@ -187,6 +187,7 @@ private slots:
 
     // --- values loaded into the pages (offline: IpcClient nullptr) ---------
     void anUnlimitedLimitParksAtTheCapacity();
+    void theLimitSlidersKeepTheRatio();
     void theIpcLogBoxShowsTheStoredValue();
     void anEmptiedLedgerUrlTakesTheDefault();
     void aLargeQueueSizeSurvivesTheSlider();
@@ -486,6 +487,36 @@ void TestOptionsDialogSizing::anUnlimitedLimitParksAtTheCapacity()
     for (const QLabel* l : down->parentWidget()->findChildren<QLabel*>())
         labelShowsIt |= l->text() == QStringLiteral("300 KB/s");
     QVERIFY(labelShowsIt);
+}
+
+/// UL:DL ratio while sliding: 10x from 20 KB/s upload.
+void TestOptionsDialogSizing::theLimitSlidersKeepTheRatio()
+{
+    thePrefs.setMaxGraphDownloadRate(5000);
+    thePrefs.setMaxGraphUploadRate(200);
+    thePrefs.setMaxDownload(500);
+    thePrefs.setMaxUpload(50);
+    OptionsDialog dlg(nullptr, nullptr);
+
+    const auto sliders =
+        stackOf(dlg)->widget(OptionsDialog::PageConnection)->findChildren<QSlider*>();
+    QCOMPARE(sliders.size(), 3);
+    QSlider* down = sliders[0];
+    QSlider* up = sliders[1];
+    QCOMPARE(down->value(), 500);
+    QCOMPARE(up->value(), 50);
+
+    down->setValue(900);      // pushes the upload up
+    QCOMPARE(up->value(), 90);
+    QCOMPARE(down->value(), 900);
+    down->setValue(5000);     // the line's upload ends it
+    QCOMPARE(up->value(), 200);
+    QCOMPARE(down->value(), 2000);
+    up->setValue(30);         // pulls the download down
+    QCOMPARE(down->value(), 300);
+
+    thePrefs.setMaxDownload(0);
+    thePrefs.setMaxUpload(0);
 }
 
 /// The box was read from GetPreferences, which never carried the key, so it opened
