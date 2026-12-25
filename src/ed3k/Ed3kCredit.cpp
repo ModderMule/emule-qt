@@ -533,7 +533,7 @@ void Ed3kCredit::onEventPolled(const ffi::Event& ev, bool* handled)
         m_saveSoon.start();
         // m_status.kibTaken += r->kib;   // of the whole day: summed up cumulative values
         m_status.kibTaken += r->kibNew;
-        noteEarned(r->issuer, r->day, r->kibNew, r->spent);
+        noteEarned(r->issuer, r->day, r->kibMint, r->spent);   // was: kibNew, also above the weekly limit
         changed();   // the counter's pending earned, within 1 s
     } else if (const auto* h = std::get_if<e::CreditSlotHint>(&ev)) {
         // the queue policy granted it already (ffi.md: the engine acts on its own hint)
@@ -1293,7 +1293,7 @@ bool Ed3kCredit::readPending()
             sum = *p;
     Status& st = m_status;
     const auto before = std::tuple(st.pendingReceipts, st.pendingMicro, st.pendingSpent, st.coin, st.nextSettle, st.settling, st.viaRelay,
-                                   st.balance);
+                                   st.balance, st.cappedPeers, st.weekEnd);
     st.pendingReceipts = sum.receipts;
     st.pendingMicro = sum.earned;
     st.pendingSpent = sum.spent;
@@ -1301,6 +1301,8 @@ bool Ed3kCredit::readPending()
     st.nextSettle = sum.nextSettle;
     st.settling = sum.settling;
     st.viaRelay = sum.viaRelay;
+    st.cappedPeers = sum.capped;
+    st.weekEnd = sum.weekEnd;
     m_sharePct = sum.sharePct;
     // the balance with what is pending, from one state: they move together
     if (sum.balance && sum.balance != st.balance) {
@@ -1308,7 +1310,7 @@ bool Ed3kCredit::readPending()
         m_auto.ledgerBalance(*sum.balance);
     }
     return before != std::tuple(st.pendingReceipts, st.pendingMicro, st.pendingSpent, st.coin, st.nextSettle, st.settling, st.viaRelay,
-                                st.balance);
+                                st.balance, st.cappedPeers, st.weekEnd);
 }
 
 void Ed3kCredit::settleFirst()
@@ -1381,14 +1383,14 @@ void Ed3kCredit::applyWatch()
     m_session.pump();
 }
 
-void Ed3kCredit::noteEarned(const ffi::event::CreditAddress& issuer, std::uint32_t day, std::uint64_t kibNew, std::uint64_t spent)
+void Ed3kCredit::noteEarned(const ffi::event::CreditAddress& issuer, std::uint32_t day, std::uint64_t kibMint, std::uint64_t spent)
 {
     // what it mints (1 credit per MiB, credit.md §6.2) and the uploader's share of what it pays
     std::uint64_t& had = m_spentTaken[{issuer, day}];
     const std::uint64_t paid = spent > had ? spent - had : 0;
     had = std::max(had, spent);
     std::erase_if(m_spentTaken, [day](const auto& e) { return e.first.second + 1 < day; });
-    const std::uint64_t micro = kibNew * 15'625 / 16 + paid * m_sharePct / 100;
+    const std::uint64_t micro = kibMint * 15'625 / 16 + paid * m_sharePct / 100;
     const std::int64_t now = QDateTime::currentMSecsSinceEpoch();
     if (micro > 0)
         m_earned.emplace_back(now, micro);

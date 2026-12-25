@@ -15,6 +15,7 @@
 #include <QDateTime>
 #include <QEasingCurve>
 #include <QLabel>
+#include <QLocale>
 #include <QPalette>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -164,6 +165,12 @@ private:
         tip += QLatin1Char('\n') + tr("Pending: %1 earned, %2 spent").arg(creditsNumber(earned), creditsNumber(spent));
         if (const qint64 rate = credit.value(QStringLiteral("earnRate")).toInteger(); rate > 0)
             tip += QLatin1Char('\n') + tr("Earning: %1 credits/h").arg(creditsNumber(rate));
+        // credit.md §6.3: one downloader earns us 10 GiB of credits a week, the rest is lost
+        if (const qint64 capped = credit.value(QStringLiteral("cappedPeers")).toInteger(); capped > 0) {
+            const QDateTime until = QDateTime::fromSecsSinceEpoch(credit.value(QStringLiteral("weekEnd")).toInteger());
+            tip += QLatin1Char('\n') + tr("Clients at the weekly limit of 10 GiB: %1. Uploads to them earn no credits until %2.")
+                                            .arg(QString::number(capped), QLocale().toString(until, QLocale::ShortFormat));
+        }
         // when they settle
         const bool noGas = credit.value(QStringLiteral("coin")).toInteger() == 1 || credit.value(QStringLiteral("viaRelay")).toBool();
         const qint64 next = credit.value(QStringLiteral("nextSettle")).toInteger();

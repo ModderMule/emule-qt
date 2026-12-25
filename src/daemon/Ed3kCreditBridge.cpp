@@ -297,6 +297,8 @@ QCborMap countersToCbor()
         {QStringLiteral("settling"), st.settling},
         {QStringLiteral("viaRelay"), st.viaRelay},
         {QStringLiteral("earnRate"), i64(st.earnRate)},
+        {QStringLiteral("cappedPeers"), qint64(st.cappedPeers)},
+        {QStringLiteral("weekEnd"), i64(st.weekEnd)},
         {QStringLiteral("overdrawn"), st.overdrawn},
         {QStringLiteral("ledgerDown"), st.ledgerDown},
     };
@@ -347,6 +349,8 @@ QCborMap statusToCbor()
         {QStringLiteral("settling"), st.settling},
         {QStringLiteral("viaRelay"), st.viaRelay},
         {QStringLiteral("earnRate"), i64(st.earnRate)},
+        {QStringLiteral("cappedPeers"), qint64(st.cappedPeers)},
+        {QStringLiteral("weekEnd"), i64(st.weekEnd)},
         {QStringLiteral("slotHints"), i64(st.slotHints)},
         {QStringLiteral("lateBids"), i64(st.lateBids)},
         {QStringLiteral("wrongChain"), wrong},

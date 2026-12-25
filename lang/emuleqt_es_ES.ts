@@ -17519,7 +17519,7 @@ Hacia él: %2</translation>
 <context>
     <name>eMule::HighSpeedCreditsLabel</name>
     <message>
-        <location filename="../src/gui/controls/HighSpeedCreditsLabel.h" line="+90"/>
+        <location filename="../src/gui/controls/HighSpeedCreditsLabel.h" line="+91"/>
         <source>HighSpeed Credits:   %1</source>
         <translation>Créditos HighSpeed:   %1</translation>
     </message>
@@ -17583,7 +17583,12 @@ Hacia él: %2</translation>
         <translation>Ganando: %1 créditos/h</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
+        <source>Clients at the weekly limit of 10 GiB: %1. Uploads to them earn no credits until %2.</source>
+        <translation>Clientes en el límite semanal de 10 GiB: %1. Las subidas a ellos no dan créditos hasta el %2.</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Settling now...</source>
         <translation>Liquidando ahora...</translation>
     </message>

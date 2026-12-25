@@ -1039,7 +1039,8 @@ enum class IpcMsgType : int {
     ///           receiptsSigned, kibSigned, receiptsTaken, kibTaken, slotHints, lateBids,
     ///           pendingReceipts, pending (µ, not settled yet, estimate), coin (gas of a settlement:
     ///           0 not read, 1 too little, 2 enough), spent (µ signed, not settled), nextSettle
-    ///           (unix s, 0 none), settling, viaRelay, earnRate (µ/h),
+    ///           (unix s, 0 none), settling, viaRelay, earnRate (µ/h), cappedPeers (at the weekly
+    ///           limit of 10 GiB), weekEnd (unix s),
     ///           wrongChain: [endpoint], stakeRate (uint256 hex, "" unknown), stakeDelay (s),
     ///           claims: [{id, to, amount (uint256 hex), readyAt, state}]},
     ///   hoster: {..., loading?: {listed (-1: still listing), read, all: any package may get items, packages[]: else these ids}: unfinished items still read
@@ -1905,7 +1906,7 @@ enum class IpcMsgType : int {
     PushEd3kStakeLookup    = 1078,
     /// [{configured, problem, balance (µ, -1 unknown), pending (µ earned, not settled), spent (µ
     ///   signed, not settled), pendingReceipts, coin, nextSettle (unix s, 0 none), settling,
-    ///   viaRelay, earnRate (µ/h), overdrawn, ledgerDown}] — the counters moved (at most 1/s);
+    ///   viaRelay, earnRate (µ/h), cappedPeers, weekEnd (unix s), overdrawn, ledgerDown}] — the counters moved (at most 1/s);
     ///   the same keys are in GetEd3kStatus "credit"
     PushEd3kCredits        = 1071,
     PushEd3kBootstrapAsk   = 1080,

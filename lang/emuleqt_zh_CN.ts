@@ -17443,7 +17443,7 @@ Towards it: %2</source>
 <context>
     <name>eMule::HighSpeedCreditsLabel</name>
     <message>
-        <location filename="../src/gui/controls/HighSpeedCreditsLabel.h" line="+90"/>
+        <location filename="../src/gui/controls/HighSpeedCreditsLabel.h" line="+91"/>
         <source>HighSpeed Credits:   %1</source>
         <translation>HighSpeed 积分：   %1</translation>
     </message>
@@ -17507,7 +17507,12 @@ Towards it: %2</source>
         <translation>收益：%1 积分/小时</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
+        <source>Clients at the weekly limit of 10 GiB: %1. Uploads to them earn no credits until %2.</source>
+        <translation>已达到每周 10 GiB 上限的客户端：%1。在 %2 之前，向其上传不会获得积分。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Settling now...</source>
         <translation>正在结算...</translation>
     </message>

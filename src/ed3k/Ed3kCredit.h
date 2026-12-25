@@ -126,6 +126,8 @@ public:
         std::uint64_t nextSettle = 0;       ///< unix s of the next settlement; 0: none due
         bool settling = false;              ///< a settlement is out
         bool viaRelay = false;              ///< settled through a peer (no gas, §4.3)
+        std::uint32_t cappedPeers = 0;      ///< downloaders at the weekly limit (§6.3): uploads to them earn nothing
+        std::uint64_t weekEnd = 0;          ///< unix s the limit starts anew
         std::uint64_t earnRate = 0;         ///< µ per hour over the last 15 min
         std::optional<bool> coin;           ///< gas for a settlement of its own; empty: not read yet
         std::uint64_t slotHints = 0;        ///< priority turns the lane gave
@@ -316,7 +318,7 @@ private:
     void onSpendSettle();
     void applyWatch();
     /// A receipt taken: what it brings, for the earning rate.
-    void noteEarned(const ::ed3k::event::CreditAddress& issuer, std::uint32_t day, std::uint64_t kibNew, std::uint64_t spent);
+    void noteEarned(const ::ed3k::event::CreditAddress& issuer, std::uint32_t day, std::uint64_t kibMint, std::uint64_t spent);
     void onStakeEvent(const ::ed3k::Event& event);
     void loadClaims();
     void saveClaims() const;

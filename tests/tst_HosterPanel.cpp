@@ -642,6 +642,14 @@ private slots:
                                          QDateTime::currentSecsSinceEpoch() + 14 * 3600}});
         QVERIFY(label->text().endsWith(QStringLiteral("(\u2212%1 pending)").arg(QLocale().toString(2.5, 'f', 1))));
         QCOMPARE(label->toolTip().section(u'\n', 2, 2), QStringLiteral("Next settlement in about 14 h"));
+        // a downloader at the weekly limit: said in the tip, gone with the next week
+        const qint64 weekEnd = 1'798'675'200;
+        panel.setCreditCounters(QCborMap{{QStringLiteral("cappedPeers"), 1}, {QStringLiteral("weekEnd"), weekEnd}});
+        QCOMPARE(label->toolTip().section(u'\n', 2, 2),
+                 QStringLiteral("Clients at the weekly limit of 10 GiB: 1. Uploads to them earn no credits until %1.")
+                     .arg(QLocale().toString(QDateTime::fromSecsSinceEpoch(weekEnd), QLocale::ShortFormat)));
+        panel.setCreditCounters(QCborMap{{QStringLiteral("cappedPeers"), 0}});
+        QVERIFY(!label->toolTip().contains(QStringLiteral("weekly limit")));
         // nothing pending: the balance alone
         panel.setCreditCounters(QCborMap{{QStringLiteral("pending"), qint64(0)}, {QStringLiteral("spent"), qint64(0)}});
         QVERIFY(label->text().endsWith(zero));

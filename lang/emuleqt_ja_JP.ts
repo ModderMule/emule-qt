@@ -17443,7 +17443,7 @@ Towards it: %2</source>
 <context>
     <name>eMule::HighSpeedCreditsLabel</name>
     <message>
-        <location filename="../src/gui/controls/HighSpeedCreditsLabel.h" line="+90"/>
+        <location filename="../src/gui/controls/HighSpeedCreditsLabel.h" line="+91"/>
         <source>HighSpeed Credits:   %1</source>
         <translation>HighSpeed クレジット:   %1</translation>
     </message>
@@ -17507,7 +17507,12 @@ Towards it: %2</source>
         <translation>獲得ペース: %1 クレジット/時</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
+        <source>Clients at the weekly limit of 10 GiB: %1. Uploads to them earn no credits until %2.</source>
+        <translation>週間上限 10 GiB に達したクライアント: %1。%2 まで、これらへのアップロードではクレジットを獲得できません。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Settling now...</source>
         <translation>精算中...</translation>
     </message>
