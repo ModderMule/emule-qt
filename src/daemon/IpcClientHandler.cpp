@@ -5388,6 +5388,12 @@ bool IpcClientHandler::applyPreferenceA(const QString& key, const QCborValue& va
         thePrefs.setAltSpeedUp(static_cast<uint32>(val.toInteger()));
     else if (key == QStringLiteral("altSpeedDown"))
         thePrefs.setAltSpeedDown(static_cast<uint32>(val.toInteger()));
+    else if (key == QStringLiteral("globalLimitUsenet"))
+        thePrefs.setGlobalLimitUsenet(val.toBool());
+    else if (key == QStringLiteral("globalLimitBt"))
+        thePrefs.setGlobalLimitBt(val.toBool());
+    else if (key == QStringLiteral("globalLimitHoster"))
+        thePrefs.setGlobalLimitHoster(val.toBool());
     else if (key == QStringLiteral("maxGraphDownloadRate"))
         thePrefs.setMaxGraphDownloadRate(static_cast<uint32>(val.toInteger()));
     else if (key == QStringLiteral("maxGraphUploadRate"))

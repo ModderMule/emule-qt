@@ -381,6 +381,10 @@ struct Preferences::Data {
     bool altSpeed = false;
     uint32 altSpeedUp = 10;
     uint32 altSpeedDown = 50;
+    // The global limits hold these networks too; off = only their own limits
+    bool globalLimitUsenet = true;
+    bool globalLimitBt = true;
+    bool globalLimitHoster = true;
 
     // Scheduler layer on top of the stored limits. Runtime only, never saved.
     ScheduledLimits scheduled;
@@ -1412,6 +1416,12 @@ uint32 Preferences::altSpeedUp() const { return get(&Data::altSpeedUp); }
 void Preferences::setAltSpeedUp(uint32 kb) { set(&Data::altSpeedUp, kb); }
 uint32 Preferences::altSpeedDown() const { return get(&Data::altSpeedDown); }
 void Preferences::setAltSpeedDown(uint32 kb) { set(&Data::altSpeedDown, kb); }
+bool Preferences::globalLimitUsenet() const { return get(&Data::globalLimitUsenet); }
+void Preferences::setGlobalLimitUsenet(bool on) { set(&Data::globalLimitUsenet, on); }
+bool Preferences::globalLimitBt() const { return get(&Data::globalLimitBt); }
+void Preferences::setGlobalLimitBt(bool on) { set(&Data::globalLimitBt, on); }
+bool Preferences::globalLimitHoster() const { return get(&Data::globalLimitHoster); }
+void Preferences::setGlobalLimitHoster(bool on) { set(&Data::globalLimitHoster, on); }
 
 uint32 Preferences::configuredMaxDownload() const { return get(&Data::maxDownload); }
 
@@ -5147,6 +5157,9 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("altSpeed"), altSpeed());
     prefs.insert(QStringLiteral("altSpeedUp"), static_cast<qint64>(altSpeedUp()));
     prefs.insert(QStringLiteral("altSpeedDown"), static_cast<qint64>(altSpeedDown()));
+    prefs.insert(QStringLiteral("globalLimitUsenet"), globalLimitUsenet());
+    prefs.insert(QStringLiteral("globalLimitBt"), globalLimitBt());
+    prefs.insert(QStringLiteral("globalLimitHoster"), globalLimitHoster());
     // read-only: the pair in force (turtle and schedule applied)
     prefs.insert(QStringLiteral("inForceUpload"), static_cast<qint64>(maxUpload()));
     prefs.insert(QStringLiteral("inForceDownload"), static_cast<qint64>(maxDownload()));
@@ -5658,6 +5671,9 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->altSpeed         = p.value(QStringLiteral("altSpeed")).toBool();
     m_data->altSpeedUp       = static_cast<uint32>(p.value(QStringLiteral("altSpeedUp")).toInteger(m_data->altSpeedUp));
     m_data->altSpeedDown     = static_cast<uint32>(p.value(QStringLiteral("altSpeedDown")).toInteger(m_data->altSpeedDown));
+    m_data->globalLimitUsenet = p.value(QStringLiteral("globalLimitUsenet")).toBool(true);
+    m_data->globalLimitBt = p.value(QStringLiteral("globalLimitBt")).toBool(true);
+    m_data->globalLimitHoster = p.value(QStringLiteral("globalLimitHoster")).toBool(true);
     m_data->maxGraphDownloadRate = static_cast<uint32>(p.value(QStringLiteral("maxGraphDownloadRate")).toInteger());
     m_data->maxGraphUploadRate   = static_cast<uint32>(p.value(QStringLiteral("maxGraphUploadRate")).toInteger());
     m_data->maxConnections   = static_cast<uint16>(p.value(QStringLiteral("maxConnections")).toInteger());
@@ -6556,6 +6572,9 @@ bool Preferences::load(const QString& filePath)
             m_data->altSpeed = b["altSpeed"].as<bool>(m_data->altSpeed);
             m_data->altSpeedUp = b["altSpeedUp"].as<uint32>(m_data->altSpeedUp);
             m_data->altSpeedDown = b["altSpeedDown"].as<uint32>(m_data->altSpeedDown);
+            m_data->globalLimitUsenet = b["globalLimitUsenet"].as<bool>(m_data->globalLimitUsenet);
+            m_data->globalLimitBt = b["globalLimitBt"].as<bool>(m_data->globalLimitBt);
+            m_data->globalLimitHoster = b["globalLimitHoster"].as<bool>(m_data->globalLimitHoster);
             m_data->minUpload = b["minUpload"].as<uint32>(m_data->minUpload);
             m_data->maxGraphUploadRate = b["maxGraphUploadRate"].as<uint32>(m_data->maxGraphUploadRate);
             m_data->uploadSlotTargetRate = b["uploadSlotTargetRate"].as<uint32>(m_data->uploadSlotTargetRate);
@@ -8496,6 +8515,9 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "altSpeed" << YAML::Value << m_data->altSpeed;
     out << YAML::Key << "altSpeedUp" << YAML::Value << m_data->altSpeedUp;
     out << YAML::Key << "altSpeedDown" << YAML::Value << m_data->altSpeedDown;
+    out << YAML::Key << "globalLimitUsenet" << YAML::Value << m_data->globalLimitUsenet;
+    out << YAML::Key << "globalLimitBt" << YAML::Value << m_data->globalLimitBt;
+    out << YAML::Key << "globalLimitHoster" << YAML::Value << m_data->globalLimitHoster;
     out << YAML::Key << "minUpload" << YAML::Value << m_data->minUpload;
     out << YAML::Key << "maxGraphUploadRate" << YAML::Value << m_data->maxGraphUploadRate;
     out << YAML::Key << "uploadSlotTargetRate" << YAML::Value << m_data->uploadSlotTargetRate;

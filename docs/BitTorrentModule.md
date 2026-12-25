@@ -60,6 +60,9 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
 - eD2K's upload slice is `Preferences::setEd2kUploadBudget()` (runtime only). **Both** upload
   gates read it: `uploadCapKB()` (slot count) and `UploadBandwidthThrottler`. Reading only
   the throttler would keep opening slots for bandwidth eD2K no longer has.
+- `globalLimitUsenet` / `globalLimitBt` / `globalLimitHoster` (default on; Options › Connection and
+  the status bar speed pop-up): off takes the network out of the global limits and the split; only
+  its own caps hold it, and the per-torrent clamp below is off. The caps' stored values never change.
 - Per torrent: every peer is in the session's class and its torrent's, so a per-torrent limit
   never exceeds the session cap. The daemon also clamps it to the global limit (IPC and
   REST); the Options tab of the inspector caps its spin boxes the same way.

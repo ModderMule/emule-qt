@@ -482,6 +482,9 @@ private:
     QLabel*    m_uploadLimitLabel = nullptr;
     QSlider*   m_downloadLimitSlider = nullptr;
     QSlider*   m_uploadLimitSlider = nullptr;
+    QCheckBox* m_limitUsenetCheck = nullptr;   // the limits hold these networks too
+    QCheckBox* m_limitBtCheck = nullptr;
+    QCheckBox* m_limitHosterCheck = nullptr;
     QCheckBox* m_slotRateCheck = nullptr;
     QLabel*    m_slotRateLabel = nullptr;
     QSlider*   m_slotRateSlider = nullptr;

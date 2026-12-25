@@ -42,6 +42,7 @@ private slots:
     void statusOfARunningNode();
     void onlyTheEd3kBlockIsAnswered();
     void coordinatorLimitsAndCountsTheNode();
+    void coordinatorLeavesOutNetworksNotLimited();
     void coordinatorSizesEd3kSlotsFromTheShare();
     void theOtherLinksReachTheNode();
     void theKadWindowSeesTheNode();
@@ -276,6 +277,55 @@ void tst_Ed3kBridge::coordinatorLimitsAndCountsTheNode()
 
     a.stop();
     b.stop();
+    thePrefs.setMaxDownload(maxDownBefore);
+    thePrefs.setMaxUpload(maxUpBefore);
+}
+
+void tst_Ed3kBridge::coordinatorLeavesOutNetworksNotLimited()
+{
+    const uint32 maxDownBefore = thePrefs.maxDownload();
+    const uint32 maxUpBefore = thePrefs.maxUpload();
+    thePrefs.setMaxDownload(1000);
+    thePrefs.setMaxUpload(100);
+    QVERIFY(thePrefs.globalLimitHoster());   // default: limited, as before the switch
+    {
+        BandwidthCoordinator bw(nullptr, nullptr);
+        quint64 downRate = 1;
+        quint64 upRate = 1;
+        const auto busy = [] { return std::pair<bool, quint64>{true, 0}; };
+        bw.setHosterDownload(busy, [&downRate](quint64 bytes) { downRate = bytes; });
+        bw.setHosterUpload(busy, [&upRate](quint64 bytes) { upRate = bytes; });
+        bw.start();
+        QCOMPARE(downRate, quint64(1000 * 1024));
+        QCOMPARE(upRate, quint64(100 * 1024));
+        QVERIFY(thePrefs.maxDownloadForEd2k() < 1000);   // a busy hoster holds part of the line
+        QVERIFY(thePrefs.ed2kUploadBudget() < 100);
+
+        // out of the limits: none for the hosters, eD2K has the whole line
+        thePrefs.setGlobalLimitHoster(false);
+        bw.tick();
+        QCOMPARE(downRate, quint64(0));
+        QCOMPARE(upRate, quint64(0));
+        QCOMPARE(thePrefs.maxDownloadForEd2k(), uint32(1000));
+        QCOMPARE(bw.snapshot().ed2kUpKb, qint64(100));
+        QVERIFY(bw.transferring());   // still seen as busy
+
+        // its own caps hold, above the global limits too
+        bw.setHosterDownLimits(25, 3000);
+        bw.setHosterLimits(25, 200);
+        bw.tick();
+        QCOMPARE(downRate, quint64(3000 * 1024));
+        QCOMPARE(upRate, quint64(200 * 1024));
+
+        // back in: the tighter of the two
+        thePrefs.setGlobalLimitHoster(true);
+        bw.tick();
+        QCOMPARE(downRate, quint64(1000 * 1024));
+        QCOMPARE(upRate, quint64(100 * 1024));
+
+        thePrefs.setGlobalLimitHoster(false);
+    }
+    thePrefs.setGlobalLimitHoster(true);
     thePrefs.setMaxDownload(maxDownBefore);
     thePrefs.setMaxUpload(maxUpBefore);
 }

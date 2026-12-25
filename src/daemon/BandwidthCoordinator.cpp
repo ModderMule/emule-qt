@@ -132,11 +132,12 @@ void BandwidthCoordinator::stop()
         theApp.uploadBandwidthThrottler->setOwnFloor(0);
     if (m_hosterUp.rate) {
         // the line, or its own cap
-        const uint32 line = UploadQueue::lineCapKB();
+        const uint32 line = thePrefs.globalLimitHoster() ? UploadQueue::lineCapKB() : UNLIMITED;
         m_hosterUp.rate(quint64(tighter(line == UNLIMITED ? 0 : line, m_hosterUp.maxKb)) * 1024);
     }
     if (m_hosterDown.rate)
-        m_hosterDown.rate(quint64(tighter(thePrefs.maxDownload(), m_hosterDown.maxKb)) * 1024);
+        m_hosterDown.rate(quint64(tighter(thePrefs.globalLimitHoster() ? thePrefs.maxDownload() : 0,
+                                          m_hosterDown.maxKb)) * 1024);
 #ifdef EMULE_HAVE_ED3K
     if (m_ed3k) {
         m_ed3k->setUploadSlots(0);   // from its upload limit again
@@ -203,6 +204,15 @@ void BandwidthCoordinator::tick()
         ed2kUp.active = ed2kUp.active || m_ed3kFileUpRate > 0;
     }
 
+    // Out of the global limits: idle to the split, and only its own cap below
+    const bool limitUsenet = thePrefs.globalLimitUsenet();
+    const bool limitBt = thePrefs.globalLimitBt();
+    const bool limitHoster = thePrefs.globalLimitHoster();
+    const auto shared = [](bool limited, const EngineDemand& d) { return limited ? d : EngineDemand{}; };
+    const EngineDemand usenetShare = shared(limitUsenet, usenetDown);
+    const EngineDemand btDownShare = shared(limitBt, btDown);
+    const EngineDemand btUpShare = shared(limitBt, btUp);
+
     // -- Download ---------------------------------------------------------------
     Snapshot s;
     const uint32 maxDown = thePrefs.maxDownload();
@@ -215,11 +225,12 @@ void BandwidthCoordinator::tick()
     //                                        thePrefs.btDownloadSharePercent(), ed2kDown,
     //                                        usenetDown, btDown, &m_downState);
     const EngineDemand hosterDown = sampleHoster(m_hosterDown);
+    const EngineDemand hosterDownShare = shared(limitHoster, hosterDown);
     const qint64 downLine = downloadCeilingKb(maxDown, thePrefs.downloadSplitCapacity(),
-                                              ed2kDown, usenetDown, btDown, hosterDown);
+                                              ed2kDown, usenetShare, btDownShare, hosterDownShare);
     const DownloadPlan down = planDownload(downLine, thePrefs.usenetDownloadSharePercent(),
                                            thePrefs.btDownloadSharePercent(), m_hosterDown.share, ed2kDown,
-                                           usenetDown, btDown, hosterDown, &m_downState);
+                                           usenetShare, btDownShare, hosterDownShare, &m_downState);
     // replaced: eD2K yields what ed3k receives of their share
     // thePrefs.setEd2kDownloadBudget(down.ed2kBudgetKb);
     // s.ed2kDownKb = down.ed2kBudgetKb >= 0 ? down.ed2kBudgetKb : maxDown;
@@ -238,12 +249,12 @@ void BandwidthCoordinator::tick()
     if (usenetRunning) {
         // its 0 is unlimited, so it always gets the number
         // its own cap (or a running schedule's) on top of the share
-        const qint64 capKb = tighter(down.usenetCapKb, thePrefs.usenetMaxDownloadKb());
+        const qint64 capKb = tighter(limitUsenet ? down.usenetCapKb : 0, thePrefs.usenetMaxDownloadKb());
         usenetQueue->setRateLimit(capKb * 1024);
         s.usenetDownKb = capKb;
     }
-    s.btDownKb = tighter(down.btCapKb, thePrefs.btMaxDownloadKb());
-    s.hosterDownKb = tighter(down.hosterCapKb, m_hosterDown.maxKb);
+    s.btDownKb = tighter(limitBt ? down.btCapKb : 0, thePrefs.btMaxDownloadKb());
+    s.hosterDownKb = tighter(limitHoster ? down.hosterCapKb : 0, m_hosterDown.maxKb);
     if (m_hosterDown.rate)
         m_hosterDown.rate(quint64(s.hosterDownKb) * 1024);
 
@@ -254,12 +265,13 @@ void BandwidthCoordinator::tick()
     // const UploadPlan up = planUpload(s.uploadLineKb, thePrefs.btUploadSharePercent(), ed2kUp,
     //                                  btUp, &m_upState);
     const EngineDemand hosterUp = sampleHoster(m_hosterUp);
+    const EngineDemand hosterUpShare = shared(limitHoster, hosterUp);
     const UploadPlan up = planUpload(s.uploadLineKb, thePrefs.btUploadSharePercent(), m_hosterUp.share, ed2kUp,
-                                     btUp, hosterUp, &m_upState);
+                                     btUpShare, hosterUpShare, &m_upState);
     thePrefs.setEd2kUploadBudget(up.ed2kBudgetKb);
     s.ed2kUpKb = up.ed2kBudgetKb >= 0 ? up.ed2kBudgetKb : s.uploadLineKb;
-    s.btUpKb = tighter(up.btCapKb, thePrefs.btMaxUploadKb());
-    s.hosterUpKb = tighter(up.hosterCapKb, m_hosterUp.maxKb);
+    s.btUpKb = tighter(limitBt ? up.btCapKb : 0, thePrefs.btMaxUploadKb());
+    s.hosterUpKb = tighter(limitHoster ? up.hosterCapKb : 0, m_hosterUp.maxKb);
     if (m_hosterUp.rate)
         m_hosterUp.rate(quint64(s.hosterUpKb) * 1024);
 
@@ -304,9 +316,10 @@ void BandwidthCoordinator::tick()
         return d.active && lineKb > 0 && capKb > 0 && capKb < lineKb;
     };
     s.contended = held(ed2kDown, down.ed2kBudgetKb, downLine)   // not the ratio
-        || held(usenetDown, s.usenetDownKb, downLine)
-        || held(btDown, down.btCapKb, downLine) || held(hosterDown, down.hosterCapKb, downLine) || held(ed2kUp, s.ed2kUpKb, s.uploadLineKb)
-        || held(btUp, up.btCapKb, s.uploadLineKb) || held(hosterUp, up.hosterCapKb, s.uploadLineKb);
+        || held(usenetShare, s.usenetDownKb, downLine)
+        || held(btDownShare, down.btCapKb, downLine) || held(hosterDownShare, down.hosterCapKb, downLine)
+        || held(ed2kUp, s.ed2kUpKb, s.uploadLineKb)
+        || held(btUpShare, up.btCapKb, s.uploadLineKb) || held(hosterUpShare, up.hosterCapKb, s.uploadLineKb);
 
     m_snapshot = s;
     m_transferring = ed2kDown.active || ed2kUp.active || usenetDown.active || btDown.active

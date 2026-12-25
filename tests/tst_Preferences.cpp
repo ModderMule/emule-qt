@@ -255,6 +255,28 @@ private slots:
         QVERIFY(!Preferences::ipcPortReserved(QString(), from));   // in use, not reserved
     }
 
+    // Networks under the global limits: all by default, each switch saved and mirrored alone
+    void globalLimitNetworks_defaultOnAndRoundTrip()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("prefs.yaml"));
+        Preferences p;
+        p.load(file);
+        QVERIFY(p.globalLimitUsenet() && p.globalLimitBt() && p.globalLimitHoster());
+        p.setBtMaxDownloadKb(700);
+        p.setGlobalLimitBt(false);
+        p.save();
+
+        Preferences p2;
+        p2.load(file);
+        QVERIFY(p2.globalLimitUsenet());
+        QVERIFY(!p2.globalLimitBt());
+        QVERIFY(p2.globalLimitHoster());
+        QCOMPARE(p2.btMaxDownloadKb(), uint32{700});   // its own limit is not touched
+        QCOMPARE(p2.toIpcMap().value(QStringLiteral("globalLimitBt")).toBool(true), false);
+        QCOMPARE(p2.toIpcMap().value(QStringLiteral("globalLimitUsenet")).toBool(false), true);
+    }
+
     // Turtle (alternative speed): its pair replaces the stored limits and a schedule while on,
     // the stored pair stays as it was; saved
     void altSpeed_overridesLimitsAndRoundTrip()

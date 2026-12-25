@@ -15,6 +15,9 @@
 /// Downloads from hosters (the JD sidecar) likewise come last on the download line
 /// (eD2K > Usenet > BitTorrent > hosters).
 ///
+/// A network the user took out of the global limits (Preferences::globalLimitUsenet/Bt/Hoster)
+/// is left out of the split: it reserves nothing and has only its own cap.
+///
 /// Publishes: thePrefs.setEd2kDownloadBudget/setEd2kUploadBudget (runtime only),
 /// UsenetQueue::setRateLimit, BtSession::setRateLimits, Ed3kSession::setLimits, the hoster
 /// upload's rate hook.

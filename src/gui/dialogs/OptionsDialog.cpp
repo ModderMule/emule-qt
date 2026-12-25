@@ -334,6 +334,8 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
             connect(edit, &QLineEdit::textEdited, this, &OptionsDialog::markDirty);
     connect(m_downloadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_uploadLimitCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
+    for (QCheckBox* box : {m_limitUsenetCheck, m_limitBtCheck, m_limitHosterCheck})
+        connect(box, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_downloadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::markDirty);
     connect(m_uploadLimitSlider, &QSlider::valueChanged, this, &OptionsDialog::markDirty);
     connect(m_tcpPortSpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
@@ -1671,7 +1673,7 @@ QWidget* OptionsDialog::createConnectionPage()
 
     m_downloadLimitCheck = new QCheckBox(tr("Download limit"), limGroup);
     m_downloadLimitCheck->setToolTip(
-        tr("For all networks together. eD2K and ed3k are also held to a multiple of the "
+        tr("For eD2K, ed3k and the networks ticked below, together. eD2K and ed3k are also held to a multiple of the "
            "upload: 3x below 4 KB/s, 4x up to 12 KB/s, 5x below 20 KB/s, 10x from there. "
            "Usenet, BitTorrent and hoster downloads are not."));
     limLayout->addWidget(m_downloadLimitCheck, 0, 0);
@@ -1693,33 +1695,55 @@ QWidget* OptionsDialog::createConnectionPage()
     m_uploadLimitSlider->setRange(1, 250);
     limLayout->addWidget(m_uploadLimitSlider, 3, 0, 1, 2);
 
+    // Which networks the two limits hold besides eD2K + ed3k, as in the status bar pop-up
+    limLayout->addWidget(new QLabel(tr("Also limit:"), limGroup), 4, 0, 1, 2);
+    auto* limitNetworksRow = new QHBoxLayout;
+    const auto addLimitNetwork = [&](const QString& text) {
+        auto* box = new QCheckBox(text, limGroup);
+        box->setChecked(true);
+        box->setToolTip(tr("Off: these limits leave it out, only its own limits in the Options apply."));
+        limitNetworksRow->addWidget(box);
+        return box;
+    };
+    m_limitUsenetCheck = addLimitNetwork(tr("Usenet"));
+    m_limitBtCheck = addLimitNetwork(tr("BitTorrent"));
+    m_limitHosterCheck = addLimitNetwork(tr("Hoster"));
+#ifndef EMULE_HAVE_BITTORRENT
+    m_limitBtCheck->hide();
+#endif
+#ifndef EMULE_HAVE_HOSTER_JD
+    m_limitHosterCheck->hide();
+#endif
+    limitNetworksRow->addStretch();
+    limLayout->addLayout(limitNetworksRow, 5, 0, 1, 2);
+
     // Target rate per upload slot: unchecked = automatic
     m_slotRateCheck = new QCheckBox(tr("Target rate per upload slot"), limGroup);
     m_slotRateCheck->setToolTip(
         tr("A higher rate opens fewer upload slots: the upload limit divided by this "
            "rate, never fewer than two. Unchecked, the rate grows with the number of slots."));
-    limLayout->addWidget(m_slotRateCheck, 4, 0);
+    limLayout->addWidget(m_slotRateCheck, 6, 0);
     m_slotRateLabel = new QLabel(limGroup);
     m_slotRateLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_slotRateLabel->setMinimumWidth(60);
-    limLayout->addWidget(m_slotRateLabel, 4, 1);
+    limLayout->addWidget(m_slotRateLabel, 6, 1);
     m_slotRateSlider = new QSlider(Qt::Horizontal, limGroup);
     // KiB/s, the core's range
     m_slotRateSlider->setRange(static_cast<int>(Preferences::kMinUploadSlotTargetRate),
                               static_cast<int>(Preferences::kMaxUploadSlotTargetRateGui));
     m_slotRateSlider->setValue(20);
     m_slotRateSlider->setEnabled(false);
-    limLayout->addWidget(m_slotRateSlider, 5, 0, 1, 2);
+    limLayout->addWidget(m_slotRateSlider, 7, 0, 1, 2);
     // Own row: beside the checkbox it would widen the group past the page
     m_slotCountLabel = new QLabel(limGroup);
     m_slotCountLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_slotCountLabel->setEnabled(false);
-    limLayout->addWidget(m_slotCountLabel, 6, 0, 1, 2);
+    limLayout->addWidget(m_slotCountLabel, 8, 0, 1, 2);
     m_underfillSlotsCheck = new QCheckBox(tr("More slots while below the upload limit"), limGroup);
     m_underfillSlotsCheck->setToolTip(
         tr("When the upload limit is not reached because the peers take too little, "
            "open extra slots, up to twice the normal number."));
-    limLayout->addWidget(m_underfillSlotsCheck, 7, 0, 1, 2);
+    limLayout->addWidget(m_underfillSlotsCheck, 9, 0, 1, 2);
 
     row1->addWidget(limGroup);
     layout->addLayout(row1);
@@ -6807,7 +6831,7 @@ QWidget* OptionsDialog::createBtConnectionPage()
     // Live from the eD2K Connection page, built before this one
     for (QSlider* slider : {m_downloadLimitSlider, m_uploadLimitSlider})
         connect(slider, &QSlider::valueChanged, this, &OptionsDialog::updateBtGlobalLimits);
-    for (QCheckBox* box : {m_downloadLimitCheck, m_uploadLimitCheck})
+    for (QCheckBox* box : {m_downloadLimitCheck, m_uploadLimitCheck, m_limitBtCheck})
         connect(box, &QCheckBox::toggled, this, &OptionsDialog::updateBtGlobalLimits);
     updateBtGlobalLimits();
     connect(m_btEncryptionGroup, &QButtonGroup::idToggled, this, &OptionsDialog::markDirty);
@@ -8370,6 +8394,12 @@ void OptionsDialog::saveSettings()
         req.append(static_cast<qint64>(m_downloadLimitCheck->isChecked() ? m_downloadLimitSlider->value() : 0));
         req.append(QStringLiteral("maxUpload"));
         req.append(static_cast<qint64>(m_uploadLimitCheck->isChecked() ? m_uploadLimitSlider->value() : 0));
+        req.append(QStringLiteral("globalLimitUsenet"));
+        req.append(m_limitUsenetCheck->isChecked());
+        req.append(QStringLiteral("globalLimitBt"));
+        req.append(m_limitBtCheck->isChecked());
+        req.append(QStringLiteral("globalLimitHoster"));
+        req.append(m_limitHosterCheck->isChecked());
         req.append(QStringLiteral("port"));
         req.append(static_cast<qint64>(m_tcpPortSpin->value()));
         req.append(QStringLiteral("udpPort"));
@@ -9136,6 +9166,9 @@ void OptionsDialog::saveSettings()
         thePrefs.setMaxGraphUploadRate(static_cast<uint32>(m_capacityUploadSpin->value()));
         thePrefs.setMaxDownload(m_downloadLimitCheck->isChecked() ? static_cast<uint32>(m_downloadLimitSlider->value()) : 0);
         thePrefs.setMaxUpload(m_uploadLimitCheck->isChecked() ? static_cast<uint32>(m_uploadLimitSlider->value()) : 0);
+        thePrefs.setGlobalLimitUsenet(m_limitUsenetCheck->isChecked());
+        thePrefs.setGlobalLimitBt(m_limitBtCheck->isChecked());
+        thePrefs.setGlobalLimitHoster(m_limitHosterCheck->isChecked());
         thePrefs.setPort(static_cast<uint16>(m_tcpPortSpin->value()));
         thePrefs.setUdpPort(static_cast<uint16>(udpPortValue()));
         if (m_ed3kPages->portJoined())
@@ -9441,6 +9474,9 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_uploadLimitSlider->setEnabled(maxUp > 0);
     m_uploadLimitLabel->setEnabled(maxUp > 0);
     m_uploadLimitSlider->setValue(maxUp > 0 ? maxUp : capUp);
+    m_limitUsenetCheck->setChecked(prefs.value(QStringLiteral("globalLimitUsenet")).toBool(true));
+    m_limitBtCheck->setChecked(prefs.value(QStringLiteral("globalLimitBt")).toBool(true));
+    m_limitHosterCheck->setChecked(prefs.value(QStringLiteral("globalLimitHoster")).toBool(true));
     // valueChanged stays quiet when the value didn't move, so set the labels here too.
     m_downloadLimitLabel->setText(limitText(m_downloadLimitSlider->value()));
     m_uploadLimitLabel->setText(limitText(m_uploadLimitSlider->value()));
@@ -10764,8 +10800,9 @@ void OptionsDialog::setPortsJoined(bool joined)
 void OptionsDialog::updateBtGlobalLimits()
 {
     constexpr int kNoCap = 1000000;
-    const int down = m_downloadLimitCheck->isChecked() ? m_downloadLimitSlider->value() : 0;
-    const int up = m_uploadLimitCheck->isChecked() ? m_uploadLimitSlider->value() : 0;
+    const bool limited = m_limitBtCheck->isChecked();
+    const int down = limited && m_downloadLimitCheck->isChecked() ? m_downloadLimitSlider->value() : 0;
+    const int up = limited && m_uploadLimitCheck->isChecked() ? m_uploadLimitSlider->value() : 0;
     // A cap above the global limit would never bite
     m_btMaxDownSpin->setMaximum(down > 0 ? down : kNoCap);
     m_btMaxUpSpin->setMaximum(up > 0 ? up : kNoCap);

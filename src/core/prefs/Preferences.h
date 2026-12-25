@@ -549,6 +549,15 @@ public:
     [[nodiscard]] uint32 altSpeedDown() const;
     void setAltSpeedDown(uint32 kb);
 
+    /// Whether maxUpload() / maxDownload() hold this network too (eD2K + ed3k always).
+    /// Off: only its own limits (usenetMaxDownloadKb, btMax*Kb, the hoster ones) do.
+    [[nodiscard]] bool globalLimitUsenet() const;
+    void setGlobalLimitUsenet(bool on);
+    [[nodiscard]] bool globalLimitBt() const;
+    void setGlobalLimitBt(bool on);
+    [[nodiscard]] bool globalLimitHoster() const;
+    void setGlobalLimitHoster(bool on);
+
     /// Limits a running schedule puts over the stored ones (MFC CScheduler).
     /// Getters such as maxUpload() return the scheduled value while one is set;
     /// setters, save() and toIpcMap() use the stored value, so a schedule never

@@ -272,14 +272,16 @@ bt::BtLimitMode limitModeOf(qint64 v)
 bt::BtTorrentOptions optionsFromCbor(const QCborMap& m)
 {
     bt::BtTorrentOptions o;
-    // Never above the global limits (0 = none): the IPC and REST paths both end here
+    // Never above the global limits (0 = none), if they hold BitTorrent: the IPC and REST
+    // paths both end here
+    const bool limited = thePrefs.globalLimitBt();
     const auto perTorrent = [&m](const QString& key, uint32 globalKb) {
         const qint64 kb = std::max<qint64>(0, m.value(key).toInteger());
         return static_cast<int>(globalKb > 0 && kb > globalKb ? qint64(globalKb)
                                                               : std::min<qint64>(kb, INT_MAX / 1024));
     };
-    o.downloadLimitKb = perTorrent(QStringLiteral("downloadLimitKb"), thePrefs.maxDownload());
-    o.uploadLimitKb = perTorrent(QStringLiteral("uploadLimitKb"), thePrefs.maxUpload());
+    o.downloadLimitKb = perTorrent(QStringLiteral("downloadLimitKb"), limited ? thePrefs.maxDownload() : 0);
+    o.uploadLimitKb = perTorrent(QStringLiteral("uploadLimitKb"), limited ? thePrefs.maxUpload() : 0);
     o.maxPeers = static_cast<int>(std::max<qint64>(0, m.value(QStringLiteral("maxPeers")).toInteger()));
     o.maxUploads = static_cast<int>(std::clamp<qint64>(m.value(QStringLiteral("maxUploads")).toInteger(), 0, 65535));
     o.ratioMode = limitModeOf(m.value(QStringLiteral("ratioMode")).toInteger());

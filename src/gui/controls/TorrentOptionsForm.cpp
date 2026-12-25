@@ -242,8 +242,9 @@ void TorrentOptionsForm::applyRateMaxima()
                 kb = std::min(kb, limit);
         return int(kb);
     };
-    m_limitDownKb->setMaximum(ceiling(thePrefs.maxDownload(), thePrefs.btMaxDownloadKb()));
-    m_limitUpKb->setMaximum(ceiling(thePrefs.maxUpload(), thePrefs.btMaxUploadKb()));
+    const bool limited = thePrefs.globalLimitBt();
+    m_limitDownKb->setMaximum(ceiling(limited ? thePrefs.maxDownload() : 0, thePrefs.btMaxDownloadKb()));
+    m_limitUpKb->setMaximum(ceiling(limited ? thePrefs.maxUpload() : 0, thePrefs.btMaxUploadKb()));
 }
 
 bool TorrentOptionsForm::takeI2pRouterWarning()

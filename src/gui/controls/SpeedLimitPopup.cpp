@@ -4,7 +4,10 @@
 #include "app/IpcClient.h"
 #include "app/SkinIcons.h"
 #include "controls/SpeedLimitWidget.h"
+#include "IpcMessage.h"
+#include "prefs/Preferences.h"
 
+#include <QCheckBox>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -42,6 +45,28 @@ SpeedLimitPopup::SpeedLimitPopup(QWidget* parent)
 
     m_speed = new SpeedLimitWidget(this);
     layout->addWidget(m_speed);
+
+    auto* networks = new QHBoxLayout;
+    networks->setContentsMargins(8, 0, 8, 0);
+    networks->addWidget(new QLabel(tr("Also limit:"), this));
+    const auto addNetwork = [&](const QString& text) {
+        auto* box = new QCheckBox(text, this);
+        box->setToolTip(tr("Off: these limits leave it out, only its own limits in the Options apply."));
+        connect(box, &QCheckBox::clicked, this, &SpeedLimitPopup::sendNetworks);
+        networks->addWidget(box);
+        return box;
+    };
+    m_limitUsenet = addNetwork(tr("Usenet"));
+    m_limitBt = addNetwork(tr("BitTorrent"));
+    m_limitHoster = addNetwork(tr("Hoster"));
+#ifndef EMULE_HAVE_BITTORRENT
+    m_limitBt->hide();
+#endif
+#ifndef EMULE_HAVE_HOSTER_JD
+    m_limitHoster->hide();
+#endif
+    networks->addStretch();
+    layout->addLayout(networks);
 
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(4);
@@ -82,6 +107,7 @@ void SpeedLimitPopup::setIpcClient(IpcClient* ipc)
 void SpeedLimitPopup::showAbove(QWidget* anchor)
 {
     m_speed->refresh(m_ipc && m_ipc->isConnected());
+    updateNetworks();
     updateButtons();
     adjustSize();
 
@@ -120,6 +146,33 @@ void SpeedLimitPopup::updateButtons()
     m_usenetBtn->setEnabled(online);
     const QSignalBlocker block(m_usenetBtn);
     m_usenetBtn->setChecked(m_ipc && m_ipc->usenetEnginePaused());
+}
+
+void SpeedLimitPopup::updateNetworks()
+{
+    m_limitUsenet->setChecked(thePrefs.globalLimitUsenet());
+    m_limitBt->setChecked(thePrefs.globalLimitBt());
+    m_limitHoster->setChecked(thePrefs.globalLimitHoster());
+    for (QCheckBox* box : {m_limitUsenet, m_limitBt, m_limitHoster})
+        box->setEnabled(m_ipc && m_ipc->isConnected());
+}
+
+void SpeedLimitPopup::sendNetworks()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    thePrefs.setGlobalLimitUsenet(m_limitUsenet->isChecked());
+    thePrefs.setGlobalLimitBt(m_limitBt->isChecked());
+    thePrefs.setGlobalLimitHoster(m_limitHoster->isChecked());
+
+    Ipc::IpcMessage req(Ipc::IpcMsgType::SetPreferences);
+    req.append(QStringLiteral("globalLimitUsenet"));
+    req.append(m_limitUsenet->isChecked());
+    req.append(QStringLiteral("globalLimitBt"));
+    req.append(m_limitBt->isChecked());
+    req.append(QStringLiteral("globalLimitHoster"));
+    req.append(m_limitHoster->isChecked());
+    m_ipc->sendRequest(std::move(req));
 }
 
 } // namespace eMule

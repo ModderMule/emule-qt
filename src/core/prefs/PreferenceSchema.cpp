@@ -109,6 +109,10 @@ using Kind = PrefSpec::Kind;
               "download limits and any schedule while on.");
     t << number("altSpeedUp", 0, kMaxU32, "KiB/s", "Turtle upload limit. 0 = unlimited.");
     t << number("altSpeedDown", 0, kMaxU32, "KiB/s", "Turtle download limit. 0 = unlimited.");
+    t << flag("globalLimitUsenet", "The global download limit holds Usenet too. Off: only usenetMaxDownloadKb does.");
+    t << flag("globalLimitBt", "The global limits hold BitTorrent too. Off: only btMaxDownloadKb and btMaxUploadKb do.");
+    t << flag("globalLimitHoster", "The global limits hold hoster downloads and uploads too. Off: only their own "
+              "limits do.");
     t << readOnly(number("inForceUpload", 0, kMaxU32, "KiB/s", "Upload limit in force now (turtle, "
                          "schedule applied). 0 = unlimited."));
     t << readOnly(number("inForceDownload", 0, kMaxU32, "KiB/s", "Download limit in force now. 0 = unlimited."));
