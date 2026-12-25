@@ -12,8 +12,8 @@ class SmokeTest : public QObject {
 private slots:
     void testQtVersion()
     {
-        // Verify we are running against Qt 6
-        QVERIFY(QT_VERSION >= QT_VERSION_CHECK(6, 5, 0));
+        // minimum as in CMakeLists.txt
+        QVERIFY(QT_VERSION >= QT_VERSION_CHECK(6, 10, 0));
     }
 
     void testTypeWidths()

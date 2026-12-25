@@ -1270,14 +1270,17 @@ void TorrentPanel::updateSummary()
                   .arg(argStr(m_status.value(QStringLiteral("dhtNodesV4")).toInteger()),
                        argStr(m_status.value(QStringLiteral("dhtNodesV6")).toInteger()))
             : QString::number(m_status.value(QStringLiteral("dhtNodes")).toInteger());
-        m_summary->setText(
+        QString summary =
             tr("%n torrent(s), %1 active — Down: %2, Up: %3 — DHT: %4 nodes — Port %5 %6", nullptr,
                m_model->count())
                 .arg(active)
                 .arg(formatByteRate(down), formatByteRate(up))
                 .arg(dht)
                 .arg(port)
-                .arg(listening ? tr("(listening)") : tr("(not listening)")));
+                .arg(listening ? tr("(listening)") : tr("(not listening)"));
+        if (!m_status.value(QStringLiteral("connected")).toBool(true))
+            summary += QStringLiteral(" — ") + tr("Disconnected: DHT and trackers paused");
+        m_summary->setText(summary);
         if (m_model->count() == 0)
             notice = tr("No torrents. Use \"Add Torrent…\" or \"Add Magnet Link…\" to start one.");
         else if (m_proxy->rowCount() == 0)

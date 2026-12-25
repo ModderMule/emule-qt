@@ -362,7 +362,8 @@ void tst_IpFilterUpdater::serveConditional()
     m_server->handler = [](const QByteArray&, const QByteArray& request) -> FakeHttpServer::Response {
         const QList<std::pair<QByteArray, QByteArray>> headers = {
             {"ETag", kETag}, {"Last-Modified", kLastModified}};
-        if (request.contains(QByteArray("If-None-Match: " + kETag)))
+        // Qt 6.10 sends header names in lower case
+        if (request.toLower().contains(QByteArray("if-none-match: " + kETag).toLower()))
             return {304, {}, headers};
         return {200, kList, headers};
     };

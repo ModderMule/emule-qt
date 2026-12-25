@@ -44,6 +44,7 @@ private slots:
     void running_waitsForTheRead();
     void shutdown_savingIsWaitedFor();
     void shutdown_leavesAReadThatThenNeverWrites();
+    void drivePool_oneReadPerDrive();
     void shutdown_poolDropsQueuedAndLeavesRunning();
     void shutdown_sharedListLeavesAStalledFile();
 };
@@ -110,6 +111,29 @@ void tst_HashReads::shutdown_leavesAReadThatThenNeverWrites()
     QTRY_VERIFY(s->passed);
     QTest::qWait(200);
     QVERIFY(!s->wrote);
+}
+
+// a read stuck on one drive: the next one there waits, another drive and a resume there do not
+void tst_HashReads::drivePool_oneReadPerDrive()
+{
+    using Use = HashReads::Use;
+    HashReads::setDriveResolver([](const QString& path) { return path.section(u'/', 0, 0); });
+    const auto back = qScopeGuard([] { HashReads::setDriveResolver({}); });
+    QVERIFY(HashReads::drivePool(QStringLiteral("A/1"), Use::Share) == HashReads::drivePool(QStringLiteral("A/2"), Use::Share));
+    auto* s = new Stall;
+    HashReads::drivePool(QStringLiteral("A/1"), Use::Share)->start([s] {
+        s->entered.release();
+        (void)s->go.tryAcquire(1, kStallMs);
+    });
+    QVERIFY(s->entered.tryAcquire(1, 3000));
+    HashReads::drivePool(QStringLiteral("A/2"), Use::Share)->start([s] { s->passed = true; });
+    QSemaphore others;
+    HashReads::drivePool(QStringLiteral("B/1"), Use::Share)->start([&others] { others.release(); });
+    HashReads::drivePool(QStringLiteral("A/3"), Use::Resume)->start([&others] { others.release(); });
+    QVERIFY(others.tryAcquire(2, 3000));
+    QVERIFY(!s->passed);
+    s->go.release();
+    QTRY_VERIFY(s->passed);
 }
 
 void tst_HashReads::shutdown_poolDropsQueuedAndLeavesRunning()

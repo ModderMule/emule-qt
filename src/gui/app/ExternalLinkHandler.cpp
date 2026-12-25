@@ -2,9 +2,9 @@
 #include <QFileInfo>
 #ifdef EMULE_HAVE_BITTORRENT
 #include "panels/TorrentPanel.h"
+#endif
 #ifdef EMULE_HAVE_HOSTER_JD
 #include "panels/HosterPanel.h"
-#endif
 #endif
 #include "panels/UsenetPanel.h"
 #include "panels/IrcPanel.h"
@@ -364,7 +364,7 @@ void ExternalLinkHandler::openNow(const QString& link, bool askKnown)
         window && window->searchPanel() ? window->searchPanel()->downloadCategory() : 0);
 }
 
-void ExternalLinkHandler::openFileNow(const QString& path, bool askKnown)
+void ExternalLinkHandler::openFileNow(const QString& path, [[maybe_unused]] bool askKnown)
 {
     // a link container (.dlc): the Hoster tab
     if (gui::isContainerFilePath(path)) {

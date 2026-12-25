@@ -123,6 +123,7 @@ private slots:
     void countries_noDnsBehindProxy();
     void countries_downloadServerFirst();
     void accounts_keptAcrossRuns();
+    void accounts_premiumExpired();
     void trafficPeak_keptAcrossRuns();
 };
 
@@ -471,6 +472,60 @@ void TestHosterCatalog::accounts_keptAcrossRuns()
     got = c.account(QStringLiteral("files.example"), QStringLiteral("me"));
     QCOMPARE(qint64(got.take(QStringLiteral("checked")).toDouble()), later);
     QCOMPARE(got, premium);
+}
+
+/// told once when premium turns into free or expired, also over a restart and a refused login
+void TestHosterCatalog::accounts_premiumExpired()
+{
+    QTemporaryDir dir;
+    const QString host = QStringLiteral("files.example");
+    const QString me = QStringLiteral("me");
+    const QString at = QStringLiteral("expiredAt");
+    const qint64 t = QDateTime::currentSecsSinceEpoch();
+    const QJsonObject premium{{QStringLiteral("valid"), true}, {QStringLiteral("premium"), true},
+                              {QStringLiteral("expires"), double(t + 1000)}};
+    const QJsonObject free{{QStringLiteral("valid"), true}, {QStringLiteral("unlimited"), true}};
+    const QJsonObject refused{{QStringLiteral("valid"), false}};
+    const QJsonObject expired{{QStringLiteral("valid"), false}, {QStringLiteral("unusable"), QStringLiteral("expired")}};
+    {
+        Ed3kHosterCatalog c(dir.path());
+        c.setDnsAllowed(false);
+        QSignalSpy spy(&c, &Ed3kHosterCatalog::premiumExpired);
+        // never premium here: nothing to renew
+        c.noteAccount(QStringLiteral("free.example"), me, free, t);
+        c.noteAccount(QStringLiteral("old.example"), me, expired, t);
+        c.noteAccount(host, me, premium, t);
+        c.noteAccount(host, me, refused, t + 10);   // says nothing of the premium
+        QCOMPARE(spy.size(), 0);
+        QVERIFY(!c.account(host, me).contains(at));
+    }
+    BackgroundFileWriter::instance().flush();
+    Ed3kHosterCatalog c(dir.path());
+    c.setDnsAllowed(false);
+    QSignalSpy spy(&c, &Ed3kHosterCatalog::premiumExpired);
+    c.noteAccount(host, me, free, t + 20);
+    QCOMPARE(spy.size(), 1);
+    QCOMPARE(spy.at(0).at(0).toString(), host);
+    QCOMPARE(qint64(c.account(host, me).value(at).toDouble()), t + 20);
+    c.noteAccount(host, me, free, t + 30);
+    c.noteAccount(host, me, refused, t + 40);
+    c.noteAccount(host, me, expired, t + 50);
+    QCOMPARE(spy.size(), 1);   // once
+    QCOMPARE(qint64(c.account(host, me).value(at).toDouble()), t + 20);
+    // renewed, then its time passes while the plugin still says premium
+    c.noteAccount(host, me, premium, t + 60);
+    QVERIFY(!c.account(host, me).contains(at));
+    c.noteAccount(host, me, premium, t + 2000);
+    QCOMPARE(spy.size(), 2);
+    QCOMPARE(qint64(c.account(host, me).value(at).toDouble()), t + 2000);
+    // another premium login there: told, no renewal asked for
+    QJsonObject lifetime = premium;
+    lifetime.remove(QStringLiteral("expires"));
+    c.noteAccount(host, QStringLiteral("two"), lifetime, t);
+    c.noteAccount(host, me, lifetime, t + 3000);
+    c.noteAccount(host, me, free, t + 3010);
+    QCOMPARE(spy.size(), 3);
+    QVERIFY(!c.account(host, me).contains(at));
 }
 
 void TestHosterCatalog::trafficPeak_keptAcrossRuns()

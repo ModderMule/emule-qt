@@ -190,6 +190,12 @@ void Ed3kHosterCatalog::noteAccount(const QString& host, const QString& user, QJ
     if (at > 0 && at <= was)
         return;
     const qint64 checked = at > 0 ? at : QDateTime::currentSecsSinceEpoch();
+    const bool expired = noteExpiry(known, was, status, checked);
+    // another premium login there: nothing to renew, only told (JD too)
+    if (expired)
+        for (const auto& [other, st] : site.accounts.asKeyValueRange())
+            if (other != user && premiumAt(st, checked))
+                status.remove(QStringLiteral("expiredAt"));
     // the same answer again: only its time, written now and then
     const bool same = known == status;
     status.insert(QStringLiteral("checked"), double(checked));
@@ -199,6 +205,8 @@ void Ed3kHosterCatalog::noteAccount(const QString& host, const QString& user, QJ
         written = checked;
         saveSites();
     }
+    if (expired)
+        emit premiumExpired(host, user);
 }
 
 QJsonObject Ed3kHosterCatalog::account(const QString& host, const QString& user)
@@ -462,6 +470,35 @@ QString Ed3kHosterCatalog::siteOf(const QString& host)
 bool Ed3kHosterCatalog::validServer(const QString& name)
 {
     return validHost(name) || (!name.isEmpty() && !QHostAddress(name).isNull());
+}
+
+bool Ed3kHosterCatalog::premiumAt(const QJsonObject& status, qint64 when)
+{
+    const double expires = status.value(QStringLiteral("expires")).toDouble();
+    return status.value(QStringLiteral("valid")).toBool() && status.value(QStringLiteral("premium")).toBool()
+        && (expires <= 0 || qint64(expires) > when);
+}
+
+bool Ed3kHosterCatalog::noteExpiry(const QJsonObject& known, qint64 knownAt, QJsonObject& status, qint64 at)
+{
+    static const QString kExpiredAt = QStringLiteral("expiredAt");
+    static const QString kWasPremium = QStringLiteral("wasPremium");   // before answers that say nothing of it
+    if (premiumAt(status, at))
+        return false;   // renewed: neither key
+    const bool was = premiumAt(known, knownAt) || known.value(kWasPremium).toBool();
+    // the login worked, the account has no premium; else (wrong password, browser login) unknown
+    const QString unusable = status.value(QStringLiteral("unusable")).toString();
+    const bool lapsed = status.value(QStringLiteral("valid")).toBool() || unusable == QLatin1StringView("free")
+        || unusable == QLatin1StringView("expired");
+    if (was && lapsed) {
+        status.insert(kExpiredAt, double(at));
+        return true;
+    }
+    if (was)
+        status.insert(kWasPremium, true);
+    if (known.contains(kExpiredAt))
+        status.insert(kExpiredAt, known.value(kExpiredAt));
+    return false;
 }
 
 void Ed3kHosterCatalog::loadSites()

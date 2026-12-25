@@ -3235,6 +3235,13 @@ void tst_WebServer::previewLinksCarryAWorkingToken()
     const QString path = writePattern(dir, QStringLiteral("movie.mkv"), kSize);
     QVERIFY(!path.isEmpty());
 
+    const auto reset = qScopeGuard([this] {
+        m_webServer->setTorrentBackend(nullptr);
+        m_webServer->setBtStreamResolver({});
+        m_webServer->setEd3kFileResolver({});
+    });
+    Response r;
+#ifdef EMULE_HAVE_BITTORRENT
     // torrent: the link is the stream route with a fresh token, absolute over HTTP
     FakeTorrentBackend fake;
     m_webServer->setTorrentBackend(&fake);
@@ -3248,13 +3255,8 @@ void tst_WebServer::previewLinksCarryAWorkingToken()
         src.pieces = {{path, 0, 0, kSize}};
         return src;
     });
-    const auto reset = qScopeGuard([this] {
-        m_webServer->setTorrentBackend(nullptr);
-        m_webServer->setBtStreamResolver({});
-        m_webServer->setEd3kFileResolver({});
-    });
     const QString idUrl = QString::fromLatin1(QUrl::toPercentEncoding(FakeTorrentBackend::idA(), ":"));
-    Response r = sendRequest("GET", QStringLiteral("/api/v1/torrents/%1/-1/preview-link").arg(idUrl));
+    r = sendRequest("GET", QStringLiteral("/api/v1/torrents/%1/-1/preview-link").arg(idUrl));
     QCOMPARE(r.statusCode, 200);
     const QJsonObject link = r.json.object();
     const QString token = link.value(QStringLiteral("token")).toString();
@@ -3278,6 +3280,7 @@ void tst_WebServer::previewLinksCarryAWorkingToken()
     // the key is required, as for every call
     QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/torrents/%1/0/preview-link").arg(idUrl),
                          {}, false).statusCode, 401);
+#endif
 
     // downloads: unknown hash 404, malformed 400, an ed3k root by its resolver
     QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/downloads/%1/preview-link")

@@ -3,6 +3,9 @@
 # Prerequisite: run CMake once so that build/generated/config.h exists
 # and third-party deps (miniupnpc, yaml-cpp, libarchive) are available.
 
+# minimum as in CMakeLists.txt
+!versionAtLeast(QT_VERSION, 6.10.0): error("eMule Qt needs Qt 6.10 or newer, this is $$QT_VERSION")
+
 TEMPLATE = subdirs
 
 SUBDIRS = \

@@ -206,7 +206,7 @@ that were actually exercised (clipboard, `argv`, pane clicks) pass raw `QString`
 **Version floor: Qt 6.6.** Before that the plugin passed the unparseable string through as an
 invalid `QUrl`, which stringifies to the empty string, and the link was destroyed inside Qt with
 no accessor left holding it. On Qt ≤ 6.5 the macOS Apple Event route cannot be made to work at
-all. eMuleQt builds against Qt 6.10.
+all. eMuleQt needs Qt 6.10 or newer.
 
 ### Verifying it by hand
 

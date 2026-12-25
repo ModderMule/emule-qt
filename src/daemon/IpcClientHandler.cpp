@@ -582,6 +582,11 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
         if (self)
             self->sendMessage(r);
     };
+    if (msg.type() == IpcMsgType::SetBtConnected) {
+        setBtConnected(msg.fieldBool(0));
+        sendMessage(IpcMessage::makeResult(msg.seqId(), true));
+        return;
+    }
     if (BtBridge::handleRequest(msg, reply))
         return;
     // ed3k (1000-1049, 1100-1149): Ed3kBridge. The credit key (a secret) only to a GUI on this machine
@@ -605,6 +610,8 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
             return;
         }
         Ed3kBridge::setConnectWanted(msg.fieldBool(0));
+        if (msg.fieldBool(0))
+            setBtConnected(true);
         emit ed3kConfigChanged();
         sendMessage(IpcMessage::makeResult(msg.seqId(), true));
         return;
@@ -1629,6 +1636,7 @@ void IpcClientHandler::handleConnectToServer(const IpcMessage& msg)
         }
     }
     // No fields — connect to any server
+    setBtConnected(true);
     sendStatus(msg, ops::connectToServer(srv));
 }
 
@@ -3366,8 +3374,15 @@ void IpcClientHandler::handleGetClientStats(const IpcMessage& msg)
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(ops::clientStats())));
 }
 
+void IpcClientHandler::setBtConnected(bool on)
+{
+    if (BtBridge::setConnected(on))
+        emit btConfigChanged();
+}
+
 void IpcClientHandler::handleBootstrapKad(const IpcMessage& msg)
 {
+    setBtConnected(true);
     sendStatus(msg, ops::startKad(msg.fieldString(0), static_cast<uint16>(msg.fieldInt(1))));
 }
 

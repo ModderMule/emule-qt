@@ -84,6 +84,11 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
   slot after a minute and 20 pieces), 1 = fastest upload (default), 2 = anti-leech;
   `bittorrent.mixedModeAlgorithm` 0 = prefer TCP (default), 1 = peer proportional (TCP
   throttled while uTP peers are active).
+- Toolbar Disconnect (`SetBtConnected` false): DHT off, no tracker is asked
+  (`active_tracker_limit` 0, held in libtorrent by `fix-hold-trackers.patch`). Torrents, their
+  peers, PEX and LSD go on; a torrent paused, removed or at quit still tells its trackers
+  "stopped". Ends with Connect or any eD2K, Kad or ed3k connect by the user, and with a restart
+  of the core. Trackers due meanwhile are asked within 10 s.
 - Stop: trackers are told "stopped" and waited for at most `bittorrent.stopTrackerTimeoutSecs`
   (YAML only, default 2, 0–30; libtorrent's own default is 5). 0 = not told, no wait: they list
   us as a peer until they time us out.

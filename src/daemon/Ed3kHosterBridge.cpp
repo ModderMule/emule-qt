@@ -609,6 +609,10 @@ void setCatalog(ed3k::Ed3kHosterCatalog* catalog, const std::function<void(const
                          msg.append(QCborMap{{QStringLiteral("hosts"), accountHostsToCbor(hosts)}});
                          broadcast(msg);
                      });
+    // always told; the GUI's renewal question has its own switch
+    QObject::connect(catalog, &ed3k::Ed3kHosterCatalog::premiumExpired, catalog, [](const QString& host, const QString&) {
+        logStatusWarning(QStringLiteral("The premium account at %1 has expired").arg(host));
+    });
     QObject::connect(catalog, &ed3k::Ed3kHosterCatalog::iconReady, catalog,
                      [broadcast](const QString& host, const QByteArray& png) {
                          IpcMessage msg(IpcMsgType::PushHosterCatalog, 0);
@@ -1388,7 +1392,11 @@ void connectPushes(ed3k::Ed3kHosterJoin& join, const std::function<void(const Ip
                          IpcMessage msg(IpcMsgType::PushHosterAccount, 0);
                          msg.append(host);
                          msg.append(user);
-                         msg.append(resultToCbor(r));
+                         QCborMap result = resultToCbor(r);
+                         if (s_catalog && r.kind == ed3k::ResolverEvent::Kind::Account)
+                             if (const qint64 at = s_catalog->account(host, user).value(QStringLiteral("expiredAt")).toInteger(); at > 0)
+                                 result.insert(QStringLiteral("expiredAt"), at);
+                         msg.append(result);
                          broadcast(msg);
                      });
     QObject::connect(&join, &ed3k::Ed3kHosterJoin::linkChecked, &join,

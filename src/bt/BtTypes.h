@@ -49,6 +49,8 @@ struct BtSettings {
     quint32 maxDownloadKb = 0;
     quint32 maxUploadKb = 0;
     bool dht = true;
+    /// no tracker is asked; the torrents and their peers stay as they are
+    bool holdTrackers = false;
     bool lsd = true;
     /// lsd also with bindAddresses set (LSD binds the wildcard regardless)
     bool lsdWhenBound = false;

@@ -320,6 +320,7 @@ public:
     static constexpr qint64 kLookupMs = 45 * 1000;   ///< a record's lookup is given up after this
     void setLookupMsForTests(qint64 ms) { m_lookupMs = ms; }
     void setTickMsForTests(int ms) { m_tick.setInterval(ms); }
+    void setShareRoomMsForTests(qint64 ms) { m_shareRoomMs = ms; }
     void setTrafficTtlForTests(qint64 ms) { m_trafficTtlMs = ms; }
     void setStorageCheckMsForTests(qint64 ms) { m_storage.setIntervalForTests(ms); }
 
@@ -835,6 +836,11 @@ private:
     /// @p e waits. nullptr: @p e takes it.
     Entry* streamTakenBy(const Entry& e);
     [[nodiscard]] int activeStreams() const;
+    /// The core's link table is full: the item that waits longest for another hoster's quota lets
+    /// go of its link (its wait stays, begin() adds it again). false: none.
+    bool freeQuotaLink(const Entry& e);
+    /// ... and nothing to let go: @p e waits for room, no failure
+    void waitForLinkRoom(Entry& e);
 
     /// The core asks the resolver.
     void onResolve(const ::ed3k::event::LinkResolve& r);
@@ -1286,6 +1292,7 @@ private:
     std::map<Ed3kResolver::TaskId, DirectCheck> m_directChecks;
     /// items whose ALIAS waits for the root to be shared (publishAlias State) → since
     std::map<quint32, qint64> m_aliasPending;
+    std::set<quint32> m_sharePending;   ///< items whose links wait for room in the core (linkShare Busy)
     /// rootless links downloaded whole → item, for their Vouched (the link is let go first)
     std::map<std::uint64_t, quint32> m_rootlessDone;
     std::map<QString, LinkCheck> m_checks;
@@ -1293,6 +1300,9 @@ private:
     std::map<QString, AccountStatus> m_accountStatus;
     /// "host|user|site" (a multi-hoster for one hoster) or "host|user|*" (all of it) → skipped until, ms
     std::map<QString, qint64> m_debridBlocks;
+    qint64 m_sharesFullUntil = 0;       ///< the core's table of files with links was full: no new one before
+    qint64 m_shareRoomMs = 60 * 1000;   ///< ... for this long
+    qint64 m_linksFullUntil = 0;        ///< the core's link table was full: not tried again before
     qint64 m_accountsRefreshedAt = 0;   ///< onTick's last refreshAccounts()
     qint64 m_retiredCheckedAt = 0;      ///< onTick's last dropGoneRetired()
     StorageWatch m_storage{this, [this](const StorageAnswer& a) { storageChecked(a); }};

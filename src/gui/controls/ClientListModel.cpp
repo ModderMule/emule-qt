@@ -666,14 +666,9 @@ void ClientFilterProxy::setNetworkFilter(int filter)
 {
     if (filter == m_network)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_network = filter;
     endFilterChange();
-#else
-    m_network = filter;
-    invalidateFilter();
-#endif
 }
 
 bool ClientFilterProxy::matchesNetwork(const ClientRow& row, int filter)

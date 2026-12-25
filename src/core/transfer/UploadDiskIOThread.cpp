@@ -127,6 +127,8 @@ Mounts readMounts()
         // APFS: /dev/disk3s1 and /dev/disk3s5 are one physical disk
         if (const auto disk = wholeDisk.match(from); disk.hasMatch())
             from = disk.captured(1);
+        else if (from.startsWith(QLatin1StringView("localhost:")) || from.startsWith(QLatin1StringView("127.0.0.1:")))
+            from += u' ' + m.path;   // rclone nfsmount: every one is "localhost:/"
         mounts.emplace_back(m.path, from);
     }
 #endif

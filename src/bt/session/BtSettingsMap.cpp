@@ -67,6 +67,9 @@ lt::settings_pack BtSettingsMap::toPack(const BtSettings& s)
     // every tier always, as qBittorrent: libtorrent's default stops at the first working
     // tier, and most torrents put each tracker in a tier of its own (#147)
     p.set_bool(lt::settings_pack::announce_to_all_tiers, true);
+    // 0 = on hold at once, also torrents started meanwhile (fix-hold-trackers.patch)
+    p.set_int(lt::settings_pack::active_tracker_limit,
+              s.holdTrackers ? 0 : lt::default_settings().get_int(lt::settings_pack::active_tracker_limit));
 
     int policy = lt::settings_pack::pe_enabled;
     if (s.encryption == 1)

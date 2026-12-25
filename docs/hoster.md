@@ -54,6 +54,10 @@ Downloads from links at file hosters, verified under ed3k roots. Spec:
   `<temp>/<key>.hoster.part.met` (JSON: `format` `ed3k-hoster-met`, `v` 1, url, host, name,
   size, added, root, state, reason, mirrors, mirrorNo, pkgName, `have` runs, links). key = 16
   random hex, fixed for the item's life. No item id, no absolute path, no account data.
+- Disk work has one thread per drive (`UploadDiskIOThread::driveOf`, the mount table): block writes
+  (`BlockFileWriter`), ed3k upload and feed reads (`Ed3kDriveReads`, uploads first), whole-file checks
+  (`HashReads::drivePool`). A stuck cloud mount holds up only its own files. State files (`.met`, `.hash`):
+  8 threads per drive, small and latency bound on a mount.
 - New items go to the temp dir on the disk of their dest folder (completion = rename), else the
   first; "Move to" uses the temp dir on the chosen folder's disk if there is one. Every temp dir is scanned for `*.hoster.part.met` at
   `setConfig` and `start()`. Copying both files into a temp dir of another node carries the
@@ -94,6 +98,24 @@ the same applies to multi-hosters that take an active download's hoster. Failed 
 after 30 min. Options › Accounts checks logins older than 1 h while it is shown; the manual check
 there fills the same cache.
 In memory only. A login that failed to check counts as an account (1), one found not valid as none.
+
+**Premium ran out** (`Ed3kHosterCatalog::noteAccount`, as JDownloader's `checkAccountUpOrDowngrade` and
+`BannerRotation.notify`): a check that finds a login free or expired after one that found it premium
+logs a warning to the status bar, always, and stores `expiredAt` in `sites.json` until the login is
+premium again. A refused login or a check without an answer says nothing. A login past its date is
+checked also without active downloads. The GUI gets `expiredAt` with the check's push and the status
+(so also when it connects later) and asks *Renew your X premium account* (Yes opens
+`HosterPanel::renewUrl`, the hoster's root for now, affiliate links go there), at most once in 30 days
+per hoster, not when another login there is still premium. Options › ed3k › Hoster, Accounts: *Ask to
+renew expired premium accounts*, `uistate.yml` `hosterRenewAsk`, **default on**. JDownloader's second
+window, a day before the end, is not built.
+
+**Full link table**: the ed3k core holds 4096 links; every unfinished item keeps one. When it is full,
+the item waiting longest for another hoster's quota lets go of its link (it keeps its wait), else the
+new one waits as Busy and tries again after 1-4 min. Was: Failed for good with "busy (-16)"; those go
+on at the next start.
+Its table of files with links handed out (`maxSharedLinkFiles`, linkShare) is apart: when full, further finished
+items keep their links back and one a minute is tried until there is room; logged once, not per item.
 
 **Traffic total**: JD's `getTrafficMax()` is `max(left, set max)`, so a plugin that finds no total
 (e.g. an API with only `traffic_left`, or a page layout the plugin predates) reports max = left
@@ -610,6 +632,7 @@ A stream that breaks goes on from where it stood instead of starting over:
 | `reportRecheckHours` | — (YAML only) | 6 | 0-8760: 3 dead-link reports check a published link at once, at most this often; 0 = reports never check |
 | `accountCheckHours` | — (YAML only) | 3 | 0-8760: logins of hosters with active downloads (and multi-hosters taking them) checked again for traffic left; 0 = only on start and when changed |
 | `maxItems` | — (YAML only) | 50000 | 1000-1000000: hoster items at most (one per link, finished ones too); links past it are refused with an error line in the Hoster log, `.met` files past it are not loaded |
+| `maxSharedLinkFiles` | — (YAML only) | 20000 | 1000-1000000: finished files whose links are handed out (`linkShare`) at most, further ones wait for room; read when the ed3k node starts |
 | `hashSaveDelay` | — (YAML only) | 60 | 0-86400 s: a rootless download's hash state is saved to `<part>.hash` once its bytes are this old (a power loss can drop bytes written just now), at a normal stop at once; a restart goes on from it instead of hashing the part file again; 0 = never saved |
 | `autoUpdate` | `ed3kHosterAutoUpdate` | on | fetch newer resolver plugins (see "Plugin updates"); Options › ed3k › Hoster, Java runtime group |
 | `autoUpdateHours` | — (YAML only) | 24 | 1-8760: manifest check interval |

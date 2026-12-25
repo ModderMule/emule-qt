@@ -37,6 +37,7 @@
 #include <climits>
 #include <map>
 #include <optional>
+#include <utility>
 
 
 #ifdef EMULE_HAVE_BITTORRENT
@@ -120,6 +121,7 @@ QString trackerCountry(const QString& url)
 }
 #endif
 I2pRouter* s_router = nullptr;
+bool s_connected = true;   // setConnected()
 
 IpcMessage unavailable(const IpcMessage& msg)
 {
@@ -763,14 +765,18 @@ bool running()
 #endif
 }
 
-QString moveTo(const QString& id, const QString& dir)
+QString moveTo([[maybe_unused]] const QString& id, [[maybe_unused]] const QString& dir)
 {
+#ifdef EMULE_HAVE_BITTORRENT
     if (!s_session)
         return QStringLiteral("BitTorrent is off");
     const QString target = QDir::cleanPath(QDir::fromNativeSeparators(dir));
     if (target.isEmpty() || QDir::isRelativePath(target))
         return QStringLiteral("not an absolute folder");
     return s_session->moveStorage(id, target) ? QString() : QStringLiteral("no such torrent or folder");
+#else
+    return QStringLiteral("BitTorrent is off");
+#endif
 }
 
 void fileDeleted([[maybe_unused]] const QString& path)
@@ -891,6 +897,11 @@ QCborArray listenSockets()
             out.append(PortTestApi::listener(QHostAddress(e.address), e.port, e.tcp));
 #endif
     return out;
+}
+
+bool setConnected(bool on)
+{
+    return std::exchange(s_connected, on) != on;
 }
 
 bool isBtRequest(IpcMsgType type)
@@ -1108,6 +1119,7 @@ QCborMap statusToCbor()
     out.insert(QStringLiteral("externalIPv6"), s.externalIPv6);
 #endif
     out.insert(QStringLiteral("enabled"), thePrefs.btEnabled());
+    out.insert(QStringLiteral("connected"), s_connected);
     // I2P mode (Preferences::kBtI2p*) and the bundled router's own settings
     out.insert(QStringLiteral("i2pMode"), thePrefs.btI2pMode());
     out.insert(QStringLiteral("i2pRouterPort"), thePrefs.btI2pRouterPort());
@@ -1242,7 +1254,8 @@ bt::BtSettings settingsFromPrefs()
     s.stateDir = thePrefs.btStateDir();
     s.maxDownloadKb = thePrefs.btMaxDownloadKb();
     s.maxUploadKb = thePrefs.btMaxUploadKb();
-    s.dht = thePrefs.btDht();
+    s.dht = thePrefs.btDht() && s_connected;
+    s.holdTrackers = !s_connected;
     s.dhtNodesMaxAgeDays = thePrefs.btDhtNodesMaxAgeDays();
     s.lsd = thePrefs.btLsd();
     s.lsdWhenBound = thePrefs.btLsdWhenBound();

@@ -10,7 +10,7 @@ project(eMuleQt
 # Qt 6 discovery — hint paths for local Qt installations
 # ---------------------------------------------------------------------------
 if(WIN32)
-    foreach(_qt_ver 6.12.1 6.10.2 6.10.1 6.10.0 6.9.0 6.8.0)
+    foreach(_qt_ver 6.12.1 6.10.2 6.10.1 6.10.0)
         list(APPEND _qt_hints "C:/Qt/${_qt_ver}/msvc2022_64")
         list(APPEND _qt_hints "$ENV{USERPROFILE}/Qt/${_qt_ver}/msvc2022_64")
     endforeach()
@@ -33,7 +33,7 @@ if(UNIX AND NOT APPLE)
     set(OpenGL_GL_PREFERENCE LEGACY)
 endif()
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS
+find_package(Qt6 6.10 REQUIRED COMPONENTS
     Core
     Gui
     Widgets
@@ -601,6 +601,10 @@ vcpkg, or set BOOST_ROOT) or pass -DEMULE_BITTORRENT=OFF")
             # stop: reads still queued for gone peers are dropped (slow network mounts)
             COMMAND ${CMAKE_COMMAND}
                 -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-abort-queued-reads.patch
+                -P ${CMAKE_SOURCE_DIR}/cmake/ApplyPatch.cmake
+            # toolbar Disconnect: active_tracker_limit 0 holds all tracker requests at once
+            COMMAND ${CMAKE_COMMAND}
+                -DPATCH=${CMAKE_SOURCE_DIR}/src/vcpkg-ports/libtorrent/fix-hold-trackers.patch
                 -P ${CMAKE_SOURCE_DIR}/cmake/ApplyPatch.cmake
         )
         # policies libtorrent leaves unset (warnings only): CMP0183 add_feature_info() conditions;

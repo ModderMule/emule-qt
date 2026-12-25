@@ -2586,6 +2586,7 @@ void DaemonApp::applyEd3kConfig()
         }
         settings.storeMiB = static_cast<std::uint32_t>(thePrefs.ed3kKadStoreMiB());
         settings.farEvict = thePrefs.ed3kKadFarEvict();
+        settings.linkFilesMax = static_cast<std::uint32_t>(thePrefs.ed3kHoster().maxSharedLinkFiles);
         settings.queueMax = thePrefs.queueSize();   // same limit as the eD2K upload queue
         if (bind) {
             settings.bindAddress = *bind;

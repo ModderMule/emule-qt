@@ -12,54 +12,34 @@ void CategoryFilterProxy::setCategoryFilter(int category)
     if (m_category == category)
         return;
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_category = category;
     endFilterChange();
-#else
-    m_category = category;
-    invalidateFilter();
-#endif
 }
 
 void CategoryFilterProxy::setCategories(const QList<DownloadCategory>& categories)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_categories = categories;
     endFilterChange();
-#else
-    m_categories = categories;
-    invalidateFilter();
-#endif
 }
 
 void CategoryFilterProxy::setStatusFilter(int filter)
 {
     if (m_status == filter)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_status = filter;
     endFilterChange();
-#else
-    m_status = filter;
-    invalidateFilter();
-#endif
 }
 
 void CategoryFilterProxy::setTextFilter(const QStringList& tokens, int column)
 {
     if (m_text.tokens == tokens && m_text.column == column)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_text = {tokens, column};
     endFilterChange();
-#else
-    m_text = {tokens, column};
-    invalidateFilter();
-#endif
 }
 
 std::array<int, CategoryFilterProxy::StatusFilterCount> CategoryFilterProxy::statusCounts() const

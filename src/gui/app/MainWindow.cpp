@@ -587,7 +587,17 @@ void MainWindow::onConnectToggle()
             req.append(false);
             m_ipc->sendRequest(std::move(req));
         }
+        // torrents go on, without DHT and trackers
+        if (thePrefs.btEnabled()) {
+            Ipc::IpcMessage req(Ipc::IpcMsgType::SetBtConnected);
+            req.append(false);
+            m_ipc->sendRequest(std::move(req));
+        }
     } else {
+        Ipc::IpcMessage reqBt(Ipc::IpcMsgType::SetBtConnected);
+        reqBt.append(true);
+        m_ipc->sendRequest(std::move(reqBt));
+
         // The toolbar Connect brings up the networks the user has enabled (its
         // "auto" set). If both are disabled there is nothing to connect — surface
         // a popup instead of a silent no-op. (Explicit per-server connects go
@@ -1114,7 +1124,9 @@ void MainWindow::setStreamToken(const QString& token)
     if (m_searchPanel)      m_searchPanel->setStreamToken(token);
     if (m_sharedFilesPanel) m_sharedFilesPanel->setStreamToken(token);
     if (m_usenetPanel)      m_usenetPanel->setStreamToken(token);
+#ifdef EMULE_HAVE_BITTORRENT
     if (m_torrentPanel)     m_torrentPanel->setStreamToken(token);
+#endif
 #ifdef EMULE_HAVE_HOSTER_JD
     if (m_hosterPanel)      m_hosterPanel->setStreamToken(token);
 #endif

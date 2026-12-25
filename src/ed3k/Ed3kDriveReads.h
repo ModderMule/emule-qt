@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file Ed3kDriveReads.h
-/// @brief Workers for ed3k's file reads, one pool per drive.
+/// @brief Workers for ed3k's file reads, one per drive.
 ///
 /// One pool for all drives let two reads hung on one disk stall every upload. Same split
 /// as eD2K's UploadDiskIOThread: the drive is told from the mount table, never by touching
@@ -31,13 +31,14 @@ public:
     Ed3kDriveReads(const Ed3kDriveReads&) = delete;
     Ed3kDriveReads& operator=(const Ed3kDriveReads&) = delete;
 
-    static constexpr int kThreadsPerDrive = 2;
+    static constexpr int kThreadsPerDrive = 1;   // was: 2; one reader per drive, as eD2K's uploads
 
     /// The drive @p path is on; empty: unknown (those share one pool).
     [[nodiscard]] QString driveOf(const QString& path) const;
     /// The workers of the drive of @p path.
     [[nodiscard]] QThreadPool& pool(const QString& path);
-    /// Runs @p job, an upload's read of @p path, on them: slow and stuck ones are logged.
+    /// Runs @p job, an upload's read of @p path, on them, before other reads queued there: slow
+    /// and stuck ones are logged.
     /// Not run when @p wanted (this thread, as its turn comes) says no: the stream has closed.
     void startUpload(const QString& path, std::function<void()> job, std::function<bool()> wanted = {});
 

@@ -36,6 +36,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QLockFile>
+#include <QLoggingCategory>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSet>
@@ -48,6 +49,7 @@
 #include <QStandardPaths>
 #include <QProcess>
 
+#include <atomic>
 #include <array>
 #include <QTimer>
 #include <QUrl>
@@ -609,11 +611,13 @@ struct Rig {
     std::unique_ptr<Ed3kHosterJoin> join;
     Ed3kHosterPrefs prefs;
     std::uint32_t smallNetS = 0;   ///< Ed3kSettings::smallNetS
+    std::uint32_t linkFilesMax = 0;   ///< Ed3kSettings::linkFilesMax
 
     bool start(bool enabled)
     {
         Ed3kSettings s = loopback(tmp.filePath(QStringLiteral("cfg")));
         s.smallNetS = smallNetS;
+        s.linkFilesMax = linkFilesMax;
         if (!session.start(s))
             return false;
         join = std::make_unique<Ed3kHosterJoin>(session, tmp.filePath(QStringLiteral("cfg")));
@@ -1715,6 +1719,135 @@ private slots:
         r.join->resume(id);
         QTRY_COMPARE_WITH_TIMEOUT(r.state(id), S::Complete, 60000);
         QCOMPARE(r.resolver.lastHave, kept);
+    }
+
+    /// the core's link table full: an item waiting for another hoster's quota gives up its link,
+    /// with none left the item waits (was: Failed for good), also one an older build failed
+    void linkTableFull_waitsInsteadOfFailing()
+    {
+        using S = Ed3kHosterJoin::State;
+        using R = Ed3kHosterJoin::Reason;
+        Rig r;
+        r.resolver.hosts += QStringLiteral("quota.example");
+        const QString q = QStringLiteral("https://quota.example/f/1");
+        r.resolver.quotaUrls = {q};
+        QVERIFY(r.start(true));
+        const auto waiting = r.join->addLinks(q);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(waiting[0]), S::Waiting, 20000);
+        QCOMPARE(r.join->item(waiting[0])->reason, R::HosterQuota);
+        const qint64 until = r.join->item(waiting[0])->waitUntil;
+
+        auto* eng = r.session.engine();
+        QVERIFY(eng);
+        std::vector<std::uint64_t> filler;
+        int n = 0;
+        const auto fill = [&] {
+            for (int i = 0; i < 10000; ++i) {
+                const auto link = eng->linkAddRootless(QStringLiteral("https://fill.example/f/%1").arg(n++).toStdString());
+                if (!link)
+                    return link.error() == ::ed3k::Error::Busy;
+                filler.push_back(*link);
+            }
+            return false;
+        };
+        QVERIFY(fill());
+        const auto a = r.join->addLinks(QStringLiteral("https://fake.example/t/a"));
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(a[0]), S::Complete, 60000);
+        QCOMPARE(r.state(waiting[0]), S::Waiting);   // its turn stays
+        QCOMPARE(r.join->item(waiting[0])->waitUntil, until);
+
+        QVERIFY(fill());
+        const auto b = r.join->addLinks(QStringLiteral("https://fake.example/t/b"));
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(b[0]), S::Waiting, 20000);
+        QCOMPARE(r.join->item(b[0])->reason, R::Busy);
+        QVERIFY(r.join->item(b[0])->waitUntil > QDateTime::currentMSecsSinceEpoch());
+
+        // saved as Failed by an older build: on again at the next start
+        r.join->stop();
+        r.join.reset();
+        eMule::BackgroundFileWriter::instance().flush();
+        int edited = 0;
+        for (QDirIterator it(r.tmp.path(), {QStringLiteral("*.hoster.part.met")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();) {
+            QFile f(it.next());
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+            f.close();
+            if (!o.value(QStringLiteral("url")).toString().endsWith(QLatin1StringView("/t/b")))
+                continue;
+            o[QStringLiteral("state")] = int(S::Failed);
+            o[QStringLiteral("reason")] = int(R::LinkRefused);
+            o[QStringLiteral("reasonArg")] = QStringLiteral("busy (-16)");
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write(QJsonDocument(o).toJson());
+            ++edited;
+        }
+        QCOMPARE(edited, 1);
+        for (const std::uint64_t link : filler)
+            (void)eng->linkRemove(link);
+        r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+        r.join->setResolver(&r.resolver);
+        r.join->setTickMsForTests(200);
+        r.join->setConfig(r.prefs, r.tmp.filePath(QStringLiteral("temp")), r.tmp.filePath(QStringLiteral("incoming")));
+        r.join->start();
+        QTRY_COMPARE_WITH_TIMEOUT(r.resolver.opened.count(QStringLiteral("https://fake.example/t/b")), 1, 60000);
+    }
+
+    /// the core's table of files with links full: told once, not per item and tick; handed out once
+    /// there is room
+    void shareTableFull_toldOnceThenHandedOut()
+    {
+        static std::atomic<int> s_full{0}, s_refused{0}, s_out{0};
+        s_full = s_refused = s_out = 0;
+        static QtMessageHandler s_previous = nullptr;
+        const bool wasDebug = eMule::lcEmuleHoster().isDebugEnabled();
+        const_cast<QLoggingCategory&>(eMule::lcEmuleHoster()).setEnabled(QtDebugMsg, true);
+        s_previous = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext& ctx, const QString& msg) {
+            s_full += msg.contains(QLatin1StringView("table of files with links is full"));
+            s_refused += msg.contains(QLatin1StringView("links not shared"));
+            s_out += msg.contains(QLatin1StringView("handed out with the file"));
+            if (s_previous)
+                s_previous(type, ctx, msg);
+        });
+        const auto restore = qScopeGuard([wasDebug] {
+            qInstallMessageHandler(s_previous);
+            const_cast<QLoggingCategory&>(eMule::lcEmuleHoster()).setEnabled(QtDebugMsg, wasDebug);
+        });
+
+        Rig r;
+        r.linkFilesMax = 50;
+        QVERIFY(r.start(true));
+        r.join->setShareRoomMsForTests(300);
+        auto* eng = r.session.engine();
+        QVERIFY(eng);
+        const std::vector<std::string> url{"https://fill.example/f/1"};
+        std::vector<::ed3k::Root> filler;
+        bool full = false;
+        for (int i = 0; i < 10000 && !full; ++i) {
+            ::ed3k::Root root{};
+            root.bytes[0] = std::uint8_t(i);
+            root.bytes[1] = std::uint8_t(i >> 8);
+            root.bytes[2] = 1;
+            if (const auto ok = eng->linkShare(root, url); ok) {
+                filler.push_back(root);
+            } else {
+                QCOMPARE(ok.error(), ::ed3k::Error::Busy);
+                full = true;
+            }
+        }
+        QVERIFY(full);
+        QCOMPARE(filler.size(), std::size_t(50));
+
+        QVERIFY(r.completeOne(QStringLiteral("https://fake.example/t/a")));
+        QVERIFY(r.completeOne(QStringLiteral("https://fake.example/t/b")));
+        QTRY_COMPARE_WITH_TIMEOUT(s_full.load(), 1, 10000);
+        QTest::qWait(2000);   // ~10 ticks, ~5 tries
+        QCOMPARE(s_full.load(), 1);
+        QCOMPARE(s_refused.load(), 0);
+        QCOMPARE(s_out.load(), 0);
+
+        for (int i = 0; i < 2; ++i)
+            QVERIFY(eng->linkShare(filler[std::size_t(i)], {}));
+        QTRY_COMPARE_WITH_TIMEOUT(s_out.load(), 2, 10000);
     }
 
     /// unfinished downloads are looked up again: a dead link goes on in ed3k, one that waits for

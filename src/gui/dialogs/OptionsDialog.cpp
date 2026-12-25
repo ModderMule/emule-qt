@@ -9353,6 +9353,8 @@ void OptionsDialog::saveSettings()
     // and it is this executable's path that gets registered.
     if (QCheckBox* cnl = m_ed3kPages->clickNLoadCheck(); cnl && cnl->isChecked() != theUiState.clickNLoad())
         theUiState.setClickNLoad(cnl->isChecked());
+    if (QCheckBox* renew = m_ed3kPages->hosterRenewCheck(); renew && renew->isChecked() != theUiState.hosterRenewAsk())
+        theUiState.setHosterRenewAsk(renew->isChecked());
 #ifdef Q_OS_MACOS
     // macOS: the system keeps the choice, so only a change from what was shown is applied
     {
@@ -9752,6 +9754,10 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     if (QCheckBox* cnl = m_ed3kPages->clickNLoadCheck()) {
         const QSignalBlocker block(cnl);
         cnl->setChecked(theUiState.clickNLoad());
+    }
+    if (QCheckBox* renew = m_ed3kPages->hosterRenewCheck()) {
+        const QSignalBlocker block(renew);
+        renew->setChecked(theUiState.hosterRenewAsk());
     }
     m_usenetHealthMinSpin->setEnabled(m_usenetHealthCombo->currentIndex() > 0);
     m_usenetCleanupCheck->setEnabled(m_usenetUnpackCheck->isChecked());

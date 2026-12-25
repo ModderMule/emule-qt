@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - **Visual Studio 2022 or later** (the `src/eMuleQt.sln` projects target the v143 toolset)
-- **Qt 6.8.3** (or later) for MSVC 2022 x64 (with `httpserver` module)
+- **Qt 6.10** (or later) for MSVC 2022 x64 (with `httpserver` module)
 - **Qt VS Tools** extension (v3.04+)
 - **vcpkg** package manager
 
@@ -40,9 +40,10 @@ at all.
 
 ## Qt Setup
 
-1. Install Qt 6.8.3 (or later) via the Qt Online Installer
+1. Install Qt 6.10 (or later) via the Qt Online Installer
 2. Select the **MSVC 2022 64-bit** kit and the **Qt HTTP Server** additional module
-3. In Qt VS Tools, register the installation as `6.8.3_msvc2022_64`
+3. In Qt VS Tools, register the installation under the name in `QtInstall` of `QtVersion.props`
+   (`6.12.1_msvc2022_64`); with another Qt version change that line to match
 
 ## Build
 

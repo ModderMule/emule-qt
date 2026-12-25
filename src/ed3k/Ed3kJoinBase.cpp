@@ -82,22 +82,8 @@ constexpr int kDeletedDaysMax = 36500;   // was 365: the age limit is a MAY (ali
 /// shares it without reading it again (report 23: every seeding torrent read at each start)
 constexpr quint32 kKeptHashesMagic = 0x454B4831;   // "EKH1"
 
-/// Own threads for hashing: they run at lowered priority, which is never undone (#136).
-QThreadPool* hashPool()
-{
-    // was: 2 threads
-    // ed3k's share list hashes one file per disk (as eD2K, up to 4 disks); the joins too
-    static QThreadPool* const pool = HashReads::makePool(4);
-    return pool;
-}
-
-// resume checkpoints: a download waits on them, so never behind the share list's queue
-// (hours on a slow network mount); one at a time, the reads stay sequential
-QThreadPool* resumePool()
-{
-    static QThreadPool* const pool = HashReads::makePool(1);
-    return pool;
-}
+// Hashing has own threads (HashReads::drivePool): they run at lowered priority, never undone (#136).
+// was: hashPool() with 4 threads, resumePool() with 1, each for all drives: a slow mount took them
 
 /// eD2K file hash: MD4 per 9,728,000 B part; more than one part (or exactly one full part):
 /// MD4 of the part hashes, a size on a part boundary adding the MD4 of an empty part.
@@ -1655,11 +1641,12 @@ bool Ed3kJoinBase::moveDownloadKey(const ffi::Root& root, ffi::KeyKind key)
     return ok;
 }
 
-void Ed3kJoinBase::runHashJob(std::function<std::function<void()>(const std::atomic<bool>& cancel)> work)
+void Ed3kJoinBase::runHashJob(const QString& path, std::function<std::function<void()>(const std::atomic<bool>& cancel)> work,
+                              HashReads::Use use)
 {
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    hashPool()->start([self, cancel, work = std::move(work)]() mutable {
+    HashReads::drivePool(path, use)->start([self, cancel, work = std::move(work)]() mutable {
         DiskLoadLimiter::lowerThisThread();
         auto then = work(*cancel);
         if (cancel->load() || !then)
@@ -1675,11 +1662,11 @@ void Ed3kJoinBase::runHashJob(std::function<std::function<void()>(const std::ato
 }
 
 void Ed3kJoinBase::hashInBackground(const QString& path, std::function<void(std::optional<FileHash>)> done, bool withEd2k,
-                                    std::shared_ptr<FileStep> step)
+                                    std::shared_ptr<FileStep> step, HashReads::Use use)
 {
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    hashPool()->start([self, cancel, path, withEd2k, step = std::move(step), done = std::move(done)]() mutable {
+    HashReads::drivePool(path, use)->start([self, cancel, path, withEd2k, step = std::move(step), done = std::move(done)]() mutable {
         DiskLoadLimiter::lowerThisThread();
         QByteArray ed2k;
         auto hashed = hashFile(path, *cancel, withEd2k ? &ed2k : nullptr, step ? &step->permille : nullptr);
@@ -1705,7 +1692,7 @@ void Ed3kJoinBase::checkpointInBackground(const QString& path, std::uint64_t upT
 {
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    resumePool()->start([self, cancel, path, upTo, done = std::move(done), permille = std::move(permille)]() mutable {
+    HashReads::drivePool(path, HashReads::Use::Resume)->start([self, cancel, path, upTo, done = std::move(done), permille = std::move(permille)]() mutable {
         DiskLoadLimiter::lowerThisThread();
         std::optional<HashCheckpoint> out;
         QFile f(path);
@@ -1878,9 +1865,11 @@ void Ed3kJoinBase::removeBlockFile(const QString& path)
     m_blockWriter->remove(path);
 }
 
-bool Ed3kJoinBase::blockWritesBehind() const
+bool Ed3kJoinBase::blockWritesBehind(const QString& path) const
 {
-    return m_blockWriter && m_blockWriter->queuedBytes() > kWritesMax;
+    // was: all drives together, a stuck mount held up the downloads to the others
+    return m_blockWriter && m_blockWriter->queuedBytes() > kWritesMax
+           && (path.isEmpty() || m_blockWriter->queuedBytesOnDrive(path) > kWritesMax);
 }
 
 bool Ed3kJoinBase::whenBlocksWritten(const QString& path, std::function<void()> then)

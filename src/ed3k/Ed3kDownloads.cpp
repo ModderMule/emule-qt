@@ -861,6 +861,12 @@ bool Ed3kDownloads::takeLocalBlock(const Download& d, std::uint64_t offset, std:
     return e && storeBlock(*e, offset, data);
 }
 
+bool Ed3kDownloads::writesBehind(const Download& d) const
+{
+    const Entry* e = entryOfId(d.member);
+    return blockWritesBehind(e ? e->info.partPath : QString());
+}
+
 void Ed3kDownloads::onBlobFetched(const QString& owner, int member, const ffi::Root& root, const QByteArray& data)
 {
     // no blobs are fetched here
@@ -1057,7 +1063,7 @@ void Ed3kDownloads::hashPartFile(Entry& e)
         (void)f.resize(qint64(e.info.size));
     const ffi::Root root = e.info.root;
     hashInBackground(e.info.partPath, [this, root, step = e.completion](std::optional<FileHash> hashed) { verified(root, hashed, step); },
-                     /*withEd2k*/ false, e.completion);
+                     /*withEd2k*/ false, e.completion, HashReads::Use::Check);
 }
 
 void Ed3kDownloads::verified(const ffi::Root& root, const std::optional<FileHash>& hashed, const std::shared_ptr<FileStep>& step)

@@ -1085,7 +1085,8 @@ void Ed3kEd2kJoin::proveMore(File& f)
     if (checks.empty())
         return;
     f.proving = true;
-    runHashJob([this, md4 = f.md4, root = *f.root, checks = std::move(checks)](const std::atomic<bool>& cancel) -> std::function<void()> {
+    const QString path = checks.front().read.path;
+    runHashJob(path, [this, md4 = f.md4, root = *f.root, checks = std::move(checks)](const std::atomic<bool>& cancel) -> std::function<void()> {
         std::vector<std::uint64_t> good;
         std::optional<std::uint64_t> bad;
         for (const Check& c : checks) {
@@ -1113,7 +1114,7 @@ void Ed3kEd2kJoin::proveMore(File& f)
             }
             f.proven.insert(good.begin(), good.end());
         };
-    });
+    }, HashReads::Use::Check);
 }
 
 void Ed3kEd2kJoin::loadSavedRoots()

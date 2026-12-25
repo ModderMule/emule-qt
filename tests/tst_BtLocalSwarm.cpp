@@ -251,6 +251,7 @@ private slots:
     void hiddenProgressIsBanned();
     void privateTorrentIsLeftAlone_data();
     void privateTorrentIsLeftAlone();
+    void heldTrackersAreNotAsked();
     void i2pOnlyDropsDirectPeers_data();
     void i2pOnlyDropsDirectPeers();
     void stopAfterMetadata();
@@ -909,6 +910,65 @@ void tst_BtLocalSwarm::privateTorrentIsLeftAlone()
     QCOMPARE(banned.count(), 1);
     served.stop();
     seeder.stop();
+}
+
+// toolbar Disconnect: no tracker request, forced or of a new torrent; peers stay
+void tst_BtLocalSwarm::heldTrackersAreNotAsked()
+{
+    int asked = 0;
+    QTcpServer tracker;
+    QVERIFY(tracker.listen(QHostAddress::LocalHost));
+    connect(&tracker, &QTcpServer::newConnection, this, [&tracker, &asked] {
+        QTcpSocket* s = tracker.nextPendingConnection();
+        connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+        connect(s, &QTcpSocket::readyRead, s, [s, &asked] {
+            if (!s->peek(64 * 1024).contains("\r\n\r\n"))
+                return;
+            s->readAll();
+            ++asked;
+            s->write("HTTP/1.0 200 OK\r\n\r\nd8:intervali1800e12:min intervali1e5:peers0:e");
+            s->disconnectFromHost();
+        });
+    });
+    const QString url = QStringLiteral("http://127.0.0.1:%1/announce").arg(tracker.serverPort());
+    const QString file = m_seedDir + QStringLiteral("/payload.bin");
+    const Torrent first = makeTorrent(file, m_seedDir, lt::create_torrent::v1_only, false, url);
+    const Torrent second = makeTorrent(file, m_seedDir, lt::create_torrent::v2_only, false, url);
+
+    BtSession seeder;
+    BtSettings settings = settingsIn(m_dir, QStringLiteral("heldTrackers"));
+    settings.downloadDir = m_seedDir;
+    seeder.start(settings);
+    const BtAddResult a = seeder.addTorrentFile(first.bytes);
+    QCOMPARE(a.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(asked > 0, 10'000);
+    QTRY_VERIFY_WITH_TIMEOUT(seeder.status().listenPort != 0, 10'000);
+
+    BtSession leecher;
+    leecher.start(settingsIn(m_dir, QStringLiteral("heldLeecher")));
+    // never done: two seeds drop their link
+    auto hook = std::make_shared<HoldHook>();
+    leecher.diskIo()->attach(first.hashes, hook);
+    QCOMPARE(leecher.addMagnet(magnet(first, seeder.status().listenPort)).outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(!seeder.peers(a.id).isEmpty(), 10'000);
+
+    settings.holdTrackers = true;
+    seeder.applySettings(settings);
+    QTest::qWait(500);   // a request on its way
+    const int before = asked;
+    QVERIFY(seeder.reannounce(a.id));
+    const BtAddResult b = seeder.addTorrentFile(second.bytes);
+    QCOMPARE(b.outcome, BtAddOutcome::Added);
+    QTest::qWait(12'000);   // past the 10 s timer
+    QCOMPARE(asked, before);
+    QVERIFY(!seeder.peers(a.id).isEmpty());
+    QVERIFY(!seeder.torrent(a.id)->paused);
+
+    // on again: both are asked, nothing else needed
+    settings.holdTrackers = false;
+    seeder.applySettings(settings);
+    QTRY_VERIFY_WITH_TIMEOUT(asked >= before + 2, 15'000);
+    hook->release();
 }
 
 void tst_BtLocalSwarm::i2pOnlyDropsDirectPeers_data()

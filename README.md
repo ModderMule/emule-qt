@@ -65,7 +65,7 @@ Website: [emule-qt.org](https://emule-qt.org/) · Downloads: [GitHub Releases](h
 ## Building
 
 **Requirements:**
-- Qt 6.8+
+- Qt 6.10+
 - CMake 3.25+
 - C++23 compiler (Clang 16+, GCC 13+, MSVC 2022+)
 

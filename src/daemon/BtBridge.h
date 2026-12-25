@@ -65,6 +65,10 @@ void setSession(bt::BtSession* session);
 /// left with no wanted file is removed when btRemoveEmptiedTorrent is on.
 void fileDeleted(const QString& path);
 
+/// Toolbar Disconnect: no DHT and no tracker requests, torrents and their peers go on. For
+/// this run only; any Connect by the user ends it. True: changed, apply the BT settings.
+bool setConnected(bool on);
+
 /// The bundled I2P router (btI2pMode 1); set by DaemonApp, null when absent.
 void setI2pRouter(I2pRouter* router);
 

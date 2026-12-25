@@ -3,14 +3,20 @@
 
 #include "TestHelpers.h"
 
+#include "utils/BackgroundFileWriter.h"
 #include "utils/BlockFileWriter.h"
 #include "utils/ShutdownFlag.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+
+#include <atomic>
 
 #ifdef Q_OS_UNIX
 #include <sys/stat.h>
@@ -37,6 +43,9 @@ private slots:
     void retire_landsAfterTheOwnerWent();
     void remove_heldFileGoesOnceFree();
     void remove_heldFileWrittenAgainStays();
+    void aStuckDriveHoldsUpItsOwnWritesOnly();
+    void aFileKeepsItsLaneWhileTheMountTableChanges();
+    void stateFilesOfAStuckDriveHoldUpNoOther();
 };
 
 // a reader has the file open (Windows): tried again, the folder goes after it
@@ -351,6 +360,110 @@ void TestBlockFileWriter::retire_landsAfterTheOwnerWent()
     QVERIFY(!QFile::exists(gone));
     QCoreApplication::processEvents();
     Q_UNUSED(told)   // only if it landed before the owner went
+}
+
+namespace {
+/// "slow/x" → "slow"
+QString folderAsDrive(const QString& path) { return QFileInfo(path).dir().dirName(); }
+} // namespace
+
+// a cloud mount stuck in open(): the writes, removes and stats of the other drives go on
+void TestBlockFileWriter::aStuckDriveHoldsUpItsOwnWritesOnly()
+{
+    QTemporaryDir dir;
+    const QString slow = dir.filePath(QStringLiteral("slow/a.part"));
+    const QString fast = dir.filePath(QStringLiteral("fast/b.part"));
+    QSemaphore entered, gate;
+    BlockFileWriter w(this);
+    w.setDriveResolver(folderAsDrive);
+    w.setBeforeWriteHook([&](const QString& path) {
+        if (path == slow) {
+            entered.release();
+            gate.acquire();
+        }
+    });
+    const auto open = qScopeGuard([&gate] { gate.release(1000); });   // before the writer goes
+    QList<int> slowDone;
+    for (int i = 0; i < 3; ++i)
+        w.write(slow, std::uint64_t(i) * 1024, QByteArray(1024, 's'), [&slowDone, i](const QString&) { slowDone << i; });
+    QVERIFY(entered.tryAcquire(1, 5000));
+
+    bool told = false;
+    w.write(fast, 0, QByteArray(2048, 'f'), [&told](const QString& error) { told = error.isEmpty(); });
+    QTRY_VERIFY(told);
+    qint64 size = -2;
+    w.sizeOf(fast, [&size](qint64 s) { size = s; });
+    QTRY_COMPARE(size, qint64(2048));
+    w.remove(fast);
+    w.flush(fast);
+    QVERIFY(!QFile::exists(fast));
+
+    QVERIFY(slowDone.isEmpty());
+    QCOMPARE(w.driveCount(), std::size_t(2));
+    QCOMPARE(w.queuedBytes(), std::uint64_t(3 * 1024));
+    QCOMPARE(w.queuedBytesOnDrive(slow), std::uint64_t(3 * 1024));
+    QCOMPARE(w.queuedBytesOnDrive(fast), std::uint64_t(0));
+    gate.release(1000);
+    QTRY_COMPARE(slowDone, (QList<int>{0, 1, 2}));   // in order
+    QCOMPARE(w.queuedBytes(), std::uint64_t(0));
+}
+
+// a mount that comes or goes: the file's queued writes and the new ones stay in order
+void TestBlockFileWriter::aFileKeepsItsLaneWhileTheMountTableChanges()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("m.part"));
+    QSemaphore entered, gate;
+    std::atomic<int> drive{1};
+    BlockFileWriter w(this);
+    w.setDriveResolver([&drive](const QString&) { return QString::number(drive.load()); });
+    w.setBeforeWriteHook([&](const QString&) {
+        entered.release();
+        gate.acquire();
+    });
+    const auto open = qScopeGuard([&gate] { gate.release(1000); });
+    w.write(path, 0, QByteArrayLiteral("old"), {});
+    QVERIFY(entered.tryAcquire(1, 5000));
+    drive = 2;
+    w.write(path, 0, QByteArrayLiteral("new"), {});
+    QCOMPARE(w.driveCount(), std::size_t(1));
+    gate.release(1000);
+    w.flush(path);
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), QByteArrayLiteral("new"));
+    f.close();
+    // nothing of it left: the drive it is on now
+    w.write(path, 0, QByteArrayLiteral("2nd"), {});
+    QCOMPARE(w.driveCount(), std::size_t(2));
+    w.flush(path);
+}
+
+// .met saves: all temp lanes stuck on one mount, those of a local disk still land
+void TestBlockFileWriter::stateFilesOfAStuckDriveHoldUpNoOther()
+{
+    QTemporaryDir dir;
+    QSemaphore gate;
+    BackgroundFileWriter w;
+    w.setDriveResolver(folderAsDrive);
+    const auto open = qScopeGuard([&gate] { gate.release(1000); });
+    for (int i = 0; i < 64; ++i)   // more than its lanes
+        w.write(dir.filePath(QStringLiteral("slow/%1.part.met").arg(i)), "s", [&gate](const QString&, const QByteArray&) {
+            gate.acquire();
+            return true;
+        });
+    QStringList fast;
+    for (int i = 0; i < 64; ++i) {
+        fast << dir.filePath(QStringLiteral("fast/%1.part.met").arg(i));
+        w.write(fast.last(), "f", {});
+    }
+    const auto landed = [&fast] { return std::ranges::all_of(fast, [](const QString& p) { return QFile::exists(p); }); };
+    QTRY_VERIFY(landed());
+    QCOMPARE(w.queuedUnder(dir.filePath(QStringLiteral("slow"))).writes.size(), qsizetype(64));
+    QVERIFY(w.pending(dir.filePath(QStringLiteral("slow/63.part.met"))));
+    gate.release(1000);
+    w.flush();
+    QVERIFY(w.outstanding().isEmpty());
 }
 
 QTEST_MAIN(TestBlockFileWriter)

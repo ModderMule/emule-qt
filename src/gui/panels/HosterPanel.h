@@ -106,6 +106,8 @@ public:
     [[nodiscard]] QList<ExtractSet> extractable(const QList<qint64>& ids) const;
     /// Asks before files extracted earlier are overwritten.
     void extractArchives(const QList<ExtractSet>& sets);
+    /// Where a premium account at @p host is renewed; empty: no domain name.
+    [[nodiscard]] static QUrl renewUrl(const QString& host);
     /// Re-read the Display options this panel acts on: the status filter row.
     void applyDisplayOptions();
     /// Hoster downloads on (ed3kHosterEnabled), as the core last reported.
@@ -167,6 +169,10 @@ private:
     /// PushHosterAccount: error "code" opens the login's confirmation code window, a result closes it
     void onAccountChecked(const Ipc::IpcMessage& msg);
     void askAccountCode(const QString& host, const QString& user, const QString& title, const QString& text);
+    /// The premium of @p user at @p host ran out at @p expiredAt (s, the core's clock; 0: it did
+    /// not): asks once to renew it, unless switched off or asked about that hoster in the 30 days before
+    void noteExpired(const QString& host, const QString& user, qint64 expiredAt);
+    void askRenew(const QString& host, const QString& user);
     void onLinks(const Ipc::IpcMessage& msg);
     /// An OpenHosterContainer result (PushHosterLinks with item 0): which links to add, or why none.
     void onContainer(const QCborMap& container, const QCborArray& links);

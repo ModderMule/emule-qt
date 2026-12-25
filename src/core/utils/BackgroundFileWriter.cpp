@@ -9,9 +9,11 @@
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QFile>
+#include <QFile>   // UploadDiskIOThread.h needs it complete
 #include <QFileInfo>
 #include <QSaveFile>
+
+#include "transfer/UploadDiskIOThread.h"
 
 #include <algorithm>
 #include <array>
@@ -25,11 +27,25 @@ namespace {
 // between the tries of a failed write: a scanner's or indexer's handle is gone by then
 constexpr std::array kRetryDelays{std::chrono::milliseconds(100), std::chrono::milliseconds(400),
                                   std::chrono::milliseconds(1500)};
+
+/// Where the file name of @p path starts.
+qsizetype nameAt(const QString& path)
+{
+    return std::max(path.lastIndexOf(u'/'), path.lastIndexOf(u'\\')) + 1;
+}
+
+/// NNN.part, NNN.part.met and the source lists beside them: NNN; empty: no part file's.
+QStringView partNameOf(const QString& path)
+{
+    const qsizetype name = nameAt(path);
+    const qsizetype part = path.indexOf(QLatin1String(".part"), name);
+    return part < 0 ? QStringView() : QStringView(path).sliced(name, part - name);
+}
 } // namespace
 
 BackgroundFileWriter::BackgroundFileWriter()
 {
-    Lane& config = m_lanes.front();
+    Lane& config = m_lanes.emplace_back();
     config.thread = std::thread([this, &config] { run(config); });
 }
 
@@ -169,8 +185,7 @@ QStringList BackgroundFileWriter::outstanding() const
 void BackgroundFileWriter::flush(const QString& path)
 {
     std::unique_lock lock(m_mutex);
-    const Lane& lane = laneOf(path);
-    m_idle.wait(lock, [&] { return !m_jobs.contains(path) && (!lane.writing || *lane.writing != path); });
+    m_idle.wait(lock, [&] { return !m_jobs.contains(path) && !writingNow(path); });
 }
 
 void BackgroundFileWriter::flushUnder(const QString& dir)
@@ -301,12 +316,41 @@ BackgroundFileWriter::Lane& BackgroundFileWriter::laneOf(const QString& path)
 
 const BackgroundFileWriter::Lane& BackgroundFileWriter::laneOf(const QString& path) const
 {
-    // NNN.part, NNN.part.met and the source lists beside them
-    const qsizetype name = std::max(path.lastIndexOf(u'/'), path.lastIndexOf(u'\\')) + 1;
-    const qsizetype part = path.indexOf(QLatin1String(".part"), name);
-    if (part < 0)
+    const QStringView part = partNameOf(path);
+    if (part.isNull())
         return m_lanes.front();
-    return m_lanes[1 + qHash(QStringView(path).sliced(name, part - name)) % kTempLanes];
+    const auto dir = m_driveOfDir.find(path.first(nameAt(path)));
+    const auto first = m_firstLane.find(dir == m_driveOfDir.end() ? driveOf(path) : dir->second);
+    if (first == m_firstLane.end())
+        return m_lanes.front();   // nothing of it was ever queued
+    return m_lanes[first->second + qHash(part) % kTempLanes];
+}
+
+BackgroundFileWriter::Lane& BackgroundFileWriter::laneToQueue(const QString& path)
+{
+    if (partNameOf(path).isNull())
+        return m_lanes.front();
+    // nothing left anywhere: folders may be on another drive by now
+    if (m_jobs.empty() && std::ranges::none_of(m_lanes, [](const Lane& l) { return l.writing || !l.late.paths().isEmpty(); }))
+        m_driveOfDir.clear();
+    const auto [dir, isNew] = m_driveOfDir.try_emplace(path.first(nameAt(path)));
+    if (isNew)
+        dir->second = driveOf(path);
+    if (m_firstLane.try_emplace(dir->second, m_lanes.size()).second) {
+        for (std::size_t i = 0; i < kTempLanes; ++i)
+            m_lanes.emplace_back();
+    }
+    return laneOf(path);
+}
+
+QString BackgroundFileWriter::driveOf(const QString& path) const
+{
+    return m_resolver ? m_resolver(path) : UploadDiskIOThread::driveOf(path);   // mount table in memory
+}
+
+bool BackgroundFileWriter::writingNow(const QString& path) const
+{
+    return std::ranges::any_of(m_lanes, [&path](const Lane& l) { return l.writing == path; });
 }
 
 void BackgroundFileWriter::dropQueued(const QString& path)
@@ -445,9 +489,9 @@ bool BackgroundFileWriter::writeWithRetries(std::unique_lock<std::mutex>& lock, 
 
 void BackgroundFileWriter::enqueue(const QString& path, Job job)
 {
-    Lane& lane = laneOf(path);
     {
         std::lock_guard lock(m_mutex);
+        Lane& lane = laneToQueue(path);
         if (!job.removesPath) {
             // a new file now, and what its save puts beside it (.bak, .tmp)
             const QString beside = path + u'.';
@@ -471,8 +515,8 @@ void BackgroundFileWriter::enqueue(const QString& path, Job job)
         m_failed.erase(path);
         if (!lane.thread.joinable())
             lane.thread = std::thread([this, &lane] { run(lane); });
+        lane.wake.notify_all();   // the worker: idle, or a retry of this path that can end
     }
-    lane.wake.notify_all();   // the worker: idle, or a retry of this path that can end
 }
 
 void BackgroundFileWriter::waitNotWriting(std::unique_lock<std::mutex>& lock,

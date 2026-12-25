@@ -1,6 +1,6 @@
 # Qt upgrade
 
-Current: **6.12.1**. Places that name the Qt version, and what to check after a bump.
+Current: **6.12.1**. Minimum: **6.10** (`endFilterChange(Direction)`; `QHash::tryInsert`, `QHttpServerConfiguration` need 6.9). Places that name the Qt version, and what to check after a bump.
 Line numbers drift: search for the old version (last section).
 
 ## 1. Mac development install
@@ -18,7 +18,7 @@ Line numbers drift: search for the old version (last section).
 | File | What |
 |---|---|
 | `CMakeLists.txt` | hint paths: Windows list (add the new one in front), macOS, Linux |
-| `CMakeLists.txt` | `find_package(Qt6 6.5 ...)`: the minimum; raise only when older Qt must not build |
+| `CMakeLists.txt` | `find_package(Qt6 6.10 ...)`: the minimum; raise it when the code uses a newer API without a `QT_VERSION` guard. Same number in `eMuleQt.pro`, `tests/tst_Smoke.cpp`, `README.md`, `docs/windows-build.md` |
 | `QtVersion.props` | `QtInstall`, e.g. `6.12.1_msvc2022_64`. Each Windows machine must register a kit of that name in Qt VS Tools (Extensions > Qt VS Tools > Qt Versions), else MSBuild finds no Qt |
 | `scripts/bundle-macos.sh` | `macdeployqt` candidate path |
 | `scripts/localize.sh` | known `lupdate` / `lrelease` path |
@@ -50,15 +50,14 @@ Examples only: `scripts/build-win.ps1`, `bundle-win.ps1`, `generate-vs.ps1` (`-Q
 
 | File | What |
 |---|---|
-| `README.md` | "Qt 6.8+" under Requirements |
-| `docs/windows-build.md` | "Qt 6.8.3 (or later)" 2 ×, kit name 1 × |
+| `README.md` | "Qt 6.10+" (minimum) under Requirements |
+| `docs/windows-build.md` | "Qt 6.10 (or later)" (minimum) 2 ×, kit name 1 × as `QtVersion.props` |
 | `dev/minidump/README.md` | Qt PDB path: `qt6_6103`, `qt.qt6.6103...` = version without dots |
 | `docs/qt-upgrade.md` | "Current", the behind list in section 5 |
 | `libs/qDonkey/docs/mobile-builds.md`, `architecture.md` | paths, kit names, NDK (own repo) |
 | `libs/qDonkey/CMakeLists.txt` | minimum in `find_package` (own repo) |
 
-Leave alone: `docs/porting-plan*.md` (history), `QT_VERSION_CHECK(6, 10, 0)` in `src/gui/controls`
-(needed while the minimum is below 6.10).
+Leave alone: `docs/porting-plan*.md` (history).
 
 ### macOS floor
 
@@ -130,12 +129,9 @@ docker run --rm --platform linux/amd64 emuleqt-linux-builder:x64 qmake -query QT
 
 | Where | Qt |
 |---|---|
-| `.github/workflows/windows-3rd.yml` (Windows 7) | 6.8.3 |
+| `.github/workflows/windows-3rd.yml` (Windows 7) | 6.8.3: below the minimum, does not configure. The newest `xanasoft/qt-builds` is 6.8.4 |
 | `dev/minidump/README.md` | 6.10.3 |
-| `docs/windows-build.md` | 6.8.3 (as minimum) |
 | `libs/qDonkey/docs/architecture.md` | 6.10.2 |
-
-The first one runs the relay on a Qt that can cut off large HTTP transfers while an interface is bound.
 
 Missed in the 6.12.1 round and raised later: `docker/emuleqt/Dockerfile` (shipped 6.10.3), `QtVersion.props`
 (6.10.2), `emuleqt-linux-builder:x64` (6.10.3). Run the search below with every older version too.

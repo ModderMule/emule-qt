@@ -1008,6 +1008,10 @@ enum class IpcMsgType : int {
     /// [ids: [string], category: int (0 = none)] -> [ok, changed: int]. Files stay where they
     /// are; the category's folder only decides where a new torrent is saved.
     SetTorrentCategory      = 827,
+    /// [on: bool] -> [ok] — toolbar Connect / Disconnect: off = no DHT and no tracker requests,
+    /// torrents and their peers go on. This run only; a user's eD2K, Kad or ed3k connect turns
+    /// it on again. GetBtStatus: `connected`.
+    SetBtConnected          = 828,
 
     // -- ed3k (1000-1049; more in 1100-1149) -----------------------------------------------------
     //
@@ -1930,7 +1934,8 @@ enum class IpcMsgType : int {
     ///  container.grab: a GrabLinks ask result
     PushHosterLinks        = 1153,
     /// [host, user, {valid, premium, expires, trafficLeft, error}]; error "login": a browser login waits
-    /// ({login: URL, timeout: s}), "noLogin": no stored password
+    /// ({login: URL, timeout: s}), "noLogin": no stored password. expiredAt (s, also in Ed3kStatus
+    /// hoster.accounts): its premium ran out then and is not renewed yet
     PushHosterAccount      = 1154,
     /// [url, {status (Ed3kHosterJoin::LinkStatus: 1 online, 2 offline, 3 unknown), host, name,
     ///   size, account (0 none, 1 an account, 2 premium with traffic left), via (multi-hoster domain of a

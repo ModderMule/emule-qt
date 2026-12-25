@@ -1147,7 +1147,7 @@ void Ed3kCandidates::hashWhole(Job& job, Cand& cand)
     cand.hashing = true;
     cand.hashCancel = std::make_shared<std::atomic<bool>>(false);
     logEd3k(QStringLiteral("\"%1\": candidate complete, checked against the root").arg(job.name));
-    HashReads::pool()->start([self = QPointer(this), target = job.target, key = cand.hit.key(), path = cand.feed->path(),
+    HashReads::drivePool(cand.feed->path(), HashReads::Use::Check)->start([self = QPointer(this), target = job.target, key = cand.hit.key(), path = cand.feed->path(),
                                           size = job.size, cancel = cand.hashCancel] {
         const auto hashed = Ed3kJoinBase::hashFileRoot(path, *cancel);
         if (*cancel)

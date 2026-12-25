@@ -1,0 +1,82 @@
+diff --git a/src/session_impl.cpp b/src/session_impl.cpp
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -4284,6 +4284,9 @@
+ 		int checking_limit = get_int_setting(settings_pack::active_checking);
+ 		int dht_limit = get_int_setting(settings_pack::active_dht_limit);
+ 		int tracker_limit = get_int_setting(settings_pack::active_tracker_limit);
++		// 0 = trackers on hold, see torrent::announce_with_tracker(). The flag of each torrent
++		// stays: once cleared, nothing starts its tracker timer again
++		if (tracker_limit == 0) tracker_limit = std::numeric_limits<int>::max();
+ 		int lsd_limit = get_int_setting(settings_pack::active_lsd_limit);
+ 		int hard_limit = get_int_setting(settings_pack::active_limit);
+ 
+diff --git a/src/torrent.cpp b/src/torrent.cpp
+--- a/src/torrent.cpp
++++ b/src/torrent.cpp
+@@ -3315,6 +3315,14 @@
+ #ifndef TORRENT_DISABLE_LOGGING
+ 			debug_log("*** announce: event != stopped && m_paused");
+ #endif
++			return;
++		}
++
++		// active_tracker_limit 0: no tracker is asked, the timer looks again in 10 s
++		if (e != event_t::stopped
++			&& settings().get_int(settings_pack::active_tracker_limit) == 0)
++		{
++			update_tracker_timer(aux::time_now32());
+ 			return;
+ 		}
+ 
+@@ -3654,6 +3662,13 @@
+ 
+ 		if (m_abort) return;
+ 		if (e != event_t::stopped && (!m_announce_to_trackers || m_paused)) return;
++		// on hold, as in announce_with_tracker()
++		if (e != event_t::stopped
++			&& settings().get_int(settings_pack::active_tracker_limit) == 0)
++		{
++			update_tracker_timer(aux::time_now32());
++			return;
++		}
+ 
+ 		tracker_request req = build_tracker_request(e);
+ 		time_point32 const now = aux::time_now32();
+@@ -3729,6 +3744,9 @@
+ 
+ 	void torrent::scrape_tracker_impl(aux::announce_entry& ae, bool user_triggered)
+ 	{
++		// on hold, as in announce_with_tracker()
++		if (settings().get_int(settings_pack::active_tracker_limit) == 0) return;
++
+ 		tracker_request req;
+ 		if (settings().get_bool(settings_pack::apply_ip_filter_to_trackers)
+ 			&& m_apply_ip_filter)
+@@ -10855,13 +10873,15 @@
+ 				break;
+ 		}
+ 
++		bool const on_hold = settings().get_int(settings_pack::active_tracker_limit) == 0;
+ #ifndef TORRENT_DISABLE_LOGGING
+ 		bool before_now = false;
+ 		bool none_eligible = false;
+ #endif
+ 		if (next_announce <= now)
+ 		{
+-			next_announce = now;
++			// on hold (announce_with_tracker()): "now" would fire again at once, forever
++			next_announce = on_hold ? now + seconds32(10) : now;
+ #ifndef TORRENT_DISABLE_LOGGING
+ 			before_now = true;
+ #endif
+@@ -10869,7 +10889,8 @@
+ 		else if (next_announce == time_point32::max())
+ 		{
+ 			// if no tracker can be announced to, check again in a minute
+-			next_announce = now + minutes32(1);
++			// on hold: a torrent started meanwhile was not announced yet
++			next_announce = now + (on_hold ? seconds32(10) : seconds32(60));
+ #ifndef TORRENT_DISABLE_LOGGING
+ 			none_eligible = true;
+ #endif

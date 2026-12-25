@@ -58,6 +58,8 @@ vcpkg_from_github(
         fix-udp-read-addr-not-available.patch
         # emuleqt: a stop ran every queued read for gone peers, minutes on a slow network mount
         fix-abort-queued-reads.patch
+        # emuleqt: active_tracker_limit 0 holds all tracker requests at once (toolbar Disconnect)
+        fix-hold-trackers.patch
         # emuleqt: BtUploadGuard calls incoming_(not_)interested; a Windows DLL hides them (LNK2019)
         fix-export-peer-interest.patch
 )

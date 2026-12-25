@@ -1390,6 +1390,7 @@ private slots:
         QVERIFY(none.sharedPluginDir.isEmpty());   // per instance
         QVERIFY(none.autoUpdate);                   // plugin updates on, daily
         QCOMPARE(none.autoUpdateHours, 24);
+        QCOMPARE(none.maxSharedLinkFiles, 20000);
 
         TempDir tmp;
         const auto file = tmp.filePath(QStringLiteral("hoster.yaml"));
@@ -1405,6 +1406,7 @@ private slots:
         h.sharedPluginDir = QStringLiteral("/srv/emuleqt/resolver");
         h.autoUpdate = false;
         h.autoUpdateHours = 6;
+        h.maxSharedLinkFiles = 12345;
         h.accounts = {{QStringLiteral("rapidgator.net"), QStringLiteral("me"), QStringLiteral("s3cret")}};
         // the upload key (hoster uploads) is kept apart from the password, encrypted like it
         h.accounts[0].uploadKey = QStringLiteral("upk3y");
@@ -1428,6 +1430,7 @@ private slots:
         QVERIFY(yaml.contains("uploadKeyEncrypted"));
         Preferences loaded;
         QVERIFY(loaded.load(file));
+        QCOMPARE(loaded.ed3kHoster().maxSharedLinkFiles, 12345);
         QVERIFY(loaded.ed3kHoster() == h);
 
         // IPC carries no password; an account without one keeps the stored password

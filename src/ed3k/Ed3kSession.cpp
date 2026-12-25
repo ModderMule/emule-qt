@@ -226,6 +226,7 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
     cfg.idleS = settings.idleS;
     cfg.storeMiB = settings.storeMiB;
     cfg.farEvict = settings.farEvict;
+    cfg.linkFilesMax = settings.linkFilesMax;
     cfg.queueMax = settings.queueMax;
     // and stores need 1 contact, not 10
     cfg.storeMinContacts = settings.storeMinContacts ? settings.storeMinContacts : (settings.network.isEmpty() ? 0u : 1u);

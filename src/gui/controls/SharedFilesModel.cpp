@@ -607,50 +607,31 @@ void SharedFilesSortProxy::setFolderFilter(SharedFilterType type, const QString&
 {
     if (m_filterType == type && m_filterPath == path && m_withSubdirs == withSubdirs)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_filterType = type;
     m_filterPath = path;
     m_withSubdirs = withSubdirs;
     m_dirMatches.clear();
     endFilterChange();
-#else
-    m_filterType = type;
-    m_filterPath = path;
-    m_withSubdirs = withSubdirs;
-    m_dirMatches.clear();
-    invalidateFilter();
-#endif
 }
 
 void SharedFilesSortProxy::setTextFilter(const QStringList& tokens, int column)
 {
     if (m_tokens == tokens && m_tokenColumn == column)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_tokens = tokens;
     m_tokenColumn = column;
     endFilterChange();
-#else
-    m_tokens = tokens;
-    m_tokenColumn = column;
-    invalidateFilter();
-#endif
 }
 
 void SharedFilesSortProxy::setNetworkFilter(NetworkFilter filter)
 {
     if (filter == m_network)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_network = filter;
     endFilterChange();
-#else
-    m_network = filter;
-    invalidateFilter();
-#endif
 }
 
 QString SharedFilesSortProxy::networkFilterName(NetworkFilter filter)

@@ -540,7 +540,7 @@ node stops. `applyEd3kConfig` switches it with the pref.
   owner-only): per MD4 the path, size, mtime (ms), root and where the block values are in
   `shared-hashes.dat` (append-only, checked per entry, compacted at start). A file whose path,
   size and mtime match is shared at once. Otherwise it is hashed on a worker
-  (`hashInBackground`), **one file per disk at a time** (disks in parallel, keyed as
+  (`hashInBackground`, one thread per drive: `HashReads::drivePool`), **one file per disk at a time** (disks in parallel, keyed as
   `DiskLoadLimiter::volumeKey`, so eD2K and ed3k hashing of one disk share its budget; each
   disk's queue in path order), and dropped when it changed while hashed. A file eD2K hashes
   new is read once: `SharedFileList::setSideHasher(sideHasherFactory())` feeds eD2K's read

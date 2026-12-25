@@ -202,7 +202,6 @@ void Ed3kDownloads::webDrive()
 {
     if (!m_started || !m_session.engine())
         return;
-    const bool behind = blockWritesBehind();   // a slow disk: the next fetch waits (tick)
     bool fetched = false;
     // the anonymous proxy or its switch went away: those sources stop (rows show them dropped)
     const bool anonAllowed = anonWebAllowed();
@@ -224,8 +223,10 @@ void Ed3kDownloads::webDrive()
             webAttach(e);   // a dropped one: the next URL
             continue;
         }
-        if (behind || e.web.fetch || e.web.resuming || !e.web.retryAt.hasExpired())
+        if (e.web.fetch || e.web.resuming || !e.web.retryAt.hasExpired())
             continue;
+        if (blockWritesBehind(e.info.partPath))
+            continue;   // a slow disk: the next fetch waits (tick)
         webFetch(e);
         fetched = fetched || e.web.fetch.has_value();
     }

@@ -1,5 +1,5 @@
 /// @file Ed3kDriveReads.cpp
-/// @brief Workers for ed3k's file reads, one pool per drive — implementation.
+/// @brief Workers for ed3k's file reads, one per drive — implementation.
 
 #include "Ed3kDriveReads.h"
 
@@ -29,6 +29,10 @@ QString driveName(const QString& drive)
 {
     return drive.isEmpty() ? QStringLiteral("(unknown)") : drive;
 }
+
+/// QThreadPool priority of upload reads (the others: 0): a pile of file checks at the start
+/// must not hold up every upload from the drive
+constexpr int kUploadPriority = 1;
 
 } // namespace
 
@@ -188,7 +192,7 @@ void Ed3kDriveReads::startWaiting(Lane& lane)
                     startWaiting(lane);
                 },
                 Qt::QueuedConnection);
-        });
+        }, kUploadPriority);
     }
 }
 

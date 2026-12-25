@@ -37,6 +37,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTabWidget>
@@ -1211,6 +1212,78 @@ private slots:
         QCOMPARE(tabs->tabText(tabs->indexOf(uploads)), HosterPanel::tr("Uploads (%1)").arg(0));
     }
 #endif
+
+    /// a premium login that ran out: one Yes/No window, from a check's push or the status,
+    /// again only for an expiry 30 days later; none while switched off
+    void renewAsk_oncePerExpiry()
+    {
+        QCOMPARE(HosterPanel::renewUrl(QStringLiteral("Files.example")), QUrl(QStringLiteral("https://files.example/")));
+        QVERIFY(HosterPanel::renewUrl(QStringLiteral("evil.example/x?")).isEmpty());
+        QVERIFY(HosterPanel::renewUrl(QStringLiteral("nodomain")).isEmpty());
+
+        const bool was = theUiState.hosterRenewAsk();
+        const auto restore = qScopeGuard([was] { theUiState.setHosterRenewAsk(was); });
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        const QString host = QStringLiteral("renew.example");
+        constexpr qint64 kAt = 1'800'000'000;
+        constexpr qint64 kDay = 24 * 3600;
+        const auto checked = [&](qint64 expiredAt) {
+            IpcMessage msg(IpcMsgType::PushHosterAccount, 0);
+            msg.append(host);
+            msg.append(QStringLiteral("me"));
+            QCborMap r{{QStringLiteral("valid"), true}, {QStringLiteral("error"), QString()}};
+            if (expiredAt > 0)
+                r.insert(QStringLiteral("expiredAt"), expiredAt);
+            msg.append(r);
+            emit ipc.hosterAccountChecked(msg);
+            QCoreApplication::processEvents();
+        };
+        const auto status = [&](qint64 expiredAt) {
+            IpcMessage msg(IpcMsgType::PushEd3kStatus, 0);
+            msg.append(QCborMap{{QStringLiteral("hoster"),
+                                 QCborMap{{QStringLiteral("enabled"), true},
+                                          {QStringLiteral("accounts"),
+                                           QCborArray{QCborMap{{QStringLiteral("host"), host}, {QStringLiteral("user"), QStringLiteral("me")},
+                                                               {QStringLiteral("expiredAt"), expiredAt}}}}}}});
+            emit ipc.ed3kStatusChanged(msg);
+            QCoreApplication::processEvents();
+        };
+        const auto boxes = [] {
+            QList<QMessageBox*> out;
+            for (QWidget* w : QApplication::topLevelWidgets())
+                if (auto* b = qobject_cast<QMessageBox*>(w); b && b->isVisible() && b->objectName() == QLatin1StringView("hosterRenewBox"))
+                    out << b;
+            return out;
+        };
+        const auto answerNo = [&] {
+            for (QMessageBox* b : boxes())
+                b->done(QMessageBox::No);
+            QCoreApplication::processEvents();
+        };
+        checked(0);
+        QVERIFY(boxes().isEmpty());
+        theUiState.setHosterRenewAsk(false);
+        checked(kAt);
+        QVERIFY(boxes().isEmpty());
+        theUiState.setHosterRenewAsk(true);
+        status(kAt);   // ran out while nobody was asked
+        QCOMPARE(boxes().size(), 1);
+        QVERIFY(boxes().first()->text().contains(host));
+        QVERIFY(boxes().first()->button(QMessageBox::Yes) && boxes().first()->button(QMessageBox::No));
+        QVERIFY(!boxes().first()->isModal());
+        status(kAt);
+        checked(kAt);
+        QCOMPARE(boxes().size(), 1);
+        answerNo();
+        checked(kAt + 29 * kDay);
+        QVERIFY(boxes().isEmpty());
+        checked(kAt + 31 * kDay);
+        QCOMPARE(boxes().size(), 1);
+        answerNo();
+        QVERIFY(boxes().isEmpty());
+    }
 
     /// the core's list: packages hold their links, a delta moves and removes them
     void grabberListFromPushes()

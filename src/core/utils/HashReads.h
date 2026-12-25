@@ -9,6 +9,9 @@
 /// process must then end with _Exit (DaemonApp::leftThreads).
 
 #include <QDeadlineTimer>
+#include <QString>
+
+#include <functional>
 
 QT_BEGIN_NAMESPACE
 class QThread;
@@ -48,6 +51,17 @@ public:
     /// those go to the global pool, the exit waits for it. Only files the next start writes
     /// anew from the beginning may be written here (hoster upload volumes).
     [[nodiscard]] static QThreadPool* pool();
+    /// What a whole-file read is for: each has its own thread on a drive.
+    enum class Use {
+        Share,    ///< files to share: may queue for hours
+        Check,    ///< a finished download, checked before it is delivered
+        Resume,   ///< a download waits for it to go on
+    };
+    /// Such a pool of one thread for the drive @p path is on (the mount table, the drive is not
+    /// asked): one read at a time there, and a stuck mount holds up no other drive.
+    [[nodiscard]] static QThreadPool* drivePool(const QString& path, Use use);
+    /// Tests: the drive per path; empty: the real one.
+    static void setDriveResolver(std::function<QString(const QString&)> resolver);
     /// Another such pool with @p threads threads.
     [[nodiscard]] static QThreadPool* makePool(int threads);
     /// Waits for the jobs of @p pool; while the core stops: queued ones are dropped, running ones

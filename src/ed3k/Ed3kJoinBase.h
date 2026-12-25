@@ -14,6 +14,8 @@
 #include "Ed3kFfi.h"
 #include "utils/Log.h"
 
+#include "utils/HashReads.h"
+
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QMetaObject>
@@ -636,11 +638,13 @@ protected:
     };
     /// Hashes @p path on a worker; @p done on this thread (nullopt: unreadable), not at
     /// all once stopped or destroyed. @p withEd2k: its eD2K hash too. @p step: its progress.
+    /// One at a time per drive and @p use.
     void hashInBackground(const QString& path, std::function<void(std::optional<FileHash>)> done, bool withEd2k = false,
-                          std::shared_ptr<FileStep> step = {});
-    /// Runs @p work on the hash pool (disk load lowered); the step it returns runs on this
-    /// thread, not at all once stopped or destroyed.
-    void runHashJob(std::function<std::function<void()>(const std::atomic<bool>& cancel)> work);
+                          std::shared_ptr<FileStep> step = {}, HashReads::Use use = HashReads::Use::Share);
+    /// Runs @p work on the hash thread of the drive of @p path (disk load lowered); the step it
+    /// returns runs on this thread, not at all once stopped or destroyed.
+    void runHashJob(const QString& path, std::function<std::function<void()>(const std::atomic<bool>& cancel)> work,
+                    HashReads::Use use = HashReads::Use::Share);
     /// The same on this thread (files about to be deleted).
     [[nodiscard]] static std::optional<FileHash> hashNow(const QString& path);
     /// Hash state of the whole 256 KiB blocks of @p path below @p upTo (Hasher::checkpoint),
@@ -653,7 +657,7 @@ protected:
     };
     /// On a worker; @p done on this thread (nullopt: unreadable or no whole block), not at
     /// all once stopped or destroyed. @p permille: the bytes hashed so far, 0-1000.
-    /// Own one-thread lane: never waits behind whole-file hashes (a download waits on it).
+    /// Own thread per drive: never waits behind whole-file hashes (a download waits on it).
     void checkpointInBackground(const QString& path, std::uint64_t upTo,
                                 std::function<void(std::optional<HashCheckpoint>)> done,
                                 std::shared_ptr<std::atomic<int>> permille = {});
@@ -709,7 +713,7 @@ protected:
     // -- block writes --------------------------------------------------------
 
     /// @p data into @p path at @p offset; @p done(error) on this thread, empty: written.
-    /// Inline unless setBackgroundWrites(): then on the join's writer thread in call order,
+    /// Inline unless setBackgroundWrites(): then on the join's writer thread of the drive in call order,
     /// @p done later (not at all once destroyed). @p makeFolder: the folder made if missing.
     void writeBlockData(const QString& path, std::uint64_t offset, std::span<const std::byte> data, bool makeFolder,
                         std::function<void(const QString& error)> done);
@@ -718,8 +722,8 @@ protected:
     /// Drops the writes queued for @p path and removes the file; with background writes on the
     /// writer thread, no wait for a stalled disk.
     void removeBlockFile(const QString& path);
-    /// More than kWritesMax queued for the disk.
-    [[nodiscard]] bool blockWritesBehind() const;
+    /// More than kWritesMax queued for the drive of @p path; empty: for all together.
+    [[nodiscard]] bool blockWritesBehind(const QString& path = {}) const;
     /// @p then once what is queued for @p path now landed; false: nothing queued, no call.
     bool whenBlocksWritten(const QString& path, std::function<void()> then);
 

@@ -23,54 +23,34 @@ void TorrentFilterProxy::setFilter(Filter filter)
 {
     if (filter == m_filter)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_filter = filter;
     endFilterChange();
-#else
-    m_filter = filter;
-    invalidateFilter();
-#endif
 }
 
 void TorrentFilterProxy::setTextFilter(const QStringList& tokens, int column)
 {
     if (m_text.tokens == tokens && m_text.column == column)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_text = {tokens, column};
     endFilterChange();
-#else
-    m_text = {tokens, column};
-    invalidateFilter();
-#endif
 }
 
 void TorrentFilterProxy::setCategoryFilter(int category)
 {
     if (category == m_category)
         return;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_category = category;
     endFilterChange();
-#else
-    m_category = category;
-    invalidateFilter();
-#endif
 }
 
 void TorrentFilterProxy::setCategories(const QList<DownloadCategory>& categories)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     m_categories = categories;
     endFilterChange();
-#else
-    m_categories = categories;
-    invalidateFilter();
-#endif
 }
 
 int TorrentFilterProxy::rowsShownIn(int category, const std::function<bool(const CategoryRowFacts&)>& also) const

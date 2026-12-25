@@ -507,6 +507,12 @@ bool Ed3kTorrentJoin::takeLocalBlock(const Download& d, std::uint64_t offset, st
     return true;
 }
 
+bool Ed3kTorrentJoin::writesBehind(const Download& d) const
+{
+    const Join* j = findJoin(d.owner);
+    return blockWritesBehind(j ? memberPath(*j, d.member) : QString());
+}
+
 void Ed3kTorrentJoin::onBlobFetched(const QString& owner, int member, const ffi::Root& root, const QByteArray& data)
 {
     Join* j = findJoin(owner);
@@ -1056,7 +1062,7 @@ void Ed3kTorrentJoin::hashArchiveSet(const QString& id, const std::vector<int>& 
         generations.push_back(m.generation);
         volumes << memberPath(*j, i);
     }
-    runHashJob([this, id, set, volumes, generations, passwords = m_archivePasswords, tool = m_externalTool,
+    runHashJob(volumes.value(0), [this, id, set, volumes, generations, passwords = m_archivePasswords, tool = m_externalTool,
                 publish = m_publishContents](const std::atomic<bool>& cancel) -> std::function<void()> {
         Ed3kContentsTap tap({}, int(volumes.size()));
         const auto password = Ed3kArchiveContents::readSet(volumes, passwords, tool, tap, &cancel);

@@ -714,6 +714,14 @@ void HosterPanel::switchToSubTab(int index)
         m_tabs->setCurrentIndex(index);
 }
 
+QUrl HosterPanel::renewUrl(const QString& host)
+{
+    // ToDo: affiliate links per hoster go here
+    static const QRegularExpression kDomain(QStringLiteral("^[a-z0-9-]+(\\.[a-z0-9-]+)+$"));
+    const QString h = host.trimmed().toLower();
+    return kDomain.match(h).hasMatch() ? QUrl(QStringLiteral("https://%1/").arg(h)) : QUrl();
+}
+
 void HosterPanel::applyDisplayOptions()
 {
     m_filterBar->setRowOn(theUiState.showHosterStatusFilter());
@@ -1801,6 +1809,7 @@ void HosterPanel::onAccountChecked(const IpcMessage& msg)
             dlg->setProperty("silent", true);
             dlg->reject();
         }
+        noteExpired(host, user, r.value(QStringLiteral("expiredAt")).toInteger());
         return;
     }
     if (m_codeAsks.value(key))
@@ -1867,6 +1876,38 @@ void HosterPanel::askAccountCode(const QString& host, const QString& user, const
     edit->setFocus();
 }
 
+void HosterPanel::noteExpired(const QString& host, const QString& user, qint64 expiredAt)
+{
+    // JD asks at most once in 30 days per hoster; every status tells it again until it is renewed
+    constexpr qint64 kAskEveryS = 30 * 24 * 3600;
+    if (expiredAt <= 0 || !theUiState.hosterRenewAsk() || renewUrl(host).isEmpty())
+        return;
+    if (const qint64 asked = theUiState.hosterRenewAsked(host); asked > 0 && expiredAt - asked < kAskEveryS)
+        return;
+    theUiState.setHosterRenewAsked(host, expiredAt);
+    // never a dialog inside the IPC read
+    QTimer::singleShot(0, this, [this, host, user] { askRenew(host, user); });
+}
+
+void HosterPanel::askRenew(const QString& host, const QString& user)
+{
+    auto* box = new QMessageBox(QMessageBox::Question, tr("Renew your %1 premium account").arg(host),
+                                user.isEmpty() ? tr("Your premium account at %1 has expired.").arg(host)
+                                               : tr("Your premium account at %1 (user name: %2) has expired.").arg(host, user),
+                                QMessageBox::Yes | QMessageBox::No, window());
+    box->setObjectName(QStringLiteral("hosterRenewBox"));
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setTextFormat(Qt::PlainText);
+    box->setInformativeText(tr("Downloads from there are limited until it is renewed. Open the website to renew it now?"));
+    box->setDefaultButton(QMessageBox::Yes);
+    box->setWindowModality(Qt::NonModal);
+    connect(box, &QMessageBox::finished, this, [host](int answer) {
+        if (answer == QMessageBox::Yes)
+            QDesktopServices::openUrl(renewUrl(host));
+    });
+    ModalHost::show(box);   // usable while Options is open
+}
+
 void HosterPanel::onLinks(const IpcMessage& msg)
 {
     const QCborArray links = msg.field(1).toArray();
@@ -1904,6 +1945,12 @@ void HosterPanel::applyStatus(const QCborMap& st)
     if (const bool watch = h.value(QStringLiteral("clipboard")).toBool(); watch != m_watchClipboard) {
         m_watchClipboard = watch;
         emit clipboardWatchChanged(watch);
+    }
+    // premium that ran out while no GUI was there
+    for (const QCborValue& v : h.value(QStringLiteral("accounts")).toArray()) {
+        const QCborMap a = v.toMap();
+        noteExpired(a.value(QStringLiteral("host")).toString(), a.value(QStringLiteral("user")).toString(),
+                    a.value(QStringLiteral("expiredAt")).toInteger());
     }
     // unfinished items still read from the temp dirs (a slow mount: minutes)
     const QCborMap loading = h.value(QStringLiteral("loading")).toMap();

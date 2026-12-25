@@ -15,7 +15,6 @@
 #include <QString>
 #include <QStringList>
 
-#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -101,6 +100,9 @@ public:
     /// nullopt: neither (missing or unreadable).
     [[nodiscard]] static std::optional<QByteArray> readFile(const QString& path);
 
+    /// Tests, before the first write: the drive per path.
+    void setDriveResolver(std::function<QString(const QString&)> resolver) { m_resolver = std::move(resolver); }
+
 private:
     struct Job {
         QStringList removes{};       ///< these go first, in order
@@ -114,7 +116,7 @@ private:
 
     /// One worker: the download folders' files have their own, a slow temp drive must not
     /// hold up the config. Several of them, by file: one call stuck on a cloud mount for
-    /// 67 s held up all the others.
+    /// 67 s held up all the others. Per drive: a stuck mount took all of them, local files waited.
     struct Lane {
         std::condition_variable wake;   ///< work came, or stop
         std::deque<QString> order;      ///< paths in queue order
@@ -126,9 +128,16 @@ private:
         std::thread thread;
     };
 
-    /// The lane of @p path: a part file and all beside it (.met, .bak, .hash) share one, in order.
+    /// Lock held: the lane of @p path: a part file and all beside it (.met, .bak, .hash) share
+    /// one, in order. The first one (never a temp file's) for a drive nothing was queued for yet.
     [[nodiscard]] Lane& laneOf(const QString& path);
     [[nodiscard]] const Lane& laneOf(const QString& path) const;
+    /// Lock held: the same, the lanes of its drive made first. A folder keeps its drive while
+    /// anything is queued, whatever the mount table says now: order.
+    [[nodiscard]] Lane& laneToQueue(const QString& path);
+    [[nodiscard]] QString driveOf(const QString& path) const;
+    /// Lock held: a lane is writing (or removing) @p path.
+    [[nodiscard]] bool writingNow(const QString& path) const;
     void enqueue(const QString& path, Job job);
     /// Lock held: the first job of @p lane takes files away, and a write queued before it on
     /// another lane is still out.
@@ -158,7 +167,10 @@ private:
     bool m_stop = false;
     std::uint64_t m_seq = 0;
     static constexpr std::size_t kTempLanes = 8;
-    std::array<Lane, 1 + kTempLanes> m_lanes;   ///< config, then temp; those start with their first job
+    std::deque<Lane> m_lanes;   ///< config, then kTempLanes per drive; those start with their first job
+    std::map<QString, std::size_t> m_firstLane;   ///< drive → its first in m_lanes; kept
+    std::map<QString, QString> m_driveOfDir;      ///< of the folders queued for
+    std::function<QString(const QString&)> m_resolver;
 };
 
 } // namespace eMule

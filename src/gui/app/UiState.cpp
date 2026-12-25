@@ -167,6 +167,10 @@ void UiState::load(const QString& configDir)
         m_associateTorrentFiles = root["associateTorrentFiles"].as<bool>(m_associateTorrentFiles);
         m_associateDlcFiles = root["associateDlcFiles"].as<bool>(m_associateDlcFiles);
         m_clickNLoad = root["clickNLoad"].as<bool>(m_clickNLoad);
+        m_hosterRenewAsk = root["hosterRenewAsk"].as<bool>(m_hosterRenewAsk);
+        if (auto ra = root["hosterRenewAsked"]; ra && ra.IsMap())
+            for (const auto& pair : ra)
+                m_hosterRenewAsked[QString::fromStdString(pair.first.as<std::string>())] = pair.second.as<int64_t>(0);
         if (const int port = root["clickNLoadPort"].as<int>(m_clickNLoadPort); port > 0 && port <= 65535)
             m_clickNLoadPort = static_cast<quint16>(port);
         if (const auto ed2k = root["associateEd2kLinks"]; ed2k && ed2k.IsScalar())
@@ -346,6 +350,13 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "associateDlcFiles" << YAML::Value << m_associateDlcFiles;
     out << YAML::Key << "clickNLoad" << YAML::Value << m_clickNLoad;
     out << YAML::Key << "clickNLoadPort" << YAML::Value << m_clickNLoadPort;
+    out << YAML::Key << "hosterRenewAsk" << YAML::Value << m_hosterRenewAsk;
+    if (!m_hosterRenewAsked.isEmpty()) {
+        out << YAML::Key << "hosterRenewAsked" << YAML::Value << YAML::BeginMap;
+        for (auto it = m_hosterRenewAsked.cbegin(); it != m_hosterRenewAsked.cend(); ++it)
+            out << YAML::Key << it.key().toStdString() << YAML::Value << static_cast<int64_t>(it.value());
+        out << YAML::EndMap;
+    }
     if (m_associateEd2kLinks)
         out << YAML::Key << "associateEd2kLinks" << YAML::Value << *m_associateEd2kLinks;
     if (m_appliedFileTypes)

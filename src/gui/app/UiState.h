@@ -232,6 +232,20 @@ public:
         m_clickNLoad = on;
         scheduleSave();
     }
+    /// Ask whether to renew a hoster login whose premium ran out
+    [[nodiscard]] bool hosterRenewAsk() const { return m_hosterRenewAsk; }
+    void setHosterRenewAsk(bool on)
+    {
+        m_hosterRenewAsk = on;
+        scheduleSave();
+    }
+    /// The expiry (s) last asked about per hoster; 0: none
+    [[nodiscard]] qint64 hosterRenewAsked(const QString& host) const { return m_hosterRenewAsked.value(host); }
+    void setHosterRenewAsked(const QString& host, qint64 expiredAt)
+    {
+        m_hosterRenewAsked[host] = expiredAt;
+        scheduleSave();
+    }
     /// Click'n'Load port, uistate.yml only (no GUI); 9666 is what pages post to
     [[nodiscard]] quint16 clickNLoadPort() const { return m_clickNLoadPort; }
 
@@ -813,6 +827,8 @@ private:
     bool m_associateDlcFiles = false;
     bool m_clickNLoad = true;
     quint16 m_clickNLoadPort = 9666;
+    bool m_hosterRenewAsk = true;
+    QMap<QString, qint64> m_hosterRenewAsked;   ///< hoster → expiry (s)
     std::optional<bool> m_associateEd2kLinks;
     std::optional<int> m_appliedFileTypes;
     std::optional<bool> m_menuEntry;

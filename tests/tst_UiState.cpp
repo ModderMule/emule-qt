@@ -23,6 +23,7 @@ class tst_UiState : public QObject {
     Q_OBJECT
 
 private slots:
+    void hosterRenew_roundTrip();
     void initTestCase();
 
     void roundTrip_searchAndTransferKeys();
@@ -117,6 +118,24 @@ void tst_UiState::fallbacks_whenNeverSaved()
     QCOMPARE(s.transferTopView(0), 0);
     QCOMPARE(s.transferBottomView(1), 1);
     QVERIFY(s.searchHistory().isEmpty());
+}
+
+void tst_UiState::hosterRenew_roundTrip()
+{
+    QTemporaryDir cfg;
+    {
+        UiState s;
+        s.load(cfg.path());
+        QVERIFY(s.hosterRenewAsk());   // default on
+        QCOMPARE(s.hosterRenewAsked(QStringLiteral("a.example")), qint64(0));
+        s.setHosterRenewAsk(false);
+        s.setHosterRenewAsked(QStringLiteral("a.example"), 1798190843);
+        s.save();
+    }
+    UiState r;
+    r.load(cfg.path());
+    QVERIFY(!r.hosterRenewAsk());
+    QCOMPARE(r.hosterRenewAsked(QStringLiteral("a.example")), qint64(1798190843));
 }
 
 // #75: the GUI's own copy, "" (system default) kept apart from never chosen

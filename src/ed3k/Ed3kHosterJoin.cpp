@@ -89,6 +89,9 @@ constexpr qint64 kRelookStepMs = 15 * 1000;
 constexpr std::size_t kMaxRelooks = 4;
 /// a hoster wait longer than this lets a peer's link stand in
 constexpr qint64 kLongWaitMs = 5 * 60 * 1000;
+/// the core's link table full: tried again after this, the items spread over kLinkRoomSpreadS more
+constexpr qint64 kLinkRoomMs = 60 * 1000;
+constexpr quint32 kLinkRoomSpreadS = 180;
 constexpr int kOwnTimeoutMs = 10 * 60 * 1000;            ///< a piece fetched with the own account
 constexpr int kClaimCheckMs = 2 * 60 * 1000;             ///< a claimed file waits that long for one block of its link
 constexpr std::uint64_t kOwnSlack = 768ULL << 10;        ///< JD's write buffer must reach the disk
@@ -213,6 +216,7 @@ struct Ed3kHosterJoin::Entry {
     std::set<std::uint64_t> peerTried;   ///< peers' links that failed for it
     QList<SharedLink> shared;            ///< §4.1: links the node vouches for, own first
     QStringList sharedOut;               ///< what linkShare was given last
+    std::optional<ffi::Error> shareErr;  ///< linkShare's last refusal, logged once
     CounterRate rate{kSpeedWindowMs};    ///< done over the window: JD writes 400 KiB lumps
     bool checkFirst = false;             ///< added or retried by the user: its next check goes ahead (not saved)
     int folderDepth = 0;                 ///< folder links it came out of (replaceFolder), not saved
@@ -638,6 +642,8 @@ void Ed3kHosterJoin::stop()
         e->hashOut = false;
     }
     m_aliasPending.clear();
+    m_sharePending.clear();
+    m_sharesFullUntil = 0;
     m_rootlessDone.clear();
     m_asks.clear();
     for (const auto& [link, a] : m_preparing)
@@ -3046,7 +3052,16 @@ void Ed3kHosterJoin::startRootless(Entry& e)
     auto* eng = m_session.engine();
     if (!eng)
         return;
-    const auto link = eng->linkAddRootless(e.item.url.toStdString());
+    auto link = eng->linkAddRootless(e.item.url.toStdString());
+    if (!link && link.error() == ffi::Error::Busy) {
+        // was: Failed for good; thousands of queued items fill the core's table (4096 links)
+        if (nowMs() >= m_linksFullUntil && freeQuotaLink(e))
+            link = eng->linkAddRootless(e.item.url.toStdString());
+        if (!link && link.error() == ffi::Error::Busy) {
+            waitForLinkRoom(e);
+            return;
+        }
+    }
     if (!link) {
         setState(e, State::Failed, Reason::LinkRefused, errorName(link.error()));
         return;
@@ -3241,6 +3256,38 @@ int Ed3kHosterJoin::activeStreams() const
     // went over the limit while a slow disk copied
     return int(std::ranges::count_if(m_asks, [](const auto& a) { return a.second.kind == ED3K_LINK_OPEN && !a.second.ended; })
                + std::ssize(m_preparing));
+}
+
+bool Ed3kHosterJoin::freeQuotaLink(const Entry& e)
+{
+    auto* eng = m_session.engine();
+    if (!eng)
+        return false;
+    const qint64 now = nowMs();
+    const QString site = siteOf(e.item.host);
+    Entry* last = nullptr;
+    for (const auto& [id, w] : m_items)
+        if (w->link && w->item.state == State::Waiting && w->item.reason == Reason::HosterQuota
+            && w->nextAskAt > (last ? last->nextAskAt : now + kLongWaitMs)
+            && !w->root && w->have.empty() && w->wholeAt == 0 && !m_probes.contains(w->link) && siteOf(w->item.host) != site)
+            last = w.get();
+    if (!last)
+        return false;
+    (void)eng->linkRemove(last->link);
+    last->link = 0;
+    return true;
+}
+
+void Ed3kHosterJoin::waitForLinkRoom(Entry& e)
+{
+    const qint64 now = nowMs();
+    if (now >= m_linksFullUntil) {
+        m_linksFullUntil = now + kLinkRoomMs;
+        logDebug([&]() -> QString { return QStringLiteral("%1: the core's link table is full, waits for room").arg(e.item.host); });
+    }
+    e.nextAskAt = now + kLinkRoomMs + qint64(e.item.id % kLinkRoomSpreadS) * 1000;
+    setState(e, State::Waiting, Reason::Busy);
+    e.item.waitUntil = e.nextAskAt;
 }
 
 void Ed3kHosterJoin::listStreamWaiters()
@@ -4863,7 +4910,7 @@ bool Ed3kHosterJoin::checkHash(Entry& e)
     // read once its queued writes landed, never waited for here (8 s on a busy disk)
     const auto read = [this](Entry& e) {
         QPointer<Ed3kHosterJoin> self(this);
-        HashReads::pool()->start([self, id = e.item.id, link = e.link, path = e.item.file, type = e.hashType] {
+        HashReads::drivePool(e.item.file, HashReads::Use::Check)->start([self, id = e.item.id, link = e.link, path = e.item.file, type = e.hashType] {
             const QString digest = fileDigest(path, type);
             if (shuttingDown())
                 return;   // cut short: checked at the next start
@@ -5145,7 +5192,9 @@ void Ed3kHosterJoin::onTick()
             continue;   // changed by one asked before it
         e->nextAskAt = 0;
         // nothing open for the item: a link without one starts over
-        if (!e->link)
+        if (!e->link && e->item.reason == Reason::Busy && now < m_linksFullUntil)
+            waitForLinkRoom(*e);   // still full: the resolver is not asked for nothing
+        else if (!e->link)
             begin(*e);
         else if (std::exchange(e->claimIdle, false) && e->claim && e->root && e->have.empty() && e->writing.empty())
             leaveClaimedRoot(*e);
@@ -5186,6 +5235,13 @@ void Ed3kHosterJoin::onTick()
         const quint32 id = it->first;
         publishShared(*e);   // erases it once every ALIAS is out
         it = m_aliasPending.upper_bound(id);
+    }
+    // links the core had no room for: until it is full again
+    while (!m_sharePending.empty() && now >= m_sharesFullUntil) {
+        const quint32 id = *m_sharePending.begin();
+        m_sharePending.erase(m_sharePending.begin());
+        if (Entry* e = find(id))
+            publishShared(*e);
     }
     queueRechecks(now);
     pumpProbes();
@@ -5465,6 +5521,10 @@ void Ed3kHosterJoin::refreshAccounts()
     const auto due = [&](const Ed3kHosterAccount& a, auto&& uses) {
         if (!m_accountStatus.contains(keyOf(a)))
             return true;
+        // its premium ran out since the last check: told also with nothing active there
+        if (const AccountStatus& st = m_accountStatus.at(keyOf(a)); ttl > 0 && st.premium && st.expires > 0
+            && st.expires * 1000 < now && st.at < st.expires * 1000)
+            return true;
         // checked lately: skip the scan, it ran every tick for each host x domain
         return !accountFresh(a, ttl) && std::ranges::any_of(active, uses);
     };
@@ -5610,15 +5670,34 @@ void Ed3kHosterJoin::publishShared(Entry& e)
         m_aliasPending.try_emplace(e.item.id, now);
     else
         m_aliasPending.erase(e.item.id);
-    if (urls == e.sharedOut)
+    if (urls == e.sharedOut) {
+        m_sharePending.erase(e.item.id);
         return;
+    }
+    const bool added = e.sharedOut.isEmpty();   // takes a place in the core's table
+    if (added && now < m_sharesFullUntil) {
+        m_sharePending.insert(e.item.id);
+        return;
+    }
     std::vector<std::string> list;
     for (const QString& u : std::as_const(urls))
         list.push_back(u.toStdString());
     if (auto ok = eng->linkShare(*e.root, list); !ok) {
-        logDebug([&]() -> QString { return QStringLiteral("%1: links not shared (error %2)").arg(e.item.host, errorName(ok.error())); });
+        if (ok.error() == ffi::Error::Busy) {
+            // was: asked and logged per item and tick
+            if (m_sharesFullUntil == 0)
+                logDebug(QStringLiteral("The core's table of files with links is full: further links are handed out once there is room"));
+            m_sharesFullUntil = now + m_shareRoomMs;
+            m_sharePending.insert(e.item.id);
+        } else if (std::exchange(e.shareErr, ok.error()) != ok.error()) {
+            logDebug([&]() -> QString { return QStringLiteral("%1: links not shared (error %2)").arg(e.item.host, errorName(ok.error())); });
+        }
         return;
     }
+    if (added)
+        m_sharesFullUntil = 0;
+    m_sharePending.erase(e.item.id);
+    e.shareErr.reset();
     e.sharedOut = urls;
     if (!urls.isEmpty())
         logInfo(QStringLiteral("%1: %2 link(s) handed out with the file (SOURCE record, downloaders)").arg(argStr(e.item.host), argStr(urls.size())));
@@ -6283,8 +6362,9 @@ void Ed3kHosterJoin::startLoaded(Entry& e)
         }
         break;
     case State::Failed:
-        // failed on a quota (older builds capped its waits): asks again
-        if (moved || e.item.reason == Reason::HosterQuota) {
+        // failed on a quota (older builds capped its waits) or a full link table: asks again
+        if (moved || e.item.reason == Reason::HosterQuota
+            || (e.item.reason == Reason::LinkRefused && e.item.reasonArg == errorName(ffi::Error::Busy))) {
             e.tries = 0;
             begin(e);
         }

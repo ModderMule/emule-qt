@@ -6,9 +6,12 @@
 #include "utils/ShutdownFlag.h"
 
 #include <QCoreApplication>
+#include <QFile>   // UploadDiskIOThread.h needs it complete
 #include <QPointer>
 #include <QThread>
 #include <QThreadPool>
+
+#include "transfer/UploadDiskIOThread.h"
 
 #include <atomic>
 #include <map>
@@ -39,6 +42,19 @@ Registry& registry()
 }
 
 std::atomic<bool> s_left{false};
+
+// never destroyed, as the registry
+struct DrivePools {
+    std::mutex mutex;
+    std::function<QString(const QString&)> resolver;
+    std::map<std::pair<HashReads::Use, QString>, QThreadPool*> pools;   ///< a few drives: kept
+};
+
+DrivePools& drivePools()
+{
+    static auto* d = new DrivePools;
+    return *d;
+}
 
 } // namespace
 
@@ -106,6 +122,23 @@ QThreadPool* HashReads::pool()
 {
     static QThreadPool* const p = makePool(QThread::idealThreadCount());
     return p;
+}
+
+QThreadPool* HashReads::drivePool(const QString& path, Use use)
+{
+    DrivePools& d = drivePools();
+    const std::scoped_lock lock(d.mutex);
+    QThreadPool*& p = d.pools[{use, d.resolver ? d.resolver(path) : UploadDiskIOThread::driveOf(path)}];
+    if (!p)
+        p = makePool(1);
+    return p;
+}
+
+void HashReads::setDriveResolver(std::function<QString(const QString&)> resolver)
+{
+    DrivePools& d = drivePools();
+    const std::scoped_lock lock(d.mutex);
+    d.resolver = std::move(resolver);
 }
 
 QThreadPool* HashReads::makePool(int threads)

@@ -97,8 +97,9 @@ void tst_HttpCacheConfigLink::probeSendsNoCredential()
 
     // It does say who is asking, though. Left to Qt this would read "Mozilla/5.0",
     // which defeats the `eMule*` allow-list an operator behind a WAF has to write.
-    const QByteArray agentLine = QByteArray("\r\nUser-Agent: ") + kUserAgent.toLatin1() + "\r\n";
-    QVERIFY2(server.lastInfoHeaders().contains(agentLine),
+    // Qt 6.10 sends header names in lower case.
+    const QByteArray agentLine = QByteArray("\r\nuser-agent: ") + kUserAgent.toLatin1().toLower() + "\r\n";
+    QVERIFY2(headers.contains(agentLine),
              server.lastInfoHeaders().constData());
 }
 

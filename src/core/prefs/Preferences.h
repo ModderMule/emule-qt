@@ -285,6 +285,7 @@ struct Ed3kHosterPrefs {
     int reportRecheckHours = 6;    ///< YAML only: 3 peers' dead-link reports check it at once, at most this often; 0: never
     int accountCheckHours = 3;     ///< YAML only: logins (traffic left) of hosters with active downloads checked again; 0: never
     int maxItems = 50000;          ///< YAML only: hoster items (one per link, finished ones too) at most; more links are refused
+    int maxSharedLinkFiles = 20000; ///< YAML only: finished files whose hoster links are handed out at most; the rest wait for room. Next node start
     QString sharedPluginDir;       ///< YAML only: resolver plugins, updates, Java once for several instances; empty: per instance
     bool autoUpdate = true;        ///< ed3kHosterAutoUpdate: fetch newer resolver.zip from the update manifest
     int autoUpdateHours = 24;      ///< YAML only: manifest check interval

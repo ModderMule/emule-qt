@@ -78,7 +78,9 @@ public:
 
     /// The last check of login @p user at @p host (hoster, multi-hoster, solver): kept with a
     /// "checked" time (s) across restarts. @p at: when it was checked (s), 0 = now; not newer
-    /// than the kept one: ignored.
+    /// than the kept one: ignored. A premium login that is not any more gets "expiredAt" (s, until
+    /// it is premium again) and premiumExpired(), as JD's checkAccountUpOrDowngrade: only on the
+    /// change, never for a login first seen without premium or one the site refused.
     void noteAccount(const QString& host, const QString& user, QJsonObject status, qint64 at = 0);
     /// empty: never checked
     [[nodiscard]] QJsonObject account(const QString& host, const QString& user);
@@ -100,6 +102,8 @@ signals:
     void iconReady(const QString& host, const QByteArray& png);
     /// @p cc empty: none (CDN only)
     void countryReady(const QString& host, const QString& cc);
+    /// noteAccount(): the premium of login @p user ran out
+    void premiumExpired(const QString& host, const QString& user);
 
 private:
     void onTaskEvent(Ed3kResolver::TaskId task, const ResolverEvent& ev);
@@ -113,6 +117,10 @@ private:
     void finishLookup(const QString& host, const QString& cc, bool known);
     void loadCountries();
     void saveCountries();
+    /// A stored check of a login says premium at @p when (s).
+    [[nodiscard]] static bool premiumAt(const QJsonObject& status, qint64 when);
+    /// noteAccount(): puts "expiredAt"/"wasPremium" into @p status; true: its premium just ran out
+    [[nodiscard]] static bool noteExpiry(const QJsonObject& known, qint64 knownAt, QJsonObject& status, qint64 at);
     [[nodiscard]] QStringList subsOf(const QString& host);
     /// The plugin host @p host belongs to (its own, an alias, a subdomain); else @p host without "www."
     [[nodiscard]] QString siteOf(const QString& host);

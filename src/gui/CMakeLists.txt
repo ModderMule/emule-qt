@@ -29,11 +29,10 @@ file(GLOB_RECURSE GUI_UTIL_SOURCES  CONFIGURE_DEPENDS "utils/*.cpp"    "utils/*.
 
 # BitTorrent off: no Torrents tab, so its panel, model and dialogs stay out.
 # TorrentLinks stays: the link classifiers still need to tell a BT magnet apart.
+# TorrentListModel + TorrentProgressDelegate stay: the Hoster panel uses them.
 if(NOT EMULE_BITTORRENT)
     set(_emule_bt_gui_files
         "panels/TorrentPanel"
-        "controls/TorrentListModel"
-        "controls/TorrentProgressDelegate"
         "controls/TorrentFilterProxy"
         "controls/TorrentListsPane"
         "controls/TorrentPieceGrid"
@@ -257,8 +256,7 @@ target_precompile_headers(emulegui PRIVATE
 # EMULE_DEV_LANG_DIR baked in by cmake/CompilerSettings.cmake -- keep the two in
 # step. Relocating them here is not worth it: qt_standard_project_setup() creates
 # the lrelease target in the *root* scope, so the OUTPUT_LOCATION source property
-# set here is never read, and the QM_OUTPUT_DIRECTORY argument that would work is
-# Qt 6.9+ while we build against 6.5 and up.
+# set here is never read; the QM_OUTPUT_DIRECTORY argument (Qt 6.9+) would work.
 #
 # QM_FILES_OUTPUT_VARIABLE looks unused but must stay -- passing it is what stops
 # qt_add_translations embedding the .qm into the binary at :/i18n/ instead of

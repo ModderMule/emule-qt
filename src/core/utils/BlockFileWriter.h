@@ -1,13 +1,16 @@
 #pragma once
 
 /// @file BlockFileWriter.h
-/// @brief Block writes into part files on one worker thread, off the main thread.
+/// @brief Block writes into part files on one worker thread per drive, off the main thread.
 ///
 /// A QFile::write on a busy disk blocked the core's main thread for 10-20 s (hoster joins,
 /// eight downloads at once): every ed3k connection stood still meanwhile. Writes queue here in
 /// order instead; each one's done() runs on the context's thread after it landed. A file stays
 /// open while writes for it are queued and is closed once none are. Removes and size checks of
 /// part files queue here too: a stat or unlink on that disk stalled the core the same way.
+///
+/// One worker per drive (UploadDiskIOThread::driveOf, the mount table): with one for all, a
+/// cloud mount stuck in open() held up the writes to every local disk. In order per file.
 
 #include "utils/LateRemovals.h"
 
@@ -27,6 +30,7 @@
 #include <optional>
 #include <set>
 #include <thread>
+#include <vector>
 
 class QFile;
 
@@ -80,6 +84,14 @@ public:
     [[nodiscard]] std::uint64_t queuedBytes(const QString& path) const;
     /// Bytes queued or being written for every path.
     [[nodiscard]] std::uint64_t queuedBytes() const;
+    /// The same for the drive of @p path only.
+    [[nodiscard]] std::uint64_t queuedBytesOnDrive(const QString& path) const;
+
+    /// Workers started, one per drive (tests).
+    [[nodiscard]] std::size_t driveCount() const;
+    /// Tests, before the first write: the drive per path, @p hook on the worker before each write.
+    void setDriveResolver(std::function<QString(const QString&)> resolver) { m_resolver = std::move(resolver); }
+    void setBeforeWriteHook(std::function<void(const QString& path)> hook) { m_beforeWrite = std::move(hook); }
 
 private:
     enum class Kind : std::uint8_t {
@@ -100,34 +112,55 @@ private:
         bool makeFolder = true;   ///< Write: its folder made when missing
     };
 
-    void run();
-    /// Ends the worker once its removes are done, no wait.
+    /// One drive: its queue and its worker.
+    struct Lane {
+        QString drive;
+        std::condition_variable wake;   ///< work came, or stop
+        std::deque<Job> jobs;
+        std::optional<QString> writing;
+        std::uint64_t writingBytes = 0;   ///< of the job running now
+        std::set<QString> open;           ///< paths of files, for discard()
+        LateRemovals late;                ///< could not be removed yet
+        bool ended = false;               ///< the worker touches no file any more
+        // worker only: files with writes queued, closed once none are
+        std::map<QString, std::unique_ptr<QFile>> files;
+        std::thread thread;
+    };
+
+    [[nodiscard]] QString driveOf(const QString& path) const;
+    /// Lock held: the lane of @p path, made (its worker started) if need be. A file with
+    /// anything left keeps its lane, whatever the mount table says now: order.
+    [[nodiscard]] Lane& laneFor(const QString& path);
+    /// Lock held: where @p path has something left; null: nowhere.
+    [[nodiscard]] Lane* laneIn(const QString& path) const;
+    /// Lock held: @p path may change lanes once nothing of it is left.
+    void letGo(const Lane& lane, const QString& path);
+    /// Lock held: queued writes of @p path dropped, a remove or size check stays.
+    void dropWrites(Lane& lane, const QString& path);
+    void enqueue(Job job);
+
+    void run(Lane& lane);
+    /// Ends the workers once their removes are done, no wait.
     void endSoon();
     /// One more try at a removal that is due; lock held on entry and exit.
-    void retryRemoval(std::unique_lock<std::mutex>& lock);
+    void retryRemoval(std::unique_lock<std::mutex>& lock, Lane& lane);
     /// Writes @p job, lock not held; the error, empty: written.
-    QString writeJob(const Job& job);
+    QString writeJob(Lane& lane, const Job& job);
     /// Runs @p job, lock not held; the error, empty: done. @p size: what a Size job found;
     /// @p held: what a Remove could not delete yet.
-    QString runJob(const Job& job, qint64& size, std::optional<LateRemovals::Item>& held);
-    [[nodiscard]] bool queued(const QString& path) const;   ///< lock held
-    [[nodiscard]] bool queuedWrite(const QString& path) const;   ///< lock held: a Write only
+    QString runJob(Lane& lane, const Job& job, qint64& size, std::optional<LateRemovals::Item>& held);
+    [[nodiscard]] static bool queued(const Lane& lane, const QString& path);   ///< lock held
+    [[nodiscard]] static bool queuedWrite(const Lane& lane, const QString& path);   ///< lock held: a Write only
 
-    QObject* m_context;   ///< owns this writer (outlives the worker)
+    QObject* m_context;   ///< owns this writer (outlives the workers)
+    std::function<QString(const QString&)> m_resolver;
+    std::function<void(const QString&)> m_beforeWrite;
     mutable std::mutex m_mutex;
-    std::condition_variable m_wake;   ///< work came, or stop
     std::condition_variable m_idle;   ///< a write ended
-    std::deque<Job> m_jobs;
     std::map<QString, std::uint64_t> m_bytes;   ///< queued + writing, by path
-    std::optional<QString> m_writing;
-    std::uint64_t m_writingBytes = 0;   ///< of the job running now
-    std::set<QString> m_open;           ///< paths of m_files, for discard()
-    LateRemovals m_late;                ///< could not be removed yet
+    std::map<QString, Lane*> m_home;            ///< paths with anything left in a lane
     bool m_stop = false;
-    bool m_ended = false;               ///< the worker touches no file any more
-    // worker only: files with writes queued, closed once none are
-    std::map<QString, std::unique_ptr<QFile>> m_files;
-    std::thread m_thread;
+    std::vector<std::unique_ptr<Lane>> m_lanes;   ///< a few drives: kept
 };
 
 } // namespace eMule

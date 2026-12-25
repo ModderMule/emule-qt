@@ -1928,6 +1928,11 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
                                    accGroup));
     buildAccountList(m_hosterAccounts, {tr("Hoster"), tr("User"), tr("Status")}, QStringLiteral("ed3kHosterAccounts"),
                      accLayout, accGroup);
+    m_hosterRenewCheck = new QCheckBox(tr("Ask to renew expired premium accounts"), accGroup);
+    m_hosterRenewCheck->setToolTip(tr("When the premium time of a login runs out, a window offers to open the "
+                                      "hoster's website, at most once in 30 days per hoster. Off: only the log and "
+                                      "the status bar tell. Multi-hosters too."));
+    accLayout->addWidget(m_hosterRenewCheck);
     layout->addWidget(accGroup);
 
     // GUI-only: OptionsDialog loads and saves it with the other file types
@@ -1969,6 +1974,7 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
     layout->addStretch();
     connect(m_associateDlcCheck, &QCheckBox::toggled, this, edited);
     connect(m_clickNLoadCheck, &QCheckBox::toggled, this, edited);
+    connect(m_hosterRenewCheck, &QCheckBox::toggled, this, edited);
     for (QCheckBox* box : {m_hosterClipboardCheck, m_linkGrabberCheck, m_grabAllCheck})
         connect(box, &QCheckBox::toggled, this, edited);
     connect(m_linkGrabberCheck, &QCheckBox::toggled, m_grabAllCheck, &QWidget::setEnabled);

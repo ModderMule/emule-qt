@@ -426,13 +426,15 @@ no_promotions: DEFINES += NO_PROMOTIONS
 # Transfers menu "Highspeed Download (Credits)": off by default. `qmake CONFIG+=credit_download_menu` adds it
 credit_download_menu: DEFINES += EMULE_CREDIT_DOWNLOAD_MENU=1
 
+# also without BitTorrent: the Hoster panel uses them
+SOURCES += controls/TorrentListModel.cpp controls/TorrentProgressDelegate.cpp
+HEADERS += controls/TorrentListModel.h controls/TorrentProgressDelegate.h
+
 # BitTorrent: on by default, as in CMake (EMULE_BITTORRENT). `qmake CONFIG+=no_emule_bittorrent` turns it off
 !no_emule_bittorrent {
     DEFINES += EMULE_HAVE_BITTORRENT=1
     SOURCES += \
         utils/TorrentAdd.cpp \
-        controls/TorrentListModel.cpp \
-        controls/TorrentProgressDelegate.cpp \
         controls/TorrentFilterProxy.cpp \
         controls/TorrentListsPane.cpp \
         controls/TorrentPieceGrid.cpp \
@@ -447,8 +449,6 @@ credit_download_menu: DEFINES += EMULE_CREDIT_DOWNLOAD_MENU=1
         panels/TorrentPanel.cpp
     HEADERS += \
         utils/TorrentAdd.h \
-        controls/TorrentListModel.h \
-        controls/TorrentProgressDelegate.h \
         controls/TorrentFilterProxy.h \
         controls/TorrentListsPane.h \
         controls/TorrentPieceGrid.h \

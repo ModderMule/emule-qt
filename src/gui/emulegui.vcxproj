@@ -195,8 +195,8 @@
     <ClCompile Include="utils\Ed3kFolderFile.cpp" />
     <ClCompile Include="utils\TorrentLinks.cpp" />
     <ClCompile Include="utils\TorrentAdd.cpp" Condition="'$(EmuleBitTorrent)'=='true'" />
-    <ClCompile Include="controls\TorrentListModel.cpp" Condition="'$(EmuleBitTorrent)'=='true'" />
-    <ClCompile Include="controls\TorrentProgressDelegate.cpp" Condition="'$(EmuleBitTorrent)'=='true'" />
+    <ClCompile Include="controls\TorrentListModel.cpp" />
+    <ClCompile Include="controls\TorrentProgressDelegate.cpp" />
     <ClCompile Include="controls\TorrentFilterProxy.cpp" Condition="'$(EmuleBitTorrent)'=='true'" />
     <ClCompile Include="controls\TorrentListsPane.cpp" Condition="'$(EmuleBitTorrent)'=='true'" />
     <ClCompile Include="controls\TorrentPieceGrid.cpp" Condition="'$(EmuleBitTorrent)'=='true'" />
@@ -640,8 +640,8 @@
     <QtMoc Include="dialogs\FolderPickerDialog.h" />
     <QtMoc Include="dialogs\PasteTextDialog.h" />
     <QtMoc Include="dialogs\SimpleCleanupDialog.h" />
-    <QtMoc Include="controls\TorrentListModel.h" Condition="'$(EmuleBitTorrent)'=='true'" />
-    <QtMoc Include="controls\TorrentProgressDelegate.h" Condition="'$(EmuleBitTorrent)'=='true'" />
+    <QtMoc Include="controls\TorrentListModel.h" />
+    <QtMoc Include="controls\TorrentProgressDelegate.h" />
     <QtMoc Include="controls\TorrentFilterProxy.h" Condition="'$(EmuleBitTorrent)'=='true'" />
     <QtMoc Include="controls\TorrentListsPane.h" Condition="'$(EmuleBitTorrent)'=='true'" />
     <QtMoc Include="controls\TorrentPieceGrid.h" Condition="'$(EmuleBitTorrent)'=='true'" />

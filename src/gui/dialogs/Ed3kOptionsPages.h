@@ -90,6 +90,7 @@ public:
     [[nodiscard]] QCheckBox* associateDlcCheck() const { return m_associateDlcCheck; }
     /// GUI-only, like associateDlcCheck(): OptionsDialog loads and saves it
     [[nodiscard]] QCheckBox* clickNLoadCheck() const { return m_clickNLoadCheck; }
+    [[nodiscard]] QCheckBox* hosterRenewCheck() const { return m_hosterRenewCheck; }
 
     /// The ed3k node switch (General): single transfer mode boxes follow it.
     [[nodiscard]] QCheckBox* nodeEnabledCheck() const { return m_enabledCheck; }
@@ -364,6 +365,7 @@ private:
     QCheckBox* m_hosterShareCheck = nullptr;            ///< ed3kHosterShareFiles
     QCheckBox* m_associateDlcCheck = nullptr;
     QCheckBox* m_clickNLoadCheck = nullptr;
+    QCheckBox* m_hosterRenewCheck = nullptr;   ///< GUI-only (uistate.yml), like the Desktop group
     QCheckBox* m_hosterClipboardCheck = nullptr;
     QCheckBox* m_linkGrabberCheck = nullptr;
     QCheckBox* m_grabAllCheck = nullptr;      ///< greyed out while the Link Grabber is off
