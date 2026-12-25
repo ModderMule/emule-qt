@@ -148,6 +148,7 @@ private slots:
     void offer_newFilesAreGathered();
     void offer_skipsLargeFilesForServersThatCannotIndexThem();
     void offer_marksPublishedSoTheNextPassIsEmpty();
+    void offer_knownFileSharedAgainArmsThePublisher();
     void republishFile_offersACompletedFileAgain();
     void offer_usesThePublishedFileType();
     void offer_carriesTheMediaTagsServersCanSearch();
@@ -3319,6 +3320,25 @@ void tst_SharedFileList::offer_marksPublishedSoTheNextPassIsEmpty()
     shared.clearED2KPublishFlags();
     QVERIFY(!file->publishedED2K());
     QCOMPARE(static_cast<int>(shared.takeFilesToOffer(&srv).size()), 1);
+}
+
+void tst_SharedFileList::offer_knownFileSharedAgainArmsThePublisher()
+{
+    // Shared by hand and already hashed: nothing else would wake an idle publisher
+    eMule::testing::TempDir tmp;
+    const QString path = writeFile(tmp.path(), QStringLiteral("again.bin"), "again");
+    const QFileInfo fi(path);
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    KnownFile* file = makeFile(knownFiles, 0xC5, fi.fileName(), static_cast<uint64>(fi.size()));
+    file->setUtcFileDate(static_cast<time_t>(fi.lastModified().toSecsSinceEpoch()));
+    shared.m_republishED2K = false;
+
+    shared.addStattedSingleFile(path, {fi.absolutePath(), fi.fileName(), {}, static_cast<uint64>(fi.size()),
+                                       static_cast<time_t>(fi.lastModified().toSecsSinceEpoch())}, false);
+    QVERIFY(shared.isFilePtrInList(file));
+    QVERIFY(shared.m_republishED2K);
 }
 
 void tst_SharedFileList::republishFile_offersACompletedFileAgain()

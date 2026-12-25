@@ -172,9 +172,6 @@ void DownloadQueue::loadPartMet(const QString& metFile, const PartMetPreload* pr
     // loadPartFile() has already latched Ready if a part verified, so this
     // is MFC's own test: GetStatus(true) == PS_READY, ignoring pause, because
     // a paused download with a complete part stays shared.
-    // Not onlyAdd: a part file that comes back shareable is news the server
-    // should hear, and MFC arms the republish here too (:109,127). Only the
-    // bulk re-add in addPartFilesToShare() suppresses it (:73).
     if (m_sharedFileList && partFile->status(/*ignorePause=*/true) == PartFileStatus::Ready)
         m_sharedFileList->safeAddKFile(partFile);
     // Nothing left to download: the last run stopped before the file was
@@ -231,7 +228,7 @@ void DownloadQueue::addPartFilesToShare()
 
     for (auto* file : m_items) {
         if (file && file->missingFolder().isEmpty() && file->status(/*ignorePause=*/true) == PartFileStatus::Ready)
-            m_sharedFileList->safeAddKFile(file, /*onlyAdd=*/true);
+            m_sharedFileList->safeAddKFile(file);
     }
 }
 

@@ -198,12 +198,9 @@ public:
     /// Any off-thread disk job (tree walk, move probe, single file stats) runs or waits.
     [[nodiscard]] bool diskJobsPending() const;
 
-    /// Add a file to the shared list.
-    ///
-    /// @param onlyAdd  suppress the "schedule an ED2K republish" flag, for bulk adds
-    ///        (a startup scan, addPartFilesToShare) that would otherwise set it once
-    ///        per file. MFC srchybrid/SharedFileList.cpp:658-669.
-    bool safeAddKFile(KnownFile* file, bool onlyAdd = false);
+    /// Add a file to the shared list and have it offered to the server: only a flag, the
+    /// publisher gathers what is new (offerSpacingMs()).
+    bool safeAddKFile(KnownFile* file);
     /// Offer @p file to the server again, e.g. once complete (MFC RepublishFile).
     void republishFile(KnownFile* file);
     /// As above against @p server (the connected one in production).

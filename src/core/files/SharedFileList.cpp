@@ -424,7 +424,7 @@ void SharedFileList::republishFile(KnownFile* file, const Server* srv)
 // safeAddKFile — add a file to the shared list
 // ---------------------------------------------------------------------------
 
-bool SharedFileList::safeAddKFile(KnownFile* file, bool onlyAdd)
+bool SharedFileList::safeAddKFile(KnownFile* file)
 {
     // EntityMap::addEntity takes the lock and runs keyFor -> isDuplicate -> insert
     // -> onEntityAdded under it, then releases. Everything below runs unlocked,
@@ -437,10 +437,9 @@ bool SharedFileList::safeAddKFile(KnownFile* file, bool onlyAdd)
     addKeywords(file);
     file->setLastSeen(std::time(nullptr));
 
-    // MFC SafeAddKFile:662-668 — bOnlyAdd suppresses the republish, not the last-seen
-    // stamp, which AddFile:723 sets unconditionally.
-    if (!onlyAdd)
-        m_republishED2K = true;
+    // Every new entry wakes the server publisher, as aMule's AddFile. MFC's bOnlyAdd did
+    // not: a known file shared again waited for some other file to arm it.
+    m_republishED2K = true;
 
     // What we share ourselves is a file we have seen, under the name we give it.
     if (SeenFileIndex* seen = theApp.seenFileIndex; seen && !file->isPartFile()) {
@@ -1615,7 +1614,7 @@ void SharedFileList::addStattedSingleFile(const QString& filePath, const DiskEnt
             adoptDiskDate(existing, entry.mtime);
             existing->setPath(entry.directory);
             existing->setFilePath(entry.directory + u'/' + entry.filename);
-            safeAddKFile(existing, /*onlyAdd=*/true);
+            safeAddKFile(existing);
             if (!needsEd2kHash(existing))
                 return;   // else: shared on, hashed for eD2K below
         }
@@ -1951,8 +1950,7 @@ void SharedFileList::onHashingFinished(KnownFile* file, uint64 generation)
         return;
     }
 
-    // Add to shared list. Not onlyAdd — a file that has just finished hashing is new
-    // to the share and has to be offered, which is what arming the republish does
+    // Add to shared list, which also has it offered to the server
     // (MFC FileHashingFinished, srchybrid/SharedFileList.cpp:751).
     safeAddKFile(file);
 
@@ -2580,9 +2578,6 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
         considerUnknown(key, entry);
     orderForHashing(toHash, coldStart);
 
-    if (joined > 0)
-        m_republishED2K = true;   // once for the batch
-
     // 5. The hash queue: what is no longer wanted leaves it, what is new joins it.
     // The file on the worker is left to finish.
     {
@@ -2637,8 +2632,7 @@ bool SharedFileList::joinKnownFile(KnownFile* file, const DiskEntry& entry)
     // Through the front door: writing m_map here would skip the duplicate
     // check, the collection detection and addKeywords() — which is why a
     // re-scanned known file used to be invisible to Kad keyword publishing.
-    // onlyAdd, because a bulk scan must not schedule one republish per file.
-    return safeAddKFile(file, /*onlyAdd=*/true);
+    return safeAddKFile(file);
 }
 
 void SharedFileList::joinKnownEarly(const DirListings& listings)
@@ -2660,7 +2654,6 @@ void SharedFileList::joinKnownEarly(const DirListings& listings)
     }
     if (joined == 0)
         return;
-    m_republishED2K = true;
     logInfo(QStringLiteral("Shared files: %1 joined from %2 folder(s) before slower drives answered")
                 .arg(argStr(joined), argStr(listings.size())));
 }

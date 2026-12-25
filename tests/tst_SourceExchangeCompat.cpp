@@ -387,7 +387,7 @@ struct SharedFileFixture {
 
         theApp.knownFileList = &knownFiles;
         theApp.sharedFileList = &shared;
-        shared.safeAddKFile(file, /*onlyAdd*/ true);
+        shared.safeAddKFile(file);
     }
 
     ~SharedFileFixture()

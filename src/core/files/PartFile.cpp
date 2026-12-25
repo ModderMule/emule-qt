@@ -1951,7 +1951,7 @@ void PartFile::setMissingFolder(const QString& dir)
     }
     emit m_partNotifier.statusChanged(status());
     if (m_status == PartFileStatus::Ready && theApp.sharedFileList && !m_candidate && canBeShared())
-        theApp.sharedFileList->safeAddKFile(this, /*onlyAdd=*/true);
+        theApp.sharedFileList->safeAddKFile(this);
     if (!m_paused && !m_stopped) {
         if (completionLostStorage()) {
             resumeFile(/*quiet*/ true);   // completes again
