@@ -113,7 +113,8 @@ private:
     void saveState(std::shared_ptr<QLockFile> lock = {}) const;
     /// update.json again (another instance may have fetched). True: zipToUse() changed
     bool reloadState();
-    /// False: another instance fetches; retried after kLockRetryMs
+    /// False: another instance fetches; retried after kLockRetryMs. One of ours still held by a
+    /// queued saveState() is taken back
     bool takeFetchLock();
     void clearFetched();
     /// Removes fetched zips but @p keep and the previous one (the resolver may still use it)
@@ -143,7 +144,7 @@ private:
     QDateTime m_firstTried;           ///< last fetchFirst()
     HosterResolverRelease m_wanted;   ///< while the zip downloads
     mutable std::weak_ptr<QLockFile> m_savingLock;   ///< held until a queued saveState() is written
-    std::unique_ptr<QLockFile> m_fetchLock;   ///< held from manifest to zip done
+    std::shared_ptr<QLockFile> m_fetchLock;   ///< held from manifest to zip done
     QTimer m_lockRetry;                       ///< waiting for another instance's fetch
     std::unique_ptr<GuardedNetworkAccessManager> m_nam;
     std::unique_ptr<HttpStreamDownload> m_dl;
