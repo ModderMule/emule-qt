@@ -6216,6 +6216,55 @@ private slots:
         QCOMPARE(http.requestCount(), requests);   // a's check counts for c
     }
 
+    /// a check right after another, update.json still queued: the updater's own lock is no
+    /// other instance's (was: a 30 s wait); others still see it held until the file is written
+    void resolverUpdater_checkWhileStateQueued()
+    {
+        QTemporaryDir tmp;
+        FakeHttpServer http;
+        QVERIFY(http.isListening());
+        http.handler = [](const QByteArray&, const QByteArray&) -> FakeHttpServer::Response {
+            return {200, R"({"latest":"9.9.9"})"};
+        };
+        const QString dir = tmp.filePath(QStringLiteral("update"));
+        // the writer stands still: what is queued stays queued
+        auto& writer = eMule::BackgroundFileWriter::instance();
+        QSemaphore started;
+        QSemaphore gate;
+        const auto open = qScopeGuard([&] {
+            gate.release();
+            writer.flush();   // the lambda uses the semaphores
+        });
+        writer.write(tmp.filePath(QStringLiteral("block.json")), "x", [&](const QString&, const QByteArray&) {
+            started.release();
+            gate.acquire();
+            return true;
+        });
+        QVERIFY(started.tryAcquire(1, 5000));
+
+        const QString bundled = tmp.filePath(QStringLiteral("bundled.zip"));
+        QVERIFY(writeResolverZip(bundled, "53779", "2"));   // none: no scheduled check
+        Ed3kResolverUpdater u(dir);
+        u.setManifestUrl(http.url(QStringLiteral("/emuleqt-version.json")));
+        u.setBundledZip(bundled);
+        QSignalSpy checked(&u, &Ed3kResolverUpdater::checked);
+        u.setSchedule(true, 24);
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 1, 10000);
+        QVERIFY(writer.pending(dir + QStringLiteral("/update.json")).has_value());
+        const int requests = http.requestCount();
+        u.checkNow();
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 2, 5000);
+        QCOMPARE(http.requestCount(), requests + 1);
+
+        QLockFile other(dir + QStringLiteral("/.fetch.lock"));
+        other.setStaleLockTime(0);
+        QVERIFY(!other.tryLock(0));
+        gate.release();
+        writer.flush();
+        QVERIFY(QFileInfo::exists(dir + QStringLiteral("/update.json")));
+        QVERIFY(other.tryLock(1000));
+    }
+
     /// #155: switching to a shared folder copies a fetched zip along; the old folder stays
     /// (the caller drops an instance folder, never the shared one)
     void resolverUpdater_setDirCopiesZip()

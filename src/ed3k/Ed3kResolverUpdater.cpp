@@ -24,6 +24,7 @@ namespace {
 
 constexpr auto kStateFile = "update.json";
 constexpr auto kFetchLock = ".fetch.lock";
+constexpr int kLockGraceMs = 20;
 
 QString zipName(int revision)
 {
@@ -367,7 +368,7 @@ void Ed3kResolverUpdater::finish(bool ok, const QString& message)
     noteOutcome(ok);
     if (ok)
         m_checked = QDateTime::currentDateTimeUtc();
-    saveState(std::shared_ptr<QLockFile>(std::move(m_fetchLock)));
+    saveState(std::move(m_fetchLock));
     if (ok)
         logHosterDebug([&]() -> QString { return QStringLiteral("hoster: plugin update check: %1").arg(message); });
     else
@@ -412,9 +413,16 @@ bool Ed3kResolverUpdater::takeFetchLock()
         finish(false, QStringLiteral("cannot create %1").arg(m_dir));
         return false;
     }
-    auto lock = std::make_unique<QLockFile>(QDir(m_dir).filePath(QLatin1StringView(kFetchLock)));
+    const QString path = QDir(m_dir).filePath(QLatin1StringView(kFetchLock));
+    // our own, held on by the queued update.json: taken back, was a 30 s wait for ourselves
+    if (auto own = m_savingLock.lock(); own && own->fileName() == path) {
+        m_fetchLock = std::move(own);
+        return true;
+    }
+    auto lock = std::make_shared<QLockFile>(path);
     lock->setStaleLockTime(0);   // a fetch can take long; only a dead holder frees it
-    if (!lock->tryLock(0)) {
+    // not 0: the writer may be letting go of ours right now
+    if (!lock->tryLock(kLockGraceMs)) {
         if (lock->error() != QLockFile::LockFailedError) {
             finish(false, QStringLiteral("cannot lock %1").arg(m_dir));
             return false;
