@@ -223,6 +223,7 @@ QCborMap toCbor(const bt::BtTorrentRow& r)
         {QStringLiteral("moveProgress"), r.moveProgress},
         {QStringLiteral("category"), r.category},
         {QStringLiteral("ed3kJoined"), Ed3kUploadsBridge::jobJoined(QStringLiteral("torrent"), r.id)},
+        {QStringLiteral("ed3kNets"), QCborArray::fromStringList(Ed3kUploadsBridge::otherNetworks(QStringLiteral("torrent"), r.id))},
     };
     // #320: its files' candidate files (Networks column)
     Ed3kBridge::appendTorrentCandidates(m, r.id);
@@ -241,7 +242,8 @@ size_t stampOf(const bt::BtTorrentRow& r)
                    r.i2p, r.i2pMode, r.moveProgress, r.category);
     QCborMap candidates;
     Ed3kBridge::appendTorrentCandidates(candidates, r.id);
-    return qHashMulti(h, Ed3kUploadsBridge::jobJoined(QStringLiteral("torrent"), r.id), candidates);
+    return qHashMulti(h, Ed3kUploadsBridge::jobJoined(QStringLiteral("torrent"), r.id),
+                      Ed3kUploadsBridge::otherNetworks(QStringLiteral("torrent"), r.id), candidates);
 }
 
 QCborMap optionsToCbor(const bt::BtTorrentOptions& o)

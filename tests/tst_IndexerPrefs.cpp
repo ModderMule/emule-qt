@@ -335,6 +335,15 @@ void tst_IndexerPrefs::defaultsAreSaneWithNoIndexersBlock()
     QCOMPARE(p.indexerMaxPages(), 3);
     QCOMPARE(p.indexerTimeoutSeconds(), 30);
     QCOMPARE(p.indexerCapsRefreshDays(), 7);
+    QVERIFY(p.indexerEnhanceFeed());
+    QVERIFY(p.indexerFeedFileLinks());
+    p.setIndexerEnhanceFeed(false);
+    p.setIndexerFeedFileLinks(false);
+    QVERIFY(p.save());
+    Preferences again;
+    QVERIFY(again.load(m_file));
+    QVERIFY(!again.indexerEnhanceFeed());
+    QVERIFY(!again.indexerFeedFileLinks());
 }
 
 void tst_IndexerPrefs::feedsRoundTrip()

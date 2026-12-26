@@ -14,14 +14,19 @@
 #include "prefs/Preferences.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 
 #include <array>
+#include <chrono>
 #include <memory>
+#include <semaphore>
+#include <span>
 
 using namespace eMule;
 using namespace eMule::ed3k;
@@ -71,6 +76,7 @@ private slots:
     void nodesLinkParsedAndBuilt();
     void advertisedIPv6FollowsThePin();
     void filterStateKeptAcrossRestart();
+    void stopDoesNotWaitForOtherFolders();
     void lanNodesFindEachOther();
     void lanOffWithThePref();
     void nodesLinkRefusedWithoutAGui();
@@ -241,6 +247,35 @@ void tst_Ed3kPlumbing::filterStateKeptAcrossRestart()
     QVERIFY(namesAfter);
     QCOMPARE(bytes(*namesAfter), namesBefore);
     again.stop();
+}
+
+// a settings save restarts the node: it hung for good behind one .part.met on a dead cloud mount
+void tst_Ed3kPlumbing::stopDoesNotWaitForOtherFolders()
+{
+    QTemporaryDir dir;
+    QTemporaryDir temp;
+    QVERIFY(dir.isValid() && temp.isValid());
+    auto& writer = eMule::BackgroundFileWriter::instance();
+    std::binary_semaphore stuck{0};
+    const auto release = qScopeGuard([&] {
+        stuck.release();
+        writer.flush();
+    });
+    const QString met = temp.filePath(QStringLiteral("a.hoster.part.met"));
+    const QString state = QDir(stateDir(dir.path())).filePath(QStringLiteral("probe.dat"));
+    writer.write(met, "m", [&stuck](const QString&, const QByteArray&) {
+        (void)stuck.try_acquire_for(std::chrono::seconds(10));   // without the fix: slow, not for good
+        return true;
+    });
+    Ed3kSession s;
+    QVERIFY(s.start(loopback(dir.path())));
+    writeBlobLater(state, std::as_bytes(std::span{"state", 5}));
+    QElapsedTimer took;
+    took.start();
+    s.stop();
+    QVERIFY2(took.elapsed() < 5000, qPrintable(QString::number(took.elapsed())));
+    QVERIFY(QFile::exists(state));   // its own files are on disk
+    QVERIFY(writer.outstanding().contains(met));
 }
 
 // lan-discovery.md §1 between two nodes; the sockets by hand (the core leaves loopback out,

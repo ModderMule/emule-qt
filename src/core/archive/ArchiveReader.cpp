@@ -246,27 +246,33 @@ int tapClose(struct archive*, void* clientData)
 /// open(QIODevice&)
 struct DeviceClient {
     QIODevice* device = nullptr;
+    qint64 limit = -1;
     QByteArray buffer;
+
+    [[nodiscard]] qint64 size() const { return limit >= 0 ? std::min(limit, device->size()) : device->size(); }
 };
 
 la_ssize_t deviceRead(struct archive*, void* clientData, const void** buffer)
 {
     auto* c = static_cast<DeviceClient*>(clientData);
     *buffer = c->buffer.constData();
-    return la_ssize_t(c->device->read(c->buffer.data(), c->buffer.size()));
+    const qint64 left = c->limit >= 0 ? std::max<qint64>(0, c->limit - c->device->pos()) : c->buffer.size();
+    return la_ssize_t(c->device->read(c->buffer.data(), std::min<qint64>(left, c->buffer.size())));
 }
 
 la_int64_t deviceSeek(struct archive*, void* clientData, la_int64_t offset, int whence)
 {
-    QIODevice& d = *static_cast<DeviceClient*>(clientData)->device;
-    const qint64 to = whence == SEEK_CUR ? d.pos() + offset : whence == SEEK_END ? d.size() + offset : qint64(offset);
-    return to >= 0 && d.seek(std::min(to, d.size())) ? la_int64_t(d.pos()) : la_int64_t(ARCHIVE_FATAL);
+    const auto* c = static_cast<DeviceClient*>(clientData);
+    QIODevice& d = *c->device;
+    const qint64 to = whence == SEEK_CUR ? d.pos() + offset : whence == SEEK_END ? c->size() + offset : qint64(offset);
+    return to >= 0 && d.seek(std::min(to, c->size())) ? la_int64_t(d.pos()) : la_int64_t(ARCHIVE_FATAL);
 }
 
 la_int64_t deviceSkip(struct archive*, void* clientData, la_int64_t request)
 {
-    QIODevice& d = *static_cast<DeviceClient*>(clientData)->device;
-    const qint64 step = std::min<qint64>(request, d.size() - d.pos());
+    const auto* c = static_cast<DeviceClient*>(clientData);
+    QIODevice& d = *c->device;
+    const qint64 step = std::max<qint64>(0, std::min<qint64>(request, c->size() - d.pos()));
     return d.seek(d.pos() + step) ? step : 0;
 }
 
@@ -297,6 +303,7 @@ struct ArchiveReader::Impl {
         qint64 mtimeSecs = 0;
         uint16 mode = 0;
         bool isDir = false;
+        bool complete = true;
     };
 
     std::vector<Entry> entries;
@@ -379,11 +386,12 @@ bool ArchiveReader::open(const QStringList& volumes)
     return scanEntries();
 }
 
-bool ArchiveReader::open(QIODevice& device, const QString& name)
+bool ArchiveReader::open(QIODevice& device, const QString& name, qint64 limit)
 {
     close();
     m_impl->device = std::make_unique<DeviceClient>();
     m_impl->device->device = &device;
+    m_impl->device->limit = limit;
     m_impl->device->buffer.resize(qsizetype(64 * 1024));
     m_impl->filePath = name;
     return scanEntries();
@@ -454,6 +462,11 @@ bool ArchiveReader::entryIsDir(int index) const
     if (index < 0 || index >= static_cast<int>(m_impl->entries.size()))
         return false;
     return m_impl->entries[static_cast<size_t>(index)].isDir;
+}
+
+bool ArchiveReader::entryComplete(int index) const
+{
+    return index >= 0 && index < entryCount() && m_impl->entries[static_cast<size_t>(index)].complete;
 }
 
 uint16 ArchiveReader::entryMode(int index) const
@@ -680,6 +693,45 @@ bool ArchiveReader::diskFloorReached(const QString& dir)
         return false;
     const auto free = tryFreeDiskSpace(dir);
     return free && *free < thePrefs.minFreeDiskSpace();
+}
+
+qint64 ArchiveReader::decompressStart(QIODevice& in, qint64 limit, QIODevice& out, const QString& dir)
+{
+    auto* ar = archive_read_new();
+    if (!ar)
+        return 0;
+    DeviceClient client{.device = &in, .limit = limit, .buffer = QByteArray(64 * 1024, '\0')};
+    archive_read_support_format_raw(ar);
+    archive_read_support_filter_all(ar);
+    archive_read_set_read_callback(ar, deviceRead);
+    archive_read_set_callback_data(ar, &client);
+    qint64 done = 0;
+    struct archive_entry* entry = nullptr;
+    if (in.seek(0) && archive_read_open1(ar) == ARCHIVE_OK && archive_read_next_header(ar, &entry) >= ARCHIVE_WARN) {
+        constexpr qint64 kDiskCheckBytes = 64LL << 20;   // a bomb ends at the free space the user wants kept
+        qint64 sinceDiskCheck = kDiskCheckBytes;
+        QByteArray buffer(64 * 1024, '\0');
+        for (;;) {
+            if (sinceDiskCheck >= kDiskCheckBytes) {
+                sinceDiskCheck = 0;
+                if (diskFloorReached(dir)) {
+                    done = -1;
+                    break;
+                }
+            }
+            const la_ssize_t got = archive_read_data(ar, buffer.data(), size_t(buffer.size()));
+            if (got <= 0)
+                break;
+            if (out.write(buffer.constData(), got) != got) {
+                done = -1;
+                break;
+            }
+            done += got;
+            sinceDiskCheck += got;
+        }
+    }
+    archive_read_free(ar);
+    return done;
 }
 
 bool ArchiveReader::extractAll(const QString& destDir)
@@ -1014,7 +1066,8 @@ bool ArchiveReader::scanEntries()
 
     struct archive_entry* entry = nullptr;
     int status = ARCHIVE_OK;
-    while ((status = archive_read_next_header(ar, &entry)) == ARCHIVE_OK) {
+    // a warning (a name the locale cannot spell) comes with a usable entry
+    while ((status = archive_read_next_header(ar, &entry)) == ARCHIVE_OK || status == ARCHIVE_WARN) {
         Impl::Entry e;
         const char* pathname = archive_entry_pathname_utf8(entry);
         if (!pathname)
@@ -1026,8 +1079,8 @@ bool ArchiveReader::scanEntries()
         e.isDir = (archive_entry_filetype(entry) == AE_IFDIR);
         if (archive_entry_is_encrypted(entry))
             m_impl->encrypted = true;
+        e.complete = archive_read_data_skip(ar) >= ARCHIVE_WARN;
         m_impl->entries.push_back(std::move(e));
-        archive_read_data_skip(ar);
     }
 
     if (const char* fmt = archive_format_name(ar))
@@ -1041,8 +1094,12 @@ bool ArchiveReader::scanEntries()
         // A header-encrypted set lands here having listed nothing. Reporting it
         // as an open failure is the whole point: the previous `return true`
         // handed the caller an archive that claimed to contain no files.
-        logWarning(QStringLiteral("ArchiveReader: '%1' could not be listed: %2")
-                       .arg(m_impl->filePath, m_impl->lastError));
+        const QString text = QStringLiteral("ArchiveReader: '%1' could not be listed: %2")
+                                 .arg(m_impl->filePath, m_impl->lastError);
+        if (m_impl->device && m_impl->device->limit >= 0)
+            logDebug(text);   // a download, asked again every few seconds
+        else
+            logWarning(text);
         return false;
     }
 

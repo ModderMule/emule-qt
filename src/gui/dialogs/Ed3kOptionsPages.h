@@ -398,6 +398,7 @@ private:
     QTreeWidget* m_debridHostsTree = nullptr;
     QCheckBox* m_solversCheck = nullptr;   ///< ed3kHosterSolversEnabled
     QGroupBox* m_solversGroup = nullptr;   ///< enabled by m_solversCheck
+    QCheckBox* m_localOcrCheck = nullptr;  ///< ed3kHosterLocalOcr; shown when the core has the local OCR
     // the "Proxy download" tab
     QComboBox* m_proxyBuyCombo = nullptr;              ///< ed3kHosterProxyBuy
     QDoubleSpinBox* m_proxyBuyPriceSpin = nullptr;     ///< ed3kHosterProxyBuyMaxPrice, credits per MiB

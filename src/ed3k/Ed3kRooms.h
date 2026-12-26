@@ -27,8 +27,10 @@
 ///   State::Rooms (rooms.dat) and reports them again at the join; it serves them to joiners.
 
 #include "Ed3kFfi.h"
+#include "Ed3kRoomList.h"
 #include "Ed3kRoomMedia.h"
 #include "Ed3kStore.h"
+#include "utils/RoomIdentity.h"
 
 #include <QByteArray>
 #include <QCborMap>
@@ -159,7 +161,7 @@ public:
     };
     static constexpr std::size_t kMaxInvites = 16;   ///< open ones (§2.7, initial)
     /// `listed` the owner sets, from now (§2.1, initial)
-    static constexpr std::uint64_t kListedS = 30 * 24 * 3600;
+    static constexpr std::uint64_t kListedS = kRoomListedS;
     /// Posts held per room while the store is off.
     static constexpr std::size_t kHistory = 200;
 
@@ -255,6 +257,9 @@ public:
     /// A member key from base32 (52) or hex (64).
     [[nodiscard]] static std::optional<::ed3k::Key32> keyFromText(const QString& text);
     [[nodiscard]] static QString keyText(const ::ed3k::Key32& key);
+    /// Our identity in @p room for another device (utils/RoomIdentity.h): the member key, never
+    /// the room key of an owner. Secret. nullopt: no such room or key.
+    [[nodiscard]] std::optional<RoomIdentity> identity(const ::ed3k::Room& room) const;
     /// The admit text: `ed3k-admit:<room base32>:<RoomItem base32>` (an app format, not the spec's).
     [[nodiscard]] static QString admitText(const ::ed3k::Room& room, std::span<const std::byte> item);
     [[nodiscard]] static std::optional<std::pair<::ed3k::Room, QByteArray>> parseAdmitText(const QString& text);
@@ -288,6 +293,7 @@ private:
         bool recommended = false;   ///< to friends (§5.2)
         QString chatPeer{};         ///< §2.7, as in Room
         QString chatFrom{};
+        QByteArray admit{};         ///< RoomItem of our admit (importAdmit): goes with identity()
     };
 
     // was: void onEventPolled(const ::ed3k::Event& event, bool* handled);

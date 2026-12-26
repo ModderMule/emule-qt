@@ -614,6 +614,15 @@ void Ed3kJdResolver::cancel(TaskId task)
         QMetaObject::invokeMethod(this, [this, task, e] { emit taskEvent(task, e); }, Qt::QueuedConnection);
         return;
     }
+    if (std::erase_if(m_afterSolvers, [task](const auto& h) { return h.first == task; }) > 0) {
+        // never sent: answered here, as the sidecar would
+        m_pending.erase(task);
+        ResolverEvent e;
+        e.kind = ResolverEvent::Kind::Failed;
+        e.code = QStringLiteral("cancelled");
+        QMetaObject::invokeMethod(this, [this, task, e] { emit taskEvent(task, e); }, Qt::QueuedConnection);
+        return;
+    }
     if (!m_pending.contains(task))
         return;
     if (running())
@@ -853,8 +862,19 @@ Ed3kResolver::TaskId Ed3kJdResolver::request(QJsonObject req, bool task)
         m_pending[id] = true;
         m_idle.stop();
     }
-    send(req);
+    if (!holdForSolvers(id, req))
+        send(req);
     return id;
+}
+
+bool Ed3kJdResolver::holdForSolvers(TaskId id, const QJsonObject& req)
+{
+    // the sidecar checks the solver accounts at its start: a puzzle sent before they are in
+    // finds no solver ("noSolver")
+    if (m_solverTask == 0 || req.value(QStringLiteral("op")).toString() != QLatin1StringView("solveTest"))
+        return false;
+    m_afterSolvers.emplace_back(id, req);
+    return true;
 }
 
 void Ed3kJdResolver::send(const QJsonObject& req)
@@ -966,7 +986,8 @@ void Ed3kJdResolver::releaseHeld()
         req.insert(QStringLiteral("id"), static_cast<qint64>(id));
         m_pending[id] = true;
         m_idle.stop();
-        send(req);
+        if (!holdForSolvers(id, req))
+            send(req);
     }
 }
 
@@ -1113,6 +1134,9 @@ void Ed3kJdResolver::onIdle()
 
 void Ed3kJdResolver::failPending(const QString& code)
 {
+    // the sidecar is gone: its account check too, or later puzzles would wait for it
+    m_afterSolvers.clear();
+    m_solverTask = 0;
     const auto pending = std::exchange(m_pending, {});
     for (const auto& [id, _] : pending) {
         ResolverEvent e;
@@ -1196,6 +1220,10 @@ void Ed3kJdResolver::handleLine(const QByteArray& line)
         for (SolverAccountState& st : m_solverStates)
             st.at = QDateTime::currentSecsSinceEpoch();
         m_solverTask = 0;
+        // puzzles that waited for the accounts; a cancelled one is no longer pending
+        for (const auto& [held, req] : std::exchange(m_afterSolvers, {}))
+            if (m_pending.contains(held))
+                send(req);
     }
     if (ev.isFinal()) {
         m_progressLogged.erase(id);

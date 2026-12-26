@@ -79,6 +79,7 @@ SOURCES += \
     archive/ArchiveReader.cpp \
     archive/ArchiveListing.cpp \
     archive/ArchiveScan.cpp \
+    archive/SevenZipScan.cpp \
     archive/ArchiveContentsHook.cpp \
     archive/ExternalUnpacker.cpp \
     archive/ArchiveVolumeWriter.cpp \
@@ -254,6 +255,10 @@ SOURCES += \
     utils/FileRelocate.cpp \
     utils/FolderList.cpp \
     utils/CandidateName.cpp \
+    utils/SearchMerge.cpp \
+    utils/RoomIdentity.cpp \
+    utils/LocalCaptchaOcr.cpp \
+    utils/FileTypeNames.cpp \
     utils/PathUtils.cpp \
     utils/PerfLog.cpp \
     utils/SafeFile.cpp \
@@ -292,6 +297,7 @@ HEADERS += \
     archive/ArchiveReader.h \
     archive/ArchiveListing.h \
     archive/ArchiveScan.h \
+    archive/SevenZipScan.h \
     archive/ArchiveContentsHook.h \
     archive/ExternalUnpacker.h \
     archive/ArchiveVolumeWriter.h \
@@ -501,6 +507,12 @@ HEADERS += \
     utils/HosterLinkPrivacy.h \
     utils/FolderList.h \
     utils/CandidateName.h \
+    utils/SearchMerge.h \
+    utils/RoomIdentity.h \
+    utils/LocalCaptchaOcr.h \
+    utils/FileTypeNames.h \
+    utils/Base32.h \
+    utils/OfficialRooms.h \
     utils/PathUtils.h \
     utils/SafeRemove.h \
     utils/FileTypeFilter.h \

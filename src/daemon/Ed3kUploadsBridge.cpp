@@ -1010,6 +1010,23 @@ bool jobJoined([[maybe_unused]] const QString& tag, [[maybe_unused]] const QStri
     return false;
 }
 
+QStringList otherNetworks([[maybe_unused]] const QString& tag, [[maybe_unused]] const QString& owner)
+{
+#ifdef EMULE_HAVE_ED3K
+    static QHash<QString, QStringList> s_nets;
+    static QElapsedTimer s_read;
+    if (!s_uploads)
+        return {};
+    if (!s_read.isValid() || s_read.hasExpired(5000)) {
+        s_nets = ed3k::Ed3kJoinBase::otherNetworksAt(s_uploads->session());
+        s_read.start();
+    }
+    return s_nets.value(tag + u'|' + owner);
+#else
+    return {};
+#endif
+}
+
 std::optional<QCborMap> detailsByEd2kHash(const QByteArray& userHash)
 {
 #ifdef EMULE_HAVE_ED3K

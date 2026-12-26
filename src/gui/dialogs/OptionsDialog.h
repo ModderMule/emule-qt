@@ -796,6 +796,8 @@ private:
     int m_currentIndexer = -1;
 
     // Feeds page
+    QCheckBox* m_feedEnhanceCheck = nullptr;     ///< indexerEnhanceFeed
+    QCheckBox* m_feedFileLinksCheck = nullptr;   ///< indexerFeedFileLinks
     QTreeWidget* m_feedTable = nullptr;
     QPushButton* m_feedAddBtn = nullptr;
     QPushButton* m_feedRemoveBtn = nullptr;

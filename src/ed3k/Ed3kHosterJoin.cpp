@@ -12,6 +12,7 @@
 #include "prefs/Preferences.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
+#include "utils/DiskPool.h"
 #include "utils/PathUtils.h"
 #include "utils/FileRelocate.h"
 #include "utils/HashReads.h"
@@ -620,13 +621,16 @@ void Ed3kHosterJoin::stop()
     for (auto& [id, e] : m_items) {
         // whole, its last writes land: they count, release() would drop them
         const bool whole = wholeUnfinished(e->hashing || e->settling, e->root.has_value(), e->item, !e->have.empty());
-        if (e->settling || whole)
+        // a settings save restarts the node: not waited for on another drive than the config's
+        const bool settle = (e->settling || whole) && stopWaitsFor(e->item.file);
+        if (settle)
             settleWrites(*e);
         release(*e, true);
         saveKeptHash(*e);
         if (whole) {
             // rootless again: start() hashes what is kept and reads the rest
-            e->wholeAt = wholeKept(e->item.size);
+            // not settled: only what is known to have landed counts
+            e->wholeAt = settle ? wholeKept(e->item.size) : std::min(e->wholeAt, wholeKept(e->item.size));
             e->item.done = e->wholeAt;
             e->item.rootHex.clear();
             e->root.reset();
@@ -647,7 +651,7 @@ void Ed3kHosterJoin::stop()
     m_rootlessDone.clear();
     m_asks.clear();
     for (const auto& [link, a] : m_preparing)
-        dropAskDir(a.dir);
+        dropAskDirAtStop(a.dir);
     m_preparing.clear();
     m_opening.clear();
     m_fullSites.clear();
@@ -4642,7 +4646,8 @@ void Ed3kHosterJoin::dropWrites(Entry& e, bool wait)
     if (wait && !e.item.file.isEmpty()) {
         // the core stops: nobody moves or reads the file next. Was: 10-40 s here for one
         // write or close on a cloud mount, with every other save behind it
-        if (m_stopping && shuttingDown())
+        // (nor at a node restart after a settings save, on another drive than the config's)
+        if (m_stopping && (shuttingDown() || !stopWaitsFor(e.item.file)))
             m_writer->dropQueued(e.item.file);
         else
             m_writer->discard(e.item.file);
@@ -5061,12 +5066,12 @@ void Ed3kHosterJoin::release(Entry& e, bool keepFile)
             (void)eng->linkEnd(m_session.now(), it->second.link, true);
         if (m_resolver)
             m_resolver->cancel(it->first);
-        dropAskDir(it->second.dir);
+        m_stopping ? dropAskDirAtStop(it->second.dir) : dropAskDir(it->second.dir);
         it = m_asks.erase(it);
     }
     for (auto it = m_preparing.begin(); it != m_preparing.end();) {
         if (it->second.item == e.item.id) {
-            dropAskDir(it->second.dir);
+            m_stopping ? dropAskDirAtStop(it->second.dir) : dropAskDir(it->second.dir);
             it = m_preparing.erase(it);
         } else {
             ++it;
@@ -6036,6 +6041,20 @@ void Ed3kHosterJoin::dropAskDir(const QString& dir, bool whenFree)
     // the item's dir stays otherwise till it completes or goes (jobs ended by a move, a pause)
     if (whenFree ? removeDirTreeWhenFree(dir) : removeDirTree(dir))
         QDir().rmdir(QFileInfo(dir).path());   // only when empty: another ask may use it
+}
+
+void Ed3kHosterJoin::dropAskDirAtStop(const QString& dir)
+{
+    if (dir.isEmpty() || !slowDisk(dir)) {
+        dropAskDir(dir);
+        return;
+    }
+    // a settings save restarts the node: it must not hang on that drive. One written to since
+    // is a new ask's of the same name; what stays goes with the next start's sweep
+    diskPool().start([dir, before = QDateTime::currentDateTime()] {
+        if (QFileInfo(dir).lastModified() < before)
+            dropAskDir(dir);
+    });
 }
 
 void Ed3kHosterJoin::count(uint64 HosterCounters::* field, uint64 n)

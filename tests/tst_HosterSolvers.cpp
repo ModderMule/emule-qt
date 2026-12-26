@@ -14,8 +14,11 @@
 #include "Ed3kJdResolver.h"
 #include "Ed3kResolver.h"
 
+#include <QBuffer>
+#include <QColor>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QImage>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -75,6 +78,11 @@ private slots:
     void live_solverAccounts();
     void live_solverSolvesImage_data();
     void live_solverSolvesImage();
+    /// A dummy captcha of our own (as SolveCaptcha sends a chat peer's) through one solver (paid).
+    void live_solverSolvesOwnImage_data();
+    void live_solverSolvesOwnImage();
+    /// A puzzle asked as the sidecar starts waits for its solver accounts (was "noSolver").
+    void live_solveRightAfterStart();
     /// An account of a service JD has no plugin for, and a wrong key.
     void live_solverRefusesUnknown();
     /// accountCheck (the Options "Check" button) on a solver host: valid and its credit.
@@ -95,6 +103,8 @@ private:
     std::optional<SolverAccount> anyKeyAccount() const;
     /// Waits until @p r reports solver states.
     static bool waitStates(const Ed3kJdResolver& r, int ms);
+    /// A PNG of @p text in a block font with noise lines: a stand-in for a chat peer's captcha.
+    static QByteArray dummyCaptcha(const QString& text);
 
     QTemporaryDir m_tmp;
     std::unique_ptr<Ed3kJavaRuntime> m_java;
@@ -256,6 +266,111 @@ void tst_HosterSolvers::live_configSolversSent()
     cfg = m_cfg;
     m_resolver->setConfig(cfg);
     QVERIFY(m_resolver->solverStates().isEmpty());
+}
+
+void tst_HosterSolvers::live_solverSolvesOwnImage_data()
+{
+    rows();
+}
+
+void tst_HosterSolvers::live_solverSolvesOwnImage()
+{
+    QFETCH(int, index);
+    const SolverEnv& s = kSolvers[std::size_t(index)];
+    const auto acc = accountFor(s);
+    if (!acc)
+        QSKIP(qPrintable(QStringLiteral("no %1 account in .env").arg(QLatin1StringView(s.tag))));
+    QString why;
+    if (!resolver(&why))
+        QSKIP(qPrintable(why));
+    const auto added = setAccounts({*acc});
+    QVERIFY2(added && added->solvers.size() == 1, "no answer to solverAccounts");
+    const SolverAccountState& st = added->solvers.first();
+    if (!st.valid)
+        QSKIP(qPrintable(QStringLiteral("%1 account not valid: %2 %3").arg(st.host, st.code, st.text)));
+    if (st.balance <= 0)
+        QSKIP(qPrintable(QStringLiteral("%1 has no credit").arg(st.host)));
+
+    const QString expected = QStringLiteral("3K7W9");
+    const QByteArray png = dummyCaptcha(expected);
+    QVERIFY(png.startsWith("\x89PNG"));
+    const auto t = m_resolver->solveTest(QString::fromLatin1(s.host), QStringLiteral("IMAGE"), png);
+    const auto ev = finalOf(t, kSolveTimeoutMs);
+    QVERIFY2(ev, "no answer to solveTest");
+    QVERIFY2(ev->kind == ResolverEvent::Kind::Solved, qPrintable(QStringLiteral("%1: %2").arg(ev->code, ev->text)));
+    QCOMPARE(ev->host, QString::fromLatin1(s.host));
+    QVERIFY(ev->name.isEmpty());   // our image: JD knows no expected text
+    qInfo("%s: '%s'", s.tag, qPrintable(ev->text));
+    QCOMPARE(ev->text.trimmed().toUpper(), expected);
+}
+
+void tst_HosterSolvers::live_solveRightAfterStart()
+{
+    const auto acc = anyKeyAccount();
+    if (!acc)
+        QSKIP("no key-only solver in .env");
+    QString why;
+    if (!resolver(&why))
+        QSKIP(qPrintable(why));
+    QTemporaryDir dir;
+    JdResolverConfig cfg = m_cfg;
+    cfg.dataDir = dir.filePath(QStringLiteral("resolver"));
+    cfg.solvers = {*acc};
+    Ed3kJdResolver fresh;
+    fresh.setConfig(cfg);
+    QVERIFY(fresh.available());
+    std::optional<ResolverEvent> final;
+    connect(&fresh, &Ed3kResolver::taskEvent, this, [&final](Ed3kResolver::TaskId, const ResolverEvent& e) {
+        if (e.isFinal() && e.kind != ResolverEvent::Kind::Solvers)
+            final = e;
+    });
+    // starts the sidecar, which sends the accounts first and checks them over the network
+    (void)fresh.solveTest(acc->host, QStringLiteral("IMAGE"), dummyCaptcha(QStringLiteral("K4H7X")));
+    QTRY_VERIFY_WITH_TIMEOUT(final.has_value(), kSolveTimeoutMs);
+    QVERIFY2(final->kind == ResolverEvent::Kind::Solved, qPrintable(QStringLiteral("%1: %2").arg(final->code, final->text)));
+    QCOMPARE(final->text.trimmed().toUpper(), QStringLiteral("K4H7X"));
+}
+
+QByteArray tst_HosterSolvers::dummyCaptcha(const QString& text)
+{
+    // 5x7 glyphs, no font needed (guiless test)
+    static const QHash<QChar, std::array<const char*, 7>> kGlyphs{
+        {u'3', {"#####", "    #", "   # ", "  ## ", "    #", "#   #", " ### "}},
+        {u'7', {"#####", "    #", "   # ", "  #  ", " #   ", " #   ", " #   "}},
+        {u'9', {" ### ", "#   #", "#   #", " ####", "    #", "   # ", " ##  "}},
+        {u'4', {"   # ", "  ## ", " # # ", "#  # ", "#####", "   # ", "   # "}},
+        {u'H', {"#   #", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"}},
+        {u'X', {"#   #", "#   #", " # # ", "  #  ", " # # ", "#   #", "#   #"}},
+        {u'K', {"#   #", "#  # ", "# #  ", "##   ", "# #  ", "#  # ", "#   #"}},
+        {u'W', {"#   #", "#   #", "#   #", "# # #", "# # #", "## ##", "#   #"}},
+    };
+    constexpr int kScale = 6;
+    constexpr int kPad = 12;
+    const int w = int(text.size()) * 6 * kScale + 2 * kPad;
+    const int h = 7 * kScale + 2 * kPad + 8;
+    QImage img(w, h, QImage::Format_RGB32);
+    img.fill(QColor(235, 235, 225));
+    // noise lines
+    for (int x = 0; x < w; ++x) {
+        img.setPixel(x, (h / 3 + x / 7) % h, qRgb(150, 150, 170));
+        img.setPixel(x, (2 * h / 3 + (w - x) / 9) % h, qRgb(160, 140, 140));
+    }
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const auto g = kGlyphs.value(text[i]);
+        const int ox = kPad + int(i) * 6 * kScale;
+        const int oy = kPad + (i % 2 ? 6 : 0);   // a little jitter
+        for (int r = 0; r < 7; ++r)
+            for (int c = 0; c < 5 && g[0]; ++c)
+                if (g[std::size_t(r)][c] == '#')
+                    for (int dy = 0; dy < kScale; ++dy)
+                        for (int dx = 0; dx < kScale; ++dx)
+                            img.setPixel(ox + c * kScale + dx, oy + r * kScale + dy, qRgb(40, 40, 90));
+    }
+    QByteArray out;
+    QBuffer buf(&out);
+    buf.open(QIODevice::WriteOnly);
+    img.save(&buf, "PNG");
+    return out;
 }
 
 bool tst_HosterSolvers::resolver(QString* why)

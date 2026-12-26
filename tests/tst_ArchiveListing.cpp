@@ -3,20 +3,27 @@
 ///        local and a remote GUI, and what to fetch to list more.
 
 #include "TestHelpers.h"
+#include "ArchiveFixtures.h"
 #include "RarFixtures.h"
 
 #include "archive/ArchiveListing.h"
+#include "archive/ArchiveReader.h"
 
 #include <QCborMap>
 #include <QCborValue>
+#include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QRandomGenerator>
+#include <QSet>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
 #include <algorithm>
 
 using namespace eMule;
+using namespace eMule::testing;
 using namespace eMule::testing::rar;
 using Status = ArchiveListing::Status;
 
@@ -130,6 +137,12 @@ private slots:
     void theSourceTravels();
     void sevenZipWantsItsHeader();
     void aScanEndsInTime();
+    void sevenZipTellsWhatIsWhole();
+    void sevenZipWithHiddenNames();
+    void sevenZipOfManyFiles();
+    void tarLongNames();
+    void compressedTarListsItsStart();
+    void aLoneGzipIsNotReadOn();
 
 private:
     QTemporaryDir m_dir;
@@ -147,6 +160,10 @@ void tst_ArchiveListing::wantedLeadsToTheWholeList_data()
     for (const QByteArray& name : names)
         rar += rar5File(name, 100'000, 100'000, false, false) + QByteArray(100'000, 'r');
     QTest::newRow("rar, headers between the files") << rar << 20;
+    QList<TarMember> members;
+    for (const QByteArray& name : names)
+        members.append({name, QByteArray(100'000, 't')});
+    QTest::newRow("tar, headers between the files") << makeTar(members) << 20;
 }
 
 // Only the ranges asked for are fetched: the list gets whole, most of the file never arrives
@@ -311,6 +328,176 @@ void tst_ArchiveListing::aScanEndsInTime()
     QCOMPARE(all.status, Status::Scanned);
     const ArchiveListing cut = listArchiveFile(ArchiveVolume{path, 0, {}}, 1);
     QVERIFY(cut.status != Status::Scanned || cut.fileCount == 4000);   // a fast disk may make it
+}
+
+void tst_ArchiveListing::sevenZipTellsWhatIsWhole()
+{
+    const QByteArray z = sevenZipOfThree();
+    QCOMPARE(z.size(), 515);
+    const QString path = m_dir.filePath(QStringLiteral("three.7z"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly) && f.write(z) == z.size());
+    f.close();
+    ArchiveListing l = listArchiveFile(ArchiveVolume{path, z.size(), {}});
+    QCOMPARE(l.status, Status::Scanned);
+    QCOMPARE(l.typeName, QStringLiteral("7-Zip"));
+    QCOMPARE(l.fileCount, 4);
+    const auto row = [&l](const char* name) {
+        for (const auto& r : std::as_const(l.rows))
+            if (r.name == QLatin1String(name))
+                return r;
+        return ArchiveListing::Row{};
+    };
+    QVERIFY(row("d/").directory && row("d/sub/").directory);
+    QVERIFY(!row("d/empty").name.isEmpty() && !row("d/empty").directory);
+    QCOMPARE(row("d/a.txt").size, 3000u);
+    QCOMPARE(row("d/a.txt").crc, QStringLiteral("F26533CB"));
+    QCOMPARE(row("d/a.txt").modified.toUTC().date(), QDate(2025, 10, 9));
+    QCOMPARE(row("d/sub/b.txt").crc, QStringLiteral("68BE26A5"));
+    QVERIFY(std::ranges::all_of(l.rows, &ArchiveListing::Row::complete));
+
+    // a hole in the middle file
+    l = listArchiveFile(ArchiveVolume{path, z.size(), {150, 160}});
+    QCOMPARE(l.status, Status::Scanned);
+    QVERIFY(row("d/a.txt").complete && row("d/sub/b.txt").complete);
+    QVERIFY(!row("d/c.bin").complete);
+    QCOMPARE(row("d/c.bin").attributes, QStringLiteral("M"));
+
+    // the end is not here: wanted, then the packed header it points at
+    l = listArchiveFile(ArchiveVolume{path, z.size(), {100, z.size() - 1}});
+    QVERIFY(l.rows.isEmpty() && l.needsData);
+    QCOMPARE(l.wanted.size(), 1);
+    l = listArchiveFile(ArchiveVolume{path, z.size(), {100, l.wanted.first().first - 1}});
+    QVERIFY(l.rows.isEmpty() && l.needsData);
+    QCOMPARE(l.wanted.size(), 1);
+    l = listArchiveFile(ArchiveVolume{path, z.size(), {100, l.wanted.first().first - 1}});
+    QCOMPARE(l.status, Status::Scanned);
+    QCOMPARE(l.fileCount, 4);
+
+    // no byte of the header may lead astray
+    for (qsizetype at = 0; at < z.size(); ++at) {
+        QByteArray bad = z;
+        bad[at] = char(bad[at] ^ 0x55);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(bad) == bad.size());
+        f.close();
+        (void)listArchiveFile(ArchiveVolume{path, bad.size(), {}});
+    }
+}
+
+void tst_ArchiveListing::sevenZipWithHiddenNames()
+{
+    const QByteArray z = sevenZipHiddenNamesBytes();
+    const QString path = m_dir.filePath(QStringLiteral("hidden.7z"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly) && f.write(z) == z.size());
+    f.close();
+    const ArchiveListing l = listArchiveFile(ArchiveVolume{path, z.size(), {}});
+    QCOMPARE(l.status, Status::HeadersEncrypted);
+    QVERIFY(l.marks.contains(ArchiveListing::kPassword));
+}
+
+// A long packed header, against what 7-Zip was given
+void tst_ArchiveListing::sevenZipOfManyFiles()
+{
+    QString tool = QStandardPaths::findExecutable(QStringLiteral("7zz"));
+    if (tool.isEmpty())
+        tool = QStandardPaths::findExecutable(QStringLiteral("7z"));
+    if (tool.isEmpty())
+        QSKIP("no 7-Zip here");
+    const QDir dir(m_dir.path());
+    QVERIFY(dir.mkpath(QStringLiteral("many")));
+    QSet<QString> names;
+    for (int i = 0; i < 3000; ++i) {
+        const QString name = QStringLiteral("many/tür %1 %2.bin").arg(i).arg(QRandomGenerator::global()->generate());
+        QFile f(dir.filePath(name));
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(QByteArray::number(i)) > 0);
+        names.insert(name.normalized(QString::NormalizationForm_C));
+    }
+    for (const char* option : {"-m0=lzma2", "-m0=copy", "-ms=off"}) {
+        const QString path = dir.filePath(QStringLiteral("many%1.7z").arg(QLatin1String(option)));
+        QProcess p;
+        p.setWorkingDirectory(dir.path());
+        p.start(tool, {QStringLiteral("a"), QLatin1String(option), path, QStringLiteral("many")});
+        QVERIFY(p.waitForFinished() && p.exitCode() == 0);
+        const ArchiveListing l = listArchiveFile(ArchiveVolume{path, 0, {}});
+        QCOMPARE(l.status, Status::Scanned);
+        QCOMPARE(l.typeName, QStringLiteral("7-Zip"));
+        QCOMPARE(l.fileCount, 3000);
+        QSet<QString> got;
+        for (const auto& r : l.rows)
+            if (!r.directory)
+                got.insert(r.name.normalized(QString::NormalizationForm_C));
+        QCOMPARE(got, names);
+    }
+}
+
+void tst_ArchiveListing::tarLongNames()
+{
+    const QByteArray gnu = "gnu/" + QByteArray(150, 'g') + ".txt";
+    const QByteArray pax = "pax/" + QByteArray(150, 'p') + ".txt";
+    QByteArray record = " path=" + pax + '\n';
+    record.prepend(QByteArray::number(record.size() + 3));
+    const QByteArray tar = makeTar({{"./", {}, '5'}, {"././@LongLink", gnu + '\0', 'L'}, {gnu, "12345"},
+                                    {"PaxHeader", record, 'x'}, {"short", "123"}, {"link", {}, '2'}});
+    const QString path = m_dir.filePath(QStringLiteral("long.tar"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly) && f.write(tar) == tar.size());
+    f.close();
+    const ArchiveListing l = listArchiveFile(ArchiveVolume{path, 0, {}});
+    QCOMPARE(l.status, Status::Scanned);
+    QCOMPARE(l.typeName, QStringLiteral("TAR"));
+    QCOMPARE(l.rows.size(), 3);
+    QCOMPARE(l.rows.at(0).name, QString::fromLatin1(gnu));
+    QCOMPARE(l.rows.at(0).size, 5u);
+    QCOMPARE(l.rows.at(1).name, QString::fromLatin1(pax));
+    QCOMPARE(l.rows.at(1).size, 3u);
+    QCOMPARE(l.rows.at(2).name, QStringLiteral("link"));
+}
+
+// No table of contents: the list goes as far as the download does from its start
+void tst_ArchiveListing::compressedTarListsItsStart()
+{
+    QList<TarMember> members;
+    for (int i = 0; i < 10; ++i) {
+        QByteArray noise(300'000, '\0');
+        for (char& c : noise)
+            c = char(QRandomGenerator::global()->generate());
+        members.append({"f" + QByteArray::number(i), noise});
+    }
+    const QByteArray tgz = gzipped(makeTar(members));
+    Download d(tgz, m_dir.filePath(QStringLiteral("a.tgz")));
+    d.fetch(0, 1'000'000);
+    d.fetch(2'000'000, tgz.size() - 1);
+    QVERIFY(d.write());
+    ArchiveListing l = d.list();
+    QCOMPARE(l.status, Status::Incomplete);
+    QCOMPARE(l.fileCount, 4);
+    QVERIFY(l.rows.at(0).complete && l.rows.at(1).complete && l.rows.at(2).complete);
+    QVERIFY(!l.rows.at(3).complete);
+    QCOMPARE(l.rows.at(3).attributes, QStringLiteral("M"));
+    QVERIFY(!l.needsData);
+    for (int round = 0; round < 10 && l.status != Status::Scanned; ++round) {
+        QCOMPARE(l.wanted.size(), 1);
+        d.fetch(l.wanted.first().first, l.wanted.first().second);
+        QVERIFY(d.write());
+        l = d.list();
+    }
+    QCOMPARE(l.status, Status::Scanned);
+    QCOMPARE(l.fileCount, 10);
+    QVERIFY(std::ranges::all_of(l.rows, &ArchiveListing::Row::complete));
+}
+
+void tst_ArchiveListing::aLoneGzipIsNotReadOn()
+{
+    QByteArray noise(4'000'000, '\0');
+    for (char& c : noise)
+        c = char(QRandomGenerator::global()->generate());
+    Download d(gzipped(noise), m_dir.filePath(QStringLiteral("a.gz")));
+    d.fetch(0, 2'000'000);
+    QVERIFY(d.write());
+    const ArchiveListing l = d.list();
+    QCOMPARE(l.status, Status::NoContents);
+    QVERIFY(l.wanted.isEmpty() && !l.needsData);
 }
 
 QTEST_GUILESS_MAIN(tst_ArchiveListing)

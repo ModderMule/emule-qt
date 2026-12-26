@@ -400,7 +400,7 @@ QTCONF
     echo "  Qt deployment complete"
 fi
 
-# -- Bundle OpenSSL and zlib -------------------------------------------------
+# -- Bundle OpenSSL, zlib, xz and bzip2 --------------------------------------
 
 # Ensure lib/ directory exists (created by deploy-qt, or create it now)
 mkdir -p "$STAGE_DIR/lib"
@@ -415,14 +415,14 @@ cp "$DLP_LIB" "$STAGE_DIR/lib/libspecialdlp.so"
 echo "  lib/libspecialdlp.so"
 
 echo ""
-echo "=== Bundling OpenSSL and zlib ==="
+echo "=== Bundling OpenSSL, zlib, xz and bzip2 ==="
 
 # Use the staged binary if deploy-qt renamed it, otherwise the original
 PROBE_BIN="$STAGE_DIR/emulecored.bin"
 [ -f "$PROBE_BIN" ] || PROBE_BIN="$STAGE_DIR/emulecored"
 
 BUNDLED_SYSLIBS=0
-for libname in libssl.so.3 libcrypto.so.3 libz.so.1; do
+for libname in libssl.so.3 libcrypto.so.3 libz.so.1 liblzma.so.5 libbz2.so.1.0; do
     # Skip if already bundled (e.g. by linuxdeploy)
     if [ -f "$STAGE_DIR/lib/$libname" ]; then
         echo "  $libname already bundled"

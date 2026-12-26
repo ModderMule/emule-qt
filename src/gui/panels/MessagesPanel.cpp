@@ -543,9 +543,10 @@ void MessagesPanel::setupUi()
     auto* sendMsgAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/UserMessage.ico")), tr("Send &Message"));
     connect(sendMsgAction, &QAction::triggered, this, [this]() {
         if (const FriendRow* row = m_friendModel->rowAt(m_friendListView->currentIndex().row()))
-            startSession(row->hash, row->network == FriendNetwork::Ed3k && row->name.isEmpty()
-                                        ? tr("ed3k %1").arg(row->node.left(8))
-                                        : row->name);
+            startSession(row->hash, !row->name.isEmpty() ? row->name
+                                    : row->network == FriendNetwork::Ed3k ? tr("ed3k %1").arg(row->node.left(8))
+                                    : row->id.isEmpty() ? row->addr
+                                                        : QString());
     });
 
     auto* viewSharedAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/SharedFilesList.ico")), tr("&View Shared Files"));
@@ -560,7 +561,10 @@ void MessagesPanel::setupUi()
             return;
 
         IpcMessage msg(IpcMsgType::RequestClientSharedFiles);
-        msg.append(row->hash);
+        msg.append(row->id);
+        // a friend added by IP has no hash: the daemon matches address + port
+        msg.append(row->addr);
+        msg.append(qint64(row->port));
         m_ipc->sendRequest(std::move(msg));
     });
 
@@ -625,7 +629,12 @@ void MessagesPanel::requestFriendList()
         const QString sel = saveSelection();
         m_friendModel->refreshFromCborArray(friends);
         m_friendsLabel->setText(tr("Friends (%1)").arg(m_friendModel->rowCount()));
-        restoreSelection(sel);
+        for (int i = m_chatTabBar->count() - 1; i >= 0; --i) {
+            const QString key = m_chatTabBar->tabData(i).toString();
+            if (const QString now = m_friendModel->currentKey(key); now != key)
+                moveChat(key, now);
+        }
+        restoreSelection(m_friendModel->currentKey(sel));
         updateTabNames();
     });
     m_ed3kNet->requestFriends(this, [this](const QCborArray& friends, const QCborMap& all) {
@@ -665,6 +674,16 @@ void MessagesPanel::updateInfoSection(int row)
         m_infoShownHash = r->hash;
         m_infoName->setText(r->name.isEmpty() ? unknown : r->name);
         m_infoHash->setText(breakableHash(r->id));
+        // a paired phone proved its key when it was paired; it confirms no friendship and
+        // transfers no files of its own
+        if (r->paired) {
+            const QString notApplicable = tr("Not applicable");
+            m_infoSoftware->setText(QStringLiteral("qDonkey"));
+            m_infoIdent->setText(tr("Paired phone"));
+            m_infoUploaded->setText(notApplicable);
+            m_infoDownloaded->setText(notApplicable);
+            return;
+        }
         m_infoSoftware->setText(QStringLiteral("ed3k"));
         m_infoIdent->setText(r->asking ? tr("Request pending")
                              : r->mutual ? tr("Successful")
@@ -678,12 +697,12 @@ void MessagesPanel::updateInfoSection(int row)
     const bool sameFriend = m_infoShownHash == r->hash;
     m_infoShownHash = r->hash;
     m_infoName->setText(r->name.isEmpty() ? unknown : r->name);
-    m_infoHash->setText(r->hash.isEmpty() ? unknown : breakableHash(r->hash));
+    m_infoHash->setText(r->id.isEmpty() ? unknown : breakableHash(r->id));
     if (!sameFriend) {
         for (QLabel* label : {m_infoSoftware, m_infoIdent, m_infoUploaded, m_infoDownloaded})
             label->setText(unknown);
     }
-    if (!m_ipc || !m_ipc->isConnected() || r->hash.isEmpty())
+    if (!m_ipc || !m_ipc->isConnected() || r->id.isEmpty())
         return;
 
     IpcMessage msg(IpcMsgType::GetClientDetails);
@@ -737,12 +756,12 @@ void MessagesPanel::showFriendDetails(const QModelIndex& index)
             return;
         auto* dlg = new AddFriendDialog(self);
         dlg->setAttribute(Qt::WA_DeleteOnClose);
-        dlg->showFriend(copy.name, copy.id.isEmpty() ? copy.hash : copy.id,
+        dlg->showFriend(copy.name, copy.id,   // empty: added by IP, hash not known
                         copy.hasAddress() ? copy.addr : QString(),
                         copy.port, copy.kadID, copy.lastSeen);
         dlg->show();   // not exec(): this may run inside an IPC reply
     };
-    if (row->hash.isEmpty() || row->network == FriendNetwork::Ed3k)
+    if (row->id.isEmpty() || row->network == FriendNetwork::Ed3k)
         showSheet();   // ed3k: the friend's own sheet, its key as the hash
     else
         showClientDetails(this, m_ipc, row->hash, {}, showSheet);
@@ -757,7 +776,11 @@ void MessagesPanel::onChatTabContextMenu(const QPoint& pos)
     const QString hash = m_chatTabBar->tabData(tab).toString();
     const int friendRow = m_friendModel->findByHash(hash);
     const bool isFriend = friendRow >= 0;
-    const bool ed2k = networkFor(hash).hasClientDetails();
+    // a chat by address has no hash to ask for or to add
+    QString addr;
+    int port = 0;
+    const bool ed2k = networkFor(hash).hasClientDetails()
+                      && !FriendListModel::parseAddressKey(hash, addr, port);
 
     QMenu menu(this);
     if (ed2k)
@@ -890,7 +913,15 @@ void MessagesPanel::updateChatDisplay()
 
 void MessagesPanel::onChatStatePush(const IpcMessage& msg)
 {
-    showChatProgress(msg.fieldString(0), static_cast<int>(msg.fieldInt(1)));
+    // A friend added by IP is keyed by address until its hello; this push comes before
+    // any message under the new hash, so the chat moves in time.
+    const QString byAddress = FriendListModel::addressKey(msg.fieldString(2), static_cast<int>(msg.fieldInt(3)));
+    QString key = msg.fieldString(0);
+    if (key.isEmpty())
+        key = byAddress;
+    else
+        moveChat(byAddress, key);
+    showChatProgress(key, static_cast<int>(msg.fieldInt(1)));
 }
 
 void MessagesPanel::showChatProgress(const QString& friendHash, int progress)
@@ -1259,6 +1290,45 @@ void MessagesPanel::closeChatTab(int tabIndex)
         updateSendState();
         updateChatDisplay();
         updateInfoSection(-1);
+    }
+}
+
+void MessagesPanel::moveChat(const QString& from, const QString& to)
+{
+    const int tab = findTabByHash(from);
+    if (tab < 0 || from == to)
+        return;
+
+    // A message may have opened the hash chat already: one log, by time
+    auto log = m_chatHistory.take(from);
+    log += m_chatHistory.value(to);
+    std::ranges::stable_sort(log, {}, &ChatMsg::timestamp);
+    m_chatHistory[to] = std::move(log);
+    if (const auto sent = m_inputHistory.take(from); !m_inputHistory.contains(to))
+        m_inputHistory.insert(to, sent);
+    if (m_notifyHashes.remove(from))
+        m_notifyHashes.insert(to);
+    if (m_infoShownHash == from)
+        m_infoShownHash = to;
+    if (m_displayedFriendHash == from)
+        m_displayedFriendHash = to;   // keeps the scroll position
+    const bool active = m_activeFriendHash == from;
+
+    if (const int other = findTabByHash(to); other >= 0) {
+        // no EndChatSession: the session goes on in the other tab
+        if (active)
+            m_chatTabBar->setCurrentIndex(other);
+        m_chatTabBar->removeTab(tab);
+    } else {
+        m_chatTabBar->setTabData(tab, QVariant(to));
+        if (active)
+            m_activeFriendHash = to;
+    }
+    refreshNotifyCues();
+    if (m_activeFriendHash == to) {
+        if (isVisible())
+            setNotify(to, false);
+        updateChatDisplay();
     }
 }
 

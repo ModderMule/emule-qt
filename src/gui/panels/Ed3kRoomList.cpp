@@ -119,6 +119,7 @@ QIcon Ed3kRoomList::actionIcon(Action action)
     case Action::Leave:         return icon("Exit.ico");
     case Action::CopyLink:      return icon("eD2kLink.ico");
     case Action::CopyMemberKey: return icon("Copy.ico");
+    case Action::ExportIdentity: return icon("UserDetails.ico");
     case Action::ImportAdmit:   return icon("Import.ico");
     case Action::AdmitKey:      return icon("UserAdd.ico");
     case Action::NewGeneration: return icon("Security.ico");
@@ -170,6 +171,8 @@ void Ed3kRoomList::showMenu(const QPoint& pos)
     add(tr("Copy link"), Action::CopyLink, has);
     add(tr("Change nick..."), Action::ChangeNick, has);
     add(tr("Copy my member key"), Action::CopyMemberKey, has);
+    add(tr("Export identity..."), Action::ExportIdentity, has)
+        ->setToolTip(tr("Your secret key of this room as link and QR code: a phone then posts as the same member"));
     // room.md §5.2: only rooms their owner lists, never an anonymous or secret one
     const bool recommended = row.value(QStringLiteral("recommended")).toBool();
     const bool listed = row.value(QStringLiteral("listed")).toBool();

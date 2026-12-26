@@ -148,6 +148,8 @@ private:
     [[nodiscard]] static QString grabCachePath();
     [[nodiscard]] const IndexerConfig* accountNamed(const QString& displayName) const;
     /// @p timeoutMs the account's, or the general one for a URL feed's row.
+    /// An ed2k/ed3k row: the link is the payload.
+    void deliverFileLink(const IndexerResult& row, GrabCallback done);
     void fetchGrab(int timeoutMs, const QString& resultId, const QUrl& url,
                    const QUrl& magnet, const QString& name, const QString& password,
                    GrabCallback done);

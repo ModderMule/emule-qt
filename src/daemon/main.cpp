@@ -46,6 +46,7 @@
 #include <QThreadPool>
 #include <QLoggingCategory>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -57,6 +58,7 @@
 #ifndef Q_OS_WIN
 #include <cerrno>
 #include <csignal>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -69,6 +71,19 @@ static void unixSignalHandler(int)
     // Async-signal-safe: just write a byte to wake the signal thread
     char a = 1;
     ::write(s_sigFd[1], &a, sizeof(a));
+}
+
+/// macOS starts programs with 256 open files, Linux with 1024: too few for peers + shared
+/// files + hosters. Once out, accept() fails and we look firewalled.
+static void raiseOpenFileLimit()
+{
+    constexpr rlim_t kWanted = 10240;   // macOS OPEN_MAX: more may be refused
+    rlimit limit{};
+    if (::getrlimit(RLIMIT_NOFILE, &limit) != 0 || limit.rlim_cur == RLIM_INFINITY
+        || limit.rlim_cur >= kWanted)
+        return;
+    limit.rlim_cur = limit.rlim_max == RLIM_INFINITY ? kWanted : std::min(kWanted, limit.rlim_max);
+    ::setrlimit(RLIMIT_NOFILE, &limit);
 }
 #endif
 
@@ -209,6 +224,7 @@ int main(int argc, char* argv[])
 #ifndef Q_OS_WIN
     // Ignore SIGPIPE — writing to a disconnected client socket must not kill the daemon.
     std::signal(SIGPIPE, SIG_IGN);
+    raiseOpenFileLimit();
 #endif
 
     // Before anything is started from here

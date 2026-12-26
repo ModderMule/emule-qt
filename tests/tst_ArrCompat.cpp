@@ -3,7 +3,9 @@
 ///        trip, qBittorrent states, Torznab XML, Wanted lists, Gluetun answers.
 
 #include "TestHelpers.h"
+#include "search/SearchExprParser.h"
 #include "webserver/ArrCompat.h"
+#include "webserver/ArrSearchBridge.h"
 
 #include <QJsonDocument>
 #include <QTest>
@@ -119,6 +121,7 @@ private slots:
         QCOMPARE(categoryForResult(QStringLiteral("Show.S01E02.mkv"), {}), 5000);
         QCOMPARE(categoryForResult(QStringLiteral("Movie.2019.mkv"), {}), 2000);
         QCOMPARE(categoryForResult(QStringLiteral("whatever.mkv"), {5040}), 5040);
+        QCOMPARE(categoryForResult(QStringLiteral("Show_1x02.mkv"), {}), 5000);
     }
 
     void tvQuery_addsSeasonAndEpisode()
@@ -181,34 +184,159 @@ private slots:
         QVERIFY(torznabError(100, QStringLiteral("bad")).contains("code=\"100\""));
     }
 
-    void sonarrMissing_buildsEpisodeQueries()
+    void episodesInName_readsTheUsualForms()
     {
-        const QByteArray json = R"({"page":1,"records":[
-            {"seasonNumber":1,"episodeNumber":2,"monitored":true,"series":{"title":"The Show"}},
+        using E = QList<Episode>;
+        QCOMPARE(episodesInName(QStringLiteral("Show.S01E05.mkv")), (E{{1, 5}}));
+        QCOMPARE(episodesInName(QStringLiteral("show s1e5.avi")), (E{{1, 5}}));
+        QCOMPARE(episodesInName(QStringLiteral("Show_1x05_[x264].avi")), (E{{1, 5}}));
+        QCOMPARE(episodesInName(QStringLiteral("Show.S01E05E06.mkv")), (E{{1, 5}, {1, 6}}));
+        QCOMPARE(episodesInName(QStringLiteral("Show.S01E05-07.mkv")), (E{{1, 5}, {1, 6}, {1, 7}}));
+        QCOMPARE(episodesInName(QStringLiteral("Show.S01E05-720p.mkv")), (E{{1, 5}}));
+        QCOMPARE(episodesInName(QStringLiteral("Clip.1920x1080.x264.mkv")), E{});
+    }
+
+    void searchExpression_asksBothEpisodeForms()
+    {
+        WantedTerm t{.title = QStringLiteral("The Show"), .category = 5000, .episodes = {{1, 5}}};
+        QCOMPARE(searchExpression(t), QStringLiteral("the show (S01E05 OR 1x05)"));
+        // the parser refuses more than ten operators: never build one it would refuse
+        for (int e = 6; e < 30; ++e) {
+            QVERIFY2(searchExpressionError(searchExpression(t), SearchType::Kademlia).isEmpty(),
+                     qPrintable(searchExpression(t)));
+            t.episodes.append({1, e});
+        }
+        QCOMPARE(searchExpression(t), QStringLiteral("the show"));
+        // no Kad keyword in the title: the episode is the keyword
+        const WantedTerm shortTitle{.title = QStringLiteral("24"), .category = 5000, .episodes = {{1, 5}, {1, 6}}};
+        QCOMPARE(searchExpression(shortTitle), QStringLiteral("24 S01E05"));
+        // apostrophe words are spelled in several ways: matched here, not asked for
+        QCOMPARE(searchExpression({.title = QStringLiteral("Ana's Show"), .category = 2000, .year = 2009}),
+                 QStringLiteral("show 2009"));
+        // no operator slips in from a title
+        QCOMPARE(searchExpression({.title = QStringLiteral("Truth OR -Dare"), .category = 2000}),
+                 QStringLiteral("truth dare"));
+    }
+
+    void nameMatchesWanted_titleAndEpisode()
+    {
+        const WantedTerm t{.title = QStringLiteral("Ana's Show"), .category = 5000, .episodes = {{1, 5}, {2, 1}}};
+        for (const char* name : {"Anas.Show.S01E05.mkv", "Ana's Show - 1x05.avi", "ana s show s2e1.mkv",
+                                 "Ana\u2019s Show 2x01.mkv"})
+            QVERIFY2(nameMatchesWanted(QString::fromUtf8(name), t), name);
+        QVERIFY(!nameMatchesWanted(QStringLiteral("Anas.Show.S01E06.mkv"), t));
+        QVERIFY(!nameMatchesWanted(QStringLiteral("Other.Show.S01E05.mkv"), t));
+        const WantedTerm m{.title = QStringLiteral("My Movie"), .category = 2000, .year = 2009};
+        QVERIFY(nameMatchesWanted(QStringLiteral("My.Movie.(Director,2009).mkv"), m));
+        QVERIFY(!nameMatchesWanted(QStringLiteral("My.Movie.2010.mkv"), m));
+    }
+
+    void nameIsCertain_isStricter()
+    {
+        const WantedTerm m{.title = QStringLiteral("My Movie"), .category = 2000, .year = 2009};
+        QVERIFY(nameIsCertain(QStringLiteral("My.Movie.2009.mkv"), m));
+        QVERIFY(nameIsCertain(QStringLiteral("[Grp] My Movie (Director,2009).mkv"), m));
+        QVERIFY(!nameIsCertain(QStringLiteral("My.Movie.Returns.2009.mkv"), m));
+        QVERIFY(!nameIsCertain(QStringLiteral("Not.My.Movie.2009.mkv"), m));
+        const WantedTerm t{.title = QStringLiteral("Show"), .category = 5000, .year = 2005, .episodes = {{1, 5}}};
+        QVERIFY(nameIsCertain(QStringLiteral("Show.S01E05.mkv"), t));
+        QVERIFY(nameIsCertain(QStringLiteral("Show (2005) - 1x05.mkv"), t));
+        QVERIFY(!nameIsCertain(QStringLiteral("Show.1963.S01E05.mkv"), t));   // the older one
+        QVERIFY(!nameIsCertain(QStringLiteral("Show.Extra.S01E05.mkv"), t));
+    }
+
+    void withYearAfterTitle_movesTheYear()
+    {
+        const WantedTerm m{.title = QStringLiteral("My Movie"), .category = 2000, .year = 2009};
+        const auto fixed = [&m](const char* name) { return withYearAfterTitle(QString::fromUtf8(name), m); };
+        QCOMPARE(fixed("My.Movie.(Director,2009).DVDRip"), QStringLiteral("My.Movie.(2009).(Director).DVDRip"));
+        QCOMPARE(fixed("My Movie [2009, Director, USA]"), QStringLiteral("My Movie (2009) (Director, USA)"));
+        for (const char* same : {"My.Movie.(2009).DVDRip", "My.Movie.2009.DVDRip", "My.Movie.Returns.(X,2009)",
+                                 "My.Movie.(Director,2010)", "Other.(X,2009)"})
+            QCOMPARE(fixed(same), QString::fromUtf8(same));
+    }
+
+    void termsFromAQuery()
+    {
+        const auto tv = termForEpisode(QStringLiteral("Doctor Who 2005"), QStringLiteral("1"), QStringLiteral("5"));
+        QVERIFY(tv);
+        QCOMPARE(tv->title, QStringLiteral("Doctor Who"));
+        QCOMPARE(tv->year, 2005);
+        QCOMPARE(termForEpisode(QStringLiteral("Space 1999"), QStringLiteral("1"), QStringLiteral("5"))->title,
+                 QStringLiteral("Space 1999"));
+        QVERIFY(!termForEpisode(QStringLiteral("Show"), QStringLiteral("1"), QString()));
+        QVERIFY(!termForEpisode(QString(), QStringLiteral("1"), QStringLiteral("5")));
+        QCOMPARE(termForMovie(QStringLiteral("My Movie 2009"))->year, 2009);
+        QVERIFY(!termForMovie(QStringLiteral("My Movie")));
+    }
+
+    void sonarrMissing_onePerSeries()
+    {
+        const QByteArray json = R"x({"page":1,"records":[
+            {"seasonNumber":1,"episodeNumber":2,"monitored":true,
+             "series":{"title":"The Show (2005)","year":2005,"imdbId":"tt0436992"}},
+            {"seasonNumber":1,"episodeNumber":3,"monitored":true,"series":{"title":"The Show (2005)","year":2005}},
             {"seasonNumber":2,"episodeNumber":10,"monitored":false,"series":{"title":"Other"}},
-            {"seasonNumber":3,"episodeNumber":4,"series":{}}]})";
+            {"seasonNumber":3,"episodeNumber":4,"series":{}},
+            {"seasonNumber":1,"episodeNumber":1,"series":{"title":"24"}},
+            {"seasonNumber":1,"episodeNumber":2,"series":{"title":"24"}}]})x";
         const auto terms = parseSonarrMissing(QJsonDocument::fromJson(json), QStringLiteral("Sonarr"));
-        QCOMPARE(terms.size(), 1);
-        QCOMPARE(terms.first().query, QStringLiteral("The Show S01E02"));
+        QCOMPARE(terms.size(), 3);   // "24" has no keyword: one per episode
+        QCOMPARE(terms.first().title, QStringLiteral("The Show"));
+        QCOMPARE(terms.first().episodes, (QList<Episode>{{1, 2}, {1, 3}}));
+        QCOMPARE(terms.first().imdbId, QStringLiteral("0436992"));
         QCOMPARE(terms.first().category, 5000);
     }
 
     void radarrMovies_onlyMissingAndAvailable()
     {
         const QByteArray json = R"([
-            {"title":"Wanted","year":2019,"monitored":true,"hasFile":false,"isAvailable":true},
+            {"title":"Wanted","year":2019,"monitored":true,"hasFile":false,"isAvailable":true,"imdbId":"tt123"},
             {"title":"Have","year":2018,"monitored":true,"hasFile":true,"isAvailable":true},
             {"title":"Later","year":2030,"monitored":true,"hasFile":false,"isAvailable":false},
             {"title":"Ignored","year":2017,"monitored":false,"hasFile":false}])";
         const auto terms = parseRadarrMovies(QJsonDocument::fromJson(json), QStringLiteral("Radarr"), 10);
         QCOMPARE(terms.size(), 1);
-        QCOMPARE(terms.first().query, QStringLiteral("Wanted 2019"));
+        QCOMPARE(searchExpression(terms.first()), QStringLiteral("wanted 2019"));
+        QCOMPARE(terms.first().imdbId, QStringLiteral("123"));
         QCOMPARE(terms.first().category, 2000);
-        // a "%1" in a title stays text (chained .arg would put the year there)
-        const auto odd = parseRadarrMovies(QJsonDocument::fromJson(R"([{"title":"100%1 Pure","year":2001}])"),
-                                           QStringLiteral("Radarr"), 10);
-        QCOMPARE(odd.size(), 1);
-        QCOMPARE(odd.first().query, QStringLiteral("100%1 Pure 2001"));
+    }
+
+    void searchOrder_walksTheWholeList()
+    {
+        QList<WantedTerm> all;
+        for (int i = 0; i < 30; ++i)
+            all.append({.title = QStringLiteral("series %1").arg(i), .category = 5000,
+                        .source = QStringLiteral("S"), .episodes = {{1, 1}}});
+        all.append({.title = QStringLiteral("movie"), .category = 2000, .source = QStringLiteral("R")});
+        QHash<QString, qint64> at;
+        QSet<QString> searched;
+        qint64 clock = 0;
+        // four polls that each get ten titles in: nothing waits behind the first ones
+        for (int poll = 0; poll < 4; ++poll) {
+            const auto order = ArrSearchBridge::searchOrder(all, [&at](const WantedTerm& t) { return at.value(t.key()); });
+            QCOMPARE(order.size(), all.size());
+            if (poll == 0)
+                QCOMPARE(order.at(1).title, QStringLiteral("movie"));   // instances take turns
+            for (int i = 0; i < 10; ++i) {
+                at[order.at(i).key()] = ++clock;
+                searched.insert(order.at(i).key());
+            }
+        }
+        QCOMPARE(searched.size(), all.size());
+    }
+
+    void torznabFeed_namesTheFileTwiceAndTheMovie()
+    {
+        TorznabItem a{.title = QStringLiteral("a"), .hashHex = kMd4, .fileName = QStringLiteral("a.mkv"), .size = 1};
+        TorznabItem b = a;
+        b.guid = kMd4 + QStringLiteral("-0011");
+        b.imdbId = QStringLiteral("0436992");
+        const QByteArray xml = torznabFeed({a, b}, QStringLiteral("http://h"), 100, 250);
+        QVERIFY(xml.contains(QByteArray(">" + kMd4.toLatin1() + "</guid>")));
+        QVERIFY(xml.contains(QByteArray(">" + kMd4.toLatin1() + "-0011</guid>")));
+        QCOMPARE(xml.count("name=\"imdb\" value=\"0436992\""), 1);
+        QVERIFY(xml.contains("offset=\"100\" total=\"250\""));
     }
 
     void gluetun_parsesBothPortShapes()

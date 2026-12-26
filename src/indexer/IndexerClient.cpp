@@ -234,7 +234,7 @@ void IndexerClient::search(const IndexerConfig& config, const IndexerQuery& quer
 }
 
 void IndexerClient::searchUrl(const QUrl& url, int timeoutMs, const QString& sourceName,
-                              SearchCallback done)
+                              SearchCallback done, bool fileLinks)
 {
     if (!isHttpScheme(url)) {
         done(false, {}, tr("That is not a usable URL."));
@@ -255,7 +255,7 @@ void IndexerClient::searchUrl(const QUrl& url, int timeoutMs, const QString& sou
     const QString slug = slugForSource(sourceName);
 
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, url, buf, name, slug, done = std::move(done)]() {
+            [this, reply, url, buf, name, slug, fileLinks, done = std::move(done)]() {
         if (buf->unsafeRedirect) {
             if (m_pending.remove(reply)) {
                 countIndexer(&IndexerCounters::apiRequests);
@@ -272,7 +272,7 @@ void IndexerClient::searchUrl(const QUrl& url, int timeoutMs, const QString& sou
                 return;
             }
 
-            IndexerSearchPage page = parseIndexerSearch(body, name, slug);
+            IndexerSearchPage page = parseIndexerSearch(body, name, slug, fileLinks);
             if (!page.error.isEmpty()) {
                 // An error document sent as 200. A 4xx one was counted in finish().
                 if (ok)

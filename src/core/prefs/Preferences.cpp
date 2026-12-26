@@ -967,6 +967,8 @@ struct Preferences::Data {
     int indexerMaxPages = 3;
     int indexerTimeoutSeconds = 30;
     int indexerCapsRefreshDays = 7;
+    bool indexerEnhanceFeed = true;
+    bool indexerFeedFileLinks = true;
 
     // -- BitTorrent -----------------------------------------------------------
     bool btEnabled = true;
@@ -2833,6 +2835,10 @@ void Preferences::setIndexerTimeoutSeconds(int val)
     set(&Data::indexerTimeoutSeconds, std::clamp(val, 5, 300));
 }
 
+bool Preferences::indexerEnhanceFeed() const { return get(&Data::indexerEnhanceFeed); }
+void Preferences::setIndexerEnhanceFeed(bool val) { set(&Data::indexerEnhanceFeed, val); }
+bool Preferences::indexerFeedFileLinks() const { return get(&Data::indexerFeedFileLinks); }
+void Preferences::setIndexerFeedFileLinks(bool val) { set(&Data::indexerFeedFileLinks, val); }
 int Preferences::indexerCapsRefreshDays() const { return get(&Data::indexerCapsRefreshDays); }
 void Preferences::setIndexerCapsRefreshDays(int val)
 {
@@ -3736,6 +3742,8 @@ bool Preferences::applyEd3kHosterKey(Ed3kHosterPrefs& h, const QString& key, con
         h.grabAll = val.toBool(h.grabAll);
     else if (key == QLatin1StringView("ed3kHosterSolversEnabled"))
         h.solversEnabled = val.toBool(h.solversEnabled);
+    else if (key == QLatin1StringView("ed3kHosterLocalOcr"))
+        h.localOcr = val.toBool(h.localOcr);
     else if (key == QLatin1StringView("ed3kHosterDebridEnabled"))
         h.debridEnabled = val.toBool(h.debridEnabled);
     else if (key == QLatin1StringView("ed3kHosterAutoUpdate"))
@@ -5345,6 +5353,8 @@ QCborMap Preferences::toIpcMap() const
                  static_cast<qint64>(indexerTimeoutSeconds()));
     prefs.insert(QStringLiteral("indexerCapsRefreshDays"),
                  static_cast<qint64>(indexerCapsRefreshDays()));
+    prefs.insert(QStringLiteral("indexerEnhanceFeed"), indexerEnhanceFeed());
+    prefs.insert(QStringLiteral("indexerFeedFileLinks"), indexerFeedFileLinks());
 
     // BitTorrent
     prefs.insert(QStringLiteral("btEnabled"), btEnabled());
@@ -5526,6 +5536,7 @@ QCborMap Preferences::toIpcMap() const
         prefs.insert(QStringLiteral("ed3kHosterProxyBuySamples"), h.proxyBuySamples);
         prefs.insert(QStringLiteral("ed3kHosterProxyDeny"), h.proxyDeny);
         prefs.insert(QStringLiteral("ed3kHosterSolversEnabled"), h.solversEnabled);
+        prefs.insert(QStringLiteral("ed3kHosterLocalOcr"), h.localOcr);
         prefs.insert(QStringLiteral("ed3kHosterSolvers"), hosterAccountsToCbor(h.solvers));
         prefs.insert(QStringLiteral("ed3kHosterDebridEnabled"), h.debridEnabled);
         prefs.insert(QStringLiteral("ed3kHosterDebrid"), hosterAccountsToCbor(h.debrid));
@@ -7825,6 +7836,7 @@ bool Preferences::load(const QString& filePath)
                 };
                 h.accounts = readAccounts("accounts", true);
                 h.solversEnabled = ho["solversEnabled"].as<bool>(h.solversEnabled);
+                h.localOcr = ho["localOcr"].as<bool>(h.localOcr);
                 h.solvers = readAccounts("solvers", false);
                 h.debridEnabled = ho["debridEnabled"].as<bool>(h.debridEnabled);
                 h.debrid = readAccounts("debrid", false);
@@ -7899,6 +7911,8 @@ bool Preferences::load(const QString& filePath)
                 ix["timeoutSeconds"].as<int>(m_data->indexerTimeoutSeconds), 5, 300);
             m_data->indexerCapsRefreshDays = std::clamp(
                 ix["capsRefreshDays"].as<int>(m_data->indexerCapsRefreshDays), 1, 365);
+            m_data->indexerEnhanceFeed = ix["enhanceFeed"].as<bool>(m_data->indexerEnhanceFeed);
+            m_data->indexerFeedFileLinks = ix["feedFileLinks"].as<bool>(m_data->indexerFeedFileLinks);
 
             if (const auto accounts = ix["accounts"]; accounts && accounts.IsSequence()) {
                 QList<IndexerConfig> list;
@@ -9576,6 +9590,7 @@ QByteArray Preferences::encode(const QString& filePath) const
         };
         writeAccounts("accounts", h.accounts);
         out << YAML::Key << "solversEnabled" << YAML::Value << h.solversEnabled;
+        out << YAML::Key << "localOcr" << YAML::Value << h.localOcr;
         writeAccounts("solvers", h.solvers);
         out << YAML::Key << "debridEnabled" << YAML::Value << h.debridEnabled;
         writeAccounts("debrid", h.debrid);
@@ -9609,6 +9624,8 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "maxPages" << YAML::Value << m_data->indexerMaxPages;
     out << YAML::Key << "timeoutSeconds" << YAML::Value << m_data->indexerTimeoutSeconds;
     out << YAML::Key << "capsRefreshDays" << YAML::Value << m_data->indexerCapsRefreshDays;
+    out << YAML::Key << "enhanceFeed" << YAML::Value << m_data->indexerEnhanceFeed;
+    out << YAML::Key << "feedFileLinks" << YAML::Value << m_data->indexerFeedFileLinks;
     out << YAML::Key << "accounts" << YAML::Value << YAML::BeginSeq;
     for (const auto& indexer : m_data->indexers) {
         out << YAML::BeginMap;

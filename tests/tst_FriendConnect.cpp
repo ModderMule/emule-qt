@@ -14,6 +14,7 @@
 #include "client/UpDownClient.h"
 #include "friends/Friend.h"
 #include "friends/FriendList.h"
+#include "utils/SafeFile.h"
 
 #include <cstring>
 #include <memory>
@@ -29,6 +30,23 @@ constexpr uint16 kFriendPort = 4662;
 void fillHash(uint8* hash, uint8 pattern)
 {
     std::memset(hash, pattern, 16);
+}
+
+/// The peer at the friend's address answers our hello with @p hashByte as its hash.
+void feedHelloAnswer(UpDownClient& client, uint8 hashByte, uint16 port = kFriendPort)
+{
+    uint8 hash[16];
+    fillHash(hash, hashByte);
+    SafeMemFile data;
+    data.writeHash16(hash);
+    data.writeUInt32(client.connectAddress().toNetworkUint32());
+    data.writeUInt16(port);
+    data.writeUInt32(0);   // no tags
+    data.writeUInt32(0);   // server IP
+    data.writeUInt16(0);   // server port
+    const auto& buf = data.buffer();
+    client.processHelloAnswer(reinterpret_cast<const uint8*>(buf.constData()),
+                              static_cast<uint32>(buf.size()));
 }
 
 } // namespace
@@ -57,7 +75,16 @@ private slots:
     void endChatSession_onAnIdleFriendIsHarmless();
     void endChatSession_clearsCaptchaState();
 
+    // A friend added by address learns the hash — MFC BaseClient.cpp:648-650
+    void helloAnswer_teachesADialledFriendItsHash();
+    void hello_linksAFriendKnownOnlyByFriendPtr();
+    void helloAnswer_leavesAHashAnotherFriendHas();
+    void helloAnswer_withAnotherPortKeepsTheDial();
+    void helloAnswer_withAnotherPortKeepsTheBrowse();
+
 private:
+    /// A friend without user hash, as "add by IP" makes it.
+    Friend* makeHashlessFriend();
     /// A friend with an address to dial, owned by the list.
     Friend* makeFriend(uint8 hashByte = 0x51);
 
@@ -341,6 +368,105 @@ void tst_FriendConnect::endChatSession_clearsCaptchaState()
 
     QCOMPARE(client->chatState(), ChatState::None);
     QCOMPARE(client->chatCaptchaState(), ChatCaptchaState::None);
+}
+
+Friend* tst_FriendConnect::makeHashlessFriend()
+{
+    return m_friends->addFriend(nullptr, Address::fromString(QLatin1String(kFriendIP)),
+                                kFriendPort, QStringLiteral("by-address"), /*hasHash*/ false);
+}
+
+void tst_FriendConnect::helloAnswer_teachesADialledFriendItsHash()
+{
+    Friend* f = makeHashlessFriend();
+    QVERIFY(f != nullptr);
+    QVERIFY(!f->hasUserhash());
+    UpDownClient* client = f->clientForChatSession();
+    QVERIFY(client != nullptr);
+    QSignalSpy updated(m_friends.get(), &FriendList::friendUpdated);
+
+    feedHelloAnswer(*client, 0x61);
+
+    uint8 hash[16];
+    fillHash(hash, 0x61);
+    QCOMPARE(m_friends->searchFriend(hash), f);
+    QCOMPARE(f->linkedClient(), client);
+    QCOMPARE(client->friendPtr(), f);
+    QCOMPARE(updated.count(), 1);
+
+    feedHelloAnswer(*client, 0x61);   // nothing new the second time
+    QCOMPARE(updated.count(), 1);
+    QCOMPARE(f->linkedClient(), client);
+}
+
+// UploadQueueStore restores friendPtr() without a link back; the hello completes it.
+void tst_FriendConnect::hello_linksAFriendKnownOnlyByFriendPtr()
+{
+    Friend* f = makeHashlessFriend();
+    f->setFriendSlot(true);
+    const Address addr = Address::fromString(QLatin1String(kFriendIP));
+    auto* client = new UpDownClient(kFriendPort, addr.toNetworkUint32(), 0, 0, nullptr, true);
+    client->setUserAddress(addr);
+    m_clients->addClient(client);
+    client->setFriendPtr(f);
+
+    feedHelloAnswer(*client, 0x62);
+
+    QVERIFY(f->hasUserhash());
+    QCOMPARE(f->linkedClient(), client);
+    QVERIFY2(client->friendSlot(), "the slot must reach the linked client");
+}
+
+void tst_FriendConnect::helloAnswer_leavesAHashAnotherFriendHas()
+{
+    uint8 hash[16];
+    fillHash(hash, 0x63);
+    // its own address: addFriend() refuses a second entry at the same one
+    Friend* other = m_friends->addFriend(hash, Address::fromString(QStringLiteral("81.2.69.171")),
+                                         kFriendPort, QStringLiteral("other"));
+    QVERIFY(other != nullptr);
+    Friend* f = makeHashlessFriend();
+    QVERIFY(f != nullptr);
+    UpDownClient* client = f->clientForChatSession();
+
+    feedHelloAnswer(*client, 0x63);
+
+    QVERIFY(!f->hasUserhash());
+    QCOMPARE(client->friendPtr(), f);
+    QCOMPARE(other->linkedClient(), nullptr);
+}
+
+// Behind a port forward the hello names another port than the one we dialled
+void tst_FriendConnect::helloAnswer_withAnotherPortKeepsTheDial()
+{
+    Friend* f = makeHashlessFriend();
+    QVERIFY(f->sendOrQueueChatMessage(QStringLiteral("hello")));
+    UpDownClient* client = f->linkedClient();
+    QVERIFY(f->isTryingToConnect());
+
+    feedHelloAnswer(*client, 0x64, kFriendPort + 1);
+
+    QVERIFY(f->hasUserhash());
+    QCOMPARE(f->linkedClient(), client);
+    QCOMPARE(client->friendPtr(), f);
+    QVERIFY(f->isTryingToConnect());
+    QVERIFY(client->hasPendingChatMessage());
+}
+
+// A browse dials without the friend's connect state; it must learn the hash all the same
+void tst_FriendConnect::helloAnswer_withAnotherPortKeepsTheBrowse()
+{
+    Friend* f = makeHashlessFriend();
+    UpDownClient* client = f->ensureLinkedClient();
+    QVERIFY(client != nullptr);
+    client->setFileListRequested(1);
+    QVERIFY(!f->isTryingToConnect());
+
+    feedHelloAnswer(*client, 0x65, kFriendPort + 1);
+
+    QVERIFY(f->hasUserhash());
+    QCOMPARE(f->linkedClient(), client);
+    QCOMPARE(client->friendPtr(), f);
 }
 
 QTEST_MAIN(tst_FriendConnect)

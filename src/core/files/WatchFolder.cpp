@@ -6,6 +6,7 @@
 
 #include "files/SharedDirWatcher.h"
 #include "utils/DiskPool.h"
+#include "utils/PathUtils.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -78,7 +79,21 @@ void WatchFolder::applyPreferences()
     if (m_dir.isEmpty())
         return;
 
-    if (!QDir().mkpath(m_dir)) {
+    // a dead drive must not hold up the settings save: made and listed on a worker
+    const bool slow = onSlowVolume(m_dir);
+    if (slow) {
+        diskPool().start([self = QPointer(this), dir = m_dir] {
+            if (QDir().mkpath(dir))
+                return;
+            postToMainThread([self, dir] {
+                if (!self || self->m_dir != dir)
+                    return;
+                self->log(QStringLiteral("cannot use the watch folder %1").arg(dir), true);
+                self->stopWatching();
+                self->m_dir.clear();
+            });
+        });
+    } else if (!QDir().mkpath(m_dir)) {
         log(QStringLiteral("cannot use the watch folder %1").arg(m_dir), true);
         m_dir.clear();
         return;
@@ -96,7 +111,10 @@ void WatchFolder::applyPreferences()
     log(QStringLiteral("watching %1 for %2 files").arg(m_dir, pattern().mid(1)), false);
 
     // nothing ever fires an event for what was already there
-    scan();
+    if (slow)
+        scanLater();
+    else
+        scan();
 }
 
 void WatchFolder::scan()

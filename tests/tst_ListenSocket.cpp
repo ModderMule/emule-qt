@@ -17,6 +17,7 @@
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
 
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -24,7 +25,13 @@
 #include <QTest>
 
 #include <cstring>
+#include <utility>
 #include <vector>
+
+#ifdef Q_OS_UNIX
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 
 using namespace eMule;
 
@@ -152,6 +159,7 @@ private slots:
     void tooManySockets();
     void statisticsUpdate();
     void maxConnectionReached_pausesAccepting();
+    void acceptError_doesNotStopAcceptingForGood();
     void halfOpenSocketsLimitDialling();
     void dialsCountAgainstThePerFiveSecondLimit();
 
@@ -500,6 +508,55 @@ void tst_ListenSocket::maxConnectionReached_pausesAccepting()
     thePrefs.setMaxConnections(savedMax);
     listener.removeSocket(&a);
     listener.removeSocket(&b);
+}
+
+void tst_ListenSocket::acceptError_doesNotStopAcceptingForGood()
+{
+#ifndef Q_OS_UNIX
+    QSKIP("needs RLIMIT_NOFILE");
+#else
+    // Out of descriptors for a moment: QTcpServer pauses itself, and keeps the old error
+    // after resumeAccepting(). Peers then saw a dead port, Kad said "firewalled".
+    ListenSocket listener;
+    // a closing peer leaves the list through theApp
+    auto* const savedListener = std::exchange(theApp.listenSocket, &listener);
+    const auto restore = qScopeGuard([&] { theApp.listenSocket = savedListener; });
+    QVERIFY(listener.startListening(0));
+    QSignalSpy errors(&listener, &QTcpServer::acceptError);
+    QSignalSpy accepted(&listener, &ListenSocket::newClientConnection);
+
+    QTcpSocket first;
+    first.connectToHost(QHostAddress::LocalHost, listener.serverPort());
+    QVERIFY(first.waitForConnected(3000));
+
+    rlimit saved{};
+    QCOMPARE(::getrlimit(RLIMIT_NOFILE, &saved), 0);
+    const int nextFd = ::dup(0);
+    QVERIFY(nextFd >= 0);
+    ::close(nextFd);
+    rlimit none = saved;
+    none.rlim_cur = rlim_t(nextFd);
+    QCOMPARE(::setrlimit(RLIMIT_NOFILE, &none), 0);
+    const bool failed = QTest::qWaitFor([&] { return errors.count() > 0; }, 3000);
+    const auto acceptedAtLimit = accepted.count();
+    const auto errorsAtLimit = errors.count();
+    ::setrlimit(RLIMIT_NOFILE, &saved);   // before any check can return
+    QVERIFY(failed);
+    QCOMPARE(acceptedAtLimit, 0);
+    QCOMPARE(errorsAtLimit, 1);   // waits for process(), no busy loop
+
+    listener.process();
+    // several bursts: one resume alone takes only the first
+    for (int i = 0; i < 3; ++i) {
+        const auto before = accepted.count();
+        QTcpSocket peer;
+        peer.connectToHost(QHostAddress::LocalHost, listener.serverPort());
+        QVERIFY(peer.waitForConnected(3000));
+        QTRY_VERIFY_WITH_TIMEOUT(accepted.count() > before, 3000);
+        QTest::qWait(50);
+    }
+    QVERIFY(!listener.isAcceptPaused());
+#endif
 }
 
 void tst_ListenSocket::statisticsUpdate()

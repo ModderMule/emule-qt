@@ -8,6 +8,7 @@
 #include "utils/AsyncMessageBox.h"
 #include "utils/Clipboard.h"
 #include "dialogs/FitDialog.h"
+#include "dialogs/QrLinkDialog.h"
 #include "panels/IrcPanel.h"
 
 #include "app/IpcClient.h"
@@ -18,6 +19,7 @@
 #include "utils/ChatEditDialogs.h"
 #include "utils/MediaSniff.h"
 #include "utils/ModalHost.h"
+#include "utils/RoomIdentity.h"
 #include "protocol/ED2KLink.h"
 #include "IpcMessage.h"
 #include "prefs/Preferences.h"
@@ -674,6 +676,37 @@ void IrcPanel::onEd3kRoomAction(int action, const QString& room)
         Clipboard::setText(row.value(QStringLiteral("memberKey")).toString());
         appendInfo(m_statusKey, tr("* Your member key of this room was copied: send it to a moderator to be admitted"));
         break;
+    case A::ExportIdentity: {
+        const QString title = tr("Export Room Identity");
+        if (QMessageBox::warning(this, title,
+                                 tr("The link and QR code hold your secret member key of this room: whoever has them posts as "
+                                    "you there, for good. Keep them as private as a password.\n\nShow them?"),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes || !m_ipc)
+            return;
+        m_ipc->exportEd3kRoomIdentities({room}, [self = QPointer<IrcPanel>(this), room, title](const IpcMessage& r) {
+            if (!self)
+                return;
+            const QString code = r.isValid() && r.fieldBool(0)
+                ? r.fieldMap(1).value(QStringLiteral("identities")).toMap().value(room).toString() : QString();
+            const auto id = RoomIdentity::fromCode(code);
+            if (!id) {
+                AsyncMessageBox::warning(self, title, tr("The core gave no identity for this room. It is only sent to a "
+                                                         "window on the core's own computer."));
+                return;
+            }
+            // not inside the reply: the dialog runs its own event loop
+            QTimer::singleShot(0, self, [self, title, link = id->toLink()] {
+                QrLinkDialog dlg(title,
+                                 tr("Scan this code with the qDonkey app: Chat Only, menu, Import Identity. The phone then is "
+                                    "the same member of the room."),
+                                 tr("Whoever has the link or code posts as you in this room. If you own the room, the owner "
+                                    "key stays on this computer."), self);
+                dlg.setLink(link);
+                dlg.exec();
+            });
+        });
+        break;
+    }
     case A::ImportAdmit: {
         bool ok = false;
         const QString text = QInputDialog::getMultiLineText(this, tr("Import admit"),

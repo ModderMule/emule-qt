@@ -186,6 +186,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <utility>
 #include <QElapsedTimer>
 
 
@@ -2381,10 +2382,14 @@ void DaemonApp::applyBtConfig()
         return;
     const bt::BtSettings settings = BtBridge::settingsFromPrefs();
     const bool enabled = thePrefs.btEnabled() && !m_enginesHeld;
-    if (enabled && !m_btSession->isRunning())
-        m_btSession->start(settings);
-    else if (!enabled && m_btSession->isRunning())
-        m_btSession->stop();
+    if (enabled && !m_btSession->isRunning()) {
+        // start() waits for the last session's disk jobs: again once they are done
+        if (m_btSession->isClosing())
+            QTimer::singleShot(500, this, &DaemonApp::applyBtConfig);
+        else
+            m_btSession->start(settings);
+    } else if (!enabled && m_btSession->isRunning())
+        m_btSession->stopInBackground();   // was: stop(), a settings save hung on a dead drive
     else if (enabled)
         m_btSession->applySettings(settings);
     applyI2pRouter(settings);
@@ -2565,7 +2570,10 @@ void DaemonApp::applyEd3kConfig()
     if (m_ed3kSession->isRunning() && !holdNode
         && (!enabled || !bind || startChanged || (port != 0 && m_ed3kSession->udpPort() != port)))
         stopEd3kNode();
-    if (enabled && !m_ed3kSession->isRunning() && wantShared && !shared) {
+    const bool waits = enabled && !m_ed3kSession->isRunning() && wantShared && !shared;
+    // loaded and still no socket: off
+    const bool waited = std::exchange(Ed3kBridge::nodeStarting, waits && theApp.loading);
+    if (waits) {
         // the eD2K socket opens once the core is loaded (onCoreLoaded comes back here)
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: waits for the eD2K UDP socket on port %1").arg(port); });
     } else if (enabled && !m_ed3kSession->isRunning()) {
@@ -2612,6 +2620,8 @@ void DaemonApp::applyEd3kConfig()
         m_ed3kSession->setRpcEndpoints(::ed3k::RpcClass::Credit, creditRpc);
         m_ed3kSession->setRpcEndpoints(::ed3k::RpcClass::Chaintube, thePrefs.ed3kChaintubeRpc());
     }
+    if (waited != Ed3kBridge::nodeStarting && !m_ed3kSession->isRunning())
+        emit m_ed3kSession->statusChanged();   // PushEd3kStatus; a started node told already
     // ed3kSitePort: the website server rebinds (it listens only while the node runs)
     if (m_ed3kSites)
         m_ed3kSites->setPort(thePrefs.ed3kSitePort());
@@ -3130,6 +3140,18 @@ void DaemonApp::connectIndexerFeedSink()
     // for the same reason.
     m_indexerFeeds->setNzbSink(
         [](const indexer::FeedAddRequest& request, QString& error) {
+            if (request.fileLink) {
+                const FileLinkAdd added = addFileLink(QString::fromUtf8(request.payload), request.downloadCategory,
+                                                      thePrefs.addNewFilesPaused(), /*automatic*/ true);
+                error = added.error;
+                switch (added.outcome) {
+                case FileLinkAdd::Outcome::Added:       return indexer::FeedAddOutcome::Added;
+                case FileLinkAdd::Outcome::AlreadyHave: return indexer::FeedAddOutcome::AlreadyHave;
+                case FileLinkAdd::Outcome::Invalid:     return indexer::FeedAddOutcome::Rejected;
+                case FileLinkAdd::Outcome::Failed:      break;
+                }
+                return indexer::FeedAddOutcome::Retry;
+            }
             if (request.torrent) {
                 // Torznab row: .torrent or magnet to the Torrents tab
                 const QCborMap added = request.payload.startsWith("magnet:")

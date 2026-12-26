@@ -1366,6 +1366,10 @@ ToDo (sets and live):
 `Ed3kRooms` (DaemonApp, after `Ed3kFriends`) takes the `Room*` events (room.md) and answers
 the IPC of `Ed3kRoomsBridge`:
 
+- **Room identity for a phone** (`ExportEd3kRoomIdentities` 1272, local GUI only): our member key of a room as
+  code (`core/utils/RoomIdentity.h`, link `ed3k:member?c=`); room menu › Export identity..., and Options › General ›
+  Core › Pair Phone: a checkbox per room, public ones checked, private ones and those under the anonymous key not
+  (the phone's own node would show), as many as fit `QrLinkDialog::kMaxLink`. The room key never goes.
 - **Private chats** (room.md §2.7, `Ed3kRoomPrivateChat` 1259, pref `chatRoomPrivateMessages`, off by
   default): the pref is told in our presences (`roomSetInvites`), members' rows carry `invites`, so the
   nick menu offers "Start private chat..." only then. Start makes a private room under the shared room's

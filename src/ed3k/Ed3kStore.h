@@ -67,9 +67,9 @@ void removeBlobLater(const QString& path);
 void flushBlobWrites();
 /// The same for @p path alone.
 void flushBlobWrites(const QString& path);
-/// A stop's flush: every write, or once the app shuts down (it flushes all before exit) only
-/// those under @p stateDir. Was flushBlobWrites(): waited for .part.met saves on a slow temp
-/// mount (rclone), 13 s of "Stopping ed3k...".
+/// A stop's flush (shutdown, or a node restart after a settings save): only the writes under
+/// @p stateDir; the others land on their own, the app flushes all before exit. Was
+/// flushBlobWrites(): waited for .part.met saves on a slow or dead temp mount (rclone).
 void flushBlobWritesOnStop(const QString& stateDir);
 /// The last writeBlobLater of @p path failed (after the writer's retries): write it again.
 [[nodiscard]] bool blobWriteFailed(const QString& path);

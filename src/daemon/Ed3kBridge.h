@@ -99,6 +99,10 @@ void appendCandidateDownloading(QCborArray& out);
 [[nodiscard]] bool connectWanted();
 void setConnectWanted(bool on);
 
+/// Wanted, but waits for the core to load (shared eD2K UDP socket): `starting` in the replies.
+/// Inline: the bridges built alone in tests read it too.
+inline bool nodeStarting = false;
+
 /// Whether an opcode is one of the ed3k blocks (1000-1049, 1100-1149).
 [[nodiscard]] bool isEd3kRequest(Ipc::IpcMsgType type);
 

@@ -105,6 +105,8 @@ void DaemonIndexerWebBackend::grab(quint32 searchId, const QString& resultId, co
             r.target = QStringLiteral("usenet");
             r.usenetOutcome = out.usenetOutcome;
             break;
+        case IndexerGrabOutcome::Target::Ed2k: r.target = QStringLiteral("ed2k"); break;
+        case IndexerGrabOutcome::Target::Ed3k: r.target = QStringLiteral("ed3k"); break;
         case IndexerGrabOutcome::Target::None: break;
         }
         done(r);

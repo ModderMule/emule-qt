@@ -73,6 +73,8 @@ void tst_KadLookupHistory::contactReceived_forcedIsShown()
     history.contactReceived(n.contact.get(), nullptr, n.distance, false, true);
     QCOMPARE(history.getHistoryEntries().size(), size_t{1});
     QVERIFY(history.getHistoryEntries()[0]->forcedInteresting);
+    QCOMPARE(history.getHistoryEntries()[0]->port, uint16{4672});
+    QCOMPARE(history.getHistoryEntries()[0]->tcpPort, uint16{4662});
 }
 
 void tst_KadLookupHistory::contactAskedKad_recorded()

@@ -5,6 +5,7 @@
 
 #include "net/Address.h"
 #include "net/IPv6SourcePin.h"
+#include "utils/Base32.h"
 
 #include <QNetworkInterface>
 #include <QUrl>
@@ -46,7 +47,6 @@ constexpr std::array<std::pair<const char*, std::uint64_t>, 24> kExtensions{{
     {"proxy", ED3K_EXT_PROXY},   // needs hoster
 }};
 
-constexpr char kBase32[] = "abcdefghijklmnopqrstuvwxyz234567";
 
 } // namespace
 
@@ -118,20 +118,7 @@ QString nodesLink(const QString& url, const ::ed3k::Key32& key)
 
 QString base32(std::span<const std::uint8_t> bytes)
 {
-    QString out;
-    std::uint32_t buffer = 0;
-    int bits = 0;
-    for (const std::uint8_t b : bytes) {
-        buffer = (buffer << 8) | b;
-        bits += 8;
-        while (bits >= 5) {
-            bits -= 5;
-            out.append(QLatin1Char(kBase32[(buffer >> bits) & 0x1f]));
-        }
-    }
-    if (bits > 0)
-        out.append(QLatin1Char(kBase32[(buffer << (5 - bits)) & 0x1f]));
-    return out;
+    return toBase32(QByteArrayView(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())));
 }
 
 std::optional<QByteArray> fromBase32(const QString& text)

@@ -31,8 +31,17 @@ bool ChatNetwork::online() const
 
 void Ed2kChatNetwork::send(const QString& key, const QString& text, std::function<void(bool, quint64)> done)
 {
-    IpcMessage msg(IpcMsgType::SendChatMessage);
-    msg.append(key);
+    // a friend added by IP has no hash yet: its own call, by address + port
+    QString addr;
+    int port = 0;
+    const bool byAddress = FriendListModel::parseAddressKey(key, addr, port);
+    IpcMessage msg(byAddress ? IpcMsgType::SendFriendMessage : IpcMsgType::SendChatMessage);
+    if (byAddress) {
+        msg.append(addr);
+        msg.append(qint64(port));
+    } else {
+        msg.append(key);
+    }
     msg.append(text);
     m_ipc->sendRequest(std::move(msg), [done = std::move(done)](const IpcMessage& resp) {
         // An Error reply arrives through this same callback, and its field 0 is the
@@ -46,8 +55,13 @@ void Ed2kChatNetwork::endSession(const QString& key)
 {
     if (!m_ipc || key.isEmpty())
         return;
+    QString addr;
+    int port = 0;
+    const bool byAddress = FriendListModel::parseAddressKey(key, addr, port);
     IpcMessage msg(IpcMsgType::EndChatSession);
-    msg.append(key);
+    msg.append(byAddress ? QString() : key);
+    msg.append(addr);
+    msg.append(qint64(port));
     m_ipc->sendRequest(std::move(msg));
 }
 
@@ -56,7 +70,7 @@ void Ed2kChatNetwork::removeFriend(const FriendRow& row, std::function<void()> d
     if (!online())
         return;
     IpcMessage msg(IpcMsgType::RemoveFriend);
-    msg.append(row.hash);
+    msg.append(row.id);
     // a friend added by IP has no hash: the daemon matches address + port
     msg.append(row.addr);
     msg.append(qint64(row.port));
@@ -68,7 +82,7 @@ void Ed2kChatNetwork::setFriendSlot(const FriendRow& row, bool on, std::function
     if (!online())
         return;
     IpcMessage msg(IpcMsgType::SetFriendSlot);
-    msg.append(row.hash);
+    msg.append(row.id);
     msg.append(on);
     // a friend added by IP has no hash: the daemon matches address + port
     msg.append(row.addr);
@@ -81,7 +95,7 @@ void Ed2kChatNetwork::renameFriend(const FriendRow& row, const QString& name, st
     if (!online())
         return;
     IpcMessage msg(IpcMsgType::RenameFriend);
-    msg.append(row.hash);
+    msg.append(row.id);
     msg.append(name);
     // a friend added by IP has no hash: the daemon matches address + port
     msg.append(row.addr);

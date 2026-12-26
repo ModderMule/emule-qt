@@ -97,6 +97,9 @@
     <ClCompile Include="dialogs\PhonePairDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="dialogs\QrLinkDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\qrcodegen\qrcodegen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1042,6 +1045,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="dialogs\PhonePairDialog.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="dialogs\QrLinkDialog.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\CategoryFilterProxy.h">

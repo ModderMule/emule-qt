@@ -23,6 +23,7 @@
 #include "dialogs/Ed3kOptionsPages.h"
 #include "dialogs/FirstStartWizard.h"
 #include "dialogs/OptionsDialog.h"
+#include "dialogs/PhonePairDialog.h"
 #include "dialogs/OptionsSearch.h"
 #include "dialogs/PortChangeNotice.h"
 #include "dialogs/PortMapStatusText.h"
@@ -60,6 +61,8 @@
 #include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
+#include <QListWidget>
+#include <QCborArray>
 #include <QTest>
 #include <QTimer>
 #include <QDoubleSpinBox>
@@ -179,6 +182,7 @@ private slots:
     void sizeIsRememberedOnClose();
     void breadcrumbNamesGroupAndPage();
     void searchFiltersPagesAndHighlights();
+    void pairPhoneTakesRoomIdentities();
     void searchFindsSettingsTreeRows();
     void searchWithoutMatchKeepsEveryPage();
     void searchEnterStepsPagesNotOk();
@@ -746,7 +750,7 @@ void TestOptionsDialogSizing::extendedPagePaddingAndSearchMethods()
     QVERIFY(!dlg.findChild<QSpinBox*>(QStringLiteral("cryptPadding")));
 
     QList<QCheckBox*> checks;
-    for (int id : {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11}) {
+    for (int id : {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12}) {
         auto* check = page->findChild<QCheckBox*>(QStringLiteral("searchMethod%1").arg(id));
         QVERIFY(check);
         QCOMPARE(check->isChecked(), id != 0 && id != 5);
@@ -2051,6 +2055,63 @@ void TestOptionsDialogSizing::aMovedAddressAsksForTheSecretAgain()
     QCOMPARE(key->placeholderText(), kept);
     url->setText(QStringLiteral("https://a.test/api"));
     QCOMPARE(key->placeholderText(), moved);
+}
+
+// Pair Phone: public rooms checked, private and anonymous ones not, no more than the code takes
+void TestOptionsDialogSizing::pairPhoneTakesRoomIdentities()
+{
+    PhonePairTunnel tunnel;
+    tunnel.nodeId = QString(32, u'a');
+    tunnel.pairSecret = QString(32, u'b');
+    tunnel.friendLink = QStringLiteral("ed3k:friend?key=") + QString(52, u'c');
+    tunnel.published = true;
+    QCborArray rows;
+    QCborMap codes;
+    const auto room = [&](const QString& id, bool isPrivate, const char* key) {
+        rows.append(QCborMap{{QStringLiteral("room"), id}, {QStringLiteral("title"), id}, {QStringLiteral("private"), isPrivate},
+                             {QStringLiteral("key"), QString::fromLatin1(key)}});
+        codes[id] = QString(id + QString(200, u'x'));
+    };
+    room(QStringLiteral("secret"), true, "Node");
+    room(QStringLiteral("hidden"), false, "Anonymous");
+    for (int i = 0; i < 6; ++i)
+        room(QStringLiteral("public%1").arg(i), false, "Node");
+    rows.append(QCborMap{{QStringLiteral("room"), QStringLiteral("nokey")}});
+    const auto rooms = PhonePairDialog::roomsOf(rows, codes);
+    QCOMPARE(rooms.size(), 8);   // without a key there is nothing to give
+
+    PhonePairDialog dlg(QStringLiteral("token"), tunnel, rooms);
+    auto* list = dlg.findChild<QListWidget*>(QStringLiteral("pairRooms"));
+    auto* full = dlg.findChild<QLabel*>(QStringLiteral("pairRoomsFull"));
+    QVERIFY(list && full);
+    int checked = 0;
+    for (int i = 0; i < list->count(); ++i) {
+        const bool on = list->item(i)->checkState() == Qt::Checked;
+        checked += on;
+        QVERIFY(!on || list->item(i)->text().startsWith(QLatin1String("public")));
+    }
+    QVERIFY2(checked >= 3 && checked < 6, qPrintable(QString::number(checked)));
+    QVERIFY(dlg.link().size() <= QrLinkDialog::kMaxLink);
+    QVERIFY(!dlg.link().contains(QLatin1String("secret")) && !dlg.link().contains(QLatin1String("hidden")));
+    // full: one more is refused, another out makes room
+    auto* secret = list->item(6);
+    QVERIFY(secret->text().startsWith(QLatin1String("secret")));
+    secret->setCheckState(Qt::Checked);
+    QCOMPARE(secret->checkState(), Qt::Unchecked);
+    QVERIFY(!full->isHidden());
+    list->item(0)->setCheckState(Qt::Unchecked);
+    QVERIFY(full->isHidden() && !dlg.link().contains(QLatin1String("public0")));
+    secret->setCheckState(Qt::Checked);
+    QVERIFY(dlg.link().contains(QLatin1String("secret")));
+    if (const QString shot = qEnvironmentVariable("TST_SHOT"); !shot.isEmpty()) {
+        dlg.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+        dlg.grab().save(shot);
+    }
+    // no rooms: the pairing alone
+    PhonePairDialog plain(QStringLiteral("token"), tunnel, {});
+    QVERIFY(!plain.findChild<QListWidget*>(QStringLiteral("pairRooms")));
+    QVERIFY(!plain.link().contains(QLatin1String("&i=")));
 }
 
 QTEST_MAIN(TestOptionsDialogSizing)

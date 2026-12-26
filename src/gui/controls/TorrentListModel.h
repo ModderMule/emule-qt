@@ -93,6 +93,7 @@ struct TorrentRow {
     int i2pMode = 0;
     /// ed3k serves it too (torrent join)
     bool ed3kJoined = false;
+    QStringList otherNets;   ///< other networks with a file of it ("ed2k", "usenet", "hoster")
     QList<TransferCandidate> candidates;   ///< candidate files feeding its files (#320)
     qint64 addedAt = 0;      ///< Unix seconds
     qint64 completedAt = 0;

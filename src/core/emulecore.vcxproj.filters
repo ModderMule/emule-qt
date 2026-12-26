@@ -57,6 +57,9 @@
     <ClCompile Include="archive\ArchiveRecovery.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="archive\SevenZipScan.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="archive\ArchiveScan.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -543,6 +546,18 @@
     <ClCompile Include="utils\CandidateName.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\RoomIdentity.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\SearchMerge.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\LocalCaptchaOcr.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\FileTypeNames.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\PathUtils.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -951,6 +966,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="archive\ArchiveRecovery.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="archive\SevenZipScan.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="archive\ArchiveScan.h">
@@ -1521,6 +1539,24 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\CandidateName.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\RoomIdentity.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\SearchMerge.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\LocalCaptchaOcr.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\FileTypeNames.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\Base32.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\OfficialRooms.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\PathUtils.h">

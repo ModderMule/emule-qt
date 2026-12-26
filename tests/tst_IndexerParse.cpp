@@ -56,6 +56,7 @@ private slots:
     void tracker_bittorrentEnclosureTypeIsTorrent();
     void tracker_magnetInGuidOnlyIsKept();
     void tracker_plainNzbFeedStaysUsenet();
+    void fileLinks_areDownloadsWhenAsked();
     void humanSize_readsUnits();
     void torrentSniff_tellsTorrentFromNzb();
     void search_dedupKeyIgnoresCase();
@@ -587,6 +588,46 @@ void tst_IndexerParse::tracker_plainNzbFeedStaysUsenet()
     QCOMPARE(page.results.size(), 1);
     QCOMPARE(page.results.at(0).payload, IndexerPayload::Unknown);
     QVERIFY(page.results.at(0).isUsenet());
+}
+
+void tst_IndexerParse::fileLinks_areDownloadsWhenAsked()
+{
+    const QByteArray xml = R"xx(<?xml version="1.0"?>
+<rss version="2.0"><channel>
+<item><title>Direct</title><guid>g1</guid><link>ed2k://|file|Some%20File.mkv|1000|0123456789ABCDEF0123456789ABCDEF|/</link></item>
+<item><title>Post</title><guid>g2</guid><link>https://site.example/post/2</link>
+  <description><![CDATA[<a href="ED2K://|file|One.avi|10|11111111111111111111111111111111|h=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567|/">x</a>
+  ed2k://%7Cfile%7CTwo.avi%7C20%7C22222222222222222222222222222222%7C/
+  (ed3k:file?b3=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&amp;sz=30&amp;dn=Three%20x.avi).
+  ed3k:file?b3=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba&amp;sz=30&amp;bt=1 ed2k://|server|1.2.3.4|4661|/]]></description></item>
+<item><title>Nzb</title><guid>g3</guid><enclosure url="https://site.example/a.nzb" type="application/x-nzb"/>
+  <description>ed2k://|file|Some%20File.mkv|1000|0123456789ABCDEF0123456789ABCDEF|/</description></item>
+</channel></rss>)xx";
+
+    const auto page = parseIndexerSearch(xml, QStringLiteral("F"), QStringLiteral("f"), /*fileLinks*/ true);
+    QCOMPARE(page.results.size(), 5);
+    const auto& direct = page.results.at(0);
+    QCOMPARE(direct.title, QStringLiteral("Direct"));
+    QCOMPARE(direct.guid, QStringLiteral("g1"));
+    QCOMPARE(direct.payload, IndexerPayload::Ed2k);
+    QCOMPARE(direct.size, 1000);
+    QVERIFY(!direct.isUsenet());
+    QVERIFY(direct.downloadUrl.isEmpty());
+    QVERIFY(direct.fileLink.startsWith(QStringLiteral("ed2k://|file|")));
+    // a post with several files: a row each, named after the file
+    QCOMPARE(page.results.at(1).title, QStringLiteral("One.avi"));
+    QVERIFY(page.results.at(1).fileLink.startsWith(QStringLiteral("ed2k://|file|")));
+    QCOMPARE(page.results.at(2).title, QStringLiteral("Two.avi"));
+    QVERIFY(page.results.at(1).guid != page.results.at(2).guid);
+    QCOMPARE(page.results.at(3).payload, IndexerPayload::Ed3k);
+    QCOMPARE(page.results.at(3).title, QStringLiteral("Three x.avi"));
+    QCOMPARE(page.results.at(3).size, 30);
+    // an .nzb stays one, whatever its text says
+    QVERIFY(page.results.at(4).isUsenet());
+
+    // off: as before
+    const auto off = parseIndexerSearch(xml, QStringLiteral("F"), QStringLiteral("f"));
+    QVERIFY(std::ranges::all_of(off.results, [](const IndexerResult& r) { return r.fileLink.isEmpty(); }));
 }
 
 void tst_IndexerParse::humanSize_readsUnits()

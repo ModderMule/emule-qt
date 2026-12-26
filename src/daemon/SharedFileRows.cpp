@@ -13,11 +13,15 @@
 #include "files/PartFile.h"
 #include "media/MediaInfo.h"
 #include "transfer/UploadQueue.h"
+#include "utils/FileTypeNames.h"
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
 
 #include <QCborArray>
 #include <QFileInfo>
+
+#include <algorithm>
+#include <cstring>
 
 namespace eMule {
 
@@ -289,6 +293,43 @@ QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
              isColl && kf->collection() && !kf->collection()->m_authorKey.isEmpty());
 
     return m;
+}
+
+QCborMap sharedFilesWindow(std::vector<KnownFile*> files, const SharedFilesQuery& query,
+                           const std::unordered_map<MD4Key, SharedFileLoad>& loads)
+{
+    if (!query.words.isEmpty() || !query.type.isEmpty()) {
+        std::erase_if(files, [&](const KnownFile* f) {
+            const QString& name = f->fileName();
+            return !std::ranges::all_of(query.words, [&](const QString& w) { return name.contains(w, Qt::CaseInsensitive); })
+                || (!query.type.isEmpty() && !fileTypeMatches(query.type, name, f->displayFileType()));
+        });
+    }
+    const auto matched = static_cast<qint64>(files.size());
+    const qint64 from = std::clamp<qint64>(query.offset, 0, matched);
+    const qint64 to = std::min(matched, from + std::max<qint64>(query.limit, 0));
+    // only up to the window's end: the rest of a large share stays unsorted
+    std::ranges::partial_sort(files, files.begin() + to, [](const KnownFile* a, const KnownFile* b) {
+        const int c = a->fileName().compare(b->fileName(), Qt::CaseInsensitive);
+        return c != 0 ? c < 0 : std::memcmp(a->fileHash(), b->fileHash(), 16) < 0;
+    });
+
+    QCborArray rows;
+    for (qint64 i = from; i < to; ++i) {
+        const KnownFile* f = files[static_cast<size_t>(i)];
+        const auto load = loads.find(MD4Key(f->fileHash()));
+        QCborMap row{{QStringLiteral("hash"), md4str(f->fileHash())},
+                     {QStringLiteral("fileName"), f->fileName()},
+                     {QStringLiteral("fileSize"), static_cast<qint64>(f->fileSize())},
+                     {QStringLiteral("uploadingClients"), f->uploadingClientCount()},
+                     {QStringLiteral("uploadDataRate"), load != loads.end() ? load->second.uploadDataRate : 0}};
+        if (f->isPartFile())
+            row.insert(QStringLiteral("isPartFile"), true);
+        if (f->isEd3kOnly())
+            row.insert(QStringLiteral("ed3kOnly"), true);
+        rows.append(row);
+    }
+    return QCborMap{{QStringLiteral("files"), rows}, {QStringLiteral("matched"), matched}};
 }
 
 } // namespace eMule

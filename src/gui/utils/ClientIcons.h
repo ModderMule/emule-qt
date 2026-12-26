@@ -9,6 +9,7 @@
 #include <QIcon>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -27,6 +28,8 @@ enum class Ed3kJoin { None, Torrent, Usenet, Hoster };
 /// @p anonymous: the transfer runs on our anonymous key (hops.md §1), drawn as a grey
 /// shadow. Says nothing about the peer's key. @p join: that network's icon as a badge.
 [[nodiscard]] QIcon ed3kClientIcon(bool anonymous = false, Ed3kJoin join = Ed3kJoin::None);
+/// The eD2K network's blue globe (the Kad window's icon); eD2K's Kad has the same.
+[[nodiscard]] QIcon ed2kNetworkIcon();
 /// The ed3k network's red globe; @p anonymous: greyed. Not cached.
 [[nodiscard]] QIcon ed3kNetworkIcon(bool anonymous = false);
 
@@ -139,6 +142,10 @@ enum class TransferNet : quint8 { Ed2k, Ed3k, Ed3kAnon, Torrent, Usenet, Hoster,
 void appendCandidateNets(QList<TransferNet>& nets, const QList<TransferCandidate>& list);
 /// The network of a torrent/usenet/hoster job; None: nullopt.
 [[nodiscard]] std::optional<TransferNet> transferNetOf(Ed3kJoin network);
+/// Network tags ("ed2k", "torrent", ...) of a core row's list.
+[[nodiscard]] QStringList networkTags(const QCborArray& list);
+/// @p nets with the networks of @p tags not in there yet: eD2K, BitTorrent, Usenet, hoster.
+void appendNetworks(QList<TransferNet>& nets, const QStringList& tags);
 /// @p nets side by side, 16 px each (cached). Empty: a null icon.
 [[nodiscard]] QIcon transferNetsIcon(const QList<TransferNet>& nets);
 /// "eD2K, ed3k": tooltip and sort text of the same.

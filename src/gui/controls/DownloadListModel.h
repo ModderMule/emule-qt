@@ -197,7 +197,7 @@ struct DownloadRow {
     QString ed3kPath;   ///< ed3k: the part file, or the file once complete (a local GUI opens it)
     QString ed3kKey;    ///< ed3k: "Node" / "Anonymous" (hops.md §1); eD2K rows: empty
     QStringList ed3kAliases;   ///< ed3k: other names of the root known here (ed3kAliasText lines)
-    QStringList ed3kAliasNets; ///< ed3k: their networks ("ed2k", "torrent", ...): Networks column
+    QStringList ed3kAliasNets; ///< other networks with the same file ("ed2k", "torrent", ...): Networks column
     QList<TransferCandidate> candidates;   ///< candidate files feeding it (#320): Networks column
     int ed3kWebDropped = 0;    ///< ed3k: HTTP sources not used under the anonymous key (hops.md §1)
     bool ed3kWaitingHashes = false;   ///< ed3k: sources answered, none gave the block hashes yet

@@ -31,7 +31,8 @@ public:
         uint64 askedSearchItemTime = 0;     // getTickCount(), 0 = never
         uint32 respondedSearchItem = 0;
         uint32 ip = 0;
-        uint16 port = 0;
+        uint16 port = 0;                    // UDP
+        uint16 tcpPort = 0;
         uint8 contactVersion = 0;
         bool providedCloser = false;
         bool forcedInteresting = false;

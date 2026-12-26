@@ -1943,6 +1943,7 @@ void TransferPanel::requestDownloads()
             row.jointSrcCount     = static_cast<int>(m.value(QStringLiteral("ed3kSources")).toInteger());
             row.jointA4afCount    = static_cast<int>(m.value(QStringLiteral("ed3kA4af")).toInteger());
             row.jointEd3k         = m.value(QStringLiteral("ed3kJoined")).toBool();
+            row.ed3kAliasNets     = networkTags(m.value(QStringLiteral("ed3kNets")).toArray());
             row.candidates        = TransferCandidate::listOf(m.value(QStringLiteral("candidates")).toArray());   // #320
             row.priority          = m.value(QStringLiteral("downPriority")).toString();
             row.isAutoDownPriority = m.value(QStringLiteral("isAutoDownPriority")).toBool();

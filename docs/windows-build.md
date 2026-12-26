@@ -369,6 +369,7 @@ The old FetchContent build logged `Could NOT find BZip2 / LibLZMA / LZ4 / ZSTD` 
 `ArchiveReader.cpp` calls `archive_read_support_filter_all()`, so Windows silently lacked
 bzip2/xz/zstd/lz4 archive support and now has it. Windows is a **superset** of Linux and
 macOS here — don't report the extra DLLs as bloat or the new formats as a regression.
+Linux builds have xz and bzip2 too since 2026-12 (`liblzma-dev`, `libbz2-dev`), not zstd/lz4.
 
 `libxml2` and `libiconv` come in solely as libarchive dependencies and cost ~4.6 min of a cold
 build (`libiconv` alone is 4.2 min). Dropping libarchive's `libxml2` feature would remove both

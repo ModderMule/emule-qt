@@ -28,6 +28,20 @@ namespace eMule {
 /// can be either kind, so the payload decides, not the account.
 [[nodiscard]] bool isTorrentPayload(const QByteArray& payload);
 
+/// An ed2k://|file| or ed3k:file link as text (a feed's row).
+[[nodiscard]] bool isFileLinkPayload(const QByteArray& payload);
+
+struct FileLinkAdd {
+    enum class Outcome { Added, AlreadyHave, Invalid, Failed };
+    Outcome outcome = Outcome::Failed;
+    bool ed3k = false;
+    QString id;      ///< MD4 or root, hex
+    QString error;
+};
+/// Add an ed2k or ed3k file link. @p automatic (a feed): also skips what was downloaded or
+/// cancelled before, as the clipboard watcher does.
+[[nodiscard]] FileLinkAdd addFileLink(const QString& link, int category, bool paused, bool automatic);
+
 /// The row as GUI and API see it: no download URL, it carries the API key.
 [[nodiscard]] QCborMap indexerResultToCbor(const indexer::IndexerResult& result, const QString& expression);
 
@@ -58,10 +72,10 @@ struct IndexerGrabRequest {
 };
 
 struct IndexerGrabOutcome {
-    enum class Target { None, Torrent, Usenet };
+    enum class Target { None, Torrent, Usenet, Ed2k, Ed3k };
     Target target = Target::None;  ///< None: fetch failed or no engine
     bool ok = false;
-    QString id;                    ///< torrent id or Usenet item id
+    QString id;                    ///< torrent id, Usenet item id, MD4 or ed3k root
     QString error;
     int usenetOutcome = 3;         ///< usenet::UsenetAddOutcome; Failed
 };

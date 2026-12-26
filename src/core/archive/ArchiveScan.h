@@ -1,15 +1,16 @@
 #pragma once
 
 /// @file ArchiveScan.h
-/// @brief List a ZIP, RAR or ACE archive or an ISO image from its headers alone, knowing
+/// @brief List a ZIP, RAR, ACE, 7z or tar archive or an ISO image from its headers alone, knowing
 ///        which bytes of the file are there — MFC's archive preview scan (ArchivePreviewDlg.cpp,
 ///        ArchiveRecovery.cpp recoverZip / recoverRar used as scanners).
 ///
 /// libarchive lists a complete archive but says nothing about CRCs, entry comments
 /// or where an entry's data sits, and it cannot be told that parts of the file are
 /// missing. A part file needs exactly that: which entries are already whole.
-/// No dependency beyond Qt Core; nothing is decompressed.
+/// No file data is decompressed (7z packs its header: SevenZipScan.h).
 
+#include <QByteArray>
 #include <QDateTime>
 #include <QList>
 #include <QString>
@@ -23,7 +24,7 @@ namespace eMule {
 /// Missing byte ranges of a part file, inclusive ends, as the gap list has them.
 using ArchiveGaps = QList<std::pair<qint64, qint64>>;
 
-enum class ArchiveScanType { Unknown, Zip, Rar, Ace, Iso };
+enum class ArchiveScanType { Unknown, Zip, Rar, Ace, Iso, SevenZip, Tar };
 
 struct ArchiveScanEntry {
     QString name;
@@ -38,11 +39,14 @@ struct ArchiveScanEntry {
     bool fromPrevVolume = false;   ///< RAR: continued from the previous volume
     bool toNextVolume = false;     ///< RAR: continues in the next volume
     bool hasComment = false;       ///< RAR 4 file comment flag
-    bool hidden = false;           ///< ISO
-    bool readOnly = false;         ///< ISO
+    bool hidden = false;           ///< ISO, 7z
+    bool readOnly = false;         ///< ISO, 7z
     int level = -1;                ///< RAR compression level 0..5, -1 unknown
     /// Every byte of the entry (its header and its packed data) is in the file.
     bool complete = true;
+    /// tar: all of its blocks, from its first header to the padding; -1 elsewhere
+    qint64 start = -1;
+    qint64 end = -1;
 
     /// MFC's attribute letters: P password, D directory, H hidden, R read-only, <, >
     /// volume continuation, C comment, M data missing, Lx compression level
@@ -56,7 +60,7 @@ struct ArchiveScanResult {
         ListIncomplete,      ///< read as far as the data goes
         NoTableOfContents,   ///< nothing usable found
         InsufficientData,    ///< the start of the file is missing
-        HeadersEncrypted     ///< RAR with encrypted headers
+        HeadersEncrypted     ///< RAR or 7z with encrypted headers
     };
 
     ArchiveScanType type = ArchiveScanType::Unknown;
@@ -84,6 +88,9 @@ struct ArchiveScanResult {
     /// "Bootable,ISO9660,Joliet" for an image (ArchivePreviewDlg.cpp:591-612).
     [[nodiscard]] QString imageInfoLine(const QString& bootableText) const;
 };
+
+/// Do the first bytes say gzip, bzip2, xz, zstd, ... (a .tgz)? Such a file reads from its start only.
+[[nodiscard]] bool isCompressedStream(const QByteArray& head);
 
 /// What the first bytes say the file is; needs the first 8 bytes to be present.
 [[nodiscard]] ArchiveScanType detectArchiveType(QIODevice& device, const ArchiveGaps& gaps);

@@ -75,6 +75,9 @@ struct FeedAddRequest {
     /// Torznab row: payload is .torrent bytes or a `magnet:` URI, for the Torrents tab.
     bool torrent = false;
 
+    /// payload is an ed2k://|file| or ed3k:file link (UTF-8).
+    bool fileLink = false;
+
     /// The archive passphrase the feed advertised, empty when it advertised
     /// none. An *automatic* add, so the NZB's own metadata still outranks it —
     /// see UsenetQueue::addNzb().
@@ -186,6 +189,9 @@ private:
         /// is acted on so the oldest-first ordering is release order and not
         /// whichever indexer answered first.
         QList<IndexerResult> harvested;
+
+        /// This poll looked for ed2k/ed3k links and got rows (FeedState::linkSeedKey()).
+        bool linksRead = false;
 
         /// Which account produced each row, so seeding can be per account.
         QHash<QString, QString> sourceOf;

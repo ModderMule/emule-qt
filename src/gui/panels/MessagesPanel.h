@@ -157,6 +157,8 @@ private:
     /// @p activate false opens it in the background, as an incoming message does.
     void openChatTab(const QString& friendHash, const QString& friendName, bool activate = true);
     void closeChatTab(int tabIndex);
+    /// The chat @p from goes on as @p to: a friend added by IP has learned its hash.
+    void moveChat(const QString& from, const QString& to);
     void updateTabBarVisibility();
     /// Send greyed without a chat, a core or text.
     [[nodiscard]] bool canSend() const;

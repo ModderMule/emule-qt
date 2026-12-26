@@ -510,7 +510,26 @@ ffi::Result<ffi::Room> Ed3kRooms::importAdmit(const QString& text)
     if (!ok)
         return std::unexpected(ok.error());
     logEd3k(QStringLiteral("ed3k: room %1: admit taken in").arg(roomHex(room)));
+    m_saved[room].admit = item;
+    save();
     return room;
+}
+
+std::optional<RoomIdentity> Ed3kRooms::identity(const ffi::Room& room) const
+{
+    const Room* r = find(room);
+    if (!r)
+        return std::nullopt;
+    auto seed = loadSecret(roomsDir(), memberFile(room));
+    if (!seed)
+        return std::nullopt;
+    RoomIdentity id{.link = r->link, .seed = bytesOf(*seed), .nick = r->nick, .title = r->title, .admit = {}};
+    wipe(std::span<std::uint8_t>{*seed});
+    if (const auto s = m_saved.find(room); s != m_saved.end())
+        id.admit = s->second.admit;
+    if (id.title.isEmpty())
+        id.title = ed3kLinkQuery(r->link).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded).trimmed();
+    return id;
 }
 
 ffi::Result<> Ed3kRooms::ban(const ffi::Room& room, const ffi::Key32& member, std::uint64_t until)
@@ -1864,6 +1883,7 @@ void Ed3kRooms::loadSaved()
         saved.recommended = m.value(QStringLiteral("recommended")).toBool();
         saved.chatPeer = m.value(QStringLiteral("chatPeer")).toString();
         saved.chatFrom = m.value(QStringLiteral("chatFrom")).toString();
+        saved.admit = m.value(QStringLiteral("admit")).toByteArray();
         m_saved[*room] = std::move(saved);
         // was: m_saved[*room] = Saved{link, nick, info};
     }
@@ -1904,6 +1924,8 @@ void Ed3kRooms::save() const
             m.insert(QStringLiteral("chatPeer"), s.chatPeer);
             m.insert(QStringLiteral("chatFrom"), s.chatFrom);
         }
+        if (!s.admit.isEmpty())
+            m.insert(QStringLiteral("admit"), s.admit);
         list.append(m);
     }
     QByteArray blob = list.toCborValue().toCbor();
@@ -1940,17 +1962,7 @@ std::optional<Seed> Ed3kRooms::newSecret(const QString& name) const
 
 QString Ed3kRooms::linkWithName(const QString& link, const QString& title)
 {
-    const QString name = title.trimmed();
-    const qsizetype q = link.indexOf(QLatin1Char('?'));
-    if (name.isEmpty() || q < 0)
-        return link;
-    // parameters kept as written (s among them); only dn replaced
-    QStringList items;
-    for (const QString& item : link.mid(q + 1).split(QLatin1Char('&'), Qt::SkipEmptyParts))
-        if (!item.startsWith(QLatin1String("dn="), Qt::CaseInsensitive))
-            items << item;
-    items << QStringLiteral("dn=") + QString::fromLatin1(QUrl::toPercentEncoding(name));
-    return link.left(q + 1) + items.join(QLatin1Char('&'));
+    return roomLinkWithName(link, title);
 }
 
 bool Ed3kRooms::sameRoomLink(const QString& a, const QString& b)

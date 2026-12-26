@@ -87,7 +87,7 @@ public:
     /// @p sourceName tags every row with where it came from, the way an
     /// account's display name does.
     void searchUrl(const QUrl& url, int timeoutMs, const QString& sourceName,
-                   SearchCallback done);
+                   SearchCallback done, bool fileLinks = false);
 
     /// Share one store, so searches and feed polls learn together and one writer
     /// owns the file. Without it the client keeps its own counts in memory.

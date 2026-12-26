@@ -90,6 +90,8 @@ QJsonObject itemToJson(const IndexerResult& row)
         o[QStringLiteral("passwordStated")] = true;
     if (row.payload != IndexerPayload::Unknown)
         o[QStringLiteral("payload")] = int(row.payload);
+    if (!row.fileLink.isEmpty())
+        o[QStringLiteral("link")] = row.fileLink;
     return o;
 }
 
@@ -118,8 +120,9 @@ IndexerResult itemFromJson(const QJsonObject& o)
     row.passwordProtected = o[QStringLiteral("protected")].toBool();
     row.passwordStated = o[QStringLiteral("passwordStated")].toBool();
     const int payload = o[QStringLiteral("payload")].toInt();
-    if (payload == int(IndexerPayload::Usenet) || payload == int(IndexerPayload::Torrent))
+    if (payload >= int(IndexerPayload::Usenet) && payload <= int(IndexerPayload::Ed3k))
         row.payload = IndexerPayload(payload);
+    row.fileLink = o[QStringLiteral("link")].toString();
     return row;
 }
 
@@ -153,6 +156,11 @@ FeedSeenState feedSeenStateFromString(const QString& text)
     // feed leave the row alone. An unknown marker from a newer build must not
     // become a reason to download something twice.
     return FeedSeenState::Seeded;
+}
+
+QString FeedState::linkSeedKey()
+{
+    return QStringLiteral("(file links)");
 }
 
 QString FeedState::urlSeedKey()
@@ -330,7 +338,7 @@ QList<IndexerResult> IndexerFeedStore::loadItems(const IndexerFeed& feed)
     items.reserve(rows.size());
     for (const QJsonValue& v : rows) {
         IndexerResult row = itemFromJson(v.toObject());
-        if (!row.id.isEmpty() && row.downloadUrl.isValid())
+        if (!row.id.isEmpty() && (row.downloadUrl.isValid() || !row.fileLink.isEmpty()))
             items.append(std::move(row));
     }
     return items;

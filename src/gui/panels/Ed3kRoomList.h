@@ -28,6 +28,7 @@ public:
         Leave,
         CopyLink,
         CopyMemberKey,  ///< what a newcomer of a closed room sends a moderator
+        ExportIdentity, ///< the member key as link and QR code, for a phone
         ImportAdmit,
         AdmitKey,       ///< moderator: a pasted member key
         NewGeneration,  ///< moderator of a closed room

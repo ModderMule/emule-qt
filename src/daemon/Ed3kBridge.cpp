@@ -412,7 +412,16 @@ void appendJointCounts([[maybe_unused]] QCborMap& row, [[maybe_unused]] const QB
         return;
     // Networks column (#261): ed3k root found and not proven false
     if (info->root && info->pair != ed3k::Ed3kEd2kJoin::Pair::False)
+    {
         row.insert(QLatin1StringView("ed3kJoined"), true);
+        // the root's other networks: a torrent, Usenet or hoster job has the file too
+        QStringList nets;
+        for (const auto& a : Ed3kUploadsBridge::aliasesOf(QByteArray(reinterpret_cast<const char*>(info->root->bytes.data()), qsizetype(info->root->bytes.size()))))
+            if (const QString n = a.toMap().value(QStringLiteral("network")).toString(); n != u"ed2k" && !nets.contains(n))
+                nets.append(n);
+        if (!nets.isEmpty())
+            row.insert(QLatin1StringView("ed3kNets"), QCborArray::fromStringList(nets));
+    }
     if (info->sources > 0)
         row.insert(QLatin1StringView("ed3kSources"), info->sources);
     if (info->a4af > 0)
@@ -584,8 +593,9 @@ bool isEd3kRequest(IpcMsgType type)
     // 1100-1149: second request block (batch 12), the first was full; 1200-1209: Kad window;
     // 1210-1218: the Link Grabber, 1219-1221: account dialogs (Ed3kHosterBridge), 1222-1223: credits, 1250-1259: room media,
     // 1242-1249: the hoster proxy store (Ed3kProxyBridge)
-    // 1260-1264: hoster uploads (Ed3kHosterUploadBridge); 1240-1241 set options, 1265-1269 ed3k folders, 1270 friend names
-    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1240 && t <= 1270);
+    // 1260-1264: hoster uploads (Ed3kHosterUploadBridge); 1240-1241 set options, 1265-1269 ed3k folders, 1270 friend names,
+    // 1271 captcha solvers (Ed3kHosterBridge), 1272 room identities (Ed3kRoomsBridge)
+    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1240 && t <= 1272);
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
@@ -768,7 +778,8 @@ QCborMap hideToCbor()
 
 QCborMap statusToCbor()
 {
-    QCborMap out{{QStringLiteral("available"), available()}, {QStringLiteral("running"), false}};
+    QCborMap out{{QStringLiteral("available"), available()}, {QStringLiteral("running"), false},
+                 {QStringLiteral("starting"), nodeStarting}};
 #ifdef EMULE_HAVE_ED3K
     if (!s_session)
         return out;

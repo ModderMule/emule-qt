@@ -1206,6 +1206,8 @@ private:
     [[nodiscard]] QString workDir(quint32 id) const;
     /// an ask's jd-/tail-/sample- dir, then its item's work dir when that is empty
     static void dropAskDir(const QString& dir, bool whenFree = false);
+    /// The same on a worker when @p dir is on a slow drive.
+    static void dropAskDirAtStop(const QString& dir);
     void rememberRemoved(const Item& it, bool complete);
     /// added again: no longer "removed"
     void forgetRemoved(const QStringList& urls);

@@ -164,6 +164,8 @@ protected:
     void onSetSearchDone(const QString& owner) override;
     [[nodiscard]] bool keepsOwner(const QString& owner) const override;
     [[nodiscard]] QString keptMemberPath(const QString& owner, int member) const override;
+    [[nodiscard]] QStringList keptMemberPlaces(const QString& owner, int member) const override;
+    bool keptMemberGone(const QString& path) override;
     [[nodiscard]] bool shareKeptBlobs() const override { return !m_holdBack; }
     [[nodiscard]] bool hasOwner(const QString& owner) const override;
     void saveOwner(const QString& owner) override;
@@ -198,7 +200,8 @@ private:
     [[nodiscard]] bool moving(const QString& itemId) const;
     /// Seal holds taken for reads of @p itemId released once none is pending.
     void releaseReadHolds(const QString& itemId);
-    /// The file of a member on disk now: tempPath, or finalPath once published.
+    /// The file of a member on disk now: tempPath, or finalPath once published (on another
+    /// drive finalPath unasked: that drive may be dead).
     [[nodiscard]] QString memberPath(const QString& itemId, int fileIndex) const;
     /// The places it may be, the first there counts. No disk access.
     [[nodiscard]] QStringList memberPaths(const QString& itemId, int fileIndex) const;
@@ -241,6 +244,8 @@ private:
     QSet<QString> m_noJoin;
     /// items cleared from the queue whose kept files are still there: member → path
     mutable std::map<QString, QHash<int, QString>> m_cleared;
+    /// kept files on other drives a worker found gone; any other counts as there (clearedKept)
+    QSet<QString> m_slowGone;
     /// alias searches → (item, member)
     std::map<std::uint32_t, std::pair<QString, int>> m_claimSearches;
     QHash<std::uint64_t, QString> m_serverKeys;

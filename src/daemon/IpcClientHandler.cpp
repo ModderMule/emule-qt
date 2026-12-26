@@ -12,6 +12,7 @@
 #include "Ed3kBridge.h"
 #include "Ed3kDownloadsBridge.h"
 #include "Ed3kFriendsBridge.h"
+#include "Ed3kRoomsBridge.h"
 #include "Ed3kUploadsBridge.h"
 #include "Ed3kCreditBridge.h"
 #include "Ed3kHosterBridge.h"
@@ -46,6 +47,8 @@
 #include "nzb/NzbUrlFetch.h"
 #include "queue/UsenetQueue.h"
 #include "queue/UsenetQueueItem.h"
+#include "webserver/ArrSearchBridge.h"
+#include "webserver/ArrWanted.h"
 #include "webserver/WebServer.h"
 #include "enodemeta/MetaHash.h"
 
@@ -194,6 +197,20 @@ void offCoreThread(IpcClientHandler* handler, Work work, Land land, Reply reply)
                 reply(*self, result);
         });
     });
+}
+
+/// Makes a folder of the options; on another drive on a worker: a settings save must not hang
+/// on a dead one.
+void makePrefFolder(const QString& dir, const QString& what)
+{
+    const auto make = [dir, what] {
+        if (!QDir().mkpath(dir))
+            logWarning(QStringLiteral("Can't create %1 folder %2").arg(what, dir));
+    };
+    if (onSlowVolume(dir))
+        diskPool().start(make);
+    else
+        make();
 }
 
 /// GetUploads: `nextPos` on every waiting row, one estimated order over eD2K and both ed3k
@@ -595,6 +612,10 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
         sendMessage(IpcMessage::makeError(msg.seqId(), 403, QStringLiteral("The credit key is not sent to a remote client")));
         return;
     }
+    if (Ed3kRoomsBridge::carriesKey(msg.type()) && !m_isLocal) {
+        sendMessage(IpcMessage::makeError(msg.seqId(), 403, QStringLiteral("A room identity is not sent to a remote client")));
+        return;
+    }
     // a hoster password, like the credit key, only from a GUI on this machine
     if (Ed3kHosterBridge::carriesSecret(msg.type()) && !m_isLocal) {
         sendMessage(IpcMessage::makeError(msg.seqId(), 403, QStringLiteral("A hoster password is not taken from a remote client")));
@@ -696,6 +717,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::AddFriend:            handleAddFriend(msg); break;
     case IpcMsgType::RemoveFriend:         handleRemoveFriend(msg); break;
     case IpcMsgType::SendChatMessage:      handleSendChatMessage(msg); break;
+    case IpcMsgType::SendFriendMessage:    handleSendFriendMessage(msg); break;
     case IpcMsgType::SetFriendSlot:        handleSetFriendSlot(msg); break;
     case IpcMsgType::RenameFriend:         handleRenameFriend(msg); break;
     case IpcMsgType::EndChatSession:       handleEndChatSession(msg); break;
@@ -786,6 +808,8 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::SetIndexerFeeds:      handleSetIndexerFeeds(msg); break;
     case IpcMsgType::PollIndexerFeedNow:   handlePollIndexerFeedNow(msg); break;
     case IpcMsgType::ShowIndexerFeed:      handleShowIndexerFeed(msg); break;
+    case IpcMsgType::GetArrFeedStatus:     handleGetArrFeedStatus(msg); break;
+    case IpcMsgType::PollArrWanted:        handlePollArrWanted(msg); break;
     case IpcMsgType::InspectIndexerResult: handleInspectIndexerResult(msg); break;
 
     case IpcMsgType::GetNewsServers:       handleGetNewsServers(msg); break;
@@ -1000,7 +1024,8 @@ void IpcClientHandler::handleGetDownloads(const IpcMessage& msg)
         QStringLiteral("sourceCount"), QStringLiteral("transferringSrcCount"), QStringLiteral("status"),
         QStringLiteral("isPaused"), QStringLiteral("isStopped"), QStringLiteral("downPriority"),
         QStringLiteral("isAutoDownPriority"), QStringLiteral("category"), QStringLiteral("completionError"),
-        QStringLiteral("timeRemaining"), QStringLiteral("addedOn"), QStringLiteral("fileType")};
+        QStringLiteral("timeRemaining"), QStringLiteral("addedOn"), QStringLiteral("fileType"),
+        QStringLiteral("ed3kJoined"), QStringLiteral("ed3kNets")};
     const bool slim = msg.fieldCount() > 0 && msg.fieldBool(0);
     const auto md4Of = [](const PartFile& f) {
         return QByteArray(reinterpret_cast<const char*>(f.fileHash()), 16);
@@ -1025,6 +1050,7 @@ void IpcClientHandler::handleGetDownloads(const IpcMessage& msg)
             QCborMap row;
             if (slim) {
                 row = toCbor(*pf);
+                Ed3kBridge::appendJointCounts(row, md4Of(*pf));   // its networks
                 QCborMap kept;
                 for (const QString& key : kSlimKeys)
                     if (const QCborValue v = row.value(key); !v.isUndefined())
@@ -1984,8 +2010,10 @@ void IpcClientHandler::handleGetSharedFiles(const IpcMessage& msg)
     // A share of some ten thousand files does not fit one IPC frame, so a client that
     // wants all of it asks page by page; the hash cursor stays right while files come
     // and go between the pages. No fields: everything in one reply, as before.
+    // Third field: a filtered window by name with few fields (the phone app).
+    const bool window = msg.fieldCount() > 2;
     uint8 afterHash[16]{};
-    const bool hasCursor = hexToHash(msg.fieldString(0), afterHash);
+    const bool hasCursor = !window && hexToHash(msg.fieldString(0), afterHash);
     const qint64 limit = std::max<qint64>(msg.fieldInt(1), 0);
 
     const auto less = [](const uint8* a, const uint8* b) { return std::memcmp(a, b, 16) < 0; };
@@ -2009,6 +2037,19 @@ void IpcClientHandler::handleGetSharedFiles(const IpcMessage& msg)
                 && !(theApp.sharedFileList && theApp.sharedFileList->getFileByID(pf->fileHash())))
                 collect(pf);
         }
+    }
+
+    if (window) {
+        constexpr qint64 kMaxWindow = 5000;
+        const QCborMap q = msg.fieldMap(2);
+        const SharedFilesQuery query{
+            q.value(QStringLiteral("text")).toString().split(u' ', Qt::SkipEmptyParts),
+            q.value(QStringLiteral("type")).toString(),
+            q.value(QStringLiteral("offset")).toInteger(), std::min(limit, kMaxWindow)};
+        QCborMap reply = sharedFilesWindow(std::move(rest), query, sharedFileLoads());
+        reply.insert(QStringLiteral("total"), total);
+        sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(reply)));
+        return;
     }
 
     const auto byHash = [&](const KnownFile* a, const KnownFile* b) { return less(a->fileHash(), b->fileHash()); };
@@ -2480,6 +2521,20 @@ void IpcClientHandler::handleSendChatMessage(const IpcMessage& msg)
     sendMessage(IpcMessage::makeResult(msg.seqId(), true));
 }
 
+void IpcClientHandler::handleSendFriendMessage(const IpcMessage& msg)
+{
+    // Not noted for the web UI: its chats go by hash
+    bool bad = false;
+    Friend* target = friendOf({}, msg.fieldString(0), int(msg.fieldInt(1)), &bad);
+    const QString message = msg.fieldString(2);
+    if (bad || message.isEmpty())
+        sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Invalid address or message")));
+    else if (!target || !target->sendOrQueueChatMessage(message))
+        sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("Friend not found or not reachable")));
+    else
+        sendMessage(IpcMessage::makeResult(msg.seqId(), true));
+}
+
 // ---------------------------------------------------------------------------
 // Download menu, advanced entries
 // ---------------------------------------------------------------------------
@@ -2679,7 +2734,16 @@ void IpcClientHandler::handleEndChatSession(const IpcMessage& msg)
 
     uint8 hashBuf[16]{};
     if (!hexToHash(hashStr, hashBuf)) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Invalid hash")));
+        // a friend added by IP: address + port
+        bool bad = false;
+        Friend* target = friendOf({}, msg.fieldString(1), int(msg.fieldInt(2)), &bad);
+        if (bad) {
+            sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Invalid hash")));
+            return;
+        }
+        if (target)
+            target->endChatSession();
+        sendMessage(IpcMessage::makeResult(msg.seqId(), target != nullptr));
         return;
     }
 
@@ -3504,6 +3568,7 @@ void IpcClientHandler::handleGetKadLookupHistory(const IpcMessage& msg)
                     m.insert(QStringLiteral("addr"), QStringLiteral("%1:%2").arg(addr.toString()).arg(e->port));
                     m.insert(QStringLiteral("cc"), countryCodeOf(addr));
                 }
+                m.insert(QStringLiteral("tcpPort"), static_cast<qint64>(e->tcpPort));
                 m.insert(QStringLiteral("askedContactsAge"), ageOf(e->askedContactsTime));
                 m.insert(QStringLiteral("respondedContact"), static_cast<qint64>(e->respondedContact));
                 m.insert(QStringLiteral("askedSearchItemAge"), ageOf(e->askedSearchItemTime));
@@ -5003,21 +5068,31 @@ void IpcClientHandler::handleRequestClientSharedFiles(const IpcMessage& msg)
         return;
     }
 
+    UpDownClient* client = nullptr;
     uint8 hashBuf[16]{};
-    if (!hexToHash(hash, hashBuf)) {
-        logStatusWarning(QStringLiteral("Cannot view shared files: the client has no valid user hash"));
-        sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Invalid hash")));
-        return;
-    }
-    auto* client = theApp.clientList->findByUserHash(hashBuf);
-    // An offline friend has no client yet; dial one from its stored address (MFC
-    // FriendListCtrl.cpp:206-215).
-    if (!client && theApp.friendList) {
-        if (Friend* f = theApp.friendList->searchFriend(hashBuf))
+    if (hexToHash(hash, hashBuf)) {
+        client = theApp.clientList->findByUserHash(hashBuf);
+        // An offline friend has no client yet; dial one from its stored address (MFC
+        // FriendListCtrl.cpp:206-215).
+        if (!client && theApp.friendList) {
+            if (Friend* f = theApp.friendList->searchFriend(hashBuf))
+                client = f->ensureLinkedClient();
+        }
+    } else {
+        // A friend added by IP: the hello of this dial teaches its hash, then the list is asked
+        bool bad = !hash.isEmpty();
+        Friend* f = bad ? nullptr : friendOf({}, msg.fieldString(1), int(msg.fieldInt(2)), &bad);
+        if (bad) {
+            logStatusWarning(QStringLiteral("Cannot view shared files: the client has no valid user hash"));
+            sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Invalid hash or address")));
+            return;
+        }
+        if (f)
             client = f->ensureLinkedClient();
     }
     if (!client) {
-        logStatusWarning(QStringLiteral("Cannot view shared files: client %1 not found").arg(hash));
+        logStatusWarning(QStringLiteral("Cannot view shared files: client %1 not found")
+                             .arg(hash.isEmpty() ? msg.fieldString(1) : hash));
         sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("Client not found")));
         return;
     }
@@ -5724,8 +5799,8 @@ bool IpcClientHandler::applyPreferenceNotify(const QString& key, const QCborValu
     else if (key == QStringLiteral("usenetDownloadDir")) {
         // typed in by a GUI maybe remote: create it here (like incomingDir)
         const QString dir = val.toString().trimmed();
-        if (!dir.isEmpty() && !QDir().mkpath(dir))
-            logWarning(QStringLiteral("Can't create Usenet download folder %1").arg(dir));
+        if (!dir.isEmpty())
+            makePrefFolder(dir, QStringLiteral("Usenet download"));
         thePrefs.setUsenetDownloadDir(dir);
     }
     else if (key == QStringLiteral("btWatchDir"))
@@ -5738,6 +5813,10 @@ bool IpcClientHandler::applyPreferenceNotify(const QString& key, const QCborValu
         thePrefs.setIndexerTimeoutSeconds(int(val.toInteger()));
     else if (key == QStringLiteral("indexerCapsRefreshDays"))
         thePrefs.setIndexerCapsRefreshDays(int(val.toInteger()));
+    else if (key == QStringLiteral("indexerEnhanceFeed"))
+        thePrefs.setIndexerEnhanceFeed(val.toBool());
+    else if (key == QStringLiteral("indexerFeedFileLinks"))
+        thePrefs.setIndexerFeedFileLinks(val.toBool());
     else
         return false;
     return true;
@@ -5938,8 +6017,7 @@ bool IpcClientHandler::applyPreferenceB(const QString& key, const QCborValue& va
         if (dir.isEmpty())
             logWarning(QStringLiteral("Preference not stored: empty incomingDir"));
         else {
-            if (!QDir().mkpath(dir))
-                logWarning(QStringLiteral("Can't create incoming folder %1").arg(dir));
+            makePrefFolder(dir, QStringLiteral("incoming"));
             thePrefs.setIncomingDir(dir);
         }
     }
@@ -5949,8 +6027,7 @@ bool IpcClientHandler::applyPreferenceB(const QString& key, const QCborValue& va
             const QString dir = item.toString().trimmed();
             if (dir.isEmpty())
                 continue;
-            if (!QDir().mkpath(dir))
-                logWarning(QStringLiteral("Can't create temp folder %1").arg(dir));
+            makePrefFolder(dir, QStringLiteral("temp"));
             dirs.append(dir);
         }
         if (dirs.isEmpty())
@@ -7013,6 +7090,56 @@ void IpcClientHandler::handleShowIndexerFeed(const IpcMessage& msg)
     }
 }
 
+void IpcClientHandler::handleGetArrFeedStatus(const IpcMessage& msg)
+{
+    const ArrWanted* wanted = theArrWanted;
+    QCborArray sources, titles;
+    if (wanted) {
+        for (const ArrWanted::Source& s : wanted->sources()) {
+            sources.append(QCborMap{
+                {QStringLiteral("name"), s.name},
+                {QStringLiteral("kind"), s.radarr ? QStringLiteral("radarr") : QStringLiteral("sonarr")},
+                {QStringLiteral("lastPolled"), s.lastPolled.isValid() ? s.lastPolled.toSecsSinceEpoch() : qint64(0)},
+                {QStringLiteral("error"), s.error},
+                {QStringLiteral("wanted"), s.wanted},
+            });
+        }
+        for (const ArrSearchBridge::WantedStatus& t : wanted->bridge()->wantedStatus()) {
+            QStringList detail;
+            if (t.term.episodes.isEmpty() && t.term.year > 0)
+                detail << QString::number(t.term.year);
+            constexpr qsizetype kShown = 5;
+            for (const arr::Episode& e : t.term.episodes.first(std::min(kShown, t.term.episodes.size())))
+                detail << arr::episodeCode(e);
+            if (const auto more = t.term.episodes.size() - kShown; more > 0)
+                detail << QStringLiteral("+%1").arg(more);
+            titles.append(QCborMap{
+                {QStringLiteral("title"), t.term.title},
+                {QStringLiteral("detail"), detail.join(QStringLiteral(", "))},
+                {QStringLiteral("source"), t.term.source},
+                {QStringLiteral("searched"), t.searchedAt / 1000},
+                {QStringLiteral("searching"), t.searching},
+                {QStringLiteral("hits"), t.hits},
+            });
+        }
+    }
+    sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(QCborMap{
+        {QStringLiteral("on"), wanted && wanted->isOn()},
+        {QStringLiteral("polling"), wanted && wanted->isPolling()},
+        {QStringLiteral("kad"), gatherAutoSearchState().kadConnected},
+        {QStringLiteral("feedRows"), wanted ? wanted->bridge()->feedSize() : 0},
+        {QStringLiteral("sources"), sources},
+        {QStringLiteral("titles"), titles},
+    })));
+}
+
+void IpcClientHandler::handlePollArrWanted(const IpcMessage& msg)
+{
+    const bool ok = theArrWanted && theArrWanted->pollNow();
+    sendMessage(IpcMessage::makeResult(msg.seqId(), ok,
+                                       ok ? QCborValue() : QCborValue(tr("The feed for Sonarr and Radarr is off."))));
+}
+
 void IpcClientHandler::handleTestIndexer(const IpcMessage& msg)
 {
     const QCborMap map = msg.fieldMap(0);
@@ -7192,6 +7319,13 @@ void IpcClientHandler::handleGrabIndexerResult(const IpcMessage& msg)
             self->sendMessage(std::move(reply));
             return;
         }
+        case IndexerGrabOutcome::Target::Ed2k:
+        case IndexerGrabOutcome::Target::Ed3k: {
+            IpcMessage reply = IpcMessage::makeResult(seqId, out.ok, QCborValue(out.ok ? out.id : out.error));
+            reply.append(out.target == IndexerGrabOutcome::Target::Ed3k ? QStringLiteral("ed3k") : QStringLiteral("ed2k"));
+            self->sendMessage(std::move(reply));
+            return;
+        }
         case IndexerGrabOutcome::Target::Usenet:
             self->replyAddNzb(seqId, out.id, out.error, usenet::UsenetAddOutcome(out.usenetOutcome));
             return;
@@ -7227,6 +7361,11 @@ void IpcClientHandler::handleInspectIndexerResult(const IpcMessage& msg)
         if (!ok || payload.isEmpty()) {
             self->sendMessage(IpcMessage::makeResult(
                 seqId, false, QCborValue(error.isEmpty() ? tr("The indexer returned no file.") : error)));
+            return;
+        }
+        if (isFileLinkPayload(payload)) {
+            self->sendMessage(IpcMessage::makeResult(
+                seqId, false, QCborValue(tr("This result is an ed2k or ed3k link, there is no file to show."))));
             return;
         }
         // Save File... in the search menu: the bytes as served, for another client

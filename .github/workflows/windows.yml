@@ -266,6 +266,7 @@ jobs:
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
             -DEMULE_BITTORRENT=ON `
             -DEMULE_BUILD_TESTS=OFF `
+            -DEMULE_LOCAL_OCR=OFF `
             -DEMULE_SEED_FROM_SOURCE_TREE=OFF
 
       # a failed fetch or a missing cargo would ship without ed3k, silently

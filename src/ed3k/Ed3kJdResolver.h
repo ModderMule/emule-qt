@@ -207,6 +207,8 @@ private:
     void onInstalled(const InstallResult& r);
     /// Sends the tasks held while installing, or fails them when the resolver can't start
     void releaseHeld();
+    /// solveTest while the solver accounts are checked: kept until they are. True: held
+    bool holdForSolvers(TaskId id, const QJsonObject& req);
     bool ensureStarted();
     /// m_config.solvers to the running sidecar
     void sendSolvers();
@@ -270,6 +272,7 @@ private:
     bool m_reinstall = false;  ///< config changed while installing: install again after
     bool m_fetching = false;   ///< setFetching()
     std::vector<std::pair<TaskId, QJsonObject>> m_held;   ///< tasks asked while installing
+    std::vector<std::pair<TaskId, QJsonObject>> m_afterSolvers;   ///< solveTest asked while m_solverTask runs
     QList<SolverAccountState> m_solverStates;
 };
 

@@ -39,6 +39,7 @@ QList<TransferNet> torrentNetworks(const TorrentRow& r)
         nets << TransferNet::I2p;
     if (r.ed3kJoined)
         nets << TransferNet::Ed3k;
+    appendNetworks(nets, r.otherNets);
     appendCandidateNets(nets, r.candidates);   // #320
     return nets;
 }
@@ -170,6 +171,7 @@ TorrentRow torrentRowFromCbor(const QCborMap& m)
     r.i2p = flag("i2p");
     r.i2pMode = i32("i2pMode", r.i2p ? 1 : 0);   // older core: the flag alone
     r.ed3kJoined = flag("ed3kJoined");
+    r.otherNets = networkTags(m.value(QLatin1StringView("ed3kNets")).toArray());
     r.candidates = TransferCandidate::listOf(m.value(QLatin1StringView("candidates")).toArray());   // #320
     r.addedAt = i64("addedAt");
     r.completedAt = i64("completedAt");

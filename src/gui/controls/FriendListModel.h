@@ -18,14 +18,16 @@ namespace eMule {
 enum class FriendNetwork : quint8 { Ed2k, Ed3k };
 
 struct FriendRow {
-    /// The chat key: the MD4 hex for eD2K, "ed3k:" + node hex for ed3k (FriendListModel::ed3kKey).
+    /// The chat key: the MD4 hex for eD2K, "ed3k:" + node hex for ed3k (FriendListModel::ed3kKey),
+    /// "ip:<addr>|<port>" for an eD2K friend added by IP (addressKey).
     QString hash;
     FriendNetwork network = FriendNetwork::Ed2k;
-    /// MD4 hex (eD2K) or the 32-byte node key hex (ed3k)
+    /// MD4 hex (eD2K; empty until known) or the 32-byte node key hex (ed3k)
     QString id;
     QString node;          ///< ed3k: node ID hex (chats go by node)
     bool    mutual = false;   ///< ed3k: it added us too
     bool    asking = false;   ///< ed3k: our request is pending
+    bool    paired = false;   ///< ed3k: a paired phone (qDonkey), no friend of its own
     QString name;
     int64_t ip = 0;      ///< eD2K byte order; 0 for an IPv6 friend — prefer addr.
     QString addr;        ///< Literal address, both families. Empty when unknown.
@@ -60,6 +62,13 @@ public:
     [[nodiscard]] static QString ed3kKey(const QString& nodeHex);
     /// The node hex of an ed3k chat key; empty for an eD2K key.
     [[nodiscard]] static QString ed3kNodeOf(const QString& key);
+
+    /// The chat key of an eD2K friend whose hash is not known, "ip:<addr>|<port>".
+    [[nodiscard]] static QString addressKey(const QString& addr, int port);
+    /// Splits an addressKey; false for any other key.
+    [[nodiscard]] static bool parseAddressKey(const QString& key, QString& addr, int& port);
+    /// @p key, or the hash key once the friend of an addressKey has learned its hash.
+    [[nodiscard]] QString currentKey(const QString& key) const;
 
     /// Find the row index for a given hash. Returns -1 if not found.
     [[nodiscard]] int findByHash(const QString& hash) const;

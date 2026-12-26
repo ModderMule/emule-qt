@@ -473,6 +473,8 @@ using Kind = PrefSpec::Kind;
     t << number("ed3kHosterDownloadRateShare", 1, 99, "%", "Share of the download limit kept for hoster downloads while "
                                                           "eD2K, Usenet and BitTorrent download too; idle line is borrowed.");
     t << flag("ed3kHosterSolversEnabled", "Send hoster puzzles to the captcha solver services given first.");
+    t << flag("ed3kHosterLocalOcr", "Read image puzzles with the local OCR before asking the user (builds with "
+                                   "EMULE_LOCAL_OCR only).");
     t << flag("ed3kHosterDebridEnabled", "Download links of hosters without an own premium account through the "
                                          "multi-hoster accounts given (Real-Debrid, AllDebrid, ...).");
     t << flag("ed3kHosterPuzzles", "Show image puzzles of hosters; off = skip links that ask for one.");
@@ -584,6 +586,9 @@ using Kind = PrefSpec::Kind;
     t << number("arrWantedPollMinutes", 0, 1440, "min", "Minutes between polls of the Sonarr/Radarr "
                 "Wanted lists for the synthetic Torznab RSS. 0 = no feed.");
     t << number("arrSearchWaitSeconds", 5, 90, "s", "How long a Torznab search waits for eD2K/Kad results.");
+    t << flag("indexerEnhanceFeed", "Sonarr/Radarr feed: add IMDb ids, offer a file's other names, put the "
+              "movie year behind the title.");
+    t << flag("indexerFeedFileLinks", "RSS address feeds take ed2k and ed3k file links too.");
     t << advanced(flag("gluetunEnabled", "Take the VPN's forwarded port from the Gluetun control server."));
     t << advanced(text("gluetunUrl", 2048, "Gluetun control server, e.g. http://127.0.0.1:8000."));
     t << advanced(text("gluetunPortTarget", 4, "Which port follows Gluetun's forwarded port: "

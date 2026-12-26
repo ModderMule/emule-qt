@@ -2208,7 +2208,8 @@ bool SharedFilesPanel::isArchiveFile(const QString& fileType, const QString& fil
         QStringLiteral("zip"), QStringLiteral("rar"), QStringLiteral("7z"),
         QStringLiteral("iso"), QStringLiteral("ace"), QStringLiteral("tar"),
         QStringLiteral("gz"),  QStringLiteral("bz2"), QStringLiteral("cab"),
-        QStringLiteral("nrg"),
+        QStringLiteral("nrg"), QStringLiteral("tgz"), QStringLiteral("tbz"),
+        QStringLiteral("tbz2"), QStringLiteral("txz"), QStringLiteral("tzst"),
     };
     return archiveExts.contains(ext);
 }

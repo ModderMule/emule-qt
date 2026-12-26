@@ -13,6 +13,7 @@
 #include "utils/BackgroundFileWriter.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
+#include "utils/PathUtils.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -105,6 +106,7 @@ struct Ed3kUsenetJoin::Post {
         bool claimSearched = false;
         bool usenetArticleSeen = false;   ///< usenet.md §4.2: >= 1 valid article fetched from Usenet
         int rehashTries = 0;
+        bool triedTemp = false;   ///< the hash asked for again at tempPath (onMemberHashed)
         /// ACCEPT_RANGEs merged: they come per block, an article across two blocks is
         /// only accepted inside their union (acceptExternalRange: wholly inside)
         QList<QPair<qint64, qint64>> accepted;
@@ -165,6 +167,7 @@ void Ed3kUsenetJoin::start()
     if (m_started || !m_session.isRunning())
         return;
     beginStart();
+    m_slowGone.clear();
     QDir().mkpath(usenetDir());
     m_queue.setSealHold([this](const QString& itemId, int fileIndex) { return sealHold(itemId, fileIndex); });
     m_queue.setMoveHold([this](const QString& itemId) {
@@ -194,15 +197,20 @@ void Ed3kUsenetJoin::stop()
     for (const auto& [id, post] : m_posts)
         for (const auto& m : post->members)
             if (!m.writing.empty())
-                discardBlockWrites(m.writePath);
+                dropBlockWritesAtStop(m.writePath);
 
     // files held unsealed for ed3k or a hash: sealed now
-    QList<std::pair<QString, int>> held;
+    struct Held {
+        QString id;
+        int file;
+        QString writePath;
+    };
+    QList<Held> held;
     for (const auto& [id, post] : m_posts)
         for (std::size_t f = 0; f < post->members.size(); ++f)
             if (post->members[f].holdUntil || post->members[f].hashing || post->members[f].readHeld
                 || post->members[f].writeHeld)
-                held.append({id, int(f)});
+                held.append({id, int(f), post->members[f].writePath});
 
     if (auto* e = m_session.engine())
         for (const auto& [search, member] : m_claimSearches)
@@ -216,8 +224,12 @@ void Ed3kUsenetJoin::stop()
     m_deletedRetryAt.clear();
     m_queue.setSealHold({});
     m_queue.setMoveHold({});
-    for (const auto& [id, f] : held)
-        m_queue.releaseSealHold(id, f);
+    for (const Held& h : std::as_const(held)) {
+        const auto seal = [this, id = h.id, f = h.file] { m_queue.releaseSealHold(id, f); };
+        // sealing renames it: after a write still under way on a slow drive, not waited for
+        if (h.writePath.isEmpty() || stopWaitsFor(h.writePath) || !whenBlocksWritten(h.writePath, seal))
+            seal();
+    }
     pumpSession();
 }
 
@@ -722,8 +734,11 @@ void Ed3kUsenetJoin::rememberPaths(const QString& itemId)
         return;
     QHash<int, QString> paths;
     for (int f = 0; f < item->files.size(); ++f)
-        if (const QString path = memberPath(itemId, f); !path.isEmpty() && QFileInfo::exists(path))
-            paths.insert(f, path);
+        for (const QString& path : memberPaths(itemId, f))
+            if (!path.isEmpty() && QFileInfo::exists(path)) {
+                paths.insert(f, path);
+                break;
+            }
     keepMemberPaths(itemId, paths);
 }
 
@@ -732,7 +747,10 @@ bool Ed3kUsenetJoin::clearedKept(const QString& itemId) const
     if (m_queue.findItem(itemId))
         return false;
     QHash<int, QString> paths = keptMemberPaths(itemId);
-    paths.removeIf([](const auto& it) { return !QFileInfo::exists(it.value()); });
+    // another drive is not asked here (dead, it froze a settings save): shareKept's workers do
+    paths.removeIf([this](const auto& it) {
+        return onSlowVolume(it.value()) ? m_slowGone.contains(it.value()) : !QFileInfo::exists(it.value());
+    });
     if (paths.isEmpty()) {
         m_cleared.erase(itemId);
         return false;
@@ -744,6 +762,19 @@ bool Ed3kUsenetJoin::clearedKept(const QString& itemId) const
 QString Ed3kUsenetJoin::keptMemberPath(const QString& owner, int member) const
 {
     return memberPath(owner, member);
+}
+
+QStringList Ed3kUsenetJoin::keptMemberPlaces(const QString& owner, int member) const
+{
+    return memberPaths(owner, member);
+}
+
+bool Ed3kUsenetJoin::keptMemberGone(const QString& path)
+{
+    if (!onSlowVolume(path))
+        return false;   // clearedKept asks itself
+    m_slowGone.insert(path);
+    return true;
 }
 
 bool Ed3kUsenetJoin::hasOwner(const QString& owner) const
@@ -895,8 +926,11 @@ void Ed3kUsenetJoin::readBatch(const QString& itemId, std::vector<ffi::TorrentRe
     ++owner->batches;
     std::vector<FileRead> files;
     files.reserve(reads.size());
-    for (const auto& r : reads)
-        files.push_back(FileRead{memberPath(itemId, int(r.member)), r.offset, r.len});
+    for (const auto& r : reads) {
+        // the worker sees which of the two is there
+        const QStringList places = memberPaths(itemId, int(r.member));
+        files.push_back(FileRead{places.value(0), r.offset, r.len, -1, -1, places.value(1)});
+    }
     std::vector<QString> paths;
     for (const auto& f : files)
         paths.push_back(f.path);
@@ -915,7 +949,7 @@ void Ed3kUsenetJoin::readBatch(const QString& itemId, std::vector<ffi::TorrentRe
             // auto data = bytes[i] ? std::move(bytes[i]) : readMember(itemId, int(r.member), r.offset, r.len);
             // (was inline on the daemon thread; now this read and the rest again on the pool,
             // in order and before the batch they led to; inline only while m_readsNow)
-            if (!bytes[i] && !again && i < paths.size() && memberPath(itemId, int(r.member)) != paths[i]) {
+            if (!bytes[i] && !again && i < paths.size() && memberPaths(itemId, int(r.member)).value(0) != paths[i]) {
                 readBatch(itemId, std::vector<ffi::TorrentRead>(reads.begin() + std::ptrdiff_t(i), reads.end()), true);
                 if (!more.empty())
                     serveReads(itemId, std::move(more));
@@ -1049,11 +1083,22 @@ void Ed3kUsenetJoin::onMemberHashed(const QString& itemId, int fileIndex, quint6
     if (m.generation != generation)
         return;
     m.hashing = false;
-    if (!hashed && memberPath(itemId, fileIndex) != path) {
+    if (!hashed && memberPath(itemId, fileIndex) != path && !m.triedTemp) {
         // sealed or published while hashed: again at its new place
         onMemberComplete(itemId, fileIndex);
         return;
     }
+    if (const QString temp = memberPaths(itemId, fileIndex).value(1);
+        !hashed && !m_hashNow && !m.triedTemp && !temp.isEmpty() && temp != path && onSlowVolume(path)) {
+        // memberPath() does not ask another drive: not there, so at the other place
+        m.triedTemp = true;
+        m.hashing = true;
+        hashInBackground(temp, [this, itemId, fileIndex, generation, temp](std::optional<FileHash> again) {
+            onMemberHashed(itemId, fileIndex, generation, temp, again);
+        });
+        return;
+    }
+    m.triedTemp = false;
     if (!hashed) {
         // was: ToDo: hash again later (the file is gone or unreadable) (done: after
         // kRehashMs, and at the next start in ensurePost)
@@ -1293,7 +1338,8 @@ bool Ed3kUsenetJoin::sealHold(const QString& itemId, int fileIndex)
 QString Ed3kUsenetJoin::memberPath(const QString& itemId, int fileIndex) const
 {
     const QStringList paths = memberPaths(itemId, fileIndex);
-    return paths.size() > 1 && !QFileInfo::exists(paths.first()) ? paths.last() : paths.value(0);
+    return paths.size() > 1 && !onSlowVolume(paths.first()) && !QFileInfo::exists(paths.first()) ? paths.last()
+                                                                                                 : paths.value(0);
 }
 
 QStringList Ed3kUsenetJoin::memberPaths(const QString& itemId, int fileIndex) const
@@ -1314,7 +1360,8 @@ QStringList Ed3kUsenetJoin::memberPaths(const QString& itemId, int fileIndex) co
 std::optional<QByteArray> Ed3kUsenetJoin::readMember(const QString& itemId, int fileIndex, std::uint64_t offset,
                                                      std::uint32_t len) const
 {
-    return readFile(FileRead{memberPath(itemId, fileIndex), offset, len});
+    const QStringList places = memberPaths(itemId, fileIndex);
+    return readFile(FileRead{places.value(0), offset, len, -1, -1, places.value(1)});
 }
 
 std::optional<Ed3kJoinBase::FileRead> Ed3kUsenetJoin::sharedRead(const Shared& s, std::uint64_t offset, std::uint32_t len) const

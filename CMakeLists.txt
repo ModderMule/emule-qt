@@ -749,6 +749,71 @@ if(EMULE_NO_PROMOTIONS)
 endif()
 
 # ---------------------------------------------------------------------------
+# Local captcha OCR (src/core/utils/LocalCaptchaOcr.h): ddddocr's common_old
+# model on ONNX Runtime, a free first try for SolveCaptcha (IPC 1271).
+# OFF by default and in CI. A line EMULE_LOCAL_OCR=1 (or 0) in the gitignored
+# .env decides it on each configure; without that line -D or the cache does.
+# Needs onnxruntime (brew install onnxruntime); the model is downloaded once.
+# ---------------------------------------------------------------------------
+option(EMULE_LOCAL_OCR "Local captcha OCR (ddddocr model, ONNX Runtime)" OFF)
+if(EXISTS "${CMAKE_SOURCE_DIR}/.env")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/.env")
+    file(STRINGS "${CMAKE_SOURCE_DIR}/.env" _emule_ocr_line REGEX "^[ \t]*EMULE_LOCAL_OCR[ \t]*=")
+    if(_emule_ocr_line)
+        list(GET _emule_ocr_line -1 _emule_ocr_line)
+        string(REGEX REPLACE "^[^=]*=[ \t]*\"?([^\" \t#]*).*$" "\\1" _emule_ocr_value "${_emule_ocr_line}")
+        string(TOUPPER "${_emule_ocr_value}" _emule_ocr_value)
+        if(_emule_ocr_value MATCHES "^(1|ON|YES|TRUE)$")
+            set(EMULE_LOCAL_OCR ON CACHE BOOL "Local captcha OCR (ddddocr model, ONNX Runtime)" FORCE)
+        else()
+            set(EMULE_LOCAL_OCR OFF CACHE BOOL "Local captcha OCR (ddddocr model, ONNX Runtime)" FORCE)
+        endif()
+    endif()
+    # EMULE_LOCAL_OCR_DEFAULT=1: pref ed3kHosterLocalOcr starts on (local builds only)
+    file(STRINGS "${CMAKE_SOURCE_DIR}/.env" _emule_ocr_def REGEX "^[ \t]*EMULE_LOCAL_OCR_DEFAULT[ \t]*=")
+    if(_emule_ocr_def)
+        list(GET _emule_ocr_def -1 _emule_ocr_def)
+        string(REGEX REPLACE "^[^=]*=[ \t]*\"?([^\" \t#]*).*$" "\\1" _emule_ocr_def "${_emule_ocr_def}")
+        string(TOUPPER "${_emule_ocr_def}" _emule_ocr_def)
+    endif()
+endif()
+if(EMULE_LOCAL_OCR)
+    find_package(onnxruntime CONFIG QUIET HINTS /opt/homebrew/opt/onnxruntime /usr/local/opt/onnxruntime)
+    set(EMULE_LOCAL_OCR_MODEL "${CMAKE_BINARY_DIR}/ocr/common_old.onnx" CACHE FILEPATH "ddddocr common_old.onnx")
+    # pinned: sml2h3/ddddocr (MIT) f0ee6b12, 2024-05-06
+    set(_emule_ocr_sha256 b8f2ad9cbc1f2e3922a6cb9459e30824e7e2467f3fb4fd61420640e34ea0bf68)
+    if(NOT EXISTS "${EMULE_LOCAL_OCR_MODEL}")
+        file(DOWNLOAD
+            "https://raw.githubusercontent.com/sml2h3/ddddocr/f0ee6b122e9f6b4ccc0cd96032f93cd43721543f/ddddocr/common_old.onnx"
+            "${EMULE_LOCAL_OCR_MODEL}" EXPECTED_HASH SHA256=${_emule_ocr_sha256} STATUS _emule_ocr_dl)
+        list(GET _emule_ocr_dl 0 _emule_ocr_dl)
+        if(NOT _emule_ocr_dl EQUAL 0)
+            file(REMOVE "${EMULE_LOCAL_OCR_MODEL}")
+        endif()
+    endif()
+    # own chat captcha CNN (tools/captcha-ocr-bench.local.d/train); ddddocr reads the rest
+    set(EMULE_LOCAL_OCR_CNN "${CMAKE_SOURCE_DIR}/tools/captcha-ocr-bench.local.d/models/emule-captcha.onnx"
+        CACHE FILEPATH "Chat captcha CNN (optional)")
+    if(TARGET onnxruntime::onnxruntime AND EXISTS "${EMULE_LOCAL_OCR_MODEL}")
+        message(STATUS "local captcha OCR: on (${EMULE_LOCAL_OCR_MODEL})")
+        if(EXISTS "${EMULE_LOCAL_OCR_CNN}")
+            message(STATUS "local captcha OCR: chat CNN ${EMULE_LOCAL_OCR_CNN}")
+        endif()
+    else()
+        message(WARNING "local captcha OCR: needs onnxruntime and the model; off for this configure")
+        set(EMULE_LOCAL_OCR OFF)
+    endif()
+endif()
+# The one place EMULE_HAVE_LOCAL_OCR is set (core links onnxruntime)
+if(EMULE_LOCAL_OCR)
+    add_compile_definitions(EMULE_HAVE_LOCAL_OCR=1)
+    if(_emule_ocr_def MATCHES "^(1|ON|YES|TRUE)$")
+        add_compile_definitions(EMULE_LOCAL_OCR_DEFAULT_ON=1)
+        message(STATUS "local captcha OCR: pref on by default (.env)")
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
 # Subdirectories
 # ---------------------------------------------------------------------------
 add_subdirectory(src)

@@ -1,8 +1,9 @@
 #include "pch.h"
 /// @file ArchiveScan.cpp
-/// @brief ZIP, RAR, ACE and ISO header listing for (partial) files — see ArchiveScan.h.
+/// @brief ZIP, RAR, ACE, 7z, tar and ISO header listing for (partial) files — see ArchiveScan.h.
 
 #include "archive/ArchiveScan.h"
+#include "archive/SevenZipScan.h"
 
 #include <QByteArray>
 #include <QIODevice>
@@ -10,6 +11,7 @@
 #include <QTimeZone>
 
 #include <algorithm>
+#include <array>
 #include <optional>
 
 namespace eMule {
@@ -790,6 +792,174 @@ void scanIso(const Source& src, ArchiveScanResult& result)
                   : result.entries.isEmpty() ? Status::InsufficientData : Status::ListIncomplete;
 }
 
+// ---------------------------------------------------------------------------
+// tar
+// ---------------------------------------------------------------------------
+
+constexpr qint64 kTarBlock = 512;
+
+/// Octal, or big-endian binary when the top bit is set; -1: neither
+[[nodiscard]] qint64 tarNumber(const QByteArray& block, qsizetype at, qsizetype length)
+{
+    const auto first = static_cast<uchar>(block[at]);
+    if (first == 0x80 || first == 0xFF) {
+        quint64 value = first == 0xFF ? ~quint64(0) : 0;
+        for (qsizetype i = 1; i < length; ++i)
+            value = value << 8 | static_cast<uchar>(block[at + i]);
+        return static_cast<qint64>(value);
+    }
+    QByteArray digits = block.mid(at, length);
+    if (const qsizetype zero = digits.indexOf('\0'); zero >= 0)
+        digits.truncate(zero);
+    digits = digits.trimmed();
+    bool ok = true;
+    const qint64 value = digits.isEmpty() ? 0 : digits.toLongLong(&ok, 8);
+    return ok ? value : -1;
+}
+
+[[nodiscard]] bool isTarHeader(const QByteArray& block)
+{
+    if (block.size() != kTarBlock || block[0] == '\0')
+        return false;
+    qint64 sum = 0;
+    qint64 signedSum = 0;   // some old ones
+    for (qsizetype i = 0; i < kTarBlock; ++i) {
+        const char c = i >= 148 && i < 156 ? ' ' : block[i];
+        sum += static_cast<uchar>(c);
+        signedSum += static_cast<signed char>(c);
+    }
+    const qint64 stored = tarNumber(block, 148, 8);
+    return stored == sum || stored == signedSum;
+}
+
+[[nodiscard]] QString tarText(QByteArray raw)
+{
+    if (const qsizetype zero = raw.indexOf('\0'); zero >= 0)
+        raw.truncate(zero);
+    const QString text = QString::fromUtf8(raw);
+    return text.contains(QChar::ReplacementCharacter) ? QString::fromLatin1(raw) : text;
+}
+
+/// What pax and GNU headers say of the next entry
+struct TarExtra {
+    QString name;
+    qint64 size = -1;       ///< in the archive
+    qint64 realSize = -1;   ///< of a sparse file
+    qint64 modified = -1;
+};
+
+/// pax: "<length> <key>=<value>\n", the length counting itself
+void readPax(const QByteArray& data, TarExtra& extra)
+{
+    for (qsizetype at = 0; at < data.size();) {
+        const qsizetype space = data.indexOf(' ', at);
+        bool ok = space > at;
+        const qlonglong length = ok ? data.mid(at, space - at).toLongLong(&ok) : 0;
+        if (!ok || length <= space - at + 1 || length > data.size() - at)
+            return;
+        const QByteArray record = data.mid(space + 1, at + length - space - 2);
+        const qsizetype equals = record.indexOf('=');
+        const QByteArray key = record.left(equals);
+        const QByteArray value = record.mid(equals + 1);
+        if (key == "GNU.sparse.name" || (key == "path" && extra.realSize < 0))
+            extra.name = tarText(value);
+        else if (key == "size")
+            extra.size = value.toLongLong();
+        else if (key == "GNU.sparse.realsize" || key == "GNU.sparse.size")
+            extra.realSize = value.toLongLong();
+        else if (key == "mtime")
+            extra.modified = value.left(value.indexOf('.')).toLongLong();   // no dot: all of it
+        at += length;
+    }
+}
+
+void scanTar(const Source& src, ArchiveScanResult& result)
+{
+    constexpr qint64 kMaxExtra = 1024 * 1024;
+    result.type = ArchiveScanType::Tar;
+    result.status = ArchiveScanResult::Status::ListIncomplete;
+    TarExtra extra;
+    qint64 start = 0;   // of the entry, with the headers that go before its own
+    qint64 pos = 0;
+    while (pos < src.size()) {
+        const auto head = src.read(pos, kTarBlock);
+        if (!head)
+            return;
+        if (head->count('\0') == kTarBlock)
+            break;   // the end mark
+        if (!isTarHeader(*head))
+            return;
+        const char type = (*head)[156];
+        qint64 packed = tarNumber(*head, 124, 12);
+        const bool isExtra = type == 'L' || type == 'K' || type == 'x' || type == 'X' || type == 'g';
+        if (!isExtra && extra.size >= 0)
+            packed = extra.size;
+        if (packed < 0)
+            return;
+        qint64 data = pos + kTarBlock;
+        if (type >= '2' && type <= '6') {
+            packed = 0;   // links, devices, folders
+        } else if (type == '1' && packed > 0) {
+            // a hard link: some write the size without the data
+            if (const auto next = src.readPresent(data, kTarBlock); next && isTarHeader(*next))
+                packed = 0;
+        }
+        qint64 real = packed;
+        if (type == 'S') {   // GNU sparse: more maps may follow the header
+            real = tarNumber(*head, 483, 12);
+            for (bool more = (*head)[482] != 0; more; data += kTarBlock) {
+                const auto map = src.read(data, kTarBlock);
+                if (!map)
+                    return;
+                more = (*map)[504] != 0;
+            }
+        }
+        // past the end: cut short
+        const bool cut = packed > src.size() - data;
+        const qint64 next = cut ? src.size() : data + (packed + kTarBlock - 1) / kTarBlock * kTarBlock;
+        if (isExtra) {
+            if (cut || packed > kMaxExtra)
+                return;
+            if (type != 'K' && type != 'g') {
+                const auto text = src.read(data, packed);
+                if (!text)
+                    return;
+                if (type == 'L')
+                    extra.name = tarText(*text);
+                else
+                    readPax(*text, extra);
+            }
+            pos = next;
+            continue;
+        }
+
+        ArchiveScanEntry entry;
+        entry.name = extra.name;
+        if (entry.name.isEmpty()) {
+            entry.name = tarText(head->left(100));
+            // POSIX: the front of a long path. GNU ("ustar  ") keeps other things there
+            if (head->mid(257, 6) == QByteArrayView("ustar\0", 6) && (*head)[345] != '\0')
+                entry.name = tarText(head->mid(345, 155)) + u'/' + entry.name;
+        }
+        entry.directory = type == '5' || type == 'D' || entry.name.endsWith(u'/');
+        entry.packedSize = static_cast<quint64>(packed);
+        entry.size = entry.directory ? 0 : static_cast<quint64>(std::max<qint64>(0, extra.realSize >= 0 ? extra.realSize : real));
+        const qint64 modified = extra.modified >= 0 ? extra.modified : tarNumber(*head, 136, 12);
+        if (modified > 0)
+            entry.modified = QDateTime::fromSecsSinceEpoch(modified);
+        entry.complete = !cut && src.present(data, packed);
+        entry.start = start;
+        entry.end = std::min(next, src.size());
+        if (type != 'V' && entry.name != u"." && entry.name != u"./")   // a volume's label, the root
+            result.entries.append(entry);
+        if (cut)
+            return;
+        extra = {};
+        start = pos = next;
+    }
+    result.status = ArchiveScanResult::Status::Ok;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -860,6 +1030,15 @@ QString ArchiveScanResult::imageInfoLine(const QString& bootableText) const
     return parts.join(u',');
 }
 
+bool isCompressedStream(const QByteArray& head)
+{
+    static const std::array<QByteArray, 9> kMarks{
+        QByteArray::fromHex("1F8B"), QByteArray::fromHex("1F9D"), QByteArrayLiteral("BZh"),
+        QByteArray::fromHex("FD377A585A00"), QByteArray::fromHex("28B52FFD"), QByteArray::fromHex("04224D18"),
+        QByteArrayLiteral("LZIP"), QByteArray::fromHex("5D0000"), QByteArray::fromHex("894C5A4F")};
+    return std::ranges::any_of(kMarks, [&head](const QByteArray& mark) { return head.startsWith(mark); });
+}
+
 ArchiveScanType detectArchiveType(QIODevice& device, const ArchiveGaps& gaps)
 {
     const Source src(device, device.size(), gaps);
@@ -874,6 +1053,10 @@ ArchiveScanType detectArchiveType(QIODevice& device, const ArchiveGaps& gaps)
         return ArchiveScanType::Zip;
     if (const auto mark = src.read(kAceMarkOffset, kAceMark.size()); mark && *mark == kAceMark)
         return ArchiveScanType::Ace;
+    if (isSevenZip(*head))
+        return ArchiveScanType::SevenZip;
+    if (const auto block = src.read(0, kTarBlock); block && isTarHeader(*block))
+        return ArchiveScanType::Tar;
     if (const auto mark = src.read(kIsoFirstDescriptor * kIsoSector + 1, kIsoMark.size()); mark && *mark == kIsoMark)
         return ArchiveScanType::Iso;
     return ArchiveScanType::Unknown;
@@ -903,6 +1086,13 @@ ArchiveScanResult scanArchive(QIODevice& device, qint64 fileSize, const ArchiveG
         scanZip(src, result);
     } else if (const auto mark = src.read(kAceMarkOffset, kAceMark.size()); mark && *mark == kAceMark) {
         scanAce(src, result);
+    } else if (isSevenZip(*head)) {
+        scanSevenZip({.size = fileSize,
+                      .read = [&src](qint64 offset, qint64 length) { return src.read(offset, length); },
+                      .present = [&src](qint64 offset, qint64 length) { return src.present(offset, length); }},
+                     result);
+    } else if (const auto block = src.read(0, kTarBlock); block && isTarHeader(*block)) {
+        scanTar(src, result);
     } else if (const auto iso = src.read(kIsoFirstDescriptor * kIsoSector + 1, kIsoMark.size()); iso && *iso == kIsoMark) {
         scanIso(src, result);
     }

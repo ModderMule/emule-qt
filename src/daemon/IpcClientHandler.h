@@ -201,6 +201,7 @@ private:
     void handleAddFriend(const Ipc::IpcMessage& msg);
     void handleRemoveFriend(const Ipc::IpcMessage& msg);
     void handleSendChatMessage(const Ipc::IpcMessage& msg);
+    void handleSendFriendMessage(const Ipc::IpcMessage& msg);
     void handleSetFriendSlot(const Ipc::IpcMessage& msg);
     void handleRenameFriend(const Ipc::IpcMessage& msg);
     void handleEndChatSession(const Ipc::IpcMessage& msg);
@@ -300,6 +301,8 @@ private:
     void handleSetIndexerFeeds(const Ipc::IpcMessage& msg);
     void handlePollIndexerFeedNow(const Ipc::IpcMessage& msg);
     void handleShowIndexerFeed(const Ipc::IpcMessage& msg);
+    void handleGetArrFeedStatus(const Ipc::IpcMessage& msg);
+    void handlePollArrWanted(const Ipc::IpcMessage& msg);
     void handleInspectIndexerResult(const Ipc::IpcMessage& msg);
 
     // Usenet (720-799)

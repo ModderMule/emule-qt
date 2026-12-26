@@ -133,6 +133,8 @@ private:
     BindResult listenOn(QTcpServer& server, const QHostAddress& address, uint16 port, QString& error);
     void pauseAll();
     void resumeAll();
+    /// QTcpServer pauses itself on a failed accept() and never resumes: we do.
+    void watchAcceptErrors(QTcpServer& server);
 
     /// Servers of the further addresses
     std::vector<std::unique_ptr<QTcpServer>> m_extras;
@@ -150,6 +152,9 @@ private:
     uint16 m_processTickCount = 0;
     uint32 m_maxConnectionReached = 0;
     bool m_acceptPaused = false;   ///< at the hard limit; process() resumes
+    bool m_acceptFailed = false;   ///< accept() failed (out of descriptors); process() resumes
+    bool m_acceptedSinceError = false;
+    bool m_acceptErrorLogged = false;   ///< once until a peer gets in
     [[nodiscard]] bool serverIsConnecting() const;
 
     // Statistics

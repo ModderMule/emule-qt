@@ -41,6 +41,9 @@ namespace {
     return out;
 }
 
+/// of a compressed stream: what to fetch next, and enough to tell there is no tar in it
+constexpr qint64 kStreamStep = 1024 * 1024;
+
 /// Reads until @p deadline
 class TimedDevice : public QIODevice {
 public:
@@ -141,32 +144,24 @@ private:
     return line.split(u',', Qt::SkipEmptyParts);
 }
 
-/// libarchive's formats: the start, then a 7z's header where its signature says, else the end
-[[nodiscard]] ArchiveGaps wantedOfOther(QIODevice& device, qint64 size, const ArchiveGaps& gaps)
+/// Is a byte of [from, to] missing?
+[[nodiscard]] bool missingIn(const ArchiveGaps& gaps, qint64 from, qint64 to)
+{
+    return from <= to && std::any_of(gaps.cbegin(), gaps.cend(), [&](const auto& gap) {
+        return gap.first <= to && gap.second >= from;
+    });
+}
+
+/// libarchive's formats: the start and the end
+[[nodiscard]] ArchiveGaps wantedOfOther(qint64 size, const ArchiveGaps& gaps)
 {
     constexpr qint64 kHead = 64 * 1024;
     constexpr qint64 kTail = 1024 * 1024;
-    constexpr qsizetype k7zHead = 32;
-    const auto missing = [&gaps](qint64 from, qint64 to) {
-        return from <= to && std::any_of(gaps.cbegin(), gaps.cend(), [&](const auto& gap) {
-            return gap.first <= to && gap.second >= from;
-        });
-    };
     ArchiveGaps wanted;
-    if (missing(0, std::min(kHead, size) - 1))
+    if (missingIn(gaps, 0, std::min(kHead, size) - 1))
         wanted.append({0, std::min(kHead, size) - 1});
-    qint64 from = std::max<qint64>(0, size - kTail);
-    if (!missing(0, k7zHead - 1) && device.seek(0)) {
-        const QByteArray head = device.read(k7zHead);
-        if (head.size() == k7zHead && head.startsWith(QByteArrayLiteral("7z\xBC\xAF\x27\x1C"))) {
-            quint64 at = 0;
-            for (int i = 7; i >= 0; --i)
-                at = at << 8 | static_cast<uchar>(head.at(12 + i));
-            if (at < static_cast<quint64>(size - k7zHead))
-                from = k7zHead + static_cast<qint64>(at);
-        }
-    }
-    if (missing(from, size - 1))
+    const qint64 from = std::max<qint64>(0, size - kTail);
+    if (missingIn(gaps, from, size - 1))
         wanted.append({from, size - 1});
     return wanted;
 }
@@ -178,7 +173,7 @@ private:
     using Scan = ArchiveScanResult::Status;
     TimedDevice device(plain, maxMs > 0 ? QDeadlineTimer(maxMs) : QDeadlineTimer(QDeadlineTimer::Forever));
     ArchiveListing out;
-    // ZIP, RAR, ACE and ISO from their own headers: that is where the CRC, the comments
+    // ZIP, RAR, ACE, 7z, tar and ISO from their own headers: that is where the CRC, the comments
     // and the position of each entry's data are — and it works on a file with holes.
     const ArchiveScanResult scan = scanArchive(device, size, gaps);
     out.wanted = scan.wanted;
@@ -186,8 +181,10 @@ private:
         const bool image = scan.type == ArchiveScanType::Iso;
         out.typeName = scan.type == ArchiveScanType::Zip ? QStringLiteral("ZIP")
                      : scan.type == ArchiveScanType::Ace ? QStringLiteral("ACE")
+                     : scan.type == ArchiveScanType::SevenZip ? QStringLiteral("7-Zip")
+                     : scan.type == ArchiveScanType::Tar ? QStringLiteral("TAR")
                      : image ? QStringLiteral("ISO") : QStringLiteral("RAR");
-        out.hasCrcAndComment = !image;
+        out.hasCrcAndComment = !image && scan.type != ArchiveScanType::Tar;
         out.fileCount = scan.fileCount();
         out.marks = marksOf(scan);
         for (const ArchiveScanEntry& e : scan.entries)
@@ -210,35 +207,55 @@ private:
         return out;
     }
 
-    // Everything else (7z, tar, UDF, ...) through libarchive, which needs the whole
-    // file and knows neither CRC nor comments.
+    // Everything else (.tgz, CAB, UDF, ...) through libarchive, which knows neither CRC
+    // nor comments. Of a compressed tar it gets what is here up to the first hole.
+    const bool stream = isCompressedStream(device.seek(0) ? device.read(8) : QByteArray());
+    qint64 limit = -1;
+    if (stream && !gaps.isEmpty())
+        limit = std::min_element(gaps.cbegin(), gaps.cend())->first;
+    ArchiveGaps next;   // more of a stream
+    if (limit >= 0 && limit < size)
+        next.append({limit, std::min(limit + kStreamStep, size) - 1});
     ArchiveReader reader;
-    if (!reader.open(device, name)) {
+    const bool opened = reader.open(device, name, limit);
+    if (!opened && reader.entryCount() == 0) {
         out.status = reader.encryptionBlocked() ? Status::HeadersEncrypted
                    : device.stopped() ? Status::Incomplete : Status::NoContents;
         if (reader.encryptionBlocked())
             out.marks << ArchiveListing::kPassword;
         out.needsData = out.status == Status::NoContents && !gaps.isEmpty();
-        out.wanted = out.needsData ? wantedOfOther(plain, size, gaps) : ArchiveGaps();
+        // enough of it unpacked and no tar in there: a lone .gz
+        if (stream && limit >= kStreamStep)
+            out.needsData = false;
+        if (out.needsData)
+            out.wanted = stream ? next : wantedOfOther(size, gaps);
+        else
+            out.wanted.clear();
         return out;
     }
-    out.wanted.clear();
+    out.wanted = opened ? ArchiveGaps() : next;
     out.typeName = reader.formatName();
     for (int i = 0; i < reader.entryCount(); ++i) {
-        if (reader.entryName(i) == QLatin1String("."))
-            continue;   // an ISO's root directory lists itself
+        if (reader.entryName(i) == QLatin1String(".") || reader.entryName(i) == QLatin1String("./"))
+            continue;   // the root directory lists itself
         ArchiveListing::Row row;
         row.name = reader.entryName(i);
         row.directory = reader.entryIsDir(i);
         row.size = reader.entrySize(i);
-        row.attributes = row.directory ? QStringLiteral("D") : QString();
+        row.complete = reader.entryComplete(i);
+        QStringList marks;
+        if (row.directory)
+            marks << QStringLiteral("D");
+        if (!row.complete)
+            marks << QStringLiteral("M");
+        row.attributes = marks.join(u',');
         row.modified = reader.entryMtime(i);
         out.rows.append(row);
         out.fileCount += !row.directory;
     }
     if (reader.hasEncryptedEntries())
         out.marks << ArchiveListing::kPassword;
-    out.status = gaps.isEmpty() && !device.stopped() ? Status::Scanned : Status::Incomplete;
+    out.status = opened && gaps.isEmpty() && !device.stopped() ? Status::Scanned : Status::Incomplete;
     return out;
 }
 

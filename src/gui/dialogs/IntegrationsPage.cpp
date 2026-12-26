@@ -4,13 +4,17 @@
 
 #include "dialogs/IntegrationsPage.h"
 
+#include "app/IpcClient.h"
 #include "dialogs/RememberedSizeDialog.h"
 #include "prefs/Preferences.h"
 #include "IpcMessage.h"
+#include "IpcProtocol.h"
+#include "utils/ArgStr.h"
 
 #include <QCborArray>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -18,9 +22,12 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
+#include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -99,8 +106,9 @@ private:
 
 } // namespace
 
-IntegrationsPage::IntegrationsPage(QWidget* parent)
+IntegrationsPage::IntegrationsPage(IpcClient* ipc, QWidget* parent)
     : QWidget(parent)
+    , m_ipc(ipc)
 {
     auto* layout = new QVBoxLayout(this);
 
@@ -147,6 +155,33 @@ IntegrationsPage::IntegrationsPage(QWidget* parent)
     buttons->addStretch();
     arrLayout->addLayout(buttons);
     layout->addWidget(arrGroup);
+
+    // --- what the feed is doing ---
+    m_statusGroup = new QGroupBox(tr("Feed for Sonarr and Radarr"), this);
+    auto* statusLayout = new QVBoxLayout(m_statusGroup);
+    auto* statusRow = new QHBoxLayout;
+    m_statusLabel = new QLabel(m_statusGroup);
+    m_statusLabel->setWordWrap(true);
+    statusRow->addWidget(m_statusLabel, 1);
+    m_pollBtn = new QPushButton(tr("Run now"), m_statusGroup);
+    m_pollBtn->setToolTip(tr("Read the Wanted lists now. The titles are then searched on Kad one after "
+                             "another, those searched longest ago first."));
+    statusRow->addWidget(m_pollBtn, 0, Qt::AlignTop);
+    statusLayout->addLayout(statusRow);
+    m_statusList = new QTreeWidget(m_statusGroup);
+    m_statusList->setRootIsDecorated(false);
+    m_statusList->setUniformRowHeights(true);
+    m_statusList->setHeaderLabels({tr("Title"), tr("Year / episodes"), tr("Source"), tr("Last searched"), tr("Hits")});
+    m_statusList->setColumnWidth(0, 180);
+    m_statusList->setColumnWidth(1, 140);
+    m_statusList->setMinimumHeight(120);
+    statusLayout->addWidget(m_statusList);
+    m_statusGroup->hide();
+    layout->addWidget(m_statusGroup);
+    m_statusTimer = new QTimer(this);
+    m_statusTimer->setInterval(5000);
+    connect(m_statusTimer, &QTimer::timeout, this, &IntegrationsPage::requestStatus);
+    connect(m_pollBtn, &QPushButton::clicked, this, &IntegrationsPage::pollNow);
 
     // --- Gluetun ---
     // ToDo: Gluetun UI hidden for now, maybe later. gluetun* prefs stay in preferences.yml
@@ -227,8 +262,10 @@ void IntegrationsPage::load(const QCborMap& prefs)
     m_gluetunTargetCombo->setCurrentIndex(
         prefs.value(QStringLiteral("gluetunPortTarget")).toString() == QLatin1StringView("bt") ? 1 : 0);
 #endif
+    m_statusGroup->setVisible(m_ipc && prefs.value(QStringLiteral("indexerEnhanceFeed")).toBool(true));
     updateHint();
     updateEnabled();
+    requestStatus();
 }
 
 void IntegrationsPage::appendTo(IpcMessage& req) const
@@ -256,8 +293,100 @@ void IntegrationsPage::appendTo(IpcMessage& req) const
 }
 
 // ---------------------------------------------------------------------------
+// protected
+// ---------------------------------------------------------------------------
+
+void IntegrationsPage::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    m_statusTimer->start();
+    requestStatus();
+}
+
+void IntegrationsPage::hideEvent(QHideEvent* event)
+{
+    m_statusTimer->stop();
+    QWidget::hideEvent(event);
+}
+
+// ---------------------------------------------------------------------------
 // private
 // ---------------------------------------------------------------------------
+
+void IntegrationsPage::requestStatus()
+{
+    if (!m_ipc || !m_ipc->isConnected() || !m_statusGroup->isVisible())
+        return;
+    m_ipc->sendRequest(IpcMessage(Ipc::IpcMsgType::GetArrFeedStatus),
+                       [self = QPointer<IntegrationsPage>(this)](const IpcMessage& resp) {
+        if (self && resp.isValid() && resp.fieldBool(0))
+            self->showStatus(resp.fieldMap(1));
+    });
+}
+
+void IntegrationsPage::showStatus(const QCborMap& status)
+{
+    const auto timeText = [](qint64 secs) {
+        return secs > 0 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(secs), QLocale::ShortFormat)
+                        : tr("not yet");
+    };
+    const bool on = status.value(QStringLiteral("on")).toBool();
+    QStringList lines;
+    if (!on) {
+        lines << tr("Off. It needs the switch above, an instance and a time to read its Wanted list.");
+    } else {
+        for (const QCborValue& v : status.value(QStringLiteral("sources")).toArray()) {
+            const QCborMap s = v.toMap();
+            const QString name = s.value(QStringLiteral("name")).toString();
+            const QString error = s.value(QStringLiteral("error")).toString();
+            const QString when = timeText(s.value(QStringLiteral("lastPolled")).toInteger());
+            lines << (error.isEmpty()
+                          ? tr("%1: %2 wanted, read: %3").arg(argStr(name), argStr(s.value(QStringLiteral("wanted")).toInteger()), argStr(when))
+                          : tr("%1: failed, %2 (%3)").arg(argStr(name), argStr(error), argStr(when)));
+        }
+        lines << tr("Releases in the feed: %1").arg(status.value(QStringLiteral("feedRows")).toInteger());
+        if (!status.value(QStringLiteral("kad")).toBool())
+            lines << tr("Waiting for Kad: the titles are searched there only.");
+    }
+    m_statusLabel->setText(lines.join(u'\n'));
+    m_pollBtn->setEnabled(on && !status.value(QStringLiteral("polling")).toBool());
+
+    const QCborArray titles = status.value(QStringLiteral("titles")).toArray();
+    // updated in place: scroll position and selection stay
+    while (m_statusList->topLevelItemCount() > titles.size())
+        delete m_statusList->takeTopLevelItem(m_statusList->topLevelItemCount() - 1);
+    for (int i = 0; i < int(titles.size()); ++i) {
+        const QCborMap t = titles.at(i).toMap();
+        QTreeWidgetItem* item = m_statusList->topLevelItem(i);
+        if (!item) {
+            item = new QTreeWidgetItem(m_statusList);
+            item->setTextAlignment(4, Qt::AlignRight | Qt::AlignVCenter);
+        }
+        const qint64 searched = t.value(QStringLiteral("searched")).toInteger();
+        const bool searching = t.value(QStringLiteral("searching")).toBool();
+        item->setText(0, t.value(QStringLiteral("title")).toString());
+        item->setText(1, t.value(QStringLiteral("detail")).toString());
+        item->setText(2, t.value(QStringLiteral("source")).toString());
+        item->setText(3, searching ? tr("searching...") : timeText(searched));
+        item->setText(4, searched > 0 && !searching ? QString::number(t.value(QStringLiteral("hits")).toInteger())
+                                                    : QString());
+    }
+}
+
+void IntegrationsPage::pollNow()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    m_pollBtn->setEnabled(false);
+    m_ipc->sendRequest(IpcMessage(Ipc::IpcMsgType::PollArrWanted),
+                       [self = QPointer<IntegrationsPage>(this)](const IpcMessage& resp) {
+        if (!self)
+            return;
+        if (resp.isValid() && !resp.fieldBool(0))
+            self->m_statusLabel->setText(resp.fieldString(1));
+        self->requestStatus();
+    });
+}
 
 void IntegrationsPage::fillTable()
 {

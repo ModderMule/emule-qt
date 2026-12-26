@@ -217,25 +217,26 @@ QList<TransferNet> rowNetworks(const DownloadRow& d)
 QList<TransferNet> ownNetworks(const DownloadRow& d)
 {
     const TransferNet ed3k = d.ed3kKey == QLatin1String("Anonymous") ? TransferNet::Ed3kAnon : TransferNet::Ed3k;
-    if (!d.isEd3k())
-        return d.jointEd3k ? QList{TransferNet::Ed2k, ed3k} : QList{TransferNet::Ed2k};
     QList<TransferNet> nets;
+    if (!d.isEd3k()) {
+        nets << TransferNet::Ed2k;
+        if (d.jointEd3k) {
+            nets << ed3k;
+            appendNetworks(nets, d.ed3kAliasNets);   // jobs of other networks with the same file
+        }
+        return nets;
+    }
     // single transfer mode: the job's own network, ed3k once joined
     if (d.isNetworkJob()) {
         if (const auto own = transferNetOf(ed3kJoinOf(d.ed3kNetwork)))
             nets << *own;
         if (d.ed3kJoined)
             nets << ed3k;
+        appendNetworks(nets, d.ed3kAliasNets);
         return nets;
     }
     nets << ed3k;
-    if (d.ed3kAliasNets.contains(QLatin1String("ed2k")))
-        nets << TransferNet::Ed2k;
-    for (const Ed3kJoin j : {Ed3kJoin::Torrent, Ed3kJoin::Usenet, Ed3kJoin::Hoster})
-        if (const auto net = transferNetOf(j); net && std::ranges::any_of(d.ed3kAliasNets, [j](const QString& tag) {
-                return ed3kJoinOf(tag) == j;
-            }))
-            nets << *net;
+    appendNetworks(nets, d.ed3kAliasNets);
     return nets;
 }
 

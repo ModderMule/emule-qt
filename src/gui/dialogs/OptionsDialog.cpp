@@ -1005,7 +1005,7 @@ void OptionsDialog::setupPages()
     addPage(PageBtI2p,          new QWidget(this));
 #endif
     addPage(PageEd3kExtended,   m_ed3kPages->extendedPage());
-    m_integrationsPage = new IntegrationsPage(this);
+    m_integrationsPage = new IntegrationsPage(m_ipc, this);
     connect(m_integrationsPage, &IntegrationsPage::changed, this, &OptionsDialog::markDirty);
     addPage(PageIntegrations,   m_integrationsPage);
     addPage(PageUsenetExtended, m_usenetExtendedPage);   // built by createUsenetPage()
@@ -5546,7 +5546,8 @@ QWidget* OptionsDialog::createFeedsPage()
     m_feedNetworkCombo->setToolTip(
         tr("Where this feed's releases are queued. Detection reads magnet links, "
            ".torrent links and the enclosure type; pick BitTorrent for a tracker "
-           "feed that gives none of these."));
+           "feed that gives none of these.\n\nWith Usenet or BitTorrent picked, "
+           "ed2k and ed3k links are not read."));
     form->addRow(tr("Network:"), m_feedNetworkCombo);
 
     m_feedAcceptEdit = new QLineEdit(details);
@@ -5636,8 +5637,28 @@ QWidget* OptionsDialog::createFeedsPage()
     form->addRow(QString(), checkRow);
 
     mainLayout->addWidget(details);
+
+    // -- For every feed -----------------------------------------------------
+    auto* common = new QGroupBox(tr("All feeds"), page);
+    auto* commonLayout = new QVBoxLayout(common);
+    m_feedFileLinksCheck = new QCheckBox(tr("Read ed2k and ed3k links"), common);
+    m_feedFileLinksCheck->setToolTip(
+        tr("An RSS address can also list ed2k and ed3k file links, as the link of an "
+           "entry or in its text. They are queued like the feed's other releases. "
+           "Entries with an NZB or a torrent keep using that."));
+    commonLayout->addWidget(m_feedFileLinksCheck);
+    m_feedEnhanceCheck = new QCheckBox(tr("Enhance feed data for Sonarr and Radarr"), common);
+    m_feedEnhanceCheck->setToolTip(
+        tr("Helps Sonarr and Radarr recognise eD2K files: adds the IMDb id when the name "
+           "clearly fits, offers a file's other names as releases of their own, and moves "
+           "the year of a movie next to its title. The Integrations page then also shows "
+           "what is being searched."));
+    commonLayout->addWidget(m_feedEnhanceCheck);
+    mainLayout->addWidget(common);
     mainLayout->addStretch();
 
+    for (QCheckBox* check : {m_feedFileLinksCheck, m_feedEnhanceCheck})
+        connect(check, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_feedTable, &QTreeWidget::currentItemChanged, this,
             [this](QTreeWidgetItem* current, QTreeWidgetItem*) {
         applyFeedDetails();
@@ -8719,6 +8740,10 @@ void OptionsDialog::saveSettings()
         req.append(static_cast<qint64>(m_indexerTimeoutSpin->value()));
         req.append(QStringLiteral("indexerCapsRefreshDays"));
         req.append(static_cast<qint64>(m_indexerCapsRefreshSpin->value()));
+        req.append(QStringLiteral("indexerEnhanceFeed"));
+        req.append(m_feedEnhanceCheck->isChecked());
+        req.append(QStringLiteral("indexerFeedFileLinks"));
+        req.append(m_feedFileLinksCheck->isChecked());
 
 #ifdef EMULE_HAVE_BITTORRENT
         // BitTorrent page
@@ -9822,6 +9847,8 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
         static_cast<int>(prefs.value(QStringLiteral("indexerTimeoutSeconds")).toInteger(30)));
     m_indexerCapsRefreshSpin->setValue(
         static_cast<int>(prefs.value(QStringLiteral("indexerCapsRefreshDays")).toInteger(7)));
+    m_feedEnhanceCheck->setChecked(prefs.value(QStringLiteral("indexerEnhanceFeed")).toBool(true));
+    m_feedFileLinksCheck->setChecked(prefs.value(QStringLiteral("indexerFeedFileLinks")).toBool(true));
 
 #ifdef EMULE_HAVE_BITTORRENT
     // BitTorrent page. Defaults stand in for an older daemon without the keys.

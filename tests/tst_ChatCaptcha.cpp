@@ -9,6 +9,7 @@
 #include "net/ClientReqSocket.h"
 #include "net/Packet.h"
 #include "prefs/Preferences.h"
+#include "utils/LocalCaptchaOcr.h"
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
 
@@ -136,6 +137,9 @@ private slots:
     void hugeDeclaredDimensionsAreRejectedBeforeDecode();
     void message_lengthMustMatchThePacket();
     void message_isCutAtTheClientLimit();
+#ifdef EMULE_HAVE_LOCAL_OCR
+    void localOcr_answersOwnChallenges();
+#endif
 
 private:
     std::unique_ptr<QTemporaryDir> m_tmpDir;
@@ -350,5 +354,32 @@ void tst_ChatCaptcha::message_isCutAtTheClientLimit()
 
 // Without a GUI application on purpose: that is how the daemon runs, and drawing the
 // captcha must not need one.
+#ifdef EMULE_HAVE_LOCAL_OCR
+// The local OCR (docs/local-captcha-ocr.local.md) reads our own challenge off the wire
+// and answers it through the chat; a right answer releases the held message.
+void tst_ChatCaptcha::localOcr_answersOwnChallenges()
+{
+    QVERIFY(LocalCaptchaOcr::available());
+    constexpr int kCount = 50;
+    int released = 0;
+    for (int i = 0; i < kCount; ++i) {
+        ChatPeer p;
+        QVERIFY(p.sock.say(QStringLiteral("hello there")));
+        const auto challenges = p.sock.all(OP_CHATCAPTCHAREQ);
+        QCOMPARE(challenges.size(), size_t(1));
+        QString error;
+        const QString answer = LocalCaptchaOcr::solve(challenges.front().mid(1), &error);
+        QVERIFY2(answer.size() == 4, qPrintable(answer + u' ' + error));
+        QVERIFY(p.sock.say(answer));
+        if (p.shown.count() == 1)
+            ++released;
+    }
+    qInfo().noquote() << QStringLiteral("own challenges answered: %1/%2").arg(released).arg(kCount);
+    // benchmark: CNN 9x %, ddddocr 56 % of 300; floors well under them
+    const int floor = LocalCaptchaOcr::chatModel() ? 85 : 35;
+    QVERIFY2(released * 100 >= kCount * floor, qPrintable(QString::number(released)));
+}
+#endif
+
 QTEST_GUILESS_MAIN(tst_ChatCaptcha)
 #include "tst_ChatCaptcha.moc"

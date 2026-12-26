@@ -17,9 +17,13 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
+class QGroupBox;
+class QTimer;
 class QTreeWidget;
 
 namespace eMule {
+
+class IpcClient;
 
 namespace Ipc {
 class IpcMessage;
@@ -29,7 +33,7 @@ class IntegrationsPage : public QWidget {
     Q_OBJECT
 
 public:
-    explicit IntegrationsPage(QWidget* parent);
+    IntegrationsPage(IpcClient* ipc, QWidget* parent);
 
     /// From the GetPreferences map (arr*, gluetun*, webServerPort). Signals stay quiet.
     void load(const QCborMap& prefs);
@@ -39,12 +43,25 @@ public:
 signals:
     void changed();
 
+protected:
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
+
 private:
+    void requestStatus();
+    void showStatus(const QCborMap& status);
+    void pollNow();
     void fillTable();
     void editInstance(int row);
     void updateEnabled();
     void updateHint();
 
+    IpcClient* m_ipc;
+    QTimer* m_statusTimer = nullptr;       ///< runs while the page shows
+    QGroupBox* m_statusGroup = nullptr;    ///< only with indexerEnhanceFeed
+    QLabel* m_statusLabel = nullptr;
+    QTreeWidget* m_statusList = nullptr;
+    QPushButton* m_pollBtn = nullptr;
     QCheckBox* m_arrCheck = nullptr;
     QLabel* m_arrHint = nullptr;
     QSpinBox* m_waitSpin = nullptr;

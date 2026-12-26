@@ -63,7 +63,7 @@ public:
     };
     struct GrabResult {
         bool ok = false;
-        QString target;          ///< "usenet", "torrent"; empty when nothing was added
+        QString target;          ///< "usenet", "torrent", "ed2k", "ed3k"; empty when nothing was added
         QString id;              ///< Usenet item or torrent id
         QString error;
         int usenetOutcome = -1;  ///< UsenetWebAddOutcome when target is "usenet"

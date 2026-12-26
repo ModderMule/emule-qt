@@ -3,7 +3,8 @@
 /// @file ChatNetwork.h
 /// @brief What the Messages panel asks of a friend's network: eD2K (IPC 170-176) or ed3k
 /// (IPC 1001-1009, 1270). The panel's chat tabs, history and cues are one code for both; only
-/// these calls differ. A chat is keyed by FriendRow::hash (MD4 hex, or "ed3k:<node>").
+/// these calls differ. A chat is keyed by FriendRow::hash (MD4 hex, "ip:<addr>|<port>"
+/// while an eD2K friend's hash is unknown, or "ed3k:<node>").
 
 #include "controls/FriendListModel.h"
 
@@ -52,7 +53,7 @@ protected:
     IpcClient* m_ipc = nullptr;
 };
 
-/// eD2K: SendChatMessage, EndChatSession, RemoveFriend, SetFriendSlot, RenameFriend, GetFriends.
+/// eD2K: SendChatMessage (SendFriendMessage by address), EndChatSession, RemoveFriend, SetFriendSlot, RenameFriend, GetFriends.
 class Ed2kChatNetwork final : public ChatNetwork {
 public:
     using ChatNetwork::ChatNetwork;

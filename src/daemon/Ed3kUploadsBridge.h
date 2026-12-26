@@ -12,6 +12,7 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <optional>
@@ -100,6 +101,9 @@ void appendNetworkUploading(QCborArray& uploading);
 /// Whether job @p owner of the torrent/usenet/hoster join @p tag is joined with ed3k
 /// (Ed3kJoinBase::joinedAt); false while the join is not started or ed3k is off.
 [[nodiscard]] bool jobJoined(const QString& tag, const QString& owner);
+/// Tags of the other networks ("ed2k", "torrent", "usenet", "hoster") that have a file of job
+/// @p owner too (Ed3kJoinBase::otherNetworksAt, read at most every 5 s): Networks columns.
+[[nodiscard]] QStringList otherNetworks(const QString& tag, const QString& owner);
 
 } // namespace Ed3kUploadsBridge
 } // namespace eMule

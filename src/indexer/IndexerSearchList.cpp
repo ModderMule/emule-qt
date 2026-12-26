@@ -280,6 +280,10 @@ void IndexerSearchList::grab(quint32 searchId, const QString& resultId, GrabCall
         const IndexerSearch* search = *it;
         const IndexerResult* result = search->find(resultId);
         if (result && search->isFeed()) {
+            if (!result->fileLink.isEmpty()) {
+                deliverFileLink(*result, std::move(done));
+                return;
+            }
             // a URL feed has no account; its links carry their own credentials
             const IndexerConfig* owner = accountNamed(result->indexerName);
             fetchGrab(owner ? owner->timeoutMs : thePrefs.indexerTimeoutSeconds() * 1000, resultId,
@@ -304,6 +308,10 @@ void IndexerSearchList::grab(quint32 searchId, const QString& resultId, GrabCall
     const auto cached = m_grabCache.constFind(resultId);
     if (cached == m_grabCache.constEnd()) {
         if (const IndexerResult* row = theIndexerFeeds ? theIndexerFeeds->itemById(resultId) : nullptr) {
+            if (!row->fileLink.isEmpty()) {
+                deliverFileLink(*row, std::move(done));
+                return;
+            }
             const IndexerConfig* owner = accountNamed(row->indexerName);
             fetchGrab(owner ? owner->timeoutMs : thePrefs.indexerTimeoutSeconds() * 1000, resultId,
                       row->downloadUrl, row->magnetUrl, row->title, row->password, std::move(done));
@@ -458,6 +466,13 @@ const IndexerConfig* IndexerSearchList::accountNamed(const QString& displayName)
         return a.displayName() == displayName;
     });
     return it == m_accounts.cend() ? nullptr : &*it;
+}
+
+void IndexerSearchList::deliverFileLink(const IndexerResult& row, GrabCallback done)
+{
+    QTimer::singleShot(0, this, [link = row.fileLink.toUtf8(), name = row.title, done = std::move(done)] {
+        done(true, link, name, {}, {});
+    });
 }
 
 void IndexerSearchList::fetchGrab(int timeoutMs, const QString& resultId, const QUrl& url,

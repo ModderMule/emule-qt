@@ -2,6 +2,10 @@
 /// @brief Tests for archive/ArchiveRecovery — ZIP/RAR recovery from partial downloads.
 
 #include "TestHelpers.h"
+#include "ArchiveFixtures.h"
+#include "archive/ArchiveReader.h"
+#include <QDir>
+#include <QRandomGenerator>
 #include "archive/ArchiveRecovery.h"
 #include "files/PartFile.h"
 
@@ -34,6 +38,8 @@ private slots:
     void recoverToCopy_readsThePartOfADownload();
     void recoverACE_keepsTheBlocksThatArrived();
     void recoverZip_stepsOverHolesAndJunk();
+    void recoverFile_tarAnd7z_data();
+    void recoverFile_tarAnd7z();
 };
 
 void tst_ArchiveRecovery::isFilled_fullRange()
@@ -498,6 +504,64 @@ void tst_ArchiveRecovery::recoverZip_stepsOverHolesAndJunk()
         QVERIFY(qsizetype(off) + 4 <= rebuilt.size());
         QCOMPARE(rebuilt.mid(off, 4), QByteArray("PK\x03\x04", 4));
     }
+}
+
+void tst_ArchiveRecovery::recoverFile_tarAnd7z_data()
+{
+    QTest::addColumn<QByteArray>("archive");
+    QTest::addColumn<quint64>("holeStart");
+    QTest::addColumn<quint64>("holeEnd");
+    QTest::addColumn<QString>("copyName");
+    QTest::addColumn<QStringList>("whole");
+
+    QList<eMule::testing::TarMember> members;
+    for (int i = 0; i < 4; ++i) {
+        QByteArray noise(200'000, char(0));
+        for (char& c : noise)
+            c = char(QRandomGenerator::global()->generate());
+        members.append({"dir/f" + QByteArray::number(i), noise});
+    }
+    const QByteArray tar = eMule::testing::makeTar(members);
+    QTest::newRow("tar, a hole in the second") << tar << quint64(300'000) << quint64(310'000) << "x-rec.tar"
+        << QStringList{QStringLiteral("dir/f0"), QStringLiteral("dir/f2"), QStringLiteral("dir/f3")};
+    QTest::newRow("tgz, up to the hole") << eMule::testing::gzipped(tar) << quint64(500'000) << quint64(510'000)
+        << "x-rec.tar" << QStringList{QStringLiteral("dir/f0"), QStringLiteral("dir/f1")};
+    QTest::newRow("7z") << eMule::testing::sevenZipOfThree() << quint64(150) << quint64(160) << "x-rec.7z"
+        << QStringList{QStringLiteral("d/a.txt"), QStringLiteral("d/empty"), QStringLiteral("d/sub/b.txt")};
+}
+
+// What arrived whole comes out of the copy, as the Extract button does it
+void tst_ArchiveRecovery::recoverFile_tarAnd7z()
+{
+    QFETCH(QByteArray, archive);
+    QFETCH(quint64, holeStart);
+    QFETCH(quint64, holeEnd);
+    QFETCH(QString, copyName);
+    QFETCH(QStringList, whole);
+    eMule::testing::TempDir tmpDir;
+    const QString srcPath = tmpDir.filePath(QStringLiteral("005.part"));
+    QFile src(srcPath);
+    QVERIFY(src.open(QIODevice::WriteOnly));
+    archive.replace(qsizetype(holeStart), qsizetype(holeEnd - holeStart + 1), QByteArray(qsizetype(holeEnd - holeStart + 1), char(0)));
+    src.write(archive);
+    src.close();
+
+    const auto size = static_cast<uint64>(archive.size());
+    const QString out = ArchiveRecovery::recoverFile(srcPath, {{0, holeStart - 1}, {holeEnd + 1, size - 1}}, size,
+                                                     QString(), QStringLiteral("x"));
+    QCOMPARE(QFileInfo(out).fileName(), copyName);
+    ArchiveReader reader;
+    QVERIFY(reader.open(out));
+    reader.setEntryFilter([&whole](const QString& path) { return whole.contains(path); });
+    const QString dir = tmpDir.filePath(QStringLiteral("out"));
+    QVERIFY2(reader.extractAll(dir), qPrintable(reader.lastError()));
+    QVERIFY(reader.failedFiles().isEmpty());
+    QStringList got;
+    for (const QString& path : reader.extractedFiles())
+        got << QDir(dir).relativeFilePath(path);
+    got.sort();
+    QCOMPARE(got, whole);
+    QVERIFY(ArchiveRecovery::recoverFile(srcPath, {{0, 20}}, size, QString(), QStringLiteral("y")).isEmpty());
 }
 
 QTEST_MAIN(tst_ArchiveRecovery)

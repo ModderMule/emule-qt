@@ -193,7 +193,7 @@ void Ed3kTorrentJoin::stop()
         for (auto& [piece, done] : j->waiting)
             done(false);
         j->waiting.clear();
-        discardMemberWrites(*j);   // the files are libtorrent's alone now
+        discardMemberWrites(*j, /*atStop*/ true);   // the files are libtorrent's alone now
     }
     closeAll();
     m_joins.clear();
@@ -770,8 +770,8 @@ void Ed3kTorrentJoin::dropJoin(const QString& id, bool keepBlob)
             done(false);
         stopDownloads(id);
         endSetSearches(id);
-        // queued blocks would make the files anew (a removed torrent)
-        discardMemberWrites(*it->second);
+        // queued blocks would make the files anew (a removed torrent); kept: a settings save
+        discardMemberWrites(*it->second, /*atStop*/ keepBlob);
         m_joins.erase(it);
     }
     dropDirty(id);
@@ -1101,20 +1101,25 @@ void Ed3kTorrentJoin::onMemberHashed(const QString& id, int index, quint64 gener
         // gone from disk (deleted or moved behind libtorrent's back): no retries, one summary
         // line per torrent; the next start or a BT recheck tries again
         const QString path = memberPath(*j, index);
-        if (!QFileInfo::exists(path)) {
-            if (j->missing++ == 0) {
-                j->firstMissing = path;
-                QTimer::singleShot(kMissingLogMs, this, [this, id] { logMissing(id); });
+        askExists(path, [this, id, index, generation, path](bool there) {
+            Join* now = findJoin(id);
+            if (!now || std::size_t(index) >= now->members.size() || now->members[std::size_t(index)].generation != generation)
+                return;
+            if (!there) {
+                if (now->missing++ == 0) {
+                    now->firstMissing = path;
+                    QTimer::singleShot(kMissingLogMs, this, [this, id] { logMissing(id); });
+                }
+                return;
             }
-            return;
-        }
-        // was: ToDo: hash again later (done: after kRehashMs, and at the next start in ensureJoin)
-        logWarning(QStringLiteral("cannot hash member %1 of \"%2\" (%3)").arg(index).arg(name(id), path));
-        if (++m.rehashTries < kRehashTries)
-            QTimer::singleShot(kRehashMs, this, [this, id, index] {
-                if (const auto tm = member(id, index); tm && tm->status == ffi::MemberStatus::Complete)
-                    onMemberComplete(id, index);
-            });
+            // was: ToDo: hash again later (done: after kRehashMs, and at the next start in ensureJoin)
+            logWarning(QStringLiteral("cannot hash member %1 of \"%2\" (%3)").arg(index).arg(name(id), path));
+            if (++now->members[std::size_t(index)].rehashTries < kRehashTries)
+                QTimer::singleShot(kRehashMs, this, [this, id, index] {
+                    if (const auto tm = member(id, index); tm && tm->status == ffi::MemberStatus::Complete)
+                        onMemberComplete(id, index);
+                });
+        });
         return;
     }
     m.hashes = hashed->hashes;
@@ -1542,11 +1547,13 @@ void Ed3kTorrentJoin::logMissing(const QString& id)
     j->firstMissing.clear();
 }
 
-void Ed3kTorrentJoin::discardMemberWrites(const Join& j)
+void Ed3kTorrentJoin::discardMemberWrites(const Join& j, bool atStop)
 {
     for (std::size_t i = 0; i < j.members.size(); ++i)
-        if (!j.members[i].writing.empty())
-            discardBlockWrites(memberPath(j, int(i)));
+        if (!j.members[i].writing.empty()) {
+            const QString path = memberPath(j, int(i));
+            atStop ? dropBlockWritesAtStop(path) : discardBlockWrites(path);
+        }
 }
 
 void Ed3kTorrentJoin::blockWritten(const QString& id, int index, std::uint64_t offset, std::uint32_t size, const QString& path,

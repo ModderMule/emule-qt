@@ -466,6 +466,16 @@ void answer(const IpcMessage& msg, ed3k::Ed3kDownloads& d, const std::function<v
 using WantsRow = std::function<bool(const QString& key, size_t stamp, bool busy)>;
 
 /// Every row of the list (GetEd3kDownloads) that @p wants takes.
+/// the node waits, or the temp dirs are still read (a sleeping disk): rows may be missing
+bool starting()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_downloads && (s_downloads->isStarting() || (s_downloads->isStarted() && s_downloads->metsLoading())))
+        return true;
+#endif
+    return Ed3kBridge::nodeStarting;
+}
+
 QCborArray rowsToCbor(const WantsRow& wants, [[maybe_unused]] bool& running, bool allNetworks = false)
 {
     QCborArray list;
@@ -1010,7 +1020,8 @@ QCborMap listToCbor()
 {
     bool running = false;
     const QCborArray rows = rowsToCbor([](const QString&, size_t, bool) { return true; }, running);
-    return QCborMap{{QStringLiteral("running"), running}, {QStringLiteral("downloads"), rows}};
+    return QCborMap{{QStringLiteral("running"), running}, {QStringLiteral("starting"), starting()},
+                    {QStringLiteral("downloads"), rows}};
 }
 
 QCborMap changesToCbor(RowDelta<QString>& delta, uint64 since, qint64 nowMs, bool allNetworks)
@@ -1022,6 +1033,7 @@ QCborMap changesToCbor(RowDelta<QString>& delta, uint64 since, qint64 nowMs, boo
         allNetworks);
     QCborMap reply = delta.end(rows);
     reply.insert(QStringLiteral("running"), running);
+    reply.insert(QStringLiteral("starting"), starting());
     return reply;
 }
 

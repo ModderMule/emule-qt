@@ -16,8 +16,10 @@
 #include "files/KnownFileList.h"
 #include "files/SharedFileList.h"
 #include "prefs/Preferences.h"
+#include "transfer/DownloadQueue.h"
 
 #include <QCborMap>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QSignalSpy>
@@ -54,6 +56,7 @@ private slots:
     void loginFailuresCountPerTunnelNode();
     void storedIndexerKeyStaysWithItsAddress();
     void storedServerPasswordStaysWithItsHost();
+    void feedFileLinkIsAddedUnlessKnown();
 
 private:
     /// Runs one request, waits for its reply
@@ -406,6 +409,41 @@ void tst_IpcStream::storedServerPasswordStaysWithItsHost()
     stored.tlsMode = NntpTlsMode::None;
     thePrefs.setUsenetServers({stored});
     QCOMPARE(UsenetBridge::storedServerPassword(stored), stored.pass);
+}
+
+/// A feed's ed2k link through the real queue: new ones are added, anything known is not.
+void tst_IpcStream::feedFileLinkIsAddedUnlessKnown()
+{
+    const QString temp = m_dir.filePath(QStringLiteral("temp"));
+    QVERIFY(QDir().mkpath(temp));
+    const QStringList savedTemp = thePrefs.tempDirs();
+    thePrefs.setTempDirs({temp});
+    DownloadQueue queue;
+    theApp.downloadQueue = &queue;
+    const auto restore = qScopeGuard([&savedTemp] {
+        theApp.downloadQueue = nullptr;
+        thePrefs.setTempDirs(savedTemp);
+    });
+    using Outcome = FileLinkAdd::Outcome;
+    const auto linkFor = [](const QString& hash) {
+        return QStringLiteral("ed2k://|file|new.bin|1000|%1|/").arg(hash);
+    };
+
+    const QString fresh(32, u'7');
+    const FileLinkAdd added = addFileLink(linkFor(fresh), 0, true, /*automatic*/ true);
+    QVERIFY2(added.outcome == Outcome::Added, qPrintable(added.error));
+    QCOMPARE(added.id, fresh);
+    QCOMPARE(queue.fileCount(), 1);
+    QVERIFY(addFileLink(linkFor(fresh), 0, true, true).outcome == Outcome::AlreadyHave);
+    QVERIFY(addFileLink(linkFor(m_hashHex), 0, true, true).outcome == Outcome::AlreadyHave);   // shared
+
+    // cancelled once: a feed leaves it, a click brings it back
+    const QString cancelled(32, u'8');
+    m_known->addCancelledFileID(reinterpret_cast<const uint8*>(QByteArray::fromHex(cancelled.toLatin1()).constData()));
+    QVERIFY(addFileLink(linkFor(cancelled), 0, true, true).outcome == Outcome::AlreadyHave);
+    QCOMPARE(queue.fileCount(), 1);
+    QVERIFY(addFileLink(linkFor(cancelled), 0, true, false).outcome == Outcome::Added);
+    QVERIFY(addFileLink(QStringLiteral("ed2k://|file|x|"), 0, true, true).outcome == Outcome::Invalid);
 }
 
 QTEST_GUILESS_MAIN(tst_IpcStream)

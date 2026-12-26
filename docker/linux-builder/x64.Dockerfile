@@ -16,7 +16,7 @@ ENV DEBIAN_FRONTEND=noninteractive CC=gcc-12 CXX=g++-12 CARGO_TARGET_X86_64_UNKN
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl file git squashfs-tools binutils \
         gcc-12 g++-12 make perl ninja-build pkg-config \
-        python3 python3-pip python3-venv protobuf-compiler zlib1g-dev \
+        python3 python3-pip python3-venv protobuf-compiler zlib1g-dev liblzma-dev libbz2-dev \
         libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev \
         libdbus-1-dev libglib2.0-dev libpulse-dev libva-dev \
         libfontconfig1-dev libfreetype6-dev \

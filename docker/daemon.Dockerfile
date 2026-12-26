@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 \
         python3-pip \
         python3-venv \
-        zlib1g-dev \
+        zlib1g-dev liblzma-dev libbz2-dev \
         libssl-dev \
         libboost-dev \
         libglib2.0-dev \
@@ -75,6 +75,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libssl3t64 \
         ca-certificates \
         zlib1g \
+        liblzma5 \
+        libbz2-1.0 \
         libglib2.0-0t64 \
         libdbus-1-3 \
         libpulse0 \

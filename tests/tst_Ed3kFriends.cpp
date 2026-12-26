@@ -9,6 +9,7 @@
 #include "Ed3kSession.h"
 
 #include "IpcProtocol.h"
+#include "prefs/Preferences.h"
 
 #include <QDeadlineTimer>
 #include <QSignalSpy>
@@ -173,6 +174,12 @@ void tst_Ed3kFriends::friendsByLinkAndChatBothWays()
     const QCborArray friends = list.fieldMap(1).value(QStringLiteral("friends")).toArray();
     QCOMPARE(friends.size(), 1);
     const QCborMap row = friends.at(0).toMap();
+    // a paired phone is told from a friend who never confirmed
+    QVERIFY(!row.value(QStringLiteral("paired")).toBool());
+    eMule::thePrefs.setIpcTunnelPeers({QString::fromLatin1(bNode.toHex()) + QStringLiteral(" Phone")});
+    const auto withPhone = ask(IpcMessage(IpcMsgType::GetEd3kFriends, 7)).fieldMap(1).value(QStringLiteral("friends")).toArray();
+    QVERIFY(withPhone.at(0).toMap().value(QStringLiteral("paired")).toBool());
+    eMule::thePrefs.setIpcTunnelPeers({});
     QCOMPARE(row.value(QStringLiteral("name")).toString(), QStringLiteral("Bob"));
     QCOMPARE(row.value(QStringLiteral("node")).toString(), QString::fromLatin1(bNode.toHex()));
     QVERIFY(row.value(QStringLiteral("asking")).toBool());

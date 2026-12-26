@@ -2,6 +2,7 @@
 /// @brief ed3k friends and chat over IPC — implementation.
 
 #include "Ed3kFriendsBridge.h"
+#include "Ed3kBridge.h"
 #include "utils/ArgStr.h"
 
 #include <QCborArray>
@@ -9,6 +10,7 @@
 
 #ifdef EMULE_HAVE_ED3K
 #include "Ed3kFriends.h"
+#include "Ed3kTunnelBridge.h"
 #include "app/AppContext.h"
 #include "friends/FriendList.h"
 #include "prefs/Preferences.h"
@@ -65,6 +67,7 @@ QCborMap friendsToCbor(ed3k::Ed3kFriends& f)
             {QStringLiteral("heldLink"), row.heldLink},
             {QStringLiteral("lastSeen"), row.lastSeen},
             {QStringLiteral("friendSlot"), row.friendSlot},
+            {QStringLiteral("paired"), Ed3kTunnelBridge::isPeer(ed3k::Ed3kFriends::toBytes(row.node.bytes))},
         };
         if (row.addr)
             m.insert(QStringLiteral("addr"), addressText(*row.addr));
@@ -80,6 +83,7 @@ QCborMap friendsToCbor(ed3k::Ed3kFriends& f)
         });
     return QCborMap{
         {QStringLiteral("running"), f.isRunning()},
+        {QStringLiteral("starting"), Ed3kBridge::nodeStarting},
         {QStringLiteral("friends"), list},
         {QStringLiteral("requests"), requests},
     };

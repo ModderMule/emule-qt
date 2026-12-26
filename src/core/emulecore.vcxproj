@@ -182,6 +182,7 @@
     <ClCompile Include="archive\ArchiveVolumeWriter.cpp" />
     <ClCompile Include="archive\ArchiveRecovery.cpp" />
     <ClCompile Include="archive\ArchiveScan.cpp" />
+    <ClCompile Include="archive\SevenZipScan.cpp" />
     <ClCompile Include="archive\ArchiveListing.cpp" />
     <ClCompile Include="archive\ArchiveUnpack.cpp" />
     <ClCompile Include="net\ConnectionChecker.cpp" />
@@ -350,6 +351,10 @@
     <ClCompile Include="utils\FolderList.cpp" />
     <ClCompile Include="utils\FolderMounts.cpp" />
     <ClCompile Include="utils\CandidateName.cpp" />
+    <ClCompile Include="utils\SearchMerge.cpp" />
+    <ClCompile Include="utils\RoomIdentity.cpp" />
+    <ClCompile Include="utils\LocalCaptchaOcr.cpp" />
+    <ClCompile Include="utils\FileTypeNames.cpp" />
     <ClCompile Include="utils\DownloadDiagnosis.cpp" />
     <ClCompile Include="utils\PathUtils.cpp" />
     <ClCompile Include="utils\PerfLog.cpp" />
@@ -493,6 +498,7 @@
     <ClInclude Include="archive\ArchiveVolumeWriter.h" />
     <ClInclude Include="archive\ArchiveRecovery.h" />
     <ClInclude Include="archive\ArchiveScan.h" />
+    <ClInclude Include="archive\SevenZipScan.h" />
     <ClInclude Include="archive\ArchiveListing.h" />
     <ClInclude Include="archive\ArchiveUnpack.h" />
     <ClInclude Include="net\HttpDefaults.h" />
@@ -712,6 +718,12 @@
     <ClInclude Include="utils\FolderList.h" />
     <ClInclude Include="utils\FolderMounts.h" />
     <ClInclude Include="utils\CandidateName.h" />
+    <ClInclude Include="utils\SearchMerge.h" />
+    <ClInclude Include="utils\RoomIdentity.h" />
+    <ClInclude Include="utils\LocalCaptchaOcr.h" />
+    <ClInclude Include="utils\FileTypeNames.h" />
+    <ClInclude Include="utils\Base32.h" />
+    <ClInclude Include="utils\OfficialRooms.h" />
     <ClInclude Include="utils\DownloadDiagnosis.h" />
     <ClInclude Include="utils\PathUtils.h" />
     <ClInclude Include="utils\DiskPool.h" />

@@ -4,8 +4,6 @@
 #include "Ed3kRoomDirectory.h"
 
 #include "Ed3kHide.h"
-#include "Ed3kPlumbing.h"
-#include "Ed3kProto.h"
 #include "Ed3kRooms.h"
 #include "Ed3kSession.h"
 
@@ -13,7 +11,6 @@
 
 #include <QDateTime>
 #include <QPointer>
-#include <QUrl>
 
 #include <algorithm>
 #include <utility>
@@ -27,76 +24,6 @@ namespace {
 QString textOf(QByteArrayView v)
 {
     return QString::fromUtf8(v.data(), v.size());
-}
-
-/// Calls @p onBytes (field, value) and @p onInt (field, value); false: not framed.
-template <typename B, typename I>
-bool readMessage(QByteArrayView data, B onBytes, I onInt)
-{
-    Ed3kProtoReader r(data);
-    while (!r.atEnd()) {
-        std::uint32_t field = 0, wire = 0;
-        if (!r.tag(field, wire))
-            return false;
-        if (wire == 2) {
-            QByteArrayView v;
-            if (!r.bytes(v))
-                return false;
-            onBytes(field, v);
-        } else if (wire == 0) {
-            std::uint64_t v = 0;
-            if (!r.varint(v))
-                return false;
-            onInt(field, v);
-        } else if (!r.skip(wire)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-std::span<const std::uint8_t> spanOf8(QByteArrayView b)
-{
-    return {reinterpret_cast<const std::uint8_t*>(b.data()), std::size_t(b.size())};
-}
-
-/// A RoomEntry (room.md §5.1) the core checked.
-std::optional<Ed3kRoomDirectory::Found> readEntry(QByteArrayView entry)
-{
-    const auto noInt = [](std::uint32_t, std::uint64_t) {};
-    QByteArrayView id, item, body, key, info;
-    if (!readMessage(entry, [&](std::uint32_t f, QByteArrayView v) { f == 1 ? void(id = v) : f == 2 ? void(item = v) : void(); }, noInt)
-        || !readMessage(item, [&](std::uint32_t f, QByteArrayView v) { f == 1 ? void(body = v) : f == 2 ? void(key = v) : void(); }, noInt)
-        || !readMessage(body, [&](std::uint32_t f, QByteArrayView v) { if (f == 1) info = v; }, noInt)
-        || id.isEmpty() || key.size() != 32 || info.isEmpty())
-        return std::nullopt;
-    Ed3kRoomDirectory::Found out;
-    std::uint64_t issued = 0;
-    const bool ok = readMessage(
-        info,
-        [&](std::uint32_t f, QByteArrayView v) {
-            if (f == 3)
-                out.title = textOf(v);
-            else if (f == 4)
-                out.about = textOf(v);
-        },
-        [&](std::uint32_t f, std::uint64_t v) {
-            switch (f) {
-            case 1: out.seq = v; break;
-            case 2: issued = v; break;
-            case 7: out.moderated = v != 0; break;
-            case 9: out.media = v != 0; break;
-            case 13: out.until = v; break;
-            default: break;
-            }
-        });
-    if (!ok)
-        return std::nullopt;
-    out.until = std::min(out.until, issued + Ed3kRooms::kListedS);   // §2.1
-    out.title = out.title.simplified();
-    out.key = QStringLiteral("key=%1&id=%2").arg(base32(spanOf8(key)), base32(spanOf8(id)));
-    out.link = Ed3kRooms::linkWithName(QStringLiteral("ed3k:room?") + out.key, out.title);
-    return out;
 }
 
 } // namespace
@@ -179,22 +106,17 @@ std::vector<Ed3kRoomDirectory::Found> Ed3kRoomDirectory::found() const
         mine.media = r.mediaMax > 0;
         mine.seq = r.infoSeq;
         mine.until = r.listedUntil;
-        mine.link = Ed3kRooms::linkWithName(QStringLiteral("ed3k:room?") + f.key, mine.title);
+        mine.link = roomLinkWithName(QStringLiteral("ed3k:room?") + f.key, mine.title);
         out.push_back(std::move(mine));
     }
-    // the official room: always an entry, the info found or held when there is one
-    const QString officialKey = QString::fromLatin1(kOfficialKey);
-    if (const auto it = std::ranges::find(out, officialKey, &Found::key); it != out.end()) {
-        it->official = true;
-    } else {
-        Found o;
-        o.key = officialKey;
-        o.title = QStringLiteral("eMuleQt official");
-        o.about = QStringLiteral("eMuleQt talk and support");
-        o.moderated = true;
-        o.official = true;
-        const QString link = QStringLiteral("ed3k:room?") + o.key;
-        if (const auto h = held.find(Ed3kRooms::linkIdent(link)); h != held.end()) {
+    // the official rooms: always entries, the info found or held when there is one
+    for (RoomListEntry& official : officialRooms()) {
+        if (const auto it = std::ranges::find(out, official.key, &Found::key); it != out.end()) {
+            it->official = true;
+            continue;
+        }
+        Found o{std::move(official)};
+        if (const auto h = held.find(Ed3kRooms::linkIdent(o.link)); h != held.end()) {
             const Ed3kRooms::Room& r = *h->second;
             o.title = r.title.simplified();
             o.about = r.about;
@@ -202,8 +124,8 @@ std::vector<Ed3kRoomDirectory::Found> Ed3kRoomDirectory::found() const
             o.media = r.mediaMax > 0;
             o.seq = r.infoSeq;
             o.until = r.listedUntil > now ? r.listedUntil : 0;
+            o.link = roomLinkWithName(o.link, o.title);
         }
-        o.link = Ed3kRooms::linkWithName(link, o.title);
         out.push_back(std::move(o));
     }
     return out;
@@ -282,14 +204,8 @@ qint64 Ed3kRoomDirectory::friendsNext() const
 std::vector<Ed3kRoomDirectory::Found> Ed3kRoomDirectory::readList(QByteArrayView list)
 {
     std::vector<Found> out;
-    (void)readMessage(
-        list,
-        [&](std::uint32_t f, QByteArrayView v) {
-            if (f == 1)
-                if (auto e = readEntry(v))
-                    out.push_back(std::move(*e));
-        },
-        [](std::uint32_t, std::uint64_t) {});
+    for (RoomListEntry& e : readRoomList(list))
+        out.push_back(Found{std::move(e)});
     return out;
 }
 

@@ -209,6 +209,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClCompile Include="Ed3kBlobFiles.cpp" />
     <ClCompile Include="Ed3kLiveFiles.cpp" />
     <ClCompile Include="Ed3kRoomDirectory.cpp" />
+    <ClCompile Include="Ed3kRoomList.cpp" />
     <ClCompile Include="Ed3kRoomFiles.cpp" />
     <ClCompile Include="Ed3kPaid.cpp" />
     <ClCompile Include="Ed3kPaidSeller.cpp" />
@@ -243,6 +244,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Ed3kFfi.h" />
+    <ClInclude Include="Ed3kRoomList.h" />
     <ClInclude Include="Ed3kCandidateSearch.h" />
     <ClInclude Include="Ed3kDecline.h" />
     <ClInclude Include="Ed3kHosterUploadJobs.h" />

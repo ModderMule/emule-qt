@@ -5,6 +5,7 @@
 /// Custom binary scanning of partial downloads to extract valid ZIP/RAR entries.
 
 #include "archive/ArchiveRecovery.h"
+#include "archive/ArchiveReader.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -50,6 +51,44 @@ const Gap* regionAtOrAfter(uint64 pos, const std::vector<Gap>& filled)
             next = &g;
     }
     return next;
+}
+
+/// What @p filled leaves out of the file, in order
+[[nodiscard]] ArchiveGaps gapsBetween(std::vector<Gap> filled, uint64 fileSize)
+{
+    std::ranges::sort(filled, {}, &Gap::start);
+    ArchiveGaps gaps;
+    uint64 at = 0;
+    for (const Gap& g : filled) {
+        if (g.start > at)
+            gaps.append({static_cast<qint64>(at), static_cast<qint64>(g.start) - 1});
+        at = std::max(at, g.end + 1);
+    }
+    if (at < fileSize)
+        gaps.append({static_cast<qint64>(at), static_cast<qint64>(fileSize) - 1});
+    return gaps;
+}
+
+[[nodiscard]] bool copyRange(QFile& input, qint64 from, QFile& output, qint64 to, qint64 length)
+{
+    constexpr qint64 kBlock = 256 * 1024;
+    if (!input.seek(from) || !output.seek(to))
+        return false;
+    while (length > 0) {
+        const QByteArray block = input.read(std::min(kBlock, length));
+        if (block.isEmpty() || output.write(block) != block.size())
+            return false;
+        length -= block.size();
+    }
+    return true;
+}
+
+/// Cut at @p end, with the two empty blocks that end a tar
+[[nodiscard]] bool endTar(QFile& output, qint64 end)
+{
+    constexpr qint64 kBlock = 512;
+    const qint64 padded = (end + kBlock - 1) / kBlock * kBlock + 2 * kBlock;
+    return output.flush() && output.resize(end) && output.resize(padded);
 }
 
 /// Where the next ZIP record starts in [from, last]; last + 1 when there is none.
@@ -165,7 +204,7 @@ QString ArchiveRecovery::recoverFile(const QString& srcPath, const std::vector<G
         if (QFileInfo(outPath) == QFileInfo(srcPath))
             return {};   // never the source, whatever the names work out to
         QFile output(outPath);
-        if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        if (!output.open(QIODevice::ReadWrite | QIODevice::Truncate))
             return {};
         if (recoverInto(output))
             return outPath;
@@ -204,6 +243,18 @@ QString ArchiveRecovery::recoverFile(const QString& srcPath, const std::vector<G
         if (input.read(aceBuf, 7) == 7 && std::memcmp(aceBuf, kAceMagic, 7) == 0)
             return run(QStringLiteral("ace"), [&](QFile& out) { return recoverACE(input, out, filled); });
     }
+
+    const ArchiveGaps gaps = gapsBetween(filled, fileSize);
+    switch (scanArchive(input, static_cast<qint64>(fileSize), gaps).type) {
+    case ArchiveScanType::SevenZip:
+        return run(QStringLiteral("7z"), [&](QFile& out) { return recoverSevenZip(input, out, filled, fileSize); });
+    case ArchiveScanType::Tar:
+        return run(QStringLiteral("tar"), [&](QFile& out) { return recoverTar(input, out, gaps, fileSize); });
+    default:
+        break;
+    }
+    if (isFilled(0, 7, filled) && input.seek(0) && isCompressedStream(input.read(8)))
+        return run(QStringLiteral("tar"), [&](QFile& out) { return recoverCompressedTar(input, out, gaps, fileSize); });
 
     logWarning(QStringLiteral("ArchiveRecovery: unsupported archive format"));
     return {};
@@ -567,6 +618,57 @@ bool ArchiveRecovery::recoverISO(QFile& input, QFile& output,
     logInfo(QStringLiteral("ISO recovery: %1 sectors recovered, %2 sectors zero-filled")
                 .arg(recoveredSectors).arg(zeroFilledSectors));
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// recoverTar, recoverCompressedTar, recoverSevenZip (not in MFC)
+// ---------------------------------------------------------------------------
+
+bool ArchiveRecovery::recoverTar(QFile& input, QFile& output, const ArchiveGaps& gaps, uint64 fileSize)
+{
+    const ArchiveScanResult scan = scanArchive(input, static_cast<qint64>(fileSize), gaps);
+    int recovered = 0;
+    for (const ArchiveScanEntry& e : scan.entries) {
+        if (!e.complete)
+            continue;
+        if (!copyRange(input, e.start, output, output.pos(), e.end - e.start))
+            return false;
+        recovered += !e.directory;
+    }
+    return recovered > 0 && endTar(output, output.pos());
+}
+
+bool ArchiveRecovery::recoverCompressedTar(QFile& input, QFile& output, const ArchiveGaps& gaps, uint64 fileSize)
+{
+    const qint64 limit = gaps.isEmpty() ? static_cast<qint64>(fileSize) : gaps.first().first;
+    const qint64 size = ArchiveReader::decompressStart(input, limit, output, QFileInfo(output.fileName()).absolutePath());
+    if (size <= 0 || !output.flush())
+        return false;
+    const ArchiveScanResult scan = scanArchive(output, size);
+    if (scan.type != ArchiveScanType::Tar)
+        return false;
+    qint64 end = 0;   // only the last entry can be cut short
+    int recovered = 0;
+    for (const ArchiveScanEntry& e : scan.entries) {
+        if (!e.complete)
+            break;
+        end = e.end;
+        recovered += !e.directory;
+    }
+    return recovered > 0 && endTar(output, end);
+}
+
+bool ArchiveRecovery::recoverSevenZip(QFile& input, QFile& output, const std::vector<Gap>& filled, uint64 fileSize)
+{
+    const ArchiveScanResult scan = scanArchive(input, static_cast<qint64>(fileSize), gapsBetween(filled, fileSize));
+    const bool any = std::ranges::any_of(scan.entries, [](const ArchiveScanEntry& e) { return !e.directory && e.complete; });
+    if (!any || !output.resize(static_cast<qint64>(fileSize)))
+        return false;
+    // the holes are not written: sparse where the disk can
+    return std::ranges::all_of(filled, [&](const Gap& g) {
+        const auto from = static_cast<qint64>(g.start);
+        return copyRange(input, from, output, from, static_cast<qint64>(std::min(g.end + 1, fileSize)) - from);
+    });
 }
 
 // ---------------------------------------------------------------------------

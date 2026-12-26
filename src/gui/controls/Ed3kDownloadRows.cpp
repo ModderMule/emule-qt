@@ -51,6 +51,7 @@ DownloadRow ed3kDownloadRow(const QCborMap& m)
     row.networkMode = m.value(QStringLiteral("mode")).toBool();
     row.networkLink = m.value(QStringLiteral("link")).toString();
     row.candidates = TransferCandidate::listOf(m.value(QStringLiteral("candidates")).toArray());   // #320
+    row.ed3kAliasNets = networkTags(m.value(QStringLiteral("ed3kNets")).toArray());   // a network job
     for (const auto& a : m.value(QStringLiteral("aliases")).toArray()) {
         if (const QString text = ed3kAliasText(a.toMap()); !text.isEmpty())
             row.ed3kAliases << text;

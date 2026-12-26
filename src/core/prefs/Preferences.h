@@ -291,6 +291,11 @@ struct Ed3kHosterPrefs {
     int autoUpdateHours = 24;      ///< YAML only: manifest check interval
     QList<Ed3kHosterAccount> accounts; ///< ed3kHosterAccounts
     bool solversEnabled = true;    ///< ed3kHosterSolversEnabled: puzzles go to the solver services below first
+#ifdef EMULE_LOCAL_OCR_DEFAULT_ON
+    bool localOcr = true;          // .env EMULE_LOCAL_OCR_DEFAULT=1
+#else
+    bool localOcr = false;         ///< ed3kHosterLocalOcr: image puzzles to the local OCR before the user (EMULE_LOCAL_OCR builds)
+#endif
     /// ed3kHosterSolvers: captcha solver services (2captcha.com, ...); user empty for key-only ones
     QList<Ed3kHosterAccount> solvers;
     /// ed3kHosterDebridEnabled: links of hosters without an own premium login go through the multi-hosters below
@@ -1716,6 +1721,15 @@ public:
     /// fail a search — a stale cache is used until a fresh one arrives.
     [[nodiscard]] int indexerCapsRefreshDays() const;
     void setIndexerCapsRefreshDays(int val);
+
+    /// The feed for Sonarr/Radarr gets IMDb ids, a file's other names as releases of
+    /// their own, the movie year behind the title, and a status list in the GUI.
+    [[nodiscard]] bool indexerEnhanceFeed() const;
+    void setIndexerEnhanceFeed(bool val);
+
+    /// RSS address feeds take ed2k:// and ed3k: file links too (IndexerFeedList).
+    [[nodiscard]] bool indexerFeedFileLinks() const;
+    void setIndexerFeedFileLinks(bool val);
 
     // -- BitTorrent ------------------------------------------------------------
     //

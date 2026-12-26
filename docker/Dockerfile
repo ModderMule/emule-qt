@@ -30,7 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 \
         python3-pip \
         python3-venv \
-        zlib1g-dev \
+        zlib1g-dev liblzma-dev libbz2-dev \
         libssl-dev \
         # Boost headers: static libtorrent for BitTorrent
         libboost-dev \

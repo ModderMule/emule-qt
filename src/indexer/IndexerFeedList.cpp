@@ -262,6 +262,7 @@ void IndexerFeedList::pollFeed(Entry& entry)
 
     entry.harvested.clear();
     entry.sourceOf.clear();
+    entry.linksRead = false;
     entry.state.lastError.clear();
 
     if (entry.feed.kind == IndexerFeedKind::Url)
@@ -326,13 +327,18 @@ void IndexerFeedList::startUrlFeed(Entry& entry)
 
     const QString key = entry.feed.key();
     const QString source = entry.feed.name;
+    // a network picked by hand wins over links
+    const bool fileLinks = thePrefs.indexerFeedFileLinks() && entry.feed.network == IndexerFeedNetwork::Auto;
     QPointer<IndexerFeedList> guard(this);
     m_client->searchUrl(url, thePrefs.indexerTimeoutSeconds() * 1000, source,
-                        [guard, key, source](bool ok, const IndexerSearchPage& page,
-                                             const QString& error) {
-        if (guard)
-            guard->collect(key, FeedState::urlSeedKey(), page, ok, error);
-    });
+                        [guard, key, fileLinks](bool ok, const IndexerSearchPage& page,
+                                                const QString& error) {
+        if (!guard)
+            return;
+        if (Entry* live = guard->entryFor(key))
+            live->linksRead = fileLinks && ok && !page.results.isEmpty();
+        guard->collect(key, FeedState::urlSeedKey(), page, ok, error);
+    }, fileLinks);
 }
 
 void IndexerFeedList::collect(const QString& feedKey, const QString& account,
@@ -354,10 +360,10 @@ void IndexerFeedList::collect(const QString& feedKey, const QString& account,
         for (IndexerResult row : page.results) {
             if (row.guid.isEmpty())
                 continue;
-            if (forced != IndexerPayload::Unknown)
+            if (forced != IndexerPayload::Unknown && row.fileLink.isEmpty())
                 row.payload = forced;
             entry->harvested.append(row);
-            entry->sourceOf.insert(row.guid, account);
+            entry->sourceOf.insert(row.guid, row.fileLink.isEmpty() ? account : FeedState::linkSeedKey());
         }
     }
 
@@ -386,6 +392,9 @@ void IndexerFeedList::beginActing(Entry& entry)
     listHarvest(entry, filter);
 
     QSet<QString> accountsThisPoll;
+    // also without a link today: the first one posted later is new
+    if (entry.linksRead)
+        accountsThisPoll.insert(FeedState::linkSeedKey());
 
     for (const auto& row : entry.harvested) {
         const QString account = entry.sourceOf.value(row.guid);
@@ -503,14 +512,17 @@ void IndexerFeedList::grabNext(const QString& feedKey)
 
     QPointer<IndexerFeedList> guard(this);
 
-    // magnet-only torznab row: the URI is the payload, nothing to fetch.
-    // Next event-loop turn, so a page of magnets does not recurse.
-    if (row.downloadUrl.scheme().compare(QLatin1StringView("magnet"), Qt::CaseInsensitive) == 0) {
+    // ed2k/ed3k link or magnet-only torznab row: the text is the payload, nothing to fetch.
+    // Next event-loop turn, so a page of them does not recurse.
+    if (!row.fileLink.isEmpty()
+        || row.downloadUrl.scheme().compare(QLatin1StringView("magnet"), Qt::CaseInsensitive) == 0) {
         QTimer::singleShot(0, this, [guard, feedKey, row] {
             if (!guard)
                 return;
             if (Entry* live = guard->entryFor(feedKey))
-                guard->deliver(*live, row, row.downloadUrl.toString(QUrl::FullyEncoded).toUtf8());
+                guard->deliver(*live, row, row.fileLink.isEmpty()
+                                               ? row.downloadUrl.toString(QUrl::FullyEncoded).toUtf8()
+                                               : row.fileLink.toUtf8());
             guard->grabNext(feedKey);
         });
         return;
@@ -583,7 +595,8 @@ void IndexerFeedList::deliver(Entry& entry, const IndexerResult& row, const QByt
     QString addError;
     const FeedAddOutcome outcome =
         m_sink({.feedName = entry.feed.name, .title = row.title, .payload = payload,
-                .torrent = isTorrentPayload(row, payload), .password = row.password,
+                .torrent = row.fileLink.isEmpty() && isTorrentPayload(row, payload),
+                .fileLink = !row.fileLink.isEmpty(), .password = row.password,
                 .downloadCategory = entry.feed.downloadCategory,
                 .indexerName = row.indexerName, .guid = row.guid, .downloadUrl = row.downloadUrl},
                addError);

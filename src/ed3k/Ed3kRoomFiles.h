@@ -5,6 +5,7 @@
 /// published, found ones fetched. What a file holds is read and checked by the core.
 
 #include "Ed3kBlobFiles.h"
+#include "Ed3kRoomList.h"
 
 namespace eMule::ed3k {
 
@@ -13,8 +14,8 @@ class Ed3kRoomFiles : public Ed3kBlobFiles {
 
 public:
     /// §5.1: a room list file is at most this large
-    static constexpr std::uint64_t kFileMax = 256 * 1024;
-    static inline const QString kSuffix = QStringLiteral(".ed3kroom");
+    static constexpr std::uint64_t kFileMax = kRoomFileMax;
+    static inline const QString kSuffix = QString::fromLatin1(kRoomFileSuffix);
 
     explicit Ed3kRoomFiles(Ed3kSession& session, const QString& configDir, QObject* parent = nullptr);
 

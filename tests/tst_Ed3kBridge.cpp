@@ -11,6 +11,7 @@
 #include "Ed3kHosterBridge.h"
 #include "Ed3kHosterJoin.h"
 #include "Ed3kPaid.h"
+#include "Ed3kResolver.h"
 #include "Ed3kPaidBridge.h"
 #include "Ed3kSession.h"
 #include "Ed3kSets.h"
@@ -25,12 +26,88 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QBuffer>
+#include <QImage>
+#include <QTimer>
 
 using namespace eMule;
 using eMule::ed3k::Ed3kSession;
 using eMule::ed3k::Ed3kSettings;
 using Ipc::IpcMessage;
 using Ipc::IpcMsgType;
+
+namespace {
+
+/// solveTest answers with the text of a fake solver; everything else fails
+class CaptchaResolver : public eMule::ed3k::Ed3kResolver {
+public:
+    using Ev = eMule::ed3k::ResolverEvent;
+    struct Ask {
+        QString solver;
+        QString type;
+        QByteArray image;
+    };
+    QList<Ask> asks;
+    bool ready = true;
+    bool solves = true;
+
+    bool available() const override { return ready; }
+    QString unavailableReason() const override { return {}; }
+    QString description() const override { return QStringLiteral("fake"); }
+    TaskId match(const QString&) override { return failed(); }
+    TaskId check(const QString&, const std::optional<eMule::ed3k::ResolverAccount>&) override { return failed(); }
+    TaskId expand(const QString&) override { return failed(); }
+    TaskId openContainer(const QString&) override { return failed(); }
+    TaskId open(const QString&, const std::optional<eMule::ed3k::ResolverAccount>&, const QString&, std::uint64_t) override
+    {
+        return failed();
+    }
+    TaskId accountCheck(const QString&, const eMule::ed3k::ResolverAccount&) override { return failed(); }
+    TaskId sites(const QString&) override { return failed(); }
+    TaskId setSolverAccounts(const QList<eMule::ed3k::SolverAccount>&) override { return failed(); }
+    TaskId solveTest(const QString& solver, const QString& type, const QByteArray& image) override
+    {
+        asks.append({solver, type, image});
+        Ev e;
+        if (solves) {
+            e.kind = Ev::Kind::Solved;
+            e.text = QString::fromLatin1(image).section(u':', 1);   // the dummy image carries its answer
+            e.host = solver.isEmpty() ? QStringLiteral("2captcha.com") : solver;
+        } else {
+            e.kind = Ev::Kind::Failed;
+            e.code = QStringLiteral("unsolved");
+        }
+        return later(e);
+    }
+    void answerPuzzle(std::uint64_t, const QString&) override {}
+    void cancel(TaskId) override {}
+    void setAskPuzzles(bool) override {}
+    void setProxy(const QString&) override {}
+
+private:
+    TaskId next = 1;
+    TaskId later(const Ev& e)
+    {
+        const TaskId t = next++;
+        // a progress event first: only the last one answers
+        Ev status;
+        status.kind = Ev::Kind::Status;
+        QTimer::singleShot(0, this, [this, t, status, e] {
+            emit taskEvent(t, status);
+            emit taskEvent(t, e);
+        });
+        return t;
+    }
+    TaskId failed()
+    {
+        Ev e;
+        e.kind = Ev::Kind::Failed;
+        e.code = QStringLiteral("failed");
+        return later(e);
+    }
+};
+
+} // namespace
 
 class tst_Ed3kBridge : public QObject {
     Q_OBJECT
@@ -47,6 +124,8 @@ private slots:
     void theOtherLinksReachTheNode();
     void theKadWindowSeesTheNode();
     void declinedRecordsAreEditedOverIpc();
+    /// SolveCaptcha (1271): a dummy captcha to the solvers, answered once they are done
+    void solveCaptchaGoesToTheSolvers();
 
 private:
     static Ed3kSettings loopback(const QString& dir);
@@ -564,6 +643,150 @@ bool tst_Ed3kBridge::connectPair(Ed3kSession& a, Ed3kSession& b)
     while (a.contactCount() == 0 && !deadline.hasExpired())
         QTest::qWait(50);
     return a.contactCount() > 0;
+}
+
+void tst_Ed3kBridge::solveCaptchaGoesToTheSolvers()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const bool wasOn = thePrefs.ed3kEnabled();
+    const Ed3kHosterPrefs wasHoster = thePrefs.ed3kHoster();
+    const auto restore = qScopeGuard([&] {
+        Ed3kHosterBridge::setHoster(nullptr, nullptr, nullptr);
+        thePrefs.setEd3kHoster(wasHoster);
+        thePrefs.setEd3kEnabled(wasOn);
+    });
+    thePrefs.setEd3kEnabled(true);
+    Ed3kHosterPrefs h = wasHoster;
+    h.enabled = true;
+    h.solversEnabled = true;
+    thePrefs.setEd3kHoster(h);
+
+    Ed3kSession s;
+    eMule::ed3k::Ed3kHosterJoin hoster(s, tmp.path());
+    CaptchaResolver resolver;
+    Ed3kHosterBridge::setHoster(&hoster, &resolver, nullptr);
+
+    int seq = 10;
+    // the answer, nullopt while none came yet
+    const auto ask = [&](const QList<QCborValue>& fields, std::optional<IpcMessage>& answer) {
+        IpcMessage msg(IpcMsgType::SolveCaptcha, ++seq);
+        for (const QCborValue& f : fields)
+            msg.append(f);
+        QVERIFY(Ed3kBridge::handleRequest(msg, [&answer](const IpcMessage& r) { answer = r; }));
+    };
+    const auto error = [](const std::optional<IpcMessage>& a) {
+        return a && !a->fieldBool(0) ? a->field(1).toMap().value(QStringLiteral("error")).toString() : QString();
+    };
+
+    // solved later, with the solver that did it
+    std::optional<IpcMessage> answer;
+    ask({QByteArray("dummy:W7K3P"), QString(), QStringLiteral("Anti-Captcha.com")}, answer);
+    QVERIFY(!answer);
+    QTRY_VERIFY(answer.has_value());
+    QCOMPARE(answer->seqId(), seq);
+    QVERIFY(answer->fieldBool(0));
+    QCOMPARE(answer->field(1).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("W7K3P"));
+    QCOMPARE(answer->field(1).toMap().value(QStringLiteral("solver")).toString(), QStringLiteral("anti-captcha.com"));
+    QCOMPARE(resolver.asks.size(), 1);
+    QCOMPARE(resolver.asks[0].type, QStringLiteral("IMAGE"));
+    QCOMPARE(resolver.asks[0].solver, QStringLiteral("anti-captcha.com"));
+
+    // a named solver skips the local OCR (EMULE_LOCAL_OCR): the paid path answers at once
+    const QString kPaid = QStringLiteral("anti-captcha.com");
+
+    // two at once: each asker gets its own text
+    std::optional<IpcMessage> a1, a2;
+    ask({QByteArray("dummy:AAA"), QString(), kPaid}, a1);
+    const int seq1 = seq;
+    ask({QByteArray("dummy:BBB"), QString(), kPaid}, a2);
+    QTRY_VERIFY(a1 && a2);
+    QCOMPARE(a1->seqId(), seq1);
+    QCOMPARE(a1->field(1).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("AAA"));
+    QCOMPARE(a2->field(1).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("BBB"));
+
+    // the solvers' failure is the error
+    resolver.solves = false;
+    answer.reset();
+    ask({QByteArray("dummy:X"), QString(), kPaid}, answer);
+    QTRY_VERIFY(answer.has_value());
+    QCOMPARE(error(answer), QStringLiteral("unsolved"));
+    resolver.solves = true;
+
+    // refused at once: no image, too big, bad type; nothing reaches the solvers
+    const qsizetype before = resolver.asks.size();
+    for (const QList<QCborValue>& bad : {QList<QCborValue>{}, QList<QCborValue>{QByteArray(1024 * 1024 + 1, 'x')},
+                                         QList<QCborValue>{QByteArray("x"), QStringLiteral("IMAGE;rm")}}) {
+        answer.reset();
+        ask(bad, answer);
+        QCOMPARE(error(answer), QStringLiteral("bad"));
+    }
+    QCOMPARE(resolver.asks.size(), before);
+
+    // a resolver not ready, solvers off
+    resolver.ready = false;
+    answer.reset();
+    ask({QByteArray("dummy:X"), QString(), kPaid}, answer);
+    QCOMPARE(error(answer), QStringLiteral("unavailable"));
+    resolver.ready = true;
+    h.solversEnabled = false;
+    thePrefs.setEd3kHoster(h);
+    answer.reset();
+    ask({QByteArray("dummy:X"), QString(), kPaid}, answer);
+    QCOMPARE(error(answer), QStringLiteral("off"));
+    h.solversEnabled = true;
+    thePrefs.setEd3kHoster(h);
+
+    // the resolver goes away mid-solve: the asker is told, not left waiting
+    answer.reset();
+    ask({QByteArray("dummy:X"), QString(), kPaid}, answer);
+    QVERIFY(!answer);
+    Ed3kHosterBridge::setHoster(&hoster, nullptr, nullptr);
+    QCOMPARE(error(answer), QStringLiteral("unavailable"));
+    // its late event answers no one twice
+    answer.reset();
+    QTest::qWait(20);
+    QVERIFY(!answer);
+
+    // no solver named: an image the local OCR cannot read still reaches the paid solvers
+    Ed3kHosterBridge::setHoster(&hoster, &resolver, nullptr);
+    answer.reset();
+    ask({QByteArray("dummy:LATE")}, answer);
+    QTRY_VERIFY(answer.has_value());
+    QCOMPARE(answer->field(1).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("LATE"));
+
+    // "local": the local OCR only, never the paid solvers
+    const qsizetype paidAsks = resolver.asks.size();
+    QImage blank(86, 32, QImage::Format_Mono);   // an MFC chat captcha's size
+    blank.fill(1);
+    QByteArray bmp;
+    {
+        QBuffer buffer(&bmp);
+        buffer.open(QIODevice::WriteOnly);
+        blank.save(&buffer, "BMP");
+    }
+    answer.reset();
+    ask({bmp, QString(), QStringLiteral("local"), 4}, answer);
+#ifdef EMULE_HAVE_LOCAL_OCR
+    QTRY_VERIFY(answer.has_value());
+    QVERIFY(answer->fieldBool(0));
+    QCOMPARE(answer->field(1).toMap().value(QStringLiteral("solver")).toString(), QStringLiteral("local"));
+    QCOMPARE(answer->field(1).toMap().value(QStringLiteral("text")).toString().size(), 4);
+    answer.reset();
+    ask({QByteArray("dummy:X"), QString(), QStringLiteral("local")}, answer);
+    QTRY_VERIFY(answer.has_value());
+    QCOMPARE(error(answer), QStringLiteral("bad"));
+#else
+    QCOMPARE(error(answer), QStringLiteral("unavailable"));
+#endif
+    // a length out of range, a non-image type for "local"
+    answer.reset();
+    ask({bmp, QString(), QStringLiteral("local"), 17}, answer);
+    QCOMPARE(error(answer), QStringLiteral("bad"));
+    answer.reset();
+    ask({bmp, QStringLiteral("RECAPTCHA_V2"), QStringLiteral("local")}, answer);
+    QCOMPARE(error(answer), QStringLiteral("bad"));
+    QCOMPARE(resolver.asks.size(), paidAsks);
 }
 
 QTEST_GUILESS_MAIN(tst_Ed3kBridge)

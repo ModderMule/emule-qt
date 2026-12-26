@@ -38,6 +38,7 @@ void LookupHistory::contactReceived(Contact* received, Contact* from,
     entry->distance = distance;
     entry->ip = received->address().toUint32();
     entry->port = received->getUDPPort();
+    entry->tcpPort = received->getTCPPort();
     entry->contactVersion = received->getVersion();
     entry->forcedInteresting = forceInteresting;
     auto* raw = entry.get();

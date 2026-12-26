@@ -51,6 +51,7 @@ private slots:
     void jobRowsKnowTheirWindow();
     void networksColumn();
     void candidatesShowAsNetworksAndSources();
+    void networksShowTheirGlobes();
     void aFolderHoldsItsFiles();
     void aFolderIsFoundByItsFiles();
     void aFolderWithoutItsListSaysSo();
@@ -457,6 +458,15 @@ void tst_Ed3kDownloadRows::networksColumn()
                                                {QStringLiteral("network"), QStringLiteral("usenet")},
                                                {QStringLiteral("joined"), false}});
     QCOMPARE(nets(job), QStringLiteral("Usenet"));
+    // joined, and a torrent has the file too
+    job = ed3kDownloadRow(QCborMap{{QStringLiteral("root"), QStringLiteral("usenet|7")},
+                                   {QStringLiteral("network"), QStringLiteral("usenet")},
+                                   {QStringLiteral("joined"), true},
+                                   {QStringLiteral("ed3kNets"), QCborArray{QStringLiteral("torrent")}}});
+    QCOMPARE(nets(job), QStringLiteral("Usenet, ed3k, BitTorrent"));
+    // an eD2K file: also what its ed3k root is known as
+    ed2k.ed3kAliasNets = {QStringLiteral("hoster"), QStringLiteral("torrent")};
+    QCOMPARE(nets(ed2k), QStringLiteral("eD2K, ed3k, BitTorrent, Hoster"));
 }
 
 // #320: candidate files in the Networks column and as source rows with the candidate icon
@@ -509,6 +519,25 @@ void tst_Ed3kDownloadRows::candidatesShowAsNetworksAndSources()
             for (const bool proven : {false, true})
                 QVERIFY(candidateClientIcon(net, proven).pixmap(64, 64).save(QStringLiteral("%1/candidate-%2.png").arg(dir).arg(n++)));
     }
+}
+
+// the Networks column: blue globe = eD2K and its Kad (once), red globe = ed3k; never the client icons
+void tst_Ed3kDownloadRows::networksShowTheirGlobes()
+{
+    const auto img = [](const QIcon& icon, int w) { return icon.pixmap(QSize(w, 16), 2.0).toImage().convertToFormat(QImage::Format_ARGB32); };
+    const QImage ed2k = img(transferNetsIcon({TransferNet::Ed2k}), 16);
+    const QImage ed3k = img(transferNetsIcon({TransferNet::Ed3k}), 16);
+    QVERIFY(!ed2k.isNull() && !ed3k.isNull());
+    QVERIFY(ed2k != ed3k);
+    QCOMPARE(img(transferNetsIcon({TransferNet::Ed2k, TransferNet::Kad}), 16), ed2k);
+    QCOMPARE(img(transferNetsIcon({TransferNet::Kad}), 16), ed2k);
+    QVERIFY(img(transferNetsIcon({TransferNet::Ed3kAnon}), 16) != ed3k);
+    QVERIFY(img(transferNetsIcon({TransferNet::CandEd2k}), 16) != ed2k);
+    // the user name column keeps the client icons
+    QVERIFY(img(ed3kClientIcon(), 16) != ed3k);
+    if (const QString dir = qEnvironmentVariable("EMULE_SCREENSHOT_DIR"); !dir.isEmpty())
+        QVERIFY(transferNetsIcon({TransferNet::Ed2k, TransferNet::Ed3k, TransferNet::Ed3kAnon, TransferNet::CandEd2k, TransferNet::CandEd3k,
+                                  TransferNet::Torrent}).pixmap(QSize(106, 16), 2.0).save(dir + QStringLiteral("/networks.png")));
 }
 
 QTEST_MAIN(tst_Ed3kDownloadRows)

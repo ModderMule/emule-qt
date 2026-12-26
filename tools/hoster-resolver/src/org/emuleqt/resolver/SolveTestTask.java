@@ -59,11 +59,19 @@ final class SolveTestTask extends Task {
             return;
         }
         if (image != null && !image.isEmpty()) {
-            final java.io.File f = Files.createTempFile("emuleqt-solve", ".img").toFile();
+            final byte[] bytes = Base64.getDecoder().decode(image);
+            // solvers send the mime type by the file's extension
+            final java.io.File f = Files.createTempFile("emuleqt-solve", extensionOf(bytes)).toFile();
             f.deleteOnExit();
-            Files.write(f.toPath(), Base64.getDecoder().decode(image));
+            Files.write(f.toPath(), bytes);
             values.put(CaptchaTestChallengeFactory.KEY_IMAGE_FILE, f);
+            // the defaults fit JD's test image (6 chars, case sensitive): a solver's answer of
+            // another length was dropped as "unsolved"
             values.remove(CaptchaTestChallengeFactory.KEY_EXPECTED_RESULT);
+            values.remove(CaptchaTestChallengeFactory.KEY_MIN_LENGTH);
+            values.remove(CaptchaTestChallengeFactory.KEY_MAX_LENGTH);
+            values.put(CaptchaTestChallengeFactory.KEY_CASE_SENSITIVE, Boolean.FALSE);
+            values.put(CaptchaTestChallengeFactory.KEY_DESCRIPTION, "Type the characters in the image");
         }
         SolverService service = null;
         if (solver != null && !solver.isEmpty()) {
@@ -101,6 +109,17 @@ final class SolveTestTask extends Task {
             m.put("expected", String.valueOf(expected));
         }
         Out.send(m);
+    }
+
+    /** ".png", ".jpg", ".gif" by the magic bytes; ".png" when unknown. */
+    private static String extensionOf(final byte[] b) {
+        if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return ".jpg";
+        }
+        if (b.length >= 4 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') {
+            return ".gif";
+        }
+        return ".png";
     }
 
     /** External solvers only (not the user's puzzle prompt); null: none takes @p c. */

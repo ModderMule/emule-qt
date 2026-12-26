@@ -74,6 +74,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::AddFriend:            return QStringLiteral("AddFriend");
     case T::RemoveFriend:         return QStringLiteral("RemoveFriend");
     case T::SendChatMessage:      return QStringLiteral("SendChatMessage");
+    case T::SendFriendMessage:    return QStringLiteral("SendFriendMessage");
     case T::SetFriendSlot:        return QStringLiteral("SetFriendSlot");
     case T::RenameFriend:         return QStringLiteral("RenameFriend");
     case T::EndChatSession:       return QStringLiteral("EndChatSession");
@@ -175,6 +176,8 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::StopIndexerSearch:    return QStringLiteral("StopIndexerSearch");
     case T::RemoveIndexerSearch:  return QStringLiteral("RemoveIndexerSearch");
     case T::GrabIndexerResult:    return QStringLiteral("GrabIndexerResult");
+    case T::GetArrFeedStatus:     return QStringLiteral("GetArrFeedStatus");
+    case T::PollArrWanted:        return QStringLiteral("PollArrWanted");
     case T::InspectIndexerResult: return QStringLiteral("InspectIndexerResult");
     case T::PushIndexerResults:   return QStringLiteral("PushIndexerResults");
     case T::PushIndexerProgress:  return QStringLiteral("PushIndexerProgress");
@@ -296,6 +299,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::SetEd3kRoomInfo:      return QStringLiteral("SetEd3kRoomInfo");
     case T::ModerateEd3kRoom:     return QStringLiteral("ModerateEd3kRoom");
     case T::ImportEd3kRoomAdmit:  return QStringLiteral("ImportEd3kRoomAdmit");
+    case T::ExportEd3kRoomIdentities: return QStringLiteral("ExportEd3kRoomIdentities");
     case T::MuteEd3kRoomMember:   return QStringLiteral("MuteEd3kRoomMember");
     case T::PushEd3kRoomsChanged: return QStringLiteral("PushEd3kRoomsChanged");
     case T::PushEd3kRoomPost:     return QStringLiteral("PushEd3kRoomPost");
@@ -1281,6 +1285,13 @@ int IpcClient::importEd3kRoomAdmit(const QString& text, ResponseCallback callbac
 {
     IpcMessage msg(IpcMsgType::ImportEd3kRoomAdmit);
     msg.append(text);
+    return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::exportEd3kRoomIdentities(const QStringList& rooms, ResponseCallback callback)
+{
+    IpcMessage msg(IpcMsgType::ExportEd3kRoomIdentities);
+    msg.append(QCborArray::fromStringList(rooms));
     return sendRequest(std::move(msg), std::move(callback));
 }
 

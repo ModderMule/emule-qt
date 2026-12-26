@@ -1381,6 +1381,11 @@ void SearchPanel::grabIndexerResult(uint32_t searchID, const IndexerResultRow& r
         }
         if (model)
             model->updateKnownTypes({{title, 2}});   // Downloading
+        // a feed's ed2k/ed3k link
+        if (const QString kind = resp.fieldString(2); kind == QLatin1String("ed2k") || kind == QLatin1String("ed3k")) {
+            StatusBarNotifier::post(tr("Added \"%1\" to the downloads.").arg(title), 5000);
+            return;
+        }
         StatusBarNotifier::post(tr("Queued \"%1\" for download from Usenet.").arg(title), 5000);
     });
 }

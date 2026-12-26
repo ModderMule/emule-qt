@@ -186,19 +186,25 @@ bool scratchGone(const UsenetFileState& st)
 }
 
 constexpr int kStopWaitMs = 5000;
+/// The same for threads that lose nothing when left behind, while the core runs on: a settings
+/// save lands here and must not stand still for a dead drive.
+int threadWaitMs()
+{
+    return shuttingDown() ? kStopWaitMs : 500;
+}
 
 /// Wait until @p deadline for a quitting @p t, then delete it. Still busy (a write or
 /// repair stuck on a network drive held shutdown 2 min): left to finish, deleted then;
 /// false.
-bool abandonOrDelete(QThread* t, QDeadlineTimer deadline = QDeadlineTimer(kStopWaitMs))
+bool abandonOrDelete(QThread* t, QDeadlineTimer deadline = QDeadlineTimer(threadWaitMs()))
 {
     if (t->wait(deadline)) {
         delete t;
         return true;
     }
-    logUsenetWarning(QStringLiteral("Usenet: thread %1 still busy after %2 s, not waited for")
+    logUsenetWarning(QStringLiteral("Usenet: thread %1 still busy after %2 ms, not waited for")
                          .arg(t->objectName())
-                         .arg(kStopWaitMs / 1000));
+                         .arg(threadWaitMs()));
     QObject::connect(t, &QThread::finished, t, &QObject::deleteLater);
     if (t->isFinished())   // ended between the wait and the connect
         delete t;
@@ -2389,7 +2395,7 @@ void UsenetQueue::stopWorkers()
             w->thread()->quit();
         }, Qt::QueuedConnection);
     }
-    const QDeadlineTimer deadline(kStopWaitMs);   // for all of them
+    const QDeadlineTimer deadline(threadWaitMs());   // for all of them
     for (QThread* t : m_threads)
         (void)abandonOrDelete(t, deadline);   // stale posts: m_workerGeneration
 
@@ -4264,10 +4270,10 @@ void UsenetQueue::cancelDirectUnpack(ItemRuntime& rt)
         if (!run.worker)
             continue;
         run.worker->cancel();
+        run.worker->disconnect(this);
+        connect(run.thread, &QThread::finished, run.worker, &QObject::deleteLater);
         run.thread->quit();
-        run.thread->wait();
-        delete run.worker;
-        delete run.thread;
+        (void)abandonOrDelete(run.thread);   // was: waited for without a limit
         if (run.running)
             --m_directUnpackRuns;
         run.worker = nullptr;

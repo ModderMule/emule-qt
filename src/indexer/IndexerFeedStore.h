@@ -84,6 +84,9 @@ struct FeedState {
     /// A URL feed has no account behind it, so its seed marker needs a name that
     /// no real account can collide with.
     static QString urlSeedKey();
+    /// Seeds the ed2k/ed3k links of a URL feed on their own: reading them switched on for a
+    /// feed that already runs must not download everything it still lists.
+    static QString linkSeedKey();
 };
 
 class IndexerFeedStore {

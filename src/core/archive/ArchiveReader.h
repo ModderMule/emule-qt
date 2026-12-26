@@ -70,7 +70,9 @@ public:
     bool open(const QStringList& volumes);
 
     /// List @p device (random access, open); it must outlive this reader. @p name is for messages.
-    bool open(QIODevice& device, const QString& name);
+    /// @p limit: it ends there (-1: at its size). When this fails the entries read so far stay
+    /// readable: a .tgz of which only the start is here.
+    bool open(QIODevice& device, const QString& name, qint64 limit = -1);
 
     void close();
 
@@ -80,6 +82,8 @@ public:
     [[nodiscard]] uint64 entrySize(int index) const;
     [[nodiscard]] QDateTime entryMtime(int index) const;
     [[nodiscard]] bool entryIsDir(int index) const;
+    /// Its data could be passed over: false for the one the archive was cut short in.
+    [[nodiscard]] bool entryComplete(int index) const;
     [[nodiscard]] uint16 entryMode(int index) const;
     [[nodiscard]] QStringList entryNames() const;
 
@@ -197,6 +201,9 @@ public:
     void setContentsTap(ArchiveContentsTap* tap);
     /// The set to read without a scan (readEntries() only).
     void setVolumes(const QStringList& volumes);
+    /// Unpacks the first @p limit bytes of @p in, a gzip, xz, ... stream, to @p out (a file in @p dir).
+    /// How much came out before the data ended or failed; -1: could not be written.
+    [[nodiscard]] static qint64 decompressStart(QIODevice& in, qint64 limit, QIODevice& out, const QString& dir);
     /// Feeds @p tap the volumes it wants straight from disk, each from its start.
     static bool tapVolumes(const QStringList& volumes, ArchiveContentsTap& tap, const std::atomic<bool>* cancel = nullptr);
     /// Which of @p candidates opens the set's first encrypted entry; empty: none or none needed.

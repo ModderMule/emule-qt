@@ -271,10 +271,9 @@ void flushBlobWrites()
 
 void flushBlobWritesOnStop(const QString& stateDir)
 {
-    if (shuttingDown())
-        BackgroundFileWriter::instance().flushUnder(stateDir);
-    else
-        BackgroundFileWriter::instance().flush();
+    // was: every write unless the app shuts down; a settings save stops the node too and hung
+    // for good behind one .part.met on a dead cloud mount
+    BackgroundFileWriter::instance().flushUnder(stateDir);
 }
 
 bool blobWriteFailed(const QString& path)

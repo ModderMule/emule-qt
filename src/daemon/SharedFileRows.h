@@ -48,4 +48,16 @@ void insertSharedFileOrigin(QCborMap& row, const QString& filePath, const QByteA
 [[nodiscard]] QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
                                      const SharedFileLoad& load);
 
+/// What a phone shows of the shared files (GetSharedFiles with a query)
+struct SharedFilesQuery {
+    QStringList words;    ///< all in the name, any case
+    QString type;         ///< fileTypeMatches filter, empty all
+    qint64 offset = 0;
+    qint64 limit = 100;
+};
+/// A window of @p files that match, by name: {files: [slim row], matched}. Slim: hash,
+/// fileName, fileSize, uploadingClients, uploadDataRate, and where set isPartFile, ed3kOnly.
+[[nodiscard]] QCborMap sharedFilesWindow(std::vector<KnownFile*> files, const SharedFilesQuery& query,
+                                         const std::unordered_map<MD4Key, SharedFileLoad>& loads);
+
 } // namespace eMule

@@ -352,8 +352,23 @@ after import. A torrent stopped by "minimum seeds" alone is not removed by them.
 eD2K has no feed. Add the Sonarr/Radarr instances (address and API key) in
 Options → Advanced → Integrations: their Wanted › Missing lists are read every
 hour and searched in the background, and the hits are served as the indexer's
-RSS feed. Until there are hits the feed holds one placeholder row, because
+RSS feed. Up to 1000 missing episodes or movies per instance are read. A series
+is one search for all its missing episodes, `S01E05` and `1x05` names both count.
+The titles are searched on Kad, one every 90 s, those searched longest ago first,
+so 100 titles take about 2.5 hours and 1000 about a day. Until there are hits the feed holds one placeholder row, because
 Sonarr's indexer test fails on an empty feed.
+
+**Enhance feed data for Sonarr and Radarr** (Options → Advanced → Indexers/RSS →
+RSS feeds, on by default; `indexers.enhanceFeed`) adds to the releases:
+
+- the IMDb id, when the file name starts with the title and only the year or the
+  episode follows
+- a file's other names on the network, as releases of their own (5 per file)
+- the movie year next to the title: `My.Movie.(Director,2009)` is offered as
+  `My.Movie.(2009).(Director)`. The file itself keeps its name.
+
+The Integrations page then also lists the wanted titles with their last search
+and hits, the errors of each instance, and a "Run now" button.
 
 ## Security
 

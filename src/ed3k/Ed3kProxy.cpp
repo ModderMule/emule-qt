@@ -196,8 +196,15 @@ void Ed3kProxy::setConfig(const Ed3kHosterPrefs& prefs, bool on)
         if (m_store)
             (void)m_store->save();   // names its folder: the blobs are taken over from there
         m_storeDir = dir;
-        // work files of an earlier run
-        removeDirTree(workDir({}));
+        // work files of an earlier run; on another drive on a worker, what is newer stays
+        if (const QString work = workDir({}); onSlowVolume(work))
+            diskPool().start([work, before = QDateTime::currentDateTime()] {
+                for (const QFileInfo& fi : QDir(work).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+                    if (fi.lastModified() < before)
+                        (void)removeDirTree(fi.absoluteFilePath());
+            });
+        else
+            removeDirTree(work);
         // nothing made until a blob or budget entry is written (config-folder rule)
         m_store = std::make_unique<Ed3kProxyStore>(dir, QDir(stateDir(m_configDir)).filePath(QStringLiteral("proxy.json")),
                                                    engineCipher());

@@ -243,6 +243,8 @@ public:
                          ResponseCallback callback = nullptr);
     /// Newcomer of a closed room: the admit text -> {room}
     int importEd3kRoomAdmit(const QString& text, ResponseCallback callback = nullptr);
+    /// Our member keys in @p rooms as RoomIdentity codes: secrets, a local core only.
+    int exportEd3kRoomIdentities(const QStringList& rooms, ResponseCallback callback = nullptr);
     /// Mutes a member ID of a room here alone (room.md §6); false unmutes.
     int muteEd3kRoomMember(const QString& room, const QString& memberId, bool on, ResponseCallback callback = nullptr);
     /// Owner: media and history limits of a room (room.md §2.1); mediaMax 0 = no media;
@@ -466,7 +468,7 @@ signals:
     /// Carries no payload: every consumer wants the whole list.
     void categoriesChanged(const Ipc::IpcMessage& msg);
     void chatMessageReceived(const Ipc::IpcMessage& msg);
-    /// [friendHash, ChatConnectProgress] — how a chat dial to a friend is going.
+    /// [friendHash, ChatConnectProgress, addr, port] — how a chat dial to a friend is going.
     void chatStateReceived(const Ipc::IpcMessage& msg);
     /// [senderHash, senderName, pngBase64] — the peer wants a captcha solved.
     void chatCaptchaReceived(const Ipc::IpcMessage& msg);

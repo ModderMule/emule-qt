@@ -252,6 +252,7 @@ void tst_Ed3kCredit::keyOverIpc()
     Ed3kCredit c(s, dir.path());
     Ed3kCreditBridge::setCredit(&c);
     QVERIFY(Ed3kCreditBridge::carriesKey(IpcMsgType::ExportEd3kCreditKey));
+    QVERIFY(Ed3kBridge::isEd3kRequest(IpcMsgType::ExportEd3kRoomIdentities));   // the newest id: it reaches the bridges
     QVERIFY(!Ed3kCreditBridge::carriesKey(IpcMsgType::GetEd3kStatus));
     IpcMessage last;
     const auto reply = [&](const IpcMessage& r) { last = r; };

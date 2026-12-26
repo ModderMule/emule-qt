@@ -2,8 +2,12 @@
 
 #include "IndexerCaps.h"
 
+#include "protocol/ED2KLink.h"
 #include "utils/OtherFunctions.h"
 
+#include <QRegularExpression>
+#include <QSet>
+#include <QUrlQuery>
 #include <QXmlStreamReader>
 
 namespace eMule::indexer {
@@ -132,6 +136,8 @@ struct ItemExtras {
     qint64 elementSize = 0;        ///< <size>/<contentLength> element, plain tracker RSS
     bool torrentEnclosure = false; ///< enclosure type application/x-bittorrent
     bool hadEnclosure = false;     ///< downloadUrl came from <enclosure>, not <link>
+    QString linkText;              ///< <link> and enclosure as written, for ed2k/ed3k links
+    QString body;                  ///< <description> and <content:encoded>
 };
 
 [[nodiscard]] bool isInfoHashName(QStringView name)
@@ -176,6 +182,7 @@ void readItem(QXmlStreamReader& xml, IndexerResult& row, ItemExtras& extras, int
         }
         if (name == QLatin1String("link")) {
             const QString text = xml.readElementText().trimmed();
+            extras.linkText += text + u'\n';
             if (row.downloadUrl.isEmpty())
                 row.downloadUrl = QUrl(text);
             continue;
@@ -183,6 +190,7 @@ void readItem(QXmlStreamReader& xml, IndexerResult& row, ItemExtras& extras, int
         if (name == QLatin1String("enclosure")) {
             const auto attrs = xml.attributes();
             const QString url = attrs.value(QLatin1String("url")).toString();
+            extras.linkText += url + u'\n';
             if (!url.isEmpty())
                 row.downloadUrl = QUrl(url);   // wins over <link>, which is often an HTML page
             extras.enclosureLength = attrs.value(QLatin1String("length")).toLongLong();
@@ -199,6 +207,11 @@ void readItem(QXmlStreamReader& xml, IndexerResult& row, ItemExtras& extras, int
             applyAttr(row, attrs.value(QLatin1String("name")),
                       attrs.value(QLatin1String("value")));
             xml.skipCurrentElement();
+            continue;
+        }
+
+        if (name == QLatin1String("description") || name == QLatin1String("encoded")) {
+            extras.body += xml.readElementText(QXmlStreamReader::IncludeChildElements) + u'\n';
             continue;
         }
 
@@ -270,7 +283,97 @@ void classifyPayload(IndexerResult& row, const ItemExtras& extras)
     }
 }
 
+/// The rows of an item that offers ed2k/ed3k files; none: it is something else.
+[[nodiscard]] QList<IndexerResult> fileLinkRows(const IndexerResult& item, const ItemExtras& extras,
+                                                const QString& slug)
+{
+    QList<FeedFileLink> links = feedFileLinksIn(extras.linkText + item.guid);
+    const bool direct = !links.isEmpty();
+    if (!direct) {
+        // links in the text of a release are only extra
+        const bool release = extras.hadEnclosure || !item.magnetUrl.isEmpty() || !item.infoHash.isEmpty()
+            || isMagnet(item.downloadUrl)
+            || item.guid.startsWith(QLatin1String("magnet:"), Qt::CaseInsensitive)
+            || item.downloadUrl.path().endsWith(QLatin1String(".torrent"), Qt::CaseInsensitive)
+            || item.downloadUrl.path().endsWith(QLatin1String(".nzb"), Qt::CaseInsensitive);
+        if (release)
+            return {};
+        links = feedFileLinksIn(extras.body);
+    }
+
+    QList<IndexerResult> rows;
+    for (const FeedFileLink& link : std::as_const(links)) {
+        IndexerResult row = item;
+        row.payload = link.payload;
+        row.fileLink = link.link;
+        row.downloadUrl.clear();
+        row.size = link.size;
+        if (links.size() > 1 || row.title.isEmpty())
+            row.title = link.name;
+        // a post can gain links later: each has its own guid
+        if (!direct || links.size() > 1 || row.guid.isEmpty())
+            row.guid += u'#' + link.hash;
+        row.id = slug + u'/' + row.guid;
+        rows.append(row);
+    }
+    return rows;
+}
+
 } // namespace
+
+QList<FeedFileLink> feedFileLinksIn(QString text)
+{
+    constexpr int kMaxLinks = 200;   // per item
+    if (!text.contains(QLatin1String("ed2k:"), Qt::CaseInsensitive)
+        && !text.contains(QLatin1String("ed3k:"), Qt::CaseInsensitive))
+        return {};
+    text.replace(QLatin1String("&amp;"), QLatin1String("&"));
+    static const QRegularExpression any(
+        QStringLiteral(R"((ed2k://(?:\||%7C)file(?:\||%7C)[^<>"\r\n]+?(?:\||%7C)/(?:\|sources,[^|<>"\s]*\|/)?))"
+                       R"(|(ed3k:file\?[^\s<>"']+))"),
+        QRegularExpression::CaseInsensitiveOption);
+    QList<FeedFileLink> out;
+    QSet<QString> seen;
+    for (auto it = any.globalMatch(text); it.hasNext() && out.size() < kMaxLinks;) {
+        const auto m = it.next();
+        FeedFileLink found;
+        if (m.hasCaptured(1)) {
+            found.link = normalizeEd2kLink(m.captured(1));
+            const auto parsed = parseED2KLink(found.link);
+            const auto* file = parsed ? std::get_if<ED2KFileLink>(&*parsed) : nullptr;
+            if (!file)
+                continue;
+            found.hash = QString::fromLatin1(
+                QByteArray(reinterpret_cast<const char*>(file->hash.data()), 16).toHex());
+            found.name = file->name;
+            found.size = qint64(file->size);
+        } else {
+            found.payload = IndexerPayload::Ed3k;
+            found.link = m.captured(2);
+            while (!found.link.isEmpty() && QStringLiteral(".,;)]").contains(found.link.back()))
+                found.link.chop(1);   // the sentence around it
+            const QUrlQuery query = ed3kLinkQuery(found.link);
+            QString b3 = query.queryItemValue(QStringLiteral("b3"));
+            while (b3.endsWith(u'='))
+                b3.chop(1);
+            uint8 root[32]{};
+            if (query.hasQueryItem(QStringLiteral("bt")) || b3.size() != 52
+                || decodeBase32(b3, root, sizeof root) != sizeof root)
+                continue;
+            found.hash = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(root), sizeof root).toHex());
+            found.name = query.queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded);
+            found.size = query.queryItemValue(QStringLiteral("sz")).toLongLong();
+        }
+        found.link.replace(0, 4, found.link.first(4).toLower());   // scheme
+        if (seen.contains(found.hash))
+            continue;
+        seen.insert(found.hash);
+        if (found.name.isEmpty())
+            found.name = found.hash;
+        out.append(found);
+    }
+    return out;
+}
 
 bool looksLikeTorrentFile(const QByteArray& body)
 {
@@ -323,7 +426,7 @@ QString IndexerResult::dedupKey() const
 }
 
 IndexerSearchPage parseIndexerSearch(const QByteArray& xml, const QString& indexerName,
-                                     const QString& slug)
+                                     const QString& slug, bool fileLinks)
 {
     IndexerSearchPage page;
 
@@ -371,6 +474,13 @@ IndexerSearchPage parseIndexerSearch(const QByteArray& xml, const QString& index
             row.indexerName = indexerName;
             ItemExtras extras;
             readItem(reader, row, extras);
+
+            if (fileLinks) {
+                if (const auto rows = fileLinkRows(row, extras, slug); !rows.isEmpty()) {
+                    page.results.append(rows);
+                    continue;
+                }
+            }
 
             // The attr and the enclosure disagree on several indexers. The attr
             // is the one the indexer computed for the release; the enclosure

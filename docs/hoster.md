@@ -694,6 +694,19 @@ password alone as API token), EndCaptcha and CheapCaptcha (user + password).
   (`UseAvailableCaptchaSolverAccounts`).
 - *Check* reuses `CheckHosterAccount`: `accountCheck` on a solver host answers `balance`/`currency` too,
   shown as *Credit: 9.84 USD* / *No credit (…)*. A key-only row is checked with the user `apikey`.
+- **Any image over IPC**: `SolveCaptcha` (1271) `[image bytes, type ("" = IMAGE), solver domain ("" = any, "local"), length (0 = any)]`
+  → `[ok, {text, solver}]` once a solver answered, else `{error}` (`off`, `unavailable`, `bad`, `noSolver`,
+  `unsolved`, `busy`: 8 at once). `Ed3kHosterBridge` → `Ed3kResolver::solveTest` with the image. For other
+  captchas than hosters', e.g. eD2K chat captchas (`PushChatCaptcha`).
+  - An own image drops JD's test defaults (6 chars, case sensitive: other lengths came back `unsolved`)
+    and gets its extension from the magic bytes (solvers send the mime type by it).
+  - A `solveTest` asked while the sidecar still checks its accounts (just started) waits for that
+    check (`Ed3kJdResolver::holdForSolvers`): before, it found no solver.
+  - Build option `EMULE_LOCAL_OCR` (off by default and in CI; `.env` line `EMULE_LOCAL_OCR=1`):
+    `LocalCaptchaOcr`, ddddocr's `common_old.onnx` (MIT) on ONNX Runtime. With no solver named it is
+    tried first (free, ~10 ms, `solver: "local"`), the accounts only if it read nothing; `"local"` asks
+    it only. Exact-length decoding (`length`, 4 for the chat captcha sizes 86×32 / 104×48).
+    Test: `tst_LocalCaptchaOcr` (MFC generator rebuilt with Qt), `tst_ChatCaptcha` (own challenges).
 - Live tests: `tst_HosterSolvers` (`EMULE_HOSTER_LIVE=1`, keys `EMULE_CAPTCHA_*` in `.env`).
 
 ## Java

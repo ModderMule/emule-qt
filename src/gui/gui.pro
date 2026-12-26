@@ -160,6 +160,7 @@ SOURCES += \
     dialogs/CoreScriptDialog.cpp \
     dialogs/TextFileEditDialog.cpp \
     dialogs/PhonePairDialog.cpp \
+    dialogs/QrLinkDialog.cpp \
     utils/qrcodegen/qrcodegen.cpp \
     utils/ArchivePreviewFile.cpp \
     dialogs/DetailDialog.cpp \
@@ -334,6 +335,7 @@ HEADERS += \
     dialogs/CoreScriptDialog.h \
     dialogs/TextFileEditDialog.h \
     dialogs/PhonePairDialog.h \
+    dialogs/QrLinkDialog.h \
     utils/qrcodegen/qrcodegen.hpp \
     utils/ArchivePreviewFile.h \
     dialogs/DetailDialog.h \

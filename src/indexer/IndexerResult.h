@@ -29,7 +29,21 @@ enum class IndexerPayload : quint8 {
     Unknown = 0,
     Usenet = 1,
     Torrent = 2,
+    Ed2k = 3,      ///< fileLink is an ed2k://|file| link
+    Ed3k = 4,      ///< fileLink is an ed3k:file link
 };
+
+/// An ed2k or ed3k file link found in a feed.
+struct FeedFileLink {
+    IndexerPayload payload = IndexerPayload::Ed2k;
+    QString link;   ///< as text: QUrl cannot hold an ed2k link
+    QString hash;   ///< MD4 (32 hex) or ed3k root (64 hex), lower case
+    QString name;
+    qint64 size = 0;
+};
+/// The valid file links in @p text (plain or HTML), in order, one per file. No ed3k link
+/// of a torrent (`bt=`).
+[[nodiscard]] QList<FeedFileLink> feedFileLinksIn(QString text);
 
 struct IndexerResult {
     /// Stable within a search: the indexer's slug plus the item guid. This is
@@ -92,6 +106,9 @@ struct IndexerResult {
     /// .torrent link, magnet link) or by a URL feed's network override.
     IndexerPayload payload = IndexerPayload::Unknown;
 
+    /// The ed2k/ed3k file link that is the download; downloadUrl is empty then.
+    QString fileLink{};
+
     /// A row is Usenet-shaped when it has no torrent payload. An aggregator can
     /// return both kinds from one query, so the *row* decides where a grab goes,
     /// not the account's `kind`.
@@ -140,9 +157,13 @@ struct IndexerSearchPage {
 /// @p indexerName and @p slug tag every row with its origin and build its id.
 /// A document that is an `<error>` rather than an `<rss>` comes back with
 /// `error` set and no rows — see parseIndexerError().
+/// @p fileLinks: ed2k/ed3k file links count as downloads too. An item with one as its
+/// link, enclosure or guid is that file; one with neither .nzb nor torrent gives a row
+/// per link in its description.
 [[nodiscard]] IndexerSearchPage parseIndexerSearch(const QByteArray& xml,
                                                    const QString& indexerName,
-                                                   const QString& slug);
+                                                   const QString& slug,
+                                                   bool fileLinks = false);
 
 /// Per-indexer memory of the `password` flag values it sends.
 ///

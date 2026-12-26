@@ -3,9 +3,10 @@
 /// @file ArchiveRecovery.h
 /// @brief Archive recovery from partial downloads — port of MFC ArchiveRecovery.
 ///
-/// Scans partially downloaded files for valid ZIP/RAR entries and rebuilds
+/// Scans partially downloaded files for valid ZIP/RAR/tar/7z entries and rebuilds
 /// a usable archive from the available data. Used for preview functionality.
 
+#include "archive/ArchiveScan.h"
 #include "utils/Types.h"
 
 #include <QFile>
@@ -78,6 +79,15 @@ public:
     /// Recover ACE archive data from a partial file.
     static bool recoverACE(QFile& input, QFile& output,
                            const std::vector<Gap>& filled);
+
+    /// The entries of a tar that are here whole; @p gaps: what is missing.
+    static bool recoverTar(QFile& input, QFile& output, const ArchiveGaps& gaps, uint64 fileSize);
+
+    /// The same of a .tgz, .txz, ... up to its first hole, as a plain tar.
+    static bool recoverCompressedTar(QFile& input, QFile& output, const ArchiveGaps& gaps, uint64 fileSize);
+
+    /// What is here of a 7z, zeros elsewhere: its files are found from the header at the end.
+    static bool recoverSevenZip(QFile& input, QFile& output, const std::vector<Gap>& filled, uint64 fileSize);
 
     /// Check if a byte range [start, end] is fully contained within filled regions.
     static bool isFilled(uint64 start, uint64 end,

@@ -1553,18 +1553,23 @@ bool UpDownClient::processHelloTypePacket(SafeMemFile& data)
         // Don't replace a friend matched only by address with one matched by hash: both
         // would fit this client, and swapping between them on every hello is worse than
         // keeping whichever we already had.
+        // One we are dialling by address (chat, browse) is this peer, whatever port its hello names.
         if (!cur || cur->hasUserhash()
-            || cur->lastUsedAddress() != m_connectAddress
-            || cur->lastUsedPort() != m_userPort)
+            || (!cur->isTryingToConnect() && m_fileListRequested == 0
+                && (cur->lastUsedAddress() != m_connectAddress
+                    || cur->lastUsedPort() != m_userPort)))
         {
             Friend* found = theApp.friendList->searchFriend(
                 m_userHash.data(), m_userAddress.toNetworkUint32(), m_userPort);
             if (found) {
                 // A friend matched by address alone learns the hash here, which is what
                 // makes it findable in Kad later. MFC srchybrid/BaseClient.cpp:645-646.
-                if (!found->hasUserhash() && hasValidHash())
+                const bool learned = !found->hasUserhash() && hasValidHash();
+                if (learned)
                     found->setUserHash(m_userHash.data());
                 found->setLinkedClient(this);
+                if (learned)
+                    emit theApp.friendList->friendUpdated(found);
             } else {
                 // Nothing matches, so whatever slot this instance is carrying is stale —
                 // otherwise an unwanted client instance keeps a friend slot forever.
@@ -1573,6 +1578,13 @@ bool UpDownClient::processHelloTypePacket(SafeMemFile& data)
                 m_friend = nullptr;
                 setFriendSlot(false);
             }
+        } else if (hasValidHash() && !theApp.friendList->searchFriend(m_userHash.data())) {
+            // Added by address and linked before this hello: learn the hash here, MFC
+            // srchybrid/BaseClient.cpp:648-650. Not if another entry has it: two entries
+            // with one hash would both claim this client.
+            cur->setUserHash(m_userHash.data());
+            cur->setLinkedClient(this);   // a restored queue client has only friendPtr()
+            emit theApp.friendList->friendUpdated(cur);   // the GUI keys the row by hash
         }
     }
 

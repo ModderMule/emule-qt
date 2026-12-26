@@ -21,6 +21,7 @@
 #include "utils/PathUtils.h"
 #include "utils/SafeRemove.h"
 #include "utils/ShutdownFlag.h"
+#include "transfer/UploadDiskIOThread.h"
 #include "utils/ArgStr.h"
 
 #include <QCoreApplication>
@@ -963,6 +964,31 @@ std::vector<Ed3kJoinBase::JoinOwner> Ed3kJoinBase::networkJobsAt(const Ed3kSessi
     return out;
 }
 
+QHash<QString, QStringList> Ed3kJoinBase::otherNetworksAt(const Ed3kSession& session)
+{
+    QHash<QString, QStringList> out;
+    const auto look = [&](const ffi::Root& root) {
+        const auto jobs = aliasJobsAt(session, root);
+        for (const JoinOwner& a : jobs)
+            for (const JoinOwner& b : jobs)
+                if (a.tag != b.tag && isNetworkTag(a.tag))
+                    if (QStringList& tags = out[a.tag + u'|' + a.owner]; !tags.contains(b.tag))
+                        tags.append(b.tag);
+    };
+    for (const Ed3kJoinBase* join : turnsOf(session).joins) {
+        if (!isNetworkTag(join->m_tag))
+            continue;
+        for (const auto& [root, d] : join->m_downloads)
+            look(root);
+        for (const auto& [root, s] : join->m_shared)
+            if (!join->m_downloads.contains(root))
+                look(root);
+    }
+    for (QStringList& tags : out)
+        tags.sort();   // the same list, the same row stamp
+    return out;
+}
+
 std::vector<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::jobSourcesAt(const Ed3kSession& session, const QString& tag,
                                                                 const QString& owner)
 {
@@ -1850,6 +1876,22 @@ void Ed3kJoinBase::discardBlockWrites(const QString& path)
 {
     if (m_blockWriter && !path.isEmpty())
         m_blockWriter->discard(path);
+}
+
+void Ed3kJoinBase::dropBlockWritesAtStop(const QString& path)
+{
+    if (!m_blockWriter || path.isEmpty())
+        return;
+    if (stopWaitsFor(path))
+        m_blockWriter->discard(path);
+    else
+        m_blockWriter->dropQueued(path);
+}
+
+bool Ed3kJoinBase::stopWaitsFor(const QString& path) const
+{
+    // mount table in memory, the drive itself is not asked
+    return shuttingDown() || UploadDiskIOThread::driveOf(path) == UploadDiskIOThread::driveOf(m_configDir);
 }
 
 void Ed3kJoinBase::removeBlockFile(const QString& path)
@@ -3352,8 +3394,8 @@ void Ed3kJoinBase::writeKept(const QString& owner, const Kept& kept)
 void Ed3kJoinBase::shareKeptMember(const QString& owner, int member, const ffi::Root& root, std::uint64_t size,
                                    const QString& name, int tries)
 {
-    const QString path = keptMemberPath(owner, member);
-    if (path.isEmpty()) {
+    const QStringList places = keptMemberPlaces(owner, member);
+    if (places.value(0).isEmpty()) {
         if (tries == 0)
             keptMemberDone(owner);
         return;
@@ -3363,7 +3405,10 @@ void Ed3kJoinBase::shareKeptMember(const QString& owner, int member, const ffi::
     // stalled the core 8 s at start (m0.hashes, QIODevice::readAll); now on the read pool
     QPointer<Ed3kJoinBase> self(this);
     const auto cancel = m_cancel;
-    m_session.readPool(path).start([self, cancel, owner, member, root, size, name, tries, path, cache] {
+    m_session.readPool(places.first()).start([self, cancel, owner, member, root, size, name, tries, places, cache] {
+        // was: which place, asked on the daemon thread: 9 s stalls, for good on a dead drive
+        const auto there = std::ranges::find_if(places, [](const QString& p) { return !p.isEmpty() && QFileInfo::exists(p); });
+        const QString path = there != places.cend() ? *there : places.first();
         const QFileInfo before(path);
         const qint64 mtimeMs = before.lastModified().toMSecsSinceEpoch();
         std::optional<ffi::Bytes> hashes;
@@ -3376,6 +3421,28 @@ void Ed3kJoinBase::shareKeptMember(const QString& owner, int member, const ffi::
             [self, cancel, owner, member, root, size, name, tries, path, cache, mtimeMs, hashes = std::move(hashes)]() mutable {
                 if (self && !cancel->load())
                     self->shareKeptChecked(owner, member, root, size, name, tries, path, cache, mtimeMs, std::move(hashes));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Ed3kJoinBase::askExists(const QString& path, std::function<void(bool)> done)
+{
+    if (!onSlowVolume(path)) {
+        done(QFileInfo::exists(path));
+        return;
+    }
+    QPointer<Ed3kJoinBase> self(this);
+    const auto cancel = m_cancel;
+    m_session.readPool(path).start([self, cancel, path, done = std::move(done)]() mutable {
+        const bool there = QFileInfo::exists(path);
+        if (cancel->load())
+            return;
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, cancel, there, done = std::move(done)] {
+                if (self && !cancel->load())
+                    done(there);
             },
             Qt::QueuedConnection);
     });
@@ -3426,16 +3493,22 @@ void Ed3kJoinBase::shareKeptHashed(const QString& owner, int member, const ffi::
         if (!hashed) {
             // gone or unreadable now: again later, and at the next start
             // was: retried when gone too; a PAR2 volume is deleted after repair: once per start
-            if (!QFileInfo::exists(path)) {
-                logDebug([&]() -> QString { return QStringLiteral("kept member %1 of %2 gone from disk (%3)").arg(member).arg(owner, path); });
-                return;
-            }
-            logDebug([&]() -> QString { return QStringLiteral("kept member %1 of %2 not readable (%3)").arg(member).arg(owner, path); });
-            if (tries + 1 < kRehashTries)
-                QTimer::singleShot(kRehashMs, this, [this, owner, member, root, size, name, tries] {
-                    if (m_started && keepsOwner(owner))
-                        shareKeptMember(owner, member, root, size, name, tries + 1);
-                });
+            askExists(path, [this, owner, member, root, size, name, tries, path](bool there) {
+                if (!there) {
+                    logDebug([&]() -> QString { return QStringLiteral("kept member %1 of %2 gone from disk (%3)").arg(member).arg(owner, path); });
+                    if (keptMemberGone(path) && !keepsOwner(owner)) {
+                        withdrawOwner(owner);
+                        dropKept(owner);
+                    }
+                    return;
+                }
+                logDebug([&]() -> QString { return QStringLiteral("kept member %1 of %2 not readable (%3)").arg(member).arg(owner, path); });
+                if (tries + 1 < kRehashTries)
+                    QTimer::singleShot(kRehashMs, this, [this, owner, member, root, size, name, tries] {
+                        if (m_started && keepsOwner(owner))
+                            shareKeptMember(owner, member, root, size, name, tries + 1);
+                    });
+            });
             return;
         }
         if (hashed->root != root || hashed->size != size) {

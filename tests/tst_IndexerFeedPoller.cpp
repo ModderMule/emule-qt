@@ -66,6 +66,7 @@ private slots:
     void theListSurvivesARestartAndGoesWithTheFeed();
     void onlyMatchingRowsAreListed();
     void aShownFeedsRowsAreGrabbedWithoutAnAccount();
+    void fileLinksAreQueuedButNeverABacklog();
 
 private:
     QTemporaryDir m_dir;
@@ -1095,6 +1096,57 @@ void tst_IndexerFeedPoller::onlyMatchingRowsAreListed()
     feeds.applyPreferences();
     pollAndWait(feeds, feed.name);
     QCOMPARE(listedTitles(feeds, feed.name), QStringList{QStringLiteral("good-one")});
+}
+
+void tst_IndexerFeedPoller::fileLinksAreQueuedButNeverABacklog()
+{
+    QByteArray body;
+    const auto item = [](char c) {
+        return QStringLiteral("<item><title>%1</title><guid>%1</guid><link>http://site.example/%1</link>"
+                              "<description>ed2k://|file|%1.avi|10|%2|/</description></item>")
+            .arg(QChar::fromLatin1(c), QString(32, QChar::fromLatin1(c))).toUtf8();
+    };
+    FakeIndexerServer server([&body](const QUrl&) {
+        return qMakePair(200, QByteArray("<rss><channel>") + body + "</channel></rss>");
+    });
+    thePrefs.setIndexers({});
+    IndexerFeed feed = urlFeed(QStringLiteral("Links"), server.urlFor(QStringLiteral("/rss")), IndexerFeedNetwork::Auto);
+    feed.grabExisting = false;
+    thePrefs.setIndexerFeeds({feed});
+    SinkLog log;
+    IndexerFeedList feeds;
+    feeds.setNzbSink(log.install());
+    feeds.applyPreferences();
+    const auto poll = [&] {
+        const int before = server.requestCount;
+        pollAndWait(feeds, feed.name);
+        QTRY_VERIFY(server.requestCount > before);
+        QTRY_VERIFY(!feeds.statusFor(feed.name).polling);
+    };
+
+    // a feed that ran before the setting existed
+    thePrefs.setIndexerFeedFileLinks(false);
+    body = item('a');
+    poll();
+    thePrefs.setIndexerFeedFileLinks(true);
+    body = item('a') + item('b');
+    poll();
+    QVERIFY2(log.titles.isEmpty(), "switching the links on downloaded what the feed still lists");
+    // what comes after that is new
+    body = item('c') + item('a') + item('b');
+    poll();
+    QCOMPARE(log.titles, QStringList{QStringLiteral("c")});
+    QCOMPARE(log.payloads.first(), QByteArray("ed2k://|file|c.avi|10|cccccccccccccccccccccccccccccccc|/"));
+    QCOMPARE(log.torrents, QList<bool>{false});
+    poll();
+    QCOMPARE(log.titles.size(), 1);
+
+    // the list keeps the link over a restart
+    BackgroundFileWriter::instance().flush();
+    const auto kept = IndexerFeedStore::loadItems(feed);
+    QVERIFY(std::ranges::any_of(kept, [](const IndexerResult& r) {
+        return r.payload == IndexerPayload::Ed2k && r.fileLink.contains(QStringLiteral("c.avi"));
+    }));
 }
 
 void tst_IndexerFeedPoller::aShownFeedsRowsAreGrabbedWithoutAnAccount()

@@ -19,6 +19,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <optional>
 
 namespace eMule {
 
@@ -38,6 +39,8 @@ public:
         QString query;
         QList<int> categories;   ///< newznab ids, may be empty
         int limit = 100;
+        std::optional<arr::WantedTerm> term{};   ///< what the hits are for, when known
+        bool matchTerm = false;                  ///< drop names that are not @a term
     };
     using Done = std::function<void(const QList<arr::TorznabItem>&)>;
 
@@ -46,17 +49,35 @@ public:
     void search(const Request& request, int waitSeconds, Done done);
 
     /// The synthetic feed: background hits of the last 24 h, newest first, in
-    /// @p categories (groups match; empty = all).
-    [[nodiscard]] QList<arr::TorznabItem> feed(const QList<int>& categories, int limit) const;
+    /// @p categories (groups match; empty = all). All of it, the caller pages.
+    [[nodiscard]] QList<arr::TorznabItem> feed(const QList<int>& categories) const;
 
-    /// From ArrWanted: replaces the queue of titles still to search.
+    /// From ArrWanted: the whole Wanted list. Queued again from the start: never searched
+    /// first, then the longest ago, so a long list is walked over several polls.
     void setWanted(const QList<arr::WantedTerm>& terms);
+    /// @p terms in that order; @p searchedAt: ms since epoch, 0 = never. Instances take turns.
+    [[nodiscard]] static QList<arr::WantedTerm> searchOrder(
+        const QList<arr::WantedTerm>& terms, const std::function<qint64(const arr::WantedTerm&)>& searchedAt);
     /// Background searches on or off (arrApiEnabled and a poll interval).
     void setBackgroundEnabled(bool on);
 
     [[nodiscard]] int feedSize() const { return int(m_feed.size()); }
 
+    /// One Wanted title for the status list.
+    struct WantedStatus {
+        arr::WantedTerm term;
+        qint64 searchedAt = 0;   ///< ms since epoch, 0 = not yet
+        int hits = 0;            ///< of the last search
+        bool searching = false;
+    };
+    [[nodiscard]] QList<WantedStatus> wantedStatus() const;
+
 private:
+    struct Searched {
+        qint64 at = 0;
+        int hits = 0;
+        QList<arr::Episode> episodes;   ///< asked for then: a new one makes the title due
+    };
     struct Running {
         quint32 searchId = 0;
         QElapsedTimer age;
@@ -66,7 +87,6 @@ private:
         QList<Done> waiters;
         bool background = false;
         bool kadOnly = false;
-        int backgroundCategory = 0;
     };
     struct Cached {
         qint64 at = 0;
@@ -84,12 +104,15 @@ private:
     [[nodiscard]] SearchList* list() const;
     [[nodiscard]] bool start(Running& run);
     void pruneFeed();
+    [[nodiscard]] qint64 searchedAt(const arr::WantedTerm& term) const;
 
     SearchList* m_list = nullptr;
     QList<Running> m_running;
     QHash<QString, Cached> m_cache;
-    QHash<QString, FeedEntry> m_feed;          ///< by MD4
+    QHash<QString, FeedEntry> m_feed;          ///< by guid
+    QList<arr::WantedTerm> m_allWanted;        ///< the last Wanted lists
     QList<arr::WantedTerm> m_wanted;           ///< still to search this round
+    QHash<QString, Searched> m_searched;       ///< by WantedTerm::key()
     QTimer m_tick;
     QElapsedTimer m_sinceBackground;
     bool m_backgroundOn = false;

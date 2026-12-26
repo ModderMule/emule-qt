@@ -8,12 +8,18 @@
 #include "webserver/ArrSearchBridge.h"
 #include "utils/Log.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QUrlQuery>
 
+#include <algorithm>
+
 namespace eMule {
+
+ArrWanted* theArrWanted = nullptr;
 
 namespace {
 
@@ -41,6 +47,13 @@ ArrWanted::ArrWanted(ArrSearchBridge* bridge, QObject* parent)
     , m_nam(nullptr, GuardedNetworkAccessManager::Route::OwnService)
 {
     connect(&m_timer, &QTimer::timeout, this, &ArrWanted::poll);
+    theArrWanted = this;
+}
+
+ArrWanted::~ArrWanted()
+{
+    if (theArrWanted == this)
+        theArrWanted = nullptr;
 }
 
 void ArrWanted::applyPreferences()
@@ -67,6 +80,25 @@ void ArrWanted::applyPreferences()
     m_instances = instances;
 }
 
+bool ArrWanted::pollNow()
+{
+    if (!m_on)
+        return false;
+    m_timer.start();   // the next one a full interval from here
+    poll();
+    return true;
+}
+
+QList<ArrWanted::Source> ArrWanted::sources() const
+{
+    QList<Source> out;
+    for (const ArrInstance& inst : m_instances) {
+        if (inst.enabled && !inst.url.isEmpty())
+            out.append(m_sources.value(inst.name, {.name = inst.name, .radarr = inst.isRadarr()}));
+    }
+    return out;
+}
+
 // ---------------------------------------------------------------------------
 // private
 // ---------------------------------------------------------------------------
@@ -79,56 +111,76 @@ void ArrWanted::poll()
     for (const ArrInstance& inst : thePrefs.arrInstances()) {
         if (!inst.enabled || inst.url.isEmpty())
             continue;
-        QUrlQuery q;
-        QString path;
-        if (inst.isRadarr()) {
-            // /movie: every Radarr v3+; filtered to monitored, missing, available
-            path = QStringLiteral("/api/v3/movie");
-        } else {
-            path = QStringLiteral("/api/v3/wanted/missing");
-            q.addQueryItem(QStringLiteral("page"), QStringLiteral("1"));
-            q.addQueryItem(QStringLiteral("pageSize"), QString::number(kItemsPerInstance));
-            q.addQueryItem(QStringLiteral("sortKey"), QStringLiteral("airDateUtc"));
-            q.addQueryItem(QStringLiteral("sortDirection"), QStringLiteral("descending"));
-            q.addQueryItem(QStringLiteral("includeSeries"), QStringLiteral("true"));
-            q.addQueryItem(QStringLiteral("monitored"), QStringLiteral("true"));
-        }
-        QNetworkRequest req(apiUrl(inst.url, path, q));
-        req.setRawHeader("X-Api-Key", inst.apiKey.toUtf8());
-        req.setRawHeader("Accept", "application/json");
-        req.setTransferTimeout(kRequestTimeoutMs);
-        QNetworkReply* reply = m_nam.get(req);
-        ++m_pending;
-        connect(reply, &QNetworkReply::finished, this, [this, reply, inst] {
-            reply->deleteLater();
-            --m_pending;
-            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (reply->error() != QNetworkReply::NoError || status != 200) {
-                logWarning(QStringLiteral("Arr: %1 Wanted list failed: %2")
-                               .arg(inst.name, status == 401 ? QStringLiteral("wrong API key")
-                                                             : reply->errorString()));
-            } else {
-                const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-                collect(inst.isRadarr() ? arr::parseRadarrMovies(doc, inst.name, kItemsPerInstance)
-                                        : arr::parseSonarrMissing(doc, inst.name));
-            }
-            if (m_pending == 0) {
-                logDebug(QStringLiteral("Arr: %1 wanted titles from the Arr instances").arg(m_round.size()));
-                m_bridge->setWanted(m_round);
-            }
-        });
+        m_sources[inst.name] = {.name = inst.name, .radarr = inst.isRadarr(),
+                                .lastPolled = QDateTime::currentDateTimeUtc()};
+        ask(inst, 1);
     }
 }
 
-void ArrWanted::collect(const QList<arr::WantedTerm>& terms)
+void ArrWanted::ask(const ArrInstance& inst, int page)
 {
-    for (const arr::WantedTerm& t : terms) {
-        const bool known = std::ranges::any_of(m_round, [&t](const arr::WantedTerm& have) {
-            return have.query.compare(t.query, Qt::CaseInsensitive) == 0;
-        });
-        if (!known)
-            m_round.append(t);
+    QUrlQuery q;
+    QString path;
+    if (inst.isRadarr()) {
+        // /movie: every Radarr v3+, unpaged; filtered to monitored, missing, available
+        path = QStringLiteral("/api/v3/movie");
+    } else {
+        path = QStringLiteral("/api/v3/wanted/missing");
+        q.addQueryItem(QStringLiteral("page"), QString::number(page));
+        q.addQueryItem(QStringLiteral("pageSize"), QString::number(kPageSize));
+        q.addQueryItem(QStringLiteral("sortKey"), QStringLiteral("airDateUtc"));
+        q.addQueryItem(QStringLiteral("sortDirection"), QStringLiteral("descending"));
+        q.addQueryItem(QStringLiteral("includeSeries"), QStringLiteral("true"));
+        q.addQueryItem(QStringLiteral("monitored"), QStringLiteral("true"));
     }
+    QNetworkRequest req(apiUrl(inst.url, path, q));
+    req.setRawHeader("X-Api-Key", inst.apiKey.toUtf8());
+    req.setRawHeader("Accept", "application/json");
+    req.setTransferTimeout(kRequestTimeoutMs);
+    QNetworkReply* reply = m_nam.get(req);
+    ++m_pending;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, inst, page] {
+        reply->deleteLater();
+        --m_pending;
+        Source& source = m_sources[inst.name];
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() != QNetworkReply::NoError || status != 200) {
+            source.error = status == 401 ? QStringLiteral("wrong API key") : reply->errorString();
+            logWarning(QStringLiteral("Arr: %1 Wanted list failed: %2").arg(inst.name, source.error));
+        } else {
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            if (inst.isRadarr()) {
+                const auto movies = arr::parseRadarrMovies(doc, inst.name, kItemsPerInstance);
+                source.wanted = int(movies.size());
+                arr::mergeWanted(m_round, movies);
+            } else {
+                arr::mergeWanted(m_round, arr::parseSonarrMissing(doc, inst.name));
+                const int total = doc.object().value(QLatin1StringView("totalRecords")).toInt();
+                source.wanted = total;
+                if (page * kPageSize < std::min(total, kItemsPerInstance)
+                    && !doc.object().value(QLatin1StringView("records")).toArray().isEmpty())
+                    ask(inst, page + 1);
+            }
+        }
+        if (m_pending == 0)
+            finishRound();
+    });
+}
+
+void ArrWanted::finishRound()
+{
+    // an instance that did not answer keeps its titles
+    QList<arr::WantedTerm> kept;
+    for (const arr::WantedTerm& t : std::as_const(m_last)) {
+        const auto it = m_sources.constFind(t.source);
+        if (it != m_sources.cend() && !it->error.isEmpty())
+            kept.append(t);
+    }
+    arr::mergeWanted(m_round, kept);
+    m_last = m_round;
+    logDebug(QStringLiteral("Arr: %1 wanted titles from the Arr instances").arg(m_round.size()));
+    if (m_on)
+        m_bridge->setWanted(m_round);
 }
 
 } // namespace eMule

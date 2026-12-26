@@ -438,6 +438,14 @@ its new rows to the open tab. A feed that holds nothing yet is polled. The tab i
 not stored in `StoredSearches.json`; the core keeps the rows. A URL feed's row is
 fetched without an account, by the link the feed gave.
 
+**Read ed2k and ed3k links** (on by default, `indexers.feedFileLinks`): a URL feed whose
+network is "Detect per release" also takes `ed2k://|file|` and `ed3k:file` links. One in
+the item's link, enclosure or guid is that item's download; an item with no NZB, torrent
+or magnet gives a row per link in its description. Rows are queued like a watched
+clipboard link: a file that is shared, downloading, downloaded or cancelled is skipped.
+Links are seeded on their own (`FeedState::linkSeedKey()`), so switching this on for an
+old feed does not download what it still lists.
+
 The Search page has a **Feeds** button next to Reset (extended controls only): it
 opens Options on the RSS feeds tab.
 

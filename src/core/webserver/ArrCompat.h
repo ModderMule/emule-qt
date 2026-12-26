@@ -81,12 +81,16 @@ struct TorznabItem {
     int seeders = 0;           ///< complete sources
     int peers = 0;             ///< all sources
     QDateTime published;
+    QString guid{};            ///< empty: the MD4. Another name of the same file needs its own
+    QString imdbId{};          ///< digits, empty = unknown
 };
 
 /// t=caps
 [[nodiscard]] QByteArray torznabCaps();
 /// RSS 2.0 with torznab:attr rows; @p selfUrl is the feed's own address (atom:link).
-[[nodiscard]] QByteArray torznabFeed(const QList<TorznabItem>& items, const QString& selfUrl);
+/// @p total rows exist and @p items start at @p offset; total < 0: not stated.
+[[nodiscard]] QByteArray torznabFeed(const QList<TorznabItem>& items, const QString& selfUrl,
+                                     int offset = 0, int total = -1);
 /// <error code=".." description=".."/>; 100 = bad key, 200 = missing parameter,
 /// 202 = no such function, 900 = other.
 [[nodiscard]] QByteArray torznabError(int code, const QString& description);
@@ -107,16 +111,54 @@ struct TorznabItem {
 
 // --- Arr Wanted lists ----------------------------------------------------------
 
-struct WantedTerm {
-    QString query;      ///< what eD2K is asked
-    int category = 0;   ///< 5000 TV, 2000 movie
-    QString source;     ///< instance name, for the log
+struct Episode {
+    int season = 0;
+    int number = 0;
+    bool operator==(const Episode&) const = default;
 };
 
-/// Sonarr GET /api/v3/wanted/missing?includeSeries=true: "Title SxxEyy" per record.
+/// "S01E05"
+[[nodiscard]] QString episodeCode(const Episode& e);
+/// S01E05, S1E5, S01E05E06, S01E05-06 and 1x05 in a file name.
+[[nodiscard]] QList<Episode> episodesInName(const QString& fileName);
+
+/// What one background search looks for: a movie, or the missing episodes of one series.
+struct WantedTerm {
+    QString title;              ///< a series without its "(2005)"
+    int category = 0;           ///< 5000 TV, 2000 movie
+    QString source;             ///< instance name
+    int year = 0;               ///< 0 = unknown
+    QList<Episode> episodes;    ///< any of them answers; empty = a movie
+    QString imdbId;             ///< digits, may be empty
+
+    /// Same key = one search. A title without a Kad keyword ("24") has one per episode.
+    [[nodiscard]] QString key() const;
+};
+
+/// The eD2K/Kad expression: `title words (S01E05 OR 1x05)`. With more episodes than the
+/// parser's operator limit takes, the title alone; the names are matched here anyway.
+[[nodiscard]] QString searchExpression(const WantedTerm& term);
+/// @p fileName holds the title (Ana's = Anas = Ana s) and an episode, or the movie's year.
+[[nodiscard]] bool nameMatchesWanted(const QString& fileName, const WantedTerm& term);
+/// Stricter: starts with the title, then only year and episode. Sure enough for an IMDb id.
+[[nodiscard]] bool nameIsCertain(const QString& fileName, const WantedTerm& term);
+/// `My.Movie.(Director,2009)` -> `My.Movie.(2009).(Director)`: Radarr reads the year right
+/// behind the title only. Anything else comes back unchanged.
+[[nodiscard]] QString withYearAfterTitle(const QString& releaseTitle, const WantedTerm& term);
+
+/// t=tvsearch with season and episode; nullopt otherwise. Drops a trailing 20xx: Sonarr
+/// sends "Doctor Who 2005" for "Doctor Who (2005)", file names lack it.
+[[nodiscard]] std::optional<WantedTerm> termForEpisode(const QString& q, const QString& season,
+                                                       const QString& episode);
+/// "Title 2009"; nullopt without a year at the end.
+[[nodiscard]] std::optional<WantedTerm> termForMovie(const QString& q);
+
+/// Sonarr GET /api/v3/wanted/missing?includeSeries=true: a term per series.
 [[nodiscard]] QList<WantedTerm> parseSonarrMissing(const QJsonDocument& doc, const QString& source);
-/// Radarr GET /api/v3/movie: monitored, no file, available; "Title Year". At most @p max.
+/// Radarr GET /api/v3/movie: monitored, no file, available. At most @p max.
 [[nodiscard]] QList<WantedTerm> parseRadarrMovies(const QJsonDocument& doc, const QString& source, int max);
+/// Adds @p terms to @p list; the episodes of a series already there go to its term.
+void mergeWanted(QList<WantedTerm>& list, const QList<WantedTerm>& terms);
 
 // --- Gluetun -------------------------------------------------------------------
 

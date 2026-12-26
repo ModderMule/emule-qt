@@ -155,7 +155,9 @@ using L = QLatin1StringView;
     static const QStringList audio{QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("ogg"),
                                    QStringLiteral("wav"), QStringLiteral("m4a"), QStringLiteral("opus")};
     static const QStringList archive{QStringLiteral("zip"), QStringLiteral("rar"), QStringLiteral("7z"),
-                                     QStringLiteral("gz"), QStringLiteral("tar"), QStringLiteral("bz2")};
+                                     QStringLiteral("gz"), QStringLiteral("tar"), QStringLiteral("bz2"),
+                                     QStringLiteral("tgz"), QStringLiteral("tbz2"), QStringLiteral("xz"),
+                                     QStringLiteral("txz")};
     static const QStringList picture{QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("png"),
                                      QStringLiteral("gif"), QStringLiteral("webp")};
     static const QStringList doc{QStringLiteral("pdf"), QStringLiteral("doc"), QStringLiteral("docx"),

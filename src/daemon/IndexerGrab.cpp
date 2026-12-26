@@ -3,7 +3,10 @@
 
 #include "IndexerGrab.h"
 
+#include "BridgeAsk.h"
 #include "BtBridge.h"
+#include "Ed3kBridge.h"
+#include "Ed3kDownloadsBridge.h"
 #include "IndexerCapsStore.h"
 #include "IndexerClient.h"
 #include "IndexerSearchList.h"
@@ -11,7 +14,10 @@
 #include "UsenetBridge.h"
 #include "UsenetSession.h"
 #include "queue/UsenetQueue.h"
+#include "app/CoreOps.h"
 #include "prefs/Preferences.h"
+#include "protocol/ED2KLink.h"
+#include "search/SearchFile.h"
 #include "utils/ArgStr.h"
 #include "utils/Log.h"
 
@@ -99,6 +105,62 @@ bool isTorrentPayload(const QByteArray& payload)
     return i < payload.size() && payload.at(i) == 'd';
 }
 
+bool isFileLinkPayload(const QByteArray& payload)
+{
+    return payload.startsWith("ed2k:") || payload.startsWith("ed3k:");
+}
+
+FileLinkAdd addFileLink(const QString& link, int category, bool paused, bool automatic)
+{
+    using Outcome = FileLinkAdd::Outcome;
+    const QList<indexer::FeedFileLink> links = indexer::feedFileLinksIn(link);
+    if (links.isEmpty())
+        return {.outcome = Outcome::Invalid, .error = trIpc("This is not a valid ed2k or ed3k file link.")};
+    const indexer::FeedFileLink& file = links.first();
+    FileLinkAdd out{.ed3k = file.payload == indexer::IndexerPayload::Ed3k, .id = file.hash};
+    const QByteArray raw = QByteArray::fromHex(file.hash.toLatin1());
+    const auto knownMd4 = [](const QByteArray& md4) {
+        return md4.size() == 16
+            && ops::knownTypeOf(reinterpret_cast<const uint8*>(md4.constData())) != int(SearchFile::KnownType::Unknown);
+    };
+
+    if (!out.ed3k) {
+        if (automatic && knownMd4(raw)) {
+            out.outcome = Outcome::AlreadyHave;
+            return out;
+        }
+        const ops::AddOutcome added = ops::addDownloadFromLink(file.link, category, paused);
+        if (added.added) {
+            out.outcome = Outcome::Added;
+        } else if (added.status.ok() || added.status.code == 409) {
+            out.outcome = Outcome::AlreadyHave;
+            out.error = added.status.message;
+        } else {
+            out.outcome = added.status.code == 400 ? Outcome::Invalid : Outcome::Failed;
+            out.error = added.status.message;
+        }
+        return out;
+    }
+
+    if (automatic) {
+        bool inProgress = false;
+        QString folder;
+        const QByteArray md4 = QByteArray::fromHex(
+            ed3kLinkQuery(file.link).queryItemValue(QStringLiteral("ed2k")).toLatin1());
+        if (Ed3kDownloadsBridge::downloadOf(raw, inProgress, folder) || Ed3kDownloadsBridge::wasCancelled(raw)
+            || knownMd4(md4) || Ed3kBridge::sharedRootIndex().contains(raw)) {
+            out.outcome = Outcome::AlreadyHave;
+            return out;
+        }
+    }
+    const auto added = askBridge(Ed3kDownloadsBridge::handleRequest, Ipc::IpcMsgType::AddEd3kDownloadLink,
+                                 {file.link, category, paused});
+    out.outcome = added ? Outcome::Added : Outcome::Failed;
+    if (!added)
+        out.error = added.error();
+    return out;
+}
+
 IndexerStartResult startIndexerSearch(indexer::IndexerQuery query, bool torrents, const QStringList& only)
 {
     if (!indexer::theIndexerSearchList)
@@ -143,6 +205,15 @@ void grabIndexerResult(const IndexerGrabRequest& request,
             const QString& error) {
         if (!ok || payload.isEmpty()) {
             done({.error = error.isEmpty() ? QCoreApplication::translate("eMule::IpcClientHandler", "The indexer returned no NZB.") : error});
+            return;
+        }
+        if (isFileLinkPayload(payload)) {
+            const FileLinkAdd added = addFileLink(QString::fromUtf8(payload), request.category, request.paused,
+                                                  /*automatic*/ false);
+            using Target = IndexerGrabOutcome::Target;
+            done({.target = added.ed3k ? Target::Ed3k : Target::Ed2k,
+                  .ok = added.outcome == FileLinkAdd::Outcome::Added, .id = added.id,
+                  .error = added.error.isEmpty() ? trIpc("Already in the downloads.") : added.error});
             return;
         }
         // Torznab row: to the Torrents tab

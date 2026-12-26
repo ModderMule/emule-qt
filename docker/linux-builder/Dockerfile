@@ -16,7 +16,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake ninja-build git curl perl pkg-config protobuf-compiler \
         python3 python3-venv \
-        zlib1g-dev libssl-dev libboost-dev \
+        zlib1g-dev liblzma-dev libbz2-dev libssl-dev libboost-dev \
         libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev libdbus-1-dev libglib2.0-dev libpulse-dev libva-dev \
         libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
         libx11-dev libx11-xcb-dev libxcb1-dev libxcb-cursor-dev libxcb-icccm4-dev \

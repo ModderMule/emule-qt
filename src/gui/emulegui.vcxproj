@@ -236,6 +236,7 @@
     <ClCompile Include="dialogs\CoreScriptDialog.cpp" />
     <ClCompile Include="dialogs\TextFileEditDialog.cpp" />
     <ClCompile Include="dialogs\PhonePairDialog.cpp" />
+    <ClCompile Include="dialogs\QrLinkDialog.cpp" />
     <ClCompile Include="utils\qrcodegen\qrcodegen.cpp" />
     <ClCompile Include="controls\CategoryFilterProxy.cpp" />
     <ClCompile Include="controls\CategoryTabBar.cpp" />
@@ -559,6 +560,7 @@
     <QtMoc Include="dialogs\CoreScriptDialog.h" />
     <QtMoc Include="dialogs\TextFileEditDialog.h" />
     <QtMoc Include="dialogs\PhonePairDialog.h" />
+    <QtMoc Include="dialogs\QrLinkDialog.h" />
     <QtMoc Include="controls\CategoryFilterProxy.h" />
     <QtMoc Include="controls\CategoryTabBar.h" />
     <QtMoc Include="controls\DownloadListModel.h" />

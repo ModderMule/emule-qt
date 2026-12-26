@@ -812,8 +812,11 @@ void CoreNotifierBridge::onFriendConnectionProgress(Friend* f, ChatConnectProgre
     if (!f)
         return;
     IpcMessage msg(IpcMsgType::PushChatState, 0);
-    msg.append(md4str(f->userHash().data()));
+    msg.append(f->hasUserhash() ? md4str(f->userHash().data()) : QString());
     msg.append(static_cast<qint64>(step));
+    // key of a friend added by IP; with the hash: moves its chat to the hash
+    msg.append(f->lastUsedAddress().toString());
+    msg.append(static_cast<qint64>(f->lastUsedPort()));
     m_ipcServer->broadcast(msg);
 }
 

@@ -24,6 +24,9 @@ void setRooms(ed3k::Ed3kRooms* rooms);
 /// Whether an opcode is one of 1120-1129, or 1044 (batch 13: mute).
 [[nodiscard]] bool isRoomsRequest(Ipc::IpcMsgType type);
 
+/// Whether it carries a member key: only to a GUI on this machine.
+[[nodiscard]] bool carriesKey(Ipc::IpcMsgType type);
+
 /// Answers a rooms request through `reply`. False: not one of them.
 bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ipc::IpcMessage&)>& reply);
 
