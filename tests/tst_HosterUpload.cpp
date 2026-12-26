@@ -126,12 +126,15 @@ private slots:
     void volumeName_numbers();
     void nextHostFor_copiesAndRefusals();
     void nextHostFor_sizeLimit();
+    void nextHostFor_videoOnly();
+    void nextHostFor_manualOnly();
     void autoReason_rules();
     void excludedName_wildcards();
     void job_jsonRoundTrip();
     void prefs_partBytesClamped();
     void worker_missingIsToldAndFoundLater();
     void links_stayWhileTheDiskIsUnplugged();
+    void original_sendsTheFileAndKeepsIt();
 };
 
 void tst_HosterUpload::zip_splitsIntoEqualVolumes()
@@ -478,6 +481,51 @@ void tst_HosterUpload::nextHostFor_sizeLimit()
     QCOMPARE(nextHostFor(j, v, hosts, {}), QStringLiteral("big.host"));
 }
 
+void tst_HosterUpload::nextHostFor_videoOnly()
+{
+    UploadHostInfo video{QStringLiteral("voe.sx"), {}, QStringLiteral("api")};
+    video.videoOnly = true;
+    const std::vector<UploadHostInfo> hosts{video, {QStringLiteral("gofile.io"), {}, QStringLiteral("none")}};
+    UploadVolume v;
+    v.size = 1000;
+    // packed volumes never go there
+    QCOMPARE(nextHostFor(jobWith({QStringLiteral("voe.sx"), QStringLiteral("gofile.io")}, 1), v, hosts, {}), QStringLiteral("gofile.io"));
+    QVERIFY(nextHostFor(jobWith({QStringLiteral("voe.sx")}, 1), v, hosts, {}).isEmpty());
+    // the file itself goes there and nowhere else
+    UploadJob original = jobWith({QStringLiteral("gofile.io"), QStringLiteral("voe.sx")}, 1);
+    original.mode = kModeOriginal;
+    QCOMPARE(nextHostFor(original, v, hosts, {}), QStringLiteral("voe.sx"));
+    // never by itself
+    original.autoJob = true;
+    QVERIFY(nextHostFor(original, v, hosts, {}).isEmpty());
+    original.id = QStringLiteral("0123456789abcdef");
+    original.md4 = QByteArray(16, 'm');
+    QCOMPARE(jobFromJson(jobToJson(original, true))->mode, kModeOriginal);
+}
+
+// The flag apart from videoOnly: packed volumes go there, but only when the user started the job
+void tst_HosterUpload::nextHostFor_manualOnly()
+{
+    UploadHostInfo manual{QStringLiteral("rootz.so"), {}, QStringLiteral("api")};
+    manual.manualOnly = true;
+    const std::vector<UploadHostInfo> hosts{manual, {QStringLiteral("gofile.io"), {}, QStringLiteral("none")}};
+    QVERIFY(!manual.takesAuto() && hosts.back().takesAuto());
+    UploadVolume v;
+    v.size = 1000;
+    UploadJob j = jobWith({QStringLiteral("rootz.so"), QStringLiteral("gofile.io")}, 1);
+    QCOMPARE(nextHostFor(j, v, hosts, {}), QStringLiteral("rootz.so"));
+    // its dead link goes up again as anywhere else, while the pref is on
+    QVERIFY(deadLinkGoesUpAgain(j, true) && !deadLinkGoesUpAgain(j, false));
+    UploadJob x = j;
+    x.withdrawn = true;
+    QVERIFY(!deadLinkGoesUpAgain(x, true));
+    x = j;
+    x.mode = kModeOriginal;
+    QVERIFY(!deadLinkGoesUpAgain(x, true));
+    j.autoJob = true;
+    QCOMPARE(nextHostFor(j, v, hosts, {}), QStringLiteral("gofile.io"));
+}
+
 void tst_HosterUpload::autoReason_rules()
 {
     Ed3kHosterUploadPrefs p;
@@ -690,6 +738,82 @@ void tst_HosterUpload::links_stayWhileTheDiskIsUnplugged()
     const UploadJob* waiting = up.job(QStringLiteral("000000000000000c"));
     QCOMPARE(waiting->state, UploadState::Queued);
     QCOMPARE(waiting->missing, gone);
+    up.stop();
+}
+
+// A video host gets the shared file itself: no volumes, nothing published, the user's file stays
+void tst_HosterUpload::original_sendsTheFileAndKeepsIt()
+{
+#ifdef Q_OS_WIN
+    QSKIP("needs a shell script as the worker");
+#endif
+    QTemporaryDir tmp;
+    Ed3kSettings s;
+    s.configDir = tmp.path();
+    s.bindAddress = QHostAddress::LocalHost;
+    s.network = QStringLiteral("ed3k test");
+    s.forceOpen = true;
+    Ed3kSession session;
+    QVERIFY(session.start(s));
+    const QString film = tmp.filePath(QStringLiteral("film.mkv"));
+    {
+        QFile f(film);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(QByteArray(1000, 'v')) == 1000);
+    }
+    // a worker with one video host; it notes what it is asked to upload
+    const QString worker = tmp.filePath(QStringLiteral("lockerup.sh"));
+    const QString asked = tmp.filePath(QStringLiteral("asked"));
+    writeScript(worker, R"(while read -r l; do
+id=$(printf '%s' "$l" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+case "$l" in
+*'"op":"hello"'*) echo '{"id":'$id',"ev":"hello","protocol":1,"version":"t"}' ;;
+*'"op":"hosts"'*) echo '{"id":'$id',"ev":"hosts","hosts":[{"host":"video.test","domains":[],"login":"none","videoOnly":true}]}' ;;
+*'"op":"upload"'*) printf '%s\n' "$l" >> "$(dirname "$0")/asked"
+echo '{"id":'$id',"ev":"done","url":"https://video.test/v/1"}' ;;
+esac
+done
+)");
+    UploadJob j = jobWith({QStringLiteral("video.test")}, 1);
+    j.id = QStringLiteral("000000000000000a");
+    j.md4 = QByteArray(16, 'a');
+    j.fileRoot = QByteArray(32, 'r');
+    j.path = film;
+    j.name = QStringLiteral("film.mkv");
+    j.size = 1000;
+    j.mode = kModeOriginal;
+    const QString file = tmp.filePath(QStringLiteral("ed3k/hoster/upload/jobs.json"));
+    QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
+    {
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly)
+                && f.write(QJsonDocument(QJsonObject{{QStringLiteral("jobs"), QJsonArray{jobToJson(j, true)}}}).toJson()) > 0);
+    }
+    NoFiles source;
+    Ed3kShared shared(session, source, tmp.path());
+    Ed3kHosterUpload up(session, shared, tmp.path());
+    up.setWorkerBinary(worker);
+    up.setStorageCheckMsForTests(0);
+    up.setFileLookup([&film](const QByteArray&) {
+        return std::optional(Ed3kHosterUpload::SourceFile{film, QStringLiteral("film.mkv"), 1000, 0});
+    });
+    Ed3kHosterUploadPrefs prefs;
+    prefs.enabled = true;
+    prefs.keepVolumes = false;   // removes volumes, not the user's file
+    up.setConfig(prefs, {}, {tmp.path()}, 72);
+    up.start();
+    QTRY_VERIFY_WITH_TIMEOUT((up.tickForTests(), up.job(j.id)->state == UploadState::Done), 20000);
+    const UploadJob* done = up.job(j.id);
+    QCOMPARE(done->volumes.size(), std::size_t(1));
+    QCOMPARE(done->volumes.front().links.size(), std::size_t(1));
+    up.tickForTests();
+    QVERIFY(!up.job(j.id)->published);
+    QFile f(asked);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QJsonObject req = QJsonDocument::fromJson(f.readLine()).object();
+    QCOMPARE(req.value(QStringLiteral("path")).toString(), film);
+    QCOMPARE(req.value(QStringLiteral("name")).toString(), QStringLiteral("film.mkv"));
+    QVERIFY(up.action(j.id, QStringLiteral("deleteRemote")));
+    QCOMPARE(QFileInfo(film).size(), 1000);
     up.stop();
 }
 

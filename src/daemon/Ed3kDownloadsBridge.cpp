@@ -416,14 +416,6 @@ void answer(const IpcMessage& msg, ed3k::Ed3kDownloads& d, const std::function<v
     }
     case IpcMsgType::Ed3kDownloadControl: {
         const int action = int(msg.fieldInt(1));
-        // a torrent/usenet/hoster row of single transfer mode: its own network acts
-        if (SingleTransfer::isKey(msg.fieldString(0))) {
-            if (SingleTransfer::control(msg.fieldString(0), action, msg.fieldInt(2)))
-                ok(true);
-            else
-                bad();
-            break;
-        }
         if (const QString key = msg.fieldString(0); key.startsWith(kSetKey)) {
             if (controlFolder(d, key.mid(kSetKey.size()).toUInt(), action, int(msg.fieldInt(2))))
                 ok(true);
@@ -474,7 +466,7 @@ void answer(const IpcMessage& msg, ed3k::Ed3kDownloads& d, const std::function<v
 using WantsRow = std::function<bool(const QString& key, size_t stamp, bool busy)>;
 
 /// Every row of the list (GetEd3kDownloads) that @p wants takes.
-QCborArray rowsToCbor(const WantsRow& wants, [[maybe_unused]] bool& running)
+QCborArray rowsToCbor(const WantsRow& wants, [[maybe_unused]] bool& running, bool allNetworks = false)
 {
     QCborArray list;
     // rows without a change counter (few): by what they show
@@ -527,7 +519,7 @@ QCborArray rowsToCbor(const WantsRow& wants, [[maybe_unused]] bool& running)
     }
 #endif
     QCborArray jobs;
-    SingleTransfer::appendRows(jobs);
+    SingleTransfer::appendRows(jobs, allNetworks);
     for (const auto& row : std::as_const(jobs))
         appendWhole(row);
     return list;
@@ -561,6 +553,14 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
 {
     if (!isDownloadsRequest(msg.type()))
         return false;
+    // a torrent/usenet/hoster row: its own network acts, with ed3k off too
+    if (msg.type() == IpcMsgType::Ed3kDownloadControl && SingleTransfer::isKey(msg.fieldString(0))) {
+        if (SingleTransfer::control(msg.fieldString(0), int(msg.fieldInt(1)), msg.fieldInt(2)))
+            reply(IpcMessage::makeResult(msg.seqId(), true, true));
+        else
+            reply(failure(msg.seqId(), QCoreApplication::translate("eMule::Ed3kDownloadsBridge", "This download's network does not do that.")));
+        return true;
+    }
     // ed3k off: nothing under config/ed3k is written
     if (Ed3kBridge::refuseWhileOff(msg, {IpcMsgType::GetEd3kDownloads}, reply))
         return true;
@@ -996,6 +996,16 @@ std::optional<QCborMap> webSourceRow([[maybe_unused]] const QByteArray& root, [[
 #endif
 }
 
+std::optional<QCborMap> rowOf([[maybe_unused]] const QString& hexRoot)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (const auto root = rootOf(hexRoot); s_downloads && root)
+        if (const auto info = s_downloads->info(*root))
+            return toCbor(*info);
+#endif
+    return std::nullopt;
+}
+
 QCborMap listToCbor()
 {
     bool running = false;
@@ -1003,12 +1013,13 @@ QCborMap listToCbor()
     return QCborMap{{QStringLiteral("running"), running}, {QStringLiteral("downloads"), rows}};
 }
 
-QCborMap changesToCbor(RowDelta<QString>& delta, uint64 since, qint64 nowMs)
+QCborMap changesToCbor(RowDelta<QString>& delta, uint64 since, qint64 nowMs, bool allNetworks)
 {
     bool running = false;
     delta.begin(since, nowMs);
     const QCborArray rows = rowsToCbor(
-        [&delta](const QString& key, size_t stamp, bool busy) { return delta.wants(key, stamp, busy); }, running);
+        [&delta](const QString& key, size_t stamp, bool busy) { return delta.wants(key, stamp, busy); }, running,
+        allNetworks);
     QCborMap reply = delta.end(rows);
     reply.insert(QStringLiteral("running"), running);
     return reply;

@@ -159,43 +159,20 @@ QCborMap transferRow(const QString& tag, const QString& owner, const Job& j, boo
         {QStringLiteral("addedOn"), j.addedOn},
         {QStringLiteral("error"), j.error},
         {QStringLiteral("joined"), joined},
+        {QStringLiteral("mode"), modeOn(tag)},
+        {QStringLiteral("link"), j.link},
     };
 }
 
-void appendRows(QCborArray& downloads)
+void appendRows(QCborArray& downloads, bool allNetworks)
 {
-#ifdef EMULE_HAVE_ED3K
-    if (!s_session)
-        return;
-    for (const QString& tag : {kTorrent, kUsenet}) {
-        if (!modeOn(tag))
+    for (const QString& tag : {kTorrent, kUsenet, kHoster}) {
+        if (!allNetworks && !modeOn(tag))
             continue;
-        // the joined jobs: those with an ed3k member (Ed3kJoinBase::networkJobsAt) and the
-        // others the join holds (a set still searched, members not open yet)
-        QStringList owners;
-        for (const auto& job : ed3k::Ed3kJoinBase::networkJobsAt(*s_session))
-            if (job.tag == tag && !owners.contains(job.owner))
-                owners << job.owner;
         for (const QString& owner : jobsOf(tag, false))
-            if (!owners.contains(owner) && joined(tag, owner).value_or(false))
-                owners << owner;
-        for (const QString& owner : std::as_const(owners))
             if (const auto j = jobOf(tag, owner))
-                downloads.append(transferRow(tag, owner, *j));
-        // unjoined torrents done: not paused, they seed; listed so they show somewhere
-        if (tag == kTorrent)
-            for (const QString& owner : jobsOf(tag, false))
-                if (!owners.contains(owner))
-                    if (const auto j = jobOf(tag, owner); j && j->state == RowState::Complete)
-                        downloads.append(transferRow(tag, owner, *j, false));
+                downloads.append(transferRow(tag, owner, *j, joined(tag, owner).value_or(false)));
     }
-    if (modeOn(kHoster))
-        for (const QString& owner : Ed3kHosterBridge::owners())
-            if (const auto j = jobOf(kHoster, owner))
-                downloads.append(transferRow(kHoster, owner, *j));
-#else
-    Q_UNUSED(downloads)
-#endif
 }
 
 bool control(const QString& key, int action, qint64 value)

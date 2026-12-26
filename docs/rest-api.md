@@ -162,7 +162,9 @@ Added for the web pages, open to any API client:
 - `GET /stats/snapshot`, `GET /stats/history`; reload and update of the IP filter, update of the
   country database
 
-`POST /search` takes `"type": "ed3k"` too. `POST /search/{id}/download` takes any row of its
+`POST /search` takes `"type": "ed3k"` too, and `"allNetworks"`: servers, Kad and ed3k at once, one
+result list, plus the catalogues in `alsoAsk` (left out: all three) and the configured indexers of
+the same networks (`usenet`: newznab, `torrent`: torznab; each search uses their quota). `POST /search/{id}/download` takes any row of its
 search: an eD2K file is queued; an ed3k file (`metaKind` `"ed3k"`, `ed3kRoot`) goes to the ed3k
 downloads; a Usenet, torrent or web release of a `usenetServer` / `torrentServer` / `webServer`
 search is fetched from the server's catalogue and handed to the Usenet queue, Torrents or Hoster —

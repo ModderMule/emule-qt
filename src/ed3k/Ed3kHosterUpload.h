@@ -79,9 +79,10 @@ public:
     void tickForTests() { tick(); }
 
     /// Jobs for shared files @p md4s. @p hosts empty: the prefs' list; @p mode nullopt: the prefs'.
-    /// The job ids, or why none started.
+    /// The job ids, or why none started. Video-only hosts get the file itself, in a job of its own
+    /// (kModeOriginal). @p why not empty: an automatic upload for that reason, only to hosts that take those.
     std::expected<QStringList, QString> startUploads(const QList<QByteArray>& md4s, const QStringList& hosts = {},
-                                                     std::optional<int> mode = std::nullopt);
+                                                     std::optional<int> mode = std::nullopt, const QString& why = {});
     /// pause, resume, retry, cancel (stop, keep links), remove (drop job, withdraw links),
     /// deleteRemote (remove at the hosters too). false: no such job or action.
     bool action(const QString& id, const QString& what);
@@ -140,6 +141,8 @@ private:
     /// Jobs go on or wait; links of files shared no more are withdrawn.
     void storageChecked(const StorageAnswer& answer);
     void startPack(UploadJob& job);
+    /// original(): nothing to pack, the shared file is the one volume
+    void startOriginal(UploadJob& job);
     /// @p renewed: an external tool packed different volumes than uploaded before (rar is not deterministic)
     void onPacked(const QString& id, const std::vector<UploadVolume>& volumes, const QString& error, bool renewed);
     bool startNextUpload();
@@ -170,7 +173,7 @@ private:
     /// Size limit of @p domain: the catalogue's or one a tooLarge answer taught; 0: not known.
     [[nodiscard]] std::uint64_t hostLimit(const QString& domain) const;
     /// Why @p file cannot start (staging space, every host too small); empty: it can.
-    /// @p hosts loses the hosts whose limit is below the volume size.
+    /// @p hosts loses the hosts whose limit is below the volume size, and those not for @p mode.
     [[nodiscard]] QString checkFits(const SourceFile& file, int mode, QStringList& hosts) const;
     /// @p domain refused a body of @p bytes as too large: every volume of that size or more
     /// is refused there too, in every job.

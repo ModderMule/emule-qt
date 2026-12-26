@@ -9,6 +9,7 @@
 
 #include "ArchiveContentsBridge.h"
 #include "BtBridge.h"
+#include "IndexerGrab.h"
 #include "MetaRowFiles.h"
 #include "MetaSearchService.h"
 #include "UsenetBridge.h"
@@ -100,7 +101,9 @@ std::optional<MetaRow> findRow(const IpcMessage& msg, int rowField)
         servers.push_back({.ip = static_cast<uint32>(pair.at(0).toInteger()),
                            .port = static_cast<uint16>(pair.at(1).toInteger())});
     }
-    r.target = svc.targetForServers(servers);
+    r.indexerResult = stored.value(QStringLiteral("metaIndexerResult")).toString();
+    if (r.indexerResult.isEmpty() || !servers.empty())
+        r.target = svc.targetForServers(servers);
     r.fileIndex = hashFileIndex(r.hash16);
     return r;
 }
@@ -115,7 +118,7 @@ void IpcClientHandler::handleFetchMetaFile(const IpcMessage& msg)
                                 MetaSearchService::statusMap(MetaStatus::Error)));
         return;
     }
-    if (!row->target) {
+    if (!row->canFetch()) {
         sendMessage(metaFailure(msg.seqId(), tr("The server of this result offers no download service."),
                                 MetaSearchService::statusMap(MetaStatus::NoMetaApi)));
         return;
@@ -130,13 +133,23 @@ void IpcClientHandler::handleFetchMetaFile(const IpcMessage& msg)
     for (const QCborValue& v : msg.field(4).toArray())
         siblings.push_back(siblingRow(v.toString(), static_cast<uint32>(msg.fieldInt(0))));
 
-    MetaSearchService::instance().fetch(*row->target, row->hash16, row->catalogId, kMaxIpcMetafile,
-              [self, seqId, inspect, r = *row, siblings](MetaStatus status, const QString& error, const QCborMap& meta,
-                                       const enodemeta::pb::MetaFile& file) {
+    fetchMetaRow(*row, kMaxIpcMetafile, [self, seqId, inspect, r = *row, siblings](const MetaRowFile& got) {
         if (!self)
             return;
-        if (status != MetaStatus::Ok) {
-            self->sendMessage(metaFailure(seqId, error, meta));
+        if (got.status != MetaStatus::Ok) {
+            self->sendMessage(metaFailure(seqId, got.error, got.meta));
+            return;
+        }
+        const enodemeta::pb::MetaFile& file = got.file;
+        // an indexer row whose link leads to a magnet: the GUI hands that on
+        if (isMagnetPayload(file.content())) {
+            if (inspect)
+                self->sendMessage(metaFailure(seqId, tr("This result is a magnet link. Its file list is known once the torrent is added."),
+                                              got.meta));
+            else
+                self->sendMessage(IpcMessage::makeResult(seqId, true, QCborMap{
+                    {QStringLiteral("magnet"), QString::fromUtf8(file.content()).trimmed()},
+                    {QStringLiteral("kind"),   static_cast<int>(r.kind)}}));
             return;
         }
         QCborMap reply{
@@ -221,7 +234,7 @@ void IpcClientHandler::handleDownloadMetaResult(const IpcMessage& msg)
         return;
     }
 
-    if (!row->target) {
+    if (!row->canFetch()) {
         refuse(tr("The server of this result offers no download service."),
                MetaSearchService::statusMap(MetaStatus::NoMetaApi));
         return;
@@ -254,16 +267,15 @@ void IpcClientHandler::handleDownloadMetaResult(const IpcMessage& msg)
     QPointer<IpcClientHandler> self(this);
     const int seqId = msg.seqId();
 
-    MetaSearchService::instance().fetch(*row->target, row->hash16, row->catalogId, 0,
-              [self, seqId, name, force, category, priority, paused, unchecked, picked, keptEntries, entryPassword]
-              (MetaStatus status, const QString& error, const QCborMap& meta,
-               const enodemeta::pb::MetaFile& file) {
+    fetchMetaRow(*row, 0, [self, seqId, name, force, category, priority, paused, unchecked, picked, keptEntries, entryPassword]
+                          (const MetaRowFile& got) {
         if (!self)
             return;
-        if (status != MetaStatus::Ok) {
-            IpcMessage m = IpcMessage::makeResult(seqId, false, QCborValue(error));
+        const enodemeta::pb::MetaFile& file = got.file;
+        if (got.status != MetaStatus::Ok) {
+            IpcMessage m = IpcMessage::makeResult(seqId, false, QCborValue(got.error));
             m.append(kFailed);
-            m.append(meta);
+            m.append(got.meta);
             self->sendMessage(std::move(m));
             return;
         }
@@ -297,8 +309,8 @@ void IpcClientHandler::handleDownloadMetaResult(const IpcMessage& msg)
         usenet::UsenetAddOutcome outcome = usenet::UsenetAddOutcome::Failed;
         const QString itemId = usenet::theUsenetSession->queue()->addNzb(
             file.content(), name, addError,
-            {.force = force, .password = entryPassword, .category = category, .priority = priority, .paused = paused,
-             .keptFiles = kept, .keptEntries = keptEntries},
+            {.force = force, .password = got.password.isEmpty() ? entryPassword : got.password, .category = category,
+             .priority = priority, .paused = paused, .keptFiles = kept, .keptEntries = keptEntries, .origin = got.origin},
             &outcome);
         // a search-result grab, counted with the indexer grabs
         self->sendAddNzbResult(seqId, itemId, addError, outcome, usenet::UsenetAddOrigin::IndexerGrab);

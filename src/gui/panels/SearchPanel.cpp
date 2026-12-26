@@ -259,8 +259,10 @@ void SearchPanel::setDownloadModel(DownloadListModel* model)
         disconnect(m_downloadModel, nullptr, this, nullptr);
     m_downloadModel = model;
     for (const SearchTab& tab : m_tabs) {
-        if (tab.model)
+        if (tab.model) {
             tab.model->setPausedLookup(pausedLookup());
+            tab.model->setFeedLookup(feedLookup());
+        }
     }
     if (!model)
         return;
@@ -279,6 +281,10 @@ void SearchPanel::applyDisplayOptions()
     m_resultView->applyExtColumns(thePrefs.showExtControls());
     m_feedsBtn->setVisible(thePrefs.showExtControls());
     updateIndexOnlyCheck();
+    updateNetworkChecks();   // candidate files may have been switched
+    for (SearchTab& tab : m_tabs)
+        if (tab.model)
+            applyMergeNetworks(*tab.model);
 }
 
 void SearchPanel::setEd3kMethodVisible(bool visible)
@@ -401,6 +407,8 @@ void SearchPanel::setupUi()
     m_resultView->setAllColumnsShowFocus(true);
     // Type icon + full-size network badge / marks, not squeezed into 16 px
     m_resultView->setItemDelegateForColumn(SearchResultsModel::ColFileName,
+                                           new FlagDecorationDelegate(m_resultView));
+    m_resultView->setItemDelegateForColumn(SearchResultsModel::ColNetworks,
                                            new FlagDecorationDelegate(m_resultView));
     connect(m_resultView, &QTreeView::customContextMenuRequested, this, &SearchPanel::onResultContextMenu);
     connect(m_resultView, &QTreeView::doubleClicked, this, &SearchPanel::onResultDoubleClicked);
@@ -530,6 +538,7 @@ QWidget* SearchPanel::createSearchBar()
         m_showWebCheck->setChecked(true);
         m_completeOnlyCheck->setChecked(false);
         m_hideRelatedCheck->setChecked(true);
+        m_mergeNetworksCheck->setChecked(true);
     });
     typeRow->addWidget(m_resetBtn);
     m_feedsBtn = new QPushButton(tr("Feeds"), container);
@@ -537,6 +546,12 @@ QWidget* SearchPanel::createSearchBar()
     m_feedsBtn->setVisible(thePrefs.showExtControls());   // advanced mode only
     connect(m_feedsBtn, &QPushButton::clicked, this, &SearchPanel::feedOptionsRequested);
     typeRow->addWidget(m_feedsBtn);
+    // here, not with the boxes below: that row is the wide one
+    typeRow->addSpacing(8);
+    m_mergeNetworksCheck = new QCheckBox(tr("Merge networks"), container);
+    m_mergeNetworksCheck->setChecked(theUiState.searchMergeNetworks());
+    typeRow->addWidget(m_mergeNetworksCheck);
+    connect(m_mergeNetworksCheck, &QCheckBox::toggled, this, &SearchPanel::onNetworkFilterChanged);
 
     typeRow->addStretch();
     grid->addLayout(typeRow, 1, 0);
@@ -759,7 +774,8 @@ void SearchPanel::onStartSearch()
     // Checked here so the message comes in the GUI's language; the daemon checks too
     if (const auto method = static_cast<SearchType>(req.method);
         method == SearchType::Automatic || method == SearchType::Ed2kServer
-        || method == SearchType::Ed2kGlobal || method == SearchType::Kademlia) {
+        || method == SearchType::Ed2kGlobal || method == SearchType::Kademlia
+        || method == SearchType::AllNetworks) {
         if (const QString error = searchExpressionError(req.expression, method); !error.isEmpty()) {
             AsyncMessageBox::warning(this, tr("Search"), error);
             return;
@@ -924,7 +940,7 @@ void SearchPanel::onSearchStatePush(const IpcMessage& msg)
             method != static_cast<int>(SearchType::Automatic)) {
             if (tab.method != method) {
                 tab.method = method;
-                // a queued Automatic tab got the Automatic icon; show the network used
+                // Automatic without Merge networks shows the network used
                 m_tabBar->setTabIcon(static_cast<int>(i), tabIcon(tab));
             }
             applyNetworkFilter(tab);
@@ -1477,8 +1493,15 @@ void SearchPanel::onNetworkFilterChanged()
                                      m_showTorrentCheck->isChecked(), m_showWebCheck->isChecked());
     theUiState.setSearchCompleteOnly(m_completeOnlyCheck->isChecked());
     theUiState.setSearchHideRelatedContent(m_hideRelatedCheck->isChecked());
-    for (SearchTab& tab : m_tabs)
+    theUiState.setSearchMergeNetworks(m_mergeNetworksCheck->isChecked());
+    for (SearchTab& tab : m_tabs) {
+        if (tab.model)
+            applyMergeNetworks(*tab.model);
         applyNetworkFilter(tab);
+    }
+    // an Automatic tab's icon follows Merge networks
+    for (size_t i = 0; i < m_tabs.size(); ++i)
+        m_tabBar->setTabIcon(static_cast<int>(i), tabIcon(m_tabs[i]));
     if (const auto* tab = currentTab()) {
         m_statusLabel->setText(tabStatusText(*tab));
         updateDownloadButton();
@@ -2303,6 +2326,7 @@ void SearchPanel::fetchSearchResults(uint32_t searchID, quint64 since, quint64 c
             row.metaAgeDays        = m.value(QStringLiteral("metaAge")).toInteger();
             row.metaIndexer        = m.value(QStringLiteral("metaIndexer")).toString();
             row.metaCatalogId      = m.value(QStringLiteral("metaCatalogId")).toString();
+            row.metaIndexerResult  = m.value(QStringLiteral("metaIndexerResult")).toString();
             row.metaServers        = m.value(QStringLiteral("metaServers")).toArray();
             row.ed3kRoot           = m.value(QStringLiteral("ed3kRoot")).toString();
             row.ed3kEd2k           = m.value(QStringLiteral("ed3kEd2k")).toString();
@@ -2943,6 +2967,8 @@ QJsonObject ed2kRowToJson(const SearchResultRow& row)
         o[QStringLiteral("metaAge")]       = static_cast<qint64>(row.metaAgeDays);
         o[QStringLiteral("metaIndexer")]   = row.metaIndexer;
         o[QStringLiteral("metaCatalogId")] = row.metaCatalogId;
+        if (!row.metaIndexerResult.isEmpty())
+            o[QStringLiteral("metaIndexerResult")] = row.metaIndexerResult;
         if (row.isEd3k()) {
             o[QStringLiteral("ed3kRoot")] = row.ed3kRoot;
             if (!row.ed3kEd2k.isEmpty())
@@ -3020,6 +3046,7 @@ SearchResultRow ed2kRowFromJson(const QJsonObject& r)
     row.metaAgeDays         = static_cast<qint64>(r[QStringLiteral("metaAge")].toDouble());
     row.metaIndexer         = r[QStringLiteral("metaIndexer")].toString();
     row.metaCatalogId       = r[QStringLiteral("metaCatalogId")].toString();
+    row.metaIndexerResult   = r[QStringLiteral("metaIndexerResult")].toString();
     row.metaServers         = QCborArray::fromJsonArray(r[QStringLiteral("metaServers")].toArray());
     return row;
 }
@@ -3029,6 +3056,7 @@ QJsonObject requestToJson(const SearchRequest& req)
 {
     QJsonObject o;
     o[QStringLiteral("expression")] = req.expression;
+    o[QStringLiteral("method")] = req.method;
     o[QStringLiteral("fileType")] = req.fileType;
     o[QStringLiteral("minSize")] = req.minSize;
     o[QStringLiteral("maxSize")] = req.maxSize;
@@ -3219,6 +3247,7 @@ void SearchPanel::loadSearches()
         tab.clientSharedFiles = searchObj[QStringLiteral("clientSharedFiles")].toBool();
         tab.finished = true;
         tab.request = requestFromJson(searchObj[QStringLiteral("request")].toObject());
+        tab.request.method = searchObj[QStringLiteral("request")].toObject()[QStringLiteral("method")].toInt(tab.method);
         // stored before the request was kept: the title is the expression
         // not for a category-only indexer search: its title is no keyword
         if (tab.request.expression.isEmpty() && !tab.clientSharedFiles
@@ -3588,7 +3617,7 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
 
     // File Name, Size, Availability, Confidence, Complete, Type, Artist, Album, Title,
     // Length, Bitrate, Codec, Known, Seen, File ID, Folder, AICH Hash (these three hidden
-    // by default as in MFC), Local Folder, Networks (hidden by default). A saved layout overrides these.
+    // by default as in MFC), Local Folder, Networks. A saved layout overrides these.
     if (!theUiState.hasHeaderState(kSearchHeaderKey)) {
         // Fresh layout: where MFC has them (SearchListCtrl.cpp:267-276)
         auto* header = m_resultView->header();
@@ -3604,9 +3633,18 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
                                       SearchResultsModel::ColComplete});
     m_resultView->setDefaultSort(SearchResultsModel::ColAvailability, Qt::DescendingOrder);
     m_resultView->bindColumns(kSearchHeaderKey,
-        {300, 80, 70, 100, 70, 70, 100, 100, 100, 60, 60, 60, 60, 110, 230, 150, 240, 240, 130},
+        {300, 80, 70, 100, 70, 70, 100, 100, 100, 60, 60, 60, 60, 110, 230, 150, 240, 240, 80},
         {SearchResultsModel::ColFileID, SearchResultsModel::ColFolder,
-         SearchResultsModel::ColAichHash, SearchResultsModel::ColNetworks});
+         SearchResultsModel::ColAichHash});
+    // once: after Complete Sources; a layout saved before has it hidden at the end
+    if (!theUiState.searchNetworksShown()) {
+        theUiState.setSearchNetworksShown();
+        auto* header = m_resultView->header();
+        m_resultView->setColumnHidden(SearchResultsModel::ColNetworks, false);
+        const int from  = header->visualIndex(SearchResultsModel::ColNetworks);
+        const int after = header->visualIndex(SearchResultsModel::ColComplete);
+        header->moveSection(from, from < after ? after : after + 1);
+    }
     // Not MFC: where we keep the file, advanced mode only (#114)
     m_resultView->setExtColumns({SearchResultsModel::ColLocalFolder}, thePrefs.showExtControls());
 }
@@ -3778,17 +3816,17 @@ void SearchPanel::removeSelectedResults()
     std::set<std::pair<int, int>, std::greater<>> nameRows;
     for (const auto& i : selectedResultRows()) {
         const QModelIndex src = tab->proxy->mapToSource(i);
-        if (const int parRow = tab->model ? tab->model->parChildSourceRow(src) : -1; parRow >= 0)
-            fileRows.insert(parRow);   // a PAR2 row under its main row is a file
+        if (const int parRow = tab->model ? tab->model->linkedChildSourceRow(src) : -1; parRow >= 0)
+            fileRows.insert(parRow);   // a PAR2 or merged row under its main row is a file
         else if (src.parent().isValid())
             nameRows.insert({src.parent().row(), src.row()});
         else
             fileRows.insert(src.row());
     }
-    // a file goes with the PAR2 rows shown under it
+    // a file goes with the PAR2 and merged rows shown under it
     if (tab->model)
         for (const int r : std::set<int>(fileRows.begin(), fileRows.end()))
-            for (const int parRow : tab->model->groupedParRows(r))
+            for (const int parRow : tab->model->linkedRows(r))
                 fileRows.insert(parRow);
     if (fileRows.empty() && nameRows.empty())
         return;
@@ -3840,8 +3878,11 @@ void SearchPanel::copySelectedEd2kLinks()
 
 int SearchPanel::addResultTab(SearchTab tab)
 {
-    if (tab.model)
+    if (tab.model) {
         tab.model->setPausedLookup(pausedLookup());
+        tab.model->setFeedLookup(feedLookup());
+        applyMergeNetworks(*tab.model);
+    }
     auto* resultsProxy = new SearchResultsProxy(this);
     tab.proxy = resultsProxy;
     // hiding the related folder content would leave nothing: say why it shows
@@ -3884,7 +3925,9 @@ QIcon SearchPanel::tabIcon(const SearchTab& tab)
     if (tab.clientSharedFiles)
         return skinIcon(QStringLiteral(":/icons/User.ico"));
 
-    switch (tab.method) {
+    // the networks' rows are one list: not the icon of the one Automatic picked
+    const bool automatic = tab.request.method == static_cast<int>(SearchType::Automatic) && theUiState.searchMergeNetworks();
+    switch (automatic ? static_cast<int>(SearchType::Automatic) : tab.method) {
     case 1:  return skinIcon(QStringLiteral(":/icons/Server.ico"));      // Ed2k Server
     case 2:  return skinIcon(QStringLiteral(":/icons/Global.ico"));      // Ed2k Global
     case 3:  return skinIcon(QStringLiteral(":/icons/SearchKad.ico"));   // Kademlia
@@ -3893,6 +3936,7 @@ QIcon SearchPanel::tabIcon(const SearchTab& tab)
     case 8:  return skinIcon(QStringLiteral(":/icons/Web.ico"));         // Web (Server)
     case 9:  return skinIcon(QStringLiteral(":/icons/Ed3k.ico"));        // ed3k
     case 10: return skinIcon(QStringLiteral(":/icons/Ed3k.ico"));        // ed3k Channel (live)
+    case 12: return skinIcon(QStringLiteral(":/icons/Global.ico"));      // All Networks
     default: return skinIcon(QStringLiteral(":/icons/KadServer.ico"));   // Automatic
     }
 }
@@ -3925,7 +3969,7 @@ void SearchPanel::requestMore(SearchTab& tab)
 
 void SearchPanel::updateNetworkChecks()
 {
-    if (!m_hideRelatedCheck)
+    if (!m_mergeNetworksCheck)
         return;   // still building the form
     // live filters: the open tab's method counts as much as the form's next search
     const auto formMethod = static_cast<SearchType>(m_methodCombo->currentData().toInt());
@@ -3941,6 +3985,14 @@ void SearchPanel::updateNetworkChecks()
     }));
     // release files come from server catalogues only
     m_hideRelatedCheck->setEnabled(blends || uses(isMetaSearchType));
+    // a merged row promises that its download takes the other networks' bytes
+    const bool candidates = thePrefs.ed3kEnabled() && thePrefs.ed3kCandidates();
+    m_mergeNetworksCheck->setEnabled(candidates);
+    m_mergeNetworksCheck->setToolTip(candidates
+        ? tr("Show a file found on several networks as one row: same eD2K hash, or same size and a like name. "
+             "Expand it to see each network. Its download takes data of all of them, checked by its own hash.")
+        : tr("Needs ed3k and its candidate files (Options, ed3k): without them a download "
+             "does not take the other networks' data."));
 }
 
 void SearchPanel::updateMoreButton()
@@ -4157,6 +4209,28 @@ std::function<bool(const QString&)> SearchPanel::pausedLookup() const
         const DownloadRow* dl = model ? model->findByHash(hash) : nullptr;
         return dl && (dl->isPaused || dl->isStopped);
     };
+}
+
+std::function<QString(const SearchResultRow&)> SearchPanel::feedLookup() const
+{
+    if (!m_downloadModel)
+        return {};
+    return [model = QPointer<DownloadListModel>(m_downloadModel)](const SearchResultRow& r) -> QString {
+        if (!model || !thePrefs.ed3kEnabled() || !thePrefs.ed3kCandidates() || r.inDirectory || r.isEd3kFolder())
+            return {};
+        // Usenet, hoster and web rows are no candidates
+        if (r.isTorrent())
+            return model->candidateTarget(CandidateNet::Torrent, r.fileSize, r.fileName, {});
+        if (r.isEd3k())
+            return model->candidateTarget(CandidateNet::Ed3k, r.fileSize, r.fileName, r.ed3kEd2k);
+        return r.isMeta() ? QString() : model->candidateTarget(CandidateNet::Ed2k, r.fileSize, r.fileName, r.hash);
+    };
+}
+
+void SearchPanel::applyMergeNetworks(SearchResultsModel& model) const
+{
+    model.setMergeNetworks(theUiState.searchMergeNetworks());
+    model.refreshMerged();
 }
 
 void SearchPanel::rebuildMethodCombo()

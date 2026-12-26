@@ -39,6 +39,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::SetDownloadPriority:  return QStringLiteral("SetDownloadPriority");
     case T::ClearCompleted:       return QStringLiteral("ClearCompleted");
     case T::GetDownloadSources:   return QStringLiteral("GetDownloadSources");
+    case T::GetDownloadInsight:   return QStringLiteral("GetDownloadInsight");
     case T::GetUploads:           return QStringLiteral("GetUploads");
     case T::GetDownloadClients:   return QStringLiteral("GetDownloadClients");
     case T::GetKnownClients:      return QStringLiteral("GetKnownClients");
@@ -74,6 +75,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::RemoveFriend:         return QStringLiteral("RemoveFriend");
     case T::SendChatMessage:      return QStringLiteral("SendChatMessage");
     case T::SetFriendSlot:        return QStringLiteral("SetFriendSlot");
+    case T::RenameFriend:         return QStringLiteral("RenameFriend");
     case T::EndChatSession:       return QStringLiteral("EndChatSession");
     case T::GetStats:             return QStringLiteral("GetStats");
     case T::GetPreferences:       return QStringLiteral("GetPreferences");
@@ -935,10 +937,11 @@ void IpcClient::requestEd3kRooms(const QObject* owner, ResponseCallback callback
     sendPoll(owner, IpcMessage(IpcMsgType::GetEd3kRooms), std::move(callback));
 }
 
-void IpcClient::requestEd3kDownloads(const QObject* owner, qint64 since, ResponseCallback callback)
+void IpcClient::requestEd3kDownloads(const QObject* owner, qint64 since, bool allNetworks, ResponseCallback callback)
 {
     IpcMessage msg(IpcMsgType::GetEd3kDownloads);
     msg.append(since);
+    msg.append(allNetworks);
     sendPoll(owner, std::move(msg), std::move(callback));
 }
 

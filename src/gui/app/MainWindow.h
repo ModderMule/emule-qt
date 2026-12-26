@@ -410,6 +410,9 @@ private:
     /// Tab of a switched-off feature (Usenet without usenetEnabled, Torrents without btEnabled,
     /// Hoster without hosterDownloadsOn), or of a network in single transfer mode
     [[nodiscard]] static bool isTabHidden(int tab);
+    /// Details / Preview of a torrent, Usenet or hoster row in Transfers: its panel does it.
+    void showNetworkDetails(const QString& network, const QString& id);
+    void previewNetworkJob(const QString& network, const QString& id);
     /// requireUsenet/BitTorrent/Hoster: true when @p on, else an info box offering Options @p page
     [[nodiscard]] bool requireFeature(bool on, const QString& title, const QString& text, int page);
     /// Tab hidden by single transfer mode (ed3k only): its jobs joined with ed3k are in Transfers.

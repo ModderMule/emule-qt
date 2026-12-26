@@ -847,14 +847,19 @@ void TorrentPanel::onPreview()
             return;
         }
     }
-    // the torrent: the core picks the file
+    previewTorrent(ids.first());
+}
+
+void TorrentPanel::previewTorrent(const QString& id)
+{
+    // the core picks the file
     if (!m_ipc || !m_ipc->isConnected())
         return;
     IpcMessage req(IpcMsgType::GetTorrentFilePreview);
-    req.append(ids.first());
+    req.append(id);
     req.append(qint64(-1));
     req.append(false);
-    m_ipc->sendRequest(std::move(req), [self = QPointer(this), id = ids.first()](const IpcMessage& resp) {
+    m_ipc->sendRequest(std::move(req), [self = QPointer(this), id](const IpcMessage& resp) {
         if (!self || !IpcFeedback::checkOrWarn(resp, self, tr("Preview")))
             return;
         const QCborMap file = resp.fieldMap(1);
@@ -1109,6 +1114,15 @@ void TorrentPanel::showDetails(const QString& id)
     auto* dialog = new TorrentDetailsDialog(m_ipc, m_model, id, this);
     dialog->setWalker(makeWalker(id));
     m_detailsDialog = dialog;
+    // opened from Transfers: the list this dialog reads is polled only while the panel shows
+    if (!isVisible())
+        refresh();
+    auto* timer = new QTimer(dialog);
+    connect(timer, &QTimer::timeout, this, [this] {
+        if (!isVisible())
+            refresh();
+    });
+    timer->start(2000);
     dialog->show();
     dialog->raise();
     dialog->activateWindow();

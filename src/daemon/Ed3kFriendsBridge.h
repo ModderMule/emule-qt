@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file Ed3kFriendsBridge.h
-/// @brief ed3k friends and chat over IPC (1001-1009 requests, 1051-1056 and 1058 pushes), for
+/// @brief ed3k friends and chat over IPC (1001-1009 and 1270 requests, 1051-1056 and 1058 pushes), for
 /// Ed3kBridge. Free of the ed3k module like Ed3kBridge.h: without it every request answers
 /// [false, {error}] and GetEd3kFriends an empty list.
 
@@ -20,7 +20,7 @@ namespace Ed3kFriendsBridge {
 /// Set by DaemonApp, null when absent.
 void setFriends(ed3k::Ed3kFriends* friends);
 
-/// Whether an opcode is one of 1001-1009.
+/// Whether an opcode is one of 1001-1009 or 1270.
 [[nodiscard]] bool isFriendsRequest(Ipc::IpcMsgType type);
 
 /// Answers a friends/chat request through `reply`. False: not one of them.

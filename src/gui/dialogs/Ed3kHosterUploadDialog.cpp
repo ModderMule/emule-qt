@@ -9,6 +9,7 @@
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
 #include "utils/AsyncMessageBox.h"
+#include "utils/FileTypeIcons.h"
 #include "utils/MenuUtils.h"
 #include "utils/StatusBarNotifier.h"
 #include "utils/StringUtils.h"
@@ -116,7 +117,8 @@ Ed3kHosterUploadDialog::Ed3kHosterUploadDialog(const QCborArray& hosts, int file
             continue;
         const QString name = hostName(h);
         const QString kind = h.value(QStringLiteral("account")).toString().isEmpty() ? tr("no account needed") : tr("account");
-        m_hostCombo->addItem(QStringLiteral("%1 (%2)").arg(name, kind), name);
+        const QIcon icon = h.value(QStringLiteral("videoOnly")).toBool() ? fileTypeIcon(QStringLiteral("Video")) : QIcon();
+        m_hostCombo->addItem(icon, QStringLiteral("%1 (%2)").arg(name, kind), name);
         m_hostCombo->setItemData(m_hostCombo->count() - 1, h.toVariantMap(), Qt::UserRole + 1);
     }
     m_hostCombo->model()->sort(0);
@@ -124,15 +126,19 @@ Ed3kHosterUploadDialog::Ed3kHosterUploadDialog(const QCborArray& hosts, int file
 
     auto* info = new QLabel(this);
     form->addRow(QString(), info);
-    const auto showInfo = [this, info] { updateHostInfo(info, QCborMap::fromVariantMap(m_hostCombo->currentData(Qt::UserRole + 1).toMap())); };
-    connect(m_hostCombo, &QComboBox::currentIndexChanged, this, showInfo);
-    showInfo();
-
     m_modeCombo = new QComboBox(this);
     m_modeCombo->addItem(tr("As in the options"), -1);
     m_modeCombo->addItem(tr("Plain zip (any unpacker)"), 0);
     m_modeCombo->addItem(tr("Sealed volumes (ed3k clients only)"), 1);
     form->addRow(tr("Format:"), m_modeCombo);
+    const auto showInfo = [this, info] {
+        const QCborMap h = QCborMap::fromVariantMap(m_hostCombo->currentData(Qt::UserRole + 1).toMap());
+        updateHostInfo(info, h);
+        // video hosts get the file itself
+        m_modeCombo->setEnabled(!h.value(QStringLiteral("videoOnly")).toBool());
+    };
+    connect(m_hostCombo, &QComboBox::currentIndexChanged, this, showInfo);
+    showInfo();
     lay->addLayout(form);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
@@ -220,6 +226,8 @@ void Ed3kHosterUploadDialog::updateHostInfo(QLabel* info, const QCborMap& h)
         parts << tr("API upload");
     else if (login == u"web")
         parts << tr("web login");
+    if (h.value(QStringLiteral("videoOnly")).toBool())
+        parts << tr("video files only, sent as they are; links are not published");
     if (maxSize > 0)
         parts << tr("files up to %1").arg(formatByteSize(quint64(maxSize)));
     info->setText(parts.join(QStringLiteral(" · ")));

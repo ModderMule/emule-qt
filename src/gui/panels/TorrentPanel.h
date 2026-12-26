@@ -91,6 +91,11 @@ public:
     /// (IpcClientHandler "streamToken").
     void setStreamToken(const QString& token);
 
+    /// The inspector of torrent @p id (a row of Transfers), also while this panel is hidden.
+    void showDetails(const QString& id);
+    /// Plays the largest playable file of torrent @p id, or shows what its archive holds.
+    void previewTorrent(const QString& id);
+
     /// The engine as last reported by GetBtStatus / PushBtStatus.
     [[nodiscard]] bool engineRunning() const;
 
@@ -163,7 +168,6 @@ private:
     /// The selected tab, the category an add dialog starts with.
     [[nodiscard]] int currentCategory() const;
 
-    void showDetails(const QString& id);
     /// GetTorrentDetails for the file rows of @p id.
     void fetchFiles(const QString& id);
     /// The selected file rows to @p priority, per torrent.

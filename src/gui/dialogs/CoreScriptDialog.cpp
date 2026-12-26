@@ -3,7 +3,6 @@
 /// @brief Save a connect-to-core script.
 
 #include "dialogs/CoreScriptDialog.h"
-#include "dialogs/PhonePairDialog.h"
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
@@ -129,9 +128,6 @@ CoreScriptDialog::CoreScriptDialog(bool localCore, const QString& host, uint16_t
 
     auto* buttons = new QDialogButtonBox(this);
     m_saveBtn = buttons->addButton(QDialogButtonBox::Save);
-    // the qDonkey phone app: a QR code instead of a script
-    m_phoneBtn = buttons->addButton(tr("Pair Phone..."), QDialogButtonBox::ActionRole);
-    m_phoneBtn->setToolTip(tr("Show a QR code the qDonkey phone app scans to reach this core"));
     buttons->addButton(QDialogButtonBox::Cancel);
     m_saveBtn->setDefault(true);
     mainLayout->addWidget(buttons);
@@ -139,7 +135,6 @@ CoreScriptDialog::CoreScriptDialog(bool localCore, const QString& host, uint16_t
     connect(m_hostEdit, &QLineEdit::textChanged, this, &CoreScriptDialog::updateSaveButton);
     connect(m_hostEdit, &QLineEdit::textChanged, this, &CoreScriptDialog::updateListenRow);
     connect(m_saveBtn, &QPushButton::clicked, this, &CoreScriptDialog::save);
-    connect(m_phoneBtn, &QPushButton::clicked, this, &CoreScriptDialog::pairPhone);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     updateSaveButton();
     updateListenRow();
@@ -212,7 +207,6 @@ void CoreScriptDialog::updateSaveButton()
     m_hostHint->setText(hint);
     m_hostHint->setVisible(!hint.isEmpty());
     m_saveBtn->setEnabled(ok);
-    m_phoneBtn->setEnabled(ok);
 }
 
 void CoreScriptDialog::save()
@@ -259,45 +253,6 @@ void CoreScriptDialog::save()
     logInfo(QStringLiteral("Saved core connect script for %1:%2 to %3")
                 .arg(argStr(params.host), argStr(params.port), argStr(path)));
     accept();
-}
-
-void CoreScriptDialog::pairPhone()
-{
-    const auto show = [this](const QString& fingerprint, const PhonePairDialog::Tunnel& tunnel) {
-        PhonePairDialog dlg(host(), port(), m_token, fingerprint, tunnel, this);
-        dlg.exec();
-    };
-    if (!m_ipc || !m_ipc->isConnected()) {
-        show({}, {});
-        return;
-    }
-    // the certificate fingerprint lets the phone pin it before sending the token; with a pair
-    // secret the phone can also reach the core over the ed3k tunnel
-    Ipc::IpcMessage req(Ipc::IpcMsgType::GetIpcIdentity);
-    req.append(true);
-    m_ipc->sendRequest(std::move(req), [self = QPointer(this), show](const Ipc::IpcMessage& resp) {
-        if (!self)
-            return;
-        if (!resp.isValid() || !resp.fieldBool(0)) {
-            QTimer::singleShot(0, self, [show] { show({}, {}); });
-            return;
-        }
-        const QCborMap m = resp.fieldMap(1);
-        PhonePairDialog::Tunnel tunnel;
-        if (m.value(QStringLiteral("tunnel")).toBool()) {
-            tunnel.nodeId = m.value(QStringLiteral("nodeId")).toString();
-            tunnel.pairSecret = m.value(QStringLiteral("pairSecret")).toString();
-            tunnel.udpPort = static_cast<uint16_t>(m.value(QStringLiteral("udpPort")).toInteger());
-            for (const QCborValue& v : m.value(QStringLiteral("endpoints")).toArray())
-                tunnel.endpoints.append(v.toString());
-            for (const QCborValue& v : m.value(QStringLiteral("relays")).toArray())
-                tunnel.relays.append(v.toString());
-        }
-        // not inside the reply: the dialog runs its own event loop
-        QTimer::singleShot(0, self, [show, tunnel, fingerprint = m.value(QStringLiteral("fingerprint")).toString()] {
-            show(fingerprint, tunnel);
-        });
-    });
 }
 
 void CoreScriptDialog::queryListen()

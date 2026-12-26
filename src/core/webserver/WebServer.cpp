@@ -3308,6 +3308,7 @@ void WebServer::webSearchAction(const QUrlQuery& form)
     params.type = method == QStringLiteral("kademlia") || method == QStringLiteral("kad") ? SearchType::Kademlia
                 : method == QStringLiteral("global") || method == QStringLiteral("ed2kGlobal") ? SearchType::Ed2kGlobal
                 : method == QStringLiteral("automatic") ? SearchType::Automatic
+                : method == QStringLiteral("allNetworks") ? SearchType::AllNetworks
                 : method == QStringLiteral("ed3k") ? SearchType::Ed3k
                 : method == QStringLiteral("usenetServer") ? SearchType::MetaUsenet
                 : method == QStringLiteral("torrentServer") ? SearchType::MetaTorrent

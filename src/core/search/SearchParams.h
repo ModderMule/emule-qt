@@ -52,6 +52,9 @@ enum class SearchType : uint8 {
     /// Keyword search against the configured torznab indexers (Jackett, Prowlarr):
     /// UsenetIndexer's path, torrent rows only.
     TorrentIndexer = 11,
+    /// Servers, Kad and ed3k at once, one list; the servers' catalogues too (blendMeta).
+    /// and the configured indexers. Resolved by resolveAllNetworksSearchType().
+    AllNetworks = 12,
 };
 
 /// A search the configured newznab/torznab indexers answer (StartIndexerSearch).
@@ -81,7 +84,8 @@ inline constexpr uint8 kBlendMetaWeb     = 0x04;
 [[nodiscard]] constexpr bool canBlendMetaSearch(SearchType type)
 {
     return type == SearchType::Automatic || type == SearchType::Ed2kServer
-        || type == SearchType::Ed2kGlobal || type == SearchType::Kademlia;
+        || type == SearchType::Ed2kGlobal || type == SearchType::Kademlia
+        || type == SearchType::AllNetworks;
 }
 
 // ---------------------------------------------------------------------------
@@ -119,6 +123,13 @@ struct AutoSearchState {
 ///
 /// MFC: CSearchResultsWnd::StartNewSearch — srchybrid/SearchResultsWnd.cpp:1134-1165.
 [[nodiscard]] std::optional<SearchType> resolveAutomaticSearchType(const AutoSearchState& state);
+
+/// The search SearchType::AllNetworks waits for; the other networks are asked beside it.
+/// Ed2kGlobal while a server or Kad (sweep) is up, else Kademlia, else Ed3k with @p ed3kUsable;
+/// nullopt: nothing is up yet. @p ed2kUsable: eD2K is not switched off. @p indexersAlone: indexers are
+/// configured and no network is coming up: UsenetIndexer, standing for all of them.
+[[nodiscard]] std::optional<SearchType> resolveAllNetworksSearchType(const AutoSearchState& state, bool ed2kUsable, bool ed3kUsable,
+                                                                     bool indexersAlone = false);
 
 // ---------------------------------------------------------------------------
 // SearchParams — all parameters for a single search query

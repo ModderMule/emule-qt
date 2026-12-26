@@ -476,6 +476,8 @@ inline void insertDownloadSeed(QCborMap& m, const SearchFile& f)
         m.insert(QStringLiteral("metaFlags"),   static_cast<qint64>(meta.flags));
         // what FetchMetaFile/DownloadMetaResult need once the live search is gone
         m.insert(QStringLiteral("metaCatalogId"), meta.catalogId);
+        if (!meta.indexerResult.isEmpty())
+            m.insert(QStringLiteral("metaIndexerResult"), meta.indexerResult);
         QCborArray servers;
         for (const auto& s : f.servers())
             servers.append(QCborArray{static_cast<qint64>(s.ip), static_cast<qint64>(s.port)});

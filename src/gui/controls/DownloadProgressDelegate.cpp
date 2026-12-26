@@ -145,7 +145,9 @@ void DownloadProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIt
         // Parts sit at their real offsets when the parent file's size is known
         const QModelIndex fileIndex = index.parent().siblingAtColumn(index.column());
         const auto fileBar = fileIndex.data(DownloadListModel::BarDataRole).value<DownloadBarData>();
-        if (partMap.isEmpty()) {
+        if (index.data(DownloadListModel::InfoRole).toInt() != int(SourceInfo::None)) {
+            // a network's sum, the lookup: no parts to show
+        } else if (partMap.isEmpty()) {
             BarShader::fillBarRect(*painter, barRect, sourcePartColor(0, flat), flat, barDepth3D());
         } else {
             // ed3k sources: per 4 MiB piece of the file (its bar's freqUnit)

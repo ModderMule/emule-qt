@@ -684,6 +684,7 @@ std::optional<SingleTransfer::Job> transferJob([[maybe_unused]] const QString& i
     j.path = t->name.isEmpty() ? t->savePath : QDir(t->savePath).filePath(t->name);
     j.addedOn = t->addedAt;
     j.error = t->error;
+    j.link = t->hashV1;
     if (t->state == bt::BtState::Error)
         j.state = S::Error;
     else if (isComplete(*t))

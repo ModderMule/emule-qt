@@ -674,6 +674,7 @@ SingleTransfer::Job jobOf(const ed3k::Ed3kHosterJoin::Item& item)
     j.path = item.file;
     j.addedOn = item.added / 1000;   // ms → s, as the ed3k rows
     j.error = item.reasonArg;
+    j.link = item.url;
     switch (item.state) {
     case H::Paused: j.state = S::Paused; break;
     case H::Complete: j.state = S::Complete; break;

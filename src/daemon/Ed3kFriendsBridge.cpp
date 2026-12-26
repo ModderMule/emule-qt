@@ -179,6 +179,12 @@ void answer(const IpcMessage& msg, ed3k::Ed3kFriends& f, const std::function<voi
         r ? ok() : fail(r.error());
         break;
     }
+    case IpcMsgType::RenameEd3kFriend: {
+        const auto key = keyArg();
+        const auto r = key ? f.rename(*key, msg.fieldString(1)) : ffi::Result<>(std::unexpected(ffi::Error::Argument));
+        r ? ok() : fail(r.error());
+        break;
+    }
     case IpcMsgType::SetEd3kFriendSlot: {
         const auto key = keyArg();
         if (!key) {
@@ -249,7 +255,7 @@ void clearFriendSlot()
 bool isFriendsRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
-    return t >= 1001 && t <= 1009;
+    return (t >= 1001 && t <= 1009) || type == IpcMsgType::RenameEd3kFriend;
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)

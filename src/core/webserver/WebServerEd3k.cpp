@@ -545,7 +545,7 @@ void WebServer::addHosterUploadOperations()
         Operation op = make("hosterUpload.list", Method::Get, "/api/v1/hoster/upload", "Hoster",
                             "Uploads to file hosters",
                             "enabled, auto, dayBytes, keep (eD2K hashes) and jobs: id, md4, root, name, size, mode "
-                            "(plain|sealed), partSize, hosts, copies, state (queued|packing|uploading|done|paused|failed), "
+                            "(plain|sealed|original), partSize, hosts, copies, state (queued|packing|uploading|done|paused|failed), "
                             "uploaded, error, auto, why, volumes with name, size, root and links (host, url, at, offline).");
         op.flags = ReadOnly;
         op.mcpTool = s("hoster_uploads");
@@ -559,7 +559,8 @@ void WebServer::addHosterUploadOperations()
         Operation op = make("hosterUpload.hosts", Method::Get, "/api/v1/hoster/upload/hosts", "Hoster",
                             "Hosters uploads can go to",
                             "ready, and hosts: host, domains, login (api|web|none), maxSize (bytes, 0 unknown), "
-                            "account (the account domain in Options › Hoster, empty: none), chosen.");
+                            "videoOnly (takes video files only, sent as they are), manualOnly (like videoOnly ones never used by "
+                            "automatic uploads), account (the account domain in Options › Hoster, empty: none), chosen.");
         op.flags = ReadOnly;
         op.mcpTool = s("hoster_upload_hosts");
         op.handler = [this, unavailable](const Call&) {
@@ -573,7 +574,8 @@ void WebServer::addHosterUploadOperations()
                             "Upload shared files to file hosters",
                             "Packed into volumes of the part size, uploaded to the hosters with accounts, then the "
                             "links published over ed3k. hosts empty: the ones chosen in Options; mode: plain (any "
-                            "unpacker) or sealed (encrypted, only ed3k clients read it).");
+                            "unpacker) or sealed (encrypted, only ed3k clients read it). Video-only hosts get the "
+                            "file itself, in a job of its own whose links are not published.");
         op.mcpTool = s("hoster_upload_start");
         op.params = hashParams() << bodyArray(s("hosts"), s("Account domains, in order; empty: the chosen ones."))
                                  << bodyStr(s("mode"), s("plain or sealed; empty: the Options default."))

@@ -315,6 +315,9 @@
     <ClCompile Include="dialogs\Ed3kOwnSetDialog.cpp" />
     <ClCompile Include="dialogs\AddEd3kFolderDialog.cpp" />
     <ClCompile Include="dialogs\Ed3kFolderDetailDialog.cpp" />
+    <ClCompile Include="controls\DownloadInfoRows.cpp" />
+    <ClCompile Include="utils\SlowReasonText.cpp" />
+    <ClCompile Include="dialogs\DownloadInsightDialog.cpp" />
     <ClCompile Include="dialogs\Ed3kSetAuthorDialogs.cpp" />
     <ClCompile Include="dialogs\Ed3kSellDialogs.cpp" />
     <ClCompile Include="dialogs\Ed3kSellPage.cpp" />
@@ -518,6 +521,8 @@
     <ClInclude Include="utils\ArchivePreviewFile.h" />
     <ClInclude Include="utils\TextLinks.h" />
     <ClInclude Include="utils\SearchMethods.h" />
+    <ClInclude Include="controls\DownloadInfoRows.h" />
+    <ClInclude Include="utils\SlowReasonText.h" />
     <ClInclude Include="utils\StatusBarNotifier.h" />
     <ClInclude Include="utils\WebServices.h" />
     <ClInclude Include="app\SkinEngine.h" />
@@ -623,6 +628,7 @@
     <QtMoc Include="dialogs\Ed3kOwnSetDialog.h" />
     <QtMoc Include="dialogs\AddEd3kFolderDialog.h" />
     <QtMoc Include="dialogs\Ed3kFolderDetailDialog.h" />
+    <QtMoc Include="dialogs\DownloadInsightDialog.h" />
     <QtMoc Include="controls\Ed3kFolderFiles.h" />
     <QtMoc Include="dialogs\Ed3kSetAuthorDialogs.h" />
     <QtMoc Include="dialogs\Ed3kSellDialogs.h" />

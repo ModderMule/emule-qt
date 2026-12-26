@@ -365,6 +365,31 @@ void tst_Ed3kFriends::friendSlotOverIpcKeptAcrossRestart()
     QCOMPARE(refused.fieldMap(1).value(QStringLiteral("error")).toInteger(), qint64(::ed3k::Error::NotFound));
     QVERIFY(slotOf());
 
+    // the user's own name for it: kept over the restart below
+    const auto rename = [](const QString& key, const QString& name) {
+        IpcMessage msg(IpcMsgType::RenameEd3kFriend, 6);
+        msg.append(key);
+        msg.append(name);
+        return ask(msg).fieldBool(0);
+    };
+    const auto nameNow = [] {
+        return ask(IpcMessage(IpcMsgType::GetEd3kFriends, 1)).fieldMap(1).value(QStringLiteral("friends")).toArray()
+            .at(0).toMap().value(QStringLiteral("name")).toString();
+    };
+    QVERIFY(rename(keyHex, QStringLiteral(" My\nphone ")));
+    QCOMPARE(nameNow(), QStringLiteral("My phone"));
+    QVERIFY(!rename(QString(64, QLatin1Char('a')), QStringLiteral("x")));
+
+    // the open link of a pair code: one per name, gone when taken back
+    const auto open = fa->openLink(QStringLiteral("pair test"));
+    QVERIFY(open && open->contains(QStringLiteral("s=")));
+    QCOMPARE(fa->openLink(QStringLiteral("pair test")).value(), *open);
+    fa->revokeOpenLinks(QStringLiteral("other"));
+    QCOMPARE(fa->openLink(QStringLiteral("pair test")).value(), *open);
+    fa->revokeOpenLinks(QStringLiteral("pair test"));
+    QVERIFY(fa->openLink(QStringLiteral("pair test")).value() != *open);
+    fa->revokeOpenLinks(QStringLiteral("pair test"));
+
     // a restart: set again from friend-slot.dat
     Ed3kFriendsBridge::setFriends(nullptr);
     fa.reset();
@@ -374,6 +399,7 @@ void tst_Ed3kFriends::friendSlotOverIpcKeptAcrossRestart()
     fa = std::make_unique<Ed3kFriends>(a);
     Ed3kFriendsBridge::setFriends(fa.get());
     QVERIFY(slotOf());
+    QCOMPARE(nameNow(), QStringLiteral("My phone"));
     std::optional<::ed3k::Key32> inEngine;
     a.post([&](::ed3k::Engine& e, ::ed3k::Now) {
         if (auto k = e.friendSlot())

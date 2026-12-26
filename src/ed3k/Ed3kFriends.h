@@ -29,6 +29,7 @@
 #include <optional>
 #include <set>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace eMule::ed3k {
@@ -99,6 +100,8 @@ public:
     /// Adds an `ed3k:friend` link (with `r`: a request carrying @p text). The new key.
     ::ed3k::Result<::ed3k::Key32> add(const QString& link, const QString& text);
     ::ed3k::Result<> remove(const ::ed3k::Key32& key);
+    /// The user's name for a friend; empty: none. NotFound: no friend.
+    ::ed3k::Result<> rename(const ::ed3k::Key32& key, const QString& name);
     /// The friend slot to @p key (one at a time), or off when @p on is false.
     ::ed3k::Result<> setFriendSlot(const ::ed3k::Key32& key, bool on);
     /// No friend slot (the eD2K one was set: one slot for both networks).
@@ -108,6 +111,11 @@ public:
     ::ed3k::Result<> answerRequest(const ::ed3k::Key32& key, bool accept);
     /// This node's friend link, with `r` when @p withRequest; a name as `dn`.
     ::ed3k::Result<QString> myLink(bool withRequest, const QString& name);
+    /// The open link (friend.md §2: whoever holds it finds this node in Kad) named @p name, made
+    /// when there is none. A credential: never logged.
+    ::ed3k::Result<QString> openLink(const QString& name);
+    /// Takes the open links named @p name back.
+    void revokeOpenLinks(const QString& name);
     /// Sends @p text to @p node; the ids of its messages (each ends as chatSent/chatFailed).
     ::ed3k::Result<std::vector<std::uint64_t>> sendChat(const ::ed3k::NodeId& node, const QString& text);
     /// Changes the own message @p edits to @p node, or takes it back (nullopt), chat.md §2; the id of
@@ -131,6 +139,8 @@ public:
     [[nodiscard]] static std::optional<::ed3k::NodeId> nodeFrom(const QByteArray& bytes);
 
 signals:
+    /// rename() gave @p key (32 bytes) this name
+    void friendRenamed(const QByteArray& key, const QString& name);
     /// The list, a name, an address or a request changed.
     void friendsChanged();
     /// A message to show once; @p node 16 bytes.
@@ -147,6 +157,8 @@ signals:
     void friendRequest(const QByteArray& key, const QByteArray& node, const QString& text, quint64 issued);
 
 private:
+    /// The open links of this node with `dn` @p name: id and text
+    [[nodiscard]] std::vector<std::pair<std::uint64_t, QString>> openLinksNamed(const QString& name);
     /// A send that may be retried after a look.
     struct Outgoing {
         ::ed3k::NodeId node;

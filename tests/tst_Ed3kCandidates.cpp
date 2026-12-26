@@ -708,6 +708,15 @@ void tst_Ed3kCandidates::aWrongEd3kRootIsDiscardedAndTheEd2kFileFinishes()
     QCOMPARE(m_queue->userFileByID(u8(hash)), pf);
     QCOMPARE(pf->totalGapSize(), kThreeParts);
     QVERIFY(pf->status() == PartFileStatus::Empty || pf->status() == PartFileStatus::Ready);
+    // told to the GUI, with the reason; the lookup goes on
+    const auto dropped = w.cand->droppedOf(hash);
+    QCOMPARE(dropped.size(), std::size_t(1));
+    QCOMPARE(dropped.front().reason, CandidateDrop::Part);
+    QCOMPARE(dropped.front().id, hit.id);
+    const auto lookup = w.cand->lookupOf(hash);
+    QVERIFY(lookup);
+    QVERIFY(lookup->lookups >= 1 && lookup->searchedAt > 0);
+    QVERIFY(!w.cand->lookupOf(QByteArray(16, 'x')));
     // not tried again
     QTest::qWait(300);
     w.cand->tick();

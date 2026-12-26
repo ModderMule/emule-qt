@@ -44,6 +44,8 @@ constexpr std::chrono::minutes kRoomsSaveEvery{5};
 constexpr std::chrono::minutes kClockSaveEvery{2};
 // publish times of the own records: a crash stores at most this much again
 constexpr std::chrono::minutes kPublishSaveEvery{10};
+/// A room gateway's accounts and rooms, as packmule-node.
+constexpr std::chrono::minutes kGatewaySaveEvery{10};
 constexpr qint64 kRateWindowMs = 10000;   // downRate() history
 // downRate() over the newest 4 s once they hold 4 blocks (256 KiB): a new peer shows within 5 s
 constexpr qint64 kRateFastMs = 4000;
@@ -58,6 +60,7 @@ const QString kFilterFile = QStringLiteral("filter.dat");
 const QString kHopsFile = QStringLiteral("hops.dat");
 const QString kAliasBanFile = QStringLiteral("aliasban.dat");   ///< publishers of false ALIAS claims
 const QString kRoomsFile = QStringLiteral("rooms.dat");   // secret (generation keys): owner-only
+const QString kGatewayFile = QStringLiteral("gateway.dat");   // secret (room keys k, delegations): owner-only
 const QString kNamesFile = QStringLiteral("names.dat");
 const QString kPaidFile = QStringLiteral("paid.dat");
 // upload slots held at shutdown, offered again after a quick restart (packmule resume.rs)
@@ -133,6 +136,8 @@ Ed3kSession::Ed3kSession(QObject* parent)
         if (m_engine)
             saveSlot(ffi::State::Publish, kPublishFile);
     });
+    m_gatewaySaveTimer.setInterval(kGatewaySaveEvery);
+    connect(&m_gatewaySaveTimer, &QTimer::timeout, this, &Ed3kSession::saveGateway);
     // declined-records.md §2 "Shared lists": a fetched list goes to the engine at once
     m_declineUrls = std::make_unique<Ed3kDeclineUrls>();
     connect(m_declineUrls.get(), &Ed3kDeclineUrls::listsChanged, this, &Ed3kSession::applyDeclined);
@@ -309,6 +314,7 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
         (void)m_engine->lanEnable(now(), false);
     // the state of the last run, before the first datagram
     loadState();
+    applyRoomGateway();
     // was: ToDo: node list sources (bootstrap.md §3: bootstrapConfigure, the last
     // BootstrapStarted) and a pref for them (done: Ed3kBootstrap, pref ed3k.nodeLists)
     // was: ToDo: upload/download limits through BandwidthCoordinator (setLimits or grants,
@@ -361,6 +367,7 @@ void Ed3kSession::stop()
     m_roomsSaveTimer.stop();
     m_clockSaveTimer.stop();
     m_publishSaveTimer.stop();
+    m_gatewaySaveTimer.stop();
     m_pinTimer.stop();
     m_hostAddrsSeen = false;
     m_declineUrls->stop();
@@ -384,6 +391,7 @@ void Ed3kSession::stop()
     m_ownSocket.reset();
     m_socket.clear();
     m_engine.reset();
+    m_gwServing = false;
     m_port = 0;
     m_endpoint4.clear();
     m_endpoint6.clear();
@@ -645,6 +653,18 @@ void Ed3kSession::setAutoIndexNodes(bool on)
         applyIndexLinks();
         pump();
     }
+}
+
+void Ed3kSession::setRoomGateway(bool on, std::uint32_t puzzleBits)
+{
+    if (m_roomGateway == on && m_gwPuzzleBits == puzzleBits)
+        return;
+    m_roomGateway = on;
+    m_gwPuzzleBits = puzzleBits;
+    if (!m_engine)
+        return;
+    applyRoomGateway();
+    pump();
 }
 
 void Ed3kSession::setUploadSlots(std::uint32_t count)
@@ -1155,6 +1175,48 @@ void Ed3kSession::applyEd2kCap()
         logEd3kWarning(QStringLiteral("ed3k: eD2K capability not set (error %1)").arg(errorName(ok.error())));
 }
 
+void Ed3kSession::applyRoomGateway()
+{
+    if (!m_engine)
+        return;
+    if (!m_roomGateway) {
+        m_gatewaySaveTimer.stop();
+        if (m_gwServing) {
+            if (auto ok = m_engine->gwStop(now()); !ok)
+                logEd3kWarning(QStringLiteral("ed3k: room gateway not stopped (error %1)").arg(errorName(ok.error())));
+            else
+                logEd3k(QStringLiteral("ed3k: no longer a room gateway"));
+            m_gwServing = false;
+        }
+        // the accounts are gone, so are the room keys held for them
+        if (QFile::exists(filePath(kGatewayFile)))
+            removeBlobLater(filePath(kGatewayFile));
+        return;
+    }
+    if (m_gwServing && m_gwServedBits == m_gwPuzzleBits)
+        return;
+    ed3k_gw_config cfg{};   // 0 = the default of each
+    cfg.puzzle_bits = m_gwPuzzleBits ? m_gwPuzzleBits : ED3K_GW_NO_PUZZLE;
+    // serving already: takes the new config, accounts and rooms stay
+    if (auto ok = m_engine->gwServe(now(), &cfg); !ok) {
+        logEd3kWarning(ok.error() == ffi::Error::Unsupported
+                           ? QStringLiteral("ed3k: not a room gateway: the room extension is off (ed3k.extOff)")
+                           : QStringLiteral("ed3k: room gateway not started (error %1)").arg(errorName(ok.error())));
+        return;
+    }
+    m_gwServedBits = m_gwPuzzleBits;
+    if (std::exchange(m_gwServing, true))
+        return;
+    // the accounts of the last run; the rooms' posts came with rooms.dat (loadState)
+    if (QByteArray blob = readBlob(filePath(kGatewayFile)); !blob.isEmpty()) {
+        if (auto ok = m_engine->statePut(now(), ffi::State::Gateway, spanOf(blob)); !ok)
+            logEd3kWarning(QStringLiteral("ed3k: %1 dropped (error %2)").arg(kGatewayFile, errorName(ok.error())));
+        wipe(blob);
+    }
+    m_gatewaySaveTimer.start();
+    logEd3k(QStringLiteral("ed3k: serving as a room gateway for phones"));
+}
+
 void Ed3kSession::applyIndexLinks()
 {
     if (!m_engine)
@@ -1443,6 +1505,8 @@ void Ed3kSession::saveState(bool all)
         saveSlot(ffi::State::KadContacts, kKadFile);
     saveSlot(ffi::State::SetGrants, kSetsFile);
     saveSlot(ffi::State::Rooms, kRoomsFile);
+    if (m_gwServing)
+        saveSlot(ffi::State::Gateway, kGatewayFile);
     saveSlot(ffi::State::Names, kNamesFile);
     saveSlot(ffi::State::Paid, kPaidFile);
     // was: saveSlot(ffi::State::Clock, kClockFile);
@@ -1473,6 +1537,14 @@ void Ed3kSession::saveSlot(ffi::State slot, const QString& file)
     if (blob->empty())
         return;
     writeBlobLater(filePath(file), blob->bytes());
+}
+
+void Ed3kSession::saveGateway()
+{
+    if (!m_engine || !m_gwServing)
+        return;
+    saveSlot(ffi::State::Rooms, kRoomsFile);
+    saveSlot(ffi::State::Gateway, kGatewayFile);
 }
 
 void Ed3kSession::saveClock()
@@ -1621,6 +1693,7 @@ void Ed3kSession::die(ffi::Error error)
     m_roomsSaveTimer.stop();
     m_clockSaveTimer.stop();
     m_publishSaveTimer.stop();
+    m_gatewaySaveTimer.stop();
     m_pinTimer.stop();
     if (m_http)
         m_http->clear();
@@ -1640,6 +1713,7 @@ void Ed3kSession::die(ffi::Error error)
         m_http.release()->deleteLater();
     m_trafficBase = traffic();   // if the dead engine still reads
     m_engine.reset();
+    m_gwServing = false;
     m_port = 0;
     m_endpoint4.clear();
     m_endpoint6.clear();

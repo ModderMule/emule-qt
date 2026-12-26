@@ -86,6 +86,10 @@ void appendTorrentCandidates(QCborMap& row, const QString& id);
 /// `candSources`, the usual source keys): eD2K/ed3k download, torrent, every download.
 [[nodiscard]] QCborArray candidateSources(const QByteArray& target);
 [[nodiscard]] QCborArray torrentCandidateSources(const QString& id);
+/// Rows about a download's candidates that are no source (`info`): "lookup" (`searching`, `enough`,
+/// `lookups`, `found`, `searchedAt` s, `nextSecs`) and "dropped" (`candNet`, `userName`, `why`:
+/// CandidateDrop, `at` s). @p torrentId not empty: of a torrent's files, @p target ignored.
+[[nodiscard]] QCborArray candidateInfoRows(const QByteArray& target, const QString& torrentId);
 void appendCandidateDownloading(QCborArray& out);
 
 /// Whether the daemon was built with the ed3k module.

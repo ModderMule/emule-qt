@@ -128,6 +128,10 @@ public:
     void switchToSubTab(int index);
     /// The daemon's stream token, for Preview (MainWindow::setStreamToken).
     void setStreamToken(const QString& token) { m_streamToken = token; }
+    /// Selects item @p id in the Downloads tab (Details of its row in Transfers).
+    void showItem(qint64 id);
+    /// Plays the video or audio item through the daemon's stream (seeking: Options).
+    void previewItem(qint64 id);
 
 signals:
     /// hostersEnabled() changed
@@ -196,8 +200,6 @@ private:
     /// The core runs here: its paths can be checked on this disk
     [[nodiscard]] bool localCore() const;
     void copyLinks();
-    /// Plays the selected video or audio item through the daemon's stream (seeking: Options).
-    void previewItem(qint64 id);
     /// The item a package's Preview plays: its main video (the largest, samples and trailers
     /// last) among @p ids; 0: none.
     [[nodiscard]] qint64 mainVideoOf(const QList<qint64>& ids) const;

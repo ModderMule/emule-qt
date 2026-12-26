@@ -98,11 +98,15 @@ void fetchFirst(const QString& hexRoot, const ArchiveGaps& ranges);
 void detailsOf(const QString& hexRoot, bool generalOnly, QObject* guard,
                const std::function<void(const std::optional<QCborMap>&)>& reply);
 
+/// The GetEd3kDownloads row of download @p hexRoot; nullopt: none.
+[[nodiscard]] std::optional<QCborMap> rowOf(const QString& hexRoot);
+
 /// GetEd3kDownloads, also what PushEd3kDownloads carries.
 [[nodiscard]] QCborMap listToCbor();
 /// GetEd3kDownloads [since]: only the rows changed since (RowDelta::end), plus `running`.
-/// @p nowMs: monotonic.
-[[nodiscard]] QCborMap changesToCbor(RowDelta<QString>& delta, uint64 since, qint64 nowMs);
+/// @p nowMs: monotonic. @p allNetworks: the jobs of networks with a window of their own too
+/// (SingleTransfer::appendRows).
+[[nodiscard]] QCborMap changesToCbor(RowDelta<QString>& delta, uint64 since, qint64 nowMs, bool allNetworks = false);
 /// Differs once a download came, went or changed its state.
 [[nodiscard]] qint64 statesStamp();
 

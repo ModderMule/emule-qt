@@ -28,6 +28,7 @@
 #include "app/AutoStart.h"
 #include "app/CoreAttachment.h"
 #include "dialogs/CoreScriptDialog.h"
+#include "dialogs/PhonePairDialog.h"
 #include "app/UiState.h"
 #include "app/Ed2kSchemeHandler.h"
 #include "app/IpcClient.h"
@@ -1300,6 +1301,10 @@ QWidget* OptionsDialog::createGeneralPage()
     auto* shutdownBtnLayout = new QHBoxLayout;
     shutdownBtnLayout->addWidget(m_shutdownCoreBtn);
     shutdownBtnLayout->addWidget(connectScriptBtn);
+    auto* pairPhoneBtn = new QPushButton(tr("Pair Phone..."), coreGroup);
+    pairPhoneBtn->setToolTip(tr("Show a QR code the qDonkey phone app scans to reach this core"));
+    connect(pairPhoneBtn, &QPushButton::clicked, this, &OptionsDialog::pairPhone);
+    shutdownBtnLayout->addWidget(pairPhoneBtn);
     shutdownBtnLayout->addStretch();
     coreLayout->addRow(shutdownBtnLayout);
 
@@ -11145,21 +11150,31 @@ void OptionsDialog::updateSingleTransferChecks()
     }
 }
 
-void OptionsDialog::createConnectScript()
+QString OptionsDialog::coreToken() const
 {
-    const auto& attach = CoreAttachment::instance();
-    const bool local = !attach.isRemote();
     QString token = m_ipc ? m_ipc->authToken() : QString{};
     if (token.isEmpty() && !thePrefs.ipcTokens().isEmpty())
         token = thePrefs.ipcTokens().first();
-    if (token.isEmpty() && local && !thePrefs.filePath().isEmpty()) {
+    if (token.isEmpty() && !CoreAttachment::instance().isRemote() && !thePrefs.filePath().isEmpty()) {
         // First run: the core made the token after this GUI read preferences.yml
         Preferences fromFile;
         if (fromFile.peek(thePrefs.filePath()) && !fromFile.ipcTokens().isEmpty())
             token = fromFile.ipcTokens().first();
     }
+    return token;
+}
+
+void OptionsDialog::pairPhone()
+{
+    PhonePairDialog::request(m_ipc, coreToken(), this);
+}
+
+void OptionsDialog::createConnectScript()
+{
+    const auto& attach = CoreAttachment::instance();
+    const bool local = !attach.isRemote();
     const uint16_t port = attach.port() != 0 ? attach.port() : thePrefs.ipcPort();
-    CoreScriptDialog dlg(local, attach.host(), port, token, thePrefs.ipcListenAddress(), m_ipc, this);
+    CoreScriptDialog dlg(local, attach.host(), port, coreToken(), thePrefs.ipcListenAddress(), m_ipc, this);
     dlg.exec();
     // The core moved already: keep Apply from moving it back
     if (const QString listen = dlg.changedListenAddress(); !listen.isEmpty()) {

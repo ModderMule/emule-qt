@@ -18,6 +18,9 @@ Writes:
   resources/icons/app/emuleqt[-lowid]-xmas-<N>.png
   resources/icons/MuleApp.ico                   embedded by resources/appicon.rc
   resources/icons/Mule.icns                     macOS bundle icon (needs iconutil)
+With --qdonkey only the phone app's (libs/qDonkey, own repo), donkey on white:
+  libs/qDonkey/platform/ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+  libs/qDonkey/platform/android/res/mipmap-*/ic_launcher_foreground.png
 
 Needs cairosvg + Pillow, and libcairo on the loader path on macOS:
   DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib ~/.venvs/py/bin/python \
@@ -251,6 +254,27 @@ def write_icns(style):
         print(f"wrote {out.relative_to(ROOT)} ({out.stat().st_size} bytes)")
 
 
+def write_qdonkey():
+    """App icons of the qDonkey phone app; the systems round the corners themselves."""
+    platform = ROOT / "libs" / "qDonkey" / "platform"
+    if not platform.is_dir():
+        sys.exit("libs/qDonkey is not checked out")
+    # iOS: one 1024 px image, no alpha (transparent turns black)
+    art = render(donkey_svg(pad=0.14), 1024)
+    icon = Image.new("RGBA", art.size, "#ffffff")
+    icon.alpha_composite(art)
+    out = platform / "ios" / "Assets.xcassets" / "AppIcon.appiconset" / "icon-1024.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    icon.convert("RGB").save(out, format="PNG", optimize=True)
+    print(f"wrote {out.relative_to(ROOT)}")
+    # Android adaptive icon: 108 dp layer, only a 66 dp circle in the middle is sure to show
+    for dpi, scale in (("mdpi", 1), ("hdpi", 1.5), ("xhdpi", 2), ("xxhdpi", 3), ("xxxhdpi", 4)):
+        out = platform / "android" / "res" / f"mipmap-{dpi}" / "ic_launcher_foreground.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        render(donkey_svg(pad=0.42), round(108 * scale)).save(out, format="PNG", optimize=True)
+        print(f"wrote {out.relative_to(ROOT)}")
+
+
 def preview(path, style):
     moods = ("connected", "lowid", "disconnected")
     sizes = (16, 22, 32, 64, 128)
@@ -274,8 +298,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lowid", choices=("ears", "blindfold"), default="ears")
     ap.add_argument("--preview", help="only write a preview sheet to this PNG")
+    ap.add_argument("--qdonkey", action="store_true", help="only write the qDonkey phone app's icons")
     args = ap.parse_args()
     style = args.lowid
+
+    if args.qdonkey:
+        write_qdonkey()
+        return
 
     if args.preview:
         preview(args.preview, style)

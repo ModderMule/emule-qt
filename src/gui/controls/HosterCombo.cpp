@@ -130,6 +130,14 @@ void HosterCombo::setHost(const QString& host)
     setEditText(h);
 }
 
+void HosterCombo::addKnown(const QList<Known>& known)
+{
+    if (known.isEmpty())
+        return;
+    m_known.append(known);
+    rebuild();
+}
+
 // ---- private ----
 
 void HosterCombo::rebuild()

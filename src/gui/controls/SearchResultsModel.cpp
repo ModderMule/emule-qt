@@ -125,10 +125,10 @@ int completeness(const SearchResultRow& r)
 }
 
 /// MFC GetCompleteSourcesDisplayString (SearchListCtrl.cpp:444-482).
-QString completeSourcesText(const SearchResultRow& r)
+QString completeSourcesText(const SearchResultRow& r, const SearchSourceCounts& counts)
 {
-    int complete = completeness(r);
-    int64_t completeSources = r.completeSourceCount;
+    int complete = counts.state;
+    int64_t completeSources = counts.complete;
     if (complete < 0 && !r.isMeta() && static_cast<uint64_t>(r.fileSize) <= PARTSIZE) {
         complete = 1;   // a single part is complete wherever it is found
         if (r.inDirectory)
@@ -140,10 +140,10 @@ QString completeSourcesText(const SearchResultRow& r)
     const bool ext = thePrefs.showExtControls();
     if (complete == 0)
         return ext ? QStringLiteral("0% (0)") : QStringLiteral("0%");
-    if (r.sourceCount == 0 || completeSources == 0)
+    if (counts.sources == 0 || completeSources == 0)
         return SearchResultsModel::tr("Yes");
 
-    QString text = QStringLiteral("%1%").arg(completeSources * 100 / r.sourceCount);
+    QString text = QStringLiteral("%1%").arg(completeSources * 100 / counts.sources);
     if (ext)
         text += QStringLiteral(" (%1)").arg(completeSources);
     return text;
@@ -174,9 +174,9 @@ QString formatBitrate(int64_t bitrate)
 
 /// MFC's Availability cell: the count, and in advanced mode the publishers (Kad) or
 /// named clients (server) behind it (SearchListCtrl.cpp:1555-1567).
-QString availabilityText(const SearchResultRow& r)
+QString availabilityText(const SearchResultRow& r, int64_t sources)
 {
-    QString text = QString::number(r.sourceCount);
+    QString text = QString::number(sources);
     if (thePrefs.showExtControls() && !r.isMeta()) {
         const int detail = r.isKad ? r.kadPublishers : r.clientCount;
         if (detail > 0)
@@ -186,9 +186,25 @@ QString availabilityText(const SearchResultRow& r)
 }
 
 /// Complete sources as a share of all, the way MFC sorts the column.
-qint64 completePercent(const SearchResultRow& r)
+qint64 completePercent(const SearchSourceCounts& c)
 {
-    return r.sourceCount > 0 ? r.completeSourceCount * 100 / r.sourceCount : 0;
+    return c.sources > 0 ? c.complete * 100 / c.sources : 0;
+}
+
+/// "Feeds Download" sorts after every known type
+constexpr int kFeedsSortKey = 100;
+
+/// Sources of one row alone. A torrent's are its seeders, so all complete.
+SearchSourceCounts ownCounts(const SearchResultRow& r)
+{
+    if (r.isTorrent())
+        return {r.sourceCount, r.sourceCount, r.sourceCount > 0 ? 1 : 0};
+    return {r.sourceCount, r.completeSourceCount, completeness(r)};
+}
+
+QString networkNameOf(const SearchResultRow& r)
+{
+    return r.isTorrent() ? networkName(Ed3kJoin::Torrent) : r.isEd3k() ? QStringLiteral("ed3k") : QStringLiteral("eD2K");
 }
 
 } // anonymous namespace
@@ -230,6 +246,7 @@ QCborMap SearchResultRow::metaRef() const
     return {{QStringLiteral("name"), fileName},
             {QStringLiteral("metaKind"), metaKind},
             {QStringLiteral("metaCatalogId"), metaCatalogId},
+            {QStringLiteral("metaIndexerResult"), metaIndexerResult},
             {QStringLiteral("metaServers"), metaServers}};
 }
 
@@ -280,17 +297,22 @@ QCborMap SearchResultRow::fileRef() const
 SearchResultsModel::SearchResultsModel(QObject* parent)
     : QAbstractItemModel(parent)
 {
-    // a grouped PAR2 row is also shown as a child: its child row changes along
+    // a linked row (PAR2, merged) is also shown as a child: its child row changes along
     connect(this, &QAbstractItemModel::dataChanged, this,
             [this](const QModelIndex& topLeft, const QModelIndex& bottomRight, const QList<int>& roles) {
-                if (m_parOwner.isEmpty() || topLeft.parent().isValid())
+                // and the row it is merged into: its counts include it
+                if (m_linkOwner.isEmpty() || topLeft.parent().isValid())
                     return;
                 for (int row = topLeft.row(); row <= bottomRight.row(); ++row) {
                     if (row < 0 || row >= static_cast<int>(m_rows.size()))
                         continue;
                     const quintptr uid = m_rows[static_cast<size_t>(row)].uid;
-                    if (const QModelIndex first = parChildIndex(uid, topLeft.column()); first.isValid())
+                    if (const QModelIndex first = linkChildIndex(uid, topLeft.column()); first.isValid())
                         emit dataChanged(first, first.siblingAtColumn(bottomRight.column()), roles);
+                    if (!m_merged.contains(uid))
+                        continue;
+                    if (const int owner = rowOfUid(m_linkOwner.value(uid)); owner >= 0)
+                        emit dataChanged(index(owner, 0), index(owner, ColCount - 1));
                 }
             });
 }
@@ -323,7 +345,7 @@ int SearchResultsModel::rowCount(const QModelIndex& parent) const
         || parent.row() >= static_cast<int>(m_rows.size()))
         return 0;
     const SearchResultRow& r = m_rows[static_cast<size_t>(parent.row())];
-    return static_cast<int>(r.children.size()) + static_cast<int>(m_parKids.value(r.uid).size());
+    return static_cast<int>(r.children.size()) + static_cast<int>(m_links.value(r.uid).size());
 }
 
 int SearchResultsModel::columnCount(const QModelIndex& /*parent*/) const
@@ -350,8 +372,8 @@ SearchResultRef SearchResultsModel::resultAt(const QModelIndex& index) const
         return {};
     const int names = static_cast<int>(file->children.size());
     if (index.row() >= names) {
-        // a grouped PAR2 row: the file itself, not a name
-        const QList<quintptr> kids = m_parKids.value(file->uid);
+        // a linked row (PAR2, merged): the file itself, not a name
+        const QList<quintptr> kids = m_links.value(file->uid);
         const int k = index.row() - names;
         return k < kids.size() ? SearchResultRef{resultAt(rowOfUid(kids[k])), nullptr} : SearchResultRef{};
     }
@@ -366,7 +388,7 @@ QVariant SearchResultsModel::foreground(const SearchResultRow& r, int64_t source
     // a name row shades by its own count.
     // SearchListCtrl.cpp:1452-1459: this one cell goes red for a file nobody has
     // complete, over whatever colour the row has. Unknown (-1) stays uncoloured.
-    if (!child && column == ColComplete && completeness(r) == 0)
+    if (!child && column == ColComplete && countsOf(r).state == 0)
         return roleColor(TextRole::Error);
     // The verdict colours its own cell only; the row keeps its meaning.
     if (!child && column == ColConfidence) {
@@ -436,6 +458,8 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         }
     }
 
+    if (role == FilterRole)
+        return index.column() == ColNetworks ? networksText(r) : data(index, Qt::DisplayRole);
     if (role == ChildRole)
         return ref.child != nullptr;
     if (role == SpamRole)
@@ -455,8 +479,8 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
             if (r.fileSize == 0 && r.isMeta())
                 return r.isWeb() ? tr("Stream") : QString();
             return formatByteSize(r.shownSize());
-        case ColAvailability: return availabilityText(r);
-        case ColComplete:     return completeSourcesText(r);
+        case ColAvailability: return availabilityText(r, countsOf(r).sources);
+        case ColComplete:     return completeSourcesText(r, countsOf(r));
         case ColType:         return r.isEd3kFolder() ? tr("Folder") : fileTypeText(r.fileType, r.fileName);
         case ColArtist:       return r.artist;
         case ColAlbum:        return r.album;
@@ -464,7 +488,7 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         case ColLength:       return formatLength(r.length);
         case ColBitrate:      return formatBitrate(r.bitrate);
         case ColCodec:        return codecDisplayName(r.codec);
-        case ColKnown:        return knownTypeString(r.knownType);
+        case ColKnown:        return feeds(r).isEmpty() ? knownTypeString(r.knownType) : tr("Feeds Download");
         case ColSeen:         return seenText(r);
         case ColConfidence:
             // an ed3k row a filter list judged: the verdict and who said it (filter-list §3)
@@ -475,8 +499,7 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         case ColFolder:       return r.directory;
         case ColAichHash:     return r.aichHash;
         case ColLocalFolder:  return r.localFolder;
-        case ColNetworks:     return networksText(r);
-        default: break;
+        default: break;   // ColNetworks: icons
         }
     }
 
@@ -484,6 +507,15 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         return r.localFolder;
     if (role == Qt::ToolTipRole && index.column() == ColNetworks)
         return networksText(r);
+    if (role == Qt::DecorationRole && index.column() == ColNetworks)
+        return transferNetsIcon(networksOf(r));
+    if (role == Qt::ToolTipRole && (index.column() == ColAvailability || index.column() == ColComplete))
+        return countsTooltip(r);
+    if (role == Qt::ToolTipRole && index.column() == ColKnown) {
+        const QString name = feeds(r);
+        return name.isEmpty() ? QString()
+                              : tr("Same size and a like name as your download \"%1\":\nits data can be used there (candidate files).").arg(name);
+    }
     if (role == Qt::ToolTipRole && r.isEd3k() && (r.ed3kVerdict != 0 || r.ed3kHidden)
         && (index.column() == ColConfidence || index.column() == ColFileName))
         return ed3kVerdictTooltip(r);
@@ -535,9 +567,9 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         switch (index.column()) {
         case ColFileName:     return r.fileName;
         case ColSize:         return QVariant::fromValue(r.shownSize());
-        case ColAvailability: return QVariant::fromValue(r.sourceCount);
+        case ColAvailability: return QVariant::fromValue(countsOf(r).sources);
         // By share, as MFC (SearchListCtrl.cpp:637-640)
-        case ColComplete:     return QVariant::fromValue(completePercent(r));
+        case ColComplete:     return QVariant::fromValue(completePercent(countsOf(r)));
         // By the name shown, then by extension (SearchListCtrl.cpp:642-648)
         case ColType:         return QString((r.isEd3kFolder() ? tr("Folder") : fileTypeText(r.fileType, r.fileName)) + u'\n'
                                              + QFileInfo(r.fileName).suffix().toLower());
@@ -547,7 +579,7 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         case ColLength:       return QVariant::fromValue(r.length);
         case ColBitrate:      return QVariant::fromValue(r.bitrate);
         case ColCodec:        return r.codec;
-        case ColKnown:        return r.knownType;
+        case ColKnown:        return feeds(r).isEmpty() ? r.knownType : kFeedsSortKey;
         // Oldest acquaintance first; what was never seen sorts last.
         case ColSeen:         return r.seenBefore ? QVariant::fromValue<qint64>(r.firstSeen)
                                                   : QVariant::fromValue<qint64>(std::numeric_limits<qint64>::max());
@@ -562,7 +594,7 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
     }
 
     if (role == Qt::ForegroundRole)
-        return foreground(r, r.sourceCount, index.column(), /*child*/ false);
+        return foreground(r, countsOf(r).sources, index.column(), /*child*/ false);
 
     return {};
 }
@@ -700,6 +732,29 @@ void SearchResultsModel::setPausedLookup(PausedLookup lookup)
     m_isPaused = std::move(lookup);
 }
 
+void SearchResultsModel::setFeedLookup(FeedLookup lookup)
+{
+    m_feeds = std::move(lookup);
+}
+
+void SearchResultsModel::setMergeNetworks(bool on)
+{
+    if (std::exchange(m_mergeNetworks, on) != on)
+        refreshMerged();
+}
+
+void SearchResultsModel::refreshMerged()
+{
+    updateTwins();
+    updateLinks();
+}
+
+bool SearchResultsModel::knownIncomplete(const SearchResultRow& r) const
+{
+    return r.knownIncomplete()
+        && std::ranges::all_of(twinsOf(r), [](const SearchResultRow* t) { return t->knownIncomplete(); });
+}
+
 void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
 {
     // Incremental, not a reset: the list is refetched while a search runs, and a
@@ -712,8 +767,10 @@ void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
     // Rows that cannot be told apart by hash: nothing to match on, start over
     if (incomingByHash.size() != static_cast<qsizetype>(incoming.size())) {
         beginResetModel();
-        m_parKids.clear();
-        m_parOwner.clear();
+        m_links.clear();
+        m_linkOwner.clear();
+        m_twins.clear();
+        m_merged.clear();
         m_rows = std::move(incoming);
         for (auto& row : m_rows)
             row.uid = m_nextUid++;
@@ -721,8 +778,8 @@ void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
         endResetModel();
         updateHasMeta();
         updateTwins();
-        updateParGroups();
-        emit parGroupsChanged();
+        updateLinks();
+        emit linksChanged();
         return;
     }
 
@@ -781,7 +838,7 @@ void SearchResultsModel::setResults(std::vector<SearchResultRow> incoming)
     }
     updateHasMeta();
     updateTwins();
-    updateParGroups();
+    updateLinks();
 }
 
 bool SearchResultsModel::mergeResults(std::vector<SearchResultRow> changed)
@@ -832,7 +889,7 @@ bool SearchResultsModel::mergeResults(std::vector<SearchResultRow> changed)
     }
     updateHasMeta();
     updateTwins();
-    updateParGroups();
+    updateLinks();
     return true;
 }
 
@@ -888,7 +945,7 @@ void SearchResultsModel::removeRow(int row)
     endRemoveRows();
     updateHasMeta();
     updateTwins();
-    updateParGroups();
+    updateLinks();
 }
 
 void SearchResultsModel::removeChild(int row, int childRow)
@@ -939,10 +996,11 @@ bool SearchResultsModel::isMergedTwin(int row) const
 
 bool SearchResultsModel::isGroupedPar(int row) const
 {
-    return row >= 0 && row < static_cast<int>(m_rows.size()) && m_parOwner.contains(m_rows[static_cast<size_t>(row)].uid);
+    return row >= 0 && row < static_cast<int>(m_rows.size()) && !isMergedTwin(row)
+        && m_linkOwner.contains(m_rows[static_cast<size_t>(row)].uid);
 }
 
-int SearchResultsModel::parChildSourceRow(const QModelIndex& index) const
+int SearchResultsModel::linkedChildSourceRow(const QModelIndex& index) const
 {
     if (!index.isValid() || index.model() != this || index.internalId() == 0)
         return -1;
@@ -950,16 +1008,16 @@ int SearchResultsModel::parChildSourceRow(const QModelIndex& index) const
     if (!file)
         return -1;
     const int k = index.row() - static_cast<int>(file->children.size());
-    const QList<quintptr> kids = m_parKids.value(file->uid);
+    const QList<quintptr> kids = m_links.value(file->uid);
     return k >= 0 && k < kids.size() ? rowOfUid(kids[k]) : -1;
 }
 
-QList<int> SearchResultsModel::groupedParRows(int row) const
+QList<int> SearchResultsModel::linkedRows(int row) const
 {
     QList<int> out;
     if (row < 0 || row >= static_cast<int>(m_rows.size()))
         return out;
-    for (const quintptr uid : m_parKids.value(m_rows[static_cast<size_t>(row)].uid))
+    for (const quintptr uid : m_links.value(m_rows[static_cast<size_t>(row)].uid))
         if (const int r = rowOfUid(uid); r >= 0)
             out.append(r);
     return out;
@@ -970,9 +1028,10 @@ void SearchResultsModel::updateTwins()
     QHash<quintptr, QList<quintptr>> twins;
     QSet<quintptr> merged;
     // the download is the eD2K or ed3k row's; candidate files (core) take the twins' bytes beside
-    // it. Twins: torrent rows; eD2K rows too for an ed3k row of unknown MD4 (an ed3k download
-    // takes eD2K candidates). Usenet, hoster and web rows: no candidates
-    if (thePrefs.ed3kEnabled() && thePrefs.ed3kCandidates()) {
+    // it. Twins: torrent rows; eD2K rows too for an ed3k row of the same MD4 (one file, the two
+    // downloads join) or an unknown one (an ed3k download takes eD2K candidates). Usenet, hoster
+    // and web rows: no candidates
+    if (m_mergeNetworks && thePrefs.ed3kEnabled() && thePrefs.ed3kCandidates()) {
         const auto big = [](const SearchResultRow& r) { return !r.inDirectory && r.fileSize >= static_cast<int64_t>(kCandidateMinSize); };
         const auto alike = [](const SearchResultRow& e, const SearchResultRow& t) {
             return candidateNameMatches(e.fileName, t.fileName)
@@ -1001,13 +1060,31 @@ void SearchResultsModel::updateTwins()
             }
             return false;
         };
-        // eD2K rows into ed3k rows whose MD4 is unknown (a known one is another file, or this one)
-        if (!thePrefs.disableEd2k() && !ed3kBySize.isEmpty())
-            for (auto it = ed2kBySize.cbegin(); it != ed2kBySize.cend(); ++it)
-                (void)mergeInto(ed3kBySize, m_rows[it.value()], [](const SearchResultRow& e) { return e.ed3kEd2k.isEmpty(); });
+        // eD2K rows into ed3k rows of their MD4, whatever the name; else into one whose MD4 is
+        // unknown (another known one is another file)
+        if (!thePrefs.disableEd2k()) {
+            QHash<QString, size_t> ed3kByMd4;
+            for (size_t i = 0; i < m_rows.size(); ++i)
+                if (const SearchResultRow& e = m_rows[i]; e.isEd3k() && !e.isEd3kFolder() && !e.ed3kRoot.isEmpty() && !e.ed3kEd2k.isEmpty())
+                    ed3kByMd4.insert(e.ed3kEd2k.toUpper(), i);
+            if (!ed3kByMd4.isEmpty())
+                for (const SearchResultRow& t : m_rows) {
+                    if (t.isMeta() || t.inDirectory)
+                        continue;
+                    const auto it = ed3kByMd4.constFind(t.hash.toUpper());
+                    if (it == ed3kByMd4.cend() || m_rows[it.value()].fileSize != t.fileSize)
+                        continue;
+                    twins[m_rows[it.value()].uid].append(t.uid);
+                    merged.insert(t.uid);
+                }
+            if (!ed3kBySize.isEmpty())
+                for (auto it = ed2kBySize.cbegin(); it != ed2kBySize.cend(); ++it)
+                    if (const SearchResultRow& t = m_rows[it.value()]; !merged.contains(t.uid))
+                        (void)mergeInto(ed3kBySize, t, [](const SearchResultRow& e) { return e.ed3kEd2k.isEmpty(); });
+        }
         if (thePrefs.btEnabled() && !(ed3kBySize.isEmpty() && ed2kBySize.isEmpty()))
             for (const SearchResultRow& t : m_rows) {
-                if (!t.isTorrent() || t.fileSize <= 0)
+                if (!t.isTorrent() || t.fileSize <= 0 || t.isIndexerOnly())
                     continue;
                 const auto any = [](const SearchResultRow&) { return true; };
                 if (!mergeInto(ed3kBySize, t, any))
@@ -1025,8 +1102,8 @@ void SearchResultsModel::updateTwins()
     m_merged = std::move(merged);
     for (const quintptr uid : touched)
         if (const int row = rowOfUid(uid); row >= 0)
-            emit dataChanged(index(row, ColFileName), index(row, ColFileName), {Qt::DecorationRole, Qt::ToolTipRole});
-    emit twinsChanged();
+            emit dataChanged(index(row, 0), index(row, ColCount - 1));   // counts, networks, badge
+    emit linksChanged();
 }
 
 QString SearchResultsModel::networksText(const SearchResultRow& r) const
@@ -1040,13 +1117,19 @@ QString SearchResultsModel::networksText(const SearchResultRow& r) const
         // eNode rows: a server's catalogue
         if (row.isEd3k())
             return add(searchMethodText(SearchType::Ed3k));
+        // the configured indexers, alone or beside a server
+        if (!row.metaIndexerResult.isEmpty()) {
+            add(searchMethodText(row.isUsenet() ? SearchType::UsenetIndexer : SearchType::TorrentIndexer));
+            if (row.isIndexerOnly())
+                return;
+        }
         if (row.isTorrent())
             return add(searchMethodText(SearchType::MetaTorrent));
         if (row.isUsenet())
             return add(searchMethodText(SearchType::MetaUsenet));
         if (row.isWeb() || row.isContainer() || row.webOrigin)
             return add(searchMethodText(SearchType::MetaWeb));
-        if (row.isKad)
+        if (row.isKad || (row.origins & SearchFile::OriginKad))
             add(searchMethodText(SearchType::Kademlia));
         if (row.kadOrigin)
             return add(tr("Kad (Server)"));   // the server found it there
@@ -1063,6 +1146,72 @@ QString SearchResultsModel::networksText(const SearchResultRow& r) const
     return names.join(QStringLiteral(", "));
 }
 
+QList<TransferNet> SearchResultsModel::networksOf(const SearchResultRow& r) const
+{
+    QList<TransferNet> nets;
+    const auto add = [&nets](TransferNet n) {
+        if (!nets.contains(n))
+            nets << n;
+    };
+    const auto addRow = [&add](const SearchResultRow& row) {
+        if (row.isEd3k())
+            return add(TransferNet::Ed3k);
+        if (row.isTorrent())
+            return add(TransferNet::Torrent);
+        if (row.isUsenet())
+            return add(TransferNet::Usenet);
+        if (row.isWeb() || row.isContainer())
+            return add(TransferNet::Web);
+        if (row.isKad || row.kadOrigin || (row.origins & SearchFile::OriginKad))
+            add(row.webOrigin ? TransferNet::Web : TransferNet::Kad);
+        if (!row.isKad || (row.origins & (SearchFile::OriginServer | SearchFile::OriginGlobal)))
+            add(TransferNet::Ed2k);
+    };
+    addRow(r);
+    for (const SearchResultRow* twin : twinsOf(r))
+        addRow(*twin);
+    return nets;
+}
+
+SearchSourceCounts SearchResultsModel::countsOf(const SearchResultRow& r) const
+{
+    SearchSourceCounts sum = ownCounts(r);
+    if (!m_twins.contains(r.uid))
+        return r.isTorrent() ? SearchSourceCounts{r.sourceCount, r.completeSourceCount, completeness(r)} : sum;
+    for (const SearchResultRow* t : twinsOf(r)) {
+        const SearchSourceCounts c = ownCounts(*t);
+        sum.sources += c.sources;
+        sum.complete += c.complete;
+        // one network with a complete source is enough; unknown beats "nobody"
+        if (sum.state != 1 && c.state != 0)
+            sum.state = c.state;
+    }
+    return sum;
+}
+
+QString SearchResultsModel::countsTooltip(const SearchResultRow& r) const
+{
+    const auto twins = twinsOf(r);
+    if (twins.empty())
+        return {};
+    QStringList lines;
+    const auto add = [&lines](const SearchResultRow& row) {
+        const SearchSourceCounts c = ownCounts(row);
+        const QString sources = tr("%n source(s)", nullptr, static_cast<int>(c.sources));
+        lines << (c.state < 0 ? QStringLiteral("%1: %2").arg(networkNameOf(row), sources)
+                              : tr("%1: %2, %3 complete").arg(networkNameOf(row), sources).arg(c.complete));
+    };
+    add(r);
+    for (const SearchResultRow* t : twins)
+        add(*t);
+    return lines.join(u'\n');
+}
+
+QString SearchResultsModel::feeds(const SearchResultRow& r) const
+{
+    return r.knownType == 0 && m_feeds ? m_feeds(r) : QString();
+}
+
 QString SearchResultsModel::twinsTooltip(const SearchResultRow& r) const
 {
     QStringList ed2k, torrents;
@@ -1073,7 +1222,7 @@ QString SearchResultsModel::twinsTooltip(const SearchResultRow& r) const
         text += tr("Also found on eD2K:") + u'\n' + ed2k.join(u'\n') + u'\n';
     if (!torrents.isEmpty())
         text += tr("Also found as a torrent:") + u'\n' + torrents.join(u'\n') + u'\n';
-    return text + tr("Its data is used for this download too (candidate files).");
+    return text + tr("Same size and a like name: checked while downloading, its data is used for this\ndownload too (candidate files). The rows below download one of them alone.");
 }
 
 namespace {
@@ -1115,12 +1264,12 @@ QStringList nameStems(const QString& name)
 
 } // namespace
 
-void SearchResultsModel::updateParGroups()
+SearchResultsModel::LinkGroups SearchResultsModel::parGroups() const
 {
     // what each PAR2 row of a Usenet release goes under: a file of its base name
     // (same release first), else the release's whole-set row, its largest file,
     // or a recovery volume under its set's index PAR2
-    QHash<quintptr, QList<quintptr>> groups;
+    LinkGroups groups;
     const bool anyPar = std::ranges::any_of(m_rows, [](const SearchResultRow& r) {
         return r.isUsenet() && !r.isUsenetWholeSet() && isParName(r.fileName);
     });
@@ -1188,40 +1337,48 @@ void SearchResultsModel::updateParGroups()
             if (const auto it = ownerOf.constFind(i); it != ownerOf.cend())
                 groups[m_rows[it.value()].uid].append(m_rows[i].uid);
     }
+    return groups;
+}
+
+void SearchResultsModel::updateLinks()
+{
+    // PAR2 owners are Usenet rows, twins' are eD2K or ed3k: never one row for both
+    LinkGroups groups = parGroups();
+    groups.insert(m_twins);
 
     // owners gone with their rows: their child rows went with them
-    bool ownerRemoved = false;   // its PAR2 rows are listed on their own again
-    for (auto it = m_parKids.begin(); it != m_parKids.end();) {
+    bool ownerRemoved = false;   // its linked rows are listed on their own again
+    for (auto it = m_links.begin(); it != m_links.end();) {
         if (rowOfUid(it.key()) < 0) {
-            it = m_parKids.erase(it);
+            it = m_links.erase(it);
             ownerRemoved = true;
         } else {
             ++it;
         }
     }
-    if (!ownerRemoved && groups == m_parKids)
+    if (!ownerRemoved && groups == m_links)
         return;
 
     QSet<quintptr> owners;
-    for (auto it = m_parKids.cbegin(); it != m_parKids.cend(); ++it)
+    for (auto it = m_links.cbegin(); it != m_links.cend(); ++it)
         owners.insert(it.key());
     for (auto it = groups.cbegin(); it != groups.cend(); ++it)
         owners.insert(it.key());
     for (const quintptr owner : std::as_const(owners)) {
         const int row = rowOfUid(owner);
         const QList<quintptr> fresh = groups.value(owner);
-        QList<quintptr> kids = m_parKids.value(owner);
+        QList<quintptr> kids = m_links.value(owner);
         if (kids == fresh)
             continue;
         const QModelIndex parentIdx = index(row, 0);
         const int names = static_cast<int>(m_rows[static_cast<size_t>(row)].children.size());
-        // kept ones stay where they are, so a selected PAR2 child stays selected
+        // kept ones stay where they are, so a selected child stays selected
         for (int k = static_cast<int>(kids.size()) - 1; k >= 0; --k) {
             if (fresh.contains(kids[k]))
                 continue;
             beginRemoveRows(parentIdx, names + k, names + k);
             kids.removeAt(k);
-            m_parKids[owner] = kids;
+            m_links[owner] = kids;
             endRemoveRows();
         }
         QList<quintptr> added;
@@ -1231,30 +1388,30 @@ void SearchResultsModel::updateParGroups()
         if (!added.isEmpty()) {
             const int first = names + static_cast<int>(kids.size());
             beginInsertRows(parentIdx, first, first + static_cast<int>(added.size()) - 1);
-            m_parKids[owner] = kids + added;
+            m_links[owner] = kids + added;
             endInsertRows();
         }
-        if (m_parKids.value(owner).isEmpty())
-            m_parKids.remove(owner);
+        if (m_links.value(owner).isEmpty())
+            m_links.remove(owner);
     }
 
-    QHash<quintptr, quintptr> parOwner;
-    for (auto it = m_parKids.cbegin(); it != m_parKids.cend(); ++it)
+    QHash<quintptr, quintptr> linkOwner;
+    for (auto it = m_links.cbegin(); it != m_links.cend(); ++it)
         for (const quintptr uid : it.value())
-            parOwner.insert(uid, it.key());
-    if (parOwner != m_parOwner) {
-        m_parOwner = std::move(parOwner);
-        emit parGroupsChanged();
+            linkOwner.insert(uid, it.key());
+    if (linkOwner != m_linkOwner) {
+        m_linkOwner = std::move(linkOwner);
+        emit linksChanged();
     }
 }
 
-QModelIndex SearchResultsModel::parChildIndex(quintptr uid, int column) const
+QModelIndex SearchResultsModel::linkChildIndex(quintptr uid, int column) const
 {
-    const auto owner = m_parOwner.constFind(uid);
-    if (owner == m_parOwner.cend())
+    const auto owner = m_linkOwner.constFind(uid);
+    if (owner == m_linkOwner.cend())
         return {};
     const int row = rowOfUid(owner.value());
-    const qsizetype k = m_parKids.value(owner.value()).indexOf(uid);
+    const qsizetype k = m_links.value(owner.value()).indexOf(uid);
     if (row < 0 || k < 0)
         return {};
     const int names = static_cast<int>(m_rows[static_cast<size_t>(row)].children.size());

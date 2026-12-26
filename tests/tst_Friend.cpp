@@ -34,6 +34,7 @@ private slots:
     void timestampAccessors();
     void serialize_roundTrip();
     void serialize_withName();
+    void aliasWinsAndIsKept();
     void serialize_withKadID();
     void serialize_empty();
 };
@@ -219,6 +220,26 @@ void tst_Friend::serialize_withName()
     loaded.loadFromFile(mem);
 
     QCOMPARE(loaded.name(), QStringLiteral("Named Friend"));
+}
+
+void tst_Friend::aliasWinsAndIsKept()
+{
+    Friend original;
+    auto hash = makeHash(0x12);
+    original.setUserHash(hash.data());
+    original.setName(QStringLiteral("Nick"));
+    original.setAlias(QStringLiteral("Mein Handy ü"));
+    original.setName(QStringLiteral("New nick"));   // as a hello does
+    QCOMPARE(original.name(), QStringLiteral("Mein Handy ü"));
+
+    SafeMemFile mem;
+    original.writeToFile(mem);
+    mem.seek(0, 0);
+    Friend loaded;
+    loaded.loadFromFile(mem);
+    QCOMPARE(loaded.name(), QStringLiteral("Mein Handy ü"));
+    loaded.setAlias({});
+    QCOMPARE(loaded.name(), QStringLiteral("New nick"));
 }
 
 void tst_Friend::serialize_withKadID()

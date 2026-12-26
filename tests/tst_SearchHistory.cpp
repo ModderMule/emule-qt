@@ -2,18 +2,24 @@
 /// @file tst_SearchHistory.cpp
 /// @brief Search name box history: Del / Ctrl+Del in the drop-down, context menu, Options reset.
 
+#include "app/IpcClient.h"
+#include "app/SkinIcons.h"
 #include "app/UiState.h"
 #include "panels/SearchPanel.h"
 #include "prefs/Preferences.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
+#include <QFile>
 #include <QLineEdit>
 #include <QMenu>
 #include <QScopeGuard>
 #include <QStringListModel>
+#include <QTabBar>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 
@@ -170,12 +176,12 @@ private slots:
         SearchPanel panel;
         QComboBox* combo = methodCombo(panel);
         QVERIFY(combo);
-        const QList<int> all{0, 3, 1, 2, 6, 7, 8, 5, 11};
+        const QList<int> all{0, 12, 3, 1, 2, 6, 7, 8, 5, 11};
         QCOMPARE(methods(combo), all);
         QCOMPARE(combo->currentData().toInt(), 3);
 
         // the current one and Kad go: the first left is picked
-        theUiState.setHiddenSearchMethods({0, 3, 5, 11});
+        theUiState.setHiddenSearchMethods({0, 12, 3, 5, 11});
         panel.applyDisplayOptions();
         QCOMPARE(methods(combo), (QList<int>{1, 2, 6, 7, 8}));
         QCOMPARE(combo->currentData().toInt(), 1);
@@ -193,15 +199,62 @@ private slots:
         QCOMPARE(methods(combo), (QList<int>{1, 2, 6, 7, 8}));
 
         // all that is left belongs to a switched-off network: never empty
-        theUiState.setHiddenSearchMethods({0, 1, 2, 3, 5, 6, 8});
+        theUiState.setHiddenSearchMethods({0, 12, 1, 2, 3, 5, 6, 8});
         panel.applyDisplayOptions();
         QCOMPARE(methods(combo), (QList<int>{7, 11}));
         panel.setTorrentSearchVisible(false);
-        QCOMPARE(methods(combo), (QList<int>{0, 3, 1, 2, 6, 8, 5}));
+        QCOMPARE(methods(combo), (QList<int>{0, 12, 3, 1, 2, 6, 8, 5}));
 
         theUiState.setHiddenSearchMethods({});
         panel.setTorrentSearchVisible(true);
         QCOMPARE(methods(combo), all);
+    }
+
+    /// An Automatic tab: its own icon with Merge networks on, else the network used
+    void automaticTabIcon()
+    {
+        QTemporaryDir dir;
+        const QString configDir = thePrefs.configDir();
+        const bool merge = theUiState.searchMergeNetworks();
+        const auto restore = qScopeGuard([&] {
+            thePrefs.setConfigDir(configDir);
+            theUiState.setSearchMergeNetworks(merge);
+        });
+        thePrefs.setConfigDir(dir.path());
+        thePrefs.setStoreSearches(true);
+        thePrefs.setUseOriginalIcons(true);
+        QFile f(dir.filePath(QStringLiteral("StoredSearches.json")));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        // Automatic that ran on Kad, a Kad search, and one stored before the method was kept
+        f.write(R"({"version":1,"searches":[
+            {"title":"a","method":3,"request":{"expression":"a","method":0},"results":[]},
+            {"title":"b","method":3,"request":{"expression":"b","method":3},"results":[]},
+            {"title":"c","method":3,"request":{"expression":"c"},"results":[]}]})");
+        f.close();
+
+        theUiState.setSearchMergeNetworks(true);
+        SearchPanel panel;
+        IpcClient ipc;
+        panel.setIpcClient(&ipc);
+        auto* tabs = panel.findChild<QTabBar*>();
+        QVERIFY(tabs);
+        QTRY_COMPARE(tabs->count(), 3);
+        const auto shown = [tabs](int i) { return tabs->tabIcon(i).pixmap(16, 16).toImage(); };
+        const auto file = [](const char* name) { return skinIcon(QStringLiteral(":/icons/") + QLatin1String(name)).pixmap(16, 16).toImage(); };
+        QVERIFY(file("KadServer.ico") != file("SearchKad.ico"));
+        QCOMPARE(shown(0), file("KadServer.ico"));
+        QCOMPARE(shown(1), file("SearchKad.ico"));
+        QCOMPARE(shown(2), file("SearchKad.ico"));
+
+        QCheckBox* box = nullptr;
+        for (auto* c : panel.findChildren<QCheckBox*>())
+            if (c->text() == QLatin1String("Merge networks"))
+                box = c;
+        QVERIFY(box);
+        box->setChecked(false);
+        QCOMPARE(shown(0), file("SearchKad.ico"));
+        box->setChecked(true);
+        QCOMPARE(shown(0), file("KadServer.ico"));
     }
 
     /// Right-click on the empty result list before any search must not crash

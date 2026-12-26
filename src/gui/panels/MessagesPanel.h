@@ -148,6 +148,10 @@ private:
     void runAddFriendDialog(const QString& ed3kLink);
     void showFindDialog();
     void removeSelectedFriend();   ///< MP_REMOVEFRIEND — menu and Del/⌫
+    /// Asks for a name of the user's own for the selected friend (F2)
+    void renameSelectedFriend();
+    /// Open chat tabs follow the names in the friend list
+    void updateTabNames();
 
     [[nodiscard]] int findTabByHash(const QString& friendHash) const;
     /// @p activate false opens it in the background, as an incoming message does.

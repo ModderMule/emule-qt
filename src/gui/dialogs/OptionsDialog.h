@@ -151,6 +151,10 @@ private:
 
     /// General › Core button: CoreScriptDialog for the core in use
     void createConnectScript();
+    /// General › Core button: the code the qDonkey phone app scans (PhonePairDialog)
+    void pairPhone();
+    /// The token of the core in use; empty: not known here
+    [[nodiscard]] QString coreToken() const;
     /// General › Core › Paired phones from the core (GetTunnelPeers)
     void loadTunnelPeers();
     void editFilenameCleanups();

@@ -16,6 +16,7 @@
 #include "utils/ArgStr.h"
 #include "utils/HashReads.h"
 #include "utils/Log.h"
+#include "utils/OtherFunctions.h"
 #include "utils/OwnerOnly.h"
 
 #include <QCoreApplication>
@@ -311,7 +312,7 @@ void Ed3kHosterUpload::setWorkerBinary(const QString& path)
 }
 
 std::expected<QStringList, QString> Ed3kHosterUpload::startUploads(const QList<QByteArray>& md4s, const QStringList& hosts,
-                                                                   std::optional<int> mode)
+                                                                   std::optional<int> mode, const QString& why)
 {
     if (!m_prefs.enabled)
         return std::unexpected(QStringLiteral("hoster uploads are off"));
@@ -323,57 +324,75 @@ std::expected<QStringList, QString> Ed3kHosterUpload::startUploads(const QList<Q
         if (const UploadHostInfo* info = hostFor(m_hosts, h);
             !accountFor(h) && !(info && info->login == QLatin1StringView("none")))
             return std::unexpected(QStringLiteral("no account for %1 in Options › ed3k › Hoster").arg(h));
+    // video hosts take no volumes: the file itself, as a job of its own
+    QStringList packHosts, videoHosts;
+    for (const QString& h : useHosts) {
+        const UploadHostInfo* info = hostFor(m_hosts, h);
+        if (!why.isEmpty() && (!info || !info->takesAuto()))
+            continue;
+        (info && info->videoOnly ? videoHosts : packHosts) << h;
+    }
     QStringList ids;
-    QStringList why;
-    for (const QByteArray& md4 : md4s) {
-        if (std::ranges::any_of(m_jobs, [&md4](const UploadJob& j) { return j.md4 == md4 && j.state != UploadState::Failed; })) {
-            why << QStringLiteral("%1: has a job").arg(QString::fromLatin1(md4.toHex()));
-            continue;
-        }
-        const auto file = m_lookup ? m_lookup(md4) : std::nullopt;
-        if (!file) {
-            why << QStringLiteral("%1: not a shared file").arg(QString::fromLatin1(md4.toHex()));
-            continue;
-        }
-        // hops.md §1: a file of the anonymous key never goes out under this node
-        if (const auto key = m_shared.keyOfFile(md4); key && *key == ffi::KeyKind::Anon) {
-            why << QStringLiteral("%1: under the anonymous key").arg(file->name);
-            continue;
-        }
-        const auto root = m_shared.rootOf(md4);
-        if (!root) {
-            why << QStringLiteral("%1: not hashed for ed3k yet").arg(file->name);
-            continue;
+    QStringList errors;
+    const auto add = [&](const QByteArray& md4, const SourceFile& file, const ffi::Root& root, const QStringList& to, int jobMode) {
+        const auto same = [&md4, jobMode](const UploadJob& j) { return j.md4 == md4 && j.original() == (jobMode == kModeOriginal); };
+        if (std::ranges::any_of(m_jobs, [&same](const UploadJob& j) { return same(j) && j.state != UploadState::Failed; })) {
+            errors << QStringLiteral("%1: has a job").arg(file.name);
+            return;
         }
         // before any packing: room for the volumes, a host that takes their size
-        QStringList fitHosts = useHosts;
-        if (const QString e = checkFits(*file, mode.value_or(m_prefs.mode), fitHosts); !e.isEmpty()) {
-            why << file->name + QStringLiteral(": ") + e;
-            continue;
+        QStringList fitHosts = to;
+        if (const QString e = checkFits(file, jobMode, fitHosts); !e.isEmpty()) {
+            errors << file.name + QStringLiteral(": ") + e;
+            return;
         }
         // a failed job of the file makes room
-        std::erase_if(m_jobs, [&md4](const UploadJob& j) { return j.md4 == md4 && j.state == UploadState::Failed; });
+        std::erase_if(m_jobs, [&same](const UploadJob& j) { return same(j) && j.state == UploadState::Failed; });
         UploadJob j;
         j.id = QString::fromLatin1(randomBytes(8).toHex());
         j.md4 = md4;
-        j.fileRoot = bytesOf(*root);
-        j.path = file->path;
-        j.name = file->name;
-        j.size = file->size;
-        j.mtime = file->mtime;
-        j.mode = mode.value_or(m_prefs.mode);
+        j.fileRoot = bytesOf(root);
+        j.path = file.path;
+        j.name = file.name;
+        j.size = file.size;
+        j.mtime = file.mtime;
+        j.mode = jobMode;
         j.archiver = m_prefs.archiver;
         j.partBytes = m_prefs.partBytes();
-        j.password = j.mode == 1 ? QString() : m_prefs.password;
+        j.password = jobMode == kModePlain ? m_prefs.password : QString();
         j.hosts = fitHosts;
         j.copies = std::min<int>(m_prefs.copies, int(fitHosts.size()));
+        j.autoJob = !why.isEmpty();
+        j.why = why;
         j.created = nowMs();
         j.seed = randomBytes(32);
         ids << j.id;
         m_jobs.push_back(std::move(j));
+    };
+    for (const QByteArray& md4 : md4s) {
+        const auto file = m_lookup ? m_lookup(md4) : std::nullopt;
+        if (!file) {
+            errors << QStringLiteral("%1: not a shared file").arg(QString::fromLatin1(md4.toHex()));
+            continue;
+        }
+        // hops.md §1: a file of the anonymous key never goes out under this node
+        if (const auto key = m_shared.keyOfFile(md4); key && *key == ffi::KeyKind::Anon) {
+            errors << QStringLiteral("%1: under the anonymous key").arg(file->name);
+            continue;
+        }
+        const auto root = m_shared.rootOf(md4);
+        if (!root) {
+            errors << QStringLiteral("%1: not hashed for ed3k yet").arg(file->name);
+            continue;
+        }
+        if (!packHosts.isEmpty())
+            add(md4, *file, *root, packHosts, mode.value_or(m_prefs.mode));
+        // other files skip the video hosts of a mixed list
+        if (!videoHosts.isEmpty() && (packHosts.isEmpty() || getED2KFileTypeID(file->name) == ED2KFileType::Video))
+            add(md4, *file, *root, videoHosts, kModeOriginal);
     }
     if (ids.isEmpty())
-        return std::unexpected(why.join(QStringLiteral("; ")));
+        return std::unexpected(errors.isEmpty() ? QStringLiteral("no hoster for automatic uploads chosen") : errors.join(QStringLiteral("; ")));
     save();
     emit changed();
     return ids;
@@ -490,6 +509,8 @@ QJsonObject Ed3kHosterUpload::hostsJson() const
                                {QStringLiteral("maxSize"), double(h.maxSize)},
                                {QStringLiteral("apiKey"), h.apiKey},
                                {QStringLiteral("chunked"), h.chunked},
+                               {QStringLiteral("videoOnly"), h.videoOnly},
+                               {QStringLiteral("manualOnly"), h.manualOnly},
                                {QStringLiteral("account"), account},
                                {QStringLiteral("chosen"), m_prefs.hosts.contains(account.isEmpty() ? h.host : account)}});
     }
@@ -506,6 +527,13 @@ void Ed3kHosterUpload::runAutoRules()
         return;
     const auto candidates = m_candidates();
     sampleRequests(candidates);
+    // which hosts take automatic uploads is lockerup's to say: not before it listed them
+    const auto takesAuto = [this](const QString& h) {
+        const UploadHostInfo* info = hostFor(m_hosts, h);
+        return info && info->takesAuto();
+    };
+    if (std::ranges::none_of(m_prefs.hosts, takesAuto))
+        return;
     if (dayNumber() != m_day) {
         m_day = dayNumber();
         m_dayBytes = 0;
@@ -515,20 +543,15 @@ void Ed3kHosterUpload::runAutoRules()
     for (UploadCandidate c : candidates) {
         if (m_dayAutoJobs >= m_prefs.autoMaxJobs)
             break;
-        if (std::ranges::any_of(m_jobs, [&c](const UploadJob& j) { return j.md4 == c.md4; }))
+        if (std::ranges::any_of(m_jobs, [&c](const UploadJob& j) { return j.md4 == c.md4 && !j.original(); }))
             continue;
         c.keep = m_keep.contains(c.md4);
         const auto s = m_samples.find(c.md4);
         const QString why = autoReason(c, m_prefs, s == m_samples.end() ? RequestSamples{} : s->second, today);
         if (why.isEmpty())
             continue;
-        const auto ids = startUploads({c.md4});
-        if (!ids)
+        if (!startUploads({c.md4}, {}, std::nullopt, why))
             continue;
-        if (UploadJob* j = findJob(ids->front())) {
-            j->autoJob = true;
-            j->why = why;
-        }
         ++m_dayAutoJobs;
         logHosterUpload(QStringLiteral("hoster upload: %1 goes up by itself (%2)").arg(c.name, why));
     }
@@ -638,10 +661,13 @@ void Ed3kHosterUpload::tick()
     // packing: one job at a time
     if (!m_packing)
         for (UploadJob& j : m_jobs)
-            if (j.state == UploadState::Queued && j.missing.isEmpty() && !noteIfStorageGone(j)) {
+            if (!j.original() && j.state == UploadState::Queued && j.missing.isEmpty() && !noteIfStorageGone(j)) {
                 startPack(j);
                 break;
             }
+    for (UploadJob& j : m_jobs)
+        if (j.original() && j.state == UploadState::Queued && j.missing.isEmpty() && !noteIfStorageGone(j))
+            startOriginal(j);
     // uploads
     while (int(m_running.size() + m_waitingSession.size()) < m_prefs.maxParallel && startNextUpload()) {
     }
@@ -651,7 +677,7 @@ void Ed3kHosterUpload::tick()
             finishIfDone(j);
     // records not out yet (node restarted, or not ready when the job ended)
     for (UploadJob& j : m_jobs)
-        if (j.state == UploadState::Done && !j.published && !j.withdrawn)
+        if (j.state == UploadState::Done && !j.published && !j.withdrawn && !j.original())
             publish(j);
     // was: a shared file gone: links withdrawn here, also with its disk only unplugged
     if (m_storage.due()) {
@@ -671,6 +697,8 @@ QStringList Ed3kHosterUpload::storageOf(const UploadJob& job)
     case UploadState::Done:
         return {source};   // to read it; whether it may be withdrawn
     case UploadState::Uploading:
+        if (job.original())
+            return {source};
         return job.dir.isEmpty() ? QStringList{} : QStringList{storageVolume(job.dir)};
     default:
         return {};
@@ -712,7 +740,7 @@ void Ed3kHosterUpload::storageChecked(const StorageAnswer& answer)
         }
         // a shared file gone: its links are withdrawn. Two looks: a disk just back is scanned
         // into the share first
-        const bool gone = m_prefs.withdraw && m_lookup && j.state == UploadState::Done && !j.withdrawn
+        const bool gone = m_prefs.withdraw && m_lookup && !j.original() && j.state == UploadState::Done && !j.withdrawn
                           && j.missing.isEmpty() && !m_lookup(j.md4);
         j.goneLooks = gone ? j.goneLooks + 1 : 0;
         if (j.goneLooks < 2)
@@ -726,6 +754,33 @@ void Ed3kHosterUpload::storageChecked(const StorageAnswer& answer)
         save();
         emit changed();
     }
+}
+
+void Ed3kHosterUpload::startOriginal(UploadJob& job)
+{
+    // moved or renamed since: where the share has it now
+    if (const auto now = m_lookup ? m_lookup(job.md4) : std::nullopt) {
+        job.path = now->path;
+        job.name = now->name;
+    }
+    const QFileInfo file(job.path);
+    if (!file.isFile() || std::uint64_t(file.size()) != job.size) {
+        job.state = UploadState::Failed;
+        job.error = file.isFile() ? QStringLiteral("the file changed") : QStringLiteral("file not found");
+        logHosterUploadWarning(QStringLiteral("hoster upload: %1 failed: %2").arg(argStr(job.name), job.error));
+    } else {
+        if (job.volumes.empty())
+            job.volumes.emplace_back();
+        UploadVolume& v = job.volumes.front();
+        v.name = job.name;
+        v.path = job.path;
+        v.size = job.size;
+        v.root = job.fileRoot;
+        job.state = UploadState::Uploading;
+        job.error.clear();
+    }
+    save();
+    emit changed();
 }
 
 void Ed3kHosterUpload::startPack(UploadJob& job)
@@ -934,7 +989,8 @@ bool Ed3kHosterUpload::startNextUpload()
             if (!QFileInfo::exists(v.path)) {
                 if (noteIfStorageGone(j))
                     break;   // unplugged: waits, not packed again
-                // a kept volume went missing: pack again (plain zip gives the same bytes)
+                // a kept volume went missing: pack again (plain zip gives the same bytes); an
+                // original() is looked up again
                 j.state = UploadState::Queued;
                 return true;
             }
@@ -1121,6 +1177,10 @@ void Ed3kHosterUpload::finishIfDone(UploadJob& job)
     if (std::ranges::any_of(m_running, [&job](const auto& kv) { return kv.second.job == job.id; })
         || std::ranges::any_of(m_waitingSession, [&job](const auto& kv) { return kv.second.job == job.id; }))
         return;
+    // lockerup did not list its hosts yet (just started): nothing to say about any
+    // was: a job resumed after a restart failed here with "no host takes it"
+    if (m_hosts.empty())
+        return;
     // more copies still possible (a retry waits, a host is busy or paused): not yet
     for (const UploadVolume& v : job.volumes)
         if (!nextHostFor(job, v, m_hosts, {}).isEmpty())
@@ -1144,9 +1204,10 @@ void Ed3kHosterUpload::finishIfDone(UploadJob& job)
     job.state = UploadState::Done;
     job.doneAt = nowMs();
     logHosterUpload(QStringLiteral("hoster upload: %1 is on the hosters").arg(job.name));
-    publish(job);
+    if (!job.original())
+        publish(job);
     // plain volumes need not stay: the links serve them (sealed ones carry the key in their SOURCE record)
-    if (!m_prefs.keepVolumes && job.mode == 0) {
+    if (!m_prefs.keepVolumes && job.mode == kModePlain) {
         unshareVolumes(job);
         for (UploadVolume& v : job.volumes) {
             QFile::remove(v.path);
@@ -1274,6 +1335,8 @@ void Ed3kHosterUpload::publish(UploadJob& job)
 
 void Ed3kHosterUpload::withdraw(UploadJob& job)
 {
+    if (job.original())
+        return;   // nothing published; its root is the shared file's own
     job.withdrawn = true;
     job.published = false;
     unpublishLinks(job);
@@ -1312,7 +1375,7 @@ void Ed3kHosterUpload::unpublishLinks(const UploadJob& job)
 
 void Ed3kHosterUpload::shareVolumes(UploadJob& job)
 {
-    if (!isStarted())
+    if (!isStarted() || job.original())
         return;
     for (int i = 0; i < int(job.volumes.size()); ++i) {
         const UploadVolume& v = job.volumes[std::size_t(i)];
@@ -1387,9 +1450,11 @@ void Ed3kHosterUpload::onResolverEvent(quint64 task, bool online)
         logHosterUpload(QStringLiteral("hoster upload: %1 at %2 is offline").arg(v.name, l.host));
         j->published = false;
         // the NeoLoader rule: the own dead link goes up again, to the same host
-        if (m_prefs.reupload && !j->withdrawn) {
+        if (deadLinkGoesUpAgain(*j, m_prefs.reupload)) {
             std::erase_if(v.links, [&url](const UploadLink& x) { return x.url == url; });
             j->state = UploadState::Uploading;
+        } else if (j->original()) {
+            v.refused[l.host] = QStringLiteral("offline");   // keeps the video host out until Retry
         }
         break;
     }
@@ -1421,7 +1486,7 @@ void Ed3kHosterUpload::ensureWorker()
         connect(m_worker.get(), &lockerup::Worker::hostsListed, this, [this](quint64, const QList<lockerup::HostInfo>& hosts) {
             m_hosts.clear();
             for (const lockerup::HostInfo& h : hosts)
-                m_hosts.push_back(UploadHostInfo{h.host.toLower(), h.domains, h.login, h.maxSize, h.apiKey, h.chunked});
+                m_hosts.push_back(UploadHostInfo{h.host.toLower(), h.domains, h.login, h.maxSize, h.apiKey, h.chunked, h.videoOnly, h.manualOnly});
             // what tooLarge taught this run stays
             for (UploadHostInfo& h : m_hosts)
                 if (const auto it = m_hostLimits.find(h.host); it != m_hostLimits.end() && (!h.maxSize || it->second < h.maxSize))
@@ -1543,24 +1608,39 @@ std::uint64_t Ed3kHosterUpload::hostLimit(const QString& domain) const
 
 QString Ed3kHosterUpload::checkFits(const SourceFile& file, int mode, QStringList& hosts) const
 {
+    const bool original = mode == kModeOriginal;
+    // a name of no known type (.m2ts) is lockerup's to judge: it refuses before sending
+    if (const ED2KFileType type = getED2KFileTypeID(file.name);
+        original && type != ED2KFileType::Video && type != ED2KFileType::Any)
+        return QStringLiteral("%1: video files only").arg(hosts.join(QStringLiteral(", ")));
     // the volumes are written before the first byte goes up
-    if (const QString root = stagingRoot(); !root.isEmpty()) {
+    if (const QString root = stagingRoot(); !original && !root.isEmpty()) {
         const QStorageInfo disk(QFileInfo(root).absolutePath());
         const std::uint64_t need = file.size + kArchiveOverhead + kStagingMargin;
         if (disk.isValid() && disk.bytesAvailable() >= 0 && std::uint64_t(disk.bytesAvailable()) < need)
             return QStringLiteral("%1 MiB free in the temp folder, the volumes need %2 MiB")
                 .arg(argStr(disk.bytesAvailable() >> 20), argStr(need >> 20));
     }
-    const std::uint64_t body = largestVolume(file.size, m_prefs.partBytes(), mode);
+    const std::uint64_t body = original ? file.size : largestVolume(file.size, m_prefs.partBytes(), mode);
     QStringList refused;
+    bool tooLarge = false;
     for (auto it = hosts.begin(); it != hosts.end();) {
-        if (const std::uint64_t limit = hostLimit(*it); limit && body > limit) {
+        // uploads are packed volumes, video hosts take none
+        if (const UploadHostInfo* info = hostFor(m_hosts, *it); info && info->videoOnly && !original) {
+            refused << QStringLiteral("%1 takes video files only").arg(argStr(*it));
+            it = hosts.erase(it);
+        } else if (const std::uint64_t limit = hostLimit(*it); limit && body > limit) {
             refused << QStringLiteral("%1 takes %2 MiB at most").arg(argStr(*it), argStr(limit >> 20));
+            tooLarge = true;
             it = hosts.erase(it);
         } else {
             ++it;
         }
     }
+    if (hosts.isEmpty() && !tooLarge && !refused.isEmpty())
+        return QStringLiteral("no hoster for packed volumes (%1)").arg(refused.join(QStringLiteral(", ")));
+    if (hosts.isEmpty() && original)
+        return QStringLiteral("the file is too large (%1)").arg(refused.join(QStringLiteral(", ")));
     if (hosts.isEmpty())
         return QStringLiteral("volumes of %1 MiB are too large (%2): choose a smaller volume size")
             .arg(argStr(body >> 20), refused.join(QStringLiteral(", ")));

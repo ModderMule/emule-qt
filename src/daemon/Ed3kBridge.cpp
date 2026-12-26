@@ -279,6 +279,51 @@ QCborArray torrentCandidateSources([[maybe_unused]] const QString& id)
     return out;
 }
 
+QCborArray candidateInfoRows([[maybe_unused]] const QByteArray& target, [[maybe_unused]] const QString& torrentId)
+{
+    QCborArray out;
+#ifdef EMULE_HAVE_ED3K
+    if (!s_candidates || !s_candidates->isEnabled())
+        return out;
+    const auto targets = torrentId.isEmpty() ? std::vector{target} : s_candidates->targetsOfTorrent(torrentId);
+    // a torrent: one row for its files, the one looked up next
+    std::optional<ed3k::CandidateLookup> shown;
+    QCborArray dropped;
+    for (const QByteArray& t : targets) {
+        if (const auto l = s_candidates->lookupOf(t);
+            l && (!shown || (l->searching && !shown->searching)
+                  || (l->searching == shown->searching && l->nextAt < shown->nextAt)))
+            shown = l;
+        for (const auto& d : s_candidates->droppedOf(t)) {
+            const QString net = candidateNet(d.kind);
+            dropped.append(QCborMap{
+                {QStringLiteral("info"), QStringLiteral("dropped")},
+                {QStringLiteral("userHash"), QStringLiteral("info:dropped:%1:%2").arg(net, QString::fromLatin1(d.id.toHex()))},
+                {QStringLiteral("candNet"), net},
+                {QStringLiteral("userName"), d.name},
+                {QStringLiteral("why"), int(d.reason)},
+                {QStringLiteral("at"), d.at / 1000},
+            });
+        }
+    }
+    if (shown)
+        out.append(QCborMap{
+            {QStringLiteral("info"), QStringLiteral("lookup")},
+            {QStringLiteral("userHash"), QStringLiteral("info:lookup")},
+            {QStringLiteral("searching"), shown->searching},
+            {QStringLiteral("enough"), shown->enoughSources},
+            {QStringLiteral("lookups"), shown->lookups},
+            {QStringLiteral("found"), shown->found},
+            {QStringLiteral("searchedAt"), shown->searchedAt / 1000},
+            // seconds: the GUI's clock may differ
+            {QStringLiteral("nextSecs"), std::max<qint64>(0, (shown->nextAt - QDateTime::currentMSecsSinceEpoch()) / 1000)},
+        });
+    for (const auto& row : std::as_const(dropped))
+        out.append(row);
+#endif
+    return out;
+}
+
 void appendCandidateDownloading([[maybe_unused]] QCborArray& out)
 {
 #ifdef EMULE_HAVE_ED3K
@@ -539,8 +584,8 @@ bool isEd3kRequest(IpcMsgType type)
     // 1100-1149: second request block (batch 12), the first was full; 1200-1209: Kad window;
     // 1210-1218: the Link Grabber, 1219-1221: account dialogs (Ed3kHosterBridge), 1222-1223: credits, 1250-1259: room media,
     // 1242-1249: the hoster proxy store (Ed3kProxyBridge)
-    // 1260-1264: hoster uploads (Ed3kHosterUploadBridge); 1240-1241 set options, 1265-1269 ed3k folders
-    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1240 && t <= 1269);
+    // 1260-1264: hoster uploads (Ed3kHosterUploadBridge); 1240-1241 set options, 1265-1269 ed3k folders, 1270 friend names
+    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1240 && t <= 1270);
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
@@ -568,7 +613,7 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     // Kad window: 1200-1205 (1205 in IpcClientHandler, it re-applies the config)
     if (Ed3kKadBridge::handleRequest(msg, reply))
         return true;
-    // friends and chat: 1001-1009
+    // friends and chat: 1001-1009, 1270
     if (Ed3kFriendsBridge::handleRequest(msg, reply))
         return true;
     // readable names and websites: 1010-1019

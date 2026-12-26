@@ -16,6 +16,8 @@
 
 namespace eMule {
 
+struct SearchResultRow;
+
 class SearchResultsProxy : public SortValueProxy {
     Q_OBJECT
 
@@ -70,6 +72,10 @@ protected:
 
 private:
     [[nodiscard]] bool accepts(int sourceRow, bool hideRelated) const;
+    /// The "show" box of the network of @p row
+    [[nodiscard]] bool networkShown(const SearchResultRow& row) const;
+    /// the filter box, also on the rows merged into this one
+    [[nodiscard]] bool matchesTokens(int sourceRow) const;
     /// re-decides m_relatedFallback after rows or filters changed
     void updateRelatedFallback();
 

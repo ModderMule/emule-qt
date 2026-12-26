@@ -10,6 +10,7 @@
 #include "client/ClientStateDefs.h"
 #include "prefs/Preferences.h"
 
+#include "utils/CandidateName.h"
 #include "utils/ClientIcons.h"
 #include "utils/ClientStateText.h"
 #include "utils/CountryFlags.h"
@@ -19,6 +20,7 @@
 #include "utils/OtherFunctions.h"
 #include "utils/PriorityText.h"
 #include "utils/RatingIcons.h"
+#include "utils/SlowReasonText.h"
 #include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
 
@@ -45,13 +47,35 @@ double shownPercent(const DownloadRow& d)
     return d.missing.isEmpty() ? d.percentCompleted : 0.0;
 }
 
+/// Ed3kCandidates looks after it: a lookup row, also without a source.
+bool looksOnOtherNetworks(const DownloadRow& d)
+{
+    return thePrefs.ed3kEnabled() && thePrefs.ed3kCandidates() && !thePrefs.ed3kHide() && !d.isPaused && !d.isStopped
+        && !d.isNetworkJob() && !d.isFolder() && d.fileSize >= static_cast<int64_t>(kCandidateMinSize);
+}
+
+/// Why nothing arrives, one line, from what the row tells; empty: it does, or it is not running.
+QString slowText(const DownloadRow& d)
+{
+    const bool running = d.status == QLatin1String("ready") || d.status == QLatin1String("empty");
+    if (!running || !d.missing.isEmpty() || d.isFolder() || d.ed3kWaitingHashes || d.transferringSrcCount > 0 || d.datarate > 0)
+        return {};
+    DownloadFacts f;
+    f.sources = d.sourceCount + d.jointSrcCount;
+    f.queued = std::min(d.availableSrcCount + d.jointSrcCount, f.sources);
+    f.connecting = f.sources - f.queued;
+    f.otherFile = d.a4afSrcCount + d.jointA4afCount;
+    const auto found = diagnoseDownload(f);
+    return found.empty() ? QString() : slowReasonText(found.front());
+}
+
 /// Gets an expand arrow: unfinished and with sources, loaded or not.
 /// Completed downloads have no live sources. A4AF peers count: on ed3k every
 /// peer of a file may be serving another one first (§12.5). Advanced-mode rows.
 bool isExpandable(const DownloadRow& d)
 {
     return !d.isComplete()
-        && (!d.sources.empty() || d.sourceCount > 0 || d.jointSrcCount > 0 || !d.candidates.isEmpty()
+        && (looksOnOtherNetworks(d) || !d.sources.empty() || d.sourceCount > 0 || d.jointSrcCount > 0 || !d.candidates.isEmpty()
             || ((d.a4afSrcCount > 0 || d.jointA4afCount > 0) && thePrefs.showExtControls()));
 }
 
@@ -232,8 +256,21 @@ QList<std::pair<QString, QString>> cleanupRenames(const std::vector<DownloadRow>
     return renames;
 }
 
+QIcon sourceInfoIcon(const SourceRow& s)
+{
+    switch (s.info) {
+    case SourceInfo::Network: return transferNetsIcon({s.infoNet});
+    case SourceInfo::Lookup:  return skinIcon(QStringLiteral(":/icons/Search.ico"));
+    case SourceInfo::Dropped: return s.candidate ? candidateClientIcon(*s.candidate, false) : QIcon();
+    case SourceInfo::None:    break;
+    }
+    return {};
+}
+
 QString sourceTooltipText(const SourceRow& s, bool extended)
 {
+    if (s.info != SourceInfo::None)
+        return s.infoTip;
     // MFC CDownloadListCtrl::OnLvnGetInfoTip, sources (DownloadListCtrl.cpp:2318-2372)
     // DownloadListModel::tr spelled out: lupdate files a call through a local lambda
     // under the namespace, where the lookup never finds it.
@@ -307,6 +344,10 @@ QString sourceTooltipText(const SourceRow& s, bool extended)
 DownloadListModel::DownloadListModel(QObject* parent)
     : QAbstractItemModel(parent)
 {
+    const auto forget = [this] { m_sizesKnown = false; };
+    connect(this, &QAbstractItemModel::rowsInserted, this, forget);
+    connect(this, &QAbstractItemModel::rowsRemoved, this, forget);
+    connect(this, &QAbstractItemModel::modelReset, this, forget);
 }
 
 QModelIndex DownloadListModel::index(int row, int column, const QModelIndex& parent) const
@@ -412,6 +453,19 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         if (index.row() < 0 || index.row() >= static_cast<int>(dl.sources.size()))
             return {};
         const auto& s = dl.sources[static_cast<size_t>(index.row())];
+
+        if (role == InfoRole)
+            return int(s.info);
+        if (role == ClientRole)
+            return s.isClient();
+        if (s.info != SourceInfo::None) {
+            if (role == Qt::DisplayRole && index.column() == ColFileName)
+                return s.userName;
+            if (role == Qt::DisplayRole && index.column() == ColSize)
+                return QString{};   // no "found by"
+            if (role == Qt::DecorationRole)
+                return index.column() == ColFileName ? QVariant(sourceInfoIcon(s)) : QVariant();
+        }
 
         if (role == Qt::DisplayRole) {
             switch (index.column()) {
@@ -640,6 +694,8 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
             "ED2K Hash:\t%2\n"
             "Size:\t%3")
             .arg(argStr(d.fileName), argStr(d.hash), argStr(formatByteSize(d.fileSize)));
+        if (d.isNetworkJob())   // its "hash" is a job key
+            tip.remove(QString(u'\n' + tip.section(u'\n', 1, 1)));
         // #275: Temp file name, MFC GetInfoSummary IDS_FD_MET; empty for ed3k rows
         if (!d.partMetName.isEmpty())
             tip += u'\n' + tr("part.met file:\t%1").arg(d.partMetName);
@@ -661,7 +717,10 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
                  argStr(formatByteSize(d.upTransferred)));
         tip += extra;
         if (d.isNetworkJob())
-            tip += u'\n' + tr("Network:\t%1 (single transfer mode)").arg(networkName(ed3kJoinOf(d.ed3kNetwork)));
+            tip += u'\n' + (d.networkMode ? tr("Network:\t%1 (single transfer mode)") : tr("Network:\t%1"))
+                               .arg(networkName(ed3kJoinOf(d.ed3kNetwork)));
+        if (const QString slow = slowText(d); !slow.isEmpty())
+            tip += u'\n' + tr("Why slow:\t%1").arg(slow);
         // ed3k: the jobs here with the same root (alias.md); the row is in Transfers only
         if (!d.ed3kAliases.isEmpty())
             tip += u'\n' + tr("Also known as:") + QStringLiteral("\n  ") + d.ed3kAliases.join(QStringLiteral("\n  "));
@@ -1081,6 +1140,32 @@ enum : int { OpNone = 0, OpHashing = 1, OpCopying = 2, OpUncompressing = 3, OpIm
 
 } // namespace
 
+QString DownloadListModel::candidateTarget(CandidateNet net, int64_t size, const QString& name, const QString& md4) const
+{
+    if (size < static_cast<int64_t>(kCandidateMinSize))
+        return {};
+    if (!m_sizesKnown) {
+        m_uidsBySize.clear();
+        for (const DownloadRow& d : m_downloads)
+            m_uidsBySize.insert(d.fileSize, d.uid);
+        m_sizesKnown = true;
+    }
+    for (auto it = m_uidsBySize.constFind(size); it != m_uidsBySize.cend() && it.key() == size; ++it) {
+        const int number = rowOfUid(it.value());
+        const DownloadRow* d = number >= 0 ? &m_downloads[static_cast<size_t>(number)] : nullptr;
+        if (!d || d->isComplete() || d->isPaused || d->isStopped || d->isFolder())
+            continue;
+        // which networks a download takes: Ed3kCandidates::wanted()
+        const bool torrent = d->ed3kNetwork == QLatin1String("torrent");
+        const bool takes = net == CandidateNet::Ed3k ? !d->isEd3k() && (md4.isEmpty() || md4.compare(d->hash, Qt::CaseInsensitive) == 0)
+                         : net == CandidateNet::Ed2k ? d->isEd3k() && (!d->isNetworkJob() || torrent)
+                                                     : !d->isNetworkJob();
+        if (takes && candidateNameMatches(d->fileName, name))
+            return d->fileName;
+    }
+    return {};
+}
+
 QString DownloadListModel::statusText(const DownloadRow& d) const
 {
     // an ed3k folder taken before its list of files was found
@@ -1111,8 +1196,12 @@ QString DownloadListModel::statusText(const DownloadRow& d) const
     if (d.status == QLatin1String("complete"))
         return tr("Complete");
 
-    if (d.status == QLatin1String("paused"))
+    if (d.status == QLatin1String("paused")) {
+        // single transfer mode pauses what is not joined with ed3k (SingleTransfer::enforce)
+        if (d.isNetworkJob() && d.networkMode && !d.ed3kJoined)
+            return tr("Paused (not joined with ed3k)");
         return d.isStopped ? tr("Stopped") : tr("Paused");
+    }
 
     if (d.status == QLatin1String("insufficient"))
         return tr("Insufficient disk space");
@@ -1156,6 +1245,8 @@ int DownloadListModel::statusRank(const DownloadRow& d)
 
 QString DownloadListModel::sourceStatusText(const SourceRow& s) const
 {
+    if (s.info != SourceInfo::None)
+        return s.infoStatus;
     // #320: a candidate file: proven or under test
     if (s.candidate)
         return s.candidateProven ? tr("Candidate, proven") : tr("Candidate, under test");
@@ -1322,6 +1413,11 @@ bool DownloadSortProxy::primaryLess(const QModelIndex& left, const QModelIndex& 
     // Sources asking another file stay below the available ones, whatever the order
     // (MFC SortProc, srchybrid/DownloadListCtrl.cpp:1636-1637).
     if (left.parent().isValid() && right.parent().isValid()) {
+        // the rows that are no source on top, whatever the order (a folder's members: no info)
+        const int leftInfo = left.data(DownloadListModel::InfoRole).isValid() ? left.data(DownloadListModel::InfoRole).toInt() : 0;
+        const int rightInfo = right.data(DownloadListModel::InfoRole).isValid() ? right.data(DownloadListModel::InfoRole).toInt() : 0;
+        if (leftInfo != rightInfo)
+            return (sortOrder() == Qt::AscendingOrder) ? leftInfo < rightInfo : rightInfo < leftInfo;
         const bool leftA4af = left.data(DownloadListModel::A4afRole).toBool();
         const bool rightA4af = right.data(DownloadListModel::A4afRole).toBool();
         if (leftA4af != rightA4af)

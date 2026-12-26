@@ -5,10 +5,12 @@
 /// empty sum with no engine running.
 
 #include "DownloadProgress.h"
+#include "SingleTransfer.h"
 #include "UsenetBridge.h"
 
 #include "TestHelpers.h"
 #include "prefs/Preferences.h"
+#include "UsenetSession.h"
 #include "queue/UsenetQueue.h"
 #include "queue/UsenetQueueItem.h"
 
@@ -45,6 +47,7 @@ private slots:
     void insert_noEnginesIsEmpty();
     void usenetRow_completeIsHundredPercent();
     void usenetQueue_sendsOnlyChanges();
+    void singleTransfer_listsEveryJobOfTheMode();
 };
 
 void tst_DownloadProgress::add_runningCounts()
@@ -188,6 +191,59 @@ void tst_DownloadProgress::usenetQueue_sendsOnlyChanges()
             seen.insert(id);
     }
     QCOMPARE(seen.size(), 19);
+}
+
+/// In the mode the Usenet window is hidden: its jobs are rows of Transfers whatever "Show all
+/// downloads" says, paused and unjoined ones too. Outside it only with the check box.
+void tst_DownloadProgress::singleTransfer_listsEveryJobOfTheMode()
+{
+    eMule::testing::TempDir tmp;
+    thePrefs.setConfigDir(tmp.path());
+    thePrefs.setTempDirs({tmp.filePath(QStringLiteral("temp"))});
+    thePrefs.setIncomingDir(tmp.filePath(QStringLiteral("incoming")));
+    const bool ed3k = thePrefs.ed3kEnabled(), usenetOn = thePrefs.usenetEnabled(), mode = thePrefs.usenetSingleTransfer();
+    const auto restore = qScopeGuard([&] {
+        thePrefs.setEd3kEnabled(ed3k);
+        thePrefs.setUsenetEnabled(usenetOn);
+        thePrefs.setUsenetSingleTransfer(mode);
+    });
+    thePrefs.setEd3kEnabled(true);
+    thePrefs.setUsenetEnabled(true);
+    thePrefs.setUsenetSingleTransfer(false);
+
+    usenet::UsenetSession session;   // not started: nothing is fetched
+    usenet::theUsenetSession = &session;
+    const auto clear = qScopeGuard([] { usenet::theUsenetSession = nullptr; });
+    QString error;
+    const QString id = session.queue()->addNzb("<?xml version=\"1.0\"?><nzb xmlns=\"http://www.newzbin.com/DTD/2003/nzb\">"
+                                               "<file poster=\"p\" date=\"1700000000\" subject=\"&quot;a.bin&quot; yEnc (1/1)\">"
+                                               "<groups><group>a.b</group></groups><segments>"
+                                               "<segment bytes=\"3500\" number=\"1\">m@x</segment></segments></file></nzb>",
+                                               QStringLiteral("release"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+    QVERIFY(session.queue()->pauseItem(id));
+
+    const auto rows = [](bool all) {
+        QCborArray out;
+        SingleTransfer::appendRows(out, all);
+        return out;
+    };
+    QVERIFY(rows(false).isEmpty());
+    QCOMPARE(rows(true).size(), 1);
+    QCborMap row = rows(true).first().toMap();
+    QCOMPARE(row.value(QStringLiteral("root")).toString(), SingleTransfer::keyOf(QStringLiteral("usenet"), id));
+    QVERIFY(!row.value(QStringLiteral("mode")).toBool());
+
+    thePrefs.setUsenetSingleTransfer(true);
+    for (const bool all : {false, true}) {
+        QCOMPARE(rows(all).size(), 1);
+        row = rows(all).first().toMap();
+        QVERIFY(row.value(QStringLiteral("mode")).toBool());
+        QCOMPARE(row.value(QStringLiteral("state")).toInteger(), qint64(S::Paused));
+    }
+    // the view alone pauses and resumes nothing
+    thePrefs.setUsenetSingleTransfer(false);
+    QCOMPARE(session.queue()->findItem(id)->status, usenet::UsenetItemStatus::Paused);
 }
 
 QTEST_GUILESS_MAIN(tst_DownloadProgress)

@@ -297,6 +297,10 @@ private:
 
     /// The eD2K result behind a row of the view; on a name row also that name.
     [[nodiscard]] SearchResultRef refAt(const QModelIndex& proxyIndex) const;
+    /// SearchResultsModel::FeedLookup on the Transfers list.
+    [[nodiscard]] std::function<QString(const SearchResultRow&)> feedLookup() const;
+    /// The merge switch and what it needs (candidate files), to @p model.
+    void applyMergeNetworks(SearchResultsModel& model) const;
 
     /// Selected rows of the view; none before the first search (no selection model yet).
     [[nodiscard]] QModelIndexList selectedResultRows() const;
@@ -483,6 +487,7 @@ private:
     QCheckBox* m_showWebCheck = nullptr;
     QCheckBox* m_completeOnlyCheck = nullptr;  ///< hides files nobody has whole
     QCheckBox* m_hideRelatedCheck = nullptr;   ///< a release's files only when they match
+    QCheckBox* m_mergeNetworksCheck = nullptr; ///< one file on several networks: one row
 
     // Tab bar + results
     QTabBar* m_tabBar = nullptr;

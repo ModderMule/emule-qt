@@ -131,7 +131,8 @@ struct TransferCandidate {
 /// One network a transfer runs on (Networks column of Transfers and Torrents, #261).
 /// Public/I2p: the transports a torrent may use; Ed3kAnon: ed3k under our anonymous key.
 /// Cand*: a candidate file of that network feeds it (#320).
-enum class TransferNet : quint8 { Ed2k, Ed3k, Ed3kAnon, Torrent, Usenet, Hoster, Public, I2p, CandEd2k, CandEd3k, CandTorrent };
+enum class TransferNet : quint8 { Ed2k, Ed3k, Ed3kAnon, Torrent, Usenet, Hoster, Public, I2p, CandEd2k, CandEd3k, CandTorrent,
+                                 Kad, Web };   // the last two: search results only
 /// The Networks column entry of a candidate.
 [[nodiscard]] TransferNet transferNetOf(CandidateNet net);
 /// @p nets with one entry per candidate network of @p list not in there yet.

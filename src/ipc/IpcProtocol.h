@@ -57,7 +57,12 @@ enum class IpcMsgType : int {
     CancelDownload       = 114,  ///< [hash: string]
     SetDownloadPriority  = 115,  ///< [hash, priority, isAuto]
     ClearCompleted       = 116,  ///< [hashes?: array] — remove completed downloads (all, or just these)
-    GetDownloadSources   = 117,  ///< [hash: string] — source clients for one download
+    /// [key: string, info?: bool] — source clients for one download. key: MD4, ed3k root or
+    /// "<torrent|usenet|hoster>|<id>". info: also rows that are no source (`info`: "network",
+    /// "lookup", "dropped", see DownloadInsight.h)
+    GetDownloadSources   = 117,
+    /// [key as GetDownloadSources] → [ok, {name, reasons: [[SlowReason, n, of]], rows: [info rows]}]
+    GetDownloadInsight   = 125,
     RenameDownload       = 118,  ///< [hash: string, newName: string] — rename an unfinished download
     RenameFiles          = 119,  ///< [[hash, newName]...] → [[hash, ok, error]...] — Mass Rename
     /// → [ok, {uploading[], waiting[]}]: client maps; ed3k rows (network "ed3k") add root, queueRank,
@@ -135,6 +140,7 @@ enum class IpcMsgType : int {
                                 ///<   peer goes back to ChatState::None and a dial we
                                 ///<   started for it is cancelled. MFC does this from
                                 ///<   CChatSelector::EndSession (ChatSelector.cpp:464).
+    RenameFriend         = 176,  ///< [hash, name (empty: its own again), addr: string, port] — addr+port when hash empty
     /// {...StatsSnapshot, streamToken, streamHttps?, streamLocalHost?, maxDownloadKb,
     /// usenetLimitKb, ed2kBudgetKb}. streamToken is empty while the web server is not
     /// listening; the two stream* fields come only while it is (TLS, host for a local player).
@@ -1260,7 +1266,8 @@ enum class IpcMsgType : int {
     ReadStream              = 1231,
     /// [pair?] -> [ok, {fingerprint (IPC TLS cert, "AB:CD:.."), port, tunnel, nodeId, endpoints,
     /// relays ["<node hex>@ip:port"], udpPort, friendLink (ed3k:friend of the node), seeds (Kad
-    /// contacts, as relays), pairSecret (with pair: hex, 10 min, one use)}] —
+    /// contacts, as relays), lan ["ip:port"], with pair: pairSecret (hex, 10 min, one use),
+    /// pairLink (open ed3k:friend link, a credential: finds the core in Kad)}] —
     /// pairing code for a phone (Ed3kTunnelBridge, libs/qDonkey/docs/ed3k-tunnel.md)
     GetIpcIdentity          = 1232,
     /// [node id hex, name (empty: kept or "Phone N"), node key hex?] -> [ok] — a phone paired
@@ -1317,6 +1324,9 @@ enum class IpcMsgType : int {
     GetEd3kFolderFiles      = 1268,
     /// Ed3kOwnSetsBridge.cpp: [own set id] -> [ok, {name, data}] — the .ed3kset file to save
     GetEd3kOwnSetFile       = 1269,
+    /// [key, name (empty: none)] -> [ok] — an ed3k friend's name here (Ed3kFriendsBridge); a paired
+    /// phone's name in ipc.tunnelPeers follows
+    RenameEd3kFriend        = 1270,
 
     // -- hoster proxy store (proxy.md §10.1), daemon/Ed3kProxyBridge.cpp; (was: 1245-1249 free for it; now multi-author sets)
     /// [] -> [ok, {running, cap, used, seed (pref), rows: [{link (hex), size, name, host, have
@@ -1435,6 +1445,7 @@ enum class IpcMsgType : int {
     // {error: string (localized)}]. (1100-1109 were taken by the hoster links: 1140-1149.)
     /// [] -> [ok, {running, downloads: [download]}]
     /// [since: int] — only what changed, as GetDownloads, + running; removed: [root]
+    /// field 1 (bool): also the jobs of BitTorrent, Usenet and hosters outside single transfer mode
     GetEd3kDownloads        = 1140,
     /// [root, size, name, category, paused] -> [ok, {root}]
     AddEd3kDownload         = 1141,
@@ -1536,17 +1547,18 @@ enum class IpcMsgType : int {
     // -- hoster uploads (docs/hoster-upload.local.md §6.8), daemon/Ed3kHosterUploadBridge.cpp; builds
     // without EMULE_HAVE_HOSTER_UPLOAD answer [false, {error}]. Failure: [false, {error}]
     /// [] -> [ok, {enabled, auto, dayBytes, keep: [md4 hex], jobs: [{id, md4, root, name, size, mode
-    ///   ("plain"|"sealed"), partSize, hosts, copies, state, created, uploaded, error?, auto?, why?,
+    ///   ("plain"|"sealed"|"original": the file itself, to videoOnly hosts), partSize, hosts, copies, state, created, uploaded, error?, auto?, why?,
     ///   doneAt?, manifest?, published?, withdrawn?, running?: [{volume, host}], volumes: [{name, size,
     ///   root?, digest?, refused?, links: [{host, url, at, fileId?, checkedAt?, offline?}]}]}]}]
     GetHosterUploads        = 1260,
-    /// [md4 hex list, hosts ([] the prefs'), mode (-1 the prefs', 0 plain, 1 sealed)] -> [ok, {ids}]
+    /// [md4 hex list, hosts ([] the prefs'), mode (-1 the prefs', 0 plain, 1 sealed; videoOnly hosts always get
+    /// the file itself)] -> [ok, {ids}]
     StartHosterUpload       = 1261,
     /// [job id, action: pause|resume|retry|cancel|remove|deleteRemote] -> [ok]
     HosterUploadAction      = 1262,
     /// [md4 hex list, keep] -> [ok] — "Keep on hosters" marks (automatic uploads)
     SetHosterUploadKeep     = 1263,
-    /// [] -> [ok, {ready, missing (no lockerup at the core), keep: [md4 hex], hosts: [{host, domains, login (api|web|none), maxSize, apiKey (takes an upload key), chunked (can upload in chunks), account, chosen}]}]
+    /// [] -> [ok, {ready, missing (no lockerup at the core), keep: [md4 hex], hosts: [{host, domains, login (api|web|none), maxSize, apiKey (takes an upload key), chunked (can upload in chunks), videoOnly (takes no packed volumes), manualOnly (as videoOnly ones: not for automatic uploads), account, chosen}]}]
     GetHosterUploadHosts    = 1264,
 
     // -- ed3k filters + rooms polish (batch 13): Ed3kFiltersBridge / Ed3kRoomsBridge. Failure as

@@ -383,6 +383,10 @@ void Friend::loadFromFile(FileDataIO& file)
             if (tag.isStr() && m_name.isEmpty())
                 m_name = tag.strValue();
             break;
+        case kFriendTagAlias:
+            if (tag.isStr())
+                m_alias = tag.strValue();
+            break;
         case kFriendTagKadID:
             if (tag.isHash())
                 md4cpy(m_kadID.data(), tag.hashValue());
@@ -409,6 +413,11 @@ void Friend::writeToFile(FileDataIO& file) const
     if (!m_name.isEmpty()) {
         Tag nameTag(kFriendTagName, m_name);
         nameTag.writeTagToFile(file, UTF8Mode::OptBOM);
+        ++tagCount;
+    }
+    if (!m_alias.isEmpty()) {
+        Tag aliasTag(kFriendTagAlias, m_alias);
+        aliasTag.writeTagToFile(file, UTF8Mode::OptBOM);
         ++tagCount;
     }
     if (hasKadID()) {

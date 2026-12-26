@@ -270,6 +270,27 @@ QString uploadKeyHint(const QString& host, const QSet<QString>& keyHosts)
     if (is("gofile.io"))
         return Ed3kOptionsPages::tr("Gofile: the account token from the profile page. Without one uploads go to a guest "
                                     "account.");
+    if (is("uploadcafe.com"))
+        return Ed3kOptionsPages::tr("Uploadcafe: the cookies of your browser after logging in there, as one line "
+                                    "(XSRF-TOKEN=...; uploadcafe-session=...). Copy them again when uploads report a "
+                                    "login error.");
+    if (is("streamtape.com"))
+        return Ed3kOptionsPages::tr("Streamtape: API login and API key from the account settings, as <login>:<key>.");
+    if (is("mixdrop.ag"))
+        return Ed3kOptionsPages::tr("MixDrop: the API key from the account's API page, with the API e-mail as the user. "
+                                    "Or both here as <e-mail>:<key>.");
+    if (is("dropbox.com"))
+        return Ed3kOptionsPages::tr("Dropbox: <app key>:<app secret>:<refresh token> of an app of your own (Dropbox App "
+                                    "Console; permissions files.content.write and sharing.write).");
+    if (is("drive.google.com"))
+        return Ed3kOptionsPages::tr("Google Drive: <client id>:<client secret>:<refresh token> of an OAuth client of "
+                                    "your own (Google Cloud Console; Drive API, scope drive.file).");
+    if (is("box.com"))
+        return Ed3kOptionsPages::tr("Box: <client id>:<client secret>:<user id> of an app of your own (Box Developer "
+                                    "Console; client credentials grant, write access).");
+    if (is("download.ru"))
+        return Ed3kOptionsPages::tr("Download.ru: <app id>:<secret> of an app of your own (download.ru/api), next to the "
+                                    "user and password above.");
     if (keyHosts.contains(host))
         return Ed3kOptionsPages::tr("This hoster uploads with an API key from its account page (on most of these "
                                     "sites: My Account › API key).");
@@ -363,6 +384,9 @@ void Ed3kOptionsPages::load(const QCborMap& p)
     m_extTree->setChecked(m_lanUnlimitedItem, p.value(QStringLiteral("ed3kLanUnlimited")).toBool(true));
     m_extTree->setChecked(m_roomStoreItem, p.value(QStringLiteral("ed3kRoomHistoryStore")).toBool(true));
     m_extTree->setValue(m_roomMaxItem, int(p.value(QStringLiteral("ed3kRoomHistoryMax")).toInteger(5000)));
+    m_extTree->setChecked(m_roomGatewayItem, p.value(QStringLiteral("ed3kRoomGateway")).toBool(false));
+    m_extTree->setValue(m_gatewayPuzzleItem, int(p.value(QStringLiteral("ed3kRoomGatewayPuzzleBits"))
+                                                     .toInteger(Preferences::kDefaultEd3kGatewayPuzzleBits)));
     m_extTree->setChecked(m_anonEd2kItem, p.value(QStringLiteral("ed3kAnonEd2k")).toBool(false));
     m_extTree->setChecked(m_anonTorrentItem, p.value(QStringLiteral("ed3kAnonTorrent")).toBool(false));
     m_extTree->setChecked(m_anonUsenetItem, p.value(QStringLiteral("ed3kAnonUsenet")).toBool(true));
@@ -512,6 +536,8 @@ void Ed3kOptionsPages::appendTo(IpcMessage& req) const
     put("ed3kLanUnlimited", m_extTree->isChecked(m_lanUnlimitedItem));
     put("ed3kRoomHistoryStore", m_extTree->isChecked(m_roomStoreItem));
     put("ed3kRoomHistoryMax", qint64(m_extTree->value(m_roomMaxItem)));
+    put("ed3kRoomGateway", m_extTree->isChecked(m_roomGatewayItem));
+    put("ed3kRoomGatewayPuzzleBits", qint64(m_extTree->value(m_gatewayPuzzleItem)));
     put("ed3kAnonEd2k", m_extTree->isChecked(m_anonEd2kItem));
     put("ed3kAnonTorrent", m_extTree->isChecked(m_anonTorrentItem));
     put("ed3kAnonUsenet", m_extTree->isChecked(m_anonUsenetItem));
@@ -617,6 +643,8 @@ void Ed3kOptionsPages::saveLocal() const
     thePrefs.setEd3kLanUnlimited(m_extTree->isChecked(m_lanUnlimitedItem));
     thePrefs.setEd3kRoomHistoryStore(m_extTree->isChecked(m_roomStoreItem));
     thePrefs.setEd3kRoomHistoryMax(m_extTree->value(m_roomMaxItem));
+    thePrefs.setEd3kRoomGateway(m_extTree->isChecked(m_roomGatewayItem));
+    thePrefs.setEd3kRoomGatewayPuzzleBits(m_extTree->value(m_gatewayPuzzleItem));
     thePrefs.setEd3kAnonEd2k(m_extTree->isChecked(m_anonEd2kItem));
     thePrefs.setEd3kAnonTorrent(m_extTree->isChecked(m_anonTorrentItem));
     thePrefs.setEd3kAnonUsenet(m_extTree->isChecked(m_anonUsenetItem));
@@ -2284,6 +2312,7 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
         }
         form->addRow(tr("Upload key:"), keyRow);
         auto* keyHint = noteLabel(QString(), &dlg);
+        keyHint->setTextFormat(Qt::PlainText);   // <key> is no markup
         form->addRow(keyHint);
         form->addRow(noteLabel(tr("The password is the login: downloads use it, and so do uploads to hosters that log in "
                                   "with it. Some hosters upload with an upload key instead (an API key, user hash or "
@@ -2319,11 +2348,15 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
         showHint();
         if (m_ipc)
             m_ipc->sendRequest(IpcMessage(IpcMsgType::GetHosterUploadHosts),
-                               [keyHosts, chunkHosts, showHint](const IpcMessage& resp) {
+                               [keyHosts, chunkHosts, showHint, combo = QPointer<HosterCombo>(hostCombo)](const IpcMessage& resp) {
                 if (resp.type() != IpcMsgType::Result || !resp.fieldBool(0))
                     return;
+                // hosters the resolver takes no account for: here for uploads only
+                QList<HosterCombo::Known> uploadOnly;
                 for (const QCborValue& v : resp.fieldMap(1).value(QStringLiteral("hosts")).toArray()) {
                     const QCborMap h = v.toMap();
+                    if (h.value(QStringLiteral("manualOnly")).toBool())
+                        uploadOnly.append({h.value(QStringLiteral("host")).toString().toLower(), tr("uploads only")});
                     QStringList names{h.value(QStringLiteral("host")).toString().toLower()};
                     for (const QCborValue& d : h.value(QStringLiteral("domains")).toArray())
                         names.append(d.toString().toLower());
@@ -2334,6 +2367,8 @@ void Ed3kOptionsPages::editAccount(AccountList& list, int row)
                             chunkHosts->insert(n);
                     }
                 }
+                if (combo)
+                    combo->addKnown(uploadOnly);
                 showHint();
             });
     }
@@ -2841,6 +2876,20 @@ QWidget* Ed3kOptionsPages::buildExtended(QWidget* parent)
                                        Preferences::kMaxEd3kRoomHistoryMax, QString(), QString());
     m_roomMaxItem->setToolTip(0, tr("The newest posts kept per room, in memory and on disk."));
     m_extTree->setValue(m_roomMaxItem, 5000);
+    // gateway.md
+    m_roomGatewayItem = m_extTree->addCheck(rooms, tr("Serve as a chat gateway for phones"));
+    m_roomGatewayItem->setToolTip(0, tr("Phones in chat-only mode can use this node as their gateway: it stays in "
+                                        "their rooms while they sleep and keeps the recent posts for them. The phones "
+                                        "keep their own keys, and posts of closed rooms stay unreadable here. "
+                                        "Uses some memory and traffic.\n"
+                                        "Other computers must be able to reach the ed3k UDP port."));
+    m_gatewayPuzzleItem = m_extTree->addSpin(rooms, tr("Gateway puzzle for new phone accounts (bits)"), 0,
+                                             Preferences::kMaxEd3kGatewayPuzzleBits, tr("Off"), QString());
+    m_gatewayPuzzleItem->setToolTip(0, tr("A phone solves this puzzle once before the gateway takes its account, which "
+                                          "makes spam accounts expensive. 10 takes about half a minute on a fast "
+                                          "computer, longer on a phone; each step up doubles the time. "
+                                          "Off: accounts are free. Existing accounts are not affected."));
+    m_extTree->setValue(m_gatewayPuzzleItem, Preferences::kDefaultEd3kGatewayPuzzleBits);
     // hops.md §1: which networks' files go under the anonymous key while hiding runs
     QTreeWidgetItem* kad = m_extTree->addGroup(tr("Kad publishing"), skinIcon(QStringLiteral(":/icons/Ed3k.ico")));
     kad->setToolTip(0, tr("While hiding is on, files of the checked networks are shared on ed3k under the anonymous "
@@ -3111,6 +3160,8 @@ QString Ed3kOptionsPages::accountErrorText(const QString& error)
         return tr("Not reachable");
     if (error == QLatin1StringView("noLogin"))
         return tr("No password stored");
+    if (error == QLatin1StringView("noAccounts") || error == QLatin1StringView("noPlugin"))
+        return tr("For uploads only: downloads use no account there");
     if (error == QLatin1StringView("captcha"))
         return tr("Login captcha not solved: press Check again, or add a captcha solver");
     return tr("Not valid");

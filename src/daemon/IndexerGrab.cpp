@@ -60,14 +60,7 @@ void addNzbPayload(const QByteArray& payload, const QString& name, const QString
     // A grab is a person clicking Download, so the feed's password arrives as
     // a Manual one and outranks the NZB's own metadata: the indexer knows
     // the release, the NZB says whatever its poster wrote.
-    usenet::UsenetOrigin origin;
-    if (source) {
-        origin.indexerName = source->indexerName;
-        origin.guid = source->guid;
-        origin.title = source->title;
-        origin.failureUrl = indexer::IndexerClient::failureUrlFor(source->downloadUrl)
-                                .toString(QUrl::FullyEncoded);
-    }
+    const usenet::UsenetOrigin origin = source ? indexerOrigin(*source) : usenet::UsenetOrigin{};
     QString addError;
     usenet::UsenetAddOutcome outcome = usenet::UsenetAddOutcome::Failed;
     const QString itemId = usenet::theUsenetSession->queue()->addNzb(
@@ -82,6 +75,16 @@ void addNzbPayload(const QByteArray& payload, const QString& name, const QString
 }
 
 } // namespace
+
+usenet::UsenetOrigin indexerOrigin(const indexer::IndexerSearchList::GrabSource& source)
+{
+    usenet::UsenetOrigin origin;
+    origin.indexerName = source.indexerName;
+    origin.guid = source.guid;
+    origin.title = source.title;
+    origin.failureUrl = indexer::IndexerClient::failureUrlFor(source.downloadUrl).toString(QUrl::FullyEncoded);
+    return origin;
+}
 
 bool isMagnetPayload(const QByteArray& payload)
 {

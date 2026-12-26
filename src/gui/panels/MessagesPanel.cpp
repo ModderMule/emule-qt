@@ -409,6 +409,7 @@ void MessagesPanel::setupUi()
     keys.details = [this](const QModelIndex& index) { showFriendDetails(index); };
     keys.remove = [this] { removeSelectedFriend(); };
     keys.insert = [this] { showAddFriendDialog(); };
+    keys.rename = [this] { renameSelectedFriend(); };
     keys.find = true;
     keys.found = [this](const QModelIndex& index) { onFriendClicked(index); };
     bindListKeys(m_friendListView, std::move(keys));
@@ -535,6 +536,10 @@ void MessagesPanel::setupUi()
     auto* removeAction = showListKey(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/UserDelete.ico")), tr("Remove")), ListKey::Remove);
     connect(removeAction, &QAction::triggered, this, &MessagesPanel::removeSelectedFriend);
 
+    // no MFC original: a name of the user's own, for both networks and paired phones
+    auto* renameAction = showListKey(m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/FileRename.ico")), tr("Rename...")), ListKey::Rename);
+    connect(renameAction, &QAction::triggered, this, &MessagesPanel::renameSelectedFriend);
+
     auto* sendMsgAction = m_contextMenu->addAction(skinIcon(QStringLiteral(":/icons/UserMessage.ico")), tr("Send &Message"));
     connect(sendMsgAction, &QAction::triggered, this, [this]() {
         if (const FriendRow* row = m_friendModel->rowAt(m_friendListView->currentIndex().row()))
@@ -586,13 +591,14 @@ void MessagesPanel::setupUi()
 
     // Update context menu state before showing
     connect(m_contextMenu, &QMenu::aboutToShow, this,
-            [this, detailsAction, removeAction, sendMsgAction, viewSharedAction,
+            [this, detailsAction, removeAction, renameAction, sendMsgAction, viewSharedAction,
              friendSlotAction, findAction, copyEd3kLinkAction]() {
         const bool hasSel = m_friendListView->currentIndex().isValid();
         const FriendRow* selRow = hasSel ? m_friendModel->rowAt(m_friendListView->currentIndex().row()) : nullptr;
         const bool ed3kRow = selRow && selRow->network == FriendNetwork::Ed3k;
         detailsAction->setVisible(hasSel);
         removeAction->setEnabled(hasSel);
+        renameAction->setEnabled(hasSel);
         sendMsgAction->setEnabled(hasSel);
         // not for a linked client that refuses it (FriendListCtrl.cpp:160); no client for ed3k
         viewSharedAction->setEnabled(hasSel && !m_infoNoViewShared && !ed3kRow);
@@ -620,6 +626,7 @@ void MessagesPanel::requestFriendList()
         m_friendModel->refreshFromCborArray(friends);
         m_friendsLabel->setText(tr("Friends (%1)").arg(m_friendModel->rowCount()));
         restoreSelection(sel);
+        updateTabNames();
     });
     m_ed3kNet->requestFriends(this, [this](const QCborArray& friends, const QCborMap& all) {
         const QString sel = saveSelection();
@@ -627,6 +634,7 @@ void MessagesPanel::requestFriendList()
         m_friendModel->refreshEd3k(friends);
         m_friendsLabel->setText(tr("Friends (%1)").arg(m_friendModel->rowCount()));
         restoreSelection(sel);
+        updateTabNames();
         // requests that came while no GUI was connected
         for (const QCborValue& v : all.value(QStringLiteral("requests")).toArray()) {
             const QCborMap r = v.toMap();
@@ -1150,6 +1158,37 @@ void MessagesPanel::removeSelectedFriend()
         if (self)
             self->requestFriendList();
     });
+}
+
+void MessagesPanel::renameSelectedFriend()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    const FriendRow* sel = m_friendModel->rowAt(m_friendListView->currentIndex().row());
+    if (!sel)
+        return;
+    const FriendRow row = *sel;   // the list may refresh while the dialog is open
+    const bool ed3k = row.network == FriendNetwork::Ed3k;
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Rename Friend"),
+                                               ed3k ? tr("Name:") : tr("Name (empty: the friend's own):"),
+                                               QLineEdit::Normal, row.name, &ok).simplified();
+    if (!ok || name == row.name)
+        return;
+    auto& net = ed3k ? *m_ed3kNet : *m_ed2kNet;
+    net.renameFriend(row, name, [self = QPointer<MessagesPanel>(this)] {
+        if (self)
+            self->requestFriendList();
+    });
+}
+
+void MessagesPanel::updateTabNames()
+{
+    for (int i = 0; i < m_chatTabBar->count(); ++i) {
+        const FriendRow* row = m_friendModel->rowAt(m_friendModel->findByHash(m_chatTabBar->tabData(i).toString()));
+        if (row && !row->name.isEmpty() && m_chatTabBar->tabText(i) != row->name)
+            m_chatTabBar->setTabText(i, row->name);
+    }
 }
 
 // ---------------------------------------------------------------------------

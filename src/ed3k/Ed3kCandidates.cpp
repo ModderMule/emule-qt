@@ -200,7 +200,7 @@ Ed3kCandidates::Ed3kCandidates(Ed3kSession& session, DownloadQueue* queue, Ed3kE
             if (it == m_jobs.end())
                 return;
             if (Cand* c = it->second.rootCand(); c && c->hit.id == rootBytes(root))
-                wrong(it->second, *c, QStringLiteral("a part failed its eD2K hash"));
+                wrong(it->second, *c, CandidateDrop::Part, QStringLiteral("a part failed its eD2K hash"));
         }, Qt::QueuedConnection);
     }
 }
@@ -301,7 +301,7 @@ void Ed3kCandidates::onPartVerdict(const QByteArray& md4, std::uint32_t part, bo
             judged();
             continue;
         }
-        wrong(job, *cand, QStringLiteral("part %1 failed its eD2K hash").arg(part));
+        wrong(job, *cand, CandidateDrop::Part, QStringLiteral("part %1 failed its eD2K hash").arg(part));
     }
 }
 
@@ -342,6 +342,49 @@ void Ed3kCandidates::forTorrentCandidates(const QString& id, const std::function
     const QByteArray prefix = torrentTarget(id, 0).chopped(1);
     for (auto it = m_jobs.lower_bound(prefix); it != m_jobs.end() && it->first.startsWith(prefix); ++it)
         visitJob(it->first, it->second, visit);
+}
+
+std::optional<CandidateLookup> Ed3kCandidates::lookupOf(const QByteArray& target) const
+{
+    const auto it = m_jobs.find(target);
+    if (!active() || it == m_jobs.end())
+        return std::nullopt;
+    const Job& job = it->second;
+    const QJsonObject kept = stateOf(target);
+    CandidateLookup l;
+    l.searching = job.searching;
+    l.enoughSources = sourcesOf(job) >= m_enoughSources;
+    l.lookups = kept.value(QLatin1String("lookups")).toInt();
+    l.searchedAt = kept.value(QLatin1String("searched")).toInteger();
+    l.nextAt = std::max({gapEnd(target), job.retryAt, job.since + m_warmupMs});
+    l.found = job.found;
+    return l;
+}
+
+std::vector<DroppedCandidate> Ed3kCandidates::droppedOf(const QByteArray& target) const
+{
+    std::vector<DroppedCandidate> out;
+    const QJsonArray list = stateOf(target).value(QLatin1String("dropped")).toArray();
+    for (const auto& v : list) {
+        const QJsonObject o = v.toObject();
+        DroppedCandidate d;
+        d.kind = CandidateHit::Kind(std::clamp(o.value(QLatin1String("kind")).toInt(), 0, 2));
+        d.id = QByteArray::fromHex(o.value(QLatin1String("id")).toString().toLatin1());
+        d.name = o.value(QLatin1String("name")).toString();
+        d.reason = CandidateDrop(std::clamp(o.value(QLatin1String("why")).toInt(), 0, int(CandidateDrop::Piece)));
+        d.at = o.value(QLatin1String("at")).toInteger();
+        out.push_back(std::move(d));
+    }
+    return out;
+}
+
+std::vector<QByteArray> Ed3kCandidates::targetsOfTorrent(const QString& id) const
+{
+    std::vector<QByteArray> out;
+    const QByteArray prefix = torrentTarget(id, 0).chopped(1);
+    for (auto it = m_jobs.lower_bound(prefix); it != m_jobs.end() && it->first.startsWith(prefix); ++it)
+        out.push_back(it->first);
+    return out;
 }
 
 bool Ed3kCandidates::isConfirmed(const QByteArray& target) const
@@ -617,14 +660,19 @@ void Ed3kCandidates::advance(Job& job, qint64 now)
 
 bool Ed3kCandidates::gapPassed(const Job& job, qint64 now) const
 {
-    const QJsonObject kept = stateOf(job.target);
+    return now >= gapEnd(job.target);
+}
+
+qint64 Ed3kCandidates::gapEnd(const QByteArray& target) const
+{
+    const QJsonObject kept = stateOf(target);
     const qint64 lookups = kept.value(QLatin1String("lookups")).toInteger();
     const qint64 searched = kept.value(QLatin1String("searched")).toInteger();
     if (searched == 0)
-        return true;
+        return 0;
     // an older state has a time but no count: a day as before
     const qint64 ladder = lookups > 0 && lookups <= qint64(kLookupLadderMs.size()) ? kLookupLadderMs[std::size_t(lookups - 1)] : m_searchGapMs;
-    return now >= searched + std::min(ladder, m_searchGapMs);
+    return searched + std::min(ladder, m_searchGapMs);
 }
 
 bool Ed3kCandidates::networkBusy(const Job& job)
@@ -731,6 +779,7 @@ void Ed3kCandidates::runStep(Job& job, qint64 now)
             // the first network asked makes it a lookup: the ladder counts from here
             if (step != Step::Memory && !job.ranNetwork) {
                 job.ranNetwork = true;
+                job.found = 0;
                 m_askers.insert(target);
                 changeState(target, [now](QJsonObject& s) {
                     s[QLatin1String("searched")] = now;
@@ -765,6 +814,8 @@ void Ed3kCandidates::onFound(const QByteArray& target, std::uint64_t generation,
         job.hits.push_back(std::move(hit));
         ++taken;
     }
+    if (job.ranNetwork)
+        job.found = std::max(job.found, 0) + int(taken);
     logEd3kDebug([&]() -> QString { return QStringLiteral("\"%1\": candidates, step %2: %3 of %4 hits match")
                      .arg(argStr(job.name), argStr(int(job.step) - 1), argStr(taken), argStr(hits.size())); });
     // the next tick opens the first or runs the next step
@@ -1133,7 +1184,7 @@ void Ed3kCandidates::onRead(const QByteArray& target, const QString& key, std::v
             break;
         case Ed3kDownloads::Outside::Wrong:
             // it passed the candidate's own hash, so the candidate is another file
-            wrong(job, *cand, QStringLiteral("the block at %1 fails under the root").arg(c.offset));
+            wrong(job, *cand, CandidateDrop::Block, QStringLiteral("the block at %1 fails under the root").arg(c.offset));
             return;
         case Ed3kDownloads::Outside::NoValues:
         case Ed3kDownloads::Outside::NotWanted:
@@ -1166,7 +1217,7 @@ void Ed3kCandidates::hashWhole(Job& job, Cand& cand)
             if (!hashed)
                 return;   // unreadable: again at the next tick
             if (hashed->first != job.root || hashed->second != size) {
-                self->wrong(job, *cand, QStringLiteral("the whole file does not hash to the root"));
+                self->wrong(job, *cand, CandidateDrop::Whole, QStringLiteral("the whole file does not hash to the root"));
                 return;
             }
             cand->rootProven = true;
@@ -1231,17 +1282,27 @@ void Ed3kCandidates::confirm(Job& job, Cand& cand)
     emit confirmed(target, hit.key());
 }
 
-void Ed3kCandidates::wrong(Job& job, Cand& cand, const QString& why)
+void Ed3kCandidates::wrong(Job& job, Cand& cand, CandidateDrop reason, const QString& why)
 {
     const CandidateHit hit = cand.hit;
     logEd3kWarning(QStringLiteral("\"%1\": the %2 file \"%3\" is another file (%4): discarded")
                        .arg(argStr(job.name), argStr(networkOf(hit.kind)), argStr(hit.name), argStr(why)));
     ++job.wrong[int(hit.kind)];
-    changeState(job.target, [&hit](QJsonObject& s) {
+    changeState(job.target, [&hit, reason](QJsonObject& s) {
         QJsonArray list = s.value(QLatin1String("refused")).toArray();
         if (!list.contains(hit.key()))
             list.append(hit.key());
         s[QLatin1String("refused")] = list;
+        // told on the download's row
+        QJsonArray dropped = s.value(QLatin1String("dropped")).toArray();
+        dropped.prepend(QJsonObject{{QStringLiteral("kind"), int(hit.kind)},
+                                    {QStringLiteral("id"), hexOf(hit.id)},
+                                    {QStringLiteral("name"), hit.name},
+                                    {QStringLiteral("why"), int(reason)},
+                                    {QStringLiteral("at"), nowMs()}});
+        while (dropped.size() > kMaxDropped)
+            dropped.removeLast();
+        s[QLatin1String("dropped")] = dropped;
         s.remove(QLatin1String("confirmed"));
         QJsonArray proven = s.value(QLatin1String("proven")).toArray();
         for (qsizetype i = proven.size() - 1; i >= 0; --i)
@@ -1549,7 +1610,7 @@ void Ed3kCandidates::onPieceResult(const QString& id, int piece, bool passed)
         // proven: a piece mixed with bad BitTorrent bytes may do this once
         if (cand.isConfirmed && ++cand.lateFails < 2)
             continue;
-        wrong(job, cand, QStringLiteral("piece %1 failed its torrent hash").arg(piece));
+        wrong(job, cand, CandidateDrop::Piece, QStringLiteral("piece %1 failed its torrent hash").arg(piece));
     }
 }
 

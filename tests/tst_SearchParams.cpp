@@ -18,6 +18,7 @@ private slots:
     void searchType_values();
     void fields_initialValues();
     void blendMeta_onlyBesideEd2kAndKad();
+    void allNetworks_waitsForTheWidestSearchThatIsUp();
 
     // Automatic method resolution
     void automatic_kadOnly_picksKad();
@@ -90,6 +91,7 @@ void tst_SearchParams::searchType_values()
     QCOMPARE(static_cast<uint8>(SearchType::Ed3kLive), uint8{10});
     QVERIFY(isEd3kSearchType(SearchType::Ed3k) && isEd3kSearchType(SearchType::Ed3kLive));
     QVERIFY(!isEd3kSearchType(SearchType::MetaWeb) && !isMetaSearchType(SearchType::Ed3kLive));
+    QCOMPARE(static_cast<uint8>(SearchType::AllNetworks), uint8{12});
     // a saved search keeps it (searches.met)
     SearchParams live;
     live.type = SearchType::Ed3kLive;
@@ -242,11 +244,31 @@ void tst_SearchParams::blendMeta_onlyBesideEd2kAndKad()
     QVERIFY(canBlendMetaSearch(SearchType::Ed2kServer));
     QVERIFY(canBlendMetaSearch(SearchType::Ed2kGlobal));
     QVERIFY(canBlendMetaSearch(SearchType::Kademlia));
+    QVERIFY(canBlendMetaSearch(SearchType::AllNetworks));
     // a Meta, indexer or ed3k search asks its own network only
     for (const SearchType t : {SearchType::MetaUsenet, SearchType::MetaTorrent, SearchType::MetaWeb,
                                SearchType::UsenetIndexer, SearchType::TorrentIndexer, SearchType::Ed3k,
                                SearchType::Ed3kLive, SearchType::ContentDB})
         QVERIFY(!canBlendMetaSearch(t));
+}
+
+void tst_SearchParams::allNetworks_waitsForTheWidestSearchThatIsUp()
+{
+    AutoSearchState s;
+    QVERIFY(!resolveAllNetworksSearchType(s, true, false));
+    // indexers configured and no network coming up
+    QCOMPARE(resolveAllNetworksSearchType(s, true, false, true), std::optional(SearchType::UsenetIndexer));
+    QCOMPARE(resolveAllNetworksSearchType(s, true, true), std::optional(SearchType::Ed3k));
+    s.kadConnected = true;
+    QCOMPARE(resolveAllNetworksSearchType(s, true, true), std::optional(SearchType::Kademlia));
+    s.serverConnected = true;
+    QCOMPARE(resolveAllNetworksSearchType(s, true, true), std::optional(SearchType::Ed2kGlobal));
+    // eD2K switched off: no server is asked
+    QCOMPARE(resolveAllNetworksSearchType(s, false, true), std::optional(SearchType::Kademlia));
+    // a hash is no keyword: servers only
+    s.hashTerm = true;
+    QCOMPARE(resolveAllNetworksSearchType(s, true, true), std::optional(SearchType::Ed2kGlobal));
+    QVERIFY(!resolveAllNetworksSearchType(s, false, true));
 }
 
 QTEST_MAIN(tst_SearchParams)

@@ -2022,6 +2022,17 @@ public:
     /// Default on (ed3k.roomHistoryStore).
     [[nodiscard]] bool ed3kRoomHistoryStore() const;
     void setEd3kRoomHistoryStore(bool val);
+    /// This node serves as a room gateway (gateway.md): holds chat rooms for phones that keep
+    /// their member keys. Default off; live, no node restart (ed3k.roomGateway).
+    [[nodiscard]] bool ed3kRoomGateway() const;
+    void setEd3kRoomGateway(bool val);
+    /// Zero bits of the Argon2id puzzle a new account solves once at this gateway (gateway.md
+    /// §1.1), against spam accounts; +1 doubles the work. 0 = none. Default 10: about 30 s on
+    /// a fast computer. Live (ed3k.roomGatewayPuzzleBits).
+    [[nodiscard]] int ed3kRoomGatewayPuzzleBits() const;
+    void setEd3kRoomGatewayPuzzleBits(int val);
+    static constexpr int kDefaultEd3kGatewayPuzzleBits = 10;
+    static constexpr int kMaxEd3kGatewayPuzzleBits = 16;
     /// Posts kept per room, in memory and on disk. Default 5000 (ed3k.roomHistoryMax).
     [[nodiscard]] int ed3kRoomHistoryMax() const;
     void setEd3kRoomHistoryMax(int val);

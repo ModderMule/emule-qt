@@ -158,6 +158,11 @@ public:
     /// No pages: ends at once.
     void continueMetaSearch(uint32 searchID) override;
     void cancelMetaSearch(uint32 searchID) override;
+    /// Beside an eD2K / Kad search (SearchType::AllNetworks): ends unreported. None while hiding.
+    void startBlendedSearch(uint32 searchID, SearchType type, const SearchParams& params,
+                            const enodemeta::pb::SearchRequest& request,
+                            std::vector<MetaSearchCandidate> candidates) override;
+    void cancelBlendedSearches(uint32 searchID) override;
 
 private:
     struct Run {
@@ -173,6 +178,8 @@ private:
     /// m_lookups key: the anonymous node's lookup ids get bit 63 (both nodes count from 1).
     [[nodiscard]] static std::uint64_t lookupKey(std::uint64_t lookup, ::ed3k::KeyKind key);
     void finish(uint32 searchID, const QString& error);
+    /// To the sink or the queue; a blended search's end to nobody.
+    void report(uint32 searchID, const QString& error);
     /// Reported after the call returns (the queue is still sending the search).
     void finishLater(uint32 searchID, const QString& error);
     void addResult(uint32 searchID, std::unique_ptr<SearchFile> file);
@@ -192,6 +199,7 @@ private:
 
     Ed3kSession& m_session;
     std::map<uint32, Run> m_runs;
+    std::set<uint32> m_blended;   ///< searches whose end is not reported (startBlendedSearch)
     std::map<std::uint64_t, uint32> m_lookups;   ///< by lookupKey()
     std::map<std::uint64_t, QByteArray> m_noteLookups;   ///< notes lookups by lookupKey(): the root
     std::map<QByteArray, std::unique_ptr<QTimer>> m_noteTimeouts;   ///< by root

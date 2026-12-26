@@ -420,6 +420,8 @@ QIcon transferNetsIcon(const QList<TransferNet>& nets)
         case TransferNet::CandEd2k:    return candidateClientIcon(CandidateNet::Ed2k, true);
         case TransferNet::CandEd3k:    return candidateClientIcon(CandidateNet::Ed3k, true);
         case TransferNet::CandTorrent: return candidateClientIcon(CandidateNet::Torrent, true);
+        case TransferNet::Kad:      return skinIcon(QStringLiteral(":/icons/Kad.ico"));
+        case TransferNet::Web:      return skinIcon(QStringLiteral(":/icons/Web.ico"));
         }
         return QIcon();
     };
@@ -459,6 +461,8 @@ QString transferNetsText(const QList<TransferNet>& nets)
         case TransferNet::CandEd2k:    names << QCoreApplication::translate("ClientIcons", "eD2K candidate"); break;
         case TransferNet::CandEd3k:    names << QCoreApplication::translate("ClientIcons", "ed3k candidate"); break;
         case TransferNet::CandTorrent: names << QCoreApplication::translate("ClientIcons", "BitTorrent candidate"); break;
+        case TransferNet::Kad:      names << QStringLiteral("Kad"); break;
+        case TransferNet::Web:      names << QCoreApplication::translate("ClientIcons", "Web"); break;
         }
     }
     return names.join(QStringLiteral(", "));

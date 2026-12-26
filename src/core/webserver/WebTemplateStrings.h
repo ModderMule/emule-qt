@@ -36,6 +36,7 @@ inline constexpr const char* kWebTemplateStrings[] = {
     QT_TRANSLATE_NOOP("eMule::WebServer", "Address:"),
     QT_TRANSLATE_NOOP("eMule::WebServer", "Album"),
     QT_TRANSLATE_NOOP("eMule::WebServer", "All"),
+    QT_TRANSLATE_NOOP("eMule::WebServer", "All Networks"),
     QT_TRANSLATE_NOOP("eMule::WebServer", "Also ask"),
     QT_TRANSLATE_NOOP("eMule::WebServer", "Alternative speed (turtle)"),
     QT_TRANSLATE_NOOP("eMule::WebServer", "Any"),

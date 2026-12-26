@@ -8,6 +8,7 @@
 /// Ipc::MetaStatus plus the map the GUI's login dialog needs. Also runs the
 /// Usenet / torrent searches of the search queue (MetaSearchRunner).
 
+#include "IndexerBlend.h"
 #include "IpcProtocol.h"
 #include "enodemeta/MetaAccountStore.h"
 #include "enodemeta/MetaApiClient.h"
@@ -78,7 +79,11 @@ public:
     void startBlendedSearch(uint32 searchID, SearchType type, const SearchParams& params,
                             const enodemeta::pb::SearchRequest& request,
                             std::vector<MetaSearchCandidate> candidates) override;
+    void startIndexers(uint32 searchID, const SearchParams& params) override;
+    [[nodiscard]] bool hasIndexers(const SearchParams& params) const override;
     void cancelBlendedSearches(uint32 searchID) override;
+
+    [[nodiscard]] const IndexerBlend& indexers() const { return m_indexers; }
 
     /// The runner of SearchType::Ed3k and Ed3kLive (the ed3k node's Ed3kSearch); null: refused.
     void setEd3kRunner(MetaSearchRunner* runner) { m_ed3kRunner = runner; }
@@ -134,6 +139,9 @@ private:
     /// Search → the server that answered it, where its rows cannot say (IPv6-only).
     QHash<uint32, Target> m_searchTargets;
     MetaSearchRunner* m_ed3kRunner = nullptr;
+    IndexerBlend m_indexers;
+    /// searches the queue waits for the indexers alone
+    QSet<uint32> m_indexerSearches;
     /// searches handed to m_ed3kRunner
     QSet<uint32> m_ed3kSearches;
 

@@ -129,7 +129,8 @@ final class OpenTask extends Task {
         }
         PluginForHost proto = link.getDefaultPlugin();
         LazyHostPlugin viaPlugin = null;
-        jd.plugins.Account acc = account == null ? null : account.toJd(proto.getHost());
+        // a plugin without accounts: the login is for uploads only
+        jd.plugins.Account acc = account == null || !proto.isPremiumEnabled() ? null : account.toJd(proto.getHost());
         if (via != null) {
             // the multi-hoster's plugin downloads the link with its account (JD's handleMultiHost)
             viaPlugin = Jd.hostPlugin(via.host);

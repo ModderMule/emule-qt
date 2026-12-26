@@ -35,6 +35,8 @@ public:
     /// The domain picked or typed: lower case, no "www."; a typed name gives its host.
     [[nodiscard]] QString host() const;
     void setHost(const QString& host);
+    /// More sites for the list, besides the plugins'.
+    void addKnown(const QList<Known>& known);
 
 signals:
     /// host() changed (picked or typed)

@@ -2516,6 +2516,8 @@ void DaemonApp::applyEd3kConfig()
     m_ed3kSession->setHideSettings(hide);
     // a server's index node: on is live; off keeps a connection made (no restart)
     m_ed3kSession->setAutoIndexNodes(thePrefs.ed3kAutoIndexNode());
+    // room gateway for phones (gateway.md): live both ways
+    m_ed3kSession->setRoomGateway(thePrefs.ed3kRoomGateway(), std::uint32_t(thePrefs.ed3kRoomGatewayPuzzleBits()));
     // ed3kEnabled = the feature; connectWanted = autoConnect at start, then the Connect button
     const bool enabled = thePrefs.ed3kEnabled() && Ed3kBridge::connectWanted() && !m_enginesHeld;
     const uint16 port = thePrefs.ed3kUdpPort();

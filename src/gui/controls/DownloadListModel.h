@@ -26,6 +26,9 @@
 
 namespace eMule {
 
+/// A child row of a download that is no source (DownloadInfoRows.h), in the order they show.
+enum class SourceInfo : quint8 { Network, Lookup, Dropped, None };
+
 /// Row data for one source client shown under an expanded download.
 struct SourceRow {
     QString userName;
@@ -79,9 +82,18 @@ struct SourceRow {
     std::optional<CandidateNet> candidate;   ///< a candidate file of that network (#320), no client
     bool candidateProven = false;
     int candidateSources = -1;      ///< its own network's sources; -1: not known
+    SourceInfo info = SourceInfo::None;   ///< no source: userName, software, datarate, fileDown and these
+    TransferNet infoNet = TransferNet::Ed2k;
+    QString infoStatus;
+    QString infoTip;
+    /// A client with details behind it.
+    [[nodiscard]] bool isClient() const { return !candidate && info == SourceInfo::None; }
 
     [[nodiscard]] bool operator==(const SourceRow&) const = default;
 };
+
+/// The icon of an info row.
+[[nodiscard]] QIcon sourceInfoIcon(const SourceRow& s);
 
 /// The tooltip of a source row, as MFC builds it. @p extended: advanced controls.
 [[nodiscard]] QString sourceTooltipText(const SourceRow& s, bool extended);
@@ -192,7 +204,11 @@ struct DownloadRow {
     /// single transfer mode: a torrent/usenet/hoster job joined with ed3k ("torrent", "usenet",
     /// "hoster"; hash = "<tag>|<owner>"), its own network acts; empty: an ed3k root
     QString ed3kNetwork;
-    bool ed3kJoined = true;   ///< network job: false = not joined (a torrent seeding in single mode)
+    bool ed3kJoined = true;   ///< network job: joined with ed3k
+    bool networkMode = false; ///< network job: single transfer mode, its own window is hidden
+    QString networkLink;      ///< network job: torrent v1 info hash, hoster URL; empty: none
+    /// network job: its id in its own window ("<tag>|<id>" is the hash)
+    [[nodiscard]] QString networkId() const { return hash.section(u'|', 1); }
     /// The row of an ed3k folder (a set): hash "set|<id>", its members are child rows
     [[nodiscard]] bool isFolder() const { return isEd3k() && ed3kNetwork == QLatin1String("set"); }
     [[nodiscard]] bool isNetworkJob() const { return isEd3k() && !ed3kNetwork.isEmpty() && !isFolder(); }
@@ -236,6 +252,10 @@ public:
     static constexpr int MovePercentRole = Qt::UserRole + 6;
     /// True on a source row (a child row may be a folder's member, too).
     static constexpr int SourceRole = Qt::UserRole + 7;
+    /// SourceInfo of a child row: info rows sort above the sources.
+    static constexpr int InfoRole = Qt::UserRole + 8;
+    /// True on a source row with a client behind it (SourceRow::isClient).
+    static constexpr int ClientRole = Qt::UserRole + 9;
 
     enum Column {
         ColFileName = 0,
@@ -331,6 +351,11 @@ public:
     /// Find a download row by its hex hash (nullptr if not found).
     [[nodiscard]] const DownloadRow* findByHash(const QString& hexHash) const;
 
+    /// Name of a running download that a file of network @p net may be a candidate file of
+    /// (Ed3kCandidates: same size, like name, another network); empty: none. @p md4: the
+    /// file's eD2K hash, if known.
+    [[nodiscard]] QString candidateTarget(CandidateNet net, int64_t size, const QString& name, const QString& md4) const;
+
 private:
     bool m_remainingSortBySize = false;
     /// The Status column's text, reproducing MFC CPartFile::getPartfileStatus
@@ -364,6 +389,8 @@ private:
     void appendToLevel(quintptr parentUid, std::vector<DownloadRow> rows);
 
     std::vector<DownloadRow> m_downloads;
+    mutable QMultiHash<int64_t, quintptr> m_uidsBySize;   ///< for candidateTarget(), made on demand
+    mutable bool m_sizesKnown = false;
     std::unordered_map<quintptr, std::vector<quintptr>> m_levels;   ///< parent uid -> its downloads
     quintptr m_nextUid = 1;
     QStringList m_categoryNames;

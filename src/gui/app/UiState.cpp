@@ -239,6 +239,9 @@ void UiState::load(const QString& configDir)
         m_searchShowWeb = root["searchShowWeb"].as<bool>(m_searchShowWeb);
         m_searchHideRelatedContent = root["searchHideRelatedContent"].as<bool>(m_searchHideRelatedContent);
         m_searchCompleteOnly = root["searchCompleteOnly"].as<bool>(m_searchCompleteOnly);
+        m_searchMergeNetworks = root["searchMergeNetworks"].as<bool>(m_searchMergeNetworks);
+        m_searchNetworksShown = root["searchNetworksShown"].as<bool>(m_searchNetworksShown);
+        m_transfersAllNetworks = root["transfersAllNetworks"].as<bool>(m_transfersAllNetworks);
         m_searchLastMethod = root["searchLastMethod"].as<int>(m_searchLastMethod);
         m_hiddenSearchMethods = readIntList(root, "hiddenSearchMethods");
         m_transferTopView = root["transferTopView"].as<int>(m_transferTopView);
@@ -421,6 +424,9 @@ void UiState::save(const QString& configDir)
     out << YAML::Key << "searchShowWeb" << YAML::Value << m_searchShowWeb;
     out << YAML::Key << "searchHideRelatedContent" << YAML::Value << m_searchHideRelatedContent;
     out << YAML::Key << "searchCompleteOnly" << YAML::Value << m_searchCompleteOnly;
+    out << YAML::Key << "searchMergeNetworks" << YAML::Value << m_searchMergeNetworks;
+    out << YAML::Key << "searchNetworksShown" << YAML::Value << m_searchNetworksShown;
+    out << YAML::Key << "transfersAllNetworks" << YAML::Value << m_transfersAllNetworks;
     if (m_searchLastMethod >= 0)
         out << YAML::Key << "searchLastMethod" << YAML::Value << m_searchLastMethod;
     if (!m_hiddenSearchMethods.isEmpty())

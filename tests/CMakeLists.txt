@@ -1679,6 +1679,8 @@ emule_add_test(tst_OptionsDialogSizing FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/SpinBoxWidth.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/OptionsDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CoreScriptDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/PhonePairDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/qrcodegen/qrcodegen.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/OptionsSearch.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/RememberedSizeDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FitDialog.cpp"
@@ -1835,6 +1837,7 @@ emule_add_test(tst_Ed3kDownloadRows FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/Ed3kDownloadRows.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/DownloadListModel.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/DownloadInfoRows.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/CategoryFilterProxy.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/FilterEdit.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/DownloadProgressDelegate.cpp"
@@ -1990,6 +1993,8 @@ emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/SpinBoxWidth.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/OptionsDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CoreScriptDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/PhonePairDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/qrcodegen/qrcodegen.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/OptionsSearch.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/Ed3kOptionsPages.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/HosterCombo.cpp"
@@ -2158,6 +2163,16 @@ emule_add_test(tst_DownloadProgress FOLDER "Ipc"
             "${CMAKE_SOURCE_DIR}/src/daemon/UsenetBridge.cpp"
     LIBRARIES eMule::Core eMule::Usenet)
 target_include_directories(tst_DownloadProgress PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
+# Why a download is slow, and its sources summed per network
+emule_add_test(tst_DownloadInsight FOLDER "Ipc"
+    SOURCES tst_DownloadInsight.cpp "${CMAKE_SOURCE_DIR}/src/daemon/SourceSummary.cpp"
+    LIBRARIES eMule::Core)
+target_include_directories(tst_DownloadInsight PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
+# The configured indexers in an "All Networks" search
+emule_add_test(tst_IndexerBlend FOLDER "Indexer"
+    SOURCES tst_IndexerBlend.cpp "${CMAKE_SOURCE_DIR}/src/daemon/IndexerBlend.cpp"
+    LIBRARIES eMule::Core eMule::Indexer eMule::Usenet)
+target_include_directories(tst_IndexerBlend PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
 
 # Link codec shared by the Server Info, chat and IRC panes — header-only, so nothing
 # but the test itself is compiled. Widgets is for QTextDocument: one case replays the
@@ -2173,7 +2188,8 @@ target_link_libraries(tst_IrcTabActivity PRIVATE eMule::Core eMule::Ipc Qt6::Wid
 # Search name box history: Del / Ctrl+Del in the drop-down, context menu, Options reset
 emule_add_test(tst_SearchHistory FOLDER "Gui"
     SOURCES tst_SearchHistory.cpp
-            "${CMAKE_SOURCE_DIR}/src/gui/panels/SearchPanel.cpp")
+            "${CMAKE_SOURCE_DIR}/src/gui/panels/SearchPanel.cpp"
+            "${CMAKE_SOURCE_DIR}/resources/emuleqt.qrc")
 target_include_directories(tst_SearchHistory PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
 target_link_libraries(tst_SearchHistory PRIVATE eMule::Core eMule::Ipc Qt6::Widgets)
 

@@ -154,7 +154,14 @@ using L = QLatin1StringView;
          : type == SearchType::MetaWeb ? QStringLiteral("webServer")
          : type == SearchType::Ed2kGlobal ? QStringLiteral("ed2kGlobal")
          : type == SearchType::Automatic ? QStringLiteral("automatic")
+         : type == SearchType::AllNetworks ? QStringLiteral("allNetworks")
                                          : QStringLiteral("ed2kServer");
+}
+
+/// A search whose Meta API / ed3k rows are listed without `withMeta`.
+[[nodiscard]] bool listsMetaRows(SearchType type)
+{
+    return isMetaSearchType(type) || type == SearchType::AllNetworks;
 }
 
 /// Download priority names the API takes; -1 for an unknown one.
@@ -726,13 +733,16 @@ void WebServer::buildApiTable()
                             "their results have metaKind set; POST /search/{id}/download hands "
                             "such a release to its own queue (Usenet, Torrents, Hoster). \"ed3k\" "
                             "asks the ed3k network (metaKind \"ed3k\", ed3kRoot set); \"ed3kLive\" its live "
-                            "channels (channel files, ed3kRoot and fileSize to watch).");
+                            "channels (channel files, ed3kRoot and fileSize to watch). \"allNetworks\" "
+                            "asks servers, Kad and ed3k at once, and for the networks in alsoAsk the "
+                            "catalogues and the configured indexers (this uses their quota).");
         op.mcpTool = s("search_start");
         op.params = {
             bodyStr(s("expression"), s("Keywords. AND, OR and NOT are understood.")).req().range(1, 512),
             bodyStr(s("type"), s("Network to search."))
                 .oneOf({s("automatic"), s("ed2kServer"), s("ed2kGlobal"), s("kad"),
-                        s("usenetServer"), s("torrentServer"), s("webServer"), s("ed3k"), s("ed3kLive")})
+                        s("usenetServer"), s("torrentServer"), s("webServer"), s("ed3k"), s("ed3kLive"),
+                        s("allNetworks")})
                 .def(s("automatic")),
             bodyStr(s("fileType"), s("Restrict to a type: Audio, Video, Image, Pro (programs), "
                                      "Doc, Arc (archives), Iso (CD images)."))
@@ -750,9 +760,10 @@ void WebServer::buildApiTable()
             bodyInt(s("minLength"), s("Minimum media length in seconds.")).atLeast(0),
             bodyBool(s("indexOnly"), s("With an ed3k or ed3kLive search: ask the connected index node alone, "
                                        "no Kad walk. Refused while no index node is connected.")).def(false),
-            bodyArray(s("alsoAsk"), s("With an ed2kServer, ed2kGlobal or kad search: also ask the servers' "
-                                      "catalogues of these networks (usenet, torrent, web). Their rows show "
-                                      "only with withMeta.")).range(0, 3),
+            bodyArray(s("alsoAsk"), s("With an ed2kServer, ed2kGlobal, kad or allNetworks search: also ask the "
+                                      "servers' catalogues of these networks (usenet, torrent, web). Their rows "
+                                      "show only with withMeta. allNetworks asks the configured indexers of these "
+                                      "networks too, and without alsoAsk all three.")).range(0, 3),
         };
         op.handler = [this](const Call& c) { return apiSearchStart(c); };
         add(op);
@@ -2280,11 +2291,14 @@ Result WebServer::apiSearchStart(const Call& call)
                 : type == L("webServer") ? SearchType::MetaWeb
                 : type == L("ed2kGlobal") ? SearchType::Ed2kGlobal
                 : type == L("ed2kServer") ? SearchType::Ed2kServer
+                : type == L("allNetworks") ? SearchType::AllNetworks
                                           : SearchType::Automatic;
 
     params.ed3kIndexOnly = isEd3kSearchType(params.type) && call.flag(L("indexOnly"));
 
-    if (canBlendMetaSearch(params.type)) {
+    if (params.type == SearchType::AllNetworks && !call.args.contains(L("alsoAsk"))) {
+        params.blendMeta = kBlendMetaUsenet | kBlendMetaTorrent | kBlendMetaWeb;
+    } else if (canBlendMetaSearch(params.type)) {
         for (const QJsonValue& v : call.args.value(L("alsoAsk")).toArray()) {
             const QString network = v.toString();
             const uint8 bit = network == L("usenet") ? kBlendMetaUsenet
@@ -2324,7 +2338,7 @@ Result WebServer::apiSearchResults(const Call& call) const
     const auto searchID = static_cast<uint32>(call.integer(L("searchID")));
     // rows blended into an eD2K / Kad search show only when asked for
     const auto status = m_searchList->queue().status(searchID);
-    const bool keepMeta = call.flag(L("withMeta")) || (status && isMetaSearchType(status->type));
+    const bool keepMeta = call.flag(L("withMeta")) || (status && listsMetaRows(status->type));
     std::vector<const SearchFile*> files;
     qint64 hidden = 0;
     if (!m_searchList->forEachResult(searchID, [&files, &hidden, keepMeta](const SearchFile* file) {
@@ -2390,7 +2404,7 @@ QFuture<Result> WebServer::apiSearchDownload(const Call& c)
 
     if (result->isMetaResult()) {
         // rows blended into an eD2K / Kad search: only when the caller asked to see them
-        if (!c.flag(L("withMeta")) && (!status || !isMetaSearchType(status->type)))
+        if (!c.flag(L("withMeta")) && (!status || !listsMetaRows(status->type)))
             return Registry::finished(error(404, s("No such result in this search")));
         if (!m_metaGrabBackend)
             return Registry::finished(error(503, s("Grabbing releases is not available")));

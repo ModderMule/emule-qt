@@ -76,6 +76,7 @@ public:
         QString filePath;
         QString indexer;
         QString magnet;
+        QString indexerResult;      ///< a configured indexer's row (IndexerResult::id); empty: a server's
 
         [[nodiscard]] bool isTorrent() const
         {
@@ -223,6 +224,11 @@ public:
     /// Hash parsed as an eNode meta hash (and its tags agreed).
     [[nodiscard]] bool isMetaResult() const { return m_meta.kind != enodemeta::Kind::Unspecified; }
     [[nodiscard]] const MetaInfo& meta() const { return m_meta; }
+    /// Found by a configured indexer (IndexerBlend); set here, never read from a packet.
+    void setIndexerResult(const QString& id) { m_meta.indexerResult = id; }
+    /// No server named it: its file comes from the indexer alone. Never a candidate file, the
+    /// indexer may be a private tracker.
+    [[nodiscard]] bool isIndexerOnly() const { return !m_meta.indexerResult.isEmpty() && m_servers.empty(); }
     /// Meta row whose tags contradict its hash, or of an unknown scheme version —
     /// the search list drops these (enodemeta plan §8.1).
     [[nodiscard]] bool isInvalidMetaResult() const { return m_metaInvalid; }
@@ -271,6 +277,7 @@ public:
         OriginServer = 0x01,   ///< the connected server, or a server's Meta API
         OriginGlobal = 0x02,   ///< other servers, asked over UDP
         OriginClient = 0x04,   ///< a peer's shared file list
+        OriginKad    = 0x08,   ///< our own Kad search
     };
     [[nodiscard]] uint8 origins() const { return m_origins; }
     void addOrigins(uint8 bits) { m_origins |= bits; }

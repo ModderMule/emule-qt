@@ -55,6 +55,11 @@ final class UploadSessionTask extends Task {
             Out.error(id, "noPlugin", null);
             return;
         }
+        // an upload-only login (lockerup's manualOnly hosts)
+        if (!lazy.isPremium()) {
+            Out.error(id, "noAccounts", null);
+            return;
+        }
         final PluginClassLoader.PluginClassLoaderChild cl = PluginClassLoader.getInstance().getChild();
         PluginClassLoader.setThreadPluginClassLoaderChild(cl, cl);
         final PluginForHost plugin = lazy.newInstance(cl);

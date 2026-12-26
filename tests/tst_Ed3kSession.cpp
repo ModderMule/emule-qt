@@ -45,6 +45,7 @@ private slots:
     void rpcWithoutEndpointFails();
     void trafficCountedAcrossRestart();
     void limitsKeptAcrossRestart();
+    void roomGatewayServesAcrossRestart();
     void serverIndexNode_dialledOnlyWithAutoConnect();
     void serverIndexNode_pickedByUser();
     void declineListParsed();
@@ -674,6 +675,114 @@ void tst_Ed3kSession::limitsKeptAcrossRestart()
     s.setLimits(0, 0);
     QCOMPARE(s.limits().up, std::uint64_t(0));
     s.stop();
+}
+
+// gateway.md: off by default; on, a thin client is taken and its room is held over a restart
+// of the node; off again drops the accounts and their file
+void tst_Ed3kSession::roomGatewayServesAcrossRestart()
+{
+    namespace e = ::ed3k::event;
+    QTemporaryDir dg, dp;
+    QVERIFY(dg.isValid() && dp.isValid());
+    Ed3kSession gw, phone;
+    int ready = 0, down = 0;
+    std::uint32_t asked = 0;   // puzzle bits
+    connect(&phone, &Ed3kSession::eventPolled, this, [&](const PolledEvent& p, bool*) {
+        const ::ed3k::Event& ev = p;
+        if (std::holds_alternative<e::GwReady>(ev))
+            ++ready;
+        else if (std::holds_alternative<e::GwDown>(ev))
+            ++down;
+        else if (const auto* z = std::get_if<e::GwPuzzle>(&ev))
+            asked = z->bits;
+    });
+    Ed3kSettings gs = loopback(dg.path());
+    gs.idleS = 1;
+    Ed3kSettings ps = loopback(dp.path());
+    ps.idleS = 1;
+    QVERIFY(gw.start(gs));
+    QVERIFY(phone.start(ps));
+    const auto dial = [&] {
+        const ::ed3k::Source at{*gw.nodeId(), false, ::ed3k::Address::v4(127, 0, 0, 1, gw.udpPort()), std::nullopt, {}};
+        const bool ok = phone.engine()->gwConnect(phone.now(), at).has_value();
+        phone.pump();
+        return ok;
+    };
+    // redialled as the app does: a connection still open has the Hello of before the switch
+    const auto reach = [&](int want) {
+        const QDeadlineTimer until(30000);
+        while (ready < want && !until.hasExpired()) {
+            if (!dial())
+                return false;
+            (void)QTest::qWaitFor([&] { return ready >= want; }, 3000);
+        }
+        return ready >= want;
+    };
+    const QString file = QDir(stateDir(dg.path())).filePath(QStringLiteral("gateway.dat"));
+
+    // off: no gateway answers
+    QVERIFY(!gw.servesRooms());
+    QVERIFY(dial());
+    QTRY_VERIFY_WITH_TIMEOUT(down > 0, 20000);
+    QCOMPARE(ready, 0);
+
+    // on, live: a new account owes the puzzle
+    gw.setRoomGateway(true, 12);
+    QVERIFY(gw.servesRooms());
+    for (const QDeadlineTimer until(30000); !asked && !until.hasExpired();) {
+        QVERIFY(dial());
+        (void)QTest::qWaitFor([&] { return asked != 0; }, 3000);
+    }
+    QCOMPARE(asked, 12u);
+    QCOMPARE(ready, 0);
+    // none any more: taken at once
+    gw.setRoomGateway(true, 0);
+    QVERIFY(gw.servesRooms());
+    QVERIFY(reach(1));
+
+    // the phone holds a public room there
+    ::ed3k::Key32 ownerSeed{}, roomSeed{}, owner{}, member{};
+    ownerSeed.fill(0x11);
+    roomSeed.fill(0x5b);
+    owner.fill(0x72);
+    member.fill(0x73);
+    ::ed3k::Config oc;
+    oc.seed = ownerSeed;
+    auto maker = ::ed3k::Engine::create(oc, ::ed3k::Now::system());
+    QVERIFY(maker.has_value());
+    const auto made = maker->roomCreate(::ed3k::Now::system(), roomSeed, owner, "owner", std::as_bytes(std::span("gw", 2)), 0, "Room");
+    QVERIFY(made.has_value());
+    const auto link = made->link.text();
+    QVERIFY(phone.engine()->gwHold(phone.now(), std::string_view(link.data(), link.size()), member, "phone").has_value());
+    phone.pump();
+    // was the account written with its room: the blob grows by the room
+    const auto held = [&] {
+        const auto blob = gw.engine()->stateGet(gw.now(), ::ed3k::State::Gateway);
+        return blob ? blob->bytes().size() : std::size_t(0);
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(held() > 200, 20000);
+    const std::size_t before = held();
+
+    // the node restarts (the pref unchanged): the account and its room are back
+    gw.stop();
+    QVERIFY(QFile::exists(file));
+    QVERIFY(!gw.servesRooms());
+    QVERIFY(gw.start(gs));
+    QVERIFY(gw.servesRooms());
+    QCOMPARE(held(), before);
+    // a harder puzzle: the account stays and owes none
+    gw.setRoomGateway(true, 16);
+    QCOMPARE(held(), before);
+    asked = 0;
+    QVERIFY(reach(ready + 1));
+    QCOMPARE(asked, 0u);
+
+    // off: dropped, file and all; no gateway any more
+    gw.setRoomGateway(false, 16);
+    QVERIFY(!gw.servesRooms());
+    QTRY_VERIFY(!QFile::exists(file));
+    gw.stop();
+    QVERIFY(!QFile::exists(file));
 }
 
 // the server list's "Connect to ed3k": one index node at a time, whatever the pref says

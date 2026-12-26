@@ -75,6 +75,14 @@ MetaSearchService::MetaSearchService(QObject* parent)
     : QObject(parent)
 {
     theApp.metaSearch = this;
+    connect(&m_indexers, &IndexerBlend::finished, this, [this](uint32 searchID, const QString& error) {
+        if (m_indexerSearches.remove(searchID)) {
+            if (theApp.searchList)
+                theApp.searchList->queue().onMetaSearchFinished(searchID, error);
+        } else if (!error.isEmpty()) {
+            logWarning(tr("Search: an indexer did not answer: %1").arg(error));
+        }
+    });
 }
 
 MetaSearchService::~MetaSearchService()
@@ -285,6 +293,18 @@ void MetaSearchService::startMetaSearch(uint32 searchID, SearchType type, const 
         m_ed3kRunner->startMetaSearch(searchID, type, params, request, std::move(candidates));
         return;
     }
+    if (isIndexerSearchType(type)) {
+        // the queue is still sending this search
+        m_indexerSearches.insert(searchID);
+        QTimer::singleShot(0, this, [this, searchID, params] {
+            if (!m_indexerSearches.contains(searchID) || m_indexers.start(searchID, params))
+                return;
+            m_indexerSearches.remove(searchID);
+            if (theApp.searchList)
+                theApp.searchList->queue().onMetaSearchFinished(searchID, tr("The indexers cannot answer this search."));
+        });
+        return;
+    }
     SearchRun run;
     run.type = type;
     run.params = params;
@@ -320,6 +340,8 @@ void MetaSearchService::cancelMetaSearch(uint32 searchID)
 {
     if (m_ed3kSearches.remove(searchID) && m_ed3kRunner)
         m_ed3kRunner->cancelMetaSearch(searchID);
+    if (m_indexerSearches.remove(searchID))
+        m_indexers.stop(searchID);
     m_searches.remove(runKey(searchID));
 }
 
@@ -327,6 +349,8 @@ void MetaSearchService::startBlendedSearch(uint32 searchID, SearchType type, con
                                            const pb::SearchRequest& request,
                                            std::vector<MetaSearchCandidate> candidates)
 {
+    if (isEd3kSearchType(type) && m_ed3kRunner)
+        m_ed3kRunner->startBlendedSearch(searchID, type, params, request, std::move(candidates));
     if (!isMetaSearchType(type))
         return;
     const quint64 key = runKey(searchID, type);
@@ -339,8 +363,21 @@ void MetaSearchService::startBlendedSearch(uint32 searchID, SearchType type, con
     QTimer::singleShot(0, this, [this, key] { askNextServer(key); });
 }
 
+void MetaSearchService::startIndexers(uint32 searchID, const SearchParams& params)
+{
+    m_indexers.start(searchID, params);
+}
+
+bool MetaSearchService::hasIndexers(const SearchParams& params) const
+{
+    return IndexerBlend::available(params);
+}
+
 void MetaSearchService::cancelBlendedSearches(uint32 searchID)
 {
+    m_indexers.stop(searchID);
+    if (m_ed3kRunner)
+        m_ed3kRunner->cancelBlendedSearches(searchID);
     for (const SearchType type : {SearchType::MetaUsenet, SearchType::MetaTorrent, SearchType::MetaWeb})
         m_searches.remove(runKey(searchID, type));
 }

@@ -81,7 +81,8 @@ Ed3kCandidates::Hits candidateHits(const SearchList& list, uint32 searchID, cons
             hit.id = f->ed3kRoot();
             hit.md4 = f->ed3kEd2k();
         } else if (f->isMetaResult()) {
-            if (!f->meta().isTorrent() || !torrent)
+            // an indexer's own row: may be a private tracker's, never joined unasked
+            if (!f->meta().isTorrent() || !torrent || f->isIndexerOnly())
                 return;
             // the job's own torrent: its Meta fetch would end as a duplicate
             if (std::ranges::any_of(q.ownTorrent, [f](const QByteArray& ih) { return enodemeta::verifyIdentity(f->fileHash(), ih); }))

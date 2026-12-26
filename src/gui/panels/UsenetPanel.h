@@ -85,6 +85,13 @@ public:
     /// the same contract TransferPanel, SearchPanel and SharedFilesPanel use.
     void setStreamToken(const QString& token);
 
+    /// Show the release details dialog, raising the open one rather than
+    /// stacking a second.
+    void showDetails(const QString& itemId);
+    /// Preview of release @p itemId (a row of Transfers): the queue is read first, this
+    /// panel may be hidden and its list old.
+    void previewRelease(const QString& itemId);
+
 protected:
     // Drops are accepted here and in MainWindow, so a drop works wherever the
     // user happens to be. Both defer to nzbDropCandidates() rather than each
@@ -171,21 +178,21 @@ private:
     /// asked for.
     void openUsenetFile(const QString& itemId, int fileIndex);
 
-    /// Show the release details dialog, raising the open one rather than
-    /// stacking a second.
-    void showDetails(const QString& itemId);
-
     /// The file a Preview should stream, as (item id, index in the NZB).
     ///
     /// A selected *file* row names itself. A selected item row resolves to its
     /// largest previewable file, which for a release is the feature rather than
     /// the sample. Returns index -1 when nothing in the selection can be played.
     [[nodiscard]] QPair<QString, int> previewTarget() const;
+    [[nodiscard]] QPair<QString, int> previewTargetOf(const QString& itemId) const;
+    /// Plays file @p fileIndex; several playable ones inside it: asks which.
+    void previewFile(const QString& itemId, int fileIndex);
 
     /// The archive an Archive Preview lists, as previewTarget(): the file row's, else the
     /// release's (index -1 in the item's place: the core picks the largest). Empty id: none.
     [[nodiscard]] QPair<QString, int> archiveTarget() const;
     void onArchivePreview();
+    void previewArchive(const QString& itemId, int fileIndex);
 
     /// Build the preview URL for one inner file and hand it to the player.
     void launchEntry(const QString& itemId, int fileIndex, int entry, const QString& entryName);
@@ -234,6 +241,7 @@ private:
     QAction* m_pauseAllAction = nullptr;
 
     QString m_streamToken;
+    QString m_pendingPreview;   ///< previewRelease() waiting for the queue
 
     /// The live download split, off the stats push; KB/s, 0 = unlimited. Lets
     /// the summary say why the rate stops where it does.

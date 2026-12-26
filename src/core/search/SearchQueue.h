@@ -78,6 +78,7 @@ struct SearchDispatch {
     QString error;
     bool awaitsSweep = false;   ///< a global search: ends with its sweep, not with the TCP answer
     bool awaitsMeta = false;    ///< a Meta API search: ends with onMetaSearchFinished()
+    bool withKad = false;       ///< a Kad search runs beside it (AllNetworks): ends when both have
     QString keyword;
     QString primaryKeyword;
 };
@@ -178,7 +179,7 @@ private:
         QString dedupKey;
         qint64 queuedAtMs = 0;
         int sendRetries = 0;
-        bool kad = false;           ///< running in Kad (no lane to hold)
+        bool kad = false;           ///< running in Kad (no lane to hold), perhaps beside a server search
         bool awaitsSweep = false;
         bool meta = false;          ///< running on a Meta API (no lane to hold)
         bool serverPage = false;    ///< the connected server holds a further page

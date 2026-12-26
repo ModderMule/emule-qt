@@ -5,8 +5,11 @@
 ///
 /// Top-level rows are files. A file found under more than one name has one child
 /// row per name, as MFC's list does (srchybrid/SearchListCtrl.cpp:1151-1210).
-/// Usenet PAR2 rows are shown as children of their release's main row, after the
+/// Usenet PAR2 rows are shown as children of their release's main row, rows of the same
+/// file on another network as children of the row they are merged into: both after the
 /// names (the proxy hides their own top-level row).
+
+#include "utils/ClientIcons.h"
 
 #include <QCborArray>
 #include <QCborMap>
@@ -81,6 +84,7 @@ struct SearchResultRow {
     int64_t metaAgeDays = 0;
     QString metaIndexer;
     QString metaCatalogId;   ///< FT_META_ID, echoed on the metafile fetch
+    QString metaIndexerResult;   ///< a configured indexer's row: the daemon fetches it there; empty: a server's
     QCborArray metaServers;  ///< answering servers, [[ip, port], …]
     QString ed3kRoot;        ///< ed3k row (metaKind 7): the file's root, 64 hex digits
     QString ed3kEd2k;        ///< ed3k row: the file's MD4 (its `ed2k` alias), 32 hex digits; empty unknown
@@ -128,6 +132,8 @@ struct SearchResultRow {
     /// What Size shows and sorts by: of a folder the size of its files.
     [[nodiscard]] int64_t shownSize() const { return isEd3kFolder() ? ed3kSetSize : fileSize; }
     /// A torrent with no .torrent to fetch: its magnet is all there is.
+    /// No server named it (SearchFile::isIndexerOnly): never merged, the core takes no candidate from it.
+    [[nodiscard]] bool isIndexerOnly() const { return !metaIndexerResult.isEmpty() && metaServers.isEmpty(); }
     [[nodiscard]] bool isMagnetOnly() const { return isTorrent() && (metaFlags & 0x08) != 0; }
     /// Usenet row: meta-hash bytes 6..15, the same for every row of one NZB
     /// (enodemeta.md: the digest covers the release, never the file). Empty otherwise.
@@ -182,6 +188,13 @@ struct SearchResultRef {
     [[nodiscard]] const QString& fileName() const { return child ? child->fileName : row->fileName; }
 };
 
+/// Sources behind a row, those of merged rows included.
+struct SearchSourceCounts {
+    int64_t sources = 0;
+    int64_t complete = 0;
+    int state = -1;   ///< -1 unknown, 1 somebody has it whole, 0 nobody
+};
+
 /// Tree model backing the search results view in the Search panel.
 class SearchResultsModel : public QAbstractItemModel {
     Q_OBJECT
@@ -191,6 +204,8 @@ public:
     static constexpr int ChildRole = Qt::UserRole + 1;
     /// True on a file MFC sorts to the bottom: spam, with the spam filter on.
     static constexpr int SpamRole  = Qt::UserRole + 2;
+    /// What the filter box matches: the cell's text, of an icon column its names.
+    static constexpr int FilterRole = Qt::UserRole + 3;
 
     enum Column {
         ColFileName = 0,
@@ -212,7 +227,7 @@ public:
         ColFolder,
         ColAichHash,
         ColLocalFolder,  ///< not MFC: our copy's folder, ext controls only (#114)
-        ColNetworks,     ///< not MFC: what found the file, hidden by default
+        ColNetworks,     ///< not MFC: what found the file, icons
         ColCount
     };
 
@@ -286,25 +301,33 @@ public:
     [[nodiscard]] bool isMergedTwin(int row) const;
     /// Rows shown in other rows.
     [[nodiscard]] int mergedTwinCount() const { return static_cast<int>(m_merged.size()); }
+    /// "Merge networks" of the Search window. Off: every row on its own.
+    void setMergeNetworks(bool on);
+    /// The options merging needs may have changed.
+    void refreshMerged();
+    /// Nobody has the file whole, on none of the networks merged into the row either.
+    [[nodiscard]] bool knownIncomplete(const SearchResultRow& r) const;
 
     /// A Usenet PAR2 row shown as a child of its release's main row: left out of the top level.
     [[nodiscard]] bool isGroupedPar(int row) const;
     /// PAR2 rows shown under other rows.
-    [[nodiscard]] int groupedParCount() const { return static_cast<int>(m_parOwner.size()); }
-    /// Top-level row of the PAR2 file a child index shows; -1 for any other index.
-    [[nodiscard]] int parChildSourceRow(const QModelIndex& index) const;
-    /// Top-level rows of the PAR2 files grouped under @p row.
-    [[nodiscard]] QList<int> groupedParRows(int row) const;
+    [[nodiscard]] int groupedParCount() const { return static_cast<int>(m_linkOwner.size()) - mergedTwinCount(); }
+    /// Top-level row of the PAR2 or merged file a child index shows; -1 for any other index.
+    [[nodiscard]] int linkedChildSourceRow(const QModelIndex& index) const;
+    /// Top-level rows of the PAR2 or merged files shown under @p row.
+    [[nodiscard]] QList<int> linkedRows(int row) const;
 
     /// hash → is that download paused or stopped (MFC Fg_DownloadStopped). Empty = never.
     using PausedLookup = std::function<bool(const QString& hash)>;
     void setPausedLookup(PausedLookup lookup);
 
+    /// row → name of the running download it is a candidate file for; empty: none.
+    using FeedLookup = std::function<QString(const SearchResultRow& row)>;
+    void setFeedLookup(FeedLookup lookup);
+
 signals:
-    /// twinsOf / isMergedTwin changed: the proxy filters again.
-    void twinsChanged();
-    /// isGroupedPar changed: the proxy filters again.
-    void parGroupsChanged();
+    /// isMergedTwin / isGroupedPar changed: the proxy filters again.
+    void linksChanged();
 
 private:
     [[nodiscard]] QVariant childData(const SearchResultRow& r, const SearchChildRow& c,
@@ -316,15 +339,26 @@ private:
     [[nodiscard]] int rowOfUid(quintptr uid) const { return m_rowByUid.value(uid, -1); }
     void reindexRows();
     [[nodiscard]] bool isDownloadPaused(const SearchResultRow& r) const;
-    /// Pairs eD2K / ed3k rows with torrent / eD2K rows of one file (twinsOf), while candidate files are on.
+    /// Pairs eD2K / ed3k rows with torrent / eD2K rows of one file (twinsOf), while candidate files
+    /// and "Merge networks" are on.
     void updateTwins();
     /// "Ed2k Server, Ed2k Global": the search methods that find such a row, merged twins included.
     [[nodiscard]] QString networksText(const SearchResultRow& r) const;
+    [[nodiscard]] QList<TransferNet> networksOf(const SearchResultRow& r) const;
     [[nodiscard]] QString twinsTooltip(const SearchResultRow& r) const;
-    /// Groups Usenet PAR2 rows under their release's main row; child rows inserted/removed.
-    void updateParGroups();
-    /// Child row of PAR2 row @p uid under its owner (names come first); invalid if not grouped.
-    [[nodiscard]] QModelIndex parChildIndex(quintptr uid, int column) const;
+    /// "eD2K: 5 sources", one line per network of a merged row; empty for others.
+    [[nodiscard]] QString countsTooltip(const SearchResultRow& r) const;
+    /// The row's sources with those of the rows merged into it.
+    [[nodiscard]] SearchSourceCounts countsOf(const SearchResultRow& r) const;
+    /// feedLookup's answer; empty for files we have or load already.
+    [[nodiscard]] QString feeds(const SearchResultRow& r) const;
+    using LinkGroups = QHash<quintptr, QList<quintptr>>;
+    /// PAR2 rows by the uid of their release's main row.
+    [[nodiscard]] LinkGroups parGroups() const;
+    /// Twins and PAR2 rows under their owners; child rows inserted/removed.
+    void updateLinks();
+    /// Child row of linked row @p uid under its owner (names come first); invalid if not linked.
+    [[nodiscard]] QModelIndex linkChildIndex(quintptr uid, int column) const;
 
     std::vector<SearchResultRow> m_rows;
     QHash<quintptr, int> m_rowByUid;
@@ -334,12 +368,14 @@ private:
     bool m_hasMeta = false;
 
     PausedLookup m_isPaused;
-    /// eD2K row uid → uids of its torrent twins; the twins themselves
-    QHash<quintptr, QList<quintptr>> m_twins;
+    FeedLookup m_feeds;
+    bool m_mergeNetworks = true;
+    /// eD2K / ed3k row uid → uids of the rows merged into it; the merged rows themselves
+    LinkGroups m_twins;
     QSet<quintptr> m_merged;
-    /// owner uid → its PAR2 rows' uids (child rows after the names); PAR2 uid → owner uid
-    QHash<quintptr, QList<quintptr>> m_parKids;
-    QHash<quintptr, quintptr> m_parOwner;
+    /// owner uid → its PAR2 or merged rows' uids (child rows after the names); their uid → owner uid
+    LinkGroups m_links;
+    QHash<quintptr, quintptr> m_linkOwner;
 };
 
 } // namespace eMule

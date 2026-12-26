@@ -349,7 +349,8 @@ void HosterUploadsPanel::fillJob(QTreeWidgetItem* row, const QCborMap& job)
     row->setText(ColHosters, hosts.join(QStringLiteral(", ")));
     row->setData(ColHosters, kHostsRole, hosts);
     row->setToolTip(ColHosters, tr("%n copy(ies) of each volume", nullptr, int(num(job, "copies"))));
-    row->setText(ColFormat, str(job, "mode") == u"sealed" ? tr("Sealed") : tr("Zip"));
+    const QString mode = str(job, "mode");
+    row->setText(ColFormat, mode == u"sealed" ? tr("Sealed") : mode == u"original" ? tr("Original file") : tr("Zip"));
     row->setText(ColAdded, when(num(job, "created")));
     row->setData(ColAdded, Qt::UserRole, num(job, "created"));
 

@@ -50,6 +50,12 @@ struct UploadVolume {
 
 enum class UploadState { Queued, Packing, Uploading, Done, Paused, Failed };
 
+/// UploadJob::mode. Original: the shared file itself, unpacked, to video-only hosts. They re-encode, so
+/// its links are never published, checked against a hash or uploaded again by themselves.
+inline constexpr int kModePlain = 0;
+inline constexpr int kModeSealed = 1;
+inline constexpr int kModeOriginal = 2;
+
 struct UploadJob {
     QString id;                  ///< 16 hex
     QByteArray md4;              ///< the shared file's eD2K hash
@@ -58,7 +64,7 @@ struct UploadJob {
     QString name;
     std::uint64_t size = 0;
     qint64 mtime = 0;            ///< s, the zip entries' time
-    int mode = 0;                ///< 0 plain, 1 sealed
+    int mode = 0;                ///< kModePlain, kModeSealed, kModeOriginal
     int archiver = 0;            ///< 0 built-in zip, 1 external
     std::uint64_t partBytes = 200ULL << 20;
     QString password;
@@ -81,6 +87,8 @@ struct UploadJob {
     int goneLooks = 0;           ///< looks in a row: not shared, its disk there (not kept)
 
     [[nodiscard]] std::uint64_t uploadedBytes() const;
+    /// sends the shared file itself: volumes[0].path is the user's file, never to be deleted
+    [[nodiscard]] bool original() const { return mode == kModeOriginal; }
     /// every volume has a live link
     [[nodiscard]] bool complete() const;
 };
@@ -100,13 +108,22 @@ struct UploadHostInfo {
     std::uint64_t maxSize = 0;   ///< 0: not known
     bool apiKey = false;         ///< takes an upload key (the account's uploadKey, else its password)
     bool chunked = false;        ///< can upload in chunks (the account's chunkedUpload)
+    bool videoOnly = false;      ///< takes video files only: never a packed volume
+    bool manualOnly = false;     ///< not for automatic uploads, all else as usual (lockerup's flag, apart from videoOnly)
+    /// Automatic uploads may go there: no video host (re-encoded copies), not manualOnly.
+    [[nodiscard]] bool takesAuto() const { return !videoOnly && !manualOnly; }
 };
 [[nodiscard]] const UploadHostInfo* hostFor(const std::vector<UploadHostInfo>& hosts, const QString& domain);
 
 /// The next host for @p v among @p job's hosts: not used for it, not refused, not @p busy,
-/// takes the size. Empty: none (enough copies or no host left).
+/// takes the size; video-only hosts for original() jobs and no others; an automatic job's
+/// takesAuto(). Empty: none (enough copies or no host left).
 [[nodiscard]] QString nextHostFor(const UploadJob& job, const UploadVolume& v, const std::vector<UploadHostInfo>& hosts,
                                   const QStringList& busy);
+
+/// A dead link of @p job goes up again, to the same host (@p reupload: the pref). Any host but a video one:
+/// manualOnly keeps out automatic jobs only.
+[[nodiscard]] bool deadLinkGoesUpAgain(const UploadJob& job, bool reupload);
 
 /// What the automatic rules look at of a shared file.
 struct UploadCandidate {

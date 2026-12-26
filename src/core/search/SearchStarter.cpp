@@ -10,6 +10,7 @@
 #include "kademlia/KadSearch.h"
 #include "kademlia/KadSearchManager.h"
 #include "net/Packet.h"
+#include "prefs/Preferences.h"
 #include "search/GlobalSearchScheduler.h"
 #include "search/MetaSearchRequest.h"
 #include "search/MetaSearchRunner.h"
@@ -65,7 +66,8 @@ kad::KeywordSelection selectKadKeyword(const SearchParams& params)
     return kad::SearchManager::selectKeyword(kadKeywordSource(params.expression), params.targetKeyword);
 }
 
-SearchDispatch dispatchKadSearch(SearchList& list, uint32 searchID, const SearchParams& params)
+/// @p beside: a companion of the search just sent under this id (AllNetworks): its list is begun.
+SearchDispatch dispatchKadSearch(SearchList& list, uint32 searchID, const SearchParams& params, bool beside = false)
 {
     SearchDispatch out;
 
@@ -105,7 +107,8 @@ SearchDispatch dispatchKadSearch(SearchList& list, uint32 searchID, const Search
         return out;
     }
 
-    list.beginSearch(searchID, resultTypeFilter(params.fileType), /*ed2k*/ false, params.expression);
+    if (!beside)
+        list.beginSearch(searchID, resultTypeFilter(params.fileType), /*ed2k*/ false, params.expression);
     if (!kad::SearchManager::startSearch(kadSearch)) {
         // Target was taken between selection and start — drop the half-built search.
         delete kadSearch;
@@ -258,6 +261,37 @@ void startBlendedMetaSearches(uint32 searchID, const SearchParams& params)
     }
 }
 
+// ed3k asks for AllNetworks. Not while hiding: the same words go to servers and Kad in the open
+// at the same time, which would tie the anonymous key to this address.
+bool ed3kJoinsAllNetworks()
+{
+    return theApp.metaSearch && thePrefs.ed3kEnabled() && !thePrefs.ed3kHide();
+}
+
+// AllNetworks with nothing else to ask: no network is up or on its way
+bool onlyIndexersLeft(const SearchParams& params)
+{
+    const auto* kadInst = kad::Kademlia::instance();
+    return theApp.metaSearch && theApp.metaSearch->hasIndexers(params)
+        && !(kadInst && kadInst->isRunning())
+        && !(theApp.serverConnect && (theApp.serverConnect->isConnected() || theApp.serverConnect->isConnecting()));
+}
+
+// AllNetworks: the networks beside the search it waits for (@p sent). One that cannot take the
+// expression, or is not up, is left out.
+void startCompanionSearches(SearchList& list, uint32 searchID, SearchType sent, const SearchParams& params, SearchDispatch& out)
+{
+    if (sent != SearchType::Kademlia && gatherAutoSearchState().kadConnected
+        && searchExpressionError(params.expression, SearchType::Kademlia).isEmpty()) {
+        const SearchDispatch kadSent = dispatchKadSearch(list, searchID, params, true);
+        out.withKad = kadSent.outcome == SearchDispatch::Outcome::Sent;
+    }
+    if (sent != SearchType::Ed3k && ed3kJoinsAllNetworks() && !hasEd2kHashTerm(params.expression))
+        theApp.metaSearch->startBlendedSearch(searchID, SearchType::Ed3k, params, {}, {});
+    if (theApp.metaSearch)
+        theApp.metaSearch->startIndexers(searchID, params);
+}
+
 } // anonymous namespace
 
 AutoSearchState gatherAutoSearchState()
@@ -294,7 +328,8 @@ SearchQueueBackend defaultSearchQueueBackend(SearchList& list)
         // A typo is reported when the search is asked for, not when it reaches the
         // front of the queue.
         if (params.type == SearchType::Automatic || params.type == SearchType::Ed2kServer
-            || params.type == SearchType::Ed2kGlobal || params.type == SearchType::Kademlia) {
+            || params.type == SearchType::Ed2kGlobal || params.type == SearchType::Kademlia
+            || params.type == SearchType::AllNetworks) {
             if (QString error = searchExpressionError(params.expression, params.type); !error.isEmpty())
                 return error;
         }
@@ -311,10 +346,13 @@ SearchQueueBackend defaultSearchQueueBackend(SearchList& list)
     // the search is sent. MFC: CSearchResultsWnd::StartNewSearch —
     // srchybrid/SearchResultsWnd.cpp:1134-1165.
     backend.resolve = [](const SearchParams& params) -> std::optional<SearchType> {
-        if (params.type != SearchType::Automatic)
+        if (params.type != SearchType::Automatic && params.type != SearchType::AllNetworks)
             return params.type;
         AutoSearchState state = gatherAutoSearchState();
         state.hashTerm = hasEd2kHashTerm(params.expression);
+        if (params.type == SearchType::AllNetworks)
+            return resolveAllNetworksSearchType(state, !thePrefs.disableEd2k() && theApp.globalSearch, ed3kJoinsAllNetworks(),
+                                                onlyIndexersLeft(params));
         return resolveAutomaticSearchType(state);
     };
 
@@ -324,7 +362,7 @@ SearchQueueBackend defaultSearchQueueBackend(SearchList& list)
         if (type == SearchType::Kademlia)
             return kadUp ? QString() : QString::fromLatin1(SearchWait::Kad);
         // the ed3k node answers itself (not running: the runner says so)
-        if (isEd3kSearchType(type))
+        if (isEd3kSearchType(type) || isIndexerSearchType(type))
             return {};
 
         // Asked over HTTP of a server we know, connected or not. With none known it
@@ -359,14 +397,24 @@ SearchQueueBackend defaultSearchQueueBackend(SearchList& list)
             list.setSearchExpression(searchID, params.expression);
             return dispatchMetaSearch(searchID, type, params);
         }
-        if (isEd3kSearchType(type)) {
+        // AllNetworks with indexers alone: the runner takes them as its own search
+        if (isEd3kSearchType(type) || isIndexerSearchType(type)) {
             list.setSearchExpression(searchID, params.expression);
-            return dispatchEd3kSearch(searchID, type, params);
+            SearchDispatch out = dispatchEd3kSearch(searchID, type, params);
+            if (params.type == SearchType::AllNetworks && out.outcome == SearchDispatch::Outcome::Sent) {
+                startBlendedMetaSearches(searchID, params);
+                if (!isIndexerSearchType(type))
+                    theApp.metaSearch->startIndexers(searchID, params);
+            }
+            return out;
         }
         SearchDispatch out = type == SearchType::Kademlia ? dispatchKadSearch(list, searchID, params)
                                                           : dispatchEd2kSearch(list, searchID, type, params);
-        if (out.outcome == SearchDispatch::Outcome::Sent)
+        if (out.outcome == SearchDispatch::Outcome::Sent) {
+            if (params.type == SearchType::AllNetworks)
+                startCompanionSearches(list, searchID, type, params, out);
             startBlendedMetaSearches(searchID, params);
+        }
         return out;
     };
 

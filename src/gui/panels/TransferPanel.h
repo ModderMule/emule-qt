@@ -29,6 +29,7 @@
 #include "utils/Ed3kKeyText.h"
 
 class QAction;
+class QCheckBox;
 class QLabel;
 class QMenu;
 class QSortFilterProxyModel;
@@ -106,6 +107,9 @@ public:
     /// Set the stream token for preview streaming (received from daemon GetStats).
     void setStreamToken(const QString& token);
 
+    /// Shows or hides "Show all downloads" (hasOtherNetworks): networks or modes were switched.
+    void updateAllNetworksCheck();
+
 signals:
     /// Emitted when user requests to search for files related to a download.
     void searchRequested(const QString& expression);
@@ -113,6 +117,10 @@ signals:
     void relatedSearchRequested(const QStringList& hashes, const QStringList& names);
     /// "Send Message" on a client: open a chat session with it.
     void chatRequested(const QString& userHash, const QString& userName);
+    /// Details / Preview of a torrent, Usenet or hoster row: @p network ("torrent", "usenet",
+    /// "hoster") does it, @p id is the row's id there.
+    void networkDetailsRequested(const QString& network, const QString& id);
+    void networkPreviewRequested(const QString& network, const QString& id);
 
 private slots:
     void onRefreshTimer();
@@ -158,6 +166,13 @@ private:
     /// The ed3k downloads (GetEd3kDownloads), merged into the list after the eD2K ones.
     void requestEd3kDownloads();
     void takeEd3kDownloads(const QCborMap& changes);
+    /// "Show all downloads in Transfers" can show something: a network that is on and keeps a
+    /// window of its own. Those in single transfer mode are always listed.
+    [[nodiscard]] static bool hasOtherNetworks();
+    /// "Why Is This Slow?" of row @p hash.
+    void showInsight(const QString& hash);
+    /// The magnets and URLs of the torrent and hoster rows in @p hashes.
+    [[nodiscard]] QStringList networkLinks(const QStringList& hashes) const;
     /// m_ed2kRows + m_ed3kRows into the model.
     void applyDownloadRows();
     /// Splits the ed3k rows' hashes (roots) out of @p hashes.
@@ -416,6 +431,7 @@ private:
     /// the last lists of both networks (DownloadRow::network)
     DownloadRowStore m_ed2kRows;
     DownloadRowStore m_ed3kRows;
+    QCheckBox* m_allNetworksCheck = nullptr;   ///< rows of the networks with their own window too
     ClientRowStore m_knownRows;   ///< Known Clients
 
     // Stream token for preview HTTP streaming (from daemon web server)

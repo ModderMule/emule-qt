@@ -5,6 +5,7 @@
 
 #include "BtBridge.h"
 #include "Ed3kHosterBridge.h"
+#include "IndexerGrab.h"
 #include "IpcMessage.h"
 #include "MetaRowFiles.h"
 #include "MetaSearchService.h"
@@ -89,15 +90,18 @@ QCborArray wantedTorrentFiles(const QByteArray& content, const std::vector<MetaR
 }
 
 void addFetched(const MetaRow& row, const std::vector<MetaRow>& picked, const QString& name,
-                int category, const enodemeta::pb::MetaFile& file, const std::function<void(bool, const QString&)>& done)
+                int category, const MetaRowFile& got, const std::function<void(bool, const QString&)>& done)
 {
     using enodemeta::Kind;
+    const enodemeta::pb::MetaFile& file = got.file;
     const QByteArray& content = file.content();
     switch (row.kind) {
     case Kind::Nzb: {
         usenet::UsenetAddOptions options;
         options.keptFiles = keptNzbFiles(content, picked);
         options.category = category;
+        options.password = got.password;
+        options.origin = got.origin;
         const UsenetBridge::AddResult r =
             UsenetBridge::addNzbData(content, name, options, usenet::UsenetAddOrigin::IndexerGrab);
         done(!r.itemId.isEmpty(), r.error);
@@ -180,7 +184,7 @@ void DaemonMetaGrabWebBackend::grab(uint32 searchID, const QList<std::array<uint
         return;
     }
     const MetaRow row = picked.front();
-    if (!row.target) {
+    if (!row.canFetch()) {
         const QString reason = handlerText("The server of this result offers no download service.");
         if (!addViaMagnet(row, reason, done))
             done(false, reason);
@@ -190,16 +194,20 @@ void DaemonMetaGrabWebBackend::grab(uint32 searchID, const QList<std::array<uint
     if (std::ranges::any_of(picked, &MetaRow::isWholeSet))
         picked.clear();
     const QString name = row.isNzb() ? releaseName(row, searchID) : row.name;
-    MetaSearchService::instance().fetch(*row.target, row.hash16, row.catalogId, 0,
-              [row, picked, name, category, done = std::move(done)](Ipc::MetaStatus status, const QString& error,
-                                                          const QCborMap& /*meta*/,
-                                                          const enodemeta::pb::MetaFile& file) {
-        if (status != Ipc::MetaStatus::Ok) {
-            if (!addViaMagnet(row, error, done))
-                done(false, error);
+    fetchMetaRow(row, 0, [row, picked, name, category, done = std::move(done)](const MetaRowFile& got) {
+        if (got.status != Ipc::MetaStatus::Ok) {
+            if (!addViaMagnet(row, got.error, done))
+                done(false, got.error);
             return;
         }
-        addFetched(row, picked, name, category, file, done);
+        // an indexer's link that leads to a magnet
+        if (row.isTorrent() && isMagnetPayload(got.file.content())) {
+            MetaRow viaMagnet = row;
+            viaMagnet.magnet = QString::fromUtf8(got.file.content()).trimmed();
+            (void)addViaMagnet(viaMagnet, QStringLiteral("magnet only"), done);
+            return;
+        }
+        addFetched(row, picked, name, category, got, done);
     });
 }
 

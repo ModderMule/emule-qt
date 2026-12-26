@@ -701,6 +701,31 @@ public:
         m_searchCompleteOnly = on;
         scheduleSave();
     }
+    /// Search list: rows of one file on several networks are one row.
+    [[nodiscard]] bool searchMergeNetworks() const { return m_searchMergeNetworks; }
+    void setSearchMergeNetworks(bool on)
+    {
+        if (m_searchMergeNetworks == on)
+            return;
+        m_searchMergeNetworks = on;
+        scheduleSave();
+    }
+    /// The Networks column of the search list was shown once (it used to be hidden by default).
+    [[nodiscard]] bool searchNetworksShown() const { return m_searchNetworksShown; }
+    void setSearchNetworksShown()
+    {
+        m_searchNetworksShown = true;
+        scheduleSave();
+    }
+    /// Transfers: rows of the networks with a window of their own (torrents, Usenet, hoster) too.
+    [[nodiscard]] bool transfersAllNetworks() const { return m_transfersAllNetworks; }
+    void setTransfersAllNetworks(bool on)
+    {
+        if (m_transfersAllNetworks == on)
+            return;
+        m_transfersAllNetworks = on;
+        scheduleSave();
+    }
     void setSearchShowNetworks(bool usenet, bool kad, bool torrent, bool web)
     {
         m_searchShowUsenet = usenet;
@@ -876,6 +901,9 @@ private:
     bool m_searchShowWeb = true;
     bool m_searchHideRelatedContent = true;
     bool m_searchCompleteOnly = false;
+    bool m_searchMergeNetworks = true;
+    bool m_searchNetworksShown = false;
+    bool m_transfersAllNetworks = false;
     int  m_searchLastMethod = -1;     ///< -1 = never saved
     QList<int> m_hiddenSearchMethods;
     QStringList m_searchHistory;

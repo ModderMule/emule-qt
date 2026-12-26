@@ -533,6 +533,9 @@ void MainWindow::applyFeatureTabs()
     // the hoster proxy's store node follows the hoster switch
     if (m_sharedFilesPanel)
         m_sharedFilesPanel->setProxyCacheVisible(thePrefs.hosterDownloadsOn());
+    // "Show all downloads" only while a network has a window of its own
+    if (m_transferPanel)
+        m_transferPanel->updateAllNetworksCheck();
 
     m_torrentsShown = !isTabHidden(TabTorrents);
     m_hosterShown = !isTabHidden(TabHoster);
@@ -3147,6 +3150,9 @@ void MainWindow::setupPages()
         switchToTab(TabSearch);
     });
 
+    connect(m_transferPanel, &TransferPanel::networkDetailsRequested, this, &MainWindow::showNetworkDetails);
+    connect(m_transferPanel, &TransferPanel::networkPreviewRequested, this, &MainWindow::previewNetworkJob);
+
     // Tab 4: Shared Files
     m_sharedFilesPanel = new SharedFilesPanel(this);
     addPage(m_sharedFilesPanel);
@@ -3938,6 +3944,29 @@ bool MainWindow::isTabHidden(int tab)
 #endif
     }
     return false;
+}
+
+void MainWindow::showNetworkDetails(const QString& network, const QString& id)
+{
+    if (network == QLatin1String("torrent") && m_torrentPanel) {
+        m_torrentPanel->showDetails(id);
+    } else if (network == QLatin1String("usenet") && m_usenetPanel) {
+        m_usenetPanel->showDetails(id);
+    } else if (network == QLatin1String("hoster") && m_hosterPanel) {
+        // no dialog of its own: its row there ("h<id>")
+        switchToTab(TabHoster);
+        m_hosterPanel->showItem(id.mid(1).toLongLong());
+    }
+}
+
+void MainWindow::previewNetworkJob(const QString& network, const QString& id)
+{
+    if (network == QLatin1String("torrent") && m_torrentPanel)
+        m_torrentPanel->previewTorrent(id);
+    else if (network == QLatin1String("usenet") && m_usenetPanel)
+        m_usenetPanel->previewRelease(id);
+    else if (network == QLatin1String("hoster") && m_hosterPanel)
+        m_hosterPanel->previewItem(id.mid(1).toLongLong());
 }
 
 bool MainWindow::singleTransferHides(int tab)

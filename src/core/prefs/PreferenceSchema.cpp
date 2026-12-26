@@ -379,6 +379,11 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kArchiveContents", "Publish what archives unpacked here hold, so others can see and pick their files "
                                      "before downloading (hoster.md §6.1).");
     t << advanced(flag("ed3kLanUnlimited", "ed3k peers on the LAN are not held to the upload and download limits."));
+    t << advanced(flag("ed3kRoomGateway", "Hold ed3k chat rooms for phones that use this node as their room gateway "
+                                          "(needs a node others can reach). Default off."));
+    t << advanced(number("ed3kRoomGatewayPuzzleBits", 0, Preferences::kMaxEd3kGatewayPuzzleBits, "bits",
+                         "Puzzle a new account solves once at this room gateway, against spam. 10 = about half a minute "
+                         "on a fast computer, each bit more doubles it. 0 = none."));
     t << flag("ed3kOwnSetsWatch", "Watch the folders of own ed3k sets: a change publishes a new version of the set.");
     t << advanced(flag("ed3kAnonEd2k", "While hiding: eD2K joint downloads go under the anonymous key. eD2K peers still see this address."));
     t << advanced(flag("ed3kAnonTorrent", "While hiding: torrent files on ed3k go under the anonymous key. The swarm still sees this address."));

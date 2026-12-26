@@ -124,11 +124,12 @@ void SearchQueue::pump()
         Entry& entry = m_entries[i];   // dispatch() does not add or remove entries
         switch (sent.outcome) {
         case SearchDispatch::Outcome::Sent:
-            entry.status.type = *type;
+            // the list stays an "All networks" one, whichever search it waits for
+            entry.status.type = entry.params.type == SearchType::AllNetworks ? SearchType::AllNetworks : *type;
             entry.status.keyword = sent.keyword;
             entry.status.primaryKeyword = sent.primaryKeyword;
             entry.meta = sent.awaitsMeta;
-            entry.kad = !server && !entry.meta;
+            entry.kad = sent.withKad || (!server && !entry.meta);
             entry.awaitsSweep = sent.awaitsSweep;
             entry.sentAtMs = m_backend.nowMs();
             if (server) {
@@ -172,6 +173,7 @@ void SearchQueue::tick()
 
     for (Entry& entry : m_entries) {
         if (entry.status.state == SearchRunState::Running && entry.kad
+            && !entry.meta && entry.status.searchID != m_inFlight
             && !m_backend.kadSearchAlive(entry.status.searchID)) {
             setState(entry, SearchRunState::Finished);
         } else if (entry.status.state == SearchRunState::Running && entry.meta
@@ -278,6 +280,7 @@ void SearchQueue::stop(uint32 searchID)
     if (!entry)
         return;
     cancelMeta(*entry);
+    entry->kad = false;   // not waited for any more
     if (searchID == m_inFlight) {
         finishServerSearch(SearchRunState::Finished);
         return;
@@ -439,7 +442,9 @@ void SearchQueue::finishServerSearch(SearchRunState state, const QString& error)
     if (Entry* entry = find(searchID)) {
         entry->serverPage = entry->serverPage && state == SearchRunState::Finished;
         entry->status.hasMore = entry->serverPage;
-        setState(*entry, state, error);
+        // its Kad search is still out: tick() ends it
+        if (state != SearchRunState::Finished || !entry->kad || !m_backend.kadSearchAlive(searchID))
+            setState(*entry, state, error);
     }
     pump();
 }

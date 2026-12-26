@@ -702,6 +702,32 @@ private slots:
         QVERIFY(!mirror.ed3kKadFarEvict());
     }
 
+    // room gateway for phones: default off; YAML and IPC round trip
+    void ed3kRoomGateway_roundTrips()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("prefs.yaml"));
+
+        Preferences prefs;
+        QVERIFY(!prefs.ed3kRoomGateway());
+        QCOMPARE(prefs.ed3kRoomGatewayPuzzleBits(), 10);
+        prefs.setEd3kRoomGateway(true);
+        prefs.setEd3kRoomGatewayPuzzleBits(99);
+        QCOMPARE(prefs.ed3kRoomGatewayPuzzleBits(), Preferences::kMaxEd3kGatewayPuzzleBits);
+        prefs.setEd3kRoomGatewayPuzzleBits(0);   // off is kept, not the default
+        QVERIFY(prefs.saveTo(file));
+
+        Preferences loaded;
+        loaded.load(file);
+        QVERIFY(loaded.ed3kRoomGateway());
+        QCOMPARE(loaded.ed3kRoomGatewayPuzzleBits(), 0);
+
+        Preferences mirror;
+        mirror.updateFromCbor(loaded.toIpcMap());
+        QVERIFY(mirror.ed3kRoomGateway());
+        QCOMPARE(mirror.ed3kRoomGatewayPuzzleBits(), 0);
+    }
+
     // -- BitTorrent -----------------------------------------------------------
 
     void bittorrent_defaults()

@@ -517,6 +517,17 @@ void UsenetPanel::refresh()
         if (!resp.fieldBool(0))
             return;
         applyQueue(resp.fieldMap(1));
+        const QString id = std::exchange(m_pendingPreview, {});
+        if (id.isEmpty())
+            return;
+        // the same order as onPreview(): something to play, else what the archive holds
+        if (const auto [itemId, fileIndex] = previewTargetOf(id); !itemId.isEmpty())
+            previewFile(itemId, fileIndex);
+        else if (const UsenetItemRow* row = m_model->findById(id);
+                 row && std::ranges::any_of(row->files, &UsenetFileRow::archive))
+            previewArchive(id, -1);
+        else
+            StatusBarNotifier::post(tr("Nothing here can be previewed yet."));
     });
 }
 
@@ -1135,10 +1146,12 @@ QPair<QString, int> UsenetPanel::previewTarget() const
     // carries a sample and sometimes a trailer, and neither is what was asked
     // for.
     const QStringList ids = selectedItemIds();
-    if (ids.isEmpty())
-        return {QString(), -1};
+    return ids.isEmpty() ? QPair<QString, int>{QString(), -1} : previewTargetOf(ids.first());
+}
 
-    const UsenetItemRow* row = m_model->findById(ids.first());
+QPair<QString, int> UsenetPanel::previewTargetOf(const QString& itemId) const
+{
+    const UsenetItemRow* row = m_model->findById(itemId);
     if (!row)
         return {QString(), -1};
 
@@ -1172,6 +1185,11 @@ QPair<QString, int> UsenetPanel::archiveTarget() const
 void UsenetPanel::onArchivePreview()
 {
     const auto [itemId, fileIndex] = archiveTarget();
+    previewArchive(itemId, fileIndex);
+}
+
+void UsenetPanel::previewArchive(const QString& itemId, int fileIndex)
+{
     if (itemId.isEmpty() || !m_ipc || !m_ipc->isConnected())
         return;
     // any volume: the core says which one opens the set
@@ -1237,6 +1255,17 @@ void UsenetPanel::onPreview()
         return;
     }
 
+    previewFile(itemId, fileIndex);
+}
+
+void UsenetPanel::previewRelease(const QString& itemId)
+{
+    m_pendingPreview = itemId;
+    refresh();
+}
+
+void UsenetPanel::previewFile(const QString& itemId, int fileIndex)
+{
     // A release may hold several playable files. Asking which is a round trip,
     // so the dialog is constructed hidden and shows itself only if the answer
     // turns out to be "more than one" — an ordinary single-video release plays

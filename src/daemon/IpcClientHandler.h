@@ -166,6 +166,7 @@ private:
     void handleRenameFiles(const Ipc::IpcMessage& msg);
     void handleMoveDownloads(const Ipc::IpcMessage& msg);
     void handleGetDownloadSources(const Ipc::IpcMessage& msg);
+    void handleGetDownloadInsight(const Ipc::IpcMessage& msg);
     void handleGetServers(const Ipc::IpcMessage& msg);
     void handleRemoveServer(const Ipc::IpcMessage& msg);
     void handleRemoveAllServers(const Ipc::IpcMessage& msg);
@@ -201,6 +202,7 @@ private:
     void handleRemoveFriend(const Ipc::IpcMessage& msg);
     void handleSendChatMessage(const Ipc::IpcMessage& msg);
     void handleSetFriendSlot(const Ipc::IpcMessage& msg);
+    void handleRenameFriend(const Ipc::IpcMessage& msg);
     void handleEndChatSession(const Ipc::IpcMessage& msg);
     void handleUnbanClient(const Ipc::IpcMessage& msg);
     void handleAddDownloadSource(const Ipc::IpcMessage& msg);

@@ -2,13 +2,15 @@
 
 /// @file SingleTransfer.h
 /// @brief Single transfer mode (ed3k only), per network: btSingleTransfer, usenetSingleTransfer,
-/// ed3kHosterSingleTransfer. The network's own window is hidden (GUI); its jobs joined with
-/// ed3k are rows of the Transfers list (GetEd3kDownloads), controlled through
-/// Ed3kDownloadControl; its other jobs are paused while the mode lasts and resumed after.
+/// ed3kHosterSingleTransfer. The network's own window is hidden (GUI); its jobs are rows of
+/// the Transfers list (GetEd3kDownloads), controlled through Ed3kDownloadControl; those not
+/// joined with ed3k are paused while the mode lasts and resumed after, listed as paused.
+///
+/// Rows also without the mode (GetEd3kDownloads field 1, "Show all downloads in Transfers"):
+/// a view only. The networks keep their windows, nothing is paused, ed3k is not needed.
 ///
 /// A row is an Ed3kDownloadsBridge row with `root` = "<tag>|<owner>" (tag torrent, usenet,
-/// hoster; owner as the join keys it) and `network` = tag. Free of the ed3k module: without
-/// it nothing is added.
+/// hoster; owner as the join keys it) and `network` = tag. Free of the ed3k module.
 
 #include <QCborArray>
 #include <QCborMap>
@@ -45,6 +47,7 @@ struct Job {
     QString path;
     qint64 addedOn = 0;
     QString error;
+    QString link;       ///< torrent: v1 info hash; hoster: the URL; Usenet: none
 };
 
 /// Set by DaemonApp, null when ed3k is torn down. @p broadcast sends PushEd3kDownloads while
@@ -56,14 +59,14 @@ void setSession(ed3k::Ed3kSession* session, std::function<void(const Ipc::IpcMes
 /// Whether @p key names a job of a network (keyOf), not an ed3k root.
 [[nodiscard]] bool isKey(const QString& key);
 
-/// An Ed3kDownloadsBridge row of job @p owner of network @p tag; @p joined false: an
-/// unjoined torrent done (seeding), listed though not joined
+/// An Ed3kDownloadsBridge row of job @p owner of network @p tag; @p joined: with ed3k
 [[nodiscard]] QCborMap transferRow(const QString& tag, const QString& owner, const Job& job,
                                    bool joined = true);
 
-/// The rows of every network in the mode: its jobs joined with ed3k, and its unjoined
-/// torrents done (they seed, the mode does not pause them).
-void appendRows(QCborArray& downloads);
+/// Every job of the networks in the mode (`mode` true: their window is hidden, so nothing may be
+/// missing here); @p allNetworks: of the others too.
+// was: in the mode only the joined jobs and the unjoined torrents done; a paused one showed nowhere
+void appendRows(QCborArray& downloads, bool allNetworks = false);
 
 /// Ed3kDownloadControl @p action (0 pause, 1 resume, 2 cancel, 3 priority, 4 category,
 /// 7 cancel deleting) on the job of @p key. False: not done, or no such job.

@@ -146,6 +146,8 @@ public:
     /// Hoster download KB/s at the last speed sample: own fetches and those for proxy
     /// peers (Statistics' hoster counters, over the last few seconds). Status bar total.
     [[nodiscard]] float hosterDownRate() const { return m_hosterDown.rate; }
+    /// KB/s now, setEd3kRateSource's
+    [[nodiscard]] float ed3kDownRate() const { return m_ed3kRates ? m_ed3kRates().down : 0.0f; }
 
     /// Hoster uploads (lockerup): bytes sent since the daemon started. Cleared ({}) before
     /// the uploader goes away. Unset reads as 0.

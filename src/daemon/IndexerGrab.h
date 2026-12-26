@@ -7,6 +7,8 @@
 
 #include "IndexerQuery.h"
 #include "IndexerResult.h"
+#include "IndexerSearchList.h"
+#include "queue/UsenetHealth.h"
 #include "prefs/IndexerConfig.h"
 
 #include <QByteArray>
@@ -39,6 +41,9 @@ struct IndexerStartResult {
 /// every enabled account of the network (@p torrents: torznab), @p only when named.
 [[nodiscard]] IndexerStartResult startIndexerSearch(indexer::IndexerQuery query, bool torrents,
                                                     const QStringList& only);
+
+/// Where an indexer's NZB came from, for a replacement should it fail.
+[[nodiscard]] usenet::UsenetOrigin indexerOrigin(const indexer::IndexerSearchList::GrabSource& source);
 
 struct IndexerGrabRequest {
     quint32 searchId = 0;          ///< 0: a restored tab, the row comes from the grab cache

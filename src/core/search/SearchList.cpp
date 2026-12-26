@@ -262,6 +262,7 @@ void SearchList::addKadKeywordResult(uint32 searchID, const uint8* fileHash,
     auto* file = new SearchFile();
     // Before the counts: Kad takes the max of them, eD2K the sum
     file->setKadResult(true);
+    file->addOrigins(SearchFile::OriginKad);
     file->setFileHash(fileHash);
     if (!name.isEmpty())
         file->setFileName(name, true);
@@ -618,6 +619,9 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         // The parent knows every server that has the file (MFC SearchList.cpp:529-538)
         for (const auto& server : fileOwner->servers())
             parent->addServer(server);
+        // found by a server and an indexer: either can give the file
+        if (parent->meta().indexerResult.isEmpty() && !fileOwner->meta().indexerResult.isEmpty())
+            parent->setIndexerResult(fileOwner->meta().indexerResult);
 
         // ed3k: one publisher's record may lack the eD2K hash another's has (§14.4 join);
         // a wrong one is caught by the join's pair check

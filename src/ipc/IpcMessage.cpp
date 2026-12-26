@@ -221,6 +221,7 @@ bool isReadOnlyRequest(IpcMsgType type)
     case IpcMsgType::GetDownloads:
     case IpcMsgType::GetDownload:
     case IpcMsgType::GetDownloadSources:
+    case IpcMsgType::GetDownloadInsight:
     case IpcMsgType::GetUploads:
     case IpcMsgType::GetDownloadClients:
     case IpcMsgType::GetKnownClients:

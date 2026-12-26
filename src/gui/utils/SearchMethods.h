@@ -23,6 +23,8 @@ struct SearchMethodEntry {
     const auto icon = [](const char* name) { return QStringLiteral(":/icons/") + QLatin1String(name); };
     return {
         {SearchType::Automatic,      QCoreApplication::translate("eMule::SearchPanel", "Automatic"),         icon("KadServer.ico")},
+        // servers, Kad, ed3k, the ticked catalogues and the indexers in one list; no MFC original
+        {SearchType::AllNetworks,    QCoreApplication::translate("eMule::SearchPanel", "All Networks"),      icon("Global.ico")},
         {SearchType::Kademlia,       QCoreApplication::translate("eMule::SearchPanel", "Kad Network"),       icon("SearchKad.ico")},
         {SearchType::Ed2kServer,     QCoreApplication::translate("eMule::SearchPanel", "Ed2k Server"),       icon("Server.ico")},
         {SearchType::Ed2kGlobal,     QCoreApplication::translate("eMule::SearchPanel", "Ed2k Global"),       icon("Global.ico")},

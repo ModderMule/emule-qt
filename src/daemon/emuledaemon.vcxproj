@@ -175,6 +175,7 @@
     <ClCompile Include="IpcListenWatch.cpp" />
     <ClCompile Include="IpcServer.cpp" />
     <ClCompile Include="IpcTlsIdentity.cpp" />
+    <ClCompile Include="IndexerBlend.cpp" />
     <ClCompile Include="MetaRowFiles.cpp" />
     <ClCompile Include="MetaSearchService.cpp" />
     <ClCompile Include="AutoUpdater.cpp" />
@@ -204,6 +205,8 @@
     <ClCompile Include="Ed3kFiltersBridge.cpp" />
     <ClCompile Include="Ed3kUploadsBridge.cpp" />
     <ClCompile Include="SingleTransfer.cpp" />
+    <ClCompile Include="DownloadInsight.cpp" />
+    <ClCompile Include="SourceSummary.cpp" />
     <ClCompile Include="DownloadProgress.cpp" />
     <ClCompile Include="Ed3kHideBridge.cpp" />
     <ClCompile Include="IpcStreamBridge.cpp" />
@@ -237,6 +240,7 @@
     <QtMoc Include="IpcClientHandler.h" />
     <QtMoc Include="IpcListenWatch.h" />
     <QtMoc Include="IpcServer.h" />
+    <QtMoc Include="IndexerBlend.h" />
     <QtMoc Include="MetaSearchService.h" />
     <QtMoc Include="AutoUpdater.h" />
     <QtMoc Include="PowerManager.h" />
@@ -283,6 +287,8 @@
     <ClInclude Include="Ed3kFiltersBridge.h" />
     <ClInclude Include="Ed3kUploadsBridge.h" />
     <ClInclude Include="SingleTransfer.h" />
+    <ClInclude Include="DownloadInsight.h" />
+    <ClInclude Include="SourceSummary.h" />
     <ClInclude Include="DownloadProgress.h" />
     <ClInclude Include="Ed3kHideBridge.h" />
     <ClInclude Include="IpcStreamBridge.h" />

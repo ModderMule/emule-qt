@@ -714,6 +714,20 @@ void HosterPanel::switchToSubTab(int index)
         m_tabs->setCurrentIndex(index);
 }
 
+void HosterPanel::showItem(qint64 id)
+{
+    QTreeWidgetItem* row = m_rows.value(id);
+    if (!row)
+        return;
+    m_tabs->setCurrentIndex(0);
+    if (row->isHidden())
+        setFilter(FilterAll);
+    if (row->parent())
+        row->parent()->setExpanded(true);
+    m_tree->setCurrentItem(row);
+    m_tree->scrollToItem(row);
+}
+
 QUrl HosterPanel::renewUrl(const QString& host)
 {
     // ToDo: affiliate links per hoster go here

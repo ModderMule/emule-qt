@@ -18,6 +18,13 @@ namespace {
 QString hex(const QByteArray& b) { return QString::fromLatin1(b.toHex()); }
 QByteArray unhex(const QJsonValue& v) { return QByteArray::fromHex(v.toString().toLatin1()); }
 
+QString modeName(int mode)
+{
+    return mode == kModeSealed     ? QStringLiteral("sealed")
+           : mode == kModeOriginal ? QStringLiteral("original")
+                                   : QStringLiteral("plain");
+}
+
 QJsonObject linkToJson(const UploadLink& l, bool withSecrets)
 {
     QJsonObject o{{QStringLiteral("host"), l.host}, {QStringLiteral("url"), l.url}, {QStringLiteral("at"), l.at}};
@@ -123,7 +130,7 @@ QJsonObject jobToJson(const UploadJob& job, bool withSecrets)
         {QStringLiteral("md4"), hex(job.md4)},
         {QStringLiteral("name"), job.name},
         {QStringLiteral("size"), double(job.size)},
-        {QStringLiteral("mode"), job.mode == 1 ? QStringLiteral("sealed") : QStringLiteral("plain")},
+        {QStringLiteral("mode"), modeName(job.mode)},
         {QStringLiteral("partSize"), double(job.partBytes)},
         {QStringLiteral("hosts"), QJsonArray::fromStringList(job.hosts)},
         {QStringLiteral("copies"), job.copies},
@@ -174,7 +181,8 @@ std::optional<UploadJob> jobFromJson(const QJsonObject& o)
     j.name = o.value(QStringLiteral("name")).toString();
     j.size = std::uint64_t(o.value(QStringLiteral("size")).toDouble());
     j.mtime = qint64(o.value(QStringLiteral("mtime")).toDouble());
-    j.mode = o.value(QStringLiteral("mode")).toString() == QLatin1StringView("sealed") ? 1 : 0;
+    const QString mode = o.value(QStringLiteral("mode")).toString();
+    j.mode = mode == modeName(kModeSealed) ? kModeSealed : mode == modeName(kModeOriginal) ? kModeOriginal : kModePlain;
     j.archiver = o.value(QStringLiteral("archiver")).toInt();
     j.partBytes = std::uint64_t(o.value(QStringLiteral("partSize")).toDouble());
     if (j.partBytes == 0)
@@ -239,7 +247,7 @@ QString nextHostFor(const UploadJob& job, const UploadVolume& v, const std::vect
         if (v.hasHost(domain) || v.refused.contains(domain) || busy.contains(domain))
             continue;
         const UploadHostInfo* h = hostFor(hosts, domain);
-        if (!h)
+        if (!h || h->videoOnly != job.original() || (job.autoJob && !h->takesAuto()))
             continue;
         // sealed: the ciphertext is up to 16 bytes longer
         const std::uint64_t body = job.mode == 1 ? (v.size / 16 + 1) * 16 : v.size;
@@ -248,6 +256,11 @@ QString nextHostFor(const UploadJob& job, const UploadVolume& v, const std::vect
         return domain;
     }
     return {};
+}
+
+bool deadLinkGoesUpAgain(const UploadJob& job, bool reupload)
+{
+    return reupload && !job.withdrawn && !job.original();
 }
 
 QString autoReason(const UploadCandidate& c, const Ed3kHosterUploadPrefs& p, const RequestSamples& samples, qint64 today)

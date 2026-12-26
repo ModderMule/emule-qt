@@ -3,6 +3,8 @@
 
 #include "MetaRowFiles.h"
 
+#include "IndexerGrab.h"
+#include "IndexerSearchList.h"
 #include "nzb/NzbFile.h"
 
 #include "app/AppContext.h"
@@ -12,6 +14,7 @@
 #include "utils/OtherFunctions.h"
 
 #include <QCborMap>
+#include <QCoreApplication>
 
 namespace eMule {
 
@@ -22,11 +25,60 @@ MetaRow metaRowOf(const SearchFile& f, const QByteArray& hash16)
     r.catalogId = f.meta().catalogId;
     r.name = f.fileName();
     r.kind = f.meta().kind;
-    r.target = MetaSearchService::instance().targetForResult(f);
+    r.indexerResult = f.meta().indexerResult;
+    r.searchID = f.searchID();
+    // targetForResult guesses the connected server for a row that names none
+    if (!f.isIndexerOnly())
+        r.target = MetaSearchService::instance().targetForResult(f);
     r.fileIndex = f.meta().fileIndex;
     r.filePath = f.meta().filePath;
     r.magnet = f.meta().magnet;
     return r;
+}
+
+void fetchMetaRow(const MetaRow& row, quint32 maxBytes, std::function<void(const MetaRowFile&)> done)
+{
+    const auto fromIndexer = [row, maxBytes, done](const MetaRowFile& failed) {
+        auto* list = indexer::theIndexerSearchList;
+        if (row.indexerResult.isEmpty() || !list) {
+            done(failed);
+            return;
+        }
+        const quint32 id = MetaSearchService::instance().indexers().indexerSearchOf(row.searchID, row.indexerResult);
+        const auto source = list->grabSource(id, row.indexerResult);
+        list->grab(id, row.indexerResult, [row, maxBytes, done, source](bool ok, const QByteArray& payload, const QString&,
+                                                                        const QString& password, const QString& error) {
+            MetaRowFile out;
+            if (!ok || payload.isEmpty()) {
+                out.error = error.isEmpty() ? QCoreApplication::translate("eMule::IpcClientHandler", "The indexer returned no file.")
+                                            : error;
+            } else if (maxBytes > 0 && payload.size() > qsizetype(maxBytes)) {
+                out.status = Ipc::MetaStatus::TooLarge;
+                out.error = QCoreApplication::translate("eMule::MetaSearchService", "The file is too large.");
+            } else {
+                out.status = Ipc::MetaStatus::Ok;
+                out.file.setContent(payload);
+                out.password = password;
+                if (source)
+                    out.origin = indexerOrigin(*source);
+            }
+            out.meta = MetaSearchService::statusMap(out.status);
+            done(out);
+        });
+    };
+    if (!row.target) {
+        fromIndexer({});
+        return;
+    }
+    MetaSearchService::instance().fetch(*row.target, row.hash16, row.catalogId, maxBytes,
+                                        [done, fromIndexer](Ipc::MetaStatus status, const QString& error, const QCborMap& meta,
+                                                            const enodemeta::pb::MetaFile& file) {
+        const MetaRowFile out{.status = status, .error = error, .meta = meta, .file = file};
+        if (status == Ipc::MetaStatus::Ok)
+            done(out);
+        else
+            fromIndexer(out);
+    });
 }
 
 uint32 hashFileIndex(const QByteArray& hash16)

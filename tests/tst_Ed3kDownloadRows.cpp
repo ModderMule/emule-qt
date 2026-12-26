@@ -4,6 +4,7 @@
 /// pending blocks and sources per 4 MiB piece; the bar painted by eD2K's painter.
 
 #include "controls/CategoryFilterProxy.h"
+#include "controls/DownloadInfoRows.h"
 #include "controls/DownloadListModel.h"
 #include "controls/DownloadProgressDelegate.h"
 #include "controls/Ed3kDownloadRows.h"
@@ -46,6 +47,8 @@ private slots:
     void aNetworkJobRow();
     void aCompletingRowShowsItsStep();
     void missingFilesAreNotComplete();
+    void infoRowsAreNoSources();
+    void jobRowsKnowTheirWindow();
     void networksColumn();
     void candidatesShowAsNetworksAndSources();
     void aFolderHoldsItsFiles();
@@ -355,7 +358,7 @@ void tst_Ed3kDownloadRows::aNetworkJobRow()
                      {QStringLiteral("name"), QStringLiteral("Big Buck Bunny")},
                      {QStringLiteral("size"), 1000}, {QStringLiteral("done"), 250},
                      {QStringLiteral("rate"), 50}, {QStringLiteral("sources"), 4}, {QStringLiteral("transferring"), 4},
-                     {QStringLiteral("state"), 0}};
+                     {QStringLiteral("state"), 0}, {QStringLiteral("mode"), true}};
     const DownloadRow r = ed3kDownloadRow(m);
     QVERIFY(r.isEd3k());
     QVERIFY(r.isNetworkJob());
@@ -373,8 +376,46 @@ void tst_Ed3kDownloadRows::aNetworkJobRow()
              QStringLiteral("BitTorrent, ed3k"));
     const QString tip = model.data(model.index(0, DownloadListModel::ColFileName), Qt::ToolTipRole).toString();
     QVERIFY2(tip.contains(QStringLiteral("single transfer mode")), qPrintable(tip));
+    QVERIFY2(!tip.contains(r.hash), qPrintable(tip));   // its key is no eD2K hash
     // a plain ed3k root is no network job
     QVERIFY(!ed3kDownloadRow(QCborMap{{QStringLiteral("root"), QString(64, u'a')}}).isNetworkJob());
+}
+
+// a line per network, the lookup and dropped candidates: child rows, but no sources
+void tst_Ed3kDownloadRows::infoRowsAreNoSources()
+{
+    const auto net = downloadInfoRow({{QStringLiteral("info"), QStringLiteral("network")}, {QStringLiteral("net"), QStringLiteral("cand:torrent")},
+                                      {QStringLiteral("userHash"), QStringLiteral("info:net:cand:torrent")},
+                                      {QStringLiteral("sources"), 8}, {QStringLiteral("transferring"), 3}, {QStringLiteral("datarate"), 500}});
+    QVERIFY(net);
+    QVERIFY(net->info == SourceInfo::Network && !net->isClient());
+    QCOMPARE(net->software, QStringLiteral("8 (3)"));
+    QCOMPARE(net->datarate, 500);
+    const auto lookup = downloadInfoRow({{QStringLiteral("info"), QStringLiteral("lookup")}, {QStringLiteral("searching"), true}});
+    QVERIFY(lookup);
+    QVERIFY(lookup->info == SourceInfo::Lookup && !lookup->infoStatus.isEmpty());
+    const auto dropped = downloadInfoRow({{QStringLiteral("info"), QStringLiteral("dropped")}, {QStringLiteral("candNet"), QStringLiteral("torrent")},
+                                          {QStringLiteral("userName"), QStringLiteral("fake.mkv")}, {QStringLiteral("why"), 0}});
+    QVERIFY(dropped);
+    QVERIFY(dropped->info == SourceInfo::Dropped && dropped->infoTip.contains(QStringLiteral("fake.mkv")));
+    // a source, or a kind of a newer core
+    QVERIFY(!downloadInfoRow({{QStringLiteral("userName"), QStringLiteral("peer")}}));
+    QVERIFY(!downloadInfoRow({{QStringLiteral("info"), QStringLiteral("later")}}));
+    QVERIFY(SourceRow{}.isClient());
+}
+
+// "Show all downloads": a job that keeps its own window, and one of a network in single mode
+void tst_Ed3kDownloadRows::jobRowsKnowTheirWindow()
+{
+    QCborMap m{{QStringLiteral("root"), QStringLiteral("hoster|h42")}, {QStringLiteral("network"), QStringLiteral("hoster")},
+               {QStringLiteral("name"), QStringLiteral("a.rar")}, {QStringLiteral("size"), 10},
+               {QStringLiteral("link"), QStringLiteral("https://example.org/a.rar")}};
+    const DownloadRow own = ed3kDownloadRow(m);
+    QVERIFY(own.isNetworkJob() && !own.networkMode);
+    QCOMPARE(own.networkId(), QStringLiteral("h42"));
+    QCOMPARE(own.networkLink, QStringLiteral("https://example.org/a.rar"));
+    m.insert(QStringLiteral("mode"), true);
+    QVERIFY(ed3kDownloadRow(m).networkMode);
 }
 
 // #261: own network first, then the joined ones; icons side by side

@@ -350,6 +350,7 @@
     <ClCompile Include="utils\FolderList.cpp" />
     <ClCompile Include="utils\FolderMounts.cpp" />
     <ClCompile Include="utils\CandidateName.cpp" />
+    <ClCompile Include="utils\DownloadDiagnosis.cpp" />
     <ClCompile Include="utils\PathUtils.cpp" />
     <ClCompile Include="utils\PerfLog.cpp" />
     <ClCompile Include="net\Pinger.cpp" />
@@ -711,6 +712,7 @@
     <ClInclude Include="utils\FolderList.h" />
     <ClInclude Include="utils\FolderMounts.h" />
     <ClInclude Include="utils\CandidateName.h" />
+    <ClInclude Include="utils\DownloadDiagnosis.h" />
     <ClInclude Include="utils\PathUtils.h" />
     <ClInclude Include="utils\DiskPool.h" />
     <ClInclude Include="utils\ShutdownFlag.h" />

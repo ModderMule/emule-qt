@@ -1,30 +1,33 @@
 #pragma once
 
 /// @file PhonePairDialog.h
-/// @brief Pairing code for the qDonkey phone app: a QR code and a qdonkey://pair link with
-///        the core's address, port, IPC certificate fingerprint and (optionally) token.
+/// @brief Pairing code for the qDonkey phone app: a QR code and a qdonkey://pair link. It names the
+///        core's ed3k key, never its address: the phone looks the core up in Kad (friend.md §2) and
+///        reaches it over the ed3k tunnel (libs/qDonkey/docs/ed3k-tunnel.md).
 
 #include "dialogs/RememberedSizeDialog.h"
 
 #include <QString>
 #include <QStringList>
 
-#include <cstdint>
-
-class QCheckBox;
-class QLabel;
-class QLineEdit;
+class QCborMap;
 
 namespace eMule {
 
-/// The ed3k tunnel (libs/qDonkey/docs/ed3k-tunnel.md), from GetIpcIdentity; empty nodeId:
-/// none (ed3k off, ipc.tunnel off, an older core)
+class IpcClient;
+
+/// From GetIpcIdentity [pair: true]
 struct PhonePairTunnel {
     QString nodeId;         ///< 32 hex
     QString pairSecret;     ///< 32 hex, 10 min, one use
-    QStringList endpoints;  ///< "ip:port" public
-    QStringList relays;     ///< "<node hex>@ip:port"
-    uint16_t udpPort = 0;   ///< the node's port at host (LAN)
+    QString friendLink;     ///< open ed3k:friend link: finds the core in Kad, as long as pairSecret
+    QStringList seeds;      ///< Kad contacts the phone starts from, "<node hex>@ip:port"
+    QStringList lan;        ///< the core's private "ip:port"s: a shortcut on the same network
+    bool published = false; ///< the core can be found in Kad (it has an address or relay to tell)
+
+    [[nodiscard]] static PhonePairTunnel fromIdentity(const QCborMap& identity);
+    /// Enough for a pair link
+    [[nodiscard]] bool isValid() const;
 };
 
 class PhonePairDialog : public RememberedSizeDialog {
@@ -33,27 +36,15 @@ class PhonePairDialog : public RememberedSizeDialog {
 public:
     using Tunnel = PhonePairTunnel;
 
-    /// @p fingerprint: "AB:CD:.." of the core's IPC certificate, empty = unknown (the phone
-    /// pins on first connect then)
-    PhonePairDialog(const QString& host, uint16_t port, const QString& token, const QString& fingerprint,
-                    const Tunnel& tunnel = {}, QWidget* parent = nullptr);
+    PhonePairDialog(const QString& token, const Tunnel& tunnel, QWidget* parent = nullptr);
 
-    /// qdonkey://pair?h=&p=&fp=&t= and the tunnel's n=&ps=&u=&e=&r= ; empty values left out.
-    /// The pair secret goes with the token only (both give control).
-    [[nodiscard]] static QString pairLink(const QString& host, uint16_t port, const QString& token,
-                                          const QString& fingerprint, const Tunnel& tunnel = {});
+    /// Asks the core for a pair secret and shows the code, or why there is none
+    static void request(IpcClient* ipc, const QString& token, QWidget* parent);
 
-private:
-    void refresh();
-
-    QString m_host;
-    uint16_t m_port = 0;
-    QString m_token;
-    QString m_fingerprint;
-    Tunnel m_tunnel;
-    QLabel* m_qrLabel = nullptr;
-    QLineEdit* m_linkEdit = nullptr;
-    QCheckBox* m_tokenCheck = nullptr;
+    /// qdonkey://pair?n=&ps=&f=&s=&l=&t= ; empty values left out
+    [[nodiscard]] static QString pairLink(const QString& token, const Tunnel& tunnel);
+    /// At most @p max of @p seeds, both address families when there are both
+    [[nodiscard]] static QStringList pickSeeds(const QStringList& seeds, int max);
 };
 
 } // namespace eMule

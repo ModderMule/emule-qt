@@ -46,6 +46,20 @@ std::optional<SearchType> resolveAutomaticSearchType(const AutoSearchState& stat
     return preferServer ? SearchType::Ed2kServer : SearchType::Kademlia;
 }
 
+std::optional<SearchType> resolveAllNetworksSearchType(const AutoSearchState& state, bool ed2kUsable, bool ed3kUsable,
+                                                       bool indexersAlone)
+{
+    if (ed2kUsable && (state.serverConnected || (state.kadConnected && state.serverCount > 0)))
+        return SearchType::Ed2kGlobal;
+    if (state.kadConnected && !state.hashTerm)
+        return SearchType::Kademlia;
+    if (ed3kUsable && !state.hashTerm)
+        return SearchType::Ed3k;
+    if (indexersAlone && !state.hashTerm)
+        return SearchType::UsenetIndexer;
+    return std::nullopt;
+}
+
 // ---------------------------------------------------------------------------
 // Persistence — partial serialization for search tab state
 // ---------------------------------------------------------------------------

@@ -25,6 +25,9 @@ class UpDownClient;
 // Friend-specific tag IDs (matching MFC FF_NAME / FF_KADID)
 inline constexpr uint8 kFriendTagName  = 0x01;
 inline constexpr uint8 kFriendTagKadID = 0x02;
+/// Longest name the user can give a friend (both networks)
+inline constexpr int kFriendNameMax = 64;
+inline constexpr uint8 kFriendTagAlias = 0x80;   ///< ours: the user's name for it; MFC skips it
 
 /// Where a connection attempt to this friend currently stands.
 /// MFC EFriendConnectState (srchybrid/Friend.h:24-29).
@@ -81,8 +84,11 @@ public:
     [[nodiscard]] const std::array<uint8, 16>& kadID() const { return m_kadID; }
     void setKadID(const uint8* id);
 
-    [[nodiscard]] QString name() const { return m_name; }
+    /// The user's name for this friend, else the one it says
+    [[nodiscard]] QString name() const { return m_alias.isEmpty() ? m_name : m_alias; }
     void setName(const QString& name) { m_name = name; }
+    /// A name that a hello of the friend does not replace; empty: its own again
+    void setAlias(const QString& alias) { m_alias = alias; }
 
     [[nodiscard]] const Address& lastUsedAddress() const { return m_lastUsedAddress; }
     void setLastUsedAddress(const Address& addr) { m_lastUsedAddress = addr; }
@@ -182,6 +188,7 @@ private:
     std::array<uint8, 16> m_userHash{};
     std::array<uint8, 16> m_kadID{};
     QString m_name;
+    QString m_alias;
     Address m_lastUsedAddress;
     uint16 m_lastUsedPort = 0;
     std::time_t m_lastSeen = 0;

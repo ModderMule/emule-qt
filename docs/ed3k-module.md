@@ -152,6 +152,8 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `lan` | `false` | IPC/REST `ed3kLan`: LAN discovery (`Ed3kLan`). A change restarts the node |
 | `forceOpen` | `false` | IPC/REST `ed3kForceOpen`: the operator declares the node open in both families, `ROUTER` without reach tests (Protocol.md §9.2 "The first nodes of a network"). Seed nodes only. A change restarts the node |
 | `playFewRanges` | `true` | YAML only, no GUI. While a player waits on a download (preview, seeking): per source only about its rate × 0.5–1.5 s in block requests (longer as the download rate nears the media rate, read from the container header; 0.75 s when not known), 2 to the normal depth, so a seek doesn't wait behind 16 ranges asked before it (Protocol.md §12.6). Off: the normal depth |
+| `roomGateway` | `false` | IPC/REST `ed3kRoomGateway`: serve as a room gateway (gateway.md) for phones in chat-only mode (`Ed3kSession::setRoomGateway`, `GATEWAY` in the Hello) with packmule's default limits: 16 rooms per account, 20 posts a minute, 1,024 rooms, 512 MiB of posts. Live both ways, no node restart; off drops the accounts and `gateway.dat`. Needs the `room` extension and a UDP port others reach. The core's own rooms and held ones may overlap: joining or leaving a held room keeps the phones' holds. GUI: Options → ed3k → Extended → Rooms |
+| `roomGatewayPuzzleBits` | `10` | IPC/REST `ed3kRoomGatewayPuzzleBits`, 0–16: the Argon2id puzzle (gateway.md §1.1) a new account solves once; the gateway sets it, the phone is told the bits. A try is 64 MiB, about 25 ms on an M3 Max, 2^bits tries on average: 10 = 26 s, 13 (packmule's and `packmule-node`'s default) = 3.5 min. 0 = none. Live, accounts stay. GUI: next to `roomGateway` |
 | `autoIndexNode` | `false` | IPC/REST `ed3kAutoIndexNode`: the index node the connected eD2K server names (ST_ED3K, ed2k-signals.md §3) is dialled; one of a server only listed (UDP description reply) is noted on its row, never dialled (#326). It is dropped when the eD2K session ends or moves to another server (`ServerConnect::setIndexLink`). Switch: `Ed3kSession::setAutoIndexNodes`; off: only kept. Both live, no node restart; off keeps an index node already connected. The server list's Disconnect of that server drops it (`Ed3kSession::removeIndexLink`, packmule `ed3k_remove_index_node`); the next index node of the list is dialled only with auto connect on. By hand, also with the switch off: connected to an eD2K server that names none, *Connect to ed3k* in the menu of a server naming one makes it the second connection (`ConnectToServer` with `indexNode`, `Ed3kSession::connectIndexLink`); eD2K stays, the index node before is dropped. *Connect To* or a double click moves both, eD2K and ed3k, to that server. It outlives the eD2K session, until Disconnect, another pick, or auto connect dialling a new server's own. A server naming a connected index node is shown like the connected eD2K server (colour, bold), so two rows may be marked. Docker test: `ed3knet.py --index`. GUI: Options → ed3k → Extended → Connection |
 | `nodeLists` | `[]` | IPC/REST `ed3kNodeLists` (links separated by spaces): node list sources as `ed3k:nodes?url=…&key=…` links (`Ed3kBootstrap`); empty = the emule-qt.org list (`kDefaultEd3kNodeList`, made by `scripts/publish-ed3k-nodes.sh`); a source the user said yes to is added. No restart |
 | `declineUrls` | `[]` | YAML only; set by the Declined records dialog (`SetEd3kDeclined` 1209): URLs of shared decline lists (declined-records.md §2 "Shared lists": the operator's choice, never on by default), fetched at start, on a change and every 24 h, cached as `decline-url-<n>.txt`, merged with `decline.txt` (see "Declined records"). No restart |
@@ -180,6 +182,7 @@ The port is mapped as `PortMapPurpose::Ed3kUdp` while `ed3kEnabled`.
 | `sets.dat` | `ED3K_STATE_SETS` | on `StateChanged` and at stop |
 | `friend.dat` | friend state | on `FriendChanged` and at stop |
 | `rooms.dat`, `names.dat`, `paid.dat` | `ED3K_STATE_ROOMS` (secret: generation keys), `_NAMES`, `_PAID` | on `StateChanged` and at stop |
+| `gateway.dat` | `ED3K_STATE_GATEWAY`: a room gateway's accounts, the rooms held for them (`k`, never `s`) and delegations; a secret, 0600. Removed when `ed3k.roomGateway` goes off | every 10 min with `rooms.dat` while serving, at stop |
 | `filter.dat` | `filterExportState` | on `FilterChanged` and at stop |
 | `hops.dat` | `hopsExportState` (the entry hops) | at stop |
 | `bootstrap.dat` | the start of the last first contact from node lists (u64 LE, `BootstrapStarted`) | on `BootstrapStarted` |
@@ -1718,6 +1721,32 @@ candidate job finds the torrent in the open search results at once. The pref is 
   into an ed3k row whose MD4 is unknown (a known one: the eD2K row is another file, or the download's own
   join), not with `disableEd2k`. Tooltip lists eD2K and torrent twins. A merged eD2K row takes no twins.
 - Usenet, hoster and web rows never merge: no candidates of those networks.
+- **2026-12-26:** an ed3k row whose MD4 is known takes the eD2K row of that MD4 (was: stayed apart). Merged
+  rows are child rows of theirs (`linkedRows`), hidden with their network's "show" box. Availability = sum,
+  tooltip per network. "Complete files only" and the filter box see merged rows (was: a row without a complete
+  eD2K source went though its torrent had seeders). Check box "Merge networks" (`UiState::searchMergeNetworks`,
+  default on) beside the prefs above. A row that may feed a running download says so
+  (`DownloadListModel::candidateTarget`, the candidate rule).
+
+**Method "All Networks"** (`SearchType::AllNetworks` = 12, REST `allNetworks`): servers + Kad + ed3k at once in
+one list, plus the ticked catalogues (REST: all three without `alsoAsk`). The search it waits for:
+`resolveAllNetworksSearchType` (global while a server or Kad is up, else Kad, else ed3k). ed3k not while hiding.
+Configured indexers too (`IndexerBlend`): newznab with the Usenet box, torznab with the torrent box (REST:
+`alsoAsk`). Rows are meta rows with `MetaInfo::indexerResult`; `fetchMetaRow` gets the file from the server that
+listed it, else the indexer. A row only an indexer has is not merged and never a candidate file (private
+trackers). With no network up or coming, the indexers alone answer. "Automatic" and the core's own searches never
+ask them. Tab icon of "Automatic": its own with Merge networks on, else the network used.
+
+**Transfers, "Show all downloads"** (`UiState::transfersAllNetworks`, default off; GetEd3kDownloads field 1):
+torrent, Usenet and hoster jobs as rows too (`SingleTransfer::appendRows`). A view only: windows stay, nothing is
+paused, works with ed3k off. A network in single transfer mode is always listed, all its jobs (was: joined ones
+and finished torrents only). Hidden when every enabled network is in the mode (`TransferPanel::hasOtherNetworks`).
+Details and Preview go to the network's own panel.
+
+**Transfers, rows that are no source** (`info` in GetDownloadSources, `DownloadInsight::withInfo`): `network`
+(per network, with two or more), `lookup` (`Ed3kCandidates::lookupOf`), `dropped` (`droppedOf`: the last 5,
+kept in `candidates.json` with the reason). "Why Is This Slow?": IPC `GetDownloadInsight` (125) →
+`diagnoseDownload` (`utils/DownloadDiagnosis`, pure), polled every 3 s by the dialog.
 
 Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup; a
 torrent's set search) → open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k and torrent ones) →

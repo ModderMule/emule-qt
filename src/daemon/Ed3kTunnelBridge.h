@@ -45,7 +45,9 @@ void setSession(ed3k::Ed3kSession* session, ed3k::Ed3kFriends* friends = nullptr
 
 /// Fields for GetIpcIdentity: tunnel (bool), nodeId (hex), endpoints ["ip:port"], relays
 /// ["<node hex>@ip:port"], udpPort, friendLink (ed3k:friend, the node key), seeds (Kad
-/// contacts, as relays); with @p pair also pairSecret (hex, 10 min, one use).
+/// contacts, as relays), lan (this machine's private "ip:port"s); with @p pair also pairSecret
+/// (hex, 10 min, one use) and pairLink (an open ed3k:friend link, friend.md §2: a phone not paired
+/// yet finds the core in Kad by it; taken back once no pair secret is out).
 [[nodiscard]] QCborMap identity(bool pair);
 
 /// The pair proof a phone sends: HMAC-SHA256(secret, "qdonkey-pair" || node ID, 16 bytes).

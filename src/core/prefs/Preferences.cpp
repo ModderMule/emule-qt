@@ -1047,6 +1047,8 @@ struct Preferences::Data {
     int ed3kDeletedFileDays = 365;        // deleted volumes' ALIAS records kept out (alias.md §3)
     bool ed3kRoomHistoryStore = true;     // recent room posts kept on disk across restarts
     int ed3kRoomHistoryMax = 5000;        // posts kept per room (memory + disk)
+    bool ed3kRoomGateway = false;         // chat rooms held for phones (gateway.md)
+    int ed3kRoomGatewayPuzzleBits = Preferences::kDefaultEd3kGatewayPuzzleBits;   // new accounts; 0 = none
     int ed3kRoomMediaCacheMiB = 200;      // room media disk cache
     int ed3kRoomMediaPerHour = 60;        // media fetched by itself per room and hour
     bool ed3kJointDownloads = true;    // eD2K downloads from ed3k too (§14.4)
@@ -3233,6 +3235,13 @@ void Preferences::setEd3kShareUsenetPosts(bool val) { set(&Data::ed3kShareUsenet
 bool Preferences::ed3kArchiveContents() const { return get(&Data::ed3kArchiveContents); }
 bool Preferences::ed3kLanUnlimited() const { return get(&Data::ed3kLanUnlimited); }
 void Preferences::setEd3kLanUnlimited(bool val) { set(&Data::ed3kLanUnlimited, val); }
+bool Preferences::ed3kRoomGateway() const { return get(&Data::ed3kRoomGateway); }
+void Preferences::setEd3kRoomGateway(bool val) { set(&Data::ed3kRoomGateway, val); }
+int Preferences::ed3kRoomGatewayPuzzleBits() const { return get(&Data::ed3kRoomGatewayPuzzleBits); }
+void Preferences::setEd3kRoomGatewayPuzzleBits(int val)
+{
+    set(&Data::ed3kRoomGatewayPuzzleBits, std::clamp(val, 0, kMaxEd3kGatewayPuzzleBits));
+}
 void Preferences::setEd3kArchiveContents(bool val) { set(&Data::ed3kArchiveContents, val); }
 bool Preferences::ed3kAnonEd2k() const { return get(&Data::ed3kAnonEd2k); }
 void Preferences::setEd3kAnonEd2k(bool val) { set(&Data::ed3kAnonEd2k, val); }
@@ -5415,6 +5424,8 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kShareUsenetPosts"), ed3kShareUsenetPosts());
     prefs.insert(QStringLiteral("ed3kArchiveContents"), ed3kArchiveContents());
     prefs.insert(QStringLiteral("ed3kLanUnlimited"), ed3kLanUnlimited());
+    prefs.insert(QStringLiteral("ed3kRoomGateway"), ed3kRoomGateway());
+    prefs.insert(QStringLiteral("ed3kRoomGatewayPuzzleBits"), static_cast<qint64>(ed3kRoomGatewayPuzzleBits()));
     prefs.insert(QStringLiteral("ed3kOwnSetsWatch"), ed3kOwnSetsWatch());
     prefs.insert(QStringLiteral("ed3kAnonEd2k"), ed3kAnonEd2k());
     prefs.insert(QStringLiteral("ed3kAnonTorrent"), ed3kAnonTorrent());
@@ -5935,6 +5946,9 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->chatRoomPrivateMessages = p.value(QStringLiteral("chatRoomPrivateMessages")).toBool(false);
     m_data->ed3kRoomHistoryMax = static_cast<int>(std::clamp<qint64>(
         p.value(QStringLiteral("ed3kRoomHistoryMax")).toInteger(5000), kMinEd3kRoomHistoryMax, kMaxEd3kRoomHistoryMax));
+    m_data->ed3kRoomGateway = p.value(QStringLiteral("ed3kRoomGateway")).toBool(false);
+    m_data->ed3kRoomGatewayPuzzleBits = static_cast<int>(std::clamp<qint64>(
+        p.value(QStringLiteral("ed3kRoomGatewayPuzzleBits")).toInteger(kDefaultEd3kGatewayPuzzleBits), 0, kMaxEd3kGatewayPuzzleBits));
     m_data->ed3kJointDownloads = p.value(QStringLiteral("ed3kJointDownloads")).toBool(true);
     m_data->ed3kCandidates = p.value(QStringLiteral("ed3kCandidates")).toBool(true);
     m_data->ed3kShareUsenetPosts = p.value(QStringLiteral("ed3kShareUsenetPosts")).toBool(true);
@@ -7635,6 +7649,9 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kShareUsenetPosts = e3["shareUsenetPosts"].as<bool>(m_data->ed3kShareUsenetPosts);
             m_data->ed3kArchiveContents = e3["archiveContents"].as<bool>(m_data->ed3kArchiveContents);
             m_data->ed3kLanUnlimited = e3["lanUnlimited"].as<bool>(m_data->ed3kLanUnlimited);
+            m_data->ed3kRoomGateway = e3["roomGateway"].as<bool>(m_data->ed3kRoomGateway);
+            m_data->ed3kRoomGatewayPuzzleBits = std::clamp(e3["roomGatewayPuzzleBits"].as<int>(m_data->ed3kRoomGatewayPuzzleBits),
+                                                           0, kMaxEd3kGatewayPuzzleBits);
             m_data->ed3kOwnSetsWatch = e3["ownSetsWatch"].as<bool>(m_data->ed3kOwnSetsWatch);
             m_data->ed3kAnonEd2k = e3["anonEd2k"].as<bool>(m_data->ed3kAnonEd2k);
             m_data->ed3kAnonTorrent = e3["anonTorrent"].as<bool>(m_data->ed3kAnonTorrent);
@@ -9392,6 +9409,8 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "shareUsenetPosts" << YAML::Value << m_data->ed3kShareUsenetPosts;
     out << YAML::Key << "archiveContents" << YAML::Value << m_data->ed3kArchiveContents;
     out << YAML::Key << "lanUnlimited" << YAML::Value << m_data->ed3kLanUnlimited;
+    out << YAML::Key << "roomGateway" << YAML::Value << m_data->ed3kRoomGateway;
+    out << YAML::Key << "roomGatewayPuzzleBits" << YAML::Value << m_data->ed3kRoomGatewayPuzzleBits;
     out << YAML::Key << "ownSetsWatch" << YAML::Value << m_data->ed3kOwnSetsWatch;
     out << YAML::Key << "anonEd2k" << YAML::Value << m_data->ed3kAnonEd2k;
     out << YAML::Key << "anonTorrent" << YAML::Value << m_data->ed3kAnonTorrent;

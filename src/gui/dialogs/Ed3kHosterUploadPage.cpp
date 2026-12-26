@@ -10,6 +10,7 @@
 #include "app/IpcClient.h"
 #include "prefs/Preferences.h"
 #include "utils/Appearance.h"
+#include "utils/FileTypeIcons.h"
 
 #include <QCborArray>
 #include <QCheckBox>
@@ -368,6 +369,7 @@ void Ed3kHosterUploadPage::fillHosts(const QStringList& chosen)
     QStringList usable;
     QStringList locked;
     QStringList matched;
+    QStringList videoOnly, manualOnly;   // names as listed
     for (const QCborValue& v : std::as_const(m_catalogue)) {
         const QCborMap h = v.toMap();
         const QString host = h.value(QStringLiteral("host")).toString();
@@ -386,7 +388,20 @@ void Ed3kHosterUploadPage::fillHosts(const QStringList& chosen)
             usable.append(host);
         else
             locked.append(host);
+        if (h.value(QStringLiteral("videoOnly")).toBool())
+            videoOnly.append(account.isEmpty() ? host : account);
+        if (h.value(QStringLiteral("manualOnly")).toBool())
+            manualOnly.append(account.isEmpty() ? host : account);
     }
+    const auto mark = [&videoOnly, &manualOnly](QListWidgetItem* item, const QString& name) {
+        if (videoOnly.contains(name)) {
+            item->setIcon(fileTypeIcon(QStringLiteral("Video")));
+            item->setToolTip(tr("Takes video files only and re-encodes them. Only uploads you start yourself go there: the "
+                                "file as it is, its link is not published. Automatic uploads skip this hoster."));
+        } else if (manualOnly.contains(name)) {
+            item->setToolTip(tr("Only uploads you start yourself go there. Automatic uploads skip this hoster."));
+        }
+    };
     // accounts lockerup does not know (or before the core answered)
     for (const QString& a : std::as_const(m_accounts))
         if (!matched.contains(a) && !usable.contains(a))
@@ -408,10 +423,12 @@ void Ed3kHosterUploadPage::fillHosts(const QStringList& chosen)
         item->setData(kNameRole, h);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(chosen.contains(h) ? Qt::Checked : Qt::Unchecked);
+        mark(item, h);
     }
     for (const QString& h : std::as_const(locked)) {
         auto* item = new QListWidgetItem(tr("%1 (needs an account)").arg(h), m_hostsList);
         item->setFlags(Qt::NoItemFlags);
+        mark(item, h);
     }
     if (order.isEmpty() && locked.isEmpty()) {
         auto* item = new QListWidgetItem(tr("No hoster account yet: add one under Options › ed3k › Hoster."), m_hostsList);

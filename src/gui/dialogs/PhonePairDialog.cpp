@@ -4,11 +4,16 @@
 
 #include "dialogs/PhonePairDialog.h"
 
+#include "app/IpcClient.h"
+#include "IpcMessage.h"
+#include "IpcProtocol.h"
+#include "utils/AsyncMessageBox.h"
 #include "utils/DialogSizing.h"
 #include "utils/qrcodegen/qrcodegen.hpp"
 
 #include <QApplication>
-#include <QCheckBox>
+#include <QCborArray>
+#include <QCborMap>
 #include <QClipboard>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
@@ -16,9 +21,13 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPixmap>
+#include <QPointer>
 #include <QPushButton>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace eMule {
 
@@ -42,107 +51,138 @@ QImage qrImage(const QString& text, int scale)
 
 } // namespace
 
-PhonePairDialog::PhonePairDialog(const QString& host, uint16_t port, const QString& token,
-                                 const QString& fingerprint, const Tunnel& tunnel, QWidget* parent)
+PhonePairTunnel PhonePairTunnel::fromIdentity(const QCborMap& m)
+{
+    PhonePairTunnel t;
+    if (!m.value(QStringLiteral("tunnel")).toBool())
+        return t;
+    const auto list = [&m](const QString& key) {
+        QStringList out;
+        for (const QCborValue& v : m.value(key).toArray())
+            out.append(v.toString());
+        return out;
+    };
+    t.nodeId = m.value(QStringLiteral("nodeId")).toString();
+    t.pairSecret = m.value(QStringLiteral("pairSecret")).toString();
+    t.friendLink = m.value(QStringLiteral("pairLink")).toString();
+    t.seeds = list(QStringLiteral("seeds"));
+    t.lan = list(QStringLiteral("lan"));
+    t.published = !t.seeds.isEmpty()
+        && (!m.value(QStringLiteral("endpoints")).toArray().isEmpty() || !m.value(QStringLiteral("relays")).toArray().isEmpty());
+    return t;
+}
+
+bool PhonePairTunnel::isValid() const
+{
+    return !nodeId.isEmpty() && !pairSecret.isEmpty() && !friendLink.isEmpty();
+}
+
+PhonePairDialog::PhonePairDialog(const QString& token, const Tunnel& tunnel, QWidget* parent)
     : RememberedSizeDialog(parent)
-    , m_host(host)
-    , m_port(port)
-    , m_token(token)
-    , m_fingerprint(fingerprint)
-    , m_tunnel(tunnel)
 {
     setWindowTitle(tr("Pair Phone"));
     auto* layout = new QVBoxLayout(this);
 
-    auto* header = new QLabel(
-        m_tunnel.nodeId.isEmpty()
-            ? tr("Scan this code with the qDonkey app, or send the link to the phone. The phone "
-                 "must reach this address: same network, a VPN such as Tailscale, or a forwarded port.")
-            : tr("Scan this code with the qDonkey app, or send the link to the phone. On the same "
-                 "network the phone connects directly; elsewhere it goes through ed3k, without a "
-                 "forwarded port or a VPN. The code pairs one phone and is valid for 10 minutes."),
-        this);
-    header->setWordWrap(true);
-    DialogSizing::enableHeightForWidth(header);
-    layout->addWidget(header);
+    const auto addText = [this, layout](const QString& text, bool note) {
+        auto* label = new QLabel(text, this);
+        label->setWordWrap(true);
+        if (note)
+            label->setStyleSheet(QStringLiteral("color: gray; font-style: italic;"));
+        DialogSizing::enableHeightForWidth(label);
+        layout->addWidget(label);
+    };
+    addText(tr("Scan this code with the qDonkey app, or send the link to the phone. The phone finds "
+               "this core through the ed3k network, at home and elsewhere, without a fixed address, a "
+               "forwarded port or a VPN. The code pairs one phone and is valid for 10 minutes."), false);
 
-    m_qrLabel = new QLabel(this);
-    m_qrLabel->setAlignment(Qt::AlignCenter);
-    layout->addWidget(m_qrLabel, 1);
-
-    m_tokenCheck = new QCheckBox(tr("Include core token"), this);
-    m_tokenCheck->setToolTip(tr("Whoever scans the code then has full control of the core. "
-                                "When off, the app asks for the token."));
-    m_tokenCheck->setChecked(!m_token.isEmpty());
-    m_tokenCheck->setEnabled(!m_token.isEmpty());
-    layout->addWidget(m_tokenCheck);
+    const QString link = pairLink(token, tunnel);
+    auto* qrLabel = new QLabel(this);
+    qrLabel->setAlignment(Qt::AlignCenter);
+    // a longer link has more modules: keep the code about the same size
+    qrLabel->setPixmap(QPixmap::fromImage(qrImage(link, link.size() > 200 ? 4 : 6)));
+    layout->addWidget(qrLabel, 1);
 
     auto* linkRow = new QHBoxLayout;
-    m_linkEdit = new QLineEdit(this);
-    m_linkEdit->setReadOnly(true);
+    auto* linkEdit = new QLineEdit(link, this);
+    linkEdit->setReadOnly(true);
+    linkEdit->setCursorPosition(0);
     auto* copyBtn = new QPushButton(tr("Copy Link"), this);
-    linkRow->addWidget(m_linkEdit, 1);
+    linkRow->addWidget(linkEdit, 1);
     linkRow->addWidget(copyBtn);
     layout->addLayout(linkRow);
 
-    if (m_fingerprint.isEmpty()) {
-        auto* note = new QLabel(tr("The core's certificate is unknown here: the app trusts the "
-                                   "first one it sees."), this);
-        note->setWordWrap(true);
-        note->setStyleSheet(QStringLiteral("color: gray; font-style: italic;"));
-        DialogSizing::enableHeightForWidth(note);
-        layout->addWidget(note);
-    }
+    addText(tr("Whoever scans the code has full control of the core."), true);
+    if (!tunnel.published)
+        addText(tr("The core cannot be found through the ed3k network yet. Until it can, only a phone "
+                   "on the same network can pair."), true);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     layout->addWidget(buttons);
 
-    connect(m_tokenCheck, &QCheckBox::toggled, this, &PhonePairDialog::refresh);
-    connect(copyBtn, &QPushButton::clicked, this,
-            [this] { QApplication::clipboard()->setText(m_linkEdit->text()); });
+    connect(copyBtn, &QPushButton::clicked, this, [link] { QApplication::clipboard()->setText(link); });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    refresh();
-    DialogSizing::applySize(this, QSize(380, 480), QSize(420, 540));
+    DialogSizing::applySize(this, QSize(420, 540), QSize(460, 600));
 }
 
-QString PhonePairDialog::pairLink(const QString& host, uint16_t port, const QString& token,
-                                  const QString& fingerprint, const Tunnel& tunnel)
+void PhonePairDialog::request(IpcClient* ipc, const QString& token, QWidget* parent)
 {
-    // each value percent-encoded by hand: a token may hold & = + %
-    const auto item = [](QLatin1StringView key, const QString& value) -> QString {
-        return key + u'=' + QString::fromLatin1(QUrl::toPercentEncoding(value));
-    };
-    QStringList items{item(QLatin1StringView("h"), host),
-                      item(QLatin1StringView("p"), QString::number(port))};
-    if (!fingerprint.isEmpty())
-        items.append(item(QLatin1StringView("fp"), QString(fingerprint).remove(u':').toLower()));
-    if (!token.isEmpty())
-        items.append(item(QLatin1StringView("t"), token));
-    if (!tunnel.nodeId.isEmpty()) {
-        items.append(item(QLatin1StringView("n"), tunnel.nodeId.toLower()));
-        if (!token.isEmpty() && !tunnel.pairSecret.isEmpty())
-            items.append(item(QLatin1StringView("ps"), tunnel.pairSecret.toLower()));
-        if (tunnel.udpPort != 0)
-            items.append(item(QLatin1StringView("u"), QString::number(tunnel.udpPort)));
-        if (!tunnel.endpoints.isEmpty())
-            items.append(item(QLatin1StringView("e"), tunnel.endpoints.join(u',')));
-        if (!tunnel.relays.isEmpty())
-            items.append(item(QLatin1StringView("r"), tunnel.relays.join(u',')));
+    if (!ipc || !ipc->isConnected() || token.isEmpty()) {
+        AsyncMessageBox::warning(parent, tr("Pair Phone"),
+                                 token.isEmpty() ? tr("The core's token is not known here.")
+                                                 : tr("Not connected to the core."));
+        return;
     }
+    Ipc::IpcMessage req(Ipc::IpcMsgType::GetIpcIdentity);
+    req.append(true);
+    ipc->sendRequest(std::move(req), [parent = QPointer(parent), token](const Ipc::IpcMessage& resp) {
+        if (!parent)
+            return;
+        if (!resp.isValid() || !resp.fieldBool(0)) {
+            AsyncMessageBox::warning(parent, tr("Pair Phone"), tr("The core did not answer."));
+            return;
+        }
+        const Tunnel tunnel = Tunnel::fromIdentity(resp.fieldMap(1));
+        if (!tunnel.isValid()) {
+            AsyncMessageBox::warning(parent, tr("Pair Phone"),
+                                     tr("The phone finds this core through the ed3k network, and ed3k is not "
+                                        "running on the core or its friends extension is off.\n\n"
+                                        "Turn it on in the ed3k options, connect, and try again."));
+            return;
+        }
+        // not inside the reply: the dialog runs its own event loop
+        QTimer::singleShot(0, parent, [parent, token, tunnel] {
+            PhonePairDialog dlg(token, tunnel, parent);
+            dlg.exec();
+        });
+    });
+}
+
+QString PhonePairDialog::pairLink(const QString& token, const Tunnel& tunnel)
+{
+    QStringList items;
+    // each value percent-encoded by hand: a token may hold & = + %
+    const auto add = [&items](QLatin1StringView key, const QString& value) {
+        if (!value.isEmpty())
+            items.append(key + u'=' + QString::fromLatin1(QUrl::toPercentEncoding(value, ":@,")));
+    };
+    add(QLatin1StringView("n"), tunnel.nodeId.toLower());
+    add(QLatin1StringView("ps"), tunnel.pairSecret.toLower());
+    add(QLatin1StringView("f"), tunnel.friendLink);
+    add(QLatin1StringView("s"), pickSeeds(tunnel.seeds, 4).join(u','));
+    add(QLatin1StringView("l"), tunnel.lan.join(u','));
+    add(QLatin1StringView("t"), token);
     return QStringLiteral("qdonkey://pair?") + items.join(u'&');
 }
 
-// ---------------------------------------------------------------------------
-// Private
-// ---------------------------------------------------------------------------
-
-void PhonePairDialog::refresh()
+QStringList PhonePairDialog::pickSeeds(const QStringList& seeds, int max)
 {
-    const QString link = pairLink(m_host, m_port, m_tokenCheck->isChecked() ? m_token : QString{},
-                                  m_fingerprint, m_tunnel);
-    m_linkEdit->setText(link);
-    // a longer link has more modules: keep the code about the same size
-    m_qrLabel->setPixmap(QPixmap::fromImage(qrImage(link, link.size() > 200 ? 4 : 6)));
+    // "<node>@[v6]:port": one of them is enough next to IPv4, which every phone network has
+    QStringList v4, v6;
+    for (const QString& s : seeds)
+        (s.contains(u'[') ? v6 : v4).append(s);
+    const qsizetype keep6 = v4.isEmpty() ? max : std::max<qsizetype>(max - v4.size(), 1);
+    const QStringList six = v6.first(std::min(v6.size(), keep6));
+    return v4.first(std::min<qsizetype>(v4.size(), max - six.size())) + six;
 }
 
 } // namespace eMule

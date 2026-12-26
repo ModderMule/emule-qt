@@ -396,6 +396,22 @@ void Ed3kSearch::cancelMetaSearch(uint32 searchID)
     m_runs.erase(it);
 }
 
+void Ed3kSearch::startBlendedSearch(uint32 searchID, SearchType type, const SearchParams& params,
+                                    const enodemeta::pb::SearchRequest& request, std::vector<MetaSearchCandidate> candidates)
+{
+    // the same words go out in the open beside it
+    if (!m_session.engine() || m_session.hide().keyForUse() == ::ed3k::KeyKind::Anon)
+        return;
+    m_blended.insert(searchID);
+    startMetaSearch(searchID, type, params, request, std::move(candidates));
+}
+
+void Ed3kSearch::cancelBlendedSearches(uint32 searchID)
+{
+    if (m_blended.erase(searchID) > 0)
+        cancelMetaSearch(searchID);
+}
+
 // ---------------------------------------------------------------------------
 // private
 // ---------------------------------------------------------------------------
@@ -547,6 +563,13 @@ void Ed3kSearch::finish(uint32 searchID, const QString& error)
         return;   // cancelled
     m_lookups.erase(it->second.lookup);
     m_runs.erase(it);
+    report(searchID, error);
+}
+
+void Ed3kSearch::report(uint32 searchID, const QString& error)
+{
+    if (m_blended.erase(searchID) > 0)
+        return;
     if (m_finished)
         m_finished(searchID, error);
     else if (theApp.searchList)
@@ -555,12 +578,7 @@ void Ed3kSearch::finish(uint32 searchID, const QString& error)
 
 void Ed3kSearch::finishLater(uint32 searchID, const QString& error)
 {
-    QTimer::singleShot(0, this, [this, searchID, error] {
-        if (m_finished)
-            m_finished(searchID, error);
-        else if (theApp.searchList)
-            theApp.searchList->queue().onMetaSearchFinished(searchID, error);
-    });
+    QTimer::singleShot(0, this, [this, searchID, error] { report(searchID, error); });
 }
 
 void Ed3kSearch::onChannelFile(uint32 searchID, std::unique_ptr<SearchFile> row, const std::optional<QByteArray>& file)

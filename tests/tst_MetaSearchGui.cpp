@@ -99,6 +99,8 @@ private slots:
     void completeOnlyHidesIncompleteFiles();
     void ed2kAndTorrentRowsOfOneFileAreOneRow();
     void ed3kRowTakesTorrentAndEd2kTwins();
+    void mergedRowsCountFilterAndShowAsChildren();
+    void sameMd4IsOneRow();
     void webAndContainerRows();
     void webLinksDialog_longNamesLeaveStatusInView();   // first: needs no saved column layout
     void webLinksDialog_keepsColumnLayout();
@@ -514,6 +516,122 @@ void tst_MetaSearchGui::ed2kAndTorrentRowsOfOneFileAreOneRow()
     thePrefs.setEd3kEnabled(ed3k);
     thePrefs.setBtEnabled(bt);
     thePrefs.setEd3kCandidates(cand);
+}
+
+// one row for a file of several networks: its sources, the "complete only" box, the filter
+// box and the network boxes see the rows merged into it
+void tst_MetaSearchGui::mergedRowsCountFilterAndShowAsChildren()
+{
+    const bool ed3k = thePrefs.ed3kEnabled(), bt = thePrefs.btEnabled(), cand = thePrefs.ed3kCandidates();
+    const auto restore = qScopeGuard([&] {
+        thePrefs.setEd3kEnabled(ed3k);
+        thePrefs.setBtEnabled(bt);
+        thePrefs.setEd3kCandidates(cand);
+    });
+    thePrefs.setEd3kEnabled(true);
+    thePrefs.setBtEnabled(true);
+    thePrefs.setEd3kCandidates(true);
+    std::vector<SearchResultRow> rows;
+    rows.push_back(row(QStringLiteral("Some Movie 2026.mkv"), 0));
+    rows.back().hash = QString(32, u'A');
+    rows.back().fileSize = 700'000'000;
+    rows.back().sourceCount = 5;
+    rows.back().completeSourceCount = 0;   // nobody has all of it on eD2K
+    rows.push_back(row(QStringLiteral("some.movie.2026.1080p.mkv"), 1));
+    rows.back().hash = QString(32, u'B');
+    rows.back().fileSize = 700'000'000;
+    rows.back().sourceCount = 7;
+    rows.back().completeSourceCount = 7;
+
+    SearchResultsModel model;
+    model.setResults(rows);
+    SearchResultsProxy proxy;
+    proxy.setSourceModel(&model);
+    QCOMPARE(proxy.rowCount(), 1);
+    const QModelIndex top = proxy.index(0, 0);
+    // the merged row is listed below it, and acts on itself
+    QCOMPARE(proxy.rowCount(top), 1);
+    const SearchResultRef child = model.resultAt(proxy.mapToSource(proxy.index(0, 0, top)));
+    QVERIFY(child);
+    QCOMPARE(child.row->hash, rows[1].hash);
+    // Availability: both together
+    const QModelIndex sources = model.index(0, SearchResultsModel::ColAvailability);
+    QCOMPARE(sources.data(Qt::UserRole).toLongLong(), 12);
+    QVERIFY(!sources.data(Qt::ToolTipRole).toString().isEmpty());
+
+    // only an indexer has the torrent (may be a private tracker's): no candidate file, a row of its own
+    {
+        auto own = rows;
+        own[1].metaIndexerResult = QStringLiteral("fake/1");
+        SearchResultsModel m;
+        m.setResults(own);
+        QVERIFY(m.twinsOf(*m.resultAt(0)).empty());
+        QCOMPARE(m.index(1, SearchResultsModel::ColNetworks).data(SearchResultsModel::FilterRole).toString(), QStringLiteral("Torrent (Indexer)"));
+        own[1].metaServers = QCborArray{QCborArray{1, 4661}};   // a server lists it too
+        m.setResults(own);
+        QCOMPARE(m.twinsOf(*m.resultAt(0)).size(), std::size_t(1));
+        QCOMPARE(m.index(1, SearchResultsModel::ColNetworks).data(SearchResultsModel::FilterRole).toString(), QStringLiteral("Torrent (Indexer), Torrent (Server)"));
+    }
+
+    // no complete eD2K source, but the torrent has seeders: stays
+    proxy.setNetworkFilter({.completeOnly = true});
+    QCOMPARE(proxy.rowCount(), 1);
+    // without the torrent it goes
+    model.setResults({rows[0]});
+    QCOMPARE(proxy.rowCount(), 0);
+    model.setResults(rows);
+    proxy.setNetworkFilter({});
+    // torrents not shown: the row stays, its torrent child goes
+    proxy.setNetworkFilter({.torrent = false});
+    QCOMPARE(proxy.rowCount(), 1);
+    QCOMPARE(proxy.rowCount(proxy.index(0, 0)), 0);
+    proxy.setNetworkFilter({});
+    QCOMPARE(proxy.rowCount(proxy.index(0, 0)), 1);
+
+    // the filter box finds the merged row's name
+    proxy.setTextFilter({QStringLiteral("1080p")}, SearchResultsModel::ColFileName);
+    QCOMPARE(proxy.rowCount(), 1);
+    proxy.setTextFilter({QStringLiteral("720p")}, SearchResultsModel::ColFileName);
+    QCOMPARE(proxy.rowCount(), 0);
+    proxy.setTextFilter({}, SearchResultsModel::ColFileName);
+
+    // "Merge networks" off: a row each, own numbers
+    model.setMergeNetworks(false);
+    QCOMPARE(proxy.rowCount(), 2);
+    QCOMPARE(model.index(0, SearchResultsModel::ColAvailability).data(Qt::UserRole).toLongLong(), 5);
+    model.setMergeNetworks(true);
+    QCOMPARE(proxy.rowCount(), 1);
+}
+
+// an ed3k row that names its MD4 and the eD2K row with that MD4 are one file, whatever the names
+void tst_MetaSearchGui::sameMd4IsOneRow()
+{
+    const bool ed3k = thePrefs.ed3kEnabled(), cand = thePrefs.ed3kCandidates();
+    const auto restore = qScopeGuard([&] {
+        thePrefs.setEd3kEnabled(ed3k);
+        thePrefs.setEd3kCandidates(cand);
+    });
+    thePrefs.setEd3kEnabled(true);
+    thePrefs.setEd3kCandidates(true);
+    std::vector<SearchResultRow> rows;
+    rows.push_back(row(QStringLiteral("Holiday.mkv"), 7));
+    rows.back().hash = QString(32, u'D');
+    rows.back().ed3kRoot = QString(64, u'D');
+    rows.back().ed3kEd2k = QString(32, u'E');
+    rows.back().fileSize = 5'000'000;
+    rows.push_back(row(QStringLiteral("quite another name.mkv"), 0));
+    rows.back().hash = QString(32, u'E');
+    rows.back().fileSize = 5'000'000;
+    SearchResultsModel model;
+    model.setResults(rows);
+    SearchResultsProxy proxy;
+    proxy.setSourceModel(&model);
+    QCOMPARE(proxy.rowCount(), 1);
+    QCOMPARE(proxy.rowCount(proxy.index(0, 0)), 1);
+    // another MD4 is another file
+    rows[1].hash = QString(32, u'F');
+    model.setResults(rows);
+    QCOMPARE(proxy.rowCount(), 2);
 }
 
 // an ed3k row takes torrent rows too, and eD2K rows while its MD4 is unknown; Usenet rows never
@@ -947,7 +1065,8 @@ void tst_MetaSearchGui::networksColumnNamesWhatFoundARow()
     model.setResults(rows);
     QStringList shown;
     for (int i = 0; i < model.rowCount(); ++i)
-        shown << model.index(i, SearchResultsModel::ColNetworks).data().toString();
+        shown << model.index(i, SearchResultsModel::ColNetworks).data(SearchResultsModel::FilterRole).toString();
+    QVERIFY(model.index(0, SearchResultsModel::ColNetworks).data().isNull());   // icons
     QCOMPARE(shown, (QStringList{QStringLiteral("Ed2k Server, Ed2k Global"), QStringLiteral("Kad Network"),
                                  QStringLiteral("Kad (Server)"), QStringLiteral("Torrent (Server)"),
                                  QStringLiteral("Usenet (Server)"), QStringLiteral("Web (Server)"),
@@ -1033,8 +1152,8 @@ void tst_MetaSearchGui::usenetParRowsGoUnderTheirFile()
     const SearchResultRef ref = model.resultAt(par);
     QVERIFY(ref && !ref.child);
     QCOMPARE(ref.row->fileName, QStringLiteral("Movie.par2"));
-    QCOMPARE(model.parChildSourceRow(par), 1);
-    QCOMPARE(model.groupedParRows(0), (QList<int>{1, 2, 3}));
+    QCOMPARE(model.linkedChildSourceRow(par), 1);
+    QCOMPARE(model.linkedRows(0), (QList<int>{1, 2, 3}));
 
     // sorted by name under the file, index first
     proxy.sort(SearchResultsModel::ColSize, Qt::DescendingOrder);

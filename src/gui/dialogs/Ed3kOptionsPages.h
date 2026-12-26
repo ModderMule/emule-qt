@@ -241,6 +241,8 @@ private:
     QTreeWidgetItem* m_forceOpenItem = nullptr;   ///< ed3kForceOpen
     QTreeWidgetItem* m_lanUnlimitedItem = nullptr;   ///< ed3kLanUnlimited
     QTreeWidgetItem* m_roomStoreItem = nullptr;   ///< ed3kRoomHistoryStore
+    QTreeWidgetItem* m_roomGatewayItem = nullptr;   ///< ed3kRoomGateway
+    QTreeWidgetItem* m_gatewayPuzzleItem = nullptr;   ///< ed3kRoomGatewayPuzzleBits
     QTreeWidgetItem* m_roomMaxItem = nullptr;     ///< ed3kRoomHistoryMax
     /// Kad publishing (hops.md §1): ed3kAnonEd2k/Torrent/Usenet/Hoster
     QTreeWidgetItem* m_anonEd2kItem = nullptr;

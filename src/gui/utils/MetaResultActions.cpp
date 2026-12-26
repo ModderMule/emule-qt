@@ -415,6 +415,12 @@ void MetaResultActions::fetchAndSave(quint32 searchID, const Row& row, const QSt
     fetchMeta(searchID, row, tr("Could not download \"%1\": %2"), [self, row, path, pathIsDir](const QCborMap& data) {
         if (!self)
             return;
+        if (const QString magnet = data.value(QStringLiteral("magnet")).toString(); !magnet.isEmpty()) {
+            Row own = row;
+            own.magnet = magnet;
+            copyMagnets({own});
+            return;
+        }
         const QByteArray content = data.value(QStringLiteral("content")).toByteArray();
         QString target = path;
         const QString served = data.value(QStringLiteral("fileName")).toString();
@@ -505,6 +511,16 @@ void MetaResultActions::fetchAndAddTorrent(quint32 searchID, const Row& row)
     fetchMeta(searchID, row, tr("Could not download \"%1\": %2"), [self, row, viaMagnet](const QCborMap& data) {
         if (!self)
             return;
+        // an indexer's link that leads to a magnet
+        if (const QString magnet = data.value(QStringLiteral("magnet")).toString(); !magnet.isEmpty()) {
+            Row own = row;
+            own.magnet = magnet;
+            QTimer::singleShot(0, self, [self, own] {
+                if (self)
+                    self->handOverMagnets({own});
+            });
+            return;
+        }
         const QByteArray content = data.value(QStringLiteral("content")).toByteArray();
         QString name = data.value(QStringLiteral("fileName")).toString();
         if (name.isEmpty() || name.contains(u'/') || name.contains(u'\\'))

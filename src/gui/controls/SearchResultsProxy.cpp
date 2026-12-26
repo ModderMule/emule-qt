@@ -33,8 +33,7 @@ void SearchResultsProxy::setSourceModel(QAbstractItemModel* model)
                 endFilterChange(Direction::Rows);
                 updateRelatedFallback();
             };
-            m_sourceConnections.push_back(connect(results, &SearchResultsModel::twinsChanged, this, refilter));
-            m_sourceConnections.push_back(connect(results, &SearchResultsModel::parGroupsChanged, this, refilter));
+            m_sourceConnections.push_back(connect(results, &SearchResultsModel::linksChanged, this, refilter));
         }
     }
     updateRelatedFallback();
@@ -146,9 +145,13 @@ int SearchResultsProxy::hiddenCount() const
 
 bool SearchResultsProxy::filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const
 {
-    // A name row goes wherever its file goes
-    if (sourceParent.isValid())
-        return true;
+    // A name row goes wherever its file goes, a merged row also follows its network's box
+    if (sourceParent.isValid()) {
+        const auto* results = qobject_cast<const SearchResultsModel*>(sourceModel());
+        const int linked = results ? results->linkedChildSourceRow(results->index(sourceRow, 0, sourceParent)) : -1;
+        const SearchResultRow* row = linked >= 0 ? results->resultAt(linked) : nullptr;
+        return !row || networkShown(*row);
+    }
     return accepts(sourceRow, m_filter.hideRelatedContent && !m_relatedFallback);
 }
 
@@ -157,7 +160,7 @@ bool SearchResultsProxy::lessThan(const QModelIndex& left, const QModelIndex& ri
     if (!qobject_cast<const SearchResultsModel*>(sourceModel()))
         return SortValueProxy::lessThan(left, right);
 
-    // PAR2 rows under their main row: by name, the index file first
+    // PAR2 rows under their main row, merged rows under theirs: by name, the index file first
     const bool leftName = left.data(SearchResultsModel::ChildRole).toBool();
     const bool rightName = right.data(SearchResultsModel::ChildRole).toBool();
     if (left.parent().isValid() && leftName != rightName)   // name rows before them, either direction
@@ -192,11 +195,8 @@ bool SearchResultsProxy::lessThan(const QModelIndex& left, const QModelIndex& ri
 
 bool SearchResultsProxy::accepts(int sourceRow, bool hideRelated) const
 {
-    if (!m_tokens.isEmpty()) {
-        const QString target = sourceModel()->index(sourceRow, m_tokenColumn).data().toString();
-        if (!FilterEdit::matches(m_tokens, target))
-            return false;
-    }
+    if (!m_tokens.isEmpty() && !matchesTokens(sourceRow))
+        return false;
 
     // an indexer list has rows of one network only; seeders -1 = not stated
     if (const auto* indexer = qobject_cast<const IndexerResultsModel*>(sourceModel())) {
@@ -210,7 +210,8 @@ bool SearchResultsProxy::accepts(int sourceRow, bool hideRelated) const
     if (model->isMergedTwin(sourceRow) || model->isGroupedPar(sourceRow))
         return false;
 
-    if (m_filter.completeOnly && row->knownIncomplete())
+    // a merged torrent's seeders count: its own row is not listed
+    if (m_filter.completeOnly && model->knownIncomplete(*row))
         return false;
 
     // a release's file without the keywords: listed only for its release's name.
@@ -224,17 +225,37 @@ bool SearchResultsProxy::accepts(int sourceRow, bool hideRelated) const
         }
     }
 
-    if (row->isEd3k() && row->ed3kHidden)
+    return networkShown(*row);
+}
+
+bool SearchResultsProxy::networkShown(const SearchResultRow& row) const
+{
+    if (row.isEd3k() && row.ed3kHidden)
         return m_filter.ed3kHidden;
-    if (row->isUsenet())
+    if (row.isUsenet())
         return m_filter.usenet;
-    if (row->isTorrent())
+    if (row.isTorrent())
         return m_filter.torrent;
-    if (row->isWeb() || row->isContainer() || row->webOrigin)
+    if (row.isWeb() || row.isContainer() || row.webOrigin)
         return m_filter.web;
-    if (row->kadOrigin)
+    if (row.kadOrigin)
         return m_filter.kad;
     return true;
+}
+
+bool SearchResultsProxy::matchesTokens(int sourceRow) const
+{
+    const auto* results = qobject_cast<const SearchResultsModel*>(sourceModel());
+    const auto matches = [&](int row) {
+        const QModelIndex cell = sourceModel()->index(row, m_tokenColumn);
+        return FilterEdit::matches(m_tokens, cell.data(results ? int(SearchResultsModel::FilterRole) : int(Qt::DisplayRole)).toString());
+    };
+    if (matches(sourceRow))
+        return true;
+    // a row merged into it is listed nowhere else
+    return results && !results->isMergedTwin(sourceRow) && std::ranges::any_of(results->linkedRows(sourceRow), [&](int row) {
+        return results->isMergedTwin(row) && matches(row);
+    });
 }
 
 void SearchResultsProxy::updateRelatedFallback()

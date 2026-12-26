@@ -107,6 +107,28 @@ struct CandidateInfo {
     int sources = -1;           ///< its own network's sources; -1: not known
 };
 
+/// Why a candidate was another file (kept in candidates.json, told to the GUI: append only).
+enum class CandidateDrop : int { Part = 0, Block = 1, Whole = 2, Piece = 3 };
+
+/// A candidate dropped for good, for the GUI.
+struct DroppedCandidate {
+    CandidateHit::Kind kind = CandidateHit::Kind::Ed3k;
+    QByteArray id;
+    QString name;
+    CandidateDrop reason = CandidateDrop::Part;
+    qint64 at = 0;              ///< ms
+};
+
+/// The lookup of a download on other networks, for the GUI. Times in ms, 0: none.
+struct CandidateLookup {
+    bool searching = false;
+    bool enoughSources = false; ///< no network is asked: the download has enough
+    int lookups = 0;            ///< network lookups so far
+    qint64 searchedAt = 0;      ///< the last one
+    qint64 nextAt = 0;          ///< the next one, at the earliest
+    int found = -1;             ///< files the last one tried; -1: none ran since the start
+};
+
 class Ed3kCandidates : public QObject {
     Q_OBJECT
 
@@ -210,6 +232,13 @@ public:
     /// per list row (6000 downloads: a walk over all of them per row stalled the core).
     void forCandidatesOf(const QByteArray& target, const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit) const;
     void forTorrentCandidates(const QString& id, const std::function<void(const QByteArray&, const QString&, const CandidateInfo&)>& visit) const;
+    /// The lookup of a running download; nullopt: none (off, hiding, no such download).
+    [[nodiscard]] std::optional<CandidateLookup> lookupOf(const QByteArray& target) const;
+    /// The candidates of a download that were another file, newest first (at most kMaxDropped).
+    [[nodiscard]] std::vector<DroppedCandidate> droppedOf(const QByteArray& target) const;
+    static constexpr int kMaxDropped = 5;
+    /// The files of torrent @p id looked for now.
+    [[nodiscard]] std::vector<QByteArray> targetsOfTorrent(const QString& id) const;
     /// Any candidate of the download proven.
     [[nodiscard]] bool isConfirmed(const QByteArray& target) const;
     [[nodiscard]] bool isRefused(const QByteArray& target, const CandidateHit& hit) const;
@@ -273,6 +302,7 @@ private:
         bool ranNetwork = false;         ///< this lookup asked a network
         bool swept = false;              ///< this lookup ran the sweep: no Server step after it
         bool memoryDone = false;         ///< open search results looked at, once per job
+        int found = -1;                  ///< files the last lookup had to try; -1: none ran
         // torrent target
         QString torrentId;
         int fileIndex = -1;
@@ -316,6 +346,8 @@ private:
     void collect(qint64 now);
     /// The lookup's gap since the last one has passed (kLookupLadderMs, at most the search gap).
     [[nodiscard]] bool gapPassed(const Job& job, qint64 now) const;
+    /// ms the gap ends; 0: never looked up
+    [[nodiscard]] qint64 gapEnd(const QByteArray& target) const;
     /// Another job asks the networks now (one lookup at a time).
     [[nodiscard]] bool networkBusy(const Job& job);
     [[nodiscard]] int sourcesOf(const Job& job) const;
@@ -356,7 +388,7 @@ private:
     /// The chunk at @p offset into the eD2K part file, inside cand.parts.
     void writeToPartFile(Job& job, Cand& cand, const Chunk& chunk);
     void confirm(Job& job, Cand& cand);
-    void wrong(Job& job, Cand& cand, const QString& why);
+    void wrong(Job& job, Cand& cand, CandidateDrop reason, const QString& why);
     /// Drops @p cand (gone after). @p unproven: its bytes in unproven parts go too.
     void dropCand(Job& job, Cand& cand, bool unproven);
     /// Every candidate of the job, each unproven one's bytes too.

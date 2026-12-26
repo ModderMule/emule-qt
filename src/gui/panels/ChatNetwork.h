@@ -1,8 +1,8 @@
 #pragma once
 
 /// @file ChatNetwork.h
-/// @brief What the Messages panel asks of a friend's network: eD2K (IPC 170-175) or ed3k
-/// (IPC 1001-1009). The panel's chat tabs, history and cues are one code for both; only
+/// @brief What the Messages panel asks of a friend's network: eD2K (IPC 170-176) or ed3k
+/// (IPC 1001-1009, 1270). The panel's chat tabs, history and cues are one code for both; only
 /// these calls differ. A chat is keyed by FriendRow::hash (MD4 hex, or "ed3k:<node>").
 
 #include "controls/FriendListModel.h"
@@ -35,6 +35,8 @@ public:
     virtual void removeFriend(const FriendRow& row, std::function<void()> done) = 0;
     /// The friend slot to @p row, or off; one for both networks. @p done after the reply.
     virtual void setFriendSlot(const FriendRow& row, bool on, std::function<void()> done) = 0;
+    /// The user's name for @p row; empty: the friend's own (eD2K) or none (ed3k). @p done after the reply.
+    virtual void renameFriend(const FriendRow& row, const QString& name, std::function<void()> done) = 0;
     /// Asks for this network's friends: @p done(rows, extra) with the GetFriends rows, or
     /// the ed3k "friends" with the whole map as extra. Not called on a failed reply.
     virtual void requestFriends(QObject* owner, std::function<void(const QCborArray&, const QCborMap&)> done) = 0;
@@ -50,7 +52,7 @@ protected:
     IpcClient* m_ipc = nullptr;
 };
 
-/// eD2K: SendChatMessage, EndChatSession, RemoveFriend, SetFriendSlot, GetFriends.
+/// eD2K: SendChatMessage, EndChatSession, RemoveFriend, SetFriendSlot, RenameFriend, GetFriends.
 class Ed2kChatNetwork final : public ChatNetwork {
 public:
     using ChatNetwork::ChatNetwork;
@@ -59,11 +61,12 @@ public:
     void endSession(const QString& key) override;
     void removeFriend(const FriendRow& row, std::function<void()> done) override;
     void setFriendSlot(const FriendRow& row, bool on, std::function<void()> done) override;
+    void renameFriend(const FriendRow& row, const QString& name, std::function<void()> done) override;
     void requestFriends(QObject* owner, std::function<void(const QCborArray&, const QCborMap&)> done) override;
     [[nodiscard]] bool hasClientDetails() const override { return true; }
 };
 
-/// ed3k: SendEd3kChat, EndEd3kChat, RemoveEd3kFriend, SetEd3kFriendSlot, GetEd3kFriends.
+/// ed3k: SendEd3kChat, EndEd3kChat, RemoveEd3kFriend, SetEd3kFriendSlot, RenameEd3kFriend, GetEd3kFriends.
 class Ed3kChatNetwork final : public ChatNetwork {
 public:
     using ChatNetwork::ChatNetwork;
@@ -73,6 +76,7 @@ public:
     void endSession(const QString& key) override;
     void removeFriend(const FriendRow& row, std::function<void()> done) override;
     void setFriendSlot(const FriendRow& row, bool on, std::function<void()> done) override;
+    void renameFriend(const FriendRow& row, const QString& name, std::function<void()> done) override;
     void requestFriends(QObject* owner, std::function<void(const QCborArray&, const QCborMap&)> done) override;
     [[nodiscard]] bool hasClientDetails() const override { return false; }
 };

@@ -198,6 +198,22 @@ ffi::Result<> Ed3kFriends::remove(const ffi::Key32& key)
     return {};
 }
 
+ffi::Result<> Ed3kFriends::rename(const ffi::Key32& key, const QString& name)
+{
+    const auto list = friends();
+    if (std::ranges::none_of(list, [&](const Friend& f) { return f.key == key; }))
+        return std::unexpected(ffi::Error::NotFound);
+    const QString clean = name.simplified().left(64);   // one line of friend-names.dat
+    if (clean.isEmpty())
+        m_names.erase(key);
+    else
+        m_names[key] = clean;
+    saveNames();
+    emit friendRenamed(toBytes(key), clean);
+    emit friendsChanged();
+    return {};
+}
+
 ffi::Result<> Ed3kFriends::setFriendSlot(const ffi::Key32& key, bool on)
 {
     auto* e = m_session.engine();
@@ -251,6 +267,33 @@ ffi::Result<QString> Ed3kFriends::myLink(bool withRequest, const QString& name)
         return std::unexpected(link.error());
     const auto text = link->text();
     return QString::fromUtf8(text.data(), qsizetype(text.size()));
+}
+
+ffi::Result<QString> Ed3kFriends::openLink(const QString& name)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return std::unexpected(ffi::Error::State);
+    if (const auto held = openLinksNamed(name); !held.empty())
+        return held.front().second;
+    const QByteArray n = name.toUtf8();
+    auto link = e->friendLinkNew(m_session.now(), std::string_view(n.constData(), std::size_t(n.size())));
+    m_session.pump();   // its record goes to Kad now
+    if (!link)
+        return std::unexpected(link.error());
+    const auto text = link->text.text();
+    return QString::fromUtf8(text.data(), qsizetype(text.size()));
+}
+
+void Ed3kFriends::revokeOpenLinks(const QString& name)
+{
+    auto* e = m_session.engine();
+    const auto held = openLinksNamed(name);
+    if (!e || held.empty())
+        return;
+    for (const auto& [id, text] : held)
+        (void)e->friendLinkRevoke(m_session.now(), id);
+    m_session.pump();
 }
 
 ffi::Result<std::vector<std::uint64_t>> Ed3kFriends::sendChat(const ffi::NodeId& node, const QString& text)
@@ -362,6 +405,25 @@ std::optional<ffi::NodeId> Ed3kFriends::nodeFrom(const QByteArray& bytes)
 // ---------------------------------------------------------------------------
 // Private
 // ---------------------------------------------------------------------------
+
+std::vector<std::pair<std::uint64_t, QString>> Ed3kFriends::openLinksNamed(const QString& name)
+{
+    std::vector<std::pair<std::uint64_t, QString>> out;
+    auto* e = m_session.engine();
+    const auto ids = e ? e->friendLinks() : ffi::Result<std::vector<std::uint64_t>>{};
+    if (!ids)
+        return out;
+    for (const std::uint64_t id : *ids) {
+        const auto link = e->friendLinkText(id);
+        if (!link)
+            continue;
+        const auto t = link->text();
+        const QString text = QString::fromUtf8(t.data(), qsizetype(t.size()));
+        if (linkQuery(text).queryItemValue(QStringLiteral("dn"), QUrl::FullyDecoded) == name)
+            out.emplace_back(id, text);
+    }
+    return out;
+}
 
 void Ed3kFriends::onEventPolled(const ffi::Event& ev, bool* handled)
 {

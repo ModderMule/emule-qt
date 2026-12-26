@@ -5,6 +5,7 @@
 #include "Ed3kTunnelBridge.h"
 #include "utils/ArgStr.h"
 
+#include "net/BindAddress.h"
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
 
@@ -27,6 +28,7 @@
 
 #include <QElapsedTimer>
 #include <QHostAddress>
+#include <QNetworkInterface>
 #include <QPointer>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -53,6 +55,10 @@ constexpr qsizetype kToTunnelMax = 1024 * 1024;
 constexpr qint64 kPipeReadBuffer = 256 * 1024;
 /// Kad contacts handed to a phone as seeds of its leaf (finding the core again)
 constexpr int kSeedsMax = 8;
+/// `dn` of the open link in a pair code; one left by an earlier run is known by it
+constexpr char kPairLinkName[] = "qDonkey pairing";
+/// LAN addresses told to a phone at most
+constexpr int kLanMax = 3;
 
 /// "<node id 32 hex>[/<node key 64 hex>] <name>" of ipc.tunnelPeers; empty id when malformed
 struct Peer {
@@ -97,6 +103,19 @@ void savePeers(const QList<Peer>& list)
                      + (p.key.size() == 32 ? u'/' + QString::fromLatin1(p.key.toHex()) : QString()) + u' ' + p.name;
     thePrefs.setIpcTunnelPeers(lines);
     thePrefs.saveInBackground();
+}
+
+/// The phone of node key @p key has this name in Messages now: the list of paired phones says the same
+void renamePeer(const QByteArray& key, const QString& name)
+{
+    QList<Peer> list = peers();
+    for (Peer& p : list) {
+        if (p.key != key || name.isEmpty() || p.name == name)
+            continue;
+        p.name = name;
+        savePeers(list);
+        return;
+    }
 }
 
 /// "Phone N" with the lowest N not taken
@@ -194,6 +213,39 @@ QString endpointText(const ffi::Address& a)
     return host + u':' + QString::number(a.port);
 }
 
+/// No pair code out: nobody finds the node by the last one's open link any more
+void dropPairLink()
+{
+    if (auto* f = friendsPtr().data(); f && f->isRunning() && secrets().empty())
+        f->revokeOpenLinks(QString::fromLatin1(kPairLinkName));
+}
+
+/// This machine's private IPv4 addresses with the node's port: a phone on the same network
+/// tries them first (many routers do not loop their public address back)
+QCborArray lanEndpoints(std::uint16_t port)
+{
+    QCborArray out;
+    const auto bound = BindAddress::current();
+    if (port == 0 || bound.state == BindAddress::State::Blocked)
+        return out;
+    for (const QNetworkInterface& nic : QNetworkInterface::allInterfaces()) {
+        const auto flags = nic.flags();
+        // bound to one interface (a VPN): the node answers on no other
+        if (bound.state == BindAddress::State::Bound && nic.index() != bound.index)
+            continue;
+        if (!flags.testFlag(QNetworkInterface::IsUp) || !flags.testFlag(QNetworkInterface::IsRunning)
+            || flags.testFlag(QNetworkInterface::IsLoopBack) || flags.testFlag(QNetworkInterface::IsPointToPoint)
+            || nic.type() == QNetworkInterface::Virtual)
+            continue;
+        for (const QNetworkAddressEntry& entry : nic.addressEntries()) {
+            const QHostAddress ip = entry.ip();
+            if (ip.protocol() == QAbstractSocket::IPv4Protocol && ip.isPrivateUse() && out.size() < kLanMax)
+                out.append(QString(ip.toString() + u':' + QString::number(port)));
+        }
+    }
+    return out;
+}
+
 /// One accepted tunnel
 struct Pipe {
     std::uint64_t id = 0;
@@ -246,6 +298,7 @@ public:
             m_allowed.clear();
             return;
         }
+        dropPairLink();   // expired, or left by an earlier run
         if (!want) {
             if (m_listening == engine) {
                 m_session.post([](ffi::Engine& e, ffi::Now now) { (void)e.tunnelListen(now, kAlpn, false); });
@@ -395,6 +448,7 @@ private:
             savePeers(list);
             setAllowed(p.peer, true);
             befriend(list.last());
+            dropPairLink();   // the phone finds the core as a friend from now on
             p.known = true;
             logInfo(QStringLiteral("ed3k tunnel %1: paired %2 (%3)").arg(argStr(p.id), argStr(name), QString::fromLatin1(p.peer.toHex())));
         }
@@ -578,8 +632,10 @@ void setSession(ed3k::Ed3kSession* session, ed3k::Ed3kFriends* friends)
     // friends running (or a list change): the paired phones become friends then
     static QMetaObject::Connection onFriends;
     QObject::disconnect(onFriends);
-    if (friends)
+    if (friends) {
         onFriends = QObject::connect(friends, &ed3k::Ed3kFriends::friendsChanged, friends, [] { reapply(); });
+        QObject::connect(friends, &ed3k::Ed3kFriends::friendRenamed, friends, renamePeer);
+    }
 #else
     Q_UNUSED(session);
     Q_UNUSED(friends);
@@ -630,6 +686,7 @@ QCborMap identity(bool pair)
     out.insert(QStringLiteral("relays"), relays);
     // the node's own port on this machine's addresses: the LAN fallback
     out.insert(QStringLiteral("udpPort"), static_cast<qint64>(st.udpPort));
+    out.insert(QStringLiteral("lan"), lanEndpoints(st.udpPort));
     // finding the core when endpoints and relays are stale: its friend link (the key) and Kad
     // contacts the phone's leaf starts its routing table from
     if (auto* f = friendsPtr().data()) {
@@ -659,6 +716,13 @@ QCborMap identity(bool pair)
         QRandomGenerator::system()->fillRange(reinterpret_cast<quint32*>(secret.data()), 4);
         secrets().emplace(secret, QDateTime::currentMSecsSinceEpoch() + kSecretLifeMs);
         out.insert(QStringLiteral("pairSecret"), QString::fromLatin1(secret.toHex()));
+        // a phone not paired yet is no friend: an open link lets it find the core in Kad
+        if (auto* f = friendsPtr().data()) {
+            if (auto link = f->openLink(QString::fromLatin1(kPairLinkName)); link)
+                out.insert(QStringLiteral("pairLink"), *link);
+            else
+                logWarning(QStringLiteral("ed3k tunnel: no open link for the pair code (%1)").arg(int(link.error())));
+        }
         if (host())
             host()->apply();
     }
