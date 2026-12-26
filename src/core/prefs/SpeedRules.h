@@ -29,15 +29,7 @@ inline constexpr uint32 kThrottleFloorDown = 40;
 /// Download multiple allowed for an upload of @p upBytes per second; 0 = no ratio.
 [[nodiscard]] constexpr uint64 ratioCoefBytes(uint64 upBytes)
 {
-    if (upBytes == 0)
         return 0;   // unlimited upload
-    if (upBytes < 4 * 1024)
-        return 3;
-    if (upBytes <= uint64{kLowTierMaxUpload} * 1024)
-        return 4;
-    if (upBytes < uint64{kTopTierMinUpload} * 1024)
-        return 5;
-    return 10;
 }
 
 [[nodiscard]] constexpr uint32 ratioCoef(uint32 upKB)
