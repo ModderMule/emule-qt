@@ -73,6 +73,10 @@ public:
         /// rates above hold Kad, routing and the acks of uploads)
         qint64 ed3kFileDownRate = 0;
         qint64 ed3kFileUpRate = 0;
+        /// upload slots held in each network and what eD2K's send, B/s (with ed3k running)
+        int ed2kUpSlots = 0;
+        int ed3kUpSlots = 0;
+        qint64 ed2kSlotRate = 0;
         /// a busy engine is held below its line by another one
         bool contended = false;
 
@@ -129,6 +133,10 @@ public:
 
 private:
     void logChange();
+    /// The eD2K / ed3k upload split while ed3k has slot holders, to the verbose log.
+    void logUploadSlots();
+    /// What eD2K's slots send (B/s) into m_ed2kSlotRate.
+    void sampleEd2kSlots();
     /// ed3k's wire bytes since the last tick: smoothed rates (B/s) into m_ed3k*Rate, sent
     /// bytes to the throttler. False: not running.
     bool sampleEd3k();
@@ -164,6 +172,9 @@ private:
     qint64 m_ed3kDownRate = 0;
     qint64 m_ed3kFileUpRate = 0;
     qint64 m_ed3kFileDownRate = 0;
+    qint64 m_ed2kSlotRate = 0;
+    quint64 m_ed2kSlotBytes = 0;
+    QElapsedTimer m_ed2kSlotClock;
     HosterLane m_hosterUp;
     HosterLane m_hosterDown;
     QTimer m_timer;
@@ -175,6 +186,8 @@ private:
     bool m_transferring = false;
     Snapshot m_logged;
     QElapsedTimer m_logClock;
+    Snapshot m_slotLogged;
+    QElapsedTimer m_slotLogClock;
 };
 
 } // namespace eMule

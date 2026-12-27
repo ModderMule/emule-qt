@@ -28,8 +28,12 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
+
+class QThread;
+class tst_Ed3kProxyStore;
 
 namespace eMule::ed3k {
 
@@ -42,6 +46,7 @@ public:
     using Cipher = std::function<void(const Key& key, std::uint64_t offset, std::span<std::byte> buf)>;
     static constexpr std::uint64_t kPiece = 4ULL << 20;   ///< proxy.md: piece = 4 MiB
     static constexpr int kSaveMs = 2000;
+    static constexpr std::uint64_t kDiskFloor = 10ULL << 30;   ///< §10.1: kept free on the store's disk
     static constexpr int kKeepDays = 7;                   ///< §8 keep: pin after the last paid piece
     static constexpr qint64 kServingS = 600;              ///< pinned blob used this recently: never dropped early
 
@@ -61,19 +66,26 @@ public:
         QString link;                       ///< the hoster link (re-fetch after a restart); never sent over IPC
         QString checksum;                   ///< hoster's checksum of the last Check ("md5:"…); a re-Check differing → CHANGED (§8)
         std::map<std::uint32_t, Piece> pieces;
+        /// pieces begun: index → bytes in the file from the piece's start (encrypted too, counted
+        /// in the cap); not committed, never served
+        std::map<std::uint32_t, std::uint32_t> tails;
         std::optional<Key> root;            ///< known once whole (ProxyRoot)
         qint64 lastUse = 0;                 ///< unix s: fetched, served
         qint64 pinnedUntil = 0;             ///< unix s; 0 = never pinned
         bool seed = true;                   ///< seeded once whole (user's switch per blob)
         std::uint64_t sold = 0;             ///< hoster bytes fetched into it for buyers
+        std::uint64_t uploaded = 0;         ///< file bytes sent to ed3k users, from the cache too
+        QSet<QByteArray> users;             ///< who got some: 8 B hash of blob key + node ID, never the ID
         QString dir;                        ///< still in this older store folder; empty: in the store's own
 
         [[nodiscard]] std::uint32_t pieceCount() const { return std::uint32_t((size + kPiece - 1) / kPiece); }
         [[nodiscard]] std::uint64_t pieceLen(std::uint32_t index) const;
         [[nodiscard]] bool whole() const { return size > 0 && pieces.size() == pieceCount(); }
         [[nodiscard]] bool pinned(qint64 now) const { return pinnedUntil > now; }
-        /// bytes on disk (held pieces)
+        /// bytes of the held pieces
         [[nodiscard]] std::uint64_t held() const;
+        /// bytes on disk: held pieces and tails
+        [[nodiscard]] std::uint64_t onDisk() const;
         /// the held piece of @p offset, plain range [offset, offset + len) inside it
         [[nodiscard]] bool holds(std::uint64_t offset, std::uint64_t len) const;
     };
@@ -87,7 +99,9 @@ public:
     /// Blobs of an earlier folder stay readable there until moveBlobs() took them over.
     void load();
     /// Moves blobs of an earlier folder into dir(), one at a time on a worker, never one @p inUse
-    /// names (call again later). A failed one stays where it is for this run.
+    /// names (call again later). To another volume only when all of them fit with kDiskFloor left
+    /// free; else they stay, still served, and the next call looks again. A failed one stays
+    /// where it is for this run.
     void moveBlobs(const std::function<bool(const Blob&)>& inUse = {});
     /// The blob's file is being moved: write nothing into it (moved() follows).
     [[nodiscard]] bool moving(const Key& linkId, std::uint64_t size) const { return m_moving == idOf(linkId, size); }
@@ -102,7 +116,7 @@ public:
     /// Called for each blob makeRoom()/sweep()/remove() dropped: the engine forgets it (proxyBlobDrop).
     void setOnDropped(std::function<void(const Key& linkId, std::uint64_t size)> fn) { m_onDropped = std::move(fn); }
     [[nodiscard]] std::uint64_t cap() const { return m_cap; }
-    /// bytes held by all blobs
+    /// bytes on disk of all blobs
     [[nodiscard]] std::uint64_t used() const;
 
     [[nodiscard]] QList<const Blob*> blobs() const;
@@ -121,6 +135,11 @@ public:
                        const QString& link = {});
     /// ProxyCommitted: the piece is held (its bytes written before).
     bool commit(const Key& linkId, std::uint64_t size, const Piece& piece);
+    /// The first @p len bytes of piece @p index are written in the blob's file (0: none are). False:
+    /// no such blob (with that @p key), or the piece is held.
+    bool setTail(const Key& linkId, std::uint64_t size, const Key& key, std::uint32_t index, std::uint32_t len);
+    /// A file written for a blob that went meanwhile.
+    void removeStray(const QString& path);
     /// ProxyPaid: pinned kKeepDays (or @p days) from @p now; last use = now.
     void pin(const Key& linkId, std::uint64_t size, qint64 now, int days = kKeepDays);
     void touch(const Key& linkId, std::uint64_t size, qint64 now);
@@ -129,6 +148,8 @@ public:
     void setChecksum(const Key& linkId, std::uint64_t size, const QString& checksum);
     bool setSeed(const Key& linkId, std::uint64_t size, bool on);
     void addSold(const Key& linkId, std::uint64_t size, std::uint64_t bytes);
+    /// @p bytes more of the blob went out to @p node (its ID).
+    void addUploaded(const Key& linkId, std::uint64_t size, const QByteArray& node, std::uint64_t bytes);
     /// Removes blob and file.
     bool remove(const Key& linkId, std::uint64_t size);
 
@@ -175,7 +196,27 @@ signals:
     void exported(const QString& name, const QString& path, bool ok);
 
 private:
-    void moveDone(const QString& id, const QString& from, const QString& to, bool copied, bool ok);
+    friend class ::tst_Ed3kProxyStore;
+
+    /// One blob on its way to dir(); the worker writes the result, read once it ended.
+    struct Move {
+        enum class Result { Failed, Renamed, Copied, NoRoom };
+        QString id;
+        QString from;
+        QString to;
+        std::uint64_t need = 0;   ///< bytes of all blobs still to come from that folder
+        std::uint64_t free = 0;   ///< NoRoom: what there was
+        Result result = Result::Failed;
+        QString error;
+    };
+    using FreeSpace = std::function<std::optional<std::uint64_t>(const QString& dir)>;
+    /// Worker thread.
+    static void runMove(Move& m, const FreeSpace& freeSpace, bool rename);
+    void moveDone();
+    /// Takes over what the move did; false: no room, nothing more to try now.
+    bool settleMove();
+    /// Ends a copy under way; one that got through counts.
+    void stopMove();
     [[nodiscard]] Blob* findMut(const Key& linkId, std::uint64_t size);
     /// changed(); saved within kSaveMs on the background writer (megabytes for a full cache)
     void dirty();
@@ -196,6 +237,11 @@ private:
     QString m_dir;
     QString m_metaFile;
     QString m_moving;                  ///< id of the blob being moved; empty: none
+    std::shared_ptr<Move> m_move;      ///< null: none
+    QThread* m_moveThread = nullptr;   ///< deletes itself
+    FreeSpace m_freeSpace;
+    bool m_renameMoves = true;         ///< off (tests): as if on another volume
+    bool m_noRoomLogged = false;
     QSet<QString> m_moveFailed;        ///< not tried again in this run
     std::function<bool(const Blob&)> m_moveInUse;
     Cipher m_cipher;

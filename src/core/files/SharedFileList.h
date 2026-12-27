@@ -50,6 +50,8 @@ class PartFile;
 class Server;
 class SharedDirWatcher;
 class ShareDiskWorker;
+struct SharedDirSet;
+struct SharedDirWalk;
 class ServerConnect;
 
 // ---------------------------------------------------------------------------
@@ -195,6 +197,8 @@ public:
     void setSideHasher(SideHasherFactory factory) { m_sideHasher->set(std::move(factory)); }
     /// A walk of the share trees' subfolders runs or waits (they join once it is done).
     [[nodiscard]] bool treeWalkPending() const;
+    /// A look for new subfolders of the recursive shared folders runs or waits.
+    [[nodiscard]] bool recursiveWalkPending() const;
     /// Any off-thread disk job (tree walk, move probe, single file stats) runs or waits.
     [[nodiscard]] bool diskJobsPending() const;
 
@@ -559,6 +563,10 @@ private:
     /// Walk the share trees off-thread; the result rescans the folders that came or went.
     void requestTreeWalk(const ShareRules& rules);
     void onTreeWalked(const QString& key, const QStringList& folders);
+    /// Look off-thread for new and gone subfolders of the recursive shared folders: below
+    /// @p scope (a change there), or everywhere when empty. What is found joins the list.
+    void requestRecursiveWalk(const QStringList& scope);
+    void onRecursiveWalked(const SharedDirSet& walked, const SharedDirWalk& walk);
     /// A shared file gone from a scanned directory, looked for in the other roots.
     struct MoveCandidate {
         QString path;
@@ -724,6 +732,9 @@ private:
     /// The share trees' subfolders as the last walk found them, and for which rules
     QStringList m_treeFolders;
     QString m_treeFoldersKey;
+    /// The recursive walk still waiting: requests merge into it. Empty = everywhere
+    QStringList m_recursiveScope;
+    bool m_recursiveCapLogged = false;
     ShareDiskWorker* m_diskWorker = nullptr;
     /// m_singleSharedFiles as last stat'ed off-thread, by path key; nullopt = not
     /// there or not shareable. A file not stat'ed yet is left as it is.

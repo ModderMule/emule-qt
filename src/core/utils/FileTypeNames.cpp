@@ -18,6 +18,13 @@ bool isPlayableMedia(const QString& fileName)
     return type == ED2KFileType::Video || type == ED2KFileType::Audio;
 }
 
+bool isPreviewableName(const QString& fileName)
+{
+    const ED2KFileType type = getED2KFileTypeID(fileName);
+    return type == ED2KFileType::Video || type == ED2KFileType::Archive
+        || fileName.endsWith(QStringLiteral(".iso"), Qt::CaseInsensitive);
+}
+
 namespace {
 
 struct TypeExts {

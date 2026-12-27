@@ -16,6 +16,9 @@
 #include <QTest>
 #include <QTimeZone>
 
+#include <atomic>
+#include <limits>
+
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -88,6 +91,10 @@ private slots:
     void budgetDayFollowsTheRefill();
     void resumeSeenIsKept();
     void blobsMoveToAnotherFolder();
+    void moveNeedsRoomForTheWholeCache();
+    void moveStoppedHalfwayLosesNothing();
+    void copyLeftByACrashIsMovedAgain();
+    void blobsMoveToAnotherVolume();
     void punchedSpaceReadsAsZeros();
     void engineCipherIsSymmetric();
     void holdsDoesNotWrap();
@@ -96,6 +103,11 @@ private slots:
     void aBlobFileInUseGoesLater();
     void savesComeLaterAndOnce();
     void budgetReadLateIsAdded();
+    void tailsAreKeptAndCounted();
+    void uploadsAreCountedPerUser();
+    void wholeFileChargeIsLearnt();
+    void bytesChargeIsLearnt();
+    void unclearChargeTeachesNothing();
 };
 
 namespace {
@@ -515,6 +527,203 @@ void tst_Ed3kProxyStore::budgetFollowsShareReserveAndDay()
     QCOMPARE(c.sold(QStringLiteral("x.com"), noon), (45ULL << 30) + 1000);
 }
 
+void tst_Ed3kProxyStore::uploadsAreCountedPerUser()
+{
+    QTemporaryDir dir;
+    const QString blobs = dir.filePath(QStringLiteral("blobs"));
+    const QString meta = dir.filePath(QStringLiteral("proxy.json"));
+    Key link{};
+    link.fill(4);
+    const std::uint64_t size = kPiece;
+    const QByteArray one(16, 'a'), two(16, 'b');
+    {
+        Ed3kProxyStore s(blobs, meta, testCipher);
+        s.load();
+        const Key key = s.ensure(link, size, QStringLiteral("a.bin"), QStringLiteral("hoster.example"), 100).key;
+        QVERIFY(Ed3kProxyStore::writePiece(s.pathOf(link, size), key, 0, pattern(1000, 'q'), s.cipher()));
+        QVERIFY(s.setTail(link, size, key, 0, 1000));
+        s.addUploaded(link, size, one, 300);
+        s.addUploaded(link, size, one, 200);
+        s.addUploaded(link, size, two, 50);
+        s.addUploaded(link, size, QByteArray(16, 'c'), 0);        // got nothing: no user
+        s.addUploaded(link, size + 1, two, 50);                   // no such blob
+        QCOMPARE(s.find(link, size)->uploaded, 550u);
+        QCOMPARE(s.find(link, size)->users.size(), 2);
+        QVERIFY(s.save());
+    }
+    // the node IDs are not in the file
+    QFile f(meta);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray json = f.readAll();
+    QVERIFY(!json.contains(one.toHex().left(16)) && !json.contains(two.toHex().left(16)));
+    // over a restart: figures kept, a known user is no new one
+    Ed3kProxyStore s(blobs, meta, testCipher);
+    s.load();
+    QVERIFY(s.find(link, size));
+    s.addUploaded(link, size, one, 50);
+    QCOMPARE(s.find(link, size)->uploaded, 600u);
+    QCOMPARE(s.find(link, size)->users.size(), 2);
+}
+
+void tst_Ed3kProxyStore::tailsAreKeptAndCounted()
+{
+    QTemporaryDir dir;
+    const QString blobs = dir.filePath(QStringLiteral("blobs"));
+    const QString meta = dir.filePath(QStringLiteral("proxy.json"));
+    Key link{};
+    link.fill(3);
+    const std::uint64_t size = 3 * kPiece;
+    const auto len = std::uint32_t(700'000);
+    {
+        Ed3kProxyStore s(blobs, meta, testCipher);
+        s.load();
+        const Key key = s.ensure(link, size, QStringLiteral("a.bin"), QStringLiteral("hoster.example"), 100).key;
+        QVERIFY(Ed3kProxyStore::writePiece(s.pathOf(link, size), key, kPiece, pattern(qsizetype(len), 'q'), s.cipher()));
+        QVERIFY(s.setTail(link, size, key, 1, len));
+        // of a blob made anew, or more than the piece
+        QVERIFY(!s.setTail(link, size, Key{}, 1, len));
+        QVERIFY(!s.setTail(link, size, key, 1, std::uint32_t(kPiece) + 1));
+        QVERIFY(!s.setTail(link, size, key, 9, 1));
+        QCOMPARE(s.used(), std::uint64_t(len));
+        QCOMPARE(s.find(link, size)->held(), 0u);
+        s.setCap(kPiece);
+        QVERIFY(s.hasRoom(kPiece - len, 100, [](const auto&) { return true; }));
+        QVERIFY(!s.hasRoom(kPiece - len + 1, 100, [](const auto&) { return true; }));
+        QVERIFY(s.save());
+    }
+    // a blob of nothing but a tail survives
+    Ed3kProxyStore s(blobs, meta, testCipher);
+    s.load();
+    const auto* b = s.find(link, size);
+    QVERIFY(b);
+    QCOMPARE(b->tails.at(1), len);
+    QCOMPARE(Ed3kProxyStore::readPlain(s.pathOf(link, size), b->key, kPiece, len, s.cipher()), std::optional(pattern(qsizetype(len), 'q')));
+    // the piece comes: no tail any more
+    QVERIFY(s.commit(link, size, piece(1)));
+    QVERIFY(b->tails.empty());
+    QCOMPARE(s.used(), kPiece);
+    QVERIFY(!s.setTail(link, size, b->key, 1, len));
+}
+
+// numbers of a real hoster: the size went at the start, restarts cost nothing
+void tst_Ed3kProxyStore::wholeFileChargeIsLearnt()
+{
+    const QString x = QStringLiteral("x.com");
+    const Ed3kProxyBudget::File file{QStringLiteral("f"), 795'554'611};
+    const auto traffic = [](qint64 left) { return Ed3kProxyBudget::Traffic{left, qint64(200) << 30, false}; };
+    const QDateTime t0(QDate(2026, 12, 27), QTime(20, 50), QTimeZone::LocalTime);
+    Ed3kProxyBudget b;
+    const auto read = [&](qint64 left, const QDateTime& at) {
+        b.trafficRead(x, at);
+        (void)b.observe(x, traffic(left), at);
+    };
+    read(152'745'017'344, t0);
+    b.startFile(x, file, t0.addSecs(1));
+    QVERIFY(b.trying(x));
+    b.charge(x, file, t0.addSecs(2));
+    b.addSold(x, 10 * kPiece, t0.addSecs(60), file);
+    read(152'745'017'344, t0.addSecs(90));   // not shown yet
+    QVERIFY(!b.wholeFile(x));
+    QCOMPARE(b.sold(x, t0.addSecs(90)), 10 * kPiece);
+    read(151'949'148'160, t0.addSecs(618));
+    QCOMPARE(b.wholeFile(x), std::optional<bool>(true));
+    QVERIFY(!b.trying(x));
+    // counted whole now, and once
+    const QDateTime later = t0.addSecs(900);
+    QCOMPARE(b.sold(x, later), file.size);
+    b.startFile(x, file, later);
+    b.charge(x, file, later);
+    b.addSold(x, kPiece, later, file);
+    QCOMPARE(b.sold(x, later), file.size);
+    QVERIFY(b.charged(x, file.id, later));
+    // the next file: whole with its first byte, also in what is left until a read shows it
+    const Ed3kProxyBudget::File other{QStringLiteral("g"), 100 * kPiece};
+    read(151'949'148'160, later);
+    b.charge(x, other, later);
+    QCOMPARE(b.sold(x, later), file.size + other.size);
+    const Ed3kProxyBudget::Limits l{100, 0, 0};
+    const auto left = traffic(qint64(150 * kPiece));
+    QCOMPARE(b.sellToday(x, l, left, later), 50 * kPiece);
+    b.trafficRead(x, later.addSecs(5));     // on its way when the file started
+    QCOMPARE(b.sellToday(x, l, left, later), 50 * kPiece);
+    b.trafficRead(x, later.addSecs(600));
+    QCOMPARE(b.sellToday(x, l, left, later), 150 * kPiece);
+    // over a restart; another day starts anew
+    Ed3kProxyBudget c;
+    c.fromJson(b.toJson());
+    QCOMPARE(c.wholeFile(x), std::optional<bool>(true));
+    QVERIFY(c.charged(x, file.id, later));
+    c.charge(x, file, later);
+    QCOMPARE(c.sold(x, later), file.size + other.size);
+    const QDateTime tomorrow = later.addDays(1);
+    QVERIFY(!c.charged(x, file.id, tomorrow));
+    c.charge(x, file, tomorrow);
+    QCOMPARE(c.sold(x, tomorrow), file.size);
+}
+
+void tst_Ed3kProxyStore::bytesChargeIsLearnt()
+{
+    const QString x = QStringLiteral("x.com");
+    const Ed3kProxyBudget::File file{QStringLiteral("f"), 200 * kPiece};
+    const auto traffic = [](std::uint64_t left) { return Ed3kProxyBudget::Traffic{qint64(left), qint64(200) << 30, false}; };
+    const QDateTime t0(QDate(2026, 12, 27), QTime(12, 0), QTimeZone::LocalTime);
+    Ed3kProxyBudget b;
+    const std::uint64_t full = 1000 * kPiece;
+    (void)b.observe(x, traffic(full), t0);
+    b.startFile(x, file, t0);
+    b.charge(x, file, t0);
+    b.addSold(x, 20 * kPiece, t0, file);
+    // too early to tell: the rest may show later
+    (void)b.observe(x, traffic(full - 20 * kPiece), t0.addSecs(60));
+    QVERIFY(!b.wholeFile(x));
+    (void)b.observe(x, traffic(full - 20 * kPiece), t0.addSecs(601));
+    QCOMPARE(b.wholeFile(x), std::optional<bool>(false));
+    QCOMPARE(b.sold(x, t0), 20 * kPiece);
+}
+
+void tst_Ed3kProxyStore::unclearChargeTeachesNothing()
+{
+    const QString x = QStringLiteral("x.com");
+    const Ed3kProxyBudget::File file{QStringLiteral("f"), 200 * kPiece};
+    const auto traffic = [](std::uint64_t left) { return Ed3kProxyBudget::Traffic{qint64(left), qint64(200) << 30, false}; };
+    const QDateTime t0(QDate(2026, 12, 27), QTime(12, 0), QTimeZone::LocalTime);
+    const std::uint64_t full = 1000 * kPiece;
+    const auto started = [&] {
+        Ed3kProxyBudget b;
+        (void)b.observe(x, traffic(full), t0);
+        b.startFile(x, file, t0);
+        b.charge(x, file, t0);
+        return b;
+    };
+    // the user downloads too
+    Ed3kProxyBudget b = started();
+    b.addFetched(x, 1000);
+    (void)b.observe(x, traffic(full - file.size), t0.addSecs(700));
+    QVERIFY(!b.wholeFile(x));
+    b = started();
+    (void)b.observe(x, traffic(full - file.size), t0.addSecs(700), true);
+    QVERIFY(!b.wholeFile(x));
+    // another file at the same time
+    b = started();
+    b.startFile(x, {QStringLiteral("g"), 50 * kPiece}, t0);
+    (void)b.observe(x, traffic(full - file.size), t0.addSecs(700));
+    QVERIFY(!b.wholeFile(x));
+    // more went than the file has
+    b = started();
+    (void)b.observe(x, traffic(full - 2 * file.size), t0.addSecs(700));
+    QVERIFY(!b.wholeFile(x));
+    QVERIFY(!b.trying(x));
+    // nearly all fetched: both look alike
+    b = started();
+    b.addSold(x, 199 * kPiece, t0, file);
+    (void)b.observe(x, traffic(full - file.size), t0.addSecs(700));
+    QVERIFY(!b.wholeFile(x));
+    // nothing read before it
+    Ed3kProxyBudget n;
+    n.startFile(x, file, t0);
+    QVERIFY(!n.trying(x));
+}
+
 void tst_Ed3kProxyStore::budgetDayFollowsTheRefill()
 {
     const QString x = QStringLiteral("x.com");
@@ -612,6 +821,125 @@ void tst_Ed3kProxyStore::blobsMoveToAnotherFolder()
     QVERIFY(QFileInfo::exists(path));
     QVERIFY(s.remove(keyOf(2), kPiece));
     QVERIFY(!QFileInfo::exists(path));
+}
+
+void tst_Ed3kProxyStore::moveNeedsRoomForTheWholeCache()
+{
+    QTemporaryDir dir;
+    const QString meta = dir.filePath(QStringLiteral("proxy.json"));
+    const QString a = dir.filePath(QStringLiteral("a"));
+    const QString to = dir.filePath(QStringLiteral("b"));
+    {
+        Ed3kProxyStore s(a, meta, testCipher);
+        fill(s, keyOf(1), 2, 100);
+        fill(s, keyOf(2), 1, 200);
+        QVERIFY(s.save());
+    }
+    Ed3kProxyStore s(to, meta, testCipher);
+    s.load();
+    s.m_renameMoves = false;   // as on another volume
+    std::atomic<std::uint64_t> free{Ed3kProxyStore::kDiskFloor + 3 * kPiece - 1};
+    s.m_freeSpace = [&free](const QString&) { return std::optional<std::uint64_t>(free.load()); };
+    QSignalSpy moved(&s, &Ed3kProxyStore::moved);
+    // one byte short for all three pieces, though each blob alone would fit: none goes
+    s.moveBlobs();
+    QTRY_COMPARE(moved.size(), 1);
+    QVERIFY(s.m_moving.isEmpty());
+    QVERIFY(QDir(to).entryList(QDir::Files).isEmpty());
+    QCOMPARE(QDir(a).entryList(QDir::Files).size(), 2);
+    QVERIFY(s.m_moveFailed.isEmpty());
+    QCOMPARE(Ed3kProxyStore::readPlain(s.pathOf(keyOf(1), 2 * kPiece), s.find(keyOf(1), 2 * kPiece)->key, kPiece, 1000, s.cipher()),
+             std::optional<QByteArray>(pattern(1000, char(1))));
+    // room now: the next call moves all
+    free = std::numeric_limits<std::uint64_t>::max();
+    s.moveBlobs();
+    QTRY_COMPARE(QDir(to).entryList(QDir::Files).size(), 2);
+    QTRY_VERIFY(s.m_moving.isEmpty());
+    QVERIFY(QDir(a).entryList(QDir::Files).isEmpty());
+    QCOMPARE(Ed3kProxyStore::readPlain(s.pathOf(keyOf(1), 2 * kPiece), s.find(keyOf(1), 2 * kPiece)->key, kPiece, 1000, s.cipher()),
+             std::optional<QByteArray>(pattern(1000, char(1))));
+}
+
+void tst_Ed3kProxyStore::moveStoppedHalfwayLosesNothing()
+{
+    QTemporaryDir dir;
+    const QString meta = dir.filePath(QStringLiteral("proxy.json"));
+    {
+        Ed3kProxyStore s(dir.filePath(QStringLiteral("a")), meta, testCipher);
+        fill(s, keyOf(1), 2, 100);
+        QVERIFY(s.save());
+    }
+    // another folder chosen while the move to b runs or has just ended: moveDone() never comes
+    {
+        Ed3kProxyStore b(dir.filePath(QStringLiteral("b")), meta, testCipher);
+        b.load();
+        b.moveBlobs();
+        QVERIFY(!b.m_moving.isEmpty());
+        QTest::qSleep(100);
+    }
+    const QString to = dir.filePath(QStringLiteral("c"));
+    Ed3kProxyStore c(to, meta, testCipher);
+    c.load();
+    QCOMPARE(c.blobs().size(), 1);
+    c.moveBlobs();
+    QTRY_VERIFY(c.pathOf(keyOf(1), 2 * kPiece).startsWith(to) && c.m_moving.isEmpty());
+    QCOMPARE(Ed3kProxyStore::readPlain(c.pathOf(keyOf(1), 2 * kPiece), c.find(keyOf(1), 2 * kPiece)->key, kPiece, 1000, c.cipher()),
+             std::optional<QByteArray>(pattern(1000, char(1))));
+}
+
+void tst_Ed3kProxyStore::copyLeftByACrashIsMovedAgain()
+{
+    QTemporaryDir dir;
+    const QString meta = dir.filePath(QStringLiteral("proxy.json"));
+    const QString a = dir.filePath(QStringLiteral("a"));
+    const QString to = dir.filePath(QStringLiteral("b"));
+    const QString name = Ed3kProxyStore::fileName(keyOf(1), kPiece);
+    {
+        Ed3kProxyStore s(a, meta, testCipher);
+        fill(s, keyOf(1), 1, 100);
+        QVERIFY(s.save());
+    }
+    QVERIFY(QDir().mkpath(to));
+    QFile stale(QDir(to).filePath(name));
+    QVERIFY(stale.open(QIODevice::WriteOnly));
+    stale.write("old");
+    stale.close();
+    Ed3kProxyStore s(to, meta, testCipher);
+    s.load();
+    QVERIFY(s.pathOf(keyOf(1), kPiece).startsWith(a));   // the one the metadata names
+    s.moveBlobs();
+    QTRY_VERIFY(s.pathOf(keyOf(1), kPiece).startsWith(to) && s.m_moving.isEmpty());
+    QVERIFY(!QFileInfo::exists(QDir(a).filePath(name)));
+    QCOMPARE(Ed3kProxyStore::readPlain(s.pathOf(keyOf(1), kPiece), s.find(keyOf(1), kPiece)->key, 0, 1000, s.cipher()),
+             std::optional<QByteArray>(pattern(1000, char(0))));
+}
+
+// EMULE_TEST_OTHER_VOLUME: a folder on another drive
+void tst_Ed3kProxyStore::blobsMoveToAnotherVolume()
+{
+    const QString other = qEnvironmentVariable("EMULE_TEST_OTHER_VOLUME");
+    if (other.isEmpty())
+        QSKIP("EMULE_TEST_OTHER_VOLUME not set");
+    QTemporaryDir dir;
+    QTemporaryDir there(QDir(other).filePath(QStringLiteral("emule-XXXXXX")));
+    QVERIFY(there.isValid());
+    const QString meta = dir.filePath(QStringLiteral("proxy.json"));
+    const QString a = dir.filePath(QStringLiteral("a"));
+    {
+        Ed3kProxyStore s(a, meta, testCipher);
+        fill(s, keyOf(1), 2, 100);
+        QVERIFY(s.save());
+    }
+    Ed3kProxyStore s(there.filePath(QStringLiteral("cache")), meta, testCipher);
+    s.load();
+    QSignalSpy moved(&s, &Ed3kProxyStore::moved);
+    s.moveBlobs();
+    QTRY_COMPARE_WITH_TIMEOUT(moved.size(), 1, 30'000);
+    const bool room = eMule::freeDiskSpace(there.path()) >= Ed3kProxyStore::kDiskFloor + 2 * kPiece;
+    QCOMPARE(s.pathOf(keyOf(1), 2 * kPiece).startsWith(there.path()), room);
+    QCOMPARE(QDir(a).entryList(QDir::Files).isEmpty(), room);
+    QCOMPARE(Ed3kProxyStore::readPlain(s.pathOf(keyOf(1), 2 * kPiece), s.find(keyOf(1), 2 * kPiece)->key, kPiece, 1000, s.cipher()),
+             std::optional<QByteArray>(pattern(1000, char(1))));
 }
 
 void tst_Ed3kProxyStore::punchedSpaceReadsAsZeros()

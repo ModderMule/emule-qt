@@ -2581,10 +2581,12 @@ void SharedFilesPanel::onFolderContextMenu(const QPoint& pos)
         if (!m_ipc || !m_ipc->isConnected())
             return;
         // the core's disk walked where it is (IPC ListFolders for a remote one)
-        FolderLister::tree(m_ipc, path, this, [this](const QStringList& tree) {
+        FolderLister::tree(m_ipc, path, this, [this, path](const QStringList& tree) {
             QStringList refused = thePrefs.tempDirs();
             refused << thePrefs.configDir() << thePrefs.incomingDir();
-            sendShareDirsUpdate(SharedDirState::withTree(thePrefs.sharedDirs(), tree, refused));
+            // new subfolders too from now on, unless the walk was cut: the core would add the rest
+            sendShareDirsUpdate(SharedDirState::withTree(thePrefs.sharedDirs(), tree, refused),
+                                tree.size() < kFolderTreeCap ? QStringList{path} : QStringList{});
         });
     });
     // Incoming is shared on its own and refused as a list entry, but its subfolders
@@ -2592,9 +2594,8 @@ void SharedFilesPanel::onFolderContextMenu(const QPoint& pos)
     // the incoming tree shares them anyway
     const bool isIncoming = SharedDirState::dirKey(path) == SharedDirState::dirKey(thePrefs.incomingDir());
     const bool treeCovers = inTree || isIncoming;
-    const bool hasSubfolders = item->childCount() > 0
-        || item->childIndicatorPolicy() == QTreeWidgetItem::ShowIndicator;
-    shareSubAct->setEnabled((shareable || isIncoming) && !treeCovers && hasSubfolders);
+    // without subfolders too: later ones are shared
+    shareSubAct->setEnabled((shareable || isIncoming) && !treeCovers);
 
     menu.addSeparator();
 
@@ -2770,15 +2771,14 @@ DetailWalker SharedFilesPanel::makeSharedFileWalker(const QString& hash)
 // Folder share helpers
 // ---------------------------------------------------------------------------
 
-void SharedFilesPanel::sendShareDirsUpdate(const QStringList& dirs)
+void SharedFilesPanel::sendShareDirsUpdate(const QStringList& dirs, const QStringList& recursive)
 {
-    thePrefs.setSharedDirs(dirs);
+    // as a change to the list shown: the core may have added new subfolders since
+    const SharedDirsEdit edit{.dirs = dirs, .base = thePrefs.sharedDirs(), .recursive = recursive, .unshared = {}};
+    thePrefs.editSharedDirs(edit);
     IpcMessage req(IpcMsgType::SetPreferences);
-    req.append(QStringLiteral("sharedDirs"));
-    QCborArray arr;
-    for (const auto& d : dirs)
-        arr.append(d);
-    req.append(arr);
+    req.append(QStringLiteral("sharedDirsEdit"));
+    req.append(edit.toCbor());
     ++m_dirStateFetchId;   // a reply still on its way describes the old list
     refreshSharedDirs();
     m_ipc->sendRequest(std::move(req), [this](const IpcMessage&) {
@@ -2990,9 +2990,15 @@ void SharedFilesPanel::syncSharedDirState()
         for (const auto& v : state.value(QStringLiteral("singleSharedDirs")).toArray())
             single.append(v.toString());
 
-        if (shared == thePrefs.sharedDirs() && single == m_singleSharedDirs)
+        QStringList recursive;
+        for (const auto& v : state.value(QStringLiteral("sharedDirsRecursive")).toArray())
+            recursive.append(v.toString());
+
+        if (shared == thePrefs.sharedDirs() && single == m_singleSharedDirs
+            && recursive == thePrefs.sharedDirsRecursive())
             return;
         thePrefs.setSharedDirs(shared);
+        thePrefs.setSharedDirsRecursive(recursive);
         m_singleSharedDirs = single;
         refreshSharedDirs();
     });
@@ -3045,8 +3051,10 @@ void SharedFilesPanel::rebuildSharedDirsNode()
     std::ranges::sort(shown, [](const QString& a, const QString& b) {
         return a.compare(b, Qt::CaseInsensitive) < 0;
     });
-    if (shown == dirs)
+    if (shown == dirs) {
+        updateSharedDirTips();
         return;
+    }
 
     // The selection survives by path; a folder that left the share falls back to
     // the node itself.
@@ -3086,12 +3094,10 @@ void SharedFilesPanel::rebuildSharedDirsNode()
         const QString parentDir = parents.value(dir);
         QTreeWidgetItem* parentItem = items.value(parentDir, m_sharedDirsItem);
 
-        const QString clean = SharedDirState::cleanDir(dir);
         auto* item = new QTreeWidgetItem(parentItem, {folderLabel(dir, parentItem == m_sharedDirsItem)});
         item->setData(0, Qt::UserRole, static_cast<int>(SharedFilterType::SpecificDir));
         item->setData(0, kRolePath, dir);
         item->setData(0, kRoleSharedDirItem, true);
-        item->setToolTip(0, QDir::toNativeSeparators(clean));
         // last known; checkFolderAccess() asks the core's disk again below
         const bool missing = m_noAccessKeys.contains(key);
         item->setIcon(0, folderIcon(missing ? QStringLiteral(":/icons/NoAccessFolderOvl.ico")
@@ -3113,7 +3119,26 @@ void SharedFilesPanel::rebuildSharedDirsNode()
     // The list was showing a folder that is no longer shared
     if (hadSelection && !reselect)
         onFolderSelectionChanged();
+    updateSharedDirTips();
     checkFolderAccess();
+}
+
+void SharedFilesPanel::updateSharedDirTips()
+{
+    const SharedDirState::DirIndex recursive(thePrefs.sharedDirsRecursive());
+    QList<QTreeWidgetItem*> pending{m_sharedDirsItem};
+    while (!pending.isEmpty()) {
+        QTreeWidgetItem* item = pending.takeLast();
+        for (int i = 0; i < item->childCount(); ++i) {
+            QTreeWidgetItem* child = item->child(i);
+            const QString path = child->data(0, kRolePath).toString();
+            QString tip = QDir::toNativeSeparators(SharedDirState::cleanDir(path));
+            if (recursive.contains(path))
+                tip += u'\n' + tr("New subfolders are shared automatically");
+            child->setToolTip(0, tip);
+            pending.append(child);
+        }
+    }
 }
 
 void SharedFilesPanel::checkFolderAccess()

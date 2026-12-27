@@ -24,12 +24,14 @@
 #include <QHostAddress>
 #include <QObject>
 #include <QPointer>
+#include <QSemaphore>
 #include <QString>
 #include <QTimer>
 
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -86,6 +88,8 @@ public:
     /// An upload queue root served as proxy (a blob's link id, or a whole blob's root):
     /// its name and size, both empty while the Check runs. nullopt: not ours.
     [[nodiscard]] std::optional<std::pair<QString, std::uint64_t>> uploadOf(const Key& root) const;
+    /// @p bytes more of @p root (as uploadOf()) went out to @p node: into its blob's figures.
+    void addUploaded(const Key& root, const QByteArray& node, std::uint64_t bytes);
     [[nodiscard]] bool seedDefault() const { return m_prefs.proxyCacheSeed; }
 
     /// Where a link fetched for a node stands (Hoster window, read-only)
@@ -127,15 +131,19 @@ public:
     /// fetched? Global unicast; IPv4-mapped, NAT64 and 6to4 judged by their IPv4; a named
     /// network also allows private ranges. Else REFUSED{FILTERED}.
     [[nodiscard]] static bool linkTargetAllowed(const QHostAddress& ip, bool namedNetwork);
+    static constexpr std::uint64_t kOverlap = 64ULL << 10;   ///< held bytes fetched again and compared
     /// Where a new hoster open for piece @p index starts (§8 resume).
     struct Open {
         std::uint64_t from = 0;                ///< byte offset of the open
+        std::uint64_t known = 0;               ///< the blob holds [from, known) already: compared; 0: nothing
         std::optional<std::uint32_t> verify;   ///< committed piece re-fetched first, its cv compared
     };
-    /// Resumable: at the committed piece right before @p index when held (re-fetched and compared,
-    /// counted in sold), else at @p index. Not resumable: from 0.
-    /// @p spare: sell_today has room for that piece too (§8: ≥ 2 pieces).
-    [[nodiscard]] static Open openFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable, bool spare = true);
+    /// Resumable: kOverlap before the end of what is held of @p index (its tail) or right before it,
+    /// else at @p index. Not resumable: from 0.
+    /// @p full: those bytes differed: the committed piece before is re-fetched whole, its cv says
+    /// whether the file changed.
+    // was: that piece at every open, 4 MiB each time
+    [[nodiscard]] static Open openFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable, bool full = false);
     /// §8: a re-Check of a held link telling another file: another size (pieces held), or
     /// another checksum (both known). Then CHANGED and the blob goes.
     [[nodiscard]] static bool changedAtHoster(const Ed3kProxyStore::Blob& held, std::uint64_t size, const QString& checksum);
@@ -169,6 +177,13 @@ private:
         std::uint64_t probed = 0;   ///< probe: bytes counted into sold
         bool looked = false;        ///< the filter lists were asked (Ed3kProxyLinkFilter)
     };
+    /// The first piece of an open: the blob has [.., known) of it or before it, the work file
+    /// [from, ..); both have [from, known).
+    struct Head {
+        std::uint32_t index = 0;
+        std::uint64_t from = 0;
+        std::uint64_t known = 0;
+    };
     /// One resolver open of a blob, from piece `from` on. Parked (task 0): its bytes stay in the
     /// work file, a resumable one goes on from there when the next piece is asked.
     struct Fetch {
@@ -182,10 +197,13 @@ private:
         QString dir;                  ///< work dir, data.part in it
         QString path;                 ///< the resolver's file
         std::uint64_t from = 0;       ///< byte offset the open starts at
+        std::uint64_t base = 0;       ///< pieces from here on come from it (from, or before it: head)
+        std::optional<Head> head;     ///< its first piece starts in the blob
         std::uint64_t onDisk = 0;     ///< bytes from the front of path
         std::uint64_t counted = 0;    ///< of them counted into sold
         std::uint64_t limit = 0;      ///< told the resolver: no byte beyond
         bool opened = false;          ///< ev.from confirmed
+        bool charged = false;         ///< this open's bytes began to come
         bool done = false;
         bool toEnd = false;           ///< not resumable: fetched whole in one go (§5, §8)
         std::uint32_t high = 0;       ///< highest piece asked
@@ -200,6 +218,31 @@ private:
         qint64 failedAt = 0;          ///< ms of the first of them
     };
     using FetchId = std::uint64_t;
+    /// What a fetch that ends has of pieces not handed in, on its way into the blob as tails
+    struct Keep {
+        struct Part {
+            std::uint32_t index = 0;
+            std::uint32_t len = 0;      ///< from the piece's start
+        };
+        Key linkId{};
+        std::uint64_t size = 0;
+        Key key{};
+        QString path;                   ///< the blob's file
+        QString dir;                    ///< work dir, goes once this is done
+        bool removeDir = false;
+        std::uint64_t bytes = 0;        ///< at most so much more on disk
+        // the worker's, read once done
+        QList<Part> kept;
+        QSemaphore done;
+    };
+    /// A resumable link accepted: at a hoster charging whole files its size is promised until it
+    /// is first fetched from that day
+    struct Charge {
+        Key linkId{};
+        std::uint64_t size = 0;
+        QString site;
+        std::set<std::uint64_t> asks;
+    };
     /// served(): one per node and link
     struct Served {
         QByteArray node;
@@ -261,8 +304,10 @@ private:
     void makeLinkFilter();
     void onEnded(std::uint64_t ask);
     /// @p delta hoster bytes fetched into a blob: into sold, a reserve first (§3).
-    void countSold(const Fetch& f, std::uint64_t delta);
+    void countSold(Fetch& f, std::uint64_t delta);
     void onFetch(const Key& linkId, std::uint64_t size, std::uint32_t index, const QString& link);
+    /// §10.1: the cap holds with this piece and those on their way; others' idle blobs go for it.
+    bool roomFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable);
     /// Opens @p f at the hoster (its work file holds onDisk bytes, or a sparse front of `from`).
     bool openFetch(FetchId id);
     /// Streams free for the proxy at @p site (streamsAt less its own and the user's opens).
@@ -281,18 +326,36 @@ private:
     /// Pieces of @p f on disk go into the blob and to the engine.
     void pump(FetchId id);
     void pieceCopied(FetchId id, std::uint32_t index, std::optional<QByteArray> plain);
+    /// Piece @p at..+len of the work file @p src, its head from the blob @p dst. @p differs: the
+    /// bytes both have are not the same (or the blob's can't be read).
+    [[nodiscard]] static std::optional<QByteArray> readPiece(const QString& src, std::uint64_t at, std::uint64_t len,
+                                                             const std::optional<Head>& head, const QString& dst, const Key& key,
+                                                             const Ed3kProxyStore::Cipher& cipher, bool* differs);
+    /// The held bytes before the fetch differ from the hoster's: again, comparing a whole piece.
+    void headDiffers(FetchId id);
+    /// Pieces begun by @p f go into the blob as tails, while the cache has room.
+    void keepTails(const Fetch& f);
+    void keepDone(const std::shared_ptr<Keep>& keep);
+    /// Waits for the keeps under way, at most @p ms.
+    void settleKeeps(int ms);
+    /// A work dir goes, once nothing is read from it.
+    void dropWork(const QString& dir);
     void givePiece(const Key& linkId, std::uint64_t size, std::uint32_t index, const QByteArray& plain);
     void failPiece(const Key& linkId, std::uint64_t size, std::uint32_t index, std::uint32_t state, std::uint64_t value,
                    std::uint64_t resumeAt = 0);
-    void endFetch(FetchId id);
+    /// @p keep: what it has of pieces begun stays in the blob.
+    void endFetch(FetchId id, bool keep = true);
     /// §3: what the reserves besides @p id would free; nullopt: one is being fetched.
     [[nodiscard]] std::optional<std::uint64_t> reservesFreed(const QString& id) const;
     /// §3: what @p ask (blob @p id) frees by taking the place of the queued reserves; nullopt: it doesn't.
     [[nodiscard]] std::optional<std::uint64_t> displacedBy(std::uint64_t ask, const QString& id) const;
     /// §3: bytes in an open due, or paid and not held, at @p site; reserves are apart.
     [[nodiscard]] std::uint64_t promisedAt(const QString& site) const;
-    /// §3: what the reserves of non-resumable links at @p site still promise.
+    /// §3: what the reserves of non-resumable links at @p site still promise, and links accepted at a
+    /// hoster charging whole files, not fetched from today.
     [[nodiscard]] std::uint64_t reservedAt(const QString& site) const;
+    /// quotaOf(), and what accepted links still need of files charged whole: paid for already.
+    [[nodiscard]] std::uint64_t engineQuota(const QString& site) const;
     /// The engine's budget of @p site, as bytes arrive (before their piece goes to it).
     void tellQuota(const QString& site);
     /// A reserve nobody asks for and nothing fetches: released; a blob not whole goes (§8).
@@ -349,6 +412,9 @@ private:
     std::map<FetchId, Fetch> m_fetches;
     FetchId m_nextFetch = 1;
     std::map<Ed3kResolver::TaskId, QString> m_ending;   ///< cancelled opens → their work dir, until the final event
+    std::list<std::shared_ptr<Keep>> m_keeps;
+    std::set<QString> m_compareWhole;              ///< Ed3kProxyStore::fileName: headDiffers(), its next open
+    std::map<QString, Charge> m_charges;           ///< Ed3kProxyStore::fileName → resumable links accepted
     std::map<QString, Reserve> m_reserves;         ///< Ed3kProxyStore::fileName → non-resumable reserve
     QList<Waiting> m_waiting;
     std::function<bool()> m_canSell;               ///< setCanSell

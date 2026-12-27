@@ -408,8 +408,9 @@ enum class IpcMsgType : int {
     /// [url: string] → Result when done. The daemon fetches a nodes.dat and reads it
     /// in, also while Kad is running (MFC CKademliaWnd::UpdateNodesDatFromURL).
     ImportKadNodes          = 285,
-    /// [] → [ok, {sharedDirs: [string], singleSharedDirs: [string]}]. What the folder
-    /// tree marks shared folders from: the shared directories, and the folders that
+    /// [] → [ok, {sharedDirs: [string], sharedDirsRecursive: [string], singleSharedDirs:
+    /// [string]}]. What the folder tree marks shared folders from: the shared directories,
+    /// those of them that share new subfolders too, and the folders that
     /// hold an individually shared file (each once, however many files).
     GetSharedDirState       = 286,
     /// [searchID: int, hash: string, name: string] — drop a result from the daemon's
@@ -1371,7 +1372,7 @@ enum class IpcMsgType : int {
     // -- hoster proxy store (proxy.md §10.1), daemon/Ed3kProxyBridge.cpp; (was: 1245-1249 free for it; now multi-author sets)
     /// [] -> [ok, {running, cap, used, seed (pref), rows: [{link (hex), size, name, host, have
     ///   (pieces), total, lastUse (s), pinnedUntil (s), seed, whole, root (hex, "" unknown),
-    ///   sold}]}]
+    ///   sold (fetched from the hoster), uploaded (bytes), users (that got some), onDisk (bytes)}]}]
     GetProxyCache           = 1242,
     /// [action (1 remove, 2 seeding on, 3 seeding off, 4 export a decrypted copy), link (hex),
     ///   size, folder (4 only)] -> [ok]; export: the copy is written in the background, a

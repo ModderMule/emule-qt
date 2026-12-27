@@ -102,6 +102,7 @@ private slots:
     void quietListSendsNothing();
     void everyVisibleChangeIsSent_data();
     void everyVisibleChangeIsSent();
+    void pausedRowShowsPauseOnPreview();
     void busyRowIsSentAlwaysAndOnceAfter();
     void addedAndRemoved();
     void uncountedChangeArrivesWithinTheRefresh();
@@ -175,6 +176,7 @@ void tst_DownloadDelta::everyVisibleChangeIsSent_data()
     add("category", [](PartFile& f) { f.setCategory(3); });
     add("source limit", [](PartFile& f) { f.setPrivateMaxSources(77); });
     add("preview parts", [](PartFile& f) { f.setPreviewPrio(true); });
+    add("pause on preview", [](PartFile& f) { f.setPauseOnPreview(true); });
     add("file op", [](PartFile& f) { f.setFileOp(PartFileOp::Hashing); });
     add("hashset", [](PartFile& f) { f.setMD4HashsetNeeded(false); });
     add("comment", [](PartFile& f) { f.setHasComment(true); });
@@ -210,6 +212,20 @@ void tst_DownloadDelta::everyVisibleChangeIsSent()
     QVERIFY(!c.full);
     QCOMPARE(c.sent, 1);
     QVERIFY(c.matches(*m_queue));
+}
+
+// #355: the menu's tick is the setting, not whether it could pause right now
+void tst_DownloadDelta::pausedRowShowsPauseOnPreview()
+{
+    PartFile* f = addFile(*m_queue, 1);
+    f->setFileName(QStringLiteral("film.avi"));
+    f->pauseFile();
+    const auto shown = [f] { return rowOf(*f).value(QStringLiteral("pauseOnPreview")).toBool(); };
+    QVERIFY(!shown());
+    f->setPauseOnPreview(true);
+    QVERIFY(shown());
+    f->setPauseOnPreview(false);
+    QVERIFY(!shown());
 }
 
 void tst_DownloadDelta::busyRowIsSentAlwaysAndOnceAfter()

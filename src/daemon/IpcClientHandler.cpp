@@ -3289,6 +3289,7 @@ IpcClientHandler::PrefApplyOutcome IpcClientHandler::applyPreferenceChanges(cons
 
         if (key == QStringLiteral("incomingDir")
             || key == QStringLiteral("sharedDirs")
+            || key == QStringLiteral("sharedDirsEdit")
             || key == QStringLiteral("tempDirs"))
             sharedDirsChanged = true;
         else if (key == QStringLiteral("preventStandby"))
@@ -4532,6 +4533,7 @@ void IpcClientHandler::handleGetSharedDirState(const IpcMessage& msg)
 
     QCborMap state;
     state.insert(QStringLiteral("sharedDirs"), sharedDirs);
+    state.insert(QStringLiteral("sharedDirsRecursive"), QCborArray::fromStringList(thePrefs.sharedDirsRecursive()));
     state.insert(QStringLiteral("singleSharedDirs"), singleDirs);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, state));
 }
@@ -6037,8 +6039,10 @@ bool IpcClientHandler::applyPreferenceB(const QString& key, const QCborValue& va
         QStringList dirs;
         for (const auto& item : val.toArray())
             dirs.append(item.toString());
-        thePrefs.setSharedDirs(dirs);
+        thePrefs.editSharedDirs({.dirs = dirs, .base = {}, .recursive = {}, .unshared = {}});
     }
+    else if (key == QStringLiteral("sharedDirsEdit"))   // a GUI's change, see SharedDirsEdit
+        thePrefs.editSharedDirs(SharedDirsEdit::fromCbor(val.toMap()));
 
     else
         return false;

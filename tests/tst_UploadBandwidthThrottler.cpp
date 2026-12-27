@@ -87,6 +87,42 @@ public:
     std::atomic<uint64> lastCalledSend{0};   // 0 = silent for ever
 };
 
+/// A peer that takes at most `rate` B/s (0 = anything), and nothing at all in the first
+/// `offMs` of every `periodMs`: busy whenever it can't take more, as EMSocket is.
+class PacedFileSocket : public FakeFileSocket {
+public:
+    SocketSentBytes sendFileAndControlData(uint32 maxNumberOfBytesToSend, uint32 minFragSize) override
+    {
+        if (isBusyQuickCheck())
+            return {0, 0, true};
+        if (rate > 0)
+            perCall = static_cast<uint32>(std::min<uint64>(room(), UINT32_MAX));
+        // EMSocket rounds up to the next multiple of the fragment
+        return FakeFileSocket::sendFileAndControlData(
+            (maxNumberOfBytesToSend + minFragSize - 1) / minFragSize * minFragSize, minFragSize);
+    }
+    [[nodiscard]] bool isBusyExtensiveCheck() override { return isBusyQuickCheck(); }
+    [[nodiscard]] bool isBusyQuickCheck() const override
+    {
+        if (offMs > 0 && clock.elapsed() % periodMs < offMs)
+            return true;
+        return rate > 0 && room() == 0;
+    }
+
+    uint32 rate = 0;
+    int offMs = 0;
+    int periodMs = 200;
+    QElapsedTimer clock;   // started before the throttler gets the socket
+
+private:
+    [[nodiscard]] uint64 room() const
+    {
+        const uint64 allowed = uint64(clock.elapsed()) * rate / 1000;
+        const uint64 sent = sentBytes.load(std::memory_order_relaxed);
+        return allowed > sent ? allowed - sent : 0;
+    }
+};
+
 /// Loop iterations an idle throttler may run in 500 ms. One 100 ms wait per
 /// iteration, so 5 is the measured value. Before the idle tier existed it was ~500.
 static constexpr uint64 kMaxIdleIterationsPer500ms = 40;
@@ -114,6 +150,12 @@ private slots:
     void surplusPassRotatesItsStartSlot();
     void foreignBytesStayInsideTheLimit();
     void foreignBurstsKeepEveryEd2kSlotSending();
+    void slowSlotLeavesItsRemainderToTheOthers();
+    void slotBlockedPartOfTheTimeStillGetsItsShare();
+
+private:
+    /// B/s of each slot on a line of @p limitKb, over 3 s after 1 s to settle.
+    static std::vector<double> slotRates(uint32 limitKb, std::vector<PacedFileSocket>& socks);
 };
 
 void tst_UploadBandwidthThrottler::construction_defaults()
@@ -627,6 +669,76 @@ void tst_UploadBandwidthThrottler::foreignBurstsKeepEveryEd2kSlotSending()
         QVERIFY2(ownPerWindow[w] >= floorWindow / 2, "eD2K's rate drops to near 0 while a burst is paid off");
     for (const int silent : silentSlotsPerSecond)
         QCOMPARE(silent, 0);   // no row at 0 B/s for a whole second
+}
+
+// One slot can't take its part of the line: it gets all it takes, the others split the rest
+// evenly, and the line stays full.
+void tst_UploadBandwidthThrottler::slowSlotLeavesItsRemainderToTheOthers()
+{
+    constexpr double kLine = 600 * 1024;
+    constexpr double kSlow = 30 * 1024;   // its even part would be 150
+    std::vector<PacedFileSocket> socks(4);
+    socks[1].rate = static_cast<uint32>(kSlow);
+    const std::vector<double> rates = slotRates(600, socks);
+
+    QVERIFY2(rates[1] >= kSlow * 0.9, "the slow slot gets less than it can take");
+    const double part = (kLine - kSlow) / 3;
+    for (const size_t i : {0u, 2u, 3u}) {
+        QVERIFY2(rates[i] >= part * 0.9, "a slot misses its part of the remainder");
+        QVERIFY2(rates[i] <= part * 1.1, "a slot takes more than its part of the remainder");
+    }
+}
+
+// A slot whose send buffer is full half of the time, but which takes its share over a second:
+// a turn it misses is made up, not lost.
+void tst_UploadBandwidthThrottler::slotBlockedPartOfTheTimeStillGetsItsShare()
+{
+    constexpr double kPart = 600 * 1024 / 4.0;
+    std::vector<PacedFileSocket> socks(4);
+    socks[1].offMs = 100;
+    for (const double rate : slotRates(600, socks)) {
+        QVERIFY2(rate >= kPart * 0.85, "a slot gets less than its even part");
+        QVERIFY2(rate <= kPart * 1.15, "a slot gets more than its even part");
+    }
+}
+
+std::vector<double> tst_UploadBandwidthThrottler::slotRates(uint32 limitKb, std::vector<PacedFileSocket>& socks)
+{
+    const uint32 oldLimit = thePrefs.maxUpload();
+    const bool oldDyn = thePrefs.dynUpEnabled();
+    thePrefs.setDynUpEnabled(false);
+    thePrefs.setMaxUpload(limitKb);
+    std::vector<uint64> start;
+    std::vector<double> rates;
+    {
+        UploadBandwidthThrottler throttler;
+        for (size_t i = 0; i < socks.size(); ++i) {
+            socks[i].perCall = UINT32_MAX;
+            socks[i].lastCalledSend = getTickCount() + MIN2MS(10);   // keep the trickle pass out
+            socks[i].clock.start();
+            throttler.addToStandardList(static_cast<int>(i), &socks[i]);
+        }
+        QTest::qWait(1000);
+        for (const auto& s : socks)
+            start.push_back(s.sentBytes.load());
+        QElapsedTimer clock;
+        clock.start();
+        QTest::qWait(3000);
+        const double seconds = double(clock.elapsed()) / 1000.0;
+        for (size_t i = 0; i < socks.size(); ++i)
+            rates.push_back(double(socks[i].sentBytes.load() - start[i]) / seconds);
+        for (auto& s : socks)
+            throttler.removeFromAllQueues(static_cast<ThrottledFileSocket*>(&s));
+        throttler.endThread();
+    }
+    thePrefs.setMaxUpload(oldLimit);
+    thePrefs.setDynUpEnabled(oldDyn);
+
+    QString line;
+    for (const double r : rates)
+        line += QStringLiteral(" %1").arg(r / 1024, 0, 'f', 1);
+    qInfo("KiB/s per slot:%s", qPrintable(line));
+    return rates;
 }
 
 QTEST_GUILESS_MAIN(tst_UploadBandwidthThrottler)

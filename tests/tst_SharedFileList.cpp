@@ -13,6 +13,7 @@
 #include "files/KnownFile.h"
 #include "files/KnownFileList.h"
 #include "app/AppContext.h"
+#include "files/SharedDirSet.h"
 #include "files/SharedDirWatcher.h"
 #include "files/SharedFileList.h"
 #include "files/ShareDiskWorker.h"
@@ -22,6 +23,7 @@
 #include "prefs/Preferences.h"
 #include "server/Server.h"
 #include "utils/PathUtils.h"
+#include "utils/SharedDirState.h"
 
 #include <QDataStream>
 #include <QDir>
@@ -122,6 +124,11 @@ private slots:
     void reload_aVolumeGoneAndBackRejoinsWithoutHashing();
     void incomingTree_sharesSubfoldersButNotOwnOnes();
     void incomingTree_otherDirsStayFlat();
+    void sharedDirsEdit_countsFromTheListItWasMadeFrom();
+    void recursiveWalk_findsNewAndGoneFolders();
+    void recursiveWalk_followsNoLoop();
+    void recursiveShare_newSubfolderJoins();
+    void recursiveShare_isStored();
     void configFolder_isNeverShared();
     void usenetDownloadDir_sharedLikeIncoming();
     void stillWriting_keepsATorrentOutUntilDone();
@@ -1777,6 +1784,178 @@ void tst_SharedFileList::incomingTree_otherDirsStayFlat()
     QVERIFY(!shared.shouldBeShared(QFileInfo(inBt).absolutePath(), {}, false));
     QVERIFY(!shared.shouldBeShared(QFileInfo(below).absolutePath(), {}, false));
     thePrefs.setBtDownloadDir(oldBt);
+}
+
+namespace {
+
+QStringList sorted(QStringList list)
+{
+    list.sort();
+    return list;
+}
+
+} // namespace
+
+// "Share with Subdirectories": what a client's edit does to the list and its flags
+void tst_SharedFileList::sharedDirsEdit_countsFromTheListItWasMadeFrom()
+{
+    const auto s = [](const char* p) { return QString::fromLatin1(p); };
+    SharedDirSet set{{s("/x")}, {}, {}};
+    set = applySharedDirsEdit(set, {{s("/x"), s("/r"), s("/r/a"), s("/r/b")}, QStringList{s("/x")}, {s("/r")}, {}});
+    QCOMPARE(set.dirs, (QStringList{s("/x"), s("/r"), s("/r/a"), s("/r/b")}));
+    QCOMPARE(set.recursive, QStringList{s("/r")});
+
+    // unshared below the recursive folder: remembered; elsewhere: just gone
+    set = applySharedDirsEdit(set, {{s("/r"), s("/r/b")}, set.dirs, {}, {}});
+    QCOMPARE(set.dirs, (QStringList{s("/r"), s("/r/b")}));
+    QCOMPARE(set.excluded, QStringList{s("/r/a")});
+
+    // an old list: /r/new came since and stays, unlike what the edit took away
+    set = applySharedDirWalk(set, {{s("/r/new")}, {}});
+    set = applySharedDirsEdit(set, {{s("/r"), s("/y")}, QStringList{s("/r"), s("/r/b")}, {}, {}});
+    QCOMPARE(set.dirs, (QStringList{s("/r"), s("/r/new"), s("/y")}));
+    QCOMPARE(sorted(set.excluded), (QStringList{s("/r/a"), s("/r/b")}));
+
+    // over IPC the same
+    const SharedDirsEdit edit{{s("/r")}, QStringList{}, {s("/r")}, {s("/r/c")}};
+    const SharedDirsEdit back = SharedDirsEdit::fromCbor(edit.toCbor());
+    QCOMPARE(back.dirs, edit.dirs);
+    QVERIFY(back.base && back.base->isEmpty());
+    QCOMPARE(back.recursive, edit.recursive);
+    QCOMPARE(back.unshared, edit.unshared);
+    QVERIFY(!SharedDirsEdit::fromCbor(SharedDirsEdit{{s("/r")}, {}, {}, {}}.toCbor()).base);
+
+    // shared by hand again, then the whole folder again: no longer remembered
+    SharedDirSet again = applySharedDirsEdit(set, {{s("/r/a")}, QStringList{}, {}, {}});
+    QCOMPARE(again.excluded, QStringList{s("/r/b")});
+    again = applySharedDirsEdit(set, {{s("/r")}, QStringList{}, {s("/r")}, {s("/r/c")}});
+    QCOMPARE(again.excluded, QStringList{s("/r/c")});
+
+    // a folder gone from disk is not remembered as unshared
+    QVERIFY(!applySharedDirWalk(set, {{}, {s("/r/new")}}).excluded.contains(s("/r/new")));
+
+    // unshared itself: flag and memory go. A plain list replaces
+    set = applySharedDirsEdit(set, {{s("/y")}, {}, {}, {}});
+    QCOMPARE(set, (SharedDirSet{{s("/y")}, {}, {}}));
+}
+
+void tst_SharedFileList::recursiveWalk_findsNewAndGoneFolders()
+{
+    eMule::testing::TempDir tmp;
+    const QString root = QDir(tmp.path()).filePath(QStringLiteral("root"));
+    const auto at = [&root](const char* rel) { return root + u'/' + QLatin1String(rel); };
+    for (const char* rel : {"new/deep", "off/below", "on/later", ".hidden", "temp/x", "@eaDir"})
+        QVERIFY(QDir().mkpath(at(rel)));
+    SharedDirSet set{{root, at("on"), at("gone"), at("gone/sub"), at("off/listed")}, {root}, {at("off")}};
+    SharedDirWalkRules rules;
+    rules.refused = {SharedDirState::dirKey(at("temp"))};
+    rules.skipped = {QStringLiteral("@eadir/")};
+    rules.configDir = tmp.filePath(QStringLiteral("cfg"));
+
+    SharedDirWalk walk = walkRecursiveDirs(set, rules);
+    QCOMPARE(sorted(walk.found), (QStringList{at("new"), at("new/deep"), at("on/later")}));
+    // off/listed is missing too, but nothing would add it again
+    QCOMPARE(sorted(walk.gone), (QStringList{at("gone"), at("gone/sub")}));
+    set = applySharedDirWalk(set, walk);
+    QVERIFY(walkRecursiveDirs(set, rules).isEmpty());
+
+    // only where something changed
+    QVERIFY(QDir().mkpath(at("on/more")) && QDir().mkpath(at("new/more")));
+    QCOMPARE(walkRecursiveDirs(set, rules, {at("on")}).found, QStringList{at("on/more")});
+    QVERIFY(walkRecursiveDirs(set, rules, {root, tmp.path()}).isEmpty());
+
+    // the folder itself away (an unmounted drive): nothing leaves the list
+    QVERIFY(QDir().rename(root, root + QStringLiteral("-off")));
+    QVERIFY(walkRecursiveDirs(set, rules).isEmpty());
+    QVERIFY(QDir().rename(root + QStringLiteral("-off"), root));
+
+    // no flag, no walk
+    set.recursive.clear();
+    QVERIFY(walkRecursiveDirs(set, rules).isEmpty());
+}
+
+void tst_SharedFileList::recursiveWalk_followsNoLoop()
+{
+#ifdef Q_OS_WIN
+    QSKIP("needs symlinks");
+#else
+    eMule::testing::TempDir tmp;
+    const QString root = QDir(tmp.path()).filePath(QStringLiteral("root"));
+    const QString outside = QDir(tmp.path()).filePath(QStringLiteral("outside"));
+    const QString config = QDir(tmp.path()).filePath(QStringLiteral("cfg"));
+    QVERIFY(QDir().mkpath(root + QStringLiteral("/a")) && QDir().mkpath(outside + QStringLiteral("/sub"))
+            && QDir().mkpath(config));
+    QVERIFY(QFile::link(root, root + QStringLiteral("/a/up")));
+    QVERIFY(QFile::link(tmp.path(), root + QStringLiteral("/a/top")));
+    QVERIFY(QFile::link(root + QStringLiteral("/a"), root + QStringLiteral("/twin")));
+    QVERIFY(QFile::link(config, root + QStringLiteral("/secrets")));
+    QVERIFY(QFile::link(outside, root + QStringLiteral("/link")));
+    const SharedDirWalkRules rules{{}, {}, config};
+    const QStringList expected{root + QStringLiteral("/a"), root + QStringLiteral("/link"),
+                               root + QStringLiteral("/link/sub")};
+    const SharedDirSet set{{root}, {root}, {}};
+    QCOMPARE(sorted(walkRecursiveDirs(set, rules).found), expected);
+    QCOMPARE(sorted(walkRecursiveDirs(set, rules, {root}).found), expected);
+#endif
+}
+
+// New folders below a recursive one join by themselves, watched; an unshared one stays out
+void tst_SharedFileList::recursiveShare_newSubfolderJoins()
+{
+    ShareEnv env;
+    const auto reset = qScopeGuard([] { thePrefs.setSharedDirSet({}); });
+    // a file written a moment ago would wait to settle: dated back
+    const auto writeOld = [](const QString& dir, const QString& name, const QByteArray& data) {
+        const QString path = writeFile(dir, name, data);
+        QFile file(path);
+        if (file.open(QIODevice::ReadWrite))
+            file.setFileTime(QDateTime::currentDateTime().addSecs(-3600), QFileDevice::FileModificationTime);
+        return path;
+    };
+    const QString off = writeFile(env.shareDir + QStringLiteral("/off"), QStringLiteral("o.bin"), QByteArray(810, 'o'));
+    const QString offDir = QFileInfo(off).absolutePath();
+    thePrefs.editSharedDirs({{env.shareDir}, QStringList{env.shareDir, offDir}, {env.shareDir}, {}});
+
+    KnownFileList knownFiles;
+    SharedFileList shared(&knownFiles);
+    shared.setWatchingEnabled(true);
+    RESCAN(shared, reload());
+    QTRY_VERIFY(!shared.diskJobsPending());
+    QCOMPARE(thePrefs.sharedDirs(), QStringList{env.shareDir});
+
+    // through the watcher alone, nested
+    const QString deep = writeOld(env.shareDir + QStringLiteral("/Album/CD1"), QStringLiteral("t.mp3"), QByteArray(820, 't'));
+    QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, deep), 10000);
+    QVERIFY(thePrefs.sharedDirs().contains(QFileInfo(deep).absolutePath()));
+    // and below one that joined itself
+    const QString later = writeOld(env.shareDir + QStringLiteral("/Album/CD2"), QStringLiteral("u.mp3"), QByteArray(830, 'u'));
+    QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, later), 10000);
+    QVERIFY(!sharedAt(shared, off));
+
+    // renamed: the old entries go, the files follow
+    QVERIFY(QDir().rename(env.shareDir + QStringLiteral("/Album"), env.shareDir + QStringLiteral("/Renamed")));
+    QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, env.shareDir + QStringLiteral("/Renamed/CD1/t.mp3")), 10000);
+    QTRY_VERIFY(!sharedAt(shared, deep));
+    QTRY_COMPARE(thePrefs.sharedDirs().size(), 4);
+    QVERIFY(!thePrefs.sharedDirs().contains(env.shareDir + QStringLiteral("/Album")));
+    QVERIFY(!sharedAt(shared, off));
+}
+
+void tst_SharedFileList::recursiveShare_isStored()
+{
+    eMule::testing::TempDir tmp;
+    const QString file = tmp.filePath(QStringLiteral("preferences.yml"));
+    const SharedDirSet set{{QStringLiteral("/r"), QStringLiteral("/r/a")}, {QStringLiteral("/r")}, {QStringLiteral("/r/b")}};
+    Preferences saved;
+    saved.load(file);
+    saved.setSharedDirSet(set);
+    QVERIFY(saved.saveTo(file));
+    Preferences loaded;
+    QVERIFY(loaded.load(file));
+    QCOMPARE(loaded.sharedDirSet(), set);
+    Preferences mirror;
+    mirror.updateFromCbor(saved.toIpcMap());
+    QCOMPARE(mirror.sharedDirsRecursive(), set.recursive);
 }
 
 // usenetDownloadDir: a share root like incoming, subfolders too; can't be unshared

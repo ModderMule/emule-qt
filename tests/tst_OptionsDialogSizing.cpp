@@ -1783,10 +1783,26 @@ void TestOptionsDialogSizing::sharedDirsMenuSharesTheSubdirectories()
     QTRY_VERIFY(!folders->walking());
     QCOMPARE(checked(), (QStringList{QStringLiteral("."), QStringLiteral("a"), QStringLiteral("a/a1"),
                                      QStringLiteral("b")}));
+    // the core is told to share later subfolders too, counted from the list as loaded
+    SharedDirsEdit edit = folders->sharedDirsEdit();
+    QCOMPARE(edit.recursive, QStringList{root});
+    QCOMPARE(edit.base.value_or(QStringList{}), QStringList{root + QStringLiteral("/b")});
+    QVERIFY(edit.unshared.isEmpty());
+    // one unchecked before Apply is named: the loaded list never had it
+    const QPersistentModelIndex sub = revealFolder(*folders, root + QStringLiteral("/a"));
+    QVERIFY(folders->setData(sub, Qt::Unchecked, Qt::CheckStateRole));
+    QCOMPARE(folders->sharedDirsEdit().unshared, QStringList{root + QStringLiteral("/a")});
+    QVERIFY(folders->setData(sub, Qt::Checked, Qt::CheckStateRole));
+    QVERIFY(folders->sharedDirsEdit().unshared.isEmpty());
+
     pick(unshare);
     QCOMPARE(checked().size(), 3);
+    QVERIFY(folders->sharedDirsEdit().recursive.isEmpty());
     pick(unshareSub);
     QVERIFY(folders->checkedPaths().isEmpty());
+    folders->sharedDirsSent();
+    edit = folders->sharedDirsEdit();
+    QVERIFY(edit.unshared.isEmpty() && edit.base && edit.base->isEmpty());
 
     // unchecked while the disk is still read: the answer does not bring it back
     folders->setSubtreeChecked(dir, true, {root + QStringLiteral("/a")});

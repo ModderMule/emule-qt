@@ -202,7 +202,8 @@ private:
     /// view's current row is deliberate: it also drives the bottom Statistics /
     /// Content / eD2K tabs, exactly as MFC's EnsureVisible side effect does.
     [[nodiscard]] DetailWalker makeSharedFileWalker(const QString& hash);
-    void sendShareDirsUpdate(const QStringList& dirs);
+    /// @p recursive: folders of @p dirs whose new subfolders are shared from now on
+    void sendShareDirsUpdate(const QStringList& dirs, const QStringList& recursive = {});
 
     // Models
     SharedFilesModel* m_model = nullptr;
@@ -366,6 +367,7 @@ private:
     void applyShareState(QTreeWidgetItem* item);
     /// The shared directories as children of "Shared Directories", nested like MFC.
     void rebuildSharedDirsNode();
+    void updateSharedDirTips();
     /// Asks which shared/incoming folders are gone (worker or core), then sets icons
     void checkFolderAccess();
     /// The warning overlay on every folder node in m_noAccessKeys

@@ -181,6 +181,7 @@ bool Ed3kUploads::appendListed(ffi::KeyKind key, std::vector<Row>& out) const
         row.nextOffset = q.nextOffset;
         row.sent = q.sent;
         row.connected = q.connected;
+        row.noCredits = q.shortOfCredits;
         row.place = q.slot ? 0 : int(std::min<std::uint32_t>(q.rank, INT32_MAX));
         // its Hello (§5.5); empty before one
         if (!q.agent.empty())
@@ -253,15 +254,22 @@ void Ed3kUploads::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* ha
             row.holding = true;
             row.since = nowMs();
         }
+        const std::uint64_t more = u->bytes >= row.bytes ? u->bytes - row.bytes : u->bytes;   // less: a new turn
+        const ffi::Root root = row.root;
         row.bytes = u->bytes;
         row.due = u->due;
+        if (more > 0)
+            emit sent(root, u->node, more);
     } else if (const auto* se = std::get_if<e::SlotEnded>(&ev)) {
         m_session.addPeerBytes(key, se->node, se->bytes, 0);
         const auto it = m_rows.find({key, se->node});
         if (it == m_rows.end())
             return;
         const ffi::Root root = it->second.root;
+        const std::uint64_t told = it->second.bytes;
         m_rows.erase(it);
+        if (se->bytes > told)
+            emit sent(root, se->node, se->bytes - told);
         emit turnEnded(root, se->bytes);
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: upload slot of %1 ended (why %2, %3 B)")
                          .arg(QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(se->node.bytes.data()), 4).toHex()),

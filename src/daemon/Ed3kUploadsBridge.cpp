@@ -135,6 +135,7 @@ QCborMap rowToCbor(const ed3k::Ed3kUploads::Row& r, qint64 nowMs)
         {QStringLiteral("buddy"), buddyOf(r.key, node)},
         // hoster proxy stream (proxy.md): the GUI shows the hoster icon second
         {QStringLiteral("proxy"), r.proxy},
+        {QStringLiteral("noCredits"), r.noCredits},
     };
     // Uploaded / Downloaded columns: file bytes with the node this daemon run, the running turn too
     if (s_uploads) {

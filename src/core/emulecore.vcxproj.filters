@@ -684,6 +684,9 @@
     <ClCompile Include="files\ShareableFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="files\SharedDirSet.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="files\SharedDirWatcher.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1548,6 +1551,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\FolderList.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\SharedDirState.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="files\SharedDirSet.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\DriveTable.h">

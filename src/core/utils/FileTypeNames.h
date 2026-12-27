@@ -33,6 +33,9 @@ enum class ED2KFileType : std::uint8_t {
 /// A video or audio file by name: a player can stream it as it downloads (hoster preview).
 [[nodiscard]] bool isPlayableMedia(const QString& fileName);
 
+/// A movie, an archive or an .iso by name (MFC IsPreviewableFileType).
+[[nodiscard]] bool isPreviewableName(const QString& fileName);
+
 /// The type string a file is published and searched under: archives and CD images
 /// go as "Pro". Empty for Any. MFC GetED2KFileTypeSearchTerm.
 [[nodiscard]] QString ed2kFileTypeSearchTerm(ED2KFileType type);

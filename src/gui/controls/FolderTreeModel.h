@@ -5,6 +5,7 @@
 /// with share check boxes like the Options tree (bold above a checked folder,
 /// MFC DirectoryTreeCtrl.cpp:248). Serves pickers and share trees of a remote core.
 
+#include "files/SharedDirSet.h"
 #include "utils/SharedDirState.h"
 
 #include <QAbstractItemModel>
@@ -44,12 +45,18 @@ public:
     /// The core's home folder, once the drives are in
     [[nodiscard]] QString homePath() const { return m_home; }
 
+    /// The list as the core has it; sharedDirsEdit() counts from here
     void setCheckedPaths(const QStringList& paths);
+    /// Checks one folder by hand
+    void checkPath(const QString& path);
+    /// What changed since setCheckedPaths() / sharedDirsSent(), for the core
+    [[nodiscard]] SharedDirsEdit sharedDirsEdit() const;
+    void sharedDirsSent();
     [[nodiscard]] QStringList checkedPaths() const;
     [[nodiscard]] bool isChecked(const QModelIndex& index) const;
     [[nodiscard]] bool hasCheckedBelow(const QModelIndex& index) const;
     /// Ctrl+click: @p index's folder and every one below follow @p checked (MFC
-    /// ShareSubDirTree). Checking walks the disk off-thread (walking()) and leaves the
+    /// ShareSubDirTree); checked, new folders there are shared later on too. Checking walks the disk off-thread (walking()) and leaves the
     /// @p refused folders out; what is unchecked meanwhile stays unchecked.
     void setSubtreeChecked(const QModelIndex& index, bool checked, const QStringList& refused = {});
     /// A setSubtreeChecked() still reads the disk: checkedPaths() is not complete
@@ -97,13 +104,19 @@ private:
     void stepReveal();
     void insertRoot(const QString& path, const QString& label);
     [[nodiscard]] bool hasCheckedBelow(const Node* node) const;
+    [[nodiscard]] bool isCheckedPath(const QString& path) const { return m_checked.contains(path); }
     void replaceChecks(const QStringList& paths);
+    /// Unchecks @p path and all below
+    void dropChecksBelow(const QString& path);
     void endWalk(int id, const QString& path, const QStringList& tree, const QStringList& refused);
 
     IpcClient* m_ipc;
     bool m_checkable;
     std::unique_ptr<Node> m_root;
     SharedDirState::DirIndex m_checked;
+    QStringList m_base;                       // as last loaded or sent
+    SharedDirState::DirIndex m_recursive;     // checked with subfolders since
+    SharedDirState::DirIndex m_unchecked;     // unchecked since
     std::vector<Walk> m_walks;
     int m_lastWalk = 0;
     QString m_home;

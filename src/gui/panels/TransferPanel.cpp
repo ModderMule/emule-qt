@@ -226,6 +226,7 @@ ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
         row.anonymous = m.value(QStringLiteral("key")).toString() == QLatin1String("Anonymous");
         row.ed3kJoin = m.value(QStringLiteral("join")).toString();
         row.ed3kProxy = m.value(QStringLiteral("proxy")).toBool();
+        row.ed3kNoCredits = m.value(QStringLiteral("noCredits")).toBool();
         for (const auto& tag : m.value(QStringLiteral("joins")).toArray())
             row.ed3kJoins << tag.toString();
         if (row.anonymous)
@@ -678,15 +679,21 @@ void TransferPanel::onDownloadContextMenu(const QPoint& pos)
         withMenu->setEnabled(singleSel);
     }
     if (ext) {
-        const bool allPausing = hasSel && std::all_of(selectedDls.begin(), selectedDls.end(),
-            [](const DownloadRow* d) { return d->pauseOnPreview; });
+        // Only the rows that can do it count (ed3k and other file types never pause on preview)
+        QStringList pausable;
+        bool allPausing = true;
+        for (const DownloadRow* d : selectedDls) {
+            if (!d->canPauseOnPreview())
+                continue;
+            pausable.append(d->hash);
+            allPausing = allPausing && d->pauseOnPreview;
+        }
+        allPausing = allPausing && !pausable.isEmpty();
         auto* pauseAct = previewHost->addAction(tr("Pause when preview is possible"), this,
-            [this, allHashes, allPausing]() { sendPreviewFlags(allHashes, -1, allPausing ? 0 : 1); });
+            [this, pausable, allPausing]() { sendPreviewFlags(pausable, -1, allPausing ? 0 : 1); });
         pauseAct->setCheckable(true);
         pauseAct->setChecked(allPausing);
-        // ed3k downloads do not pause on preview
-        pauseAct->setEnabled(std::any_of(selectedDls.begin(), selectedDls.end(),
-            [](const DownloadRow* d) { return !d->isComplete() && !d->isEd3k(); }));
+        pauseAct->setEnabled(!pausable.isEmpty());
 
         // Pointless while the option does it for every file
         if (!thePrefs.previewPrio()) {

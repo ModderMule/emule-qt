@@ -86,6 +86,7 @@ struct ClientRow {
     BuddyRole buddy = BuddyRole::None;   ///< Kad buddy / ed3k relay link: second icon
     QString ed3kJoin;           ///< ed3k: "torrent"/"usenet"/"hoster" join of the file, else empty
     bool ed3kProxy = false;     ///< ed3k upload of a hoster proxy stream (hoster icon second)
+    bool ed3kNoCredits = false; ///< ... that waits: the buyer's credits are too low for our price
     std::optional<CandidateNet> candidate;   ///< Candidate: a candidate file of that network (#320)
     bool candidateProven = false;
     int candidateSources = -1;  ///< Candidate: its own network's sources; -1: not known

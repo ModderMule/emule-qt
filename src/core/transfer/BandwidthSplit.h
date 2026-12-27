@@ -136,15 +136,18 @@ struct UploadPlanState {
                                     const EngineDemand& ed2k, const EngineDemand& bt,
                                     const EngineDemand& hoster, UploadPlanState* state = nullptr);
 
-/// eD2K's upload floor inside eMule's share @p shareKb (KB/s) while ed3k uploads too: half
-/// its slot part. The throttler never pays ed3k's debt from it (setOwnFloor), so eD2K's
-/// slots keep sending through ed3k's bursts; 0 without eD2K slots or limit.
-[[nodiscard]] qint64 ed2kUploadFloorKb(qint64 shareKb, int ed2kSlots, int ed3kHolders);
-
 /// ed3k's upload cap inside eMule's share @p shareKb (KB/s, 0 = unlimited → 0): a slot
 /// share like MFC's (each holder of either network an equal part, ed3k at least one), or
-/// what eD2K leaves (its own rate + half its part as room to grow) when that is more.
+/// what eD2K's slots can't take when that is more: the share less eD2K's own rate and room
+/// for it to grow (1/8 of the rate, at least 1/16 of its part, per tick). An eD2K that can
+/// take its part is back at it within seconds.
 /// ed3k's bytes are paid off eD2K's budget, so a cap of the whole share starved eD2K's slots.
 [[nodiscard]] qint64 ed3kUploadCapKb(qint64 shareKb, int ed2kSlots, int ed3kHolders, qint64 ed2kOwnKb);
+
+/// eD2K's upload floor inside eMule's share while ed3k uploads too: what ed3kUploadCapKb()
+/// leaves it, at most half its slot part. The throttler never pays ed3k's debt from it
+/// (setOwnFloor), so eD2K's slots keep sending through ed3k's bursts; 0 without eD2K slots
+/// or limit.
+[[nodiscard]] qint64 ed2kUploadFloorKb(qint64 shareKb, int ed2kSlots, int ed3kHolders, qint64 ed2kOwnKb);
 
 } // namespace eMule

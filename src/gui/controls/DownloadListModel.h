@@ -211,6 +211,9 @@ struct DownloadRow {
     [[nodiscard]] QString networkId() const { return hash.section(u'|', 1); }
     /// The row of an ed3k folder (a set): hash "set|<id>", its members are child rows
     [[nodiscard]] bool isFolder() const { return isEd3k() && ed3kNetwork == QLatin1String("set"); }
+    /// "Pause when preview is possible" applies: an unfinished eD2K video or archive.
+    /// One that has it set stays in, so it can be taken off after a rename.
+    [[nodiscard]] bool canPauseOnPreview() const;
     [[nodiscard]] bool isNetworkJob() const { return isEd3k() && !ed3kNetwork.isEmpty() && !isFolder(); }
     int folderFiles = 0;      ///< folder: files taken of it
     int folderList = 0;       ///< folder: its list of files: 0 here, 1 searched for, 2 not found yet

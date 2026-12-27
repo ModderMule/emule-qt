@@ -416,6 +416,8 @@ struct Preferences::Data {
     QString configDir;
     QString fileCommentsFilePath;
     QStringList sharedDirs;
+    QStringList sharedDirsRecursive;   // of sharedDirs: new subfolders are shared too
+    QStringList sharedDirsExcluded;    // unshared below one of those
 
     // Download categories. Never empty: index 0 is the implicit "All" category,
     // seeded here so no caller has to cope with a category-less eMule. MFC gets
@@ -1677,6 +1679,29 @@ void Preferences::setFileCommentsFilePath(const QString& val) { set(&Data::fileC
 QStringList Preferences::sharedDirs() const { return get(&Data::sharedDirs); }
 
 void Preferences::setSharedDirs(const QStringList& val) { set(&Data::sharedDirs, val); }
+
+QStringList Preferences::sharedDirsRecursive() const { return get(&Data::sharedDirsRecursive); }
+
+void Preferences::setSharedDirsRecursive(const QStringList& val) { set(&Data::sharedDirsRecursive, val); }
+
+SharedDirSet Preferences::sharedDirSet() const
+{
+    QReadLocker lock(&m_lock);
+    return {m_data->sharedDirs, m_data->sharedDirsRecursive, m_data->sharedDirsExcluded};
+}
+
+void Preferences::setSharedDirSet(const SharedDirSet& val)
+{
+    QWriteLocker lock(&m_lock);
+    m_data->sharedDirs = val.dirs;
+    m_data->sharedDirsRecursive = val.recursive;
+    m_data->sharedDirsExcluded = val.excluded;
+}
+
+void Preferences::editSharedDirs(const SharedDirsEdit& edit)
+{
+    setSharedDirSet(applySharedDirsEdit(sharedDirSet(), edit));
+}
 
 // ---------------------------------------------------------------------------
 // Getters / setters — UPnP
@@ -5673,6 +5698,7 @@ QCborMap Preferences::toIpcMap() const
     for (const auto& s : sharedDirs())
         sharedArr.append(s);
     prefs.insert(QStringLiteral("sharedDirs"), sharedArr);
+    prefs.insert(QStringLiteral("sharedDirsRecursive"), QCborArray::fromStringList(sharedDirsRecursive()));
 
     // Web Server
     prefs.insert(QStringLiteral("webServerEnabled"), webServerEnabled());
@@ -6166,6 +6192,9 @@ void Preferences::updateFromCbor(const QCborMap& p)
             shared.append(v.toString());
         m_data->sharedDirs = std::move(shared);
     }
+    m_data->sharedDirsRecursive.clear();
+    for (const auto& v : p.value(QStringLiteral("sharedDirsRecursive")).toArray())
+        m_data->sharedDirsRecursive.append(v.toString());
 
     // Web Server
     m_data->webServerEnabled              = p.value(QStringLiteral("webServerEnabled")).toBool();
@@ -6728,6 +6757,16 @@ bool Preferences::load(const QString& filePath)
                 m_data->sharedDirs.clear();
                 for (const auto& item : d["sharedDirs"])
                     m_data->sharedDirs.append(path(QString::fromStdString(item.as<std::string>(""))));
+            }
+            if (d["sharedDirsRecursive"] && d["sharedDirsRecursive"].IsSequence()) {
+                m_data->sharedDirsRecursive.clear();
+                for (const auto& item : d["sharedDirsRecursive"])
+                    m_data->sharedDirsRecursive.append(path(QString::fromStdString(item.as<std::string>(""))));
+            }
+            if (d["sharedDirsExcluded"] && d["sharedDirsExcluded"].IsSequence()) {
+                m_data->sharedDirsExcluded.clear();
+                for (const auto& item : d["sharedDirsExcluded"])
+                    m_data->sharedDirsExcluded.append(path(QString::fromStdString(item.as<std::string>(""))));
             }
         }
 
@@ -8667,6 +8706,14 @@ QByteArray Preferences::encode(const QString& filePath) const
         << toPortablePath(m_data->fileCommentsFilePath, portable).toStdString();
     out << YAML::Key << "sharedDirs" << YAML::Value << YAML::BeginSeq;
     for (const auto& dir : m_data->sharedDirs)
+        out << toPortablePath(dir, portable).toStdString();
+    out << YAML::EndSeq;
+    out << YAML::Key << "sharedDirsRecursive" << YAML::Value << YAML::BeginSeq;
+    for (const auto& dir : m_data->sharedDirsRecursive)
+        out << toPortablePath(dir, portable).toStdString();
+    out << YAML::EndSeq;
+    out << YAML::Key << "sharedDirsExcluded" << YAML::Value << YAML::BeginSeq;
+    for (const auto& dir : m_data->sharedDirsExcluded)
         out << toPortablePath(dir, portable).toStdString();
     out << YAML::EndSeq;
     out << YAML::EndMap;

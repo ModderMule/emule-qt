@@ -4,7 +4,7 @@
 /// @brief Tells the shared file list which shared directories changed on disk.
 ///
 /// Watches the roots non-recursively — the share model is one directory, no
-/// subdirectories. Events are held until a directory has been quiet for a moment,
+/// subdirectories (new ones below a recursive folder become roots, SharedDirSet.h). Events are held until a directory has been quiet for a moment,
 /// so a burst (a copy of many files) becomes one rescan. Roots the OS would not
 /// watch, and roots on a network share (where a watch is accepted but tells
 /// nothing reliable), are polled: the worker lists them and only a listing that

@@ -213,6 +213,12 @@ void UploadDiskIOThread::run()
 
 void UploadDiskIOThread::releaseClient(const UpDownClient* client)
 {
+    {
+        // Its reads not started yet: a slow drive would do them for nobody, ahead of the others'
+        std::lock_guard lock(m_mutex);
+        for (auto& lane : m_lanes)
+            std::erase_if(lane->queue, [client](const BlockReadRequest& r) { return r.client == client; });
+    }
     // No wait: a read in progress keeps its reader, which closes when it is done
     std::lock_guard lock(m_readerMutex);
     if (const auto it = m_readers.find(client); it != m_readers.end()) {

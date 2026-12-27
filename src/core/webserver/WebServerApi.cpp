@@ -638,7 +638,7 @@ void WebServer::buildApiTable()
     }
     {
         Operation op = make("downloads.edit", Method::Patch, "/api/v1/downloads/{hash}",
-                            "Downloads", "Change a download's name, priority or category, or fetch its preview parts first",
+                            "Downloads", "Change a download's name, priority, category or preview options",
                             "Send only the fields to change. All are checked before any is "
                             "applied.");
         op.mcpTool = s("download_edit");
@@ -648,7 +648,8 @@ void WebServer::buildApiTable()
             bodyStr(s("priority"), s("Download priority; \"auto\" lets the core choose."))
                 .oneOf({s("low"), s("normal"), s("high"), s("auto")}),
             bodyInt(s("category"), s("Category index from GET /categories; 0 = none.")).atLeast(0),
-            bodyBool(s("previewFirst"), s("Fetch the first and last parts first.")),
+            bodyBool(s("previewFirst"), s("First and last parts first.")),
+            bodyBool(s("pauseOnPreview"), s("Pause once it can be previewed (video, archive).")),
         };
         op.resultSchema = schemaRef(s("Download"));
         op.handler = [](const Call& c) {
@@ -657,18 +658,22 @@ void WebServer::buildApiTable()
             PartFile* file = ops::findDownload(hash, st);
             if (!file)
                 return error(st.code, st.message);
-            if (!c.has(L("name")) && !c.has(L("priority")) && !c.has(L("category")) && !c.has(L("previewFirst")))
-                return error(400, s("Nothing to change: send name, priority, category or previewFirst"));
+            if (!c.has(L("name")) && !c.has(L("priority")) && !c.has(L("category"))
+                && !c.has(L("previewFirst")) && !c.has(L("pauseOnPreview")))
+                return error(400, s("Nothing to change: send name, priority, category, previewFirst or pauseOnPreview"));
 
             // Check what can be checked up front, so a bad field changes nothing.
             if (!categoryFits(c))
                 return error(400, s("Unknown category"));
-            if (c.has(L("name")) || c.has(L("previewFirst"))) {
+            if (c.has(L("name")) || c.has(L("previewFirst")) || c.has(L("pauseOnPreview"))) {
                 const PartFileStatus state = file->status();
                 if (state == PartFileStatus::Complete || state == PartFileStatus::Completing)
                     return error(409, s("Download already completed"));
                 if (c.str(L("name")).contains(u'|'))
                     return error(400, s("Invalid file name"));
+                if (c.flag(L("pauseOnPreview"))
+                    && !file->isPreviewableFileType(c.has(L("name")) ? c.str(L("name")) : file->fileName()))
+                    return error(409, s("pauseOnPreview needs a video or an archive"));
             }
 
             if (c.has(L("name")))
@@ -681,8 +686,11 @@ void WebServer::buildApiTable()
             }
             if (st.ok() && c.has(L("category")))
                 st = ops::setDownloadCategory(hash, static_cast<uint32>(c.integer(L("category"))));
-            if (st.ok() && c.has(L("previewFirst"))) {
-                file->setPreviewPrio(c.flag(L("previewFirst")));
+            if (st.ok() && (c.has(L("previewFirst")) || c.has(L("pauseOnPreview")))) {
+                if (c.has(L("previewFirst")))
+                    file->setPreviewPrio(c.flag(L("previewFirst")));
+                if (c.has(L("pauseOnPreview")))
+                    file->setPauseOnPreview(c.flag(L("pauseOnPreview")));
                 file->savePartFile();
             }
             return st.ok() ? ok(toJson(*file)) : error(st.code, st.message);
@@ -1244,6 +1252,7 @@ void WebServer::buildApiTable()
                 return unavailable("Preferences");
             return ok(QJsonObject{
                 {s("directories"), QJsonArray::fromStringList(m_preferences->sharedDirs())},
+                {s("recursiveDirectories"), QJsonArray::fromStringList(m_preferences->sharedDirsRecursive())},
                 {s("incomingDir"), m_preferences->incomingDir()},
                 {s("tempDirs"), QJsonArray::fromStringList(m_preferences->tempDirs())},
             });

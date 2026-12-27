@@ -32,7 +32,9 @@
 #include "utils/FileDate.h"
 #include "utils/PathUtils.h"
 #include "utils/ShutdownFlag.h"
+#include "utils/FolderList.h"
 #include "utils/FolderMounts.h"
+#include "utils/SharedDirState.h"
 #include "utils/HashReads.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
@@ -399,6 +401,11 @@ void SharedFileList::setPollMinutes(int minutes)
 bool SharedFileList::treeWalkPending() const
 {
     return m_diskWorker && m_diskWorker->busy(QStringLiteral("tree"));
+}
+
+bool SharedFileList::recursiveWalkPending() const
+{
+    return m_diskWorker && m_diskWorker->busy(QStringLiteral("recursive"));
 }
 
 bool SharedFileList::diskJobsPending() const
@@ -2396,6 +2403,8 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
     if (follow.walkTrees && (full || treeKey(rules) != m_treeFoldersKey
                              || std::ranges::any_of(scope, [&](const QString& key) { return inShareTree(rules, key); })))
         requestTreeWalk(rules);
+    if (follow.walkTrees)
+        requestRecursiveWalk(full ? QStringList{} : onlyDirs);
     const time_t now = std::time(nullptr);
     QElapsedTimer took;   // core-thread time of the pass, in the log line
     took.start();
@@ -3674,6 +3683,56 @@ void SharedFileList::onTreeWalked(const QString& key, const QStringList& folders
     m_treeFoldersKey = key;
     if (!changed.isEmpty())
         rescan(changed, {.walkTrees = false});
+}
+
+void SharedFileList::requestRecursiveWalk(const QStringList& scope)
+{
+    const SharedDirSet set = thePrefs.sharedDirSet();
+    if (set.recursive.isEmpty())
+        return;
+    const QString lane = QStringLiteral("recursive");
+    if (!diskWorker()->waiting(lane))
+        m_recursiveScope = scope;
+    else if (scope.isEmpty() || m_recursiveScope.isEmpty())
+        m_recursiveScope.clear();
+    else
+        for (const QString& dir : scope)
+            if (!m_recursiveScope.contains(dir))
+                m_recursiveScope.append(dir);
+
+    SharedDirWalkRules rules;
+    rules.skipped = thePrefs.skippedShareExtensions();
+    rules.configDir = thePrefs.configDir();
+    // the app's own folders; incoming shares its subfolders itself
+    QStringList own = thePrefs.tempDirs() + thePrefs.allIncomingDirs();
+    own << rules.configDir << thePrefs.usenetTempDir() << thePrefs.usenetWatchDir() << thePrefs.btWatchDir();
+    for (const QString& dir : std::as_const(own))
+        if (!dir.isEmpty())
+            rules.refused.insert(SharedDirState::dirKey(QDir(dir).absolutePath()));
+
+    diskWorker()->run(lane, [this, set, rules, dirs = m_recursiveScope]() -> ShareDiskApply {
+        return [this, set, walk = walkRecursiveDirs(set, rules, dirs)] { onRecursiveWalked(set, walk); };
+    });
+}
+
+void SharedFileList::onRecursiveWalked(const SharedDirSet& walked, const SharedDirWalk& walk)
+{
+    if (walk.capped && !std::exchange(m_recursiveCapLogged, true))
+        logWarning(QStringLiteral("Shared folders: %1 folders are shared, new subfolders are no longer added")
+                       .arg(kFolderTreeCap));
+    if (walk.isEmpty())
+        return;
+    const SharedDirSet now = thePrefs.sharedDirSet();
+    if (now != walked) {
+        requestRecursiveWalk({});   // edited meanwhile: the result may be what was just unshared
+        return;
+    }
+    thePrefs.setSharedDirSet(applySharedDirWalk(now, walk));
+    thePrefs.save();
+    logInfo(QStringLiteral("Shared folders: %1 new subfolder(s) shared, %2 no longer there")
+                .arg(walk.found.size()).arg(walk.gone.size()));
+    // both in one pass: a renamed folder's files move instead of leaving and coming back
+    rescan(walk.found + walk.gone, {.walkTrees = false});
 }
 
 void SharedFileList::probeMoves(const QStringList& scopeDirs, std::vector<MoveCandidate> gone, QStringList others)

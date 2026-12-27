@@ -125,10 +125,13 @@ bool FolderTreeModel::setData(const QModelIndex& index, const QVariant& value, i
     const QString path = nodeOf(index)->path;
     if (value.toInt() == Qt::Checked) {
         m_checked.add(path);
+        m_unchecked.remove(path);
         for (Walk& w : m_walks)
             w.dropped.remove(path);
     } else {
         m_checked.remove(path);
+        m_unchecked.add(path);
+        m_recursive.remove(path);
         for (Walk& w : m_walks)
             w.dropped.add(path);
     }
@@ -160,8 +163,27 @@ void FolderTreeModel::setCheckedPaths(const QStringList& paths)
     const bool wasWalking = walking();
     m_walks.clear();
     replaceChecks(paths);
+    sharedDirsSent();
     if (wasWalking)
         emit walksDone();
+}
+
+void FolderTreeModel::checkPath(const QString& path)
+{
+    m_unchecked.remove(path);
+    replaceChecks(SharedDirState::withTree(checkedPaths(), {path}, {}));
+}
+
+SharedDirsEdit FolderTreeModel::sharedDirsEdit() const
+{
+    return {.dirs = checkedPaths(), .base = m_base, .recursive = m_recursive.dirs(), .unshared = m_unchecked.dirs()};
+}
+
+void FolderTreeModel::sharedDirsSent()
+{
+    m_base = checkedPaths();
+    m_recursive = {};
+    m_unchecked = {};
 }
 
 QStringList FolderTreeModel::checkedPaths() const
@@ -188,7 +210,7 @@ void FolderTreeModel::setSubtreeChecked(const QModelIndex& index, bool checked, 
     if (!checked) {
         for (Walk& w : m_walks)
             w.droppedTrees.append(key);
-        replaceChecks(SharedDirState::withoutDir(checkedPaths(), path, true));
+        dropChecksBelow(path);
         emit checksChanged();
         return;
     }
@@ -233,7 +255,7 @@ void FolderTreeModel::removeRoot(const QString& path)
     beginRemoveRows({}, row, row);
     roots.erase(it);
     endRemoveRows();
-    replaceChecks(SharedDirState::withoutDir(checkedPaths(), path, true));
+    dropChecksBelow(path);
     emit checksChanged();
 }
 
@@ -409,6 +431,19 @@ void FolderTreeModel::replaceChecks(const QStringList& paths)
     emit layoutChanged();
 }
 
+void FolderTreeModel::dropChecksBelow(const QString& path)
+{
+    const QStringList before = checkedPaths();
+    const QStringList kept = SharedDirState::withoutDir(before, path, true);
+    const SharedDirState::DirIndex keptIndex(kept);
+    m_unchecked.add(path);
+    for (const QString& d : before)
+        if (!keptIndex.contains(d))
+            m_unchecked.add(d);
+    m_recursive = SharedDirState::DirIndex(SharedDirState::withoutDir(m_recursive.dirs(), path, true));
+    replaceChecks(kept);
+}
+
 void FolderTreeModel::endWalk(int id, const QString& path, const QStringList& tree, const QStringList& refused)
 {
     const auto it = std::ranges::find(m_walks, id, &Walk::id);
@@ -429,6 +464,11 @@ void FolderTreeModel::endWalk(int id, const QString& path, const QStringList& tr
             found.append(d);
     }
     replaceChecks(SharedDirState::withTree(checkedPaths(), found, refused));
+    for (const QString& d : std::as_const(found))
+        m_unchecked.remove(d);
+    // new folders too from now on; not when cut: the core would add the rest
+    if (tree.size() < kFolderTreeCap && isCheckedPath(path))
+        m_recursive.add(path);
     emit checksChanged();
     if (tree.size() >= kFolderTreeCap)
         emit treeCut(path);   // may show a box: before anyone closes on walksDone

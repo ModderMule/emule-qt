@@ -8,6 +8,7 @@
 /// Factory methods bridge to existing config structs (ObfuscationConfig,
 /// ProxySettings) used by already-ported modules.
 
+#include "files/SharedDirSet.h"
 #include "net/HttpValidators.h"
 #include "prefs/ArrInstance.h"
 #include "prefs/DownloadCategory.h"
@@ -671,7 +672,15 @@ public:
     void setFileCommentsFilePath(const QString& val);
 
     [[nodiscard]] QStringList sharedDirs() const;
+    /// The plain list, as is. A user's change goes through editSharedDirs().
     void setSharedDirs(const QStringList& val);
+    /// Shared folders whose new subfolders are shared too ("Share with Subdirectories")
+    [[nodiscard]] QStringList sharedDirsRecursive() const;
+    void setSharedDirsRecursive(const QStringList& val);
+    /// The list with its recursive folders and what was unshared below them, as one
+    [[nodiscard]] SharedDirSet sharedDirSet() const;
+    void setSharedDirSet(const SharedDirSet& val);
+    void editSharedDirs(const SharedDirsEdit& edit);
 
     /// May this directory be shared at all? Port of MFC CPreferences::IsShareableDirectory
     /// (srchybrid/Preferences.cpp:2578): the config directory and the temp directories

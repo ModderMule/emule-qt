@@ -100,6 +100,7 @@ inline void insertFakeVerdict(QJsonObject& o, const FakeFileVerdict& verdict, bo
         {QStringLiteral("isStopped"),            f.isStopped()},
         {QStringLiteral("category"),             static_cast<qint64>(f.category())},
         {QStringLiteral("previewFirst"),         f.previewPrio()},
+        {QStringLiteral("pauseOnPreview"),       f.pauseOnPreview()},
         {QStringLiteral("path"),                 f.status() == PartFileStatus::Complete ? f.filePath() : QString()},
     };
     insertFakeVerdict(o, f.fakeVerdict());

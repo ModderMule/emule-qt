@@ -30,7 +30,8 @@ using Ipc::IpcMsgType;
 
 namespace {
 
-enum Col { ColName, ColSize, ColHost, ColHave, ColLastUse, ColPinned, ColSeeded };
+enum Col { ColName, ColSize, ColHost, ColHave, ColLastUse, ColPinned, ColSeeded,
+           ColUploaded, ColUsers, ColFetched, ColOnDisk };   // new ones last: saved layouts go by index
 constexpr int kLinkRole = Qt::UserRole;
 constexpr int kSizeRole = Qt::UserRole + 1;
 
@@ -48,14 +49,19 @@ Ed3kProxyCacheView::Ed3kProxyCacheView(QWidget* parent)
     layout->setContentsMargins(0, 0, 0, 0);
     auto* list = new ListTreeWidget;
     m_list = list;
-    m_list->setHeaderLabels({tr("Name"), tr("Size"), tr("Host"), tr("Have"), tr("Last use"), tr("Pinned"), tr("Seeded")});
+    m_list->setHeaderLabels({tr("Name"), tr("Size"), tr("Host"), tr("Have"), tr("Last use"), tr("Pinned"), tr("Seeded"),
+                             tr("Uploaded"), tr("Uploaded To"), tr("Fetched"), tr("On Disk")});
+    m_list->headerItem()->setToolTip(ColUploaded, tr("Bytes sent to ed3k users, from the cache too"));
+    m_list->headerItem()->setToolTip(ColUsers, tr("Number of ed3k users who got some of the file"));
+    m_list->headerItem()->setToolTip(ColFetched, tr("Bytes downloaded from the hoster for ed3k users"));
+    m_list->headerItem()->setToolTip(ColOnDisk, tr("Space the file takes in the cache"));
     m_list->setRootIsDecorated(false);
     m_list->setAlternatingRowColors(true);
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setSortingEnabled(true);
     list->setDefaultSort(ColLastUse, Qt::DescendingOrder);
-    list->bindColumns(QStringLiteral("ed3kProxyCache"), {260, 90, 130, 90, 130, 130, 70});
-    list->setDescendingFirst({ColSize, ColHave, ColLastUse, ColPinned});
+    list->bindColumns(QStringLiteral("ed3kProxyCache"), {260, 90, 130, 90, 130, 130, 70, 90, 80, 90, 90});
+    list->setDescendingFirst({ColSize, ColHave, ColLastUse, ColPinned, ColUploaded, ColUsers, ColFetched, ColOnDisk});
     m_list->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_list, &QTreeWidget::customContextMenuRequested, this, &Ed3kProxyCacheView::onContextMenu);
     layout->addWidget(m_list);
@@ -144,6 +150,16 @@ void Ed3kProxyCacheView::showRows(const QCborArray& rows)
         const bool seed = m.value(QStringLiteral("seed")).toBool();
         const bool rooted = !m.value(QStringLiteral("root")).toString().isEmpty();
         item->setText(ColSeeded, !seed ? tr("No") : rooted ? tr("Yes") : tr("When complete"));
+        const auto number = [&](int col, const QString& field, bool bytes) {
+            const qint64 n = m.value(field).toInteger();
+            item->setText(col, bytes ? formatByteSize(n) : QString::number(n));
+            item->setData(col, SortRole, n);
+            item->setTextAlignment(col, Qt::AlignRight | Qt::AlignVCenter);
+        };
+        number(ColUploaded, QStringLiteral("uploaded"), true);
+        number(ColUsers, QStringLiteral("users"), false);
+        number(ColFetched, QStringLiteral("sold"), true);
+        number(ColOnDisk, QStringLiteral("onDisk"), true);
         m_list->addTopLevelItem(item);
         if (key(link, size) == current)
             m_list->setCurrentItem(item);

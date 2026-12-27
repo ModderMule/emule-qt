@@ -156,9 +156,12 @@ private:
     void applySources(const QCborMap& sources);
     void upsert(const QCborMap& item);
     void removeRow(qint64 id);
+    /// Item @p id and its row go; its packages are summed with the next updateBulkPackages().
+    void dropRow(qint64 id);
     void fillRow(QTreeWidgetItem* row, const QCborMap& item);
-    /// The row of package @p id, made with @p name when missing.
-    QTreeWidgetItem* packageRow(qint64 id, const QString& name);
+    /// The row of package @p id, made with @p name when missing: under @p parent (null: top level),
+    /// @p proxy: read-only, with the hoster icon.
+    QTreeWidgetItem* packageRow(qint64 id, const QString& name, bool proxy = false, QTreeWidgetItem* parent = nullptr);
     /// Sums the children of package @p id into its row; drops the row once empty.
     void updatePackage(qint64 id);
     /// Package rows the bulk fill touched: summed once
@@ -243,12 +246,12 @@ private:
     void setHosterIcon(QTreeWidgetItem* row, const QString& host, bool force = false);
     /// Composes them again for rows of @p host (all: empty), when one came or flags toggled.
     void refreshHosterIcons(const QString& host);
-    /// "Show proxy cache" checked and ext controls on.
-    [[nodiscard]] bool proxyCacheShown() const;
-    /// GetProxyCache (IPC 1242) while proxyCacheShown().
+    /// "Show proxy downloads" checked and ext controls on.
+    [[nodiscard]] bool proxyRowsShown() const;
+    /// GetProxyCache (IPC 1242) while proxyRowsShown().
     void pollProxyCache();
-    /// Proxy cache blobs as read-only rows in one package; a blob a node's row names shows there only.
-    /// Not shown: the rows go.
+    /// The read-only rows under "Proxy downloads": links fetched for nodes (several of one node: a
+    /// package) and cache blobs; a blob a node's row names shows there only. Not shown: all go.
     void applyProxyCache(const QCborArray& rows);
 
     QPointer<IpcClient> m_ipc;
@@ -294,7 +297,8 @@ private:
     qint64 m_proxyItem = 0;   ///< the proxy download that moved last
     QString m_proxyNote;      ///< why a proxy action was refused
     int m_proxyBuy = 1;                  ///< the core's ed3kHosterProxyBuy
-    QCheckBox* m_showCache = nullptr;    ///< "Show proxy cache", ext controls only
+    QCheckBox* m_showCache = nullptr;    ///< "Show proxy downloads", ext controls only
+    QMap<qint64, QCborMap> m_servedItems;   ///< links fetched for nodes, also while not shown
     QCborArray m_cacheRows;              ///< last GetProxyCache / PushProxyCache rows
     QHash<QString, qint64> m_cacheIds;   ///< "link-size" → its item id
     QHash<qint64, std::pair<qint64, qint64>> m_cacheAt;   ///< item id → (held, ms): speed

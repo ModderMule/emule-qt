@@ -72,7 +72,7 @@ public:
     /// Queue a block read for the given client/file.
     void queueBlockRead(BlockReadRequest request);
 
-    /// Close the reader kept for @p client — it left the upload queue.
+    /// Close the reader kept for @p client and drop its queued reads — it left the upload queue.
     void releaseClient(const UpDownClient* client);
     /// Close every reader on @p path and keep it uncached for kReleaseHoldMs: the caller
     /// is about to rename or delete the file. Waits for at most the read in progress.

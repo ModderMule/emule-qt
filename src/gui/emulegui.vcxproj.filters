@@ -852,9 +852,6 @@
     <ClInclude Include="utils\DateTimeFormat.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="utils\SharedDirState.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="dialogs\CollectionCategory.h">
       <Filter>Header Files</Filter>
     </ClInclude>

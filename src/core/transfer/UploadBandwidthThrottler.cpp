@@ -106,7 +106,7 @@ int UploadBandwidthThrottler::standardListSize() const
 bool UploadBandwidthThrottler::isInStandardList(const ThrottledFileSocket* socket) const
 {
     std::lock_guard lock(m_sendMutex);
-    return std::ranges::find(m_standardOrder, socket) != m_standardOrder.end();
+    return std::ranges::find(m_standardOrder, socket, &Slot::socket) != m_standardOrder.end();
 }
 
 void UploadBandwidthThrottler::addToStandardList(int index, ThrottledFileSocket* socket)
@@ -121,7 +121,8 @@ void UploadBandwidthThrottler::addToStandardList(int index, ThrottledFileSocket*
         if (index > static_cast<int>(m_standardOrder.size()))
             index = static_cast<int>(m_standardOrder.size());
 
-        m_standardOrder.insert(m_standardOrder.begin() + index, socket);
+        // level with the most served slot: a new one gets its part, not the line
+        m_standardOrder.insert(m_standardOrder.begin() + index, Slot{socket, mostServedNoLock()});
     }
 
     // A new upload slot may need the trickle loop before any standard packet is
@@ -139,7 +140,7 @@ bool UploadBandwidthThrottler::removeFromStandardList(ThrottledFileSocket* socke
 bool UploadBandwidthThrottler::removeFromStandardListNoLock(ThrottledFileSocket* socket)
 {
     for (auto it = m_standardOrder.begin(); it != m_standardOrder.end(); ++it) {
-        if (*it == socket) {
+        if (it->socket == socket) {
             m_standardOrder.erase(it);
             int listSize = static_cast<int>(m_standardOrder.size());
             if (m_highestNumberOfFullyActivatedSlots > listSize)
@@ -287,8 +288,7 @@ void UploadBandwidthThrottler::runInternal()
 {
     int64 realBytesToSpend = 0;
     int64 foreignDebt = 0;   // noteForeignBytesSent, bytes × 1000, paid off the accrual
-    int rememberedSlotCounter = 0;
-    int surplusStart = 0;
+    std::vector<int> order;   // slots, least served first
     bool recentlySentData = false;
 
 
@@ -346,7 +346,7 @@ void UploadBandwidthThrottler::runInternal()
             int checkCount = std::min(static_cast<int>(m_standardOrder.size()), slotLimit);
 
             for (int i = checkCount - 1; i >= 0; --i) {
-                ThrottledFileSocket* pSocket = m_standardOrder[static_cast<size_t>(i)];
+                ThrottledFileSocket* pSocket = m_standardOrder[static_cast<size_t>(i)].socket;
                 if (pSocket && pSocket->hasQueues()) {
                     ++nCanSend;
                     nBusy += static_cast<uint32>(pSocket->isBusyExtensiveCheck());
@@ -358,7 +358,7 @@ void UploadBandwidthThrottler::runInternal()
             // trickle / equal-bandwidth / full-priority loops all walk the full list.
             standardListEmpty = m_standardOrder.empty();
             standardListIdle = nCanSend == 0
-                && std::ranges::none_of(m_standardOrder, [](const ThrottledFileSocket* s) { return s && s->hasQueues(); });
+                && std::ranges::none_of(m_standardOrder, [](const Slot& s) { return s.socket && s.socket->hasQueues(); });
             controlQueuesEmpty = m_controlQueue.empty();
             if (controlQueuesEmpty) {
                 std::lock_guard tempLock(m_tempMutex);  // same nesting as the drain below
@@ -529,6 +529,12 @@ void UploadBandwidthThrottler::runInternal()
                 }
             }
 
+            uint64 slotBytes = 0;
+            const auto charge = [&](Slot& slot, uint32 bytes) {
+                slot.served += bytes;
+                slotBytes += bytes;
+            };
+
             // Trickle: send to sockets that haven't sent in over 1 second
             int listSize = static_cast<int>(m_standardOrder.size());
             // Capped: all slots' trickle together within half the limit (report 25)
@@ -536,7 +542,8 @@ void UploadBandwidthThrottler::runInternal()
                 ? std::max<uint32>(1, allowedDataRate / 2 / static_cast<uint32>(listSize))
                 : 0;
             for (int slotCounter = 0; slotCounter < listSize; ++slotCounter) {
-                ThrottledFileSocket* socket = m_standardOrder[static_cast<size_t>(slotCounter)];
+                Slot& slot = m_standardOrder[static_cast<size_t>(slotCounter)];
+                ThrottledFileSocket* socket = slot.socket;
                 if (socket) {
                     if (!socket->isBusyQuickCheck() && thisLoopTick >= socket->getLastCalledSend() + SEC2MS(1)) {
                         uint32 neededBytes = socket->getNeededBytes(tricklePace);
@@ -544,6 +551,7 @@ void UploadBandwidthThrottler::runInternal()
                             SocketSentBytes sent = socket->sendFileAndControlData(neededBytes, minFragSize);
                             uint32 lastSpent = sent.sentBytesControlPackets + sent.sentBytesStandardPackets;
                             spentBytes += lastSpent;
+                            charge(slot, lastSpent);
                             spentOverhead += sent.sentBytesControlPackets;
                             if (sent.sentBytesStandardPackets > 0 && !socket->isEnoughFileDataQueued(EMBLOCKSIZE))
                                 bNeedMoreData = true;
@@ -564,13 +572,19 @@ void UploadBandwidthThrottler::runInternal()
             if (maxSlot > m_highestNumberOfFullyActivatedSlots)
                 m_highestNumberOfFullyActivatedSlots = maxSlot;
 
-            for (int maxCounter = 0;
-                 maxCounter < std::min(maxSlot, listSize) && bytesToSpend > 0 && spentBytes < static_cast<uint64>(bytesToSpend);
-                 ++maxCounter) {
-                if (rememberedSlotCounter >= listSize || rememberedSlotCounter >= maxSlot)
-                    rememberedSlotCounter = 0;
+            // was: round robin by turns; a slot that was full on its turn lost it. Now the least
+            // served first, up to a second of its part made up
+            const uint64 evenPart = (allowedDataRate != UNLIMITED && listSize > 0)
+                ? allowedDataRate / static_cast<uint32>(listSize) : 0;
+            sortByServedNoLock(std::max<uint64>(evenPart, uint64{doubleSendSize} * 4), order);
 
-                ThrottledFileSocket* socket = m_standardOrder[static_cast<size_t>(rememberedSlotCounter)];
+            for (const int index : order) {
+                if (bytesToSpend <= 0 || spentBytes >= static_cast<uint64>(bytesToSpend))
+                    break;
+                if (index >= maxSlot)
+                    continue;   // past what the line carries at the slot speed: trickle and surplus
+                Slot& slot = m_standardOrder[static_cast<size_t>(index)];
+                ThrottledFileSocket* socket = slot.socket;
                 if (socket && !socket->isBusyQuickCheck()) {
                     uint32 sendAmount = std::min(
                         std::max(doubleSendSize, maxSlot > 0 ? static_cast<uint32>(bytesToSpend / maxSlot) : doubleSendSize),
@@ -583,24 +597,26 @@ void UploadBandwidthThrottler::runInternal()
                     }
                     spentBytes += sent.sentBytesControlPackets;
                     spentOverhead += sent.sentBytesControlPackets;
+                    charge(slot, sent.sentBytesStandardPackets + sent.sentBytesControlPackets);
                 }
-                ++rememberedSlotCounter;
             }
 
-            // Full priority: remaining bandwidth first-come first-served. The start
-            // slot rotates, or slot 0 would take the surplus on every loop.
-            if (listSize > 0)
-                surplusStart = (surplusStart + 1) % listSize;
+            // Full priority: remaining bandwidth first-come first-served, the least served
+            // slot first, or slot 0 would take the surplus on every loop.
+            if (bytesToSpend > 0 && spentBytes < static_cast<uint64>(bytesToSpend))
+                sortByServedNoLock(std::max<uint64>(evenPart, uint64{doubleSendSize} * 4), order);
             for (int pos = 0;
                  pos < listSize && bytesToSpend > 0 && spentBytes < static_cast<uint64>(bytesToSpend);
                  ++pos) {
-                ThrottledFileSocket* socket = m_standardOrder[static_cast<size_t>((surplusStart + pos) % listSize)];
+                Slot& slot = m_standardOrder[static_cast<size_t>(order[static_cast<size_t>(pos)])];
+                ThrottledFileSocket* socket = slot.socket;
                 if (socket && !socket->isBusyQuickCheck()) {
                     uint32 bytesToSpendTemp = static_cast<uint32>(bytesToSpend - static_cast<int64>(spentBytes));
                     SocketSentBytes sent = socket->sendFileAndControlData(
                         std::max(bytesToSpendTemp, doubleSendSize), doubleSendSize);
                     uint32 lastSpent = sent.sentBytesControlPackets + sent.sentBytesStandardPackets;
                     spentBytes += lastSpent;
+                    charge(slot, lastSpent);
                     spentOverhead += sent.sentBytesControlPackets;
                     if (sent.sentBytesStandardPackets > 0 && !socket->isEnoughFileDataQueued(EMBLOCKSIZE))
                         bNeedMoreData = true;
@@ -633,6 +649,7 @@ void UploadBandwidthThrottler::runInternal()
             }
 
             // Accumulate statistics
+            m_slotBytesSent.fetch_add(slotBytes, std::memory_order_relaxed);
             m_sentBytesSinceLastCall += spentBytes;
             m_sentBytesOverheadSinceLastCall += spentOverhead;
 
@@ -654,6 +671,30 @@ void UploadBandwidthThrottler::runInternal()
         m_controlQueue.clear();
         m_standardOrder.clear();
     }
+}
+
+uint64 UploadBandwidthThrottler::mostServedNoLock() const
+{
+    uint64 most = 0;
+    for (const Slot& s : m_standardOrder)
+        most = std::max(most, s.served);
+    return most;
+}
+
+void UploadBandwidthThrottler::sortByServedNoLock(uint64 catchUp, std::vector<int>& order)
+{
+    const uint64 most = mostServedNoLock();
+    const uint64 least = most > catchUp ? most - catchUp : 0;
+    order.resize(m_standardOrder.size());
+    for (size_t i = 0; i < m_standardOrder.size(); ++i) {
+        m_standardOrder[i].served = std::max(m_standardOrder[i].served, least);
+        order[i] = static_cast<int>(i);
+    }
+    std::ranges::sort(order, [this](int a, int b) {
+        const uint64 sa = m_standardOrder[static_cast<size_t>(a)].served;
+        const uint64 sb = m_standardOrder[static_cast<size_t>(b)].served;
+        return sa != sb ? sa < sb : a < b;
+    });
 }
 
 void UploadBandwidthThrottler::signalWorkAvailable()

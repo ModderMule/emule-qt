@@ -55,7 +55,11 @@ constexpr std::uint64_t kFailedS = 600;            ///< §5: asked again after t
 constexpr qint64 kRereadMinMs = 60'000;            ///< account reads at most this often
 constexpr std::uint64_t kLimitSlack = 768ULL << 10;   ///< JD's write buffer (500 KiB) must reach the disk
 constexpr std::uint64_t kOvershoot = 64ULL << 20;  ///< a resolver without limits: stopped beyond
-constexpr std::uint64_t kDiskFloor = 10ULL << 30;  ///< §10.1: free disk below → BUSY
+constexpr std::uint64_t kDiskFloor = Ed3kProxyStore::kDiskFloor;   ///< §10.1: free disk below → BUSY
+constexpr std::uint64_t kTailMin = 128ULL << 10;   ///< less of a piece isn't kept
+constexpr int kKeepWaitMs = 5'000;                 ///< a stop waits this long for tails being written
+constexpr int kChargeReadMs = 90'000;              ///< a file's first start: the traffic read again after this,
+constexpr int kChargeReadLateMs = 11 * 60'000;     ///< and this
 constexpr int kTimerMs = 15'000;
 constexpr int kReadTries = 5;                      ///< of a state file at the start
 constexpr int kReadRetries = 20;                   ///< a piece that could not be copied: again that often,
@@ -193,6 +197,7 @@ void Ed3kProxy::setConfig(const Ed3kHosterPrefs& prefs, bool on)
     if (!m_store || dir != m_storeDir) {
         while (!m_fetches.empty())
             endFetch(m_fetches.begin()->first);
+        settleKeeps(kKeepWaitMs);
         if (m_store)
             (void)m_store->save();   // names its folder: the blobs are taken over from there
         m_storeDir = dir;
@@ -304,6 +309,9 @@ void Ed3kProxy::stop()
     m_stateTimer.stop();
     while (!m_fetches.empty())
         endFetch(m_fetches.begin()->first);
+    settleKeeps(kKeepWaitMs);
+    m_charges.clear();
+    m_compareWhole.clear();
     if (Ed3kResolver* r = m_hoster ? m_hoster->resolver() : nullptr)
         for (const auto& [task, a] : m_asks) {
             r->cancel(task);
@@ -387,10 +395,11 @@ bool Ed3kProxy::removeBlob(const Key& linkId, std::uint64_t size)
     for (auto it = m_fetches.begin(); it != m_fetches.end();) {
         const auto cur = it++;
         if (cur->second.linkId == linkId && cur->second.size == size)
-            endFetch(cur->first);
+            endFetch(cur->first, false);
     }
     m_waiting.removeIf([&](const Waiting& w) { return w.linkId == linkId && w.size == size; });
     m_fetchErrors.erase(Ed3kProxyStore::fileName(linkId, size));
+    m_compareWhole.erase(Ed3kProxyStore::fileName(linkId, size));
     return m_store->remove(linkId, size);
 }
 
@@ -438,6 +447,19 @@ std::optional<std::pair<QString, std::uint64_t>> Ed3kProxy::uploadOf(const Key& 
     return std::nullopt;
 }
 
+void Ed3kProxy::addUploaded(const Key& root, const QByteArray& node, std::uint64_t bytes)
+{
+    if (!m_store)
+        return;
+    // a link id may still have the blob of an older size: the one in use
+    const Ed3kProxyStore::Blob* to = nullptr;
+    for (const auto* b : m_store->blobs())
+        if ((b->linkId == root || (b->root && *b->root == root)) && (!to || b->lastUse > to->lastUse))
+            to = b;
+    if (to)
+        m_store->addUploaded(to->linkId, to->size, node, bytes);
+}
+
 bool Ed3kProxy::linkTargetAllowed(const QHostAddress& ip, bool namedNetwork)
 {
     if (ip.isNull())
@@ -464,13 +486,17 @@ bool Ed3kProxy::linkTargetAllowed(const QHostAddress& ip, bool namedNetwork)
     return namedNetwork && addr.isLan();
 }
 
-Ed3kProxy::Open Ed3kProxy::openFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable, bool spare)
+Ed3kProxy::Open Ed3kProxy::openFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable, bool full)
 {
     if (!resumable)
         return {};
-    if (spare && index > 0 && blob.pieces.contains(index - 1))
-        return {std::uint64_t(index - 1) * kPiece, index - 1};
-    return {std::uint64_t(index) * kPiece, std::nullopt};
+    const std::uint64_t at = std::uint64_t(index) * kPiece;
+    const bool before = index > 0 && blob.pieces.contains(index - 1);
+    if (full)
+        return before ? Open{at - kPiece, 0, index - 1} : Open{at, 0, std::nullopt};
+    if (const auto tail = blob.tails.find(index); tail != blob.tails.end() && tail->second > kOverlap)
+        return {at + tail->second - kOverlap, at + tail->second, std::nullopt};
+    return before ? Open{at - kOverlap, at, std::nullopt} : Open{at, 0, std::nullopt};
 }
 
 bool Ed3kProxy::changedAtHoster(const Ed3kProxyStore::Blob& held, std::uint64_t size, const QString& checksum)
@@ -599,7 +625,7 @@ void Ed3kProxy::onResolverEvent(Ed3kResolver::TaskId task, const ResolverEvent& 
         const QString dir = it->second;
         m_ending.erase(it);
         if (!dir.isEmpty())
-            removeDirTreeWhenFree(dir);
+            dropWork(dir);
         drainWaiting();
         return;
     }
@@ -639,7 +665,12 @@ void Ed3kProxy::onAsk(std::uint64_t ask, const Key& linkId, const QString& link,
     if (m_diskFree < kDiskFloor && m_store->otherSizes(linkId, 0).isEmpty())
         return refuse(ask, kBusy);
     const QDateTime now = QDateTime::currentDateTime();
-    if (m_budget.quota(site, *limits, traffic, now, reservedAt(site)) == 0)
+    // a file charged whole today costs nothing more
+    const bool paid = m_budget.wholeFile(site).value_or(false)
+        && std::ranges::any_of(m_store->otherSizes(linkId, 0), [&](const auto* b) {
+               return m_budget.charged(site, Ed3kProxyStore::fileName(linkId, b->size), now);
+           });
+    if (!paid && m_budget.quota(site, *limits, traffic, now, reservedAt(site)) == 0)
         return pause(ask, std::uint64_t(m_budget.nextDay(site, now)));
     // a claim: nothing is dropped for it before the Check told the size
     // was: makeRoom, so any claimed size emptied the cache
@@ -700,6 +731,9 @@ void Ed3kProxy::startCheck(Ask a)
     if (login)
         login->premium = true;   // limitsOf: what the plugin resumes for premium
     a.task = r->check(a.link, login);
+    // how the hoster charges shows from the traffic before a file's first start
+    if (!m_budget.wholeFile(a.site))
+        rereadAccount(a.site);
     // §10.2: what Kad says the link is, meanwhile; a root known here was judged already
     if (std::ranges::none_of(m_store->otherSizes(a.linkId, 0), [](const auto* b) { return b->root.has_value(); }))
         m_linkFilter->look(a.ask, a.linkId);
@@ -779,7 +813,7 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
         (void)removeBlob(a.linkId, size);
         blob = nullptr;
     }
-    const std::uint64_t need = size - (blob ? std::min(size, blob->held()) : 0);
+    const std::uint64_t need = size - (blob ? std::min(size, blob->onDisk()) : 0);
     const auto used = [this](const Ed3kProxyStore::Blob& b) { return inUse(b); };
     // hasRoom first: a file that doesn't fit evicts nothing
     // §10.1: pinned blobs may go early for it
@@ -792,8 +826,33 @@ void Ed3kProxy::checked(Ask a, const ResolverEvent& ev)
     const std::uint64_t reserved = reservedAt(a.site);
     std::uint64_t quota = m_budget.quota(a.site, *limits, traffic, now, reserved);
     // a whole blob is served without hoster traffic (§10.1), a reserved one within its reserve
-    if (quota == 0 && !whole && !m_reserves.contains(id) && *freed == 0)
+    // so is a file its hoster charged whole today, or that is promised already
+    const bool wholeCharge = resumable && !whole && m_budget.wholeFile(a.site).value_or(false);
+    const bool covered = wholeCharge && (m_budget.charged(a.site, id, now) || m_charges.contains(id));
+    if (quota == 0 && !whole && !m_reserves.contains(id) && *freed == 0 && !covered)
         return pause(a.ask, std::uint64_t(m_budget.nextDay(a.site, now)));
+    // charged whole at its start: it has to fit whole
+    if (wholeCharge && !covered) {
+        if (size > Ed3kProxyBudget::sellMax(*limits, traffic))
+            return refuse(a.ask, kTooLarge);
+        const std::uint64_t today = m_budget.sellToday(a.site, *limits, traffic, now);
+        const std::uint64_t promised = promisedAt(a.site) + reserved;
+        if (today < promised || today - promised < size)
+            return pause(a.ask, std::uint64_t(m_budget.nextDay(a.site, now)));
+    }
+    if (resumable && !whole && !other) {
+        Charge& c = m_charges[id];
+        c.linkId = a.linkId;
+        c.size = size;
+        c.site = a.site;
+        c.asks.insert(a.ask);
+    }
+    // the engine's own check sees what is left of it
+    if (wholeCharge) {
+        quota = std::max(quota, size - (blob ? std::min(size, blob->held()) : 0));
+        if (!other)
+            tellQuota(a.site);
+    }
     // §3, §8: a non-resumable link only when its remaining size fits sell_today; reserved at accept
     if (!resumable) {
         if (!m_reserves.contains(id)) {
@@ -872,6 +931,8 @@ void Ed3kProxy::probed(Ed3kResolver::TaskId task, const ResolverEvent& ev)
     const std::uint64_t size = ev.kind == K::Done ? ev.size : ev.kind == K::Progress ? ev.total : 0;
     // the transfer shows after its first bytes whether it resumes; not waited for
     const bool told = size > 0 && !ev.muxed;
+    if (told)
+        m_budget.charge(a.site, {Ed3kProxyStore::fileName(a.linkId, size), size}, QDateTime::currentDateTime());
     if (!told && !ev.isFinal() && !ev.muxed)
         return;
     Ask done = a;
@@ -932,11 +993,13 @@ void Ed3kProxy::onFetch(const Key& linkId, std::uint64_t size, std::uint32_t ind
         });
         return;
     }
-    Ed3kProxyBudget::Traffic traffic;
-    const auto limits = limitsOf(k.site, &traffic);
-    if (!limits)
+    if (!limitsOf(k.site, nullptr))
         return failPiece(linkId, size, index, kRefused, kNoAccount);
-    const QDateTime now = QDateTime::currentDateTime();
+    // was: room made at accept only, links accepted together filled more than the cap
+    if (!roomFor(blob, index, k.resumable)) {
+        logHosterWarning(QStringLiteral("proxy: no room in the cache for piece %1 of %2").arg(argStr(index), argStr(k.link)));
+        return failPiece(linkId, size, index, kRefused, kBusy);
+    }
     // was: PAUSED when sell_today is short; the engine asks only for what is promised, which is
     // fetched also once sell_today ≤ 0, and one ahead within its budget (§3)
     const std::uint64_t at = std::uint64_t(index) * kPiece;
@@ -950,8 +1013,8 @@ void Ed3kProxy::onFetch(const Key& linkId, std::uint64_t size, std::uint32_t ind
         }
         // an open of the blob that gets there without unpaid pieces in between (§5)
         const std::uint64_t reach = std::max(f.onDisk, std::min(size, (std::uint64_t(f.high) + 1) * kPiece));
-        const bool ahead = at >= f.from && !f.taken.contains(index) && (f.toEnd || at <= reach);
-        const bool onDisk = at >= f.from && !f.taken.contains(index) && at + pieceLen <= f.onDisk;
+        const bool ahead = at >= f.base && !f.taken.contains(index) && (f.toEnd || at <= reach);
+        const bool onDisk = at >= f.base && !f.taken.contains(index) && at + pieceLen <= f.onDisk;
         const bool runs = f.task != 0 && !f.done;
         if (onDisk || (ahead && (runs || (k.resumable && !f.done)))) {
             f.lastAsk = nowMs();
@@ -989,13 +1052,15 @@ void Ed3kProxy::onFetch(const Key& linkId, std::uint64_t size, std::uint32_t ind
     f.host = k.host;
     f.site = k.site;
     f.toEnd = !k.resumable;
-    // §8 resume: at the committed piece before, re-fetched and its cv compared (in sold), then on
-    // only with room for both (its own piece is promised already), else it goes into the one before
-    // every day
-    const std::uint64_t today = m_budget.sellToday(k.site, *limits, traffic, now) + pieceLen;
-    const std::uint64_t promised = promisedAt(k.site) + reservedAt(k.site);
-    const Open open = openFor(blob, index, k.resumable, today >= promised + 2 * kPiece);
+    // §8 resume: a little of what is held before is re-fetched and compared (in sold), then on
+    // was: the whole committed piece before, only with sell_today ≥ 2 pieces
+    const Open open = openFor(blob, index, k.resumable, m_compareWhole.erase(id) > 0);
     f.from = open.from;
+    f.base = open.from;
+    if (open.known > 0) {
+        f.head = Head{index, open.from, open.known};
+        f.base = at;
+    }
     f.wanted.insert(index);
     f.high = index;
     if (open.verify)
@@ -1023,12 +1088,36 @@ void Ed3kProxy::onFetch(const Key& linkId, std::uint64_t size, std::uint32_t ind
     f.counted = f.from;
     // §10.3: the user can see every link fetched with the account
     logHoster(QStringLiteral("proxy: fetching %1 (%2) from piece %3 of %4")
-                  .arg(argStr(k.link), argStr(k.site), argStr(f.from / kPiece), argStr((size + kPiece - 1) / kPiece)));
+                  .arg(argStr(k.link), argStr(k.site), argStr(f.base / kPiece), argStr((size + kPiece - 1) / kPiece)));
     m_fetches[fid] = std::move(f);
     if (!openFetch(fid)) {
         endFetch(fid);
         failPiece(linkId, size, index, kRefused, kNoResolver);
     }
+}
+
+bool Ed3kProxy::roomFor(const Ed3kProxyStore::Blob& blob, std::uint32_t index, bool resumable)
+{
+    const auto lacks = [](const Ed3kProxyStore::Blob& b, std::uint32_t i) {
+        const auto tail = b.tails.find(i);
+        return b.pieces.contains(i) ? 0 : b.pieceLen(i) - (tail == b.tails.end() ? 0 : tail->second);
+    };
+    // pieces on their way, this one once; not resumable: all of the file comes
+    std::uint64_t incoming = resumable ? lacks(blob, index) : blob.size - std::min(blob.size, blob.onDisk());
+    for (const auto& [id, f] : m_fetches) {
+        const bool same = f.linkId == blob.linkId && f.size == blob.size;
+        const auto* b = same ? &blob : m_store->find(f.linkId, f.size);
+        if (!b || (same && !resumable))
+            continue;
+        for (const std::uint32_t i : f.wanted)
+            if (!same || i != index)
+                incoming += lacks(*b, i);
+    }
+    for (const auto& k : m_keeps)
+        incoming += k->bytes;
+    return m_store->makeRoom(incoming, nowS(), [&](const Ed3kProxyStore::Blob& b) {
+        return (b.linkId == blob.linkId && b.size == blob.size) || inUse(b);
+    }, true);
 }
 
 bool Ed3kProxy::openFetch(FetchId id)
@@ -1042,10 +1131,19 @@ bool Ed3kProxy::openFetch(FetchId id)
     f.from = std::min(f.from, have);
     f.counted = have;
     f.opened = false;
+    f.charged = false;
     f.stopping = false;
     f.startedAt = nowMs();
     f.accountAt = nowMs();
+    m_budget.startFile(f.site, {Ed3kProxyStore::fileName(f.linkId, f.size), f.size}, QDateTime::currentDateTime());
     rereadAccount(f.site);   // §3: traffic read at each fetch start
+    // what the start cost shows in the reads after it
+    if (m_budget.trying(f.site) && !m_budget.wholeFile(f.site))
+        for (const int ms : {kChargeReadMs, kChargeReadLateMs})
+            QTimer::singleShot(ms, this, [this, site = f.site] {
+                if (m_started && m_budget.trying(site))
+                    rereadAccount(site);
+            });
     auto login = m_hoster->loginFor(f.host);
     f.task = r->open(f.link, login, f.dir, have);
     f.limit = 0;
@@ -1144,6 +1242,8 @@ void Ed3kProxy::onFetchEvent(FetchId id, const ResolverEvent& ev)
                 m_budget.setResume(f.site, false, QDateTime::currentDateTime());
                 logHoster(QStringLiteral("proxy: %1 can't resume at an offset").arg(f.site));
                 f.from = from;
+                f.base = from;
+                f.head.reset();
                 f.onDisk = from;
                 f.counted = from;
                 f.taken.clear();   // written again
@@ -1327,27 +1427,23 @@ void Ed3kProxy::pump(FetchId id)
         const std::uint64_t len = blob->pieceLen(i);
         if (f.toEnd && !f.reading.empty())
             break;   // handed in in order
-        if (f.reading.contains(i) || at < f.from || f.path.isEmpty() || at + len > f.onDisk)
+        if (f.reading.contains(i) || at < f.base || f.path.isEmpty() || at + len > f.onDisk)
             continue;
         f.reading.insert(i);
         // read, encrypt into the blob, plain bytes back, its space in the work file freed: on a worker
         QPointer<Ed3kProxy> self(this);
         m_session.readPool(f.path).start([self, id, i, src = f.path, at, len, dst = m_store->pathOf(f.linkId, f.size), key = blob->key,
-                                    cipher = m_store->cipher()] {
+                                    cipher = m_store->cipher(), head = f.head && f.head->index == i ? f.head : std::nullopt] {
             std::optional<QByteArray> plain;
+            bool differs = false;
             // the resolver drops ".part" when it is done, its event may still be on the way
             QStringList paths{src};
             if (src.endsWith(QLatin1StringView(".part")))
                 paths << src.chopped(5);
             for (const QString& path : paths) {
-                {
-                    // shared: else Windows refuses that rename meanwhile
-                    QFile in(path);
-                    if (!openReadShared(in) || !in.seek(qint64(at)))
-                        continue;
-                    if (QByteArray d = in.read(qint64(len)); d.size() == qsizetype(len))
-                        plain = std::move(d);
-                }
+                plain = readPiece(path, at, len, head, dst, key, cipher, &differs);
+                if (!plain && !differs && !QFileInfo::exists(path))
+                    continue;
                 if (plain && !Ed3kProxyStore::writePiece(dst, key, at, *plain, cipher))
                     plain.reset();
                 if (plain) {
@@ -1359,8 +1455,10 @@ void Ed3kProxy::pump(FetchId id)
             }
             QMetaObject::invokeMethod(
                 QCoreApplication::instance(),
-                [self, id, i, plain = std::move(plain)] {
-                    if (self)
+                [self, id, i, differs, plain = std::move(plain)] {
+                    if (self && differs)
+                        self->headDiffers(id);
+                    else if (self)
                         self->pieceCopied(id, i, plain);
                 },
                 Qt::QueuedConnection);
@@ -1450,7 +1548,147 @@ void Ed3kProxy::failPiece(const Key& linkId, std::uint64_t size, std::uint32_t i
         (void)removeBlob(linkId, size);
 }
 
-void Ed3kProxy::endFetch(FetchId id)
+std::optional<QByteArray> Ed3kProxy::readPiece(const QString& src, std::uint64_t at, std::uint64_t len, const std::optional<Head>& head,
+                                               const QString& dst, const Key& key, const Ed3kProxyStore::Cipher& cipher, bool* differs)
+{
+    const std::uint64_t from = head ? head->from : at;
+    const std::uint64_t want = at + len - from;
+    QByteArray got;
+    {
+        // shared: else Windows refuses the resolver's rename meanwhile
+        QFile in(src);
+        if (!openReadShared(in) || !in.seek(qint64(from)))
+            return std::nullopt;
+        got = in.read(qint64(want));
+    }
+    if (got.size() != qsizetype(want))
+        return std::nullopt;
+    if (!head)
+        return got;
+    const std::uint64_t first = std::min(at, from);
+    const auto held = Ed3kProxyStore::readPlain(dst, key, first, std::uint32_t(head->known - first), cipher);
+    const auto both = qsizetype(std::min(head->known, at + len) - from);
+    if (!held || QByteArrayView(*held).sliced(qsizetype(from - first), both) != QByteArrayView(got).first(both)) {
+        *differs = true;
+        return std::nullopt;
+    }
+    return from > at ? held->first(qsizetype(from - at)) + got : got.sliced(qsizetype(at - from));
+}
+
+void Ed3kProxy::headDiffers(FetchId id)
+{
+    const auto it = m_fetches.find(id);
+    if (it == m_fetches.end() || !it->second.head)
+        return;
+    const Fetch f = it->second;
+    logHoster(QStringLiteral("proxy: what is held of %1 differs from the hoster's, a whole piece is compared").arg(f.link));
+    if (const auto* b = m_store ? m_store->find(f.linkId, f.size) : nullptr)
+        (void)m_store->setTail(f.linkId, f.size, b->key, f.head->index, 0);
+    endFetch(id, false);
+    m_compareWhole.insert(Ed3kProxyStore::fileName(f.linkId, f.size));
+    for (const std::uint32_t i : f.wanted)
+        onFetch(f.linkId, f.size, i, f.link);
+}
+
+void Ed3kProxy::keepTails(const Fetch& f)
+{
+    const auto* blob = m_store ? m_store->find(f.linkId, f.size) : nullptr;
+    const auto known = m_known.find(Ed3kProxyStore::fileName(f.linkId, f.size));
+    // no cache, a link that can't go on from them, its file under way to another folder
+    if (!blob || f.toEnd || f.path.isEmpty() || f.onDisk <= f.from || m_store->cap() == 0 || m_store->moving(f.linkId, f.size)
+        || known == m_known.end() || !known->second.resumable || m_diskFree < kDiskFloor)
+        return;
+    struct Part {
+        std::uint32_t index;
+        std::uint64_t at;
+        std::uint64_t had;   ///< in the blob
+        std::uint64_t end;
+    };
+    std::vector<Part> parts;
+    // was: thrown away with the work file, fetched again at the next open
+    std::uint64_t room = m_store->used();
+    for (const auto& k : m_keeps)
+        room += k->bytes;
+    room = m_store->cap() > room ? m_store->cap() - room : 0;
+    std::uint64_t bytes = 0;
+    for (std::uint32_t i = std::uint32_t(f.base / kPiece); i < blob->pieceCount() && std::uint64_t(i) * kPiece < f.onDisk; ++i) {
+        const std::uint64_t at = std::uint64_t(i) * kPiece;
+        const std::uint64_t end = std::min(at + blob->pieceLen(i), f.onDisk);
+        const auto tail = blob->tails.find(i);
+        const std::uint64_t had = tail == blob->tails.end() ? 0 : tail->second;
+        if (at < f.base || f.taken.contains(i) || f.reading.contains(i) || blob->pieces.contains(i) || end - at < kTailMin || end <= at + had)
+            continue;
+        // never over the cap, nothing is dropped for it
+        if (const std::uint64_t more = end - at - had; bytes + more <= room) {
+            bytes += more;
+            parts.push_back({i, at, had, end});
+        }
+    }
+    if (parts.empty())
+        return;
+    auto keep = std::make_shared<Keep>();
+    keep->linkId = f.linkId;
+    keep->size = f.size;
+    keep->key = blob->key;
+    keep->path = m_store->pathOf(f.linkId, f.size);
+    keep->dir = f.dir;
+    keep->bytes = bytes;
+    m_keeps.push_back(keep);
+    QPointer<Ed3kProxy> self(this);
+    m_session.readPool(f.path).start([self, keep, parts, src = f.path, head = f.head, cipher = m_store->cipher()] {
+        const QString path = !QFile::exists(src) && src.endsWith(QLatin1StringView(".part")) ? src.chopped(5) : src;
+        for (const Part& p : parts) {
+            const auto h = head && head->index == p.index ? head : std::nullopt;
+            bool differs = false;
+            auto plain = readPiece(path, p.at, p.end - p.at, h, keep->path, keep->key, cipher, &differs);
+            if (differs)
+                keep->kept.append({p.index, 0});
+            if (plain && Ed3kProxyStore::writePiece(keep->path, keep->key, p.at, std::move(*plain), cipher))
+                keep->kept.append({p.index, std::uint32_t(p.end - p.at)});
+        }
+        keep->done.release();
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, keep] {
+                if (self)
+                    self->keepDone(keep);
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void Ed3kProxy::keepDone(const std::shared_ptr<Keep>& keep)
+{
+    if (std::erase(m_keeps, keep) == 0)
+        return;   // settleKeeps() was first
+    if (m_store && !m_store->find(keep->linkId, keep->size))
+        m_store->removeStray(keep->path);
+    else if (m_store)
+        for (const Keep::Part& p : keep->kept)
+            (void)m_store->setTail(keep->linkId, keep->size, keep->key, p.index, p.len);
+    if (keep->removeDir)
+        dropWork(keep->dir);
+}
+
+void Ed3kProxy::settleKeeps(int ms)
+{
+    const qint64 until = nowMs() + ms;
+    for (const auto& keep : std::list(m_keeps))
+        if (keep->done.tryAcquire(1, int(std::max<qint64>(0, until - nowMs()))))
+            keepDone(keep);
+}
+
+void Ed3kProxy::dropWork(const QString& dir)
+{
+    for (const auto& keep : m_keeps)
+        if (keep->dir == dir) {
+            keep->removeDir = true;
+            return;
+        }
+    removeDirTreeWhenFree(dir);
+}
+
+void Ed3kProxy::endFetch(FetchId id, bool keep)
 {
     const auto it = m_fetches.find(id);
     if (it == m_fetches.end())
@@ -1458,9 +1696,11 @@ void Ed3kProxy::endFetch(FetchId id)
     const QString dir = it->second.dir;
     const Ed3kResolver::TaskId task = it->second.task;
     const bool stopping = it->second.stopping;
+    if (keep)
+        keepTails(it->second);
     m_fetches.erase(it);
     if (task == 0) {
-        removeDirTreeWhenFree(dir);   // a piece may still be read
+        dropWork(dir);   // a piece may still be read
         return;
     }
     // its writer may still run: the work dir goes with the final event
@@ -1515,14 +1755,19 @@ void Ed3kProxy::onAccount(const QString& host, const ResolverEvent& ev)
 {
     if (ev.kind == ResolverEvent::Kind::Account && ev.valid && m_hoster) {
         const QString site = m_hoster->hosterSite(host);
-        m_budget.trafficRead(site);
+        const QDateTime now = QDateTime::currentDateTime();
+        m_budget.trafficRead(site, now);
         if (ev.resumable)
             m_toldResume[site] = *ev.resumable;
         // §3: a refill seen starts a budget day
         if (const auto acc = m_hoster->ownAccount(site); acc && acc->login.proxy && acc->premium && m_on) {
             const Ed3kProxyBudget::Traffic t{ev.trafficLeft, ev.trafficMax, ev.unlimited, ev.noRefill};
-            if (m_budget.observe(site, t, QDateTime::currentDateTime()))
+            const auto before = m_budget.wholeFile(site);
+            if (m_budget.observe(site, t, now, m_hoster->runningOpens(site) > 0))
                 logHoster(QStringLiteral("proxy: %1 refilled its traffic, a new budget day starts").arg(site));
+            if (const auto whole = m_budget.wholeFile(site); whole && whole != before)
+                logHoster(*whole ? QStringLiteral("proxy: %1 charges a file whole at its start, so it counts whole in the proxy's daily limit").arg(site)
+                                 : QStringLiteral("proxy: %1 charges the bytes fetched").arg(site));
         }
     }
     publishAds();
@@ -1609,7 +1854,8 @@ void Ed3kProxy::publishAds()
             if (sites.contains(site))
                 continue;
             Ed3kProxyBudget::Traffic t;
-            if (!limitsOf(site, &t))
+            const auto limits = limitsOf(site, &t);
+            if (!limits)
                 continue;
             sites.insert(site);
             Ad ad;
@@ -1625,6 +1871,10 @@ void Ed3kProxy::publishAds()
             ad.maxSize = ad.resumable ? 0 : m_prefs.proxyMaxSize;
             if (const std::uint64_t cap = m_store ? m_store->cap() : 0; cap > 0 && (ad.maxSize == 0 || cap < ad.maxSize))
                 ad.maxSize = cap;
+            // charged whole: a larger one never fits a day
+            if (const std::uint64_t most = Ed3kProxyBudget::sellMax(*limits, t);
+                m_budget.wholeFile(site).value_or(false) && most > 0 && (ad.maxSize == 0 || most < ad.maxSize))
+                ad.maxSize = most;
             // §9: one per host name of the hoster
             for (const QString& host : m_hoster->hostsOf(site))
                 ads[host] = ad;
@@ -1662,7 +1912,7 @@ void Ed3kProxy::publishAds()
     // §3: the exact budget of each hoster, shared by its host names
     for (const auto& [host, ad] : ads) {
         const QString site = m_hoster->hosterSite(host);
-        (void)e->proxyQuota(at, host.toStdString(), site.toStdString(), quotaOf(site));
+        (void)e->proxyQuota(at, host.toStdString(), site.toStdString(), engineQuota(site));
     }
     m_session.pump();
 #endif
@@ -1724,7 +1974,9 @@ std::optional<Ed3kProxyBudget::Limits> Ed3kProxy::limitsOf(const QString& site, 
 
 bool Ed3kProxy::inUse(const Ed3kProxyStore::Blob& b) const
 {
-    return std::ranges::any_of(m_fetches, [&b](const auto& f) { return f.second.linkId == b.linkId && f.second.size == b.size; });
+    const auto its = [&b](const auto& x) { return x.linkId == b.linkId && x.size == b.size; };
+    return std::ranges::any_of(m_fetches, [&its](const auto& f) { return its(f.second); })
+        || std::ranges::any_of(m_keeps, [&its](const auto& k) { return its(*k); });
 }
 
 void Ed3kProxy::refuse(std::uint64_t ask, std::uint32_t reason, std::uint64_t resumeAt)
@@ -2008,6 +2260,27 @@ std::uint64_t Ed3kProxy::reservedAt(const QString& site) const
     for (const auto& [id, r] : m_reserves)
         if (r.site == site)
             n += r.left;
+    if (m_budget.wholeFile(site).value_or(false)) {
+        const QDateTime now = QDateTime::currentDateTime();
+        for (const auto& [id, c] : m_charges)
+            if (c.site == site && !m_budget.charged(site, id, now))
+                n += c.size;
+    }
+    return n;
+}
+
+std::uint64_t Ed3kProxy::engineQuota(const QString& site) const
+{
+    std::uint64_t n = quotaOf(site);
+    if (!m_budget.wholeFile(site).value_or(false) || !limitsOf(site, nullptr))
+        return n;
+    for (const auto& [id, c] : m_charges) {
+        if (c.site != site)
+            continue;
+        const auto* b = m_store ? m_store->find(c.linkId, c.size) : nullptr;
+        const std::uint64_t left = c.size - (b ? std::min(c.size, b->held()) : 0);
+        n += (left + kPiece - 1) / kPiece * kPiece;
+    }
     return n;
 }
 
@@ -2015,7 +2288,7 @@ void Ed3kProxy::tellQuota(const QString& site)
 {
 #ifdef EMULE_PROXY_ENGINE
     if (auto* e = engine())
-        (void)e->proxyQuota(m_session.now(), site.toStdString(), site.toStdString(), quotaOf(site));
+        (void)e->proxyQuota(m_session.now(), site.toStdString(), site.toStdString(), engineQuota(site));
 #else
     (void)site;
 #endif
@@ -2040,6 +2313,15 @@ void Ed3kProxy::onEnded(std::uint64_t ask)
             m_dns->cancel(l->second);
         m_lookups.erase(l);
     }
+    // never fetched from: promised no more
+    for (auto it = m_charges.begin(); it != m_charges.end();) {
+        const auto cur = it++;
+        if (cur->second.asks.erase(ask) == 0 || !cur->second.asks.empty())
+            continue;
+        const QString site = cur->second.site;
+        m_charges.erase(cur);
+        tellQuota(site);
+    }
     QStringList left;
     for (auto& [id, r] : m_reserves)
         if (r.asks.erase(ask) > 0)
@@ -2048,9 +2330,14 @@ void Ed3kProxy::onEnded(std::uint64_t ask)
         settleReserve(id);
 }
 
-void Ed3kProxy::countSold(const Fetch& f, std::uint64_t delta)
+void Ed3kProxy::countSold(Fetch& f, std::uint64_t delta)
 {
-    std::uint64_t left = delta;
+    const QDateTime now = QDateTime::currentDateTime();
+    const Ed3kProxyBudget::File file{Ed3kProxyStore::fileName(f.linkId, f.size), f.size};
+    if (!std::exchange(f.charged, true))
+        m_budget.charge(f.site, file, now);
+    // charged whole: all of a reserve is spent
+    std::uint64_t left = m_budget.wholeFile(f.site).value_or(false) ? std::max(delta, f.size) : delta;
     for (auto& [id, r] : m_reserves) {
         if (r.linkId != f.linkId || r.size != f.size)
             continue;
@@ -2059,7 +2346,7 @@ void Ed3kProxy::countSold(const Fetch& f, std::uint64_t delta)
         left -= take;
     }
     // was: what a reserve covered was in sold already
-    m_budget.addSold(f.site, delta, QDateTime::currentDateTime());
+    m_budget.addSold(f.site, delta, now, file);
     if (HosterCounters* c = m_hoster ? m_hoster->counters() : nullptr)
         c->proxyFetchedBytes += delta;
     tellQuota(f.site);

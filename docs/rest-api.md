@@ -209,8 +209,9 @@ A network that is off answers `503`. `PATCH /shared/{hash}` renames a shared fil
 upload priority, `powerShare` (`default` = as in the options, `off`, `on`, `auto`; complete files
 only), `category` (index of a download category, 0 = none) or your comment and rating; rows show
 `powerShare`, `powerShared` (in the PowerShare lane now) and `category`. `POST /downloads/{hash}/move` moves an unfinished download to another temp folder.
-`PATCH /downloads/{hash}` takes `name`, `priority`, `category` and `previewFirst` (first and last
-parts first; the row shows it).
+`PATCH /downloads/{hash}` takes `name`, `priority`, `category`, `previewFirst` (first and last
+parts first) and `pauseOnPreview` (pause once a preview is possible, then off again; `409` unless a
+video or an archive). The row shows both, also while the download is paused.
 `DELETE /shared/{hash}?confirm=true` (MCP: `shared_remove`) unshares a file and keeps it on disk
 (`403` in an incoming folder, which is always shared); with `deleteFile=true` it deletes it from
 disk. A torrent that holds the deleted file skips it. `409` for a download: cancel that instead.

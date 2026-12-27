@@ -134,6 +134,7 @@ QJsonObject componentSchemas()
         {s("missing"), schemaString(s("The folder of its files that is not available (disk unplugged); empty when there."))},
         {s("category"), schemaInteger(s("Category index; 0 = none."))},
         {s("previewFirst"), schemaBoolean(s("The parts a preview needs are fetched first."))},
+        {s("pauseOnPreview"), schemaBoolean(s("Pauses once a preview is possible; off again after that."))},
         {s("path"), schemaString(s("The finished file; empty until complete."))},
         {s("fakeScore"), schemaInteger(s("0 to 100: how strongly the signals say the file is not "
                                          "what its name claims."))},

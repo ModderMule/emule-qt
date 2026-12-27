@@ -56,6 +56,7 @@ public:
         bool lan = false;
         bool due = false;            ///< the turn reached 16 MiB / 1 h (SlotUsed due)
         bool proxy = false;          ///< hoster proxy stream: root is a link id or a proxy blob's (proxy.md)
+        bool noCredits = false;      ///< proxy, waiting: the buyer's balance is too low for a turn at our lowest price
         std::uint64_t bytes = 0;     ///< file bytes of the running turn
         std::uint64_t rate = 0;      ///< upload speed of the running turn, B/s (uploading() only)
         qint64 since = 0;            ///< ms since the epoch: entered the queue, or got the slot
@@ -105,6 +106,8 @@ signals:
     void changed();
     /// A turn ended after @p bytes of @p root (the file it ended with, when it changed).
     void turnEnded(const ::ed3k::Root& root, std::uint64_t bytes);
+    /// @p bytes more of @p root went out to @p node (file bytes, sent again: not counted).
+    void sent(const ::ed3k::Root& root, const ::ed3k::NodeId& node, std::uint64_t bytes);
 
 private:
     /// The engine's queue (queueList) merged with what the events told; nullopt: no engine.

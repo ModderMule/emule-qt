@@ -810,7 +810,7 @@ Status setSharedDirectories(const QStringList& dirsIn)
         if (!dirs.contains(path))
             dirs.append(path);
     }
-    thePrefs.setSharedDirs(dirs);
+    thePrefs.editSharedDirs({.dirs = dirs, .base = {}, .recursive = {}, .unshared = {}});
     if (!thePrefs.save())
         return Status::fail(500, QStringLiteral("Could not write preferences.yml"));
     if (theApp.sharedFileList)

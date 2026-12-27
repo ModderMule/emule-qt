@@ -2153,6 +2153,11 @@ void tst_PartFile::perFileSettings_sourceLimitAndPreviewFlags()
     QVERIFY(loaded.previewPrio());
     QVERIFY(loaded.isPausingOnPreview());
 
+    // Paused: nothing to pause, but the setting is still on and shown (#355)
+    loaded.pauseFile();
+    QVERIFY(!loaded.isPausingOnPreview());
+    QVERIFY(loaded.pauseOnPreview());
+
     // Not a previewable type: the flag does nothing
     PartFile text;
     text.setFileName(QStringLiteral("notes.txt"));

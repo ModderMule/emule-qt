@@ -148,15 +148,6 @@ UploadPlan planUpload(qint64 lineKb, int btSharePercent, int hosterSharePercent,
     return plan;
 }
 
-qint64 ed2kUploadFloorKb(qint64 shareKb, int ed2kSlots, int ed3kHolders)
-{
-    if (shareKb <= 0 || ed2kSlots <= 0)
-        return 0;
-    const qint64 mine = std::max(ed3kHolders, 1);
-    const qint64 fair = shareKb * mine / (mine + ed2kSlots);   // ed3k's slot part
-    return (shareKb - fair) / 2;
-}
-
 qint64 ed3kUploadCapKb(qint64 shareKb, int ed2kSlots, int ed3kHolders, qint64 ed2kOwnKb)
 {
     if (shareKb <= 0)
@@ -165,12 +156,23 @@ qint64 ed3kUploadCapKb(qint64 shareKb, int ed2kSlots, int ed3kHolders, qint64 ed
         return shareKb;
     const qint64 mine = std::max(ed3kHolders, 1);
     const qint64 fair = shareKb * mine / (mine + ed2kSlots);
-    const qint64 floorKb = ed2kUploadFloorKb(shareKb, ed2kSlots, ed3kHolders);   // (share - fair) / 2
+    const qint64 own = std::max<qint64>(ed2kOwnKb, 0);
     // was: shareKb - ed2kOwnKb * 5 / 4: eD2K sending nothing (starved) handed ed3k all of it
-    // half of eD2K's slot part stays reserved, so a starved eD2K grows back to its part
-    const qint64 left = shareKb - std::max<qint64>(ed2kOwnKb, 0) - floorKb;
-    // never past share - floor: the throttler keeps eD2K's floor out of ed3k's debt
-    return std::clamp<qint64>(std::max(fair, left), 1, std::max<qint64>(shareKb - floorKb, 1));
+    // was: half of eD2K's slot part kept on top of its rate: slots that could not take their
+    // part left up to half the line idle, with ed3k held at its slot part
+    // const qint64 left = shareKb - std::max<qint64>(ed2kOwnKb, 0) - floorKb;
+    const qint64 room = std::max({own / 8, (shareKb - fair) / 16, qint64{1}});
+    return std::clamp<qint64>(std::max(fair, shareKb - own - room), 1, shareKb);
+}
+
+qint64 ed2kUploadFloorKb(qint64 shareKb, int ed2kSlots, int ed3kHolders, qint64 ed2kOwnKb)
+{
+    if (shareKb <= 0 || ed2kSlots <= 0)
+        return 0;
+    const qint64 mine = std::max(ed3kHolders, 1);
+    const qint64 fair = shareKb * mine / (mine + ed2kSlots);   // ed3k's slot part
+    // never more than ed3k's cap leaves, or its debt piles up and the line overshoots
+    return std::min((shareKb - fair) / 2, shareKb - ed3kUploadCapKb(shareKb, ed2kSlots, ed3kHolders, ed2kOwnKb));
 }
 
 } // namespace eMule

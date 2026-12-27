@@ -21,6 +21,8 @@
 #include <QRandomGenerator>
 #include <QTest>
 
+#include <atomic>
+
 #include <cstring>
 
 using namespace eMule;
@@ -43,6 +45,7 @@ private slots:
     void shortTail_andPastTheEnd();
     void stalledDrive_doesNotHoldUpTheOthers();
     void releaseClient_doesNotWaitForAStalledRead();
+    void releaseClient_dropsItsQueuedReads();
     void driveOf_mountTable();
     void shutdown_leavesAStalledReadBehind();
 };
@@ -471,6 +474,44 @@ void tst_UploadDiskIOThread::releaseClient_doesNotWaitForAStalledRead()
     stall.release();
     QTRY_COMPARE_WITH_TIMEOUT(rig.ready.count(), 2, 3000);
     QCOMPARE(rig.payload(1), QByteArray(EMBLOCKSIZE, 'b'));
+}
+
+// A cloud mount took 10-60 s per read; the reads of peers that had given up stayed queued, so
+// it read for nobody and the next peers timed out behind them
+void tst_UploadDiskIOThread::releaseClient_dropsItsQueuedReads()
+{
+    QTemporaryDir dir;
+    const QString first = writeBlocks(dir, QStringLiteral("first.bin"), 1);
+    const QString gone = writeBlocks(dir, QStringLiteral("gone.bin"), 3);
+    const QString waiting = writeBlocks(dir, QStringLiteral("waiting.bin"), 1, 0, 'x');
+    ReadRig rig;
+    QSemaphore entered;
+    QSemaphore stall;
+    std::atomic<int> goneReads{0};
+    rig.thread.setBeforeReadHook([&](const QString& path) {
+        if (path == gone)
+            ++goneReads;
+        if (path != first)
+            return;
+        entered.release();
+        (void)stall.tryAcquire(1, 10'000);
+    });
+
+    UpDownClient left;
+    UpDownClient next;
+    rig.ask(first, 0, EMBLOCKSIZE);
+    QVERIFY(entered.tryAcquire(1, 3000));
+    for (uint64 b = 0; b < 3; ++b)
+        rig.ask(gone, b * EMBLOCKSIZE, (b + 1) * EMBLOCKSIZE, false, &left);
+    rig.ask(waiting, 0, EMBLOCKSIZE, false, &next);
+    rig.thread.releaseClient(&left);
+    stall.release();
+
+    // one worker, in order: the last one done means all before it were looked at
+    QTRY_VERIFY_WITH_TIMEOUT(!rig.ready.isEmpty() && rig.ready.last().at(0).value<UpDownClient*>() == &next, 3000);
+    QCOMPARE(goneReads.load(), 0);
+    QCOMPARE(rig.ready.count(), 2);
+    QCOMPARE(rig.error.count(), 0);
 }
 
 // The core stops: nobody needs that read (was: joined, 17 s on a cloud mount)

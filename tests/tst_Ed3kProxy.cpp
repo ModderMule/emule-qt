@@ -47,6 +47,8 @@ public:
     bool canResume = true;
     bool stall = false;              ///< opens write nothing
     int maxDownloads = 4;
+    qint64 trafficLeft = -1;         ///< -1: unlimited
+    qint64 trafficMax = 0;
     struct Run {
         QString part;
         qsizetype at = 0;
@@ -130,7 +132,9 @@ public:
         e.kind = ResolverEvent::Kind::Account;
         e.valid = true;
         e.premium = true;
-        e.unlimited = true;
+        e.unlimited = trafficLeft < 0;
+        e.trafficLeft = trafficLeft;
+        e.trafficMax = trafficMax;
         e.maxDownloads = maxDownloads;
         return later(e);
     }
@@ -268,6 +272,12 @@ private slots:
     void fetchStopsAfterThePiecesAsked();
     void failedFetchTellsWhy();
     void parkedFetchGoesOnFromItsWorkFile();
+    void endedFetchKeepsWhatItBegan();
+    void stopKeepsWhatWasBegun();
+    void keptBytesStayWithinTheCap();
+    void damagedTailIsFetchedAgain();
+    void fileReplacedAtTheHosterIsNoticed();
+    void fileChargedWholeHasToFitWhole();
     void aSeekIsASecondOpen();
     void streamLimitMakesPiecesWait();
     void aHosterThatStartsOverIsNotResumable();
@@ -282,6 +292,8 @@ private slots:
 private:
     /// the engine and the store know the blob, as after an accepted ask
     void know(Rig& r, bool resumable);
+    /// piece 0 held, the first 768 KiB of piece 1 in the work file
+    void fetchBegunBefore(Rig& r);
     /// the Check of a buyer's ask went as @p ev says
     void check(Rig& r, std::uint64_t ask);
 };
@@ -364,20 +376,28 @@ void tst_Ed3kProxy::resumeOpensAtTheCommittedPieceBefore()
     b.size = 5 * piece;
     b.pieces[0] = Ed3kProxyStore::Piece{0, 1, QByteArray(32, 'a'), {}};
     b.pieces[1] = Ed3kProxyStore::Piece{1, 1, QByteArray(32, 'b'), {}};
-    // §8: open at the last committed piece before the missing one, re-fetched and compared
+    // §8: the end of the committed piece before the missing one, re-fetched and compared
     auto o = Ed3kProxy::openFor(b, 2, true);
+    QCOMPARE(o.from, 2 * piece - Ed3kProxy::kOverlap);
+    QCOMPARE(o.known, 2 * piece);
+    QVERIFY(!o.verify);
+    // it differed: that piece whole
+    o = Ed3kProxy::openFor(b, 2, true, true);
     QCOMPARE(o.from, piece);
+    QCOMPARE(o.known, std::uint64_t(0));
     QCOMPARE(o.verify, std::optional<std::uint32_t>(1));
+    // begun already: from there on
+    b.tails[2] = 700'000;
+    o = Ed3kProxy::openFor(b, 2, true);
+    QCOMPARE(o.known, 2 * piece + 700'000);
+    QCOMPARE(o.from, o.known - Ed3kProxy::kOverlap);
+    b.tails.clear();
     // nothing committed right before: at the piece itself
     o = Ed3kProxy::openFor(b, 4, true);
     QCOMPARE(o.from, 4 * piece);
     QVERIFY(!o.verify);
     o = Ed3kProxy::openFor(b, 0, true);
     QCOMPARE(o.from, std::uint64_t(0));
-    QVERIFY(!o.verify);
-    // §8: no room for that piece too: at the piece itself
-    o = Ed3kProxy::openFor(b, 2, true, false);
-    QCOMPARE(o.from, 2 * piece);
     QVERIFY(!o.verify);
     // not resumable: from 0, every held piece comes again (and is compared)
     o = Ed3kProxy::openFor(b, 2, false);
@@ -520,7 +540,175 @@ void tst_Ed3kProxy::parkedFetchGoesOnFromItsWorkFile()
     QTRY_VERIFY(r.proxy->m_fetches.begin()->second.task == 0);
     r.proxy->sweepAsks();
     QVERIFY(r.proxy->m_fetches.empty());
-    QVERIFY(QDir(r.proxy->workDir({})).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+    QTRY_VERIFY(QDir(r.proxy->workDir({})).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+}
+
+void tst_Ed3kProxy::fetchBegunBefore(Rig& r)
+{
+    QVERIFY(r.start(qsizetype(5 * kPiece)));
+    know(r, true);
+    r.proxy->onFetch(r.linkId, r.size, 0, kLink);
+    QTRY_VERIFY(r.held(0));
+    // the writer's buffer of the piece after it is there too
+    QTRY_COMPARE(r.proxy->m_fetches.begin()->second.onDisk, kPiece + (768ULL << 10));
+}
+
+// what an ended fetch has of the next piece isn't fetched again
+void tst_Ed3kProxy::endedFetchKeepsWhatItBegan()
+{
+    Rig r;
+    fetchBegunBefore(r);
+    if (QTest::currentTestFailed())
+        return;
+    const QString site = QStringLiteral("hoster.example");
+    const auto sold = [&] { return r.proxy->budget().sold(site, QDateTime::currentDateTime()); };
+    const std::uint64_t before = sold();
+    r.proxy->endFetch(r.proxy->m_fetches.begin()->first);
+    QTRY_VERIFY(r.blob()->tails.contains(1));
+    QCOMPARE(r.blob()->tails.at(1), 768u << 10);
+    QCOMPARE(r.proxy->store()->used(), kPiece + (768ULL << 10));   // counted in the cap
+    QVERIFY(!r.blob()->holds(kPiece, 1));                          // never served
+    QTRY_VERIFY(QDir(r.proxy->workDir({})).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+    r.proxy->onFetch(r.linkId, r.size, 1, kLink);
+    QTRY_VERIFY(r.held(1));
+    QCOMPARE(r.hoster.haves.at(1), kPiece + (768ULL << 10) - Ed3kProxy::kOverlap);
+    QCOMPARE(r.read(1), r.expect(1));
+    QVERIFY(r.blob()->tails.empty());
+    QTRY_COMPARE(r.proxy->m_fetches.begin()->second.onDisk, 2 * kPiece + (768ULL << 10));
+    QCOMPARE(sold() - before, kPiece + Ed3kProxy::kOverlap);
+}
+
+void tst_Ed3kProxy::stopKeepsWhatWasBegun()
+{
+    Rig r;
+    fetchBegunBefore(r);
+    if (QTest::currentTestFailed())
+        return;
+    r.proxy->stop();
+    r.proxy.reset();
+    const QString cfg = r.tmp.filePath(QStringLiteral("cfg"));
+    r.proxy = std::make_unique<Ed3kProxy>(r.session, *r.join, cfg);
+    r.proxy->setConfig(r.prefs, true);
+    r.proxy->start();
+    QVERIFY(r.held(0));
+    QCOMPARE(r.blob()->tails.size(), std::size_t(1));
+    know(r, true);
+    r.proxy->onFetch(r.linkId, r.size, 1, kLink);
+    QTRY_VERIFY(r.held(1));
+    QCOMPARE(r.hoster.haves.at(1), kPiece + (768ULL << 10) - Ed3kProxy::kOverlap);
+    QCOMPARE(r.read(1), r.expect(1));
+}
+
+void tst_Ed3kProxy::keptBytesStayWithinTheCap()
+{
+    Rig r;
+    r.prefs.proxyCache = kPiece + (512ULL << 10);
+    fetchBegunBefore(r);
+    if (QTest::currentTestFailed())
+        return;
+    r.proxy->endFetch(r.proxy->m_fetches.begin()->first);
+    QVERIFY(r.proxy->m_keeps.empty());
+    QVERIFY(r.blob()->tails.empty());
+    QVERIFY(r.proxy->store()->used() <= r.prefs.proxyCache);
+    // no room for the piece either: not fetched
+    r.proxy->onFetch(r.linkId, r.size, 1, kLink);
+    QTest::qWait(50);
+    QCOMPARE(r.hoster.haves.size(), 1);
+    QVERIFY(r.held(0));
+    // an idle blob goes for it, once it is enough
+    Ed3kProxy::Key old{};
+    old.fill(9);
+    const auto key = r.proxy->m_store->ensure(old, kPiece, QStringLiteral("old"), QStringLiteral("hoster.example"), 1).key;
+    QVERIFY(r.proxy->m_store->setTail(old, kPiece, key, 0, 512u << 10));
+    r.prefs.proxyCache = 2 * kPiece;
+    r.proxy->setConfig(r.prefs, true);
+    // it goes on after the piece before it
+    r.proxy->onFetch(r.linkId, r.size, 1, kLink);
+    QTRY_COMPARE(r.hoster.haves.size(), 2);
+    QCOMPARE(r.hoster.haves.at(1), kPiece - Ed3kProxy::kOverlap);
+    QVERIFY(!r.proxy->store()->find(old, kPiece));
+    QTRY_VERIFY(r.held(1));
+    QCOMPARE(r.proxy->store()->used(), 2 * kPiece);
+}
+
+// kept bytes that are not the hoster's: a whole piece is compared, the file didn't change
+void tst_Ed3kProxy::damagedTailIsFetchedAgain()
+{
+    Rig r;
+    fetchBegunBefore(r);
+    if (QTest::currentTestFailed())
+        return;
+    r.proxy->endFetch(r.proxy->m_fetches.begin()->first);
+    QTRY_VERIFY(r.blob()->tails.contains(1));
+    const std::uint64_t at = kPiece + r.blob()->tails.at(1) - 100;
+    QVERIFY(Ed3kProxyStore::writePiece(r.proxy->store()->pathOf(r.linkId, r.size), r.blob()->key, at, QByteArray(100, 'x'),
+                                       r.proxy->store()->cipher()));
+    r.proxy->onFetch(r.linkId, r.size, 1, kLink);
+    QTRY_VERIFY(r.held(1));
+    QCOMPARE(r.hoster.haves.size(), 3);
+    QCOMPARE(r.hoster.haves.at(2), std::uint64_t(0));   // the committed piece before
+    QCOMPARE(r.read(0), r.expect(0));
+    QCOMPARE(r.read(1), r.expect(1));
+}
+
+void tst_Ed3kProxy::fileReplacedAtTheHosterIsNoticed()
+{
+    Rig r;
+    fetchBegunBefore(r);
+    if (QTest::currentTestFailed())
+        return;
+    r.proxy->endFetch(r.proxy->m_fetches.begin()->first);
+    QTRY_VERIFY(r.blob()->tails.contains(1));
+    for (char& c : r.hoster.data)
+        c = char(c ^ 0x55);
+    r.proxy->onFetch(r.linkId, r.size, 1, kLink);
+    // CHANGED: the old copy goes
+    QTRY_VERIFY(!r.blob() || !r.held(0));
+    QVERIFY(!r.held(1) || r.read(1) == r.expect(1));
+}
+
+// a hoster that takes the file's size at its start: counted whole, once
+void tst_Ed3kProxy::fileChargedWholeHasToFitWhole()
+{
+    Rig r;
+    r.hoster.trafficMax = qint64(20 * kPiece);
+    r.hoster.trafficLeft = r.hoster.trafficMax;
+    QVERIFY(r.start(qsizetype(8 * kPiece)));
+    const QString site = QStringLiteral("hoster.example");
+    const QString id = Ed3kProxyStore::fileName(r.linkId, r.size);
+    r.proxy->m_budget.fromJson({{site, QJsonObject{{QStringLiteral("wholeFile"), true}}}});
+    const auto sold = [&] { return r.proxy->budget().sold(site, QDateTime::currentDateTime()); };
+    QCOMPARE(r.proxy->quotaOf(site), 10 * kPiece);   // half of it is the proxy's
+    // accepted: promised whole, the engine may use all of it for that file
+    r.proxy->m_charges[id] = {r.linkId, r.size, site, {7}};
+    know(r, true);
+    QCOMPARE(r.proxy->quotaOf(site), 2 * kPiece);
+    QCOMPARE(r.proxy->engineQuota(site), 10 * kPiece);
+    r.proxy->onFetch(r.linkId, r.size, 0, kLink);
+    QTRY_VERIFY(r.held(0));
+    QCOMPARE(sold(), r.size);
+    QCOMPARE(r.proxy->reservedAt(site), std::uint64_t(0));
+    QCOMPARE(r.proxy->engineQuota(site) - r.proxy->quotaOf(site), 7 * kPiece);
+    // started again: nothing more
+    r.proxy->endFetch(r.proxy->m_fetches.begin()->first);
+    r.proxy->onFetch(r.linkId, r.size, 1, kLink);
+    QTRY_VERIFY(r.held(1));
+    QCOMPARE(sold(), r.size);
+    // the buyer left; it comes back and is not turned away
+    r.proxy->onEnded(7);
+    QVERIFY(r.proxy->m_charges.empty());
+    r.proxy->m_known.clear();
+    check(r, 42);
+    QTRY_VERIFY(r.proxy->m_known.contains(id));
+    // another day's budget too short for a file never started
+    r.proxy->m_known.clear();
+    r.proxy->m_budget = {};
+    r.proxy->m_budget.fromJson({{site, QJsonObject{{QStringLiteral("wholeFile"), true}}}});
+    r.proxy->m_budget.addSold(site, 5 * kPiece, QDateTime::currentDateTime());
+    check(r, 43);
+    QTRY_VERIFY(r.proxy->m_asks.empty());
+    QVERIFY(r.proxy->m_known.empty());
+    QVERIFY(r.proxy->m_charges.empty());
 }
 
 void tst_Ed3kProxy::aSeekIsASecondOpen()
@@ -705,6 +893,11 @@ void tst_Ed3kProxy::movedCacheFolderKeepsBlobs()
     QTRY_VERIFY(r.held(1));
     QCOMPARE(r.read(1), r.expect(1));
     QVERIFY(r.blob()->whole());
+    // what went out is counted for the blob of the link id; other roots are not ours
+    r.proxy->addUploaded(r.linkId, QByteArray(16, 'n'), 1000);
+    r.proxy->addUploaded(Ed3kProxy::Key{}, QByteArray(16, 'm'), 1000);
+    QCOMPARE(r.blob()->uploaded, std::uint64_t(1000));
+    QCOMPARE(r.blob()->users.size(), 1);
 }
 
 void tst_Ed3kProxy::engineStateSurvivesARestart()

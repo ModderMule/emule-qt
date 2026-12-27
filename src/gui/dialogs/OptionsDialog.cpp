@@ -2481,13 +2481,13 @@ QWidget* OptionsDialog::createDirectoriesPage()
         const QString path = FolderLister::askUncShare(this);
         if (path.isEmpty())
             return;
-        auto paths = sharedDirsChecked();
-        if (!SharedDirState::isSharedDir(paths, path)) {
+        if (!SharedDirState::isSharedDir(sharedDirsChecked(), path)) {
             if (!thePrefs.isShareableDirectory(path))
                 return;
-            paths.append(path);
-            setSharedDirsChecked(paths);   // adds its root
-            markDirty();   // setCheckedPaths() emits no dataChanged
+            m_folderTreeModel->checkPath(path);
+            for (const QString& root : uncShareRoots({path}))
+                m_folderTreeModel->addRoot(root, uncLabel(root));
+            markDirty();   // checkPath() emits no dataChanged
         }
         m_folderTreeModel->reveal(path);
     });
@@ -8572,11 +8572,9 @@ void OptionsDialog::saveSettings()
         req.append(m_incomingDirEdit->text());
         req.append(QStringLiteral("tempDirs"));
         req.append(QCborArray::fromStringList(tempDirsFromEdit()));
-        req.append(QStringLiteral("sharedDirs"));
-        QCborArray sharedArr;
-        for (const auto& p : sharedDirsChecked())
-            sharedArr.append(p);
-        req.append(sharedArr);
+        req.append(QStringLiteral("sharedDirsEdit"));
+        req.append(m_folderTreeModel->sharedDirsEdit().toCbor());
+        m_folderTreeModel->sharedDirsSent();
 
         // Files page (daemon-side)
         req.append(QStringLiteral("addNewFilesPaused"));
@@ -9303,7 +9301,8 @@ void OptionsDialog::saveSettings()
         // Directories page fallback
         thePrefs.setIncomingDir(m_incomingDirEdit->text());
         thePrefs.setTempDirs(tempDirsFromEdit());
-        thePrefs.setSharedDirs(sharedDirsChecked());
+        thePrefs.editSharedDirs(m_folderTreeModel->sharedDirsEdit());
+        m_folderTreeModel->sharedDirsSent();
 
         // Files page (daemon-side) fallback
         thePrefs.setAddNewFilesPaused(m_addFilesPausedCheck->isChecked());
@@ -11190,7 +11189,7 @@ void OptionsDialog::showSharedDirsMenu(const QModelIndex& index, const QPoint& g
         if (shareable)
             check(true);   // at once, the folders below follow
         m_folderTreeModel->setSubtreeChecked(row, true, unshareableDirs());
-    })->setEnabled(m_folderTreeModel->hasChildren(index));
+    })->setEnabled(shareable || m_folderTreeModel->hasChildren(index));   // later subfolders count
     menu.addSeparator();
     menu.addAction(tr("Unshare Directory"), this, [check] { check(false); })->setEnabled(checked);
     menu.addAction(tr("Unshare with Subdirectories"), this, [this, row] {

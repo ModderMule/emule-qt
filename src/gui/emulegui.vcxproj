@@ -473,7 +473,6 @@
     <ClInclude Include="utils\DateTimeFormat.h" />
     <ClInclude Include="utils\FileTypeText.h" />
     <ClInclude Include="utils\TooltipDelayStyle.h" />
-    <ClInclude Include="utils\SharedDirState.h" />
     <ClInclude Include="utils\NotifierText.h" />
     <ClInclude Include="utils\SharedFilesFetch.h" />
     <ClInclude Include="utils\Smileys.h" />

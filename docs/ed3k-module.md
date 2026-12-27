@@ -332,8 +332,10 @@ follows `verbose` or `kadVerboseLog`.
   MFC original.
 - **Bandwidth** (socket-modes.md "Mode A in eMuleQt"). ed3k rides on eD2K's share of
   `BandwidthCoordinator`:
-  - `Ed3kSession::setLimits` (→ `ed3k_set_limits`, raised to its 1 KiB/s floor, download tied to a low upload by the §12 ratio) gets the
-    whole eD2K share each tick (0 = none); it is kept across restarts. At `stop()` the
+  - `Ed3kSession::setLimits` (→ `ed3k_set_limits`, raised to its 1 KiB/s floor, download tied to a low upload by the §12 ratio) gets
+    ed3k's part of the eD2K share each tick (0 = none; `ed3kUploadCapKb`): an even part per upload
+    slot of either network, plus what eD2K's slots can't take. It is kept across restarts. The
+    split is in the verbose log ("Bandwidth: upload slots"), at most once a minute, while ed3k has slot holders. At `stop()` the
     coordinator hands it the global line.
   - Every 500 ms the coordinator reads `traffic()` (`wire_sent` / `wire_recv` of
     `ed3k_stats`, summed over restarts). The sent bytes go to

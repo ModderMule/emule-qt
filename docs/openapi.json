@@ -156,6 +156,10 @@
                         "description": "The finished file; empty until complete.",
                         "type": "string"
                     },
+                    "pauseOnPreview": {
+                        "description": "Pauses once a preview is possible; off again after that.",
+                        "type": "boolean"
+                    },
                     "percentCompleted": {
                         "description": "0 to 100.",
                         "type": "number"
@@ -2186,8 +2190,12 @@
                                         "minLength": 1,
                                         "type": "string"
                                     },
+                                    "pauseOnPreview": {
+                                        "description": "Pause once it can be previewed (video, archive).",
+                                        "type": "boolean"
+                                    },
                                     "previewFirst": {
-                                        "description": "Fetch the first and last parts first.",
+                                        "description": "First and last parts first.",
                                         "type": "boolean"
                                     },
                                     "priority": {
@@ -2249,7 +2257,7 @@
                         "description": "No such item."
                     }
                 },
-                "summary": "Change a download's name, priority or category, or fetch its preview parts first",
+                "summary": "Change a download's name, priority, category or preview options",
                 "tags": [
                     "Downloads"
                 ],
@@ -4579,7 +4587,7 @@
         },
         "/api/v1/hoster-proxy/cache": {
             "get": {
-                "description": "Files this node's premium accounts fetched for others: running, cap and used (bytes), seed (the default), rows with link id (hex), size, name, host, have and total (pieces), lastUse, pinnedUntil (unix s), seed, whole, root, sold (bytes), error (why the last fetch failed: captcha, login, quota, gone, private, plugin, hoster; empty: it did not).",
+                "description": "Files this node's premium accounts fetched for others: running, cap and used (bytes), seed (the default), rows with link id (hex), size, name, host, have and total (pieces), lastUse, pinnedUntil (unix s), seed, whole, root, sold, uploaded, onDisk (bytes), users, error (why the last fetch failed: captcha, login, quota, gone, private, plugin, hoster; empty: it did not).",
                 "operationId": "hosterProxy.cache",
                 "responses": {
                     "200": {

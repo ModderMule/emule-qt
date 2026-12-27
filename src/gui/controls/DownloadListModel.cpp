@@ -16,7 +16,9 @@
 #include "utils/CountryFlags.h"
 #include "utils/Ed3kKeyText.h"
 #include "utils/CompleteSourcesText.h"
+#include "utils/FileTypeNames.h"
 #include "utils/FileTypeText.h"
+#include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
 #include "utils/PriorityText.h"
 #include "utils/RatingIcons.h"
@@ -1435,6 +1437,14 @@ bool DownloadSortProxy::keyLess(const QModelIndex& left, const QModelIndex& righ
     const QModelIndex r = right.siblingAtColumn(key.first);
     return key.second == sortOrder() ? SortValueProxy::lessThan(l, r)
                                      : SortValueProxy::lessThan(r, l);
+}
+
+bool DownloadRow::canPauseOnPreview() const
+{
+    if (isComplete() || isEd3k())
+        return false;
+    // the type catches an Ogg film, which is Audio by name (#96)
+    return pauseOnPreview || isPreviewableName(fileName) || fileType == QLatin1StringView(ED2KFTSTR_VIDEO);
 }
 
 } // namespace eMule

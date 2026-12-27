@@ -2,11 +2,15 @@
 
 #include "utils/ArgStr.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/FileRelocate.h"
 #include "utils/Log.h"
 #include "utils/OwnerOnly.h"
 #include "utils/PathUtils.h"
+#include "utils/SafeFile.h"
+#include "utils/StringUtils.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -15,6 +19,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QRandomGenerator>
+#include <QThread>
 #include <QThreadPool>
 
 #include <algorithm>
@@ -33,6 +38,7 @@ namespace {
 
 constexpr qint64 kExportChunk = 4LL << 20;
 constexpr int kReadTries = 5;
+constexpr int kMoveStopMs = 5000;
 
 QByteArray bytesOf(const Ed3kProxyStore::Key& k)
 {
@@ -55,7 +61,7 @@ std::span<std::byte> spanOf(QByteArray& b)
 
 /// Never copies. std::filesystem::rename does on Windows (MOVEFILE_COPY_ALLOWED): a crash
 /// mid-copy would leave a half file under the final name.
-bool renameOnVolume(const QString& from, const QString& to)
+bool replaceOnVolume(const QString& from, const QString& to)
 {
 #ifdef Q_OS_WIN
     return MoveFileExW(QFileInfo(from).filesystemFilePath().c_str(), QFileInfo(to).filesystemFilePath().c_str(),
@@ -66,6 +72,8 @@ bool renameOnVolume(const QString& from, const QString& to)
     return !ec;
 #endif
 }
+
+constexpr qsizetype kUserHash = 8;   ///< Blob::users
 
 QByteArray metaJson(const QString& dir, const std::map<QString, Ed3kProxyStore::Blob>& blobs)
 {
@@ -87,7 +95,18 @@ QByteArray metaJson(const QString& dir, const std::map<QString, Ed3kProxyStore::
                       {QStringLiteral("pinnedUntil"), b.pinnedUntil},
                       {QStringLiteral("seed"), b.seed},
                       {QStringLiteral("sold"), qint64(b.sold)},
+                      {QStringLiteral("uploaded"), qint64(b.uploaded)},
                       {QStringLiteral("pieces"), pieces}};
+        QJsonArray tails;
+        for (const auto& [i, len] : b.tails)
+            tails.append(QJsonObject{{QStringLiteral("i"), qint64(i)}, {QStringLiteral("len"), qint64(len)}});
+        if (!tails.isEmpty())
+            o.insert(QStringLiteral("tails"), tails);
+        QJsonArray users;
+        for (const auto& u : b.users)
+            users.append(QString::fromLatin1(u.toHex()));
+        if (!users.isEmpty())
+            o.insert(QStringLiteral("users"), users);
         if (b.root)
             o.insert(QStringLiteral("root"), Ed3kProxyStore::hex(*b.root));
         if (!b.checksum.isEmpty())
@@ -129,6 +148,14 @@ std::uint64_t Ed3kProxyStore::Blob::held() const
     return n;
 }
 
+std::uint64_t Ed3kProxyStore::Blob::onDisk() const
+{
+    std::uint64_t n = held();
+    for (const auto& [i, len] : tails)
+        n += len;
+    return n;
+}
+
 bool Ed3kProxyStore::Blob::holds(std::uint64_t offset, std::uint64_t len) const
 {
     if (len == 0 || len > size || offset > size - len)   // no wrap near 2^64
@@ -144,7 +171,8 @@ bool Ed3kProxyStore::Blob::holds(std::uint64_t offset, std::uint64_t len) const
 // ---------------------------------------------------------------------------
 
 Ed3kProxyStore::Ed3kProxyStore(QString dir, QString metaFile, Cipher cipher, QObject* parent)
-    : QObject(parent), m_dir(std::move(dir)), m_metaFile(std::move(metaFile)), m_cipher(std::move(cipher))
+    : QObject(parent), m_dir(std::move(dir)), m_metaFile(std::move(metaFile)), m_cipher(std::move(cipher)),
+      m_freeSpace(&tryFreeDiskSpace)
 {
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(kSaveMs);
@@ -153,6 +181,7 @@ Ed3kProxyStore::Ed3kProxyStore(QString dir, QString metaFile, Cipher cipher, QOb
 
 Ed3kProxyStore::~Ed3kProxyStore()
 {
+    stopMove();
     if (m_unsaved)
         (void)save();
 }
@@ -191,7 +220,7 @@ std::uint64_t Ed3kProxyStore::used() const
 {
     std::uint64_t n = 0;
     for (const auto& [id, b] : m_blobs)
-        n += b.held();
+        n += b.onDisk();
     return n;
 }
 
@@ -282,8 +311,27 @@ bool Ed3kProxyStore::commit(const Key& linkId, std::uint64_t size, const Piece& 
     if (!b || piece.index >= b->pieceCount())
         return false;
     b->pieces[piece.index] = piece;
+    b->tails.erase(piece.index);
     dirty();
     return true;
+}
+
+bool Ed3kProxyStore::setTail(const Key& linkId, std::uint64_t size, const Key& key, std::uint32_t index, std::uint32_t len)
+{
+    Blob* b = findMut(linkId, size);
+    if (!b || b->key != key || b->pieces.contains(index) || len > b->pieceLen(index))
+        return false;
+    if (len > 0)
+        b->tails[index] = len;
+    else
+        b->tails.erase(index);
+    dirty();
+    return true;
+}
+
+void Ed3kProxyStore::removeStray(const QString& path)
+{
+    removeFile(path);
 }
 
 void Ed3kProxyStore::pin(const Key& linkId, std::uint64_t size, qint64 now, int days)
@@ -340,6 +388,19 @@ void Ed3kProxyStore::addSold(const Key& linkId, std::uint64_t size, std::uint64_
     }
 }
 
+void Ed3kProxyStore::addUploaded(const Key& linkId, std::uint64_t size, const QByteArray& node, std::uint64_t bytes)
+{
+    Blob* b = findMut(linkId, size);
+    if (!b || bytes == 0)
+        return;
+    b->uploaded += bytes;
+    QCryptographicHash h(QCryptographicHash::Sha256);
+    h.addData(QByteArrayView(reinterpret_cast<const char*>(b->key.data()), qsizetype(b->key.size())));
+    h.addData(node);
+    b->users.insert(h.result().left(kUserHash));
+    dirty();
+}
+
 bool Ed3kProxyStore::remove(const Key& linkId, std::uint64_t size)
 {
     const auto it = m_blobs.find(idOf(linkId, size));
@@ -372,7 +433,7 @@ bool Ed3kProxyStore::makeRoom(std::uint64_t incoming, qint64 now, const std::fun
     for (auto it : order) {
         if (total + incoming <= m_cap)
             break;
-        total -= std::min(total, it->second.held());
+        total -= std::min(total, it->second.onDisk());
         drop(it);
         dropped = true;
     }
@@ -389,7 +450,7 @@ bool Ed3kProxyStore::hasRoom(std::uint64_t incoming, qint64 now, const std::func
     std::uint64_t stay = 0;
     for (const auto& [id, b] : m_blobs)
         if (stays(b, now, inUse, dropPinned))
-            stay += b.held();
+            stay += b.onDisk();
     return incoming <= m_cap && stay <= m_cap - incoming;
 }
 
@@ -428,27 +489,18 @@ void Ed3kProxyStore::moveBlobs(const std::function<bool(const Blob&)>& inUse)
         if (b.dir.isEmpty() || m_moveFailed.contains(id) || (inUse && inUse(b)))
             continue;
         m_moving = id;
-        QPointer<Ed3kProxyStore> self(this);
-        QThreadPool::globalInstance()->start([self, id, from = QDir(b.dir).filePath(id), to = QDir(m_dir).filePath(id)] {
-            QDir().mkpath(QFileInfo(to).absolutePath());
-            // same volume: a rename; else a copy, renamed into place once whole
-            bool ok = renameOnVolume(from, to);
-            const bool copied = !ok;
-            if (!ok) {
-                const QString tmp = to + QStringLiteral(".move");
-                QFile::remove(tmp);
-                ok = QFile::copy(from, tmp) && QFile::rename(tmp, to);
-                if (!ok)
-                    QFile::remove(tmp);
-            }
-            QMetaObject::invokeMethod(
-                QCoreApplication::instance(),
-                [self, id, from, to, copied, ok] {
-                    if (self)
-                        self->moveDone(id, from, to, copied, ok);
-                },
-                Qt::QueuedConnection);
+        m_move = std::make_shared<Move>(Move{.id = id, .from = QDir(b.dir).filePath(id), .to = QDir(m_dir).filePath(id)});
+        // whole sizes: not every file system has holes (HFS+, exFAT)
+        for (const auto& [other, o] : m_blobs)
+            if (o.dir == b.dir && !m_moveFailed.contains(other))
+                m_move->need += o.size;
+        // a thread of its own: a copy can be interrupted
+        m_moveThread = QThread::create([move = m_move, freeSpace = m_freeSpace, rename = m_renameMoves] {
+            runMove(*move, freeSpace, rename);
         });
+        connect(m_moveThread, &QThread::finished, this, &Ed3kProxyStore::moveDone);
+        connect(m_moveThread, &QThread::finished, m_moveThread, &QObject::deleteLater);
+        m_moveThread->start();
         return;
     }
 }
@@ -566,25 +618,89 @@ std::optional<Ed3kProxyStore::Key> Ed3kProxyStore::keyFromHex(QStringView hex)
 // private
 // ---------------------------------------------------------------------------
 
-void Ed3kProxyStore::moveDone(const QString& id, const QString& from, const QString& to, bool copied, bool ok)
+void Ed3kProxyStore::runMove(Move& m, const FreeSpace& freeSpace, bool rename)
 {
+    const QString dir = QFileInfo(m.to).absolutePath();
+    QDir().mkpath(dir);
+    if (rename && replaceOnVolume(m.from, m.to)) {
+        m.result = Move::Result::Renamed;
+        return;
+    }
+    // another volume: all of them or none; unknown free space: try
+    if (const auto free = freeSpace(dir); free && (*free < kDiskFloor || *free - kDiskFloor < m.need)) {
+        m.free = *free;
+        m.result = Move::Result::NoRoom;
+        return;
+    }
+    // staged, keeps holes
+    m.error = relocateFile(m.from, m.to, kDiskFloor, /*removeSource*/ false);
+    if (!m.error.isEmpty())
+        return;
+    // on the disk before the source goes
+    if (QFile f(m.to); f.open(QIODevice::ReadWrite))
+        (void)flushToDisk(f);
+    m.result = Move::Result::Copied;
+}
+
+void Ed3kProxyStore::moveDone()
+{
+    if (!m_move)
+        return;
+    m_moveThread = nullptr;
+    const bool more = settleMove();
+    emit moved();
+    if (more)
+        moveBlobs(m_moveInUse);
+}
+
+bool Ed3kProxyStore::settleMove()
+{
+    const auto move = std::exchange(m_move, nullptr);
     m_moving.clear();
-    const auto it = m_blobs.find(id);
+    const bool ok = move->result == Move::Result::Renamed || move->result == Move::Result::Copied;
+    const QString dir = QFileInfo(move->to).absolutePath();
+    const auto it = m_blobs.find(move->id);
     if (it == m_blobs.end()) {
         // removed meanwhile
-        removeFile(to);
-        removeFile(from);
-    } else if (ok) {
-        it->second.dir.clear();
-        if (copied)
-            removeFile(from);
-        dirty();
-    } else {
-        m_moveFailed.insert(id);
-        logHosterWarning(QStringLiteral("proxy: cannot move %1 to %2, it stays").arg(from, QFileInfo(to).absolutePath()));
+        removeFile(move->to);
+        removeFile(move->from);
+        return true;
     }
-    emit moved();
-    moveBlobs(m_moveInUse);
+    if (move->result == Move::Result::NoRoom) {
+        if (!std::exchange(m_noRoomLogged, true))
+            logHosterWarning(QStringLiteral("proxy: the cache stays in %1 for now, %2 has not enough space: %3 to move, %4 free, "
+                                            "%5 of it are kept free. It moves once there is room")
+                                 .arg(QFileInfo(move->from).absolutePath(), dir, formatByteSize(qint64(move->need)),
+                                      formatByteSize(qint64(move->free)), formatByteSize(qint64(kDiskFloor))));
+        return false;
+    }
+    if (!ok) {
+        m_moveFailed.insert(move->id);
+        logHosterWarning(QStringLiteral("proxy: cannot move %1 to %2, it stays: %3").arg(move->from, dir, move->error));
+        return true;
+    }
+    m_noRoomLogged = false;
+    it->second.dir.clear();
+    if (move->result == Move::Result::Copied)
+        removeFile(move->from);
+    dirty();
+    if (std::ranges::all_of(m_blobs, [](const auto& b) { return b.second.dir.isEmpty(); }))
+        logHoster(QStringLiteral("proxy: the cache moved to %1").arg(dir));
+    return true;
+}
+
+void Ed3kProxyStore::stopMove()
+{
+    if (!m_move)
+        return;
+    disconnect(m_moveThread, &QThread::finished, this, nullptr);
+    m_moveThread->requestInterruption();
+    // a hung mount: not waited for, load() sorts out what it left
+    if (!m_moveThread->wait(kMoveStopMs))
+        return;
+    m_moveThread = nullptr;
+    if (m_move->result == Move::Result::Renamed || m_move->result == Move::Result::Copied)
+        (void)settleMove();
 }
 
 Ed3kProxyStore::Blob* Ed3kProxyStore::findMut(const Key& linkId, std::uint64_t size)
@@ -660,6 +776,10 @@ bool Ed3kProxyStore::readMeta(int tries)
         b.pinnedUntil = o.value(QStringLiteral("pinnedUntil")).toInteger();
         b.seed = o.value(QStringLiteral("seed")).toBool(true);
         b.sold = std::uint64_t(o.value(QStringLiteral("sold")).toInteger());
+        b.uploaded = std::uint64_t(std::max<qint64>(0, o.value(QStringLiteral("uploaded")).toInteger()));
+        for (const auto& uv : o.value(QStringLiteral("users")).toArray())
+            if (const auto u = QByteArray::fromHex(uv.toString().toLatin1()); u.size() == kUserHash)
+                b.users.insert(u);
         if (const auto r = keyOfBytes(QByteArray::fromHex(o.value(QStringLiteral("root")).toString().toLatin1())))
             b.root = r;
         for (const auto& pv : o.value(QStringLiteral("pieces")).toArray()) {
@@ -672,13 +792,23 @@ bool Ed3kProxyStore::readMeta(int tries)
             if (p.index < b.pieceCount() && p.cv.size() == 32)
                 b.pieces[p.index] = p;
         }
+        for (const auto& tv : o.value(QStringLiteral("tails")).toArray()) {
+            const QJsonObject to = tv.toObject();
+            const auto i = std::uint32_t(to.value(QStringLiteral("i")).toInteger());
+            const qint64 len = to.value(QStringLiteral("len")).toInteger();
+            if (len > 0 && std::uint64_t(len) <= b.pieceLen(i) && !b.pieces.contains(i))
+                b.tails[i] = std::uint32_t(len);
+        }
+        const bool empty = b.pieces.empty() && b.tails.empty();
         // a blob whose file went is gone
         const QString id = idOf(b.linkId, b.size);
-        // the folder it was saved in; already here (or nothing written yet): this one
+        // the folder it was saved in; moved here just before a crash (or nothing written yet): this
+        // one. In both: a copy cut short before it was saved, moved again
         b.dir = o.value(QStringLiteral("dir")).toString(metaDir);
-        if (b.dir == m_dir || b.pieces.empty() || QFileInfo::exists(QDir(m_dir).filePath(id)))
+        if (b.dir == m_dir || empty
+            || (!QFileInfo::exists(QDir(b.dir).filePath(id)) && QFileInfo::exists(QDir(m_dir).filePath(id))))
             b.dir.clear();
-        if (!b.pieces.empty() && !QFileInfo::exists(QDir(b.dir.isEmpty() ? m_dir : b.dir).filePath(id)))
+        if (!empty && !QFileInfo::exists(QDir(b.dir.isEmpty() ? m_dir : b.dir).filePath(id)))
             continue;
         m_blobs.try_emplace(id, std::move(b));
     }

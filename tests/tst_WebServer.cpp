@@ -818,6 +818,7 @@ private slots:
     // Downloads tests
     void getDownloadsEmpty();
     void getDownloadBadHash();
+    void editDownload_pauseOnPreview();
 
     // Servers tests
     void getServers();
@@ -1418,6 +1419,53 @@ void tst_WebServer::getDownloadBadHash()
     auto resp = sendRequest(QByteArrayLiteral("GET"),
                             QStringLiteral("/api/v1/downloads/badhash"));
     QCOMPARE(resp.statusCode, 400);
+}
+
+void tst_WebServer::editDownload_pauseOnPreview()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QStringList savedTemp = thePrefs.tempDirs();
+    const auto restore = qScopeGuard([&] {
+        m_downloadQueue->deleteAll();
+        thePrefs.setTempDirs(savedTemp);
+    });
+    thePrefs.setTempDirs({temp.path()});
+    const auto add = [&](const QString& name, uint8 first) {
+        uint8 hash[16]{first, 9, 8, 7};
+        auto* f = new PartFile;
+        f->setFileName(name);
+        f->setFileSize(20'000'000);
+        f->setFileHash(hash);
+        const bool made = f->createPartFile(temp.path());
+        m_downloadQueue->addDownload(f);
+        return made ? f : nullptr;
+    };
+    PartFile* film = add(QStringLiteral("film.avi"), 0x81);
+    PartFile* text = add(QStringLiteral("notes.txt"), 0x82);
+    QVERIFY(film && text);
+    const auto patch = [&](const PartFile* f, const QByteArray& body) {
+        return sendRequest("PATCH", QStringLiteral("/api/v1/downloads/") + md4str(f->fileHash()), body);
+    };
+
+    film->pauseFile();   // #355: the setting shows while paused
+    Response r = patch(film, "{\"pauseOnPreview\":true}");
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(r.json.object().value(QStringLiteral("isPaused")).toBool());
+    QVERIFY(r.json.object().value(QStringLiteral("pauseOnPreview")).toBool());
+    QVERIFY(!film->previewPrio());   // not sent, not touched
+    r = patch(film, "{\"previewFirst\":true}");
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(film->pauseOnPreview());
+    r = patch(film, "{\"pauseOnPreview\":false}");
+    QCOMPARE(r.statusCode, 200);
+    QVERIFY(!r.json.object().value(QStringLiteral("pauseOnPreview")).toBool());
+
+    // No preview of a text file; nothing is changed, the name neither
+    QCOMPARE(patch(text, "{\"pauseOnPreview\":true}").statusCode, 409);
+    QCOMPARE(patch(film, "{\"name\":\"film.txt\",\"pauseOnPreview\":true}").statusCode, 409);
+    QCOMPARE(film->fileName(), QStringLiteral("film.avi"));
+    QCOMPARE(patch(text, "{\"pauseOnPreview\":false}").statusCode, 200);
 }
 
 // ---------------------------------------------------------------------------

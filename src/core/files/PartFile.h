@@ -608,9 +608,13 @@ public:
     /// Pause once a preview is possible; cleared when it fires (MFC
     /// IsPausingOnPreview: only for a previewable file that can be paused).
     [[nodiscard]] bool isPausingOnPreview() const;
+    /// The setting itself, also while paused (#355): what lists and menus show.
+    [[nodiscard]] bool pauseOnPreview() const { return m_pauseOnPreview; }
     void setPauseOnPreview(bool on) { m_pauseOnPreview = on; noteRowChanged(); }
     /// A movie or an archive (MFC IsPreviewableFileType).
-    [[nodiscard]] bool isPreviewableFileType() const;
+    [[nodiscard]] bool isPreviewableFileType() const { return isPreviewableFileType(fileName()); }
+    /// The same if it were called @p name.
+    [[nodiscard]] bool isPreviewableFileType(const QString& name) const;
     /// Opening it may need the file's tail: previewable types plus containers that
     /// keep their index at the end (m4a, pdf, Office/OpenDocument, epub, apk, dmg ...).
     /// Decides which files get the last part early under preview priority.

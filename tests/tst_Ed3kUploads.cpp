@@ -113,6 +113,7 @@ private slots:
     void eventsBecomeRowsAndStayUnhandled();
     void aPlaceAtThePeerCountsToo();
     void proxyRowsAreMarked();
+    void sentBytesAreToldOnce();
     void aQueueOfRealNodesShowsAndEnds();
     void anonymousRowsAreKeptApart();
     void statsSumBothNodesWhileHiding();
@@ -274,6 +275,41 @@ void tst_Ed3kUploads::aPlaceAtThePeerCountsToo()
     st.usable = false;
     send(st);
     QVERIFY(!up.hasPlaceAtNodeStarting(five));
+}
+
+// sent(): what each event adds, for the file asked for then
+void tst_Ed3kUploads::sentBytesAreToldOnce()
+{
+    namespace e = ::ed3k::event;
+    Ed3kSession s;
+    Ed3kUploads up(s);
+    ::ed3k::Root a, b;
+    a.bytes.fill(7);
+    b.bytes.fill(9);
+    std::map<::ed3k::Root, std::uint64_t> got;
+    connect(&up, &Ed3kUploads::sent, this, [&](const ::ed3k::Root& r, const ::ed3k::NodeId& n, std::uint64_t bytes) {
+        QCOMPARE(n, node(1));
+        got[r] += bytes;
+    });
+    const auto send = [&s](const ::ed3k::Event& ev) {
+        bool handled = false;
+        emit s.eventPolled(ev, &handled);
+    };
+    send(e::FileRequested{node(1), a, std::nullopt, true, false, true});
+    send(e::SlotUsed{node(1), 100, false});
+    send(e::SlotUsed{node(1), 250, false});
+    send(e::SlotUsed{node(1), 250, true});   // due: nothing more
+    QCOMPARE(got[a], std::uint64_t(250));
+    // another file in the same turn
+    send(e::FileRequested{node(1), b, std::nullopt, true, false, false});
+    send(e::SlotUsed{node(1), 300, false});
+    send(e::SlotEnded{node(1), {}, 320});
+    QCOMPARE(got[a], std::uint64_t(250));
+    QCOMPARE(got[b], std::uint64_t(70));
+    // a new turn counts from 0
+    send(e::FileRequested{node(1), b, std::nullopt, true, false, true});
+    send(e::SlotUsed{node(1), 40, false});
+    QCOMPARE(got[b], std::uint64_t(110));
 }
 
 // a hoster proxy stream (root = link id): marked, named by the proxy when no shared file is

@@ -225,7 +225,7 @@ inline void insertFakeVerdict(QCborMap& m, const FakeFileVerdict& verdict)
         // Advanced-mode per-file settings (MFC Source Handling / Preview submenus)
         {QStringLiteral("privateMaxSources"),   static_cast<qint64>(f.privateMaxSources())},
         {QStringLiteral("previewPrio"),         f.previewPrio()},
-        {QStringLiteral("pauseOnPreview"),      f.isPausingOnPreview()},
+        {QStringLiteral("pauseOnPreview"),      f.pauseOnPreview()},
         {QStringLiteral("hashsetNeeded"),       f.partCount() > 1 && f.isMD4HashsetNeeded()},
         {QStringLiteral("lastReception"),       static_cast<qint64>(f.lastReceptionDate())},
         {QStringLiteral("addedOn"),             static_cast<qint64>(f.createdDate())},

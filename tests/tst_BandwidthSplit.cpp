@@ -77,6 +77,7 @@ private slots:
     void hosterDownloadCountsForTheCapacityCeiling();
     void ed3kUploadSharesSlotsWithEd2k();
     void ed2kFloorStaysOutOfEd3kCap();
+    void ed3kGetsWhatEd2kSlotsCannotTake();
 };
 
 void tst_BandwidthSplit::unlimitedDividesNothing()
@@ -295,8 +296,8 @@ void tst_BandwidthSplit::ed3kUploadSharesSlotsWithEd2k()
     QCOMPARE(ed3kUploadCapKb(300, 1, 1, 150), 150);   // one slot each: half (the live 2-node rig)
     QCOMPARE(ed3kUploadCapKb(300, 1, 0, 150), 150);   // ed3k counts as one before its first holder
     QCOMPARE(ed3kUploadCapKb(400, 3, 1, 300), 100);   // a slot's part
-    QCOMPARE(ed3kUploadCapKb(300, 1, 1, 40), 185);    // what a slow eD2K slot leaves
-    QCOMPARE(ed3kUploadCapKb(300, 1, 1, 0), 225);     // a starved eD2K slot keeps room to grow
+    QCOMPARE(ed3kUploadCapKb(300, 1, 1, 40), 251);    // what a slow eD2K slot leaves, less room to grow
+    QCOMPARE(ed3kUploadCapKb(300, 1, 1, 0), 291);     // a starved eD2K slot keeps room to grow
     QCOMPARE(ed3kUploadCapKb(1, 5, 1, 0), 1);         // never 0 (= none)
 }
 
@@ -304,19 +305,48 @@ void tst_BandwidthSplit::ed3kUploadSharesSlotsWithEd2k()
 // cap must leave it, or the debt piles up and the line overshoots
 void tst_BandwidthSplit::ed2kFloorStaysOutOfEd3kCap()
 {
-    QCOMPARE(ed2kUploadFloorKb(0, 6, 10), 0);      // unlimited
-    QCOMPARE(ed2kUploadFloorKb(300, 0, 10), 0);    // no eD2K slot
-    QCOMPARE(ed2kUploadFloorKb(300, 1, 1), 75);    // half of a half
-    QCOMPARE(ed2kUploadFloorKb(400, 6, 10), 75);   // 6 of 16 slots = 150, half of it
+    QCOMPARE(ed2kUploadFloorKb(0, 6, 10, 0), 0);      // unlimited
+    QCOMPARE(ed2kUploadFloorKb(300, 0, 10, 0), 0);    // no eD2K slot
+    QCOMPARE(ed2kUploadFloorKb(300, 1, 1, 150), 75);    // half of a half
+    QCOMPARE(ed2kUploadFloorKb(400, 6, 10, 150), 75);   // 6 of 16 slots = 150, half of it
+    QCOMPARE(ed2kUploadFloorKb(300, 1, 1, 40), 49);    // a slow slot: what ed3k's cap leaves
     for (const int ed2kSlots : {1, 3, 6, 20}) {
         for (const int holders : {0, 1, 10, 145}) {
             for (const qint64 own : {0, 5, 40, 150, 400}) {
                 const qint64 share = 424;
                 QVERIFY(ed3kUploadCapKb(share, ed2kSlots, holders, own)
-                        <= share - ed2kUploadFloorKb(share, ed2kSlots, holders));
+                        <= share - ed2kUploadFloorKb(share, ed2kSlots, holders, own));
             }
         }
     }
+}
+
+// eD2K slots that can't take their part leave it to ed3k; once they can, they are back at it
+// within seconds, and the sum never passes the share. One round is a coordinator tick (500 ms).
+void tst_BandwidthSplit::ed3kGetsWhatEd2kSlotsCannotTake()
+{
+    constexpr qint64 share = 2003;
+    constexpr int ed2kSlots = 50;
+    const qint64 ed3kPart = share / (ed2kSlots + 1);
+    qint64 own = 0;
+    qint64 cap = 0;
+    const auto run = [&](qint64 ed2kCanTake, int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            cap = ed3kUploadCapKb(share, ed2kSlots, 1, own);
+            own = std::min(ed2kCanTake, share - cap);   // ed3k takes all it may
+            QVERIFY(own + cap <= share);
+            QVERIFY(cap >= ed3kPart);
+        }
+    };
+    run(750, 20);
+    QCOMPARE(own, 750);                  // all eD2K can take
+    QVERIFY(cap >= (share - 750) * 8 / 10);   // was 271 KB/s, the rest of the line idle
+    run(share, 20);
+    QCOMPARE(cap, ed3kPart);             // every slot can take its part: even parts
+    QCOMPARE(own, share - ed3kPart);
+    run(0, 20);
+    run(share, 20);
+    QCOMPARE(cap, ed3kPart);             // also from nothing
 }
 
 void tst_BandwidthSplit::noLimitDividesTheCapacityWhileEnginesCompete()

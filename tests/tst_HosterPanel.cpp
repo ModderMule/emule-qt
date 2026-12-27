@@ -173,6 +173,12 @@ private slots:
     // links fetched for an ed3k node: one package per node, read only, menu greyed
     void servedRowsAreReadOnly()
     {
+        const auto restore = qScopeGuard([ext = thePrefs.showExtControls(), was = theUiState.showHosterProxyCache()] {
+            thePrefs.setShowExtControls(ext);
+            theUiState.setShowHosterProxyCache(was);
+        });
+        thePrefs.setShowExtControls(true);
+        theUiState.setShowHosterProxyCache(true);
         IpcClient ipc;
         HosterPanel panel;
         panel.setIpcClient(&ipc);
@@ -196,11 +202,13 @@ private slots:
         push(ipc, served(2, QStringLiteral("b.mkv"), 2));
         push(ipc, item(7, QStringLiteral("own.mkv"), 0, {}));
         QCOMPARE(tree->topLevelItemCount(), 2);
-        QTreeWidgetItem* pkg = nullptr;
+        QTreeWidgetItem* root = nullptr;
         QTreeWidgetItem* own = nullptr;
         for (int i = 0; i < tree->topLevelItemCount(); ++i)
-            (tree->topLevelItem(i)->childCount() > 0 ? pkg : own) = tree->topLevelItem(i);
-        QVERIFY(pkg && own);
+            (tree->topLevelItem(i)->childCount() > 0 ? root : own) = tree->topLevelItem(i);
+        QVERIFY(root && own);
+        QCOMPARE(root->childCount(), 1);
+        QTreeWidgetItem* pkg = root->child(0);
         QCOMPARE(pkg->text(0), QStringLiteral("Hoster proxy for alice"));
         QCOMPARE(pkg->childCount(), 2);
         QCOMPARE(pkg->child(0)->text(5), QStringLiteral("Fetching for the node"));
@@ -224,6 +232,7 @@ private slots:
         };
         QCOMPARE(menuEnabled(pkg->child(0)), 0);
         QCOMPARE(menuEnabled(pkg), 0);
+        QCOMPARE(menuEnabled(root), 0);
         QVERIFY(menuEnabled(own) > 0);
         pushRemoved(ipc, base + 2);
         pushRemoved(ipc, base + 1);
@@ -500,7 +509,7 @@ private slots:
         box->setChecked(true);
         QCOMPARE(tree->topLevelItemCount(), 1);
         QTreeWidgetItem* pkg = tree->topLevelItem(0);
-        QCOMPARE(pkg->text(0), u"Hoster proxy cache"_s);
+        QCOMPARE(pkg->text(0), u"Proxy downloads"_s);
         QCOMPARE(pkg->childCount(), 3);   // d.mkv: its node's row
         QHash<QString, QString> status;
         for (int i = 0; i < pkg->childCount(); ++i) {
@@ -542,6 +551,72 @@ private slots:
         QCOMPARE(tree->topLevelItemCount(), 0);   // ext controls off: no cache rows
         thePrefs.setShowExtControls(ext);
         theUiState.setShowHosterProxyCache(was);
+    }
+
+    // The switch takes links fetched for nodes too; several links of one node are a package in "Proxy downloads"
+    void servedRowsFollowTheSwitch()
+    {
+        const bool ext = thePrefs.showExtControls();
+        const bool was = theUiState.showHosterProxyCache();
+        const auto restore = qScopeGuard([=] {
+            thePrefs.setShowExtControls(ext);
+            theUiState.setShowHosterProxyCache(was);
+        });
+        thePrefs.setShowExtControls(true);
+        theUiState.setShowHosterProxyCache(true);
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        auto* box = panel.findChild<QCheckBox*>(QStringLiteral("hosterShowProxyCache"));
+        QVERIFY(tree && box);
+        constexpr qint64 base = qint64(1) << 40;
+        const auto served = [](qint64 id, const QString& name, qint64 pkg) {
+            QCborMap it = item(id, name, pkg, {});
+            it.insert(u"served"_s, true);
+            it.insert(u"nodeName"_s, u"Bob"_s);
+            return it;
+        };
+        const auto top = [tree](const QString& name) -> QTreeWidgetItem* {
+            for (int i = 0; i < tree->topLevelItemCount(); ++i)
+                if (tree->topLevelItem(i)->text(0) == name)
+                    return tree->topLevelItem(i);
+            return nullptr;
+        };
+        push(ipc, item(1, u"own.mkv"_s, 0, {}));
+        push(ipc, served(base + 1, u"a.mkv"_s, 0));
+        QTRY_VERIFY(top(u"Proxy downloads"_s));
+        QTreeWidgetItem* root = top(u"Proxy downloads"_s);
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QVERIFY(!root->icon(0).isNull());
+        QCOMPARE(root->childCount(), 1);
+        QCOMPARE(root->child(0)->text(0), u"a.mkv"_s);   // a single file: no package
+
+        // the node asks for a second link: both move into its package
+        push(ipc, served(base + 1, u"a.mkv"_s, base + 1));
+        push(ipc, served(base + 2, u"b.mkv"_s, base + 1));
+        QTRY_COMPARE(root->text(5), u"Downloading, 0 of 2 complete"_s);
+        QCOMPARE(root->childCount(), 1);
+        QCOMPARE(root->child(0)->text(0), u"Hoster proxy for Bob"_s);
+        QCOMPARE(root->child(0)->childCount(), 2);
+        QCOMPARE(root->data(1, Qt::UserRole).toLongLong(), 200);
+
+        box->setChecked(false);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QVERIFY(top(u"own.mkv"_s));
+        // pushes while hidden: not shown, but there once switched on
+        push(ipc, served(base + 3, u"c.mkv"_s, base + 1));
+        pushRemoved(ipc, base + 1);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        box->setChecked(true);
+        root = top(u"Proxy downloads"_s);
+        QVERIFY(root);
+        QCOMPARE(root->child(0)->childCount(), 2);
+
+        // the last ones go: no empty package stays
+        pushRemoved(ipc, base + 2);
+        pushRemoved(ipc, base + 3);
+        QTRY_COMPARE(tree->topLevelItemCount(), 1);
     }
 
     void proxyItemsTellWhereTheyStand()

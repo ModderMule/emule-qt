@@ -320,6 +320,14 @@ QList<FolderEntry> folderRoots()
     return out;
 }
 
+QStringList visibleSubfolders(const QString& path)
+{
+    QStringList out;
+    for (const DirName& d : visibleDirs(path))
+        out.append(d.path);
+    return out;
+}
+
 QList<FolderEntry> subfolders(const QString& path)
 {
     QList<FolderEntry> out;

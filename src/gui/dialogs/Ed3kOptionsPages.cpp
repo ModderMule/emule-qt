@@ -2592,6 +2592,9 @@ void Ed3kOptionsPages::buildProxy(QVBoxLayout* layout, QWidget* parent)
     auto* dirRow = new QHBoxLayout;
     m_proxyDirEdit = new QLineEdit(cacheGroup);
     m_proxyDirEdit->setPlaceholderText(QDir::toNativeSeparators(thePrefs.hosterProxyTempDir()));
+    m_proxyDirEdit->setToolTip(tr("When you change the folder, the files already cached move there in the background. "
+                                  "On another drive they need enough space, with 10 GiB left free; without it they "
+                                  "stay in the old folder and are still used."));
     auto* browse = new QPushButton(tr("Browse..."), cacheGroup);
     connect(browse, &QPushButton::clicked, this, [this] {
         const QString dir = QFileDialog::getExistingDirectory(m_parent, tr("Proxy cache folder"), m_proxyDirEdit->text());

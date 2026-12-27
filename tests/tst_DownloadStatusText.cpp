@@ -35,6 +35,7 @@ private slots:
     void expandArrowShowsBeforeSourcesLoad();
     void expandArrowChangeRelaysOutTheView();
     void thousandsOfRowsLeaveAtOnce();
+    void pauseOnPreviewRows();
 
 private:
     /// The model exposes the mapping only through data(); build a one-row model and
@@ -51,6 +52,27 @@ DownloadRow tst_DownloadStatusText::rowWith(const QString& status)
     row.fileName = QStringLiteral("file.bin");
     row.status = status;
     return row;
+}
+
+void tst_DownloadStatusText::pauseOnPreviewRows()
+{
+    DownloadRow row = rowWith(QStringLiteral("paused"));   // #355: paused ones too
+    QVERIFY(!row.canPauseOnPreview());                     // file.bin
+    row.pauseOnPreview = true;                             // set before a rename: can be taken off
+    QVERIFY(row.canPauseOnPreview());
+    row.pauseOnPreview = false;
+    row.fileName = QStringLiteral("film.avi");
+    QVERIFY(row.canPauseOnPreview());
+    row.fileName = QStringLiteral("pack.rar");
+    QVERIFY(row.canPauseOnPreview());
+    row.fileName = QStringLiteral("film.ogg");
+    row.fileType = QStringLiteral("Video");
+    QVERIFY(row.canPauseOnPreview());
+    row.network = 1;                                       // ed3k
+    QVERIFY(!row.canPauseOnPreview());
+    row.network = 0;
+    row.status = QStringLiteral("complete");
+    QVERIFY(!row.canPauseOnPreview());
 }
 
 QString tst_DownloadStatusText::textOf(const DownloadRow& row)

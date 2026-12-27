@@ -38,7 +38,7 @@ Global (`ed3k: hoster: proxy: {cache, seed, floor, maxSize, partialDays, cacheDi
 | `ed3kHosterProxyCacheSeed` | on | whole blobs seeded under their root |
 | `ed3kHosterProxyFloor` | 3,000,000 µ/MiB (3 credits, the minimum) | ad floor |
 | `ed3kHosterProxyMaxSize` | 8 GiB | non-resumable cap, 0 = no limit |
-| `ed3kHosterProxyCacheDir` | `<first temp dir>/HosterProxy` | blob folder; changed: blobs move over in the background |
+| `ed3kHosterProxyCacheDir` | `<first temp dir>/HosterProxy` | blob folder; changed: blobs move over in the background if they fit |
 | `ed3kHosterProxyDeny` | empty | names and links never fetched: wildcards by `;` (plain text: contained) → `FILTERED` (§10.2) |
 | YAML only `partialDays` | 3 | partial unpinned blobs not fetched or asked for this many days go (store sweep); 0 = kept to the cap; whole blobs always to the cap |
 
@@ -52,10 +52,15 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
 - work dirs of fetches: `<cacheDir>/work/<blob name>.<n>/data.part`; a piece copied into the blob is punched
   out of it (`punchFileHole`); emptied at start
 - folder change: blobs stay readable where they are (`dir` per blob in the metadata), moved one at a time on a
-  worker (rename, else copy), never one being fetched; a failed one stays for this run
+  worker (rename, else a hole-keeping copy), never one being fetched; a failed one stays for this run
+- folder change to another volume: only when all blobs fit (their whole sizes) with 10 GiB left free (`kDiskFloor`);
+  else they stay, still served, one Hoster log warning, looked at again every 15 s. Quit or another folder change
+  interrupts a copy, the blob stays where it was
 - metadata: `Config/ed3k/proxy.json` (owner-only): link, size, key, name, host, url, pieces
   `{i, day, cv, blocks}`, root, checksum, lastUse, pinnedUntil, seed, sold; files without metadata are deleted at load
 - budget: `Config/ed3k/proxy-budget.json` (owner-only): sold per site and budget day, last refill seen, resume seen
+- buyers over a restart: in `Config/ed3k/upload-slots.dat` with the other slots ("Remember the upload queue"); within 30 min
+  called back ~5 s after the start (once the hoster login is checked), link checked anew (packmule `docs/proxy.md`)
 - packmule's state for late receipts: `Config/ed3k/proxy-state.dat` (owner-only, after paid pieces, given back at start)
 - eviction: least recently used whole blobs at the cap, never fetching; pinned ones (7 days after
   `ProxyPaid`) only for a new ask, after unpinned ones and not used for 10 min (§10.1 MAY;
@@ -108,9 +113,19 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
   trafficLeft was read, for buyers or the user's own downloads with that login (`countUser`). Promised: reserves (no longer in
   sold; over a budget day too) and the engine's open dues. What is promised is fetched also at sell_today ≤ 0. `proxyQuota` tells
   the engine sell_today less the reserves per site as bytes arrive (`tellQuota`) and with the ads; `proxyPromised` comes off the ad's quota and what a non-resumable accept may reserve
-- resume (§8): a new open for piece k starts at piece k−1 when it is committed and sell_today ≥ 2 pieces; it is re-fetched,
-  handed to `proxyPiece` again (packmule compares its `cv`; another → `CHANGED`, blob dropped)
-  and counted in sold (`Ed3kProxy::openFor`). Not resumable: from 0
+- resume (§8): a new open for piece k starts 64 KiB before the end of what is held: of k's tail, else of the committed
+  piece k−1 (`Ed3kProxy::openFor`). Those 64 KiB are compared with the blob (`readPiece`). Different: the tail goes, piece k−1
+  is re-fetched whole and handed to `proxyPiece` again (packmule compares its `cv`; another → `CHANGED`, blob dropped).
+  Narrower than §8's text, which re-fetches piece k−1 at every resume: that cost 4 MiB per restart. Not resumable: from 0
+- **tails**: a fetch that ends (parked 10 min, a seek, stop) writes the pieces it began (≥ 128 KiB) encrypted into the blob
+  (`keepTails`; `tails` in proxy.json), so the next open goes on from there, over a restart too. Counted in the cache's cap and
+  size; only kept while the cap has room, nothing is evicted for them; never served or told in `have`
+- **cap**: held before every fetched piece, those on their way included (`roomFor`): idle blobs go for it, else `REFUSED{BUSY}`
+- **hosters charging whole files** (e.g. all of it at the start, restarts free): learnt per site from the traffic read before and
+  after a file's first start, while nothing else is fetched there (`Ed3kProxyBudget::startFile`/`judge`); `wholeFile` in
+  proxy-budget.json. Then a file counts whole in `sold` once per budget day (whether such a hoster charges again on another
+  day isn't known), its bytes no more; accepted only when it fits whole (`PAUSED`, larger than sell_max: `TOO_LARGE`), promised
+  from accept until its first byte (`m_charges`). `proxyQuota` then also has what accepted files still need (`engineQuota`)
 - non-resumable (§2, §3, §8): remaining size must fit `sell_today`, else `NOT_RESUMABLE`; reserved at accept,
   held while queued; another reserved → `BUSY` with the estimated end as `resume_at`, unless
   its bid is higher than the queued one's (same link too, §3). Fetched to the end at
@@ -121,25 +136,30 @@ checkable group in the Edit hoster account dialog, both with the §2/§10.3 warn
 
 | Id | Name | Payload |
 |---|---|---|
-| 1242 | `GetProxyCache` | `[]` → `{running, cap, used, seed, rows: [{link, size, name, host, have, total, lastUse, pinnedUntil, seed, whole, root, sold, held, fetching, served, error}]}` (`fetching`: a hoster open runs; `served`: a Hoster window row of a node names it); keys never leave the daemon |
+| 1242 | `GetProxyCache` | `[]` → `{running, cap, used, seed, rows: [{link, size, name, host, have, total, lastUse, pinnedUntil, seed, whole, root, sold, uploaded, users, onDisk, held, fetching, served, error}]}` (`fetching`: a hoster open runs; `served`: a Hoster window row of a node names it); `uploaded`/`users`: file bytes sent and to how many nodes, buyers and those of a seeded whole file, counted from `Ed3kUploads::sent`, kept in proxy.json as a hash per node; keys never leave the daemon |
 | 1243 | `ProxyCacheAction` | `[action (1 remove, 2 seed on, 3 seed off, 4 export), link hex, size, folder]` |
 | 1167 | `PushProxyCache` | `[{...GetProxyCache...}]`, coalesced 500 ms |
 
 1244-1249 kept free for the proxy. Routed by `Ed3kBridge` (range 1242-1249, before the others).
 
+On Queue list: a waiting buyer whose ledger balance can't pay the hold for a turn at our floor (20 MiB × price ≤ 72 % of
+the balance less what it signed) shows "waiting for buyer's credits" after its name (`noCredits` of GetUploads rows, from
+`ed3k_queue_row.short_of_credits`; balance read at most every 10 min, only for such rows). Nothing is decided by it.
+
 Web: proxy cache on the Hoster page; REST `/hoster-proxy/cache`.
 
-Hoster window: links fetched for a node show as read-only "Hoster proxy for <node>" rows (`Ed3kProxy::served`, ids
-from 1 << 40, kept 1 h after the node's stream ends). "Show proxy downloads" right of the status filter row (ext controls,
-UiState `showHosterProxyCache`, default off) adds every other blob as a read-only row in a "Hoster proxy cache" package
-(ids from 1 << 41, GUI only): Fetching / Partial, nobody asking / Nothing fetched, nobody asking / Failed: why / Complete,
+Hoster window: "Show proxy downloads" right of the status filter row (ext controls, UiState `showHosterProxyCache`,
+default off) shows one read-only "Proxy downloads" row (hoster icon); off: no proxy rows at all. In it: links fetched for a
+node (`Ed3kProxy::served`, ids from 1 << 40, kept 1 h after the node's stream ends), several of one node in a "Hoster proxy
+for <node>" package, and every other blob (ids from 1 << 41, GUI only). `ProxyAsk` names one link, no package: the node is
+the only grouping. States: Fetching / Partial, nobody asking / Nothing fetched, nobody asking / Failed: why / Complete,
 polled with the 2 s source poll. Idle proxy rows don't count as Paused (nothing to resume); failed ones count as Error.
 Why a fetch failed (`Ed3kProxy::fetchError`, `error` in GetProxyCache rows and REST, this run only): `captcha`, `login`,
 `quota`, `gone`, `private`, `plugin`, `hoster`; gone once bytes come.
 
 ## Tests
 
-`tst_Ed3kProxyStore` (folder move, refill day, punched holes; store, cipher round trip with a stand-in keystream, LRU, pins, cap 0,
+`tst_Ed3kProxyStore` (uploads per user, folder move, refill day, punched holes; store, cipher round trip with a stand-in keystream, LRU, pins, cap 0,
 export, budget, checksum kept), `tst_Ed3kProxy` (no files without premium; link target
 addresses; resume open; re-Check `CHANGED`; fetch limit, parking, seek, stream limit,
 non-resumable, size probe, folder change with a fake hoster), `tst_HosterSpeed::limitHoldsTheTransfer` (real sidecar) and `tst_Ed3kProxyCacheView` (rows, menu → `ProxyCacheAction`).

@@ -3,6 +3,7 @@
 #include <QTimeZone>
 
 #include <algorithm>
+#include <utility>
 
 namespace eMule::ed3k {
 
@@ -42,27 +43,90 @@ std::uint64_t Ed3kProxyBudget::sold(const QString& site, const QDateTime& now) c
     return it == m_sites.cend() || it->day != dayOf(site, now) ? 0 : it->sold;
 }
 
-void Ed3kProxyBudget::addSold(const QString& site, std::uint64_t bytes, const QDateTime& now)
+void Ed3kProxyBudget::addSold(const QString& site, std::uint64_t bytes, const QDateTime& now, const File& file)
 {
-    const QString today = dayOf(site, now);
-    Site& d = m_sites[site];
-    if (d.day != today) {
-        d.day = today;
-        d.sold = 0;
+    Site& d = today(site, now);
+    d.usedSince = true;
+    if (d.trial && d.trial->file.id == file.id)
+        d.trial->fetched += bytes;
+    else
+        d.trial.reset();
+    if (!file.id.isEmpty()) {
+        if (d.whole.value_or(false))
+            return;
+        Counted& c = d.files[file.id];
+        c.size = file.size;
+        c.sold += bytes;
     }
     d.sold += bytes;
     d.fetched += bytes;
 }
 
-void Ed3kProxyBudget::addFetched(const QString& site, std::uint64_t bytes)
+void Ed3kProxyBudget::startFile(const QString& site, const File& file, const QDateTime& now)
 {
-    m_sites[site].fetched += bytes;
+    Site& d = today(site, now);
+    if (d.files.contains(file.id))
+        return;
+    const qint64 at = now.toSecsSinceEpoch();
+    // two at once tell nothing
+    if (const auto old = std::exchange(d.trial, std::nullopt); old && at - old->at < kRefillWindowS)
+        return;
+    if (!d.usedSince && d.readAt > 0 && at - d.readAt <= kRefillWindowS && d.readLeft >= qint64(file.size))
+        d.trial = Trial{file, at, d.readLeft, 0};
 }
 
-void Ed3kProxyBudget::trafficRead(const QString& site)
+void Ed3kProxyBudget::charge(const QString& site, const File& file, const QDateTime& now)
 {
-    if (const auto it = m_sites.find(site); it != m_sites.end())
-        it->fetched = 0;
+    Site& d = today(site, now);
+    const bool first = !d.files.contains(file.id);
+    Counted& c = d.files[file.id];
+    c.size = file.size;
+    if (!first || !d.whole.value_or(false))
+        return;
+    c.sold = file.size;
+    d.sold += file.size;
+    d.fetched += file.size;
+    d.usedSince = true;
+    const qint64 at = now.toSecsSinceEpoch();
+    d.chargedBytes = (at - d.chargedAt <= kChargeLagS ? d.chargedBytes : 0) + file.size;
+    d.chargedAt = at;
+}
+
+bool Ed3kProxyBudget::charged(const QString& site, const QString& id, const QDateTime& now) const
+{
+    const auto it = m_sites.constFind(site);
+    return it != m_sites.cend() && it->day == dayOf(site, now) && it->files.contains(id);
+}
+
+std::optional<bool> Ed3kProxyBudget::wholeFile(const QString& site) const
+{
+    const auto it = m_sites.constFind(site);
+    return it == m_sites.cend() ? std::nullopt : it->whole;
+}
+
+bool Ed3kProxyBudget::trying(const QString& site) const
+{
+    const auto it = m_sites.constFind(site);
+    return it != m_sites.cend() && it->trial;
+}
+
+void Ed3kProxyBudget::addFetched(const QString& site, std::uint64_t bytes)
+{
+    Site& s = m_sites[site];
+    s.fetched += bytes;
+    s.usedSince = true;
+    s.trial.reset();
+}
+
+void Ed3kProxyBudget::trafficRead(const QString& site, const QDateTime& now)
+{
+    const auto it = m_sites.find(site);
+    if (it == m_sites.end())
+        return;
+    // a file just started: maybe not in this read
+    const bool late = now.isValid() && it->chargedAt > 0 && now.toSecsSinceEpoch() - it->chargedAt <= kChargeLagS;
+    it->fetched = late ? it->chargedBytes : 0;
+    it->usedSince = false;
 }
 
 qint64 Ed3kProxyBudget::nextDay(const QString& site, const QDateTime& now) const
@@ -76,7 +140,7 @@ qint64 Ed3kProxyBudget::nextDay(const QString& site, const QDateTime& now) const
     return QDateTime(local.date().addDays(1), QTime(0, 0), QTimeZone::LocalTime).toSecsSinceEpoch();
 }
 
-bool Ed3kProxyBudget::observe(const QString& site, const Traffic& t, const QDateTime& now)
+bool Ed3kProxyBudget::observe(const QString& site, const Traffic& t, const QDateTime& now, bool others)
 {
     if (t.unlimited || t.max <= 0 || t.left < 0)
         return false;
@@ -92,11 +156,19 @@ bool Ed3kProxyBudget::observe(const QString& site, const Traffic& t, const QDate
     s.readAt = at;
     s.readLeft = t.left;
     s.readMax = t.max;
+    if (others) {
+        s.trial.reset();
+        s.usedSince = true;   // what they take is not known yet
+    } else if (s.trial) {
+        judge(s, t.left, at);
+    }
     if (!refilled)
         return false;
+    s.trial.reset();
     s.refillAt = at;
     s.day.clear();
     s.sold = 0;
+    s.files.clear();
     return true;
 }
 
@@ -128,8 +200,15 @@ QJsonObject Ed3kProxyBudget::toJson() const
             s.insert(QStringLiteral("resume"), *it->resume);
             s.insert(QStringLiteral("resumeAt"), it->resumeAt);
         }
+        if (it->whole)
+            s.insert(QStringLiteral("wholeFile"), *it->whole);
+        QJsonObject files;
+        for (auto f = it->files.cbegin(); f != it->files.cend(); ++f)
+            files.insert(f.key(), QJsonObject{{QStringLiteral("size"), qint64(f->size)}, {QStringLiteral("sold"), qint64(f->sold)}});
+        if (!files.isEmpty())
+            s.insert(QStringLiteral("files"), files);
         // only read, nothing to keep
-        if (it->sold > 0 || it->refillAt > 0 || it->resume)
+        if (it->sold > 0 || it->refillAt > 0 || it->resume || it->whole)
             o.insert(it.key(), s);
     }
     return o;
@@ -151,7 +230,16 @@ void Ed3kProxyBudget::mergeJson(const QJsonObject& o)
         if (s.day.isEmpty() || s.day == day) {
             s.day = day;
             s.sold += std::uint64_t(std::max<qint64>(0, d.value(QStringLiteral("sold")).toInteger()));
+            const QJsonObject files = d.value(QStringLiteral("files")).toObject();
+            for (auto f = files.begin(); f != files.end(); ++f) {
+                const QJsonObject fo = f.value().toObject();
+                Counted& c = s.files[f.key()];
+                c.size = std::uint64_t(std::max<qint64>(0, fo.value(QStringLiteral("size")).toInteger()));
+                c.sold += std::uint64_t(std::max<qint64>(0, fo.value(QStringLiteral("sold")).toInteger()));
+            }
         }
+        if (const QJsonValue w = d.value(QStringLiteral("wholeFile")); w.isBool() && !s.whole)
+            s.whole = w.toBool();
         if (s.refillAt == 0)
             s.refillAt = d.value(QStringLiteral("refillAt")).toInteger();
         if (const QJsonValue r = d.value(QStringLiteral("resume")); r.isBool() && !s.resume) {
@@ -170,6 +258,43 @@ QString Ed3kProxyBudget::dayOf(const QString& site, const QDateTime& now) const
     if (const auto it = m_sites.constFind(site); it != m_sites.cend() && it->refillAt > 0)
         return QStringLiteral("r%1+%2").arg(it->refillAt).arg(std::max<qint64>(0, now.toSecsSinceEpoch() - it->refillAt) / 86400);
     return now.toLocalTime().date().toString(Qt::ISODate);
+}
+
+Ed3kProxyBudget::Site& Ed3kProxyBudget::today(const QString& site, const QDateTime& now)
+{
+    const QString day = dayOf(site, now);
+    Site& s = m_sites[site];
+    if (s.day != day) {
+        s.day = day;
+        s.sold = 0;
+        s.files.clear();
+    }
+    return s;
+}
+
+void Ed3kProxyBudget::judge(Site& s, qint64 left, qint64 at)
+{
+    const Trial& t = *s.trial;
+    const std::uint64_t tolerance = std::max(kTolerance, t.file.size / 100);
+    // refilled, or so much fetched that both look alike
+    if (left > t.left || t.fetched + 4 * tolerance > t.file.size)
+        return s.trial.reset();
+    const std::uint64_t used = std::uint64_t(t.left - left);
+    if (used + tolerance >= t.file.size && used <= t.file.size + tolerance) {
+        // today's other files were charged so too
+        if (!s.whole.value_or(false))
+            for (Counted& c : s.files) {
+                s.sold += c.size - std::min(c.size, c.sold);
+                c.sold = std::max(c.size, c.sold);
+            }
+        s.whole = true;
+        s.trial.reset();
+    } else if (used > t.file.size + tolerance) {
+        s.trial.reset();   // something else took traffic too
+    } else if (at - t.at >= kTrialS && t.fetched >= 4 * kTolerance && used >= t.fetched / 2 && used <= t.fetched + tolerance) {
+        s.whole = false;
+        s.trial.reset();
+    }
 }
 
 } // namespace eMule::ed3k

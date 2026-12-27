@@ -808,6 +808,13 @@ bool DaemonApp::start()
     m_ed3kUploads->setProxyLookup([this](const ::ed3k::Root& root) -> std::optional<std::pair<QString, std::uint64_t>> {
         return m_hosterProxy ? m_hosterProxy->uploadOf(root.bytes) : std::nullopt;
     });
+    // Proxy cache: uploaded bytes and users per file; a shared file of the same root is served first
+    connect(m_ed3kUploads.get(), &ed3k::Ed3kUploads::sent, this,
+            [this](const ::ed3k::Root& root, const ::ed3k::NodeId& node, std::uint64_t bytes) {
+        if (m_hosterProxy && m_hosterProxy->uploadOf(root.bytes) && !(m_ed3kShared && m_ed3kShared->entryOfRoot(root)))
+            m_hosterProxy->addUploaded(root.bytes, QByteArray(reinterpret_cast<const char*>(node.bytes.data()),
+                                                              qsizetype(node.bytes.size())), bytes);
+    });
     Ed3kUploadsBridge::setUploads(m_ed3kUploads.get());
     // PowerShare: ed3k's requesters, source counts and uploaded bytes
     m_ed3kSession->setPowerShareSlots(thePrefs.powerShareSlotPercent());

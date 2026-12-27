@@ -2377,13 +2377,10 @@ uint32 PartFile::maxSourcePerFileUDP() const
     return std::min<uint32>((maxSources() * 3) / 4, MAX_SOURCES_FILE_UDP);
 }
 
-bool PartFile::isPreviewableFileType() const
+bool PartFile::isPreviewableFileType(const QString& name) const
 {
-    const ED2KFileType type = getED2KFileTypeID(fileName());
     // .ogg is Audio by name; an Ogg film is a video (#96)
-    return type == ED2KFileType::Video || type == ED2KFileType::Archive
-        || fileName().endsWith(QStringLiteral(".iso"), Qt::CaseInsensitive)
-        || containerCheckIfResolved().hasVideo;
+    return isPreviewableName(name) || containerCheckIfResolved().hasVideo;
 }
 
 bool PartFile::previewNeedsLastPart() const

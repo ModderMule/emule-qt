@@ -1,10 +1,11 @@
 /// @file tst_Ed3kProxyCacheView.cpp
 /// @brief The hoster proxy's "Proxy cache" node in Shared Files (proxy.md §10.1): rows of
-/// GetProxyCache (name, size, host, have, last use, pinned, seeded) and the row menu (Seed /
+/// GetProxyCache (name, size, host, have, last use, pinned, seeded, uploaded, users, fetched, on disk) and the row menu (Seed /
 /// Stop Seeding, Export Copy... only for a whole blob, Remove) sending ProxyCacheAction.
 
 #include "app/IpcClient.h"
 #include "panels/Ed3kProxyCacheView.h"
+#include "utils/StringUtils.h"
 
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
@@ -40,7 +41,10 @@ QCborMap row(const QString& link, const QString& name, qint64 size, qint64 have,
         {QStringLiteral("seed"), seed},
         {QStringLiteral("whole"), have == total},
         {QStringLiteral("root"), have == total ? QStringLiteral("cc").repeated(32) : QString()},
-        {QStringLiteral("sold"), qint64(0)},
+        {QStringLiteral("sold"), size / 2},
+        {QStringLiteral("uploaded"), size * 3},
+        {QStringLiteral("users"), have},
+        {QStringLiteral("onDisk"), size / 4},
     };
 }
 
@@ -71,7 +75,7 @@ void tst_Ed3kProxyCacheView::rowsShowTheStore()
                              row(kLinkB, QString(), qint64(12) << 20, 1, 3, false, 0)});
     QTreeWidget* list = view.list();
     QCOMPARE(list->topLevelItemCount(), 2);
-    QCOMPARE(list->columnCount(), 7);
+    QCOMPARE(list->columnCount(), 11);
     QTreeWidgetItem* a = nullptr;
     QTreeWidgetItem* b = nullptr;
     for (int i = 0; i < 2; ++i) {
@@ -83,6 +87,13 @@ void tst_Ed3kProxyCacheView::rowsShowTheStore()
     QCOMPARE(a->text(3), QStringLiteral("Complete"));
     QVERIFY(a->text(5).startsWith(QStringLiteral("until")));
     QCOMPARE(a->text(6), QStringLiteral("Yes"));
+    QCOMPARE(a->text(7), formatByteSize(qint64(24) << 20));
+    QCOMPARE(a->text(8), QStringLiteral("2"));
+    QCOMPARE(a->text(9), formatByteSize(qint64(4) << 20));
+    QCOMPARE(a->text(10), formatByteSize(qint64(2) << 20));
+    // by number, not by text: 36 MiB before 24 MiB
+    list->sortByColumn(7, Qt::DescendingOrder);
+    QCOMPARE(list->topLevelItem(0), b);
     // no name claimed: the link id's start
     QCOMPARE(b->text(0), kLinkB.left(16));
     QCOMPARE(b->text(3), QStringLiteral("1 of 3 pieces"));

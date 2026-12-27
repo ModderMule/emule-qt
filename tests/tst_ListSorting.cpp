@@ -209,6 +209,7 @@ private slots:
     void remainingAndSeenCompleteFollowMfc();
     void knownClientsFollowMfc();
     void knownClientsShowScoreFactors();
+    void queueTellsABuyerWithoutCredits();
     void uploadStateIsWordedAndSortedByState();
     void removingASearchNameKeepsTheFile();
     void downloadingClientsCarryThePartBar();
@@ -1257,6 +1258,27 @@ void tst_ListSorting::knownClientsFollowMfc()
     QCOMPARE(text(4), QString());                 // no credits: blank
     QCOMPARE(text(5), QStringLiteral("Unknown"));
     QCOMPARE(text(6), QStringLiteral("No"));
+}
+
+// a hoster proxy buyer that waits because its balance is too low
+void tst_ListSorting::queueTellsABuyerWithoutCredits()
+{
+    ClientRow c;
+    c.network = ClientNetwork::Ed3k;
+    c.ed3kProxy = true;
+    c.userName = QStringLiteral("bob");
+    c.remoteQueueRank = 1;
+    const auto name = [](ClientListMode mode, const ClientRow& row, int role) {
+        ClientListModel model(mode);
+        model.setClients({row});
+        return model.index(0, 0).data(role).toString();
+    };
+    QCOMPARE(name(ClientListMode::OnQueue, c, Qt::DisplayRole), QStringLiteral("bob"));
+    c.ed3kNoCredits = true;
+    QCOMPARE(name(ClientListMode::OnQueue, c, Qt::DisplayRole), QStringLiteral("bob (waiting for buyer's credits)"));
+    QVERIFY(name(ClientListMode::OnQueue, c, Qt::ToolTipRole).contains(QStringLiteral("balance is too low")));
+    QCOMPARE(name(ClientListMode::OnQueue, c, Qt::UserRole), QStringLiteral("bob"));   // sorted by name
+    QCOMPARE(name(ClientListMode::Uploading, c, Qt::DisplayRole), QStringLiteral("bob"));
 }
 
 // The score factors of Client Details, with ext controls only; unknown is blank, not 1

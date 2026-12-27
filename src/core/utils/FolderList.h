@@ -55,6 +55,9 @@ enum class PathState : int { Missing = 0, Folder = 1, File = 2 };
 /// gets the arrow unread (Finder); expanding an empty one drops it
 [[nodiscard]] QList<FolderEntry> subfolders(const QString& path);
 
+/// Paths of the visible, readable folders right below @p path, by name; none is opened
+[[nodiscard]] QStringList visibleSubfolders(const QString& path);
+
 /// True for a directory on a network filesystem
 [[nodiscard]] bool isOnNetworkShare(const QString& dir);
 
