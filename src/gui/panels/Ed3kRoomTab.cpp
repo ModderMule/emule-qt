@@ -194,6 +194,24 @@ void Ed3kRoomTab::fillNicks(IrcNickList& nicks) const
         add(memberKey(), m_row.value(QStringLiteral("nick")).toString());
 }
 
+bool Ed3kRoomTab::canMessage(const QString& key) const
+{
+    if (!takesInvites(key) || key == memberKey())
+        return false;
+    // its ID names it for a mute and an invite
+    const QString id = memberIdOf(key);
+    return !id.isEmpty() && !isMuted(id);
+}
+
+QSet<QString> Ed3kRoomTab::messageableNames() const
+{
+    QSet<QString> names;
+    for (const QString& key : m_invitable)
+        if (m_members.contains(key) && canMessage(key))
+            names.insert(shownName(m_members.value(key), key));
+    return names;
+}
+
 QString Ed3kRoomTab::keyOfShown(const QString& shown) const
 {
     const QString bare = IrcNickList::bare(shown, IrcServerModes{});

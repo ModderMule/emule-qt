@@ -2214,7 +2214,8 @@ target_include_directories(tst_IndexerBlend PRIVATE "${CMAKE_SOURCE_DIR}/src/dae
 emule_add_test(tst_IrcTabActivity FOLDER "Gui"
     SOURCES tst_IrcTabActivity.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/panels/IrcPanel.cpp"
-            "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp")
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
+            "${CMAKE_SOURCE_DIR}/resources/emuleqt.qrc")
 target_include_directories(tst_IrcTabActivity PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
 target_link_libraries(tst_IrcTabActivity PRIVATE eMule::Core eMule::Ipc Qt6::Widgets)
 

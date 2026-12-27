@@ -14212,7 +14212,7 @@ It opens only when you click it again.</source>
         <translation>受管理</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+65"/>
         <source>Moderator</source>
         <translation>管理员</translation>
     </message>
@@ -20638,7 +20638,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2073"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2128"/>
         <source>Select an IRC nick.</source>
         <translation>选择一个 IRC 昵称。</translation>
     </message>
@@ -20650,17 +20650,17 @@ Nick can be changed again in Options-&gt;IRC.</source>
 昵称可在选项-&gt;IRC 中再次更改。</translation>
     </message>
     <message>
-        <location line="-1831"/>
+        <location line="-1843"/>
         <source>Connecting</source>
         <translation>连接中</translation>
     </message>
     <message>
-        <location line="-133"/>
+        <location line="-167"/>
         <source>Moderator</source>
         <translation>管理员</translation>
     </message>
     <message>
-        <location line="+256"/>
+        <location line="+290"/>
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
@@ -20671,12 +20671,12 @@ Nick can be changed again in Options-&gt;IRC.</source>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+519"/>
+        <location line="+530"/>
         <source>Connect</source>
         <translation>连接</translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-515"/>
         <source>* Disconnected</source>
         <translation>* 已断开连接</translation>
     </message>
@@ -20735,7 +20735,7 @@ Please choose another:</source>
     </message>
     <message>
         <location line="+67"/>
-        <location line="+689"/>
+        <location line="+700"/>
         <source>Nick</source>
         <translation>昵称</translation>
     </message>
@@ -20745,18 +20745,23 @@ Please choose another:</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location line="-560"/>
-        <location line="+571"/>
+        <location line="-571"/>
+        <location line="+582"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location line="-574"/>
+        <location line="-852"/>
+        <source>Takes private messages: click the icon to start a private chat</source>
+        <translation>接受私信：点击图标开始私聊</translation>
+    </message>
+    <message>
+        <location line="+267"/>
         <source>New messages only turn the tab blue: no &quot;!&quot; on the toolbar, no alert or sound</source>
         <translation>新消息只会让标签页变蓝：工具栏上没有“!”，也没有提醒或声音</translation>
     </message>
     <message>
-        <location line="+591"/>
+        <location line="+602"/>
         <source>Smileys</source>
         <translation>表情</translation>
     </message>
@@ -20831,7 +20836,7 @@ Please choose another:</source>
         <translation>昵称 (%1)</translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+73"/>
         <source>* Private chat session started</source>
         <translation>* 私聊会话已开始</translation>
     </message>
@@ -21300,7 +21305,7 @@ Post anyway?</source>
         <translation>取消屏蔽</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1800"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1812"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+0"/>
         <source>Mute</source>
         <translation>屏蔽</translation>

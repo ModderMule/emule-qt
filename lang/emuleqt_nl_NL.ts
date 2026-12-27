@@ -13995,7 +13995,7 @@ Het opent pas als je er nog eens op klikt.</translation>
         <translation>gemodereerd</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+65"/>
         <source>Moderator</source>
         <translation>Moderator</translation>
     </message>
@@ -20365,7 +20365,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-sleutel = dezelfde sle
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2073"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2128"/>
         <source>Select an IRC nick.</source>
         <translation>Selecteer een IRC-bijnaam.</translation>
     </message>
@@ -20377,17 +20377,17 @@ Nick can be changed again in Options-&gt;IRC.</source>
 De bijnaam kan later weer worden gewijzigd via Opties-&gt;IRC.</translation>
     </message>
     <message>
-        <location line="-1831"/>
+        <location line="-1843"/>
         <source>Connecting</source>
         <translation>Verbinden</translation>
     </message>
     <message>
-        <location line="-133"/>
+        <location line="-167"/>
         <source>Moderator</source>
         <translation>Moderator</translation>
     </message>
     <message>
-        <location line="+256"/>
+        <location line="+290"/>
         <source>Connected</source>
         <translation>Verbonden</translation>
     </message>
@@ -20398,12 +20398,12 @@ De bijnaam kan later weer worden gewijzigd via Opties-&gt;IRC.</translation>
     </message>
     <message>
         <location line="+27"/>
-        <location line="+519"/>
+        <location line="+530"/>
         <source>Connect</source>
         <translation>Verbinden</translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-515"/>
         <source>* Disconnected</source>
         <translation>* Verbinding verbroken</translation>
     </message>
@@ -20462,7 +20462,7 @@ Kies een andere:</translation>
     </message>
     <message>
         <location line="+67"/>
-        <location line="+689"/>
+        <location line="+700"/>
         <source>Nick</source>
         <translation>Schuilnaam</translation>
     </message>
@@ -20472,18 +20472,23 @@ Kies een andere:</translation>
         <translation>Status</translation>
     </message>
     <message>
-        <location line="-560"/>
-        <location line="+571"/>
+        <location line="-571"/>
+        <location line="+582"/>
         <source>Close</source>
         <translation>Sluiten</translation>
     </message>
     <message>
-        <location line="-574"/>
+        <location line="-852"/>
+        <source>Takes private messages: click the icon to start a private chat</source>
+        <translation>Accepteert privéberichten: klik op het pictogram om een privéchat te starten</translation>
+    </message>
+    <message>
+        <location line="+267"/>
         <source>New messages only turn the tab blue: no &quot;!&quot; on the toolbar, no alert or sound</source>
         <translation>Nieuwe berichten kleuren alleen het tabblad blauw: geen &quot;!&quot; op de werkbalk, geen melding of geluid</translation>
     </message>
     <message>
-        <location line="+591"/>
+        <location line="+602"/>
         <source>Smileys</source>
         <translation>Smileys</translation>
     </message>
@@ -20558,7 +20563,7 @@ Kies een andere:</translation>
         <translation>Schuilnaam (%1)</translation>
     </message>
     <message>
-        <location line="+72"/>
+        <location line="+73"/>
         <source>* Private chat session started</source>
         <translation>* Privéchatsessie is begonnen</translation>
     </message>
@@ -21027,7 +21032,7 @@ Toch versturen?</translation>
         <translation>Niet meer dempen</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1800"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1812"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+0"/>
         <source>Mute</source>
         <translation>Dempen</translation>

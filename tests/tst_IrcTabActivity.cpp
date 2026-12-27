@@ -13,6 +13,7 @@
 #include <QCborMap>
 #include <QDateTime>
 #include <QLineEdit>
+#include <QListView>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTabBar>
@@ -35,6 +36,7 @@ private slots:
     void mutedChannelOnlyBlue();
     void mutedPrivateOnlyBlue();
     void mutedEd3kPrivateChatOnlyBlue();
+    void messageIconOfMembers();
 };
 
 namespace {
@@ -428,6 +430,55 @@ void TestIrcTabActivity::mutedEd3kPrivateChatOnlyBlue()
     QCOMPARE(tabs->tabBar()->tabTextColor(tabOf(tabs, QStringLiteral("Whisper"))), roleColor(TextRole::Info));
     panel.onEd3kRoomAction(int(Ed3kRoomList::Action::Mute), room);
     QVERIFY(!theUiState.roomMuted(room));
+}
+
+void TestIrcTabActivity::messageIconOfMembers()
+{
+    // §2.7: the icon only for members that take private chats: not ourselves, not a muted one
+    thePrefs.setChatModStar(true);
+    IrcPanel panel;
+    panel.resize(900, 500);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    const auto member = [](const char* key, const char* id, const char* nick, bool invites) {
+        return QCborMap{{QStringLiteral("key"), QLatin1StringView(key)}, {QStringLiteral("id"), QLatin1StringView(id)},
+                        {QStringLiteral("nick"), QLatin1StringView(nick)}, {QStringLiteral("invites"), invites}};
+    };
+    const auto show = [&](const QCborArray& muted) {
+        QCborMap row{{QStringLiteral("room"), QString(32, u'd')}, {QStringLiteral("title"), QStringLiteral("Icons")},
+                     {QStringLiteral("nick"), QStringLiteral("tester")}, {QStringLiteral("memberKey"), QStringLiteral("me")},
+                     {QStringLiteral("memberId"), QStringLiteral("aaaa1111")}, {QStringLiteral("muted"), muted},
+                     {QStringLiteral("mods"), QCborArray{QStringLiteral("k1")}},
+                     {QStringLiteral("members"), QCborArray{member("k1", "bbbb1111", "anna", true), member("k2", "cccc1111", "bert", false),
+                                                            member("k3", "dddd1111", "carl", true), member("me", "aaaa1111", "tester", true)}}};
+        panel.onEd3kRooms(Ipc::IpcMessage::makeResult(1, true, QCborMap{{QStringLiteral("running"), true},
+                                                                        {QStringLiteral("rooms"), QCborArray{row}}}));
+    };
+    show({});
+    auto* roomList = panel.findChild<Ed3kRoomList*>();
+    QVERIFY(roomList);
+    auto* tabs = qobject_cast<QTabWidget*>(roomList->parentWidget()->parentWidget());
+    QVERIFY(tabs);
+    tabs->setCurrentIndex(tabOf(tabs, QStringLiteral("Icons")));
+    QListView* nicks = nullptr;
+    for (QListView* v : panel.findChildren<QListView*>())
+        if (v->model() && v->model()->rowCount() == 4 && v->model()->index(0, 0).data().toString().contains(QLatin1String("anna")))
+            nicks = v;
+    QVERIFY(nicks);
+    const auto messageable = [nicks] {
+        QStringList out;
+        for (int r = 0; r < nicks->model()->rowCount(); ++r) {
+            const QModelIndex i = nicks->model()->index(r, 0);
+            if (i.data(Qt::ToolTipRole).toString().contains(QLatin1String("private messages")))
+                out << i.data().toString().section(QLatin1Char('#'), 0, 0).remove(QLatin1Char('@'));
+        }
+        return out;
+    };
+    QCOMPARE(messageable(), (QStringList{QStringLiteral("anna"), QStringLiteral("carl")}));
+    if (const QString shot = qEnvironmentVariable("TST_IRC_SHOT"); !shot.isEmpty())
+        QVERIFY(panel.grab().save(shot));
+    show({QStringLiteral("dddd1111")});
+    QCOMPARE(messageable(), QStringList{QStringLiteral("anna")});
 }
 
 QTEST_MAIN(TestIrcTabActivity)

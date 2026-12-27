@@ -1202,7 +1202,7 @@ enum class IpcMsgType : int {
     GetEd3kKadIncomingGraph = 1207,
     /// [] -> [ok] — reach tests of both families now ("Recheck Firewall" of the ed3k page), the
     /// port mapping too; natChecking of GetEd3kStatus shows them
-    RecheckEd3kFirewall     = 1227,
+    RecheckEd3kFirewall     = 1274,
     /// [] -> [ok, {text (decline.txt), running, loaded: {roots, ed2k, keys, kinds, keywords},
     /// invalid: [line], dropped, urls: [url], urlStatus: [{url, fetchedAt, triedAt, error,
     /// entries, fetching}]}] — §10.3 declined records (declined-records.md); loaded: what

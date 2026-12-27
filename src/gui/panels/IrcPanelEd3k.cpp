@@ -1140,7 +1140,7 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
     if (const QString memberId = Ed3kRoomTab::memberIdOf(member); !self && !memberId.isEmpty()) {
         const bool muted = tab->isMuted(memberId);
         // §2.7: only for a member that takes invites (its option, off by default)
-        if (tab->takesInvites(member) && !muted)
+        if (tab->canMessage(member))
             menu.addAction(skinIcon(QStringLiteral(":/icons/Chat.ico")), tr("Start private chat..."), this, [this, tab = QPointer<Ed3kRoomTab>(tab), member] {
                 if (tab)
                     startEd3kPrivateChat(tab, member);

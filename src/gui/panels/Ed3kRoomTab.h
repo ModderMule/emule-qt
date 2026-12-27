@@ -91,6 +91,10 @@ public:
     /// @p invites: takes private chat invites (§2.7).
     void setMember(const QString& key, const QString& nick, bool left, bool invites = false);
     [[nodiscard]] bool takesInvites(const QString& key) const { return m_invitable.contains(key); }
+    /// A private chat can be started with @p key: takes invites, not ourselves, not muted.
+    [[nodiscard]] bool canMessage(const QString& key) const;
+    /// The shown names (no "@") of the members canMessage() is true for.
+    [[nodiscard]] QSet<QString> messageableNames() const;
     /// A private chat made by an invite (§2.7).
     [[nodiscard]] bool isPrivateChat() const { return m_row.value(QStringLiteral("privateChat")).toBool(); }
     [[nodiscard]] qsizetype memberCount() const { return m_members.size() + (m_members.contains(memberKey()) ? 0 : 1); }

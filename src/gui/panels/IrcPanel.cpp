@@ -36,6 +36,7 @@
 #include <QFile>
 #include <QIdentityProxyModel>
 #include <QMediaPlayer>
+#include <QPainter>
 #include <QShowEvent>
 #include <QCborArray>
 #include <QCborMap>
@@ -71,50 +72,92 @@
 
 namespace eMule {
 
-/// The nick list of an ed3k room, star option on: a moderator's "@" shown as a star (room.md §6); other
-/// channels as they are. The "@" stays in the source list, where sorting and bare() use it.
+/// The nick list of an ed3k room: icons in front of the names, other channels as they are. First the
+/// moderator star (star option on: instead of the "@", room.md §6), then the message icon of members that
+/// take private chats (§2.7). The "@" stays in the source list, where sorting and bare() use it.
 class RoomNickProxy : public QIdentityProxyModel {
 public:
     using QIdentityProxyModel::QIdentityProxyModel;
 
-    void setRoom(bool room)
+    /// @p messageable: shown names without "@"
+    void setRoom(bool room, bool star, const QSet<QString>& messageable)
     {
-        if (room == m_room)
-            return;
-        beginResetModel();
-        m_room = room;
-        endResetModel();
+        if (room != m_room || star != m_star) {
+            beginResetModel();
+            m_room = room;
+            m_star = star;
+            m_messageable = messageable;
+            endResetModel();
+        } else if (messageable != m_messageable) {
+            m_messageable = messageable;
+            if (rowCount() > 0)
+                emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {Qt::DecorationRole, Qt::ToolTipRole});
+        }
+    }
+
+    /// @p x from the row's left edge is on its message icon
+    [[nodiscard]] bool onMessageIcon(const QModelIndex& index, int x) const
+    {
+        const int left = m_star ? kIcon + kGap : 0;
+        return m_room && canMessage(rawOf(index)) && x >= left && x < left + kIcon + 2 * kGap;
     }
 
     QVariant data(const QModelIndex& index, int role) const override
     {
         if (!m_room || (role != Qt::DisplayRole && role != Qt::DecorationRole && role != Qt::ToolTipRole))
             return QIdentityProxyModel::data(index, role);
-        const QString raw = QIdentityProxyModel::data(index, Qt::DisplayRole).toString();
-        const bool mod = raw.startsWith(QLatin1Char('@'));
+        const QString raw = rawOf(index);
+        const bool mod = m_star && raw.startsWith(QLatin1Char('@'));
         switch (role) {
         case Qt::DisplayRole:
             return mod ? raw.mid(1) : raw;
-        case Qt::DecorationRole: {
-            // a blank of the same size keeps the names in one column
-            static const QPixmap star = BadgeIcons::moderatorMark(16, qApp->devicePixelRatio());
-            static const QPixmap blank = [] {
-                QPixmap pm(star.size());
-                pm.setDevicePixelRatio(star.devicePixelRatio());
-                pm.fill(Qt::transparent);
-                return pm;
-            }();
-            return mod ? star : blank;
+        case Qt::DecorationRole:
+            return icons(mod, canMessage(raw));
+        default: {
+            QStringList tips;
+            if (mod)
+                tips << IrcPanel::tr("Moderator");
+            if (canMessage(raw))
+                tips << IrcPanel::tr("Takes private messages: click the icon to start a private chat");
+            return tips.isEmpty() ? QVariant() : QVariant(tips.join(QLatin1Char('\n')));
         }
-        default:
-            return mod ? IrcPanel::tr("Moderator") : QVariant();
         }
     }
 
 private:
-    bool m_room = false;
-};
+    static constexpr int kIcon = 16;
+    static constexpr int kGap = 3;
 
+    [[nodiscard]] QString rawOf(const QModelIndex& index) const
+    {
+        return QIdentityProxyModel::data(index, Qt::DisplayRole).toString();
+    }
+
+    [[nodiscard]] bool canMessage(const QString& raw) const
+    {
+        return m_messageable.contains(raw.startsWith(QLatin1Char('@')) ? raw.mid(1) : raw);
+    }
+
+    /// Both places are always taken: the names stay in one column
+    [[nodiscard]] QPixmap icons(bool mod, bool message) const
+    {
+        const qreal dpr = qApp->devicePixelRatio();
+        const int left = m_star ? kIcon + kGap : 0;
+        QPixmap pm(QSize(left + kIcon, kIcon) * dpr);
+        pm.setDevicePixelRatio(dpr);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        if (mod)
+            p.drawPixmap(0, 0, BadgeIcons::moderatorMark(kIcon, dpr));
+        if (message)
+            skinIcon(QStringLiteral(":/icons/Chat.ico")).paint(&p, QRect(left, 0, kIcon, kIcon));
+        return pm;
+    }
+
+    bool m_room = false;
+    bool m_star = false;
+    QSet<QString> m_messageable;
+};
 
 // ---------------------------------------------------------------------------
 // mIRC color table (16 standard colors)
@@ -860,6 +903,17 @@ void IrcPanel::setupUi()
             return;
         openPrivateChannel(selectedNick());
     });
+    connect(m_nickListView, &QListView::clicked, this, [this](const QModelIndex& index) {
+        const IrcChannel* ch = activeChannel();
+        const int x = m_nickListView->viewport()->mapFromGlobal(QCursor::pos()).x() - m_nickListView->visualRect(index).left();
+        if (!ch || ch->type != IrcChannel::Ed3kRoom || !ch->room || !m_nickProxy->onMessageIcon(index, x))
+            return;
+        // not inside the click: a question box follows
+        QTimer::singleShot(0, this, [this, tab = QPointer<Ed3kRoomTab>(ch->room), key = ch->room->keyOfShown(selectedNick())] {
+            if (tab && !key.isEmpty())
+                startEd3kPrivateChat(tab, key);
+        });
+    });
     leftLayout->addWidget(m_nickListView, 1);
 
     m_splitter->addWidget(leftWidget);
@@ -1526,7 +1580,8 @@ void IrcPanel::updateNickList()
 
     m_nickLabel->setText(tr("Nick (%1)").arg(it->nicks.size()));
     // the star only by option: else the "@" as in IRC channels
-    m_nickProxy->setRoom(it->type == IrcChannel::Ed3kRoom && thePrefs.chatModStar());
+    const bool room = it->type == IrcChannel::Ed3kRoom && it->room;
+    m_nickProxy->setRoom(room, room && thePrefs.chatModStar(), room ? it->room->messageableNames() : QSet<QString>());
     syncNickModel(m_nickModel, it->nicks.display());
 }
 
