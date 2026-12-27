@@ -4718,18 +4718,18 @@ Inne klienty ją ukryją, ale kto już ją otrzymał, może ją zachować. Stars
     </message>
     <message>
         <location line="+37"/>
-        <location line="+335"/>
+        <location line="+337"/>
         <source>General</source>
         <translation>Ogólne</translation>
     </message>
     <message>
-        <location line="-324"/>
-        <location line="+333"/>
+        <location line="-326"/>
+        <location line="+335"/>
         <source>Name</source>
         <translation>Nazwa</translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-330"/>
         <source>Hash</source>
         <translation>Hash</translation>
     </message>
@@ -4750,18 +4750,18 @@ Inne klienty ją ukryją, ale kto już ją otrzymał, może ją zachować. Stars
     </message>
     <message>
         <location line="+7"/>
-        <location line="+339"/>
+        <location line="+341"/>
         <source>Software</source>
         <translation>Program</translation>
     </message>
     <message>
-        <location line="-335"/>
-        <location line="+343"/>
+        <location line="-337"/>
+        <location line="+345"/>
         <source>Country</source>
         <translation>Kraj</translation>
     </message>
     <message>
-        <location line="-314"/>
+        <location line="-316"/>
         <source>Server IP</source>
         <translation>IP serwera</translation>
     </message>
@@ -4901,12 +4901,12 @@ Low ID: jest za zaporą i osiągalny tylko przez callback.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Connected</source>
         <translation>Podłączony</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-345"/>
         <source>Disconnected</source>
         <translation>Rozłączony</translation>
     </message>
@@ -5099,7 +5099,7 @@ Obsługiwane: trasy oferowane przez klienta (QUIC przez przebitą dziurę UDP lu
         <translation>w toku</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>failed this session</source>
         <translation>nieudane w tej sesji</translation>
     </message>
@@ -5307,13 +5307,13 @@ Nieprawidłowa: dowód się nie powiódł, brak kredytów.
 Nieobsługiwana lub wyłączona: brak dowodu, kredyty są nadal przyznawane, ale hash użytkownika nie jest chroniony.</translation>
     </message>
     <message>
-        <location line="-328"/>
-        <location line="+288"/>
+        <location line="-330"/>
+        <location line="+290"/>
         <source>Buddy</source>
         <translation>Buddy</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-270"/>
         <source>Unknown country</source>
         <translation>Nieznany kraj</translation>
     </message>
@@ -5323,7 +5323,12 @@ Nieobsługiwana lub wyłączona: brak dowodu, kredyty są nadal przyznawane, ale
         <translation>%1, port %2</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+67"/>
+        <source>failed, retry possible in %1 min</source>
+        <translation>nieudane, ponowna próba możliwa za %1 min</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Introducers that can tell both firewalled sides each other&apos;s UDP address, so they can punch a hole and connect directly. Listed in the order they are tried.
 
 Server hole punch: our server&apos;s own hole-punch extension, for a Low ID on our server.

@@ -61,13 +61,23 @@ QString IndexerResultsModel::idAt(int row) const
 
 void IndexerResultsModel::updateKnownTypes(const QHash<QString, int>& typesByTitle)
 {
-    for (int i = 0; i < static_cast<int>(m_rows.size()); ++i) {
-        auto& r = m_rows[static_cast<size_t>(i)];
-        const auto it = typesByTitle.constFind(r.title);
-        if (it != typesByTitle.constEnd() && r.knownType != it.value()) {
-            r.knownType = it.value();
-            emit dataChanged(index(i, 0), index(i, ColCount - 1));
-        }
+    for (int i = 0; i < resultCount(); ++i) {
+        const auto& r = m_rows[static_cast<size_t>(i)];
+        if (!r.torrentId.isEmpty())
+            continue;
+        if (const auto it = typesByTitle.constFind(r.title); it != typesByTitle.constEnd())
+            setKnownType(i, it.value());
+    }
+}
+
+void IndexerResultsModel::updateTorrentKnownTypes(const QHash<QString, int>& typesById)
+{
+    for (int i = 0; i < resultCount(); ++i) {
+        const auto& r = m_rows[static_cast<size_t>(i)];
+        if (r.torrentId.isEmpty())
+            continue;
+        if (const auto it = typesById.constFind(r.torrentId); it != typesById.constEnd())
+            setKnownType(i, it.value());
     }
 }
 

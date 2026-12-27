@@ -184,11 +184,17 @@ QString NatRendezvous::buddyRouteKey(const PeerInfo& peer)
 
 bool NatRendezvous::hasFailed(const PeerInfo& peer) const
 {
+    return m_failedPeers.contains(peerKey(peer)) || retryInMs(peer) > 0;
+}
+
+uint64 NatRendezvous::retryInMs(const PeerInfo& peer) const
+{
     const QString key = peerKey(peer);
-    if (m_failedPeers.contains(key))
-        return true;
     const auto it = m_retryLater.constFind(key);
-    return it != m_retryLater.cend() && m_env->now() - *it < kRetryLaterMs;
+    if (it == m_retryLater.cend() || m_failedPeers.contains(key))
+        return 0;
+    const uint64 waited = m_env->now() - *it;
+    return waited < kRetryLaterMs ? kRetryLaterMs - waited : 0;
 }
 
 bool NatRendezvous::isActive(const PeerInfo& peer) const
@@ -234,6 +240,7 @@ NatRendezvous::RouteView NatRendezvous::routeView(const PeerInfo& peer) const
     v.firewalled = m_env->firewalled();
     v.dataPath = hasDataPathNow();
     v.failed = hasFailed(peer);
+    v.retryInMs = retryInMs(peer);
     v.active = isActive(peer);
     for (NatPath* p : orderedPaths(peer, false))
         v.paths.push_back(p->kind());

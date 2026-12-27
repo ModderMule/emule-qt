@@ -4826,7 +4826,7 @@ Otros clientes lo ocultan, pero quien ya lo haya recibido puede conservarlo. Los
     </message>
     <message>
         <location line="+37"/>
-        <location line="+335"/>
+        <location line="+337"/>
         <source>General</source>
         <translation>General</translation>
     </message>
@@ -4839,7 +4839,7 @@ Otros clientes lo ocultan, pero quien ya lo haya recibido puede conservarlo. Los
         <translation type="vanished">Hash de usuario</translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-324"/>
         <source>ID</source>
         <translation>ID</translation>
     </message>
@@ -4859,7 +4859,7 @@ Otros clientes lo ocultan, pero quien ya lo haya recibido puede conservarlo. Los
     </message>
     <message>
         <location line="+11"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Country</source>
         <translation>País</translation>
     </message>
@@ -4868,24 +4868,24 @@ Otros clientes lo ocultan, pero quien ya lo haya recibido puede conservarlo. Los
         <translation type="vanished">Servidor</translation>
     </message>
     <message>
-        <location line="-356"/>
-        <location line="+333"/>
+        <location line="-358"/>
+        <location line="+335"/>
         <source>Name</source>
         <translation>Nombre</translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-330"/>
         <source>Hash</source>
         <translation>Hash</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+339"/>
+        <location line="+341"/>
         <source>Software</source>
         <translation>Software</translation>
     </message>
     <message>
-        <location line="-306"/>
+        <location line="-308"/>
         <source>Server IP</source>
         <translation>IP del servidor</translation>
     </message>
@@ -4998,12 +4998,12 @@ No soportada o desactivada: sin prueba, se siguen dando créditos, pero el hash 
     </message>
     <message>
         <location line="+193"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Connected</source>
         <translation>Conectado</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-345"/>
         <source>Disconnected</source>
         <translation>Desconectado</translation>
     </message>
@@ -5018,7 +5018,7 @@ No válida: la prueba falló, sin créditos.
 No compatible o desactivada: sin prueba, aun así se dan créditos, pero el hash de usuario no está protegido.</translation>
     </message>
     <message>
-        <location line="+205"/>
+        <location line="+207"/>
         <location line="+170"/>
         <source>Currently downloading</source>
         <translation>Descargando actualmente</translation>
@@ -5176,7 +5176,7 @@ En cola: esperamos en su cola de subida.</translation>
         <translation>No</translation>
     </message>
     <message>
-        <location line="-415"/>
+        <location line="-417"/>
         <source>User name the client sent in its hello. Anyone can pick any name.</source>
         <translation>Nombre de usuario que el cliente envió en su hello. Cualquiera puede elegir cualquier nombre.</translation>
     </message>
@@ -5249,12 +5249,12 @@ Compatible: las rutas que ofrece el cliente (QUIC sobre un agujero UDP perforado
     </message>
     <message>
         <location line="+6"/>
-        <location line="+288"/>
+        <location line="+290"/>
         <source>Buddy</source>
         <translation>Buddy</translation>
     </message>
     <message>
-        <location line="-280"/>
+        <location line="-282"/>
         <source>LowID Callback</source>
         <translation>Retrollamada LowID</translation>
     </message>
@@ -5405,6 +5405,11 @@ Compatible: las rutas que ofrece el cliente (QUIC sobre un agujero UDP perforado
         <location line="+2"/>
         <source>in progress</source>
         <translation>en curso</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>failed, retry possible in %1 min</source>
+        <translation>falló, se puede reintentar en %1 min</translation>
     </message>
     <message>
         <location line="+2"/>

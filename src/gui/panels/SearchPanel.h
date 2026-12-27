@@ -357,9 +357,10 @@ private:
     /// refreshKnownTypes() once a burst of pushes settles (torrents, hoster items)
     void scheduleKnownTypesRefresh();
 
-    /// The same question for indexer tabs, over GetUsenetKnownTypes. A separate
-    /// pass because an indexer row has no hash to ask about — only a title.
+    /// The same question for indexer tabs and eNode Usenet rows, which have no file hash.
     void refreshUsenetKnownTypes();
+    /// One indexer tab: torrents by info hash, Usenet rows (and torrents without one) by title.
+    void refreshIndexerKnownTypes(const SearchTab& tab);
     /// eNode Usenet rows of an eD2K-model tab: asked by the whole-set row's name,
     /// the answer applied to every row of that NZB.
     void refreshMetaUsenetKnownTypes(const SearchTab& tab);

@@ -4374,12 +4374,12 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+37"/>
-        <location line="+335"/>
+        <location line="+337"/>
         <source>General</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-324"/>
         <source>ID</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4395,29 +4395,29 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+11"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Country</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-356"/>
-        <location line="+333"/>
+        <location line="-358"/>
+        <location line="+335"/>
         <source>Name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-330"/>
         <source>Hash</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+339"/>
+        <location line="+341"/>
         <source>Software</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-306"/>
+        <location line="-308"/>
         <source>Server IP</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4538,12 +4538,12 @@ Low ID: it is firewalled and can only be reached through a callback.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Connected</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-345"/>
         <source>Disconnected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4593,12 +4593,12 @@ Supported: the routes the client offers (QUIC over a punched UDP hole, or a dire
     </message>
     <message>
         <location line="+6"/>
-        <location line="+288"/>
+        <location line="+290"/>
         <source>Buddy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-280"/>
+        <location line="-282"/>
         <source>LowID Callback</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4748,6 +4748,11 @@ Supported: the routes the client offers (QUIC over a punched UDP hole, or a dire
     <message>
         <location line="+2"/>
         <source>in progress</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>failed, retry possible in %1 min</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

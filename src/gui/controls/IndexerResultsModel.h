@@ -42,11 +42,13 @@ struct IndexerResultRow {
     int seeders = -1;
     int peers = -1;
     bool isUsenet = true;
+    QString torrentId;   ///< "bt:v1:<40 HEX>"; empty: Usenet, or the indexer gave no info hash
     /// A .torrent/.nzb to fetch, not only a magnet: what Details needs.
     bool hasFile = true;
 
     /// What the daemon already knows about this release, in SearchFile::KnownType
-    /// numbering (0 unknown, 2 in the queue, 3 downloaded, 4 cancelled). A folded
+    /// numbering (0 unknown, 2 in the queue, 3 downloaded, 4 cancelled). By torrentId
+    /// where there is one, exact; else a folded
     /// *name* match — an indexer row carries no message-ids — so it marks the row
     /// and raises a question, and never decides what an add does.
     int knownType = 0;
@@ -97,8 +99,12 @@ public:
 
     /// Apply a batch of verdicts keyed by title. Keyed rather than positional
     /// because addResults() appends: a reply that was in flight while a second
-    /// indexer answered would otherwise mark the wrong rows.
+    /// indexer answered would otherwise mark the wrong rows. Rows with a torrentId are
+    /// left alone: a Usenet release of the same title says nothing about them.
     void updateKnownTypes(const QHash<QString, int>& typesByTitle);
+
+    /// The same for rows with a torrentId, keyed by it.
+    void updateTorrentKnownTypes(const QHash<QString, int>& typesById);
 
     /// Mark one row, for the optimistic update after a grab is accepted.
     void setKnownType(int row, int knownType);

@@ -1204,6 +1204,7 @@ void SearchPanel::onIndexerResultsPush(const IpcMessage& msg)
         row.seeders     = static_cast<int>(map.value(QStringLiteral("seeders")).toInteger(-1));
         row.peers       = static_cast<int>(map.value(QStringLiteral("peers")).toInteger(-1));
         row.isUsenet    = map.value(QStringLiteral("isUsenet")).toBool(true);
+        row.torrentId   = map.value(QStringLiteral("torrentId")).toString();
         row.hasFile     = map.value(QStringLiteral("hasFile")).toBool(true);
         row.confidence  = map.value(QStringLiteral("confidence")).toString();
         row.fakeScore   = static_cast<int>(map.value(QStringLiteral("fakeScore")).toInteger());
@@ -1216,6 +1217,7 @@ void SearchPanel::onIndexerResultsPush(const IpcMessage& msg)
     // batch would throw away the user's selection each time another one replied.
     const bool firstRows = tab->indexerModel->resultCount() == 0 && !rows.empty();
     tab->indexerModel->addResults(rows);
+    refreshIndexerKnownTypes(*tab);   // now, not at the end: one slow indexer holds that up
     scheduleSaveSearches();
 
     const int tabIndex = int(tab - m_tabs.data());
@@ -1264,8 +1266,7 @@ void SearchPanel::onIndexerFinishedPush(const IpcMessage& msg)
 
     tab->finished = true;
     m_cancelBtn->setEnabled(false);
-    if (!tab->request.feedName.isEmpty())
-        refreshUsenetKnownTypes();   // rows kept for days: mark what came meanwhile
+    refreshIndexerKnownTypes(*tab);   // a feed's rows are kept for days: also what came meanwhile
 
     // An error here is per-indexer and rarely fatal — with three configured, one
     // being down still leaves two thirds of the results — so it goes to the
@@ -3127,6 +3128,7 @@ QJsonObject indexerRowToJson(const IndexerResultRow& row)
     o[QStringLiteral("seeders")]           = row.seeders;
     o[QStringLiteral("peers")]             = row.peers;
     o[QStringLiteral("isUsenet")]          = row.isUsenet;
+    o[QStringLiteral("torrentId")]         = row.torrentId;
     o[QStringLiteral("hasFile")]           = row.hasFile;
     o[QStringLiteral("knownType")]         = row.knownType;
     o[QStringLiteral("confidence")]        = row.confidence;
@@ -3150,6 +3152,7 @@ IndexerResultRow indexerRowFromJson(const QJsonObject& r)
     row.seeders           = r[QStringLiteral("seeders")].toInt(-1);
     row.peers             = r[QStringLiteral("peers")].toInt(-1);
     row.isUsenet          = r[QStringLiteral("isUsenet")].toBool(true);
+    row.torrentId         = r[QStringLiteral("torrentId")].toString();
     row.hasFile           = r[QStringLiteral("hasFile")].toBool(true);
     row.knownType         = r[QStringLiteral("knownType")].toInt();
     row.confidence        = r[QStringLiteral("confidence")].toString();
@@ -3535,39 +3538,10 @@ void SearchPanel::refreshUsenetKnownTypes()
         return;
 
     for (const SearchTab& tab : m_tabs) {
-        if (!tab.isIndexer()) {
+        if (tab.isIndexer())
+            refreshIndexerKnownTypes(tab);
+        else
             refreshMetaUsenetKnownTypes(tab);
-            continue;
-        }
-        const int count = tab.indexerModel->resultCount();
-        if (count == 0)
-            continue;
-
-        // Titles, not titles and sizes. An indexer's size is its own arithmetic
-        // over the NZB and disagrees with ours often enough that matching on it
-        // would silently leave rows unmarked, which is the wrong way to be wrong.
-        // Kept as sent, for the same reason refreshKnownTypes() keeps its hashes.
-        QStringList sent;
-        sent.reserve(count);
-        for (int r = 0; r < count; ++r) {
-            if (const auto* row = tab.indexerModel->resultAt(r))
-                sent.append(row->title);
-        }
-
-        IpcMessage msg(IpcMsgType::GetUsenetKnownTypes);
-        msg.append(QCborValue(QCborArray::fromStringList(sent)));
-
-        const QPointer<IndexerResultsModel> model(tab.indexerModel);
-        m_ipc->sendRequest(std::move(msg), [model, sent](const IpcMessage& resp) {
-            if (!resp.fieldBool(0) || !model)
-                return;
-            const auto types = resp.fieldArray(1);
-            const qsizetype n = std::min(types.size(), sent.size());
-            QHash<QString, int> typesByTitle;
-            for (qsizetype i = 0; i < n; ++i)
-                typesByTitle.insert(sent.at(i), static_cast<int>(types.at(i).toInteger()));
-            model->updateKnownTypes(typesByTitle);
-        });
     }
 }
 
@@ -4165,6 +4139,46 @@ void SearchPanel::addEd3kFilterMenu(SearchTab& tab)
     });
 }
 
+
+void SearchPanel::refreshIndexerKnownTypes(const SearchTab& tab)
+{
+    if (!tab.indexerModel || !m_ipc || !m_ipc->isConnected())
+        return;
+
+    // Titles, not titles and sizes. An indexer's size is its own arithmetic
+    // over the NZB and disagrees with ours often enough that matching on it
+    // would silently leave rows unmarked, which is the wrong way to be wrong.
+    QStringList titles;
+    QStringList torrentIds;
+    for (int r = 0; r < tab.indexerModel->resultCount(); ++r) {
+        if (const auto* row = tab.indexerModel->resultAt(r))
+            (row->torrentId.isEmpty() ? titles : torrentIds).append(row->torrentId.isEmpty() ? row->title
+                                                                                            : row->torrentId);
+    }
+
+    const QPointer<IndexerResultsModel> model(tab.indexerModel);
+    const auto ask = [this, model](IpcMsgType type, const QStringList& sent, auto apply) {
+        if (sent.isEmpty())
+            return;
+        IpcMessage msg(type);
+        msg.append(QCborValue(QCborArray::fromStringList(sent)));
+        // one type per key sent: kept as sent, rows come in between
+        m_ipc->sendRequest(std::move(msg), [model, sent, apply](const IpcMessage& resp) {
+            if (!resp.fieldBool(0) || !model)
+                return;
+            const auto types = resp.fieldArray(1);
+            const qsizetype n = std::min(types.size(), sent.size());
+            QHash<QString, int> typesByKey;
+            for (qsizetype i = 0; i < n; ++i)
+                typesByKey.insert(sent.at(i), static_cast<int>(types.at(i).toInteger()));
+            apply(*model, typesByKey);
+        });
+    };
+    ask(IpcMsgType::GetUsenetKnownTypes, titles,
+        [](IndexerResultsModel& m, const QHash<QString, int>& types) { m.updateKnownTypes(types); });
+    ask(IpcMsgType::GetKnownTypes, torrentIds,
+        [](IndexerResultsModel& m, const QHash<QString, int>& types) { m.updateTorrentKnownTypes(types); });
+}
 
 void SearchPanel::refreshMetaUsenetKnownTypes(const SearchTab& tab)
 {

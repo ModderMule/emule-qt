@@ -468,6 +468,7 @@ void tst_NatRendezvousPaths::enode_timedOutPathFallsThrough()
     f.advance(NatRendezvous::kAttemptTimeoutMs);                // nothing left to try
     QVERIFY(f.hub->attempts().empty());
     QVERIFY(f.hub->hasFailed(peer));
+    QCOMPARE(f.hub->retryInMs(peer), uint64{0});                // for the session
 }
 
 void tst_NatRendezvousPaths::prnat_registersAndKeepsAlive()
@@ -2328,10 +2329,16 @@ void tst_NatRendezvousPaths::failure_buddyUnknownTargetEndsAttempt()
     QVERIFY(f.hub->attempts().front()->finished);
     QCOMPARE(f.env->failed.size(), size_t{1});
     QVERIFY(f.hub->hasFailed(peer));
+    auto view = f.hub->routeView(peer);                         // Client Details: the wait left
+    QVERIFY(view.failed);
+    QVERIFY(view.retryInMs > 0 && view.retryInMs <= NatRendezvous::kRetryLaterMs);
 
     // a gone buddy is not for the session: a new Kad search may name the next one
     f.advance(NatRendezvous::kRetryLaterMs + 1);
     QVERIFY(!f.hub->hasFailed(peer));
+    view = f.hub->routeView(peer);
+    QVERIFY(!view.failed);
+    QCOMPARE(view.retryInMs, uint64{0});
     QVERIFY(f.hub->canStart(peer));
 }
 

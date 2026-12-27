@@ -4783,7 +4783,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+37"/>
-        <location line="+335"/>
+        <location line="+337"/>
         <source>General</source>
         <translation>常规</translation>
     </message>
@@ -4796,7 +4796,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation type="vanished">用户哈希</translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-324"/>
         <source>ID</source>
         <translation>ID</translation>
     </message>
@@ -4816,7 +4816,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+11"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Country</source>
         <translation>国家</translation>
     </message>
@@ -4825,24 +4825,24 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation type="vanished">服务器</translation>
     </message>
     <message>
-        <location line="-356"/>
-        <location line="+333"/>
+        <location line="-358"/>
+        <location line="+335"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-330"/>
         <source>Hash</source>
         <translation>哈希</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+339"/>
+        <location line="+341"/>
         <source>Software</source>
         <translation>软件</translation>
     </message>
     <message>
-        <location line="-306"/>
+        <location line="-308"/>
         <source>Server IP</source>
         <translation>服务器 IP</translation>
     </message>
@@ -4955,12 +4955,12 @@ Not supported or disabled: no proof, credits are still given, but the user hash 
     </message>
     <message>
         <location line="+193"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Connected</source>
         <translation>已连接</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-345"/>
         <source>Disconnected</source>
         <translation>已断开</translation>
     </message>
@@ -4975,7 +4975,7 @@ Not supported or disabled: no proof, credits are still given, but the user hash 
 不支持或已禁用:无证明,仍会给予积分,但用户哈希不受保护。</translation>
     </message>
     <message>
-        <location line="+205"/>
+        <location line="+207"/>
         <location line="+170"/>
         <source>Currently downloading</source>
         <translation>当前正在下载</translation>
@@ -5133,7 +5133,7 @@ On queue: we wait in its upload queue.</source>
         <translation>否</translation>
     </message>
     <message>
-        <location line="-415"/>
+        <location line="-417"/>
         <source>User name the client sent in its hello. Anyone can pick any name.</source>
         <translation>客户端在 hello 中发送的用户名。任何人都可以随意取名。</translation>
     </message>
@@ -5206,12 +5206,12 @@ Supported: the routes the client offers (QUIC over a punched UDP hole, or a dire
     </message>
     <message>
         <location line="+6"/>
-        <location line="+288"/>
+        <location line="+290"/>
         <source>Buddy</source>
         <translation>伙伴</translation>
     </message>
     <message>
-        <location line="-280"/>
+        <location line="-282"/>
         <source>LowID Callback</source>
         <translation>LowID 回调</translation>
     </message>
@@ -5362,6 +5362,11 @@ Supported: the routes the client offers (QUIC over a punched UDP hole, or a dire
         <location line="+2"/>
         <source>in progress</source>
         <translation>进行中</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>failed, retry possible in %1 min</source>
+        <translation>失败，%1 分钟后可重试</translation>
     </message>
     <message>
         <location line="+2"/>

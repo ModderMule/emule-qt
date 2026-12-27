@@ -113,7 +113,8 @@ public:
         bool enabled = false;      ///< NAT-T on
         bool firewalled = false;   ///< we are LowID; else only the foreign callback is used
         bool dataPath = false;     ///< QUIC or a confident public IPv6
-        bool failed = false;       ///< the peer failed this session
+        bool failed = false;       ///< hasFailed(): no new attempt for now
+        uint64 retryInMs = 0;      ///< failed: time until a retry is allowed; 0: not this session
         bool active = false;       ///< an attempt runs
         std::vector<PathKind> paths;
     };
@@ -126,6 +127,8 @@ public:
     /// The peer failed this session (or, after a "refused for now", within kRetryLaterMs);
     /// do not retry.
     [[nodiscard]] bool hasFailed(const PeerInfo& peer) const;
+    /// Time left of kRetryLaterMs; 0: no such wait, or failed for the session.
+    [[nodiscard]] uint64 retryInMs(const PeerInfo& peer) const;
 
     /// Keep a LowID source: some path could introduce us (see pathAllowed).
     [[nodiscard]] bool mayKeepLowIdSource(const PeerInfo& peer) const;

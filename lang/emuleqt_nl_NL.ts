@@ -4676,18 +4676,18 @@ Andere clients verbergen het, maar wie het al ontvangen heeft, kan het bewaren. 
     </message>
     <message>
         <location line="+37"/>
-        <location line="+335"/>
+        <location line="+337"/>
         <source>General</source>
         <translation>Algemeen</translation>
     </message>
     <message>
-        <location line="-324"/>
-        <location line="+333"/>
+        <location line="-326"/>
+        <location line="+335"/>
         <source>Name</source>
         <translation>Naam</translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-330"/>
         <source>Hash</source>
         <translation>Hash</translation>
     </message>
@@ -4708,18 +4708,18 @@ Andere clients verbergen het, maar wie het al ontvangen heeft, kan het bewaren. 
     </message>
     <message>
         <location line="+7"/>
-        <location line="+339"/>
+        <location line="+341"/>
         <source>Software</source>
         <translation>Software</translation>
     </message>
     <message>
-        <location line="-335"/>
-        <location line="+343"/>
+        <location line="-337"/>
+        <location line="+345"/>
         <source>Country</source>
         <translation>Land</translation>
     </message>
     <message>
-        <location line="-314"/>
+        <location line="-316"/>
         <source>Server IP</source>
         <translation>Server-IP</translation>
     </message>
@@ -4859,12 +4859,12 @@ Low ID: hij zit achter een firewall en is alleen via een callback bereikbaar.</t
     </message>
     <message>
         <location line="+4"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Connected</source>
         <translation>Verbonden</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-345"/>
         <source>Disconnected</source>
         <translation>Verbinding verbroken</translation>
     </message>
@@ -5057,7 +5057,7 @@ Ondersteund: de routes die de client aanbiedt (QUIC via een geperforeerd UDP-gat
         <translation>bezig</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>failed this session</source>
         <translation>mislukt in deze sessie</translation>
     </message>
@@ -5265,13 +5265,13 @@ Ongeldig: het bewijs is mislukt, geen credits.
 Niet ondersteund of uitgeschakeld: geen bewijs, credits worden toch gegeven, maar de gebruikershash is niet beschermd.</translation>
     </message>
     <message>
-        <location line="-328"/>
-        <location line="+288"/>
+        <location line="-330"/>
+        <location line="+290"/>
         <source>Buddy</source>
         <translation>Buddy</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-270"/>
         <source>Unknown country</source>
         <translation>Onbekend land</translation>
     </message>
@@ -5281,7 +5281,12 @@ Niet ondersteund of uitgeschakeld: geen bewijs, credits worden toch gegeven, maa
         <translation>%1, poort %2</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+67"/>
+        <source>failed, retry possible in %1 min</source>
+        <translation>mislukt, nieuwe poging mogelijk over %1 min</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Introducers that can tell both firewalled sides each other&apos;s UDP address, so they can punch a hole and connect directly. Listed in the order they are tried.
 
 Server hole punch: our server&apos;s own hole-punch extension, for a Low ID on our server.

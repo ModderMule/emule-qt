@@ -18,7 +18,7 @@
 #include "utils/Opcodes.h"
 
 #include <QCryptographicHash>
-#include <QUrlQuery>
+#include <QUrl>
 
 #include <algorithm>
 #include <array>
@@ -67,20 +67,6 @@ bool isMagnetUrl(const QUrl& url)
     return url.scheme().compare(QLatin1StringView("magnet"), Qt::CaseInsensitive) == 0;
 }
 
-/// 20-byte v1 info hash of the row, from its attribute or magnet; empty: not stated.
-QByteArray infoHashOf(const indexer::IndexerResult& r)
-{
-    QString hex = r.infoHash.trimmed();
-    if (hex.isEmpty() && isMagnetUrl(r.magnetUrl)) {
-        const QStringList topics = QUrlQuery(r.magnetUrl).allQueryItemValues(QStringLiteral("xt"));
-        for (const QString& xt : topics)
-            if (xt.startsWith(QLatin1StringView("urn:btih:"), Qt::CaseInsensitive))
-                hex = xt.mid(9);
-    }
-    const QByteArray raw = hex.size() == 40 ? QByteArray::fromHex(hex.toLatin1()) : QByteArray();
-    return raw.size() == 20 ? raw : QByteArray();
-}
-
 } // namespace
 
 std::optional<indexer::IndexerQuery> indexerQueryFor(const SearchParams& params, bool torrents, QStringList& exclude)
@@ -109,7 +95,7 @@ std::unique_ptr<SearchFile> searchFileFromIndexerResult(const indexer::IndexerRe
         return nullptr;
 
     // the info hash makes it one row with a server's; without one, and for an NZB, the row's id
-    QByteArray identity = torrents ? infoHashOf(r) : QByteArray();
+    QByteArray identity = torrents ? r.btInfoHash() : QByteArray();
     if (identity.isEmpty())
         identity = QCryptographicHash::hash(r.id.toUtf8(), torrents ? QCryptographicHash::Sha1
                                                                     : QCryptographicHash::Sha256);

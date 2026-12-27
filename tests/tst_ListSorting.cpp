@@ -187,6 +187,7 @@ private slots:
     void searchResultsShadeByAvailability();
     void searchResultsSortByConfidence();
     void indexerResultsShowConfidence();
+    void indexerTorrentsKnownById();
     void failingServersAreDimmed();
 
     // --- MFC column text ----------------------------------------------------
@@ -749,6 +750,30 @@ void tst_ListSorting::indexerResultsShowConfidence()
              QStringLiteral("caution"));
     QCOMPARE(model.index(3, IndexerResultsModel::ColConfidence).data(Qt::ToolTipRole).toString(),
              QString());
+}
+
+void tst_ListSorting::indexerTorrentsKnownById()
+{
+    // #354: a torrent row goes by its info hash, never by a Usenet release's title
+    const QString id = QStringLiteral("bt:v1:") + QString(40, u'A');
+    IndexerResultsModel model;
+    std::vector<IndexerResultRow> rows(3);
+    for (auto& r : rows)
+        r.title = QStringLiteral("Same.Title");
+    rows[1].torrentId = id;
+    rows[2].torrentId = QStringLiteral("bt:v1:") + QString(40, u'B');
+    model.addResults(rows);
+
+    model.updateKnownTypes({{QStringLiteral("Same.Title"), 4}});
+    QCOMPARE(model.resultAt(0)->knownType, 4);
+    QCOMPARE(model.resultAt(1)->knownType, 0);
+
+    model.updateTorrentKnownTypes({{id, 3}});
+    QCOMPARE(model.resultAt(0)->knownType, 4);
+    QCOMPARE(model.resultAt(1)->knownType, 3);
+    QCOMPARE(model.resultAt(2)->knownType, 0);
+    QCOMPARE(model.index(1, IndexerResultsModel::ColKnown).data().toString(), knownTypeString(3));
+    QVERIFY(model.index(1, IndexerResultsModel::ColTitle).data(Qt::ForegroundRole).value<QColor>().isValid());
 }
 
 void tst_ListSorting::searchResultsShadeByAvailability()

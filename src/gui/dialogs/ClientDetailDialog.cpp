@@ -418,6 +418,8 @@ QWidget* ClientDetailDialog::buildContent(const QCborMap& d)
                 text = tr("NAT-T disabled");
             else if (nflag(QLatin1StringView("active")))
                 text += QStringLiteral(" (%1)").arg(tr("in progress"));
+            else if (const qint64 retrySec = natt.value(QLatin1StringView("retryInSec")).toInteger(); retrySec > 0)
+                text += QStringLiteral(" (%1)").arg(tr("failed, retry possible in %1 min").arg((retrySec + 59) / 60));
             else if (nflag(QLatin1StringView("failed")))
                 text += QStringLiteral(" (%1)").arg(tr("failed this session"));
             else if (!paths.isEmpty() && !nflag(QLatin1StringView("dataPath")))

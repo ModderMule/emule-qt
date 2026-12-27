@@ -4718,18 +4718,18 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+37"/>
-        <location line="+335"/>
+        <location line="+337"/>
         <source>General</source>
         <translation>Основные</translation>
     </message>
     <message>
-        <location line="-324"/>
-        <location line="+333"/>
+        <location line="-326"/>
+        <location line="+335"/>
         <source>Name</source>
         <translation>Имя</translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-330"/>
         <source>Hash</source>
         <translation>Хеш</translation>
     </message>
@@ -4750,18 +4750,18 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+7"/>
-        <location line="+339"/>
+        <location line="+341"/>
         <source>Software</source>
         <translation>Программа</translation>
     </message>
     <message>
-        <location line="-335"/>
-        <location line="+343"/>
+        <location line="-337"/>
+        <location line="+345"/>
         <source>Country</source>
         <translation>Страна</translation>
     </message>
     <message>
-        <location line="-314"/>
+        <location line="-316"/>
         <source>Server IP</source>
         <translation>IP сервера</translation>
     </message>
@@ -4901,12 +4901,12 @@ Low ID: он за брандмауэром, связаться можно тол
     </message>
     <message>
         <location line="+4"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Connected</source>
         <translation>Соединён</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-345"/>
         <source>Disconnected</source>
         <translation>Отсоединён</translation>
     </message>
@@ -5099,7 +5099,7 @@ Supported: the routes the client offers (QUIC over a punched UDP hole, or a dire
         <translation>выполняется</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <source>failed this session</source>
         <translation>не удалось в этом сеансе</translation>
     </message>
@@ -5307,13 +5307,13 @@ Not supported or disabled: no proof, credits are still given, but the user hash 
 Не поддерживается или отключена: доказательства нет, кредиты всё равно начисляются, но хеш пользователя не защищён.</translation>
     </message>
     <message>
-        <location line="-328"/>
-        <location line="+288"/>
+        <location line="-330"/>
+        <location line="+290"/>
         <source>Buddy</source>
         <translation>Бадди</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-270"/>
         <source>Unknown country</source>
         <translation>Неизвестная страна</translation>
     </message>
@@ -5323,7 +5323,12 @@ Not supported or disabled: no proof, credits are still given, but the user hash 
         <translation>%1, порт %2</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+67"/>
+        <source>failed, retry possible in %1 min</source>
+        <translation>не удалось, повтор возможен через %1 мин</translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Introducers that can tell both firewalled sides each other&apos;s UDP address, so they can punch a hole and connect directly. Listed in the order they are tried.
 
 Server hole punch: our server&apos;s own hole-punch extension, for a Low ID on our server.

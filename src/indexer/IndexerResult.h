@@ -119,6 +119,12 @@ struct IndexerResult {
         return magnetUrl.isEmpty() && infoHash.isEmpty();
     }
 
+    /// 20-byte v1 info hash, from the attribute or the magnet (hex or base32); empty: not stated.
+    [[nodiscard]] QByteArray btInfoHash() const;
+
+    /// "bt:v1:<40 HEX>", the id the torrent list and its history go by; empty: no torrent, no hash.
+    [[nodiscard]] QString torrentId() const;
+
     /// Days since posting, or -1 when the indexer gave no date.
     [[nodiscard]] int ageDays() const;
 

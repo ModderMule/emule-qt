@@ -6895,6 +6895,8 @@ QCborMap indexerResultToCbor(const indexer::IndexerResult& result, const QString
         {QStringLiteral("seeders"),   result.seeders},
         {QStringLiteral("peers"),     result.peers},
         {QStringLiteral("isUsenet"),  result.isUsenet()},
+        // GetKnownTypes key; empty: Usenet, or no info hash stated
+        {QStringLiteral("torrentId"), result.torrentId()},
         // a .torrent/.nzb to fetch, not just a magnet: what Details needs
         {QStringLiteral("hasFile"),
          result.downloadUrl.isValid() && !result.downloadUrl.isEmpty()

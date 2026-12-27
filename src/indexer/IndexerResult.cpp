@@ -3,6 +3,7 @@
 #include "IndexerCaps.h"
 
 #include "protocol/ED2KLink.h"
+#include "utils/Base32.h"
 #include "utils/OtherFunctions.h"
 
 #include <QRegularExpression>
@@ -411,6 +412,29 @@ qint64 parseHumanSize(QStringView text)
     else
         return 0;
     return qint64(value * mul);
+}
+
+QByteArray IndexerResult::btInfoHash() const
+{
+    QString text = infoHash.trimmed();
+    if (text.isEmpty() && isMagnet(magnetUrl)) {
+        const QStringList topics = QUrlQuery(magnetUrl).allQueryItemValues(QStringLiteral("xt"));
+        for (const QString& xt : topics)
+            if (xt.startsWith(QLatin1StringView("urn:btih:"), Qt::CaseInsensitive))
+                text = xt.mid(9);
+    }
+    QByteArray raw;
+    if (text.size() == 40)
+        raw = QByteArray::fromHex(text.toLatin1());
+    else if (text.size() == 32)
+        raw = decodeBase32(QStringView(text)).value_or(QByteArray());
+    return raw.size() == 20 ? raw : QByteArray();
+}
+
+QString IndexerResult::torrentId() const
+{
+    const QByteArray hash = isUsenet() ? QByteArray() : btInfoHash();
+    return hash.isEmpty() ? QString() : QStringLiteral("bt:v1:") + QString::fromLatin1(hash.toHex().toUpper());
 }
 
 int IndexerResult::ageDays() const

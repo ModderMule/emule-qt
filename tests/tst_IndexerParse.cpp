@@ -42,6 +42,7 @@ private slots:
     void search_reportsAnErrorDocumentInsteadOfZeroRows();
 
     // -- search ---------------------------------------------------------------
+    void search_torrentIdFromHashOrMagnet();
     void search_readsTitleSizeDateAndAttrs();
     void search_prefersTheSizeAttrOverTheEnclosureLength();
     void search_readsAnRfc822PubDate();
@@ -1114,6 +1115,23 @@ void tst_IndexerParse::usenetCrawler_searchIsFullyReadable()
     QVERIFY(row.downloadUrl.path().endsWith(QStringLiteral(".nzb")));
     QCOMPARE(row.guid,
              QStringLiteral("ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789"));
+}
+
+void tst_IndexerParse::search_torrentIdFromHashOrMagnet()
+{
+    const QString id = QStringLiteral("bt:v1:0123456789ABCDEF0123456789ABCDEF01234567");
+    IndexerResult r;
+    QVERIFY(r.torrentId().isEmpty());   // Usenet
+    r.infoHash = QStringLiteral(" 0123456789abcdef0123456789abcdef01234567 ");
+    QCOMPARE(r.torrentId(), id);
+
+    r.infoHash.clear();
+    r.magnetUrl = QUrl(QStringLiteral("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=x"));
+    QCOMPARE(r.torrentId(), id);
+    r.magnetUrl = QUrl(QStringLiteral("magnet:?xt=urn:btih:AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH&dn=x"));   // base32
+    QCOMPARE(r.torrentId(), id);
+    r.magnetUrl = QUrl(QStringLiteral("magnet:?xt=urn:btih:nonsense"));
+    QVERIFY(r.torrentId().isEmpty());
 }
 
 QTEST_MAIN(tst_IndexerParse)

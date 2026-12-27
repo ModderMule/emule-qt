@@ -4783,7 +4783,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+37"/>
-        <location line="+335"/>
+        <location line="+337"/>
         <source>General</source>
         <translation>일반</translation>
     </message>
@@ -4796,7 +4796,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation type="vanished">사용자 해시</translation>
     </message>
     <message>
-        <location line="-322"/>
+        <location line="-324"/>
         <source>ID</source>
         <translation>ID</translation>
     </message>
@@ -4816,7 +4816,7 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
     </message>
     <message>
         <location line="+11"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Country</source>
         <translation>국가</translation>
     </message>
@@ -4825,24 +4825,24 @@ Other clients hide it, but anyone who already received it can keep it. Older cli
         <translation type="vanished">서버</translation>
     </message>
     <message>
-        <location line="-356"/>
-        <location line="+333"/>
+        <location line="-358"/>
+        <location line="+335"/>
         <source>Name</source>
         <translation>이름</translation>
     </message>
     <message>
-        <location line="-328"/>
+        <location line="-330"/>
         <source>Hash</source>
         <translation>해시</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+339"/>
+        <location line="+341"/>
         <source>Software</source>
         <translation>소프트웨어</translation>
     </message>
     <message>
-        <location line="-306"/>
+        <location line="-308"/>
         <source>Server IP</source>
         <translation>서버 IP</translation>
     </message>
@@ -4955,12 +4955,12 @@ Not supported or disabled: no proof, credits are still given, but the user hash 
     </message>
     <message>
         <location line="+193"/>
-        <location line="+343"/>
+        <location line="+345"/>
         <source>Connected</source>
         <translation>연결됨</translation>
     </message>
     <message>
-        <location line="-343"/>
+        <location line="-345"/>
         <source>Disconnected</source>
         <translation>연결 해제됨</translation>
     </message>
@@ -4975,7 +4975,7 @@ Not supported or disabled: no proof, credits are still given, but the user hash 
 지원 안 함 또는 사용 안 함: 증명 없음, 크레딧은 부여되지만 사용자 해시가 보호되지 않습니다.</translation>
     </message>
     <message>
-        <location line="+205"/>
+        <location line="+207"/>
         <location line="+170"/>
         <source>Currently downloading</source>
         <translation>현재 다운로드 중</translation>
@@ -5133,7 +5133,7 @@ On queue: we wait in its upload queue.</source>
         <translation>아니오</translation>
     </message>
     <message>
-        <location line="-415"/>
+        <location line="-417"/>
         <source>User name the client sent in its hello. Anyone can pick any name.</source>
         <translation>클라이언트가 hello에서 보낸 사용자 이름. 누구나 아무 이름이나 정할 수 있습니다.</translation>
     </message>
@@ -5206,12 +5206,12 @@ Supported: the routes the client offers (QUIC over a punched UDP hole, or a dire
     </message>
     <message>
         <location line="+6"/>
-        <location line="+288"/>
+        <location line="+290"/>
         <source>Buddy</source>
         <translation>버디</translation>
     </message>
     <message>
-        <location line="-280"/>
+        <location line="-282"/>
         <source>LowID Callback</source>
         <translation>LowID 콜백</translation>
     </message>
@@ -5362,6 +5362,11 @@ Supported: the routes the client offers (QUIC over a punched UDP hole, or a dire
         <location line="+2"/>
         <source>in progress</source>
         <translation>진행 중</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>failed, retry possible in %1 min</source>
+        <translation>실패, %1분 후 재시도 가능</translation>
     </message>
     <message>
         <location line="+2"/>

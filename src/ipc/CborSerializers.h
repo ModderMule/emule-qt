@@ -810,6 +810,8 @@ namespace eMule::Ipc {
         n.insert(QStringLiteral("firewalled"), v.firewalled);
         n.insert(QStringLiteral("dataPath"), v.dataPath);
         n.insert(QStringLiteral("failed"), v.failed);
+        if (v.retryInMs > 0)   // absent: failed for the session
+            n.insert(QStringLiteral("retryInSec"), static_cast<qint64>((v.retryInMs + 999) / 1000));
         n.insert(QStringLiteral("active"), v.active);
         QCborArray paths;
         for (const natt::PathKind k : v.paths) {
