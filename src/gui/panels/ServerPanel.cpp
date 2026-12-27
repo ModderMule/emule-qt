@@ -733,6 +733,7 @@ void ServerPanel::setupUi()
     horzSplitter->addWidget(createControlsPanel());
     horzSplitter->setStretchFactor(0, 4);
     horzSplitter->setStretchFactor(1, 1);
+    theUiState.bindServerHorzSplitter(horzSplitter);
 
     mainLayout->addWidget(horzSplitter);
 }

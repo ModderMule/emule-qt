@@ -11,6 +11,7 @@
 #include <QHeaderView>
 #include <QMainWindow>
 #include <QScreen>
+#include <QSplitter>
 #include <QStandardItemModel>
 #include <QTreeView>
 #include <QSettings>
@@ -43,6 +44,7 @@ private slots:
     void mainWindowPosition_offScreenRoundTrip();
     void dialogSizes_roundTripAndClear();
     void dialogSizes_legacyOptionsKeysImported();
+    void serverHorzSplitter_roundTrip();
     void lowIdHintDisabled_reachesDiskWithoutExplicitSave();
     void lowIdHintDisabled_survivesStaleSecondWindow();
 
@@ -544,6 +546,48 @@ void tst_UiState::lowIdHintDisabled_survivesStaleSecondWindow()
     UiState r;
     r.load(cfg.path());
     QVERIFY(r.lowIdHintDisabled());
+}
+
+// The My Info column of the Server window keeps its dragged width over a restart.
+void tst_UiState::serverHorzSplitter_roundTrip()
+{
+    struct Splitter : QSplitter {
+        Splitter() : QSplitter(Qt::Horizontal)
+        {
+            // as in ServerPanel::setupUi
+            setChildrenCollapsible(false);
+            addWidget(new QWidget);
+            addWidget(new QWidget);
+            setStretchFactor(0, 4);
+            setStretchFactor(1, 1);
+        }
+        using QSplitter::moveSplitter;
+    };
+
+    QTemporaryDir cfg;
+    QList<int> dragged;
+    {
+        UiState s;
+        s.load(cfg.path());
+        Splitter sp;
+        s.bindServerHorzSplitter(&sp);
+        sp.resize(1000, 400);
+        sp.show();
+        const QList<int> initial = sp.sizes();
+        sp.moveSplitter(600, 1);
+        dragged = sp.sizes();
+        QVERIFY(dragged != initial);
+        s.save();
+    }
+    BackgroundFileWriter::instance().flush();
+
+    UiState r;
+    r.load(cfg.path());
+    Splitter sp;
+    r.bindServerHorzSplitter(&sp);   // before the window has its size
+    sp.resize(1000, 400);
+    sp.show();
+    QCOMPARE(sp.sizes(), dragged);
 }
 
 QTEST_MAIN(tst_UiState)
