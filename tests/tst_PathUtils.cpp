@@ -1,10 +1,13 @@
+#include <QElapsedTimer>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QStorageInfo>
 #include <QTest>
 
 #include "TestHelpers.h"
 #include "utils/FileRelocate.h"
 #include "utils/FolderList.h"
+#include "utils/OpenLocalPath.h"
 #include "utils/PathUtils.h"
 #include "utils/SafeRemove.h"
 
@@ -699,6 +702,75 @@ private slots:
         QCOMPARE(eMule::relocateFile(same, dst, 0, true, &renamed), QString());
         QVERIFY(!renamed);
         QVERIFY(!QFileInfo::exists(same) && QFileInfo::exists(dst));
+    }
+
+    // a stand-in for open / xdg-open, first in the PATH
+    void openLocalPath_tellsHowItWentAndOpensOnce()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("the shell opens it on Windows");
+#else
+        QTemporaryDir bin;
+        QVERIFY(bin.isValid());
+        const QString log = bin.filePath(QStringLiteral("log"));
+#ifdef Q_OS_MACOS
+        const QString program = bin.filePath(QStringLiteral("open"));
+#else
+        const QString program = bin.filePath(QStringLiteral("xdg-open"));
+#endif
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\necho \"$1\" >> '" + QFile::encodeName(log)
+                     + "'\ncase \"$1\" in *slow*) sleep 5;; *bad*) exit 1;; *) sleep 0.3;; esac\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", QByteArray(QFile::encodeName(bin.path()) + ':' + path));
+        const auto restore = qScopeGuard([&path] { qputenv("PATH", path); });
+        const auto opens = [&log] {
+            QFile f(log);
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).split(u'\n', Qt::SkipEmptyParts) : QStringList();
+        };
+
+        // two clicks: opened once, both told, and the caller goes on meanwhile
+        const QString good = QStringLiteral("/data/a & b; 100%.mkv");
+        QList<bool> told;
+        const auto tell = [&told](bool opened) { told << opened; };
+        eMule::openLocalPath(good, this, tell);
+        eMule::openLocalPath(good, this, tell);
+        QVERIFY(told.isEmpty());
+        QTRY_COMPARE(told, (QList<bool>{true, true}));
+        QCOMPARE(opens(), QStringList{good});
+        // later on it opens again
+        eMule::openLocalPath(good, this, tell);
+        QTRY_COMPARE(told.size(), 3);
+        QCOMPARE(opens().size(), 2);
+
+        told.clear();
+        eMule::openLocalPath(QStringLiteral("/data/bad.mkv"), this, tell);
+        QTRY_COMPARE(told, QList<bool>{false});
+        eMule::openLocalPath(QString(), this, tell);
+        QCOMPARE(told.size(), 2);
+
+        // nobody left to tell
+        told.clear();
+        {
+            QObject gone;
+            eMule::openLocalPath(good, &gone, tell);
+        }
+        // a program that stays in the foreground: answered before it ends
+        QElapsedTimer clock;
+        clock.start();
+        eMule::openLocalPath(QStringLiteral("/data/slow.mkv"), this, tell);
+        QTRY_COMPARE_WITH_TIMEOUT(told, QList<bool>{true}, 4500);
+        QVERIFY(clock.elapsed() < 4500);
+
+        // no such program at all
+        told.clear();
+        qputenv("PATH", "/nonexistent");
+        eMule::openLocalPath(good, this, tell);
+        QTRY_COMPARE(told, QList<bool>{false});
+#endif
     }
 
 private:

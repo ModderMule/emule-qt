@@ -194,6 +194,7 @@ void CommandLineExec::parse(QApplication& app)
             {QStringLiteral("ed3kcredits"),    OptionsDialog::PageEd3kAutoCredits},
             {QStringLiteral("integrations"),   OptionsDialog::PageIntegrations},
             {QStringLiteral("uploads"),        OptionsDialog::PageUploads},
+            {QStringLiteral("automation"),     OptionsDialog::PageAutomation},
         };
         m_optionsPage = optArg.toInt(); // fallback: numeric index
         for (const auto& [name, value] : pageNames) {

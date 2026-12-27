@@ -21,6 +21,7 @@
 #include "ArchiveContentsBridge.h"
 #include "UsenetBridge.h"
 #include "CoreNotifierBridge.h"
+#include "LandedCategories.h"
 #include "SharedFileRows.h"
 #include "DaemonApp.h"
 #include "Ed3kTunnelBridge.h"
@@ -136,6 +137,7 @@
 #include "transfer/PowerShare.h"
 #include "transfer/UploadQueue.h"
 #include "utils/FolderList.h"
+#include "utils/OpenLocalPath.h"
 #include "utils/PathUtils.h"
 #include "utils/Log.h"
 #include "utils/TimeUtils.h"
@@ -147,7 +149,6 @@
 #include <QHostAddress>
 #include <QNetworkInterface>
 #include <QPointer>
-#include <QProcess>
 #include <QScopeGuard>
 #include <QSet>
 #include <QStorageInfo>
@@ -161,7 +162,6 @@
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
-#include <shellapi.h>
 #endif
 
 namespace eMule {
@@ -284,24 +284,27 @@ void addEd3kSourceCounts(QCborArray& rows, const PowerShare& power, SourceCounts
     }
 }
 
-/// Open a filesystem path with the OS default handler. This runs from the
-/// headless daemon (a QCoreApplication), where QDesktopServices::openUrl has no
-/// QPA platform backend and silently fails — so invoke the platform opener
-/// directly (matches the QProcess::startDetached pattern used elsewhere).
-bool openPathWithDefaultApp(const QString& path)
+/// Opens @p path, or the folder it is in, and answers request @p seqId. Looked for on the
+/// pool: a sleeping NAS must not hold up the core.
+void openWhenOnDisk(IpcClientHandler* client, int seqId, const QString& path, bool folder)
 {
-#if defined(Q_OS_MACOS)
-    return QProcess::startDetached(QStringLiteral("open"), {path});
-#elif defined(Q_OS_WIN)
-    // Not `cmd /c start`: cmd splits a name at & , ; = ^ % and QProcess only
-    // quotes on whitespace, so such a file silently opened nothing.
-    const std::wstring native = QDir::toNativeSeparators(path).toStdWString();
-    const auto result = reinterpret_cast<INT_PTR>(
-        ::ShellExecuteW(nullptr, L"open", native.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
-    return result > 32;
-#else
-    return QProcess::startDetached(QStringLiteral("xdg-open"), {path});
-#endif
+    diskPool().start([self = QPointer<IpcClientHandler>(client), seqId, path, folder] {
+        const bool there = !path.isEmpty() && QFileInfo::exists(path);
+        postToMainThread([self, seqId, path, folder, there] {
+            if (!self)
+                return;
+            if (!there) {
+                self->sendMessage(IpcMessage::makeError(seqId, 404, QStringLiteral("File not found on disk")));
+                return;
+            }
+            const QString target = folder ? QFileInfo(path).absolutePath() : path;
+            openLocalPath(target, self, [self, seqId, folder](bool opened) {
+                self->sendMessage(opened ? IpcMessage::makeResult(seqId, true)
+                                         : IpcMessage::makeError(seqId, 500, folder ? QStringLiteral("Failed to launch file manager")
+                                                                                    : QStringLiteral("Failed to launch default application")));
+            });
+        });
+    });
 }
 
 /// Resolve the server a request refers to. Server-keyed requests carry the numeric IP in
@@ -707,6 +710,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     case IpcMsgType::GetSharedFiles:       handleGetSharedFiles(msg); break;
     case IpcMsgType::SetSharedFilePriority: handleSetSharedFilePriority(msg); break;
     case IpcMsgType::SetPowerShareMode: handleSetPowerShareMode(msg); break;
+    case IpcMsgType::SetSharedFileCategory: handleSetSharedFileCategory(msg); break;
     case IpcMsgType::ReloadSharedFiles: handleReloadSharedFiles(msg); break;
     case IpcMsgType::RetryFailedHashes: handleRetryFailedHashes(msg); break;
     case IpcMsgType::GetHashingFiles: handleGetHashingFiles(msg); break;
@@ -2081,6 +2085,13 @@ void IpcClientHandler::handleGetSharedFiles(const IpcMessage& msg)
 void IpcClientHandler::handleSetPowerShareMode(const IpcMessage& msg)
 {
     const ops::Status st = ops::setPowerShareMode(msg.fieldString(0), static_cast<int>(msg.fieldInt(1)));
+    sendMessage(st.ok() ? IpcMessage::makeResult(msg.seqId(), true)
+                        : IpcMessage::makeError(msg.seqId(), st.code, st.message));
+}
+
+void IpcClientHandler::handleSetSharedFileCategory(const IpcMessage& msg)
+{
+    const ops::Status st = ops::setSharedFileCategory(msg.fieldString(0), static_cast<int>(msg.fieldInt(1)));
     sendMessage(st.ok() ? IpcMessage::makeResult(msg.seqId(), true)
                         : IpcMessage::makeError(msg.seqId(), st.code, st.message));
 }
@@ -4084,16 +4095,7 @@ void IpcClientHandler::handleOpenDownloadFile(const IpcMessage& msg)
         return;
     }
     const QString path = pf->filePath().isEmpty() ? pf->fullName() : pf->filePath();
-    if (path.isEmpty() || !QFileInfo::exists(path)) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("File not found on disk")));
-        return;
-    }
-    if (!openPathWithDefaultApp(path)) {
-        logWarning(QStringLiteral("Failed to open file with default app: %1").arg(path));
-        sendMessage(IpcMessage::makeError(msg.seqId(), 500, QStringLiteral("Failed to launch default application")));
-        return;
-    }
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true));
+    openWhenOnDisk(this, msg.seqId(), path, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -4125,21 +4127,7 @@ void IpcClientHandler::handleOpenDownloadFolder(const IpcMessage& msg)
     }
     const QString path = pf->filePath().isEmpty() ? pf->fullName() : pf->filePath();
     // the file moved or deleted: no folder either, the GUI tells it
-    if (path.isEmpty() || !QFileInfo::exists(path)) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("File not found on disk")));
-        return;
-    }
-    const QString folder = QFileInfo(path).absolutePath();
-    if (folder.isEmpty() || !QFileInfo::exists(folder)) {
-        sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("Folder not found")));
-        return;
-    }
-    if (!openPathWithDefaultApp(folder)) {
-        logWarning(QStringLiteral("Failed to open folder with default app: %1").arg(folder));
-        sendMessage(IpcMessage::makeError(msg.seqId(), 500, QStringLiteral("Failed to launch file manager")));
-        return;
-    }
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true));
+    openWhenOnDisk(this, msg.seqId(), path, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -4755,9 +4743,13 @@ void IpcClientHandler::handleBrowseDirectory(const IpcMessage& msg)
             // One pass over the share, not one per file: the browsed directory can hold
             // thousands of entries and forEachFile() holds the map lock for its duration.
             QHash<QString, QString> hashByPath;
+            QHash<QString, uint32> categoryByPath;
             theApp.sharedFileList->forEachFile([&](KnownFile* f) {
-                if (!f->filePath().isEmpty())
+                if (!f->filePath().isEmpty()) {
                     hashByPath.insert(f->filePath().toLower(), md4str(f->fileHash()));
+                    if (f->category() != 0)
+                        categoryByPath.insert(f->filePath().toLower(), f->category());
+                }
             });
 
             const SharedFileList::ShareRules rules = theApp.sharedFileList->shareRules();
@@ -4786,6 +4778,8 @@ void IpcClientHandler::handleBrowseDirectory(const IpcMessage& msg)
                     {QStringLiteral("containerActual"),   row.check.actual},
                 };
                 insertSharedFileOrigin(file, row.path, QByteArray::fromHex(hash.toLatin1()));
+                if (const uint32 category = categoryByPath.value(row.path.toLower()))
+                    file.insert(QStringLiteral("category"), static_cast<qint64>(category));
                 files.append(file);
             }
             self->sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(files)));
@@ -5965,6 +5959,12 @@ bool IpcClientHandler::applyPreferenceB(const QString& key, const QCborValue& va
         thePrefs.setPowerShareKeywords(val.toString());
     else if (key == QStringLiteral("powerShareSlotPercent"))
         thePrefs.setPowerShareSlotPercent(static_cast<uint32>(val.toInteger()));
+    else if (key == QStringLiteral("completionCommandEnabled"))
+        thePrefs.setCompletionCommandEnabled(val.toBool());
+    else if (key == QStringLiteral("completionCommand"))
+        thePrefs.setCompletionCommand(val.toString());
+    else if (key == QStringLiteral("completionCommandNetworks"))
+        thePrefs.setCompletionCommandNetworks(static_cast<uint32>(val.toInteger()));
     else if (key == QStringLiteral("uploadUnderfillSlots"))
         thePrefs.setUploadUnderfillSlots(val.toBool());
     else if (key == QStringLiteral("rememberUploadQueue"))
@@ -6164,6 +6164,10 @@ bool IpcClientHandler::applyPreferenceC(const QString& key, const QCborValue& va
         thePrefs.setShowStatusBarSessionTotals(val.toBool());
     else if (key == QStringLiteral("showCatTabInfos"))
         thePrefs.setShowCatTabInfos(val.toBool());
+    else if (key == QStringLiteral("categoryTabLimit"))
+        thePrefs.setCategoryTabLimit(static_cast<int>(val.toInteger()));
+    else if (key == QStringLiteral("categoryListGroups"))
+        thePrefs.setCategoryListGroups(val.toBool());
     else if (key == QStringLiteral("autoRemoveFinishedDownloads"))
         thePrefs.setAutoRemoveFinishedDownloads(val.toBool());
     else if (key == QStringLiteral("showTransToolbar"))
@@ -7828,11 +7832,23 @@ ops::Status IpcClientHandler::storeCategories(const QCborArray& incoming)
     //    as it runs.
     if (theApp.downloadQueue)
         theApp.downloadQueue->remapCategories(oldToNew);
+    // the complete files; one still in the queue was just done
+    if (theApp.knownFileList) {
+        QSet<const KnownFile*> queued;
+        if (theApp.downloadQueue)
+            for (const PartFile* f : theApp.downloadQueue->files())
+                queued.insert(f);
+        theApp.knownFileList->remapCategories(oldToNew, [&](const KnownFile* f) { return queued.contains(f); });
+    }
+    LandedCategories::instance().remap(oldToNew);
     if (usenet::theUsenetSession)
         usenet::theUsenetSession->remapCategories(oldToNew);
     remapFeedCategories(oldToNew);
     // and the torrents (BT/categories.json while the engine is off)
     BtBridge::remapCategories(oldToNew);
+    // ed3k files, their folders and the hoster items
+    Ed3kDownloadsBridge::remapCategories(oldToNew);
+    Ed3kHosterBridge::remapCategories(oldToNew);
 
     thePrefs.setCategories(categories);
 

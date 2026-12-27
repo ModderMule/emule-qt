@@ -32,6 +32,7 @@ class KnownFile;
 
 class BandwidthCoordinator;
 class ScheduleNetworkBridge;
+class CompletionRunner;
 class UsenetRetryGrabber;
 class CoreSession;
 class IpcListenWatch;
@@ -185,7 +186,13 @@ private:
     /// What the torrents and landed lists say of @p path.
     [[nodiscard]] SharedFileOrigins::Origins originsOfPath(const QString& path) const;
     /// Remembers the origins of a shared file by its hash.
-    void noteSharedOrigin(const KnownFile* file);
+    void noteSharedOrigin(KnownFile* file);
+    /// The category of the torrent or landed download behind @p path, 0 = none. A landed
+    /// one is handed out once.
+    [[nodiscard]] int takeCategoryOfPath(const QString& path) const;
+    /// A download put @p paths into place: the shared files there, now or once hashed, get
+    /// its category unless they had one.
+    void noteLandedCategory(const QStringList& paths, int category);
     /// The same for the shared files under @p pathKeys; refreshes their rows.
     void noteSharedOriginsOf(const QSet<QString>& pathKeys);
     /// Landed files kept out of eD2K (hoster/Usenet share switch off) to Ed3kShared for their
@@ -416,6 +423,7 @@ private:
     /// eD2K/Usenet/BitTorrent share of the global limits; after both sessions
     std::unique_ptr<BandwidthCoordinator> m_bandwidth;
     std::unique_ptr<ScheduleNetworkBridge> m_scheduleNetwork;
+    std::unique_ptr<CompletionRunner> m_completionRunner;   ///< Options > Automation
     std::unique_ptr<indexer::IndexerSearchList> m_indexerSearches;
     std::unique_ptr<indexer::IndexerFeedList> m_indexerFeeds;
     /// Replacement NZB for a failed indexer job (usenetRetryOtherNzb)

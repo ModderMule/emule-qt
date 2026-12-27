@@ -1810,6 +1810,15 @@ HashingThread* SharedFileList::workerFor(const QString& volume)
     if (const auto it = m_workerOfVolume.constFind(volume); it != m_workerOfVolume.constEnd())
         return *it;
 
+    // volumes of one drive (partitions, shares of one NAS) have one worker
+    QString drive = UploadDiskIOThread::driveOf(volume);
+    if (drive.isEmpty())
+        drive = volume;
+    if (const auto it = m_workerOfDrive.constFind(drive); it != m_workerOfDrive.constEnd()) {
+        m_workerOfVolume.insert(volume, *it);
+        return *it;
+    }
+
     HashingThread* worker = nullptr;
     if (static_cast<int>(m_hashWorkers.size()) < kMaxHashWorkers) {
         worker = new HashingThread(this);
@@ -1831,6 +1840,7 @@ HashingThread* SharedFileList::workerFor(const QString& volume)
         worker = m_hashWorkers[qHash(volume) % m_hashWorkers.size()];
     }
     m_workerOfVolume.insert(volume, worker);
+    m_workerOfDrive.insert(drive, worker);
     return worker;
 }
 
@@ -3182,6 +3192,7 @@ void SharedFileList::replaceSharedRecord(KnownFile* old, KnownFile* fresh)
     // The user's settings follow the file, whatever its content is now
     fresh->setUpPriorityFromTag(old->upPriorityTagValue());
     fresh->setPowerShareOverride(old->powerShareOverride());
+    fresh->setCategory(old->category());
     if (fresh->isAutoUpPriority())
         fresh->updateAutoUpPriority();
     if (!md4equ(fresh->fileHash(), old->fileHash())) {

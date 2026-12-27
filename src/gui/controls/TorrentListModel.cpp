@@ -152,6 +152,7 @@ TorrentRow torrentRowFromCbor(const QCborMap& m)
     r.progress = m.value(QLatin1StringView("progress")).toDouble();
     r.moveProgress = m.value(QLatin1StringView("moveProgress")).toDouble(-1);
     r.category = std::max(0, i32("category"));
+    r.tracker = m.value(QStringLiteral("tracker")).toString();
     r.rateDown = i64("rateDown");
     r.rateUp = i64("rateUp");
     r.peers = i32("peers");
@@ -374,6 +375,7 @@ QVariant TorrentListModel::headerData(int section, Qt::Orientation orientation, 
     case ColDownloaded: return tr("Downloaded");
     case ColNetworks:  return tr("Networks");
     case ColCategory:  return tr("Category");
+    case ColTracker:   return tr("Tracker");
     default:           return {};
     }
 }
@@ -672,6 +674,7 @@ QVariant TorrentListModel::displayData(const TorrentRow& r, int column) const
         if (r.category <= 0)
             return QString();
         return r.category < m_categoryNames.size() ? m_categoryNames.at(r.category) : QString::number(r.category);
+    case ColTracker:         return r.tracker;
     default:
         return {};
     }
@@ -705,6 +708,7 @@ QVariant TorrentListModel::sortData(const TorrentRow& r, int column) const
     case ColDownloaded:      return QVariant::fromValue(r.downloaded);
     case ColNetworks:        return transferNetsText(torrentNetworks(r));
     case ColCategory:        return r.category;   // the user's tab order, as Transfers
+    case ColTracker:         return r.tracker;
     default:           return {};
     }
 }

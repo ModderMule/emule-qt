@@ -1245,6 +1245,39 @@ void Ed3kHosterJoin::setPackagePriority(quint32 packageId, int priority)
         save();
 }
 
+bool Ed3kHosterJoin::setCategory(quint32 id, int category)
+{
+    Entry* e = find(id);
+    if (!e || e->item.retired)
+        return false;
+    category = std::max(0, category);
+    if (e->item.category == category)
+        return true;
+    e->item.category = category;
+    e->metDirty = true;
+    changed(*e);
+    save();
+    return true;
+}
+
+void Ed3kHosterJoin::remapCategories(const QHash<uint32, uint32>& oldToNew)
+{
+    if (m_scanRunning || !m_scannedOnce)
+        m_categoryRemaps.steps << oldToNew;
+    bool any = false;
+    for (auto& [id, e] : m_items) {
+        const int to = remapCategoryIndex(e->item.category, oldToNew);
+        if (to == e->item.category)
+            continue;
+        e->item.category = to;
+        e->metDirty = true;
+        changed(*e);
+        any = true;
+    }
+    if (any)
+        save();
+}
+
 void Ed3kHosterJoin::setFind(quint32 id, int find)
 {
     Entry* e = this->find(id);
@@ -4904,6 +4937,8 @@ void Ed3kHosterJoin::finishMoved(Entry& e, const QString& to, bool archive, bool
             publishShared(e);
         published({to});
     }
+    if (!archive)
+        emit downloadFinished(e.item.id, {to});   // last: a listener may change the list
 }
 
 bool Ed3kHosterJoin::checkHash(Entry& e)
@@ -6103,6 +6138,8 @@ void Ed3kHosterJoin::scanTempDirs()
             break;
     }
     m_hadIndex = true;
+    m_scannedOnce = true;
+    m_categoryRemaps.steps.clear();
 }
 
 void Ed3kHosterJoin::launchScan()
@@ -6173,6 +6210,8 @@ void Ed3kHosterJoin::scanBatchDone(bool last)
     m_hadIndex = true;
     savePendingIndex();   // all taken up now: the next start knows whose each .met is
     m_scanRunning = false;
+    m_scannedOnce = true;
+    m_categoryRemaps.steps.clear();   // a scan again skips what this one read
     if (std::exchange(m_scanAgain, false))
         launchScan();
 }
@@ -6286,6 +6325,10 @@ bool Ed3kHosterJoin::takeUp(const QString& metPath, std::unique_ptr<Entry> e, Ta
     }
     known.keys.insert(e->key);
     it.id = m_nextId++;
+    if (const int to = m_categoryRemaps.apply(it.category); to != it.category) {
+        it.category = to;
+        e->metDirty = true;
+    }
     if (it.state != State::Failed)
         known.urls.insert(it.url, it.id);
     // a package by its name: the one of that name here, else a new one
@@ -6501,6 +6544,8 @@ QJsonObject Ed3kHosterJoin::toJson(const Entry& e) const
         o.insert(QStringLiteral("find"), it.find);
     if (it.packageId != 0 && it.packageFind != 0)
         o.insert(QStringLiteral("pkgFind"), it.packageFind);
+    if (it.category != 0)
+        o.insert(QStringLiteral("category"), it.category);
     if (!it.destDir.isEmpty())
         o.insert(QStringLiteral("destDir"), it.destDir);
     if (!it.passwords.isEmpty())
@@ -6554,6 +6599,7 @@ void Ed3kHosterJoin::fromJson(const QJsonObject& o, Entry& e)
     it.packagePriority = std::clamp(o.value(QStringLiteral("pkgPrio")).toInt(), kMinPriority, kMaxPriority);
     it.find = std::clamp(o.value(QStringLiteral("find")).toInt(), -1, 1);
     it.packageFind = std::clamp(o.value(QStringLiteral("pkgFind")).toInt(), -1, 1);
+    it.category = std::max(0, o.value(QStringLiteral("category")).toInt());
     it.destDir = o.value(QStringLiteral("destDir")).toString();
     it.metaRelease = o.value(QStringLiteral("metaRelease")).toString();
     for (const QJsonValue& pw : o.value(QStringLiteral("passwords")).toArray())
@@ -7083,6 +7129,7 @@ void Ed3kHosterJoin::unpackEnded(const HosterUnpackResult& r, const QString& gon
     const bool later = !r.ok && !r.passwordRequired && std::exchange(m_unpackUnsure, false);
     bool held = false;   // a volume bought through proxies and not proven (proxy.md §6.3)
     QSet<quint32> packages;
+    quint32 first = 0;   // the set's first item
     for (auto& [id, ep] : m_items) {
         Entry& e = *ep;
         if (e.item.state != State::Complete || e.item.reason != Reason::Unpacking
@@ -7090,6 +7137,8 @@ void Ed3kHosterJoin::unpackEnded(const HosterUnpackResult& r, const QString& gon
             || Ed3kHosterUnpack::setKey(QFileInfo(e.item.file).fileName()) != key)
             continue;
         packages.insert(e.item.packageId);
+        if (first == 0)
+            first = id;
         if (gone.isEmpty()) {
             e.extractNow = 0;
             e.unpackedTo.clear();
@@ -7140,6 +7189,8 @@ void Ed3kHosterJoin::unpackEnded(const HosterUnpackResult& r, const QString& gon
     if (!held)
         published(r.files);
     queueUnpacks();
+    if (r.ok && first != 0)
+        emit downloadFinished(first, r.files);
 }
 
 void Ed3kHosterJoin::dropVolumes(const QString& dir, const QStringList& volumes)

@@ -182,7 +182,7 @@ bool scratchGone(const UsenetFileState& st)
     if (st.written.isEmpty() && !st.finalized)
         return false;
     const QString& path = !st.finalPath.isEmpty() ? st.finalPath : st.tempPath;
-    return !path.isEmpty() && !QFileInfo::exists(path);
+    return !path.isEmpty() && !cachedFileExists(path);   // asked at each poll of a player
 }
 
 constexpr int kStopWaitMs = 5000;
@@ -3861,16 +3861,19 @@ bool UsenetQueue::streamFromExtraction(ItemRuntime& rt, int fileIndex, int entry
     qint64 readable = entry->bytesReadable;
     bool complete = entry->finished;
 
-    if (!QFileInfo::exists(path)) {
+    // staging moves it any moment: a short memory
+    constexpr qint64 kFreshMs = 1000;
+    if (!cachedFileExists(path, kFreshMs)) {
         // Staging renamed it into the incoming directory, flattened to its base
         // name. Following it there is what keeps playback alive across the
         // moment the download finishes.
-        const QFileInfo published(QDir(thePrefs.usenetDirForCategory(rt.item->category))
-                                      .filePath(QFileInfo(entry->path).fileName()));
-        if (!published.exists())
+        const QString published = QFileInfo(QDir(thePrefs.usenetDirForCategory(rt.item->category))
+                                                .filePath(QFileInfo(entry->path).fileName())).absoluteFilePath();
+        const qint64 size = cachedFileSize(published, kFreshMs).value_or(-1);
+        if (size < 0)
             return true;
-        path = published.absoluteFilePath();
-        readable = published.size();
+        path = published;
+        readable = size;
         complete = true;
     } else if (run->closing) {
         return true;   // a repair is about to discard it, or staging to move it
@@ -4074,7 +4077,7 @@ bool UsenetQueue::streamFromEncryptedPreview(ItemRuntime& rt, int fileIndex, Str
     // and a player that gets one does not come back.
     if (run.bytes <= 0 || run.memberSize <= 0 || run.member.isEmpty())
         return true;
-    if (!QFileInfo::exists(run.path))
+    if (!cachedFileExists(run.path))
         return true;
 
     info.fileName = QFileInfo(run.member).fileName();

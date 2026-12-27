@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QMutex>
 #include <QRandomGenerator>
 #include <QSet>
 #include <QThreadPool>
@@ -79,6 +80,8 @@ QString makeFolder()
     if (temp.isEmpty())
         return {};
     QDir dir(temp);
+    static QMutex s_mutex;   // a folder made meanwhile must not look like an old one
+    QMutexLocker locker(&s_mutex);
     static bool s_swept = false;
     if (!s_swept) {
         s_swept = true;

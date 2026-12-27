@@ -55,7 +55,8 @@ QList<MountEntry> mountEntries()
     for (int i = 0; i < got; ++i) {
         const struct statfs& m = buf[std::size_t(i)];
         out.append({QFile::decodeName(m.f_mntonname), QByteArray(m.f_mntfromname),
-                    QByteArray(m.f_fstypename), std::uint64_t(m.f_flags)});
+                    QByteArray(m.f_fstypename), std::uint64_t(m.f_flags),
+                    std::uint64_t(m.f_blocks) * std::uint64_t(m.f_bsize)});
     }
     return out;
 }
@@ -113,7 +114,9 @@ QList<MountPoint> mountPoints()
         }
     }
 #endif
-    std::ranges::sort(points, [](const MountPoint& a, const MountPoint& b) { return a.path.size() > b.path.size(); });
+    // of two at one path the later one covers the other (autofs below the real share)
+    std::ranges::reverse(points);
+    std::ranges::stable_sort(points, [](const MountPoint& a, const MountPoint& b) { return a.path.size() > b.path.size(); });
     cached = points;
     readAt.start();
     return cached;
@@ -416,9 +419,10 @@ bool onMainThread()
 }
 
 /// Last answer of @p probe for @p key, remembered @p maxAgeMs and refreshed on the
-/// pool; nothing before the first. For the main thread.
+/// pool; nothing before the first. @p ageMs: how old it is. For the main thread.
 template <class T, class Probe>
-std::optional<T> cachedAnswer(DiskAnswers<T>& cache, const QString& key, qint64 maxAgeMs, Probe probe)
+std::optional<T> cachedAnswer(DiskAnswers<T>& cache, const QString& key, qint64 maxAgeMs, Probe probe,
+                              qint64* ageMs = nullptr)
 {
     QMutexLocker locker(&cache.mutex);
     auto& e = cache.map[key];
@@ -434,6 +438,8 @@ std::optional<T> cachedAnswer(DiskAnswers<T>& cache, const QString& key, qint64 
             done.running = false;
         });
     }
+    if (ageMs && e.known)
+        *ageMs = QDateTime::currentMSecsSinceEpoch() - e.atMs;
     return e.known ? std::optional<T>(std::in_place, e.value) : std::nullopt;
 }
 
@@ -445,6 +451,8 @@ bool askDirectly(const QString& path)
 }
 
 constexpr qint64 kDiskAnswerMs = 15'000;
+constexpr qint64 kFileGoneMs = 2'000;
+constexpr qint64 kFileSizeMs = 60'000;
 
 } // namespace
 
@@ -460,6 +468,33 @@ bool cachedDirExists(const QString& dir)
     // taken as there until the first answer
     return cachedAnswer(*cache, key, kDiskAnswerMs, [](const QString& d) { return QDir(d).exists(); })
         .value_or(true);
+}
+
+std::optional<qint64> cachedFileSize(const QString& path, qint64 maxAgeMs)
+{
+    if (path.isEmpty())
+        return -1;
+    const auto probe = [](const QString& p) {
+        const QFileInfo fi(p);
+        return fi.exists() ? fi.size() : qint64(-1);
+    };
+    const QString key = QDir::cleanPath(path);
+    if (askDirectly(key))
+        return probe(key);
+    static auto* cache = new DiskAnswers<qint64>;   // leaked, as above
+    qint64 ageMs = 0;
+    const auto size = cachedAnswer(*cache, key, maxAgeMs, probe, &ageMs);
+    if (!size || *size >= 0)
+        return ageMs < kFileSizeMs ? size : std::nullopt;
+    if (ageMs < kFileGoneMs)
+        return size;
+    (void)cachedAnswer(*cache, key, kFileGoneMs, probe);
+    return std::nullopt;
+}
+
+bool cachedFileExists(const QString& path, qint64 maxAgeMs)
+{
+    return cachedFileSize(path, maxAgeMs).value_or(0) >= 0;
 }
 
 CachedFreeSpace cachedFreeDiskSpace(const QString& path)

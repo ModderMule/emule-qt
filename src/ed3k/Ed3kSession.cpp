@@ -446,6 +446,18 @@ int Ed3kSession::portTestSeen(std::uint64_t nonce)
     return seen ? int(*seen) : 0;
 }
 
+bool Ed3kSession::recheckReach()
+{
+    if (!m_engine)
+        return false;
+    if (auto ok = m_engine->recheckReach(now()); !ok) {
+        logEd3kWarning(QStringLiteral("ed3k: firewall recheck not started (error %1)").arg(errorName(ok.error())));
+        return false;
+    }
+    logEd3k(QStringLiteral("ed3k: firewall recheck, testing reachability again"));
+    return true;
+}
+
 QString Ed3kSession::nodeIdHex() const
 {
     const auto id = nodeId();

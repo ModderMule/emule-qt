@@ -72,8 +72,8 @@ namespace eMule {
 // ===========================================================================
 
 PartFile::PartFile(uint32 category)
-    : m_category(category)
 {
+    m_category = category;
     initPartFile();
 }
 

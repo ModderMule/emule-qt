@@ -716,7 +716,6 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
                  argStr(sourcesText(d)),
                  argStr(d.requests), argStr(d.acceptedRequests),
                  argStr(formatByteSize(d.upTransferred)));
-        tip += extra;
         if (d.isNetworkJob())
             tip += u'\n' + (d.networkMode ? tr("Network:\t%1 (single transfer mode)") : tr("Network:\t%1"))
                                .arg(networkName(ed3kJoinOf(d.ed3kNetwork)));
@@ -728,6 +727,7 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         // hops.md §1: HTTP sources left out while hiding
         if (d.ed3kWebDropped > 0)
             tip += u'\n' + tr("HTTP sources:") + QStringLiteral("\n  ") + ed3kWebDroppedText(d.ed3kWebDropped);
+        tip += extra;   // own paragraph, after all the fact lines
         // Only when there is something to say: a clean file needs no extra lines
         if (!d.fakeReasons.isEmpty())
             tip += QStringLiteral("\n\n") + confidenceTooltip(d.confidence, d.fakeScore, d.fakeReasons);

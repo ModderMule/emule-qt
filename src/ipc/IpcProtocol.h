@@ -135,6 +135,7 @@ enum class IpcMsgType : int {
     /// [limit?] → [ok, {total, rows: [{path, size, done, state}]}] — files being hashed,
     /// read ones first; state 0 reading, 1 handed to a worker, 2 waiting, 3 full rehash
     GetHashingFiles      = 166,
+    SetSharedFileCategory = 167, ///< [hash: string, category: int] — 0 = none; shared and part files
     GetFriends           = 170,
     AddFriend            = 171,  ///< [hash, name, ip, port, addr: string] — addr wins if set
     RemoveFriend         = 172,  ///< [hash, addr: string, port] — addr+port when hash empty
@@ -1199,6 +1200,9 @@ enum class IpcMsgType : int {
     /// [id] -> [ok, as GetKadIncomingGraph; ids are routing ids, `node` the node ID] — one
     /// request for the incoming search graph
     GetEd3kKadIncomingGraph = 1207,
+    /// [] -> [ok] — reach tests of both families now ("Recheck Firewall" of the ed3k page), the
+    /// port mapping too; natChecking of GetEd3kStatus shows them
+    RecheckEd3kFirewall     = 1227,
     /// [] -> [ok, {text (decline.txt), running, loaded: {roots, ed2k, keys, kinds, keywords},
     /// invalid: [line], dropped, urls: [url], urlStatus: [{url, fetchedAt, triedAt, error,
     /// entries, fetching}]}] — §10.3 declined records (declined-records.md); loaded: what
@@ -1269,7 +1273,9 @@ enum class IpcMsgType : int {
 
     // -- remote streaming + pairing (1230-1239): daemon/IpcStreamBridge.cpp. File bytes over the
     // IPC link itself, so a phone (qDonkey) needs no second port. id: 32 hex (eD2K hash of a
-    // download or shared file), 64 hex (ed3k download root) or CreateArchivePreview's. Stateless: no open/close.
+    // download or shared file), 64 hex (root of an ed3k download, or of a file being uploaded),
+    // CreateArchivePreview's, or the `root` of a finished job of another network whose row says
+    // `readable` (its largest file; StatStream names it). Stateless: no open/close.
     // Failure: [false, {error: string}].
     /// [id] -> [ok, {name, size, complete, seekable (downloadSeeking on and unfinished)}]
     StatStream              = 1230,
@@ -1283,6 +1289,11 @@ enum class IpcMsgType : int {
     /// pairLink (open ed3k:friend link, a credential: finds the core in Kad)}] —
     /// pairing code for a phone (Ed3kTunnelBridge, libs/qDonkey/docs/ed3k-tunnel.md)
     GetIpcIdentity          = 1232,
+    /// [] -> [ok, {enabled (web interface on), port, https, listen (its address, empty: all),
+    /// hosts [address: LAN, then public], id, secret}] — the web interface for a phone's browser:
+    /// GET /ui/hello?id=<id>&n=<nonce> answers HMAC-SHA256(secret, "emuleqt-web" || nonce) in hex, so the
+    /// phone knows its core; /?ticket=<id>.<secret> signs in, once, within 2 min
+    GetWebAccess            = 1273,
     /// [node id hex, name (empty: kept or "Phone N"), node key hex?] -> [ok] — a phone paired
     /// on the LAN may use the ed3k tunnel; with the key it becomes an ed3k friend
     RegisterTunnelPeer      = 1233,
@@ -1514,8 +1525,9 @@ enum class IpcMsgType : int {
     ///   is here; until then title is the link's)}], invites: [{id, room,
     ///   title, author, authorId, nick, sent, key}] (open private chat invites), privateMessages}]
     GetEd3kRooms            = 1120,
-    /// [room] -> [ok, posts: [{id, author, authorId, nick, moderator, sent, text, replyTo,
-    ///   edited, retracted (room.md §2.8, only when true)}]]
+    /// [room, since?] -> [ok, posts: [{id, author, authorId, nick, moderator, sent, text, replyTo,
+    ///   edited, retracted (room.md §2.8, only when true)}]]; since: only posts with `sent` from
+    ///   then on (Unix seconds)
     GetEd3kRoomPosts        = 1121,
     /// [title, about, flags (ED3K_ROOM_PRIVATE 1, _CLOSED 2, _MODERATED 4), nick] -> [ok, {room, link}]
     CreateEd3kRoom          = 1122,

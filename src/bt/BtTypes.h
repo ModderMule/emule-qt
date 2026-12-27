@@ -263,6 +263,8 @@ struct BtTorrentRow {
     double moveProgress = -1;
     /// download category (Preferences::categories() index), 0 = none; set by BtSession::torrents()/torrent()
     int category = 0;
+    /// announce URL of the tracker that answered last, else the first one; empty: none (Tracker column)
+    QString tracker;
 };
 
 /// Every wanted byte is there (seeding, finished, or all done).

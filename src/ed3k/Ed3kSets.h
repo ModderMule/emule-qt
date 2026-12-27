@@ -65,6 +65,7 @@
 #include "Ed3kSetManifest.h"
 
 #include <QByteArray>
+#include <QHash>
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -211,6 +212,8 @@ public:
     void leaveOut(std::uint32_t id, const ::ed3k::Root& root);
     /// For the members to come (the running ones are the caller's).
     bool setCategory(std::uint32_t id, int category);
+    /// The category list was reordered or trimmed (remapCategoryIndex)
+    void remapCategories(const QHash<std::uint32_t, std::uint32_t>& oldToNew);
     bool setPriority(std::uint32_t id, int priority);
     /// Manifests fetched for a look (a search row's file list).
     [[nodiscard]] Ed3kManifestFiles& manifests() const { return *m_files; }

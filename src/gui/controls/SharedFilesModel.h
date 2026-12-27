@@ -71,7 +71,7 @@ struct SharedFileRow {
     QString filePath;           // full path
     QString ed2kLink;
     bool    isPartFile = false;
-    int     category = 0;       ///< part files only
+    int     category = 0;       ///< 0 = none
     int     uploadingClients = 0;
     int     queuedClients = 0;
     int     partCount = 0;
@@ -147,6 +147,8 @@ public:
         ColServerComplete,
         ColKadSources,
         ColEd3kSources,
+        // The file's download category, "Show more controls" only
+        ColCategory,
         ColCount
     };
 
@@ -181,6 +183,9 @@ public:
     /// Drop the rows of @p hexHashes, at once. Reset: most of the list went, the view
     /// lost its selection.
     Removal removeFiles(const QStringList& hexHashes);
+
+    /// Titles of the Category column, by index (CategoryTabBar::categoryNames()).
+    void setCategoryNames(QStringList names);
 
     void clear();
 
@@ -228,6 +233,10 @@ private:
     [[nodiscard]] qsizetype countRows(const std::function<bool(const QString&)>& leaves) const;
     void dropRows(const std::function<bool(const QString&)>& leaves, qsizetype leaving);
 
+    /// Category column: empty for none, "Cat 7" for one the list does not have
+    [[nodiscard]] QString categoryText(int category) const;
+
+    QStringList m_categoryNames;
     bool m_browseMode = false;
     /// keyOf(hash) -> row. Rows without a hash (browse mode) are not in it.
     mutable QHash<QString, int> m_rowOf;
@@ -279,6 +288,12 @@ public:
     /// @p column, a "-token" must not. Applied on top of the folder filter.
     void setTextFilter(const QStringList& tokens, int column);
 
+    /// Files of one category; 0 = all. By membership: a category's view filter is about
+    /// downloads. On top of the folder and text filters, the network counts follow it.
+    void setCategoryFilter(int category);
+    /// Files listed in @p category (0 = all), whatever the filters.
+    [[nodiscard]] int rowsInCategory(int category) const;
+
     /// Applied on top of the folder and text filters.
     void setNetworkFilter(NetworkFilter filter);
     [[nodiscard]] static QString networkFilterName(NetworkFilter filter);
@@ -294,10 +309,11 @@ protected:
     [[nodiscard]] bool lessThan(const QModelIndex& left, const QModelIndex& right) const override;
 
 private:
-    /// Folder and text filters, without the network.
+    /// Folder, text and category filters, without the network.
     [[nodiscard]] bool acceptsFolderAndText(const SharedFilesModel& model, int sourceRow) const;
 
     NetworkFilter m_network = AllNetworks;
+    int m_category = 0;
     SharedFilterType m_filterType = SharedFilterType::AllShared;
     /// @p dir is the filter's folder (or below it, withSubdirs).
     [[nodiscard]] bool dirMatches(const QString& dir) const;

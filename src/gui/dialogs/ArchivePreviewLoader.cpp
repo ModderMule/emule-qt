@@ -199,11 +199,20 @@ void ArchivePreviewLoader::request(bool scan)
         if (!scan) {
             const ArchiveSource source = ArchiveSource::fromCbor(reply);
             const auto named = [](const ArchiveVolume& v) { return !v.path.isEmpty(); };
-            const auto here = [](const ArchiveVolume& v) { return !v.path.isEmpty() && QFileInfo::exists(v.path); };
-            if (!source.skipped && std::ranges::any_of(source.volumes, named)
-                && std::ranges::none_of(source.volumes, here)) {
-                self->m_notHere = true;
-                self->request(true);
+            if (!source.skipped && std::ranges::any_of(source.volumes, named)) {
+                QStringList paths;
+                for (const ArchiveVolume& v : source.volumes)
+                    paths << v.path;
+                findLocalFile(self, paths, [self, kind, id, index, reply](const QString& found) {
+                    if (self->m_kind != kind || self->m_id != id || self->m_index != index)
+                        return;
+                    if (!found.isEmpty()) {
+                        self->apply(reply);
+                        return;
+                    }
+                    self->m_notHere = true;
+                    self->request(true);
+                });
                 return;
             }
         }

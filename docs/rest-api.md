@@ -131,8 +131,8 @@ and on each row of a torrent's file table.
 
 A network that is off answers `503`. `PATCH /shared/{hash}` renames a shared file, sets its
 upload priority, `powerShare` (`default` = as in the options, `off`, `on`, `auto`; complete files
-only) or your comment and rating; rows show `powerShare` and `powerShared` (in the PowerShare lane
-now). `POST /downloads/{hash}/move` moves an unfinished download to another temp folder.
+only), `category` (index of a download category, 0 = none) or your comment and rating; rows show
+`powerShare`, `powerShared` (in the PowerShare lane now) and `category`. `POST /downloads/{hash}/move` moves an unfinished download to another temp folder.
 
 Shared files, more:
 

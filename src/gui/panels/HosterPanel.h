@@ -31,6 +31,7 @@ class QDragMoveEvent;
 class QDropEvent;
 class QInputDialog;
 class QLabel;
+class QMenu;
 class QMimeData;
 class QTabWidget;
 class QTimer;
@@ -45,6 +46,7 @@ class IpcClient;
 class LinkGrabberPanel;
 class HosterUploadsPanel;
 class PanelPoller;
+class CategoryTabBar;
 class FilterEdit;
 class ElidedLabel;
 class HighSpeedCreditsLabel;
@@ -127,7 +129,7 @@ public:
     /// Shows tab @p index of Downloads, Link Grabber, Uploads (--subtab); out of range: none.
     void switchToSubTab(int index);
     /// The daemon's stream token, for Preview (MainWindow::setStreamToken).
-    void setStreamToken(const QString& token) { m_streamToken = token; }
+    void setStreamToken(const QString& token);
     /// Selects item @p id in the Downloads tab (Details of its row in Transfers).
     void showItem(qint64 id);
     /// Plays the video or audio item through the daemon's stream (seeking: Options).
@@ -165,6 +167,7 @@ private:
     void renumber();
     void showContextMenu(const QPoint& pos);
     void act(const QString& op);
+    void sendOp(const QList<qint64>& ids, const QString& op);   ///< act() on these items
     /// HosterAction ops with a value (Priority, "Find links on ed3k") for @p packages and @p items
     /// (one request each).
     void sendValue(const QList<qint64>& packages, const QString& packageOp, const QList<qint64>& items,
@@ -197,6 +200,8 @@ private:
                                                          const QString& destDir, bool remember);
     /// Opens a complete item's folder.
     void openRow(QTreeWidgetItem* row);
+    /// @p folder in the file manager; a local core: only when @p needs is there, else told (@p name)
+    void openFolderOf(const QString& needs, const QString& folder, const QString& name);
     /// The core runs here: its paths can be checked on this disk
     [[nodiscard]] bool localCore() const;
     void copyLinks();
@@ -223,6 +228,12 @@ private:
     /// A package row shows while one of its items does.
     static void syncPackageVisibility(QTreeWidgetItem* row);
     void updateFilterCounts();
+    /// Whether the tab of @p category shows @p item, its view filter included.
+    [[nodiscard]] bool inCategory(const QCborMap& item, int category) const;
+    [[nodiscard]] int rowsInCategory(int category) const;
+    void populateCategoryMenu(QMenu* menu, int category);
+    /// The Category column of @p row; a package's when its items share one.
+    void setCategoryCell(QTreeWidgetItem* row, int category);
     /// What the pushes left to sum: the packages of m_bulkPackages, the counts, the proxy line.
     void updateSummaries();
     /// Sorted by Progress, Speed or Status: a push may move its row. One sort per burst then
@@ -246,6 +257,7 @@ private:
     QLabel* m_statusLabel = nullptr;
     StatusFilterBar* m_filterBar = nullptr;
     int m_filter = 0;
+    CategoryTabBar* m_categoryTabBar = nullptr;   ///< the categories of Transfers, Torrents and Usenet
     FilterEdit* m_textFilter = nullptr;   ///< #282: ext controls only
     QStringList m_textTokens;             ///< filter box tokens, matched on m_textColumn
     int m_textColumn = 0;

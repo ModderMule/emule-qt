@@ -5,9 +5,11 @@
 ///        before Preview, Open File or Open Folder would fail without a word.
 
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 
+class QObject;
 class QWidget;
 
 namespace eMule {
@@ -19,8 +21,19 @@ class IpcMessage;
 /// A small notice over @p anchor's window: @p name can't be found. Closes by itself or on a click.
 void showFileMissing(const QWidget* anchor, const QString& name);
 
-/// True when @p path exists on this machine; else showFileMissing() (@p name, else the path's).
-bool requireLocalFile(const QWidget* anchor, const QString& path, const QString& name = {});
+/// The first of @p paths there is on this machine goes to @p then, empty when none is. At once
+/// for local disks; on a network or external one looked for on a worker (a sleeping NAS must
+/// not freeze the window), dropped when @p context went meanwhile.
+void findLocalFile(const QObject* context, const QStringList& paths,
+                   std::function<void(const QString& found)> then);
+
+/// findLocalFile() for one: runs @p open when it is there, else showFileMissing() (@p name,
+/// else the path's).
+void whenLocalFile(const QWidget* anchor, const QString& path, const QString& name,
+                   std::function<void()> open);
+
+/// openLocalPath(); a small notice over @p anchor's window when no program opens it.
+void openLocal(const QWidget* anchor, const QString& path);
 
 /// An IPC error reply 404/410 (the core found no file on disk): the notice, and true
 bool showIfFileMissing(const QWidget* anchor, const Ipc::IpcMessage& resp, const QString& name);

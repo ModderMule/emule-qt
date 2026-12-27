@@ -202,6 +202,13 @@ using Kind = PrefSpec::Kind;
     t << flag("archiveRecursiveExtract", "Unpack archives found inside an unpacked archive too "
               "(Usenet and hoster downloads).");
     t << flag("useSaveLoadSources", "Save the sources of rare files and reload them at start.");
+    // runs a program: not set over REST/MCP
+    t << readOnly(flag("completionCommandEnabled", "Run completionCommand when a download completes."));
+    t << readOnly(text("completionCommand", 4096, "Program and arguments run for a finished download; %N name, %P network, "
+                       "%L category, %F content path, %R root path, %D save path, %C files, %Z bytes, %K ID, %T tracker or "
+                       "host, %I and %J info hashes, %M comment."));
+    t << readOnly(number("completionCommandNetworks", 0, 31, "", "Networks it runs for, added up: 1 eD2K, 2 ed3k, "
+                         "4 BitTorrent, 8 Usenet, 16 hoster."));
     t << text("incomingDir", 4096, "Directory completed downloads are moved to. Created when missing.");
 
     // --- Disk ---

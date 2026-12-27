@@ -263,6 +263,8 @@ box in the Add dialogs. Tab menu: view filter, Pause, Resume, Remove… (no Stop
 - `SetCategories` renumbers torrents with the other stores (`BtBridge::remapCategories`); engine off:
   the file is rewritten (`BtSession::remapCategoriesOnDisk`)
 - REST rows carry `category` (index)
+- category names match exactly in the Sonarr/Radarr bridge, as in qBittorrent (`tv-sonarr` is not
+  `TV-Sonarr`); an add whose category cannot be created (list full, 64) gets 409, not category none
 - Sonarr/Radarr bridge (`WebServerArr.cpp`, qBittorrent API v2): torrents listed next to the eD2K
   files, hash = v1 (v2 cut to 40 hex, qBittorrent's way); `add` takes real magnets and `.torrent`
   uploads with `category`/`savepath`; `delete`, `pause`/`resume`, `setCategory`, `recheck`,

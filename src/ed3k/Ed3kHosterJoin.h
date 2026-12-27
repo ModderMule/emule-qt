@@ -229,6 +229,8 @@ public:
         /// the folder of its files that is not available (disk unplugged), empty: there. Nothing
         /// is done with the item meanwhile; it goes on by itself once back. Not saved
         QString missing;
+        /// download category (Preferences::categories() index), 0 none: a label, the folder stays
+        int category = 0;
     };
 
     /// What a link check found. Values are sent over IPC: append only.
@@ -426,6 +428,9 @@ public:
     static constexpr int kMaxPriority = 3;    ///< JD's Priority.HIGHEST
     /// JD's link priority of @p id (clamped); started or running items keep going.
     void setPriority(quint32 id, int priority);
+    bool setCategory(quint32 id, int category);
+    /// The category list was reordered or trimmed (remapCategoryIndex)
+    void remapCategories(const QHash<uint32, uint32>& oldToNew);
     /// JD's package priority: its items at 0 follow it, items added to it later too.
     void setPackagePriority(quint32 packageId, int priority);
     /// "Find links on ed3k" of @p id alone: 1 on, -1 off, 0 as its package, else as the switch.
@@ -586,6 +591,9 @@ public:
 signals:
     void itemChanged(quint32 id);
     void itemRemoved(quint32 id);
+    /// A download is done: @p files landed (an archive set once unpacked: its files, one signal
+    /// for all volumes, @p id the first of them)
+    void downloadFinished(quint32 id, const QStringList& files);
     /// A puzzle for @p id (0: a check no item started). Answer with answerPuzzle(). No image but
     /// @p page: a captcha page that shows the response to paste. @p user: the login an account
     /// check needs it for.
@@ -1238,6 +1246,8 @@ private:
     StartState m_startState = StartState::None;
     bool m_scanRunning = false;
     bool m_scanAgain = false;   ///< asked while one ran
+    bool m_scannedOnce = false;
+    PendingCategoryRemaps m_categoryRemaps;   ///< for the .met files not read yet
     bool m_scanFull = false;    ///< the list filled during the scan: the rest left alone
     std::optional<TakenUp> m_scanKnown;   ///< per scan batch
     std::vector<quint32> m_scanStart;     ///< taken up in this batch, not started yet

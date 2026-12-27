@@ -767,6 +767,7 @@ private:
     static constexpr uint64 kColdStartBytes = 256ull * 1024 * 1024;
     std::vector<HashingThread*> m_hashWorkers;
     QHash<QString, HashingThread*> m_workerOfVolume;
+    QHash<QString, HashingThread*> m_workerOfDrive;
     QHash<QString, QString> m_volumeOfDir;
     /// Test seam: which volume a directory counts as (default: its mount point).
     std::function<QString(const QString&)> m_volumeKeyFn;

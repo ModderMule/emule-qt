@@ -1300,6 +1300,7 @@ void SearchPanel::requestCategories()
             if (value.isMap())
                 m_categoryTitles.append(value.toMap().value(QStringLiteral("title")).toString());
         }
+        m_categoryTitles = uniqueCategoryTitles(m_categoryTitles);
         updateCategoryTabs();
     });
 }

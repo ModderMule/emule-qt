@@ -152,6 +152,15 @@ public:
     // Auto-priority (adjusts priority based on uploading client count)
     void updateAutoUpPriority();
 
+    // Category
+    /// Index into Preferences::categories(), 0 = none. A complete file keeps the one it was
+    /// downloaded in (known.met); the user may file any shared file.
+    [[nodiscard]] uint32 category() const { return m_category; }
+    void setCategory(uint32 category);
+    /// The category of the download the file came from, unless it was ever given one (taken
+    /// out of it counts). True: taken. Tells nobody: callers may hold the share's lock.
+    bool adoptCategory(uint32 category);
+
     // PowerShare (transfer/PowerShare.h)
     /// PowerShareMode of this file, or kPowerShareDefault: as in the options.
     [[nodiscard]] int powerShareOverride() const { return m_powerShareOverride; }
@@ -427,6 +436,10 @@ protected:
         noteRowChanged();
     }
     [[nodiscard]] bool completeSourcesDue(time_t now) const { return now - m_completeSourcesTime > 0; }
+
+protected:
+    uint32 m_category = 0;
+    bool m_categorySet = false;   ///< given one before, 0 included: adoptCategory() keeps off
 
 private:
     /// createFromFile*: opens the file, checks it against @p scanned and takes its name,

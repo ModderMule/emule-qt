@@ -585,7 +585,8 @@ void tst_Ed3kBridge::theKadWindowSeesTheNode()
     };
     Ed3kBridge::setSession(nullptr);
     for (IpcMsgType t : {IpcMsgType::GetEd3kKadContacts, IpcMsgType::GetEd3kKadLookups, IpcMsgType::GetEd3kKadLookupGraph,
-                         IpcMsgType::ExportEd3kNodeList, IpcMsgType::FetchEd3kNodeLists}) {
+                         IpcMsgType::ExportEd3kNodeList, IpcMsgType::FetchEd3kNodeLists,
+                         IpcMsgType::RecheckEd3kFirewall}) {
         const IpcMessage none = ask(t, {0});
         QCOMPARE(none.type(), IpcMsgType::Result);
         QVERIFY(!none.fieldBool(0));
@@ -611,6 +612,8 @@ void tst_Ed3kBridge::theKadWindowSeesTheNode()
         QCOMPARE(c.value(QStringLiteral("family")).toInteger(), 4);
     }
     QVERIFY(sawB);
+    // the recheck is taken by a running node
+    QVERIFY(ask(IpcMsgType::RecheckEd3kFirewall).fieldBool(0));
     // the first contact's lookups, and the graph of one of them
     const IpcMessage lookups = ask(IpcMsgType::GetEd3kKadLookups);
     QVERIFY(lookups.fieldBool(0));

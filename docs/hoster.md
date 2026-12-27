@@ -54,7 +54,8 @@ Downloads from links at file hosters, verified under ed3k roots. Spec:
   `<temp>/<key>.hoster.part.met` (JSON: `format` `ed3k-hoster-met`, `v` 1, url, host, name,
   size, added, root, state, reason, mirrors, mirrorNo, pkgName, `have` runs, links). key = 16
   random hex, fixed for the item's life. No item id, no absolute path, no account data.
-- Disk work has one thread per drive (`UploadDiskIOThread::driveOf`, the mount table): block writes
+- Disk work has one thread per drive (`utils/DriveTable`, the mount table; partitions of one disk,
+  datasets of one ZFS pool and same-sized shares of one NAS are one drive): block writes
   (`BlockFileWriter`), ed3k upload and feed reads (`Ed3kDriveReads`, uploads first), whole-file checks
   (`HashReads::drivePool`). A stuck cloud mount holds up only its own files. State files (`.met`, `.hash`):
   8 threads per drive, small and latency bound on a mount.

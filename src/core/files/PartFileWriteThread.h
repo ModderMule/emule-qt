@@ -114,12 +114,13 @@ private slots:
 private:
     [[nodiscard]] static PartFileWriteResult execute(PartFileWriteJob& job);
 
-    /// One drive: a slow one does not hold up the others' writes. A file stays on its
-    /// drive, so its jobs run in order.
+    /// One drive: a slow one does not hold up the others' writes. A file keeps its lane
+    /// while a job of it is out, whatever the mount table says by then: they run in order.
     struct Lane {
         QString drive;
         std::deque<PartFileWriteJob> queue;
         quint64 runningToken = 0;
+        QString runningPath;
         QWaitCondition wake;                ///< work arrived / stop
         std::thread thread;
     };

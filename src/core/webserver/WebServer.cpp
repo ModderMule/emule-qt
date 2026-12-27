@@ -129,6 +129,9 @@ constexpr int kStreamWaitMs = 15000;
 /// costs more wake-ups than the scheduler it is waiting on.
 constexpr int kStreamPollMs = 250;
 
+/// How old the size of a file still growing may be (cachedFileSize)
+constexpr qint64 kSizeFreshMs = 1000;
+
 /// The same wait for an eD2K/ed3k/BitTorrent/hoster download with seeking on. Longer: a seek
 /// starts a part from scratch, and its first block comes from a peer that may
 /// first have to be asked.
@@ -205,18 +208,19 @@ QByteArray readPieces(const QList<UsenetStreamPiece>& pieces, qint64 from, qint6
     return data;
 }
 
-/// A file as it is on disk, holes read as zeros; not found when it is missing or empty
+/// A file as it is on disk, holes read as zeros; not found when it is missing or empty.
+/// Slow drive not heard from yet: found with nothing available, the caller polls again
 UsenetStreamSource wholeFileSource(const QString& path, const QString& fileName)
 {
     UsenetStreamSource src;
     if (path.isEmpty())
         return src;
-    const QFileInfo fi(path);
-    if (!fi.exists() || fi.size() <= 0)
+    const auto size = cachedFileSize(path);
+    if (size && *size <= 0)
         return src;
     src.found = true;
     src.fileName = fileName;
-    src.totalSize = fi.size();
+    src.totalSize = size.value_or(0);   // 0: a piece to the end of the file
     src.availableEnd = src.totalSize;
     src.pieces = {{path, 0, 0, src.totalSize}};
     return src;
@@ -943,6 +947,14 @@ QString WebServer::localHost() const
     return addr.toString();
 }
 
+std::pair<QByteArray, QByteArray> WebServer::issueLoginTicket()
+{
+    if (!isRunning() || !m_config.webUiEnabled || !m_sessionManager)
+        return {};
+    const auto t = m_sessionManager->issueTicket(QDateTime::currentMSecsSinceEpoch());
+    return {t.id, t.secret};
+}
+
 int WebServer::sessionCount() const
 {
     return m_sessionManager ? m_sessionManager->activeCount() : 0;
@@ -1010,6 +1022,17 @@ void WebServer::registerRoutes()
             [] { return webManifest(); });
         m_server->route(QStringLiteral("/ui/status"), QHttpServerRequest::Method::Get,
             [this](const QHttpServerRequest& req) { return handleUiStatus(req); });
+        m_server->route(QStringLiteral("/ui/hello"), QHttpServerRequest::Method::Get,
+            [this](const QHttpServerRequest& req) {
+                const QUrlQuery q(req.url());
+                const QByteArray proof = m_sessionManager
+                    ? m_sessionManager->ticketProof(q.queryItemValue(QStringLiteral("id")).toLatin1(),
+                                                    q.queryItemValue(QStringLiteral("n")).left(64).toLatin1(),
+                                                    QDateTime::currentMSecsSinceEpoch())
+                    : QByteArray();
+                return proof.isEmpty() ? QHttpServerResponse(QHttpServerResponse::StatusCode::NotFound)
+                                       : QHttpServerResponse(QByteArrayLiteral("text/plain"), proof);
+            });
         registerBridgeRoutes();
         m_server->route(QStringLiteral("/remotegui/script"), QHttpServerRequest::Method::Get,
             [this](const QHttpServerRequest& req) { return handleRemoteGuiScript(req); });
@@ -1290,7 +1313,7 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
             UsenetStreamSource src;
             PartFile* f = m_downloadQueue ? m_downloadQueue->fileByID(hashBytes.data()) : nullptr;
             // part file moved or deleted: 404, the GUI tells it
-            if (!f || !QFileInfo::exists(f->dataFilePath()))
+            if (!f || !cachedFileExists(f->dataFilePath()))
                 return src;
             const bool complete = f->status() == PartFileStatus::Complete;
             src.found = true;
@@ -1506,6 +1529,12 @@ void WebServer::serveWhenAvailable(PendingResponder responder,
             (*responder)->sendResponse(jsonError(406, now.notSeekableReason));
             return true;
         }
+        // sized from disk (planRange): the size may lag behind on a slow drive
+        if (!timedOut && now.pieces.size() == 1 && now.pieces.first().length <= 0 && now.availableEnd > wantStart) {
+            const auto onDisk = cachedFileSize(now.pieces.first().path, kSizeFreshMs);
+            if (!onDisk || (*onDisk >= 0 && *onDisk <= wantStart && onSlowVolume(now.pieces.first().path)))
+                return false;
+        }
         const bool pastEnd = now.totalSize > 0 && wantStart >= now.totalSize;
         if (now.availableEnd > wantStart || pastEnd) {
             streamWindow(**responder, now, probe, rangeHeader, waitMs, what, conn);
@@ -1650,7 +1679,7 @@ WebServer::PreviewWindow WebServer::planRange(const QList<UsenetStreamPiece>& pi
     w.pieces = piecesIn;
     const bool lengthFromDisk = w.pieces.size() == 1 && w.pieces.first().length <= 0;
     if (lengthFromDisk) {
-        const qint64 onDisk = QFileInfo(w.pieces.first().path).size();
+        const qint64 onDisk = cachedFileSize(w.pieces.first().path, kSizeFreshMs).value_or(0);
         w.pieces[0].length = qMax<qint64>(0, onDisk - w.pieces.first().fileOffset);
     }
 
@@ -3001,6 +3030,27 @@ QHttpServerResponse WebServer::handleLogin(const QHttpServerRequest& request, co
     return resp;
 }
 
+QHttpServerResponse WebServer::handleTicket(const QByteArray& ticket)
+{
+    const qsizetype dot = ticket.indexOf('.');
+    const QString session = dot > 0 ? m_sessionManager->loginByTicket(ticket.left(dot), ticket.mid(dot + 1),
+                                                                      QDateTime::currentMSecsSinceEpoch())
+                                    : QString();
+    if (session.isEmpty())
+        return loginPage({});   // used or too old: the password it is
+    // a page that goes on by itself, not a redirect: after a hop from another app the browser
+    // keeps the SameSite=Strict cookie at home
+    QHttpServerResponse resp(QByteArrayLiteral("text/html"),
+        QByteArrayLiteral("<!DOCTYPE html><html><head><meta http-equiv=\"refresh\" content=\"0;url=?w=transfer\">"
+                          "<title>eMule Qt</title></head><body></body></html>"));
+    QHttpHeaders hdrs = resp.headers();
+    hdrs.append(QHttpHeaders::WellKnownHeader::SetCookie, sessionCookie(session, isHttps()));
+    hdrs.append(QHttpHeaders::WellKnownHeader::CacheControl, QByteArrayLiteral("no-store"));
+    hdrs.append(QByteArrayLiteral("Referrer-Policy"), QByteArrayLiteral("no-referrer"));
+    resp.setHeaders(std::move(hdrs));
+    return resp;
+}
+
 // ---------------------------------------------------------------------------
 // Template web interface — Page dispatch
 // ---------------------------------------------------------------------------
@@ -3015,6 +3065,8 @@ QHttpServerResponse WebServer::handlePage(const QHttpServerRequest& request)
 
     const QUrlQuery query(request.url());
     const QString page = query.queryItemValue(QStringLiteral("w"));
+    if (query.hasQueryItem(QStringLiteral("ticket")))
+        return handleTicket(query.queryItemValue(QStringLiteral("ticket")).toLatin1());
 
     // The session comes from the cookie alone; an id in the URL is not one.
     const QString ses = webSession(request).id;

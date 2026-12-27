@@ -96,6 +96,14 @@ enum class AppDir {
 /// the first. Elsewhere asked at once. Any thread.
 [[nodiscard]] bool cachedDirExists(const QString& dir);
 
+/// Size of file @p path, -1 when it is not there; asked like cachedDirExists(), nothing until
+/// the first answer. A player polls it several times a second: refreshed every @p maxAgeMs,
+/// not used beyond a minute. "Gone" counts for 2 s only, a drive may come back.
+[[nodiscard]] std::optional<qint64> cachedFileSize(const QString& path, qint64 maxAgeMs = 15'000);
+
+/// cachedFileSize() as a yes or no: true while unknown.
+[[nodiscard]] bool cachedFileExists(const QString& path, qint64 maxAgeMs = 15'000);
+
 /// tryFreeDiskSpace() kept like cachedDirExists(); @c known false until the first answer.
 struct CachedFreeSpace {
     bool known = false;
@@ -154,6 +162,7 @@ struct MountEntry {
     QByteArray from;
     QByteArray fsType;
     std::uint64_t flags = 0;
+    std::uint64_t totalBytes = 0;   ///< as last told to the kernel, 0: not yet
 };
 /// The mount table, no disk asked. Any thread.
 [[nodiscard]] QList<MountEntry> mountEntries();

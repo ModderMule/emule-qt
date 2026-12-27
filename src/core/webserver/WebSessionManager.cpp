@@ -6,6 +6,7 @@
 
 #include "crypto/SecretCompare.h"
 
+#include <QMessageAuthenticationCode>
 #include <QRandomGenerator>
 
 #include <algorithm>
@@ -43,13 +44,47 @@ QString WebSessionManager::login(const QString& passwordHash,
         return {};
     }
 
-    WebSession session;
-    session.id = generateSessionId();
-    session.isAdmin = isAdmin;
-    session.lastAccess = QDateTime::currentDateTime();
+    return openSession(isAdmin);
+}
 
-    m_sessions.insert(session.id, session);
-    return session.id;
+WebSessionManager::Ticket WebSessionManager::issueTicket(qint64 nowMs)
+{
+    constexpr qsizetype kMax = 8;
+    purgeTickets(nowMs);
+    while (m_tickets.size() >= kMax)
+        m_tickets.removeFirst();
+    const auto random = [] {
+        QByteArray raw(16, Qt::Uninitialized);
+        QRandomGenerator::system()->fillRange(reinterpret_cast<quint32*>(raw.data()), raw.size() / 4);
+        return raw.toHex();
+    };
+    const Ticket ticket{random(), random(), nowMs + kTicketLifeMs};
+    m_tickets.append(ticket);
+    return ticket;
+}
+
+QString WebSessionManager::loginByTicket(const QByteArray& id, const QByteArray& secret, qint64 nowMs)
+{
+    purgeTickets(nowMs);
+    const auto it = std::ranges::find(m_tickets, id, &Ticket::id);
+    if (it == m_tickets.end())
+        return {};
+    // used up by a wrong secret too: no second guess
+    const bool right = constantTimeEquals(it->secret, secret);
+    m_tickets.erase(it);
+    if (!right)
+        return {};
+    purgeExpired();
+    return openSession(true);
+}
+
+QByteArray WebSessionManager::ticketProof(const QByteArray& id, const QByteArray& nonce, qint64 nowMs)
+{
+    purgeTickets(nowMs);
+    const auto it = std::ranges::find(m_tickets, id, &Ticket::id);
+    if (it == m_tickets.end())
+        return {};
+    return QMessageAuthenticationCode::hash(QByteArray("emuleqt-web" + nonce), it->secret, QCryptographicHash::Sha256).toHex();
 }
 
 bool WebSessionManager::isValid(const QString& sessionId)
@@ -177,6 +212,21 @@ void WebSessionManager::noteLoginFailure(const QString& client, qint64 nowMs)
 void WebSessionManager::noteLoginSuccess(const QString& client)
 {
     m_failedLogins.remove(client);
+}
+
+QString WebSessionManager::openSession(bool isAdmin)
+{
+    WebSession session;
+    session.id = generateSessionId();
+    session.isAdmin = isAdmin;
+    session.lastAccess = QDateTime::currentDateTime();
+    m_sessions.insert(session.id, session);
+    return session.id;
+}
+
+void WebSessionManager::purgeTickets(qint64 nowMs)
+{
+    m_tickets.removeIf([nowMs](const Ticket& t) { return t.untilMs <= nowMs; });
 }
 
 } // namespace eMule

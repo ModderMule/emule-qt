@@ -115,6 +115,7 @@ struct TorrentRow {
     double availability = -1; ///< copies in the swarm, -1 = unknown
     double moveProgress = -1; ///< 0..1 of a running move, -1 = unknown
     int category = 0;         ///< download category index, 0 = none
+    QString tracker;          ///< announce URL of the tracker in use
 
     /// shareRatio() (qBittorrent rule): -1 = none yet, -2 = infinite.
     [[nodiscard]] double ratio() const;
@@ -164,6 +165,7 @@ public:
         ColDownloaded,       ///< all time; hidden by default
         ColNetworks,         ///< #261: Public / I2P / ed3k icons
         ColCategory,         ///< the download category's name
+        ColTracker,          ///< the tracker in use, as announce URL
         ColCount
     };
 

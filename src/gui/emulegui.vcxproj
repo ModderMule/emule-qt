@@ -168,6 +168,7 @@
     <ClCompile Include="dialogs\AddFriendDialog.cpp" />
     <ClCompile Include="dialogs\IntegrationsPage.cpp" />
     <ClCompile Include="dialogs\UploadsPage.cpp" />
+    <ClCompile Include="dialogs\AutomationPage.cpp" />
     <ClCompile Include="dialogs\Ed3kHosterUploadDialog.cpp" />
     <ClCompile Include="dialogs\Ed3kHosterUploadPage.cpp" />
     <ClCompile Include="dialogs\CategoryDialog.cpp" />
@@ -533,6 +534,7 @@
     <QtMoc Include="dialogs\AddFriendDialog.h" />
     <QtMoc Include="dialogs\IntegrationsPage.h" />
     <QtMoc Include="dialogs\UploadsPage.h" />
+    <QtMoc Include="dialogs\AutomationPage.h" />
     <QtMoc Include="dialogs\Ed3kHosterUploadDialog.h" />
     <QtMoc Include="dialogs\Ed3kHosterUploadPage.h" />
     <QtMoc Include="dialogs\RememberedSizeDialog.h" />

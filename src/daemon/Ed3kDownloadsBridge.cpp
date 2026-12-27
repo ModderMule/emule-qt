@@ -31,6 +31,7 @@
 #include "search/SearchList.h"
 #include "transfer/UploadQueue.h"
 #include "utils/DiskPool.h"
+#include "utils/PathUtils.h"
 #include "utils/BlockRuns.h"
 #include "utils/Log.h"
 
@@ -537,6 +538,16 @@ QCborArray rowsToCbor(const WantsRow& wants, [[maybe_unused]] bool& running, boo
 
 } // namespace
 
+void remapCategories([[maybe_unused]] const QHash<uint32, uint32>& oldToNew)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_downloads)
+        s_downloads->remapCategories(oldToNew);
+    if (s_sets)
+        s_sets->remapCategories(oldToNew);
+#endif
+}
+
 void setDownloads(ed3k::Ed3kDownloads* downloads)
 {
 #ifdef EMULE_HAVE_ED3K
@@ -847,7 +858,7 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_u
         return src;
     // had bytes (running or complete), file moved or deleted: 404, the GUI tells it
     if ((info->done > 0 || info->state == ed3k::Ed3kDownloadInfo::State::Complete)
-        && !QFileInfo::exists(info->path))
+        && !cachedFileExists(info->path))
         return src;
     const auto held = s_downloads->playFrom(*r, std::uint64_t(offset), steer);
     if (!held)

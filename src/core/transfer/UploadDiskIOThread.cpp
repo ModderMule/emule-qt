@@ -6,7 +6,7 @@
 /// Creates standard and compressed (zlib) packets for sending file data.
 
 #include "transfer/UploadDiskIOThread.h"
-#include "utils/FolderMounts.h"
+#include "utils/DriveTable.h"
 #include "app/AppContext.h"
 #include "files/PartFile.h"
 #include "net/Packet.h"
@@ -23,7 +23,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
-#include <QRegularExpression>
 #include <QSet>
 
 
@@ -31,11 +30,6 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
-#endif
-
-#if defined(Q_OS_DARWIN) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD) || defined(Q_OS_NETBSD)
-#include <sys/mount.h>
-#include <sys/param.h>
 #endif
 
 #include <algorithm>
@@ -49,92 +43,7 @@ namespace eMule {
 
 namespace {
 
-using Mounts = std::vector<std::pair<QString, QString>>;
-
-/// Mount point → drive, longest mount point first. The table still waits on
-/// the kernel's mount list lock (a hung network mount), so only the first read
-/// is on the caller; refreshes run on a thread of their own.
-struct MountTable {
-    std::mutex mutex;
-    std::shared_ptr<const Mounts> mounts;
-    uint64 loadedTick = 0;
-    bool refreshing = false;
-};
-
-constexpr uint64 kMountTableRefreshMs = 30'000;
-
 std::atomic<bool> s_leftReads{false};
-
-#if defined(Q_OS_LINUX)
-/// mountinfo escapes space, tab, newline and backslash as octal.
-QString unescapeMountPath(const QByteArray& raw)
-{
-    QByteArray out;
-    out.reserve(raw.size());
-    for (qsizetype i = 0; i < raw.size(); ++i) {
-        if (raw[i] == '\\' && i + 3 < raw.size()) {
-            bool ok = false;
-            const int c = raw.mid(i + 1, 3).toInt(&ok, 8);
-            if (ok) {
-                out.append(static_cast<char>(c));
-                i += 3;
-                continue;
-            }
-        }
-        out.append(raw[i]);
-    }
-    return QFile::decodeName(out);
-}
-
-/// "8:1" → "sda": partitions of one disk share its worker.
-QString wholeDiskOf(const QByteArray& majorMinor)
-{
-    const QString dev = QFileInfo(QStringLiteral("/sys/dev/block/") + QString::fromLatin1(majorMinor))
-                            .canonicalFilePath();
-    if (dev.isEmpty())
-        return QStringLiteral("dev:") + QString::fromLatin1(majorMinor);
-    const QFileInfo info(dev);
-    if (QFileInfo::exists(dev + QStringLiteral("/partition")))
-        return info.dir().dirName();
-    return info.fileName();
-}
-#endif
-
-Mounts readMounts()
-{
-    std::vector<std::pair<QString, QString>> mounts;
-#if defined(Q_OS_LINUX)
-    QFile file(QStringLiteral("/proc/self/mountinfo"));
-    if (!file.open(QIODevice::ReadOnly))
-        return mounts;
-    QHash<QByteArray, QString> disks;
-    // readAll: a /proc file has size 0, so atEnd() is true before the first read
-    const QList<QByteArray> lines = file.readAll().split('\n');
-    for (const QByteArray& line : lines) {
-        // id parent major:minor root mountpoint ...
-        const QList<QByteArray> fields = line.split(' ');
-        if (fields.size() < 5)
-            continue;
-        auto disk = disks.constFind(fields[2]);
-        if (disk == disks.constEnd())
-            disk = disks.insert(fields[2], wholeDiskOf(fields[2]));
-        mounts.emplace_back(unescapeMountPath(fields[4]), *disk);
-    }
-#elif defined(Q_OS_DARWIN) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
-    static const QRegularExpression wholeDisk(QStringLiteral("^/dev/(disk\\d+)"));
-    for (const MountEntry& m : mountEntries()) {
-        QString from = QFile::decodeName(m.from);
-        // APFS: /dev/disk3s1 and /dev/disk3s5 are one physical disk
-        if (const auto disk = wholeDisk.match(from); disk.hasMatch())
-            from = disk.captured(1);
-        else if (from.startsWith(QLatin1StringView("localhost:")) || from.startsWith(QLatin1StringView("127.0.0.1:")))
-            from += u' ' + m.path;   // rclone nfsmount: every one is "localhost:/"
-        mounts.emplace_back(m.path, from);
-    }
-#endif
-    std::ranges::sort(mounts, [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
-    return mounts;
-}
 
 } // namespace
 
@@ -213,52 +122,7 @@ void UploadDiskIOThread::queueBlockRead(BlockReadRequest request)
 
 QString UploadDiskIOThread::driveOf(const QString& path)
 {
-    // C:\\Cloud mounted into a folder is not C:
-    if (const auto mount = folderMountOf(path))
-        return QStringLiteral("mount:") + mount->root;
-#ifdef Q_OS_WIN
-    const QString native = QDir::toNativeSeparators(path);
-    if (native.startsWith(QStringLiteral("\\\\"))) {
-        // \\server\share: one network drive
-        const QStringList parts = native.mid(2).split(QLatin1Char('\\'));
-        return parts.size() >= 2 ? (QStringLiteral("\\\\") + parts[0] + QLatin1Char('\\') + parts[1]).toLower()
-                                 : QString();
-    }
-    if (native.size() >= 2 && native[1] == QLatin1Char(':'))
-        return native.left(2).toUpper();
-    return {};
-#else
-    if (!path.startsWith(QLatin1Char('/')))
-        return {};
-    // Leaked: a refresh thread may still be stuck reading the table at exit
-    static MountTable* const table = new MountTable;
-    std::shared_ptr<const Mounts> mounts;
-    {
-        std::lock_guard lock(table->mutex);
-        const uint64 now = getTickCount();
-        if (!table->mounts) {
-            table->mounts = std::make_shared<const Mounts>(readMounts());
-            table->loadedTick = now;
-        } else if (now - table->loadedTick >= kMountTableRefreshMs && !table->refreshing) {
-            table->refreshing = true;
-            std::thread([] {
-                auto fresh = std::make_shared<const Mounts>(readMounts());
-                std::lock_guard lock(table->mutex);
-                table->mounts = std::move(fresh);
-                table->loadedTick = getTickCount();
-                table->refreshing = false;
-            }).detach();
-        }
-        mounts = table->mounts;
-    }
-    for (const auto& [mountPoint, drive] : *mounts) {
-        if (mountPoint == QStringLiteral("/") || path == mountPoint
-            || (path.startsWith(mountPoint) && path.size() > mountPoint.size()
-                && path[mountPoint.size()] == QLatin1Char('/')))
-            return drive;
-    }
-    return {};
-#endif
+    return driveOfPath(path);
 }
 
 void UploadDiskIOThread::setDriveResolver(std::function<QString(const QString&)> resolver)

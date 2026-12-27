@@ -6,11 +6,12 @@
 #include "prefs/Preferences.h"
 #include "utils/PathUtils.h"
 #include "utils/ShutdownFlag.h"
+#include "utils/DriveTable.h"
 #include "utils/FolderMounts.h"
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
-#include <QFile>
+#include <QFileInfo>
 #include <QThread>
 
 #include <algorithm>
@@ -23,9 +24,6 @@
 #include <unistd.h>
 #elif defined(Q_OS_MACOS)
 #include <sys/resource.h>
-#endif
-#ifndef Q_OS_WIN
-#include <sys/stat.h>
 #endif
 
 namespace eMule {
@@ -158,14 +156,17 @@ qint64 DiskLoadLimiter::pauseNs(qint64 busyNs, int percent)
 
 QString DiskLoadLimiter::volumeKey(const QString& path)
 {
-    if (const auto mount = folderMountOf(path))
-        return QStringLiteral("mount:") + mount->root;
+    // the drive the upload and write lanes go by: partitions, shares of one NAS are one
+    QString real = path;
 #ifndef Q_OS_WIN
-    // the device: cheap, and right for bind mounts and nested mount points
-    struct stat st {};
-    if (::stat(QFile::encodeName(path).constData(), &st) == 0)
-        return QStringLiteral("dev:%1").arg(quint64(st.st_dev));
+    // a folder of the root disk may be a symlink to another; a mounted volume is not asked
+    if (!folderMountOf(path) && !onSlowVolume(path)) {
+        if (const QString target = QFileInfo(path).canonicalFilePath(); !target.isEmpty())
+            real = target;
+    }
 #endif
+    if (const QString drive = driveOfPath(real); !drive.isEmpty())
+        return drive;
     return cachedVolumeRoot(path).toLower();
 }
 

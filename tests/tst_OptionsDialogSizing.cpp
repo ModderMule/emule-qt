@@ -27,6 +27,7 @@
 #include "dialogs/OptionsSearch.h"
 #include "dialogs/PortChangeNotice.h"
 #include "dialogs/PortMapStatusText.h"
+#include "dialogs/AutomationPage.h"
 #include "dialogs/UploadsPage.h"
 #ifdef EMULE_HAVE_BITTORRENT
 #include "dialogs/BtSecurityPage.h"
@@ -229,6 +230,7 @@ private slots:
     void sharedDirsMenuSharesTheSubdirectories();
     void uploadsPageIsLeftAlignedAndMirrored();
     void btSecurityPageLoadsAndSaves();
+    void automationPageLoadsAndSaves();
     void aMovedAddressAsksForTheSecretAgain();
 };
 
@@ -1991,6 +1993,42 @@ void TestOptionsDialogSizing::btSecurityPageLoadsAndSaves()
         box->toggle();   // a click is lost on the box the list switch disables
     QCOMPARE(changed.count(), 5);
 #endif
+}
+
+void TestOptionsDialogSizing::automationPageLoadsAndSaves()
+{
+    const auto sent = [](const AutomationPage& page) {
+        Ipc::IpcMessage req(Ipc::IpcMsgType::SetPreferences);
+        page.appendTo(req);
+        QCborMap out;
+        for (int i = 0; i + 1 < req.fieldCount(); i += 2)
+            out.insert(req.field(i).toString(), req.field(i + 1));
+        return out;
+    };
+    AutomationPage page(true, nullptr);
+    QSignalSpy changed(&page, &AutomationPage::changed);
+    page.load({});
+    QCOMPARE(sent(page).value(QStringLiteral("completionCommandEnabled")), QCborValue(false));
+    QCOMPARE(sent(page).value(QStringLiteral("completionCommandNetworks")).toInteger(), 31);
+    const QCborMap on{{QStringLiteral("completionCommandEnabled"), true},
+                      {QStringLiteral("completionCommand"), QStringLiteral("/x \"%F\"")},
+                      {QStringLiteral("completionCommandNetworks"), 20}};
+    page.load(on);
+    QCOMPARE(sent(page).toVariantMap(), on.toVariantMap());
+    QVERIFY(changed.isEmpty());
+    for (auto* box : page.findChildren<QCheckBox*>())
+        box->toggle();
+    QCOMPARE(changed.count(), 5);
+    QCOMPARE(sent(page).value(QStringLiteral("completionCommandNetworks")).toInteger(), 11);
+
+    // right after Scheduler in the sidebar
+    OptionsDialog dlg(nullptr, nullptr);
+    dlg.selectPage(OptionsDialog::PageAutomation);
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    QVERIFY(dlg.findChild<AutomationPage*>()->isVisible());
+    if (const QString dir = qEnvironmentVariable("EMULE_TEST_GRABS"); !dir.isEmpty())
+        dlg.grab().save(dir + QStringLiteral("/automation.png"));
 }
 
 /// The core drops a stored key or password when its address changes: the empty field says so

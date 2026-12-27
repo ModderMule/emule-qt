@@ -141,6 +141,12 @@ bool isKey(const QString& key)
     return !owner.isEmpty() && (tag == kTorrent || tag == kUsenet || tag == kHoster);
 }
 
+std::optional<Job> find(const QString& key)
+{
+    const auto [tag, owner] = split(key);
+    return isKey(key) ? jobOf(tag, owner) : std::nullopt;
+}
+
 QCborMap transferRow(const QString& tag, const QString& owner, const Job& j, bool joined)
 {
     return QCborMap{
@@ -163,6 +169,8 @@ QCborMap transferRow(const QString& tag, const QString& owner, const Job& j, boo
         {QStringLiteral("ed3kNets"), QCborArray::fromStringList(Ed3kUploadsBridge::otherNetworks(tag, owner))},
         {QStringLiteral("mode"), modeOn(tag)},
         {QStringLiteral("link"), j.link},
+        // done: ReadStream takes `root`
+        {QStringLiteral("readable"), j.state == RowState::Complete && !j.path.isEmpty()},
     };
 }
 

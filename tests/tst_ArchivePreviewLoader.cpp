@@ -94,13 +94,13 @@ void tst_ArchivePreviewLoader::initTestCase()
     QVERIFY(f.open(QIODevice::WriteOnly));
     f.write(emptyZip());
     f.close();
-    ArchivePreviewFile::opener() = [this](const QString& path) {
+    ArchivePreviewFile::opener() = [this](const QString& path, const std::function<void(bool)>& done) {
         m_opened << path;
-        return true;
+        if (done)
+            done(true);
     };
     ArchivePreviewFile::folderOpener() = [this](const QString& folder) {
         m_shownFolders << folder;
-        return true;
     };
     ArchivePreviewFile::folderPicker() = [this](QWidget*, const QString&) { return m_picked; };
 }

@@ -187,6 +187,7 @@
     <ClCompile Include="KnownClientRows.cpp" />
     <ClCompile Include="BtCreateBridge.cpp" />
     <ClCompile Include="BtFileIndex.cpp" />
+    <ClCompile Include="LandedCategories.cpp" />
     <ClCompile Include="LandedFiles.cpp" />
     <ClCompile Include="SharedFileOrigins.cpp" />
     <ClCompile Include="Ed3kBridge.cpp" />
@@ -223,11 +224,13 @@
     <ClCompile Include="UsenetRetryGrabber.cpp" />
     <ClCompile Include="BandwidthCoordinator.cpp" />
     <ClCompile Include="ScheduleNetworkBridge.cpp" />
+    <ClCompile Include="CompletionRunner.cpp" />
     <ClCompile Include="WinShutdownHandler.cpp" />
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="BtUploadFilter.h" />
     <QtMoc Include="ApiEventFeeder.h" />
+    <QtMoc Include="CompletionRunner.h" />
     <QtMoc Include="ArchiveFill.h" />
     <QtMoc Include="CliIpcClient.h" />
     <ClInclude Include="CommandLineExec.h" />
@@ -268,6 +271,7 @@
     <ClInclude Include="BtShareGuard.h" />
     <ClInclude Include="BtCreateBridge.h" />
     <ClInclude Include="BtFileIndex.h" />
+    <ClInclude Include="LandedCategories.h" />
     <ClInclude Include="LandedFiles.h" />
     <ClInclude Include="SharedFileOrigins.h" />
     <ClInclude Include="Ed3kBridge.h" />

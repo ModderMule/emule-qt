@@ -506,6 +506,18 @@ bool Ed3kDownloads::setCategory(const ffi::Root& root, int category)
     return true;
 }
 
+void Ed3kDownloads::remapCategories(const QHash<uint32, uint32>& oldToNew)
+{
+    if (m_scanRunning || !m_scannedOnce)
+        m_categoryRemaps.steps << oldToNew;
+    std::vector<std::pair<ffi::Root, int>> moved;
+    for (const auto& [root, e] : m_entries)
+        if (const int to = remapCategoryIndex(e.info.category, oldToNew); to != e.info.category)
+            moved.emplace_back(root, to);
+    for (const auto& [root, to] : moved)
+        (void)setCategory(root, to);
+}
+
 std::expected<void, QString> Ed3kDownloads::rename(const ffi::Root& root, const QString& name)
 {
     Entry* e = entryOf(root);
@@ -1563,6 +1575,8 @@ void Ed3kDownloads::scanTempDirs()
     flushBlobWrites();   // a .met still queued is listed too
     for (const QString& metPath : metFilesIn(m_tempDirs, kMetSuffix))
         takeUp(metPath, readMet(metPath, m_incomingDir));
+    m_scannedOnce = true;
+    m_categoryRemaps.steps.clear();
 }
 
 void Ed3kDownloads::launchScan()
@@ -1594,8 +1608,12 @@ void Ed3kDownloads::launchScan()
             } else if (last && m_started) {
                 logInfo(QStringLiteral("%1 download(s)").arg(m_entries.size()));
             }
-            if (last && std::exchange(m_scanAgain, false))
-                launchScan();
+            if (last) {
+                m_scannedOnce = true;
+                m_categoryRemaps.steps.clear();   // a scan again skips what this one read
+                if (std::exchange(m_scanAgain, false))
+                    launchScan();
+            }
         });
 }
 
@@ -1611,6 +1629,10 @@ void Ed3kDownloads::takeUp(const QString& metPath, std::optional<Entry> e)
         return;
     }
     e->id = m_nextId++;
+    if (const int to = m_categoryRemaps.apply(e->info.category); to != e->info.category) {
+        e->info.category = to;
+        e->metDirty = true;
+    }
     const ffi::Root root = e->info.root;
     logInfo(QStringLiteral("download of \"%1\" taken up from %2 (%3 of %4 B)")
                 .arg(argStr(e->info.name), argStr(metPath), argStr(e->info.done), argStr(e->info.size)));

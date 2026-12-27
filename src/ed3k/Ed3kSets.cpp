@@ -12,6 +12,7 @@
 #include "Ed3kSession.h"
 #include "Ed3kStore.h"
 
+#include "prefs/DownloadCategory.h"
 #include "protocol/ED2KLink.h"
 #include "utils/FileTypeFilter.h"
 #include "utils/Log.h"
@@ -350,6 +351,18 @@ bool Ed3kSets::setCategory(std::uint32_t id, int category)
     s->category = category;
     save();
     return true;
+}
+
+void Ed3kSets::remapCategories(const QHash<std::uint32_t, std::uint32_t>& oldToNew)
+{
+    bool any = false;
+    for (auto& [id, s] : m_sets) {
+        const int to = remapCategoryIndex(s.category, oldToNew);
+        any = any || to != s.category;
+        s.category = to;
+    }
+    if (any)
+        save();
 }
 
 bool Ed3kSets::setPriority(std::uint32_t id, int priority)

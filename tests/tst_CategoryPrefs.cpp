@@ -70,6 +70,9 @@ private slots:
     void autoCategoryUnderstandsWildcardsAndRegexps();
     void autoCategoryNeverReturnsTheAllCategory();
     void remapCategoryIndexDropsAVanishedCategory();
+    void sameTitlesAreToldApart();
+    void titlesAreGroupedByName();
+    void groupSeparatorsAreKept();
 
 private:
     /// A Preferences with the temp dir as its config/incoming/temp roots, so
@@ -418,6 +421,77 @@ void tst_CategoryPrefs::remapCategoryIndexDropsAVanishedCategory()
     QCOMPARE(remapCategoryIndex(9, oldToNew), 0);
     // A negative index cannot name a category at all.
     QCOMPARE(remapCategoryIndex(-1, oldToNew), 0);
+}
+
+void tst_CategoryPrefs::sameTitlesAreToldApart()
+{
+    QCOMPARE(uniqueCategoryTitles({QStringLiteral("All"), QStringLiteral("Movies"), QStringLiteral("movies"),
+                                   QStringLiteral("Movies (2)"), QStringLiteral("Movies"), QString(), QStringLiteral("all")}),
+             (QStringList{QStringLiteral("All"), QStringLiteral("Movies"), QStringLiteral("movies (3)"),
+                          QStringLiteral("Movies (2)"), QStringLiteral("Movies (4)"), QStringLiteral("?"),
+                          QStringLiteral("all (2)")}));
+    PendingCategoryRemaps later;
+    QCOMPARE(later.apply(3), 3);
+    later.steps << QHash<uint32, uint32>{{3u, 1u}} << QHash<uint32, uint32>{{1u, 2u}};
+    QCOMPARE(later.apply(3), 2);
+    QCOMPARE(later.apply(1), 0);
+}
+
+void tst_CategoryPrefs::titlesAreGroupedByName()
+{
+    // "category:depth:text"
+    const auto rows = [](QStringList titles, const QStringList& seps = Preferences::defaultCategoryGroupSeparators()) {
+        titles.prepend(QStringLiteral("All"));
+        QStringList out;
+        for (const CategoryListRow& r : groupCategoryTitles(titles, seps))
+            out << QStringLiteral("%1:%2:").arg(r.category).arg(r.depth) + r.text;
+        return out;
+    };
+    const auto list = [](const char* s) { return QString::fromUtf8(s).split(u';'); };
+
+    // each separator, any case, wherever the parent sits
+    QCOMPARE(rows(list("TV/Anime;Movies;tv - HD;TV;TV: Kids;TV \u2013 Old")),
+             list("4:0:TV;1:1:Anime;3:1:HD;5:1:Kids;6:1:Old;2:0:Movies"));
+    // no parent: a heading for two or more, a single one keeps its title
+    QCOMPARE(rows(list("TV/Anime;Music/Rock;TV/HD")), list("-1:0:TV;1:1:Anime;3:1:HD;2:0:Music/Rock"));
+    // deeper, a level only one uses is not shown on its own
+    QCOMPARE(rows(list("TV;TV/Anime/HD;A/B/x;A/B/y")), list("1:0:TV;2:1:Anime/HD;-1:0:A/B;3:1:x;4:1:y"));
+    // not groups
+    QCOMPARE(rows(list("tv;tv-sonarr;/x;y:;/")), list("1:0:tv;2:0:tv-sonarr;3:0:/x;4:0:y:;5:0:/"));
+    // same place twice: both are listed
+    QCOMPARE(rows(list("TV;TV/A;TV - A")), list("1:0:TV;2:1:A;3:0:TV - A"));
+    QCOMPARE(rows(list("TV;TV/A"), {}), list("1:0:TV;2:0:TV/A"));
+    QCOMPARE(rows({}), QStringList{});
+}
+
+void tst_CategoryPrefs::groupSeparatorsAreKept()
+{
+    {
+        Preferences p;
+        QVERIFY(p.categoryListGroups());
+        QCOMPARE(p.categoryGroupSeparators(), Preferences::defaultCategoryGroupSeparators());
+        p.setCategoryListGroups(false);
+        QVERIFY(p.saveTo(m_file));
+    }
+    QFile f(m_file);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QByteArray yaml = f.readAll();
+    f.close();
+    Preferences p;
+    QVERIFY(p.load(m_file));
+    QVERIFY(!p.categoryListGroups());
+    QCOMPARE(p.categoryGroupSeparators(), Preferences::defaultCategoryGroupSeparators());   // blanks survive
+
+    // edited by hand
+    const qsizetype at = yaml.indexOf("categoryGroupSeparators:");
+    QVERIFY(at > 0);
+    yaml.replace(at, yaml.indexOf(']', at) + 1 - at, "categoryGroupSeparators: [\" ~ \", \"\"]");
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(yaml);
+    f.close();
+    Preferences edited;
+    QVERIFY(edited.load(m_file));
+    QCOMPARE(edited.categoryGroupSeparators(), QStringList{QStringLiteral(" ~ ")});
 }
 
 QTEST_MAIN(tst_CategoryPrefs)

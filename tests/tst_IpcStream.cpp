@@ -9,6 +9,7 @@
 #include "IpcConnection.h"
 #include "IpcServer.h"
 #include "IpcStreamBridge.h"
+#include "SingleTransfer.h"
 #include "UsenetBridge.h"
 
 #include "app/AppContext.h"
@@ -17,6 +18,9 @@
 #include "files/SharedFileList.h"
 #include "prefs/Preferences.h"
 #include "transfer/DownloadQueue.h"
+#include "queue/UsenetQueue.h"
+#include "queue/UsenetQueueItem.h"
+#include "UsenetSession.h"
 
 #include <QCborMap>
 #include <QDir>
@@ -48,6 +52,7 @@ private slots:
     void readRanges();
     void readPastEnd();
     void unknownId();
+    void finishedJobOfAnotherNetwork();
     void otherTypesNotHandled();
     void identityAnswers();
     void tunnelPeers();
@@ -185,6 +190,59 @@ void tst_IpcStream::unknownId()
     r = ask(bad);
     QVERIFY(r);
     QVERIFY(!r->fieldBool(0));
+}
+
+// "Show all downloads" on the phone: a finished job plays its largest file, also out of a folder
+void tst_IpcStream::finishedJobOfAnotherNetwork()
+{
+    usenet::UsenetSession session;   // not started: nothing is fetched
+    usenet::theUsenetSession = &session;
+    const auto clear = qScopeGuard([] { usenet::theUsenetSession = nullptr; });
+    QString error;
+    const QString id = session.queue()->addNzb("<?xml version=\"1.0\"?><nzb xmlns=\"http://www.newzbin.com/DTD/2003/nzb\">"
+                                               "<file poster=\"p\" date=\"1700000000\" subject=\"&quot;a.bin&quot; yEnc (1/1)\">"
+                                               "<groups><group>a.b</group></groups><segments>"
+                                               "<segment bytes=\"3500\" number=\"1\">m@x</segment></segments></file></nzb>",
+                                               QStringLiteral("release"), error);
+    QVERIFY2(!id.isEmpty(), qPrintable(error));
+    const QString key = SingleTransfer::keyOf(QStringLiteral("usenet"), id);
+    const auto stat = [&] {
+        IpcMessage msg(IpcMsgType::StatStream);
+        msg.append(key);
+        return ask(msg);
+    };
+    const auto readable = [&] {
+        return SingleTransfer::transferRow(QStringLiteral("usenet"), id, *SingleTransfer::find(key))
+            .value(QStringLiteral("readable")).toBool();
+    };
+    QVERIFY(session.queue()->pauseItem(id));
+    auto r = stat();
+    QVERIFY(r && !r->fieldBool(0));   // not finished
+    QVERIFY(!readable());
+
+    const QString folder = m_dir.filePath(QStringLiteral("job/sub"));
+    QVERIFY(QDir().mkpath(folder));
+    const auto write = [](const QString& path, const QByteArray& bytes) {
+        QFile f(path);
+        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+    };
+    const QString note = m_dir.filePath(QStringLiteral("note.nfo"));
+    QVERIFY(write(note, "abc") && write(folder + QStringLiteral("/movie.mkv"), "0123456789") && write(folder + QStringLiteral("/a.srt"), "12"));
+    auto* item = const_cast<usenet::UsenetQueueItem*>(session.queue()->findItem(id));
+    item->status = usenet::UsenetItemStatus::Complete;
+    item->publishedPaths = {note, m_dir.filePath(QStringLiteral("job"))};
+    QVERIFY(readable());
+    r = stat();
+    QVERIFY(r && r->fieldBool(0));
+    QCOMPARE(r->fieldMap(1).value(QStringLiteral("name")).toString(), QStringLiteral("movie.mkv"));
+    QCOMPARE(r->fieldMap(1).value(QStringLiteral("size")).toInteger(), 10);
+    IpcMessage read(IpcMsgType::ReadStream);
+    read.append(key);
+    read.append(qint64(4));
+    read.append(qint64(3));
+    r = ask(read);
+    QVERIFY(r && r->fieldBool(0));
+    QCOMPARE(r->fieldMap(1).value(QStringLiteral("data")).toByteArray(), QByteArray("456"));
 }
 
 void tst_IpcStream::otherTypesNotHandled()

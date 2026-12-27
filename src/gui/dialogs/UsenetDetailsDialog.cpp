@@ -25,7 +25,6 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QDateTime>
-#include <QDesktopServices>
 #include <QDialogButtonBox>
 
 #include "dialogs/ArchiveContentsDialog.h"
@@ -41,7 +40,6 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QTreeWidget>
-#include <QUrl>
 #include <QVBoxLayout>
 #include "utils/DateTimeFormat.h"
 
@@ -312,8 +310,8 @@ void UsenetDetailsDialog::onRowActivated(QTreeWidgetItem* item, int column)
     // Same local/remote rule as the panel: the recorded path is a path on the
     // *core's* filesystem, and only means anything here when the core is here.
     if (m_ipc && m_ipc->isLocalConnection()) {
-        if (requireLocalFile(this, path, item->text(ColName)))
-            QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        whenLocalFile(this, path, item->text(ColName),
+                      [this, path] { openLocal(this, path); });
         return;
     }
 
@@ -437,13 +435,13 @@ void UsenetDetailsDialog::openFolder()
     // local core: the folder the release landed in (incoming, its category's or
     // the Usenet folder); otherwise openIncomingFolder() owns the local/remote split
     if (m_ipc && m_ipc->isLocalConnection()) {
-        for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
-            const QString path = m_tree->topLevelItem(i)->data(ColName, Qt::UserRole).toString();
-            if (!path.isEmpty() && QFileInfo::exists(path)) {
-                openIncomingFolder(m_ipc, m_streamToken, QFileInfo(path).absolutePath());
-                return;
-            }
-        }
+        QStringList paths;
+        for (int i = 0; i < m_tree->topLevelItemCount(); ++i)
+            paths << m_tree->topLevelItem(i)->data(ColName, Qt::UserRole).toString();
+        findLocalFile(this, paths, [this](const QString& path) {
+            openIncomingFolder(m_ipc, m_streamToken, path.isEmpty() ? QString() : QFileInfo(path).absolutePath());
+        });
+        return;
     }
     openIncomingFolder(m_ipc, m_streamToken);
 }

@@ -20,7 +20,6 @@
 #include <QApplication>
 #include <QCborMap>
 #include <QClipboard>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QHeaderView>
@@ -30,7 +29,6 @@
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QTreeWidget>
-#include <QUrl>
 #include <QVBoxLayout>
 
 namespace eMule {
@@ -285,8 +283,7 @@ void SharedHashingView::onContextMenu(const QPoint& pos)
     open->setEnabled(single && local);
     setMenuDefaultAction(&menu, open->isEnabled() ? open : nullptr);
     menu.addAction(menuIcon("FolderOpen.ico"), tr("Open Folder"), this, [this, p = paths.front()] {
-        if (requireLocalFile(this, p))
-            QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(p).absolutePath()));
+        whenLocalFile(this, p, {}, [this, p] { openLocal(this, QFileInfo(p).absolutePath()); });
     })->setEnabled(single && local);
     menu.addSeparator();
     menu.addAction(tr("Copy File Name"), this, [paths] {
@@ -309,8 +306,8 @@ void SharedHashingView::onContextMenu(const QPoint& pos)
 
 void SharedHashingView::openFile(const QString& path) const
 {
-    if (!path.isEmpty() && requireLocalFile(this, path))
-        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    if (!path.isEmpty())
+        whenLocalFile(this, path, {}, [this, path] { openLocal(this, path); });
 }
 
 void SharedHashingView::unshare(const QStringList& paths)

@@ -16,6 +16,7 @@
 #include "utils/LocalCaptchaOcr.h"
 #include "utils/Log.h"
 #include "utils/OtherFunctions.h"
+#include "utils/PathUtils.h"
 #include "webserver/WebServer.h"
 
 #include <QCborArray>
@@ -100,6 +101,7 @@ QCborMap itemToCbor(const ed3k::Ed3kHosterJoin::Item& it)
                     {QStringLiteral("packageId"), qint64(it.packageId)},
                     {QStringLiteral("package"), it.package},
                     {QStringLiteral("priority"), it.priority},
+                    {QStringLiteral("category"), it.category},
                     {QStringLiteral("packagePriority"), it.packagePriority},
                     {QStringLiteral("find"), it.find},
                     {QStringLiteral("packageFind"), it.packageFind},
@@ -799,6 +801,7 @@ SingleTransfer::Job jobOf(const ed3k::Ed3kHosterJoin::Item& item)
     j.addedOn = item.added / 1000;   // ms → s, as the ed3k rows
     j.error = item.reasonArg;
     j.link = item.url;
+    j.category = item.category;
     switch (item.state) {
     case H::Paused: j.state = S::Paused; break;
     case H::Complete: j.state = S::Complete; break;
@@ -870,7 +873,7 @@ std::optional<SingleTransfer::Job> transferJob([[maybe_unused]] const QString& o
 #endif
 }
 
-bool transferControl([[maybe_unused]] const QString& owner, [[maybe_unused]] int action, qint64 /*value*/)
+bool transferControl([[maybe_unused]] const QString& owner, [[maybe_unused]] int action, [[maybe_unused]] qint64 value)
 {
 #ifdef EMULE_HAVE_ED3K
     const auto item = itemOfOwner(owner);
@@ -882,10 +885,19 @@ bool transferControl([[maybe_unused]] const QString& owner, [[maybe_unused]] int
     // the unfinished file always goes; a complete one only with 7 (Cancel/Delete)
     case 2: s_join->remove(item->id, false); return true;
     case 7: s_join->remove(item->id, true); return true;
+    case 4: return value >= 0 && value < thePrefs.categoryCount() && s_join->setCategory(item->id, int(value));
     default: return false;
     }
 #else
     return false;
+#endif
+}
+
+void remapCategories([[maybe_unused]] const QHash<uint32, uint32>& oldToNew)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_join)
+        s_join->remapCategories(oldToNew);
 #endif
 }
 
@@ -946,7 +958,7 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& id, [[maybe_unused
     if (!item || item->file.isEmpty() || item->state == State::Failed || item->state == State::Gone)
         return src;
     // had bytes, file moved or deleted: 404, the GUI tells it
-    if (item->done > 0 && !QFileInfo::exists(item->file))
+    if (item->done > 0 && !cachedFileExists(item->file))
         return src;
     src.found = true;
     src.fileName = item->name;
@@ -1183,12 +1195,17 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
             static const QStringList batchOps{QStringLiteral("pause"), QStringLiteral("resume"), QStringLiteral("retry"),
                                               QStringLiteral("remove"), QStringLiteral("delete"), QStringLiteral("priority"),
                                               QStringLiteral("packagePriority"), QStringLiteral("find"),
-                                              QStringLiteral("packageFind")};
+                                              QStringLiteral("packageFind"), QStringLiteral("category")};
             if (!batchOps.contains(op)) {
                 reply(failure(seq, QStringLiteral("unknown op")));
                 break;
             }
             const QCborArray idList = msg.field(0).toArray();
+            if (op == QLatin1StringView("category")
+                && (msg.fieldInt(2) < 0 || msg.fieldInt(2) >= thePrefs.categoryCount())) {
+                reply(failure(seq, QStringLiteral("unknown category")));
+                break;
+            }
             qint64 done = 0;
             // field 0 holds package ids here
             if (op == QLatin1StringView("packagePriority") || op == QLatin1StringView("packageFind")) {
@@ -1220,6 +1237,8 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
                         s_join->retry(id);
                     else if (op == QLatin1StringView("priority"))
                         s_join->setPriority(id, int(msg.field(2).toInteger()));
+                    else if (op == QLatin1StringView("category"))
+                        (void)s_join->setCategory(id, int(msg.fieldInt(2)));
                     else if (op == QLatin1StringView("find"))
                         s_join->setFind(id, int(std::clamp<qint64>(msg.field(2).toInteger(), -1, 1)));
                     else

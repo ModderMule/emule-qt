@@ -21,13 +21,13 @@
 #include "stats/NetworkCounters.h"
 #include "stats/Statistics.h"
 #include "utils/Log.h"
+#include "utils/PathUtils.h"
 #include "webserver/WebServer.h"
 
 #include <QCborArray>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
-#include <QFileInfo>
 #include <QHostAddress>
 #include <QUrl>
 #include <QUrlQuery>
@@ -222,6 +222,7 @@ QCborMap toCbor(const bt::BtTorrentRow& r)
         {QStringLiteral("i2pMode"), r.i2pMode},
         {QStringLiteral("moveProgress"), r.moveProgress},
         {QStringLiteral("category"), r.category},
+        {QStringLiteral("tracker"), r.tracker},
         {QStringLiteral("ed3kJoined"), Ed3kUploadsBridge::jobJoined(QStringLiteral("torrent"), r.id)},
         {QStringLiteral("ed3kNets"), QCborArray::fromStringList(Ed3kUploadsBridge::otherNetworks(QStringLiteral("torrent"), r.id))},
     };
@@ -239,7 +240,7 @@ size_t stampOf(const bt::BtTorrentRow& r)
     h = qHashMulti(h, r.failedBytes, r.error, r.hashV1, r.hashV2, r.paused, r.hasMetadata, r.isPrivate, r.addedAt,
                    r.completedAt, r.queuePosition, r.pieceMap, r.lackMap, r.pieces, r.pieceLength, r.numFiles);
     h = qHashMulti(h, r.eta, r.comment, r.creator, r.createdAt, r.lastActivity, r.haveBytes, r.totalSize, r.availability,
-                   r.i2p, r.i2pMode, r.moveProgress, r.category);
+                   r.i2p, r.i2pMode, r.moveProgress, r.category, r.tracker);
     QCborMap candidates;
     Ed3kBridge::appendTorrentCandidates(candidates, r.id);
     return qHashMulti(h, Ed3kUploadsBridge::jobJoined(QStringLiteral("torrent"), r.id),
@@ -687,6 +688,7 @@ std::optional<SingleTransfer::Job> transferJob([[maybe_unused]] const QString& i
     j.addedOn = t->addedAt;
     j.error = t->error;
     j.link = t->hashV1;
+    j.category = t->category;
     if (t->state == bt::BtState::Error)
         j.state = S::Error;
     else if (isComplete(*t))
@@ -726,7 +728,7 @@ void addProgress([[maybe_unused]] DownloadProgress::Totals& totals)
 #endif
 }
 
-bool transferControl([[maybe_unused]] const QString& id, [[maybe_unused]] int action, qint64 /*value*/)
+bool transferControl([[maybe_unused]] const QString& id, [[maybe_unused]] int action, [[maybe_unused]] qint64 value)
 {
 #ifdef EMULE_HAVE_BITTORRENT
     if (!s_session)
@@ -740,7 +742,8 @@ bool transferControl([[maybe_unused]] const QString& id, [[maybe_unused]] int ac
     // cancel as eD2K's: an unfinished download's data goes, a finished one's stays (7: goes)
     case 2: return s_session->remove(id, !isComplete(*t));
     case 7: return s_session->remove(id, true);
-    default: return false;   // no priority or category for a torrent
+    case 4: return value >= 0 && value < thePrefs.categoryCount() && s_session->setCategory(id, int(value));
+    default: return false;   // no priority for a torrent
     }
 #else
     return false;
@@ -810,8 +813,9 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& id, [[maybe_unused
     const auto span = s_session->streamFrom(id, fileIndex, offset, fetch);
     if (!span)
         return src;
-    // had bytes (running or complete), file moved or deleted: 404, the GUI tells it
-    if (span->hasBytes && !QFileInfo::exists(span->path))
+    // had bytes (running or complete), file moved or deleted: 404, the GUI tells it.
+    // Asked at each poll of a player: never wait for a slow drive here
+    if (span->hasBytes && !cachedFileExists(span->path))
         return src;
     src.found = true;
     src.fileName = span->name;

@@ -8,17 +8,20 @@
 #include "controls/CategoryTabBar.h"
 
 #include "app/IpcClient.h"
+#include "prefs/Preferences.h"
 #include "IpcConnection.h"
 #include "IpcMessage.h"
 
 #include <QCborArray>
 #include <QCborMap>
 #include <QDropEvent>
+#include <QMenu>
 #include <QMimeData>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
+#include <QToolButton>
 
 #include <memory>
 
@@ -139,6 +142,8 @@ class tst_CategoryTabBar : public QObject {
 private slots:
     void dragReorderSendsOnce();
     void dropDownloadsOnTab();
+    void listButtonPastTheLimit();
+    void listGroupsByName();
 };
 
 void tst_CategoryTabBar::dragReorderSendsOnce()
@@ -228,6 +233,143 @@ void tst_CategoryTabBar::dropDownloadsOnTab()
     // anything else is not ours
     QVERIFY(!dropOn(bar, two, hashes, "text/plain"));
     QCOMPARE(dropped.count(), 3);
+}
+
+// more categories than the limit: the first stay tabs, the button lists all of them
+void tst_CategoryTabBar::listButtonPastTheLimit()
+{
+    const int before = thePrefs.categoryTabLimit();
+    const auto restore = qScopeGuard([before] { thePrefs.setCategoryTabLimit(before); });
+    thePrefs.setCategoryTabLimit(2);
+
+    MockCore core;
+    core.titles = {QStringLiteral("All"), QStringLiteral("A"), QStringLiteral("B")};
+    QVERIFY(core.listen());
+    IpcClient ipc;
+    ipc.connectToDaemon(QHostAddress::LocalHost, core.port());
+    QTRY_VERIFY(ipc.isConnected());
+
+    CategoryTabBar bar;
+    QToolButton* button = bar.listButton();
+    const auto shown = [&bar] {
+        QStringList out;
+        for (int i = 0; i < bar.count(); ++i)
+            if (bar.isTabVisible(i))
+                out << bar.tabText(i);
+        return out.join(u',');
+    };
+    const auto entry = [button](const QString& text) -> QAction* {
+        emit button->menu()->aboutToShow();
+        for (QAction* a : button->menu()->actions())
+            if (a->text() == text)
+                return a;
+        return nullptr;
+    };
+    bar.setIpcClient(&ipc);
+    bar.setRowCounter([](int category) { return category * 10; });
+    bar.show();
+
+    // at the limit: tabs only
+    bar.requestCategories();
+    QTRY_COMPARE(bar.count(), 3);
+    QVERIFY(button->isHidden());
+    QCOMPARE(shown(), QStringLiteral("All,A,B"));
+
+    core.titles << QStringLiteral("C") << QStringLiteral("D");
+    bar.requestCategories();
+    QTRY_COMPARE(bar.count(), 5);
+    QVERIFY(!button->isHidden());
+    QCOMPARE(shown(), QStringLiteral("All,A,B"));
+
+    // one off the tabs: picked from the list it gets a tab, and loses it again
+    QAction* d = entry(QStringLiteral("D (40)"));
+    QVERIFY(d);
+    QVERIFY(entry(QStringLiteral("A (10)")));
+    d = entry(QStringLiteral("D (40)"));
+    d->trigger();
+    QCOMPARE(bar.currentCategory(), 4);
+    QCOMPARE(shown(), QStringLiteral("All,A,B,D"));
+    QVERIFY(entry(QStringLiteral("D (40)"))->isChecked());
+    // a reload keeps it
+    QSignalSpy reloaded(&bar, &CategoryTabBar::categoriesReloaded);
+    bar.requestCategories();
+    QTRY_COMPARE(reloaded.count(), 1);
+    QCOMPARE(bar.currentCategory(), 4);
+    QCOMPARE(shown(), QStringLiteral("All,A,B,D"));
+    entry(QStringLiteral("A (10)"))->trigger();
+    QCOMPARE(bar.currentCategory(), 1);
+    QCOMPARE(shown(), QStringLiteral("All,A,B"));
+
+    // the button goes with the bar
+    bar.hide();
+    QVERIFY(button->isHidden());
+    bar.show();
+    QVERIFY(!button->isHidden());
+
+    // option off: all tabs
+    thePrefs.setCategoryTabLimit(0);
+    bar.applyDisplayOptions();
+    QVERIFY(button->isHidden());
+    QCOMPARE(shown(), QStringLiteral("All,A,B,C,D"));
+}
+
+// "TV/x" indented below "TV"; picking one selects that category
+void tst_CategoryTabBar::listGroupsByName()
+{
+    const int limit = thePrefs.categoryTabLimit();
+    const bool groups = thePrefs.categoryListGroups();
+    const auto restore = qScopeGuard([limit, groups] {
+        thePrefs.setCategoryTabLimit(limit);
+        thePrefs.setCategoryListGroups(groups);
+    });
+    thePrefs.setCategoryTabLimit(1);
+    thePrefs.setCategoryListGroups(true);
+
+    MockCore core;
+    core.titles = {QStringLiteral("All"), QStringLiteral("TV/Anime"), QStringLiteral("Music: Rock"),
+                   QStringLiteral("TV"), QStringLiteral("Music: R&B")};
+    QVERIFY(core.listen());
+    IpcClient ipc;
+    ipc.connectToDaemon(QHostAddress::LocalHost, core.port());
+    QTRY_VERIFY(ipc.isConnected());
+
+    CategoryTabBar bar;
+    QMenu* menu = bar.listButton()->menu();
+    // the category rows, between the two separators
+    const auto rows = [menu] {
+        emit menu->aboutToShow();
+        QList<QAction*> out;
+        int separators = 0;
+        for (QAction* a : menu->actions()) {
+            if (a->isSeparator())
+                ++separators;
+            else if (separators == 1)
+                out << a;
+        }
+        return out;
+    };
+    const auto texts = [&rows] {
+        QStringList out;
+        for (const QAction* a : rows())
+            out << a->text();
+        return out;
+    };
+    bar.setIpcClient(&ipc);
+    bar.setRowCounter([](int category) { return category * 10; });
+    bar.show();
+    bar.requestCategories();
+    QTRY_COMPARE(bar.count(), 5);
+
+    QCOMPARE(texts(), (QStringList{QStringLiteral("TV (30)"), QStringLiteral("    Anime (10)"), QStringLiteral("Music"),
+                                   QStringLiteral("    Rock (20)"), QStringLiteral("    R&&B (40)")}));
+    QVERIFY(!rows().at(2)->isEnabled());   // no such category
+    rows().at(3)->trigger();
+    QCOMPARE(bar.currentCategory(), 2);
+    QVERIFY(rows().at(3)->isChecked());
+
+    thePrefs.setCategoryListGroups(false);
+    QCOMPARE(texts(), (QStringList{QStringLiteral("TV/Anime (10)"), QStringLiteral("Music: Rock (20)"),
+                                   QStringLiteral("TV (30)"), QStringLiteral("Music: R&&B (40)")}));
 }
 
 QTEST_MAIN(tst_CategoryTabBar)

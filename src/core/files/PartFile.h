@@ -768,10 +768,7 @@ public:
     /// a noteRowChanged() each time: DownloadDelta sends it always.
     [[nodiscard]] bool isRowBusy() const;
 
-    // -- Category -------------------------------------------------------------
-
-    [[nodiscard]] uint32 category() const { return m_category; }
-    void setCategory(uint32 cat) { m_category = cat; noteRowChanged(); }
+    // category() / setCategory(): KnownFile
 
     // -- Misc -----------------------------------------------------------------
 
@@ -1000,7 +997,6 @@ private:
     // Status
     PartFileStatus m_status = PartFileStatus::Empty;
     PartFileOp m_fileOp = PartFileOp::None;
-    uint32 m_category = 0;
 
     // Priority
     uint8 m_downPriority = kPrNormal;

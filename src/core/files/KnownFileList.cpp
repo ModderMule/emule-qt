@@ -314,6 +314,7 @@ bool KnownFileList::dropSupersededRecord(KnownFile* fresh)
         totalRequested -= old->statistic.allTimeRequests();
         totalAccepted -= old->statistic.allTimeAccepts();
         fresh->statistic.mergeFileStats(old->statistic);
+        (void)fresh->adoptCategory(old->category());
 
         old->detachUploadingClients();
         m_filesMap.erase(MD4Key(old->fileHash()));
@@ -576,11 +577,17 @@ void KnownFileList::takeRecords(Records records)
         if (m_filesMap.contains(key))
             continue;   // freed with records
         auto* kf = owned.release();
+        if (kf->category() != 0 && !m_categoryRemaps.steps.isEmpty())
+            kf->setCategory(static_cast<uint32>(m_categoryRemaps.apply(static_cast<int>(kf->category()))));
         m_filesMap[key] = kf;
         indexBySize(kf);
         totalTransferred += kf->statistic.allTimeTransferred();
         totalRequested += kf->statistic.allTimeRequests();
         totalAccepted += kf->statistic.allTimeAccepts();
+    }
+    if (!m_categoryRemaps.steps.isEmpty()) {
+        m_categoryRemaps.steps.clear();
+        markDirty();
     }
     logInfo(QStringLiteral("Loaded %1 known files").arg(m_filesMap.size()));
 }
@@ -602,6 +609,25 @@ void KnownFileList::unindexBySize(const KnownFile* file)
     // Not under its size: it changed after the record was added. Find it the slow way
     // rather than leave a pointer behind.
     std::erase_if(m_bySize, [file](const auto& entry) { return entry.second == file; });
+}
+
+void KnownFileList::remapCategories(const QHash<uint32, uint32>& oldToNew,
+                                    const std::function<bool(const KnownFile*)>& skip)
+{
+    if (m_loading)
+        m_categoryRemaps.steps << oldToNew;
+    bool any = false;
+    for (const auto& [key, file] : m_filesMap) {
+        if (file->category() == 0 || (skip && skip(file)))
+            continue;
+        const auto to = static_cast<uint32>(remapCategoryIndex(static_cast<int>(file->category()), oldToNew));
+        if (to == file->category())
+            continue;
+        file->setCategory(to);
+        any = true;
+    }
+    if (any)
+        markDirty();
 }
 
 void KnownFileList::markDirty()

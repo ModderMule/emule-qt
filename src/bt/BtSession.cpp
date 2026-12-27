@@ -711,6 +711,14 @@ struct BtSession::Impl {
         const auto dt = details.find(id);
         return dt != details.end() ? i2pModeByTrackers(dt->second.trackers) : BtI2pMode::Direct;
     }
+    /// the first tracker by tier, while none has answered; the last known list, no ask
+    [[nodiscard]] QString firstTrackerOf(const QString& id) const
+    {
+        const auto dt = details.find(id);
+        if (dt == details.end() || dt->second.trackers.empty())
+            return {};
+        return QString::fromStdString(std::ranges::min_element(dt->second.trackers, {}, &lt::announce_entry::tier)->url);
+    }
     /// what flags and lists decide; nullopt: the trackers do
     [[nodiscard]] std::optional<BtI2pMode> i2pModeByFlags(const QString& id) const
     {
@@ -1086,6 +1094,8 @@ struct BtSession::Impl {
     /// finished, cache flush asked: pread_disk_io holds written blocks in memory, so
     /// torrentFinished waits for cache_flushed_alert (files complete on disk)
     QSet<QString> finishFlush;
+    /// of these, the ones that were downloading: downloadFinished follows
+    QSet<QString> finishDownload;
     /// flush_cache asks without their alert yet: "on disk" waits for the last one
     std::map<QString, int> flushing;
     void flush(const lt::torrent_handle& h, const QString& id)
@@ -1931,6 +1941,7 @@ struct BtSession::Impl {
         r.sessionUploaded = std::max<qint64>(0, r.uploaded - base);
         if (const auto w = moveWatch.find(r.id); w != moveWatch.end() && r.state == BtState::Moving)
             r.moveProgress = w->second.progress;
+        r.tracker = QString::fromStdString(st.current_tracker);
         return r;
     }
     /// Per-torrent limits as given to libtorrent: its getters wait for its thread
@@ -2238,6 +2249,7 @@ void BtSession::stopInBackground()
     d->candidateRevive.clear();
     d->candidatePeers.clear();
     d->finishFlush.clear();
+    d->finishDownload.clear();
     d->fileFlush.clear();
     d->flushing.clear();
     d->unflushed.clear();
@@ -2702,6 +2714,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     d->limitOverride.remove(id);
     d->metaStopped.remove(id);
     d->finishFlush.remove(id);
+    d->finishDownload.remove(id);
     d->fileFlush.erase(id);
     d->flushing.erase(id);
     d->unflushed.erase(id);
@@ -3014,6 +3027,11 @@ bool BtSession::setCategory(const QString& id, int category)
     return true;
 }
 
+int BtSession::category(const QString& id) const
+{
+    return d->categoryOf(id);
+}
+
 void BtSession::remapCategories(const std::function<int(int)>& remap)
 {
     if (!d->ses) {
@@ -3289,6 +3307,8 @@ QList<BtTorrentRow> BtSession::torrents() const
         out.append(row);
         out.back().i2pMode = static_cast<int>(d->cachedI2pModeOf(id));
         out.back().category = d->categoryOf(id);
+        if (row.tracker.isEmpty())
+            out.back().tracker = d->firstTrackerOf(id);
     }
     return out;
 }
@@ -3308,6 +3328,8 @@ std::optional<BtTorrentRow> BtSession::torrent(const QString& id) const
     BtTorrentRow row = it->second;
     row.i2pMode = static_cast<int>(d->cachedI2pModeOf(id));
     row.category = d->categoryOf(id);
+    if (row.tracker.isEmpty())
+        row.tracker = d->firstTrackerOf(id);
     return row;
 }
 
@@ -3875,9 +3897,11 @@ void BtSession::drainAlerts()
             // also posted for a seed loaded at start: only a download counts
             if (auto it = d->rows.find(id); download && it != d->rows.end()
                 && (it->second.state == BtState::Downloading
-                    || it->second.state == BtState::DownloadingMetadata))
+                    || it->second.state == BtState::DownloadingMetadata)) {
+                d->finishDownload.insert(id);
                 if (BtCounters* c = Impl::counters())
                     ++c->torrentsCompleted;
+            }
             if (download)
                 logInfo(QStringLiteral("BitTorrent: %1").arg(message(tf)));
             d->saveResume(tf->handle);
@@ -3913,6 +3937,8 @@ void BtSession::drainAlerts()
                     emit fileCompleted(id, path);
                 if (d->finishFlush.remove(id))
                     emit torrentFinished(id);
+                if (d->finishDownload.remove(id))
+                    emit downloadFinished(id);
                 emit cacheFlushed(id);
             }
         } else if (auto* md = lt::alert_cast<lt::metadata_received_alert>(a)) {

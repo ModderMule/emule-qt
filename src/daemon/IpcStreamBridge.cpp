@@ -4,7 +4,9 @@
 #include "DaemonApp.h"
 #include "Ed3kDownloadsBridge.h"
 #include "Ed3kTunnelBridge.h"
+#include "Ed3kUploadsBridge.h"
 #include "IpcServer.h"
+#include "SingleTransfer.h"
 
 #include "app/AppContext.h"
 #include "files/KnownFile.h"
@@ -17,11 +19,17 @@
 #include "utils/OtherFunctions.h"
 #include "webserver/WebServer.h"
 
+#include <QCborArray>
 #include <QCborMap>
 #include <QCoreApplication>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QHostAddress>
+#include <QMutex>
+#include <QNetworkInterface>
 #include <QPointer>
 #include <QThreadPool>
 #include <QTimer>
@@ -40,6 +48,8 @@ namespace {
 
 constexpr int kWaitPollMs = 250;
 constexpr qint64 kWaitMaxMs = 15000;
+constexpr int kMaxJobFiles = 20000;   ///< looked at in a finished job's folder
+constexpr int kMaxPicked = 200;
 
 /// One file to read from, looked up anew for each request: a download may finish or go
 struct Source {
@@ -51,6 +61,8 @@ struct Source {
     bool complete = false;
     bool seekable = false;     ///< bytes are waited for and fetched first
     bool statIt = false;       ///< size not read yet: the pool does (measured)
+    QString job;               ///< of another network: `path` may be a folder, the pool picks the file
+    QStringList files;         ///< ... or one of these
 };
 
 Source fromFile(const QString& path, const QString& name, bool complete)
@@ -64,11 +76,49 @@ Source fromFile(const QString& path, const QString& name, bool complete)
     return s;
 }
 
+/// The file of a finished job to play: its largest. Kept per job, a stream asks per chunk; pool
+QString mainFileOf(const Source& s)
+{
+    static QMutex mutex;
+    static QHash<QString, QString> picked;
+    {
+        const QMutexLocker lock(&mutex);
+        if (const QString known = picked.value(s.job); !known.isEmpty() && QFileInfo(known).isFile())
+            return known;
+    }
+    QString best;
+    qint64 size = -1;
+    const auto look = [&](const QFileInfo& fi) {
+        if (fi.isFile() && fi.size() > size) {
+            best = fi.filePath();
+            size = fi.size();
+        }
+    };
+    for (const QString& path : s.files.isEmpty() ? QStringList{s.path} : s.files) {
+        if (!QFileInfo(path).isDir()) {
+            look(QFileInfo(path));
+            continue;
+        }
+        QDirIterator it(path, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+        for (int n = 0; n < kMaxJobFiles && it.hasNext(); ++n)
+            look(it.nextFileInfo());
+    }
+    const QMutexLocker lock(&mutex);
+    if (picked.size() >= kMaxPicked)
+        picked.clear();
+    picked.insert(s.job, best);
+    return best;
+}
+
 /// Reads what fromFile() left out; pool
 void measure(Source& s)
 {
     if (!std::exchange(s.statIt, false))
         return;
+    if (!s.job.isEmpty()) {
+        s.path = mainFileOf(s);
+        s.name = QFileInfo(s.path).fileName();
+    }
     const QFileInfo fi(s.path);
     s.found = fi.exists();
     s.size = s.found ? fi.size() : 0;
@@ -94,9 +144,22 @@ Source ed3kSource(const QString& root, qint64 offset, bool seeking)
     }
     QString path;
     QString name;
-    if (!Ed3kDownloadsBridge::fileOf(root, path, name))
+    if (Ed3kDownloadsBridge::fileOf(root, path, name))
+        return fromFile(path, name, false);
+    // a shared file someone gets from us
+    return Ed3kUploadsBridge::fileOf(root, path, name) ? fromFile(path, name, true) : Source{};
+}
+
+/// A finished torrent, Usenet or hoster job by its row's `root` (SingleTransfer::keyOf)
+Source jobSource(const QString& key)
+{
+    const auto job = SingleTransfer::find(key);
+    if (!job || job->state != SingleTransfer::RowState::Complete)
         return {};
-    return fromFile(path, name, false);
+    Source s = fromFile(job->path, job->name, true);
+    s.job = key;
+    s.files = job->files;
+    return s;
 }
 
 /// eD2K download or any shared file by its 32-hex hash (WebServer::handlePreviewStream)
@@ -141,7 +204,7 @@ Source resolve(const QString& id, qint64 offset, const QObject* owner)
         return ed3kSource(id, offset, seeking);
     if (id.size() == 32)
         return ed2kSource(id, offset, seeking);
-    return {};
+    return SingleTransfer::isKey(id) ? jobSource(id) : Source{};
 }
 
 IpcMessage failure(int seqId, const QString& error)
@@ -284,6 +347,55 @@ void handleIdentity(const IpcMessage& msg, const Reply& reply)
     reply(IpcMessage::makeResult(msg.seqId(), true, out));
 }
 
+/// Where a browser elsewhere may reach the web interface: LAN addresses, then the public ones
+/// the ed3k node learned (a VPN's or the router's: a port forward decides)
+QCborArray webHosts(const QHostAddress& listen)
+{
+    if (listen.isLoopback())
+        return {};
+    const bool all = listen.isNull() || listen == QHostAddress::Any || listen == QHostAddress::AnyIPv4
+                  || listen == QHostAddress::AnyIPv6;
+    if (!all)
+        return {listen.toString()};
+    QStringList out;
+    for (const QNetworkInterface& nic : QNetworkInterface::allInterfaces()) {
+        const auto flags = nic.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp) || !flags.testFlag(QNetworkInterface::IsRunning)
+            || flags.testFlag(QNetworkInterface::IsLoopBack))
+            continue;
+        for (const QNetworkAddressEntry& entry : nic.addressEntries())
+            if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol && !entry.ip().isLinkLocal())
+                out.append(entry.ip().toString());   // Tailscale & co. (100.64/10) too
+    }
+    for (const QCborValue& ep : Ed3kTunnelBridge::identity(false).value(QStringLiteral("endpoints")).toArray()) {
+        const QString text = ep.toString();
+        QString host = text.left(text.lastIndexOf(u':'));
+        host.remove(u'[').remove(u']');
+        out.append(host);
+    }
+    out.removeDuplicates();
+    return QCborArray::fromStringList(out);
+}
+
+void handleWebAccess(const IpcMessage& msg, const Reply& reply)
+{
+    auto* da = DaemonApp::instance();
+    WebServer* web = da ? da->webServer() : nullptr;
+    const auto [id, secret] = web ? web->issueLoginTicket() : std::pair<QByteArray, QByteArray>();
+    QCborMap out;
+    out.insert(QStringLiteral("enabled"), !id.isEmpty());
+    out.insert(QStringLiteral("port"), static_cast<qint64>(id.isEmpty() ? thePrefs.webServerPort() : web->port()));
+    if (!id.isEmpty()) {
+        const QString listen = web->config().listenAddress;
+        out.insert(QStringLiteral("https"), web->isHttps());
+        out.insert(QStringLiteral("listen"), listen);
+        out.insert(QStringLiteral("hosts"), webHosts(QHostAddress(listen)));
+        out.insert(QStringLiteral("id"), QString::fromLatin1(id));
+        out.insert(QStringLiteral("secret"), QString::fromLatin1(secret));
+    }
+    reply(IpcMessage::makeResult(msg.seqId(), true, out));
+}
+
 } // namespace
 
 bool handleRequest(const IpcMessage& msg, QObject* owner, const Reply& reply)
@@ -292,6 +404,7 @@ bool handleRequest(const IpcMessage& msg, QObject* owner, const Reply& reply)
     case IpcMsgType::StatStream:     handleStat(msg, owner, reply); return true;
     case IpcMsgType::ReadStream:     handleRead(msg, owner, reply); return true;
     case IpcMsgType::GetIpcIdentity: handleIdentity(msg, reply); return true;
+    case IpcMsgType::GetWebAccess:   handleWebAccess(msg, reply); return true;
     default:                         return false;
     }
 }

@@ -1032,6 +1032,15 @@ public:
     [[nodiscard]] uint32 powerShareSlotPercent() const;
     void setPowerShareSlotPercent(uint32 val);
 
+    /// Options > Advanced > Automation: a program run for each finished download (CompletionCommand.h).
+    [[nodiscard]] bool completionCommandEnabled() const;
+    void setCompletionCommandEnabled(bool val);
+    [[nodiscard]] QString completionCommand() const;
+    void setCompletionCommand(const QString& val);
+    /// CompletedDownload::Network bits
+    [[nodiscard]] uint32 completionCommandNetworks() const;
+    void setCompletionCommandNetworks(uint32 val);
+
     /// Open extra upload slots (up to twice the normal count) while the upload limit
     /// is not reached because the peers take too little. Off by default on purpose: extra
     /// slots are the user's choice, don't switch it on for everyone.
@@ -2900,6 +2909,20 @@ public:
 
     [[nodiscard]] bool showCatTabInfos() const;
     void setShowCatTabInfos(bool val);
+
+    /// More categories than this: the rest leaves the tab bar for a drop-down list of all.
+    /// 0 = every category is a tab
+    static constexpr int kDefaultCategoryTabLimit = 5;
+    [[nodiscard]] int categoryTabLimit() const;
+    void setCategoryTabLimit(int val);
+
+    /// The drop-down list indents "TV/Anime" below "TV"
+    [[nodiscard]] bool categoryListGroups() const;
+    void setCategoryListGroups(bool val);
+    /// YAML only (display.categoryGroupSeparators): what splits a name into group and rest.
+    /// Blanks count (" - " leaves "tv-sonarr" alone); an empty list = no groups
+    [[nodiscard]] QStringList categoryGroupSeparators() const;
+    [[nodiscard]] static QStringList defaultCategoryGroupSeparators();
 
     [[nodiscard]] bool autoRemoveFinishedDownloads() const;
     void setAutoRemoveFinishedDownloads(bool val);

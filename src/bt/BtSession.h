@@ -157,6 +157,7 @@ public:
     /// Download category of @p id (Preferences::categories() index), 0 = none. Kept in
     /// BT/categories.json. false: unknown id.
     bool setCategory(const QString& id, int category);
+    [[nodiscard]] int category(const QString& id) const;   ///< 0: none, or unknown id
     /// After the category list changed: every stored index through @p remap (0 = gone).
     /// Stopped: the file on disk is rewritten instead, for the next start. May be kept and
     /// called later (the last run's files still being read): capture by value.
@@ -249,6 +250,8 @@ signals:
     void torrentLeft(const QString& id, bool complete);
     /// every wanted byte is there
     void torrentFinished(const QString& id);
+    /// After torrentFinished, only for one that was downloading: not a seed loaded or checked
+    void downloadFinished(const QString& id);
     /// File @p path (absolute) of a user torrent is complete and on disk; before torrentFinished
     void fileCompleted(const QString& id, const QString& path);
     void statusChanged();

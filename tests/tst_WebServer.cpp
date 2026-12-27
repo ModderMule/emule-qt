@@ -22,6 +22,8 @@
 #include "app/AppConfig.h"
 #include "app/TranslationRouter.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/FolderMounts.h"
+#include "utils/PathUtils.h"
 #include "friends/FriendList.h"
 #include "prefs/Preferences.h"
 #include "search/SearchFile.h"
@@ -44,6 +46,7 @@
 #include "files/KnownFileList.h"
 #include "files/SharedFileList.h"
 
+#include <QMessageAuthenticationCode>
 #include <QCborArray>
 #include <QCborMap>
 #include <QHash>
@@ -850,6 +853,7 @@ private slots:
     void ed3kPreviewSeekWaitsForTheBytesWhenSeekingIsOn();
     void ed3kPreviewSeekSteersFromTheNewestPlayerOnly();
     void ed3kPreviewIgnoresTheStreamResolverWhenSeekingIsOff();
+    void previewOfAFinishedFileOnASlowDrive();
     void torrentPreviewWaitsAndFetches();
     void torrentPreviewOfASkippedFileIsRefused();
     void archiveContents_restAndPage();
@@ -933,6 +937,7 @@ private slots:
     void webUi_statusNeedsASessionAndListsFinishedDownloads();
     void webUi_manifestOpensMagnetLinksOnAddLink();
     void webUi_addLinkSurvivesTheLogin();
+    void webUi_ticketSignsInOnce();
     void webUi_addRoutesEachLinkToItsNetwork();
     void webUi_guestsCannotAdd();
     void webUi_transferActsOnEveryTickedFile();
@@ -2061,6 +2066,14 @@ void tst_WebServer::arr_qbitRealTorrents()
     QCOMPARE(fake.categories.value(FakeTorrentBackend::idB()), sonarr);
     QCOMPARE(rowsOf(QStringLiteral("?category=tv-sonarr")).size(), 1);
 
+    // names match exactly, as in qBittorrent: ours in another case is not Arr's category
+    QCOMPARE(rowsOf(QStringLiteral("?category=TV-Sonarr")).size(), 0);
+    QCOMPARE(post(QStringLiteral("createCategory"), "category=tv-sonarr").statusCode, 409);
+    // no category to be had (the fake creates none): refused, not filed under none
+    fake.lastMagnet.clear();
+    QCOMPARE(post(QStringLiteral("add"), "category=TV-Sonarr&urls=" + QUrl::toPercentEncoding(magnet)).statusCode, 409);
+    QVERIFY(fake.lastMagnet.isEmpty());
+
     // engine refuses: Fails.
     fake.nextAdd = {TorrentWebAddOutcome::Invalid, {}, QStringLiteral("bad")};
     QCOMPARE(post(QStringLiteral("add"), "urls=" + QUrl::toPercentEncoding(magnet)).rawBody, QByteArray("Fails."));
@@ -3074,6 +3087,55 @@ void tst_WebServer::ed3kPreviewIgnoresTheStreamResolverWhenSeekingIsOff()
         QByteArrayLiteral("bytes=0-"));
     m_webServer->setEd3kStreamResolver({});
     QVERIFY(!asked);
+}
+
+void tst_WebServer::previewOfAFinishedFileOnASlowDrive()
+{
+    // its size is asked on a worker: the request is held, then answered as from a local disk
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr qint64 kSize = 5000;
+    QString path = writePattern(dir, QStringLiteral("movie.mkv"), kSize);
+    QVERIFY(!path.isEmpty());
+    setManualFolderMounts({dir.path()});
+    const auto restore = qScopeGuard([this] {
+        setManualFolderMounts({});
+        m_webServer->setEd3kFileResolver({});
+        m_webServer->setUsenetStreamResolver({});
+    });
+    QVERIFY(!cachedFileSize(dir.filePath(QStringLiteral("other.mkv"))));   // taken as slow
+
+    m_webServer->setEd3kFileResolver([&path](const QString&, QString& p, QString& name) {
+        p = path;
+        name = QStringLiteral("movie.mkv");
+        return true;
+    });
+    const QString url = QStringLiteral("/api/v1/downloads/%1/preview?token=%2")
+                            .arg(QString(64, QLatin1Char('b')), m_webServer->streamToken());
+    auto resp = sendRanged(url, QByteArrayLiteral("bytes=1000-1099"));
+    QCOMPARE(resp.statusCode, 206);
+    QCOMPARE(resp.rawBody.size(), qsizetype(100));
+    QCOMPARE(quint8(resp.rawBody.at(0)), quint8(1000 & 0xFF));
+    QCOMPARE(resp.headers.value(QStringLiteral("content-range")), QStringLiteral("bytes 1000-1099/%1").arg(kSize));
+
+    path = dir.filePath(QStringLiteral("deleted.mkv"));
+    resp = sendRanged(url, QByteArrayLiteral("bytes=0-99"));
+    QCOMPARE(resp.statusCode, 404);
+
+    // no size known (some hoster links): it comes from the disk, on a worker too
+    const QString sized = writePattern(dir, QStringLiteral("nosize.mkv"), kSize);
+    m_webServer->setUsenetStreamResolver([sized](const UsenetStreamRequest&) {
+        UsenetStreamSource src;
+        src.found = true;
+        src.fileName = QStringLiteral("nosize.mkv");
+        src.availableEnd = kSize;
+        src.pieces = {{sized, 0, 0, 0}};
+        return src;
+    });
+    resp = sendRanged(QStringLiteral("/api/v1/usenet/item/0/preview?token=%1").arg(m_webServer->streamToken()),
+                      QByteArrayLiteral("bytes=1000-1099"));
+    QCOMPARE(resp.statusCode, 206);
+    QCOMPARE(resp.headers.value(QStringLiteral("content-range")), QStringLiteral("bytes 1000-1099/%1").arg(kSize));
 }
 
 void tst_WebServer::torrentPreviewWaitsAndFetches()
@@ -5583,6 +5645,43 @@ void tst_WebServer::webUi_addLinkSurvivesTheLogin()
     server->stop();
 }
 
+// qDonkey's Web UI button (GetWebAccess)
+void tst_WebServer::webUi_ticketSignsInOnce()
+{
+    auto server = startUsenetUi(nullptr);
+    const uint16 port = server->port();
+    const auto [id, secret] = server->issueLoginTicket();
+    QVERIFY(!id.isEmpty() && !secret.isEmpty());
+    const auto get = [&](const QByteArray& path) { return sendRaw(port, "GET", QString::fromLatin1(path)); };
+
+    // the proof, which does not use it up
+    QCOMPARE(rawGetBody(port, QStringLiteral("/ui/hello?n=abc&id=") + QString::fromLatin1(id)).toLatin1(),
+             QMessageAuthenticationCode::hash("emuleqt-webabc", secret, QCryptographicHash::Sha256).toHex());
+    QCOMPARE(rawGetStatus(port, QStringLiteral("/ui/hello?n=abc&id=ff"), false), 404);
+
+    const Response in = get("/?ticket=" + id + '.' + secret);
+    const QString cookie = in.headers.value(QStringLiteral("set-cookie"));
+    QVERIFY2(cookie.contains(QStringLiteral("HttpOnly")), qPrintable(cookie));
+    const Response page = sendRaw(port, "GET", QStringLiteral("/?w=transfer"), {}, {},
+                                  {{"Cookie", cookie.section(u';', 0, 0).toLatin1()}});
+    QVERIFY(!page.rawBody.contains("name=\"login\""));
+    // once only
+    QVERIFY(!get("/?ticket=" + id + '.' + secret).headers.contains(QStringLiteral("set-cookie")));
+    // a wrong secret ends it
+    const auto [id2, secret2] = server->issueLoginTicket();
+    QVERIFY(!get("/?ticket=" + id2 + ".00").headers.contains(QStringLiteral("set-cookie")));
+    QVERIFY(!get("/?ticket=" + id2 + '.' + secret2).headers.contains(QStringLiteral("set-cookie")));
+    server->stop();
+
+    WebSessionManager m;
+    const auto t = m.issueTicket(1000);
+    QVERIFY(m.loginByTicket(t.id, t.secret, 1000 + WebSessionManager::kTicketLifeMs).isEmpty());
+
+    auto off = startServer(/*webUiEnabled*/ false, /*restApiEnabled*/ true);
+    QVERIFY(off->issueLoginTicket().first.isEmpty());
+    off->stop();
+}
+
 void tst_WebServer::webUi_addRoutesEachLinkToItsNetwork()
 {
     FakeHosterBackend hoster;
@@ -7447,6 +7546,9 @@ void tst_WebServer::api_preferenceSchemaHoldsNoSecrets()
     // programs run by the core and the media server's reach are not set remotely
     QCOMPARE(patch("{\"ed3kHosterUploadArchiverCommand\":\"/bin/sh -c id\"}"), 400);
     QCOMPARE(patch("{\"ed3kHosterUploadArchiver\":1}"), 400);
+    QCOMPARE(patch("{\"completionCommand\":\"/bin/sh -c id\"}"), 400);
+    QCOMPARE(patch("{\"completionCommandEnabled\":true}"), 400);
+    QCOMPARE(patch("{\"completionCommandNetworks\":1}"), 400);
     QCOMPARE(patch("{\"ed3kMediaBind\":\"0.0.0.0\"}"), 400);
     QCOMPARE(patch("{\"ed3kMediaToken\":\"\"}"), 400);
     QVERIFY(!values.contains(QStringLiteral("ed3kMediaToken")));

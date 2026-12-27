@@ -24,6 +24,7 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QtTypes>
 
 namespace eMule {
@@ -125,5 +126,30 @@ struct DownloadCategory {
 /// They are renumbered in one transaction, so a rule that differed between them
 /// would only show up as a download in the wrong folder.
 [[nodiscard]] int remapCategoryIndex(int category, const QHash<uint32, uint32>& oldToNew);
+
+/// Renumberings waiting for downloads that are still read from disk.
+struct PendingCategoryRemaps {
+    QList<QHash<uint32, uint32>> steps;
+    [[nodiscard]] int apply(int category) const;
+};
+
+/// @p titles for display, "?" for an empty one. Every network files into this one list, but
+/// two entries may have the same title (any case): the later one reads "Movies (2)", so the
+/// tabs, the Category column and its text filter tell them apart.
+[[nodiscard]] QStringList uniqueCategoryTitles(const QStringList& titles);
+
+/// One row of the category drop-down, grouped by name.
+struct CategoryListRow {
+    int category = 0;   ///< -1 = heading of a group that is no category itself
+    int depth = 0;
+    QString text;       ///< title without the part the rows above it already say
+};
+
+/// The categories of @p titles (index-ordered, 0 = "All" is left out) as a tree by name:
+/// "TV/Anime" and "TV - Anime" go below "TV" (any case). Without a "TV" two or more get a
+/// heading, a single one keeps its full title. Groups stay where their first row was.
+/// Display only: a category's index stays its identity.
+[[nodiscard]] QList<CategoryListRow> groupCategoryTitles(const QStringList& titles,
+                                                         const QStringList& separators);
 
 } // namespace eMule

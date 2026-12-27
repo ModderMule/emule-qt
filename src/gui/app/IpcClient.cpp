@@ -66,6 +66,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::GetSharedFiles:       return QStringLiteral("GetSharedFiles");
     case T::SetSharedFilePriority: return QStringLiteral("SetSharedFilePriority");
     case T::SetPowerShareMode:    return QStringLiteral("SetPowerShareMode");
+    case T::SetSharedFileCategory: return QStringLiteral("SetSharedFileCategory");
     case T::ReloadSharedFiles:    return QStringLiteral("ReloadSharedFiles");
     case T::RetryFailedHashes:    return QStringLiteral("RetryFailedHashes");
     case T::GetHashingFiles:      return QStringLiteral("GetHashingFiles");
@@ -419,6 +420,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::DropArchiveCopy:      return QStringLiteral("DropArchiveCopy");
     case T::ExtractArchive:       return QStringLiteral("ExtractArchive");
     case T::GetIpcIdentity:       return QStringLiteral("GetIpcIdentity");
+    case T::GetWebAccess:         return QStringLiteral("GetWebAccess");
     case T::RegisterTunnelPeer:   return QStringLiteral("RegisterTunnelPeer");
     case T::GetTunnelPeers:       return QStringLiteral("GetTunnelPeers");
     case T::RemoveTunnelPeer:     return QStringLiteral("RemoveTunnelPeer");

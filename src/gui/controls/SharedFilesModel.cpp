@@ -188,6 +188,8 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColCompleteEstimate: case ColLocalComplete: case ColServerComplete:
         case ColKadSources: case ColEd3kSources:
             return f.sources.text(sourceColumn(index.column()));
+        case ColCategory:
+            return categoryText(f.category);
         default: break;
         }
     }
@@ -277,6 +279,7 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColCompleteEstimate: case ColLocalComplete: case ColServerComplete:
         case ColKadSources: case ColEd3kSources:
             return f.sources.key(sourceColumn(index.column()));
+        case ColCategory:        return categoryText(f.category);
         default: break;
         }
     }
@@ -294,6 +297,7 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColCompleteEstimate: case ColLocalComplete: case ColServerComplete:
         case ColKadSources: case ColEd3kSources:
             return f.sources.key(sourceColumn(index.column())) < 0;
+        case ColCategory: return f.category == 0;
         default:         return false;
         }
     }
@@ -385,8 +389,18 @@ QVariant SharedFilesModel::headerData(int section, Qt::Orientation orientation, 
     case ColCompleteEstimate: case ColLocalComplete: case ColServerComplete:
     case ColKadSources: case ColEd3kSources:
         return PowerShareSources::title(sourceColumn(section));
+    case ColCategory:        return tr("Category");
     default:                 return {};
     }
+}
+
+void SharedFilesModel::setCategoryNames(QStringList names)
+{
+    if (m_categoryNames == names)
+        return;
+    m_categoryNames = std::move(names);
+    if (!m_rows.empty())
+        emit dataChanged(index(0, ColCategory), index(count() - 1, ColCategory));
 }
 
 QString SharedFilesModel::hashAt(int row) const
@@ -625,6 +639,26 @@ void SharedFilesSortProxy::setTextFilter(const QStringList& tokens, int column)
     endFilterChange();
 }
 
+void SharedFilesSortProxy::setCategoryFilter(int category)
+{
+    if (category == m_category)
+        return;
+    beginFilterChange();
+    m_category = category;
+    endFilterChange();
+}
+
+int SharedFilesSortProxy::rowsInCategory(int category) const
+{
+    const auto* model = qobject_cast<const SharedFilesModel*>(sourceModel());
+    if (!model || category == 0)
+        return model ? model->fileCount() : 0;
+    int rows = 0;
+    for (int i = 0; i < model->fileCount(); ++i)
+        rows += model->fileAt(i)->category == category ? 1 : 0;
+    return rows;
+}
+
 void SharedFilesSortProxy::setNetworkFilter(NetworkFilter filter)
 {
     if (filter == m_network)
@@ -742,10 +776,17 @@ bool SharedFilesSortProxy::lessThan(const QModelIndex& left, const QModelIndex& 
     return lv.toLongLong() < rv.toLongLong();
 }
 
+QString SharedFilesModel::categoryText(int category) const
+{
+    if (category <= 0)
+        return {};
+    return category < m_categoryNames.size() ? m_categoryNames.at(category) : tr("Cat %1").arg(category);
+}
+
 bool SharedFilesSortProxy::acceptsFolderAndText(const SharedFilesModel& model, int sourceRow) const
 {
     const auto* f = model.fileAt(sourceRow);
-    if (!f)
+    if (!f || (m_category > 0 && f->category != m_category))
         return false;
 
     // The cell's text, as MFC matches GetItemDisplayText

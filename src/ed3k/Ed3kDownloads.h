@@ -51,6 +51,7 @@
 
 #include "Ed3kJoinBase.h"
 #include "files/DownloadHistory.h"
+#include "prefs/DownloadCategory.h"
 #include "utils/RowSerial.h"
 #include "utils/StorageWatch.h"
 
@@ -218,6 +219,8 @@ public:
     [[nodiscard]] bool wasCancelled(const ::ed3k::Root& root) const { return m_cancelled.contains(root); }
     bool setPriority(const ::ed3k::Root& root, int priority);
     bool setCategory(const ::ed3k::Root& root, int category);
+    /// The category list was reordered or trimmed (remapCategoryIndex)
+    void remapCategories(const QHash<uint32, uint32>& oldToNew);
     /// Rename (Mass Rename): an unfinished download's file name to be, a complete one's file
     /// on disk. The error is a user-visible text.
     std::expected<void, QString> rename(const ::ed3k::Root& root, const QString& name);
@@ -525,6 +528,8 @@ private:
     StartState m_startState = StartState::None;
     bool m_scanRunning = false;
     bool m_scanAgain = false;
+    bool m_scannedOnce = false;
+    PendingCategoryRemaps m_categoryRemaps;   ///< for the .met files not read yet
     QString m_incomingDir;
     std::function<void(const Ed3kDownloadInfo&)> m_completedHook;
     AnonAddedHook m_anonAdded;

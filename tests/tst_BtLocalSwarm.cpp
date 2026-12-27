@@ -259,6 +259,7 @@ private slots:
     void magnetDefaultTrackersWaitForMetadata();
     void addWithWantedFiles();
     void previewFetchesWhatIsRead();
+    void previewPiecesComeFirst();
     void seedLimitStopsPartialTorrent();
     void moveStorageTakesTheFiles();
     void moveStorageClearsAWriteError();
@@ -323,6 +324,9 @@ void tst_BtLocalSwarm::seedAndLeech()
     QSignalSpy finished(&leecher, &BtSession::torrentFinished);
     // the share takes each file once on disk, before the torrent ends
     QSignalSpy fileDone(&leecher, &BtSession::fileCompleted);
+    // the completion command: a download, not the seeder's checked files
+    QSignalSpy downloaded(&leecher, &BtSession::downloadFinished);
+    QSignalSpy seederDownloaded(&seeder, &BtSession::downloadFinished);
     int filesAtFinish = -1;
     connect(&leecher, &BtSession::torrentFinished, this, [&] { filesAtFinish = int(fileDone.count()); });
     const BtAddResult added = leecher.addMagnet(magnet(m_hybrid, port));
@@ -332,6 +336,8 @@ void tst_BtLocalSwarm::seedAndLeech()
     QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, kTimeoutMs);
     QCOMPARE(finished.first().first().toString(), added.id);
     QCOMPARE(filesAtFinish, 1);
+    QCOMPARE(downloaded.count(), 1);
+    QCOMPARE(seederDownloaded.count(), 0);
     QCOMPARE(fileDone.first().at(0).toString(), added.id);
     const QString donePath = fileDone.first().at(1).toString();
     QVERIFY2(donePath.endsWith(QStringLiteral("/payload.bin")) && QFileInfo(donePath).size() == kPayload, qPrintable(donePath));
@@ -1199,6 +1205,63 @@ void tst_BtLocalSwarm::previewFetchesWhatIsRead()
         return tail && head && head->complete;
     };
     QTRY_VERIFY_WITH_TIMEOUT(playersDone(), kTimeoutMs);
+    leecher.stop();
+    seeder.stop();
+}
+
+void tst_BtLocalSwarm::previewPiecesComeFirst()
+{
+    // "Try to download preview chunks first": 9.28 MiB at each end of a video, then its middle
+    // libtorrent takes up to 8 MiB in a row from a fast peer, beyond an end too: a middle much larger
+    constexpr int kPieces = 384;
+    constexpr int kEnd = 38;   // pieces
+    const QString root = m_dir.filePath(QStringLiteral("previewFirst"));
+    QVERIFY(QDir().mkpath(root));
+    const QString file = root + QStringLiteral("/movie.mkv");
+    {
+        QByteArray data(qsizetype(kPieces) * kPieceLength, Qt::Uninitialized);
+        QRandomGenerator rng(7);
+        rng.fillRange(reinterpret_cast<quint32*>(data.data()), data.size() / 4);
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(data) == data.size());
+    }
+    const Torrent torrent = makeTorrent(file, root, lt::create_torrent::v1_only);
+
+    BtSession seeder;
+    seeder.start(settingsIn(m_dir, QStringLiteral("previewFirstSeed")));
+    const BtAddResult seed = seeder.addTorrentFile(torrent.bytes, root);
+    QTRY_VERIFY_WITH_TIMEOUT(seeder.torrent(seed.id) && seeder.torrent(seed.id)->state == BtState::Seeding, kTimeoutMs);
+    QTRY_VERIFY_WITH_TIMEOUT(seeder.status().listenPort != 0, 5000);
+    BtTorrentOptions slow;   // slow enough to see the order
+    slow.uploadLimitKb = 8 * 1024;
+    QVERIFY(seeder.setOptions(seed.id, slow));
+
+    BtSession leecher;
+    BtSettings settings = settingsIn(m_dir, QStringLiteral("previewFirstLeech"));
+    settings.previewPiecesFirst = true;
+    leecher.start(settings);
+    QList<int> order;
+    connect(&leecher, &BtSession::pieceResult, this, [&order](const QString&, int piece, bool ok) {
+        if (ok)
+            order << piece;
+    });
+    const BtAddResult added = leecher.addMagnet(magnet(torrent, seeder.status().listenPort));
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+
+    // no preview is asked for: the order comes from the priorities alone
+    const auto endsMissing = [&order] {
+        int n = 2 * kEnd;
+        for (const int p : std::as_const(order))
+            n -= p < kEnd || p >= kPieces - kEnd ? 1 : 0;
+        return n;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(endsMissing() == 0, kTimeoutMs);
+    const auto middle = order.size() - 2 * kEnd;
+    QStringList came;
+    for (const int p : std::as_const(order))
+        came << QString::number(p);
+    QVERIFY2(middle < (kPieces - 2 * kEnd) / 2,
+             qPrintable(QStringLiteral("%1 middle pieces came before the ends: %2").arg(middle).arg(came.join(u' '))));
     leecher.stop();
     seeder.stop();
 }

@@ -9,7 +9,9 @@
 #include "media/PreviewApps.h"
 #include "prefs/Preferences.h"
 #include "utils/Log.h"
+#include "utils/OpenLocalPath.h"
 #include "utils/ArgStr.h"
+#include "utils/PathUtils.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -117,7 +119,7 @@ void startChecked(const QString& program, const QStringList& args, const QString
     proc->start(program, args);
 }
 
-/// Hand @p url to the desktop and log a failure.
+/// Hand web page @p url to the desktop and log a failure.
 ///
 /// @p shown is what the log may name: never the URL itself for a daemon page,
 /// whose query carries the stream token.
@@ -127,7 +129,7 @@ bool openOnDesktop(const QUrl& url, const QString& shown)
     // QDesktopServices reports success once xdg-open is spawned, so a desktop
     // with no handler fails without a trace. Run it ourselves for the exit code.
     startChecked(QStringLiteral("xdg-open"),
-                 {url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded)},
+                 {url.toString(QUrl::FullyEncoded)},
                  shown);
     return true;
 #else
@@ -459,14 +461,13 @@ bool openIncomingFolder(const IpcClient* ipc, const QString& streamToken,
     // we could render.
     if (ipc && ipc->isLocalConnection()) {
         const QString dir = localPath.isEmpty() ? thePrefs.incomingDir() : localPath;
-        if (!QFileInfo(dir).isDir()) {
+        if (!cachedDirExists(dir)) {
             logWarning(QStringLiteral("Cannot open the downloads folder: %1 does not exist")
                            .arg(QDir::toNativeSeparators(dir)));
             return false;
         }
-        return openOnDesktop(QUrl::fromLocalFile(dir),
-                             QStringLiteral("the downloads folder %1")
-                                 .arg(QDir::toNativeSeparators(dir)));
+        openLocalPath(dir);
+        return true;
     }
 
     return openIncomingInBrowser(ipc, streamToken, relPath);

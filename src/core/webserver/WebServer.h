@@ -333,6 +333,9 @@ public:
     [[nodiscard]] uint16 port() const;
     /// Bound to TLS (HTTPS requested and the cert/key loaded).
     [[nodiscard]] bool isHttps() const;
+    /// One-time sign-in to the web interface for an IPC client (qDonkey's Web UI button):
+    /// GET /ui/hello?id=&n= proves this core, /?ticket=<id>.<secret> signs in. Empty: no web UI.
+    [[nodiscard]] std::pair<QByteArray, QByteArray> issueLoginTicket();
     /// Host a player on the core's machine reaches the server at: the bound
     /// address, a loopback literal for a wildcard bind. Empty when stopped.
     [[nodiscard]] QString localHost() const;
@@ -414,7 +417,9 @@ private:
                                                    const QHttpServerRequest& req);
     [[nodiscard]] QHttpServerResponse qbitAdd(const QUrlQuery& args, const QHttpServerRequest& req);
     /// The category index named @p title; created when missing and @p create. -1: none.
-    [[nodiscard]] int qbitCategoryIndex(const QString& title, bool create);
+    /// Exact case for the qBittorrent API, any case for the web page's own forms.
+    [[nodiscard]] int qbitCategoryIndex(const QString& title, bool create,
+                                        Qt::CaseSensitivity cs = Qt::CaseSensitive);
     [[nodiscard]] QJsonObject qbitTorrentJson(const PartFile& file) const;
     [[nodiscard]] QList<PartFile*> qbitFiles(const QString& hashes) const;
     /// GetTorrents rows whose qBit hash is in @p hashes ("all": every one); empty while BT is off.
@@ -867,6 +872,8 @@ private:
     [[nodiscard]] QString buildUsenetDetails(const QString& sessionId, const QString& id);
 
     /// The login page, with @p failedHtml (already markup) above the form.
+    /// GET /?ticket=: the session cookie, then the transfer page
+    [[nodiscard]] QHttpServerResponse handleTicket(const QByteArray& ticket);
     /// @p next: the page after the login (`w=` and its arguments), carried in the form.
     [[nodiscard]] QHttpServerResponse loginPage(const QString& failedHtml, const QString& next = {});
 

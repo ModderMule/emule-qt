@@ -9,13 +9,14 @@
 
 #include "app/IpcClient.h"
 #include "archive/ArchiveReader.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/IpcFeedback.h"
+#include "utils/OpenLocalPath.h"
 #include "utils/StringUtils.h"
 
 #include <QCborArray>
 #include <QCborMap>
 #include <QCoreApplication>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -27,7 +28,6 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
-#include <QUrl>
 #include <QWidget>
 
 #include <algorithm>
@@ -305,9 +305,13 @@ void fetch(IpcClient* ipc, const QCborMap& copy, QWidget* parent)
     const QPointer<QWidget> window = parent;
     (new Transfer(ipc, items, QCoreApplication::translate("ArchivePreviewFile", "Getting the preview file from the core..."), parent,
                   [window](const QStringList& paths) {
-                      if (!paths.isEmpty() && !opener()(paths.first()))
-                          QMessageBox::warning(window, title(), QCoreApplication::translate("ArchivePreviewFile", "No program is set up to open %1.")
-                                                                    .arg(QDir::toNativeSeparators(paths.first())));
+                      if (paths.isEmpty())
+                          return;
+                      opener()(paths.first(), [window, path = paths.first()](bool opened) {
+                          if (!opened)
+                              QMessageBox::warning(window, title(), QCoreApplication::translate("ArchivePreviewFile", "No program is set up to open %1.")
+                                                                        .arg(QDir::toNativeSeparators(path)));
+                      });
                   }))->start();
 }
 
@@ -322,7 +326,7 @@ void extracted(const QString& folder, int count, int wantedCount, int leftOut, Q
         text += u'\n' + QCoreApplication::translate("ArchivePreviewFile", "%n file(s) have not arrived whole yet and were left out.", nullptr, leftOut);
     if (count < wantedCount || leftOut > 0)
         QMessageBox::information(parent, title(), text);
-    (void)folderOpener()(folder);
+    folderOpener()(folder);
 }
 
 void gotExtracted(IpcClient* ipc, const ExtractRequest& request, const QString& folder, bool remoteDisk, const IpcMessage& resp,
@@ -413,11 +417,12 @@ void createAndOpen(IpcClient* ipc, const QString& kind, const QString& id, int i
             return;
         }
         const QString path = resp.fieldString(1);
-        if (!QFileInfo::exists(path)) {   // a loopback core in a container: not this disk
-            createAndOpen(ipc, kind, id, index, true, window);
-            return;
-        }
-        (void)opener()(path);
+        findLocalFile(window, {path}, [client = QPointer(ipc), window, kind, id, index](const QString& found) {
+            if (!found.isEmpty())
+                opener()(found, {});
+            else if (client)   // a loopback core in a container: not this disk
+                createAndOpen(client, kind, id, index, true, window);
+        });
     });
 }
 
@@ -474,19 +479,16 @@ QString localName(const QString& coreName)
     return known.contains(QFileInfo(name).suffix().toLower()) ? name : QString();
 }
 
-std::function<bool(const QString& path)>& opener()
+std::function<void(const QString& path, std::function<void(bool opened)> done)>& opener()
 {
-    static std::function<bool(const QString&)> s_opener = [](const QString& path) {
-        return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
-    };
+    static std::function<void(const QString&, std::function<void(bool)>)> s_opener =
+        [](const QString& path, std::function<void(bool)> done) { openLocalPath(path, nullptr, std::move(done)); };
     return s_opener;
 }
 
-std::function<bool(const QString& folder)>& folderOpener()
+std::function<void(const QString& folder)>& folderOpener()
 {
-    static std::function<bool(const QString&)> s_opener = [](const QString& folder) {
-        return QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
-    };
+    static std::function<void(const QString&)> s_opener = [](const QString& folder) { openLocalPath(folder); };
     return s_opener;
 }
 

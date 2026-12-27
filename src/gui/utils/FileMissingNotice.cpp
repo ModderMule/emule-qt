@@ -4,10 +4,14 @@
 
 #include "utils/FileMissingNotice.h"
 
+#include "utils/DiskPool.h"
 #include "utils/Log.h"
+#include "utils/OpenLocalPath.h"
+#include "utils/PathUtils.h"
 #include "IpcMessage.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -25,6 +29,8 @@
 #include <QStyle>
 #include <QTimer>
 #include <QUrl>
+
+#include <algorithm>
 
 namespace eMule {
 
@@ -95,14 +101,8 @@ bool isLoopbackHost(const QString& host)
            || QHostAddress(host).isLoopback();
 }
 
-} // namespace
-
-void showFileMissing(const QWidget* anchor, const QString& name)
+void showNotice(const QWidget* anchor, const QString& text)
 {
-    const QString text = name.isEmpty()
-        ? QCoreApplication::translate("FileMissingNotice", "The file can't be found. It was moved or deleted.")
-        : QCoreApplication::translate("FileMissingNotice", "\"%1\" can't be found. It was moved or deleted.").arg(name);
-    logWarning(text);
     QWidget* host = anchor ? anchor->window() : nullptr;
     if (!host)
         return;
@@ -112,12 +112,58 @@ void showFileMissing(const QWidget* anchor, const QString& name)
     new MissingNotice(host, text);
 }
 
-bool requireLocalFile(const QWidget* anchor, const QString& path, const QString& name)
+} // namespace
+
+void showFileMissing(const QWidget* anchor, const QString& name)
 {
-    if (!path.isEmpty() && QFileInfo::exists(path))
-        return true;
-    showFileMissing(anchor, name.isEmpty() ? QFileInfo(path).fileName() : name);
-    return false;
+    const QString text = name.isEmpty()
+        ? QCoreApplication::translate("FileMissingNotice", "The file can't be found. It was moved or deleted.")
+        : QCoreApplication::translate("FileMissingNotice", "\"%1\" can't be found. It was moved or deleted.").arg(name);
+    logWarning(text);
+    showNotice(anchor, text);
+}
+
+void findLocalFile(const QObject* context, const QStringList& paths,
+                   std::function<void(const QString& found)> then)
+{
+    const auto first = [paths] {
+        const auto it = std::ranges::find_if(paths, [](const QString& p) { return !p.isEmpty() && QFileInfo::exists(p); });
+        return it == paths.end() ? QString() : *it;
+    };
+    if (std::ranges::none_of(paths, onSlowVolume)) {
+        then(first());
+        return;
+    }
+    diskPool().start([guard = QPointer<const QObject>(context), first, then = std::move(then)] {
+        postToMainThread([guard, then, found = first()] {
+            if (guard)
+                then(found);
+        });
+    });
+}
+
+void whenLocalFile(const QWidget* anchor, const QString& path, const QString& name,
+                   std::function<void()> open)
+{
+    findLocalFile(anchor, {path}, [anchor, path, name, open = std::move(open)](const QString& found) {
+        if (!found.isEmpty())
+            open();
+        else
+            showFileMissing(anchor, name.isEmpty() ? QFileInfo(path).fileName() : name);
+    });
+}
+
+void openLocal(const QWidget* anchor, const QString& path)
+{
+    openLocalPath(path, anchor, [anchor, path](bool opened) {
+#ifndef Q_OS_WIN   // the shell tells it itself
+        if (!opened)
+            showNotice(anchor, QCoreApplication::translate("ArchivePreviewFile", "No program is set up to open %1.")
+                                   .arg(QDir::toNativeSeparators(path)));
+#else
+        Q_UNUSED(opened)
+#endif
+    });
 }
 
 bool showIfFileMissing(const QWidget* anchor, const Ipc::IpcMessage& resp, const QString& name)

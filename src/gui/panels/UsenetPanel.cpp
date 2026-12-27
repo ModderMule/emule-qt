@@ -31,7 +31,6 @@
 #include <QAction>
 #include <QCborArray>
 #include <QCborMap>
-#include <QDesktopServices>
 #include <QFile>
 #include <QFileDialog>
 #include <QDir>
@@ -55,7 +54,6 @@
 #include <QSortFilterProxyModel>
 #include <QToolBar>
 #include <QTreeView>
-#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -306,6 +304,7 @@ void UsenetPanel::promptAddNzbUrl()
 void UsenetPanel::applyDisplayOptions()
 {
     updateCategoryTabInfo();
+    m_categoryTabBar->applyDisplayOptions();
     m_textFilter->setShown(thePrefs.showExtControls());
 }
 
@@ -393,6 +392,8 @@ void UsenetPanel::setupUi()
     m_textFilter->setShown(thePrefs.showExtControls());
     headerRow->addWidget(m_textFilter);
     headerRow->addWidget(m_categoryTabBar);
+    headerRow->addWidget(m_categoryTabBar->listButton());
+    m_categoryTabBar->setRowCounter([this](int cat) { return m_categoryProxy->rowsShownIn(cat); });
 
     layout->addLayout(headerRow);
 
@@ -678,19 +679,7 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
         }
 
         // Batch over the whole selection, as the Transfers tab does.
-        auto* catMenu = menu.addMenu(menuIcon("Category.ico"), tr("Assign To Category"));
-        // Index 0 is not a category to assign *to* — picking it takes the release
-        // out of whatever category it is in, which is why MFC labels it this way.
-        catMenu->addAction(tr("No category"), this,
-                           [this, ids] { sendSetCategory(ids, 0); });
-        const int catCount = int(m_categoryTabBar->categories().size());
-        if (catCount > 1)
-            catMenu->addSeparator();
-        for (int i = 1; i < catCount; ++i) {
-            catMenu->addAction(m_categoryTabBar->categoryTitle(i), this,
-                               [this, ids, i] { sendSetCategory(ids, i); });
-        }
-        catMenu->setEnabled(catCount > 1);
+        m_categoryTabBar->addAssignMenu(&menu, [this, ids](int category) { sendSetCategory(ids, category); });
 
         menu.addSeparator();
         // Whole selection (#143): a release split over several NZBs shares one passphrase.
@@ -998,9 +987,10 @@ void UsenetPanel::onOpenFolder()
     for (const auto& f : row->files) {
         if (f.finalPath.isEmpty())
             continue;
-        if (requireLocalFile(this, f.finalPath, QDir::toNativeSeparators(f.finalPath)))
-            QDesktopServices::openUrl(
-                QUrl::fromLocalFile(QFileInfo(f.finalPath).absolutePath()));
+        whenLocalFile(this, f.finalPath, QDir::toNativeSeparators(f.finalPath),
+                      [this, folder = QFileInfo(f.finalPath).absolutePath()] {
+            openLocal(this, folder);
+        });
         return;
     }
 
@@ -1095,8 +1085,7 @@ void UsenetPanel::openUsenetFile(const QString& itemId, int fileIndex)
     // Local core: the recorded path is a path on this machine's filesystem, so
     // the file manager's own handler is the right one.
     if (m_ipc && m_ipc->isLocalConnection()) {
-        if (requireLocalFile(this, path, name))
-            QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        whenLocalFile(this, path, name, [this, path] { openLocal(this, path); });
         return;
     }
 

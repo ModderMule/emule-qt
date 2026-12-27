@@ -3,6 +3,8 @@
 
 #include "Ed3kKadBridge.h"
 
+#include "app/AppContext.h"
+#include "portmap/PortMapper.h"
 #include "utils/Log.h"
 
 #include <QCborArray>
@@ -310,6 +312,7 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     if (t != IpcMsgType::GetEd3kKadContacts && t != IpcMsgType::GetEd3kKadLookups && t != IpcMsgType::GetEd3kKadLookupGraph
         && t != IpcMsgType::GetEd3kKadIncoming && t != IpcMsgType::GetEd3kKadIncomingGraph
         && t != IpcMsgType::ExportEd3kNodeList && t != IpcMsgType::FetchEd3kNodeLists
+        && t != IpcMsgType::RecheckEd3kFirewall
         && t != IpcMsgType::GetEd3kDeclined && t != IpcMsgType::SetEd3kDeclined)
         return false;
     const int seq = msg.seqId();
@@ -414,6 +417,15 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
             reply(failure(seq, int(ffi::Error::NotFound), QStringLiteral("no node list source, or a fetch runs")));
         break;
     }
+    case IpcMsgType::RecheckEd3kFirewall:
+        // as the eD2K recheck: a stale port mapping is a common reason to be firewalled
+        if (theApp.portMapper)
+            theApp.portMapper->reprobe();
+        if (s_session->recheckReach())
+            reply(IpcMessage::makeResult(seq, true));
+        else
+            reply(failure(seq, int(ffi::Error::State)));
+        break;
     default:
         break;
     }

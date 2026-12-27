@@ -379,8 +379,10 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
     }
     case IpcMsgType::GetEd3kRoomPosts: {
         QCborArray posts;
+        const auto since = std::uint64_t(std::max<qint64>(msg.fieldInt(1), 0));
         for (const auto& p : Rooms::shownPosts(*rooms.find(*room)))
-            posts.append(postToCbor(rooms, p));
+            if (p.sent >= since)
+                posts.append(postToCbor(rooms, p));
         ok(posts);
         break;
     }

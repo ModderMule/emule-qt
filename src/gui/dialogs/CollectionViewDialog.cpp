@@ -11,6 +11,8 @@
 #include "files/Collection.h"
 #include "files/CollectionFile.h"
 #include "utils/AsyncMessageBox.h"
+#include "utils/DiskPool.h"
+#include "utils/PathUtils.h"
 #include "utils/StringUtils.h"
 #include "utils/DialogSizing.h"
 #include "utils/Log.h"
@@ -187,13 +189,30 @@ void CollectionViewDialog::showForFile(IpcClient* ipc, const QString& hash, QWid
 void CollectionViewDialog::showForPath(IpcClient* ipc, const QString& path, QWidget* parent)
 {
     const QString name = QFileInfo(path).fileName();
-    auto coll = std::make_unique<Collection>();
-    if (!coll->initFromFile(path, name)) {
-        AsyncMessageBox::warning(parent, tr("eMule Collection"),
-                                 tr("\"%1\" is not a valid eMule collection or is empty.").arg(name));
+    const auto read = [path, name] {
+        auto coll = std::make_shared<std::unique_ptr<Collection>>(std::make_unique<Collection>());
+        if (!(*coll)->initFromFile(path, name))
+            coll->reset();
+        return coll;
+    };
+    const auto show = [name](const std::shared_ptr<std::unique_ptr<Collection>>& coll, IpcClient* client, QWidget* window) {
+        if (*coll)
+            showOwned(std::move(*coll), client, window, name);
+        else
+            AsyncMessageBox::warning(window, tr("eMule Collection"),
+                                     tr("\"%1\" is not a valid eMule collection or is empty.").arg(name));
+    };
+    if (!onSlowVolume(path)) {
+        show(read(), ipc, parent);
         return;
     }
-    showOwned(std::move(coll), ipc, parent, name);
+    // a sleeping NAS must not freeze the window
+    diskPool().start([read, show, client = QPointer(ipc), window = QPointer(parent)] {
+        postToMainThread([show, client, window, coll = read()] {
+            if (window)
+                show(coll, client, window);
+        });
+    });
 }
 
 void CollectionViewDialog::showOwned(std::unique_ptr<Collection> collection, IpcClient* ipc, QWidget* parent,

@@ -359,7 +359,11 @@ void tst_Ed3kRooms::openRoomByLinkPostsBothWays()
     QVERIFY(!row.value(QStringLiteral("owner")).toBool());
     IpcMessage getPosts(IpcMsgType::GetEd3kRoomPosts, 10);
     getPosts.append(hexOf(*room));
-    QVERIFY(ask(&rb, getPosts).fieldArray(1).size() >= 2);
+    const QCborArray all = ask(&rb, getPosts).fieldArray(1);
+    QVERIFY(all.size() >= 2);
+    // only those sent from then on (the phone's unread counts)
+    getPosts.append(all.last().toMap().value(QStringLiteral("sent")).toInteger() + 1);
+    QVERIFY(ask(&rb, getPosts).fieldArray(1).isEmpty());
 
     // a new nick: in the list at once; the others take it with the next presence, as one
     // presence a minute is the rate (§4.4: the one sent right after the join's is dropped)

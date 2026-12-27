@@ -9,7 +9,6 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
-#include <QDesktopServices>
 #include <QFileInfo>
 #include <QUrl>
 #include <QFont>
@@ -85,6 +84,7 @@ static void unixSignalHandler(int)
 #include "utils/SpinBoxWidth.h"
 #include "utils/CountryFlags.h"
 #include "utils/FileAssociation.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/StatusBarNotifier.h"
 #include "dialogs/CoreConnectDialog.h"
 #include "controls/LogWidget.h"
@@ -107,6 +107,7 @@ static void unixSignalHandler(int)
 #include "utils/CrashHandler.h"
 #include "utils/StallWatchdog.h"
 #include "utils/Log.h"
+#include "utils/OpenLocalPath.h"
 #include "utils/ModalHost.h"
 
 #include "IpcMessage.h"
@@ -1813,16 +1814,23 @@ int main(int argc, char* argv[])
                     path = msg.fieldString(2);
                 onClick = [&mainWindow, path]() {
                     // Logged: a click that silently falls back is hard to tell apart (#160)
-                    if (!path.isEmpty()) {
-                        if (!QFileInfo::exists(path))
+                    const auto showTransfers = [&mainWindow] {
+                        mainWindow.restoreWindow();
+                        mainWindow.switchToTab(eMule::MainWindow::TabTransfers);
+                    };
+                    if (path.isEmpty())
+                        return showTransfers();
+                    eMule::findLocalFile(&mainWindow, {path}, [path, showTransfers](const QString& found) {
+                        if (found.isEmpty()) {
                             eMule::logDebug(QStringLiteral("Pop-up click: '%1' not found").arg(path));
-                        else if (QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
-                            return eMule::logDebug(QStringLiteral("Pop-up click: opened '%1'").arg(path));
-                        else
-                            eMule::logDebug(QStringLiteral("Pop-up click: could not open '%1'").arg(path));
-                    }
-                    mainWindow.restoreWindow();
-                    mainWindow.switchToTab(eMule::MainWindow::TabTransfers);
+                            return showTransfers();
+                        }
+                        eMule::openLocalPath(path, qApp, [path, showTransfers](bool opened) {
+                            if (opened)
+                                return eMule::logDebug(QStringLiteral("Pop-up click: opened '%1'").arg(path));
+                            showTransfers();   // openLocalPath() logged why
+                        });
+                    });
                 };
             }
             mainWindow.showNotification(note.title, note.text, std::move(onClick));

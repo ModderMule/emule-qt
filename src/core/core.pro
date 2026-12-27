@@ -243,6 +243,7 @@ SOURCES += \
     utils/BackgroundFileWriter.cpp \
     utils/BlockFileWriter.cpp \
     utils/DiskLoadLimiter.cpp \
+    utils/CompletionCommand.cpp \
     utils/HashReads.cpp \
     utils/ReadOnceHint.cpp \
     utils/StallWatchdog.cpp \
@@ -259,6 +260,7 @@ SOURCES += \
     utils/RoomIdentity.cpp \
     utils/LocalCaptchaOcr.cpp \
     utils/FileTypeNames.cpp \
+    utils/OpenLocalPath.cpp \
     utils/PathUtils.cpp \
     utils/PerfLog.cpp \
     utils/SafeFile.cpp \
@@ -489,6 +491,7 @@ HEADERS += \
     utils/BlockFileWriter.h \
     utils/CounterRate.h \
     utils/DiskLoadLimiter.h \
+    utils/CompletionCommand.h \
     utils/HashReads.h \
     utils/ReadOnceHint.h \
     utils/StallWatchdog.h \
@@ -513,6 +516,7 @@ HEADERS += \
     utils/FileTypeNames.h \
     utils/Base32.h \
     utils/OfficialRooms.h \
+    utils/OpenLocalPath.h \
     utils/PathUtils.h \
     utils/SafeRemove.h \
     utils/FileTypeFilter.h \

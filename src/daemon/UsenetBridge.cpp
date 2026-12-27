@@ -158,6 +158,7 @@ std::optional<SingleTransfer::Job> transferJob(const QString& itemId)
     j.category = item->category;
     // landed: where its first file went (Open Folder)
     j.path = item->publishedPaths.isEmpty() ? item->workDir(thePrefs.usenetTempDir()) : item->publishedPaths.first();
+    j.files = item->publishedPaths;
     j.error = item->error;
     switch (item->status) {
     case U::Paused: j.state = S::Paused; break;

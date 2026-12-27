@@ -253,6 +253,7 @@ using L = QLatin1StringView;
         {s("isPartFile"), file.isPartFile()},
         {s("powerShare"), powerShareName(file.powerShareOverride())},
         {s("powerShared"), file.isPowerShared()},
+        {s("category"), static_cast<qint64>(file.category())},
     };
 }
 
@@ -1289,7 +1290,7 @@ void WebServer::buildApiTable()
     }
     {
         Operation op = make("shared.edit", Method::Patch, "/api/v1/shared/{hash}", "Shared files",
-                            "Rename a shared file, set its upload priority, PowerShare, comment or rating",
+                            "Rename a shared file, set its upload priority, PowerShare, category, comment or rating",
                             "Send only the fields to change. Rename renames the file on disk.");
         op.mcpTool = s("shared_edit");
         op.params = {
@@ -1302,14 +1303,15 @@ void WebServer::buildApiTable()
             bodyStr(s("powerShare"), s("PowerShare of a complete file: its requesters are served first. "
                                        "\"default\" follows the options; \"auto\" while few sources have it."))
                 .oneOf({s("default"), s("off"), s("on"), s("auto")}),
+            bodyInt(s("category"), s("Index of a download category; 0 takes the file out of its category.")).range(0, kMaxCategories),
         };
         op.handler = [this](const Call& c) {
             if (!m_sharedFiles)
                 return unavailable("Shared file list");
             const QString hash = c.str(L("hash"));
             if (!c.has(L("name")) && !c.has(L("priority")) && !c.has(L("comment")) && !c.has(L("rating"))
-                && !c.has(L("powerShare")))
-                return error(400, s("Nothing to change: send name, priority, powerShare, comment or rating"));
+                && !c.has(L("powerShare")) && !c.has(L("category")))
+                return error(400, s("Nothing to change: send name, priority, powerShare, category, comment or rating"));
             uint8 raw[16]{};
             if (decodeBase16(hash, raw, 16) != 16)
                 return error(400, s("Invalid hash"));
@@ -1324,6 +1326,8 @@ void WebServer::buildApiTable()
             }
             if (st.ok() && c.has(L("powerShare")))
                 st = ops::setPowerShareMode(hash, powerShareFromName(c.str(L("powerShare"))));
+            if (st.ok() && c.has(L("category")))
+                st = ops::setSharedFileCategory(hash, static_cast<int>(c.integer(L("category"))));
             if (st.ok() && (c.has(L("comment")) || c.has(L("rating")))) {
                 // a missing one keeps the file's own value
                 st = ops::setFileComments({hash}, c.str(L("comment")),

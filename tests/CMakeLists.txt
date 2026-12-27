@@ -325,6 +325,11 @@ emule_add_test(tst_UploadDiskIOThread       FOLDER "Transfer")
 emule_add_test(tst_UploadQueue              FOLDER "Transfer")
 emule_add_test(tst_UploadQueueStore         FOLDER "Transfer")
 emule_add_test(tst_PowerShare               FOLDER "Transfer")
+# program run for a finished download (Options > Automation)
+emule_add_test(tst_CompletionCommand FOLDER "Transfer"
+    SOURCES tst_CompletionCommand.cpp
+            "${CMAKE_SOURCE_DIR}/src/daemon/CompletionRunner.cpp")
+target_include_directories(tst_CompletionCommand PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
 emule_add_test(tst_MockPeerUpload           FOLDER "Net")
 target_compile_definitions(tst_MockPeerUpload PRIVATE QTEST_FUNCTION_TIMEOUT=150000)
 set_tests_properties(tst_MockPeerUpload PROPERTIES TIMEOUT 150)
@@ -420,7 +425,7 @@ emule_add_test(tst_IpcStream FOLDER "Ipc"
     SOURCES tst_IpcStream.cpp "${CMAKE_SOURCE_DIR}/src/daemon/IpcStreamBridge.cpp"
             "${CMAKE_SOURCE_DIR}/src/daemon/ArchiveCopies.cpp"
             "${CMAKE_SOURCE_DIR}/src/daemon/Ed3kTunnelBridge.cpp"
-    LIBRARIES eMule::Core)
+    LIBRARIES eMule::Core eMule::Usenet)
 target_include_directories(tst_IpcStream PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
 # GetSharedFiles with a query (qDonkey phone app)
 emule_add_test(tst_SharedFilesWindow FOLDER "Ipc"
@@ -509,6 +514,7 @@ if(EMULE_BITTORRENT)
     emule_add_test(tst_BtShareGuard FOLDER "BitTorrent"
         SOURCES tst_BtShareGuard.cpp "${CMAKE_SOURCE_DIR}/src/daemon/BtShareGuard.cpp"
                 "${CMAKE_SOURCE_DIR}/src/daemon/BtFileIndex.cpp"
+                "${CMAKE_SOURCE_DIR}/src/daemon/LandedCategories.cpp"
                 "${CMAKE_SOURCE_DIR}/src/daemon/LandedFiles.cpp"
                 "${CMAKE_SOURCE_DIR}/src/daemon/SharedFileOrigins.cpp"
         LIBRARIES eMule::Bt eMule::Core)
@@ -1231,6 +1237,7 @@ emule_add_test(tst_ArchivePreviewLoader FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/FileMissingNotice.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/IpcClient.cpp")
 target_include_directories(tst_ArchivePreviewLoader PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui"
@@ -1589,6 +1596,7 @@ if(EMULE_HOSTER_JD)
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/LinkGrabberPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/HosterUploadsPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/StatusFilterBar.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/controls/CategoryTabBar.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/dialogs/HosterPuzzleDialog.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
@@ -1730,6 +1738,7 @@ emule_add_test(tst_OptionsDialogSizing FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/StatsGraph.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/DialogSizing.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/FileAssociation.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/FileMissingNotice.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/CoreAttachment.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/PanelPoller.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/StatusBarNotifier.cpp"
@@ -1968,6 +1977,7 @@ emule_add_test(tst_FileDetailDialog FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/LinkPage.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/FileMissingNotice.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/DetailDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/RememberedSizeDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FitDialog.cpp"

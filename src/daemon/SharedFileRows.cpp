@@ -218,8 +218,8 @@ QCborMap sharedFileRow(KnownFile* kf, const SharedFileList::ShareRules& rules,
     }
     m.insert(QStringLiteral("ed2kLink"), kf->getED2kLink());   // empty for ed3k-only
     m.insert(QStringLiteral("isPartFile"), isPartFile);
-    if (isPartFile)   // the Incomplete Files node splits by it
-        m.insert(QStringLiteral("category"), static_cast<qint64>(static_cast<const PartFile*>(kf)->category()));
+    if (kf->category() != 0)   // absent: none
+        m.insert(QStringLiteral("category"), static_cast<qint64>(kf->category()));
     m.insert(QStringLiteral("uploadingClients"), kf->uploadingClientCount());
 
     m.insert(QStringLiteral("queuedClients"), load.queuedClients);

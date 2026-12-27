@@ -5,6 +5,7 @@
 #include "controls/FolderTreeModel.h"
 #include "controls/TreeLoadSpinner.h"
 #include "utils/DiskWaitWatch.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/FolderLister.h"
 #include "utils/PathUtils.h"
 #include "dialogs/OptionsDialog.h"
@@ -14,6 +15,7 @@
 #include "utils/Log.h"
 #include "utils/MenuUtils.h"
 #include "dialogs/IntegrationsPage.h"
+#include "dialogs/AutomationPage.h"
 #include "dialogs/UploadsPage.h"
 #include "dialogs/Ed3kHosterUploadPage.h"
 #include "utils/ClientIcons.h"
@@ -308,6 +310,9 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     connect(m_showStatusBarFreeSpaceCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_showStatusBarSessionTotalsCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_showCatTabInfosCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
+    connect(m_categoryListCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
+    connect(m_categoryTabLimitSpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
+    connect(m_categoryListGroupsCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_autoRemoveFinishedCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_showTransToolbarCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     for (QCheckBox* c : {m_downloadStatusFilterCheck, m_torrentStatusFilterCheck, m_hosterStatusFilterCheck})
@@ -832,6 +837,8 @@ void OptionsDialog::setupSidebar()
         // no MFC original: PowerShare (MorphXT)
         {PageUploads,       QT_TR_NOOP("Uploads"),             QStyle::SP_ArrowUp,                "Upload.ico"},
         {PageScheduler,     QT_TR_NOOP("Scheduler"),           QStyle::SP_DialogResetButton,      "Scheduler.ico"},
+        // no MFC original
+        {PageAutomation,    QT_TR_NOOP("Automation"),          QStyle::SP_ComputerIcon,           "Start.ico"},
         {PageWebInterface,  QT_TR_NOOP("Web Interface"),       QStyle::SP_DriveNetIcon,           "Web.ico"},
         // indexers and feeds serve Usenet and BitTorrent alike: one page, two tabs
         {PageIndexers,      QT_TR_NOOP("Indexers/RSS"),        QStyle::SP_FileDialogContentsView, "UsenetSearch.ico"},
@@ -1026,6 +1033,9 @@ void OptionsDialog::setupPages()
 #else
     addPage(PageBtSecurity,     new QWidget(this));
 #endif
+    m_automationPage = new AutomationPage(!m_ipc || m_ipc->isLocalConnection(), this);
+    connect(m_automationPage, &AutomationPage::changed, this, &OptionsDialog::markDirty);
+    addPage(PageAutomation,     m_automationPage);
     connect(m_ed3kPages, &Ed3kOptionsPages::changed, this, &OptionsDialog::markDirty);
     // single transfer mode (ed3k only): greyed while ed3k or the network is off
     for (QCheckBox* check : {m_ed3kPages->nodeEnabledCheck(), m_usenetEnabledCheck, m_btEnabledCheck})
@@ -1450,6 +1460,30 @@ QWidget* OptionsDialog::createDisplayPage()
 
     m_showCatTabInfosCheck = new QCheckBox(tr("Show download info on category tabs"), page);
     layout->addWidget(m_showCatTabInfosCheck);
+
+    // As qBittorrent's category list, once the tabs get too many
+    auto* categoryListRow = new QHBoxLayout;
+    m_categoryListCheck = new QCheckBox(tr("Drop-down list of categories, when there are more than:"), page);
+    m_categoryListCheck->setToolTip(
+        tr("The first categories stay tabs, a button beside them lists all of them with their number "
+           "of files. In every window with categories. Off: each category has a tab."));
+    categoryListRow->addWidget(m_categoryListCheck);
+    m_categoryTabLimitSpin = new QSpinBox(page);
+    m_categoryTabLimitSpin->setRange(1, kMaxCategories);
+    categoryListRow->addWidget(m_categoryTabLimitSpin);
+    categoryListRow->addStretch();
+    layout->addLayout(categoryListRow);
+    connect(m_categoryListCheck, &QCheckBox::toggled, m_categoryTabLimitSpin, &QWidget::setEnabled);
+
+    auto* categoryGroupsRow = new QHBoxLayout;
+    categoryGroupsRow->setContentsMargins(20, 0, 0, 0);
+    m_categoryListGroupsCheck = new QCheckBox(tr("Group categories by name in the drop-down list"), page);
+    m_categoryListGroupsCheck->setToolTip(
+        tr("Categories named like \"TV/Anime\", \"TV - Anime\" or \"TV: Anime\" are listed indented below "
+           "\"TV\". Only the list looks different, the categories stay as they are."));
+    categoryGroupsRow->addWidget(m_categoryListGroupsCheck);
+    layout->addLayout(categoryGroupsRow);
+    connect(m_categoryListCheck, &QCheckBox::toggled, m_categoryListGroupsCheck, &QWidget::setEnabled);
 
     m_autoRemoveFinishedCheck = new QCheckBox(tr("Auto clear completed downloads"), page);
     layout->addWidget(m_autoRemoveFinishedCheck);
@@ -5804,16 +5838,14 @@ void OptionsDialog::loadDownloadCategories()
             m_feedDownloadCategoryCombo->clear();
             m_feedDownloadCategoryCombo->addItem(tr("No category"), 0);
 
-            int i = 0;
-            for (const auto& value : resp.fieldArray(1)) {
-                // Index 0 is the implicit "All", which is not a category a feed
-                // files into — it is the absence of one, already offered above.
-                if (i++ == 0 || !value.isMap())
-                    continue;
-                const QString title = value.toMap().value(QStringLiteral("title")).toString();
-                m_feedDownloadCategoryCombo->addItem(
-                    title.isEmpty() ? QStringLiteral("?") : title, i - 1);
-            }
+            QStringList titles;
+            for (const auto& value : resp.fieldArray(1))
+                titles << value.toMap().value(QStringLiteral("title")).toString();
+            titles = uniqueCategoryTitles(titles);
+            // Index 0 is the implicit "All", which is not a category a feed
+            // files into — it is the absence of one, already offered above.
+            for (int i = 1; i < titles.size(); ++i)
+                m_feedDownloadCategoryCombo->addItem(titles.at(i), i);
 
             const int row = m_feedDownloadCategoryCombo->findData(previous);
             m_feedDownloadCategoryCombo->setCurrentIndex(row >= 0 ? row : 0);
@@ -8024,6 +8056,12 @@ void OptionsDialog::loadSettings()
     m_showStatusBarFreeSpaceCheck->setChecked(thePrefs.showStatusBarFreeSpace());
     m_showStatusBarSessionTotalsCheck->setChecked(thePrefs.showStatusBarSessionTotals());
     m_showCatTabInfosCheck->setChecked(thePrefs.showCatTabInfos());
+    const int categoryTabLimit = thePrefs.categoryTabLimit();
+    m_categoryListCheck->setChecked(categoryTabLimit > 0);
+    m_categoryTabLimitSpin->setValue(categoryTabLimit > 0 ? categoryTabLimit : Preferences::kDefaultCategoryTabLimit);
+    m_categoryTabLimitSpin->setEnabled(categoryTabLimit > 0);
+    m_categoryListGroupsCheck->setChecked(thePrefs.categoryListGroups());
+    m_categoryListGroupsCheck->setEnabled(categoryTabLimit > 0);
     m_autoRemoveFinishedCheck->setChecked(thePrefs.autoRemoveFinishedDownloads());
     m_showTransToolbarCheck->setChecked(thePrefs.showTransToolbar());
     m_downloadStatusFilterCheck->setChecked(theUiState.showDownloadStatusFilter());
@@ -8287,6 +8325,8 @@ void OptionsDialog::saveSettings()
     thePrefs.setShowStatusBarFreeSpace(m_showStatusBarFreeSpaceCheck->isChecked());
     thePrefs.setShowStatusBarSessionTotals(m_showStatusBarSessionTotalsCheck->isChecked());
     thePrefs.setShowCatTabInfos(m_showCatTabInfosCheck->isChecked());
+    thePrefs.setCategoryTabLimit(m_categoryListCheck->isChecked() ? m_categoryTabLimitSpin->value() : 0);
+    thePrefs.setCategoryListGroups(m_categoryListGroupsCheck->isChecked());
     thePrefs.setAutoRemoveFinishedDownloads(m_autoRemoveFinishedCheck->isChecked());
     thePrefs.setShowTransToolbar(m_showTransToolbarCheck->isChecked());
     if (m_downloadStatusFilterCheck->isChecked() != theUiState.showDownloadStatusFilter())
@@ -8811,6 +8851,7 @@ void OptionsDialog::saveSettings()
 
         m_integrationsPage->appendTo(req);
         m_uploadsPage->appendTo(req);
+        m_automationPage->appendTo(req);
 #ifdef EMULE_HAVE_HOSTER_UPLOAD
         m_hosterUploadPage->appendTo(req);
 #endif
@@ -9078,6 +9119,10 @@ void OptionsDialog::saveSettings()
         req.append(m_showStatusBarSessionTotalsCheck->isChecked());
         req.append(QStringLiteral("showCatTabInfos"));
         req.append(m_showCatTabInfosCheck->isChecked());
+        req.append(QStringLiteral("categoryTabLimit"));
+        req.append(static_cast<qint64>(m_categoryListCheck->isChecked() ? m_categoryTabLimitSpin->value() : 0));
+        req.append(QStringLiteral("categoryListGroups"));
+        req.append(m_categoryListGroupsCheck->isChecked());
         req.append(QStringLiteral("autoRemoveFinishedDownloads"));
         req.append(m_autoRemoveFinishedCheck->isChecked());
         req.append(QStringLiteral("showTransToolbar"));
@@ -9888,6 +9933,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
 #endif
     m_integrationsPage->load(prefs);
     m_uploadsPage->load(prefs);
+    m_automationPage->load(prefs);
 #ifdef EMULE_HAVE_HOSTER_UPLOAD
     m_hosterUploadPage->load(prefs);
 #endif
@@ -11135,8 +11181,8 @@ void OptionsDialog::showSharedDirsMenu(const QModelIndex& index, const QPoint& g
     };
 
     QMenu menu(this);
-    menu.addAction(skinIcon(QStringLiteral(":/icons/FolderOpen.ico")), tr("Open Folder"), this, [path] {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    menu.addAction(skinIcon(QStringLiteral(":/icons/FolderOpen.ico")), tr("Open Folder"), this, [this, path] {
+        openLocal(this, path);
     })->setEnabled(!FolderLister::remote(m_ipc));
     menu.addSeparator();
     menu.addAction(tr("Share Directory"), this, [check] { check(true); })->setEnabled(!checked && shareable);

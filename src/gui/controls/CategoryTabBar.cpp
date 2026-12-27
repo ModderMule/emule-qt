@@ -24,6 +24,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QTimer>
+#include <QActionGroup>
 #include <QMenu>
 #include <QMessageBox>
 #include <QApplication>
@@ -31,6 +32,7 @@
 #include <QPointer>
 #include <QSignalBlocker>
 #include <QStyleOptionTab>
+#include <QToolButton>
 
 namespace eMule {
 
@@ -98,7 +100,18 @@ CategoryTabBar::CategoryTabBar(QWidget* parent) : QTabBar(parent)
     addTab(tr("All"));
     setTabData(0, QVariant::fromValue(int64_t{0}));
 
+    m_listButton = new QToolButton(this);   // the panel's layout takes it over
+    m_listButton->setObjectName(QStringLiteral("categoryListButton"));
+    m_listButton->setAutoRaise(true);
+    m_listButton->setPopupMode(QToolButton::InstantPopup);
+    m_listButton->setIcon(menuIcon("Category.ico"));
+    m_listMenu = new QMenu(m_listButton);
+    m_listButton->setMenu(m_listMenu);
+    m_listButton->hide();
+    connect(m_listMenu, &QMenu::aboutToShow, this, &CategoryTabBar::fillListMenu);
+
     connect(this, &QTabBar::currentChanged, this, [this](int tabIdx) {
+        applyTabLimit();   // a hidden tab was picked from the list, or one was left
         if (thePrefs.showActiveDownloadsBold())
             relayoutTabs();   // the bold tab moved
         emit currentCategoryChanged(
@@ -148,7 +161,7 @@ QString CategoryTabBar::categoryTitle(int index) const
     if (index == 0)
         return tr("All");
     if (index > 0 && index < m_categories.size())
-        return m_categories.at(index).displayName();
+        return categoryNames().at(index);
 
     // A download can outlive the category it names — a stale part.met, a stale
     // .nzbstate, or a list edited by another GUI. Showing the bare index says
@@ -161,8 +174,8 @@ QStringList CategoryTabBar::categoryNames() const
     QStringList names;
     names.reserve(m_categories.size());
     for (int i = 0; i < m_categories.size(); ++i)
-        names.append(categoryTitle(i));
-    return names;
+        names.append(i == 0 ? tr("All") : m_categories.at(i).title);
+    return uniqueCategoryTitles(names);
 }
 
 void CategoryTabBar::requestCategories()
@@ -270,7 +283,10 @@ QString CategoryTabBar::tabLabel(int index) const
     QString label = index == 0 ? QString{} : categoryTitle(index);
     if (index < m_categories.size()) {
         const DownloadCategory& cat = m_categories.at(index);
-        if (index == 0 || cat.filter > 0) {
+        if (!m_viewFilters) {
+            if (index == 0)
+                label = tr("All");
+        } else if (index == 0 || cat.filter > 0) {
             QString filter = cat.filterNeg ? QStringLiteral("!") : QString{};
             filter += cat.filter == CategoryViewFilter::RegExp
                 ? QStringLiteral("\"%1\"").arg(cat.regexp) : viewFilterTitle(cat.filter);
@@ -376,6 +392,32 @@ void CategoryTabBar::addViewFilterMenu(QMenu* menu, int index)
     }
 }
 
+QString CategoryTabBar::assignMenuText()
+{
+    return tr("Assign To Category");
+}
+
+QMenu* CategoryTabBar::addAssignMenu(QMenu* menu, const std::function<void(int category)>& assign, bool anyFiled)
+{
+    auto* catMenu = menu->addMenu(menuIcon("Category.ico"), assignMenuText());
+    fillAssignMenu(catMenu, assign, anyFiled);
+    return catMenu;
+}
+
+void CategoryTabBar::fillAssignMenu(QMenu* menu, const std::function<void(int category)>& assign, bool anyFiled)
+{
+    // "New..." first: make a category and file the selection in it (MFC MP_NEWCAT)
+    menu->addAction(tr("New..."), this, [this, assign] { addCategory(assign); });
+    // Index 0 is not a category to assign *to*: MFC says "(Unassign)", not "All"
+    // (srchybrid/DownloadListCtrl.cpp:1170)
+    menu->addAction(tr("(Unassign)"), this, [assign] { assign(0); })->setEnabled(anyFiled);
+    if (m_categories.size() > 1)
+        menu->addSeparator();
+    const QStringList names = categoryNames();
+    for (int i = 1; i < names.size(); ++i)
+        menu->addAction(QString(names.at(i)).replace(u'&', QStringLiteral("&&")), this, [assign, i] { assign(i); });
+}
+
 void CategoryTabBar::showCategoryMenu(int tabIndex, const QPoint& globalPos)
 {
     const int index = tabIndex >= 0 ? tabIndex : 0;
@@ -426,7 +468,17 @@ void CategoryTabBar::showCategoryMenu(int tabIndex, const QPoint& globalPos)
 
 void CategoryTabBar::applyDisplayOptions()
 {
+    applyTabLimit();
     relayoutTabs();
+}
+
+bool CategoryTabBar::event(QEvent* event)
+{
+    const bool handled = QTabBar::event(event);
+    // the list button goes with the bar (Transfers hides it over the client lists)
+    if (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)
+        applyTabLimit();
+    return handled;
 }
 
 void CategoryTabBar::mousePressEvent(QMouseEvent* event)
@@ -558,12 +610,76 @@ void CategoryTabBar::rebuildTabs(int selectCategory)
         }
         setCurrentIndex(restoreIdx);
     }
+    applyTabLimit();
 
     // The blocker suppressed currentChanged, so whoever is filtering still holds
     // whatever the previous tab set. Re-announce the tab actually selected now,
     // and synchronously — the caller expects the filter to be in step by the
     // time this returns.
     emit currentCategoryChanged(int(tabData(restoreIdx).toLongLong()));
+}
+
+void CategoryTabBar::applyTabLimit()
+{
+    const int limit = thePrefs.categoryTabLimit();
+    const bool over = limit > 0 && count() - 1 > limit;   // "All" is not counted
+    const int current = currentIndex();
+    for (int i = 0; i < count(); ++i)
+        setTabVisible(i, !over || i <= limit || i == current);
+    if (!m_listButton)
+        return;
+    m_listButton->setVisible(over && !isHidden());
+    m_listButton->setToolTip(over ? tr("All %1 categories").arg(count() - 1) : QString());
+}
+
+void CategoryTabBar::fillListMenu()
+{
+    m_listMenu->clear();
+    auto* group = new QActionGroup(m_listMenu);
+    connect(m_listMenu, &QMenu::aboutToHide, group, &QObject::deleteLater);
+    const QStringList names = categoryNames();
+    QList<CategoryListRow> rows{{0, 0, categoryTitle(0)}};
+    if (thePrefs.categoryListGroups()) {
+        rows += groupCategoryTitles(names, thePrefs.categoryGroupSeparators());
+    } else {
+        for (int i = 1; i < names.size(); ++i)
+            rows.append({i, 0, names.at(i)});
+    }
+    for (const CategoryListRow& row : std::as_const(rows)) {
+        const int category = row.category;
+        const QString indent(row.depth * 4, u' ');
+        if (category < 0) {   // heading: a group without a category of its own
+            m_listMenu->addAction(indent + QString(row.text).replace(u'&', QStringLiteral("&&")))->setEnabled(false);
+            continue;
+        }
+        QString text = tabLabel(category);
+        if (category > 0)   // the label starts with the title
+            text = indent + row.text + text.sliced(names.at(category).size());
+        // the tab info has a total already
+        if (m_rowCounter && m_tabInfo.value(category).isEmpty())
+            text += QStringLiteral(" (%1)").arg(m_rowCounter(category));
+        auto* act = m_listMenu->addAction(text.replace(u'&', QStringLiteral("&&")), this, [this, category] {
+            for (int tab = 0; tab < count(); ++tab) {
+                if (tabData(tab).toLongLong() != category)
+                    continue;
+                setTabVisible(tab, true);
+                setCurrentIndex(tab);
+                return;
+            }
+        });
+        act->setCheckable(true);
+        act->setChecked(category == currentCategory());
+        group->addAction(act);
+        if (category > 0 && category < m_categories.size() && m_categories.at(category).color != kCategoryColorAuto) {
+            QPixmap swatch(12, 12);
+            swatch.fill(QColor::fromRgb(m_categories.at(category).color));
+            act->setIcon(QIcon(swatch));
+        }
+        if (category == 0)
+            m_listMenu->addSeparator();
+    }
+    m_listMenu->addSeparator();
+    m_listMenu->addAction(tr("Add Category..."), this, &CategoryTabBar::addCategoryInteractive);
 }
 
 void CategoryTabBar::sendCategories(const QList<DownloadCategory>& categories,

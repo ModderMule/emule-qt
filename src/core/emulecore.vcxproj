@@ -349,6 +349,8 @@
     <ClCompile Include="utils\CommandLine.cpp" />
     <ClCompile Include="utils\FileRelocate.cpp" />
     <ClCompile Include="utils\FolderList.cpp" />
+    <ClCompile Include="utils\DriveTable.cpp" />
+    <ClCompile Include="utils\CompletionCommand.cpp" />
     <ClCompile Include="utils\FolderMounts.cpp" />
     <ClCompile Include="utils\CandidateName.cpp" />
     <ClCompile Include="utils\SearchMerge.cpp" />
@@ -356,6 +358,7 @@
     <ClCompile Include="utils\LocalCaptchaOcr.cpp" />
     <ClCompile Include="utils\FileTypeNames.cpp" />
     <ClCompile Include="utils\DownloadDiagnosis.cpp" />
+    <ClCompile Include="utils\OpenLocalPath.cpp" />
     <ClCompile Include="utils\PathUtils.cpp" />
     <ClCompile Include="utils\PerfLog.cpp" />
     <ClCompile Include="net\Pinger.cpp" />
@@ -716,6 +719,8 @@
     <ClInclude Include="utils\LateRemovals.h" />
     <ClInclude Include="utils\YamlFile.h" />
     <ClInclude Include="utils\FolderList.h" />
+    <ClInclude Include="utils\DriveTable.h" />
+    <ClInclude Include="utils\CompletionCommand.h" />
     <ClInclude Include="utils\FolderMounts.h" />
     <ClInclude Include="utils\CandidateName.h" />
     <ClInclude Include="utils\SearchMerge.h" />
@@ -725,6 +730,7 @@
     <ClInclude Include="utils\Base32.h" />
     <ClInclude Include="utils\OfficialRooms.h" />
     <ClInclude Include="utils\DownloadDiagnosis.h" />
+    <ClInclude Include="utils\OpenLocalPath.h" />
     <ClInclude Include="utils\PathUtils.h" />
     <ClInclude Include="utils\DiskPool.h" />
     <ClInclude Include="utils\ShutdownFlag.h" />

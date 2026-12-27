@@ -18,6 +18,7 @@
 #include "net/ListenConflict.h"
 #include "net/OwnAddress.h"
 #include "utils/BackgroundFileWriter.h"
+#include "utils/CompletionCommand.h"
 #include "utils/Log.h"
 #include "utils/Opcodes.h"
 
@@ -510,6 +511,9 @@ struct Preferences::Data {
     uint32 powerShareStopCopies = 3;  // automatic: off after this many copies uploaded, 0 = never
     QString powerShareKeywords;       // automatic: only files with one of these in the name
     uint32 powerShareSlotPercent = 75; // most upload slots PowerShare takes while others wait
+    bool completionCommandEnabled = false;   // Automation: run a program for a finished download
+    QString completionCommand;
+    uint32 completionCommandNetworks = CompletedDownload::AllNetworks;
     bool uploadUnderfillSlots = false; // open extra slots (up to 2x) while the upload limit is not reached; off on purpose
 
     // Upload SpeedSense (USS)
@@ -844,6 +848,9 @@ struct Preferences::Data {
     bool showStatusBarSessionTotals = false;   // #223, session up/down beside free space
     int statusMessageSecs = 600;    // YAML only: status bar message goes after this long; 0 = stays
     bool showCatTabInfos = false;
+    int categoryTabLimit = Preferences::kDefaultCategoryTabLimit;   // 0 = all as tabs
+    bool categoryListGroups = true;
+    QStringList categoryGroupSeparators = Preferences::defaultCategoryGroupSeparators();   // YAML only
     bool autoRemoveFinishedDownloads = false;
     bool showTransToolbar = true;
     bool showSpeedGraph = true;
@@ -1915,6 +1922,13 @@ QString Preferences::powerShareKeywords() const { return get(&Data::powerShareKe
 void Preferences::setPowerShareKeywords(const QString& val) { set(&Data::powerShareKeywords, val.trimmed()); }
 uint32 Preferences::powerShareSlotPercent() const { return get(&Data::powerShareSlotPercent); }
 void Preferences::setPowerShareSlotPercent(uint32 val) { set(&Data::powerShareSlotPercent, std::clamp<uint32>(val, 10, 100)); }
+
+bool Preferences::completionCommandEnabled() const { return get(&Data::completionCommandEnabled); }
+void Preferences::setCompletionCommandEnabled(bool val) { set(&Data::completionCommandEnabled, val); }
+QString Preferences::completionCommand() const { return get(&Data::completionCommand); }
+void Preferences::setCompletionCommand(const QString& val) { set(&Data::completionCommand, val.trimmed().left(4096)); }
+uint32 Preferences::completionCommandNetworks() const { return get(&Data::completionCommandNetworks); }
+void Preferences::setCompletionCommandNetworks(uint32 val) { set(&Data::completionCommandNetworks, val & CompletedDownload::AllNetworks); }
 
 bool Preferences::uploadUnderfillSlots() const { return get(&Data::uploadUnderfillSlots); }
 
@@ -4951,6 +4965,23 @@ bool Preferences::showCatTabInfos() const { return get(&Data::showCatTabInfos); 
 
 void Preferences::setShowCatTabInfos(bool val) { set(&Data::showCatTabInfos, val); }
 
+int Preferences::categoryTabLimit() const { return get(&Data::categoryTabLimit); }
+
+void Preferences::setCategoryTabLimit(int val) { set(&Data::categoryTabLimit, std::clamp(val, 0, kMaxCategories)); }
+
+bool Preferences::categoryListGroups() const { return get(&Data::categoryListGroups); }
+
+void Preferences::setCategoryListGroups(bool val) { set(&Data::categoryListGroups, val); }
+
+QStringList Preferences::categoryGroupSeparators() const { return get(&Data::categoryGroupSeparators); }
+
+QStringList Preferences::defaultCategoryGroupSeparators()
+{
+    return {QStringLiteral("/"), QStringLiteral("\\"), QStringLiteral(" - "), QStringLiteral(" \u2013 "),
+            QStringLiteral(" \u2014 "), QStringLiteral(":"), QStringLiteral("\uFF1A"), QStringLiteral("|"),
+            QStringLiteral(">")};
+}
+
 bool Preferences::autoRemoveFinishedDownloads() const { return get(&Data::autoRemoveFinishedDownloads); }
 
 void Preferences::setAutoRemoveFinishedDownloads(bool val) { set(&Data::autoRemoveFinishedDownloads, val); }
@@ -5608,6 +5639,9 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("powerShareKeywords"), powerShareKeywords());
     prefs.insert(QStringLiteral("powerShareSlotPercent"), static_cast<qint64>(powerShareSlotPercent()));
     prefs.insert(QStringLiteral("rememberUploadQueue"), rememberUploadQueue());
+    prefs.insert(QStringLiteral("completionCommandEnabled"), completionCommandEnabled());
+    prefs.insert(QStringLiteral("completionCommand"), completionCommand());
+    prefs.insert(QStringLiteral("completionCommandNetworks"), static_cast<qint64>(completionCommandNetworks()));
     // USS
     prefs.insert(QStringLiteral("dynUpEnabled"), dynUpEnabled());
     prefs.insert(QStringLiteral("dynUpPingTolerance"), static_cast<qint64>(dynUpPingTolerance()));
@@ -6086,6 +6120,9 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->powerShareStopCopies = static_cast<uint32>(p.value(QStringLiteral("powerShareStopCopies")).toInteger(3));
     m_data->powerShareKeywords = p.value(QStringLiteral("powerShareKeywords")).toString();
     m_data->powerShareSlotPercent = static_cast<uint32>(p.value(QStringLiteral("powerShareSlotPercent")).toInteger(75));
+    m_data->completionCommandEnabled = p.value(QStringLiteral("completionCommandEnabled")).toBool();
+    m_data->completionCommand = p.value(QStringLiteral("completionCommand")).toString();
+    m_data->completionCommandNetworks = static_cast<uint32>(p.value(QStringLiteral("completionCommandNetworks")).toInteger(CompletedDownload::AllNetworks));
 
     // USS
     m_data->dynUpEnabled                       = p.value(QStringLiteral("dynUpEnabled")).toBool();
@@ -7139,6 +7176,14 @@ bool Preferences::load(const QString& filePath)
             m_data->schedulerEnabled = s["enabled"].as<bool>(m_data->schedulerEnabled);
         }
 
+        // Automation
+        if (auto a = root["automation"]) {
+            m_data->completionCommandEnabled = a["completionCommandEnabled"].as<bool>(m_data->completionCommandEnabled);
+            m_data->completionCommand = QString::fromStdString(a["completionCommand"].as<std::string>(m_data->completionCommand.toStdString()));
+            m_data->completionCommandNetworks =
+                a["completionCommandNetworks"].as<uint32>(m_data->completionCommandNetworks) & CompletedDownload::AllNetworks;
+        }
+
         // Display
         if (auto d = root["display"]) {
             m_data->depth3D = d["depth3D"].as<int>(m_data->depth3D);
@@ -7160,6 +7205,14 @@ bool Preferences::load(const QString& filePath)
             m_data->showStatusBarSessionTotals = d["showStatusBarSessionTotals"].as<bool>(m_data->showStatusBarSessionTotals);
             m_data->statusMessageSecs = std::clamp(d["statusMessageSecs"].as<int>(m_data->statusMessageSecs), 0, 86400);
             m_data->showCatTabInfos = d["showCatTabInfos"].as<bool>(m_data->showCatTabInfos);
+            m_data->categoryTabLimit = std::clamp(d["categoryTabLimit"].as<int>(m_data->categoryTabLimit), 0, kMaxCategories);
+            m_data->categoryListGroups = d["categoryListGroups"].as<bool>(m_data->categoryListGroups);
+            if (const auto seps = d["categoryGroupSeparators"]; seps && seps.IsSequence()) {
+                m_data->categoryGroupSeparators.clear();   // not trimmed: blanks count
+                for (const auto& v : seps)
+                    if (const QString s = QString::fromStdString(v.as<std::string>("")); !s.trimmed().isEmpty())
+                        m_data->categoryGroupSeparators.append(s);
+            }
             m_data->autoRemoveFinishedDownloads = d["autoRemoveFinishedDownloads"].as<bool>(m_data->autoRemoveFinishedDownloads);
             m_data->showTransToolbar = d["showTransToolbar"].as<bool>(m_data->showTransToolbar);
             m_data->showSpeedGraph = d["showSpeedGraph"].as<bool>(m_data->showSpeedGraph);
@@ -9042,6 +9095,13 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "enabled" << YAML::Value << m_data->schedulerEnabled;
     out << YAML::EndMap;
 
+    // Automation
+    out << YAML::Key << "automation" << YAML::Value << YAML::BeginMap;
+    out << YAML::Key << "completionCommandEnabled" << YAML::Value << m_data->completionCommandEnabled;
+    out << YAML::Key << "completionCommand" << YAML::Value << m_data->completionCommand.toStdString();
+    out << YAML::Key << "completionCommandNetworks" << YAML::Value << m_data->completionCommandNetworks;
+    out << YAML::EndMap;
+
     // Display
     out << YAML::Key << "display" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "depth3D" << YAML::Value << m_data->depth3D;
@@ -9060,6 +9120,12 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "showStatusBarSessionTotals" << YAML::Value << m_data->showStatusBarSessionTotals;
     out << YAML::Key << "statusMessageSecs" << YAML::Value << m_data->statusMessageSecs;
     out << YAML::Key << "showCatTabInfos" << YAML::Value << m_data->showCatTabInfos;
+    out << YAML::Key << "categoryTabLimit" << YAML::Value << m_data->categoryTabLimit;
+    out << YAML::Key << "categoryListGroups" << YAML::Value << m_data->categoryListGroups;
+    out << YAML::Key << "categoryGroupSeparators" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+    for (const auto& s : m_data->categoryGroupSeparators)
+        out << YAML::DoubleQuoted << s.toStdString();
+    out << YAML::EndSeq;
     out << YAML::Key << "autoRemoveFinishedDownloads" << YAML::Value << m_data->autoRemoveFinishedDownloads;
     out << YAML::Key << "showTransToolbar" << YAML::Value << m_data->showTransToolbar;
     out << YAML::Key << "showSpeedGraph" << YAML::Value << m_data->showSpeedGraph;

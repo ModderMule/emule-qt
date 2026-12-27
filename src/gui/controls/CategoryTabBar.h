@@ -14,14 +14,20 @@
 /// which Usenet has. So the widget builds the shared *tail* of the menu and
 /// emits menuRequested() first, letting each panel put its own entries on top.
 ///
+/// Many categories: past thePrefs.categoryTabLimit() the bar shows the first ones and the
+/// selected one, and listButton() drops down all of them with their counts (qBittorrent's
+/// category list), grouped by name if thePrefs.categoryListGroups(). Not a mode of its own: dragging, dropping and the tab menu stay.
+///
 /// Ported behaviour, MFC references intact, from TransferPanel where all of this
 /// lived until the Usenet queue became the second consumer.
 
 #include "prefs/DownloadCategory.h"
 
 #include <QList>
+#include <QPointer>
 #include <QStringList>
 #include <QTabBar>
+#include <QToolButton>
 
 #include <functional>
 #include <optional>
@@ -93,6 +99,22 @@ public:
     /// (srchybrid/TransferWnd.cpp:706-748), for a panel to put in its menu.
     void addViewFilterMenu(QMenu* menu, int index);
 
+    /// The drop-down list of all categories, for the panel to put right of the bar. Shows
+    /// and hides itself.
+    [[nodiscard]] QToolButton* listButton() const { return m_listButton; }
+    /// Rows a category's tab shows, asked when the list drops down.
+    void setRowCounter(std::function<int(int category)> counter) { m_rowCounter = std::move(counter); }
+
+    /// "Assign To Category" for @p menu: (Unassign), the categories, "New..." (files the rows
+    /// in the new one). @p assign gets the index, 0 = none. @p anyFiled: a row has a category.
+    QMenu* addAssignMenu(QMenu* menu, const std::function<void(int category)>& assign, bool anyFiled = true);
+    /// The entries alone, for a menu of its own.
+    void fillAssignMenu(QMenu* menu, const std::function<void(int category)>& assign, bool anyFiled = true);
+    [[nodiscard]] static QString assignMenuText();
+
+    /// Off: the list is not one of downloads, view filters do not apply and stay off the tabs.
+    void setViewFiltersShown(bool on) { m_viewFilters = on; }
+
     /// A per-tab suffix — MFC's "transferring/total" with "Show download info on
     /// category tabs". One entry per category; an empty list removes them.
     void setTabInfo(const QStringList& info);
@@ -100,8 +122,8 @@ public:
     /// The name a view filter mode goes by in the menu and on the tab.
     [[nodiscard]] static QString viewFilterTitle(int filter);
 
-    /// Re-measure the tabs after "Show active downloads in bold" changed: the
-    /// active tab is bold while it is on.
+    /// After "Show active downloads in bold" (the active tab is bold while it is on: measured
+    /// again) or the tab limit changed.
     void applyDisplayOptions();
 
 signals:
@@ -119,6 +141,7 @@ signals:
     void downloadsDropped(int category, const QStringList& hashes);
 
 protected:
+    bool event(QEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -130,6 +153,9 @@ protected:
 private:
     /// Tabs are measured once; a bold tab moving needs them measured again.
     void relayoutTabs();
+    /// Hides the tabs past the limit, but not the selected one, and shows the list button for them.
+    void applyTabLimit();
+    void fillListMenu();
     /// @p selectCategory: the tab to select, -1 = keep the current category
     void rebuildTabs(int selectCategory = -1);
     /// Send a finished tab drag as one reorder (QTabBar emits tabMoved per step)
@@ -160,6 +186,10 @@ private:
 
     QString m_defaultIncomingDir;
     QStringList m_tabInfo;
+    QPointer<QToolButton> m_listButton;   ///< in the panel's layout
+    QMenu* m_listMenu = nullptr;
+    std::function<int(int)> m_rowCounter;
+    bool m_viewFilters = true;
 
     /// A tab drag in progress: the list as moved so far, sent on release
     struct Reorder {

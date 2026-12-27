@@ -51,7 +51,6 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
-#include <QDesktopServices>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -73,7 +72,6 @@
 #include <QStandardPaths>
 #include <QToolBar>
 #include <QTreeWidget>
-#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -465,6 +463,8 @@ void TorrentPanel::setupUi()
     // category tabs right of it, as on Transfers and Usenet
     m_categoryTabBar = new CategoryTabBar;
     toolRow->addWidget(m_categoryTabBar);
+    toolRow->addWidget(m_categoryTabBar->listButton());
+    m_categoryTabBar->setRowCounter([this](int cat) { return m_proxy->rowsShownIn(cat); });
     layout->addLayout(toolRow);
     layout->addWidget(createFilterBar());
 
@@ -540,7 +540,7 @@ void TorrentPanel::setupUi()
                                <= TorrentListModel::ColNetworks;
     // After setModel(): a header without sections cannot take a restore
     view->bindColumns(QStringLiteral("torrentList"),
-                      {260, 80, 80, 150, 110, 80, 80, 75, 75, 50, 90, 120, 90, 90, 90, 60, 90},
+                      {260, 80, 80, 150, 110, 80, 80, 75, 75, 50, 90, 120, 90, 90, 90, 60, 90, 200},
                       {TorrentListModel::ColUploaded, TorrentListModel::ColSessionUploaded,
                        TorrentListModel::ColDownloaded});
     if (placeNetworks) {
@@ -722,21 +722,8 @@ void TorrentPanel::onContextMenu(const QPoint& pos)
         menu.addAction(m_reannounceAction);
         menu.addAction(m_editTrackersAction);
         menu.addAction(m_optionsAction);
-        // as Transfers: "(Unassign)" = no category, "New..." creates one and files them there
-        QMenu* catMenu = menu.addMenu(menuIcon("Category.ico"), tr("Assign To Category"));
-        catMenu->addAction(tr("(Unassign)"), this, [this, ids] { sendSetCategory(ids, 0); });
-        if (m_categoryTabBar->categories().size() > 1)
-            catMenu->addSeparator();
-        for (int i = 1; i < m_categoryTabBar->categories().size(); ++i)
-            catMenu->addAction(m_categoryTabBar->categoryTitle(i), this, [this, ids, i] { sendSetCategory(ids, i); });
-        catMenu->addSeparator();
-        catMenu->addAction(tr("New..."), this, [this, ids, self = QPointer<TorrentPanel>(this)] {
-            m_categoryTabBar->addCategory([self, ids](int index) {
-                if (self)
-                    self->sendSetCategory(ids, index);
-            });
-        });
-        catMenu->setEnabled(engineRunning());
+        m_categoryTabBar->addAssignMenu(&menu, [this, ids](int category) { sendSetCategory(ids, category); })
+            ->setEnabled(engineRunning());
         menu.addSeparator();
         if (thePrefs.showExtControls())
             menu.addAction(m_moveAction);   // #187
@@ -829,10 +816,13 @@ void TorrentPanel::onOpenFolder()
     // A multi-file torrent lives in a folder named after it
     const QString inner = QDir(row->savePath).filePath(row->name);
     // bytes written once: the file (or the folder of a multi-file one) is there, else moved or deleted
-    if (!requireLocalFile(this, row->done > 0 ? inner : row->savePath, row->name))
-        return;
-    const QString folder = row->numFiles > 1 && QFileInfo(inner).isDir() ? inner : row->savePath;
-    QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+    whenLocalFile(this, row->done > 0 ? inner : row->savePath, row->name,
+                  [this, inner, outer = row->savePath, own = row->numFiles > 1] {
+        findLocalFile(this, own ? QStringList{inner, outer} : QStringList{outer}, [this](const QString& folder) {
+            if (!folder.isEmpty())
+                openLocal(this, folder);
+        });
+    });
 }
 
 void TorrentPanel::onPreview()

@@ -12,8 +12,10 @@
 #include "IpcMessage.h"
 #include "SingleTransfer.h"
 #include "archive/ArchiveListing.h"
+#include "utils/Types.h"
 
 #include <QCborMap>
+#include <QHash>
 
 #include <optional>
 
@@ -119,6 +121,9 @@ void connectPushes(ed3k::Ed3kDownloads& downloads, std::function<void(const Ipc:
                    std::function<bool()> wanted);
 /// The same when a row of a set without its list of files changes (after setSets()).
 void connectSetPushes(ed3k::Ed3kSets& sets, std::function<void(const Ipc::IpcMessage&)> broadcast, std::function<bool()> wanted);
+
+/// The category list was reordered or trimmed (remapCategoryIndex): the files and the followed sets.
+void remapCategories(const QHash<uint32, uint32>& oldToNew);
 
 } // namespace Ed3kDownloadsBridge
 } // namespace eMule

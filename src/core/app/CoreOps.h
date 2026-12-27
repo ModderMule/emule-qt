@@ -151,6 +151,9 @@ Status setSharedDirectories(const QStringList& dirs);
 /// Upload priority of a shared file (or a download's shared part): kPrVeryLow..kPrVeryHigh,
 /// ignored when @p isAuto.
 Status setSharedFilePriority(const QString& hashHex, uint8 priority, bool isAuto);
+/// Files a shared file, or a part file, in a category; 0 takes it out.
+Status setSharedFileCategory(const QString& hashHex, int category);
+
 /// @p mode a PowerShareMode, or kPowerShareDefault: as in the options. Complete files only.
 Status setPowerShareMode(const QString& hashHex, int mode);
 /// The user's own comment and rating on shared files (MFC CCommentDialog::OnApply).

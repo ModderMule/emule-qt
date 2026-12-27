@@ -5,6 +5,7 @@
 #include "utils/BackgroundFileWriter.h"
 #include "BtFileIndex.h"
 #include "BtShareGuard.h"
+#include "LandedCategories.h"
 #include "LandedFiles.h"
 #include "SharedFileOrigins.h"
 #include "files/SharedFileList.h"
@@ -22,6 +23,7 @@ class tst_BtShareGuard : public QObject {
     Q_OBJECT
 
 private slots:
+    void landedCategories_waitOverARestart();
     void fileIndex_folderTorrentCoversEachFile();
     void unfinished_blocksTheWholeContent();
     void magnetWithoutMetadata_blocksNothing();
@@ -474,6 +476,32 @@ void tst_BtShareGuard::fileIndex_folderTorrentCoversEachFile()
     QCOMPARE(idx.remove(QStringLiteral("t2")).size(), 1);
     QVERIFY(idx.torrentsOf(files.at(0)).isEmpty());
     QVERIFY(idx.remove(QStringLiteral("t2")).isEmpty());
+}
+
+void tst_BtShareGuard::landedCategories_waitOverARestart()
+{
+    eMule::testing::TempDir dir;
+    const QString list = dir.filePath(QStringLiteral("landed_categories.txt"));
+    const QString a = QStringLiteral("/data/My Show/a b.mkv"), b = QStringLiteral("/data/b.mkv"), c = QStringLiteral("/data/c.mkv");
+    {
+        LandedCategories cats;
+        cats.load(list);
+        cats.note({a, b}, 2);
+        cats.note({c}, 1);
+        cats.note({QStringLiteral("/data/none.mkv")}, 0);
+        QCOMPARE(cats.size(), 3);
+        QCOMPARE(cats.take(b), 2);
+        QCOMPARE(cats.take(b), 0);   // once
+        cats.save();
+        BackgroundFileWriter::instance().flush();
+    }
+    LandedCategories cats;
+    cats.load(list);
+    QCOMPARE(cats.size(), 2);
+    cats.remap({{0, 0}, {2, 1}});   // 1 deleted, 2 is 1 now
+    QCOMPARE(cats.take(a), 1);
+    QCOMPARE(cats.take(c), 0);
+    BackgroundFileWriter::instance().flush();
 }
 
 QTEST_GUILESS_MAIN(tst_BtShareGuard)

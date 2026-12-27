@@ -1223,6 +1223,9 @@ void tst_Ed3kDownloads::theIpcSendsOnlyChanges()
     const auto only = [&](bool done) { return done && poll() && sent == 1; };
     QVERIFY(only(d.setPriority(root, 3)));
     QVERIFY(only(d.setCategory(root, 2)));
+    d.remapCategories({{2u, 1u}});   // the list was reordered
+    QVERIFY(only(true));
+    QCOMPARE(d.info(root)->category, 1);
     QVERIFY(only(d.setPreviewPrio(root, true)));
     QVERIFY(only(d.setSourceLimit(root, 40)));
     QVERIFY(only(d.rename(root, QStringLiteral("renamed.bin")).has_value()));

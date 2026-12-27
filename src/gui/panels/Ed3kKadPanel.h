@@ -60,6 +60,7 @@ private:
     void requestStatus();
     void applyStatus(const QCborMap& status);
     void onConnectClicked();
+    void onRecheckFirewall();
     void onBootstrapClicked();
     /// FetchEd3kNodeLists; @p releaseLink: the manifest's list as one more source.
     void fetchNodeLists(const QString& releaseLink);
@@ -76,6 +77,7 @@ private:
 
     QLabel* m_nodeLabel = nullptr;
     QLabel* m_stateLabel = nullptr;
+    QPushButton* m_recheckFwBtn = nullptr;
     QPushButton* m_connectBtn = nullptr;
     QButtonGroup* m_bootstrapGroup = nullptr;
     QRadioButton* m_linkRadio = nullptr;

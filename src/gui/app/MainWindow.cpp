@@ -61,6 +61,7 @@
 #include "utils/WebShareLink.h"
 #include "utils/Appearance.h"
 #include "utils/Ed2kLinkImporter.h"
+#include "utils/FileMissingNotice.h"
 #include "utils/IpcFeedback.h"
 #include "utils/PanelPoller.h"
 #include "utils/PreviewLauncher.h"
@@ -4172,7 +4173,7 @@ void MainWindow::openFreeSpaceDisk()
     // a remote core's path names a disk of another machine
     if (m_statusFreeSpacePath.isEmpty() || !m_ipc || !m_ipc->isLocalConnection())
         return;
-    QDesktopServices::openUrl(QUrl::fromLocalFile(m_statusFreeSpacePath));
+    openLocal(this, m_statusFreeSpacePath);
 }
 
 void MainWindow::updateSessionTotalsLabel()

@@ -53,6 +53,7 @@ private slots:
     void treeTextFilterFollowsRows();
     void filterEditSwitchesLists();
     void networkFilterSplitsByOrigin();
+    void categoryFilterAndColumn();
     void categoryNodesFollowMfc();
     void incompleteCategoryFilterSplitsPartFiles();
     void incomingFilterIsMainDirOnly();
@@ -508,6 +509,36 @@ void tst_SharedFilesModel::networkFilterSplitsByOrigin()
     QCOMPARE(listed(), QStringLiteral("both.iso,hoster.iso"));   // still text-filtered
     proxy.setTextFilter({}, SharedFilesModel::ColFileName);
     QCOMPARE(listed(), QStringLiteral("both.iso,hoster.iso,own.iso"));
+}
+
+void tst_SharedFilesModel::categoryFilterAndColumn()
+{
+    SharedFileRow none = row(1, "none.iso"), movie = row(2, "movie.mkv"), part = row(3, "part.mkv"), gone = row(4, "gone.mkv");
+    movie.category = part.category = 1;
+    part.isPartFile = true;
+    gone.category = 7;
+    SharedFilesModel model;
+    model.setFiles({none, movie, part, gone});
+    model.setCategoryNames({QStringLiteral("All"), QStringLiteral("Movies")});
+    const auto text = [&](int r) { return model.index(r, SharedFilesModel::ColCategory).data().toString(); };
+    QCOMPARE(text(0), QString());
+    QCOMPARE(text(1), QStringLiteral("Movies"));
+    QCOMPARE(text(3), QStringLiteral("Cat 7"));
+
+    SharedFilesSortProxy proxy;
+    proxy.setSourceModel(&model);
+    QCOMPARE(proxy.rowCount(), 4);
+    proxy.setCategoryFilter(1);
+    QCOMPARE(proxy.rowCount(), 2);
+    QCOMPARE(proxy.networkCounts()[SharedFilesSortProxy::AllNetworks], 2);
+    QCOMPARE(proxy.rowsInCategory(0), 4);
+    QCOMPARE(proxy.rowsInCategory(7), 1);
+    // filed elsewhere: it leaves the list
+    movie.category = 0;
+    model.upsertFiles({movie});
+    QCOMPARE(proxy.rowCount(), 1);
+    proxy.setCategoryFilter(0);
+    QCOMPARE(proxy.rowCount(), 4);
 }
 
 // Hashing / Proxy cache / My ed3k Sets rows under the filter box

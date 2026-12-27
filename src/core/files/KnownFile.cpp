@@ -361,6 +361,12 @@ bool KnownFile::loadTagsFromFile(FileDataIO& file)
             if (tag.isBlob())
                 deserializeKadNotes(tag.blobValue());
             break;
+        case FT_CATEGORY:
+            if (tag.isInt()) {
+                m_category = tag.intValue();
+                m_categorySet = true;
+            }
+            break;
         case FT_POWERSHAREMODE:
             if (tag.isInt())
                 m_powerShareOverride = tag.intValue() <= static_cast<uint32>(PowerShareMode::Auto)
@@ -474,6 +480,9 @@ bool KnownFile::writeToFile(FileDataIO& file) const
     if (writeContainerCheck)
         ++tagCount;
 
+    const bool writeCategory = m_categorySet || m_category > 0;
+    if (writeCategory)
+        ++tagCount;    // FT_CATEGORY
     if (m_powerShareOverride != kPowerShareDefault)
         ++tagCount;    // FT_POWERSHAREMODE
     if (!m_sourceAvailability.isEmpty())
@@ -577,6 +586,8 @@ bool KnownFile::writeToFile(FileDataIO& file) const
     if (writeContainerCheck)
         Tag(FT_CONTAINERCHECK, packContainerCheck(*m_containerCheck)).writeNewEd2kTag(file);
 
+    if (writeCategory)
+        Tag(FT_CATEGORY, m_category).writeNewEd2kTag(file);
     if (m_powerShareOverride != kPowerShareDefault)
         Tag(FT_POWERSHAREMODE, static_cast<uint32>(m_powerShareOverride)).writeNewEd2kTag(file);
     if (!m_sourceAvailability.isEmpty()) {
@@ -867,6 +878,29 @@ void KnownFile::updateAutoUpPriority()
         emit m_notifier.priorityChanged(m_upPriority);
         noteChanged();
     }
+}
+
+// ---------------------------------------------------------------------------
+// Category
+// ---------------------------------------------------------------------------
+
+void KnownFile::setCategory(uint32 category)
+{
+    m_categorySet = true;
+    if (category == m_category)
+        return;
+    m_category = category;
+    noteChanged();
+}
+
+bool KnownFile::adoptCategory(uint32 category)
+{
+    if (category == 0 || m_categorySet || m_category != 0)
+        return false;
+    m_category = category;
+    m_categorySet = true;
+    noteRowChanged();
+    return true;
 }
 
 // ---------------------------------------------------------------------------

@@ -17,6 +17,7 @@ namespace eMule::ArchiveCopies {
 inline constexpr int kIdleMs = 10 * 60 * 1000;
 
 /// A new folder to build one in, empty if it cannot be made; leftovers of earlier runs go.
+/// Any thread, best a worker: the temp folder may be on a slow drive.
 [[nodiscard]] QString makeFolder();
 /// Nothing was built in @p folder.
 void discard(const QString& folder);

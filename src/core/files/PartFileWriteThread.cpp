@@ -89,7 +89,12 @@ void PartFileWriteThread::enqueue(PartFileWriteJob job, PartFile* owner)
         emit jobDone(fileHash, token);
         return;
     }
-    auto it = std::ranges::find_if(m_lanes, [&](const auto& l) { return l->drive == drive; });
+    auto it = std::ranges::find_if(m_lanes, [&](const auto& l) {
+        return l->runningPath == job.partPath
+            || std::ranges::find(l->queue, job.partPath, &PartFileWriteJob::partPath) != l->queue.end();
+    });
+    if (it == m_lanes.end())
+        it = std::ranges::find_if(m_lanes, [&](const auto& l) { return l->drive == drive; });
     if (it == m_lanes.end()) {
         it = m_lanes.insert(m_lanes.end(), std::make_unique<Lane>());
         (*it)->drive = drive;
@@ -169,6 +174,7 @@ void PartFileWriteThread::work(Lane& lane)
             job = std::move(lane.queue.front());
             lane.queue.pop_front();
             lane.runningToken = job.token;
+            lane.runningPath = job.partPath;
         }
 
         PartFileWriteResult result = execute(job);
@@ -178,6 +184,7 @@ void PartFileWriteThread::work(Lane& lane)
             QMutexLocker locker(&m_mutex);
             m_results.emplace(token, std::move(result));
             lane.runningToken = 0;
+            lane.runningPath.clear();
             m_done.wakeAll();
         }
         emit jobDone(fileHash, token);

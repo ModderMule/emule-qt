@@ -8,6 +8,7 @@
 
 #include "IpcMessage.h"
 #include "SingleTransfer.h"
+#include "utils/Types.h"
 
 #include <QCborArray>
 #include <QCborMap>
@@ -99,6 +100,8 @@ void appendDownloading(QCborArray& out, const QString& owner);
 [[nodiscard]] std::optional<SingleTransfer::Job> transferJob(const QString& owner);
 /// SingleTransfer::control on the item of @p owner. False: not done.
 bool transferControl(const QString& owner, int action, qint64 value);
+/// The category list was reordered or trimmed (remapCategoryIndex).
+void remapCategories(const QHash<uint32, uint32>& oldToNew);
 /// Join owners ("h<id>") of every hoster item: all of them are ed3k joins.
 [[nodiscard]] QStringList owners();
 /// Jobs of every hoster item for the taskbar / Dock progress (DownloadProgress): Gone left out,

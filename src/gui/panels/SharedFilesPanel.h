@@ -56,6 +56,7 @@ class PanelPoller;
 struct SharedFileRow;
 class MediaInfoPanel;
 class SharedFilesModel;
+class CategoryTabBar;
 class SharedFilesSortProxy;
 class StatusFilterBar;
 
@@ -75,7 +76,7 @@ public:
 
     /// The daemon's web-server token, needed to open a file that lives on a remote
     /// core. Handed out with the daemon's stats, like the other panels' copies.
-    void setStreamToken(const QString& token) { m_streamToken = token; }
+    void setStreamToken(const QString& token);
 
     /// Re-mark the folder tree from the shared-directory list: overlay and bold in
     /// "All Directories", and the entries under "Shared Directories".
@@ -148,6 +149,7 @@ private:
     void sendSetPriorityBatch(const QStringList& hashes, int priority, bool isAuto);
     /// @p mode a PowerShareMode or kPowerShareDefault
     void sendPowerShareBatch(const QStringList& hashes, int mode);
+    void sendSetCategoryBatch(const QStringList& hashes, int category);   ///< 0 = none
     void sendDeleteFilesBatch(const QStringList& hashes);   ///< confirms once, deletes; cancels part files
     void sendUnshareBatch(const QStringList& hashes);       ///< confirms once, then unshares
     void updateStatsTab();
@@ -228,6 +230,7 @@ private:
     TreeLoadSpinner* m_folderSpinner = nullptr;   ///< after a folder whose subfolders are slow to list
     QPushButton* m_reloadButton = nullptr;
     QPushButton* m_retryFailedButton = nullptr;   ///< only while the core gave up on files
+    CategoryTabBar* m_categoryTabBar = nullptr;   ///< files by category; shown with ext controls
     StatusFilterBar* m_networkBar = nullptr;   ///< All / Torrent / eD2K + ed3k / Usenet / Hoster
     QTimer* m_networkCountTimer = nullptr;     ///< coalesces updateNetworkCounts()
 
@@ -378,8 +381,7 @@ private:
     [[nodiscard]] bool acceptsExternalShareDrop(const QDropEvent* event) const;
     /// Shares the dropped files one by one and the dropped folders as shared dirs
     void shareDroppedPaths(const QList<QUrl>& urls);
-    /// Fetch the categories and rebuild the nodes under Incoming / Incomplete Files.
-    void requestCategoryNodes();
+    /// The nodes under Incoming / Incomplete Files, from the category list.
     void rebuildCategoryNodes(const QList<std::pair<QString, QString>>& categories);
     /// "Hashing (n)" on the tree node; plain "Hashing" when the queue is empty.
     void updateHashingNode(int count);

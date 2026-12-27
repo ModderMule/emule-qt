@@ -11,6 +11,7 @@
 ///   optional: the update manifest's ed3k:nodes link, one more source for this run.
 /// - GetEd3kKadIncoming (1206): KadRequests other nodes sent (kadIncoming), as ops::kadIncoming.
 /// - GetEd3kKadIncomingGraph (1207): one of them for the graph (kadIncomingGraph).
+/// - RecheckEd3kFirewall (1227): reach tests and port mapping again (Ed3kSession::recheckReach).
 /// - GetEd3kDeclined (1208) / SetEd3kDeclined (1209): decline.txt (Ed3kDecline.h) and the
 ///   counts loaded; the file is the core's, also while the node is off.
 ///

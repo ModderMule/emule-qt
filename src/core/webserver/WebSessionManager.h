@@ -7,7 +7,9 @@
 /// SHA-256 hex; the stored one is PBKDF2 of that (crypto/SecretCompare.h).
 
 #include <QDateTime>
+#include <QByteArray>
 #include <QHash>
+#include <QList>
 #include <QString>
 
 #include <functional>
@@ -42,6 +44,21 @@ public:
                                 const QString& adminHash,
                                 const QString& guestHash,
                                 bool guestEnabled);
+
+    /// A one-time sign-in for a client that proved itself elsewhere (the IPC token): the page
+    /// opens as admin without the password, of which only a hash is kept. Lives 2 min.
+    struct Ticket {
+        QByteArray id;       ///< hex, names it
+        QByteArray secret;   ///< hex, signs in once
+        qint64 untilMs = 0;
+    };
+    static constexpr qint64 kTicketLifeMs = 120'000;
+    [[nodiscard]] Ticket issueTicket(qint64 nowMs);
+    /// Admin session for a ticket, which is used up; empty: unknown, expired or a wrong secret.
+    [[nodiscard]] QString loginByTicket(const QByteArray& id, const QByteArray& secret, qint64 nowMs);
+    /// HMAC-SHA256 hex of @p nonce under the secret of ticket @p id: shows the client that this
+    /// is its core before it sends the secret. Empty: no such ticket.
+    [[nodiscard]] QByteArray ticketProof(const QByteArray& id, const QByteArray& nonce, qint64 nowMs);
 
     /// Check if a session ID is valid (exists and not expired).
     [[nodiscard]] bool isValid(const QString& sessionId);
@@ -80,6 +97,8 @@ public:
 
 private:
     [[nodiscard]] QString generateSessionId() const;
+    [[nodiscard]] QString openSession(bool isAdmin);
+    void purgeTickets(qint64 nowMs);
 
     struct FailedLogins {
         int count = 0;
@@ -88,6 +107,7 @@ private:
 
     QHash<QString, WebSession> m_sessions;
     QHash<QString, FailedLogins> m_failedLogins;
+    QList<Ticket> m_tickets;
     int m_timeoutMinutes;
     std::function<void(const QString&)> m_onSessionEnded;
 };

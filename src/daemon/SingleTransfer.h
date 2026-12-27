@@ -15,8 +15,10 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
+#include <optional>
 
 namespace eMule {
 
@@ -45,6 +47,7 @@ struct Job {
     int priority = 1;   ///< ed3k's: 0 low, 1 normal, 2 high, 3 very high, 4 very low
     int category = 0;
     QString path;
+    QStringList files;  ///< Usenet, complete: every file it left; empty: `path` is all
     qint64 addedOn = 0;
     QString error;
     QString link;       ///< torrent: v1 info hash; hoster: the URL; Usenet: none
@@ -58,6 +61,9 @@ void setSession(ed3k::Ed3kSession* session, std::function<void(const Ipc::IpcMes
 [[nodiscard]] QString keyOf(const QString& tag, const QString& owner);
 /// Whether @p key names a job of a network (keyOf), not an ed3k root.
 [[nodiscard]] bool isKey(const QString& key);
+
+/// The job of @p key; nullopt: no such job
+[[nodiscard]] std::optional<Job> find(const QString& key);
 
 /// An Ed3kDownloadsBridge row of job @p owner of network @p tag; @p joined: with ed3k
 [[nodiscard]] QCborMap transferRow(const QString& tag, const QString& owner, const Job& job,

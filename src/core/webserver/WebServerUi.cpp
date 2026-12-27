@@ -546,7 +546,7 @@ int WebServer::pickedCategory(const QUrlQuery& form, QString& notCreated)
     if (name.isEmpty())
         return 0;
     // an existing one of that name is reused
-    if (const int index = qbitCategoryIndex(name, true); index > 0)
+    if (const int index = qbitCategoryIndex(name, true, Qt::CaseInsensitive); index > 0)
         return index;
     notCreated = name;
     return 0;

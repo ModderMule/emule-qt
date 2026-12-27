@@ -55,6 +55,10 @@
 #include <thread>
 #include <vector>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 #ifndef Q_OS_WIN
 #include <cerrno>
 #include <csignal>
@@ -215,6 +219,21 @@ void writeRunMarker(const QString& configDir)
     QFile marker(runMarkerPath(configDir));
     if (marker.open(QIODevice::WriteOnly | QIODevice::Truncate))
         marker.write(QByteArray::number(QCoreApplication::applicationPid()));
+}
+
+/// Reads the whole exe into memory on a worker. Else the main thread waits for the disk at each
+/// page it first touches: 8 s stall in the core start on a busy disk (report 104).
+void prefetchOwnImage()
+{
+#ifdef Q_OS_WIN
+    std::thread([] {
+        auto* base = reinterpret_cast<BYTE*>(::GetModuleHandleW(nullptr));
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+        WIN32_MEMORY_RANGE_ENTRY range{base, nt->OptionalHeader.SizeOfImage};
+        ::PrefetchVirtualMemory(::GetCurrentProcess(), 1, &range, 0);   // a hint: failing costs nothing
+    }).detach();
+#endif
 }
 
 } // namespace
@@ -481,6 +500,7 @@ int main(int argc, char* argv[])
     // Both locks ours: a marker still there is the last core's, which never reached its exit
     const QString lastRun = lastRunNote(configDir);
     writeRunMarker(configDir);
+    prefetchOwnImage();
 
     // A stuck event loop leaves its stack in crashes/ (report 20). Before start(): a slow core
     // start (the GUI waits for it) leaves a stack each limit, marked as the start

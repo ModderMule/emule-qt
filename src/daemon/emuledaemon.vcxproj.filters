@@ -108,6 +108,9 @@
     <ClCompile Include="BtFileIndex.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="LandedCategories.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="LandedFiles.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -192,12 +195,18 @@
     <ClCompile Include="ScheduleNetworkBridge.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="CompletionRunner.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="BtUploadFilter.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="ApiEventFeeder.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="CompletionRunner.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="CliIpcClient.h">
@@ -288,6 +297,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="BtFileIndex.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="LandedCategories.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="LandedFiles.h">

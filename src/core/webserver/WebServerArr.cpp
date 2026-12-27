@@ -614,8 +614,8 @@ QHttpServerResponse WebServer::qbitAdd(const QUrlQuery& args, const QHttpServerR
     if (!category.isEmpty()) {
         // qBittorrent creates a missing category on add
         categoryIndex = qbitCategoryIndex(category, true);
-        if (categoryIndex < 0)
-            categoryIndex = 0;
+        if (categoryIndex < 0)   // list full: without its category Arr never sees the download
+            return text("Fails.", QHttpServerResponse::StatusCode::Conflict);
     }
     const bool paused = truthy(arg(args, "paused")) || truthy(arg(args, "stopped"));
 
@@ -657,11 +657,14 @@ QHttpServerResponse WebServer::qbitAdd(const QUrlQuery& args, const QHttpServerR
     return text("Ok.");
 }
 
-int WebServer::qbitCategoryIndex(const QString& title, bool create)
+int WebServer::qbitCategoryIndex(const QString& title, bool create, Qt::CaseSensitivity cs)
 {
     const Preferences& prefs = m_preferences ? *m_preferences : thePrefs;
     for (int i = 1; i < prefs.categoryCount(); ++i) {
-        if (prefs.category(i).title.compare(title, Qt::CaseInsensitive) == 0)
+        // case matters to Arr, as in qBittorrent: Sonarr / Radarr look for their exact name in
+        // torrents/categories and ask torrents/info by it. A lookup in any case put downloads
+        // into "TV-Sonarr" that "tv-sonarr" then never found
+        if (prefs.category(i).title.compare(title, cs) == 0)
             return i;
     }
     if (!create || !m_apiBackend)
@@ -680,7 +683,7 @@ int WebServer::qbitCategoryIndex(const QString& title, bool create)
         return -1;
     }
     logInfo(QStringLiteral("Arr: created download category %1").arg(title));
-    return qbitCategoryIndex(title, false);
+    return qbitCategoryIndex(title, false, cs);
 }
 
 QJsonObject WebServer::qbitTorrentJson(const PartFile& file) const

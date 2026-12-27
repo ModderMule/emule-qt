@@ -540,6 +540,12 @@
     <ClCompile Include="utils\FolderList.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\DriveTable.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\CompletionCommand.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\FolderMounts.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -556,6 +562,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="utils\FileTypeNames.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\OpenLocalPath.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="utils\PathUtils.cpp">
@@ -1535,6 +1544,12 @@
     <ClInclude Include="utils\FolderList.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\DriveTable.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\CompletionCommand.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\FolderMounts.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1557,6 +1572,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\OfficialRooms.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\OpenLocalPath.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\PathUtils.h">

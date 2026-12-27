@@ -7,6 +7,7 @@
 /// of completed files. Thread-safe for read operations.
 
 #include "files/DownloadHistory.h"
+#include "prefs/DownloadCategory.h"
 #include "utils/Types.h"
 
 #include <QObject>
@@ -101,6 +102,11 @@ public:
     bool isFilePtrInList(const KnownFile* file) const;
     void remove(const KnownFile* file);
 
+    /// The category list changed: every record to its new index (remapCategoryIndex()).
+    /// @p skip: records renumbered elsewhere (the download queue still lists them).
+    void remapCategories(const QHash<uint32, uint32>& oldToNew,
+                         const std::function<bool(const KnownFile*)>& skip);
+
     void addCancelledFileID(const uint8* hash);
     bool isCancelledFileByID(const uint8* hash) const;
 
@@ -145,6 +151,7 @@ private:
     uint32 m_dirtySince = 0;   ///< first unsaved record's time, 0 = clean
     QString m_configDir;
     bool m_loading = false;   ///< initAsync() read not back: no save
+    PendingCategoryRemaps m_categoryRemaps;   ///< for the records not read yet
     /// memoryBytes(): the records as last walked, scaled to the count meanwhile
     mutable std::size_t m_walkedBytes = 0;
     mutable std::size_t m_walkedCount = 0;

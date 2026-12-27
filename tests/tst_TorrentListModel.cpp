@@ -54,6 +54,7 @@ class tst_TorrentListModel : public QObject {
 
 private slots:
     void decodesRow();
+    void trackerColumn();
     void missingNameFallsBack();
     void upsertAndRemove();
     void setRowsMergesByKey();
@@ -519,6 +520,17 @@ void tst_TorrentListModel::networksColumn()
     QCOMPARE(torrentRowFromCbor(m).i2pMode, 1);
     QCOMPARE(TorrentListModel().headerData(TorrentListModel::ColNetworks, Qt::Horizontal).toString(),
              QStringLiteral("Networks"));
+}
+
+void tst_TorrentListModel::trackerColumn()
+{
+    QCborMap m = row(QStringLiteral("bt:v1:AA"), QStringLiteral("a"), 10, 0, 3);
+    const QString url = QStringLiteral("udp://t.example:80/announce");
+    m.insert(QStringLiteral("tracker"), url);
+    TorrentListModel model;
+    model.setRows({torrentRowFromCbor(m)});
+    QCOMPARE(model.data(model.index(0, TorrentListModel::ColTracker), Qt::DisplayRole).toString(), url);
+    QCOMPARE(model.headerData(TorrentListModel::ColTracker, Qt::Horizontal).toString(), QStringLiteral("Tracker"));
 }
 
 QTEST_MAIN(tst_TorrentListModel)

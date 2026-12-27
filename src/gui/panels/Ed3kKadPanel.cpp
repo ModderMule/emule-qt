@@ -312,7 +312,14 @@ QWidget* Ed3kKadPanel::createControlsPanel()
     m_connectBtn = new QPushButton(tr("Connect"));
     connect(m_connectBtn, &QPushButton::clicked, this, &Ed3kKadPanel::onConnectClicked);
     auto* topRow = new QHBoxLayout;
-    topRow->addWidget(m_nodeLabel, 1);
+    // as on the eD2K page
+    m_recheckFwBtn = new QPushButton(tr("Recheck Firewall"));
+    m_recheckFwBtn->setToolTip(tr("Ask other ed3k nodes to test the UDP port again now"));
+    connect(m_recheckFwBtn, &QPushButton::clicked, this, &Ed3kKadPanel::onRecheckFirewall);
+    // topRow->addWidget(m_nodeLabel, 1);
+    layout->addWidget(m_nodeLabel);
+    topRow->addStretch();
+    topRow->addWidget(m_recheckFwBtn);
     topRow->addWidget(m_connectBtn);
     layout->addLayout(topRow);
     layout->addWidget(m_stateLabel);
@@ -505,7 +512,11 @@ void Ed3kKadPanel::applyStatus(const QCborMap& status)
     // verdict not open, but no test proved it (no prober / no 2nd site); bit 0 IPv4, bit 1 IPv6
     const qint64 untested = status.value(QStringLiteral("natUntested")).toInteger();
     // short: the column is narrow
-    const auto className = [untested](qint64 c, int bit) -> QString {
+    // a reach test runs or is due: a class other than open is no verdict yet
+    const qint64 checking = status.value(QStringLiteral("natChecking")).toInteger();
+    const auto className = [untested, checking](qint64 c, int bit) -> QString {
+        if (c != 1 && (checking & bit))
+            return tr("checking");
         switch (c) {
         case 1: return tr("open");
         case 2: return (untested & bit) ? tr("cone (untested)") : tr("cone");
@@ -551,6 +562,26 @@ void Ed3kKadPanel::onConnectClicked()
     m_ipc->sendRequest(std::move(req));
     m_connectBtn->setEnabled(false);
     QTimer::singleShot(1500, this, [this] { m_poller->nudge(); });
+}
+
+void Ed3kKadPanel::onRecheckFirewall()
+{
+    if (!ipcReady() || !m_running)
+        return;
+    if (thePrefs.ed3kForceOpen()) {
+        AsyncMessageBox::information(this, tr("ed3k Kad"), tr("The port is set as open in the ed3k options, so it is not tested."));
+        return;
+    }
+    m_ipc->sendRequest(IpcMessage(IpcMsgType::RecheckEd3kFirewall), [self = QPointer<Ed3kKadPanel>(this)](const IpcMessage& resp) {
+        if (!self || !resp.isValid())
+            return;
+        if (resp.fieldBool(0)) {
+            StatusBarNotifier::post(tr("ed3k: testing the port again"));
+            self->m_poller->nudge();
+        } else {
+            AsyncMessageBox::warning(self, tr("ed3k Kad"), Ed3kLinkActions::replyError(resp));
+        }
+    });
 }
 
 void Ed3kKadPanel::onBootstrapClicked()
@@ -694,6 +725,7 @@ void Ed3kKadPanel::updateControls()
     m_connectBtn->setText(m_running ? tr("Disconnect") : tr("Connect"));
     // an empty link means the default list, and the sources are never empty
     m_bootstrapBtn->setEnabled(m_running);
+    m_recheckFwBtn->setEnabled(m_running && ipcReady());
     m_exportBtn->setEnabled(m_running && m_contacts > 0);
     m_setsBtn->setEnabled(m_available && ipcReady());
 }

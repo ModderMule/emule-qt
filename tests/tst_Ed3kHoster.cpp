@@ -2502,8 +2502,10 @@ private slots:
         QVERIFY(r.start(true));
         QStringList shared;
         r.join->setPublishedHook([&shared](const QStringList& f) { shared << f; });
+        QSignalSpy finished(r.join.get(), &Ed3kHosterJoin::downloadFinished);
         const auto ids = r.join->addLinks(QStringLiteral("https://fake.example/z/1"), QStringLiteral("Rel"));
         QCOMPARE(ids.size(), 1);
+        QVERIFY(r.join->setCategory(ids[0], 3));
         QTRY_COMPARE_WITH_TIMEOUT(r.join->item(ids[0])->reason, Ed3kHosterJoin::Reason::Unpacked, 60000);
         const QString dest = QDir(r.tmp.filePath(QStringLiteral("incoming"))).filePath(QStringLiteral("Rel"));
         QCOMPARE(r.join->item(ids[0])->reasonArg, dest);
@@ -2513,6 +2515,11 @@ private slots:
         QVERIFY(QFileInfo::exists(QDir(dest).filePath(QStringLiteral("sub/b.bin"))));
         QVERIFY(!QFileInfo::exists(QDir(dest).filePath(QStringLiteral("release.zip"))));   // no archive in incoming
         QCOMPARE(shared.size(), 2);
+        // done once, with what it holds, not with the archive
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.first().at(0).toUInt(), ids[0]);
+        QCOMPARE(finished.first().at(1).toStringList().size(), 2);
+        r.join->remapCategories({{3u, 2u}});
         // kept in Temp
         const QString kept = r.join->item(ids[0])->file;
         QVERIFY(kept.startsWith(r.tmp.filePath(QStringLiteral("temp"))));
@@ -2521,6 +2528,7 @@ private slots:
         // a restart keeps the verdict
         QVERIFY(r.restart());
         QCOMPARE(r.join->item(ids[0])->reason, Ed3kHosterJoin::Reason::Unpacked);
+        QCOMPARE(r.join->item(ids[0])->category, 2);
     }
 
     /// an archive waiting for its set on an unplugged disk is not given up: it waits for the

@@ -222,6 +222,8 @@ public:
     [[nodiscard]] QByteArray portTestProbe(std::uint64_t nonce);
     /// Families a PROBE of that nonce arrived over: bit 0 IPv4, bit 1 IPv6.
     [[nodiscard]] int portTestSeen(std::uint64_t nonce);
+    /// Reach tests of both families now (ed3k_recheck_reach); false when not running.
+    bool recheckReach();
 
     /// Upload/download limits in bytes/s, 0 = none (ed3k_set_limits; others are raised to
     /// its 16 KiB/s floor). Kept across restarts; set by BandwidthCoordinator.

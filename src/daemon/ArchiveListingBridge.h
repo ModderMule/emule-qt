@@ -46,6 +46,7 @@ struct ExtractOutcome {
     QString error;
     QStringList files;
     QString dir;
+    QList<qint64> sizes = {};   ///< of files
 };
 /// Unpacks the entries @p names (archive paths) into @p folder (existing, on the core's disk),
 /// or with @p transfer into a temp folder for the GUI. A partial single-volume archive is

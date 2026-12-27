@@ -44,9 +44,10 @@ void extract(IpcClient* ipc, const ExtractRequest& request, bool remoteDisk, QWi
 [[nodiscard]] QString localName(const QString& coreName);
 
 /// What opens the file, the system's default. Replaced by the tests.
-[[nodiscard]] std::function<bool(const QString& path)>& opener();
+/// Tells whether a program opened it.
+[[nodiscard]] std::function<void(const QString& path, std::function<void(bool opened)> done)>& opener();
 /// What shows the extracted files' folder. Replaced by the tests.
-[[nodiscard]] std::function<bool(const QString& folder)>& folderOpener();
+[[nodiscard]] std::function<void(const QString& folder)>& folderOpener();
 /// Where to extract to, from @p start; empty: cancelled. Replaced by the tests.
 [[nodiscard]] std::function<QString(QWidget* parent, const QString& start)>& folderPicker();
 
