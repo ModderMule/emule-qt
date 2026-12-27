@@ -193,7 +193,7 @@ void readId3v2(QFile& f, MediaInfo& info)
     if (major < 2 || major > 4)
         return;
 
-    // Frame by frame, seeking: only the three text frames are read. A tag is
+    // Frame by frame, seeking: only the four text frames are read. A tag is
     // mostly its cover picture, and that never leaves the disk.
     const qint64 end = std::min<qint64>(10 + static_cast<qint64>(synchsafe(hb, 6)), f.size());
     qint64 pos = 10;
@@ -227,10 +227,11 @@ void readId3v2(QFile& f, MediaInfo& info)
 
         const int which = (id == "TIT2" || id == "TT2") ? 0
                         : (id == "TPE1" || id == "TP1") ? 1
-                        : (id == "TALB" || id == "TAL") ? 2 : -1;
+                        : (id == "TALB" || id == "TAL") ? 2
+                        : (id == "TLAN" || id == "TLA") ? 3 : -1;
         if (which >= 0) {
             const QString text = id3Text(readAt(f, pos, std::min(size, kMaxTextBytes)));
-            (which == 0 ? info.title : which == 1 ? info.author : info.album) = text;
+            (which == 0 ? info.title : which == 1 ? info.author : which == 2 ? info.album : info.audio.language) = text;
         }
         pos += size;
     }
@@ -412,6 +413,8 @@ void readVorbisComments(QByteArrayView raw, MediaInfo& info)
             info.author = value;
         else if (key == "ALBUM" && info.album.isEmpty())
             info.album = value;
+        else if (key == "LANGUAGE" && info.audio.language.isEmpty())
+            info.audio.language = value;
     }
 }
 
@@ -736,6 +739,10 @@ QString mp4CodecName(uint32 format)
     case fcc("ec-3"):                   return QStringLiteral("eac3");
     case fcc("Opus"):                   return QStringLiteral("opus");
     case fcc("fLaC"):                   return QStringLiteral("flac");
+    case fcc("wvtt"):                   return QStringLiteral("webvtt");
+    case fcc("stpp"):                   return QStringLiteral("ttml");
+    case fcc("mp4s"):                   return QStringLiteral("vobsub");
+    case fcc("c608"):                   return QStringLiteral("cea608");
     default: break;
     }
     QByteArray raw(4, '\0');
@@ -746,11 +753,43 @@ QString mp4CodecName(uint32 format)
     return QString::fromLatin1(raw).trimmed().toLower();
 }
 
+struct Mp4Track {
+    uint32 id = 0;
+    uint32 handler = 0;
+    uint32 timescale = 0;
+    uint16 packedLanguage = 0;   // mdhd
+    bool entry = false;          // had a sample entry
+    MediaTrack out;
+};
+
 struct Mp4State {
-    uint32 handler = 0;          // of the track being walked
+    bool quickTime = false;
+    Mp4Track* track = nullptr;   // the one being walked
+    std::vector<uint32> chapters;   // text tracks that are chapter marks, not subtitles
+    std::vector<Mp4Track> tracks;
     double movieLength = 0.0;
     std::vector<QByteArray> keys;   // QuickTime 'keys': ilst entries name them by index
 };
+
+/// mdhd's language: three 5-bit letters; below 0x400 a Macintosh code (QuickTime files).
+QString mp4Language(uint16 packed, bool quickTime)
+{
+    if (packed >= 0x400) {
+        if (packed == 0x7FFF)
+            return {};
+        QString code;
+        for (int shift = 10; shift >= 0; shift -= 5)
+            code += QChar(static_cast<char16_t>(((packed >> shift) & 0x1F) + 0x60));
+        return cleanLanguageTag(code);
+    }
+    if (!quickTime)
+        return {};
+    static constexpr const char* kMac[] = {
+        "eng", "fra", "deu", "ita", "nld", "swe", "spa", "dan", "por", "nor", "heb", "jpn",
+        "ara", "fin", "ell", "isl", "mlt", "tur", "hrv", "zho", "urd", "hin", "tha", "kor",
+        "lit", "pol", "hun", "est", "lav", nullptr, "fao", "fas", "rus", "zho"};
+    return packed < std::size(kMac) && kMac[packed] ? QString::fromLatin1(kMac[packed]) : QString();
+}
 
 void setMp4Text(MediaInfo& info, int which, const QString& text)
 {
@@ -759,6 +798,35 @@ void setMp4Text(MediaInfo& info, int which, const QString& text)
     QString& field = which == 0 ? info.title : which == 1 ? info.author : info.album;
     if (field.isEmpty())
         field = text;
+}
+
+bool isMp4Media(uint32 handler)
+{
+    return handler == fcc("vide") || handler == fcc("soun") || handler == fcc("sbtl") || handler == fcc("subt")
+        || handler == fcc("text") || handler == fcc("clcp") || handler == fcc("subp");
+}
+
+/// The tracks walked, into @p info: chapter marks left out, the first of a kind is the primary stream.
+void takeMp4Tracks(Mp4State& state, MediaInfo& info)
+{
+    for (Mp4Track& track : state.tracks) {
+        MediaTrack& out = track.out;
+        if (out.kind == MediaTrack::Kind::Subtitle && std::ranges::find(state.chapters, track.id) != state.chapters.end())
+            continue;
+        if (out.language.isEmpty())
+            out.language = mp4Language(track.packedLanguage, state.quickTime);
+        if (out.kind == MediaTrack::Kind::Video && info.videoStreamCount++ == 0) {
+            info.video.codecName = out.codec;
+            info.video.width = out.width;
+            info.video.height = out.height;
+            info.video.frameRate = out.frameRate;
+        } else if (out.kind == MediaTrack::Kind::Audio && info.audioStreamCount++ == 0) {
+            info.audio.codecName = out.codec;
+            info.audio.channels = out.channels;
+            info.audio.sampleRate = out.sampleRate;
+        }
+        info.addTrack(std::move(out));
+    }
 }
 
 /// Walk the boxes in @p box (a moov payload or a container below it).
@@ -784,9 +852,60 @@ void walkMp4(QByteArrayView box, MediaInfo& info, Mp4State& state, int depth)
         const Bytes p(body);
 
         switch (type) {
-        case fcc("trak"):
-            state.handler = 0;
+        case fcc("trak"): {
+            if (state.track)   // never nested
+                break;
+            Mp4Track track;
+            state.track = &track;
             walkMp4(body, info, state, depth + 1);
+            state.track = nullptr;
+            if (track.entry && state.tracks.size() < kMaxMediaTracks)
+                state.tracks.push_back(std::move(track));
+            break;
+        }
+        case fcc("tref"):
+            walkMp4(body, info, state, depth + 1);
+            break;
+        case fcc("chap"):
+            for (qsizetype at = 0; p.has(at, 4) && at < 64; at += 4)
+                state.chapters.push_back(static_cast<uint32>(p.be(at, 4)));
+            break;
+        case fcc("tkhd"):
+            if (state.track) {
+                state.track->id = static_cast<uint32>(p.be(p.u8(0) == 1 ? 20 : 12, 4));
+                state.track->out.isDefault = (p.be(0, 4) & 1) != 0;   // enabled
+            }
+            break;
+        case fcc("mdhd"):
+            if (state.track) {
+                const bool v1 = p.u8(0) == 1;
+                state.track->timescale = static_cast<uint32>(p.be(v1 ? 20 : 12, 4));
+                if (p.has(v1 ? 32 : 20, 2))
+                    state.track->packedLanguage = static_cast<uint16>(p.be(v1 ? 32 : 20, 2) & 0x7FFF);
+            }
+            break;
+        case fcc("elng"):   // BCP 47, goes over mdhd's
+            if (state.track && body.size() > 4)
+                state.track->out.language = cleanLanguageTag(utf8Text(body.sliced(4)));
+            break;
+        case fcc("name"):
+            if (state.track && state.track->out.name.isEmpty())
+                state.track->out.name = utf8Text(body);
+            break;
+        case fcc("stts"):   // sample count against the track's length
+            if (state.track && state.track->handler == fcc("vide")) {
+                uint64 samples = 0, ticks = 0;
+                const uint64 count = p.be(4, 4);
+                qsizetype at = 8;
+                for (uint64 n = 0; n < count && p.has(at, 8); ++n, at += 8) {
+                    samples += p.be(at, 4);
+                    ticks += p.be(at, 4) * p.be(at + 4, 4);
+                }
+                const double fps = ticks > 0 ? static_cast<double>(samples) * state.track->timescale
+                                                   / static_cast<double>(ticks) : 0.0;
+                if (fps > 0.0 && fps < 1000.0)
+                    state.track->out.frameRate = fps;
+            }
             break;
         case fcc("mdia"): case fcc("minf"): case fcc("stbl"): case fcc("udta"): case fcc("ilst"):
             walkMp4(body, info, state, depth + 1);
@@ -821,22 +940,32 @@ void walkMp4(QByteArrayView box, MediaInfo& info, Mp4State& state, int depth)
             break;
         }
         case fcc("hdlr"):
-            if (state.handler == 0)
-                state.handler = static_cast<uint32>(p.be(8, 4));
+            if (state.track && state.track->handler == 0)
+                state.track->handler = static_cast<uint32>(p.be(8, 4));
             break;
         case fcc("stsd"):
-            if (p.has(8, 16)) {
+            if (state.track && p.has(8, 16)) {
                 const uint32 format = static_cast<uint32>(p.be(12, 4));
                 const qsizetype entry = 16;   // past the entry's size + format
-                if (state.handler == fcc("vide") && info.videoStreamCount++ == 0) {
-                    info.video.codecName = mp4CodecName(format);
-                    info.video.width = static_cast<uint32>(p.be(entry + 24, 2));
-                    info.video.height = static_cast<uint32>(p.be(entry + 26, 2));
-                } else if (state.handler == fcc("soun") && info.audioStreamCount++ == 0) {
-                    info.audio.codecName = mp4CodecName(format);
-                    info.audio.channels = static_cast<uint16>(p.be(entry + 16, 2));
-                    info.audio.sampleRate = static_cast<uint32>(p.be(entry + 24, 2));
+                Mp4Track& track = *state.track;
+                switch (track.handler) {
+                case fcc("vide"):
+                    track.out.kind = MediaTrack::Kind::Video;
+                    track.out.width = static_cast<uint32>(p.be(entry + 24, 2));
+                    track.out.height = static_cast<uint32>(p.be(entry + 26, 2));
+                    break;
+                case fcc("soun"):
+                    track.out.kind = MediaTrack::Kind::Audio;
+                    track.out.channels = static_cast<uint16>(p.be(entry + 16, 2));
+                    track.out.sampleRate = static_cast<uint32>(p.be(entry + 24, 2));
+                    break;
+                case fcc("sbtl"): case fcc("subt"): case fcc("text"): case fcc("clcp"): case fcc("subp"):
+                    track.out.kind = MediaTrack::Kind::Subtitle;
+                    break;
+                default: break;   // timecode, hints
                 }
+                track.out.codec = mp4CodecName(format);
+                track.entry = isMp4Media(track.handler);
             }
             break;
         case fcc("\xA9nam"): case fcc("\xA9" "ART"): case fcc("\xA9" "alb"): {
@@ -933,6 +1062,9 @@ QByteArray loadMp4Pruned(QFile& f, qint64 start, qint64 length, int depth)
             out.append(inner);
             break;
         }
+        case fcc("stsz"): case fcc("stz2"): case fcc("stco"): case fcc("co64"): case fcc("stsc"):
+        case fcc("stss"): case fcc("ctts"): case fcc("sdtp"):
+            break;   // sample tables: many small ones would fill kMaxMp4Pruned before the last track
         default:
             // A leaf: headers and texts are small. Sample tables and the cover are not.
             if (bodySize <= kMaxMp4LeafBytes) {
@@ -998,9 +1130,13 @@ bool readMP4Headers(const QString& filePath, MediaInfo& info)
         return false;
 
     Mp4State state;
+    state.quickTime = quickTime;
     walkMp4(moov, info, state, 0);
-    if (info.videoStreamCount == 0 && info.audioStreamCount == 0)
+    takeMp4Tracks(state, info);
+    if (info.videoStreamCount == 0 && info.audioStreamCount == 0) {
+        info.tracks.clear();
         return false;
+    }
 
     info.fileFormat = quickTime ? QStringLiteral("QuickTime") : QStringLiteral("MPEG-4");
     info.lengthSec = state.movieLength;
@@ -1067,6 +1203,9 @@ QString matroskaCodecName(const QByteArray& id)
         {"A_AC3", "ac3"},            {"A_DTS", "dts"},             {"A_OPUS", "opus"},
         {"A_VORBIS", "vorbis"},      {"A_FLAC", "flac"},           {"A_MPEG/L3", "mp3"},
         {"A_MPEG/L2", "mp2"},        {"A_TRUEHD", "truehd"},       {"A_PCM", "pcm"},
+        {"S_TEXT/UTF8", "srt"},      {"S_TEXT/ASS", "ass"},        {"S_TEXT/SSA", "ssa"},
+        {"S_TEXT/WEBVTT", "webvtt"}, {"S_VOBSUB", "vobsub"},       {"S_HDMV/PGS", "pgs"},
+        {"S_DVBSUB", "dvbsub"},
     };
     for (const auto& [prefix, name] : kMap) {
         if (id.startsWith(prefix))
@@ -1086,7 +1225,12 @@ void walkMatroskaTrack(QByteArrayView entry, MediaInfo& info)
     uint64 trackType = 0;
     QByteArray codec;
     uint32 width = 0, height = 0, sampleRate = 0;
-    uint16 channels = 0;
+    uint32 displayWidth = 0, displayHeight = 0;
+    uint16 channels = 0, bitDepth = 0;
+    uint64 frameNs = 0;
+    MediaTrack track;
+    track.isDefault = true;      // the elements' defaults, when a muxer left them out
+    QString language = QStringLiteral("eng"), bcp47;
 
     const auto walk = [&](auto&& self, qsizetype from, qsizetype to, int depth) -> void {
         qsizetype pos = from;
@@ -1102,6 +1246,17 @@ void walkMatroskaTrack(QByteArrayView entry, MediaInfo& info)
             case 0xBA: height = static_cast<uint32>(b.be(body, static_cast<int>(std::min<uint64>(h.size, 4)))); break;
             case 0xB5: sampleRate = static_cast<uint32>(std::clamp(ebmlFloat(b, body, h.size), 0.0, 1e6)); break;
             case 0x9F: channels = static_cast<uint16>(b.be(body, static_cast<int>(std::min<uint64>(h.size, 2)))); break;
+            case 0x54B0: displayWidth = static_cast<uint32>(b.be(body, static_cast<int>(std::min<uint64>(h.size, 4)))); break;
+            case 0x54BA: displayHeight = static_cast<uint32>(b.be(body, static_cast<int>(std::min<uint64>(h.size, 4)))); break;
+            case 0x6264: bitDepth = static_cast<uint16>(b.be(body, static_cast<int>(std::min<uint64>(h.size, 2)))); break;
+            case 0x23E383: frameNs = b.be(body, static_cast<int>(std::min<uint64>(h.size, 8))); break;
+            case 0x22B59C: language = utf8Text(b.view(body, static_cast<qsizetype>(h.size))); break;
+            case 0x22B59D: bcp47 = utf8Text(b.view(body, static_cast<qsizetype>(h.size))); break;
+            case 0x536E: track.name = utf8Text(b.view(body, static_cast<qsizetype>(h.size))); break;
+            case 0x88:   track.isDefault = b.be(body, static_cast<int>(std::min<uint64>(h.size, 8))) != 0; break;
+            case 0x55AA: track.forced = b.be(body, static_cast<int>(std::min<uint64>(h.size, 8))) != 0; break;
+            case 0x55AB: track.hearingImpaired = b.be(body, static_cast<int>(std::min<uint64>(h.size, 8))) != 0; break;
+            case 0x55AF: track.commentary = b.be(body, static_cast<int>(std::min<uint64>(h.size, 8))) != 0; break;
             case 0xE0: case 0xE1:   // Video / Audio
                 if (depth < 2)
                     self(self, body, body + static_cast<qsizetype>(h.size), depth + 1);
@@ -1113,14 +1268,33 @@ void walkMatroskaTrack(QByteArrayView entry, MediaInfo& info)
     };
     walk(walk, 0, b.size(), 0);
 
+    if (trackType == 1 || trackType == 2 || trackType == 17) {
+        track.kind = trackType == 1 ? MediaTrack::Kind::Video
+                   : trackType == 2 ? MediaTrack::Kind::Audio : MediaTrack::Kind::Subtitle;
+        track.codec = matroskaCodecName(codec);
+        track.language = cleanLanguageTag(bcp47.isEmpty() ? language : bcp47);
+        track.width = width;
+        track.height = height;
+        if (trackType == 1 && frameNs > 0)
+            track.frameRate = 1e9 / static_cast<double>(frameNs);
+        if (displayWidth > 0 && displayHeight > 0)
+            track.aspectRatio = static_cast<double>(displayWidth) / displayHeight;
+        track.channels = trackType == 2 ? std::max<uint16>(channels, 1) : uint16{0};
+        track.sampleRate = sampleRate;
+        track.bitsPerSample = bitDepth;
+        info.addTrack(track);
+    }
     if (trackType == 1 && info.videoStreamCount++ == 0) {
+        info.video.frameRate = track.frameRate;
+        info.video.aspectRatio = track.aspectRatio;
         info.video.codecName = matroskaCodecName(codec);
         info.video.width = width;
         info.video.height = height;
     } else if (trackType == 2 && info.audioStreamCount++ == 0) {
         info.audio.codecName = matroskaCodecName(codec);
         info.audio.sampleRate = sampleRate;
-        info.audio.channels = channels;
+        info.audio.channels = track.channels;
+        info.audio.bitsPerSample = bitDepth;
     }
 }
 
@@ -1290,8 +1464,10 @@ bool readMatroskaHeaders(const QString& filePath, MediaInfo& info)
         }
         pos = body + static_cast<qint64>(h.size);
     }
-    if (info.videoStreamCount == 0 && info.audioStreamCount == 0)
+    if (info.videoStreamCount == 0 && info.audioStreamCount == 0) {
+        info.tracks.clear();
         return false;
+    }
 
     // Tags usually sit behind the clusters; the SeekHead says where, so nothing is scanned.
     if (!haveTags && tagsAt >= 0 && tagsAt < segmentEnd - segmentStart
@@ -1363,6 +1539,32 @@ bool readASFHeaders(const QString& filePath, MediaInfo& info)
     uint32 maxBitrate = 0;
     int videoStream = 0, audioStream = 0;
     std::array<uint32, 128> streamBitrate{};
+    std::array<int, 128> streamLanguage;       // index into languages
+    streamLanguage.fill(-1);
+    QStringList languages;
+    std::vector<int> trackStream;              // stream number of each info.tracks
+
+    // Header Extension: the language list, and which of them a stream speaks
+    const auto readExtension = [&](const Bytes& e) {
+        qsizetype at = 22;
+        for (int n = 0; n < 1024 && e.has(at, kAsfHead); ++n) {
+            const uint64 size = e.le(at + 16, 8);
+            if (size < kAsfHead || size > static_cast<uint64>(e.size()) || !e.has(at, static_cast<qsizetype>(size)))
+                break;
+            const Bytes o(e.view(at + kAsfHead, static_cast<qsizetype>(size) - kAsfHead));
+            if (asfGuid(e, at, "A946437CE0EFFC4BB229393EDE415C85")) {          // Language List
+                qsizetype l = 2;
+                for (uint64 i = o.le(0, 2); i > 0 && o.has(l, 1) && languages.size() < 512; --i) {
+                    const qsizetype len = o.u8(l);
+                    languages << cleanLanguageTag(utf16leText(o.view(l + 1, len)));
+                    l += 1 + len;
+                }
+            } else if (asfGuid(e, at, "CBA5E61472C632438399A96952065B5A") && o.has(48, 4)) {   // Extended Stream Properties
+                streamLanguage[o.le(48, 2) & 0x7F] = static_cast<int>(o.le(50, 2));
+            }
+            at += static_cast<qsizetype>(size);
+        }
+    };
 
     qsizetype pos = 0;
     for (int objects = 0; objects < 1024 && b.has(pos, kAsfHead); ++objects) {
@@ -1381,6 +1583,14 @@ bool readASFHeaders(const QString& filePath, MediaInfo& info)
             const int number = static_cast<int>(p.le(48, 2) & 0x7F);
             const qsizetype spec = 54;
             if (asfGuid(p, 0, "409E69F84D5BCF11A8FD00805F5C442B") && p.has(spec, 16)) {
+                MediaTrack track;
+                track.codec = audioFormatName(static_cast<uint16>(p.le(spec, 2)));
+                track.channels = static_cast<uint16>(p.le(spec + 2, 2));
+                track.sampleRate = static_cast<uint32>(p.le(spec + 4, 4));
+                track.bitRate = static_cast<uint32>(p.le(spec + 8, 4) * 8);
+                track.bitsPerSample = static_cast<uint16>(p.le(spec + 14, 2));
+                info.addTrack(track);
+                trackStream.push_back(number);
                 if (info.audioStreamCount++ == 0) {       // WAVEFORMATEX
                     audioStream = number;
                     info.audio.formatTag = static_cast<uint16>(p.le(spec, 2));
@@ -1390,6 +1600,13 @@ bool readASFHeaders(const QString& filePath, MediaInfo& info)
                     info.audio.bitsPerSample = static_cast<uint16>(p.le(spec + 14, 2));
                 }
             } else if (asfGuid(p, 0, "C0EF19BC4D5BCF11A8FD00805F5C442B") && p.has(spec, 11 + 20)) {
+                MediaTrack track;
+                track.kind = MediaTrack::Kind::Video;
+                track.codec = videoFormatName(static_cast<uint32>(p.le(spec + 11 + 16, 4)));
+                track.width = static_cast<uint32>(p.le(spec, 4));
+                track.height = static_cast<uint32>(p.le(spec + 4, 4));
+                info.addTrack(track);
+                trackStream.push_back(number);
                 if (info.videoStreamCount++ == 0) {       // size, then BITMAPINFOHEADER
                     videoStream = number;
                     info.video.width = static_cast<uint32>(p.le(spec, 4));
@@ -1397,6 +1614,8 @@ bool readASFHeaders(const QString& filePath, MediaInfo& info)
                     info.video.codecTag = static_cast<uint32>(p.le(spec + 11 + 16, 4));
                 }
             }
+        } else if (asfGuid(b, pos, "B503BF5F2EA9CF118EE300C00C205365")) {     // Header Extension
+            readExtension(p);
         } else if (asfGuid(b, pos, "CE75F87B8D46D1118D82006097C9A2B2")) {     // Stream Bitrate Properties
             const uint64 count = std::min<uint64>(p.le(0, 2), 127);
             for (uint64 n = 0; n < count && p.has(2 + static_cast<qsizetype>(n) * 6, 6); ++n) {
@@ -1431,6 +1650,13 @@ bool readASFHeaders(const QString& filePath, MediaInfo& info)
     }
     if (info.videoStreamCount == 0 && info.audioStreamCount == 0)
         return false;
+
+    for (size_t i = 0; i < info.tracks.size() && i < trackStream.size(); ++i) {
+        const auto stream = static_cast<size_t>(trackStream[i]);
+        info.tracks[i].language = languages.value(streamLanguage[stream]);
+        if (info.tracks[i].bitRate == 0)
+            info.tracks[i].bitRate = streamBitrate[stream];
+    }
 
     // The play duration includes the preroll the player buffers before it starts.
     double lengthSec = static_cast<double>(playDuration) / 1e7 - static_cast<double>(preroll) / 1e3;

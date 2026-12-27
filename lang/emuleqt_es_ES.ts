@@ -912,6 +912,52 @@ Se activará la Caché HTTP y se guardará esta clave para las subidas.</transla
     </message>
 </context>
 <context>
+    <name>MediaTracks</name>
+    <message>
+        <location filename="../src/gui/dialogs/MediaTrackText.h" line="+18"/>
+        <source>Unknown language</source>
+        <translation>Idioma desconocido</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Mono</source>
+        <translation>Mono</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stereo</source>
+        <translation>Estéreo</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n channels</source>
+        <translation>
+            <numerusform>%n canal</numerusform>
+            <numerusform>%n canales</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>default</source>
+        <translation>predeterminada</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>forced</source>
+        <translation>forzada</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>for the hearing impaired</source>
+        <translation>para personas sordas</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>commentary</source>
+        <translation>comentarios</translation>
+    </message>
+</context>
+<context>
     <name>MoveDownloadsAction</name>
     <message>
         <location filename="../src/gui/utils/MoveDownloadsAction.cpp" line="+27"/>
@@ -2233,7 +2279,7 @@ Download it again?</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6133"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6113"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -16538,7 +16584,7 @@ Sus archivos van a la carpeta de entrantes, dentro de una carpeta propia del set
 <context>
     <name>eMule::FileDetailDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+249"/>
+        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+250"/>
         <source>File Details: %1</source>
         <translation>Detalles del archivo: %1</translation>
     </message>
@@ -16546,50 +16592,50 @@ Sus archivos van a la carpeta de entrantes, dentro de una carpeta propia del set
         <location line="-45"/>
         <location line="+73"/>
         <location line="+175"/>
-        <location line="+516"/>
+        <location line="+531"/>
         <source>General</source>
         <translation>General</translation>
     </message>
     <message>
-        <location line="-690"/>
-        <location line="+691"/>
+        <location line="-705"/>
+        <location line="+706"/>
         <source>File Names</source>
         <translation>Nombres de archivo</translation>
     </message>
     <message>
-        <location line="-764"/>
+        <location line="-779"/>
         <location line="+74"/>
-        <location line="+693"/>
+        <location line="+708"/>
         <source>Comments</source>
         <translation>Comentarios</translation>
     </message>
     <message>
-        <location line="-766"/>
+        <location line="-781"/>
         <location line="+74"/>
-        <location line="+693"/>
+        <location line="+708"/>
         <source>Media Info</source>
         <translation>Información multimedia</translation>
     </message>
     <message>
-        <location line="-692"/>
-        <location line="+697"/>
+        <location line="-707"/>
+        <location line="+712"/>
         <source>Metadata</source>
         <translation>Metadatos</translation>
     </message>
     <message>
-        <location line="-771"/>
+        <location line="-786"/>
         <location line="+75"/>
         <source>ED2K Link</source>
         <translation>Enlace ED2K</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+705"/>
+        <location line="+720"/>
         <source>Archive Preview</source>
         <translation>Vista previa del archivo comprimido</translation>
     </message>
     <message>
-        <location line="-658"/>
+        <location line="-673"/>
         <location line="+20"/>
         <location line="+272"/>
         <source>File Name</source>
@@ -16994,7 +17040,7 @@ Sus archivos van a la carpeta de entrantes, dentro de una carpeta propia del set
         <translation>No hay información multimedia disponible.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+13"/>
         <source>Format</source>
         <translation>Formato</translation>
     </message>
@@ -17029,12 +17075,12 @@ Sus archivos van a la carpeta de entrantes, dentro de una carpeta propia del set
         <translation>Tasa de bits</translation>
     </message>
     <message>
-        <location line="-295"/>
+        <location line="-297"/>
         <source>HTTP sources</source>
         <translation>Fuentes HTTP</translation>
     </message>
     <message>
-        <location line="+292"/>
+        <location line="+294"/>
         <source>Length</source>
         <translation>Duración</translation>
     </message>
@@ -17044,7 +17090,12 @@ Sus archivos van a la carpeta de entrantes, dentro de una carpeta propia del set
         <translation>Resolución</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
+        <source>Aspect Ratio</source>
+        <translation>Relación de aspecto</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Frame Rate</source>
         <translation>Fotogramas por segundo</translation>
     </message>
@@ -17077,7 +17128,7 @@ Sus archivos van a la carpeta de entrantes, dentro de una carpeta propia del set
         <translation>Opciones del enlace</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+23"/>
+        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+27"/>
         <source>Include Hashset</source>
         <translation>Incluir hashset</translation>
     </message>
@@ -17138,14 +17189,24 @@ Sus archivos van a la carpeta de entrantes, dentro de una carpeta propia del set
         <translation>Aún no se han encontrado otros nombres en Kad de ed3k. Abrir esta pestaña los busca.</translation>
     </message>
     <message>
-        <location line="-761"/>
+        <location line="-776"/>
         <location line="+74"/>
-        <location line="+695"/>
+        <location line="+710"/>
         <source>ed3k Link</source>
         <translation>Enlace ed3k</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-76"/>
+        <source>Audio Tracks</source>
+        <translation>Pistas de audio</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Subtitles</source>
+        <translation>Subtítulos</translation>
+    </message>
+    <message>
+        <location line="+86"/>
         <source>Archive</source>
         <translation>Archivo</translation>
     </message>
@@ -24572,23 +24633,23 @@ Obtienes menos fuentes y descargas más lentas, y dos clientes con Low ID apenas
 <context>
     <name>eMule::MediaInfoPanel</name>
     <message>
-        <location filename="../src/gui/dialogs/MediaInfoPanel.cpp" line="+44"/>
+        <location filename="../src/gui/dialogs/MediaInfoPanel.cpp" line="+45"/>
         <source>Scanning...</source>
         <translation>Escaneando...</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location line="+178"/>
+        <location line="+189"/>
         <source>No media information available.</source>
         <translation>No hay información multimedia disponible.</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-157"/>
         <source>estimated</source>
         <translation>estimado</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+175"/>
         <source>General</source>
         <translation>General</translation>
     </message>
@@ -24653,6 +24714,21 @@ Obtienes menos fuentes y descargas más lentas, y dos clientes con Low ID apenas
         <location line="+1"/>
         <source>Language:</source>
         <translation>Idioma:</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Tracks</source>
+        <translation>Pistas</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Audio:</source>
+        <translation>Audio:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Subtitles:</source>
+        <translation>Subtítulos:</translation>
     </message>
 </context>
 <context>
@@ -43673,17 +43749,17 @@ Esta publicación tiene una contraseña establecida.</translation>
         <translation>Dirección</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-5064"/>
-        <location line="+4864"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-5044"/>
+        <location line="+4844"/>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+315"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+774"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+785"/>
         <source>Session expired — log in again</source>
         <translation>Sesión caducada — vuelva a iniciar sesión</translation>
     </message>
     <message>
-        <location line="-4919"/>
+        <location line="-4899"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-268"/>
         <source>Guests cannot add downloads</source>
         <translation>Los invitados no pueden añadir descargas</translation>
@@ -43847,12 +43923,12 @@ Esta publicación tiene una contraseña establecida.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+2946"/>
+        <location line="+2926"/>
         <source>Web Control Panel</source>
         <translation>Panel de control web</translation>
     </message>
     <message>
-        <location line="-2938"/>
+        <location line="-2918"/>
         <location line="+889"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-104"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-45"/>
@@ -43967,15 +44043,15 @@ Esta publicación tiene una contraseña establecida.</translation>
         <location line="+45"/>
         <location line="+34"/>
         <location line="+742"/>
-        <location line="+1266"/>
+        <location line="+1246"/>
         <source>Queued</source>
         <translation>En cola</translation>
     </message>
     <message>
-        <location line="-2083"/>
+        <location line="-2063"/>
         <location line="+43"/>
         <location line="+775"/>
-        <location line="+1264"/>
+        <location line="+1244"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-589"/>
         <location line="+137"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-97"/>
@@ -43983,7 +44059,7 @@ Esta publicación tiene una contraseña establecida.</translation>
         <translation>Descargando</translation>
     </message>
     <message>
-        <location line="-2088"/>
+        <location line="-2068"/>
         <location line="+9"/>
         <location line="+42"/>
         <location line="+774"/>
@@ -43996,7 +44072,7 @@ Esta publicación tiene una contraseña establecida.</translation>
     <message>
         <location line="-773"/>
         <location line="+774"/>
-        <location line="+1092"/>
+        <location line="+1072"/>
         <location line="+169"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-135"/>
         <location line="+137"/>
@@ -44005,7 +44081,7 @@ Esta publicación tiene una contraseña establecida.</translation>
         <translation>Completo</translation>
     </message>
     <message>
-        <location line="-2031"/>
+        <location line="-2011"/>
         <location line="+771"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-136"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-326"/>
@@ -44274,14 +44350,14 @@ Esta publicación tiene una contraseña establecida.</translation>
     <message>
         <location line="-1388"/>
         <location line="+1418"/>
-        <location line="+1114"/>
+        <location line="+1094"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-167"/>
         <location line="+58"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-2140"/>
+        <location line="-2120"/>
         <location line="+858"/>
         <location line="+39"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+176"/>
@@ -44441,7 +44517,7 @@ A password is set for this release.</source>
 Esta publicación tiene una contraseña establecida.</translation>
     </message>
     <message>
-        <location line="+126"/>
+        <location line="+106"/>
         <source>%1 (and %2 other(s))</source>
         <translation>%1 (y %2 más)</translation>
     </message>
@@ -44456,10 +44532,10 @@ Esta publicación tiene una contraseña establecida.</translation>
         <translation>Muy alta</translation>
     </message>
     <message>
-        <location line="-1538"/>
+        <location line="-1518"/>
         <location line="+463"/>
         <location line="+41"/>
-        <location line="+1035"/>
+        <location line="+1015"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-620"/>
         <location line="+139"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-550"/>
@@ -44468,10 +44544,10 @@ Esta publicación tiene una contraseña establecida.</translation>
         <translation>Alta</translation>
     </message>
     <message>
-        <location line="-1538"/>
+        <location line="-1518"/>
         <location line="+458"/>
         <location line="+46"/>
-        <location line="+1035"/>
+        <location line="+1015"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-140"/>
         <location line="+139"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-361"/>
@@ -44485,9 +44561,9 @@ Esta publicación tiene una contraseña establecida.</translation>
         <translation>Muy baja</translation>
     </message>
     <message>
-        <location line="-1540"/>
+        <location line="-1520"/>
         <location line="+460"/>
-        <location line="+1081"/>
+        <location line="+1061"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-135"/>
         <location line="+138"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-365"/>
@@ -44547,21 +44623,21 @@ Esta publicación tiene una contraseña establecida.</translation>
         <translation>Nada seleccionado</translation>
     </message>
     <message>
-        <location line="-2141"/>
-        <location line="+2280"/>
+        <location line="-2121"/>
+        <location line="+2260"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-541"/>
         <location line="+366"/>
         <source>All</source>
         <translation>Todas</translation>
     </message>
     <message>
-        <location line="-1542"/>
+        <location line="-1522"/>
         <source>Via credit proxy</source>
         <translation>Mediante proxy con créditos</translation>
     </message>
     <message>
         <location line="-871"/>
-        <location line="+2414"/>
+        <location line="+2394"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+245"/>
         <location line="+272"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+167"/>
@@ -44866,7 +44942,7 @@ La red que esté inactiva cede su parte a la otra.</translation>
         <translation>Velocidad de descarga</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-2308"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-2288"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+3"/>
         <location line="+375"/>
         <source>Downloads</source>
@@ -45254,7 +45330,7 @@ La red que esté inactiva cede su parte a la otra.</translation>
     </message>
     <message>
         <location filename="../src/core/webserver/WebServer.cpp" line="+648"/>
-        <location line="+2532"/>
+        <location line="+2512"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+65"/>
         <source>category not created</source>
         <translation>categoría no creada</translation>
@@ -45373,7 +45449,7 @@ La red que esté inactiva cede su parte a la otra.</translation>
         <translation>Descarga</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1837"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1817"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+36"/>
         <location line="+386"/>
         <source>Hoster</source>
@@ -47879,7 +47955,7 @@ La red que esté inactiva cede su parte a la otra.</translation>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="+1350"/>
+        <location line="+1330"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-480"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+1"/>
         <source>Usenet engine unavailable</source>
@@ -47995,17 +48071,23 @@ La red que esté inactiva cede su parte a la otra.</translation>
         <translation>esta descarga</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-368"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-369"/>
         <source>Kad is not connected.</source>
         <translation>Kad no está conectado.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-4"/>
+        <location line="+8"/>
         <source>Another search is already in progress. Please try again later!</source>
         <translation>Ya hay otra búsqueda en curso. ¡Inténtalo más tarde!</translation>
     </message>
     <message>
-        <location line="+397"/>
+        <location line="-10"/>
+        <source>ed3k is not connected.</source>
+        <translation>ed3k no está conectado.</translation>
+    </message>
+    <message>
+        <location line="+408"/>
         <source>The answer was right: your message was delivered.</source>
         <translation>La respuesta era correcta: tu mensaje se ha entregado.</translation>
     </message>

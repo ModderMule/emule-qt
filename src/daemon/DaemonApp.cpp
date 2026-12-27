@@ -470,6 +470,8 @@ bool DaemonApp::start()
             m_eventFeeder->event(QStringLiteral("downloads.completed"), QJsonObject{
                 {QStringLiteral("hash"), md4str(file->fileHash())},
                 {QStringLiteral("fileName"), file->fileName()},
+                {QStringLiteral("path"), file->filePath()},
+                {QStringLiteral("category"), static_cast<qint64>(file->category())},
             });
         });
     }

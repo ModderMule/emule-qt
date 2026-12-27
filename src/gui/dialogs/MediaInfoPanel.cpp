@@ -3,6 +3,7 @@
 /// @brief Compact media info display panel implementation.
 
 #include "dialogs/MediaInfoPanel.h"
+#include "dialogs/MediaTrackText.h"
 #include "media/MediaInfo.h"
 
 #include <QFormLayout>
@@ -177,7 +178,8 @@ void MediaInfoPanel::setFile(const QString& filePath, int64_t /*fileSize*/)
                         m_aSampleValue->setText(QStringLiteral("-"));
 
                     // Language
-                    m_aLanguageValue->setText(mi.audio.language.isEmpty() ? QStringLiteral("-") : mi.audio.language);
+                    m_aLanguageValue->setText(mi.audio.language.isEmpty() ? QStringLiteral("-")
+                                                                           : mediaLanguageName(mi.audio.language));
                 } else {
                     m_aCodecValue->setText(QStringLiteral("-"));
                     m_aBitrateValue->setText(QStringLiteral("-"));
@@ -185,6 +187,13 @@ void MediaInfoPanel::setFile(const QString& filePath, int64_t /*fileSize*/)
                     m_aSampleValue->setText(QStringLiteral("-"));
                     m_aLanguageValue->setText(QStringLiteral("-"));
                 }
+
+                // --- Tracks ---
+                const QString audio = mediaTracksText(mi.tracks, MediaTrack::Kind::Audio, QStringLiteral("\n"));
+                const QString subtitles = mediaTracksText(mi.tracks, MediaTrack::Kind::Subtitle, QStringLiteral("; "));
+                m_audioTracks->setText(audio.isEmpty() ? QStringLiteral("-") : audio);
+                m_subtitles->setText(subtitles.isEmpty() ? QStringLiteral("-") : subtitles);
+                m_tracksBox->setVisible(!audio.isEmpty() || !subtitles.isEmpty());
 
                 m_noInfoLabel->hide();
                 m_infoWidget->show();
@@ -224,6 +233,9 @@ void MediaInfoPanel::clearLabels(const QString& text)
     m_aChannelsValue->setText(text);
     m_aSampleValue->setText(text);
     m_aLanguageValue->setText(text);
+    m_audioTracks->clear();
+    m_subtitles->clear();
+    m_tracksBox->hide();
 }
 
 // ---------------------------------------------------------------------------
@@ -303,6 +315,24 @@ void MediaInfoPanel::buildUi()
     avRow->addWidget(audioBox);
 
     infoLayout->addLayout(avRow);
+
+    // Tracks group: full width, the texts are long
+    auto* tracksBox = new QGroupBox(tr("Tracks"), m_infoWidget);
+    auto* tracksForm = new QFormLayout(tracksBox);
+    tracksForm->setContentsMargins(6, 4, 6, 4);
+    tracksForm->setSpacing(2);
+    m_audioTracks = makeValueLabel();
+    m_subtitles   = makeValueLabel();
+    // names come from the file: never markup
+    for (QLabel* lbl : {m_audioTracks, m_subtitles}) {
+        lbl->setTextFormat(Qt::PlainText);
+        lbl->setWordWrap(true);
+    }
+    tracksForm->addRow(tr("Audio:"),     m_audioTracks);
+    tracksForm->addRow(tr("Subtitles:"), m_subtitles);
+    tracksBox->hide();
+    m_tracksBox = tracksBox;
+    infoLayout->addWidget(tracksBox);
     infoLayout->addStretch();
     mainLayout->addWidget(m_infoWidget);
 }

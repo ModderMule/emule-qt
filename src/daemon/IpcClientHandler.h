@@ -107,6 +107,9 @@ public:
     /// {ports, network, tcpPort, udpPort}: what became of a port change (PortChangeNotice)
     static void insertPortResult(QCborMap& map, const PrefApplyOutcome& outcome);
     [[nodiscard]] static QCborArray categoryList();
+    /// SearchFile::KnownType of each GetKnownTypes key, in order; 0 = unreadable key.
+    /// @p folders receives the local folder of each.
+    [[nodiscard]] static QList<int> knownTypesOf(const QStringList& keys, QStringList* folders = nullptr);
     /// Replaces the category list. An entry with `oldIndex` is an existing one.
     static ops::Status storeCategories(const QCborArray& incoming);
 
@@ -361,6 +364,9 @@ private:
     void handleRequestSearchPreview(const Ipc::IpcMessage& msg);
     void handleGetClientDetails(const Ipc::IpcMessage& msg);
     void handleGetSharedFileDetails(const Ipc::IpcMessage& msg);
+    /// Replies @p details plus sizeOnDisk and, with @p readMedia, the media info read from
+    /// @p path on a worker thread; @p size: the whole file's.
+    void sendWithMediaInfo(int seqId, const QCborMap& details, const QString& path, uint64 size, bool readMedia);
     void handleGetSearchResultDetails(const Ipc::IpcMessage& msg);
     void handleGetServerState(const Ipc::IpcMessage& msg);
     void handleGetServerMessages(const Ipc::IpcMessage& msg);

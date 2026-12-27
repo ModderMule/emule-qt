@@ -5,7 +5,7 @@
 ///
 /// Shows General (Format, Length), Video (Codec, Bitrate, Resolution,
 /// Aspect Ratio, FPS) and Audio (Codec, Bitrate, Channels, Sample Rate,
-/// Language) — matching the MFC CFileInfoDialog reduced layout.
+/// Language) and all audio and subtitle tracks — matching the MFC CFileInfoDialog reduced layout.
 
 #include <QWidget>
 
@@ -45,6 +45,11 @@ private:
     QLabel* m_aChannelsValue  = nullptr;
     QLabel* m_aSampleValue    = nullptr;
     QLabel* m_aLanguageValue  = nullptr;
+
+    // Every audio and subtitle track; the group hides without any
+    QWidget* m_tracksBox      = nullptr;
+    QLabel* m_audioTracks     = nullptr;
+    QLabel* m_subtitles       = nullptr;
 
     // No-info fallback
     QLabel* m_noInfoLabel     = nullptr;

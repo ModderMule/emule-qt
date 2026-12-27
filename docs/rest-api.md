@@ -41,8 +41,15 @@ Every call does.
 - **Strict input:** an unknown query parameter or body field is a `400`, as is a value of the
   wrong type or out of range. Nothing is ignored silently.
 - **Lists:** `{items, total, offset, limit}`; `?limit=` 1–1000 (default 100), `?offset=`.
+  `total` counts what the filters let through.
+- **Filters**, the same on every download list (`/downloads`, `/ed3k/downloads`, `/torrents`,
+  `/usenet`, `/hoster`): `query` (every word must be in the name, case ignored), `category`
+  (index; on `/usenet` 0 = all) and `state`: `downloading` (bytes arrive now), `paused`,
+  `complete`, `incomplete`, `failed`. `/torrents` has `filter` instead of `state`. `/shared` takes
+  `query`, `category` and `fileType`, `/downloads` takes `fileType` too (`Video`, `Audio`, `Image`,
+  `Pro`, `Doc`, `Arc`, `Iso`).
 - **Destructive calls** (cancel an eD2K or ed3k download, remove a Usenet release, a hoster
-  download or a category, shut down, restart)
+  download or a category, unshare or delete a shared file, shut down, restart)
   need `"confirm": true` in the body, or `?confirm=true` on `DELETE`.
 - **Version:** every response carries `X-Contract-Version`; `GET /capabilities` lists the
   features and every operation id.
@@ -55,7 +62,7 @@ fetch it again:
 | Event | Data |
 |---|---|
 | `downloads.changed`, `uploads.changed`, `shared.changed`, `friends.changed`, `categories.changed`, `usenet.changed`, `search.results` | none |
-| `downloads.completed` | `hash`, `fileName` |
+| `downloads.completed` (eD2K) | `hash`, `fileName`, `path` (the finished file), `category` |
 | `connection.changed` | `connected`, `connecting`, `lowID`, `firewalled`, `netBlocked`, server |
 | `kad.changed` | `running`, `connected`, `firewalled` |
 | `nat.changed` | `statusText`, `methodText`, `externalAddress` |
@@ -92,7 +99,7 @@ What is here is unpacked, a partial single-volume archive through a repaired cop
 such archive, `409` a volume is missing or a copy is being made, `412` no such folder, `422`
 nothing could be extracted.
 
-The answer is `{url, path, token}`: `url` is absolute, built from the request's scheme and
+The answer of a link call is `{url, path, token}`: `url` is absolute, built from the request's scheme and
 `Host`, and goes straight to the player. Each call mints a new token; it lapses after 6 hours
 unused, and only the 16 newest stay valid. The MCP tools (`download_preview_link`,
 `usenet_preview_link`, `torrents_preview_link`, `hoster_preview_link`) give `path` only.
@@ -117,6 +124,72 @@ The web UI links the same routes with a page token (30 minutes idle, kept alive 
 session): *Preview* in the Transfers and Shared Files right-click menus, in the Usenet menu,
 and on each row of a torrent's file table.
 
+## Media info
+
+`GET /media/{kind}/{id}` (MCP: `media_info`) reads length, codecs, audio languages and subtitles
+from the file's own headers: no ffprobe needed, and for a download as soon as its start is here.
+
+| `kind` | `id` |
+|---|---|
+| `ed2k` | eD2K hash of a download or shared file |
+| `ed3k` | root of a download or shared file |
+| `torrent`, `usenet` | the item's id, with `fileIndex` (-1, the default: the largest video or audio file; of a finished Usenet release the unpacked one) |
+| `hoster` | the item's id |
+
+`fetch` (default true) has the first MiB downloaded first: always for torrents, Usenet and hoster
+items, for eD2K and ed3k while "Enable seeking in downloads" is on and the download runs.
+
+```json
+{ "name": "Film.mkv", "size": 4831838208, "complete": false, "status": "ok", "waiting": false,
+  "format": "Matroska", "length": 6120, "bitrate": 6316,
+  "video": [{ "codec": "hevc", "width": 1920, "height": 1080, "frameRate": 23.976, "aspectRatio": 1.778, "default": true }],
+  "audio": [{ "codec": "ac3", "language": "spa", "languageName": "Spanish", "name": "Castellano", "channels": 6, "sampleRate": 48000, "default": true },
+            { "codec": "aac", "language": "es-419", "languageName": "Spanish (Latin America)", "channels": 2 }],
+  "subtitles": [{ "codec": "srt", "language": "spa", "languageName": "Spanish", "forced": true }] }
+```
+
+- `status`: `ok`; `noMedia` (complete, but no video or audio in it that the core can read);
+  `insufficientData` (the headers are not here yet). `waiting` true: they are being fetched, ask
+  again in a few seconds.
+- Track fields: `codec`, `language`, `languageName` (English), `name` (the track's title),
+  `default`, `forced`, `hearingImpaired`, `commentary`, `bitrate` (kbit/s), `width`, `height`,
+  `frameRate`, `aspectRatio`, `channels`, `sampleRate` (Hz), `bitsPerSample`. A field that is not
+  known, or a flag that is off, is left out. `title`, `artist`, `album` and `lengthEstimated` of
+  the file likewise.
+- `language` is what the file states, ISO 639 (`spa`) or BCP 47 (`es-419`); left out when it states
+  none. A wrong tag in the file is wrong here too. Matroska tracks without the element are English,
+  as its specification says.
+- Tracks come from Matroska/WebM, MP4/MOV, AVI (languages only as free text, in `name`) and
+  ASF/WMV; other formats give one track per primary stream. Subtitle files next to the video and
+  subtitles burned into the picture are not seen. At most 128 tracks.
+- An MP4 that keeps its index at the end (not "faststart") stays `insufficientData` until its last
+  part is here: set `previewFirst` (`PATCH /downloads/{hash}`, `PATCH /ed3k/downloads/{root}`).
+- `404` no such item, `406` a file that cannot be read in place (packed or compressed archive,
+  not selected for download), `503` the network is off.
+
+Before downloading there is only what others say: a search result's `media`, `names`, `comments`
+and `rating` (see below).
+
+## Moving and where files end up
+
+- **`POST /move/{kind}/{id}`** (MCP: `transfer_move`) with `folder` is "Move to folder" for one
+  download of any network; `kind` and `id` as under *Media info*. The copy runs in the background,
+  the download goes on. A torrent, a finished Usenet release and a hoster download end up there. For
+  an unfinished eD2K, ed3k or Usenet download only the temp data moves: to the temp folder already
+  on that disk, else the folder becomes one, so it cannot be an incoming or shared folder; the
+  finished file goes to its category's folder. `409` with the reason when it is refused. A finished
+  eD2K file is not moved.
+- **A category's `incoming` folder** (`POST /categories`, `PATCH /categories/{index}`) is where its
+  downloads are put when they finish. A NAS folder mounted on the core's machine works, so "finished
+  films go to the NAS" is a category, not a script. `category` can be given when adding and later
+  on every network: `PATCH` on `/downloads/{hash}`, `/ed3k/downloads/{root}`, `/torrents/{id}`
+  (relabels, the files stay), `/usenet/{id}`, `/hoster/{id}`.
+- **`path`** of a finished eD2K download is in its row and in the `downloads.completed` event.
+- **Sonarr, Radarr** and the like talk to the core directly: it answers as a qBittorrent client and
+  a torznab/newznab indexer. **A command after each finished download** (transcoding, for example)
+  is set in Options › Automation; it names a program, so the API shows it (`completionCommand…`)
+  but cannot set it.
+
 ## Networks
 
 | Prefix | What | Needs |
@@ -125,14 +198,19 @@ and on each row of a torrent's file table.
 | `/ed3k/downloads` | ed3k downloads, by 64-hex root: list, add `ed3k:` links, pause/resume, rename, priority, category, move, cancel | ed3k on |
 | `/ed3k/nodes` | the ed3k Kad routing table, one row per node | ed3k on |
 | `/usenet` | Usenet queue | Usenet on |
-| `/torrents` | BitTorrent | a BitTorrent build, BitTorrent on |
-| `/hoster` | hoster/web-link downloads: list, add links (optional package), DLC/RSDF/CCF container (base64), pause/resume/retry, remove; `/hoster/{id}/proxy` (GET details, POST proxy download with `confirm`, plus `allowPrivateLink` for a `linkLooksPrivate` row) and `/proxy/stop`; `/hoster-proxy/cache` (list) and `/{link}/seed`, `/remove`, `/export` | ed3k on + hoster resolver |
+| `/torrents` | BitTorrent; `POST` takes `category` (in the query with a raw .torrent; 0 = by the name), `PATCH /torrents/{id}` too | a BitTorrent build, BitTorrent on |
+| `/hoster` | hoster/web-link downloads: list, add links (optional package and category), `PATCH /hoster/{id}` (category), DLC/RSDF/CCF container (base64), pause/resume/retry, remove; `/hoster/{id}/proxy` (GET details, POST proxy download with `confirm`, plus `allowPrivateLink` for a `linkLooksPrivate` row) and `/proxy/stop`; `/hoster-proxy/cache` (list) and `/{link}/seed`, `/remove`, `/export` | ed3k on + hoster resolver |
 | `/indexers`, `/indexer/searches` | newznab (Usenet) and torznab (torrent) indexers: list, add, edit, remove and test accounts; search, results, download, stop, remove | accounts: always; searches: an indexer configured |
 
 A network that is off answers `503`. `PATCH /shared/{hash}` renames a shared file, sets its
 upload priority, `powerShare` (`default` = as in the options, `off`, `on`, `auto`; complete files
 only), `category` (index of a download category, 0 = none) or your comment and rating; rows show
 `powerShare`, `powerShared` (in the PowerShare lane now) and `category`. `POST /downloads/{hash}/move` moves an unfinished download to another temp folder.
+`PATCH /downloads/{hash}` takes `name`, `priority`, `category` and `previewFirst` (first and last
+parts first; the row shows it).
+`DELETE /shared/{hash}?confirm=true` (MCP: `shared_remove`) unshares a file and keeps it on disk
+(`403` in an incoming folder, which is always shared); with `deleteFile=true` it deletes it from
+disk. A torrent that holds the deleted file skips it. `409` for a download: cancel that instead.
 
 Shared files, more:
 
@@ -142,6 +220,15 @@ Shared files, more:
 - `GET /shared/similar?name=`: the Similar Files tab: downloads and every file hashed here named
   like `name`, best first (`score` 0–100, `status` downloading/shared/downloaded/cancelled).
   `hash` counts that file 100; `excludeSame` leaves it out. A check before downloading again.
+
+`POST /known` with `hashes` (up to 10000) tells which were downloaded or cancelled before, all
+networks in one list: eD2K (32 hex), ed3k root (64 hex), BitTorrent infohash (40 hex v1, 64 hex v2;
+a hybrid torrent by its v1). Upper or lower case; 64 hex are looked up as ed3k and v2, a prefix `ed2k:`,
+`ed3k:`, `bt:`, `bt:v1:` or `bt:v2:` names the network. `items` come in the order sent, with `hash`,
+`network` (left out where not certain) and `status`: `downloading`, `shared` (complete, still here),
+`downloaded`, `cancelled`, `unknown` or `invalid`. Removed downloads are remembered only while the
+options "Remember downloaded files" and "Remember cancelled files" are on; removed torrents, completed
+ones too, need the second. Usenet and hoster downloads have no hash.
 
 `POST /app/backup-config` with `folder` is Tools › Backup Config: settings saved, then the config
 folder copied into a new `eMuleQt-config-<date>` below it (`folder`, `files`, `bytes`, `failed`);
@@ -169,6 +256,14 @@ search: an eD2K file is queued; an ed3k file (`metaKind` `"ed3k"`, `ed3kRoot`) g
 downloads; a Usenet, torrent or web release of a `usenetServer` / `torrentServer` / `webServer`
 search is fetched from the server's catalogue and handed to the Usenet queue, Torrents or Hoster —
 that call answers once it is there.
+
+Search results carry `fileType` and, only when there is something, `media` (`title`, `artist`,
+`album`, `codec`, `length`, `bitrate`, as the sharing peers published them), `names` (other names
+of the same file), `comments` and `rating` (1 fake to 5 excellent); at most 10 names and comments.
+`POST /kad/notes` with the result's `hash` (MCP: `kad_notes`) asks Kad, for an ed3k row the ed3k
+network, for its comments; they appear in the row, or in the `details` of a download or shared
+file, while `notesSearchRunning` is true and after.
+
 A torrent row of such a search also carries `metaSeeders` and `metaPeers`: the catalogue's last
 seeder and leecher counts (`metaPeers` excludes seeders). A field is left out when the catalogue
 sent no count — it sends none for 0, so absent means unknown or 0. `sourceCount` is unchanged.
@@ -265,8 +360,8 @@ wrong instead of failing silently. Headers that are missing or disagree with the
 The tools are operations of the same table as the REST routes — same validation, same code —
 chosen for what an assistant needs (status, search, downloads, servers, Kad, shared files,
 categories, preferences, logs, Usenet, torrents, ed3k downloads, hoster downloads, indexer searches,
-archives, hashing, similar files, config backup). The OpenAPI document marks them with `x-mcp-tool`.
-Shutting the daemon down is not a tool. With `mcpReadOnly` only the tools that change nothing
+archives, media info, moving, hashing, similar files). The OpenAPI document marks them with `x-mcp-tool`.
+Shutting the daemon down and copying the config folder are not tools. With `mcpReadOnly` only the tools that change nothing
 are offered. A request with an `Origin` header that is neither this server nor on
 `corsAllowedOrigins` is refused.
 

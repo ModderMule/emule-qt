@@ -51,6 +51,26 @@ struct UsenetWebAddResult {
 
 enum class UsenetWebCategoryAction { Pause, Resume, Cancel };
 
+/// The largest previewable file of a queue row, or -1 and the first note saying why not.
+[[nodiscard]] inline std::pair<int, QString> usenetPreviewTarget(const QCborMap& row)
+{
+    int bestIndex = -1;
+    qint64 bestSize = -1;
+    QString note;
+    for (const auto& v : row.value(QStringLiteral("files")).toArray()) {
+        const QCborMap f = v.toMap();
+        if (note.isEmpty())
+            note = f.value(QStringLiteral("previewNote")).toString();
+        if (!f.value(QStringLiteral("previewable")).toBool())
+            continue;
+        if (const qint64 size = f.value(QStringLiteral("size")).toInteger(); size > bestSize) {
+            bestSize = size;
+            bestIndex = int(f.value(QStringLiteral("index")).toInteger(-1));
+        }
+    }
+    return {bestIndex, bestIndex >= 0 ? QString() : note};
+}
+
 class UsenetWebBackend {
 public:
     virtual ~UsenetWebBackend() = default;

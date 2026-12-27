@@ -10,6 +10,7 @@
 #include "DownloadInsight.h"
 #include "DownloadProgress.h"
 #include "Ed3kBridge.h"
+#include "DownloadMover.h"
 #include "Ed3kDownloadsBridge.h"
 #include "Ed3kFriendsBridge.h"
 #include "Ed3kRoomsBridge.h"
@@ -139,6 +140,7 @@
 #include "utils/FolderList.h"
 #include "utils/OpenLocalPath.h"
 #include "utils/PathUtils.h"
+#include "utils/FileTypeNames.h"
 #include "utils/Log.h"
 #include "utils/TimeUtils.h"
 #include "utils/ArgStr.h"
@@ -1247,68 +1249,14 @@ void IpcClientHandler::handleRenameFiles(const IpcMessage& msg)
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, results));
 }
 
-namespace {
-
-/// Usenet "Move to" root: the chosen folder, or the Usenet folder of the temp dir on its disk
-QString usenetMoveRoot(const QString& dir, const QString& moveDir)
-{
-    if (samePath(moveDir, dir))
-        return dir;
-    return samePath(moveDir, thePrefs.tempDirs().value(0)) ? thePrefs.usenetTempDir()
-                                                           : QDir(moveDir).filePath(QStringLiteral("Usenet"));
-}
-
-} // namespace
-
 void IpcClientHandler::handleMoveDownloads(const IpcMessage& msg)
 {
-    const int network = int(msg.fieldInt(0));
-    const QString dir = msg.fieldString(2);
-    // part files of these are found in the temp dirs: dir must be fit to be one
-    const bool tempDir = network == 1 || network == 3 || network == 4;
-    // a temp dir on the chosen folder's disk takes them: no new temp dir there
-    const QString moveDir = tempDir ? ops::moveTargetDir(dir) : dir;
-    const ops::Status fit = tempDir ? ops::checkTempDir(moveDir) : ops::Status{};
+    QStringList ids;
+    for (const QCborValue& v : msg.fieldArray(1))
+        ids << v.toString();
     QCborArray results;
-    QStringList adopt;   // temp dirs the moved files are in now
-    for (const QCborValue& v : msg.fieldArray(1)) {
-        const QString id = v.toString();
-        QString error = fit.message;
-        QString folder = moveDir;
-        // a complete release: its files go to the chosen folder itself, no temp dir
-        if (network == 3 && UsenetBridge::queue()) {
-            const auto* item = UsenetBridge::queue()->findItem(id);
-            if (item && item->status == usenet::UsenetItemStatus::Complete) {
-                error = UsenetBridge::queue()->moveItem(id, dir);
-                results.append(QCborArray{id, error.isEmpty(), error});
-                continue;
-            }
-        }
-        if (fit.ok()) {
-            switch (network) {
-            case 0: {
-                const ops::Status st = ops::moveDownload(id, dir);
-                error = st.ok() ? QString() : st.message;
-                break;
-            }
-            case 1: error = Ed3kDownloadsBridge::moveTo(id, dir, moveDir); break;
-            case 2: error = BtBridge::moveTo(id, dir); break;
-            case 3:
-                error = UsenetBridge::queue() ? UsenetBridge::queue()->moveItem(id, usenetMoveRoot(dir, moveDir))
-                                              : QStringLiteral("Usenet engine unavailable");
-                break;
-            case 4: error = Ed3kHosterBridge::moveTo(id, moveDir, dir, &folder); break;
-            default: error = QStringLiteral("unknown network"); break;
-            }
-        }
-        // empty: nothing unfinished went there (a done hoster file)
-        if (error.isEmpty() && !folder.isEmpty() && !adopt.contains(folder))
-            adopt << folder;
-        results.append(QCborArray{id, error.isEmpty(), error});
-    }
-    if (tempDir)
-        for (const QString& d : adopt)
-            ops::adoptTempDir(d);
+    for (const MovedDownload& r : moveDownloads(int(msg.fieldInt(0)), ids, msg.fieldString(2)))
+        results.append(QCborArray{r.id, r.error.isEmpty(), r.error});
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, results));
 }
 
@@ -1952,43 +1900,51 @@ void IpcClientHandler::handleDownloadSearchFile(const IpcMessage& msg)
 
 void IpcClientHandler::handleGetKnownTypes(const IpcMessage& msg)
 {
-    const auto hashes = msg.fieldArray(0);
+    QStringList keys;
+    for (const auto& val : msg.fieldArray(0))
+        keys.append(val.toString());
+    QStringList folders;
     QCborArray types;
-    QCborArray folders;
-    uint8 hashBuf[16]{};
+    for (const int t : knownTypesOf(keys, &folders))
+        types.append(t);
+    IpcMessage reply = IpcMessage::makeResult(msg.seqId(), true, QCborValue(types));
+    reply.append(QCborValue(QCborArray::fromStringList(folders)));
+    sendMessage(reply);
+}
 
+QList<int> IpcClientHandler::knownTypesOf(const QStringList& keys, QStringList* folders)
+{
+    QList<int> types;
+    types.reserve(keys.size());
+    uint8 hashBuf[16]{};
     std::optional<QHash<QByteArray, QByteArray>> sharedRoots;
     MetaKnownTypes metaTypes;
-    for (const auto& val : hashes) {
-        const QString hashStr = val.toString();
+    for (const QString& key : keys) {
+        int type = 0;
+        QString folder;
         // ed3k row: "<root hex>" or "<root hex>:<MD4 hex>"
-        if (hashStr.size() == 64 || (hashStr.size() == 97 && hashStr.at(64) == u':')) {
-            const QByteArray root = QByteArray::fromHex(hashStr.left(64).toLatin1());
-            const QByteArray md4 = hashStr.size() == 97 ? QByteArray::fromHex(hashStr.mid(65).toLatin1()) : QByteArray();
-            QString folder;
-            types.append(static_cast<int>(determineEd3kKnownType(root, md4, sharedRoots, folder)));
-            folders.append(folder);
-        } else if (hashStr.startsWith(QStringLiteral("bt:"))) {
+        if (key.size() == 64 || (key.size() == 97 && key.at(64) == u':')) {
+            const QByteArray root = QByteArray::fromHex(key.left(64).toLatin1());
+            const QByteArray md4 = key.size() == 97 ? QByteArray::fromHex(key.mid(65).toLatin1()) : QByteArray();
+            type = static_cast<int>(determineEd3kKnownType(root, md4, sharedRoots, folder));
+        } else if (key.startsWith(QStringLiteral("bt:"))) {
             // torrent id: in the list, or its history (BtBridge::knownTypeOf)
-            const int t = BtBridge::knownTypeOf(hashStr);
-            types.append(t != 0 ? t : static_cast<int>(SearchFile::KnownType::Unknown));
-            folders.append(QString());
-        } else if (hexToHash(hashStr, hashBuf)) {
+            const int t = BtBridge::knownTypeOf(key);
+            type = t != 0 ? t : static_cast<int>(SearchFile::KnownType::Unknown);
+        } else if (hexToHash(key, hashBuf)) {
             if (const auto t = metaTypes.of(hashBuf)) {
-                types.append(static_cast<int>(*t));
-                folders.append(QString());
+                type = static_cast<int>(*t);
             } else {
-                types.append(static_cast<int>(determineKnownType(hashBuf)));
-                folders.append(localFolderOf(hashBuf));
+                type = static_cast<int>(determineKnownType(hashBuf));
+                if (folders)
+                    folder = localFolderOf(hashBuf);
             }
-        } else {
-            types.append(0);
-            folders.append(QString());
         }
+        types.append(type);
+        if (folders)
+            folders->append(folder);
     }
-    IpcMessage reply = IpcMessage::makeResult(msg.seqId(), true, QCborValue(types));
-    reply.append(QCborValue(folders));
-    sendMessage(reply);
+    return types;
 }
 
 void IpcClientHandler::handleFindSimilarFiles(const IpcMessage& msg)
@@ -5017,27 +4973,9 @@ void IpcClientHandler::handleGetDownloadDetails(const IpcMessage& msg)
     // Media Info from the .part itself once its head is on disk (MFC FileInfoDialog.cpp:801,
     // 16 KiB): the bytes sit at their file offsets, so the readers work on it. Off the core
     // thread, the .part may live on a slow disk (#235).
-    const bool readMedia = pf->status() != PartFileStatus::Complete && pf->isCompleteBDSafe(0, 16 * 1024 - 1);
-    const auto size = static_cast<uint64>(pf->fileSize());
-    offCoreThread(this,
-        [dataPath, size, readMedia] {
-            std::optional<MediaInfo> mi;
-            if (readMedia) {
-                mi.emplace();
-                if (!extractMediaInfo(dataPath, *mi))
-                    mi.reset();
-                else
-                    mi->fileSize = size;   // the .part on disk may be shorter
-            }
-            return std::pair(static_cast<qint64>(diskFileSize(dataPath)), mi);
-        },
-        [seqId = msg.seqId(), details](IpcClientHandler& self, const std::pair<qint64, std::optional<MediaInfo>>& read) {
-            QCborMap reply = details;
-            reply.insert(QLatin1StringView("sizeOnDisk"), read.first);
-            if (read.second)
-                insertMediaInfoFields(reply, *read.second);
-            self.sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(reply)));
-        });
+    const bool readMedia = pf->status() == PartFileStatus::Complete ? isPlayableMedia(pf->fileName())
+                                                                    : pf->isCompleteBDSafe(0, 16 * 1024 - 1);
+    sendWithMediaInfo(msg.seqId(), details, dataPath, static_cast<uint64>(pf->fileSize()), readMedia);
 }
 
 // ---------------------------------------------------------------------------
@@ -5318,7 +5256,11 @@ void IpcClientHandler::handleGetSharedFileDetails(const IpcMessage& msg)
     details.insert(QLatin1StringView("myComment"), kf->getFileComment());
     details.insert(QLatin1StringView("myRating"), static_cast<qint64>(kf->getFileRating()));
 
-    sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(details)));
+    // Tracks, languages and subtitles are in no tag: from the file, off the core thread
+    if (!kf->isPartFile() && isPlayableMedia(kf->fileName()))
+        sendWithMediaInfo(msg.seqId(), details, kf->filePath(), static_cast<uint64>(kf->fileSize()), true);
+    else
+        sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(details)));
 }
 
 // ---------------------------------------------------------------------------
@@ -5413,6 +5355,29 @@ void IpcClientHandler::handleGetSearchResultDetails(const IpcMessage& msg)
                    ed3k ? searchKadComments(*sf, QStringLiteral("ed3k")) : searchKadComments(*sf));
 
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(details)));
+}
+
+void IpcClientHandler::sendWithMediaInfo(int seqId, const QCborMap& details, const QString& path, uint64 size, bool readMedia)
+{
+    offCoreThread(this,
+        [path, size, readMedia] {
+            std::optional<MediaInfo> mi;
+            if (readMedia) {
+                mi.emplace();
+                if (!extractMediaInfo(path, *mi))
+                    mi.reset();
+                else
+                    mi->fileSize = size;   // the .part on disk may be shorter
+            }
+            return std::pair(static_cast<qint64>(diskFileSize(path)), mi);
+        },
+        [seqId, details](IpcClientHandler& self, const std::pair<qint64, std::optional<MediaInfo>>& read) {
+            QCborMap reply = details;
+            reply.insert(QLatin1StringView("sizeOnDisk"), read.first);
+            if (read.second)
+                insertMediaInfoFields(reply, *read.second);
+            self.sendMessage(IpcMessage::makeResult(seqId, true, QCborValue(reply)));
+        });
 }
 
 // --- Private preference helpers (split to avoid MSVC C1061 nesting limit) ---

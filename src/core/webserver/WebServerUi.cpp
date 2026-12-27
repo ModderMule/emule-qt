@@ -620,7 +620,7 @@ void WebServer::webAddAction(const QUrlQuery& form, const QList<WebUpload>& uplo
                         n->second.ui = tr("%1: %2").arg(link.left(80), r.error);
                     });
             } else if (m_hosterBackend && m_hosterBackend->available()) {
-                const int n = m_hosterBackend->addLinks(link, package);
+                const int n = m_hosterBackend->addLinks(link, package, 0);
                 if (n > 0)
                     added += n;
                 else

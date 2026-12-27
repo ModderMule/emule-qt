@@ -389,6 +389,8 @@ private:
     void addDetailOperations();       // WebServerBridge.cpp: file details, A4AF, Kad comments
     void addClientOperations();       // same file: known clients, friend slot, end chat
     void addMaintenanceOperations();  // same file: servers, statistics, IP filter, GeoIP
+    void addMediaOperations();        // WebServerMedia.cpp: codecs, languages, subtitles
+    [[nodiscard]] QFuture<api::Result> apiMediaInfo(const api::Call& call);
     void registerApiRoutes();
     void registerEventRoute();
     /// Hub to streams, plus the heartbeat. Once per start; the REST and the web route share it.

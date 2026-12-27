@@ -280,6 +280,7 @@ SOURCES += \
     webserver/WebServerUi.cpp \
     webserver/WebServerEd3k.cpp \
     webserver/WebServerIndexer.cpp \
+    webserver/WebServerMedia.cpp \
     webserver/WebServerArr.cpp \
     webserver/ArrCompat.cpp \
     webserver/ArrSearchBridge.cpp \
@@ -538,6 +539,7 @@ HEADERS += \
     prefs/PreferenceSchema.h \
     webserver/ApiBackend.h \
     webserver/ApiRegistry.h \
+    webserver/ApiRowFilter.h \
     webserver/ApiTypes.h \
     webserver/OpenApiWriter.h \
     webserver/ApiEventHub.h \

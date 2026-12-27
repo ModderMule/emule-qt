@@ -1974,6 +1974,7 @@ emule_add_test(tst_FileDetailDialog FOLDER "Gui"
     SOURCES tst_FileDetailDialog.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FileDetailDialog.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/dialogs/MediaInfoPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/LinkPage.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
@@ -2005,7 +2006,7 @@ target_include_directories(tst_FileDetailDialog PRIVATE
     "${CMAKE_SOURCE_DIR}/src/core"
     "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
 target_link_libraries(tst_FileDetailDialog PRIVATE
-    eMule::Core eMule::Ipc Qt6::Widgets)
+    eMule::Core eMule::Ipc Qt6::Widgets Qt6::Concurrent)
 
 # Every dialog on an 800x600 screen: fits, and its minimum is what it needs (issue #36).
 emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"

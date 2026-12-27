@@ -422,6 +422,7 @@
     <ClInclude Include="controls\Ed3kDownloadRows.h" />
     <ClInclude Include="controls\ListSortClick.h" />
     <ClInclude Include="dialogs\FileDetailsMerge.h" />
+    <ClInclude Include="dialogs\MediaTrackText.h" />
     <ClInclude Include="dialogs\CollectionCategory.h" />
     <ClInclude Include="dialogs\PortTest.h" />
     <ClInclude Include="dialogs\RouterPage.h" />

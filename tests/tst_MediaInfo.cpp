@@ -1,3 +1,5 @@
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTest>
 #include <QCborMap>
 #include <QTemporaryFile>
@@ -301,6 +303,59 @@ static QByteArray buildMatroska()
     const QByteArray segment = ebml(0x1549A966, info) + ebml(0x1654AE6B, ebml(0xAE, track))
                              + ebml(0x1F43B675, QByteArray(2000, '\x44'));
     return ebml(0x1A45DFA3, ebml(0x4282, QByteArray("matroska"))) + ebml(0x18538067, segment);
+}
+
+/// Video, two Spanish dubs, English without a language element, forced and full subtitles.
+static QByteArray buildMatroskaTracks()
+{
+    double ms = 60000.0;
+    uint64 bits = 0;
+    std::memcpy(&bits, &ms, 8);
+    const QByteArray info = ebml(0x2AD7B1, be(1000000, 3)) + ebml(0x4489, be(bits, 8));
+    const auto track = [](int type, const char* codec, const QByteArray& rest) -> QByteArray {
+        return ebml(0xAE, ebml(0x83, be(static_cast<uint64>(type), 1)) + ebml(0x86, QByteArray(codec)) + rest);
+    };
+    const auto lang = [](const char* code) -> QByteArray { return ebml(0x22B59C, QByteArray(code)); };
+    const QByteArray tracks =
+        track(1, "V_MPEGH/ISO/HEVC", lang("und") + ebml(0x23E383, be(41666667, 4))
+                 + ebml(0xE0, ebml(0xB0, be(1440, 2)) + ebml(0xBA, be(1080, 2))
+                              + ebml(0x54B0, be(1920, 2)) + ebml(0x54BA, be(1080, 2))))
+        + track(2, "A_AC3", lang("spa") + ebml(0x536E, QByteArray("Castellano")) + ebml(0xE1, ebml(0x9F, be(6, 1))))
+        + track(2, "A_AAC", lang("spa") + ebml(0x22B59D, QByteArray("es-419")) + ebml(0x88, be(0, 1))
+                 + ebml(0xE1, ebml(0x9F, be(2, 1))))
+        + track(2, "A_AAC", ebml(0x88, be(0, 1)))
+        + track(17, "S_TEXT/UTF8", lang("spa") + ebml(0x55AA, be(1, 1)))
+        + track(17, "S_HDMV/PGS", lang("fre") + ebml(0x88, be(0, 1)) + ebml(0x55AB, be(1, 1)));
+    return ebml(0x1A45DFA3, ebml(0x4282, QByteArray("matroska")))
+         + ebml(0x18538067, ebml(0x1549A966, info) + ebml(0x1654AE6B, tracks) + ebml(0x1F43B675, QByteArray(2000, '\x44')));
+}
+
+/// Video with chapter marks, German and Portuguese (elng over mdhd) audio, English tx3g.
+static QByteArray buildMP4Tracks()
+{
+    const QByteArray mvhd = box("mvhd", be(0, 4) + be(0, 4) + be(0, 4) + be(1000, 4) + be(30000, 4) + QByteArray(80, '\0'));
+    const auto packed = [](const char* c) -> QByteArray {
+        return be(static_cast<uint64>(((c[0] - 0x60) << 10) | ((c[1] - 0x60) << 5) | (c[2] - 0x60)), 2);
+    };
+    const auto trak = [&](int id, const char* handler, const char* format, const char* language,
+                          const QByteArray& mdiaMore = {}, const QByteArray& trakMore = {},
+                          const QByteArray& stblMore = {}) -> QByteArray {
+        const QByteArray tkhd = box("tkhd", be(1, 4) + be(0, 8) + be(static_cast<uint64>(id), 4) + QByteArray(68, '\0'));
+        const QByteArray mdhd = box("mdhd", be(0, 4) + be(0, 8) + be(24000, 4) + be(720720, 4) + packed(language) + be(0, 2));
+        const QByteArray hdlr = box("hdlr", be(0, 4) + be(0, 4) + QByteArray(handler) + QByteArray(13, '\0'));
+        const QByteArray stsd = box("stsd", be(0, 4) + be(1, 4) + box(format, QByteArray(6, '\0') + be(1, 2) + QByteArray(70, '\0')));
+        return box("trak", tkhd + trakMore + box("mdia", mdhd + mdiaMore + hdlr
+                                                         + box("minf", box("stbl", stsd + stblMore + box("stsz", QByteArray(4000, '\0'))))));
+    };
+    const QByteArray stts = box("stts", be(0, 4) + be(1, 4) + be(720, 4) + be(1001, 4));
+    const QByteArray moov = mvhd
+        + trak(1, "vide", "avc1", "und", {}, box("tref", box("chap", be(5, 4))), stts)
+        + trak(2, "soun", "mp4a", "deu")
+        + trak(3, "soun", "ac-3", "por", box("elng", be(0, 4) + QByteArray("pt-BR\0", 6)))
+        + trak(4, "sbtl", "tx3g", "eng", {}, box("udta", box("name", QByteArray("Signs"))))
+        + trak(5, "text", "text", "eng");
+    return box("ftyp", QByteArray("isom") + be(0, 4) + QByteArray("isom")) + box("moov", moov)
+         + box("mdat", QByteArray(3000, '\x33'));
 }
 
 /// The Matroska file above with a SeekHead in front and Tags behind the cluster.
@@ -759,6 +814,69 @@ private slots:
         QCOMPARE(info.title, QStringLiteral("Clip"));
     }
 
+    void matroska_tracksLanguagesSubtitles()
+    {
+        using Kind = MediaTrack::Kind;
+        MediaInfo info;
+        QVERIFY(extractMediaInfo(writeTempFile(buildMatroskaTracks(), u".mkv"_s), info));
+        QCOMPARE(info.videoStreamCount, 1);
+        QCOMPARE(info.audioStreamCount, 3);
+        QCOMPARE(info.tracks.size(), size_t{6});
+        const auto& t = info.tracks;
+        QCOMPARE(int(t[0].kind), int(Kind::Video));
+        QVERIFY(t[0].language.isEmpty());   // und
+        QVERIFY(qAbs(info.video.frameRate - 24.0) < 0.01);
+        QVERIFY(qAbs(info.video.aspectRatio - 16.0 / 9.0) < 0.001);   // the display size, not 4:3
+        QCOMPARE(t[1].language, u"spa"_s);
+        QCOMPARE(t[1].name, u"Castellano"_s);
+        QCOMPARE(t[1].channels, uint16{6});
+        QVERIFY(t[1].isDefault);            // left out = 1
+        QCOMPARE(info.audio.language, u"spa"_s);
+        QCOMPARE(t[2].language, u"es-419"_s);   // BCP 47 goes first
+        QVERIFY(!t[2].isDefault);
+        QCOMPARE(t[3].language, u"eng"_s);      // the element's default
+        QCOMPARE(int(t[4].kind), int(Kind::Subtitle));
+        QCOMPARE(t[4].codec, u"srt"_s);
+        QVERIFY(t[4].forced);
+        QCOMPARE(t[5].codec, u"pgs"_s);
+        QVERIFY(t[5].hearingImpaired);
+
+        // over IPC and back
+        QCborMap map;
+        insertMediaInfoFields(map, info);
+        const QCborArray rows = map.value(u"mediaTracks"_s).toArray();
+        QCOMPARE(rows.size(), 6);
+        QCOMPARE(rows.at(1).toMap().value(u"languageName"_s).toString(), u"Spanish"_s);
+        const MediaTrack back = MediaTrack::fromCbor(rows.at(4).toMap());
+        QCOMPARE(int(back.kind), int(Kind::Subtitle));
+        QVERIFY(back.forced);
+        QCOMPARE(back.language, u"spa"_s);
+    }
+
+    void mp4_tracksLanguagesSubtitles()
+    {
+        MediaInfo info;
+        QVERIFY(extractMediaInfo(writeTempFile(buildMP4Tracks(), u".mp4"_s), info));
+        QCOMPARE(info.tracks.size(), size_t{4});   // no chapter marks
+        QVERIFY(qAbs(info.video.frameRate - 23.976) < 0.001);
+        QCOMPARE(info.tracks[1].language, u"deu"_s);
+        QCOMPARE(info.tracks[2].language, u"pt-BR"_s);
+        QCOMPARE(info.tracks[2].codec, u"ac3"_s);
+        QCOMPARE(int(info.tracks[3].kind), int(MediaTrack::Kind::Subtitle));
+        QCOMPARE(info.tracks[3].language, u"eng"_s);
+        QCOMPARE(info.tracks[3].name, u"Signs"_s);
+    }
+
+    void languageNames()
+    {
+        QCOMPARE(mediaLanguageName(u"ger"_s), mediaLanguageName(u"deu"_s));
+        QCOMPARE(mediaLanguageName(u"es-419"_s), u"Spanish (Latin America)"_s);
+        QCOMPARE(mediaLanguageName(u"es-ES"_s), u"Spanish (Spain)"_s);
+        QCOMPARE(mediaLanguageName(u"qqz"_s), u"qqz"_s);
+        QVERIFY(cleanLanguageTag(u"und"_s).isEmpty());
+        QVERIFY(cleanLanguageTag(u"<b>"_s).isEmpty());
+    }
+
     void matroska_tagsBehindTheClusters()
     {
         const QString path = writeTempFile(buildMatroskaWithTags(), u".mkv"_s);
@@ -862,6 +980,8 @@ private slots:
                               << info.audio.sampleRate << info.audio.channels
                               << info.audio.avgBytesPerSec * 8 << "|" << info.title << "|"
                               << info.author << "|" << info.album;
+            for (const MediaTrack& track : info.tracks)
+                qInfo().noquote() << "   " << QJsonDocument(track.toCbor().toJsonObject()).toJson(QJsonDocument::Compact);
 
             // The path a shared file takes: gate, one reader, a read budget.
             MediaInfo gated;

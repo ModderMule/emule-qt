@@ -133,6 +133,8 @@ QJsonObject componentSchemas()
         {s("isStopped"), schemaBoolean()},
         {s("missing"), schemaString(s("The folder of its files that is not available (disk unplugged); empty when there."))},
         {s("category"), schemaInteger(s("Category index; 0 = none."))},
+        {s("previewFirst"), schemaBoolean(s("The parts a preview needs are fetched first."))},
+        {s("path"), schemaString(s("The finished file; empty until complete."))},
         {s("fakeScore"), schemaInteger(s("0 to 100: how strongly the signals say the file is not "
                                          "what its name claims."))},
         {s("confidence"), schemaString(s("spam, likely_fake, suspect, caution, looks_good or genuine; "
@@ -166,7 +168,23 @@ QJsonObject componentSchemas()
         {s("hash"), schemaString(s("eD2K file hash; pass it to POST /search/{id}/download."))},
         {s("fileName"), schemaString()},
         {s("fileSize"), schemaInteger(s("Bytes."))},
+        {s("fileType"), schemaString(s("Audio, Video, Image, Pro, Doc, Arc, Iso …; empty when unknown."))},
         {s("sourceCount"), schemaInteger(s("Peers reported to have the file."))},
+        {s("media"), schemaObject({
+            {s("title"), schemaString()},
+            {s("artist"), schemaString()},
+            {s("album"), schemaString()},
+            {s("codec"), schemaString()},
+            {s("length"), schemaInteger(s("Seconds."))},
+            {s("bitrate"), schemaInteger(s("kbit/s."))},
+        })},
+        {s("names"), schemaStringList(s("Other names the file is shared under, at most 10. Left out when none."))},
+        {s("comments"), QJsonObject{{s("type"), s("array")}, {s("items"), schemaObject({
+            {s("rating"), schemaInteger(s("0 none, 1 fake to 5 excellent."))},
+            {s("comment"), schemaString()},
+        })}}},
+        {s("rating"), schemaInteger(s("Users' rating, 1 fake to 5 excellent. Left out when none."))},
+        {s("notesSearchRunning"), schemaBoolean(s("A Kad comment search for it runs now. Left out otherwise."))},
         {s("completeSourceCount"), schemaInteger(s("Of those, peers with the whole file."))},
         {s("isKadResult"), schemaBoolean()},
         {s("kadOrigin"), schemaBoolean()},

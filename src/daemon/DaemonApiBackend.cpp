@@ -3,8 +3,10 @@
 
 #include "DaemonApiBackend.h"
 
+#include "BtBridge.h"
 #include "CoreNotifierBridge.h"
 #include "DaemonApp.h"
+#include "DownloadMover.h"
 #include "Ed3kFriendsBridge.h"
 #include "Ed3kUploadsBridge.h"
 #include "IpcClientHandler.h"
@@ -12,6 +14,11 @@
 #include "app/AppContext.h"
 #include "net/ClientUDPSocket.h"
 #include "net/ListenSocket.h"
+#include "search/SearchFile.h"
+
+#ifdef EMULE_HAVE_BITTORRENT
+#include "BtSession.h"
+#endif
 
 #include <QCborArray>
 #include <QCoreApplication>
@@ -104,6 +111,36 @@ void DaemonApiBackend::addToStats(QCborMap& stats) const
 void DaemonApiBackend::clearEd3kFriendSlot()
 {
     Ed3kFriendsBridge::clearFriendSlot();
+}
+
+QString DaemonApiBackend::moveDownload(const QString& network, const QString& id, const QString& folder)
+{
+    // index = the network number of MoveDownloads
+    static const QStringList networks{QStringLiteral("ed2k"), QStringLiteral("ed3k"), QStringLiteral("torrent"),
+                                      QStringLiteral("usenet"), QStringLiteral("hoster")};
+    return moveDownloads(static_cast<int>(networks.indexOf(network)), {id}, folder).value(0).error;
+}
+
+QList<int> DaemonApiBackend::knownTypes(const QStringList& keys) const
+{
+    QList<int> types = IpcClientHandler::knownTypesOf(keys);
+#ifdef EMULE_HAVE_BITTORRENT
+    // a listed torrent counts as downloading there, seeding or not
+    if (const auto* session = BtBridge::session()) {
+        for (qsizetype i = 0; i < keys.size(); ++i) {
+            if (!keys.at(i).startsWith(QStringLiteral("bt:")))
+                continue;
+            if (const auto row = session->torrent(keys.at(i)); row && row->wantedDone)
+                types[i] = static_cast<int>(SearchFile::KnownType::Shared);
+        }
+    }
+#endif
+    return types;
+}
+
+void DaemonApiBackend::sharedFileDeleted(const QString& path)
+{
+    BtBridge::fileDeleted(path);
 }
 
 void DaemonApiBackend::requestShutdown()

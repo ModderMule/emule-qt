@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 namespace eMule {
 
@@ -62,6 +63,21 @@ public:
 
     /// An eD2K friend took the one friend slot both networks share.
     virtual void clearEd3kFriendSlot() {}
+
+    /// "Move to folder" of one download. @p network: ed2k, ed3k, torrent, usenet or hoster.
+    /// Empty: taken, the copy runs in the background; else why not.
+    virtual QString moveDownload(const QString& network, const QString& id, const QString& folder)
+    {
+        Q_UNUSED(network) Q_UNUSED(id) Q_UNUSED(folder)
+        return QStringLiteral("Not available");
+    }
+
+    /// SearchFile::KnownType of each key, in order: eD2K hash (32 hex), ed3k root (64 hex) or
+    /// torrent id (bt:v1:/bt:v2: + upper-case hex). Removed ones by the cancelled/history files.
+    [[nodiscard]] virtual QList<int> knownTypes(const QStringList& keys) const { Q_UNUSED(keys) return {}; }
+
+    /// A shared file was deleted from disk: torrents holding it must not fetch it again.
+    virtual void sharedFileDeleted(const QString& path) { Q_UNUSED(path); }
 
     /// Quits the daemon once the reply is out.
     virtual void requestShutdown() = 0;

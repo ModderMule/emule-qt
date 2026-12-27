@@ -26,8 +26,11 @@ public:
     [[nodiscard]] virtual bool available() const = 0;
     /// The GetHosterItems rows.
     [[nodiscard]] virtual QCborArray items() const = 0;
-    /// Links one per line; @p package non-empty: they form a new package. Returns the count added.
-    virtual int addLinks(const QString& text, const QString& package) = 0;
+    /// Links one per line; @p package non-empty: they form a new package; @p category 0: none.
+    /// Returns the count added.
+    virtual int addLinks(const QString& text, const QString& package, int category) = 0;
+    /// HosterAction "category". Returns the count done.
+    virtual int setCategory(const QList<quint32>& ids, int category) = 0;
     /// "pause", "resume", "retry", "remove" or "delete" (HosterAction).
     virtual bool action(quint32 id, const QString& op) = 0;
     /// action() on many ids at once (a package): one save, one queue pass. Returns the count done.

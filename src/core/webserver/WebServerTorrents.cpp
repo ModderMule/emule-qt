@@ -10,6 +10,7 @@
 
 #include "prefs/PreferenceSchema.h"
 #include "webserver/ApiBackend.h"
+#include "webserver/ApiRowFilter.h"
 #include "webserver/JsonSerializers.h"
 #include "prefs/Preferences.h"
 
@@ -311,7 +312,7 @@ void WebServer::addTorrentOperations()
     {
         Operation op = make("torrents.setDefaultTrackers", Method::Put, "/api/v1/torrents/default-trackers",
                             "Replace the default trackers");
-        op.description = defaultTrackersNote + s(" An empty array clears the list.");
+        op.description = s("One bad URL and nothing is changed. An empty array clears the list. The reply holds the list now.");
         op.mcpTool = s("torrents_default_trackers_set");
         op.params = {bodyArray(s("trackers"), s("Announce URLs, in order.")).req().range(0, 1000).of(ParamType::String)};
         op.handler = [this, storeDefaultTrackers](const Call& c) -> Result {
@@ -327,7 +328,7 @@ void WebServer::addTorrentOperations()
     {
         Operation op = make("torrents.editDefaultTrackers", Method::Patch, "/api/v1/torrents/default-trackers",
                             "Add or remove default trackers");
-        op.description = defaultTrackersNote + s(" Added URLs go to the end of the list.");
+        op.description = s("One bad URL and nothing is changed. Added URLs go to the end of the list. The reply holds the list now.");
         op.mcpTool = s("torrents_default_trackers_edit");
         op.params = {
             bodyArray(s("add"), s("Announce URLs to add.")).of(ParamType::String),
@@ -375,16 +376,19 @@ void WebServer::addTorrentOperations()
                             "BitTorrent is switched off.");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("torrents_list");
-        op.params = {queryStr(s("filter"), s("Which torrents.")).oneOf(filterNames()).def(s("all"))};
+        op.params = {queryStr(s("filter"), s("Which torrents.")).oneOf(filterNames()).def(s("all")),
+                     queryParam(), categoryParam()};
         op.handler = [this](const Call& c) {
             if (!m_torrentBackend)
                 return error(503, s("BitTorrent engine not available"));
             const QString filter = c.str(L("filter"));
+            const RowFilter names(c);
             QJsonArray rows;
             if (m_torrentBackend->running()) {
                 for (const QCborValue& v : m_torrentBackend->torrents()) {
                     const QCborMap row = v.toMap();
-                    if (matchesFilter(row, filter))
+                    if (matchesFilter(row, filter)
+                        && names.matches({row.value(L("name")).toString(), row.value(L("category")).toInteger()}))
                         rows.append(rowJson(row, false));
                 }
             }
@@ -394,8 +398,8 @@ void WebServer::addTorrentOperations()
     }
     {
         Operation op = make("torrents.add", Method::Post, "/api/v1/torrents", "Add a torrent",
-                            "Either post the .torrent file itself as the request body (\"paused\" "
-                            "in the query string), or a JSON object with a magnet link. Saved to "
+                            "Either post the .torrent file itself as the request body (\"paused\", "
+                            "\"category\" in the query string), or a JSON object with a magnet link. Saved to "
                             "the BitTorrent download folder. 409: already there (the reply "
                             "carries its id).");
         op.flags = RawBody;
@@ -403,6 +407,7 @@ void WebServer::addTorrentOperations()
         op.params = {
             bodyStr(s("magnet"), s("magnet: link.")).range(8, 65536),
             bodyBool(s("paused"), s("Add paused.")),
+            bodyInt(s("category"), s("Category index; 0 = by the name.")).atLeast(0),
         };
         op.handler = [this](const Call& c) -> Result {
             if (!m_torrentBackend)
@@ -412,6 +417,7 @@ void WebServer::addTorrentOperations()
 
             QString magnet = c.str(L("magnet"));
             bool paused = c.flag(L("paused"));
+            QJsonValue category = c.args.value(L("category"));
             QByteArray torrentFile;
             if (c.request) {
                 const QByteArray contentType =
@@ -423,18 +429,29 @@ void WebServer::addTorrentOperations()
                         return error(400, s("Invalid JSON body"));
                     magnet = doc.object().value(L("magnet")).toString();
                     paused = doc.object().value(L("paused")).toBool();
+                    category = doc.object().value(L("category"));
                 } else {
                     torrentFile = body;
                     const QString p = QUrlQuery(c.request->query()).queryItemValue(s("paused"));
+                    if (const QString cat = QUrlQuery(c.request->query()).queryItemValue(s("category")); !cat.isEmpty()) {
+                        bool number = false;
+                        category = cat.toInt(&number);
+                        if (!number)
+                            return error(400, s("Unknown category"));
+                    }
                     paused = p == L("1") || p.compare(L("true"), Qt::CaseInsensitive) == 0;
                 }
             }
+            // checked here: a raw body goes past the parameter checks
+            const int cat = category.isUndefined() || category.isNull() ? 0 : category.toInt(-1);
+            if (cat < 0 || cat >= thePrefs.categoryCount())
+                return error(400, s("Unknown category"));
             if (!torrentFile.isEmpty())
-                return addReply(m_torrentBackend->addTorrentFile(torrentFile, {}, paused, 0));
+                return addReply(m_torrentBackend->addTorrentFile(torrentFile, {}, paused, cat));
             if (!magnet.startsWith(L("magnet:"), Qt::CaseInsensitive))
                 return error(400, s("Post the .torrent as the request body, or a JSON "
                                     "object with a \"magnet\" link"));
-            return addReply(m_torrentBackend->addMagnet(magnet, {}, paused, 0));
+            return addReply(m_torrentBackend->addMagnet(magnet, {}, paused, cat));
         };
         add(op);
     }
@@ -460,7 +477,7 @@ void WebServer::addTorrentOperations()
     }
     {
         Operation op = make("torrents.edit", Method::Patch, "/api/v1/torrents/{id}",
-                            "Change a torrent's options",
+                            "Change a torrent's category or options",
                             "Only the fields sent change. Speed limits in KiB/s, 0 = the global "
                             "limit; maxPeers / maxUploads 0 = the default. ratioMode / seedTimeMode / minSeedsMode: "
                             "global (the preferences), unlimited (seed forever) or custom (stop at "
@@ -479,6 +496,7 @@ void WebServer::addTorrentOperations()
             bodyInt(s("seedTimeMinutes"), s("Stop seeding after (custom).")).range(1, 5256000),
             bodyStr(s("minSeedsMode"), s("Minimum seeds limit.")).oneOf(limitModeNames()),
             bodyInt(s("minSeeds"), s("Stop seeding once this many other seeds (custom).")).range(1, 100000),
+            bodyInt(s("category"), s("Category index; 0 = none. The files stay where they are.")).atLeast(0),
         };
         op.handler = [withTorrent, this](const Call& c) {
             return withTorrent(c, [&c, this](const QString& id, const QCborMap&) -> Result {
@@ -510,11 +528,17 @@ void WebServer::addTorrentOperations()
                                    static_cast<qint64>(std::lround(c.args.value(L("ratio")).toDouble() * 100)));
                     any = true;
                 }
-                if (!any)
+                if (!any && !c.has(L("category")))
                     return error(400, s("Nothing to change"));
-                if (!m_torrentBackend->setOptions(id, options))
+                if (!categoryFits(c))
+                    return error(400, s("Unknown category"));
+                if (any && !m_torrentBackend->setOptions(id, options))
                     return error(409, s("The engine refused the options"));
-                return ok(optionsJson(m_torrentBackend->details(id).value(L("options")).toMap()));
+                if (c.has(L("category")) && !m_torrentBackend->setCategory({id}, int(c.integer(L("category")))))
+                    return error(409, s("The category was not taken"));
+                QJsonObject now = optionsJson(m_torrentBackend->details(id).value(L("options")).toMap());
+                now.insert(s("category"), m_torrentBackend->torrent(id).value(L("category")).toInteger());
+                return ok(now);
             });
         };
         add(op);

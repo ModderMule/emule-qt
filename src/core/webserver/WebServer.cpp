@@ -4803,7 +4803,7 @@ void WebServer::webHosterAction(const QUrlQuery& form, const QList<WebUpload>& u
         notices().hoster.clear();
         if (!links.isEmpty()) {
             const int added = m_hosterBackend->addLinks(
-                links.join(QLatin1Char('\n')), form.queryItemValue(QStringLiteral("package"), QUrl::FullyDecoded).trimmed());
+                links.join(QLatin1Char('\n')), form.queryItemValue(QStringLiteral("package"), QUrl::FullyDecoded).trimmed(), 0);
             notices().hosterFailed = added == 0;
             notices().hoster = tr("%n download(s) added", nullptr, added);
         }
@@ -5262,26 +5262,6 @@ namespace {
             return pf;
     }
     return {};
-}
-
-/// The largest previewable file, or -1 and the first note saying why not.
-[[nodiscard]] std::pair<int, QString> usenetPreviewTarget(const QCborMap& row)
-{
-    int bestIndex = -1;
-    qint64 bestSize = -1;
-    QString note;
-    for (const auto& v : row.value(QStringLiteral("files")).toArray()) {
-        const QCborMap f = v.toMap();
-        if (note.isEmpty())
-            note = f.value(QStringLiteral("previewNote")).toString();
-        if (!f.value(QStringLiteral("previewable")).toBool())
-            continue;
-        if (const qint64 size = f.value(QStringLiteral("size")).toInteger(); size > bestSize) {
-            bestSize = size;
-            bestIndex = int(f.value(QStringLiteral("index")).toInteger(-1));
-        }
-    }
-    return {bestIndex, bestIndex >= 0 ? QString() : note};
 }
 
 /// Whether Open plays rather than downloads — the incoming route's own split.

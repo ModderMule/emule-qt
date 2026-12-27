@@ -99,6 +99,8 @@ inline void insertFakeVerdict(QJsonObject& o, const FakeFileVerdict& verdict, bo
         {QStringLiteral("isPaused"),             f.isPaused()},
         {QStringLiteral("isStopped"),            f.isStopped()},
         {QStringLiteral("category"),             static_cast<qint64>(f.category())},
+        {QStringLiteral("previewFirst"),         f.previewPrio()},
+        {QStringLiteral("path"),                 f.status() == PartFileStatus::Complete ? f.filePath() : QString()},
     };
     insertFakeVerdict(o, f.fakeVerdict());
     const PartFileStatus st = f.status();
@@ -142,12 +144,54 @@ inline void insertFakeVerdict(QJsonObject& o, const FakeFileVerdict& verdict, bo
     };
 }
 
+/// What peers and Kad told about a result: media tags, other names, comments. Only what is there.
+inline void insertSearchExtras(QJsonObject& o, const SearchFile& f)
+{
+    constexpr qsizetype kMaxRows = 10;   // a page holds many results
+    QJsonObject media;
+    for (const auto& [key, tag] : {std::pair{"artist", FT_MEDIA_ARTIST}, {"album", FT_MEDIA_ALBUM},
+                                   {"title", FT_MEDIA_TITLE}, {"codec", FT_MEDIA_CODEC}})
+        if (const QString v = f.getStrTagValue(static_cast<uint8>(tag)); !v.isEmpty())
+            media.insert(QLatin1StringView(key), v);
+    for (const auto& [key, tag] : {std::pair{"length", FT_MEDIA_LENGTH}, {"bitrate", FT_MEDIA_BITRATE}})
+        if (const auto v = f.getIntTagValue(static_cast<uint8>(tag)); v > 0)
+            media.insert(QLatin1StringView(key), static_cast<qint64>(v));
+    if (!media.isEmpty())
+        o.insert(QStringLiteral("media"), media);
+
+    QStringList names;
+    for (const SearchFile* child : f.listChildren()) {
+        if (names.size() >= kMaxRows)
+            break;
+        if (child->fileName() != f.fileName() && !names.contains(child->fileName()))
+            names << child->fileName();
+    }
+    if (!names.isEmpty())
+        o.insert(QStringLiteral("names"), QJsonArray::fromStringList(names));
+
+    QJsonArray comments;
+    for (const auto& [publisher, note] : f.kadNotesCache()) {
+        if (comments.size() >= kMaxRows)
+            break;
+        if (!note.comment.isEmpty() || note.rating > 0)
+            comments.append(QJsonObject{{QStringLiteral("rating"), note.rating},
+                                        {QStringLiteral("comment"), note.comment}});
+    }
+    if (!comments.isEmpty())
+        o.insert(QStringLiteral("comments"), comments);
+    if (f.hasRating())
+        o.insert(QStringLiteral("rating"), static_cast<qint64>(f.userRating()));
+    if (f.isKadCommentSearchRunning())
+        o.insert(QStringLiteral("notesSearchRunning"), true);
+}
+
 [[nodiscard]] inline QJsonObject toJson(const SearchFile& f)
 {
     QJsonObject o{
         {QStringLiteral("hash"),                md4str(f.fileHash())},
         {QStringLiteral("fileName"),            f.fileName()},
         {QStringLiteral("fileSize"),            static_cast<qint64>(f.fileSize())},
+        {QStringLiteral("fileType"),            f.fileType()},
         {QStringLiteral("sourceCount"),         static_cast<qint64>(f.sourceCount())},
         {QStringLiteral("completeSourceCount"), static_cast<qint64>(f.completeSourceCount())},
         {QStringLiteral("isKadResult"),         f.isKadResult()},
@@ -178,6 +222,7 @@ inline void insertFakeVerdict(QJsonObject& o, const FakeFileVerdict& verdict, bo
         o.insert(QStringLiteral("metaKind"), QStringLiteral("ed3k"));
     o.insert(QStringLiteral("ed3kRoot"), f.isEd3kResult() ? QString::fromLatin1(f.ed3kRoot().toHex()) : QString());
     insertFakeVerdict(o, f.fakeVerdict(), f.hasFakeVerdict());
+    insertSearchExtras(o, f);
     return o;
 }
 

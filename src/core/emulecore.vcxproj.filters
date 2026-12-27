@@ -846,6 +846,9 @@
     <ClCompile Include="webserver\WebServerIndexer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="webserver\WebServerMedia.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="webserver\WebServerArr.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1209,6 +1212,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="webserver\ApiRegistry.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="webserver\ApiRowFilter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="webserver\ApiTypes.h">

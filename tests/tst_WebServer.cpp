@@ -234,6 +234,21 @@ public:
         return nextPrefReport;
     }
 
+    QString moveDownload(const QString& network, const QString& id, const QString& folder) override
+    {
+        calls.append(QStringLiteral("move:%1:%2:%3").arg(network, id, folder));
+        return id == QLatin1StringView("bad") ? QStringLiteral("no such download") : QString();
+    }
+    QHash<QString, int> known;   ///< knownTypes() by key; else 5 (Unknown)
+    [[nodiscard]] QList<int> knownTypes(const QStringList& keys) const override
+    {
+        QList<int> types;
+        for (const QString& k : keys)
+            types.append(known.value(k, 5));
+        return types;
+    }
+    void sharedFileDeleted(const QString& path) override { calls.append(QStringLiteral("deleted:") + path); }
+
     void requestShutdown() override { shutdownRequested = true; }
     void requestRestart() override { restartRequested = true; }
 };
@@ -403,9 +418,16 @@ public:
                 QCborMap{{QStringLiteral("id"), 9}, {QStringLiteral("url"), QStringLiteral("https://files.test/y?session=1")},
                          {QStringLiteral("state"), 5}, {QStringLiteral("unverified"), true}, {QStringLiteral("hadProxy"), true}}};
     }
-    int addLinks(const QString& text, const QString& package) override
+    int setCategory(const QList<quint32>& ids, int category) override
+    {
+        calls << QStringLiteral("category:%1:%2").arg(ids.value(0)).arg(category);
+        return ids.contains(7) ? 1 : 0;
+    }
+    int addLinks(const QString& text, const QString& package, int category) override
     {
         calls << QStringLiteral("add:%1:%2").arg(text, package);
+        if (category > 0)
+            calls << QStringLiteral("addCategory:%1").arg(category);
         return int(text.count(QLatin1Char('\n'))) + 1;
     }
     bool action(quint32 id, const QString& op) override
@@ -988,6 +1010,11 @@ private slots:
     void restIndexerAccounts();
     void restSharedEditChecksInput();
     void restSharedHashingAndSimilar();
+    void restKnownHashes();
+    void restMediaInfo();
+    void restMoveAnyNetwork();
+    void restSharedRemoveNeedsConfirm();
+    void searchRowsTellMediaNamesAndComments();
     void restArchiveExtract();
     void restBackupConfig();
     void theUsenetTemplateHasItsSections();
@@ -6351,6 +6378,25 @@ void tst_WebServer::restHosterRoutes()
     QCOMPARE(r.json.object().value(QStringLiteral("added")).toInt(), 2);
     QVERIFY(fake.calls.contains(QStringLiteral("add:https://files.test/a\nhttps://files.test/b:Pack")));
 
+    // filters, shared by every download list
+    const auto total = [this](const char* query) {
+        return sendRequest("GET", QStringLiteral("/api/v1/hoster?") + QLatin1StringView(query)).json.object()
+            .value(QStringLiteral("total")).toInt(-1);
+    };
+    QCOMPARE(total("state=downloading"), 1);   // bytes arrive, not just the state
+    QCOMPARE(total("state=failed"), 1);
+    QCOMPARE(total("query=mkv%20CLIP"), 1);
+    QCOMPARE(total("query=mkv%20other"), 0);
+    QCOMPARE(total("category=3"), 0);
+    QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/hoster?state=odd")).statusCode, 400);
+
+    QCOMPARE(sendRequest("PATCH", QStringLiteral("/api/v1/hoster/7"), "{\"category\":0}").statusCode, 200);
+    QVERIFY(fake.calls.contains(QStringLiteral("category:7:0")));
+    QCOMPARE(sendRequest("PATCH", QStringLiteral("/api/v1/hoster/8"), "{\"category\":0}").statusCode, 404);
+    QCOMPARE(sendRequest("PATCH", QStringLiteral("/api/v1/hoster/7"), "{\"category\":4000}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster"),
+                         "{\"link\":\"https://files.test/c\",\"category\":4000}").statusCode, 400);
+
     QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/7/pause")).statusCode, 200);
     QVERIFY(fake.calls.contains(QStringLiteral("pause:7")));
     QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/hoster/8/retry")).statusCode, 404);
@@ -6649,6 +6695,153 @@ void tst_WebServer::restSharedHashingAndSimilar()
     QVERIFY(r.json.object().value(QStringLiteral("items")).isArray());
 }
 
+void tst_WebServer::restMediaInfo()
+{
+    // Matroska: an Italian audio and an English subtitle track
+    const auto ebml = [](quint32 id, const QByteArray& body) -> QByteArray {
+        QByteArray out;
+        for (int shift = 24; shift >= 0; shift -= 8)
+            if (const char b = char(id >> shift); !out.isEmpty() || b != 0)
+                out += b;
+        const auto size = quint32(0x4000 | body.size());
+        return out + char(size >> 8) + char(size & 0xFF) + body;
+    };
+    const QByteArray tracks =
+        ebml(0xAE, ebml(0x83, QByteArray(1, 1)) + ebml(0x86, "V_MPEG4/ISO/AVC"))
+        + ebml(0xAE, ebml(0x83, QByteArray(1, 2)) + ebml(0x86, "A_AC3") + ebml(0x22B59C, "ita"))
+        + ebml(0xAE, ebml(0x83, QByteArray(1, 17)) + ebml(0x86, "S_TEXT/UTF8") + ebml(0x22B59C, "eng"));
+    const QByteArray mkv = ebml(0x1A45DFA3, ebml(0x4282, "matroska"))
+        + ebml(0x18538067, ebml(0x1654AE6B, tracks) + ebml(0x1F43B675, QByteArray(9000, 'x')));
+    QTemporaryDir dir;
+    // spread over two volumes behind 10 bytes of archive header each
+    const qsizetype cut = 60;
+    for (const auto& [name, data] : {std::pair{QStringLiteral("a"), mkv.left(cut)}, {QStringLiteral("b"), mkv.mid(cut)}}) {
+        QFile f(dir.filePath(name));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QByteArray(10, '#') + data);
+    }
+
+    const QString path = QStringLiteral("/api/v1/media/torrent/abc");
+    m_webServer->setBtStreamResolver({});
+    QCOMPARE(sendRequest("GET", path).statusCode, 503);
+
+    UsenetStreamSource answer;
+    bool fetched = false;
+    m_webServer->setBtStreamResolver([&](const QString&, int, qint64, bool fetch) {
+        fetched = fetch;
+        return answer;
+    });
+    const auto clear = qScopeGuard([this] { m_webServer->setBtStreamResolver({}); });
+    QCOMPARE(sendRequest("GET", path).statusCode, 404);
+
+    answer.found = true;
+    answer.fileName = QStringLiteral("film.mkv");
+    answer.totalSize = mkv.size();
+    answer.pieces = {{dir.filePath(QStringLiteral("a")), 0, 10, cut},
+                     {dir.filePath(QStringLiteral("b")), cut, 10, mkv.size() - cut}};
+    Response r = sendRequest("GET", path);
+    QCOMPARE(r.statusCode, 200);
+    QJsonObject o = r.json.object();
+    QCOMPARE(o[QStringLiteral("status")].toString(), QStringLiteral("insufficientData"));
+    QVERIFY(o[QStringLiteral("waiting")].toBool());
+    QVERIFY(fetched);
+    r = sendRequest("GET", path + QStringLiteral("?fetch=false"));
+    QVERIFY(!fetched);
+    QVERIFY(!r.json.object()[QStringLiteral("waiting")].toBool());
+
+    answer.availableEnd = mkv.size();
+    answer.complete = true;
+    o = sendRequest("GET", path).json.object();
+    QCOMPARE(o[QStringLiteral("status")].toString(), QStringLiteral("ok"));
+    QCOMPARE(o[QStringLiteral("format")].toString(), QStringLiteral("Matroska"));
+    QCOMPARE(o[QStringLiteral("video")].toArray().size(), 1);
+    QCOMPARE(o[QStringLiteral("audio")][0][QStringLiteral("languageName")].toString(), QStringLiteral("Italian"));
+    QCOMPARE(o[QStringLiteral("subtitles")][0][QStringLiteral("language")].toString(), QStringLiteral("eng"));
+    QCOMPARE(o[QStringLiteral("subtitles")][0][QStringLiteral("codec")].toString(), QStringLiteral("srt"));
+
+    QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/media/ed2k/12")).statusCode, 400);
+    QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/media/ed2k/") + QString(32, QLatin1Char('0'))).statusCode, 404);
+    QCOMPARE(sendRequest("GET", QStringLiteral("/api/v1/media/ftp/1")).statusCode, 400);
+}
+
+void tst_WebServer::restMoveAnyNetwork()
+{
+    m_webServer->setApiBackend(&m_apiBackend);
+    m_apiBackend.calls.clear();
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/move/usenet/x1"), "{\"folder\":\"/nas\"}").statusCode, 200);
+    QVERIFY(m_apiBackend.calls.contains(QStringLiteral("move:usenet:x1:/nas")));
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/move/torrent/bad"), "{\"folder\":\"/nas\"}").statusCode, 409);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/move/torrent/x1"), "{}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/move/ftp/x1"), "{\"folder\":\"/nas\"}").statusCode, 400);
+}
+
+void tst_WebServer::restSharedRemoveNeedsConfirm()
+{
+    const QString item = QStringLiteral("/api/v1/shared/") + QString(32, QLatin1Char('0'));
+    QCOMPARE(sendRequest("DELETE", item + QStringLiteral("?deleteFile=true")).statusCode, 400);
+    QCOMPARE(sendRequest("DELETE", item + QStringLiteral("?deleteFile=true&confirm=true")).statusCode, 404);
+    // the list's filters
+    const Response r = sendRequest("GET", QStringLiteral("/api/v1/shared?query=no-such-file&fileType=Video"));
+    QCOMPARE(r.statusCode, 200);
+    QCOMPARE(r.json.object().value(QStringLiteral("total")).toInt(-1), 0);
+}
+
+void tst_WebServer::searchRowsTellMediaNamesAndComments()
+{
+    SearchFile file;
+    QJsonObject row = toJson(file);
+    for (const char* key : {"media", "names", "comments", "rating", "notesSearchRunning"})
+        QVERIFY2(!row.contains(QLatin1StringView(key)), key);
+
+    SearchFile other;
+    other.setFileName(QStringLiteral("other.avi"));
+    file.addListChild(&other);
+    file.addTagUnique(Tag(static_cast<uint8>(FT_MEDIA_LENGTH), uint32{5400}));
+    file.addTagUnique(Tag(static_cast<uint8>(FT_MEDIA_CODEC), QStringLiteral("xvid")));
+    file.addKadNote(QByteArray(16, 'p'), 5, QStringLiteral("good"));
+    file.setKadCommentSearchRunning(true);
+    row = toJson(file);
+    QCOMPARE(row[QStringLiteral("media")][QStringLiteral("length")].toInt(), 5400);
+    QCOMPARE(row[QStringLiteral("media")][QStringLiteral("codec")].toString(), QStringLiteral("xvid"));
+    QCOMPARE(row[QStringLiteral("names")].toArray(), QJsonArray{QStringLiteral("other.avi")});
+    QCOMPARE(row[QStringLiteral("comments")][0][QStringLiteral("comment")].toString(), QStringLiteral("good"));
+    QVERIFY(row[QStringLiteral("notesSearchRunning")].toBool());
+}
+
+void tst_WebServer::restKnownHashes()
+{
+    const QString path = QStringLiteral("/api/v1/known");
+    const QString md4(32, u'a'), v1(40, u'b'), root(64, u'c'), v2(64, u'd'), none(64, u'e');
+    m_apiBackend.known = {{md4.toUpper(), 1},
+                          {QStringLiteral("bt:v1:") + v1.toUpper(), 3},
+                          {root.toUpper(), 4},
+                          {QStringLiteral("bt:v2:") + v2.toUpper(), 4}};
+    const QStringList sent{md4, v1, root, v2, none, QStringLiteral("bt:v1:") + v1,
+                           QStringLiteral("ed3k:") + v2, QStringLiteral("ed2k:") + v1, QStringLiteral("xyz")};
+    const Response r = sendRequest("POST", path, QJsonDocument(QJsonObject{
+        {QStringLiteral("hashes"), QJsonArray::fromStringList(sent)}}).toJson());
+    m_apiBackend.known.clear();
+    QCOMPARE(r.statusCode, 200);
+
+    // "network status", in the order sent; hash echoed as sent
+    const QStringList want{QStringLiteral("ed2k shared"), QStringLiteral("torrent downloaded"),
+                           QStringLiteral("ed3k cancelled"), QStringLiteral("torrent cancelled"),
+                           QStringLiteral(" unknown"), QStringLiteral("torrent downloaded"),
+                           QStringLiteral("ed3k unknown"), QStringLiteral(" invalid"), QStringLiteral(" invalid")};
+    const QJsonArray items = r.json.object().value(QStringLiteral("items")).toArray();
+    QCOMPARE(items.size(), sent.size());
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        const QJsonObject o = items.at(i).toObject();
+        QCOMPARE(o.value(QStringLiteral("hash")).toString(), sent.at(i));
+        QCOMPARE(o.value(QStringLiteral("network")).toString() + u' ' + o.value(QStringLiteral("status")).toString(),
+                 want.at(i));
+    }
+
+    QCOMPARE(sendRequest("POST", path, "{}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", path, "{\"hashes\":[]}").statusCode, 400);
+    QCOMPARE(sendRequest("POST", path, "{\"hashes\":[1]}").statusCode, 400);
+}
+
 void tst_WebServer::restArchiveExtract()
 {
     const QString path = QStringLiteral("/api/v1/archives/torrent/abc/extract");
@@ -6933,6 +7126,17 @@ void tst_WebServer::restTorrentsAdd()
     QCOMPARE(r.json.object().value(QStringLiteral("outcome")).toString(), QStringLiteral("added"));
     QCOMPARE(fake.lastMagnet, QStringLiteral("magnet:?xt=urn:btih:AAAA"));
     QVERIFY(fake.lastPaused);
+
+    // an unknown category adds nothing, whichever way it comes
+    fake.lastMagnet.clear();
+    for (const char* bad : {"4000", "-1", "\"x\""})
+        QCOMPARE(sendRequest("POST", QStringLiteral("/api/v1/torrents"),
+                             QByteArrayLiteral("{\"magnet\":\"magnet:?xt=urn:btih:AAAA\",\"category\":") + bad + '}').statusCode, 400);
+    QVERIFY(fake.lastMagnet.isEmpty());
+    r = sendRaw(m_port, QByteArrayLiteral("POST"), QStringLiteral("/api/v1/torrents?category=4000"),
+                QByteArrayLiteral("d4:infod...ee"), QByteArrayLiteral("application/x-bittorrent"),
+                {{QByteArrayLiteral("X-Api-Key"), m_apiKey.toUtf8()}});
+    QCOMPARE(r.statusCode, 400);
 
     // The .torrent itself as the body, options in the query
     fake.nextAdd.outcome = TorrentWebAddOutcome::Duplicate;
@@ -7750,6 +7954,8 @@ void tst_WebServer::api_openApiDescribesEveryRoute()
     actual = toJson(searchFile).keys();
     QVERIFY(!actual.contains(QStringLiteral("metaSeeders")));
     actual << QStringLiteral("metaPeers") << QStringLiteral("metaSeeders");   // optional: counted torrent rows
+    actual << QStringLiteral("media") << QStringLiteral("names") << QStringLiteral("comments")   // only when known
+           << QStringLiteral("rating") << QStringLiteral("notesSearchRunning");
     actual.sort();
     QCOMPARE(fields("SearchResult"), actual);
     QCOMPARE(toJson(searchFile).value(QStringLiteral("confidence")).toString(), QString());
@@ -7981,6 +8187,7 @@ void tst_WebServer::mcp_discoverListAndCall()
              QJsonArray{QStringLiteral("2026-07-28")});
     QVERIFY(result.value(QStringLiteral("capabilities")).toObject().contains(QStringLiteral("tools")));
     QVERIFY(!result.value(QStringLiteral("instructions")).toString().isEmpty());
+    QVERIFY(result.value(QStringLiteral("instructions")).toString().size() <= 889);   // in every session's context
 
     // A notification gets no body.
     r = rpc("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\"}");
@@ -7991,6 +8198,7 @@ void tst_WebServer::mcp_discoverListAndCall()
     const QJsonArray tools = r.json.object().value(QStringLiteral("result")).toObject()
                                  .value(QStringLiteral("tools")).toArray();
     QVERIFY(tools.size() >= 30);
+    qInfo("tools=%lld bytes=%lld", qint64(tools.size()), qint64(QJsonDocument(tools).toJson(QJsonDocument::Compact).size()));
     QSet<QString> names;
     for (const QJsonValue& v : tools) {
         const QJsonObject tool = v.toObject();
@@ -8016,6 +8224,9 @@ void tst_WebServer::mcp_discoverListAndCall()
     QVERIFY(names.contains(QStringLiteral("get_status")));
     QVERIFY(names.contains(QStringLiteral("search_start")));
     QVERIFY(names.contains(QStringLiteral("download_from_search")));
+    for (const char* name : {"media_info", "kad_notes", "transfer_move", "shared_remove", "category_edit", "category_remove",
+                             "usenet_edit", "download_a4af", "search_stop", "hoster_category"})
+        QVERIFY2(names.contains(QLatin1StringView(name)), name);
     // Stopping the daemon is not something a model gets to do.
     for (const QString& name : std::as_const(names))
         QVERIFY2(!name.contains(QStringLiteral("shutdown")), qPrintable(name));

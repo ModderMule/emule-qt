@@ -131,6 +131,7 @@ SOURCES += \
     ArchiveListingBridge.cpp \
     ArchiveCopies.cpp \
     DaemonApiBackend.cpp \
+    DownloadMover.cpp \
     DaemonHosterWebBackend.cpp \
     DaemonEd3kWebBackend.cpp \
     DaemonIndexerWebBackend.cpp \
@@ -196,6 +197,7 @@ HEADERS += \
     Ed3kHosterBridge.h \
     ArchiveContentsBridge.h \
     DaemonApiBackend.h \
+    DownloadMover.h \
     DaemonHosterWebBackend.h \
     DaemonEd3kWebBackend.h \
     BridgeAsk.h \

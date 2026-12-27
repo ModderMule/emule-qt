@@ -163,6 +163,7 @@
     <ClCompile Include="DaemonApp.cpp" />
     <ClCompile Include="ApiEventFeeder.cpp" />
     <ClCompile Include="DaemonApiBackend.cpp" />
+    <ClCompile Include="DownloadMover.cpp" />
     <ClCompile Include="DaemonHosterWebBackend.cpp" />
     <ClCompile Include="DaemonEd3kWebBackend.cpp" />
     <ClCompile Include="DaemonIndexerWebBackend.cpp" />
@@ -249,6 +250,7 @@
     <QtMoc Include="PowerManager.h" />
     <QtMoc Include="UsenetRetryGrabber.h" />
     <ClInclude Include="DaemonApiBackend.h" />
+    <ClInclude Include="DownloadMover.h" />
     <ClInclude Include="Ed3kHosterBridge.h" />
     <ClInclude Include="ArchiveContentsBridge.h" />
     <ClInclude Include="ArchiveRecoveryJob.h" />

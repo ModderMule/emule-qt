@@ -929,6 +929,53 @@ HTTP Cache будет включён, а этот ключ сохранён дл
     </message>
 </context>
 <context>
+    <name>MediaTracks</name>
+    <message>
+        <location filename="../src/gui/dialogs/MediaTrackText.h" line="+18"/>
+        <source>Unknown language</source>
+        <translation>Неизвестный язык</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Mono</source>
+        <translation>Моно</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stereo</source>
+        <translation>Стерео</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n channels</source>
+        <translation>
+            <numerusform>%n канал</numerusform>
+            <numerusform>%n канала</numerusform>
+            <numerusform>%n каналов</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>default</source>
+        <translation>по умолчанию</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>forced</source>
+        <translation>форсированная</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>for the hearing impaired</source>
+        <translation>для слабослышащих</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>commentary</source>
+        <translation>комментарий</translation>
+    </message>
+</context>
+<context>
     <name>MoveDownloadsAction</name>
     <message>
         <location filename="../src/gui/utils/MoveDownloadsAction.cpp" line="+27"/>
@@ -2184,7 +2231,7 @@ Has comments</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6133"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6113"/>
         <source>Bytes</source>
         <translation>байт</translation>
     </message>
@@ -16333,7 +16380,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
 <context>
     <name>eMule::FileDetailDialog</name>
     <message numerus="yes">
-        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+189"/>
+        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+190"/>
         <source>File Details: %n files</source>
         <translation>
             <numerusform>Детали файла: %n файл</numerusform>
@@ -16345,26 +16392,26 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <location line="+15"/>
         <location line="+73"/>
         <location line="+175"/>
-        <location line="+516"/>
+        <location line="+531"/>
         <source>General</source>
         <translation>Основные</translation>
     </message>
     <message>
-        <location line="-763"/>
+        <location line="-778"/>
         <location line="+74"/>
-        <location line="+693"/>
+        <location line="+708"/>
         <source>Comments</source>
         <translation>Комментарии</translation>
     </message>
     <message>
-        <location line="-766"/>
+        <location line="-781"/>
         <location line="+74"/>
-        <location line="+693"/>
+        <location line="+708"/>
         <source>Media Info</source>
         <translation>Медиаинформация</translation>
     </message>
     <message>
-        <location line="-766"/>
+        <location line="-781"/>
         <location line="+75"/>
         <source>ED2K Link</source>
         <translation>ED2K ссылка</translation>
@@ -16376,24 +16423,24 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
     </message>
     <message>
         <location line="+29"/>
-        <location line="+691"/>
+        <location line="+706"/>
         <source>File Names</source>
         <translation>Имена файла</translation>
     </message>
     <message>
-        <location line="-688"/>
-        <location line="+697"/>
+        <location line="-703"/>
+        <location line="+712"/>
         <source>Metadata</source>
         <translation>Метаданные</translation>
     </message>
     <message>
-        <location line="-685"/>
-        <location line="+705"/>
+        <location line="-700"/>
+        <location line="+720"/>
         <source>Archive Preview</source>
         <translation>Предпросмотр архива</translation>
     </message>
     <message>
-        <location line="-658"/>
+        <location line="-673"/>
         <location line="+20"/>
         <location line="+272"/>
         <source>File Name</source>
@@ -16792,7 +16839,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>Медиаинформация недоступна.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+13"/>
         <source>Format</source>
         <translation>Формат</translation>
     </message>
@@ -16827,12 +16874,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>Битрейт</translation>
     </message>
     <message>
-        <location line="-295"/>
+        <location line="-297"/>
         <source>HTTP sources</source>
         <translation>HTTP-источники</translation>
     </message>
     <message>
-        <location line="+292"/>
+        <location line="+294"/>
         <source>Length</source>
         <translation>Длительность</translation>
     </message>
@@ -16842,7 +16889,12 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>Разрешение</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
+        <source>Aspect Ratio</source>
+        <translation>Соотношение сторон</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Frame Rate</source>
         <translation>Частота кадров</translation>
     </message>
@@ -16876,7 +16928,7 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>Параметры ссылки</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+23"/>
+        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+27"/>
         <source>Include Hashset</source>
         <translation>Включить хешсет</translation>
     </message>
@@ -16937,14 +16989,24 @@ Its files go to the incoming folder, below a folder of the set&apos;s own; new v
         <translation>Других имён в Kad ed3k пока не найдено. Открытие этой вкладки ищет их.</translation>
     </message>
     <message>
-        <location line="-761"/>
+        <location line="-776"/>
         <location line="+74"/>
-        <location line="+695"/>
+        <location line="+710"/>
         <source>ed3k Link</source>
         <translation>Ссылка ed3k</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-76"/>
+        <source>Audio Tracks</source>
+        <translation>Звуковые дорожки</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Subtitles</source>
+        <translation>Субтитры</translation>
+    </message>
+    <message>
+        <location line="+86"/>
         <source>Archive</source>
         <translation>Архив</translation>
     </message>
@@ -24285,23 +24347,23 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
 <context>
     <name>eMule::MediaInfoPanel</name>
     <message>
-        <location filename="../src/gui/dialogs/MediaInfoPanel.cpp" line="+44"/>
+        <location filename="../src/gui/dialogs/MediaInfoPanel.cpp" line="+45"/>
         <source>Scanning...</source>
         <translation>Сканирование...</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location line="+178"/>
+        <location line="+189"/>
         <source>No media information available.</source>
         <translation>Медиаинформация недоступна.</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-157"/>
         <source>estimated</source>
         <translation>приблизительно</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+175"/>
         <source>General</source>
         <translation>Основные</translation>
     </message>
@@ -24366,6 +24428,21 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <location line="+1"/>
         <source>Language:</source>
         <translation>Язык:</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Tracks</source>
+        <translation>Дорожки</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Audio:</source>
+        <translation>Звук:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Subtitles:</source>
+        <translation>Субтитры:</translation>
     </message>
 </context>
 <context>
@@ -42968,17 +43045,17 @@ A password is set for this release.</source>
 <context>
     <name>eMule::WebServer</name>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-5064"/>
-        <location line="+4864"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-5044"/>
+        <location line="+4844"/>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+315"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+774"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+785"/>
         <source>Session expired — log in again</source>
         <translation>Сессия истекла — войдите снова</translation>
     </message>
     <message>
-        <location line="-4919"/>
+        <location line="-4899"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+132"/>
         <source>Guests cannot add downloads</source>
         <translation>Гости не могут добавлять загрузки</translation>
@@ -43172,12 +43249,12 @@ A password is set for this release.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+2946"/>
+        <location line="+2926"/>
         <source>Web Control Panel</source>
         <translation>Панель веб-управления</translation>
     </message>
     <message>
-        <location line="-2938"/>
+        <location line="-2918"/>
         <location line="+889"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-104"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-45"/>
@@ -43319,12 +43396,12 @@ A password is set for this release.</source>
         <location line="+45"/>
         <location line="+34"/>
         <location line="+742"/>
-        <location line="+1266"/>
+        <location line="+1246"/>
         <source>Queued</source>
         <translation>В очереди</translation>
     </message>
     <message>
-        <location line="-2084"/>
+        <location line="-2064"/>
         <source>Downloading metadata</source>
         <translation>Загрузка метаданных</translation>
     </message>
@@ -43332,7 +43409,7 @@ A password is set for this release.</source>
         <location line="+1"/>
         <location line="+43"/>
         <location line="+775"/>
-        <location line="+1264"/>
+        <location line="+1244"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-589"/>
         <location line="+137"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-97"/>
@@ -43340,7 +43417,7 @@ A password is set for this release.</source>
         <translation>Приём</translation>
     </message>
     <message>
-        <location line="-2088"/>
+        <location line="-2068"/>
         <location line="+9"/>
         <location line="+42"/>
         <location line="+774"/>
@@ -43353,7 +43430,7 @@ A password is set for this release.</source>
     <message>
         <location line="-773"/>
         <location line="+774"/>
-        <location line="+1092"/>
+        <location line="+1072"/>
         <location line="+169"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-135"/>
         <location line="+137"/>
@@ -43362,7 +43439,7 @@ A password is set for this release.</source>
         <translation>Готово</translation>
     </message>
     <message>
-        <location line="-2031"/>
+        <location line="-2011"/>
         <location line="+771"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-136"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-326"/>
@@ -43607,14 +43684,14 @@ A password is set for this release.</source>
     <message>
         <location line="-1388"/>
         <location line="+1418"/>
-        <location line="+1114"/>
+        <location line="+1094"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-167"/>
         <location line="+58"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-2140"/>
+        <location line="-2120"/>
         <location line="+858"/>
         <location line="+39"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+176"/>
@@ -43780,7 +43857,7 @@ A password is set for this release.</source>
 Для этого релиза задан пароль.</translation>
     </message>
     <message>
-        <location line="+126"/>
+        <location line="+106"/>
         <source>%1 (and %2 other(s))</source>
         <translation>%1 (и ещё %2)</translation>
     </message>
@@ -43802,10 +43879,10 @@ A password is set for this release.</source>
         <translation>Очень высокий</translation>
     </message>
     <message>
-        <location line="-1538"/>
+        <location line="-1518"/>
         <location line="+463"/>
         <location line="+41"/>
-        <location line="+1035"/>
+        <location line="+1015"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-509"/>
         <location line="+139"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-211"/>
@@ -43814,10 +43891,10 @@ A password is set for this release.</source>
         <translation>Высокий</translation>
     </message>
     <message>
-        <location line="-1538"/>
+        <location line="-1518"/>
         <location line="+458"/>
         <location line="+46"/>
-        <location line="+1035"/>
+        <location line="+1015"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-140"/>
         <location line="+139"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-361"/>
@@ -43831,9 +43908,9 @@ A password is set for this release.</source>
         <translation>Очень низкий</translation>
     </message>
     <message>
-        <location line="-1540"/>
+        <location line="-1520"/>
         <location line="+460"/>
-        <location line="+1081"/>
+        <location line="+1061"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-135"/>
         <location line="+138"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-365"/>
@@ -43893,21 +43970,21 @@ A password is set for this release.</source>
         <translation>Ничего не выбрано</translation>
     </message>
     <message>
-        <location line="-2141"/>
-        <location line="+2280"/>
+        <location line="-2121"/>
+        <location line="+2260"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-541"/>
         <location line="+366"/>
         <source>All</source>
         <translation>Все</translation>
     </message>
     <message>
-        <location line="-1542"/>
+        <location line="-1522"/>
         <source>Via credit proxy</source>
         <translation>Через прокси за кредиты</translation>
     </message>
     <message>
         <location line="-871"/>
-        <location line="+2414"/>
+        <location line="+2394"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+245"/>
         <location line="+272"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+167"/>
@@ -44295,8 +44372,8 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Ограничения скорости изменены.</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-3129"/>
-        <location line="+2532"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-3109"/>
+        <location line="+2512"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+65"/>
         <source>category not created</source>
         <translation>категория не создана</translation>
@@ -44693,7 +44770,7 @@ Whichever network is idle lends its share to the other.</source>
         <translation>Состояние:</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1837"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1817"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+4"/>
         <location line="+386"/>
         <source>Hoster</source>
@@ -47354,17 +47431,23 @@ Whichever network is idle lends its share to the other.</source>
         <translation>этой загрузки</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-368"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-369"/>
         <source>Kad is not connected.</source>
         <translation>Kad не подключён.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-4"/>
+        <location line="+8"/>
         <source>Another search is already in progress. Please try again later!</source>
         <translation>Уже выполняется другой поиск. Повторите попытку позже!</translation>
     </message>
     <message>
-        <location line="+397"/>
+        <location line="-10"/>
+        <source>ed3k is not connected.</source>
+        <translation>ed3k не подключён.</translation>
+    </message>
+    <message>
+        <location line="+408"/>
         <source>The answer was right: your message was delivered.</source>
         <translation>Ответ верный: сообщение доставлено.</translation>
     </message>

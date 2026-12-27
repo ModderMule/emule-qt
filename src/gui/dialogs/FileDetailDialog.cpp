@@ -3,6 +3,7 @@
 /// @brief Tabbed file-detail dialog implementation.
 
 #include "FileDetailDialog.h"
+#include "MediaTrackText.h"
 
 #include "CommentEditPanel.h"
 #include "FileDetailsMerge.h"
@@ -859,6 +860,9 @@ QWidget* FileDetailDialog::createMediaInfoTab(const QCborMap& d)
 
     auto addRow = [form](const QString& label, const QString& value) {
         auto* lbl = new QLabel(value);
+        lbl->setTextFormat(Qt::PlainText);   // from the file: never markup
+        lbl->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);   // else macOS keeps it narrow and cuts
+        lbl->setWordWrap(true);
         lbl->setTextInteractionFlags(Qt::TextSelectableByMouse);
         form->addRow(QStringLiteral("<b>%1:</b>").arg(label), lbl);
     };
@@ -886,6 +890,15 @@ QWidget* FileDetailDialog::createMediaInfoTab(const QCborMap& d)
         addRow(tr("Codec"), codec);
     if (width > 0 && height > 0)
         addRow(tr("Resolution"), QStringLiteral("%1 x %2").arg(width).arg(height));
+    std::vector<MediaTrack> tracks;
+    for (const QCborValue& v : d.value(QLatin1StringView("mediaTracks")).toArray())
+        tracks.push_back(MediaTrack::fromCbor(v.toMap()));
+    if (const auto video = std::ranges::find(tracks, MediaTrack::Kind::Video, &MediaTrack::kind);
+        video != tracks.end() && video->aspectRatio > 0.0) {
+        const QString known = knownAspectRatioString(video->aspectRatio);
+        const QString ratio = QString::number(video->aspectRatio, 'f', 3);
+        addRow(tr("Aspect Ratio"), known.isEmpty() ? ratio : QStringLiteral("%1  (%2)").arg(ratio, known));
+    }
     if (fps > 0.0)
         addRow(tr("Frame Rate"), QStringLiteral("%1 fps").arg(fps, 0, 'f', 2));
 
@@ -903,6 +916,10 @@ QWidget* FileDetailDialog::createMediaInfoTab(const QCborMap& d)
             parts << QStringLiteral("%1 Hz").arg(sampleRate);
         addRow(tr("Audio"), parts.join(QStringLiteral(", ")));
     }
+    if (const QString text = mediaTracksText(tracks, MediaTrack::Kind::Audio, QStringLiteral("\n")); !text.isEmpty())
+        addRow(tr("Audio Tracks"), text);
+    if (const QString text = mediaTracksText(tracks, MediaTrack::Kind::Subtitle, QStringLiteral("; ")); !text.isEmpty())
+        addRow(tr("Subtitles"), text);
 
     form->addItem(new QSpacerItem(0, 0, QSizePolicy::Minimum, QSizePolicy::Expanding));
     return page;

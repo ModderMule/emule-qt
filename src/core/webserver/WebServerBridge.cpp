@@ -325,6 +325,7 @@ void WebServer::addDetailOperations()
                             "Move sources that are asked for another file",
                             "toThis: every such source is asked for this download. toOthers: this download's "
                             "idle sources go to their other files. With client only that peer moves, to this download.");
+        op.mcpTool = s("download_a4af");
         op.params = {fileHash(),
                      bodyStr(s("direction"), s("Where the sources go.")).oneOf({s("toThis"), s("toOthers")})
                          .def(s("toThis")),
@@ -407,14 +408,23 @@ void WebServer::addDetailOperations()
     {
         Operation op = make("kad.notes", Method::Post, "/api/v1/kad/notes", "Kad",
                             "Ask Kad for the comments on a file",
-                            "They arrive over the next seconds in the file's details; notesSearchRunning "
-                            "there says when the search is over.");
+                            "They arrive over the next seconds in the file's details or its search result; "
+                            "notesSearchRunning there says when the search is over.");
+        op.mcpTool = s("kad_notes");
         op.params = {bodyStr(s("hash"), s("eD2K file hash: 32 hexadecimal digits.")).range(32, 32).req(),
                      bodyStr(s("name"), s("File name, shown in the Kad search list."))};
         op.handler = [this](const Call& c) {
             Hash hash{};
             if (!toHash(c.str(L("hash")), hash))
                 return error(400, s("Invalid hash"));
+            // an ed3k row: its notes are on ed3k Kad (its hash is half its root)
+            if (const QByteArray root = m_searchList ? m_searchList->ed3kRootOf(hash.data()) : QByteArray(); !root.isEmpty()) {
+                if (!theApp.ed3kConnected || !theApp.ed3kConnected())
+                    return error(409, tr("ed3k is not connected."));
+                if (!theApp.ed3kSearchNotes || !theApp.ed3kSearchNotes(root))
+                    return error(409, tr("Another search is already in progress. Please try again later!"));
+                return accepted({{s("ok"), true}});
+            }
             if (!kad::Kademlia::instance() || !kad::Kademlia::instance()->isConnected())
                 return error(409, tr("Kad is not connected."));
             kad::UInt128 target;
@@ -618,6 +628,7 @@ void WebServer::addMaintenanceOperations()
     {
         Operation op = make("search.stop", Method::Post, "/api/v1/search/{searchID}/stop", "Search",
                             "Stop a search and keep its results");
+        op.mcpTool = s("search_stop");
         op.params = {pathInt(s("searchID"), s("From the start of the search.")).atLeast(1)};
         op.handler = [this](const Call& c) {
             const auto id = static_cast<uint32>(c.integer(L("searchID")));

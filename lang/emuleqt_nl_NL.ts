@@ -912,6 +912,52 @@ HTTP-cache wordt ingeschakeld en deze sleutel wordt voor uploads opgeslagen.</tr
     </message>
 </context>
 <context>
+    <name>MediaTracks</name>
+    <message>
+        <location filename="../src/gui/dialogs/MediaTrackText.h" line="+18"/>
+        <source>Unknown language</source>
+        <translation>Onbekende taal</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Mono</source>
+        <translation>Mono</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Stereo</source>
+        <translation>Stereo</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>%n channels</source>
+        <translation>
+            <numerusform>%n kanaal</numerusform>
+            <numerusform>%n kanalen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>default</source>
+        <translation>standaard</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>forced</source>
+        <translation>geforceerd</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>for the hearing impaired</source>
+        <translation>voor slechthorenden</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>commentary</source>
+        <translation>commentaar</translation>
+    </message>
+</context>
+<context>
     <name>MoveDownloadsAction</name>
     <message>
         <location filename="../src/gui/utils/MoveDownloadsAction.cpp" line="+27"/>
@@ -2161,7 +2207,7 @@ Heeft commentaren</translation>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6133"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6113"/>
         <source>Bytes</source>
         <translation>Bytes</translation>
     </message>
@@ -16261,7 +16307,7 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
 <context>
     <name>eMule::FileDetailDialog</name>
     <message numerus="yes">
-        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+189"/>
+        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+190"/>
         <source>File Details: %n files</source>
         <translation>
             <numerusform>Bestandsgegevens: %n bestand</numerusform>
@@ -16272,26 +16318,26 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <location line="+15"/>
         <location line="+73"/>
         <location line="+175"/>
-        <location line="+516"/>
+        <location line="+531"/>
         <source>General</source>
         <translation>Algemeen</translation>
     </message>
     <message>
-        <location line="-763"/>
+        <location line="-778"/>
         <location line="+74"/>
-        <location line="+693"/>
+        <location line="+708"/>
         <source>Comments</source>
         <translation>Commentaren</translation>
     </message>
     <message>
-        <location line="-766"/>
+        <location line="-781"/>
         <location line="+74"/>
-        <location line="+693"/>
+        <location line="+708"/>
         <source>Media Info</source>
         <translation>Media-info</translation>
     </message>
     <message>
-        <location line="-766"/>
+        <location line="-781"/>
         <location line="+75"/>
         <source>ED2K Link</source>
         <translation>ED2K-verwijzing</translation>
@@ -16303,24 +16349,24 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
     </message>
     <message>
         <location line="+29"/>
-        <location line="+691"/>
+        <location line="+706"/>
         <source>File Names</source>
         <translation>Bestandsnamen</translation>
     </message>
     <message>
-        <location line="-688"/>
-        <location line="+697"/>
+        <location line="-703"/>
+        <location line="+712"/>
         <source>Metadata</source>
         <translation>Metadata</translation>
     </message>
     <message>
-        <location line="-685"/>
-        <location line="+705"/>
+        <location line="-700"/>
+        <location line="+720"/>
         <source>Archive Preview</source>
         <translation>Archiefvoorbeeld</translation>
     </message>
     <message>
-        <location line="-658"/>
+        <location line="-673"/>
         <location line="+20"/>
         <location line="+272"/>
         <source>File Name</source>
@@ -16717,7 +16763,7 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <translation>Geen media-informatie beschikbaar.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+13"/>
         <source>Format</source>
         <translation>Formaat</translation>
     </message>
@@ -16752,12 +16798,12 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <translation>Bitrate</translation>
     </message>
     <message>
-        <location line="-295"/>
+        <location line="-297"/>
         <source>HTTP sources</source>
         <translation>HTTP-bronnen</translation>
     </message>
     <message>
-        <location line="+292"/>
+        <location line="+294"/>
         <source>Length</source>
         <translation>Lengte</translation>
     </message>
@@ -16767,7 +16813,12 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <translation>Resolutie</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
+        <source>Aspect Ratio</source>
+        <translation>Beeldverhouding</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Frame Rate</source>
         <translation>Framesnelheid</translation>
     </message>
@@ -16800,7 +16851,7 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <translation>Verwijzingsopties</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+23"/>
+        <location filename="../src/gui/dialogs/FileDetailDialog.cpp" line="+27"/>
         <source>Include Hashset</source>
         <translation>Hashset toevoegen</translation>
     </message>
@@ -16861,14 +16912,24 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <translation>Nog geen andere namen gevonden in ed3k-Kad. Dit tabblad openen zoekt ze op.</translation>
     </message>
     <message>
-        <location line="-761"/>
+        <location line="-776"/>
         <location line="+74"/>
-        <location line="+695"/>
+        <location line="+710"/>
         <source>ed3k Link</source>
         <translation>ed3k Link</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-76"/>
+        <source>Audio Tracks</source>
+        <translation>Audiosporen</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Subtitles</source>
+        <translation>Ondertitels</translation>
+    </message>
+    <message>
+        <location line="+86"/>
         <source>Archive</source>
         <translation>Archief</translation>
     </message>
@@ -24171,23 +24232,23 @@ Je krijgt minder bronnen en tragere downloads, en twee Low ID-clients kunnen zel
 <context>
     <name>eMule::MediaInfoPanel</name>
     <message>
-        <location filename="../src/gui/dialogs/MediaInfoPanel.cpp" line="+44"/>
+        <location filename="../src/gui/dialogs/MediaInfoPanel.cpp" line="+45"/>
         <source>Scanning...</source>
         <translation>Scannen...</translation>
     </message>
     <message>
         <location line="+17"/>
-        <location line="+178"/>
+        <location line="+189"/>
         <source>No media information available.</source>
         <translation>Geen media-informatie beschikbaar.</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-157"/>
         <source>estimated</source>
         <translation>geschat</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+175"/>
         <source>General</source>
         <translation>Algemeen</translation>
     </message>
@@ -24252,6 +24313,21 @@ Je krijgt minder bronnen en tragere downloads, en twee Low ID-clients kunnen zel
         <location line="+1"/>
         <source>Language:</source>
         <translation>Taal:</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Tracks</source>
+        <translation>Sporen</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Audio:</source>
+        <translation>Audio:</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Subtitles:</source>
+        <translation>Ondertitels:</translation>
     </message>
 </context>
 <context>
@@ -42778,17 +42854,17 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
 <context>
     <name>eMule::WebServer</name>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-5064"/>
-        <location line="+4864"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-5044"/>
+        <location line="+4844"/>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+315"/>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+774"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="+785"/>
         <source>Session expired — log in again</source>
         <translation>Sessie verlopen — log opnieuw in</translation>
     </message>
     <message>
-        <location line="-4919"/>
+        <location line="-4899"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+132"/>
         <source>Guests cannot add downloads</source>
         <translation>Gasten kunnen geen downloads toevoegen</translation>
@@ -42980,12 +43056,12 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+2946"/>
+        <location line="+2926"/>
         <source>Web Control Panel</source>
         <translation>Webbedieningspaneel</translation>
     </message>
     <message>
-        <location line="-2938"/>
+        <location line="-2918"/>
         <location line="+889"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-104"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-45"/>
@@ -43126,12 +43202,12 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <location line="+45"/>
         <location line="+34"/>
         <location line="+742"/>
-        <location line="+1266"/>
+        <location line="+1246"/>
         <source>Queued</source>
         <translation>In de wachtrij</translation>
     </message>
     <message>
-        <location line="-2084"/>
+        <location line="-2064"/>
         <source>Downloading metadata</source>
         <translation>Metadata downloaden</translation>
     </message>
@@ -43139,7 +43215,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <location line="+1"/>
         <location line="+43"/>
         <location line="+775"/>
-        <location line="+1264"/>
+        <location line="+1244"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-589"/>
         <location line="+137"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-97"/>
@@ -43147,7 +43223,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Downloaden</translation>
     </message>
     <message>
-        <location line="-2088"/>
+        <location line="-2068"/>
         <location line="+9"/>
         <location line="+42"/>
         <location line="+774"/>
@@ -43160,7 +43236,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     <message>
         <location line="-773"/>
         <location line="+774"/>
-        <location line="+1092"/>
+        <location line="+1072"/>
         <location line="+169"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-135"/>
         <location line="+137"/>
@@ -43169,7 +43245,7 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Voltooid</translation>
     </message>
     <message>
-        <location line="-2031"/>
+        <location line="-2011"/>
         <location line="+771"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-136"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-326"/>
@@ -43410,14 +43486,14 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
     <message>
         <location line="-1388"/>
         <location line="+1418"/>
-        <location line="+1114"/>
+        <location line="+1094"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-167"/>
         <location line="+58"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-2140"/>
+        <location line="-2120"/>
         <location line="+858"/>
         <location line="+39"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+176"/>
@@ -43577,7 +43653,7 @@ A password is set for this release.</source>
 Er is een wachtwoord ingesteld voor deze release.</translation>
     </message>
     <message>
-        <location line="+126"/>
+        <location line="+106"/>
         <source>%1 (and %2 other(s))</source>
         <translation>%1 (en %2 andere)</translation>
     </message>
@@ -43599,10 +43675,10 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Zeer hoog</translation>
     </message>
     <message>
-        <location line="-1538"/>
+        <location line="-1518"/>
         <location line="+463"/>
         <location line="+41"/>
-        <location line="+1035"/>
+        <location line="+1015"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-509"/>
         <location line="+139"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-211"/>
@@ -43611,10 +43687,10 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Hoog</translation>
     </message>
     <message>
-        <location line="-1538"/>
+        <location line="-1518"/>
         <location line="+458"/>
         <location line="+46"/>
-        <location line="+1035"/>
+        <location line="+1015"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-140"/>
         <location line="+139"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-361"/>
@@ -43628,9 +43704,9 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Zeer laag</translation>
     </message>
     <message>
-        <location line="-1540"/>
+        <location line="-1520"/>
         <location line="+460"/>
-        <location line="+1081"/>
+        <location line="+1061"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="-135"/>
         <location line="+138"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-365"/>
@@ -43690,21 +43766,21 @@ Er is een wachtwoord ingesteld voor deze release.</translation>
         <translation>Niets geselecteerd</translation>
     </message>
     <message>
-        <location line="-2141"/>
-        <location line="+2280"/>
+        <location line="-2121"/>
+        <location line="+2260"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-541"/>
         <location line="+366"/>
         <source>All</source>
         <translation>Alle</translation>
     </message>
     <message>
-        <location line="-1542"/>
+        <location line="-1522"/>
         <source>Via credit proxy</source>
         <translation>Via creditproxy</translation>
     </message>
     <message>
         <location line="-871"/>
-        <location line="+2414"/>
+        <location line="+2394"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+245"/>
         <location line="+272"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+167"/>
@@ -44090,8 +44166,8 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Snelheidslimieten gewijzigd.</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-3129"/>
-        <location line="+2532"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-3109"/>
+        <location line="+2512"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+65"/>
         <source>category not created</source>
         <translation>categorie niet aangemaakt</translation>
@@ -44486,7 +44562,7 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>Gezondheid:</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-1837"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-1817"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+4"/>
         <location line="+386"/>
         <source>Hoster</source>
@@ -47147,17 +47223,23 @@ Het netwerk dat inactief is, leent zijn deel aan het andere.</translation>
         <translation>deze download</translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-368"/>
+        <location filename="../src/core/webserver/WebServerBridge.cpp" line="-369"/>
         <source>Kad is not connected.</source>
         <translation>Kad is niet verbonden.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-4"/>
+        <location line="+8"/>
         <source>Another search is already in progress. Please try again later!</source>
         <translation>Er loopt al een andere zoekopdracht. Probeer het later opnieuw!</translation>
     </message>
     <message>
-        <location line="+397"/>
+        <location line="-10"/>
+        <source>ed3k is not connected.</source>
+        <translation>ed3k is niet verbonden.</translation>
+    </message>
+    <message>
+        <location line="+408"/>
         <source>The answer was right: your message was delivered.</source>
         <translation>Het antwoord klopte: je bericht is afgeleverd.</translation>
     </message>

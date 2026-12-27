@@ -11,6 +11,8 @@
 
 #include <QString>
 
+#include <vector>
+
 class QCborMap;
 
 namespace eMule {
@@ -43,6 +45,34 @@ struct AudioInfo {
     QString language;
 };
 
+/// One video, audio or subtitle stream of a container; what is unknown stays 0 / empty.
+struct MediaTrack {
+    enum class Kind { Video, Audio, Subtitle };
+    Kind kind = Kind::Audio;
+    QString codec;
+    QString language;            ///< as stored: ISO 639 ("spa") or BCP 47 ("es-419"); empty: not stated
+    QString name;                ///< the track's title, e.g. "Castellano"
+    bool isDefault = false;
+    bool forced = false;
+    bool hearingImpaired = false;
+    bool commentary = false;
+    uint32 bitRate = 0;          ///< bits/sec
+    uint32 width = 0;
+    uint32 height = 0;
+    double frameRate = 0.0;
+    double aspectRatio = 0.0;
+    uint16 channels = 0;
+    uint32 sampleRate = 0;       ///< Hz
+    uint16 bitsPerSample = 0;
+
+    /// type ("video" | "audio" | "subtitle") plus only what is known; languageName is derived.
+    [[nodiscard]] QCborMap toCbor() const;
+    [[nodiscard]] static MediaTrack fromCbor(const QCborMap& map);
+};
+
+/// Streams kept per file; the rest is only counted.
+inline constexpr size_t kMaxMediaTracks = 128;
+
 // ---------------------------------------------------------------------------
 // MediaInfo — top-level container for extracted metadata
 // ---------------------------------------------------------------------------
@@ -65,6 +95,12 @@ struct MediaInfo {
     int audioStreamCount = 0;
     VideoInfo video;             // primary video stream
     AudioInfo audio;             // primary audio stream
+    std::vector<MediaTrack> tracks;   // every stream, subtitles too; in file order
+
+    void addTrack(MediaTrack track);
+    /// Once read: a reader that knows no tracks gets one per primary stream, and the
+    /// primary streams learn what only their track says (language, rate, aspect).
+    void completeTracks();
 
     /// Derive file-level length from video/audio if unset.
     void initFileLength();
@@ -88,6 +124,13 @@ struct MediaInfo {
 
 /// Return a well-known aspect ratio string like "4/3" or "16/9".
 [[nodiscard]] QString knownAspectRatioString(double aspectRatio);
+
+/// "" for "und" and anything that is no language tag; else trimmed.
+[[nodiscard]] QString cleanLanguageTag(const QString& tag);
+
+/// English name of a language tag: "spa" -> "Spanish", "es-419" -> "Spanish (Latin America)".
+/// An unknown tag comes back as it is.
+[[nodiscard]] QString mediaLanguageName(const QString& tag);
 
 /// Case-insensitive FourCC comparison (byte-by-byte tolower).
 [[nodiscard]] bool isEqualFourCC(uint32 a, uint32 b);

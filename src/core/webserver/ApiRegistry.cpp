@@ -157,8 +157,7 @@ void Registry::add(Operation op)
         // DELETE has no body worth relying on
         Param confirm = param(op.method == Method::Delete ? ParamIn::Query : ParamIn::Body,
                               ParamType::Boolean, QStringLiteral("confirm"),
-                              QStringLiteral("Must be true. Guards against an accidental call; "
-                                             "this cannot be undone."));
+                              QStringLiteral("Must be true; this cannot be undone."));
         confirm.required = true;
         op.params.append(confirm);
     }

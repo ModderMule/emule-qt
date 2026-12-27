@@ -463,6 +463,7 @@
     <ClCompile Include="webserver\WebServerUi.cpp" />
     <ClCompile Include="webserver\WebServerEd3k.cpp" />
     <ClCompile Include="webserver\WebServerIndexer.cpp" />
+    <ClCompile Include="webserver\WebServerMedia.cpp" />
     <ClCompile Include="webserver\WebServerArr.cpp" />
     <ClCompile Include="webserver\ArrCompat.cpp" />
     <ClCompile Include="webserver\ArrSearchBridge.cpp" />
@@ -612,6 +613,7 @@
     <ClInclude Include="prefs\LegacyIdentityImport.h" />
     <ClInclude Include="webserver\ApiBackend.h" />
     <ClInclude Include="webserver\ApiRegistry.h" />
+    <ClInclude Include="webserver\ApiRowFilter.h" />
     <ClInclude Include="webserver\ApiTypes.h" />
     <ClInclude Include="webserver\OpenApiWriter.h" />
     <ClInclude Include="webserver\HosterWebBackend.h" />

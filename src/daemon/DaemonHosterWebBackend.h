@@ -22,7 +22,8 @@ public:
 
     [[nodiscard]] bool available() const override;
     [[nodiscard]] QCborArray items() const override;
-    int addLinks(const QString& text, const QString& package) override;
+    int addLinks(const QString& text, const QString& package, int category) override;
+    int setCategory(const QList<quint32>& ids, int category) override;
     bool action(quint32 id, const QString& op) override;
     int actionMany(const QList<quint32>& ids, const QString& op) override;
     int setPriority(const QList<quint32>& packageIds, const QList<quint32>& ids, int priority) override;

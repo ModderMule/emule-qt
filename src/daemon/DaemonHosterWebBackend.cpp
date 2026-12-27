@@ -27,10 +27,24 @@ QCborArray DaemonHosterWebBackend::items() const
     return ask(IpcMsgType::GetHosterItems, {}).value_or(QCborValue{}).toMap().value(QStringLiteral("items")).toArray();
 }
 
-int DaemonHosterWebBackend::addLinks(const QString& text, const QString& package)
+int DaemonHosterWebBackend::addLinks(const QString& text, const QString& package, int category)
 {
     const QCborValue r = ask(IpcMsgType::AddHosterLinks, {text, QCborArray{}, package}).value_or(QCborValue{});
-    return static_cast<int>(r.toMap().value(QStringLiteral("ids")).toArray().size());
+    QList<quint32> ids;
+    for (const QCborValue& v : r.toMap().value(QStringLiteral("ids")).toArray())
+        ids << quint32(v.toInteger());
+    if (category > 0 && !ids.isEmpty())
+        (void)setCategory(ids, category);
+    return static_cast<int>(ids.size());
+}
+
+int DaemonHosterWebBackend::setCategory(const QList<quint32>& ids, int category)
+{
+    QCborArray list;
+    for (const quint32 id : ids)
+        list.append(qint64(id));
+    const auto r = ask(IpcMsgType::HosterAction, {list, QStringLiteral("category"), category});
+    return r ? int(r->toMap().value(QStringLiteral("done")).toInteger()) : 0;
 }
 
 bool DaemonHosterWebBackend::action(quint32 id, const QString& op)

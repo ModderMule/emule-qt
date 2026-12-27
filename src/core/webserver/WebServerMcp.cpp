@@ -65,16 +65,15 @@ constexpr int kRpcMethodNotFound = -32601;
 
 const char* const kMcpInstructions =
     "Controls an eMuleQt file-sharing core (eD2K servers, Kad, ed3k, Usenet, BitTorrent, file hosters). "
-    "Call get_status first: "
-    "it shows whether the networks are connected. Searching needs a connected network; "
-    "connection_connect and kad_start bring them up. To fetch a file: search_start, then "
-    "search_results until state is \"finished\" (results arrive over several seconds), then "
-    "download_from_search with the hash of the result (Usenet, torrent, web and ed3k rows go to their own queues). "
-    "newznab/torznab indexers have their own searches: indexer_search_start, indexer_search_results, "
-    "indexer_download. Prefer results with many sources and "
-    "confidence looks_good or genuine; fakeReasons says why a result is doubted. A file is identified by its 32-digit hex hash; sizes are bytes. Lists are "
-    "paged: pass limit and offset. Calls that delete data need confirm: true — ask the user "
-    "before using them.";
+    "Call get_status first: searching needs a connected network; connection_connect and kad_start bring them up. "
+    "To fetch a file: search_start, then search_results until state is \"finished\" (takes seconds), then "
+    "download_from_search with the result's hash (any network). "
+    "newznab/torznab indexers: indexer_search_start, indexer_search_results, indexer_download. "
+    "Prefer many sources and confidence looks_good or genuine; fakeReasons and kad_notes say why not. "
+    "media_info tells a file's audio languages and subtitles, for a download once its start is here. "
+    "A category's incoming folder is where its downloads end up. eD2K hashes are 32 hex digits; sizes "
+    "are bytes. Lists are paged (limit, offset); query filters by name. Calls that delete data need "
+    "confirm: true: ask the user first.";
 
 const char* const kDocsPage = R"html(<!doctype html>
 <html lang="en">
@@ -607,14 +606,12 @@ QJsonObject WebServer::mcpToolList() const
 
         tools.append(QJsonObject{
             {QStringLiteral("name"), op.mcpTool},
-            {QStringLiteral("title"), op.summary},
             {QStringLiteral("description"), description},
             {QStringLiteral("inputSchema"), schema},
-            {QStringLiteral("annotations"), QJsonObject{
-                {QStringLiteral("readOnlyHint"), op.is(ReadOnly)},
-                {QStringLiteral("destructiveHint"), op.is(Destructive)},
-                {QStringLiteral("openWorldHint"), true},
-            }},
+            // only what is not the protocol's default: the list sits in every session's context
+            {QStringLiteral("annotations"), op.is(ReadOnly)
+                 ? QJsonObject{{QStringLiteral("readOnlyHint"), true}}
+                 : QJsonObject{{QStringLiteral("destructiveHint"), op.is(Destructive)}}},
         });
     }
     // list results are cacheable in this revision: both fields are required.

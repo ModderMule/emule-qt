@@ -7,6 +7,7 @@
 
 #include "webserver/WebServer.h"
 #include "webserver/ApiOpBuilder.h"
+#include "webserver/ApiRowFilter.h"
 
 #include "app/AppConfig.h"
 #include "app/AppContext.h"
@@ -223,6 +224,36 @@ using L = QLatin1StringView;
     }
 }
 
+/// What POST /known asks the backend for one hash as sent; empty: no hash.
+struct KnownKey {
+    const char* network;
+    QString key;
+};
+[[nodiscard]] QList<KnownKey> knownKeysOf(const QString& sent)
+{
+    static const QRegularExpression pattern(
+        QStringLiteral("^(ed2k:|ed3k:|bt:|bt:v1:|bt:v2:)?([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto m = pattern.match(sent.trimmed());
+    if (!m.hasMatch())
+        return {};
+    const QString prefix = m.captured(1).toLower();
+    const QString hex = m.captured(2).toUpper();   // the torrent history hashes the text
+    const auto allows = [&prefix](QLatin1StringView p) { return prefix.isEmpty() || prefix == p; };
+    const bool anyBt = allows(L("bt:"));
+    QList<KnownKey> keys;
+    if (hex.size() == 32 && allows(L("ed2k:")))
+        keys.append({"ed2k", hex});
+    if (hex.size() == 40 && (anyBt || prefix == L("bt:v1:")))
+        keys.append({"torrent", s("bt:v1:") + hex});
+    // 64 hex alone may be either
+    if (hex.size() == 64 && allows(L("ed3k:")))
+        keys.append({"ed3k", hex});
+    if (hex.size() == 64 && (anyBt || prefix == L("bt:v2:")))
+        keys.append({"torrent", s("bt:v2:") + hex});
+    return keys;
+}
+
 [[nodiscard]] QString hashStateName(SharedFileList::HashQueueRow::State state)
 {
     using St = SharedFileList::HashQueueRow::State;
@@ -254,7 +285,19 @@ using L = QLatin1StringView;
         {s("powerShare"), powerShareName(file.powerShareOverride())},
         {s("powerShared"), file.isPowerShared()},
         {s("category"), static_cast<qint64>(file.category())},
+        {s("fileType"), file.fileType()},
     };
+}
+
+[[nodiscard]] Param fileTypeParam()
+{
+    return queryStr(s("fileType"), s("eD2K type: Video, Audio, Image, Pro, Doc, Arc, Iso.")).range(0, 32);
+}
+
+[[nodiscard]] bool isFileType(const Call& c, const AbstractFile& file)
+{
+    const QString type = c.str(L("fileType"));
+    return type.isEmpty() || type.compare(file.fileType(), Qt::CaseInsensitive) == 0;
 }
 
 } // namespace
@@ -497,11 +540,21 @@ void WebServer::buildApiTable()
                             "second. A completed download stays listed until cleared.");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("downloads_list");
+        op.params = {queryParam(), stateParam(), categoryParam(), fileTypeParam()};
         op.resultSchema = schemaPage(s("Download"));
         op.handler = [this](const Call& c) {
             if (!m_downloadQueue)
                 return unavailable("Download queue");
-            const auto& files = m_downloadQueue->files();
+            const RowFilter filter(c);
+            std::vector<const PartFile*> files;
+            for (const PartFile* f : m_downloadQueue->files()) {
+                const PartFileStatus st = f->status();
+                if (isFileType(c, *f)
+                    && filter.matches({f->fileName(), f->category(), f->shownDatarate(), f->isPaused() || f->isStopped(),
+                                       st == PartFileStatus::Complete,
+                                       st == PartFileStatus::Error || st == PartFileStatus::Insufficient}))
+                    files.push_back(f);
+            }
             return page(c, static_cast<qsizetype>(files.size()), [&files](qsizetype i) {
                 return QJsonValue(toJson(*files[static_cast<size_t>(i)]));
             });
@@ -585,7 +638,7 @@ void WebServer::buildApiTable()
     }
     {
         Operation op = make("downloads.edit", Method::Patch, "/api/v1/downloads/{hash}",
-                            "Downloads", "Rename, reprioritise or recategorise a download",
+                            "Downloads", "Change a download's name, priority or category, or fetch its preview parts first",
                             "Send only the fields to change. All are checked before any is "
                             "applied.");
         op.mcpTool = s("download_edit");
@@ -595,6 +648,7 @@ void WebServer::buildApiTable()
             bodyStr(s("priority"), s("Download priority; \"auto\" lets the core choose."))
                 .oneOf({s("low"), s("normal"), s("high"), s("auto")}),
             bodyInt(s("category"), s("Category index from GET /categories; 0 = none.")).atLeast(0),
+            bodyBool(s("previewFirst"), s("Fetch the first and last parts first.")),
         };
         op.resultSchema = schemaRef(s("Download"));
         op.handler = [](const Call& c) {
@@ -603,14 +657,13 @@ void WebServer::buildApiTable()
             PartFile* file = ops::findDownload(hash, st);
             if (!file)
                 return error(st.code, st.message);
-            if (!c.has(L("name")) && !c.has(L("priority")) && !c.has(L("category")))
-                return error(400, s("Nothing to change: send name, priority or category"));
+            if (!c.has(L("name")) && !c.has(L("priority")) && !c.has(L("category")) && !c.has(L("previewFirst")))
+                return error(400, s("Nothing to change: send name, priority, category or previewFirst"));
 
             // Check what can be checked up front, so a bad field changes nothing.
-            if (c.has(L("category"))
-                && c.integer(L("category")) >= static_cast<qint64>(thePrefs.categoryCount()))
+            if (!categoryFits(c))
                 return error(400, s("Unknown category"));
-            if (c.has(L("name"))) {
+            if (c.has(L("name")) || c.has(L("previewFirst"))) {
                 const PartFileStatus state = file->status();
                 if (state == PartFileStatus::Complete || state == PartFileStatus::Completing)
                     return error(409, s("Download already completed"));
@@ -628,6 +681,10 @@ void WebServer::buildApiTable()
             }
             if (st.ok() && c.has(L("category")))
                 st = ops::setDownloadCategory(hash, static_cast<uint32>(c.integer(L("category"))));
+            if (st.ok() && c.has(L("previewFirst"))) {
+                file->setPreviewPrio(c.flag(L("previewFirst")));
+                file->savePartFile();
+            }
             return st.ok() ? ok(toJson(*file)) : error(st.code, st.message);
         };
         add(op);
@@ -1141,16 +1198,28 @@ void WebServer::buildApiTable()
                             "List shared files");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("shared_list");
+        op.params = {queryParam(), fileTypeParam(), categoryParam()};
         op.handler = [this](const Call& c) {
             if (!m_sharedFiles)
                 return unavailable("Shared file list");
-            const qsizetype total = m_sharedFiles->getCount();
+            const RowFilter filter(c);
+            const bool all = !filter.active() && c.str(L("fileType")).isEmpty();
+            const auto wanted = [&](const KnownFile& f) {
+                return all || (isFileType(c, f) && filter.matches({f.fileName(), f.category()}));
+            };
+            qsizetype total = m_sharedFiles->getCount();
+            if (!all) {
+                total = 0;
+                m_sharedFiles->forEachFile([&](KnownFile* file) { total += wanted(*file) ? 1 : 0; });
+            }
             const qsizetype first = std::clamp<qsizetype>(c.offset(), 0, total);
             const qsizetype last = first + std::clamp<qsizetype>(c.limit(), 1, kMaxPageSize);
             QJsonArray items;
             qsizetype index = 0;
             // Only the rows of the window are built: a library can hold 100,000 files.
             m_sharedFiles->forEachFile([&](KnownFile* file) {
+                if (!wanted(*file))
+                    return;
                 if (index >= first && index < last) {
                     items.append(sharedFileJson(*file));
                 }
@@ -1349,6 +1418,37 @@ void WebServer::buildApiTable()
         };
         add(op);
     }
+    {
+        Operation op = make("shared.remove", Method::Delete, "/api/v1/shared/{hash}", "Shared files",
+                            "Unshare a file, or delete it from disk",
+                            "Unsharing keeps the file; one in an incoming folder is always shared (403).");
+        op.flags = Destructive;
+        op.mcpTool = s("shared_remove");
+        op.params = {hashParam(), queryBool(s("deleteFile"), s("Delete it from disk.")).def(false)};
+        op.handler = [this](const Call& c) {
+            if (!m_sharedFiles)
+                return unavailable("Shared file list");
+            uint8 raw[16]{};
+            if (decodeBase16(c.str(L("hash")), raw, 16) != 16)
+                return error(400, s("Invalid hash"));
+            KnownFile* file = m_sharedFiles->getFileByID(raw);
+            if (!file)
+                return error(404, s("Shared file not found"));
+            if (file->isPartFile())
+                return error(409, s("Still a download: cancel it instead"));
+            QString path = file->filePath();
+            if (c.flag(L("deleteFile"))) {
+                if (const ops::Status st = ops::deleteSharedFile(c.str(L("hash")), &path); !st.ok())
+                    return error(st.code, st.message);
+                if (m_apiBackend)
+                    m_apiBackend->sharedFileDeleted(path);
+            } else if (!m_sharedFiles->excludeFile(path)) {
+                return error(403, s("This file cannot be unshared"));
+            }
+            return ok(QJsonObject{{s("ok"), true}, {s("path"), path}, {s("deleted"), c.flag(L("deleteFile"))}});
+        };
+        add(op);
+    }
 
     // --- Categories ---------------------------------------------------------------
     {
@@ -1385,6 +1485,7 @@ void WebServer::buildApiTable()
     {
         Operation op = make("categories.edit", Method::Patch, "/api/v1/categories/{index}",
                             "Categories", "Change a category");
+        op.mcpTool = s("category_edit");
         op.params = categoryFields;
         op.params.prepend(pathInt(s("index"), s("Category index; 1 or higher.")).atLeast(1));
         op.handler = [this](const Call& c) { return apiCategoryEdit(c, 1); };
@@ -1396,6 +1497,7 @@ void WebServer::buildApiTable()
                             "Its downloads fall back to the default category; the higher "
                             "categories move down by one index.");
         op.flags = Destructive;
+        op.mcpTool = s("category_remove");
         op.params = {pathInt(s("index"), s("Category index; 1 or higher.")).atLeast(1)};
         op.handler = [this](const Call& c) { return apiCategoryEdit(c, 2); };
         add(op);
@@ -1673,6 +1775,78 @@ void WebServer::buildApiTable()
     addDetailOperations();
     addClientOperations();
     addMaintenanceOperations();
+    addMediaOperations();
+    {
+        Operation op = make("transfers.move", Method::Post, "/api/v1/move/{kind}/{id}", "Downloads",
+                            "Move a download of any network to another folder",
+                            "Copied in the background. Torrents, hoster downloads and finished Usenet releases end up "
+                            "there; of others only the temp data moves (where they finish: their category).");
+        op.mcpTool = s("transfer_move");
+        op.params = {
+            pathStr(s("kind"), s("Network.")).oneOf({s("ed2k"), s("ed3k"), s("torrent"), s("usenet"), s("hoster")}),
+            pathStr(s("id"), s("eD2K hash, ed3k root, else the item's id.")),
+            bodyStr(s("folder"), s("Existing, writable folder on the core's machine.")).req().range(1, 4096),
+        };
+        op.handler = [this](const Call& c) {
+            if (!m_apiBackend)
+                return unavailable("Moving downloads");
+            const QString why = m_apiBackend->moveDownload(c.str(L("kind")), c.str(L("id")), c.str(L("folder")));
+            return why.isEmpty() ? ok(QJsonObject{{s("ok"), true}, {s("id"), c.str(L("id"))}}) : error(409, why);
+        };
+        add(op);
+    }
+
+    {
+        Operation op = make("transfers.known", Method::Post, "/api/v1/known", "Downloads",
+                            "Which hashes were downloaded or cancelled before, on any network",
+                            "Hashes of eD2K (32 hex), ed3k (64 hex root) and BitTorrent (infohash: 40 hex v1, "
+                            "64 hex v2; a hybrid torrent by its v1) in one list, upper or lower case. 64 hex "
+                            "are looked up as ed3k and v2; a prefix ed2k:, ed3k:, bt:, bt:v1: or bt:v2: names "
+                            "the network. One item per hash, in order. status: downloading (in the list, "
+                            "unfinished), shared (complete and still here), downloaded (completed before), "
+                            "cancelled (removed unfinished), unknown, or invalid (no such hash). network is "
+                            "left out where it is not certain. Removed downloads are remembered only while "
+                            "the options \"Remember downloaded files\" and \"Remember cancelled files\" are on; "
+                            "removed torrents, completed ones too, need the second. Usenet and hoster "
+                            "downloads have no such hash.");
+        op.flags = ReadOnly;
+        op.mcpTool = s("known_hashes");
+        op.params = {bodyArray(s("hashes"), s("The hashes to look up.")).req().range(1, 10000)};
+        op.handler = [this](const Call& c) {
+            if (!m_apiBackend)
+                return unavailable("The download history");
+            const QJsonArray sent = c.args.value(L("hashes")).toArray();
+            QList<QList<KnownKey>> asked;
+            QStringList keys;
+            for (const QJsonValue& v : sent) {
+                asked.append(knownKeysOf(v.toString()));
+                for (const KnownKey& k : asked.last())
+                    keys.append(k.key);
+            }
+            const QList<int> types = m_apiBackend->knownTypes(keys);
+            QJsonArray items;
+            qsizetype at = 0;
+            for (qsizetype i = 0; i < sent.size(); ++i) {
+                const QList<KnownKey>& own = asked.at(i);
+                QJsonObject row{{s("hash"), sent.at(i)},
+                                {s("status"), own.isEmpty() ? s("invalid") : s("unknown")}};
+                if (own.size() == 1)
+                    row.insert(s("network"), s(own.first().network));
+                bool found = false;
+                for (const KnownKey& k : own) {
+                    const QString status = knownTypeName(types.value(at++));
+                    if (found || status == L("unknown"))
+                        continue;
+                    found = true;
+                    row.insert(s("network"), s(k.network));
+                    row.insert(s("status"), status);
+                }
+                items.append(row);
+            }
+            return ok(QJsonObject{{s("items"), items}, {s("total"), items.size()}});
+        };
+        add(op);
+    }
 
     // --- Streams (token in the query, not the API key; routed outside the table) ---
     {
@@ -1851,10 +2025,22 @@ void WebServer::addUsenetOperations()
                             "current speed (-1 = unknown).");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("usenet_list");
-        op.params = {queryInt(s("category"), s("Only this category; 0 = all.")).atLeast(0).def(0)};
+        op.params = {queryParam(), stateParam(),
+                     queryInt(s("category"), s("Only this category; 0 = all.")).atLeast(0).def(0)};
         op.handler = [this](const Call& c) {
             const Result rows = toResult(handleRestUsenetList(static_cast<int>(c.integer(L("category")))));
-            return rows.ok() ? pageOf(c, rows.body.toArray()) : rows;
+            if (!rows.ok())
+                return rows;
+            const RowFilter filter(c, /*withCategory*/ false);
+            QJsonArray kept;
+            for (const QJsonValue& v : rows.body.toArray()) {
+                // UsenetItemStatus: 2 paused, 3 complete, 4 failed
+                const int status = v[L("status")].toInt();
+                if (filter.matches({v[L("name")].toString(), 0, v[L("speed")].toInteger(), status == 2, status == 3,
+                                    status == 4}))
+                    kept.append(v);
+            }
+            return pageOf(c, kept);
         };
         add(op);
     }
@@ -1905,6 +2091,7 @@ void WebServer::addUsenetOperations()
         Operation op = make("usenet.edit", Method::Patch, "/api/v1/usenet/{id}", "Usenet",
                             "Change a Usenet download",
                             "All fields are checked before any is applied.");
+        op.mcpTool = s("usenet_edit");
         op.params = {
             idParam(),
             bodyInt(s("priority"), s("-2 (lowest) to 2 (highest).")).range(-2, 2),

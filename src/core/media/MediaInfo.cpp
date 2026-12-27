@@ -10,10 +10,12 @@
 #include "media/MediaReadBudget.h"
 #include "utils/OtherFunctions.h"
 
+#include <QCborArray>
 #include <QCborMap>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QLocale>
 #include <QStringList>
 #include <QMediaFormat>
 #include <QMimeDatabase>
@@ -62,6 +64,7 @@ inline constexpr uint32 kFourCC_data = makeFourCC('d', 'a', 't', 'a');
 // Stream types
 inline constexpr uint32 kStreamType_vids = makeFourCC('v', 'i', 'd', 's');
 inline constexpr uint32 kStreamType_auds = makeFourCC('a', 'u', 'd', 's');
+inline constexpr uint32 kStreamType_txts = makeFourCC('t', 'x', 't', 's');
 
 // INFO sub-chunk IDs
 inline constexpr uint32 kFourCC_INAM = makeFourCC('I', 'N', 'A', 'M');
@@ -402,6 +405,156 @@ void MediaInfo::initFileLength()
             lengthEstimated = audio.lengthEstimated;
         }
     }
+}
+
+void MediaInfo::addTrack(MediaTrack track)
+{
+    if (tracks.size() < kMaxMediaTracks)
+        tracks.push_back(std::move(track));
+}
+
+void MediaInfo::completeTracks()
+{
+    using Kind = MediaTrack::Kind;
+    const auto first = [this](Kind kind) -> MediaTrack* {
+        const auto it = std::ranges::find(tracks, kind, &MediaTrack::kind);
+        return it == tracks.end() ? nullptr : &*it;
+    };
+    if (videoStreamCount > 0) {
+        if (video.aspectRatio <= 0.0 && video.width > 0 && video.height > 0)
+            video.aspectRatio = static_cast<double>(video.width) / video.height;
+        MediaTrack* t = first(Kind::Video);
+        if (!t && tracks.size() < kMaxMediaTracks) {
+            tracks.insert(tracks.begin(), MediaTrack{});
+            t = &tracks.front();
+            t->kind = Kind::Video;
+        }
+        if (t) {
+            t->codec = !video.codecName.isEmpty() || video.codecTag == 0 ? video.codecName
+                                                                         : videoFormatName(video.codecTag);
+            t->width = video.width;
+            t->height = video.height;
+            t->frameRate = video.frameRate;
+            t->aspectRatio = video.aspectRatio;
+            t->bitRate = video.bitRate;
+        }
+    }
+    if (audioStreamCount > 0) {
+        MediaTrack* t = first(Kind::Audio);
+        if (!t && tracks.size() < kMaxMediaTracks) {
+            tracks.push_back(MediaTrack{});
+            t = &tracks.back();
+        }
+        if (t) {
+            t->codec = !audio.codecName.isEmpty() || audio.formatTag == 0 ? audio.codecName
+                                                                          : audioFormatName(audio.formatTag);
+            t->channels = audio.channels;
+            t->sampleRate = audio.sampleRate;
+            t->bitsPerSample = audio.bitsPerSample;
+            t->bitRate = static_cast<uint32>(std::min<uint64>(uint64{audio.avgBytesPerSec} * 8, 0xFFFFFFFFu));
+            if (t->language.isEmpty())
+                t->language = cleanLanguageTag(audio.language);
+            audio.language = t->language;
+        }
+    }
+}
+
+QCborMap MediaTrack::toCbor() const
+{
+    QCborMap m{{QLatin1StringView("type"), kind == Kind::Video ? QLatin1StringView("video")
+                                         : kind == Kind::Audio ? QLatin1StringView("audio")
+                                                               : QLatin1StringView("subtitle")}};
+    const auto text = [&m](const char* key, const QString& value) {
+        if (!value.isEmpty())
+            m.insert(QLatin1StringView(key), value);
+    };
+    const auto number = [&m](const char* key, qint64 value) {
+        if (value > 0)
+            m.insert(QLatin1StringView(key), value);
+    };
+    const auto flag = [&m](const char* key, bool on) {
+        if (on)
+            m.insert(QLatin1StringView(key), true);
+    };
+    text("codec", codec);
+    text("language", language);
+    text("languageName", mediaLanguageName(language));
+    text("name", name);
+    flag("default", isDefault);
+    flag("forced", forced);
+    flag("hearingImpaired", hearingImpaired);
+    flag("commentary", commentary);
+    number("bitrate", (qint64{bitRate} + 500) / 1000);
+    number("width", width);
+    number("height", height);
+    if (frameRate > 0.0)
+        m.insert(QLatin1StringView("frameRate"), std::round(frameRate * 1000.0) / 1000.0);
+    if (aspectRatio > 0.0)
+        m.insert(QLatin1StringView("aspectRatio"), std::round(aspectRatio * 1000.0) / 1000.0);
+    number("channels", channels);
+    number("sampleRate", sampleRate);
+    number("bitsPerSample", bitsPerSample);
+    return m;
+}
+
+MediaTrack MediaTrack::fromCbor(const QCborMap& map)
+{
+    const auto text = [&map](const char* key) { return map.value(QLatin1StringView(key)).toString(); };
+    const auto number = [&map](const char* key) { return map.value(QLatin1StringView(key)).toInteger(); };
+    const auto real = [&map](const char* key) { return map.value(QLatin1StringView(key)).toDouble(); };
+    const auto flag = [&map](const char* key) { return map.value(QLatin1StringView(key)).toBool(); };
+    MediaTrack t;
+    const QString type = text("type");
+    t.kind = type == u"video" ? Kind::Video : type == u"audio" ? Kind::Audio : Kind::Subtitle;
+    t.codec = text("codec");
+    t.language = text("language");
+    t.name = text("name");
+    t.isDefault = flag("default");
+    t.forced = flag("forced");
+    t.hearingImpaired = flag("hearingImpaired");
+    t.commentary = flag("commentary");
+    t.bitRate = static_cast<uint32>(number("bitrate") * 1000);
+    t.width = static_cast<uint32>(number("width"));
+    t.height = static_cast<uint32>(number("height"));
+    t.frameRate = real("frameRate");
+    t.aspectRatio = real("aspectRatio");
+    t.channels = static_cast<uint16>(number("channels"));
+    t.sampleRate = static_cast<uint32>(number("sampleRate"));
+    t.bitsPerSample = static_cast<uint16>(number("bitsPerSample"));
+    return t;
+}
+
+QString cleanLanguageTag(const QString& tag)
+{
+    QString t = tag.trimmed();
+    if (const qsizetype nul = t.indexOf(QChar(u'\0')); nul >= 0)
+        t.truncate(nul);
+    const bool plain = std::ranges::all_of(t, [](QChar c) {
+        return c == u'-' || (c.unicode() < 0x80 && c.isLetterOrNumber());
+    });
+    if (!plain || t.size() < 2 || t.size() > 35 || t.compare(u"und", Qt::CaseInsensitive) == 0)
+        return {};
+    return t;
+}
+
+QString mediaLanguageName(const QString& tag)
+{
+    if (tag.isEmpty())
+        return {};
+    const QStringList parts = tag.split(u'-');
+    const QLocale::Language language = QLocale::codeToLanguage(parts.first().toLower());
+    if (language == QLocale::AnyLanguage || language == QLocale::C)
+        return tag;
+    QString name = QLocale::languageToString(language);
+    for (const QString& part : parts.sliced(1)) {
+        const bool region = part.size() == 2 || (part.size() == 3 && part.at(0).isDigit());
+        if (!region)
+            continue;
+        if (const auto t = QLocale::codeToTerritory(part.toUpper()); t != QLocale::AnyTerritory)
+            name += QStringLiteral(" (%1)").arg(QLocale::territoryToString(t));
+        break;
+    }
+    return name;
 }
 
 // ===================================================================
@@ -811,8 +964,19 @@ bool readRIFFHeaders(const QString& filePath, MediaInfo& info)
                 double streamLen = (samplesSec != 0.0)
                     ? sh.hdr.dwLength / samplesSec : 0.0;
 
+                MediaTrack track;
+                track.name = QString::fromLatin1(sh.nameData.constData()).trimmed();
                 if (sh.hdr.fccType == kStreamType_auds) {
                     ++info.audioStreamCount;
+                    if (sh.formatData.size() >= static_cast<int>(sizeof(PCMWaveFormat))) {
+                        const auto* wav = reinterpret_cast<const PCMWaveFormat*>(sh.formatData.constData());
+                        track.codec = audioFormatName(wav->wFormatTag);
+                        track.channels = wav->nChannels;
+                        track.sampleRate = wav->nSamplesPerSec;
+                        track.bitsPerSample = wav->wBitsPerSample;
+                        track.bitRate = static_cast<uint32>(std::min<uint64>(uint64{wav->nAvgBytesPerSec} * 8, 0xFFFFFFFFu));
+                    }
+                    info.addTrack(track);
                     if (info.audioStreamCount == 1) {
                         info.audio.lengthSec = streamLen;
                         if (sh.formatData.size() >= static_cast<int>(sizeof(PCMWaveFormat))) {
@@ -846,6 +1010,15 @@ bool readRIFFHeaders(const QString& filePath, MediaInfo& info)
                     }
                 } else if (sh.hdr.fccType == kStreamType_vids) {
                     ++info.videoStreamCount;
+                    track.kind = MediaTrack::Kind::Video;
+                    if (sh.formatData.size() >= static_cast<int>(sizeof(BitmapInfoHeader))) {
+                        const auto* bmi = reinterpret_cast<const BitmapInfoHeader*>(sh.formatData.constData());
+                        track.codec = videoFormatName(bmi->biCompression);
+                        track.width = static_cast<uint32>(std::abs(bmi->biWidth));
+                        track.height = static_cast<uint32>(std::abs(bmi->biHeight));
+                    }
+                    track.frameRate = samplesSec;
+                    info.addTrack(track);
                     if (info.videoStreamCount == 1) {
                         videoFrames = sh.hdr.dwLength;
                         info.video.lengthSec = streamLen;
@@ -862,6 +1035,10 @@ bool readRIFFHeaders(const QString& filePath, MediaInfo& info)
                     }
                 } else {
                     ++nonAVStreams;
+                    if (sh.hdr.fccType == kStreamType_txts) {
+                        track.kind = MediaTrack::Kind::Subtitle;
+                        info.addTrack(track);
+                    }
                 }
 
                 length = 0;
@@ -895,7 +1072,15 @@ bool readRIFFHeaders(const QString& filePath, MediaInfo& info)
                             switch (ckId) {
                             case kFourCC_INAM: info.title = value; break;
                             case kFourCC_IART: info.author = value; break;
-                            default: break;
+                            default:
+                                // IAS1..IAS9: the language of audio stream n, free text
+                                if ((ckId & 0x00FFFFFFu) == 0x00534149u && !value.isEmpty()) {
+                                    int n = static_cast<int>(ckId >> 24) - '0';
+                                    for (MediaTrack& audio : info.tracks)
+                                        if (audio.kind == MediaTrack::Kind::Audio && --n == 0 && audio.name.isEmpty())
+                                            audio.name = value;
+                                }
+                                break;
                             }
                         }
 
@@ -1275,20 +1460,25 @@ bool extractMediaInfo(const QString& filePath, MediaInfo& info)
     info.fileSize = static_cast<uint64>(fi.size());
     info.mimeType = detectMimeType(filePath);
 
+    const auto done = [&info] {
+        info.completeTracks();
+        return true;
+    };
+
     // Try RIFF (AVI / WAV)
     if (readRIFFHeaders(filePath, info))
-        return true;
+        return done();
 
     // Try RealMedia
     if (readRMHeaders(filePath, info))
-        return true;
+        return done();
 
     // The remaining containers; each checks its own magic. MP3 last: it has none.
     if (readMP4Headers(filePath, info) || readMatroskaHeaders(filePath, info)
         || readASFHeaders(filePath, info)
         || readFLACHeaders(filePath, info) || readOggHeaders(filePath, info)
         || readMP3Headers(filePath, info))
-        return true;
+        return done();
 
     // Fallback: try QMediaFormat for format identification from MIME type
     if (!info.mimeType.isEmpty()) {
@@ -1449,6 +1639,8 @@ bool extractSharedMediaInfo(const QString& filePath, MediaInfo& info, qint64* by
     const auto done = [&](bool ok) {
         if (bytesRead)
             *bytesRead = budget.used();
+        if (ok)
+            info.completeTracks();
         return ok;
     };
 
@@ -1528,6 +1720,13 @@ void insertMediaInfoFields(QCborMap& map, const MediaInfo& info)
         number("mediaSampleRate", info.audio.sampleRate);
     }
     text("mediaCodec", videoCodec.isEmpty() ? audioCodec : videoCodec);
+
+    if (!info.tracks.empty()) {
+        QCborArray tracks;
+        for (const MediaTrack& track : info.tracks)
+            tracks.append(track.toCbor());
+        map.insert(QLatin1StringView("mediaTracks"), tracks);
+    }
 }
 
 QString mediaInfoSummary(const MediaInfo& info)

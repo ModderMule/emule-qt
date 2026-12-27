@@ -20,6 +20,9 @@ public:
     [[nodiscard]] QJsonArray serverMessages(qint64 sinceId) const override;
     void addToStats(QCborMap& stats) const override;
     void clearEd3kFriendSlot() override;
+    QString moveDownload(const QString& network, const QString& id, const QString& folder) override;
+    [[nodiscard]] QList<int> knownTypes(const QStringList& keys) const override;
+    void sharedFileDeleted(const QString& path) override;
     void requestShutdown() override;
     void requestRestart() override;
 

@@ -5,6 +5,7 @@
 
 #include "webserver/WebServer.h"
 #include "webserver/ApiOpBuilder.h"
+#include "webserver/ApiRowFilter.h"
 #include "webserver/JsonSerializers.h"
 #include "utils/HosterLinkPrivacy.h"
 
@@ -174,14 +175,19 @@ void WebServer::addEd3kOperations()
                             "listed until cleared.");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("ed3k_downloads_list");
+        op.params = {queryParam(), stateParam(), categoryParam()};
         op.handler = [this](const Call& c) {
             if (!m_ed3kBackend || !m_ed3kBackend->available())
                 return ed3kUnavailable();
+            const RowFilter filter(c);
             QJsonArray rows;
             for (const QCborValue& v : m_ed3kBackend->downloads()) {
                 const QCborMap row = v.toMap();
                 // single transfer mode lists torrent/Usenet/hoster rows here too: not ours
-                if (isHexRoot(row.value(L("root")).toString()))
+                const qint64 state = row.value(L("state")).toInteger();
+                if (isHexRoot(row.value(L("root")).toString())
+                    && filter.matches({row.value(L("name")).toString(), row.value(L("category")).toInteger(),
+                                       row.value(L("rate")).toInteger(), state == 1, state == 3, state == 4}))
                     rows.append(ed3kRowJson(row));
             }
             return pageOf(c, rows);
@@ -391,12 +397,19 @@ void WebServer::addHosterOperations()
                             "missing: the folder of its files that is not available (disk unplugged), empty when there.");
         op.flags = ReadOnly | Paged;
         op.mcpTool = s("hoster_list");
+        op.params = {queryParam(), stateParam(), categoryParam()};
         op.handler = [this](const Call& c) {
             if (!m_hosterBackend || !m_hosterBackend->available())
                 return hosterUnavailable();
+            const RowFilter filter(c);
             QJsonArray rows;
-            for (const QCborValue& v : m_hosterBackend->items())
-                rows.append(hosterRowJson(v.toMap()));
+            for (const QCborValue& v : m_hosterBackend->items()) {
+                const QCborMap row = v.toMap();
+                const qint64 state = row.value(L("state")).toInteger();
+                if (filter.matches({row.value(L("name")).toString(), row.value(L("category")).toInteger(),
+                                    row.value(L("speed")).toInteger(), state == 7, state == 8, state == 9 || state == 12}))
+                    rows.append(hosterRowJson(row));
+            }
             return pageOf(c, rows);
         };
         add(op);
@@ -411,6 +424,7 @@ void WebServer::addHosterOperations()
             bodyStr(s("link"), s("One http(s) link.")).range(1, 8192),
             bodyArray(s("links"), s("Several links.")).range(1, 500),
             bodyStr(s("package"), s("Name of a new package for them.")).range(0, 255),
+            bodyInt(s("category"), s("Category index; 0 = none.")).atLeast(0),
         };
         op.handler = [this](const Call& c) {
             if (!m_hosterBackend || !m_hosterBackend->available())
@@ -418,7 +432,10 @@ void WebServer::addHosterOperations()
             const QStringList links = linksOf(c);
             if (links.isEmpty())
                 return error(400, s("Send 'link' or 'links'"));
-            const int added = m_hosterBackend->addLinks(links.join(QLatin1Char('\n')), c.str(L("package")).trimmed());
+            if (!categoryFits(c))
+                return error(400, s("Unknown category"));
+            const int added = m_hosterBackend->addLinks(links.join(QLatin1Char('\n')), c.str(L("package")).trimmed(),
+                                                        int(c.integer(L("category"))));
             if (added == 0)
                 return error(400, s("No link was taken"));
             return ok(QJsonObject{{s("added"), added}});
@@ -513,6 +530,23 @@ void WebServer::addHosterOperations()
             if (done == 0)
                 return error(409, s("Not taken"));
             return ok(QJsonObject{{s("ok"), true}, {s("id"), qint64(id)}, {s("priority"), prio}});
+        };
+        add(op);
+    }
+    {
+        Operation op = make("hoster.edit", Method::Patch, "/api/v1/hoster/{id}", "Hoster",
+                            "Set the category of a hoster download");
+        op.mcpTool = s("hoster_category");
+        op.params = {idParam(), bodyInt(s("category"), s("Category index; 0 = none.")).req().atLeast(0)};
+        op.handler = [this](const Call& c) {
+            if (!m_hosterBackend || !m_hosterBackend->available())
+                return hosterUnavailable();
+            if (!categoryFits(c))
+                return error(400, s("Unknown category"));
+            const auto id = quint32(c.integer(L("id")));
+            if (m_hosterBackend->setCategory({id}, int(c.integer(L("category")))) == 0)
+                return error(404, s("No such hoster download"));
+            return ok(hosterRowJson(hosterItem(*m_hosterBackend, id)));
         };
         add(op);
     }

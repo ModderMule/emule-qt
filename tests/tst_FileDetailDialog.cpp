@@ -11,7 +11,9 @@
 #include "dialogs/FileDetailDialog.h"
 #include "dialogs/FileDetailsMerge.h"
 #include "dialogs/LinkPage.h"
+#include "dialogs/MediaInfoPanel.h"
 #include "dialogs/SearchDetailDialog.h"
+#include "media/MediaInfo.h"
 #include "prefs/Preferences.h"
 #include "utils/DialogSizing.h"
 #include "utils/WebShareLink.h"
@@ -130,6 +132,8 @@ class TestFileDetailDialog : public QObject {
     Q_OBJECT
 
 private slots:
+    void mediaInfoShowsLanguagesAndSubtitles();
+    void contentTabReadsTracksFromTheFile();
     void fitsOnAn800x600Screen();
     void htmlLinkShowsAndCopiesTheMarkup();
     void webLinkWrapsAndUnwraps();
@@ -152,6 +156,90 @@ private slots:
 
 /// The window manager may not let the user drag a window smaller than its minimum, so
 /// the minimum plus the title bar has to fit in the available screen height.
+void TestFileDetailDialog::mediaInfoShowsLanguagesAndSubtitles()
+{
+    eMule::MediaInfo info;
+    info.fileFormat = QStringLiteral("Matroska");
+    info.lengthSec = 6120;
+    info.videoStreamCount = 1;
+    info.audioStreamCount = 2;
+    info.video.codecName = QStringLiteral("hevc");
+    info.video.width = 1920;
+    info.video.height = 1080;
+    info.audio.channels = 6;
+    MediaTrack track;
+    track.kind = MediaTrack::Kind::Audio;
+    track.codec = QStringLiteral("ac3");
+    track.language = QStringLiteral("spa");
+    track.name = QStringLiteral("<b>Castellano</b>");   // from the file: shown as it is
+    track.isDefault = true;
+    info.addTrack(track);
+    track = {};
+    track.kind = MediaTrack::Kind::Audio;
+    track.language = QStringLiteral("eng");
+    info.addTrack(track);
+    for (const char* language : {"spa", "eng"}) {
+        track = {};
+        track.kind = MediaTrack::Kind::Subtitle;
+        track.codec = QStringLiteral("srt");
+        track.language = QLatin1StringView(language);
+        track.forced = track.language == u"spa";
+        info.addTrack(track);
+    }
+    info.completeTracks();
+
+    QCborMap d = downloadDetails();
+    insertMediaInfoFields(d, info);
+    FileDetailDialog dlg(d, FileDetailDialog::MediaInfo);
+    QStringList texts;
+    for (auto* label : dlg.findChild<QTabWidget*>()->currentWidget()->findChildren<QLabel*>())
+        texts << label->text();
+    const QString all = texts.join(u'\n');
+    if (const QString dir = qEnvironmentVariable("EMULE_GRAB_DIR"); !dir.isEmpty()) {
+        dlg.show();
+        QVERIFY(dlg.grab().save(dir + QStringLiteral("/details.png")));
+    }
+    // nothing cut off
+    dlg.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dlg));
+    for (auto* label : dlg.findChild<QTabWidget*>()->currentWidget()->findChildren<QLabel*>())
+        if (label->wordWrap())
+            QVERIFY2(label->height() >= label->heightForWidth(label->width()), qPrintable(label->text()));
+    QVERIFY2(all.contains(QStringLiteral("<b>Castellano</b>")), qPrintable(all));
+    QVERIFY2(all.contains(QStringLiteral("English")), qPrintable(all));
+    QVERIFY2(all.contains(QStringLiteral("srt")) && all.contains(QStringLiteral("forced")), qPrintable(all));
+}
+
+void TestFileDetailDialog::contentTabReadsTracksFromTheFile()
+{
+    // without a sample: a file with nothing in it shows no tracks
+    QTemporaryDir dir;
+    const QString sample = qEnvironmentVariable("EMULE_MEDIA_SAMPLE");
+    const QString path = sample.isEmpty() ? dir.filePath(QStringLiteral("x.mkv")) : sample;
+    if (sample.isEmpty()) {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("nothing");
+    }
+    MediaInfoPanel panel;
+    panel.resize(700, 330);
+    panel.show();
+    panel.setFile(path, 7);
+    QGroupBox* tracks = nullptr;
+    for (auto* box : panel.findChildren<QGroupBox*>())
+        if (box->title() == MediaInfoPanel::tr("Tracks"))
+            tracks = box;
+    QVERIFY(tracks);
+    if (sample.isEmpty()) {
+        QTest::qWait(200);
+        QVERIFY(!tracks->isVisible());
+        return;
+    }
+    QTRY_VERIFY(tracks->isVisible());
+    if (const QString out = qEnvironmentVariable("EMULE_GRAB_DIR"); !out.isEmpty())
+        QVERIFY(panel.grab().save(out + QStringLiteral("/panel.png")));
+}
+
 void TestFileDetailDialog::fitsOnAn800x600Screen()
 {
     const QRect avail = QGuiApplication::primaryScreen()->availableGeometry();

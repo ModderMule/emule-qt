@@ -152,9 +152,17 @@
                         "description": "The folder of its files that is not available (disk unplugged); empty when there.",
                         "type": "string"
                     },
+                    "path": {
+                        "description": "The finished file; empty until complete.",
+                        "type": "string"
+                    },
                     "percentCompleted": {
                         "description": "0 to 100.",
                         "type": "number"
+                    },
+                    "previewFirst": {
+                        "description": "The parts a preview needs are fetched first.",
+                        "type": "boolean"
                     },
                     "remaining": {
                         "description": "Bytes left to download; 0 when complete.",
@@ -229,6 +237,21 @@
             },
             "SearchResult": {
                 "properties": {
+                    "comments": {
+                        "items": {
+                            "properties": {
+                                "comment": {
+                                    "type": "string"
+                                },
+                                "rating": {
+                                    "description": "0 none, 1 fake to 5 excellent.",
+                                    "type": "integer"
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
                     "completeSourceCount": {
                         "description": "Of those, peers with the whole file.",
                         "type": "integer"
@@ -259,6 +282,10 @@
                         "description": "Bytes.",
                         "type": "integer"
                     },
+                    "fileType": {
+                        "description": "Audio, Video, Image, Pro, Doc, Arc, Iso …; empty when unknown.",
+                        "type": "string"
+                    },
                     "firstSeen": {
                         "description": "Unix seconds; 0 = never.",
                         "type": "integer"
@@ -277,6 +304,31 @@
                         "description": "Magnet link of a torrent result, when the server sent one; else empty.",
                         "type": "string"
                     },
+                    "media": {
+                        "properties": {
+                            "album": {
+                                "type": "string"
+                            },
+                            "artist": {
+                                "type": "string"
+                            },
+                            "bitrate": {
+                                "description": "kbit/s.",
+                                "type": "integer"
+                            },
+                            "codec": {
+                                "type": "string"
+                            },
+                            "length": {
+                                "description": "Seconds.",
+                                "type": "integer"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "type": "object"
+                    },
                     "metaKind": {
                         "description": "\"torrent\", \"nzb\", \"web\" or \"container\": a release an eD2K server listed from its catalogue; POST /search/{id}/download hands it to its own queue. \"ed3k\": an ed3k file. Empty for an eD2K file.",
                         "type": "string"
@@ -287,6 +339,21 @@
                     },
                     "metaSeeders": {
                         "description": "Torrent result only: seeders the server's catalogue last counted. Omitted when unknown; the catalogue sends no zero, so absent also covers a count of 0. May be capped by the catalogue.",
+                        "type": "integer"
+                    },
+                    "names": {
+                        "description": "Other names the file is shared under, at most 10. Left out when none.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "notesSearchRunning": {
+                        "description": "A Kad comment search for it runs now. Left out otherwise.",
+                        "type": "boolean"
+                    },
+                    "rating": {
+                        "description": "Users' rating, 1 fake to 5 excellent. Left out when none.",
                         "type": "integer"
                     },
                     "seenBefore": {
@@ -528,7 +595,7 @@
                                 "additionalProperties": false,
                                 "properties": {
                                     "confirm": {
-                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "description": "Must be true; this cannot be undone.",
                                         "type": "boolean"
                                     }
                                 },
@@ -590,7 +657,7 @@
                                 "additionalProperties": false,
                                 "properties": {
                                     "confirm": {
-                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "description": "Must be true; this cannot be undone.",
                                         "type": "boolean"
                                     }
                                 },
@@ -1092,12 +1159,12 @@
                         }
                     },
                     {
-                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                        "description": "Must be true; this cannot be undone.",
                         "in": "query",
                         "name": "confirm",
                         "required": true,
                         "schema": {
-                            "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                            "description": "Must be true; this cannot be undone.",
                             "type": "boolean"
                         }
                     }
@@ -1147,7 +1214,8 @@
                 "summary": "Remove a category",
                 "tags": [
                     "Categories"
-                ]
+                ],
+                "x-mcp-tool": "category_remove"
             },
             "patch": {
                 "operationId": "categories.edit",
@@ -1252,7 +1320,8 @@
                 "summary": "Change a category",
                 "tags": [
                     "Categories"
-                ]
+                ],
+                "x-mcp-tool": "category_edit"
             }
         },
         "/api/v1/clients": {
@@ -1741,6 +1810,58 @@
                 "operationId": "downloads.list",
                 "parameters": [
                     {
+                        "description": "Only names with all these words.",
+                        "in": "query",
+                        "name": "query",
+                        "required": false,
+                        "schema": {
+                            "description": "Only names with all these words.",
+                            "maxLength": 255,
+                            "minLength": 0,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "downloading: bytes arrive now.",
+                        "in": "query",
+                        "name": "state",
+                        "required": false,
+                        "schema": {
+                            "description": "downloading: bytes arrive now.",
+                            "enum": [
+                                "downloading",
+                                "paused",
+                                "complete",
+                                "incomplete",
+                                "failed"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only this category.",
+                        "in": "query",
+                        "name": "category",
+                        "required": false,
+                        "schema": {
+                            "description": "Only this category.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "eD2K type: Video, Audio, Image, Pro, Doc, Arc, Iso.",
+                        "in": "query",
+                        "name": "fileType",
+                        "required": false,
+                        "schema": {
+                            "description": "eD2K type: Video, Audio, Image, Pro, Doc, Arc, Iso.",
+                            "maxLength": 32,
+                            "minLength": 0,
+                            "type": "string"
+                        }
+                    },
+                    {
                         "description": "Rows per page.",
                         "in": "query",
                         "name": "limit",
@@ -2065,6 +2186,10 @@
                                         "minLength": 1,
                                         "type": "string"
                                     },
+                                    "previewFirst": {
+                                        "description": "Fetch the first and last parts first.",
+                                        "type": "boolean"
+                                    },
                                     "priority": {
                                         "description": "Download priority; \"auto\" lets the core choose.",
                                         "enum": [
@@ -2124,7 +2249,7 @@
                         "description": "No such item."
                     }
                 },
-                "summary": "Rename, reprioritise or recategorise a download",
+                "summary": "Change a download's name, priority or category, or fetch its preview parts first",
                 "tags": [
                     "Downloads"
                 ],
@@ -2222,7 +2347,8 @@
                 "summary": "Move sources that are asked for another file",
                 "tags": [
                     "Downloads"
-                ]
+                ],
+                "x-mcp-tool": "download_a4af"
             }
         },
         "/api/v1/downloads/{hash}/cancel": {
@@ -2250,7 +2376,7 @@
                                 "additionalProperties": false,
                                 "properties": {
                                     "confirm": {
-                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "description": "Must be true; this cannot be undone.",
                                         "type": "boolean"
                                     }
                                 },
@@ -2963,6 +3089,46 @@
                 "operationId": "ed3k.downloads",
                 "parameters": [
                     {
+                        "description": "Only names with all these words.",
+                        "in": "query",
+                        "name": "query",
+                        "required": false,
+                        "schema": {
+                            "description": "Only names with all these words.",
+                            "maxLength": 255,
+                            "minLength": 0,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "downloading: bytes arrive now.",
+                        "in": "query",
+                        "name": "state",
+                        "required": false,
+                        "schema": {
+                            "description": "downloading: bytes arrive now.",
+                            "enum": [
+                                "downloading",
+                                "paused",
+                                "complete",
+                                "incomplete",
+                                "failed"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only this category.",
+                        "in": "query",
+                        "name": "category",
+                        "required": false,
+                        "schema": {
+                            "description": "Only this category.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    },
+                    {
                         "description": "Rows per page.",
                         "in": "query",
                         "name": "limit",
@@ -3345,7 +3511,7 @@
                                 "additionalProperties": false,
                                 "properties": {
                                     "confirm": {
-                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "description": "Must be true; this cannot be undone.",
                                         "type": "boolean"
                                     },
                                     "deleteFile": {
@@ -4227,6 +4393,46 @@
                 "operationId": "hoster.list",
                 "parameters": [
                     {
+                        "description": "Only names with all these words.",
+                        "in": "query",
+                        "name": "query",
+                        "required": false,
+                        "schema": {
+                            "description": "Only names with all these words.",
+                            "maxLength": 255,
+                            "minLength": 0,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "downloading: bytes arrive now.",
+                        "in": "query",
+                        "name": "state",
+                        "required": false,
+                        "schema": {
+                            "description": "downloading: bytes arrive now.",
+                            "enum": [
+                                "downloading",
+                                "paused",
+                                "complete",
+                                "incomplete",
+                                "failed"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only this category.",
+                        "in": "query",
+                        "name": "category",
+                        "required": false,
+                        "schema": {
+                            "description": "Only this category.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    },
+                    {
                         "description": "Rows per page.",
                         "in": "query",
                         "name": "limit",
@@ -4299,6 +4505,11 @@
                             "schema": {
                                 "additionalProperties": false,
                                 "properties": {
+                                    "category": {
+                                        "description": "Category index; 0 = none.",
+                                        "minimum": 0,
+                                        "type": "integer"
+                                    },
                                     "link": {
                                         "description": "One http(s) link.",
                                         "maxLength": 8192,
@@ -4529,7 +4740,7 @@
                                 "additionalProperties": false,
                                 "properties": {
                                     "confirm": {
-                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "description": "Must be true; this cannot be undone.",
                                         "type": "boolean"
                                     },
                                     "size": {
@@ -4760,6 +4971,92 @@
                     "Hoster"
                 ],
                 "x-mcp-tool": "hoster_open_container"
+            }
+        },
+        "/api/v1/hoster/{id}": {
+            "patch": {
+                "operationId": "hoster.edit",
+                "parameters": [
+                    {
+                        "description": "Hoster item id from GET /hoster.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "Hoster item id from GET /hoster.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "category": {
+                                        "description": "Category index; 0 = none.",
+                                        "minimum": 0,
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "category"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Set the category of a hoster download",
+                "tags": [
+                    "Hoster"
+                ],
+                "x-mcp-tool": "hoster_category"
             }
         },
         "/api/v1/hoster/{id}/preview": {
@@ -5052,7 +5349,7 @@
                                         "type": "boolean"
                                     },
                                     "confirm": {
-                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "description": "Must be true; this cannot be undone.",
                                         "type": "boolean"
                                     }
                                 },
@@ -5138,7 +5435,7 @@
                                 "additionalProperties": false,
                                 "properties": {
                                     "confirm": {
-                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "description": "Must be true; this cannot be undone.",
                                         "type": "boolean"
                                     }
                                 },
@@ -5224,7 +5521,7 @@
                                 "additionalProperties": false,
                                 "properties": {
                                     "confirm": {
-                                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                                        "description": "Must be true; this cannot be undone.",
                                         "type": "boolean"
                                     },
                                     "deleteFile": {
@@ -6732,7 +7029,7 @@
         },
         "/api/v1/kad/notes": {
             "post": {
-                "description": "They arrive over the next seconds in the file's details; notesSearchRunning there says when the search is over.",
+                "description": "They arrive over the next seconds in the file's details or its search result; notesSearchRunning there says when the search is over.",
                 "operationId": "kad.notes",
                 "requestBody": {
                     "content": {
@@ -6795,7 +7092,8 @@
                 "summary": "Ask Kad for the comments on a file",
                 "tags": [
                     "Kad"
-                ]
+                ],
+                "x-mcp-tool": "kad_notes"
             }
         },
         "/api/v1/kad/start": {
@@ -6927,6 +7225,74 @@
                 "x-mcp-tool": "kad_stop"
             }
         },
+        "/api/v1/known": {
+            "post": {
+                "description": "Hashes of eD2K (32 hex), ed3k (64 hex root) and BitTorrent (infohash: 40 hex v1, 64 hex v2; a hybrid torrent by its v1) in one list, upper or lower case. 64 hex are looked up as ed3k and v2; a prefix ed2k:, ed3k:, bt:, bt:v1: or bt:v2: names the network. One item per hash, in order. status: downloading (in the list, unfinished), shared (complete and still here), downloaded (completed before), cancelled (removed unfinished), unknown, or invalid (no such hash). network is left out where it is not certain. Removed downloads are remembered only while the options \"Remember downloaded files\" and \"Remember cancelled files\" are on; removed torrents, completed ones too, need the second. Usenet and hoster downloads have no such hash.",
+                "operationId": "transfers.known",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "hashes": {
+                                        "description": "The hashes to look up.",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "maxItems": 10000,
+                                        "minItems": 1,
+                                        "type": "array"
+                                    }
+                                },
+                                "required": [
+                                    "hashes"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    }
+                },
+                "summary": "Which hashes were downloaded or cancelled before, on any network",
+                "tags": [
+                    "Downloads"
+                ],
+                "x-mcp-tool": "known_hashes"
+            }
+        },
         "/api/v1/logs": {
             "get": {
                 "description": "The newest records of the daemon's log ring, oldest first. Pass the returned lastId as since to read only what is new.",
@@ -7012,6 +7378,441 @@
                     "Diagnostics"
                 ],
                 "x-mcp-tool": "logs_get"
+            }
+        },
+        "/api/v1/media/{kind}/{id}": {
+            "get": {
+                "description": "Of a shared file or a download as far as it is here. status: ok, noMedia or insufficientData (its start is missing; waiting: being fetched, ask again). Languages are what the file states.",
+                "operationId": "media.info",
+                "parameters": [
+                    {
+                        "description": "Network.",
+                        "in": "path",
+                        "name": "kind",
+                        "required": true,
+                        "schema": {
+                            "description": "Network.",
+                            "enum": [
+                                "ed2k",
+                                "ed3k",
+                                "torrent",
+                                "usenet",
+                                "hoster"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "eD2K hash, ed3k root, else the item's id.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K hash, ed3k root, else the item's id.",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Torrent, Usenet: file index; -1 = the largest.",
+                        "in": "query",
+                        "name": "fileIndex",
+                        "required": false,
+                        "schema": {
+                            "default": -1,
+                            "description": "Torrent, Usenet: file index; -1 = the largest.",
+                            "minimum": -1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Fetch its start first (eD2K, ed3k: with \"Enable seeking in downloads\" only).",
+                        "in": "query",
+                        "name": "fetch",
+                        "required": false,
+                        "schema": {
+                            "default": true,
+                            "description": "Fetch its start first (eD2K, ed3k: with \"Enable seeking in downloads\" only).",
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "album": {
+                                            "type": "string"
+                                        },
+                                        "artist": {
+                                            "type": "string"
+                                        },
+                                        "audio": {
+                                            "items": {
+                                                "properties": {
+                                                    "aspectRatio": {
+                                                        "type": "number"
+                                                    },
+                                                    "bitrate": {
+                                                        "description": "kbit/s.",
+                                                        "type": "integer"
+                                                    },
+                                                    "bitsPerSample": {
+                                                        "type": "integer"
+                                                    },
+                                                    "channels": {
+                                                        "type": "integer"
+                                                    },
+                                                    "codec": {
+                                                        "type": "string"
+                                                    },
+                                                    "commentary": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "default": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "forced": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "frameRate": {
+                                                        "type": "number"
+                                                    },
+                                                    "hearingImpaired": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "height": {
+                                                        "type": "integer"
+                                                    },
+                                                    "language": {
+                                                        "description": "As stored: ISO 639 (spa) or BCP 47 (es-419). Left out: not stated.",
+                                                        "type": "string"
+                                                    },
+                                                    "languageName": {
+                                                        "description": "In English.",
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "description": "The track's title.",
+                                                        "type": "string"
+                                                    },
+                                                    "sampleRate": {
+                                                        "description": "Hz.",
+                                                        "type": "integer"
+                                                    },
+                                                    "width": {
+                                                        "type": "integer"
+                                                    }
+                                                },
+                                                "type": "object"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "bitrate": {
+                                            "description": "kbit/s, all streams.",
+                                            "type": "integer"
+                                        },
+                                        "complete": {
+                                            "type": "boolean"
+                                        },
+                                        "format": {
+                                            "description": "Container.",
+                                            "type": "string"
+                                        },
+                                        "length": {
+                                            "description": "Seconds.",
+                                            "type": "integer"
+                                        },
+                                        "lengthEstimated": {
+                                            "type": "boolean"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "size": {
+                                            "description": "Bytes.",
+                                            "type": "integer"
+                                        },
+                                        "status": {
+                                            "description": "ok, noMedia or insufficientData.",
+                                            "type": "string"
+                                        },
+                                        "subtitles": {
+                                            "items": {
+                                                "properties": {
+                                                    "aspectRatio": {
+                                                        "type": "number"
+                                                    },
+                                                    "bitrate": {
+                                                        "description": "kbit/s.",
+                                                        "type": "integer"
+                                                    },
+                                                    "bitsPerSample": {
+                                                        "type": "integer"
+                                                    },
+                                                    "channels": {
+                                                        "type": "integer"
+                                                    },
+                                                    "codec": {
+                                                        "type": "string"
+                                                    },
+                                                    "commentary": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "default": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "forced": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "frameRate": {
+                                                        "type": "number"
+                                                    },
+                                                    "hearingImpaired": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "height": {
+                                                        "type": "integer"
+                                                    },
+                                                    "language": {
+                                                        "description": "As stored: ISO 639 (spa) or BCP 47 (es-419). Left out: not stated.",
+                                                        "type": "string"
+                                                    },
+                                                    "languageName": {
+                                                        "description": "In English.",
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "description": "The track's title.",
+                                                        "type": "string"
+                                                    },
+                                                    "sampleRate": {
+                                                        "description": "Hz.",
+                                                        "type": "integer"
+                                                    },
+                                                    "width": {
+                                                        "type": "integer"
+                                                    }
+                                                },
+                                                "type": "object"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "title": {
+                                            "type": "string"
+                                        },
+                                        "video": {
+                                            "items": {
+                                                "properties": {
+                                                    "aspectRatio": {
+                                                        "type": "number"
+                                                    },
+                                                    "bitrate": {
+                                                        "description": "kbit/s.",
+                                                        "type": "integer"
+                                                    },
+                                                    "bitsPerSample": {
+                                                        "type": "integer"
+                                                    },
+                                                    "channels": {
+                                                        "type": "integer"
+                                                    },
+                                                    "codec": {
+                                                        "type": "string"
+                                                    },
+                                                    "commentary": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "default": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "forced": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "frameRate": {
+                                                        "type": "number"
+                                                    },
+                                                    "hearingImpaired": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "height": {
+                                                        "type": "integer"
+                                                    },
+                                                    "language": {
+                                                        "description": "As stored: ISO 639 (spa) or BCP 47 (es-419). Left out: not stated.",
+                                                        "type": "string"
+                                                    },
+                                                    "languageName": {
+                                                        "description": "In English.",
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "description": "The track's title.",
+                                                        "type": "string"
+                                                    },
+                                                    "sampleRate": {
+                                                        "description": "Hz.",
+                                                        "type": "integer"
+                                                    },
+                                                    "width": {
+                                                        "type": "integer"
+                                                    }
+                                                },
+                                                "type": "object"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "waiting": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Media info: length, codecs, audio languages, subtitles",
+                "tags": [
+                    "Media"
+                ],
+                "x-mcp-tool": "media_info"
+            }
+        },
+        "/api/v1/move/{kind}/{id}": {
+            "post": {
+                "description": "Copied in the background. Torrents, hoster downloads and finished Usenet releases end up there; of others only the temp data moves (where they finish: their category).",
+                "operationId": "transfers.move",
+                "parameters": [
+                    {
+                        "description": "Network.",
+                        "in": "path",
+                        "name": "kind",
+                        "required": true,
+                        "schema": {
+                            "description": "Network.",
+                            "enum": [
+                                "ed2k",
+                                "ed3k",
+                                "torrent",
+                                "usenet",
+                                "hoster"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "eD2K hash, ed3k root, else the item's id.",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K hash, ed3k root, else the item's id.",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "folder": {
+                                        "description": "Existing, writable folder on the core's machine.",
+                                        "maxLength": 4096,
+                                        "minLength": 1,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "folder"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Move a download of any network to another folder",
+                "tags": [
+                    "Downloads"
+                ],
+                "x-mcp-tool": "transfer_move"
             }
         },
         "/api/v1/nat": {
@@ -7962,7 +8763,8 @@
                 "summary": "Stop a search and keep its results",
                 "tags": [
                     "Search"
-                ]
+                ],
+                "x-mcp-tool": "search_stop"
             }
         },
         "/api/v1/servers": {
@@ -8513,6 +9315,41 @@
                 "operationId": "shared.list",
                 "parameters": [
                     {
+                        "description": "Only names with all these words.",
+                        "in": "query",
+                        "name": "query",
+                        "required": false,
+                        "schema": {
+                            "description": "Only names with all these words.",
+                            "maxLength": 255,
+                            "minLength": 0,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "eD2K type: Video, Audio, Image, Pro, Doc, Arc, Iso.",
+                        "in": "query",
+                        "name": "fileType",
+                        "required": false,
+                        "schema": {
+                            "description": "eD2K type: Video, Audio, Image, Pro, Doc, Arc, Iso.",
+                            "maxLength": 32,
+                            "minLength": 0,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only this category.",
+                        "in": "query",
+                        "name": "category",
+                        "required": false,
+                        "schema": {
+                            "description": "Only this category.",
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    },
+                    {
                         "description": "Rows per page.",
                         "in": "query",
                         "name": "limit",
@@ -8928,6 +9765,92 @@
             }
         },
         "/api/v1/shared/{hash}": {
+            "delete": {
+                "description": "Unsharing keeps the file; one in an incoming folder is always shared (403).\n\nDestructive: needs `confirm: true`.",
+                "operationId": "shared.remove",
+                "parameters": [
+                    {
+                        "description": "eD2K file hash: 32 hexadecimal digits.",
+                        "in": "path",
+                        "name": "hash",
+                        "required": true,
+                        "schema": {
+                            "description": "eD2K file hash: 32 hexadecimal digits.",
+                            "maxLength": 32,
+                            "minLength": 32,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Delete it from disk.",
+                        "in": "query",
+                        "name": "deleteFile",
+                        "required": false,
+                        "schema": {
+                            "default": false,
+                            "description": "Delete it from disk.",
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "description": "Must be true; this cannot be undone.",
+                        "in": "query",
+                        "name": "confirm",
+                        "required": true,
+                        "schema": {
+                            "description": "Must be true; this cannot be undone.",
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Success"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "A parameter is missing, unknown or out of range."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "Missing or wrong API key."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "description": "No such item."
+                    }
+                },
+                "summary": "Unshare a file, or delete it from disk",
+                "tags": [
+                    "Shared files"
+                ],
+                "x-mcp-tool": "shared_remove"
+            },
             "patch": {
                 "description": "Send only the fields to change. Rename renames the file on disk.",
                 "operationId": "shared.edit",
@@ -9502,6 +10425,35 @@
                 "operationId": "usenet.list",
                 "parameters": [
                     {
+                        "description": "Only names with all these words.",
+                        "in": "query",
+                        "name": "query",
+                        "required": false,
+                        "schema": {
+                            "description": "Only names with all these words.",
+                            "maxLength": 255,
+                            "minLength": 0,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "downloading: bytes arrive now.",
+                        "in": "query",
+                        "name": "state",
+                        "required": false,
+                        "schema": {
+                            "description": "downloading: bytes arrive now.",
+                            "enum": [
+                                "downloading",
+                                "paused",
+                                "complete",
+                                "incomplete",
+                                "failed"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
                         "description": "Only this category; 0 = all.",
                         "in": "query",
                         "name": "category",
@@ -10003,12 +10955,12 @@
                         }
                     },
                     {
-                        "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                        "description": "Must be true; this cannot be undone.",
                         "in": "query",
                         "name": "confirm",
                         "required": true,
                         "schema": {
-                            "description": "Must be true. Guards against an accidental call; this cannot be undone.",
+                            "description": "Must be true; this cannot be undone.",
                             "type": "boolean"
                         }
                     }
@@ -10227,7 +11179,8 @@
                 "summary": "Change a Usenet download",
                 "tags": [
                     "Usenet"
-                ]
+                ],
+                "x-mcp-tool": "usenet_edit"
             }
         },
         "/api/v1/usenet/{id}/{action}": {
@@ -10584,6 +11537,9 @@
         },
         {
             "name": "Security"
+        },
+        {
+            "name": "Media"
         }
     ]
 }
