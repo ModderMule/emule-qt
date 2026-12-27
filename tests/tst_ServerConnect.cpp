@@ -1,6 +1,7 @@
 /// @file tst_ServerConnect.cpp
 /// @brief Tests for server/ServerConnect — connection state machine, retry, timeout.
 
+#include "net/OwnAddress.h"
 #include "TestFixtures.h"
 #include "TestHelpers.h"
 #include "app/AppContext.h"
@@ -237,6 +238,8 @@ private slots:
     void smartLowId_networkChangeKeepsLowID();
     void smartLowId_portEvidenceArmsAndRetriesHighPriority();
     void smartLowId_networkChangeEvidenceRechecks();
+    void smartLowId_startEvidenceRechecks();
+    void portEvidence_onlyFromOutside();
 
     // HighID recheck (#156)
     void recheck_opcodeGetsHighIdOnTheLiveSession();
@@ -2515,6 +2518,64 @@ void tst_ServerConnect::smartLowId_networkChangeEvidenceRechecks()
     QVERIFY(conn.notePortReachable(QStringLiteral("test")));
     QCOMPARE(recheckPortArrives(side), int(conn.loginTcpPort()));
     conn.disconnect();
+}
+
+// The first login's LowID (OS firewall prompt still open): a peer getting in asks again
+void tst_ServerConnect::smartLowId_startEvidenceRechecks()
+{
+    const bool hadLanFilter = thePrefs.filterLANIPs();
+    thePrefs.setFilterLANIPs(false);
+    const auto restoreFilter = qScopeGuard([&] { thePrefs.setFilterLANIPs(hadLanFilter); });
+
+    ServerList list;
+    ListedLoopback a(list, QStringLiteral("A"));
+    QVERIFY(a.entry);
+    ServerConnect conn(list);
+    conn.setConfig(makeSmartIdConfig());
+
+    conn.connectToAnyServer();
+    QTcpSocket* side = acceptOn(a.listener);
+    QVERIFY(side && loginArrives(side));
+    side->readAll();
+    writeIdChange(side, 0x42, SrvTcpFlag::FirewallRecheck);
+    QVERIFY(QTest::qWaitFor([&] { return conn.isConnected(); }, 5000));
+    QVERIFY(conn.isLowID());
+
+    QVERIFY(conn.notePortReachable(QStringLiteral("test")));
+    QCOMPARE(recheckPortArrives(side), int(conn.loginTcpPort()));
+    writeIdChange(side, 0x12345678, SrvTcpFlag::FirewallRecheck);
+    QVERIFY(QTest::qWaitFor([&] { return !conn.isLowID(); }, 5000));
+    conn.disconnect();
+}
+
+void tst_ServerConnect::portEvidence_onlyFromOutside()
+{
+    ServerList list;
+    ServerConnect conn(list);
+    ServerConnect* const savedConn = theApp.serverConnect;
+    const uint32 savedIp = theApp.publicIP();
+    theApp.serverConnect = &conn;
+    const auto restore = qScopeGuard([&] {
+        theApp.serverConnect = savedConn;
+        theApp.setPublicIP(savedIp);
+    });
+    const Address own = Address::fromString(QStringLiteral("8.8.4.4"));
+    theApp.setPublicIP(own.toNetworkUint32());
+
+    for (const char* ip : {"127.0.0.1", "10.0.0.5", "172.16.3.4", "192.168.1.9", "169.254.1.1",
+                           "100.64.0.7", "8.8.4.4", "2a00:1450:4001::1"}) {
+        theApp.noteInboundIPv4Peer(Address::fromString(QLatin1String(ip)));
+        QVERIFY2(!conn.portSeenOpen(), ip);
+    }
+    theApp.noteInboundIPv4Peer(Address::fromString(QStringLiteral("8.8.8.8")));
+    QVERIFY(conn.portSeenOpen());
+
+    // A LAN with public addresses (VPN LANs use 25.0.0.0/8)
+    using Subnets = QList<std::pair<QHostAddress, int>>;
+    const Subnets subnets{{QHostAddress(QStringLiteral("25.1.2.3")), 8},
+                          {QHostAddress(QStringLiteral("9.9.9.9")), 0}};   // broken mask: ignored
+    QVERIFY(OwnAddress::isInAnySubnet(QHostAddress(QStringLiteral("25.200.0.1")), subnets));
+    QVERIFY(!OwnAddress::isInAnySubnet(QHostAddress(QStringLiteral("8.8.8.8")), subnets));
 }
 
 // ---------------------------------------------------------------------------

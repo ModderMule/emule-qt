@@ -1095,9 +1095,12 @@ void Kademlia::notifyFirewallStateChange()
     if (state == m_lastFirewallState)
         return;
     const bool first = m_lastFirewallState == kFirewallStateUnknown;
+    const bool tcpOpened = !first && (m_lastFirewallState & 1) && !tcpFW;
     m_lastFirewallState = state;
     if (!first)
         emit firewallStatusChanged(tcpFW);
+    if (tcpOpened)
+        emit tcpPortOpened();
 }
 
 } // namespace eMule::kad

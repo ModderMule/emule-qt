@@ -11,6 +11,7 @@
 #include "IpcMessage.h"
 #include "prefs/Preferences.h"
 #include "controls/LocalTextBrowser.h"
+#include "utils/CountryFlags.h"
 #include "utils/DialogSizing.h"
 #include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
@@ -254,7 +255,9 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
             html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("IP:Port:")).arg(tr("Unknown"));
         else
             html += QStringLiteral("<tr><td>%1</td><td>%2:%3</td></tr>").arg(tr("IP:Port:"))
-                        .arg(ipFromEd2k(publicIP)).arg(tcpPort);
+                        .arg(argStr(CountryFlags::flagHtml(ed2k.value(QStringLiteral("publicIPCC")).toString())
+                                    + ipFromEd2k(publicIP)),
+                             argStr(tcpPort));
 
         // Client ID
         const auto clientID = ed2k.value(QStringLiteral("clientID")).toInteger();
@@ -285,8 +288,10 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
             } else {
                 v6Status = tr("Not verified, not advertised to peers");
             }
-            html += QStringLiteral("<tr><td>%1</td><td>[%2]:%3</td></tr>").arg(tr("IPv6:"))
-                        .arg(ipv6.toHtmlEscaped()).arg(tcpPort);
+            html += QStringLiteral("<tr><td>%1</td><td>%2[%3]:%4</td></tr>")
+                        .arg(tr("IPv6:"),
+                             argStr(CountryFlags::flagHtml(ed2k.value(QStringLiteral("publicIPv6CC")).toString())),
+                             argStr(ipv6.toHtmlEscaped()), argStr(tcpPort));
             html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("IPv6 Status:")).arg(v6Status);
         }
     }
@@ -402,7 +407,8 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
         const auto kadIP = kad.value(QStringLiteral("ip")).toInteger();
         const auto internPort = kad.value(QStringLiteral("internPort")).toInteger();
         html += QStringLiteral("<tr><td>%1</td><td>%2:%3</td></tr>").arg(tr("IP:Port:"))
-                    .arg(ipFromKad(kadIP)).arg(internPort);
+                    .arg(argStr(CountryFlags::flagHtml(kad.value(QStringLiteral("ipCC")).toString()) + ipFromKad(kadIP)),
+                         argStr(internPort));
 
         // ID
         html += QStringLiteral("<tr><td>%1</td><td>%2</td></tr>").arg(tr("ID:"),
@@ -518,7 +524,7 @@ QString NetworkInfoDialog::infoHtml(const QCborMap& info, bool extended, bool pr
     html += QStringLiteral("</table>");
 
     html += QStringLiteral("</body></html>");
-    return promo ? html : TextLinks::withRealHrefs(html);
+    return promo ? html : TextLinks::withRealHrefs(CountryFlags::withoutFlagHtml(html));
 }
 
 // ---------------------------------------------------------------------------
@@ -543,10 +549,9 @@ QString NetworkInfoDialog::ed3kHtml(const QCborMap& ed3k, bool compact)
     // html += fmt.row(tr("Status:"), contacts > 0 ? tr("Connected") : tr("Connecting"));
     const bool kadConnected = ed3k.value(QStringLiteral("kadConnected")).toBool();
     QString status = kadConnected ? tr("Connected") : tr("Connecting");
-    // green when reachable (router, like High ID), else orange as My Info colours eD2K
+    // green when reachable (like High ID), else orange as My Info colours eD2K; same test as the status bar
     status = QStringLiteral("<font color='%1'>%2</font>")
-                 .arg(kadConnected && ed3k.value(QStringLiteral("router")).toBool() ? QStringLiteral("green")
-                                                                                     : QStringLiteral("orange"),
+                 .arg(kadConnected && !ed3kFirewalled(ed3k) ? QStringLiteral("green") : QStringLiteral("orange"),
                       status);
     html += fmt.row(tr("Status:"), status);
     html += fmt.row(tr("UDP Port:"), QString::number(ed3k.value(QStringLiteral("udpPort")).toInteger()));
@@ -571,7 +576,8 @@ QString NetworkInfoDialog::ed3kHtml(const QCborMap& ed3k, bool compact)
     const auto family = [&](const QString& label, const QString& key, const QString& endpoint, int bit) {
         const QString ep = ed3k.value(endpoint).toString();
         const QString state = reach(ed3k.value(key).toInteger(), bit);
-        html += fmt.row(label, ep.isEmpty() ? state : QStringLiteral("%1 (%2)").arg(ep.toHtmlEscaped(), state));
+        const QString flag = CountryFlags::flagHtml(ed3k.value(QString(endpoint + QStringLiteral("CC"))).toString());
+        html += fmt.row(label, ep.isEmpty() ? state : QStringLiteral("%1%2 (%3)").arg(flag, ep.toHtmlEscaped(), state));
     };
     family(tr("IPv4:"), QStringLiteral("class4"), QStringLiteral("endpoint4"), 1);
     family(tr("IPv6:"), QStringLiteral("class6"), QStringLiteral("endpoint6"), 2);
@@ -624,6 +630,16 @@ QString NetworkInfoDialog::ed3kHtml(const QCborMap& ed3k, bool compact)
                         formatByteSize(stats.value(QStringLiteral("recordBytes")).toInteger())));
     }
     return html + fmt.close() + ed3kIndexHtml(ed3k.value(QStringLiteral("indexNodes")).toArray(), compact);
+}
+
+bool NetworkInfoDialog::ed3kFirewalled(const QCborMap& ed3k)
+{
+    const auto num = [&](QLatin1StringView key) { return ed3k.value(key).toInteger(); };
+    const qint64 class4 = num(QLatin1StringView("class4"));
+    const qint64 class6 = num(QLatin1StringView("class6"));
+    // not while a reach test runs: a cone class shows before the test can prove the port open
+    return !ed3k.value(QStringLiteral("router")).toBool() && num(QLatin1StringView("natChecking")) == 0
+        && class4 != 1 && class6 != 1 && (class4 > 1 || class6 > 1);
 }
 
 QString NetworkInfoDialog::sharedHtml(const QCborMap& shared, bool extended, bool compact)
@@ -679,9 +695,11 @@ QString NetworkInfoDialog::bitTorrentHtml(const QCborMap& bt)
     // libtorrent's vote from peers, trackers, DHT and the router (external_ip_alert)
     const QString v4 = bt.value(QStringLiteral("externalIPv4")).toString();
     const QString v6 = bt.value(QStringLiteral("externalIPv6")).toString();
-    html += row(tr("External IPv4:"), v4.isEmpty() ? tr("Unknown") : v4.toHtmlEscaped());
+    html += row(tr("External IPv4:"), v4.isEmpty() ? tr("Unknown")
+        : CountryFlags::flagHtml(bt.value(QStringLiteral("externalIPv4CC")).toString()) + v4.toHtmlEscaped());
     if (!v6.isEmpty())
-        html += row(tr("External IPv6:"), v6.toHtmlEscaped());
+        html += row(tr("External IPv6:"),
+                    CountryFlags::flagHtml(bt.value(QStringLiteral("externalIPv6CC")).toString()) + v6.toHtmlEscaped());
     html += row(tr("DHT Nodes:"), formatNumber(bt.value(QStringLiteral("dhtNodes")).toInteger()));
     html += row(tr("Torrents:"), formatNumber(bt.value(QStringLiteral("torrents")).toInteger()));
     html += QStringLiteral("</table>");

@@ -44,7 +44,7 @@ void ReachabilityWatch::tick()
     const State st = m_hooks.state();
     const time_t t = now();
 
-    // Kad UDP test passed: the mapping is live, TCP very likely too
+    // Kad UDP test passed: the mapping is live, TCP likely too but not proven
     const bool udpOpened = st.kadUdpOpen && !m_lastKadUdpOpen;
     m_lastKadUdpOpen = st.kadUdpOpen;
 
@@ -62,7 +62,7 @@ void ReachabilityWatch::tick()
                      .arg(st.ed2kLowId ? QStringLiteral("LowID") : QStringLiteral("Kad firewalled")));
     }
     if (udpOpened && st.ed2kLowId) {
-        onReachable(QStringLiteral("Kad UDP check passed"));
+        onReachable(QStringLiteral("Kad UDP check passed"), Ask::Hint);
         return;
     }
     if (m_step < int(kStepMinutes.size()) && t - m_since >= time_t(kStepMinutes[usize(m_step)]) * 60) {
@@ -71,14 +71,14 @@ void ReachabilityWatch::tick()
     }
 }
 
-void ReachabilityWatch::onReachable(const QString& source)
+void ReachabilityWatch::onReachable(const QString& source, Ask ask)
 {
     if (!m_enabled || !m_hooks.state)
         return;
     const State st = m_hooks.state();
     if (!needsWatch(st))
         return;
-    const bool server = st.ed2kLowId && m_hooks.requestHighId && m_hooks.requestHighId(source, false);
+    const bool server = st.ed2kLowId && m_hooks.requestHighId && m_hooks.requestHighId(source, ask);
     const bool kad = st.kadRunning && st.kadTcpFirewalled && recheckKad(now());
     if (server || kad)
         logInfo(QStringLiteral("Port looks reachable now (%1): rechecking %2")
@@ -99,7 +99,7 @@ void ReachabilityWatch::onMappedPortChanged(uint16 externalPort)
     reset();
     logInfo(QStringLiteral("Mapped eD2K port changed %1 -> %2").arg(previous).arg(externalPort));
     if (m_hooks.requestHighId)
-        m_hooks.requestHighId(QStringLiteral("mapped port changed"), true);
+        m_hooks.requestHighId(QStringLiteral("mapped port changed"), Ask::PortChanged);
 }
 
 // ---------------------------------------------------------------------------

@@ -218,7 +218,8 @@ public:
 
     /// Port open evidence counts this long for the smart-LowID choice.
     static constexpr qint64 kPortOpenEvidenceMs = 5 * 60 * 1000;
-    /// After a network change, evidence rechecks a LowID even without the watch pref.
+    /// After a network change or the start (OS firewall prompt, late port mapping), evidence
+    /// rechecks a LowID even without the watch pref.
     static constexpr qint64 kNetChangeWindowMs = 10 * 60 * 1000;
 
     /// Interface changed or internet came back: the port (VPN forward) may open only a
@@ -226,7 +227,7 @@ public:
     /// server's test, so it is kept (no smart-LowID bounce) and rechecked on evidence.
     void noteNetworkChanged();
     /// Something got in from outside (inbound peer, Kad, port test). Remembered for the
-    /// smart-LowID choice; with a LowID shortly after a network change it rechecks.
+    /// smart-LowID choice; with a LowID shortly after a network change or the start it rechecks.
     /// @return true when a recheck started
     bool notePortReachable(const QString& why);
     /// Port open evidence in the last kPortOpenEvidenceMs, since the last network change.
@@ -458,7 +459,7 @@ private:
     uint32 m_lastLoginServerId = 0;        ///< list entry of the last login, 0 = none
     QString m_indexLink;                   ///< setIndexLink
     uint32 m_preferredRetriedId = 0;       ///< preferred server already redialed this pass
-    qint64 m_netChangedAtMs = -1;          ///< m_elapsedTimer time; -1 = none this run
+    qint64 m_netChangedAtMs = 0;           ///< m_elapsedTimer time; the start counts as a change
     qint64 m_portOpenAtMs = -1;            ///< last port open evidence; -1 = none
 
     ServerConnectConfig m_config;

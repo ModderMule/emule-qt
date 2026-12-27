@@ -1050,38 +1050,44 @@ int main(int argc, char* argv[])
     }
 
     // One GUI per user when it starts its own core (issue #29), whatever dir it was
-    // installed to, as there is one core per user. Another --config, a portable copy,
-    // a remote or "local" core, or --new-instance each get a window of their own.
+    // installed to, as there is one core per user. Another --config or a portable copy is
+    // an instance of its own. With a remote or "local" core a plain start opens another
+    // window, but links and files go to the running one: the browser starts us per link.
     std::unique_ptr<eMule::SingleInstance> singleInstance;
-    // --core-host (connect script) never owns a core: a window of its own
+    // --core-host (connect script) never owns a core: a window of its own, which gets
+    // the links while no normal window is open
     const bool coreOverride = !cli.coreHost().isEmpty();
     // Picked in this GUI (Options, connect dialog); preferences.yml belongs to the local core
     const eMule::RemoteCore savedCore = coreOverride ? eMule::RemoteCore{} : eMule::theUiState.remoteCore();
     const bool savedRemote = !savedCore.host.isEmpty()
                              && eMule::CoreAttachment::isRemoteAddress(savedCore.host);
-    if (!cli.screenshotMode() && !cli.newInstance() && eMule::thePrefs.ipcEnabled() && !coreOverride
-        && !savedRemote && !eMule::CoreAttachment::isRemoteAddress(eMule::thePrefs.ipcListenAddress())) {
+    if (!cli.screenshotMode() && !cli.newInstance() && eMule::thePrefs.ipcEnabled()) {
         const QString ownedPath = resolveDaemonPath();
-        if (!ownedPath.isEmpty() && ownedPath != QStringLiteral("local")) {
-            const bool profile = !cli.configOverride().isEmpty()
-                                 || eMule::AppConfig::isPortableProfile();
-            singleInstance = std::make_unique<eMule::SingleInstance>(
-                profile ? QCoreApplication::applicationDirPath() : QString(),
-                profile ? configDir : QString());
-            if (!singleInstance->tryBecomePrimary()) {
-                if (singleInstance->forwardToPrimary(cli.forwardedArgs())) {
-                    eMule::logInfo(QStringLiteral("Already running for this profile, "
-                                                  "handed over to it"));
-                    return 0;
-                }
-                eMule::logWarning(QStringLiteral("Already running for this profile, "
-                                                 "but it does not answer"));
-                QMessageBox::warning(nullptr, QObject::tr("eMule Qt"),
-                    QObject::tr("eMule Qt is already running with this configuration "
-                                "but does not respond.\n\nStart it with --new-instance "
-                                "or --config <dir> to open another window."));
-                return 1;
-            }
+        const bool ownsCore = !savedRemote
+            && !eMule::CoreAttachment::isRemoteAddress(eMule::thePrefs.ipcListenAddress())
+            && !ownedPath.isEmpty() && ownedPath != QStringLiteral("local");
+        const bool profile = !cli.configOverride().isEmpty()
+                             || eMule::AppConfig::isPortableProfile();
+        singleInstance = std::make_unique<eMule::SingleInstance>(
+            profile ? QCoreApplication::applicationDirPath() : QString(),
+            profile ? configDir : QString());
+        if (coreOverride)
+            singleInstance->startScriptWindow();
+        else switch (singleInstance->start(cli.forwardedArgs(), /*ownWindow*/ !ownsCore)) {
+        case eMule::SingleInstance::Start::Run:
+            break;
+        case eMule::SingleInstance::Start::HandedOver:
+            eMule::logInfo(QStringLiteral("Already running for this profile, "
+                                          "handed over to it"));
+            return 0;
+        case eMule::SingleInstance::Start::NoAnswer:
+            eMule::logWarning(QStringLiteral("Already running for this profile, "
+                                             "but it does not answer"));
+            QMessageBox::warning(nullptr, QObject::tr("eMule Qt"),
+                QObject::tr("eMule Qt is already running with this configuration "
+                            "but does not respond.\n\nStart it with --new-instance "
+                            "or --config <dir> to open another window."));
+            return 1;
         }
     }
 

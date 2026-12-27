@@ -7,22 +7,33 @@
 /// unassessed health reading as 100% and a per-release fact quietly taken from
 /// one file when the files disagree.
 
+#include "MockCore.h"
 #include "RarFixtures.h"
 
 #include "dialogs/ArchivePreviewPage.h"
 #include "dialogs/ArchivePreviewPanel.h"
+#include "controls/UsenetQueueModel.h"
+#include "dialogs/MediaInfoDialog.h"
+#include "dialogs/MediaInfoPage.h"
+#include "dialogs/MediaInfoPanel.h"
 #include "dialogs/UsenetDetailsDialog.h"
+#include "prefs/Preferences.h"
+
+#include "app/IpcClient.h"
 
 #include <QCborArray>
 #include <QCborMap>
 #include <QComboBox>
 #include <QFile>
 #include <QLabel>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTreeWidget>
+
+#include <algorithm>
 
 using namespace eMule;
 
@@ -93,6 +104,10 @@ private slots:
     void aRarSetIsListedVolumeByVolume();
     void aSplitArchiveIsListedAcrossItsMissingPieces();
     void theArchivePreviewTabFollowsTheRelease();
+    void theMediaInfoTabIsAnAdvancedControl();
+    void theMediaInfoTabOfACompleteRelease();
+    void mediaInfoIsAskedOnlyWhileShown();
+    void mediaInfoShowsEveryTrack();
 };
 
 void tst_UsenetDetailsDialog::everyNzbFileBecomesARow()
@@ -400,6 +415,142 @@ void tst_UsenetDetailsDialog::theArchivePreviewTabFollowsTheRelease()
                                     QCborArray{QCborMap{{QStringLiteral("path"), QString()}, {QStringLiteral("size"), 0}}}}});
     QTRY_COMPARE(scanned.count(), 1);
     QVERIFY(dlg.previewPage()->panel()->needsData());
+}
+
+void tst_UsenetDetailsDialog::theMediaInfoTabIsAnAdvancedControl()
+{
+    const auto off = qScopeGuard([] { thePrefs.setShowExtControls(false); });
+    const auto indexed = [](QCborMap f, int index, bool previewable = false) {
+        f.insert(QStringLiteral("index"), index);
+        f.insert(QStringLiteral("previewable"), previewable);
+        return f;
+    };
+    QCborMap d = details({indexed(file(QStringLiteral("sample.mkv"), 10, 0, 0, 1, 0, false, {}, {}), 0),
+                          indexed(file(QStringLiteral("film.mkv"), 900, 0, 0, 1, 0, false, {}, {}), 1),
+                          indexed(file(QStringLiteral("x.rar"), 500, 0, 0, 1, 0, false, {}, {}), 2, true),
+                          indexed(file(QStringLiteral("read.nfo"), 5, 0, 0, 1, 0, false, {}, {}), 3)}, -1);
+    d.insert(QStringLiteral("archives"),
+             QCborArray{QCborMap{{QStringLiteral("index"), 2}, {QStringLiteral("name"), QStringLiteral("x.rar")}}});
+
+    thePrefs.setShowExtControls(false);
+    UsenetDetailsDialog plain(nullptr, QStringLiteral("item"), QString());
+    plain.applyDetails(d);
+    QCOMPARE(plain.tabs()->indexOf(plain.mediaPage()), -1);
+
+    thePrefs.setShowExtControls(true);
+    UsenetDetailsDialog dlg(nullptr, QStringLiteral("item"), QString());
+    dlg.applyDetails(d);
+    QVERIFY(dlg.tabs()->indexOf(dlg.mediaPage()) > 0);
+    QComboBox* files = dlg.mediaPage()->files();
+    QCOMPARE(files->count(), 3);
+    QCOMPARE(files->currentData().toInt(), 1);   // the largest
+    files->setCurrentIndex(0);
+    dlg.applyDetails(d);   // a poll keeps the choice
+    QCOMPARE(files->currentData().toInt(), 0);
+}
+
+void tst_UsenetDetailsDialog::theMediaInfoTabOfACompleteRelease()
+{
+    const auto off = qScopeGuard([] { thePrefs.setShowExtControls(false); });
+    thePrefs.setShowExtControls(true);
+    QCborMap d = details({file(QStringLiteral("x.rar"), 500, 100, 1, 1, 0, false, {}, {})}, 100);
+    d.insert(QStringLiteral("status"), int(UsenetRowStatus::Complete));
+    d.insert(QStringLiteral("publishedFiles"),
+             QCborArray{QCborMap{{QStringLiteral("name"), QStringLiteral("read.nfo")}, {QStringLiteral("size"), 9999}},
+                        QCborMap{{QStringLiteral("name"), QStringLiteral("film.mkv")}, {QStringLiteral("size"), 900}},
+                        QCborMap{{QStringLiteral("name"), QStringLiteral("sample.mkv")}, {QStringLiteral("size"), 10}}});
+    UsenetDetailsDialog dlg(nullptr, QStringLiteral("item"), QString());
+    dlg.applyDetails(d);
+    QCOMPARE(dlg.mediaPage()->files()->count(), 1);
+    QCOMPARE(dlg.mediaPage()->files()->currentText(), QStringLiteral("film.mkv"));
+    QCOMPARE(dlg.mediaPage()->files()->currentData().toInt(), -1);   // the core takes the largest
+}
+
+void tst_UsenetDetailsDialog::mediaInfoIsAskedOnlyWhileShown()
+{
+    using Ipc::IpcMsgType;
+    testing::MockCore core;
+    QVERIFY(core.listen());
+    QString status = QStringLiteral("insufficientData");
+    int refuse = 0;
+    core.onRequest = [&](const Ipc::IpcMessage& msg) {
+        if (msg.type() != IpcMsgType::GetMediaInfo)
+            return;
+        if (refuse != 0)
+            core.push(Ipc::IpcMessage::makeError(msg.seqId(), refuse, QStringLiteral("Packed")));
+        else
+            core.reply(msg, QCborMap{{QStringLiteral("status"), status}, {QStringLiteral("waiting"), true}});
+    };
+    IpcClient ipc;
+    ipc.connectToDaemon(QHostAddress(QHostAddress::LocalHost), core.port());
+    QTRY_VERIFY(ipc.isConnected());
+
+    const auto says = [](QWidget* w, const QString& text) {
+        const auto labels = w->findChildren<QLabel*>();
+        return std::ranges::any_of(labels, [&](QLabel* l) { return l->isVisible() && l->text() == text; });
+    };
+    MediaInfoPage page(&ipc, QStringLiteral("torrent"));
+    page.setSubject(QStringLiteral("bt:1"));
+    page.setFiles({{QStringLiteral("a.mkv"), 4}, {QStringLiteral("b.mkv"), 7}}, 7);
+    QTest::qWait(50);
+    QCOMPARE(core.count(IpcMsgType::GetMediaInfo), 0);   // hidden: nothing is fetched for it
+
+    page.show();
+    QTRY_VERIFY(says(&page, QStringLiteral("Waiting for the start of the file...")));
+    const auto asked = core.last(IpcMsgType::GetMediaInfo);
+    QCOMPARE(asked.fieldString(0), QStringLiteral("torrent"));
+    QCOMPARE(asked.fieldString(1), QStringLiteral("bt:1"));
+    QCOMPARE(asked.fieldInt(2), 7);
+    QVERIFY(asked.fieldBool(3));
+
+    status = QStringLiteral("noMedia");   // asked again by itself
+    QTRY_VERIFY_WITH_TIMEOUT(says(&page, QStringLiteral("No media information available.")), 6000);
+    const int final = core.count(IpcMsgType::GetMediaInfo);
+    page.hide();
+    page.show();
+    QTest::qWait(50);
+    QCOMPARE(core.count(IpcMsgType::GetMediaInfo), final);   // answered for good
+
+    refuse = 406;   // the core's own reason
+    page.files()->setCurrentIndex(0);
+    QTRY_VERIFY(says(&page, QStringLiteral("Packed")));
+    QCOMPARE(core.last(IpcMsgType::GetMediaInfo).fieldInt(2), 4);
+}
+
+void tst_UsenetDetailsDialog::mediaInfoShowsEveryTrack()
+{
+    MediaInfoDialog* dlg = new MediaInfoDialog(nullptr, QStringLiteral("hoster"), QStringLiteral("5"), QStringLiteral("film.mkv"));
+    const auto gone = qScopeGuard([dlg] { delete dlg; });
+    const auto track = [](const QString& language, const QString& name) {
+        return QCborMap{{QStringLiteral("codec"), QStringLiteral("ac3")}, {QStringLiteral("language"), language},
+                        {QStringLiteral("name"), name}, {QStringLiteral("channels"), 6},
+                        {QStringLiteral("sampleRate"), 48000}, {QStringLiteral("bitrate"), 448}};
+    };
+    QCborArray subtitles;
+    for (int i = 0; i < 30; ++i)
+        subtitles.append(QCborMap{{QStringLiteral("language"), QStringLiteral("spa")}, {QStringLiteral("codec"), QStringLiteral("subrip")},
+                                  {QStringLiteral("name"), QStringLiteral("Subtitle %1").arg(i)}});
+    dlg->show();
+    dlg->page()->apply({{QStringLiteral("status"), QStringLiteral("ok")}, {QStringLiteral("format"), QStringLiteral("Matroska")},
+                        {QStringLiteral("length"), 3725},
+                        {QStringLiteral("video"), QCborArray{QCborMap{{QStringLiteral("codec"), QStringLiteral("H.264")},
+                            {QStringLiteral("width"), 1920}, {QStringLiteral("height"), 1080}, {QStringLiteral("frameRate"), 24},
+                            {QStringLiteral("aspectRatio"), 1.778}, {QStringLiteral("bitrate"), 8000}}}},
+                        {QStringLiteral("audio"), QCborArray{track(QStringLiteral("spa"), QStringLiteral("Castellano")),
+                                                              track(QStringLiteral("eng"), QStringLiteral("Original"))}},
+                        {QStringLiteral("subtitles"), subtitles}});
+    QTest::qWait(50);
+    QString all;
+    for (const QLabel* l : dlg->findChildren<QLabel*>()) {
+        all += l->text() + u'\n';
+        if (l->isVisible() && l->wordWrap())
+            QVERIFY2(l->height() >= l->heightForWidth(l->width()), qPrintable(l->text().left(60)));   // nothing cut off
+    }
+    for (const char* text : {"Matroska", "1:02:05", "H.264", "8000 Kbit/s", "1920 x 1080", "24.00", "448 Kbit/s", "48.000 kHz",
+                             "Spanish \"Castellano\"", "English \"Original\"", "Subtitle 29"})
+        QVERIFY2(all.contains(QLatin1StringView(text)), text);
+    if (const QString out = qEnvironmentVariable("EMULE_TEST_RENDER"); !out.isEmpty())
+        QVERIFY(dlg->grab().save(out));
 }
 
 QTEST_MAIN(tst_UsenetDetailsDialog)

@@ -18,10 +18,16 @@ Restart on network / interface change and on a changed mapped TCP port.
 ## Evidence → action
 | evidence | where |
 |---|---|
-| Kad TCP open | `Kademlia::firewallStatusChanged(false)` |
-| Kad UDP check passed | `UDPFirewallTester::isOpenAndVerified()` turns true |
-| direct inbound TCP from public IPv4 | `ClientReqSocket::checkHelloFirst` → `AppContext::noteInboundIPv4Peer` (NAT-T links and the login test excluded) |
+| Kad TCP firewalled → open (2 fresh acks) | `Kademlia::tcpPortOpened` |
+| Kad UDP check passed | `UDPFirewallTester::isOpenAndVerified()` turns true. Hint only: asks the server, is not kept as TCP port evidence |
+| direct inbound TCP from outside (`AppContext::isOutsideIPv4`: public IPv4, not our own public IP, not in an attached subnet) | `ClientReqSocket::checkHelloFirst` → `AppContext::noteInboundIPv4Peer` (NAT-T links and the login test excluded) |
 | port test TCP open (IPv4 target only: open IPv6 says nothing about the HighID) | `PortTestApi::tcpVerdict(..., 4)` |
+
+A Kad TCP ack counts only from outside too, and only over a connection the peer opened (no NAT-T link,
+none we dialed).
+
+Without the pref, an inbound peer still rechecks a LowID within 10 min of the start or a network change
+(`ServerConnect::notePortReachable`): macOS holds inbound of a new binary until its firewall prompt is answered.
 
 Action: LowID → `ServerConnect::requestHighIdRecheck`; Kad firewalled → recheck (≥ 120 s apart).
 

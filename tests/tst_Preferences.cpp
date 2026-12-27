@@ -849,6 +849,24 @@ private slots:
         QCOMPARE(Preferences{}.ed3kLan(), false);
     }
 
+    // eD2K Kad's open port as proof for ed3k: default on, off through YAML and the IPC map
+    void ed3kKadOpenProof_defaultOnAndRoundTrip()
+    {
+        QCOMPARE(Preferences{}.ed3kKadOpenProof(), true);
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("kadproof.yaml"));
+        {
+            Preferences prefs;
+            QVERIFY(prefs.load(file));
+            prefs.setEd3kKadOpenProof(false);
+            QVERIFY(prefs.save());
+        }
+        Preferences prefs;
+        QVERIFY(prefs.load(file));
+        QVERIFY(!prefs.ed3kKadOpenProof());
+        QCOMPARE(prefs.toIpcMap().value(QStringLiteral("ed3kKadOpenProof")).toBool(true), false);
+    }
+
     // a server's index node: default off, through YAML and the IPC map
     void ed3kAutoIndexNode_defaultOffAndRoundTrip()
     {

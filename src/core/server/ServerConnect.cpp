@@ -1718,7 +1718,8 @@ bool ServerConnect::notePortReachable(const QString& why)
     const qint64 now = m_elapsedTimer.elapsed();
     m_portOpenAtMs = now;
     // The watch (pref) rechecks at other times; this only covers a late port after a change
-    if (!m_connected || !isLowID() || m_netChangedAtMs < 0 || now - m_netChangedAtMs > kNetChangeWindowMs)
+    // or the start: macOS holds inbound of a new binary until its firewall prompt is answered
+    if (!m_connected || !isLowID() || now - m_netChangedAtMs > kNetChangeWindowMs)
         return false;
     return requestHighIdRecheck(why);
 }

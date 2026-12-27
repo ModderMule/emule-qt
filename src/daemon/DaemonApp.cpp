@@ -63,7 +63,10 @@
 #include "webserver/ArrSearchBridge.h"
 #include "webserver/ArrWanted.h"
 #include "ipfilter/IPFilter.h"
+#include "kademlia/KadFirewallTester.h"
 #include "kademlia/KadLog.h"
+#include "kademlia/KadPrefs.h"
+#include "kademlia/Kademlia.h"
 #include "media/FfmpegLog.h"
 #include "net/BindAddress.h"
 #include "net/ClientUDPSocket.h"
@@ -617,6 +620,17 @@ bool DaemonApp::start()
             return false;
         theApp.ipFilter->logLastHit(u"ed3k datagram");
         return true;
+    });
+    // eD2K Kad's UDP check proves the shared port open for ed3k (pref ed3kKadOpenProof)
+    m_ed3kSession->setOpenProof([](const QHostAddress& ip, quint16 port) {
+        const auto* kad = kad::Kademlia::instance();
+        // checks skipped in LAN mode: "open" is assumed there, not proven
+        if (!thePrefs.ed3kKadOpenProof() || !kad || !kad->isConnected() || kad::Kademlia::shouldSkipFirewallChecks()
+            || !kad::UDPFirewallTester::isOpenAndVerified())
+            return false;
+        const auto* prefs = kad->getPrefs();
+        return prefs && ip == QHostAddress(prefs->ipAddress())
+               && port == (prefs->useExternKadPort() ? prefs->externalKadPort() : prefs->internKadPort());
     });
     // eD2K UDP takes the port of ed3k's own socket: ed3k lets go and comes back shared (§14.1)
     theApp.yieldEd3kUdpPort = [this](uint16 port) {

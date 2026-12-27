@@ -1662,6 +1662,8 @@ target_link_libraries(tst_CategoryTabBar PRIVATE
 
 emule_add_test(tst_CategoryDialog FOLDER "Gui"
     SOURCES tst_CategoryDialog.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/CountryFlags.cpp"
+            "${CMAKE_SOURCE_DIR}/resources/flags.qrc"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CategoryDialog.cpp"
             # the Add Friend dialog rides along: same shape, same dependencies

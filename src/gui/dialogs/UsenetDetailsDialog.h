@@ -18,7 +18,10 @@
 
 #include <QCborMap>
 #include "dialogs/RememberedSizeDialog.h"
+#include <QList>
 #include <QString>
+
+#include <utility>
 
 class QLabel;
 class QTabWidget;
@@ -30,7 +33,9 @@ namespace eMule {
 
 class ArchivePreviewPage;
 class IpcClient;
+class MediaInfoPage;
 class UsenetFileCheckList;
+struct UsenetItemRow;
 
 class UsenetDetailsDialog : public RememberedSizeDialog {
     Q_OBJECT
@@ -49,6 +54,7 @@ public:
     void showArchivePreview(int fileIndex);
     [[nodiscard]] QTabWidget* tabs() const { return m_tabs; }
     [[nodiscard]] ArchivePreviewPage* previewPage() const { return m_preview; }
+    [[nodiscard]] MediaInfoPage* mediaPage() const { return m_media; }
 
     enum Column {
         ColName = 0,
@@ -68,6 +74,8 @@ private:
     void buildUi();
     void showPreviewTab();
     void openFolder();
+    /// The Media Info tab's files, and the tab once there is one ("Show more controls" only).
+    void updateMediaFiles(const UsenetItemRow& row, const QList<std::pair<QString, int>>& archives);
 
     IpcClient* m_ipc = nullptr;
     QString m_itemId;
@@ -88,9 +96,10 @@ private:
     /// The Name column's boxes: which files download.
     UsenetFileCheckList* m_checks = nullptr;
 
-    /// Files, and Archive Preview once the release has an archive.
+    /// Files, Archive Preview once the release has an archive, and Media Info.
     QTabWidget* m_tabs = nullptr;
     ArchivePreviewPage* m_preview = nullptr;
+    MediaInfoPage* m_media = nullptr;
 
     QTimer* m_poll = nullptr;
 };

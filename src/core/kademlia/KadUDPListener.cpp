@@ -2097,6 +2097,12 @@ void KademliaUDPListener::process_KADEMLIA_FIREWALLED_RES(const uint8* data, uin
 
 void KademliaUDPListener::process_KADEMLIA_FIREWALLED_ACK_RES(uint32 /*len*/, uint32 ip)
 {
+    // Not MFC: a node on our LAN got to us without the router
+    if (!theApp.isOutsideIPv4(Address::fromHostOrder(ip))) {
+        logKad(QStringLiteral("Kad: FIREWALLED_ACK_RES from %1 ignored, not from outside").arg(ipToString(ip)));
+        return;
+    }
+
     // Only a node we asked may vouch for us, and only once: two forged datagrams
     // would otherwise make a firewalled node publish itself as reachable.
     if (!theApp.clientList || !theApp.clientList->takeKadFirewallAck(htonl(ip))) {

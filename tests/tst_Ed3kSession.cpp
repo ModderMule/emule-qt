@@ -28,6 +28,7 @@ private slots:
     void keyFileCreatedOnceAndReused();
     void twoNodesFindEachOther();
     void sharedSocketCarriesBothProtocols();
+    void openProofOnlyOnTheSharedSocket();
     void peerFilterDropsBothWays();
     void derivedUserHashIsTheNodes();
     void staleDerivedUserHashDerivedAgain();
@@ -155,6 +156,49 @@ void tst_Ed3kSession::sharedSocketCarriesBothProtocols()
     a.stop();
     QVERIFY(shared.isBound());
     b.stop();
+}
+
+// eD2K Kad's open port counts for ed3k on eD2K's socket only, and goes with it
+void tst_Ed3kSession::openProofOnlyOnTheSharedSocket()
+{
+    QTemporaryDir da, db;
+    QVERIFY(da.isValid() && db.isValid());
+    UdpSocketSet shared(QStringLiteral("eD2K UDP"));
+    QVERIFY(shared.bindTo({QHostAddress(QHostAddress::LocalHost)}, 0));
+    Ed3kSession a, own;
+    bool open = true;
+    QList<quint16> asked;
+    a.setOpenProof([&](const QHostAddress& ip, quint16 port) {
+        asked.append(port);
+        return open && ip == QHostAddress(QHostAddress::LocalHost);
+    });
+    bool ownAsked = false;
+    own.setOpenProof([&ownAsked](const QHostAddress&, quint16) { return ownAsked = true; });
+    Ed3kSettings sa = loopback(da.path());
+    sa.forceOpen = false;
+    sa.udpPort = shared.localPort();
+    sa.sharedSocket = &shared;
+    QVERIFY(a.start(sa));
+    Ed3kSettings so = loopback(db.path());
+    so.forceOpen = false;
+    QVERIFY(own.start(so));
+    // loopback is adopted at creation, without the event a reported endpoint comes with
+    for (Ed3kSession* s : {&a, &own}) {
+        s->post([&](::ed3k::Engine& e, ::ed3k::Now now) {
+            QVERIFY(e.setLocalAddr(now, 4, std::nullopt).has_value());
+            QVERIFY(e.setLocalAddr(now, 4, ::ed3k::Address::v4(127, 0, 0, 1, s->udpPort())).has_value());
+        });
+    }
+    QTRY_VERIFY(!a.status().endpoint4.isEmpty() && !own.status().endpoint4.isEmpty());
+    QVERIFY(!a.status().router);
+    QTRY_VERIFY_WITH_TIMEOUT(a.status().router, 12000);
+    QCOMPARE(a.status().class4, 1u);
+    QCOMPARE(asked.constFirst(), shared.localPort());
+    QVERIFY(!own.status().router && !ownAsked);
+    open = false;
+    QTRY_VERIFY_WITH_TIMEOUT(!a.status().router, 12000);
+    a.stop();
+    own.stop();
 }
 
 // #177: the app's IP filter on ed3k: nothing from or to a filtered address

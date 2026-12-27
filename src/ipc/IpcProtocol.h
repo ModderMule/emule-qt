@@ -1325,6 +1325,11 @@ enum class IpcMsgType : int {
     /// folder, a client on the core's disk (error 412: no such folder there); on: each file for
     /// ReadStream(id) as CreateArchivePreview's
     ExtractArchive          = 1239,
+    /// [kind, id, fileIndex (-1: the largest), fetch: bool] -> [ok, the body of REST GET
+    /// /api/v1/media/{kind}/{id}: {name, size, complete, status (ok, noMedia, insufficientData),
+    /// waiting, format, length, video, audio, subtitles: [MediaTrack::toCbor without type]}] or
+    /// error (406: why it can't be read). kind: as above, or "hoster". IpcClientHandler.cpp
+    GetMediaInfo            = 1275,
 
     // -- ed3k set options (Ed3kSetsBridge.cpp; the rest of the sets at 1110-1119)
     /// [id, exts ([ext]; null: back to the author's or the default)] -> [ok] — the file types a

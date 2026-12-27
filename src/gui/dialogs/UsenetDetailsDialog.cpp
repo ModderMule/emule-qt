@@ -29,6 +29,8 @@
 
 #include "dialogs/ArchiveContentsDialog.h"
 #include "dialogs/ArchivePreviewPage.h"
+#include "dialogs/MediaInfoPage.h"
+#include "utils/FileTypeNames.h"
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -42,6 +44,8 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include "utils/DateTimeFormat.h"
+
+#include <algorithm>
 
 namespace eMule {
 
@@ -263,6 +267,7 @@ void UsenetDetailsDialog::applyDetails(const QCborMap& details)
     m_preview->setFiles(archives);
     if (!archives.isEmpty())
         showPreviewTab();
+    updateMediaFiles(row, archives);
 }
 
 void UsenetDetailsDialog::showArchivePreview(int fileIndex)
@@ -403,6 +408,9 @@ void UsenetDetailsDialog::buildUi()
     m_preview = new ArchivePreviewPage(m_ipc, QStringLiteral("usenet"), this);
     m_preview->setSubject(m_itemId);
     m_preview->hide();   // until the release has an archive
+    m_media = new MediaInfoPage(m_ipc, QStringLiteral("usenet"), this);
+    m_media->setSubject(m_itemId);
+    m_media->hide();   // until a video or audio file is known
     m_tabs = new QTabWidget(this);
     m_tabs->setDocumentMode(true);
     m_tabs->setTabBarAutoHide(true);
@@ -449,7 +457,49 @@ void UsenetDetailsDialog::openFolder()
 void UsenetDetailsDialog::showPreviewTab()
 {
     if (m_tabs->indexOf(m_preview) < 0)
-        m_tabs->addTab(m_preview, menuIcon("ArchivePreview.ico"), tr("Archive Preview"));
+        m_tabs->insertTab(1, m_preview, menuIcon("ArchivePreview.ico"), tr("Archive Preview"));
+}
+
+void UsenetDetailsDialog::updateMediaFiles(const UsenetItemRow& row, const QList<std::pair<QString, int>>& archives)
+{
+    if (!thePrefs.showExtControls())
+        return;
+    const bool complete = row.status == UsenetRowStatus::Complete;
+    QList<std::pair<QString, int>> media;
+    int largest = -1;
+    qint64 largestSize = -1;
+    for (const UsenetFileRow& f : row.files) {
+        // complete: only what is still there on its own
+        if (f.skipped || f.isPar2 || !isPlayableMedia(f.name) || (complete && f.finalPath.isEmpty()))
+            continue;
+        media.append({f.name, f.index});
+        if (f.size > largestSize) {
+            largestSize = f.size;
+            largest = f.index;
+        }
+    }
+    if (media.isEmpty() && complete) {
+        // unpacked, the volumes are gone: the core takes the largest result
+        const UsenetPublishedFile* best = nullptr;
+        for (const UsenetPublishedFile& f : row.publishedFiles)
+            if (isPlayableMedia(f.name) && (!best || f.size > best->size))
+                best = &f;
+        if (best)
+            media.append({best->name, -1});
+    } else if (!complete) {
+        // a video in a stored archive, by the set's first volume
+        for (const auto& [name, index] : archives) {
+            const auto f = std::ranges::find(row.files, index, &UsenetFileRow::index);
+            if (f == row.files.end() || !f->previewable)
+                continue;
+            media.append({name, index});
+            if (largest < 0)
+                largest = index;
+        }
+    }
+    m_media->setFiles(media, largest);
+    if (m_media->hasFiles() && m_tabs->indexOf(m_media) < 0)
+        m_tabs->addTab(m_media, menuIcon("MediaInfo.ico"), tr("Media Info"));
 }
 
 } // namespace eMule

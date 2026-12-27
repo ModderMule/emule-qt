@@ -283,8 +283,11 @@ struct AppContext {
     /// An incoming connection from @p peer completed its hello over IPv6. Proves we are
     /// reachable unless the peer sits in one of our own /64s (LAN, no router in between).
     void noteInboundIPv6Peer(const Address& peer);
-    /// Same over IPv4 (#156): a public peer dialed us directly, so our port is open.
+    /// Same over IPv4 (#156): a peer from outside dialed us directly, so our port is open.
     void noteInboundIPv4Peer(const Address& peer);
+    /// @p peer reaches us only through the internet: public IPv4, not our own public IP
+    /// (NAT loopback) and not in a subnet we are attached to.
+    [[nodiscard]] bool isOutsideIPv4(const Address& peer) const;
     /// A UPnP/PCP IPv6 pinhole for our eD2K TCP port for @p internal was opened (ok) or lost.
     void noteIPv6Pinhole(const Address& internal, bool ok);
     /// Forget the reachability verdict (tests, network change).

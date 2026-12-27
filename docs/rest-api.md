@@ -167,6 +167,9 @@ items, for eD2K and ed3k while "Enable seeking in downloads" is on and the downl
 - `404` no such item, `406` a file that cannot be read in place (packed or compressed archive,
   not selected for download), `503` the network is off.
 
+The GUI shows the same on the Media Info tab of a torrent's and a Usenet release's details and under
+*Media Info...* in the Hoster menu, with "Show more controls" on.
+
 Before downloading there is only what others say: a search result's `media`, `names`, `comments`
 and `rating` (see below).
 

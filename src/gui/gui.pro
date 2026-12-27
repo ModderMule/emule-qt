@@ -152,6 +152,8 @@ SOURCES += \
     dialogs/Ed3kHosterUploadPage.cpp \
     dialogs/CategoryDialog.cpp \
     dialogs/ArchivePreviewPage.cpp \
+    dialogs/MediaInfoDialog.cpp \
+    dialogs/MediaInfoPage.cpp \
     dialogs/ArchivePreviewLoader.cpp \
     dialogs/ArchivePreviewPanel.cpp \
     dialogs/ClientDetailDialog.cpp \
@@ -328,6 +330,8 @@ HEADERS += \
     dialogs/Ed3kHosterUploadPage.h \
     dialogs/CategoryDialog.h \
     dialogs/ArchivePreviewPage.h \
+    dialogs/MediaInfoDialog.h \
+    dialogs/MediaInfoPage.h \
     dialogs/ArchivePreviewLoader.h \
     dialogs/ArchivePreviewPanel.h \
     dialogs/ClientDetailDialog.h \

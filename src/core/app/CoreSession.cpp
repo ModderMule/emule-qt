@@ -2019,13 +2019,14 @@ void CoreSession::initReachabilityWatch()
         kad::Kademlia* kad = kad::Kademlia::instance();
         return kad && kad->recheckFirewalled() == kad::RecheckFirewallResult::Started;
     };
-    hooks.requestHighId = [](const QString& why, bool portChanged) {
+    hooks.requestHighId = [](const QString& why, ReachabilityWatch::Ask ask) {
         ServerConnect* sc = theApp.serverConnect;
         if (!sc)
             return false;
-        if (!portChanged && sc->notePortReachable(why))
+        // a hint only asks: noted as evidence it could bounce us off a server
+        if (ask == ReachabilityWatch::Ask::PortOpen && sc->notePortReachable(why))
             return true;
-        return sc->requestHighIdRecheck(why, portChanged);
+        return sc->requestHighIdRecheck(why, ask == ReachabilityWatch::Ask::PortChanged);
     };
     hooks.portTest = m_reachPortTest;
     m_reachWatch->setHooks(std::move(hooks));
@@ -2041,13 +2042,14 @@ void CoreSession::initReachabilityWatch()
     }
     if (m_kademlia) {
         connect(m_kademlia.get(), &kad::Kademlia::firewallStatusChanged, this,
-                [this, noteReachable](bool tcpFirewalled) {
-                    if (tcpFirewalled)
-                        return;
-                    noteReachable();
-                    if (m_reachWatch)
-                        m_reachWatch->onReachable(QStringLiteral("Kad TCP firewall check"));
+                [noteReachable](bool tcpFirewalled) {
+                    if (!tcpFirewalled)
+                        noteReachable();
                 });
+        connect(m_kademlia.get(), &kad::Kademlia::tcpPortOpened, this, [this] {
+            if (m_reachWatch)
+                m_reachWatch->onReachable(QStringLiteral("Kad TCP firewall check"));
+        });
     }
 }
 

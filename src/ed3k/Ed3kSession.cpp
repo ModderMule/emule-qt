@@ -112,6 +112,7 @@ Ed3kSession::Ed3kSession(QObject* parent)
     connect(&m_pinTimer, &QTimer::timeout, this, [this] {
         followIPv6Pin();
         followHostAddresses();
+        followOpenProof();
         pump();
     });
     m_badSaveTimer.setSingleShot(true);
@@ -338,8 +339,9 @@ bool Ed3kSession::start(const Ed3kSettings& settings)
 
     if (m_ownSocket)
         connect(m_ownSocket.get(), &UdpSocketSet::readyRead, this, &Ed3kSession::onReadyRead);
-    // the pin (v6) and host address moves (both families) under a wildcard
-    if (settings.bindAddress == QHostAddress::Any || settings.bindAddress == QHostAddress::AnyIPv4
+    // the pin (v6) and host address moves (both families) under a wildcard; the open port
+    // proof with any bind
+    if (settings.sharedSocket || settings.bindAddress == QHostAddress::Any || settings.bindAddress == QHostAddress::AnyIPv4
         || settings.bindAddress == QHostAddress::AnyIPv6)
         m_pinTimer.start();
     m_clockSaved.clear();   // another profile dir may be in use
@@ -394,6 +396,7 @@ void Ed3kSession::stop()
     m_gwServing = false;
     m_port = 0;
     m_endpoint4.clear();
+    m_endpoint4Addr.reset();
     m_endpoint6.clear();
     for (QStringList* l : {&m_relays4, &m_relays6, &m_relayIds4, &m_relayIds6})
         l->clear();
@@ -1092,6 +1095,8 @@ void Ed3kSession::dispatch(ffi::Event& ev, ffi::KeyKind key)
     } else if (const auto* ep = std::get_if<e::Endpoint>(&ev)) {
         const QString text = ep->endpoint ? endpointText(*ep->endpoint) : QString();
         (ep->family == 6 ? m_endpoint6 : m_endpoint4) = text;
+        if (ep->family != 6)
+            m_endpoint4Addr = ep->endpoint;
         logEd3kDebug([&]() -> QString { return QStringLiteral("ed3k: IPv%1 endpoint %2").arg(ep->family)
                             .arg(text.isEmpty() ? QStringLiteral("none") : text); });
         emit statusChanged();
@@ -1652,6 +1657,17 @@ void Ed3kSession::followHostAddresses()
     }
 }
 
+void Ed3kSession::followOpenProof()
+{
+    if (!m_engine || !m_openProof)
+        return;
+    // told every time: the engine drops it when the endpoint changes, the same value is nothing
+    const bool open = m_settings.sharedSocket && m_endpoint4Addr
+                      && m_openProof(toQHostAddress(*m_endpoint4Addr), m_endpoint4Addr->port);
+    if (auto ok = m_engine->setProvenOpen(now(), 4, open); !ok)
+        logEd3kWarning(QStringLiteral("ed3k: open port proof not taken (error %1)").arg(errorName(ok.error())));
+}
+
 void Ed3kSession::writeDatagram(const char* data, qint64 len, const ffi::Address& to)
 {
     if (!m_socket)
@@ -1728,6 +1744,7 @@ void Ed3kSession::die(ffi::Error error)
     m_gwServing = false;
     m_port = 0;
     m_endpoint4.clear();
+    m_endpoint4Addr.reset();
     m_endpoint6.clear();
     for (QStringList* l : {&m_relays4, &m_relays6, &m_relayIds4, &m_relayIds6})
         l->clear();

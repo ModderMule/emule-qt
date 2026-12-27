@@ -1027,11 +1027,7 @@ void MainWindow::setEd3kStatus(const QCborMap& status)
     const qint64 class4 = status.value(QStringLiteral("class4")).toInteger();
     const qint64 class6 = status.value(QStringLiteral("class6")).toInteger();
     const bool router = status.value(QStringLiteral("router")).toBool();
-    // behind NAT on every family it knows of, and no router duty; not while a reach test
-    // still runs: a cone class shows before the test can prove the port open
-    const bool natChecking = status.value(QStringLiteral("natChecking")).toInteger() != 0;
-    const bool firewalled = !router && !natChecking && class4 != 1 && class6 != 1
-        && (class4 > 1 || class6 > 1);
+    const bool firewalled = NetworkInfoDialog::ed3kFirewalled(status);
     // Pane shows the full state where it fits, else the network name; colour carries the state
     QString state;
     // if (contacts > 0 && !firewalled) {

@@ -157,6 +157,7 @@ private:
     void handleHandshake(const Ipc::IpcMessage& msg);
     void handleGetDownloads(const Ipc::IpcMessage& msg);
     void handleGetDownload(const Ipc::IpcMessage& msg);
+    void handleGetMediaInfo(const Ipc::IpcMessage& msg);
     void handlePauseDownload(const Ipc::IpcMessage& msg);
     void handleResumeDownload(const Ipc::IpcMessage& msg);
     void handleCancelDownload(const Ipc::IpcMessage& msg);

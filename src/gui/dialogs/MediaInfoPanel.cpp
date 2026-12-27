@@ -58,145 +58,11 @@ void MediaInfoPanel::setFile(const QString& filePath, int64_t /*fileSize*/)
                     return;
 
                 if (!result) {
-                    m_infoWidget->hide();
-                    m_noInfoLabel->setText(tr("No media information available."));
-                    m_noInfoLabel->show();
+                    showMessage(tr("No media information available."));
                     return;
                 }
 
-                const MediaInfo& mi = *result;
-
-                // --- General ---
-                QString fmt = mi.fileFormat;
-                if (!mi.mimeType.isEmpty()) {
-                    if (!fmt.isEmpty())
-                        fmt += QStringLiteral("; MIME type=");
-                    fmt += mi.mimeType;
-                }
-                m_formatValue->setText(fmt.isEmpty() ? QStringLiteral("-") : fmt);
-
-                if (mi.lengthSec > 0.0) {
-                    auto totalSec = static_cast<int>(mi.lengthSec + 0.5);
-                    int h = totalSec / 3600;
-                    int m = (totalSec % 3600) / 60;
-                    int s = totalSec % 60;
-                    QString len;
-                    if (h > 0)
-                        len = QStringLiteral("%1:%2:%3")
-                                  .arg(h)
-                                  .arg(m, 2, 10, QLatin1Char('0'))
-                                  .arg(s, 2, 10, QLatin1Char('0'));
-                    else
-                        len = QStringLiteral("%1:%2")
-                                  .arg(m)
-                                  .arg(s, 2, 10, QLatin1Char('0'));
-                    if (mi.lengthEstimated)
-                        len += QStringLiteral(" (%1)").arg(tr("estimated"));
-                    m_lengthValue->setText(len);
-                } else {
-                    m_lengthValue->setText(QStringLiteral("-"));
-                }
-
-                // --- Video ---
-                if (mi.videoStreamCount > 0) {
-                    // Codec
-                    QString vc = mi.video.codecName;
-                    if (vc.isEmpty() && mi.video.codecTag != 0)
-                        vc = videoFormatName(mi.video.codecTag);
-                    m_vCodecValue->setText(vc.isEmpty() ? QStringLiteral("-") : vc);
-
-                    // Bitrate
-                    if (mi.video.bitRate > 0) {
-                        uint32_t kbps = (mi.video.bitRate + 500) / 1000;
-                        m_vBitrateValue->setText(QStringLiteral("%1 Kbit/s").arg(kbps));
-                    } else {
-                        m_vBitrateValue->setText(QStringLiteral("-"));
-                    }
-
-                    // Resolution
-                    if (mi.video.width > 0 && mi.video.height > 0)
-                        m_vResValue->setText(QStringLiteral("%1 x %2").arg(mi.video.width).arg(mi.video.height));
-                    else
-                        m_vResValue->setText(QStringLiteral("-"));
-
-                    // Aspect Ratio
-                    if (mi.video.aspectRatio > 0.0) {
-                        QString ar = QStringLiteral("%1").arg(mi.video.aspectRatio, 0, 'f', 3);
-                        const QString known = knownAspectRatioString(mi.video.aspectRatio);
-                        if (!known.isEmpty())
-                            ar += QStringLiteral("  (%1)").arg(known);
-                        m_vAspectValue->setText(ar);
-                    } else {
-                        m_vAspectValue->setText(QStringLiteral("-"));
-                    }
-
-                    // FPS
-                    if (mi.video.frameRate > 0.0)
-                        m_vFpsValue->setText(QStringLiteral("%1").arg(mi.video.frameRate, 0, 'f', 2));
-                    else
-                        m_vFpsValue->setText(QStringLiteral("-"));
-                } else {
-                    m_vCodecValue->setText(QStringLiteral("-"));
-                    m_vBitrateValue->setText(QStringLiteral("-"));
-                    m_vResValue->setText(QStringLiteral("-"));
-                    m_vAspectValue->setText(QStringLiteral("-"));
-                    m_vFpsValue->setText(QStringLiteral("-"));
-                }
-
-                // --- Audio ---
-                if (mi.audioStreamCount > 0) {
-                    // Codec
-                    QString ac = mi.audio.codecName;
-                    if (ac.isEmpty() && mi.audio.formatTag != 0)
-                        ac = audioFormatName(mi.audio.formatTag);
-                    m_aCodecValue->setText(ac.isEmpty() ? QStringLiteral("-") : ac);
-
-                    // Bitrate
-                    if (mi.audio.avgBytesPerSec > 0) {
-                        uint32_t kbps = static_cast<uint32_t>((static_cast<uint64_t>(mi.audio.avgBytesPerSec) * 16 + 1000) / 2000);
-                        m_aBitrateValue->setText(QStringLiteral("%1 Kbit/s").arg(kbps));
-                    } else {
-                        m_aBitrateValue->setText(QStringLiteral("-"));
-                    }
-
-                    // Channels
-                    if (mi.audio.channels > 0) {
-                        switch (mi.audio.channels) {
-                        case 1: m_aChannelsValue->setText(QStringLiteral("1 (Mono)")); break;
-                        case 2: m_aChannelsValue->setText(QStringLiteral("2 (Stereo)")); break;
-                        case 5: m_aChannelsValue->setText(QStringLiteral("5.1 (Surround)")); break;
-                        default: m_aChannelsValue->setText(QString::number(mi.audio.channels)); break;
-                        }
-                    } else {
-                        m_aChannelsValue->setText(QStringLiteral("-"));
-                    }
-
-                    // Sample Rate
-                    if (mi.audio.sampleRate > 0)
-                        m_aSampleValue->setText(QStringLiteral("%1 kHz").arg(mi.audio.sampleRate / 1000.0, 0, 'f', 3));
-                    else
-                        m_aSampleValue->setText(QStringLiteral("-"));
-
-                    // Language
-                    m_aLanguageValue->setText(mi.audio.language.isEmpty() ? QStringLiteral("-")
-                                                                           : mediaLanguageName(mi.audio.language));
-                } else {
-                    m_aCodecValue->setText(QStringLiteral("-"));
-                    m_aBitrateValue->setText(QStringLiteral("-"));
-                    m_aChannelsValue->setText(QStringLiteral("-"));
-                    m_aSampleValue->setText(QStringLiteral("-"));
-                    m_aLanguageValue->setText(QStringLiteral("-"));
-                }
-
-                // --- Tracks ---
-                const QString audio = mediaTracksText(mi.tracks, MediaTrack::Kind::Audio, QStringLiteral("\n"));
-                const QString subtitles = mediaTracksText(mi.tracks, MediaTrack::Kind::Subtitle, QStringLiteral("; "));
-                m_audioTracks->setText(audio.isEmpty() ? QStringLiteral("-") : audio);
-                m_subtitles->setText(subtitles.isEmpty() ? QStringLiteral("-") : subtitles);
-                m_tracksBox->setVisible(!audio.isEmpty() || !subtitles.isEmpty());
-
-                m_noInfoLabel->hide();
-                m_infoWidget->show();
+                showInfo(*result);
             });
 
     watcher->setFuture(QtConcurrent::run([filePath]() -> std::optional<MediaInfo> {
@@ -205,6 +71,148 @@ void MediaInfoPanel::setFile(const QString& filePath, int64_t /*fileSize*/)
             return std::nullopt;
         return info;
     }));
+}
+
+void MediaInfoPanel::showInfo(const MediaInfo& mi)
+{
+    // --- General ---
+    QString fmt = mi.fileFormat;
+    if (!mi.mimeType.isEmpty()) {
+        if (!fmt.isEmpty())
+            fmt += QStringLiteral("; MIME type=");
+        fmt += mi.mimeType;
+    }
+    m_formatValue->setText(fmt.isEmpty() ? QStringLiteral("-") : fmt);
+
+    if (mi.lengthSec > 0.0) {
+        auto totalSec = static_cast<int>(mi.lengthSec + 0.5);
+        int h = totalSec / 3600;
+        int m = (totalSec % 3600) / 60;
+        int s = totalSec % 60;
+        QString len;
+        if (h > 0)
+            len = QStringLiteral("%1:%2:%3")
+                      .arg(h)
+                      .arg(m, 2, 10, QLatin1Char('0'))
+                      .arg(s, 2, 10, QLatin1Char('0'));
+        else
+            len = QStringLiteral("%1:%2")
+                      .arg(m)
+                      .arg(s, 2, 10, QLatin1Char('0'));
+        if (mi.lengthEstimated)
+            len += QStringLiteral(" (%1)").arg(tr("estimated"));
+        m_lengthValue->setText(len);
+    } else {
+        m_lengthValue->setText(QStringLiteral("-"));
+    }
+
+    // --- Video ---
+    if (mi.videoStreamCount > 0) {
+        // Codec
+        QString vc = mi.video.codecName;
+        if (vc.isEmpty() && mi.video.codecTag != 0)
+            vc = videoFormatName(mi.video.codecTag);
+        m_vCodecValue->setText(vc.isEmpty() ? QStringLiteral("-") : vc);
+
+        // Bitrate
+        if (mi.video.bitRate > 0) {
+            uint32_t kbps = (mi.video.bitRate + 500) / 1000;
+            m_vBitrateValue->setText(QStringLiteral("%1 Kbit/s").arg(kbps));
+        } else {
+            m_vBitrateValue->setText(QStringLiteral("-"));
+        }
+
+        // Resolution
+        if (mi.video.width > 0 && mi.video.height > 0)
+            m_vResValue->setText(QStringLiteral("%1 x %2").arg(mi.video.width).arg(mi.video.height));
+        else
+            m_vResValue->setText(QStringLiteral("-"));
+
+        // Aspect Ratio
+        if (mi.video.aspectRatio > 0.0) {
+            QString ar = QStringLiteral("%1").arg(mi.video.aspectRatio, 0, 'f', 3);
+            const QString known = knownAspectRatioString(mi.video.aspectRatio);
+            if (!known.isEmpty())
+                ar += QStringLiteral("  (%1)").arg(known);
+            m_vAspectValue->setText(ar);
+        } else {
+            m_vAspectValue->setText(QStringLiteral("-"));
+        }
+
+        // FPS
+        if (mi.video.frameRate > 0.0)
+            m_vFpsValue->setText(QStringLiteral("%1").arg(mi.video.frameRate, 0, 'f', 2));
+        else
+            m_vFpsValue->setText(QStringLiteral("-"));
+    } else {
+        m_vCodecValue->setText(QStringLiteral("-"));
+        m_vBitrateValue->setText(QStringLiteral("-"));
+        m_vResValue->setText(QStringLiteral("-"));
+        m_vAspectValue->setText(QStringLiteral("-"));
+        m_vFpsValue->setText(QStringLiteral("-"));
+    }
+
+    // --- Audio ---
+    if (mi.audioStreamCount > 0) {
+        // Codec
+        QString ac = mi.audio.codecName;
+        if (ac.isEmpty() && mi.audio.formatTag != 0)
+            ac = audioFormatName(mi.audio.formatTag);
+        m_aCodecValue->setText(ac.isEmpty() ? QStringLiteral("-") : ac);
+
+        // Bitrate
+        if (mi.audio.avgBytesPerSec > 0) {
+            uint32_t kbps = static_cast<uint32_t>((static_cast<uint64_t>(mi.audio.avgBytesPerSec) * 16 + 1000) / 2000);
+            m_aBitrateValue->setText(QStringLiteral("%1 Kbit/s").arg(kbps));
+        } else {
+            m_aBitrateValue->setText(QStringLiteral("-"));
+        }
+
+        // Channels
+        if (mi.audio.channels > 0) {
+            switch (mi.audio.channels) {
+            case 1: m_aChannelsValue->setText(QStringLiteral("1 (Mono)")); break;
+            case 2: m_aChannelsValue->setText(QStringLiteral("2 (Stereo)")); break;
+            case 5: m_aChannelsValue->setText(QStringLiteral("5.1 (Surround)")); break;
+            default: m_aChannelsValue->setText(QString::number(mi.audio.channels)); break;
+            }
+        } else {
+            m_aChannelsValue->setText(QStringLiteral("-"));
+        }
+
+        // Sample Rate
+        if (mi.audio.sampleRate > 0)
+            m_aSampleValue->setText(QStringLiteral("%1 kHz").arg(mi.audio.sampleRate / 1000.0, 0, 'f', 3));
+        else
+            m_aSampleValue->setText(QStringLiteral("-"));
+
+        // Language
+        m_aLanguageValue->setText(mi.audio.language.isEmpty() ? QStringLiteral("-")
+                                                               : mediaLanguageName(mi.audio.language));
+    } else {
+        m_aCodecValue->setText(QStringLiteral("-"));
+        m_aBitrateValue->setText(QStringLiteral("-"));
+        m_aChannelsValue->setText(QStringLiteral("-"));
+        m_aSampleValue->setText(QStringLiteral("-"));
+        m_aLanguageValue->setText(QStringLiteral("-"));
+    }
+
+    // --- Tracks ---
+    const QString audio = mediaTracksText(mi.tracks, MediaTrack::Kind::Audio, QStringLiteral("\n"));
+    const QString subtitles = mediaTracksText(mi.tracks, MediaTrack::Kind::Subtitle, QStringLiteral("; "));
+    m_audioTracks->setText(audio.isEmpty() ? QStringLiteral("-") : audio);
+    m_subtitles->setText(subtitles.isEmpty() ? QStringLiteral("-") : subtitles);
+    m_tracksBox->setVisible(!audio.isEmpty() || !subtitles.isEmpty());
+
+    m_noInfoLabel->hide();
+    m_infoWidget->show();
+}
+
+void MediaInfoPanel::showMessage(const QString& text)
+{
+    m_infoWidget->hide();
+    m_noInfoLabel->setText(text);
+    m_noInfoLabel->show();
 }
 
 void MediaInfoPanel::clear()
@@ -250,6 +258,7 @@ void MediaInfoPanel::buildUi()
     // "No info" label (hidden by default)
     m_noInfoLabel = new QLabel(tr("No media information available."), this);
     m_noInfoLabel->setAlignment(Qt::AlignCenter);
+    m_noInfoLabel->setWordWrap(true);
     m_noInfoLabel->hide();
     mainLayout->addWidget(m_noInfoLabel);
 

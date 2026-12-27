@@ -656,6 +656,10 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
     // Archive Preview of every network (1236-1238)
     if (ArchiveListingBridge::handleRequest(msg, this, reply))
         return;
+    if (msg.type() == IpcMsgType::GetMediaInfo) {
+        handleGetMediaInfo(msg);
+        return;
+    }
     // phones paired for the ed3k tunnel (1233-1235)
     if (Ed3kTunnelBridge::handleRequest(msg, reply))
         return;
@@ -1071,6 +1075,26 @@ void IpcClientHandler::handleGetDownloads(const IpcMessage& msg)
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(files)));
 }
 
+void IpcClientHandler::handleGetMediaInfo(const Ipc::IpcMessage& msg)
+{
+    const int seq = msg.seqId();
+    auto* daemon = DaemonApp::instance();
+    WebServer* server = daemon ? daemon->webServer() : nullptr;   // there with the web interface off too
+    if (!server) {
+        sendMessage(IpcMessage::makeError(seq, 503, QStringLiteral("The core is still loading")));
+        return;
+    }
+    server->mediaInfo(msg.fieldString(0), msg.fieldString(1), static_cast<int>(msg.fieldInt(2)), msg.fieldBool(3))
+        .then(this, [this, seq](const api::Result& result) {
+            const QJsonObject body = result.body.toObject();
+            if (result.ok())
+                sendMessage(IpcMessage::makeResult(seq, true, QCborMap::fromJsonObject(body)));
+            else
+                sendMessage(IpcMessage::makeError(seq, result.status, body.value(QLatin1StringView("error"))
+                                                                          .toObject().value(QLatin1StringView("message")).toString()));
+        });
+}
+
 void IpcClientHandler::handleGetDownload(const IpcMessage& msg)
 {
     const QString hash = msg.fieldString(0);
@@ -1442,6 +1466,7 @@ void IpcClientHandler::handleGetServerState(const IpcMessage& msg)
         info.insert(QStringLiteral("publicIP"),
                     static_cast<qint64>(theApp.publicIP()));
         info.insert(QStringLiteral("publicIPv6"), theApp.publicIPv6().toString());
+        ops::insertOwnCountries(info);
         info.insert(QStringLiteral("obfuscated"),
                     theApp.serverConnect->isConnectedObfuscated());
         if (const auto* srv = theApp.serverConnect->currentServer()) {
@@ -3601,8 +3626,16 @@ void IpcClientHandler::handleGetNetworkInfo(const IpcMessage& msg)
     info.insert(QStringLiteral("web"), webInfo);
 
     // -- BitTorrent (external IPs, I2P) and the ed3k node: no MFC original -----
-    info.insert(QStringLiteral("bt"), BtBridge::statusToCbor());
+    // own addresses' countries, for the flags
+    QCborMap bt = BtBridge::statusToCbor();
+    for (const auto& key : {QStringLiteral("externalIPv4"), QStringLiteral("externalIPv6")})
+        bt.insert(key + QStringLiteral("CC"), countryCodeOf(QHostAddress(bt.value(key).toString())));
+    info.insert(QStringLiteral("bt"), bt);
     QCborMap ed3k = Ed3kBridge::statusToCbor();
+    for (const auto& key : {QStringLiteral("endpoint4"), QStringLiteral("endpoint6")}) {
+        const QString host = QUrl(QStringLiteral("//") + ed3k.value(key).toString()).host();   // ip:port, [v6]:port
+        ed3k.insert(key + QStringLiteral("CC"), countryCodeOf(QHostAddress(host)));
+    }
     ed3k.insert(QStringLiteral("enabled"), thePrefs.ed3kEnabled());
     // counters and sub-blocks the dialog does not show; of "stats" only Connections/Indexed
     const QCborMap stats = ed3k.value(QStringLiteral("stats")).toMap();
@@ -6436,6 +6469,8 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
     // was missing: ReloadPreferences listed it changed but never applied it
     else if (key == QStringLiteral("ed3kForceOpen"))
         thePrefs.setEd3kForceOpen(val.toBool());
+    else if (key == QStringLiteral("ed3kKadOpenProof"))
+        thePrefs.setEd3kKadOpenProof(val.toBool());
     else if (key == QStringLiteral("ed3kAutoIndexNode"))
         thePrefs.setEd3kAutoIndexNode(val.toBool());
     else if (key == QStringLiteral("ed3kHide"))

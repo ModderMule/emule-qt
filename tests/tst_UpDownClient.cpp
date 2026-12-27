@@ -39,6 +39,7 @@
 #include <QThread>
 #include "utils/Exceptions.h"
 
+#include <QScopeGuard>
 #include <QTest>
 #include <QtEndian>
 
@@ -2664,15 +2665,30 @@ void tst_UpDownClient::processKadFwTcpCheckAck_countsOnlyRequestedPeer()
     prefs.incFirewalled();
     QVERIFY(prefs.firewalled());                // true at counter 1
 
-    // (1) Unrequested ACK: peer not in the FW-check list → guard rejects → no-op.
-    client.processKadFwTcpCheckAck();
-    QVERIFY2(prefs.firewalled(),
-             "spoofed OP_KAD_FWTCPCHECK_ACK must not clear firewalled state");
-
-    // (2) Requested ACK: register the peer exactly as KadUDPListener::firewalledCheck
-    //     does (host-order IP → network order), then the same ACK counts.
+    // (1) Asked, but over a link we dialed ourselves: proves nothing about our port.
     clientList.addKadFirewallRequest(qToBigEndian(peerHost));
     client.processKadFwTcpCheckAck();
+    QVERIFY(prefs.firewalled());
+
+    // (2) Asked, but on our own machine / LAN, or our own public IP (NAT loopback).
+    const Address peer = Address::fromString(QStringLiteral("8.8.4.4"));
+    const Address lan = Address::fromString(QStringLiteral("192.168.1.9"));
+    const uint32 savedIp = theApp.publicIP();
+    const auto restoreIp = qScopeGuard([&] { theApp.setPublicIP(savedIp); });
+    theApp.setPublicIP(peer.toNetworkUint32());
+    for (const Address& a : {Address::fromHostOrder(peerHost), lan, peer}) {
+        clientList.addKadFirewallRequest(a.toNetworkUint32());
+        UpDownClient::countKadFwTcpCheckAck(a);
+        QVERIFY2(prefs.firewalled(), qPrintable(a.toString()));
+    }
+    theApp.setPublicIP(0);
+
+    // (3) From outside, but not asked: a spoofed ACK.
+    UpDownClient::countKadFwTcpCheckAck(Address::fromString(QStringLiteral("8.8.8.8")));
+    QVERIFY(prefs.firewalled());
+
+    // (4) From outside and asked, as KadUDPListener::firewalledCheck registers it.
+    UpDownClient::countKadFwTcpCheckAck(peer);
     QVERIFY2(!prefs.firewalled(),
              "legitimate OP_KAD_FWTCPCHECK_ACK must increment the firewalled counter");
 

@@ -17,6 +17,7 @@
 #include "dialogs/CategoryDialog.h"
 #include "dialogs/CollectionCategory.h"
 #include "dialogs/NetworkInfoDialog.h"
+#include "utils/CountryFlags.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -82,6 +83,8 @@ private slots:
     void networkInfo_showsEd3kNode();
     void networkInfo_showsTorrentIpsAndI2p();
     void networkInfo_showsSharedCounts();
+    void networkInfo_flagsOwnIps();
+    void networkInfo_ed3kColourFollowsReach();
 
 private:
     QTemporaryDir m_dir;
@@ -610,6 +613,56 @@ void tst_CategoryDialog::networkInfo_showsSharedCounts()
     const QString solo = textOf(NetworkInfoDialog::infoHtml(ed2kOnly, true));
     QVERIFY2(solo.contains(QRegularExpression(QStringLiteral("Total:\\s+7\\n"))), qPrintable(solo));
     QVERIFY(!solo.contains(QStringLiteral("ed3k")));
+}
+
+// Flag before each of our own IPs; none in a copied page
+void tst_CategoryDialog::networkInfo_flagsOwnIps()
+{
+    const QCborMap info{
+        {QStringLiteral("ed2k"), QCborMap{{QStringLiteral("connected"), true}, {QStringLiteral("publicIP"), 0x050200c0},
+                                          {QStringLiteral("publicIPCC"), QStringLiteral("DE")},
+                                          {QStringLiteral("publicIPv6"), QStringLiteral("2001:db8::5")},
+                                          {QStringLiteral("publicIPv6CC"), QStringLiteral("FR")}}},
+        {QStringLiteral("kad"), QCborMap{{QStringLiteral("running"), true}, {QStringLiteral("connected"), true},
+                                         {QStringLiteral("ip"), qint64(0xc0000205)}, {QStringLiteral("ipCC"), QStringLiteral("NL")}}},
+        {QStringLiteral("ed3k"), QCborMap{{QStringLiteral("available"), true}, {QStringLiteral("running"), true},
+                                          {QStringLiteral("endpoint4"), QStringLiteral("192.0.2.5:6600")},
+                                          {QStringLiteral("endpoint4CC"), QStringLiteral("SE")}}},
+        {QStringLiteral("bt"), QCborMap{{QStringLiteral("available"), true}, {QStringLiteral("running"), true},
+                                        {QStringLiteral("externalIPv4"), QStringLiteral("198.51.100.7")},
+                                        {QStringLiteral("externalIPv4CC"), QStringLiteral("IT")}}}};
+    const QString html = NetworkInfoDialog::infoHtml(info, false);
+    for (const auto& [cc, ip] : {std::pair{"de", "192.0.2.5:"}, {"fr", "[2001:db8::5]:"}, {"nl", "192.0.2.5:"},
+                                 {"se", "192.0.2.5:6600"}, {"it", "198.51.100.7"}}) {
+        const QRegularExpression re(QStringLiteral("<img src=\":/flags/%1\\.png\"[^>]*>&nbsp;%2")
+                                        .arg(QLatin1StringView(cc), QRegularExpression::escape(QLatin1StringView(ip))));
+        QVERIFY2(html.contains(re), qPrintable(QLatin1StringView(cc) + html));
+    }
+    QVERIFY(!NetworkInfoDialog::infoHtml(info, false, /*promo*/ false).contains(QStringLiteral("<img")));
+
+    CountryFlags::setSettings(false);
+    const bool shown = NetworkInfoDialog::infoHtml(info, false).contains(QStringLiteral("/flags/"));
+    CountryFlags::setSettings(true);
+    QVERIFY(!shown);
+}
+
+// Same verdict as the status bar: an open port is green without router duty
+void tst_CategoryDialog::networkInfo_ed3kColourFollowsReach()
+{
+    const auto green = [](int class4, int class6, bool router, int checking, bool connected = true) {
+        return NetworkInfoDialog::ed3kHtml({{QStringLiteral("available"), true}, {QStringLiteral("running"), true},
+                                            {QStringLiteral("kadConnected"), connected}, {QStringLiteral("router"), router},
+                                            {QStringLiteral("class4"), class4}, {QStringLiteral("class6"), class6},
+                                            {QStringLiteral("natChecking"), checking}})
+            .contains(QStringLiteral("color='green'"));
+    };
+    QVERIFY(green(1, 0, false, 0));    // open, no router duty
+    QVERIFY(green(2, 1, false, 0));    // open by IPv6 only
+    QVERIFY(green(2, 0, true, 0));
+    QVERIFY(green(2, 0, false, 1));    // test still running
+    QVERIFY(!green(2, 0, false, 0));
+    QVERIFY(!green(3, 2, false, 0));
+    QVERIFY(!green(1, 0, true, 0, /*connected*/ false));
 }
 
 // Not MFC: BitTorrent's external IPs (external_ip_alert) and the I2P state (#165)

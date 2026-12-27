@@ -22,6 +22,7 @@
 #include "controls/TorrentProgressDelegate.h"
 #include "dialogs/HosterProxyDialog.h"
 #include "dialogs/HosterPuzzleDialog.h"
+#include "dialogs/MediaInfoDialog.h"
 #include "utils/HosterLinkPrivacy.h"
 #include "panels/LinkGrabberPanel.h"
 #include "panels/HosterUploadsPanel.h"
@@ -1465,6 +1466,12 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     // what the archives of the item (its package) hold, from ed3k (hoster.md §6.1)
     QAction* contents = menu.addAction(menuIcon("FileInfo.ico"), tr("Archive Contents..."));
     contents->setEnabled(ids.size() == 1);
+    // codecs, languages, subtitles of what Preview plays
+    QAction* media = nullptr;
+    if (thePrefs.showExtControls()) {
+        media = menu.addAction(menuIcon("MediaInfo.ico"), tr("Media Info..."));
+        media->setEnabled(previewId != 0 && m_ipc && m_ipc->isConnected());
+    }
     // #187: items to another folder (out of disk space, mostly); done files go along, and
     // the rest of a package completes there
     QAction* move = nullptr;
@@ -1556,6 +1563,9 @@ void HosterPanel::showContextMenu(const QPoint& pos)
         copyLinks();
     } else if (chosen && chosen == move) {
         moveToFolder();
+    } else if (chosen && chosen == media) {
+        (new MediaInfoDialog(m_ipc, QStringLiteral("hoster"), QString::number(previewId),
+                             m_items.value(previewId).value(QStringLiteral("name")).toString(), this))->show();
     } else if (chosen == contents && ids.size() == 1) {
         const QCborMap it = m_items.value(ids.first());
         const QString pkgName = it.value(QStringLiteral("package")).toString();

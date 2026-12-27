@@ -1570,7 +1570,7 @@ Schakel de webinterface of REST API in onder Opties → Webinterface.</translati
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="+1079"/>
+        <location filename="../src/gui/app/main.cpp" line="+1086"/>
         <source>eMule Qt</source>
         <translation>eMule Qt</translation>
     </message>
@@ -1584,7 +1584,7 @@ Start it with --new-instance or --config &lt;dir&gt; to open another window.</so
 Start het met --new-instance of --config &lt;dir&gt; om een ander venster te openen.</translation>
     </message>
     <message>
-        <location line="+261"/>
+        <location line="+260"/>
         <source>Core Certificate Changed</source>
         <translation>Certificaat van de core gewijzigd</translation>
     </message>
@@ -2095,7 +2095,7 @@ Heeft commentaren</translation>
         <translation type="vanished">BitTorrent starten...</translation>
     </message>
     <message>
-        <location filename="../src/gui/app/main.cpp" line="-1553"/>
+        <location filename="../src/gui/app/main.cpp" line="-1559"/>
         <source>Connecting to the core...</source>
         <translation>Verbinden met de core...</translation>
     </message>
@@ -2176,7 +2176,7 @@ Heeft commentaren</translation>
         <translation>Afsluiten...</translation>
     </message>
     <message>
-        <location line="+331"/>
+        <location line="+337"/>
         <source>Opening the window...</source>
         <translation>Venster openen...</translation>
     </message>
@@ -2327,7 +2327,7 @@ Heeft commentaren</translation>
 <context>
     <name>UsenetDetailsDialog</name>
     <message numerus="yes">
-        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+71"/>
+        <location filename="../src/gui/dialogs/UsenetDetailsDialog.cpp" line="+75"/>
         <source>%1 (and %n other(s))</source>
         <translation>
             <numerusform>%1 (en %n andere)</numerusform>
@@ -9773,7 +9773,7 @@ De namen ervan worden dan omgezet na de lijsten die u al volgt.</translation>
         <translation type="vanished">De ed3k-node gebruikt de gebruikersnaam van de pagina Algemeen: %1</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+719"/>
+        <location filename="../src/gui/dialogs/Ed3kOptionsPages.cpp" line="+722"/>
         <location line="+11"/>
         <location line="+669"/>
         <location line="+23"/>
@@ -9925,13 +9925,13 @@ De namen ervan worden dan omgezet na de lijsten die u al volgt.</translation>
         <translation>Chain ID:</translation>
     </message>
     <message>
-        <location line="+2006"/>
+        <location line="+2011"/>
         <location line="+36"/>
         <source>Not valid</source>
         <translation>Ongeldig</translation>
     </message>
     <message>
-        <location line="-778"/>
+        <location line="-783"/>
         <source>Part of the account&apos;s daily traffic offered to others.</source>
         <translation>Deel van het dagelijkse accountverkeer dat aan anderen wordt aangeboden.</translation>
     </message>
@@ -9968,7 +9968,7 @@ A few pieces are downloaded a second time: from the hoster with your own premium
 Enkele stukken worden een tweede keer gedownload: van de hoster met je eigen premiumaccount zolang dat nog verkeer heeft, anders van een proxy in een ander netwerk. Een proxy die andere bytes stuurde, wordt nooit meer gebruikt.</translation>
     </message>
     <message>
-        <location line="+499"/>
+        <location line="+504"/>
         <source>Premium until %1</source>
         <translation>Premium tot %1</translation>
     </message>
@@ -10024,7 +10024,7 @@ Enkele stukken worden een tweede keer gedownload: van de hoster met je eigen pre
         <translation type="vanished">Doorstuurder:</translation>
     </message>
     <message>
-        <location line="-2391"/>
+        <location line="-2396"/>
         <source>Share Usenet posts over ed3k too</source>
         <translation>Usenet-posts ook via ed3k delen</translation>
     </message>
@@ -10153,12 +10153,12 @@ Enkele stukken worden een tweede keer gedownload: van de hoster met je eigen pre
     <message>
         <location line="+5"/>
         <location line="+7"/>
-        <location line="+1818"/>
+        <location line="+1823"/>
         <source> credits/MiB</source>
         <translation> credits/MiB</translation>
     </message>
     <message>
-        <location line="-1824"/>
+        <location line="-1829"/>
         <source>Never pay (receipts only)</source>
         <translation>Nooit betalen (alleen ontvangstbewijzen)</translation>
     </message>
@@ -10404,12 +10404,12 @@ Enkele stukken worden een tweede keer gedownload: van de hoster met je eigen pre
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1692"/>
+        <location line="+1697"/>
         <source>not read yet</source>
         <translation>nog niet uitgelezen</translation>
     </message>
     <message>
-        <location line="-1688"/>
+        <location line="-1693"/>
         <source>The account is overdrawn: a new credit key is the way on.</source>
         <translation>Het account staat rood: een nieuwe creditsleutel is de weg verder.</translation>
     </message>
@@ -10693,12 +10693,12 @@ Exporteren?</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+1059"/>
+        <location line="+1064"/>
         <source>Off</source>
         <translation>Uit</translation>
     </message>
     <message>
-        <location line="-1058"/>
+        <location line="-1063"/>
         <source>Downloads at once per hoster, so one hoster cannot take every download slot and downloads of other hosters start too. Off: only the limit above.</source>
         <translation>Downloads tegelijk per hoster, zodat één hoster niet alle downloadplaatsen inneemt en downloads van andere hosters ook starten. Uit: alleen de limiet hierboven.</translation>
     </message>
@@ -10972,7 +10972,17 @@ Uit: ze worden daar nooit gedeeld, ook niet in de map voor binnenkomende bestand
         <translation>Uploadsleutel opgeslagen</translation>
     </message>
     <message>
-        <location line="+381"/>
+        <location line="+364"/>
+        <source>Accept an open port in eD2K Kad as proof</source>
+        <translation>Een open poort in eD2K-Kad als bewijs accepteren</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>When eD2K Kad found its UDP port open, ed3k counts as open too and serves as a router. Only when both networks use the same UDP port and have the same public IPv4 address.</source>
+        <translation>Als eD2K-Kad heeft vastgesteld dat de UDP-poort open is, geldt ed3k ook als open en dient het als router. Alleen als beide netwerken dezelfde UDP-poort gebruiken en hetzelfde openbare IPv4-adres hebben.</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Serve as a chat gateway for phones</source>
         <translation>Als chatgateway voor telefoons dienen</translation>
     </message>
@@ -11039,7 +11049,7 @@ Andere computers moeten de ed3k-UDP-poort kunnen bereiken.</translation>
         <translation>Niet bereikbaar</translation>
     </message>
     <message>
-        <location line="-1014"/>
+        <location line="-1019"/>
         <source>Single transfer mode (ed3k only)</source>
         <translation>Enkele-overdrachtmodus (alleen ed3k)</translation>
     </message>
@@ -11132,7 +11142,7 @@ Enkele stukken worden een tweede keer gedownload bij een proxy in een ander netw
         <translation>Wachten op de bevestigingscode...</translation>
     </message>
     <message>
-        <location line="+144"/>
+        <location line="+149"/>
         <source>No speed limits for ed3k peers in the local network</source>
         <translation>Geen snelheidslimieten voor ed3k-peers in het lokale netwerk</translation>
     </message>
@@ -11256,7 +11266,7 @@ De controle gaat vanzelf verder; de login wordt bewaard voor later.</translation
         </translation>
     </message>
     <message>
-        <location line="-643"/>
+        <location line="-648"/>
         <source>Download through these multi-hosters</source>
         <translation>Downloaden via deze multihosters</translation>
     </message>
@@ -11566,7 +11576,7 @@ Zet uit om puzzels zelf op te lossen, bijvoorbeeld als de diensten herhaaldelijk
         <translation>Inlogcaptcha wordt opgelost...</translation>
     </message>
     <message>
-        <location line="+438"/>
+        <location line="+443"/>
         <source>No password stored</source>
         <translation>Geen wachtwoord opgeslagen</translation>
     </message>
@@ -11641,7 +11651,7 @@ Al gedeelde bestanden houden hun sleutel; verplaats ze in Gedeelde bestanden.</t
         <translation>Geldig, maar downloadt geen andere hosters</translation>
     </message>
     <message>
-        <location line="-306"/>
+        <location line="-311"/>
         <source>Warning: Do not change these settings unless you know what you are doing. Otherwise you can easily make things worse for yourself. eMule will run fine without adjusting any of these settings.</source>
         <translation>Waarschuwing: wijzig deze instellingen niet tenzij u weet wat u doet. Anders kunt u het zichzelf gemakkelijk moeilijker maken. eMule werkt prima zonder iets aan deze instellingen te veranderen.</translation>
     </message>
@@ -11684,7 +11694,7 @@ Auto: 2 % van het RAM, minimaal 64 MiB en maximaal 512 MiB.</translation>
         <translation>Zolang het vrije RAM onder dit deel van het totaal ligt, blijven alleen gebruikte blokhashes in het RAM.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+26"/>
         <source>Keeps the recent posts of each joined room in a file, shown again after a restart. Without it, only posts other members still hold come back. Posts of private and closed rooms are encrypted with a key kept in the same folder.</source>
         <translation>Bewaart de recente berichten van elke gejoinde kamer in een bestand, die na een herstart weer worden getoond. Zonder deze optie komen alleen berichten terug die andere leden nog hebben. Berichten van privé- en gesloten kamers worden versleuteld met een sleutel in dezelfde map.</translation>
     </message>
@@ -11705,7 +11715,7 @@ Auto: 2 % van het RAM, minimaal 64 MiB en maximaal 512 MiB.</translation>
         <translation type="vanished">RAM voor de trefwoord- en bronrecords die deze node voor andere ed3k-nodes bewaart (elk ongeveer 1 KiB). Daarboven worden nieuwe records geweigerd en slaan andere nodes ze elders op. Geldt bij de volgende start van de ed3k-node.</translation>
     </message>
     <message>
-        <location line="-18"/>
+        <location line="-23"/>
         <source>Connection</source>
         <translation>Verbinding</translation>
     </message>
@@ -11735,7 +11745,7 @@ Auto: 2 % van het RAM, minimaal 64 MiB en maximaal 512 MiB.</translation>
         <translation>Alleen als de UDP-poort is doorgestuurd of de computer een openbaar adres heeft. De node telt dan zonder bereikbaarheidstests als open en dient als router. Helpt in een klein ed3k-netwerk waar bereikbaarheidstests geen tester vinden.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+13"/>
         <source>Rooms</source>
         <translation>Ruimtes</translation>
     </message>
@@ -11843,7 +11853,7 @@ Auto: 2 % van het RAM, minimaal 64 MiB en maximaal 512 MiB.</translation>
         <translation>Snelle download loopt niet. Saldo: %1</translation>
     </message>
     <message>
-        <location line="-1347"/>
+        <location line="-1352"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -12105,12 +12115,12 @@ Auto: 2 % van het RAM, minimaal 64 MiB en maximaal 512 MiB.</translation>
         <location line="-133"/>
         <location line="+136"/>
         <location line="+583"/>
-        <location line="+399"/>
+        <location line="+404"/>
         <source>Hoster</source>
         <translation>Hoster</translation>
     </message>
     <message>
-        <location line="-982"/>
+        <location line="-987"/>
         <location line="+282"/>
         <location line="+297"/>
         <source>User</source>
@@ -12145,7 +12155,7 @@ Auto: 2 % van het RAM, minimaal 64 MiB en maximaal 512 MiB.</translation>
         <translation>Deze build heeft geen hosterresolver: hosterlinks worden opgeslagen en doorgegeven, maar niet gedownload.</translation>
     </message>
     <message>
-        <location line="-1807"/>
+        <location line="-1810"/>
         <source>Nitroflare: the user hash from the account&apos;s settings page. The password stays the premium key for downloads.</source>
         <translation>Nitroflare: de gebruikershash van de accountinstellingen. Het wachtwoord blijft de premiumsleutel voor downloads.</translation>
     </message>
@@ -12245,7 +12255,7 @@ Auto: 2 % van het RAM, minimaal 64 MiB en maximaal 512 MiB.</translation>
         <translation>Niet nodig voor deze hoster: uploads gebruiken de login hierboven.</translation>
     </message>
     <message>
-        <location line="+472"/>
+        <location line="+475"/>
         <source>Publish a new version of my updatable ed3k folders when they change</source>
         <translation>Nieuwe versie van mijn bij te werken ed3k-mappen publiceren als ze veranderen</translation>
     </message>
@@ -16318,26 +16328,26 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <location line="+15"/>
         <location line="+73"/>
         <location line="+175"/>
-        <location line="+531"/>
+        <location line="+532"/>
         <source>General</source>
         <translation>Algemeen</translation>
     </message>
     <message>
-        <location line="-778"/>
+        <location line="-779"/>
         <location line="+74"/>
-        <location line="+708"/>
+        <location line="+709"/>
         <source>Comments</source>
         <translation>Commentaren</translation>
     </message>
     <message>
-        <location line="-781"/>
+        <location line="-782"/>
         <location line="+74"/>
-        <location line="+708"/>
+        <location line="+709"/>
         <source>Media Info</source>
         <translation>Media-info</translation>
     </message>
     <message>
-        <location line="-781"/>
+        <location line="-782"/>
         <location line="+75"/>
         <source>ED2K Link</source>
         <translation>ED2K-verwijzing</translation>
@@ -16349,24 +16359,24 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
     </message>
     <message>
         <location line="+29"/>
-        <location line="+706"/>
+        <location line="+707"/>
         <source>File Names</source>
         <translation>Bestandsnamen</translation>
     </message>
     <message>
-        <location line="-703"/>
-        <location line="+712"/>
+        <location line="-704"/>
+        <location line="+713"/>
         <source>Metadata</source>
         <translation>Metadata</translation>
     </message>
     <message>
-        <location line="-700"/>
-        <location line="+720"/>
+        <location line="-701"/>
+        <location line="+721"/>
         <source>Archive Preview</source>
         <translation>Archiefvoorbeeld</translation>
     </message>
     <message>
-        <location line="-673"/>
+        <location line="-674"/>
         <location line="+20"/>
         <location line="+272"/>
         <source>File Name</source>
@@ -16763,7 +16773,7 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <translation>Geen media-informatie beschikbaar.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Format</source>
         <translation>Formaat</translation>
     </message>
@@ -16798,12 +16808,12 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <translation>Bitrate</translation>
     </message>
     <message>
-        <location line="-297"/>
+        <location line="-298"/>
         <source>HTTP sources</source>
         <translation>HTTP-bronnen</translation>
     </message>
     <message>
-        <location line="+294"/>
+        <location line="+295"/>
         <source>Length</source>
         <translation>Lengte</translation>
     </message>
@@ -16912,9 +16922,9 @@ De bestanden gaan naar de map met binnenkomende bestanden, in een eigen map van 
         <translation>Nog geen andere namen gevonden in ed3k-Kad. Dit tabblad openen zoekt ze op.</translation>
     </message>
     <message>
-        <location line="-776"/>
+        <location line="-777"/>
         <location line="+74"/>
-        <location line="+710"/>
+        <location line="+711"/>
         <source>ed3k Link</source>
         <translation>ed3k Link</translation>
     </message>
@@ -17802,7 +17812,7 @@ Naar de buur: %2</translation>
 <context>
     <name>eMule::HosterPanel</name>
     <message>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="+213"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="+214"/>
         <source>Finding a resolver</source>
         <translation>Resolver zoeken</translation>
     </message>
@@ -18230,25 +18240,30 @@ Naar de buur: %2</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+1017"/>
+        <location line="+1026"/>
         <source>&amp;Pause</source>
         <translation>&amp;Pauzeren</translation>
     </message>
     <message>
-        <location line="-1016"/>
-        <location line="+1017"/>
+        <location line="-1025"/>
+        <location line="+1026"/>
         <source>&amp;Resume</source>
         <translation>&amp;Hervatten</translation>
     </message>
     <message>
-        <location line="-1012"/>
-        <location line="+251"/>
+        <location line="-1021"/>
+        <location line="+260"/>
         <location line="+17"/>
         <source>Extract</source>
         <translation>Uitpakken</translation>
     </message>
     <message>
-        <location line="-24"/>
+        <location line="-207"/>
+        <source>Media Info...</source>
+        <translation>Media-info...</translation>
+    </message>
+    <message>
+        <location line="+183"/>
         <source>Already extracted to %1.
 
 Extract again and overwrite the files there?</source>
@@ -18320,7 +18335,7 @@ Opnieuw uitpakken en de bestanden ervan overschrijven?</numerusform>
         <translation type="vanished">Het archief heeft een wachtwoord nodig</translation>
     </message>
     <message>
-        <location line="-2037"/>
+        <location line="-2046"/>
         <source>Hoster downloads</source>
         <translation>Hosterdownloads</translation>
     </message>
@@ -18337,7 +18352,7 @@ Opnieuw uitpakken en de bestanden ervan overschrijven?</numerusform>
         <translation type="vanished">Proxydownload...</translation>
     </message>
     <message>
-        <location line="+1265"/>
+        <location line="+1274"/>
         <source>The proxy learns the link and your address. Continue?</source>
         <translation>De proxy krijgt de link en je adres te zien. Doorgaan?</translation>
     </message>
@@ -18432,7 +18447,7 @@ Doorgaan?</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-1932"/>
+        <location line="-1941"/>
         <source>No premium uploader found for this hoster, tried again</source>
         <translation>Geen premium-uploader gevonden voor deze hoster, wordt opnieuw geprobeerd</translation>
     </message>
@@ -18459,18 +18474,18 @@ Doorgaan?</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+302"/>
+        <location line="+311"/>
         <location line="+5"/>
         <source>Disable Credit Proxy Download</source>
         <translation>Creditproxydownload uitschakelen</translation>
     </message>
     <message>
-        <location line="-306"/>
+        <location line="-315"/>
         <source>Credit Proxy Details...</source>
         <translation>Creditproxydetails...</translation>
     </message>
     <message>
-        <location line="+284"/>
+        <location line="+293"/>
         <location line="+7"/>
         <source>Enable Credit Proxy Download</source>
         <translation>Creditproxydownload inschakelen</translation>
@@ -18527,12 +18542,12 @@ Doorgaan?</translation>
         <translation type="vanished">Links toevoegen...</translation>
     </message>
     <message>
-        <location line="-886"/>
+        <location line="-895"/>
         <source>Retry</source>
         <translation>Opnieuw</translation>
     </message>
     <message>
-        <location line="+649"/>
+        <location line="+658"/>
         <source>JDownloader %1</source>
         <translation>JDownloader %1</translation>
     </message>
@@ -18541,7 +18556,7 @@ Doorgaan?</translation>
         <translation type="vanished">Opties...</translation>
     </message>
     <message>
-        <location line="-1515"/>
+        <location line="-1524"/>
         <source>File Name</source>
         <translation>Bestandsnaam</translation>
     </message>
@@ -18616,23 +18631,23 @@ Doorgaan?</translation>
     <message>
         <location line="+37"/>
         <location line="+16"/>
-        <location line="+1439"/>
+        <location line="+1448"/>
         <source>Not connected to the eMule core.</source>
         <translation>Niet verbonden met de eMule-core.</translation>
     </message>
     <message>
-        <location line="-1455"/>
+        <location line="-1464"/>
         <location line="+6"/>
         <location line="+10"/>
         <location line="+4"/>
         <location line="+10"/>
         <location line="+42"/>
-        <location line="+1310"/>
+        <location line="+1319"/>
         <source>Open DLC</source>
         <translation>DLC openen</translation>
     </message>
     <message>
-        <location line="-1376"/>
+        <location line="-1385"/>
         <location line="+14"/>
         <source>Cannot read %1.</source>
         <translation>%1 kan niet worden gelezen.</translation>
@@ -18789,7 +18804,7 @@ Doorgaan?</translation>
     </message>
     <message>
         <location line="+120"/>
-        <location line="+1920"/>
+        <location line="+1929"/>
         <source>Downloads (%1)</source>
         <translation>Downloads (%1)</translation>
     </message>
@@ -18798,7 +18813,7 @@ Doorgaan?</translation>
         <translation type="vanished">Proxycache tonen</translation>
     </message>
     <message>
-        <location line="-1866"/>
+        <location line="-1875"/>
         <source>Files your hoster accounts fetched for ed3k nodes (hoster proxy), read only</source>
         <translation>Bestanden die je hosteraccounts voor ed3k-nodes ophaalden (hosterproxy), alleen-lezen</translation>
     </message>
@@ -19001,29 +19016,29 @@ Doorgaan?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1702"/>
+        <location line="+1711"/>
         <source>Link Grabber (%1)</source>
         <translation>LinkGrabber (%1)</translation>
     </message>
     <message>
-        <location line="-1679"/>
-        <location line="+990"/>
+        <location line="-1688"/>
+        <location line="+996"/>
         <source>Add Links...</source>
         <translation>Links toevoegen...</translation>
     </message>
     <message>
-        <location line="-989"/>
+        <location line="-995"/>
         <source>Links to files at hosters, one per line</source>
         <translation>Links naar bestanden bij hosters, één per regel</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+988"/>
+        <location line="+994"/>
         <source>Open DLC...</source>
         <translation>DLC openen...</translation>
     </message>
     <message>
-        <location line="-987"/>
+        <location line="-993"/>
         <source>Adds the links of a link container (.dlc, .rsdf, .ccf); you can also drop one here</source>
         <translation>Voegt de links van een linkcontainer (.dlc, .rsdf, .ccf) toe; je kunt er ook een hierheen slepen</translation>
     </message>
@@ -19082,12 +19097,12 @@ Doorgaan?</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+91"/>
+        <location line="+97"/>
         <source>Remove and delete file</source>
         <translation>Verwijderen en bestand wissen</translation>
     </message>
     <message>
-        <location line="-89"/>
+        <location line="-95"/>
         <source>Copy link</source>
         <translation>Link kopiëren</translation>
     </message>
@@ -19102,7 +19117,7 @@ Doorgaan?</translation>
         <translation>Archiefinhoud...</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+20"/>
         <source>Paste links</source>
         <translation>Links plakken</translation>
     </message>
@@ -19151,7 +19166,7 @@ Continue?</source>
 Doorgaan?</translation>
     </message>
     <message>
-        <location line="+326"/>
+        <location line="+329"/>
         <source>The last code was not accepted (it may have expired). Use the newest one you got.</source>
         <translation>De laatste code is niet geaccepteerd (mogelijk verlopen). Gebruik de nieuwste die je hebt ontvangen.</translation>
     </message>
@@ -20418,7 +20433,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API-sleutel = dezelfde sle
 <context>
     <name>eMule::IpcClient</name>
     <message>
-        <location filename="../src/gui/app/IpcClient.cpp" line="+1572"/>
+        <location filename="../src/gui/app/IpcClient.cpp" line="+1573"/>
         <source>The core&apos;s certificate changed</source>
         <translation>Het certificaat van de core is gewijzigd</translation>
     </message>
@@ -23002,12 +23017,12 @@ Toch versturen?</translation>
     <name>eMule::MainWindow</name>
     <message>
         <location filename="../src/gui/app/MainWindow.cpp" line="+174"/>
-        <location line="+1008"/>
+        <location line="+1004"/>
         <source>eMule Qt v%1</source>
         <translation>eMule Qt v%1</translation>
     </message>
     <message>
-        <location line="-841"/>
+        <location line="-837"/>
         <source>Quit eMule Qt</source>
         <translation>eMule Qt afsluiten</translation>
     </message>
@@ -23073,12 +23088,12 @@ U gebruikt %2, maar minimaal %3 is vereist: deze versie kan ernstige fouten beva
     <message>
         <location line="+21"/>
         <location line="+7"/>
-        <location line="+1537"/>
+        <location line="+1533"/>
         <source>Version Check</source>
         <translation>Versiecontrole</translation>
     </message>
     <message>
-        <location line="-1543"/>
+        <location line="-1539"/>
         <source>You are running the latest version of eMule Qt (v%1).</source>
         <translation>U gebruikt de nieuwste versie van eMule Qt (v%1).</translation>
     </message>
@@ -23137,13 +23152,13 @@ Schakel er minstens één in onder Opties → Verbinding om te verbinden.</trans
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2115"/>
+        <location line="+2111"/>
         <location line="+80"/>
         <source>eD2K: Disconnected</source>
         <translation>eD2K: verbinding verbroken</translation>
     </message>
     <message>
-        <location line="-2184"/>
+        <location line="-2180"/>
         <source>eD2K Server: %1  (%2 Users)</source>
         <translation>eD2K-server: %1  (%2 gebruikers)</translation>
     </message>
@@ -23184,7 +23199,7 @@ Schakel er minstens één in onder Opties → Verbinding om te verbinden.</trans
     </message>
     <message>
         <location line="+4"/>
-        <location line="+2019"/>
+        <location line="+2015"/>
         <location line="+64"/>
         <source>Kad: Disconnected</source>
         <translation>Kad: verbinding verbroken</translation>
@@ -23617,7 +23632,7 @@ De core is losgekoppeld: hij blijft draaien met alle downloads en uploads. Open 
         <translation>eMule-instellingenwizard voor eerste keer...</translation>
     </message>
     <message>
-        <location line="-1112"/>
+        <location line="-1108"/>
         <source>Unlimited</source>
         <translation>Onbeperkt</translation>
     </message>
@@ -23636,7 +23651,7 @@ Uploadlimiet: %2
 Dubbelklik om te wijzigen</translation>
     </message>
     <message>
-        <location line="+238"/>
+        <location line="+234"/>
         <source>Not proven open: no ed3k node could test the port yet</source>
         <translation>Niet bewezen open: nog geen ed3k-node kon de poort testen</translation>
     </message>
@@ -24230,6 +24245,37 @@ Je krijgt minder bronnen en tragere downloads, en twee Low ID-clients kunnen zel
     </message>
 </context>
 <context>
+    <name>eMule::MediaInfoDialog</name>
+    <message>
+        <location filename="../src/gui/dialogs/MediaInfoDialog.cpp" line="+21"/>
+        <source>Media Info: %1</source>
+        <translation>Media-info: %1</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::MediaInfoPage</name>
+    <message>
+        <location filename="../src/gui/dialogs/MediaInfoPage.cpp" line="+153"/>
+        <source>No media information available.</source>
+        <translation>Geen media-informatie beschikbaar.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Waiting for the start of the file...</source>
+        <translation>Wachten op het begin van het bestand...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The start of the file is not here yet.</source>
+        <translation>Het begin van het bestand is er nog niet.</translation>
+    </message>
+    <message>
+        <location line="+45"/>
+        <source>The file is not available yet.</source>
+        <translation>Het bestand is nog niet beschikbaar.</translation>
+    </message>
+</context>
+<context>
     <name>eMule::MediaInfoPanel</name>
     <message>
         <location filename="../src/gui/dialogs/MediaInfoPanel.cpp" line="+45"/>
@@ -24237,13 +24283,13 @@ Je krijgt minder bronnen en tragere downloads, en twee Low ID-clients kunnen zel
         <translation>Scannen...</translation>
     </message>
     <message>
-        <location line="+17"/>
-        <location line="+189"/>
+        <location line="+16"/>
+        <location line="+198"/>
         <source>No media information available.</source>
         <translation>Geen media-informatie beschikbaar.</translation>
     </message>
     <message>
-        <location line="-157"/>
+        <location line="-156"/>
         <source>estimated</source>
         <translation>geschat</translation>
     </message>
@@ -25353,7 +25399,7 @@ Opnieuw downloaden?</translation>
 <context>
     <name>eMule::NetworkInfoDialog</name>
     <message>
-        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+99"/>
+        <location filename="../src/gui/dialogs/NetworkInfoDialog.cpp" line="+100"/>
         <source>Network Information</source>
         <translation>Netwerkinformatie</translation>
     </message>
@@ -25380,101 +25426,101 @@ Opnieuw downloaden?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+262"/>
+        <location line="+267"/>
         <source>Hash:</source>
         <translation>Hash:</translation>
     </message>
     <message>
-        <location line="-260"/>
+        <location line="-265"/>
         <source>TCP Port:</source>
         <translation>TCP-poort:</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+349"/>
+        <location line="+353"/>
         <source>UDP Port:</source>
         <translation>UDP-poort:</translation>
     </message>
     <message>
-        <location line="-323"/>
+        <location line="-327"/>
         <source>eD2K Network</source>
         <translation>eD2K-netwerk</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+188"/>
+        <location line="+193"/>
         <location line="+122"/>
-        <location line="+212"/>
+        <location line="+224"/>
         <source>Connected</source>
         <translation>Verbonden</translation>
     </message>
     <message>
-        <location line="-520"/>
-        <location line="+145"/>
-        <location line="+39"/>
+        <location line="-537"/>
+        <location line="+149"/>
+        <location line="+40"/>
         <location line="+124"/>
-        <location line="+211"/>
+        <location line="+223"/>
         <source>Connecting</source>
         <translation>Verbinden</translation>
     </message>
     <message>
-        <location line="-517"/>
-        <location line="+145"/>
+        <location line="-534"/>
+        <location line="+149"/>
         <source>Disconnected</source>
         <translation>Verbinding verbroken</translation>
     </message>
     <message>
-        <location line="-144"/>
-        <location line="+145"/>
-        <location line="+117"/>
+        <location line="-148"/>
+        <location line="+149"/>
+        <location line="+118"/>
         <location line="+36"/>
-        <location line="+13"/>
-        <location line="+120"/>
+        <location line="+12"/>
+        <location line="+131"/>
         <location line="+5"/>
-        <location line="+85"/>
+        <location line="+87"/>
         <source>Status:</source>
         <translation>Status:</translation>
     </message>
     <message>
-        <location line="-515"/>
-        <location line="+65"/>
-        <location line="+156"/>
+        <location line="-532"/>
+        <location line="+69"/>
+        <location line="+157"/>
         <location line="+144"/>
         <source>Users:</source>
         <translation>Gebruikers:</translation>
     </message>
     <message>
-        <location line="-364"/>
-        <location line="+66"/>
-        <location line="+156"/>
+        <location line="-369"/>
+        <location line="+70"/>
+        <location line="+157"/>
         <location line="+145"/>
         <source>Files:</source>
         <translation>Bestanden:</translation>
     </message>
     <message>
-        <location line="-360"/>
+        <location line="-365"/>
         <location line="+2"/>
-        <location line="+50"/>
+        <location line="+54"/>
         <location line="+98"/>
-        <location line="+348"/>
+        <location line="+361"/>
         <source>IP:Port:</source>
         <translation>IP:poort:</translation>
     </message>
     <message>
-        <location line="-498"/>
-        <location line="+314"/>
-        <location line="+114"/>
+        <location line="-515"/>
+        <location line="+318"/>
+        <location line="+125"/>
         <source>Unknown</source>
         <translation>Onbekend</translation>
     </message>
     <message>
-        <location line="-421"/>
-        <location line="+147"/>
+        <location line="-434"/>
+        <location line="+150"/>
         <source>ID:</source>
         <translation>ID:</translation>
     </message>
     <message>
-        <location line="-145"/>
+        <location line="-148"/>
         <source>Low ID</source>
         <translation>Laag-ID</translation>
     </message>
@@ -25486,15 +25532,15 @@ Opnieuw downloaden?</translation>
     <message>
         <location line="+18"/>
         <location line="+1"/>
-        <location line="+96"/>
+        <location line="+98"/>
         <location line="+17"/>
         <location line="+170"/>
         <source>Open</source>
         <translation>Open</translation>
     </message>
     <message>
-        <location line="-281"/>
-        <location line="+94"/>
+        <location line="-283"/>
+        <location line="+96"/>
         <location line="+15"/>
         <source>Firewalled</source>
         <translation>Gefirewalled</translation>
@@ -25505,18 +25551,18 @@ Opnieuw downloaden?</translation>
         <translation>niet geverifieerd</translation>
     </message>
     <message>
-        <location line="-109"/>
-        <location line="+289"/>
+        <location line="-110"/>
+        <location line="+291"/>
         <source>IPv6:</source>
         <translation>IPv6:</translation>
     </message>
     <message>
-        <location line="-457"/>
+        <location line="-462"/>
         <source>Copy</source>
         <translation>Kopiëren</translation>
     </message>
     <message>
-        <location line="+155"/>
+        <location line="+157"/>
         <source>server verified</source>
         <translation>door server gecontroleerd</translation>
     </message>
@@ -25541,7 +25587,7 @@ Opnieuw downloaden?</translation>
         <translation>Niet gecontroleerd, niet aan peers gemeld</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+6"/>
         <source>IPv6 Status:</source>
         <translation>IPv6-status:</translation>
     </message>
@@ -25552,35 +25598,35 @@ Opnieuw downloaden?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+449"/>
+        <location line="+462"/>
         <source>Name:</source>
         <translation>Naam:</translation>
     </message>
     <message>
-        <location line="-447"/>
+        <location line="-460"/>
         <source>Description:</source>
         <translation>Beschrijving:</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+456"/>
+        <location line="+469"/>
         <source>Version:</source>
         <translation>Versie:</translation>
     </message>
     <message>
-        <location line="-448"/>
-        <location line="+303"/>
+        <location line="-461"/>
+        <location line="+304"/>
         <source>Connections:</source>
         <translation>Verbindingen:</translation>
     </message>
     <message>
-        <location line="-302"/>
-        <location line="+303"/>
+        <location line="-303"/>
+        <location line="+304"/>
         <source>Obfuscated</source>
         <translation>Verduisterd</translation>
     </message>
     <message>
-        <location line="-303"/>
+        <location line="-304"/>
         <source>Normal</source>
         <translation>Normaal</translation>
     </message>
@@ -25591,18 +25637,18 @@ Opnieuw downloaden?</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+445"/>
+        <location line="+458"/>
         <source>Ping:</source>
         <translation>Ping:</translation>
     </message>
     <message>
-        <location line="-444"/>
-        <location line="+444"/>
+        <location line="-457"/>
+        <location line="+457"/>
         <source>%1 ms</source>
         <translation>%1 ms</translation>
     </message>
     <message>
-        <location line="-438"/>
+        <location line="-451"/>
         <source>eD2K Server Features</source>
         <translation>Functies eD2K-server</translation>
     </message>
@@ -25680,20 +25726,20 @@ Opnieuw downloaden?</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+221"/>
-        <location line="+151"/>
+        <location line="+222"/>
+        <location line="+163"/>
         <source>Yes</source>
         <translation>Ja</translation>
     </message>
     <message>
-        <location line="-372"/>
-        <location line="+221"/>
-        <location line="+151"/>
+        <location line="-385"/>
+        <location line="+222"/>
+        <location line="+163"/>
         <source>No</source>
         <translation>Nee</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-371"/>
         <source>Kad Network</source>
         <translation>Kad-netwerk</translation>
     </message>
@@ -25708,7 +25754,7 @@ Opnieuw downloaden?</translation>
         <translation>UDP-status:</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Extern UDP Port:</source>
         <translation>Externe UDP-poort:</translation>
     </message>
@@ -25774,12 +25820,12 @@ Opnieuw downloaden?</translation>
     <message>
         <location line="+0"/>
         <location line="+40"/>
-        <location line="+133"/>
+        <location line="+143"/>
         <source>Disabled</source>
         <translation>Uitgeschakeld</translation>
     </message>
     <message>
-        <location line="-171"/>
+        <location line="-181"/>
         <source>not running</source>
         <translation>niet actief</translation>
     </message>
@@ -25803,12 +25849,12 @@ Opnieuw downloaden?</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+133"/>
+        <location line="+143"/>
         <source>Not running</source>
         <translation>Niet actief</translation>
     </message>
     <message>
-        <location line="-110"/>
+        <location line="-121"/>
         <source>Offline</source>
         <translation>Offline</translation>
     </message>
@@ -25838,18 +25884,18 @@ Opnieuw downloaden?</translation>
         <translation>Symmetrische NAT (poort niet getest)</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>IPv4:</source>
         <translation>IPv4:</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+119"/>
+        <location line="+131"/>
         <source>Router:</source>
         <translation>Router:</translation>
     </message>
     <message>
-        <location line="-111"/>
+        <location line="-123"/>
         <source>Relays:</source>
         <translation>Relays:</translation>
     </message>
@@ -25860,12 +25906,12 @@ Opnieuw downloaden?</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+145"/>
+        <location line="+157"/>
         <source>Node ID:</source>
         <translation>Node-ID:</translation>
     </message>
     <message>
-        <location line="-116"/>
+        <location line="-118"/>
         <source>Shared Files</source>
         <translation>Gedeelde bestanden</translation>
     </message>
@@ -25908,12 +25954,12 @@ Opnieuw downloaden?</translation>
         <translation>Externe IPv4:</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>External IPv6:</source>
         <translation>Externe IPv6:</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>DHT Nodes:</source>
         <translation>DHT-nodes:</translation>
     </message>
@@ -33958,7 +34004,7 @@ download gebruikt (kandidaatbestanden). De rijen eronder downloaden er maar éé
 <context>
     <name>eMule::ServerPanel</name>
     <message>
-        <location filename="../src/gui/panels/ServerPanel.cpp" line="+297"/>
+        <location filename="../src/gui/panels/ServerPanel.cpp" line="+299"/>
         <source>Invalid URL: %1</source>
         <translation>Ongeldige URL: %1</translation>
     </message>
@@ -34026,12 +34072,12 @@ download gebruikt (kandidaatbestanden). De rijen eronder downloaden er maar éé
     </message>
     <message>
         <location line="+1"/>
-        <location line="+530"/>
+        <location line="+532"/>
         <source>Normal</source>
         <translation>Normaal</translation>
     </message>
     <message>
-        <location line="-529"/>
+        <location line="-531"/>
         <source>High</source>
         <translation>Hoog</translation>
     </message>
@@ -34116,12 +34162,12 @@ download gebruikt (kandidaatbestanden). De rijen eronder downloaden er maar éé
     </message>
     <message>
         <location line="+10"/>
-        <location line="+176"/>
+        <location line="+178"/>
         <source>Name:</source>
         <translation>Naam:</translation>
     </message>
     <message>
-        <location line="-169"/>
+        <location line="-171"/>
         <source>Add to list</source>
         <translation>Toevoegen aan lijst</translation>
     </message>
@@ -34151,13 +34197,13 @@ download gebruikt (kandidaatbestanden). De rijen eronder downloaden er maar éé
         <translation>Mijn info</translation>
     </message>
     <message>
-        <location line="+85"/>
+        <location line="+86"/>
         <source>eD2K Network</source>
         <translation>eD2K-netwerk</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+44"/>
+        <location line="+45"/>
         <location line="+3"/>
         <location line="+10"/>
         <location line="+3"/>
@@ -34168,25 +34214,25 @@ download gebruikt (kandidaatbestanden). De rijen eronder downloaden er maar éé
         <translation>Status:</translation>
     </message>
     <message>
-        <location line="-102"/>
+        <location line="-103"/>
         <source>Connected</source>
         <translation>Verbonden</translation>
     </message>
     <message>
         <location line="+5"/>
         <location line="+2"/>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+41"/>
         <source>IP:Port:</source>
         <translation>IP:poort:</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-69"/>
         <source>Unknown</source>
         <translation>Onbekend</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <location line="+66"/>
         <source>ID:</source>
         <translation>ID:</translation>
@@ -34304,7 +34350,7 @@ download gebruikt (kandidaatbestanden). De rijen eronder downloaden er maar éé
         <translation>▸ Servers (%1)</translation>
     </message>
     <message>
-        <location line="+273"/>
+        <location line="+282"/>
         <source>Invalid server.met header: 0x%1</source>
         <translation>Ongeldige server.met-header: 0x%1</translation>
     </message>
@@ -39340,7 +39386,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <translation type="vanished">Bestand</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+57"/>
+        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+60"/>
         <source>N/A</source>
         <translation>n.v.t.</translation>
     </message>
@@ -39382,6 +39428,11 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <translation>Archiefvoorbeeld</translation>
     </message>
     <message>
+        <location line="+3"/>
+        <source>Media Info</source>
+        <translation>Media-info</translation>
+    </message>
+    <message>
         <location line="+9"/>
         <location line="+2"/>
         <source>%1 — Torrent Inspector</source>
@@ -39392,7 +39443,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
         <translation type="vanished">Dit bestand is niet geselecteerd om te downloaden.</translation>
     </message>
     <message numerus="yes">
-        <location line="+91"/>
+        <location line="+108"/>
         <source>%n file(s), %1</source>
         <translation>
             <numerusform>%n bestand, %1</numerusform>
@@ -39886,7 +39937,7 @@ Laat alles uitgevinkt voor een privétorrent; gebruik hieronder de URL van de pr
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/gui/panels/HosterPanel.cpp" line="-807"/>
+        <location filename="../src/gui/panels/HosterPanel.cpp" line="-816"/>
         <location line="+45"/>
         <source>Moving</source>
         <translation>Verplaatsen</translation>
@@ -42015,7 +42066,7 @@ Wacht er geen bereikbare client, dan hangt de snelheid alleen af van wat de clie
         </translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+76"/>
         <source>&quot;%1&quot; has not been published on its own.</source>
         <translation>&quot;%1&quot; is niet afzonderlijk gepubliceerd.</translation>
     </message>
@@ -42095,7 +42146,7 @@ Wacht er geen bereikbare client, dan hangt de snelheid alleen af van wat de clie
         <translation>Status</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+28"/>
         <source>Files</source>
         <translation>Bestanden</translation>
     </message>
@@ -42113,6 +42164,11 @@ Wacht er geen bereikbare client, dan hangt de snelheid alleen af van wat de clie
         <location line="+29"/>
         <source>Archive Preview</source>
         <translation>Archiefvoorbeeld</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Media Info</source>
+        <translation>Media-info</translation>
     </message>
 </context>
 <context>

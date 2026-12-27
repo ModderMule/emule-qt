@@ -12,6 +12,7 @@ class QObject;
 
 #include <functional>
 #include <optional>
+#include <utility>
 
 namespace eMule::OwnAddress {
 
@@ -22,6 +23,11 @@ inline constexpr int kLookupTimeoutMs = 2000;
 
 /// One of this machine's own addresses, a wildcard, or loopback.
 [[nodiscard]] bool isOwn(QHostAddress addr);
+/// In a subnet one of our interfaces is attached to, public ranges too (VPN LANs like
+/// 25.0.0.0/8): no router in between. The interface list is cached 10 s. Main thread.
+[[nodiscard]] bool isOnLink(const QHostAddress& addr);
+/// The same against given subnets (address, prefix length).
+[[nodiscard]] bool isInAnySubnet(const QHostAddress& addr, const QList<std::pair<QHostAddress, int>>& subnets);
 /// Lower case, no trailing dot
 [[nodiscard]] QString normalizedName(const QString& name);
 /// localhost or *.localhost (RFC 6761): loopback without DNS. @p name normalized.

@@ -52,10 +52,17 @@ public:
 
     using PortTestDone = std::function<void(PortTestApi::Verdict)>;
 
+    /// Why the server is asked for a HighID recheck.
+    enum class Ask {
+        PortOpen,      ///< something got in over TCP
+        Hint,          ///< likely only (Kad UDP open)
+        PortChanged,   ///< new mapped port, asks with a HighID too
+    };
+
     struct Hooks {
         std::function<State()> state;
         std::function<bool()> recheckKad;   ///< true = a recheck started
-        std::function<bool(const QString& why, bool portChanged)> requestHighId;
+        std::function<bool(const QString& why, Ask ask)> requestHighId;
         std::function<void(PortTestDone)> portTest;   ///< null = no website test (core only)
         std::function<time_t()> now;                  ///< null = time(nullptr)
     };
@@ -70,8 +77,9 @@ public:
     void setEnabled(bool enabled);
     [[nodiscard]] bool isEnabled() const { return m_enabled; }
 
-    /// Something says the port is open now (inbound peer, Kad, port test).
-    void onReachable(const QString& source);
+    /// Something says the port is open now (inbound peer, Kad, port test); Ask::Hint when
+    /// it is no proof for TCP.
+    void onReachable(const QString& source, Ask ask = Ask::PortOpen);
     /// The router mapped our eD2K TCP port to @p externalPort (0 is ignored).
     void onMappedPortChanged(uint16 externalPort);
     /// Network / interface change: start the steps over.

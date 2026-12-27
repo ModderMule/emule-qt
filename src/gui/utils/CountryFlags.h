@@ -75,6 +75,12 @@ void notifyChanged();
 /// The flag shows whatever the flag setting says.
 [[nodiscard]] QString tooltipHtml(const QString& cc);
 
+/// Rich-text flag image + space to put before an own IP; empty when flags are off or unknown.
+[[nodiscard]] QString flagHtml(const QString& cc);
+
+/// @p html without flagHtml() images: a copied page can't load them.
+[[nodiscard]] QString withoutFlagHtml(QString html);
+
 /// @p base with the flag appended (16 + 2 + 18 px). Returns @p base when flags are
 /// off. The flag slot is kept even without a country so names stay aligned.
 /// A null @p base yields just the flag slot.

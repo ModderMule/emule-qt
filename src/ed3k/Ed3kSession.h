@@ -201,6 +201,10 @@ public:
     /// data always comes straight from the peer's address. Survives stop/start.
     void setPeerFilter(std::function<bool(const QHostAddress&)> filter) { m_peerFilter = std::move(filter); }
     [[nodiscard]] bool peerFiltered(const QHostAddress& addr) const { return m_peerFilter && m_peerFilter(addr); }
+    /// Whether something outside ed3k proves that others reach this public IPv4 endpoint: eD2K
+    /// Kad's UDP firewall check. Asked every 5 s, only while ed3k runs on eD2K's socket
+    /// (settings().sharedSocket). Survives stop/start.
+    void setOpenProof(std::function<bool(const QHostAddress&, quint16)> proof) { m_openProof = std::move(proof); }
     /// Datagrams dropped by the peer filter since construction (in and out)
     [[nodiscard]] std::uint64_t filteredDatagrams() const { return m_filtered; }
     /// The node ID in hex (public); empty when not running.
@@ -417,6 +421,8 @@ private:
     /// Host address changes under a wildcard socket (Wi-Fi to mobile): the engine tests again
     /// and catches up (ed3k_local_net_changed); with forceOpen the new public IPv4 is set.
     void followHostAddresses();
+    /// setOpenProof()'s answer for the IPv4 endpoint to the engine (ed3k_set_proven_open).
+    void followOpenProof();
     void writeDatagram(const char* data, qint64 len, const ::ed3k::Address& to);
     /// ED3K_ERR_DEAD: the engine is gone; ed3k off until the next start.
     void die(::ed3k::Error error);
@@ -476,6 +482,8 @@ private:
     std::vector<std::function<void(::ed3k::Engine&, ::ed3k::Now)>> m_posted;
     std::uint64_t m_notOurs = 0;
     std::function<bool(const QHostAddress&)> m_peerFilter;
+    std::function<bool(const QHostAddress&, quint16)> m_openProof;
+    std::optional<::ed3k::Address> m_endpoint4Addr;   ///< m_endpoint4 as an address
     std::uint64_t m_filtered = 0;
     QStringList m_creditRpc;
     QStringList m_chaintubeRpc;

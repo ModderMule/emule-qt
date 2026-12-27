@@ -1081,6 +1081,7 @@ struct Preferences::Data {
     QStringList ed3kExtOff;            // extension names off at start
     bool ed3kLan = false;              // LAN discovery
     bool ed3kAutoIndexNode = false;    // dial eD2K servers' ST_ED3K index nodes
+    bool ed3kKadOpenProof = true;      // eD2K Kad UDP open = ed3k IPv4 open, on a shared port
     bool ed3kForceOpen = false;        // operator: node reachable, no NAT tests (§9.2 first nodes)
     bool ed3kPlayFewRanges = true;     // a player waits: few block requests outstanding (§12.6), YAML only
     int ed3kHideFallbackDays = 14;     // hiding off this long: shares go to the node key (0 = never), YAML only
@@ -3290,6 +3291,9 @@ bool Preferences::ed3kLan() const { return get(&Data::ed3kLan); }
 void Preferences::setEd3kLan(bool val) { set(&Data::ed3kLan, val); }
 bool Preferences::ed3kForceOpen() const { return get(&Data::ed3kForceOpen); }
 void Preferences::setEd3kForceOpen(bool val) { set(&Data::ed3kForceOpen, val); }
+
+bool Preferences::ed3kKadOpenProof() const { return get(&Data::ed3kKadOpenProof); }
+void Preferences::setEd3kKadOpenProof(bool val) { set(&Data::ed3kKadOpenProof, val); }
 bool Preferences::ed3kPlayFewRanges() const { return get(&Data::ed3kPlayFewRanges); }
 void Preferences::setEd3kPlayFewRanges(bool val) { set(&Data::ed3kPlayFewRanges, val); }
 bool Preferences::ed3kAutoIndexNode() const { return get(&Data::ed3kAutoIndexNode); }
@@ -5479,6 +5483,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kExtOff"), ed3kExtOff().join(QLatin1Char(' ')));
     prefs.insert(QStringLiteral("ed3kLan"), ed3kLan());
     prefs.insert(QStringLiteral("ed3kForceOpen"), ed3kForceOpen());
+    prefs.insert(QStringLiteral("ed3kKadOpenProof"), ed3kKadOpenProof());
     prefs.insert(QStringLiteral("ed3kAutoIndexNode"), ed3kAutoIndexNode());
     prefs.insert(QStringLiteral("ed3kHide"), ed3kHide());
     prefs.insert(QStringLiteral("ed3kAnonHttp"), ed3kAnonHttp());
@@ -6011,6 +6016,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kExtOff = rpcUrlList(p.value(QStringLiteral("ed3kExtOff")));
     m_data->ed3kLan = p.value(QStringLiteral("ed3kLan")).toBool(false);
     m_data->ed3kForceOpen = p.value(QStringLiteral("ed3kForceOpen")).toBool(false);
+    m_data->ed3kKadOpenProof = p.value(QStringLiteral("ed3kKadOpenProof")).toBool(true);
     m_data->ed3kAutoIndexNode = p.value(QStringLiteral("ed3kAutoIndexNode")).toBool(false);
     m_data->ed3kHide = p.value(QStringLiteral("ed3kHide")).toBool(false);
     m_data->ed3kAnonHttp = p.value(QStringLiteral("ed3kAnonHttp")).toBool(false);
@@ -7738,6 +7744,7 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kDeclineUrls = urls(e3["declineUrls"]);
             m_data->ed3kLan = e3["lan"].as<bool>(m_data->ed3kLan);
             m_data->ed3kForceOpen = e3["forceOpen"].as<bool>(m_data->ed3kForceOpen);
+            m_data->ed3kKadOpenProof = e3["kadOpenProof"].as<bool>(m_data->ed3kKadOpenProof);
             m_data->ed3kPlayFewRanges = e3["playFewRanges"].as<bool>(m_data->ed3kPlayFewRanges);
             m_data->ed3kAutoIndexNode = e3["autoIndexNode"].as<bool>(m_data->ed3kAutoIndexNode);
             m_data->ed3kHide = e3["hide"].as<bool>(m_data->ed3kHide);
@@ -9501,6 +9508,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "udpPort" << YAML::Value << static_cast<int>(m_data->ed3kUdpPort);
     out << YAML::Key << "lan" << YAML::Value << m_data->ed3kLan;
     out << YAML::Key << "forceOpen" << YAML::Value << m_data->ed3kForceOpen;
+    out << YAML::Key << "kadOpenProof" << YAML::Value << m_data->ed3kKadOpenProof;
     out << YAML::Key << "playFewRanges" << YAML::Value << m_data->ed3kPlayFewRanges;
     out << YAML::Key << "autoIndexNode" << YAML::Value << m_data->ed3kAutoIndexNode;
     out << YAML::Key << "hide" << YAML::Value << m_data->ed3kHide;

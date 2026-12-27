@@ -4759,17 +4759,32 @@ void UpDownClient::processKadFwTcpCheckAck()
     // carries no HELLO, so userAddress() may still be unset; use the socket peer IP, which
     // is MFC's client->GetIP(). MFC: CListenSocket OP_KAD_FWTCPCHECK_ACK ->
     // IsKadFirewallCheckIP (srchybrid/ListenSocket.cpp:1676).
-    uint32 peerIpNet = 0;
-    if (m_socket) {
-        const auto addr = m_socket->peerAddress();
-        if (!addr.isNull())
-            peerIpNet = Address::fromQHostAddress(addr).toNetworkUint32();
+    const auto* socket = qobject_cast<const ClientReqSocket*>(m_socket);
+    // Not MFC: over a link we dialed or punched (NAT-T) it says nothing about our port
+    if (!socket || !socket->isIncoming() || socket->hasTransport()) {
+        logDebug([&]() -> QString {
+            return QStringLiteral("OP_KAD_FWTCPCHECK_ACK over a link the peer did not open: %1").arg(dbgGetClientInfo());
+        });
+        return;
     }
+    countKadFwTcpCheckAck(Address::fromQHostAddress(socket->peerAddress()));
+}
+
+void UpDownClient::countKadFwTcpCheckAck(const Address& peer)
+{
+    // Not MFC: a node on our LAN got to us without the router
+    if (!theApp.isOutsideIPv4(peer)) {
+        logDebug([&]() -> QString {
+            return QStringLiteral("OP_KAD_FWTCPCHECK_ACK from %1 is not from outside").arg(peer.toString());
+        });
+        return;
+    }
+    const uint32 peerIpNet = peer.toNetworkUint32();
     if (theApp.clientList && !theApp.clientList->takeKadFirewallAck(peerIpNet)) {
         // Debug like MFC: a CGNAT peer's TCP IP often differs from its Kad UDP IP,
         // and a second ACK from one IP is refused too (one witness per address)
         logDebug([&]() -> QString {
-            return QStringLiteral("Unrequested or repeated OP_KAD_FWTCPCHECK_ACK from %1").arg(dbgGetClientInfo());
+            return QStringLiteral("Unrequested or repeated OP_KAD_FWTCPCHECK_ACK from %1").arg(peer.toString());
         });
         return;
     }

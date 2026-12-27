@@ -17,7 +17,7 @@ struct Rig {
     ReachabilityWatch::State state;
     time_t clock = 1'000'000;
     int kadRechecks = 0;
-    std::vector<std::pair<QString, bool>> highIdRequests;   // why, portChanged
+    std::vector<std::pair<QString, ReachabilityWatch::Ask>> highIdRequests;
     int portTests = 0;
     ReachabilityWatch::PortTestDone pendingTest;
     bool withPortTest = true;
@@ -27,8 +27,8 @@ struct Rig {
         ReachabilityWatch::Hooks hooks;
         hooks.state = [this] { return state; };
         hooks.recheckKad = [this] { ++kadRechecks; return true; };
-        hooks.requestHighId = [this](const QString& why, bool portChanged) {
-            highIdRequests.emplace_back(why, portChanged);
+        hooks.requestHighId = [this](const QString& why, ReachabilityWatch::Ask ask) {
+            highIdRequests.emplace_back(why, ask);
             return true;
         };
         hooks.portTest = [this](ReachabilityWatch::PortTestDone done) {
@@ -64,7 +64,7 @@ private slots:
     void evidence_asksServerAndKad();
     void evidence_kadRecheckGap();
     void evidence_ignoredWhenReachable();
-    void kadUdpOpened_isEvidence();
+    void kadUdpOpened_isOnlyAHint();
     void lanMode_noWatch();
     void mappedPortChange_restartsAndTellsTheServer();
 };
@@ -138,7 +138,7 @@ void tst_ReachabilityWatch::portTestOpen_asksForHighId()
     QCOMPARE(rig.portTests, 1);
     rig.pendingTest(PortTestApi::Verdict::Open);
     QCOMPARE(rig.highIdRequests.size(), size_t{1});
-    QCOMPARE(rig.highIdRequests[0].second, false);
+    QCOMPARE(rig.highIdRequests[0].second, ReachabilityWatch::Ask::PortOpen);
 }
 
 void tst_ReachabilityWatch::portTestAfterReset_isDropped()
@@ -201,7 +201,7 @@ void tst_ReachabilityWatch::evidence_ignoredWhenReachable()
     QCOMPARE(rig.highIdRequests.size(), size_t{0});
 }
 
-void tst_ReachabilityWatch::kadUdpOpened_isEvidence()
+void tst_ReachabilityWatch::kadUdpOpened_isOnlyAHint()
 {
     Rig rig;
     rig.state.ed2kLowId = true;
@@ -211,6 +211,7 @@ void tst_ReachabilityWatch::kadUdpOpened_isEvidence()
     rig.state.kadUdpOpen = true;
     rig.watch.tick();
     QCOMPARE(rig.highIdRequests.size(), size_t{1});
+    QCOMPARE(rig.highIdRequests[0].second, ReachabilityWatch::Ask::Hint);   // UDP proves no TCP port
     rig.watch.tick();   // only the change counts
     QCOMPARE(rig.highIdRequests.size(), size_t{1});
 }
@@ -240,7 +241,7 @@ void tst_ReachabilityWatch::mappedPortChange_restartsAndTellsTheServer()
 
     rig.watch.onMappedPortChanged(41000);
     QCOMPARE(rig.highIdRequests.size(), size_t{1});
-    QCOMPARE(rig.highIdRequests[0].second, true);
+    QCOMPARE(rig.highIdRequests[0].second, ReachabilityWatch::Ask::PortChanged);
     QCOMPARE(rig.watch.stepsDone(), 0);     // steps start over
 }
 

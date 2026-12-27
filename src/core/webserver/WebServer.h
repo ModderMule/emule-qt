@@ -248,6 +248,10 @@ public:
     using HosterStreamResolver = std::function<UsenetStreamSource(const QString& id, qint64 offset, bool fetch)>;
     void setHosterStreamResolver(HosterStreamResolver resolver) { m_hosterStreamResolver = std::move(resolver); }
 
+    /// Codecs, languages and subtitles of item @p id of network @p kind, as GET /api/v1/media
+    /// answers; also for the GUI (IPC GetMediaInfo). Works with the web interface off.
+    [[nodiscard]] QFuture<api::Result> mediaInfo(const QString& kind, const QString& id, int fileIndex, bool fetch);
+
     /// Archive Preview: list an archive ("ed2k", "ed3k", "torrent", "usenet" + id + file index);
     /// @p fetch: its table of contents first. @p done on the core thread, nullopt: none such.
     /// Unset: the routes answer 503.
@@ -390,7 +394,6 @@ private:
     void addClientOperations();       // same file: known clients, friend slot, end chat
     void addMaintenanceOperations();  // same file: servers, statistics, IP filter, GeoIP
     void addMediaOperations();        // WebServerMedia.cpp: codecs, languages, subtitles
-    [[nodiscard]] QFuture<api::Result> apiMediaInfo(const api::Call& call);
     void registerApiRoutes();
     void registerEventRoute();
     /// Hub to streams, plus the heartbeat. Once per start; the REST and the web route share it.

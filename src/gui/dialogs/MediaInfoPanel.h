@@ -13,6 +13,8 @@ class QLabel;
 
 namespace eMule {
 
+struct MediaInfo;
+
 class MediaInfoPanel : public QWidget {
     Q_OBJECT
 public:
@@ -20,6 +22,12 @@ public:
 
     /// Set the file to analyze.  Triggers background extraction.
     void setFile(const QString& filePath, int64_t fileSize);
+
+    /// Show what was read elsewhere (the core, for a download).
+    void showInfo(const MediaInfo& info);
+
+    /// @p text in place of the values.
+    void showMessage(const QString& text);
 
     /// Clear all displayed values.
     void clear();

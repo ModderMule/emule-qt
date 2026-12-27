@@ -13,6 +13,7 @@
 #include "dialogs/TorrentCreatorDialog.h"
 #include "dialogs/TorrentOptionsDialog.h"
 #include "dialogs/ArchivePreviewPage.h"
+#include "dialogs/MediaInfoPage.h"
 #include "dialogs/ArchivePreviewPanel.h"
 #include "dialogs/TorrentDetailsDialog.h"
 #include "prefs/Preferences.h"
@@ -156,6 +157,7 @@ private slots:
     void optionsFormLowRateLimit();
     void pieceGridColours();
     void archivePreview();
+    void mediaInfoTab();
     void pausedTorrentExpands_data();
     void pausedTorrentExpands();
 };
@@ -557,6 +559,36 @@ void tst_TorrentDetailsGui::archivePreview()
     QVERIFY(!tabs->isTabVisible(TorrentDetailsDialog::TabArchivePreview));
 }
 
+void tst_TorrentDetailsGui::mediaInfoTab()
+{
+    const auto off = qScopeGuard([] { thePrefs.setShowExtControls(false); });
+    TorrentListModel model;
+    TorrentRow r = makeRow(QStringLiteral("bt:v1:AA"), TorrentState::Downloading);
+    TorrentRow other = makeRow(QStringLiteral("bt:v1:BB"), TorrentState::Downloading);
+    model.setRows({r, other});
+    TorrentDetailsDialog dlg(nullptr, &model, r.id);
+    QTabWidget* tabs = dlg.tabs();
+    thePrefs.setShowExtControls(false);
+    dlg.setDetails(details());
+    QVERIFY(!tabs->isTabVisible(TorrentDetailsDialog::TabMediaInfo));
+
+    thePrefs.setShowExtControls(true);
+    dlg.setDetails(details());
+    QVERIFY(tabs->isTabVisible(TorrentDetailsDialog::TabMediaInfo));
+    QComboBox* files = dlg.mediaPage()->files();
+    QCOMPARE(files->count(), 2);   // no text, no padding
+    QCOMPARE(files->currentData().toInt(), 0);   // the largest
+    files->setCurrentIndex(1);
+    dlg.setDetails(details());   // a poll keeps the choice
+    QCOMPARE(files->currentData().toInt(), 1);
+
+    tabs->setCurrentIndex(TorrentDetailsDialog::TabMediaInfo);
+    dlg.setTorrentId(other.id);
+    QVERIFY(!tabs->isTabVisible(TorrentDetailsDialog::TabMediaInfo));
+    QCOMPARE(tabs->currentIndex(), int(TorrentDetailsDialog::TabInfo));
+    QCOMPARE(files->count(), 0);
+}
+
 void tst_TorrentDetailsGui::inspectorInfoAndActivity()
 {
     TorrentListModel model;
@@ -578,7 +610,7 @@ void tst_TorrentDetailsGui::inspectorInfoAndActivity()
 
     TorrentDetailsDialog dialog(nullptr, &model, r.id);
     QCOMPARE(dialog.torrentId(), r.id);
-    QCOMPARE(dialog.tabs()->count(), 5);   // Info, Activity, Options, Archive
+    QCOMPARE(dialog.tabs()->count(), 6);   // Info, Activity, Options, Archive, both hidden ones
     QVERIFY(anyLabel(&dialog, QStringLiteral("Tampopo")));
     QVERIFY(anyLabel(&dialog, QStringLiteral("Created by mktorrent 1.1")));
     QVERIFY(anyLabel(&dialog, QStringLiteral("25.0% (1.0% selected)")));

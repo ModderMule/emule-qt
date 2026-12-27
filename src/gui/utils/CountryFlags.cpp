@@ -13,6 +13,7 @@
 #include <QLocale>
 #include <QPainter>
 #include <QPixmap>
+#include <QRegularExpression>
 
 namespace eMule {
 
@@ -103,6 +104,20 @@ QString tooltipHtml(const QString& cc)
         return text.toHtmlEscaped();
     return QStringLiteral("<img src=\"%1\" width=\"%2\" height=\"%3\" align=\"middle\">&nbsp;%4")
         .arg(argStr(path), argStr(kFlagWidth), argStr(kIconSize), argStr(text.toHtmlEscaped()));
+}
+
+QString flagHtml(const QString& cc)
+{
+    if (!showFlags() || flag(cc).isNull())
+        return {};
+    return QStringLiteral("<img src=\":/flags/%1.png\" width=\"%2\" height=\"%3\" align=\"middle\">&nbsp;")
+        .arg(cc.toLower(), QString::number(kFlagWidth), QString::number(kIconSize));
+}
+
+QString withoutFlagHtml(QString html)
+{
+    static const QRegularExpression re(QStringLiteral("<img src=\":/flags/[^>]*>&nbsp;"));
+    return html.remove(re);
 }
 
 QIcon withFlag(const QIcon& base, const QString& cc)

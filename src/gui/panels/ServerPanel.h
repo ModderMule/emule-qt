@@ -214,6 +214,7 @@ private:
     uint32_t m_ed2kClientID = 0;
     QString m_ed2kServerName;
     uint32_t m_ed2kPublicIP = 0;
+    QString  m_ed2kPublicCC;   ///< its country, for the flag
     QString m_ed2kServerDesc;
     QString m_ed2kServerAddr;
     uint16_t m_ed2kServerPort = 0;
@@ -226,6 +227,7 @@ private:
     bool m_kadUdpFirewalled = false;
     bool m_kadUdpVerified = false;
     uint32_t m_kadIP = 0;
+    QString  m_kadCC;
     uint16_t m_kadInternPort = 0;
     uint16_t m_kadExternPort = 0;
     uint32_t m_kadId = 0;

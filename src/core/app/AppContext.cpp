@@ -7,6 +7,7 @@
 #include "client/UpDownClient.h"
 #include "kademlia/Kademlia.h"
 #include "net/BindAddress.h"
+#include "net/OwnAddress.h"
 #include "portmap/PortMapper.h"
 #include "prefs/Preferences.h"
 #include "server/ServerConnect.h"
@@ -639,7 +640,7 @@ void AppContext::noteInboundIPv6Peer(const Address& peer)
 
 void AppContext::noteInboundIPv4Peer(const Address& peer)
 {
-    if (!peer.isIPv4() || !peer.isPublicIP())
+    if (!isOutsideIPv4(peer))
         return;
     // the server's own login test is not a peer
     if (serverConnect && serverConnect->awaitingTestFromIP(peer.toNetworkUint32()))
@@ -652,6 +653,13 @@ void AppContext::noteInboundIPv4Peer(const Address& peer)
     // stands up to 1 h. Discarded for now to avoid overhead.
     if (reachabilityWatch)
         reachabilityWatch->onReachable(why);
+}
+
+bool AppContext::isOutsideIPv4(const Address& peer) const
+{
+    return peer.isIPv4() && peer.isPublicIP()
+        && peer.toNetworkUint32() != publicIP()
+        && !OwnAddress::isOnLink(peer.toQHostAddress());
 }
 
 void AppContext::noteIPv6Pinhole(const Address& internal, bool ok)

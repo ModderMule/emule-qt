@@ -20,6 +20,7 @@
 #include "client/UpDownClient.h"
 #include "files/PartFile.h"
 #include "friends/FriendList.h"
+#include "geo/IP2Country.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadFirewallTester.h"
 #include "kademlia/KadPrefs.h"
@@ -467,6 +468,7 @@ bool CoreNotifierBridge::broadcastServerState()
         info.insert(QStringLiteral("publicIP"),
                     static_cast<qint64>(theApp.publicIP()));
         info.insert(QStringLiteral("publicIPv6"), theApp.publicIPv6().toString());
+        ops::insertOwnCountries(info);
         info.insert(QStringLiteral("obfuscated"),
                     theApp.serverConnect->isConnectedObfuscated());
         if (const auto* srv = theApp.serverConnect->currentServer()) {
@@ -746,6 +748,7 @@ IpcMessage CoreNotifierBridge::buildKadUpdate()
         if (prefs) {
             info.insert(QStringLiteral("ip"),
                         static_cast<qint64>(prefs->ipAddress()));
+            info.insert(QStringLiteral("ipCC"), countryCodeOf(QHostAddress(prefs->ipAddress())));
             info.insert(QStringLiteral("id"),
                         static_cast<qint64>(prefs->ipAddress()));
             info.insert(QStringLiteral("internPort"), prefs->internKadPort());

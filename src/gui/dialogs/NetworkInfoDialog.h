@@ -34,6 +34,9 @@ public:
     /// GetNetworkInfo "ed3k" block; empty for a core without it. @p compact: lines for
     /// the Server window's My Info instead of tables
     [[nodiscard]] static QString ed3kHtml(const QCborMap& ed3k, bool compact = false);
+    /// Behind NAT in every family known, no router duty and no reach test still running.
+    /// @p ed3k: the ed3k status map; shared with the status bar
+    [[nodiscard]] static bool ed3kFirewalled(const QCborMap& ed3k);
     /// GetNetworkInfo "shared": per network with @p extended, else combined
     [[nodiscard]] static QString sharedHtml(const QCborMap& shared, bool extended, bool compact = false);
 

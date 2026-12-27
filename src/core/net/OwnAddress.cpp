@@ -2,6 +2,7 @@
 #include "net/OwnAddress.h"
 #include "net/LocalIPv6.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QHostInfo>
 #include <QMutex>
@@ -37,6 +38,30 @@ bool isOwn(QHostAddress addr)
             return true;
     }
     return false;
+}
+
+bool isOnLink(const QHostAddress& addr)
+{
+    static QList<std::pair<QHostAddress, int>> s_subnets;
+    static QElapsedTimer s_age;
+    if (!s_age.isValid() || s_age.hasExpired(10'000)) {
+        s_subnets.clear();
+        for (const QNetworkInterface& nic : QNetworkInterface::allInterfaces()) {
+            for (const QNetworkAddressEntry& entry : nic.addressEntries())
+                s_subnets.emplaceBack(entry.ip(), entry.prefixLength());
+        }
+        s_age.start();
+    }
+    return isInAnySubnet(addr, s_subnets);
+}
+
+bool isInAnySubnet(const QHostAddress& addr, const QList<std::pair<QHostAddress, int>>& subnets)
+{
+    // Under /8 is no LAN but a broken or catch-all mask
+    return std::ranges::any_of(subnets, [&addr](const auto& subnet) {
+        return subnet.second >= 8 && addr.protocol() == subnet.first.protocol()
+            && addr.isInSubnet(subnet.first, subnet.second);
+    });
 }
 
 QString normalizedName(const QString& name)

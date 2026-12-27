@@ -46,6 +46,13 @@ void insertBindState(QCborMap& info)
     info.insert(QStringLiteral("offlineSince"), theApp.connectionOfflineSince);
 }
 
+void insertOwnCountries(QCborMap& info)
+{
+    info.insert(QStringLiteral("publicIPCC"),
+                theApp.publicIP() != 0 ? countryCodeOf(QHostAddress(ipstr(theApp.publicIP()))) : QString());
+    info.insert(QStringLiteral("publicIPv6CC"), countryCodeOf(theApp.publicIPv6()));
+}
+
 void insertEd2kCounts(QCborMap& info)
 {
     // MFC skips failed servers: their counts are stale (ServerList.cpp GetUserFileStatus)
@@ -96,6 +103,7 @@ QCborMap networkInfo()
     // not each reimplement the ED2K byte order. Empty until a server tells us our IPv4.
     ed2k.insert(QStringLiteral("publicIPv4"),
                 theApp.publicIP() != 0 ? ipstr(theApp.publicIP()) : QString());
+    insertOwnCountries(ed2k);
 
     if (ed2kConnected && theApp.serverConnect) {
         ed2k.insert(QStringLiteral("clientID"),
@@ -214,6 +222,7 @@ QCborMap networkInfo()
         if (prefs) {
             kadInfo.insert(QStringLiteral("ip"),
                            static_cast<qint64>(prefs->ipAddress()));
+            kadInfo.insert(QStringLiteral("ipCC"), countryCodeOf(QHostAddress(prefs->ipAddress())));
             kadInfo.insert(QStringLiteral("id"),
                            static_cast<qint64>(prefs->ipAddress()));
             kadInfo.insert(QStringLiteral("hash"),
@@ -454,6 +463,7 @@ QCborMap kadStatus()
         if (prefs) {
             status.insert(QStringLiteral("ip"),
                           static_cast<qint64>(prefs->ipAddress()));
+            status.insert(QStringLiteral("ipCC"), countryCodeOf(QHostAddress(prefs->ipAddress())));
             // ID is the IP in eD2K byte order (first octet in LSB)
             const uint32_t kadIp = prefs->ipAddress();
             const uint32_t ed2kId = ((kadIp & 0xFF) << 24) | ((kadIp & 0xFF00) << 8)

@@ -2151,6 +2151,11 @@ public:
     /// the node. IPC/REST key `ed3kForceOpen`.
     [[nodiscard]] bool ed3kForceOpen() const;
     void setEd3kForceOpen(bool val);
+    /// eD2K Kad's "UDP open" (tested by other clients) counts as proof for ed3k's IPv4: only
+    /// while both use one UDP port and one public endpoint. Live. Default on. IPC/REST
+    /// `ed3kKadOpenProof`.
+    [[nodiscard]] bool ed3kKadOpenProof() const;
+    void setEd3kKadOpenProof(bool val);
     /// While a player waits on an ed3k download (preview, seeking): few block requests per
     /// source, by its rate and the media bitrate, so a seek isn't stuck behind 16 old ranges
     /// (Protocol.md §12.6). YAML `ed3k.playFewRanges` only, no GUI. Default on.

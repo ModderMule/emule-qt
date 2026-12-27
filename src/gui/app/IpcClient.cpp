@@ -419,6 +419,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::CreateArchivePreview: return QStringLiteral("CreateArchivePreview");
     case T::DropArchiveCopy:      return QStringLiteral("DropArchiveCopy");
     case T::ExtractArchive:       return QStringLiteral("ExtractArchive");
+    case T::GetMediaInfo:         return QStringLiteral("GetMediaInfo");
     case T::GetIpcIdentity:       return QStringLiteral("GetIpcIdentity");
     case T::GetWebAccess:         return QStringLiteral("GetWebAccess");
     case T::RegisterTunnelPeer:   return QStringLiteral("RegisterTunnelPeer");

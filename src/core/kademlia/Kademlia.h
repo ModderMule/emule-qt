@@ -218,6 +218,9 @@ signals:
     /// No contact for KADEMLIADISCONNECTDELAY. Kad keeps running and reconnects by itself.
     void disconnected();
     void firewallStatusChanged(bool firewalled);
+    /// TCP went from firewalled to open: fresh acks. firewallStatusChanged() also fires on
+    /// a UDP change and then repeats an old TCP verdict.
+    void tcpPortOpened();
     void statsUpdated(uint32 users, uint32 files);
     void searchesChanged();
     /// Own network down / back (KadNetworkWatch). false also on stop() while offline.

@@ -952,6 +952,8 @@ public:
     void sendFirewallCheckUDPRequest();
     void processFirewallCheckUDPRequest(SafeMemFile& data);
     void processKadFwTcpCheckAck();
+    /// Its count: only for a peer from outside that we asked, once.
+    static void countKadFwTcpCheckAck(const Address& peer);
 
     // -- Phase 3 — HTTP Cache ------------------------------------------------
 
