@@ -29,6 +29,7 @@
 
 #include <QFile>
 #include <QLoggingCategory>
+#include <QMutex>
 #include <QScopeGuard>
 #include <QTest>
 #include <QtEndian>
@@ -467,11 +468,25 @@ void tst_KadUDPListener::firewalled2Req_needsValidReceiverKey()
 }
 
 namespace {
+// the index load thread logs too
+QMutex g_kadLinesMutex;
 QStringList g_kadLines;
+QStringList kadLines()
+{
+    const QMutexLocker lock(&g_kadLinesMutex);
+    return g_kadLines;
+}
+void clearKadLines()
+{
+    const QMutexLocker lock(&g_kadLinesMutex);
+    g_kadLines.clear();
+}
 void captureKad(QtMsgType, const QMessageLogContext& ctx, const QString& msg)
 {
-    if (ctx.category && qstrcmp(ctx.category, "emule.kad") == 0)
+    if (ctx.category && qstrcmp(ctx.category, "emule.kad") == 0) {
+        const QMutexLocker lock(&g_kadLinesMutex);
         g_kadLines << msg;
+    }
 }
 } // namespace
 
@@ -484,7 +499,7 @@ void tst_KadUDPListener::ipTrustingRequest_logsReceiverKeyState()
     const bool wasOn = isKadLoggingEnabled();
     setKadLogging(true);
     QLoggingCategory::setFilterRules(QStringLiteral("emule.kad.debug=true"));
-    g_kadLines.clear();
+    clearKadLines();
     const QtMessageHandler prev = qInstallMessageHandler(captureKad);
     auto restore = qScopeGuard([&] {
         qInstallMessageHandler(prev);
@@ -508,14 +523,15 @@ void tst_KadUDPListener::ipTrustingRequest_logsReceiverKeyState()
     };
     uint32 ip = 0x0B000001;   // one IP per case, clear of the flood limit
     for (const Case& c : cases) {
-        g_kadLines.clear();
+        clearKadLines();
         Kademlia::getInstanceUDPListener()->processPacket(
             reinterpret_cast<const uint8*>(packet.constData()), static_cast<uint32>(packet.size()),
             ip++, kNodeUdp, c.valid, KadUDPKey(c.senderKey, 0x0A000001), c.sent);
         flushKadTally(true);
         const QString want = QStringLiteral("CALLBACK_REQ in, receiver key %1 ×1").arg(QLatin1StringView(c.state));
-        QVERIFY2(std::ranges::any_of(g_kadLines, [&](const QString& l) { return l.contains(want); }),
-                 qPrintable(want + QStringLiteral(" | got: ") + g_kadLines.join(u'|')));
+        const QStringList lines = kadLines();
+        QVERIFY2(std::ranges::any_of(lines, [&](const QString& l) { return l.contains(want); }),
+                 qPrintable(want + QStringLiteral(" | got: ") + lines.join(u'|')));
     }
 }
 
@@ -529,7 +545,7 @@ void tst_KadUDPListener::firewalled2_unkeyedSkipsAndDropsAreLogged()
     const bool wasOn = isKadLoggingEnabled();
     setKadLogging(true);
     QLoggingCategory::setFilterRules(QStringLiteral("emule.kad.debug=true"));
-    g_kadLines.clear();
+    clearKadLines();
     const QtMessageHandler prev = qInstallMessageHandler(captureKad);
     auto restore = qScopeGuard([&] {
         qInstallMessageHandler(prev);
@@ -538,7 +554,8 @@ void tst_KadUDPListener::firewalled2_unkeyedSkipsAndDropsAreLogged()
     });
     auto* listener = Kademlia::getInstanceUDPListener();
     auto has = [](const char* text) {
-        return std::ranges::any_of(g_kadLines, [text](const QString& l) { return l.contains(QLatin1StringView(text)); });
+        const QStringList lines = kadLines();
+        return std::ranges::any_of(lines, [text](const QString& l) { return l.contains(QLatin1StringView(text)); });
     };
 
     listener->firewalledCheck(0x4D020001, kNodeUdp, KadUDPKey(), KADEMLIA_VERSION);
@@ -547,16 +564,16 @@ void tst_KadUDPListener::firewalled2_unkeyedSkipsAndDropsAreLogged()
     QVERIFY(!has("Sent FIREWALLED2_REQ"));
 
     // Key bound to our IP while still unknown (0) is released on the wire, as in MFC
-    g_kadLines.clear();
+    clearKadLines();
     listener->firewalledCheck(0x4D020002, kNodeUdp, KadUDPKey(0x1234, theApp.publicIP()), KADEMLIA_VERSION);
     QVERIFY(has("Sent FIREWALLED2_REQ (v2) to 77.2.0.2"));
 
     // v1 has no key field: still sent
-    g_kadLines.clear();
+    clearKadLines();
     listener->firewalledCheck(0x4D020003, kNodeUdp, KadUDPKey(), KADEMLIA_VERSION6_49aBETA);
     QVERIFY(has("Sent FIREWALLED_REQ (v1)"));
 
-    g_kadLines.clear();
+    clearKadLines();
     SafeMemFile io;
     io.writeUInt8(KADEMLIA_FIREWALLED2_REQ);
     io.writeUInt16(kNodeTcp);
