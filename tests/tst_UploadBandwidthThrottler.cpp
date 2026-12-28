@@ -148,6 +148,7 @@ private slots:
     void noLimitUsesTheLineCapacity();
     void controlQueueDrainsWhenSocketEmpty();
     void surplusPassRotatesItsStartSlot();
+    void foreignBytesStayInsideTheLimit_data();
     void foreignBytesStayInsideTheLimit();
     void foreignBurstsKeepEveryEd2kSlotSending();
     void slowSlotLeavesItsRemainderToTheOthers();
@@ -549,8 +550,16 @@ void tst_UploadBandwidthThrottler::surplusPassRotatesItsStartSlot()
 // ed3k's bytes arrive in 500 ms batches (BandwidthCoordinator::sampleEd3k). The loop's
 // carry-over clamp used to forgive most of each batch: eD2K kept the whole line, the sum
 // ran at about twice the limit.
+void tst_UploadBandwidthThrottler::foreignBytesStayInsideTheLimit_data()
+{
+    QTest::addColumn<bool>("relayed");
+    QTest::newRow("ed3k file bytes") << false;
+    QTest::newRow("forwarded for others") << true;   // were not charged at all
+}
+
 void tst_UploadBandwidthThrottler::foreignBytesStayInsideTheLimit()
 {
+    QFETCH(bool, relayed);
     const uint32 oldLimit = thePrefs.maxUpload();
     const bool oldDyn = thePrefs.dynUpEnabled();
     thePrefs.setDynUpEnabled(false);
@@ -569,7 +578,10 @@ void tst_UploadBandwidthThrottler::foreignBytesStayInsideTheLimit()
     clock.start();
     uint64 foreign = 0;
     while (clock.elapsed() < 3000) {
-        throttler.noteForeignBytesSent(kForeignPerTick);
+        if (relayed)
+            throttler.noteRelayedBytesSent(kForeignPerTick);
+        else
+            throttler.noteForeignBytesSent(kForeignPerTick);
         foreign += kForeignPerTick;
         QTest::qWait(500);
     }

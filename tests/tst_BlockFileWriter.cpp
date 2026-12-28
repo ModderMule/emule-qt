@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMutex>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QTemporaryDir>
@@ -17,6 +18,7 @@
 #include <QThread>
 
 #include <atomic>
+#include <chrono>
 
 #ifdef Q_OS_UNIX
 #include <sys/stat.h>
@@ -46,6 +48,7 @@ private slots:
     void aStuckDriveHoldsUpItsOwnWritesOnly();
     void aFileKeepsItsLaneWhileTheMountTableChanges();
     void stateFilesOfAStuckDriveHoldUpNoOther();
+    void writeFirstLeadsItsLane();
 };
 
 // a reader has the file open (Windows): tried again, the folder goes after it
@@ -464,6 +467,43 @@ void TestBlockFileWriter::stateFilesOfAStuckDriveHoldUpNoOther()
     gate.release(1000);
     w.flush();
     QVERIFY(w.outstanding().isEmpty());
+}
+
+// a hash state goes before the .met files queued; one replaced by a removal goes behind them
+// again (it waits for the older writes: in front of them it never ended)
+void TestBlockFileWriter::writeFirstLeadsItsLane()
+{
+    QTemporaryDir dir;
+    QSemaphore gate;
+    QSemaphore started;
+    QMutex mutex;
+    QStringList done;
+    BackgroundFileWriter w;
+    w.setDriveResolver(folderAsDrive);
+    const auto open = qScopeGuard([&gate] { gate.release(1000); });
+    const auto note = [&](const QString& p, const QByteArray&) {
+        const QMutexLocker lock(&mutex);
+        done << QFileInfo(p).fileName();
+        return true;
+    };
+    // one part name: one lane
+    const auto at = [&dir](const char* suffix) { return dir.filePath(QStringLiteral("d/1.part") + QLatin1StringView(suffix)); };
+    w.write(at(".busy"), "b", [&](const QString&, const QByteArray&) {
+        started.release();
+        gate.acquire();
+        return true;
+    });
+    started.acquire();
+    w.write(at(".met"), "m", note);
+    w.write(at(".src"), "s", note);
+    w.writeFirst(at(".hash"), "h", note);
+    w.writeFirst(at(".hash2"), "h", note);
+    w.writeFirst(at(".gone"), "g", note);
+    w.writeAfterOthers(at(".gone"), "g", note);
+    gate.release(1000);
+    QVERIFY(w.flushFor(std::chrono::seconds(10)));
+    QCOMPARE(done, (QStringList{QStringLiteral("1.part.hash"), QStringLiteral("1.part.hash2"), QStringLiteral("1.part.met"),
+                                QStringLiteral("1.part.src"), QStringLiteral("1.part.gone")}));
 }
 
 QTEST_MAIN(TestBlockFileWriter)

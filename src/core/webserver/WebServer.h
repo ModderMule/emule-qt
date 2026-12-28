@@ -20,6 +20,7 @@
 #include "webserver/UsenetWebBackend.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QFuture>
 #include <QHash>
 #include <QHttpHeaders>
@@ -165,6 +166,10 @@ struct UsenetStreamSource {
     qint64 progress = 0;
 
     QList<UsenetStreamPiece> pieces;
+
+    /// First/last byte pairs not on disk; set only while nobody sends (all sources
+    /// queued, or none): the holes will not fill soon (WebServer::passHoles)
+    QList<qint64> idleGaps;
 
     /// Set when the release can never be streamed: a compressed, solid or
     /// encrypted archive. Answered immediately rather than waited out, so the
@@ -574,6 +579,9 @@ private:
     /// Players reading one download (@p key): a seek opens a new request while the old one
     /// may still be open. Only the newest request still running steers what is fetched
     /// first, else the focus jumps between both. The claim lives as long as its probe.
+    /// VLC hangs in a read at a hole and takes no seek until it fills. Nobody sending for
+    /// kIdleFillMs: @p src becomes readable throughout, its holes passable (PreviewGapFiller)
+    void passHoles(const QString& key, bool vlc, UsenetStreamSource& src);
     [[nodiscard]] std::shared_ptr<const int> claimPlayer(const QString& key);
     [[nodiscard]] bool steersPlayer(const QString& key, const int* claim) const;
 
@@ -970,6 +978,11 @@ private:
     Ed3kFileResolver m_ed3kFileResolver;
     Ed3kStreamResolver m_ed3kStreamResolver;
     std::map<QString, std::vector<std::weak_ptr<const int>>> m_playerClaims;   // claimPlayer
+    struct IdleDownload {
+        QElapsedTimer since;
+        qint64 progress = 0;
+    };
+    QHash<QString, IdleDownload> m_idleDownloads;   // passHoles, by download hash
     BtStreamResolver m_btStreamResolver;
     ArchiveLister m_archiveLister;
     ArchiveExtractor m_archiveExtractor;

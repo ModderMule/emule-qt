@@ -315,6 +315,9 @@ public:
     /// Called with files that landed in incoming (a download or what an archive held): the
     /// daemon shares them on eD2K (and so ed3k), also in a package's subfolder.
     void setPublishedHook(std::function<void(const QStringList&)> hook) { m_published = std::move(hook); }
+    /// Gets the hash of each done file that is shared, made from its stream: kept for the share
+    /// list (Ed3kShared::keepHash), which read the whole file again otherwise.
+    void setHashHook(std::function<void(const QString& path, const FileHash& hashed)> hook) { m_hashed = std::move(hook); }
     /// Tests: caps Busy/EndedEarly retry waits at @p seconds (0: none); hoster-told waits stay.
     void setRetryCapForTests(int seconds) { m_retryCap = seconds; }
     /// Tests: unfinished downloads are looked up again after @p ms.
@@ -1200,6 +1203,8 @@ private:
     /// @p landed: where its file was being moved when the core went (m_landing).
     [[nodiscard]] static std::unique_ptr<Entry> readMet(const QString& metPath, const QString& landed = {});
     void writeMet(Entry& e);
+    /// What of a .met a restart goes by, with its @p path: equal, no write is needed.
+    [[nodiscard]] static QByteArray metSumOf(const QString& path, QJsonObject o);
     /// The part file of a new item: <temp dir on the disk of its dest folder>/<key>.hoster.part.
     [[nodiscard]] QString partPathFor(const Entry& e) const;
     [[nodiscard]] static QString metPathOf(const Entry& e);
@@ -1239,6 +1244,7 @@ private:
     std::map<const void*, std::function<int(const QString&)>> m_foreignOpens;   ///< setForeignOpensOf
     std::function<qint64(const QString&, const QString&, qint64)> m_trafficPeak;   ///< setTrafficPeak
     std::function<void(const QStringList&)> m_published;
+    std::function<void(const QString&, const FileHash&)> m_hashed;
     Ed3kHosterPrefs m_prefs;
     QStringList m_tempDirs;
     enum class StartState : std::uint8_t { None, Scanning };

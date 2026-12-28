@@ -223,6 +223,7 @@ struct Ed3kHosterJoin::Entry {
     int folderDepth = 0;                 ///< folder links it came out of (replaceFolder), not saved
     QString key;                         ///< unfinished: <key>.hoster.part(.met) in Temp
     bool metDirty = false;               ///< the .met is to be written
+    QByteArray metSum;                   ///< metSumOf() of the .met on disk or queued; empty: none known
     QString hashType;                    ///< the hoster's checksum of the link (check or open), if any
     QString hash;
     bool hashing = false;                ///< checkHash() runs
@@ -2350,6 +2351,7 @@ void Ed3kHosterJoin::dropEntry(Entry& e, bool deleteFile)
     release(e, false);
     if (!complete) {
         removeBlobLater(metPathOf(e));   // in order with a queued save
+        e.metSum.clear();
         resetWhole(e);   // its .hash
     }
     if (!complete || deleteFile) {
@@ -4167,7 +4169,8 @@ void Ed3kHosterJoin::writeHashState(Entry& e, const QString& url, std::uint64_t 
     // stalled the core). Skipped: the state saved before stays, loadHashState checks it
     const QString part = e.item.file;
     const qint64 need = qint64(at);
-    BackgroundFileWriter::instance().write(hashPathOf(part), out, [part, need](const QString& p, const QByteArray& bytes) {
+    // before the .met files queued: lost, the whole part is read again
+    BackgroundFileWriter::instance().writeFirst(hashPathOf(part), out, [part, need](const QString& p, const QByteArray& bytes) {
         if (QFileInfo(part).size() < need)
             return true;
         QDir().mkpath(QFileInfo(p).absolutePath());
@@ -6643,6 +6646,7 @@ std::unique_ptr<Ed3kHosterJoin::Entry> Ed3kHosterJoin::readMet(const QString& me
         return nullptr;
     auto e = std::make_unique<Entry>();
     fromJson(o, *e);
+    e->metSum = metSumOf(metPath, o);   // as on disk: what changes below is written
     Item& it = e->item;
     if (it.url.isEmpty() || it.state == State::Complete)
         return nullptr;
@@ -6692,9 +6696,38 @@ void Ed3kHosterJoin::writeMet(Entry& e)
     o.insert(QStringLiteral("format"), kMetFormat);
     o.insert(QStringLiteral("v"), kMetVersion);
     const QString path = metPathOf(e);
+    // was: written at each state change: hundreds queued at a start and a stop, a slow mount
+    // never got through them (shutdown hung, hash states behind them lost)
+    QByteArray sum = metSumOf(path, o);
+    if (sum == e.metSum && !blobWriteFailed(path)) {
+        e.metDirty = false;
+        return;
+    }
+    e.metSum = std::move(sum);
     // its folder made by the writer: mkpath here stalled the core on a busy disk
     writeBlobLater(path, spanOf(QJsonDocument(o).toJson(QJsonDocument::Indented)));   // the writer logs a failure
     e.metDirty = false;
+}
+
+QByteArray Ed3kHosterJoin::metSumOf(const QString& path, QJsonObject o)
+{
+    // takeUp() makes all others Queued
+    switch (State(o.value(QStringLiteral("state")).toInt())) {
+    case State::Paused:
+    case State::Gone:
+    case State::Failed:
+    case State::NoResolver:
+    case State::Complete:
+        break;
+    default:
+        o.remove(QStringLiteral("state"));
+        o.remove(QStringLiteral("reason"));
+        o.remove(QStringLiteral("reasonArg"));
+    }
+    QCryptographicHash h(QCryptographicHash::Md5);
+    h.addData(path.toUtf8());
+    h.addData(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    return h.result();
 }
 
 QString Ed3kHosterJoin::partPathFor(const Entry& e) const
@@ -7324,6 +7357,9 @@ void Ed3kHosterJoin::shareDone(Entry& e)
 {
     // the values are needed once only: the engine keeps its own copy
     const ffi::Bytes blocks = std::exchange(e.blocks, {});
+    // was: gone with the engine's copy at a stop, the file was read again after a restart
+    if (m_hashed && m_prefs.shareFiles && !e.item.unverified && e.root && e.item.size > 0 && !blocks.empty())
+        m_hashed(e.item.file, FileHash{*e.root, e.item.size, blocks});
     // stopped (a move ended after it): the share list has the file
     if (!m_started || !m_prefs.shareFiles || e.item.unverified || !e.root || e.item.size == 0 || sharedElsewhere(*e.root))
         return;

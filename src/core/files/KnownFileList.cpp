@@ -553,6 +553,12 @@ KnownFileList::MetRead KnownFileList::readKnownMet(const QString& filePath, bool
                 }
             }
             if (!owned->loadFromFile(file)) {
+                // Read to its end, only the hashset is bad: this record alone is hashed
+                // again (MFC KnownFileList.cpp:118). No name or size: out of step
+                if (!owned->fileName().isEmpty() && static_cast<uint64>(owned->fileSize()) > 0) {
+                    logWarning(QStringLiteral("known.met: bad part hashes, entry skipped: %1").arg(owned->fileName()));
+                    continue;
+                }
                 logWarning(QStringLiteral("known.met: corrupt entry %1 of %2").arg(i).arg(count));
                 result = MetRead::Damaged;
                 break; // file cursor is at unknown position, can't continue

@@ -35,6 +35,13 @@ enum class SlowReason : int {
     SourcesSlow,      ///< n sources send, together of bytes/s: that is what they give
 };
 
+/// Networks that cannot reach our ports. Sent as int, or'ed: append only.
+enum FirewalledNet : int {
+    FirewalledEd2k = 1,   ///< Low ID
+    FirewalledKad = 2,
+    FirewalledEd3k = 4,
+};
+
 struct SlowFinding {
     SlowReason reason = SlowReason::NoSources;
     qint64 n = 0;

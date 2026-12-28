@@ -1085,15 +1085,7 @@ void IPFilter::logLastHit(QStringView context) const
 
 bool IPFilter::shouldLogHit(const Address& addr) const
 {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    QMutexLocker locker(&m_loggedHitsLock);
-    if (m_loggedHits.size() > 4096)
-        m_loggedHits.removeIf([now](const auto& it) { return now - it.value() >= kHitLogMs; });
-    qint64& at = m_loggedHits[addr.toString()];
-    if (at != 0 && now - at < kHitLogMs)
-        return false;
-    at = now;
-    return true;
+    return m_hitLog.shouldLog(addr);
 }
 
 QString IPFilter::lastHitDescription() const

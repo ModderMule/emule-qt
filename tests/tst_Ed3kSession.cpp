@@ -34,6 +34,7 @@ private slots:
     void staleDerivedUserHashDerivedAgain();
     void stateSavedOnStopAndLoaded();
     void brokenKadStoreDoesNotStopTheStart();
+    void kadStoreWrittenAfterAStop();
     void brokenKeyFileIsNotReplaced();
     void httpAnswersFromLiteralAddress_data();
     void httpAnswersFromLiteralAddress();
@@ -324,6 +325,25 @@ void tst_Ed3kSession::brokenKadStoreDoesNotStopTheStart()
     Ed3kSession again;
     QVERIFY(again.start(loopback(dir.path())));
     again.stop();
+}
+
+// stop() leaves kadstore.dat to a worker: a start right after it, more stops, and the
+// destructor wait for it where they must
+void tst_Ed3kSession::kadStoreWrittenAfterAStop()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString store = QDir(stateDir(dir.path())).filePath(QStringLiteral("kadstore.dat"));
+    {
+        Ed3kSession s;
+        for (int i = 0; i < 3; ++i) {
+            QVERIFY(s.start(loopback(dir.path())));
+            QVERIFY(s.isRunning());
+            s.stop();
+            QVERIFY(!s.isRunning());
+        }
+    }
+    QVERIFY(QFileInfo(store).size() > 0);   // on disk once the session is gone
 }
 
 void tst_Ed3kSession::brokenKeyFileIsNotReplaced()

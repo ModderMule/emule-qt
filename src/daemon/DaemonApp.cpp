@@ -667,6 +667,7 @@ bool DaemonApp::start()
         theApp.sharedFileList->setSideHasher(m_ed3kShared->sideHasherFactory());
         m_ed3kShared->setLowRamPercent(thePrefs.ed3kHashCacheLowRamPercent());
         m_ed3kShared->setHashRamMiB(thePrefs.ed3kHashRamMiB());
+        m_ed3kShared->setStaleDays(int(thePrefs.staleRecordDays()));
         // hops.md §1: an anonymous-key file also on eD2K/Kad: a pop-up
         connect(m_ed3kShared.get(), &ed3k::Ed3kShared::anonExposed, m_notifierBridge.get(),
                 &CoreNotifierBridge::onEd3kAnonExposed);
@@ -1263,6 +1264,9 @@ bool DaemonApp::start()
                     if (const auto root = s->rootOf(md4))
                         h->releaseShare(*root);
                 });
+        m_hosterJoin->setHashHook([s = m_ed3kShared.get()](const QString& path, const ed3k::Ed3kHosterJoin::FileHash& hashed) {
+            s->keepHash(path, hashed);
+        });
     }
     m_hosterJoin->setPublishedHook([this](const QStringList& files) {
         // remembered either way: switching sharing off later covers these too

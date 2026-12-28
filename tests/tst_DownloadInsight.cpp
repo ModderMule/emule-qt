@@ -5,6 +5,7 @@
 #include "SourceSummary.h"
 
 #include "TestHelpers.h"
+#include "utils/Ed3kNat.h"
 
 #include <QCborMap>
 #include <QTest>
@@ -42,6 +43,7 @@ private slots:
     void ed2kReasonsOnlyForEd2k();
     void sourceRowsBecomeFacts();
     void oneRowPerNetwork();
+    void ed3kIsFirewalledOnlyBehindNatEverywhere();
 };
 
 void tst_DownloadInsight::aStateThatExplainsItAllIsTheOnlyReason()
@@ -121,6 +123,7 @@ void tst_DownloadInsight::oneRowPerNetwork()
     QCborMap cand = source({}, 30, QStringLiteral("candidate"));
     cand.insert(QStringLiteral("candNet"), QStringLiteral("torrent"));
     cand.insert(QStringLiteral("candSources"), 8);
+    cand.insert(QStringLiteral("candProven"), true);
     QCborMap ed2k = source(QStringLiteral("Downloading"), 100);
     ed2k.insert(QStringLiteral("transferredDown"), 4096);
     const QCborArray rows = DownloadInsight::networkRows({ed2k, source(QStringLiteral("OnQueue")), web, cand,
@@ -136,6 +139,18 @@ void tst_DownloadInsight::oneRowPerNetwork()
     QCOMPARE(first.value(QStringLiteral("datarate")).toInteger(), 100);
     QCOMPARE(first.value(QStringLiteral("fileDown")).toInteger(), 4096);
     QCOMPARE(rows.at(2).toMap().value(QStringLiteral("sources")).toInteger(), 8);
+    QVERIFY(rows.at(2).toMap().value(QStringLiteral("candProven")).toBool());
+    QVERIFY(!rows.at(3).toMap().value(QStringLiteral("candProven")).toBool());
+}
+
+void tst_DownloadInsight::ed3kIsFirewalledOnlyBehindNatEverywhere()
+{
+    QVERIFY(ed3kNatFirewalled(false, 0, 2, 0));
+    QVERIFY(ed3kNatFirewalled(false, 0, 3, 2));
+    QVERIFY(!ed3kNatFirewalled(false, 0, 0, 0));   // nothing known yet
+    QVERIFY(!ed3kNatFirewalled(false, 0, 2, 1));   // open over IPv6
+    QVERIFY(!ed3kNatFirewalled(false, 1, 2, 0));   // still testing
+    QVERIFY(!ed3kNatFirewalled(true, 0, 2, 0));
 }
 
 QTEST_GUILESS_MAIN(tst_DownloadInsight)

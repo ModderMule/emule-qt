@@ -69,6 +69,8 @@ private slots:
     void sameFileDate_rules();
     void findKnownFile_toleratesAShiftedDate();
     void load_dropsMorphXTSpreadbarTags();
+    void unknownTagDoesNotCostTheRecordsBehindIt();
+    void load_skipsOnlyTheRecordWithABadHashset();
     void purgeUnseen_dropsOldRecordsAndStampsUndated();
 };
 
@@ -863,6 +865,71 @@ void tst_KnownFileList::load_dropsMorphXTSpreadbarTags()
     QCOMPARE(static_cast<uint64>(file.fileSize()), uint64{12345});
     QCOMPARE(file.tags().size(), size_t{1});
     QCOMPARE(file.tags().front().name(), QByteArray("ZZUL_POWERSHARE"));
+}
+
+// A tag that cannot be written back must not be counted: the next start took the
+// following record's bytes for it and lost all records behind (rehash at every start).
+void tst_KnownFileList::unknownTagDoesNotCostTheRecordsBehindIt()
+{
+    eMule::testing::TempDir tmpDir;
+    constexpr int kFiles = 50;
+    {
+        SafeFile file(tmpDir.path() + QStringLiteral("/known.met"), QIODevice::WriteOnly);
+        file.writeUInt8(MET_HEADER_I64TAGS);
+        file.writeUInt32(kFiles);
+        for (int i = 0; i < kFiles; ++i) {
+            file.writeUInt32(1700000000u + static_cast<uint32>(i));
+            uint8 hash[16];
+            std::memset(hash, i + 1, 16);
+            file.writeHash16(hash);
+            file.writeUInt16(0);
+            file.writeUInt32(3);
+            Tag(FT_FILENAME, QStringLiteral("file%1.bin").arg(i)).writeTagToFile(file, UTF8Mode::OptBOM);
+            Tag(FT_FILESIZE, uint32{1000}).writeTagToFile(file);
+            file.writeUInt8(TAGTYPE_BOOL | 0x80);   // read, but never written back
+            file.writeUInt8(0xEE);
+            file.writeUInt8(1);
+        }
+    }
+    for (int start = 0; start < 3; ++start) {
+        KnownFileList list;
+        QVERIFY(list.init(tmpDir.path()));
+        QCOMPARE(list.count(), static_cast<size_t>(kFiles));
+        for (int i = 0; i < kFiles; ++i)
+            QVERIFY(list.findKnownFile(QStringLiteral("file%1.bin").arg(i), 1700000000 + i, 1000, false));
+        list.save();
+        BackgroundFileWriter::instance().flush();
+    }
+}
+
+// MFC goes on behind a record whose part hashes do not fit its hash
+void tst_KnownFileList::load_skipsOnlyTheRecordWithABadHashset()
+{
+    eMule::testing::TempDir tmpDir;
+    {
+        SafeFile file(tmpDir.path() + QStringLiteral("/known.met"), QIODevice::WriteOnly);
+        file.writeUInt8(MET_HEADER_I64TAGS);
+        file.writeUInt32(3);
+        for (int i = 0; i < 3; ++i) {
+            file.writeUInt32(1700000000);
+            uint8 hash[16];
+            std::memset(hash, i + 1, 16);
+            file.writeHash16(hash);
+            const uint16 parts = i == 1 ? 2 : 0;
+            file.writeUInt16(parts);
+            for (uint16 p = 0; p < parts; ++p)
+                file.writeHash16(hash);
+            file.writeUInt32(2);
+            Tag(FT_FILENAME, QStringLiteral("file%1.bin").arg(i)).writeTagToFile(file, UTF8Mode::OptBOM);
+            Tag(FT_FILESIZE, uint32{1000}).writeTagToFile(file);
+        }
+    }
+    KnownFileList list;
+    QVERIFY(list.init(tmpDir.path()));
+    QCOMPARE(list.count(), size_t{2});
+    QVERIFY(list.findKnownFile(QStringLiteral("file0.bin"), 1700000000, 1000, false));
+    QVERIFY(!list.findKnownFile(QStringLiteral("file1.bin"), 1700000000, 1000, false));
+    QVERIFY(list.findKnownFile(QStringLiteral("file2.bin"), 1700000000, 1000, false));
 }
 
 #include "tst_KnownFileList.moc"

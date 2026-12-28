@@ -509,7 +509,8 @@ void CoreSession::onTimer()
             theApp.listenSocket->process();
             theApp.listenSocket->updateConnectionsStatus();
         }
-        if (theApp.knownFileList)
+        // not before the share is scanned with "Remember downloaded files" off: as in stop()
+        if (theApp.knownFileList && (m_sharedFilesScanned || thePrefs.rememberDownloadedFiles()))
             theApp.knownFileList->process();
         if (theApp.sharedFileList)
             theApp.sharedFileList->process();

@@ -97,7 +97,7 @@ QList<TransferNet> clientNetworks(const ClientRow& c)
     case ClientNetwork::Usenet: return {TransferNet::Usenet};
     case ClientNetwork::Hoster: return {TransferNet::Hoster};
     case ClientNetwork::Candidate:
-        return c.candidate ? QList<TransferNet>{transferNetOf(*c.candidate)} : QList<TransferNet>{};
+        return c.candidate ? QList<TransferNet>{transferNetOf(*c.candidate, c.candidateProven)} : QList<TransferNet>{};
     case ClientNetwork::Ed3k:   break;
     }
     QList<TransferNet> nets{c.anonymous ? TransferNet::Ed3kAnon : TransferNet::Ed3k};
@@ -209,7 +209,7 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
             return text;
         }
         if (m_mode == ClientListMode::Downloading && index.column() == 7 && role == Qt::DisplayRole)
-            return transferNetsText({transferNetOf(*c.candidate)});
+            return transferNetsText({transferNetOf(*c.candidate, c.candidateProven)});
         if (m_mode == ClientListMode::Downloading && index.column() == 7 && role == Qt::UserRole)
             return 110;   // after the other networks (100 + Ed3kJoin)
         if (role == FileSizeRole)

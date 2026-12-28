@@ -870,6 +870,8 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& hexRoot, [[maybe_u
     src.complete = info->state == ed3k::Ed3kDownloadInfo::State::Complete;
     src.progress = qint64(info->done);
     src.pieces = {{info->path, 0, 0, qint64(info->size)}};
+    if (!src.complete && info->transferring == 0 && info->rate == 0)
+        src.idleGaps = gapPairsOf(*info);
 #endif
     return src;
 }

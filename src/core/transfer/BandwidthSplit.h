@@ -150,4 +150,12 @@ struct UploadPlanState {
 /// or limit.
 [[nodiscard]] qint64 ed2kUploadFloorKb(qint64 shareKb, int ed2kSlots, int ed3kHolders, qint64 ed2kOwnKb);
 
+/// What ed3k may forward for others (hops.md §5), KB/s; lowest priority on the line: what the
+/// other networks (@p othersKb: eD2K's slots, BitTorrent, hosters) leave of @p lineKb less 1/16
+/// they can grow into, so it gives way within ticks. At most @p sharePercent of the line, at
+/// least kRelayMinKb inside that share. ed3k's own uploads must not be in @p othersKb: §5,
+/// neighbours would see them. 0 = no limit (line 0).
+inline constexpr qint64 kRelayMinKb = 16;   // one neighbour's base rate; less and nobody gets a path
+[[nodiscard]] qint64 relayUploadCapKb(qint64 lineKb, int sharePercent, qint64 othersKb);
+
 } // namespace eMule

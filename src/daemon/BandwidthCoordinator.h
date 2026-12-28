@@ -27,6 +27,11 @@
 /// throttler (noteForeignBytesSent, file bytes only: in the upload rate, off the budget in
 /// full, spread, never from eD2K's floor setOwnFloor) and eD2K's download budget drops by
 /// what ed3k receives.
+///
+/// What ed3k forwards for others comes last of all (relayUploadCapKb): it takes what eD2K,
+/// BitTorrent and hosters leave of the line, and is paid off eD2K's budget too
+/// (noteRelayedBytesSent). ed3k's own uploads give way to it (hops.md §5: a neighbour must not
+/// see them in what it gets).
 
 #include "transfer/BandwidthSplit.h"
 namespace eMule::usenet {
@@ -73,6 +78,9 @@ public:
         /// rates above hold Kad, routing and the acks of uploads)
         qint64 ed3kFileDownRate = 0;
         qint64 ed3kFileUpRate = 0;
+        /// forwarded for others: its cap (0 = none) and rate, B/s
+        qint64 ed3kRelayUpKb = 0;
+        qint64 ed3kRelayRate = 0;
         /// upload slots held in each network and what eD2K's send, B/s (with ed3k running)
         int ed2kUpSlots = 0;
         int ed3kUpSlots = 0;
@@ -166,12 +174,14 @@ private:
     quint64 m_ed3kRecv = 0;
     quint64 m_ed3kSentFile = 0;
     quint64 m_ed3kRecvFile = 0;
+    quint64 m_ed3kRelayed = 0;
     QElapsedTimer m_ed3kClock;
 #endif
     qint64 m_ed3kUpRate = 0;
     qint64 m_ed3kDownRate = 0;
     qint64 m_ed3kFileUpRate = 0;
     qint64 m_ed3kFileDownRate = 0;
+    qint64 m_ed3kRelayRate = 0;
     qint64 m_ed2kSlotRate = 0;
     quint64 m_ed2kSlotBytes = 0;
     QElapsedTimer m_ed2kSlotClock;

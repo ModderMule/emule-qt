@@ -438,6 +438,9 @@
     <ClCompile Include="media\MediaInfo.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="media\PreviewGapFiller.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="media\ContainerSniffer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1373,6 +1376,9 @@
     <ClInclude Include="media\MediaInfo.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="media\PreviewGapFiller.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="media\ContainerSniffer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1401,6 +1407,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="net\DefaultGateway.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="net\AddressLogLimiter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="net\ProxiedPeerCheck.h">
@@ -1590,6 +1599,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\OpenLocalPath.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\Ed3kNat.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\PathUtils.h">

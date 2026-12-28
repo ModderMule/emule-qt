@@ -499,7 +499,7 @@ void TorrentListsPane::applyPeers(const QCborArray& peers, const QCborArray& ed3
         item->setToolTip(PeerClient, tip);
         setCell(item, PeerDownloaded, formatByteSize(taken), QVariant::fromValue(taken), true);
         setCell(item, PeerUploaded, QString(), QVariant::fromValue(qint64(0)), true);
-        setCell(item, PeerSource, transferNetsText({transferNetOf(*net)}));
+        setCell(item, PeerSource, transferNetsText({transferNetOf(*net, proven)}));
     }
     qDeleteAll(existing);
     m_peers->setSortingEnabled(true);

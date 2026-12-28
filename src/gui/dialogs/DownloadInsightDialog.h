@@ -26,12 +26,20 @@ public:
     /// A GetDownloadInsight reply.
     void setInsight(const QCborMap& insight);
 
+signals:
+    /// "Open Connection Settings" of the closed ports hint.
+    void connectionOptionsRequested();
+
 private:
     void refresh();
+    /// @p nets: FirewalledNet bits; 0 hides the hint.
+    void setPortHint(int nets);
 
     QPointer<IpcClient> m_ipc;
     QString m_key;
     QLabel* m_reasons = nullptr;
+    QWidget* m_portHint = nullptr;       ///< closed ports: sentence and button
+    QLabel* m_portHintText = nullptr;
     QTreeWidget* m_rows = nullptr;
 };
 

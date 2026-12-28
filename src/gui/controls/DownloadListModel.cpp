@@ -474,7 +474,7 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
             switch (index.column()) {
             case ColFileName:      return clientNameText(s.userName);
             // #320: a candidate file: its network
-            case ColSize:          return s.candidate ? transferNetsText({transferNetOf(*s.candidate)}) : sourceFromDisplay(s.sourceFrom);
+            case ColSize:          return s.candidate ? transferNetsText({transferNetOf(*s.candidate, s.candidateProven)}) : sourceFromDisplay(s.sourceFrom);
             // MFC shows the bytes received from this source in both columns; an
             // A4AF source shows neither that nor a speed (DownloadListCtrl.cpp:493-507).
             // Not MFC: both count this file only; Client Details keeps the session total.

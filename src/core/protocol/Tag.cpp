@@ -257,6 +257,11 @@ bool Tag::isHash() const { return m_type == TAGTYPE_HASH; }
 bool Tag::isBlob() const { return m_type == TAGTYPE_BLOB; }
 bool Tag::isBsob() const { return m_type == TAGTYPE_BSOB; }
 
+bool Tag::isWritable() const
+{
+    return isStr() || isInt64() || isFloat() || isHash() || isBlob();
+}
+
 // ---------------------------------------------------------------------------
 // Value access
 // ---------------------------------------------------------------------------

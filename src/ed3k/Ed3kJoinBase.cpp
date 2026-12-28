@@ -1701,7 +1701,8 @@ void Ed3kJoinBase::hashInBackground(const QString& path, std::function<void(std:
         // owned copies into the lambda; ffi::Hashed holds a move-only Buffer
         std::optional<FileHash> out;
         if (hashed)
-            out = FileHash{hashed->first.root, hashed->first.size, std::move(hashed->second), ed2k};
+            out = FileHash{hashed->first.root, hashed->first.size, std::move(hashed->second), ed2k,
+                           QFileInfo(path).lastModified().toMSecsSinceEpoch()};
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
             [self, cancel, done = std::move(done), out = std::move(out)]() mutable {

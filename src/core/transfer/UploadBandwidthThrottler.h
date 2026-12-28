@@ -62,6 +62,8 @@ public:
         m_outsideBytesForStats.fetch_add(bytes, std::memory_order_relaxed);
         m_foreignBytesForBudget.fetch_add(bytes, std::memory_order_relaxed);
     }
+    /// The same debt, not in the upload rate: what ed3k forwards for others is no upload.
+    void noteRelayedBytesSent(uint32 bytes) { m_foreignBytesForBudget.fetch_add(bytes, std::memory_order_relaxed); }
     /// B/s of each accrual the foreign debt never takes: eD2K's slots keep sending while
     /// ed3k's batches are paid off (BandwidthSplit ed2kUploadFloorKb). 0 = none; at most
     /// half the allowed rate is honoured. Any thread.

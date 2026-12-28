@@ -77,6 +77,7 @@ private slots:
     void hosterDownloadCountsForTheCapacityCeiling();
     void ed3kUploadSharesSlotsWithEd2k();
     void ed2kFloorStaysOutOfEd3kCap();
+    void relaysTakeWhatTheOthersLeave();
     void ed3kGetsWhatEd2kSlotsCannotTake();
 };
 
@@ -303,6 +304,23 @@ void tst_BandwidthSplit::ed3kUploadSharesSlotsWithEd2k()
 
 // eD2K's floor (half its slot part) is what the throttler keeps from ed3k's debt; ed3k's
 // cap must leave it, or the debt piles up and the line overshoots
+// forwarded for others: last on the line, and it gives way to a network that grows
+void tst_BandwidthSplit::relaysTakeWhatTheOthersLeave()
+{
+    QCOMPARE(relayUploadCapKb(0, 25, 100), 0);        // no limit: none
+    QCOMPARE(relayUploadCapKb(1000, 25, 0), 250);     // an idle line: the share
+    QCOMPARE(relayUploadCapKb(1000, 25, 800), 138);   // what is left, less 1/16 to grow into
+    QCOMPARE(relayUploadCapKb(1000, 25, 1000), kRelayMinKb);
+    QCOMPARE(relayUploadCapKb(1000, 25, 5000), kRelayMinKb);
+    QCOMPARE(relayUploadCapKb(40, 25, 0), 10);        // never over the share
+    QCOMPARE(relayUploadCapKb(1, 1, 0), 1);           // never 0 (= none)
+    // eD2K wants the whole line and pays for what is forwarded: within 5 s it has it
+    qint64 relay = 250;
+    for (int tick = 0; tick < 10; ++tick)
+        relay = relayUploadCapKb(1000, 25, 1000 - relay);
+    QCOMPARE(relay, kRelayMinKb);
+}
+
 void tst_BandwidthSplit::ed2kFloorStaysOutOfEd3kCap()
 {
     QCOMPARE(ed2kUploadFloorKb(0, 6, 10, 0), 0);      // unlimited

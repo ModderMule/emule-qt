@@ -232,9 +232,9 @@ bool KnownFile::loadFromFile(FileDataIO& file)
     if (!loadDateFromFile(file))
         return false;
 
-    // MD4 hashset
-    if (!fileIdentifier().loadMD4HashsetFromFile(file, false))
-        return false;
+    // MD4 hashset; a bad one is reported once the tags are read too, so the caller
+    // stands at the next record (MFC KnownFile.cpp:1110)
+    const bool hashsetOk = fileIdentifier().loadMD4HashsetFromFile(file, false);
 
     // Tags
     if (!loadTagsFromFile(file))
@@ -243,7 +243,7 @@ bool KnownFile::loadFromFile(FileDataIO& file)
     // Recompute part counts from the loaded file size
     setFileSize(fileSize());
 
-    return true;
+    return hashsetOk;
 }
 
 bool KnownFile::loadDateFromFile(FileDataIO& file)

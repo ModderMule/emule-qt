@@ -61,7 +61,8 @@ enum class IpcMsgType : int {
     /// "<torrent|usenet|hoster>|<id>". info: also rows that are no source (`info`: "network",
     /// "lookup", "dropped", see DownloadInsight.h)
     GetDownloadSources   = 117,
-    /// [key as GetDownloadSources] → [ok, {name, reasons: [[SlowReason, n, of]], rows: [info rows]}]
+    /// [key as GetDownloadSources] → [ok, {name, reasons: [[SlowReason, n, of]], rows: [info rows],
+    /// firewalled: FirewalledNet bits}]
     GetDownloadInsight   = 125,
     RenameDownload       = 118,  ///< [hash: string, newName: string] — rename an unfinished download
     RenameFiles          = 119,  ///< [[hash, newName]...] → [[hash, ok, error]...] — Mass Rename

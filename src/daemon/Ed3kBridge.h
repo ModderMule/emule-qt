@@ -121,6 +121,8 @@ bool handleRequest(const Ipc::IpcMessage& msg, const std::function<void(const Ip
 /// GetEd3kStatus, also what PushEd3kStatus carries (keys in IpcProtocol.h). Rates come
 /// from the running BandwidthCoordinator (0 without one).
 [[nodiscard]] QCborMap statusToCbor();
+/// Connected, but no port of the node is reachable from outside.
+[[nodiscard]] bool firewalled();
 /// GetEd3kStatus "hide" (batch 15, hops.md §1): {on, running, nodeId (8 hex), hops, paths,
 /// built, waitingForHops, anonFiles}; empty without a session.
 [[nodiscard]] QCborMap hideToCbor();

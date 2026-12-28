@@ -8,11 +8,10 @@
 /// and merges overlapping/adjacent ranges.
 
 #include "net/Address.h"
+#include "net/AddressLogLimiter.h"
 #include "utils/Types.h"
 
 #include <QDateTime>
-#include <QHash>
-#include <QMutex>
 #include <QObject>
 #include <QString>
 
@@ -167,7 +166,7 @@ public:
     /// whatever protocol, port or context it shows up on.
     [[nodiscard]] bool shouldLogHit(const Address& addr) const;
 
-    static constexpr qint64 kHitLogMs = 15 * 60 * 1000;
+    static constexpr qint64 kHitLogMs = AddressLogLimiter::kWindowMs;
 
     // -- Modification ---------------------------------------------------------
 
@@ -261,8 +260,7 @@ private:
     mutable const IPFilterEntry* m_lastHit = nullptr;
     mutable const IPFilterEntry6* m_lastHit6 = nullptr;
     mutable Address m_lastHitAddress;
-    mutable QMutex m_loggedHitsLock;   // ed3k's peer filter runs off the main thread
-    mutable QHash<QString, qint64> m_loggedHits;   ///< address → last logged (ms)
+    mutable AddressLogLimiter m_hitLog;   // ed3k's peer filter runs off the main thread
     bool m_modified = false;
     bool m_followsSwitch = false;
     int m_editHolds = 0;   ///< open IP Filter dialogs (holdForEdit)

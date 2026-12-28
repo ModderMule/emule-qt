@@ -13,6 +13,7 @@
 #include "controls/LocalTextBrowser.h"
 #include "utils/CountryFlags.h"
 #include "utils/DialogSizing.h"
+#include "utils/Ed3kNat.h"
 #include "utils/StringUtils.h"
 #include "utils/ArgStr.h"
 #include "utils/RichTextCopy.h"
@@ -635,11 +636,8 @@ QString NetworkInfoDialog::ed3kHtml(const QCborMap& ed3k, bool compact)
 bool NetworkInfoDialog::ed3kFirewalled(const QCborMap& ed3k)
 {
     const auto num = [&](QLatin1StringView key) { return ed3k.value(key).toInteger(); };
-    const qint64 class4 = num(QLatin1StringView("class4"));
-    const qint64 class6 = num(QLatin1StringView("class6"));
-    // not while a reach test runs: a cone class shows before the test can prove the port open
-    return !ed3k.value(QStringLiteral("router")).toBool() && num(QLatin1StringView("natChecking")) == 0
-        && class4 != 1 && class6 != 1 && (class4 > 1 || class6 > 1);
+    return ed3kNatFirewalled(ed3k.value(QStringLiteral("router")).toBool(), num(QLatin1StringView("natChecking")),
+                             num(QLatin1StringView("class4")), num(QLatin1StringView("class6")));
 }
 
 QString NetworkInfoDialog::sharedHtml(const QCborMap& shared, bool extended, bool compact)

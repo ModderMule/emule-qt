@@ -862,7 +862,9 @@ private slots:
     void previewStreamsTheWholeRange();
     void previewWithoutARangeIsTheWholeFile();
     void previewStreamWaitsAtTheWriteHead();
+    void previewStreamKeepsMovingAtAHole();
     void previewStreamEndsShortWhenTheItemGoes();
+    void previewPassesHolesForVlcWhileNobodySends();
     void previewWaitsForBytesThatHaveNotArrivedYet();
     void usenetPreviewFetchesWithSeekingOff();
     void hosterPreviewFetchesWithSeekingOff();
@@ -2796,6 +2798,110 @@ void tst_WebServer::previewStreamWaitsAtTheWriteHead()
     QVERIFY(fetchedAlways);
     QCOMPARE(offsets.first(), qint64(0));
     QVERIFY(offsets.contains(kHave));
+}
+
+void tst_WebServer::previewStreamKeepsMovingAtAHole()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    // VLC reads ahead in a thread that takes a seek only between two reads: a read held
+    // at a hole hung every later seek. Bytes before the hole have to keep coming.
+    constexpr qint64 kSize = 1024 * 1024;
+    constexpr qint64 kHave = 300 * 1024;
+    const QString path = writePattern(dir, QStringLiteral("movie.mkv"), kSize);
+    QVERIFY(!path.isEmpty());
+
+    bool filled = false;
+    m_webServer->setUsenetStreamResolver([&](const UsenetStreamRequest&) {
+        UsenetStreamSource src;
+        src.found = true;
+        src.pieces = {{path, 0, 0, kSize}};
+        src.fileName = QStringLiteral("movie.mkv");
+        src.totalSize = kSize;
+        src.availableEnd = filled ? kSize : kHave;
+        return src;
+    });
+    const auto restore = qScopeGuard([this] { m_webServer->setUsenetStreamResolver({}); });
+
+    QNetworkRequest req(QUrl(baseUrl() + QStringLiteral("/api/v1/usenet/item/0/preview?token=%1")
+                                             .arg(m_webServer->streamToken())));
+    const std::unique_ptr<QNetworkReply> reply(m_nam.get(req));
+    QByteArray body;
+    int reads = 0;
+    connect(reply.get(), &QNetworkReply::readyRead, this, [&] {
+        body += reply->readAll();
+        ++reads;
+    });
+    // most of it at once
+    QTRY_VERIFY_WITH_TIMEOUT(body.size() >= kHave - 64 * 1024, 5000);
+    // then still coming, never past the hole
+    const int before = reads;
+    QTRY_VERIFY_WITH_TIMEOUT(reads >= before + 4, 5000);
+    QVERIFY(body.size() < kHave);
+    QVERIFY(!reply->isFinished());
+
+    filled = true;
+    QTRY_VERIFY_WITH_TIMEOUT(reply->isFinished(), 5000);
+    body += reply->readAll();
+    QCOMPARE(qint64(body.size()), kSize);
+    QVERIFY(isPattern(body, 0));
+}
+
+void tst_WebServer::previewPassesHolesForVlcWhileNobodySends()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr qint64 kSize = 1024 * 1024;
+    constexpr qint64 kFrom = 300 * 1024;
+    constexpr qint64 kTo = 700 * 1024;
+    const QString path = writePattern(dir, QStringLiteral("movie.avi"), kSize);
+    QVERIFY(!path.isEmpty());
+
+    bool idle = true;
+    m_webServer->setEd3kStreamResolver([&](const QString&, qint64 offset, bool) {
+        UsenetStreamSource src;
+        src.found = true;
+        src.pieces = {{path, 0, 0, kSize}};
+        src.fileName = QStringLiteral("movie.avi");
+        src.totalSize = kSize;
+        src.availableEnd = offset < kFrom ? kFrom : offset < kTo ? offset : kSize;
+        if (idle)
+            src.idleGaps = {kFrom, kTo - 1};
+        return src;
+    });
+    m_preferences->setDownloadSeeking(true);
+    const auto restore = qScopeGuard([this] {
+        m_preferences->setDownloadSeeking(false);
+        m_webServer->setEd3kStreamResolver({});
+    });
+    const auto get = [&](const QByteArray& agent, QChar root, qint64 from) {
+        QNetworkRequest req(QUrl(baseUrl() + QStringLiteral("/api/v1/downloads/%1/preview?token=%2")
+                                                 .arg(QString(64, root), m_webServer->streamToken())));
+        req.setRawHeader("User-Agent", agent);
+        req.setRawHeader("Range", "bytes=" + QByteArray::number(from) + "-");
+        return std::unique_ptr<QNetworkReply>(m_nam.get(req));
+    };
+
+    // from the start through the hole
+    const auto whole = get("VLC/3.0.24 LibVLC/3.0.24", u'd', 0);
+    // a seek into it; another player, and VLC while a source sends, wait there
+    const auto seek = get("VLC/3.0.24 LibVLC/3.0.24", u'd', kFrom + 5000);
+    const auto other = get("mpv 0.40", u'e', kFrom + 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(whole->isFinished() && seek->isFinished(), 10000);
+    QCOMPARE(seek->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 206);
+    const QByteArray body = whole->readAll();
+    QCOMPARE(qint64(body.size()), kSize);
+    QVERIFY(isPattern(body.first(kFrom), 0));
+    QCOMPARE(body.mid(kFrom, kTo - kFrom), QByteArray(kTo - kFrom, '\0'));
+    QVERIFY(isPattern(body.mid(kTo), kTo));
+    QCOMPARE(seek->readAll(), body.mid(kFrom + 5000));
+    QVERIFY(!other->isFinished());
+
+    idle = false;
+    const auto sending = get("VLC/3.0.24 LibVLC/3.0.24", u'f', kFrom + 5000);
+    QTest::qWait(4000);
+    QVERIFY(!sending->isFinished());
 }
 
 void tst_WebServer::previewStreamEndsShortWhenTheItemGoes()

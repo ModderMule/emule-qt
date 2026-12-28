@@ -83,12 +83,18 @@ void Ed3kHide::apply()
     applyHttp();
 }
 
+void Ed3kHide::setForwardShare(std::uint32_t num, std::uint32_t den)
+{
+    m_forwardShare = den > 0 ? std::optional<Share>(Share{std::min(num, den), den}) : std::nullopt;
+    applyShare();
+}
+
 void Ed3kHide::attach()
 {
     m_dir = m_session.stateDir();
     m_appliedHops.reset();
     m_appliedHopping.reset();
-    m_appliedShare = -1;
+    m_appliedShare.reset();
     m_appliedReports.reset();
     m_appliedHttp.reset();
     if (!m_loaded)
@@ -100,7 +106,7 @@ void Ed3kHide::detach()
     const bool was = m_appliedHops.has_value();
     m_appliedHops.reset();
     m_appliedHopping.reset();
-    m_appliedShare = -1;
+    m_appliedShare.reset();
     m_appliedReports.reset();
     m_appliedHttp.reset();
     if (m_saveTimer.isActive()) {
@@ -360,6 +366,16 @@ void Ed3kHide::scheduleSave()
         m_saveTimer.start();
 }
 
+void Ed3kHide::applyShare()
+{
+    auto* e = m_session.engine();
+    const Share share = m_forwardShare.value_or(Share{std::uint32_t(m_settings.sharePercent), 100u});
+    if (!e || m_appliedShare == share)
+        return;
+    if (auto ok = e->hopsSetShare(m_session.now(), share.first, share.second); ok)
+        m_appliedShare = share;
+}
+
 void Ed3kHide::applyNode()
 {
     auto* e = m_session.engine();
@@ -374,10 +390,7 @@ void Ed3kHide::applyNode()
         else if (ok.error() != ffi::Error::Unsupported)
             logEd3kWarning(QStringLiteral("ed3k: hopping not set (error %1)").arg(int(ok.error())));
     }
-    if (m_appliedShare != m_settings.sharePercent) {
-        if (auto ok = e->hopsSetShare(t, std::uint32_t(m_settings.sharePercent), 100); ok)
-            m_appliedShare = m_settings.sharePercent;
-    }
+    applyShare();
 
     if (m_settings.on)
         clearOff();

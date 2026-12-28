@@ -119,6 +119,15 @@ signals:
     void sourceLinksFound(const ::ed3k::Root& root, const QStringList& links);
 
 public:
+    /// A file hashed: its root and block values.
+    struct FileHash {
+        ffi::Root root;
+        std::uint64_t size = 0;
+        ffi::Bytes hashes;
+        QByteArray ed2k{}; ///< eD2K MD4 (16 B) when asked for, in the same read; else empty
+        qint64 mtimeMs = 0; ///< hashInBackground: the file's date once read, taken on the worker
+    };
+
     /// Whether this node serves @p root (a member or a blob) now.
     [[nodiscard]] bool sharesRoot(const ffi::Root& root) const { return m_shared.contains(root); }
     /// Whether another sharer (eMule's share list over ed3k) serves @p root already: a
@@ -643,12 +652,6 @@ protected:
     struct FileStep {
         std::atomic<int> permille{0};
         std::atomic<bool> stop{false};
-    };
-    struct FileHash {
-        ffi::Root root;
-        std::uint64_t size = 0;
-        ffi::Bytes hashes;
-        QByteArray ed2k{}; ///< eD2K MD4 (16 B) when asked for, in the same read; else empty
     };
     /// Hashes @p path on a worker; @p done on this thread (nullopt: unreadable), not at
     /// all once stopped or destroyed. @p withEd2k: its eD2K hash too. @p step: its progress.

@@ -342,6 +342,12 @@ follows `verbose` or `kadVerboseLog`.
     `UploadBandwidthThrottler::noteBytesSentOutsideTheLoop` (in the upload rate, off eD2K's
     budget). The received rate joins eD2K's download demand, and eD2K's download budget drops
     by it.
+  - What the node forwards for others (hops.md §5, `hopsTotals`) comes last on the upload line:
+    `relayUploadCapKb` (what eD2K's slots, BitTorrent and hosters leave less 1/16, at most `hopShare`,
+    at least 16 KiB/s inside it) → `Ed3kHide::setForwardShare`. Its bytes are paid off eD2K's budget
+    (`noteRelayedBytesSent`, not in the upload rate); ed3k's own upload limit drops by them.
+- **Stop.** `Ed3kSession::saveKadStoreAndFree`: a worker takes the engine, exports `kadstore.dat`, frees it
+  and writes the file. A start right after takes the export from memory; only `~Ed3kSession` waits.
 
 ## Usenet join
 
@@ -554,7 +560,10 @@ node stops. `applyEd3kConfig` switches it with the pref.
   AICH through one too, so MD4, AICH and BLAKE3 use three cores; see `docs/ed3k/hashing-benchmark.md`), and the result (`primeHash`) is in the cache before
   the list adds the file. While hashing, the index is saved every 30 s (values are on disk at
   once; `stop()` saves). An entry of a file not listed is kept while its path exists (the
-  list may load later): checked on a pool thread (`pruneCacheLater`) after the list's first
+  list may load later). Deleted from a folder that is there: dropped. Folder missing or empty
+  (drive unplugged, not mounted): kept, dated at the end of the index, dropped after
+  `files.staleRecordDays` (YAML only, 365, 0 = never). A failed read of a missing file keeps its
+  entry too. All checked on a pool thread (`pruneCacheLater`) after the list's first
   full scan and then at most hourly with a timed save, never in the save itself (one stat per
   entry on the main thread stalled the core 8 s on Windows, #200).
   Block values on disk are opened with `hashesStored` and no blob: a start reads none of
@@ -568,6 +577,8 @@ node stops. `applyEd3kConfig` switches it with the pref.
   hashed again. Both prefs: Options › ed3k › Extended (tree, group "Hashing"). Log: count at
   start and again after the share list's first full scan, progress once a minute, a summary
   when the run ends, "block hash RAM budget N MiB (auto|set|low RAM)" when it changes.
+  A finished hoster file's hash comes from its stream (`Ed3kHosterJoin::setHashHook` →
+  `keepHash`): kept under `pathKeyOf` until the share list names its MD4, no second read.
 - **Kad record store:** records kept for other nodes are capped by `ed3k.kadStoreMiB`
   (`ed3k_config.store_mib`; YAML only, no GUI; next node start). 0 = not chosen yet: the first
   node start writes 256 with more than 40 GiB of RAM, else 128. Over it a store is answered `BUSY`. The cap is the real heap:
@@ -1704,7 +1715,9 @@ while short of sources, nothing in the GUI.
   no source for 5 min). The ALIAS search still goes first.
 - **GUI:** download rows carry `candidates` (`Ed3kBridge::appendCandidates`: net, proven, name,
   bytes, rate) → Networks column "BitTorrent candidate" etc. with the candidate client icon
-  (`candidateClientIcon`: the network's icon, amber "?" under test, green check proven). Source
+  (`candidateClientIcon`: the network's icon, amber "?" under test, green check proven; the column
+  drew the check always until 2026-12-28). An ed3k candidate is the joint root: it replaces the plain
+  ed3k icon (`appendCandidateNets`; was: both drawn). Source
   rows (`network` "candidate", `candNet`, `candProven`, `candSources`) in the Transfers sources,
   the Downloading list and a torrent's Peers tab; no client actions but Copy File Name.
 - Discarded for now: "needs a guess" by speed (ETA, rate) instead of the source count (comment in
@@ -1753,7 +1766,8 @@ Details and Preview go to the network's own panel.
 **Transfers, rows that are no source** (`info` in GetDownloadSources, `DownloadInsight::withInfo`): `network`
 (per network, with two or more), `lookup` (`Ed3kCandidates::lookupOf`), `dropped` (`droppedOf`: the last 5,
 kept in `candidates.json` with the reason). "Why Is This Slow?": IPC `GetDownloadInsight` (125) →
-`diagnoseDownload` (`utils/DownloadDiagnosis`, pure), polled every 3 s by the dialog.
+`diagnoseDownload` (`utils/DownloadDiagnosis`, pure), polled every 3 s by the dialog. `firewalled` bits (eD2K Low ID, Kad, ed3k;
+eD2K and ed3k downloads that run) show a "configure your ports" hint with a button to Options › Connection.
 
 Steps, the next only when nothing usable was found: ALIAS (eD2K downloads; a root has no such lookup; a
 torrent's set search) → open search results → ed3k Kad (eD2K downloads) / eD2K Kad (ed3k and torrent ones) →

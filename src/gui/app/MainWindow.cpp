@@ -3149,6 +3149,8 @@ void MainWindow::setupPages()
 
     connect(m_transferPanel, &TransferPanel::networkDetailsRequested, this, &MainWindow::showNetworkDetails);
     connect(m_transferPanel, &TransferPanel::networkPreviewRequested, this, &MainWindow::previewNetworkJob);
+    connect(m_transferPanel, &TransferPanel::connectionOptionsRequested, this,
+            [this] { showOptionsDialog(OptionsDialog::PageConnection); });
 
     // Tab 4: Shared Files
     m_sharedFilesPanel = new SharedFilesPanel(this);

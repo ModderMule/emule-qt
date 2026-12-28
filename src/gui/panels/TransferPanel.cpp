@@ -215,7 +215,7 @@ ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
         row.candidateProven = m.value(QStringLiteral("candProven")).toBool();
         row.candidateSources = static_cast<int>(m.value(QStringLiteral("candSources")).toInteger(-1));
         if (row.candidate)
-            row.software = transferNetsText({transferNetOf(*row.candidate)});
+            row.software = transferNetsText({transferNetOf(*row.candidate, row.candidateProven)});
     }
     // ed3k upload queue rows (Ed3kUploadsBridge): no eD2K client behind them
     if (network == QLatin1String("ed3k")) {
@@ -2093,7 +2093,7 @@ void TransferPanel::requestDownloadSources(const QString& hash)
                 src.candidateProven = m.value(QStringLiteral("candProven")).toBool();
                 src.candidateSources = static_cast<int>(m.value(QStringLiteral("candSources")).toInteger(-1));
                 if (src.candidate)
-                    src.software = transferNetsText({transferNetOf(*src.candidate)});
+                    src.software = transferNetsText({transferNetOf(*src.candidate, src.candidateProven)});
             }
             for (const auto& name : m.value(QStringLiteral("a4afFiles")).toArray())
                 src.a4afFiles << name.toString();
@@ -2399,7 +2399,9 @@ void TransferPanel::showInsight(const QString& hash)
     const DownloadRow* d = m_downloadModel->findByHash(hash);
     if (!d || d->isFolder() || !m_ipc || !m_ipc->isConnected())
         return;
-    (new DownloadInsightDialog(m_ipc, hash, d->fileName, this))->show();
+    auto* dlg = new DownloadInsightDialog(m_ipc, hash, d->fileName, this);
+    connect(dlg, &DownloadInsightDialog::connectionOptionsRequested, this, &TransferPanel::connectionOptionsRequested);
+    dlg->show();
 }
 
 QStringList TransferPanel::networkLinks(const QStringList& hashes) const

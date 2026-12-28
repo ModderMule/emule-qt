@@ -121,6 +121,8 @@ signals:
     /// "hoster") does it, @p id is the row's id there.
     void networkDetailsRequested(const QString& network, const QString& id);
     void networkPreviewRequested(const QString& network, const QString& id);
+    /// The closed ports hint of "Why Is This Slow?": open Options › Connection.
+    void connectionOptionsRequested();
 
 private slots:
     void onRefreshTimer();

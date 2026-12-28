@@ -21,7 +21,7 @@ struct InfoRows {
 };
 
 /// DownloadInsight::networkRows()' `net`
-std::optional<TransferNet> netOf(const QString& net)
+std::optional<TransferNet> netOf(const QString& net, bool proven)
 {
     if (net == QLatin1String("ed2k"))
         return TransferNet::Ed2k;
@@ -31,7 +31,7 @@ std::optional<TransferNet> netOf(const QString& net)
         return TransferNet::Web;
     if (net.startsWith(QLatin1String("cand:"))) {
         const auto cand = candidateNetOf(net.mid(5));
-        return cand ? std::optional(transferNetOf(*cand)) : std::nullopt;
+        return cand ? std::optional(transferNetOf(*cand, proven)) : std::nullopt;
     }
     return transferNetOf(ed3kJoinOf(net));
 }
@@ -97,7 +97,7 @@ SourceRow droppedRow(const QCborMap& m, CandidateNet net)
     SourceRow row;
     row.info = SourceInfo::Dropped;
     row.candidate = net;
-    row.infoNet = transferNetOf(net);
+    row.infoNet = transferNetOf(net, false);
     row.userName = m.value(QStringLiteral("userName")).toString();
     const QString why = dropText(m.value(QStringLiteral("why")).toInteger());
     row.infoStatus = InfoRows::tr("Another file: %1").arg(why);
@@ -115,7 +115,7 @@ std::optional<SourceRow> downloadInfoRow(const QCborMap& m)
     const QString kind = m.value(QStringLiteral("info")).toString();
     std::optional<SourceRow> row;
     if (kind == QLatin1String("network")) {
-        if (const auto net = netOf(m.value(QStringLiteral("net")).toString()))
+        if (const auto net = netOf(m.value(QStringLiteral("net")).toString(), m.value(QStringLiteral("candProven")).toBool()))
             row = networkRow(m, *net);
     } else if (kind == QLatin1String("lookup")) {
         row = lookupRow(m);

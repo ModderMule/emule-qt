@@ -491,6 +491,10 @@ const Tag* AbstractFile::getTag(const QByteArray& tagName) const
 
 void AbstractFile::addTagUnique(Tag tag)
 {
+    // Counted but never written, it made the next load take the following record's bytes
+    // for it: known.met was lost from there on and hashed again at every start
+    if (!tag.isWritable())
+        return;
     for (auto& existing : m_tags) {
         bool nameMatch = false;
         if (existing.nameId() != 0 && existing.nameId() == tag.nameId())

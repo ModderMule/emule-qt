@@ -22,6 +22,7 @@
 #include "friends/Friend.h"
 #include "friends/FriendList.h"
 #include "media/ContainerSniffer.h"
+#include "media/PreviewGapFiller.h"
 #include "prefs/Preferences.h"
 #include "protocol/ED2KLink.h"
 #include "search/ConfidenceText.h"
@@ -137,6 +138,10 @@ constexpr qint64 kSizeFreshMs = 1000;
 /// first have to be asked.
 constexpr int kDownloadStreamWaitMs = 60000;
 
+/// Nobody sent for this long: VLC gets the holes made passable instead of waiting
+/// (WebServer::passHoles)
+constexpr int kIdleFillMs = 3000;
+
 /// Parse a single-range `bytes=N-[M]` header.
 ///
 /// Deliberately narrow: multiple ranges and suffix ranges (`bytes=-500`) are
@@ -235,6 +240,10 @@ UsenetStreamSource wholeFileSource(const QString& path, const QString& fileName)
 /// or a Usenet boost) and hands out more once it is there. No bytes for @p waitMs
 /// while the download gains none either, or the file gone: ends short and calls
 /// @p giveUp, which drops the connection.
+/// The last kReserve bytes before a hole go out one per poll: VLC reads ahead in a
+/// thread that takes a seek only between two reads, so a read held at the hole hung
+/// every later seek, into downloaded parts too.
+/// With idleGaps from the probe the holes are read through a PreviewGapFiller.
 /// Not sequential: QHttpServerResponder sends size() as Content-Length and waits
 /// for readyRead while a read returns 0.
 class PreviewStreamDevice : public QIODevice     // no Q_OBJECT: adds no signals
@@ -244,6 +253,7 @@ public:
 
     static constexpr qint64 kChunk = 256 * 1024;
     static constexpr qint64 kAhead = 1024 * 1024;
+    static constexpr qint64 kReserve = 64 * 1024;   ///< 4.5 h at one byte per poll
 
     PreviewStreamDevice(Probe probe, UsenetStreamSource now, qint64 start, qint64 length,
                         qint64 fileSize, int waitMs, QString what, std::function<void()> giveUp)
@@ -266,7 +276,7 @@ public:
     /// The window, sent as Content-Length
     qint64 size() const override { return m_length; }
     bool isSequential() const override { return false; }
-    qint64 bytesAvailable() const override { return m_buf.size() - m_bufPos; }
+    qint64 bytesAvailable() const override { return qBound<qint64>(0, giveEnd() - givePos(), buffered()); }
     bool atEnd() const override { return (m_failed && bytesAvailable() == 0) || pos() >= m_length; }
 
     /// Forward only: nothing behind is kept
@@ -290,6 +300,19 @@ protected:
 
 private:
     [[nodiscard]] qint64 readHead() const { return m_start + m_fetched; }
+    [[nodiscard]] qint64 buffered() const { return m_buf.size() - m_bufPos; }
+
+    /// Next byte of the file to hand out
+    [[nodiscard]] qint64 givePos() const { return readHead() - buffered(); }
+
+    /// Handed out up to here: all that is read, less the reserve before a hole
+    [[nodiscard]] qint64 giveEnd() const
+    {
+        const qint64 end = contentEnd();
+        if (m_failed || end >= m_start + m_length)
+            return readHead();
+        return qMin(readHead(), qMax(end - kReserve, m_trickledTo));
+    }
 
     /// Where the content stops as last probed; 0 = the caller tracks no holes
     [[nodiscard]] qint64 contentEnd() const
@@ -299,7 +322,7 @@ private:
 
     void requestMore()
     {
-        if (m_reading || m_failed || m_fetched >= m_length || bytesAvailable() >= kAhead)
+        if (m_reading || m_failed || m_fetched >= m_length || buffered() >= kAhead)
             return;
         // renew the stream focus / boost while the player reads
         if (m_sinceProbe.hasExpired(kStreamPollMs) && !reprobe())
@@ -312,9 +335,14 @@ private:
         m_poll.stop();
         m_reading = true;
         const qint64 want = qMin(qMin(kChunk, contentEnd() - at), m_length - m_fetched);
+        if (m_src.idleGaps.isEmpty() || m_src.pieces.size() != 1)
+            m_filler.reset();
+        else if (!m_filler || m_filler->gaps() != m_src.idleGaps || m_filler->path() != m_src.pieces.first().path)
+            m_filler = std::make_shared<PreviewGapFiller>(m_src.pieces.first().path, m_fileSize, m_src.idleGaps);
+        // one read at a time (m_reading), so the filler is never shared
         QThreadPool::globalInstance()->start([self = QPointer<QObject>(&m_poll), pieces = m_src.pieces,
-                                              at, want] {
-            QByteArray data = readPieces(pieces, at, want);
+                                              filler = m_filler, at, want] {
+            QByteArray data = filler ? filler->read(at, want) : readPieces(pieces, at, want);
             QMetaObject::invokeMethod(QCoreApplication::instance(), [self, data = std::move(data)] {
                 if (self)
                     static_cast<PreviewStreamDevice*>(self->parent())->onRead(data);
@@ -382,6 +410,13 @@ private:
         if (readHead() < contentEnd()) {
             m_poll.stop();
             requestMore();
+        } else if (buffered() > 0) {
+            // at a hole with some reserve left: no stall yet
+            m_stall = QDeadlineTimer(m_waitMs);
+            if (bytesAvailable() == 0) {
+                m_trickledTo = givePos() + 1;
+                emit readyRead();
+            }
         } else if (m_stall.hasExpired()) {
             fail(QStringLiteral("timed out waiting for byte %1 (have %2)")
                      .arg(argStr(readHead()), argStr(m_src.availableEnd)));
@@ -396,6 +431,8 @@ private:
                        .arg(argStr(m_what), argStr(readHead()), argStr(m_start + m_length), argStr(why)); });
         m_failed = true;
         m_poll.stop();
+        if (bytesAvailable() > 0)
+            emit readyRead();   // the reserve
         emit readChannelFinished();
         if (m_giveUp)
             m_giveUp();
@@ -409,9 +446,11 @@ private:
     int m_waitMs;
     QString m_what;
     std::function<void()> m_giveUp;
+    std::shared_ptr<PreviewGapFiller> m_filler;   ///< nobody sends: reads the holes
     QByteArray m_buf;
     qint64 m_bufPos = 0;
     qint64 m_fetched = 0;            ///< bytes of the window read so far
+    qint64 m_trickledTo = 0;         ///< file offset the reserve is handed out to
     QTimer m_poll{this};             ///< polls at the write head; parent of pool replies
     QElapsedTimer m_sinceProbe;
     QDeadlineTimer m_stall;
@@ -1261,10 +1300,11 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
     const bool seeking = m_preferences && m_preferences->downloadSeeking();
     auto pending = holdResponder(responder);
     auto drop = streamConnection(req);
+    const bool vlc = req.headers().combinedValue(QByteArrayLiteral("User-Agent")).contains("VLC/");
 
     // ed3k: a 64-hex root names its part file (or the finished file)
     if (hash.size() == 64 && seeking && m_ed3kStreamResolver) {
-        auto probe = [this, hash, claim = claimPlayer(hash)](qint64 offset) {
+        auto probe = [this, hash, vlc, claim = claimPlayer(hash)](qint64 offset) {
             UsenetStreamSource src = m_ed3kStreamResolver
                 ? m_ed3kStreamResolver(hash, offset, steersPlayer(hash, claim.get()))
                 : UsenetStreamSource{};
@@ -1273,6 +1313,7 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
             QString fileName;
             if (!src.found && m_ed3kFileResolver && m_ed3kFileResolver(hash, path, fileName))
                 return wholeFileSource(path, fileName);
+            passHoles(hash, vlc, src);
             return src;
         };
         serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
@@ -1309,7 +1350,7 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
     // Looked up anew on every poll — the download may finish or go meanwhile.
     if (const auto* download = m_downloadQueue->fileByID(hashBytes.data());
         seeking && download && download->status() != PartFileStatus::Complete) {
-        auto probe = [this, hashBytes, hash, claim = claimPlayer(hash)](qint64 offset) {
+        auto probe = [this, hashBytes, hash, vlc, claim = claimPlayer(hash)](qint64 offset) {
             UsenetStreamSource src;
             PartFile* f = m_downloadQueue ? m_downloadQueue->fileByID(hashBytes.data()) : nullptr;
             // part file moved or deleted: 404, the GUI tells it
@@ -1324,6 +1365,11 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
             src.availableEnd = static_cast<qint64>(f->playFrom(static_cast<uint64>(qMax<qint64>(0, offset)),
                                                                 steersPlayer(hash, claim.get())));
             src.pieces = {{f->dataFilePath(), 0, 0, src.totalSize}};
+            if (!complete && f->transferringSrcCount() == 0 && !(theApp.jointDatarate && theApp.jointDatarate(*f))) {
+                for (const Gap& g : f->missingOnDisk())
+                    src.idleGaps << static_cast<qint64>(g.start) << static_cast<qint64>(g.end);
+            }
+            passHoles(hash, vlc, src);
             return src;
         };
         serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
@@ -1867,6 +1913,23 @@ StreamConnection WebServer::streamConnection(const QHttpServerRequest& req)
         }, Qt::QueuedConnection);
     };
     return conn;
+}
+
+void WebServer::passHoles(const QString& key, bool vlc, UsenetStreamSource& src)
+{
+    if (src.idleGaps.isEmpty()) {
+        m_idleDownloads.remove(key);
+        return;
+    }
+    IdleDownload& idle = m_idleDownloads[key];
+    if (!idle.since.isValid() || idle.progress != src.progress) {
+        idle.since.start();
+        idle.progress = src.progress;
+    }
+    if (vlc && idle.since.hasExpired(kIdleFillMs))
+        src.availableEnd = src.totalSize;
+    else
+        src.idleGaps.clear();
 }
 
 std::shared_ptr<const int> WebServer::claimPlayer(const QString& key)

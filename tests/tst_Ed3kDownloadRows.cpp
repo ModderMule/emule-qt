@@ -491,6 +491,17 @@ void tst_Ed3kDownloadRows::candidatesShowAsNetworksAndSources()
     QVERIFY2(tip.contains(QStringLiteral("same.movie.bin")) && tip.contains(QStringLiteral("under test")), qPrintable(tip));
     const QList<QSize> sizes = model.data(nets, Qt::DecorationRole).value<QIcon>().availableSizes();
     QVERIFY(!sizes.isEmpty() && sizes.constFirst().width() * 16 == sizes.constFirst().height() * (16 + 2 * 18));
+    // an eD2K download's ed3k candidate is its joint root: one ed3k entry, "?" until proven
+    QList<TransferNet> joint{TransferNet::Ed2k, TransferNet::Ed3k, TransferNet::Torrent};
+    appendCandidateNets(joint, {TransferCandidate{CandidateNet::Ed3k, false, {}, 0}});
+    QCOMPARE(joint, (QList<TransferNet>{TransferNet::Ed2k, TransferNet::CandEd3kTest, TransferNet::Torrent}));
+    joint = {TransferNet::Ed2k, TransferNet::Ed3kAnon};
+    appendCandidateNets(joint, {TransferCandidate{CandidateNet::Ed3k, true, {}, 0}, TransferCandidate{CandidateNet::Torrent, false, {}, 0}});
+    QCOMPARE(joint, (QList<TransferNet>{TransferNet::Ed2k, TransferNet::CandEd3k, TransferNet::CandTorrentTest}));
+    // two of one network: proven wins, one entry
+    joint = {TransferNet::Public};
+    appendCandidateNets(joint, {TransferCandidate{CandidateNet::Ed2k, false, {}, 0}, TransferCandidate{CandidateNet::Ed2k, true, {}, 0}});
+    QCOMPARE(joint, (QList<TransferNet>{TransferNet::Public, TransferNet::CandEd2k}));
     // expandable with only candidates feeding it
     QVERIFY(model.hasChildren(model.index(0, 0)));
 
@@ -533,10 +544,14 @@ void tst_Ed3kDownloadRows::networksShowTheirGlobes()
     QCOMPARE(img(transferNetsIcon({TransferNet::Kad}), 16), ed2k);
     QVERIFY(img(transferNetsIcon({TransferNet::Ed3kAnon}), 16) != ed3k);
     QVERIFY(img(transferNetsIcon({TransferNet::CandEd2k}), 16) != ed2k);
+    // under test and proven differ
+    QVERIFY(img(transferNetsIcon({TransferNet::CandEd2kTest}), 16) != img(transferNetsIcon({TransferNet::CandEd2k}), 16));
+    QVERIFY(img(transferNetsIcon({TransferNet::CandEd3kTest}), 16) != img(transferNetsIcon({TransferNet::CandEd3k}), 16));
+    QVERIFY(img(transferNetsIcon({TransferNet::CandTorrentTest}), 16) != img(transferNetsIcon({TransferNet::CandTorrent}), 16));
     // the user name column keeps the client icons
     QVERIFY(img(ed3kClientIcon(), 16) != ed3k);
     if (const QString dir = qEnvironmentVariable("EMULE_SCREENSHOT_DIR"); !dir.isEmpty())
-        QVERIFY(transferNetsIcon({TransferNet::Ed2k, TransferNet::Ed3k, TransferNet::Ed3kAnon, TransferNet::CandEd2k, TransferNet::CandEd3k,
+        QVERIFY(transferNetsIcon({TransferNet::Ed2k, TransferNet::Ed3k, TransferNet::Ed3kAnon, TransferNet::CandEd2k, TransferNet::CandEd3kTest,
                                   TransferNet::Torrent}).pixmap(QSize(106, 16), 2.0).save(dir + QStringLiteral("/networks.png")));
 }
 

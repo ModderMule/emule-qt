@@ -133,6 +133,20 @@ void addEd2kFacts(DownloadFacts& f, const PartFile& pf)
         f.partsMissing += freq[p] == 0 && !pf.isPartComplete(p);
 }
 
+/// FirewalledNet bits: the networks that find our ports closed.
+int firewalledNets()
+{
+    int nets = 0;
+    if (theApp.serverConnect && theApp.serverConnect->isConnected() && theApp.serverConnect->isLowID())
+        nets |= FirewalledEd2k;
+    // a finished check only: Kad reads firewalled until then
+    if (const auto* kad = kad::Kademlia::instance(); kad && kad->isConnected() && kad->isFirewalledVerified())
+        nets |= FirewalledKad;
+    if (Ed3kBridge::firewalled())
+        nets |= FirewalledEd3k;
+    return nets;
+}
+
 } // namespace
 
 std::optional<QCborArray> sourcesOf(const QString& key, int& code)
@@ -259,7 +273,10 @@ std::optional<QCborMap> insightOf(const QString& key)
     QCborArray info = networkRows(*rows);
     for (const auto& row : withInfo(key, {}))
         info.append(row);
-    return QCborMap{{QStringLiteral("name"), name}, {QStringLiteral("reasons"), reasons}, {QStringLiteral("rows"), info}};
+    // the ports of eD2K, Kad and ed3k: no matter to other jobs or one that does not run
+    const bool portsMatter = !SingleTransfer::isKey(key) && f.state == DownloadFacts::State::Running;
+    return QCborMap{{QStringLiteral("name"), name}, {QStringLiteral("reasons"), reasons}, {QStringLiteral("rows"), info},
+                    {QStringLiteral("firewalled"), portsMatter ? firewalledNets() : 0}};
 }
 
 } // namespace eMule::DownloadInsight

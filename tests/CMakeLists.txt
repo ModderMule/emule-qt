@@ -242,6 +242,7 @@ emule_add_test(tst_URLClient          FOLDER "Client" LIBRARIES OpenSSL::Crypto)
 # Module 29j: File management
 emule_add_test(tst_AbstractFile       FOLDER "Files")
 emule_add_test(tst_ContainerSniffer   FOLDER "Media")
+emule_add_test(tst_PreviewGapFiller   FOLDER "Media")
 emule_add_test(tst_ShareableFile      FOLDER "Files")
 emule_add_test(tst_StatisticFile      FOLDER "Files")
 emule_add_test(tst_Collection         FOLDER "Files")

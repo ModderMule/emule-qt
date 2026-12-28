@@ -37,6 +37,7 @@ QCborArray networkRows(const QCborArray& rows)
         int transferring = 0;
         qint64 rate = 0;
         qint64 bytes = 0;
+        bool proven = false;   // a candidate's
     };
     std::vector<Sum> sums;
     for (const auto& v : rows) {
@@ -50,6 +51,7 @@ QCborArray networkRows(const QCborArray& rows)
             it = sums.insert(sums.end(), Sum{.net = net});
         // a candidate is one row, with the sources of its own network
         it->sources += int(std::max<qint64>(1, m.value(QStringLiteral("candSources")).toInteger(1)));
+        it->proven |= m.value(QStringLiteral("candProven")).toBool();
         const qint64 rate = m.value(QStringLiteral("datarate")).toInteger();
         it->transferring += rate > 0 || m.value(QStringLiteral("downloadState")).toString() == QLatin1String("Downloading");
         it->rate += rate;
@@ -66,6 +68,7 @@ QCborArray networkRows(const QCborArray& rows)
             {QStringLiteral("transferring"), s.transferring},
             {QStringLiteral("datarate"), s.rate},
             {QStringLiteral("fileDown"), s.bytes},
+            {QStringLiteral("candProven"), s.proven},
         });
     return out;
 }

@@ -6,8 +6,10 @@
 #include "prefs/Preferences.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/DiskLoadLimiter.h"
+#include "utils/HashReads.h"
 #include "utils/SystemMemory.h"
 #include "Ed3kJoinBase.h"
+#include "Ed3kLocalSharer.h"
 #include "Ed3kSession.h"
 #include "Ed3kShared.h"
 
@@ -22,6 +24,7 @@
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QTest>
+#include <QThreadPool>
 
 #include <algorithm>
 #include <atomic>
@@ -174,6 +177,10 @@ private slots:
     void theCacheSparesAHashAfterARestart();
     void theListedDateSparesAStat();
     void unlistedCacheEntriesArePrunedOffTheMainThread();
+    void anUnpluggedDriveKeepsItsHashes_data();
+    void anUnpluggedDriveKeepsItsHashes();
+    void hashesOfFilesLongAwayAreDropped();
+    void aFileBackAfterAFailedReadIsNotHashedAgain();
     void aRemovedFileIsNotShared();
     void aDeclinedFileIsSharedNotPublished();
     void aListingWithdrawsAndUnlistingPublishes();
@@ -189,6 +196,8 @@ private slots:
     void tornBlockHashesAreHashedAgain();
     void theHashRamBudgetFollowsRamAndPrefs();
     void twoDisksHashAtOnce();
+    void aHungDiskHoldsUpItsOwnHashesOnly();
+    void aHashFromTheDownloadSparesTheRead();
     void aSideHashIsSharedWithoutASecondRead_data();
     void aSideHashIsSharedWithoutASecondRead();
     void aStaleSideHashIsHashedAgain();
@@ -456,6 +465,152 @@ void tst_Ed3kShared::unlistedCacheEntriesArePrunedOffTheMainThread()
         QCOMPARE(shared.hashCount(), 1);
         shared.stop();
     }
+}
+
+// a drive gone during a scan lost the hashes of all its files (27k files read again)
+void tst_Ed3kShared::anUnpluggedDriveKeepsItsHashes_data()
+{
+    QTest::addColumn<bool>("mountPointStays");
+    QTest::newRow("folder gone") << false;
+    QTest::newRow("empty mount point") << true;
+}
+
+void tst_Ed3kShared::anUnpluggedDriveKeepsItsHashes()
+{
+    QFETCH(bool, mountPointStays);
+    QTemporaryDir da;
+    QVERIFY(da.isValid());
+    const QDir root(da.path());
+    const QString drive = root.filePath(QStringLiteral("drive")), away = root.filePath(QStringLiteral("away"));
+    QVERIFY(root.mkpath(QStringLiteral("drive")));
+    const QByteArray data = payload(int(kBlock + 33), 7);
+    const QString path = QDir(drive).filePath(QStringLiteral("f.bin"));
+    QVERIFY(writeFile(path, data));
+    Ed3kSession a;
+    QVERIFY(a.start(loopback(da.path())));
+    FakeSource src;
+    const SharedEntry entry{QByteArray(16, char(0x53)), path, QStringLiteral("f.bin"), std::uint64_t(data.size())};
+    const auto run = [&](bool listed, int hashes) {
+        src.entries.clear();
+        if (listed)
+            src.entries.push_back(entry);
+        Ed3kShared shared(a, src, da.path());
+        QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+        shared.start();
+        shared.onListScanned(true);
+        if (listed)
+            QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 20000);
+        else
+            QTest::qWait(500);   // pool check + queued result
+        QCOMPARE(shared.hashCount(), hashes);
+        shared.stop();
+        eMule::BackgroundFileWriter::instance().flush();
+    };
+    run(true, 1);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(QDir().rename(drive, away));
+    if (mountPointStays)
+        QVERIFY(QDir().mkdir(drive));
+    run(false, 0);
+    if (QTest::currentTestFailed())
+        return;
+    if (mountPointStays)
+        QVERIFY(QDir().rmdir(drive));
+    QVERIFY(QDir().rename(away, drive));
+    run(true, 0);
+}
+
+// files.staleRecordDays: away that long, counted over restarts; seen in between starts over
+void tst_Ed3kShared::hashesOfFilesLongAwayAreDropped()
+{
+    QTemporaryDir da;
+    QVERIFY(da.isValid());
+    const QDir root(da.path());
+    const QString drive = root.filePath(QStringLiteral("drive")), away = root.filePath(QStringLiteral("away"));
+    QVERIFY(root.mkpath(QStringLiteral("drive")));
+    const QByteArray data = payload(int(kBlock + 44), 8);
+    const QString path = QDir(drive).filePath(QStringLiteral("f.bin"));
+    QVERIFY(writeFile(path, data));
+    Ed3kSession a;
+    QVERIFY(a.start(loopback(da.path())));
+    FakeSource src;
+    const QByteArray md4(16, char(0x54));
+    src.entries.push_back(SharedEntry{md4, path, QStringLiteral("f.bin"), std::uint64_t(data.size())});
+    {
+        Ed3kShared shared(a, src, da.path());
+        QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+        shared.start();
+        QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 20000);
+        shared.stop();
+        eMule::BackgroundFileWriter::instance().flush();
+    }
+    src.entries.clear();
+    const qint64 t0 = QDateTime::currentSecsSinceEpoch();
+    // one scan at @p day; is the hash still there?
+    const auto keptAt = [&](int day, int staleDays) {
+        Ed3kShared shared(a, src, da.path());
+        shared.setStaleDays(staleDays);
+        shared.setPruneClock([=] { return t0 + qint64(day) * 86400; });
+        shared.start();
+        shared.onListScanned(true);
+        QTest::qWait(500);
+        const bool kept = shared.cachedHashes() == 1;
+        shared.stop();
+        eMule::BackgroundFileWriter::instance().flush();
+        return kept;
+    };
+    QVERIFY(QDir().rename(drive, away));
+    QVERIFY(keptAt(0, 365));
+    QVERIFY(keptAt(364, 365));
+    QVERIFY(QDir().rename(away, drive));
+    QVERIFY(keptAt(400, 365));   // seen: the count starts over
+    QVERIFY(QDir().rename(drive, away));
+    QVERIFY(keptAt(401, 365));
+    QVERIFY(keptAt(765, 365));
+    QVERIFY(keptAt(5000, 0));    // 0: never
+    QVERIFY(!keptAt(767, 365));
+}
+
+// a peer's read of a file on an unplugged drive dropped its hash at once
+void tst_Ed3kShared::aFileBackAfterAFailedReadIsNotHashedAgain()
+{
+    QTemporaryDir da, db;
+    QVERIFY(da.isValid() && db.isValid());
+    Ed3kSession a, b;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    const QByteArray data = payload(int(6 * kBlock), 9);
+    const QByteArray md4(16, char(0x55));
+    const QString path = QDir(da.path()).filePath(QStringLiteral("f.bin")), aside = path + QStringLiteral(".away");
+    QVERIFY(writeFile(path, data));
+    FakeSource src;
+    src.entries.push_back(SharedEntry{md4, path, QStringLiteral("f.bin"), std::uint64_t(data.size())});
+    src.entries.front().fileDate = QFileInfo(path).lastModified().toSecsSinceEpoch();
+    Ed3kShared shared(a, src, da.path());
+    shared.setRehashDelay(300);
+    QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+    shared.start();
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 20000);
+    std::atomic<int> reads{0};
+    a.reads().setBeforeReadHook([&](const QString&) {
+        if (reads++ == 0)
+            QFile::rename(path, aside);
+    });
+    Fetcher from(b, db.path());
+    from.setSearchEnabled(false);
+    from.start();
+    QVERIFY(from.fetch(rootOf(data), std::uint64_t(data.size()), sourceOf(a)));
+    QTRY_VERIFY_WITH_TIMEOUT(!shared.rootOf(md4).has_value(), 20000);
+    from.stop();
+    QVERIFY(shared.hashedRootOf(md4).has_value());
+    QTRY_VERIFY_WITH_TIMEOUT(shared.hashCount() >= 2, 5000);   // tried while gone: nothing read
+    const int tried = shared.hashCount();
+    QVERIFY(QFile::rename(aside, path));
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 2, 20000);
+    QVERIFY(shared.hashCount() <= tried);   // taken from the cache
+    QCOMPARE(shared.hashedRootOf(md4), std::optional(rootOf(data)));
+    shared.stop();
 }
 
 // declined-records.md §2: a file of decline.txt (here by its eD2K hash) is served, not published
@@ -1148,6 +1303,104 @@ void tst_Ed3kShared::twoDisksHashAtOnce()
     QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 3, 20000);
     QCOMPARE(shared.hashCount(), 3);
     QCOMPARE(shared.hashingNow(), 0);
+    shared.stop();
+}
+
+// a read hangs on disk A: A's next file waits (one thread per drive), B's go on
+void tst_Ed3kShared::aHungDiskHoldsUpItsOwnHashesOnly()
+{
+    QTemporaryDir da;
+    QVERIFY(da.isValid());
+    const QString dirA = QDir(da.path()).filePath(QStringLiteral("A"));
+    const QString dirB = QDir(da.path()).filePath(QStringLiteral("B"));
+    QVERIFY(QDir().mkpath(dirA) && QDir().mkpath(dirB));
+    const auto diskOf = [dirA](const QString& path) { return path.startsWith(dirA) ? QStringLiteral("hung-A") : QStringLiteral("fine-B"); };
+    eMule::HashReads::setDriveResolver(diskOf);
+    QSemaphore gate;
+    const auto reset = qScopeGuard([&] {
+        gate.release(10);
+        eMule::HashReads::drivePool(dirA, eMule::HashReads::Use::Share)->waitForDone();
+        eMule::HashReads::setDriveResolver({});
+    });
+    eMule::HashReads::drivePool(dirA, eMule::HashReads::Use::Share)->start([&gate] { gate.acquire(); });
+
+    Ed3kSession a;
+    QVERIFY(a.start(loopback(da.path())));
+    FakeSource src;
+    for (int i = 0; i < 6; ++i) {
+        const QByteArray data = payload(int(kBlock + 17), i + 1);
+        const QString path = QDir(i < 3 ? dirA : dirB).filePath(QStringLiteral("%1.bin").arg(i));
+        QVERIFY(writeFile(path, data));
+        src.entries.push_back(SharedEntry{QByteArray(16, char(0x60 + i)), path, QFileInfo(path).fileName(), std::uint64_t(data.size())});
+    }
+    Ed3kShared shared(a, src, da.path());
+    shared.setVolumeKeyFn(diskOf);
+    QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+    shared.start();
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 3, 20000);
+    for (int i = 3; i < 6; ++i)
+        QVERIFY(shared.rootOf(src.entries[std::size_t(i)].md4));
+    QTest::qWait(100);
+    QCOMPARE(spy.count(), 3);
+    QCOMPARE(shared.hashingNow(), 1);
+    QCOMPARE(shared.hashCount(), 4);   // of A only its first was begun
+    gate.release(10);
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 6, 20000);
+    shared.stop();
+}
+
+// a hoster's stream was hashed while downloaded (keepHash): no read when the share list takes
+// the file, nor when it does so only after a restart
+void tst_Ed3kShared::aHashFromTheDownloadSparesTheRead()
+{
+    const QByteArray data = payload(int(kBlock * 5 + 321), 9);
+    QTemporaryDir da;
+    QVERIFY(da.isValid());
+    const QString path = QDir(da.path()).filePath(QStringLiteral("k.bin"));
+    QVERIFY(writeFile(path, data));
+    const auto h = eMule::ed3k::test::localHashOf(data);
+    const Ed3kShared::FileHash hashed{h.root, std::uint64_t(data.size()), h.hashes};
+    Ed3kSession a;
+    QVERIFY(a.start(loopback(da.path())));
+    const QByteArray md4(16, char(0x71));
+    const SharedEntry entry{md4, path, QStringLiteral("k.bin"), std::uint64_t(data.size())};
+    FakeSource none;
+    {
+        Ed3kShared shared(a, none, da.path());
+        shared.start();
+        shared.keepHash(path, hashed);
+        a.readPool(path).waitForDone();
+        QCoreApplication::processEvents();
+        shared.stop();
+        eMule::BackgroundFileWriter::instance().flush();
+    }
+    FakeSource src;
+    src.entries.push_back(entry);
+    for (int run = 0; run < 2; ++run) {   // from its path, then from its MD4
+        Ed3kShared shared(a, src, da.path());
+        QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+        shared.start();
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(shared.hashCount(), 0);
+        QCOMPARE(*shared.rootOf(md4), rootOf(data));
+        shared.stop();
+        eMule::BackgroundFileWriter::instance().flush();
+    }
+    // written since: not taken
+    QTest::qWait(20);
+    const QByteArray other = payload(int(data.size()), 10);
+    QVERIFY(writeFile(path, other));
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadWrite)
+                && f.setFileTime(QDateTime::currentDateTime().addSecs(-86400), QFileDevice::FileModificationTime));
+    }
+    Ed3kShared shared(a, src, da.path());
+    QSignalSpy spy(&shared, &Ed3kShared::fileShared);
+    shared.start();
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 20000);
+    QCOMPARE(shared.hashCount(), 1);
+    QCOMPARE(*shared.rootOf(md4), rootOf(other));
     shared.stop();
 }
 

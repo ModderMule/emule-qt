@@ -26,6 +26,7 @@
 #include "stats/NetworkCounters.h"
 #include "stats/RouteCensus.h"
 #include "stats/Statistics.h"
+#include "utils/Ed3kNat.h"
 
 #include <QCborArray>
 #include <QCborMap>
@@ -751,6 +752,18 @@ void sampleCounters()
     raiseCounter(c.peakConnections, st.stats.connections);
     raiseCounter(c.peakContacts, st.contacts);
     raiseCounter(c.peakPublished, st.stats.published);
+#endif
+}
+
+bool firewalled()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (!s_session)
+        return false;
+    const ed3k::Ed3kStatus st = s_session->status();
+    return st.running && st.kadConnected && ed3kNatFirewalled(st.router, st.natChecking, st.class4, st.class6);
+#else
+    return false;
 #endif
 }
 

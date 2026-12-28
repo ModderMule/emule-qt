@@ -46,6 +46,9 @@ public:
 
     /// Queues @p data for @p path; replaces data still queued for it. Folders are made.
     void write(const QString& path, QByteArray data, WriteFn fn);
+    /// write() ahead of the ordinary writes queued on its lane: what costs hours when a hung
+    /// shutdown loses it (a hash state), before what costs nothing (a .met).
+    void writeFirst(const QString& path, QByteArray data, WriteFn fn);
     /// The same, the bytes made by @p produce on the worker.
     void writeProduced(const QString& path, ProduceFn produce, WriteFn fn);
     /// write() that waits for every write queued before it, like removeLater(): @p fn takes
@@ -111,6 +114,7 @@ private:
         ProduceFn produce{};   ///< set: data is made from it
         WriteFn fn{};
         bool afterOthers = false;    ///< waits for the writes queued before it, on every temp lane
+        bool first = false;          ///< writeFirst(): these lead the lane, in their order
         std::uint64_t seq = 0;       ///< place in the queue
     };
 
@@ -139,6 +143,8 @@ private:
     /// Lock held: a lane is writing (or removing) @p path.
     [[nodiscard]] bool writingNow(const QString& path) const;
     void enqueue(const QString& path, Job job);
+    /// Lock held: @p path behind the writeFirst() jobs that lead @p lane.
+    void queueFirst(Lane& lane, const QString& path);
     /// Lock held: the first job of @p lane takes files away, and a write queued before it on
     /// another lane is still out.
     [[nodiscard]] bool mustWait(const Lane& lane) const;

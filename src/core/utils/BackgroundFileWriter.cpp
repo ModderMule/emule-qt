@@ -81,6 +81,11 @@ void BackgroundFileWriter::write(const QString& path, QByteArray data, WriteFn f
     enqueue(path, Job{.data = std::move(data), .fn = std::move(fn)});
 }
 
+void BackgroundFileWriter::writeFirst(const QString& path, QByteArray data, WriteFn fn)
+{
+    enqueue(path, Job{.data = std::move(data), .fn = std::move(fn), .first = true});
+}
+
 void BackgroundFileWriter::writeProduced(const QString& path, ProduceFn produce, WriteFn fn)
 {
     enqueue(path, Job{.produce = std::move(produce), .fn = std::move(fn)});
@@ -505,18 +510,42 @@ void BackgroundFileWriter::enqueue(const QString& path, Job job)
             for (const QString& other : std::as_const(it->second.removes))
                 if (!job.removes.contains(other))
                     job.removes.append(other);
-            job.seq = it->second.seq;   // it keeps its place
+            // one that takes files away waits for older writes: in front of them it never ended
+            job.first = job.first && job.removes.isEmpty();
+            const bool was = it->second.first;
+            const bool first = job.first;
+            job.seq = was && !first ? ++m_seq : it->second.seq;   // else it keeps its place
             it->second = std::move(job);
+            if (was != first) {
+                std::erase(lane.order, path);
+                if (first)
+                    queueFirst(lane, path);
+                else
+                    lane.order.push_back(path);
+            }
         } else {
             job.seq = ++m_seq;
+            const bool first = job.first;
             m_jobs.emplace(path, std::move(job));
-            lane.order.push_back(path);
+            if (first)
+                queueFirst(lane, path);
+            else
+                lane.order.push_back(path);
         }
         m_failed.erase(path);
         if (!lane.thread.joinable())
             lane.thread = std::thread([this, &lane] { run(lane); });
         lane.wake.notify_all();   // the worker: idle, or a retry of this path that can end
     }
+}
+
+void BackgroundFileWriter::queueFirst(Lane& lane, const QString& path)
+{
+    const auto at = std::ranges::find_if(lane.order, [&](const QString& p) {
+        const auto j = m_jobs.find(p);
+        return p != path && (j == m_jobs.end() || !j->second.first);
+    });
+    lane.order.insert(at, path);
 }
 
 void BackgroundFileWriter::waitNotWriting(std::unique_lock<std::mutex>& lock,

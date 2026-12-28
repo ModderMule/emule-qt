@@ -175,4 +175,13 @@ qint64 ed2kUploadFloorKb(qint64 shareKb, int ed2kSlots, int ed3kHolders, qint64 
     return std::min((shareKb - fair) / 2, shareKb - ed3kUploadCapKb(shareKb, ed2kSlots, ed3kHolders, ed2kOwnKb));
 }
 
+qint64 relayUploadCapKb(qint64 lineKb, int sharePercent, qint64 othersKb)
+{
+    if (lineKb <= 0)
+        return 0;
+    const qint64 most = std::max<qint64>(lineKb * std::clamp(sharePercent, 1, 100) / 100, 1);
+    const qint64 left = lineKb - std::max<qint64>(othersKb, 0) - lineKb / 16;
+    return std::min(most, std::max(left, kRelayMinKb));
+}
+
 } // namespace eMule

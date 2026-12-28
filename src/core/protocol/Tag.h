@@ -65,6 +65,8 @@ public:
     [[nodiscard]] bool isHash() const;
     [[nodiscard]] bool isBlob() const;
     [[nodiscard]] bool isBsob() const;
+    /// Can the ed2k writers store it? Not a skipped (bool, unknown) or a Kad-only (BSOB) type.
+    [[nodiscard]] bool isWritable() const;
 
     // Value access
     [[nodiscard]] uint32 intValue() const;

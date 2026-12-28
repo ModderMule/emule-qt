@@ -12,8 +12,10 @@
 
 #include <QCborArray>
 #include <QDialogButtonBox>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QPushButton>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -51,6 +53,19 @@ DownloadInsightDialog::DownloadInsightDialog(IpcClient* ipc, const QString& key,
     m_reasons->setWordWrap(true);
     m_reasons->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
+    m_portHint = new QWidget(this);
+    m_portHintText = new QLabel(m_portHint);
+    m_portHintText->setTextFormat(Qt::PlainText);
+    m_portHintText->setWordWrap(true);
+    auto* portsButton = new QPushButton(tr("Open Connection Settings"), m_portHint);
+    portsButton->setAutoDefault(false);
+    connect(portsButton, &QPushButton::clicked, this, &DownloadInsightDialog::connectionOptionsRequested);
+    auto* hintRow = new QHBoxLayout(m_portHint);
+    hintRow->setContentsMargins({});
+    hintRow->addWidget(m_portHintText, 1);
+    hintRow->addWidget(portsButton);
+    m_portHint->hide();
+
     m_rows = new QTreeWidget(this);
     m_rows->setRootIsDecorated(false);
     m_rows->setColumnCount(ColCount);
@@ -66,6 +81,7 @@ DownloadInsightDialog::DownloadInsightDialog(IpcClient* ipc, const QString& key,
     auto* box = new QVBoxLayout(this);
     box->addWidget(title);
     box->addWidget(m_reasons);
+    box->addWidget(m_portHint);
     box->addWidget(m_rows, 1);
     box->addWidget(buttons);
     resize(620, 340);
@@ -86,6 +102,7 @@ void DownloadInsightDialog::setInsight(const QCborMap& insight)
             lines << QStringLiteral("• ") + text;
     }
     m_reasons->setText(lines.isEmpty() ? tr("It is complete.") : lines.join(u'\n'));
+    setPortHint(int(insight.value(QStringLiteral("firewalled")).toInteger()));
 
     m_rows->clear();
     for (const auto& v : insight.value(QStringLiteral("rows")).toArray()) {
@@ -116,6 +133,21 @@ void DownloadInsightDialog::refresh()
         else if (resp.type() == IpcMsgType::Error && resp.fieldInt(0) == 404)
             m_reasons->setText(tr("This download is no longer in the list."));
     });
+}
+
+void DownloadInsightDialog::setPortHint(int nets)
+{
+    QStringList names;
+    if (nets & FirewalledEd2k)
+        names << tr("eD2K: Low ID");
+    if (nets & FirewalledKad)
+        names << tr("Kad: firewalled");
+    if (nets & FirewalledEd3k)
+        names << tr("ed3k: firewalled");
+    if (!names.isEmpty())
+        m_portHintText->setText(tr("You need to configure your ports, other clients cannot connect to you (%1).")
+                                    .arg(names.join(QStringLiteral(", "))));
+    m_portHint->setVisible(!names.isEmpty());
 }
 
 } // namespace eMule

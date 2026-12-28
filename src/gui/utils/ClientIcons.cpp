@@ -455,9 +455,12 @@ QIcon transferNetsIcon(const QList<TransferNet>& nets)
         case TransferNet::Hoster:   return networkClientIcon(Ed3kJoin::Hoster);
         case TransferNet::Public:   return skinIcon(QStringLiteral(":/icons/Global.ico"));
         case TransferNet::I2p:      return i2pIcon();
-        case TransferNet::CandEd2k:    return withCandidateBadge(ed2kNetworkIcon(), true);
-        case TransferNet::CandEd3k:    return withCandidateBadge(ed3kNetworkIcon(), true);
-        case TransferNet::CandTorrent: return candidateClientIcon(CandidateNet::Torrent, true);
+        case TransferNet::CandEd2k:        return withCandidateBadge(ed2kNetworkIcon(), true);
+        case TransferNet::CandEd3k:        return withCandidateBadge(ed3kNetworkIcon(), true);
+        case TransferNet::CandTorrent:     return candidateClientIcon(CandidateNet::Torrent, true);
+        case TransferNet::CandEd2kTest:    return withCandidateBadge(ed2kNetworkIcon(), false);
+        case TransferNet::CandEd3kTest:    return withCandidateBadge(ed3kNetworkIcon(), false);
+        case TransferNet::CandTorrentTest: return candidateClientIcon(CandidateNet::Torrent, false);
         case TransferNet::Web:      return skinIcon(QStringLiteral(":/icons/Web.ico"));
         }
         return QIcon();
@@ -495,9 +498,12 @@ QString transferNetsText(const QList<TransferNet>& nets)
         case TransferNet::Hoster:   names << networkName(Ed3kJoin::Hoster); break;
         case TransferNet::Public:   names << QCoreApplication::translate("ClientIcons", "Public"); break;
         case TransferNet::I2p:      names << QStringLiteral("I2P"); break;
-        case TransferNet::CandEd2k:    names << QCoreApplication::translate("ClientIcons", "eD2K candidate"); break;
-        case TransferNet::CandEd3k:    names << QCoreApplication::translate("ClientIcons", "ed3k candidate"); break;
-        case TransferNet::CandTorrent: names << QCoreApplication::translate("ClientIcons", "BitTorrent candidate"); break;
+        case TransferNet::CandEd2k:
+        case TransferNet::CandEd2kTest: names << QCoreApplication::translate("ClientIcons", "eD2K candidate"); break;
+        case TransferNet::CandEd3k:
+        case TransferNet::CandEd3kTest: names << QCoreApplication::translate("ClientIcons", "ed3k candidate"); break;
+        case TransferNet::CandTorrent:
+        case TransferNet::CandTorrentTest: names << QCoreApplication::translate("ClientIcons", "BitTorrent candidate"); break;
         case TransferNet::Kad:      names << QStringLiteral("Kad"); break;
         case TransferNet::Web:      names << QCoreApplication::translate("ClientIcons", "Web"); break;
         }
@@ -565,21 +571,32 @@ QString candidatesText(const QList<TransferCandidate>& list)
     return lines.join(u'\n');
 }
 
-TransferNet transferNetOf(CandidateNet net)
+TransferNet transferNetOf(CandidateNet net, bool proven)
 {
     switch (net) {
-    case CandidateNet::Ed2k:    return TransferNet::CandEd2k;
-    case CandidateNet::Ed3k:    return TransferNet::CandEd3k;
+    case CandidateNet::Ed2k:    return proven ? TransferNet::CandEd2k : TransferNet::CandEd2kTest;
+    case CandidateNet::Ed3k:    return proven ? TransferNet::CandEd3k : TransferNet::CandEd3kTest;
     case CandidateNet::Torrent: break;
     }
-    return TransferNet::CandTorrent;
+    return proven ? TransferNet::CandTorrent : TransferNet::CandTorrentTest;
 }
 
 void appendCandidateNets(QList<TransferNet>& nets, const QList<TransferCandidate>& list)
 {
-    for (const TransferCandidate& c : list)
-        if (const TransferNet n = transferNetOf(c.net); !nets.contains(n))
+    for (const TransferCandidate& c : list) {
+        const bool proven = std::ranges::any_of(list, [&c](const TransferCandidate& o) { return o.net == c.net && o.proven; });
+        const TransferNet n = transferNetOf(c.net, proven);
+        if (nets.contains(n))
+            continue;
+        // was: ed3k drawn twice, joined and candidate
+        const auto joined = c.net == CandidateNet::Ed3k
+            ? std::ranges::find_if(nets, [](TransferNet o) { return o == TransferNet::Ed3k || o == TransferNet::Ed3kAnon; })
+            : nets.end();
+        if (joined != nets.end())
+            *joined = n;
+        else
             nets << n;
+    }
 }
 
 Ed3kJobSource Ed3kJobSource::fromCbor(const QCborMap& m)

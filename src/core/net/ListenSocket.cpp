@@ -378,14 +378,15 @@ void ListenSocket::admitAccepted(ClientReqSocket* reqSocket)
     if (theApp.clientList && theApp.clientList->isBannedClient(peer)) {
         // MFC increments no counter on this branch — only the filter branch feeds
         // theStats.filteredclients.  Keep that split so the statistic keeps its meaning.
-        if (thePrefs.logBannedClients()) {
+        if (thePrefs.logBannedClients() && m_bannedLog.shouldLog(peer)) {
             // MFC logs the offending client's info via FindClientByIP (IP only, no port).
             // findByAddress() would need the port too, so use the IPv4 lookup and simply
             // omit the name for a v6 peer.
             const UpDownClient* banned =
                 peer.isIPv4() ? theApp.clientList->findByIP(peer.toNetworkUint32()) : nullptr;
-            logLeecher(QStringLiteral("Rejecting connection attempt of banned client %1 %2")
-                           .arg(ipstr(peer), banned ? banned->userName() : QString()));
+            logLeecher(QStringLiteral("Rejecting connection attempt of banned client %1%2; more from it are not logged for %3 min")
+                           .arg(ipstr(peer), banned ? u' ' + banned->userName() : QString(),
+                                QString::number(AddressLogLimiter::kWindowMs / 60000)));
         }
         reqSocket->safeDelete();
         return;

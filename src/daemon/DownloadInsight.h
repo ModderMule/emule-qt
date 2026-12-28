@@ -24,7 +24,8 @@ namespace eMule::DownloadInsight {
 /// several, then "lookup" and "dropped" (Ed3kBridge::candidateInfoRows).
 [[nodiscard]] QCborArray withInfo(const QString& key, QCborArray rows);
 
-/// GetDownloadInsight: {name, reasons: [[reason, n, of]], rows: [info rows]}; nullopt: no such download.
+/// GetDownloadInsight: {name, reasons: [[reason, n, of]], rows: [info rows],
+/// firewalled: FirewalledNet bits, eD2K and ed3k downloads only}; nullopt: no such download.
 [[nodiscard]] std::optional<QCborMap> insightOf(const QString& key);
 
 } // namespace eMule::DownloadInsight

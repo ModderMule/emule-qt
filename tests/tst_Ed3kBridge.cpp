@@ -455,6 +455,8 @@ void tst_Ed3kBridge::coordinatorSizesEd3kSlotsFromTheShare()
         bw.start();
         // an idle node gets the slots of its share, not 2 for the rate it has not reached
         QCOMPARE(bw.snapshot().ed3kUpKb, qint64(250));
+        // nobody else uploads: others' paths may have their share of the line
+        QCOMPARE(bw.snapshot().ed3kRelayUpKb, qint64(250) * thePrefs.ed3kHopShare() / 100);
         const auto q = a.uploadQueueStats();
         QVERIFY(q.has_value());
         QCOMPARE(q->slotCount, 10u);

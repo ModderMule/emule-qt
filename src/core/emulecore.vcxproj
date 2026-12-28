@@ -239,6 +239,7 @@
     <ClCompile Include="media\FfmpegLog.cpp" />
     <ClCompile Include="media\FrameGrabThread.cpp" />
     <ClCompile Include="media\ContainerSniffer.cpp" />
+    <ClCompile Include="media\PreviewGapFiller.cpp" />
     <ClCompile Include="friends\Friend.cpp" />
     <ClCompile Include="friends\FriendList.cpp" />
     <ClCompile Include="net\HttpClientReqSocket.cpp" />
@@ -677,10 +678,12 @@
     <ClInclude Include="utils\MapKey.h" />
     <ClInclude Include="media\MediaInfo.h" />
     <ClInclude Include="media\ContainerSniffer.h" />
+    <ClInclude Include="media\PreviewGapFiller.h" />
     <ClInclude Include="utils\MassRename.h" />
     <ClInclude Include="utils\BlockRuns.h" />
     <ClInclude Include="utils\OtherFunctions.h" />
     <ClInclude Include="net\DefaultGateway.h" />
+    <ClInclude Include="net\AddressLogLimiter.h" />
     <ClInclude Include="net\ProxiedPeerCheck.h" />
     <ClInclude Include="net\RouterLocator.h" />
     <ClInclude Include="portmap\PortMapTypes.h" />
@@ -735,6 +738,7 @@
     <ClInclude Include="utils\Base32.h" />
     <ClInclude Include="utils\OfficialRooms.h" />
     <ClInclude Include="utils\DownloadDiagnosis.h" />
+    <ClInclude Include="utils\Ed3kNat.h" />
     <ClInclude Include="utils\OpenLocalPath.h" />
     <ClInclude Include="utils\PathUtils.h" />
     <ClInclude Include="utils\DiskPool.h" />

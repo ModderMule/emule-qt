@@ -6,6 +6,7 @@
 /// Uses QTcpServer instead of CAsyncSocketEx. Manages connection pool,
 /// rate limiting, and connection state statistics.
 
+#include "net/AddressLogLimiter.h"
 #include "net/ListenAddressSet.h"
 #include "net/ProxiedPeerCheck.h"
 #include "utils/Types.h"
@@ -170,6 +171,7 @@ private:
     uint16 m_connectionStates[3]{0, 0, 0};
 
     QElapsedTimer m_elapsedTimer;
+    AddressLogLimiter m_bannedLog;   ///< a banned peer retries every second
     ProxiedPeerCheck m_proxiedPeers;   ///< docker-proxy hides peer addresses
 };
 

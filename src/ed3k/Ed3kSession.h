@@ -40,6 +40,7 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -48,6 +49,7 @@
 #include <set>
 #include <tuple>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -412,6 +414,9 @@ private:
     void loadState();
     void saveState(bool all);
     void saveSlot(::ed3k::State slot, const QString& file);
+    /// stop(): the engine goes to a worker, which exports kadstore.dat (up to the store cap),
+    /// frees it and writes the file; start() takes the bytes from memory, ~Ed3kSession waits.
+    void saveKadStoreAndFree();
     void saveClock();   ///< clock.dat when its blob changed (timer + stop)
     void saveFriends();
     /// An exported state of the engine (filter, hops) into @p file; nothing when empty.
@@ -440,6 +445,15 @@ private:
     bool m_hostAddrsSeen = false;
     /// kadstore.dat (up to the store cap) read on a worker while start() goes on; loadState takes it
     std::future<QByteArray> m_kadStoreRead;
+    /// A stopped node's Kad store on its way to the disk
+    struct KadStoreSave {
+        std::mutex mutex;
+        std::condition_variable changed;
+        bool exported = false;   ///< bytes are in (empty: nothing held)
+        QByteArray bytes;        ///< until written
+    };
+    std::shared_ptr<KadStoreSave> m_kadStoreSave;   ///< the last one
+    std::future<void> m_kadStoreWritten;            ///< the last one and those before it
     QHostAddress m_open4;   ///< forceOpen: the public IPv4 set as local4; null: 0.0.0.0
     QHostAddress m_ipv6Source;   ///< advertised as local6 and sent from; null: the system's
     QTimer m_timer;

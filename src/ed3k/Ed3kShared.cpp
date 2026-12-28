@@ -42,6 +42,8 @@ namespace {
 constexpr quint32 kIndexMagic = 0x45335349;   // "E3SI", shared-index.dat
 // was: 2; 3 adds the eD2K hash of path-keyed entries
 constexpr quint32 kIndexVersion = 3;
+/// after the entries: when files were first found away. No new version: older cores skip it
+constexpr quint32 kIndexAwayMagic = 0x45334157;   // "E3AW"
 /// head of shared-hashes.dat; offsets count from the file start
 constexpr char kHashesMagic[] = "E3SHASH1";
 constexpr qint64 kHashesMagicLen = 8;
@@ -614,8 +616,9 @@ public:
 
     void finish(const QByteArray& md4, const QString& path, quint64 size, qint64 mtimeMs) override
     {
-        if (!done() || m_done->size != size)
-            return;
+        // was: checked in primeHash, a stat on the main thread
+        if (!done() || m_done->size != size || !unchanged(path, size, mtimeMs))
+            return;   // written since eD2K read it: hashed here when listed
         FileHash hashed = std::move(*m_done);
         // queued to the owner's thread ahead of the share list's hashingFinished
         QMetaObject::invokeMethod(
@@ -662,6 +665,26 @@ SideHasherFactory Ed3kShared::sideHasherFactory(quint64 pipeFrom)
             return std::make_unique<SideHashPipe>(std::move(sink));
         return sink;
     };
+}
+
+void Ed3kShared::keepHash(const QString& path, const FileHash& hashed)
+{
+    if (path.isEmpty() || hashed.size == 0 || hashed.hashes.empty() || (m_neverShared && m_neverShared(path)))
+        return;
+    // not statInBackground: dropped while stopped (share switched off, a node restart)
+    QPointer<Ed3kShared> self(this);
+    m_session.readPool(path).start([self, path, hashed] {
+        const QFileInfo fi(path);
+        if (!fi.isFile() || std::uint64_t(fi.size()) != hashed.size)
+            return;
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self, path, hashed, mtimeMs = fi.lastModified().toMSecsSinceEpoch()] {
+                if (self)
+                    self->keepDated(path, mtimeMs, hashed);
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 ffi::Bytes Ed3kShared::ed2kAlias(const QByteArray& md4, std::uint64_t size, const ffi::Root& root, const QString& name)
@@ -964,7 +987,9 @@ void Ed3kShared::add(const SharedEntry& entry, bool aliasOnly, const FileStat* s
     // was: a stat per file here: thousands on a NAS froze the core for seconds (#200).
     // The share list stat'ed it off the main thread: its date picks the cached one
     qint64 mtimeMs = kMtimeUnknown;
-    if (const auto known = listedDateMs(entry, byPath, aliasOnly)) {
+    if (stat && !stat->isFile) {
+        // gone (recheck): not shared from the cache, stat'ed again when its hash is due
+    } else if (const auto known = listedDateMs(entry, byPath, aliasOnly)) {
         mtimeMs = *known;
     } else if (stat) {
         mtimeMs = stat->mtimeMs;
@@ -986,16 +1011,11 @@ void Ed3kShared::add(const SharedEntry& entry, bool aliasOnly, const FileStat* s
         f.member = m_nextMember++;
         m_members[f.member] = entry.md4;
     }
-    // hashed before without an MD4 (eD2K was disabled): the same root, no second read
-    if (!byPath && !m_cache.contains(entry.md4))
-        if (const auto p = m_cache.find(pathKeyOf(entry.path));
-            p != m_cache.end() && !m_aliasOnly.contains(p->first) && cacheMatches(p->second, entry.path, entry.size, f.mtimeMs)) {
-            Hashed moved = std::move(p->second);
-            moved.ed2k.clear();
-            m_cache.erase(p);
-            m_cache[entry.md4] = std::move(moved);
-            scheduleSave(kOwner);
-        }
+    // hashed before without an MD4 (eD2K was disabled, or keepHash): the same root, no second read
+    if (!byPath)
+        if (const auto old = m_cache.find(entry.md4);
+            old == m_cache.end() || !cacheMatches(old->second, entry.path, entry.size, f.mtimeMs))
+            (void)adoptPathEntry(entry.md4, entry.path, entry.size, f.mtimeMs);
     const auto c = m_cache.find(entry.md4);
     if (aliasOnly) {
         if (c != m_cache.end() && cacheMatches(c->second, entry.path, entry.size, f.mtimeMs) && c->second.ed2k.size() == 16)
@@ -1012,6 +1032,7 @@ void Ed3kShared::add(const SharedEntry& entry, bool aliasOnly, const FileStat* s
             c->second.mtimeMs = f.mtimeMs;
             scheduleSave(kOwner);
         }
+        c->second.goneSinceS = 0;
         share(f, c->second);
     } else
         enqueueHash(f);
@@ -1306,12 +1327,35 @@ void Ed3kShared::hashNext()
             statInBackground({path}, [this, md4, path, volume](FileStat stat) {
                 if (const auto f = m_files.find(md4); f != m_files.end() && f->second.entry.path == path)
                     f->second.mtimeMs = stat.mtimeMs;
+                if (shareCached(md4, path, stat, volume))
+                    return;
                 startHash(md4, path, stat.mtimeMs, volume);
             });
             break;
         }
     }
     std::erase_if(m_hashQueues, [this](const auto& q) { return q.second.empty() && !m_hashingVolumes.contains(q.first); });
+}
+
+bool Ed3kShared::shareCached(const QByteArray& md4, const QString& path, const FileStat& stat, const QString& volume)
+{
+    const auto it = m_files.find(md4);
+    const auto c = m_cache.find(md4);
+    if (!stat.isFile || it == m_files.end() || c == m_cache.end() || it->second.shared || it->second.aliasOnly
+        || it->second.entry.path != path || std::uint64_t(stat.size) != it->second.entry.size
+        || !cacheMatches(c->second, path, std::uint64_t(stat.size), stat.mtimeMs))
+        return false;
+    m_hashingVolumes.erase(volume);
+    --m_hashCount;   // not read
+    c->second.path = path;
+    c->second.mtimeMs = stat.mtimeMs;
+    c->second.goneSinceS = 0;
+    share(it->second, c->second);
+    hashNext();
+    if (m_hashingVolumes.empty())
+        endHashRun();
+    pumpSession();
+    return true;
 }
 
 void Ed3kShared::startHash(const QByteArray& md4, const QString& path, qint64 mtime, const QString& volume)
@@ -1366,7 +1410,8 @@ void Ed3kShared::onHashed(const QByteArray& md4, const QString& path, qint64 mti
         return;
     }
     // written while hashed: the share list rehashes it and adds it again
-    if (hashed->size != f.entry.size || !unchanged(path, f.entry.size, mtimeMs)) {
+    // was: unchanged(): a stat on the main thread, a hung mount stopped the hashing of every disk
+    if (hashed->size != f.entry.size || hashed->mtimeMs != mtimeMs) {
         logDebug([&]() -> QString { return QStringLiteral("\"%1\" changed while hashed, left out").arg(path); });
         return;
     }
@@ -1437,7 +1482,9 @@ void Ed3kShared::recheck()
             aliasOnly = it->second.aliasOnly;
         }
         remove(md4);
-        m_cache.erase(md4);
+        // was: erased always; a drive unplugged keeps its hashes (pruneCacheLater drops them)
+        if (!seen || seen->isFile)
+            m_cache.erase(md4);
         if (again) {
             again->size = std::uint64_t(std::max<qint64>(0, seen ? seen->size : QFileInfo(again->path).size()));
             add(*again, aliasOnly, seen ? &*seen : nullptr);
@@ -1612,6 +1659,17 @@ void Ed3kShared::loadCache()
     }
     if (in.status() != QDataStream::Ok)
         logWarning(QStringLiteral("%1 is cut short, %2 entries kept").arg(argStr(cachePath()), argStr(m_cache.size())));
+    quint32 awayMagic = 0, away = 0;
+    in >> awayMagic >> away;
+    for (quint32 i = 0; awayMagic == kIndexAwayMagic && i < away; ++i) {
+        QByteArray key;
+        qint64 since = 0;
+        in >> key >> since;
+        if (in.status() != QDataStream::Ok)
+            break;
+        if (const auto c = m_cache.find(key); c != m_cache.end())
+            c->second.goneSinceS = since;
+    }
     compactHashes();
 }
 
@@ -1631,49 +1689,77 @@ void Ed3kShared::pruneCacheLater()
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (!m_started || !m_scanLogged || m_pruning || (m_prunedAtMs && now - m_prunedAtMs < kPruneEveryMs))
         return;
-    std::vector<std::pair<QByteArray, QString>> unlisted;
+    std::vector<PruneCheck> unlisted;
     for (const auto& [md4, h] : m_cache)
         if (!m_files.contains(md4))
-            unlisted.emplace_back(md4, h.path);
+            unlisted.push_back({md4, h.path});
     m_prunedAtMs = now;
     if (unlisted.empty())
         return;
     m_pruning = true;
     QPointer<Ed3kShared> self(this);
     QThreadPool::globalInstance()->start([self, unlisted = std::move(unlisted)]() mutable {
-        std::vector<std::pair<QByteArray, QString>> gone;
-        for (auto& u : unlisted) {
+        for (PruneCheck& u : unlisted) {
             if (shuttingDown())
                 return;   // pruned next start; a half pass posted would keep the rest anyway
-            if (!QFileInfo::exists(u.second))
-                gone.push_back(std::move(u));
+            u.found = lookFor(u.path);
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, gone = std::move(gone)] {
+            [self, unlisted = std::move(unlisted)] {
                 if (self)
-                    self->onCachePruned(gone);
+                    self->onCachePruned(unlisted);
             },
             Qt::QueuedConnection);
     });
 }
 
-void Ed3kShared::onCachePruned(const std::vector<std::pair<QByteArray, QString>>& gone)
+Ed3kShared::Unlisted Ed3kShared::lookFor(const QString& path)
+{
+    // an empty folder: a mount point with nothing mounted (hidden files don't count)
+    const QString dir = QFileInfo(path).absolutePath();
+    const auto folderThere = [&dir] { return QFileInfo(dir).isDir() && !QDir(dir).isEmpty(); };
+    // twice: the drive may go or come back between two looks
+    for (int look = 0; look < 2; ++look) {
+        if (QFileInfo::exists(path))
+            return Unlisted::There;
+        if (!folderThere())
+            return Unlisted::Away;
+    }
+    return Unlisted::Deleted;
+}
+
+void Ed3kShared::onCachePruned(const std::vector<PruneCheck>& checked)
 {
     m_pruning = false;
-    std::size_t dropped = 0;
-    for (const auto& [md4, path] : gone) {
+    const qint64 now = m_pruneClock ? m_pruneClock() : QDateTime::currentSecsSinceEpoch();
+    std::size_t deleted = 0, stale = 0;
+    bool changed = false;
+    for (const PruneCheck& u : checked) {
         // listed or hashed again meanwhile: kept
-        const auto c = m_cache.find(md4);
-        if (c == m_cache.end() || m_files.contains(md4) || c->second.path != path)
+        const auto c = m_cache.find(u.key);
+        if (c == m_cache.end() || m_files.contains(u.key) || c->second.path != u.path)
             continue;
-        m_cache.erase(c);
-        ++dropped;
+        qint64& since = c->second.goneSinceS;
+        if (u.found == Unlisted::Deleted) {
+            m_cache.erase(c);
+            ++deleted;
+        } else if (u.found == Unlisted::There) {
+            changed |= std::exchange(since, 0) != 0;
+        } else if (since == 0) {
+            since = now;
+            changed = true;
+        } else if (m_staleDays > 0 && now - since > qint64(m_staleDays) * 86400) {
+            m_cache.erase(c);
+            ++stale;
+        }
     }
-    if (dropped == 0)
-        return;
-    logDebug([&]() -> QString { return QStringLiteral("%1 cached hash(es) of vanished files dropped").arg(dropped); });
-    scheduleSave(kOwner);
+    if (deleted > 0)
+        logDebug([&]() -> QString { return QStringLiteral("%1 cached hash(es) of vanished files dropped").arg(deleted); });
+    if (stale > 0)
+        logInfo(QStringLiteral("hash cache: removed %1 files not seen for %2 days").arg(argStr(stale), argStr(m_staleDays)));
+    if (changed || deleted > 0 || stale > 0)
+        scheduleSave(kOwner);
 }
 
 QByteArray Ed3kShared::indexBlob() const
@@ -1691,6 +1777,11 @@ QByteArray Ed3kShared::indexBlob() const
         const QByteArray root(reinterpret_cast<const char*>(h.root.bytes.data()), qsizetype(h.root.bytes.size()));
         out << md4 << h.path << quint64(h.size) << h.mtimeMs << root << h.diskOffset << h.diskLen << h.diskCheck << h.ed2k;
     }
+    const auto away = [&](const Hashed& h) { return stored(h) && h.goneSinceS != 0; };
+    out << kIndexAwayMagic << quint32(std::ranges::count_if(m_cache, [&](const auto& c) { return away(c.second); }));
+    for (const auto& [md4, h] : m_cache)
+        if (away(h))
+            out << md4 << h.goneSinceS;
     return blob;
 }
 
@@ -2038,9 +2129,11 @@ void Ed3kShared::primeHash(const QByteArray& md4, const QString& path, qint64 mt
     }
     if (const auto c = m_cache.find(md4); c != m_cache.end() && c->second.path == path && cacheMatches(c->second, path, hashed.size, mtimeMs))
         return;   // known already
-    if (!unchanged(path, hashed.size, mtimeMs))
-        return;   // written since eD2K read it: hashed here when listed
-    Hashed& h = remember(md4, path, mtimeMs, hashed);
+    // keepHash had it: its values are stored already
+    Hashed* const kept = adoptPathEntry(md4, path, hashed.size, mtimeMs);
+    if (kept)
+        kept->mtimeMs = mtimeMs;
+    Hashed& h = kept && kept->root == hashed.root ? *kept : remember(md4, path, mtimeMs, hashed);
     // listed before this came (a rescan): shared now, its queue entry is skipped
     if (const auto it = m_files.find(md4); it != m_files.end() && !it->second.shared && it->second.entry.path == path) {
         File& f = it->second;
@@ -2053,13 +2146,12 @@ void Ed3kShared::primeHash(const QByteArray& md4, const QString& path, qint64 mt
 
 void Ed3kShared::primeStopped(const QByteArray& md4, const QString& path, qint64 mtimeMs, const FileHash& hashed)
 {
-    if (md4.size() != 16)
+    // was: md4.size() != 16 only (keepDated: by path)
+    if (md4.size() != 16 && !md4.startsWith('\x01'))
         return;
     if (!m_cacheLoaded)
         loadCache();   // never started yet: a save must not drop the index on disk
     if (const auto c = m_cache.find(md4); c != m_cache.end() && c->second.path == path && cacheMatches(c->second, path, hashed.size, mtimeMs))
-        return;
-    if (!unchanged(path, hashed.size, mtimeMs))
         return;
     Hashed& h = remember(md4, path, mtimeMs, hashed);   // its scheduleSave is a no-op while stopped
     // no RAM budget while stopped: the values are read back from disk when shared
@@ -2070,6 +2162,40 @@ void Ed3kShared::primeStopped(const QByteArray& md4, const QString& path, qint64
     m_stoppedDirty = true;
     if (!m_stoppedSave.isActive())
         m_stoppedSave.start();
+}
+
+void Ed3kShared::keepDated(const QString& path, qint64 mtimeMs, const FileHash& hashed)
+{
+    const QByteArray key = pathKeyOf(path);
+    if (m_aliasOnly.contains(key))
+        return;   // read for its eD2K hash anyway
+    if (!m_started) {
+        primeStopped(key, path, mtimeMs, hashed);
+        return;
+    }
+    if (const auto c = m_cache.find(key);
+        c != m_cache.end() && c->second.root == hashed.root && cacheMatches(c->second, path, hashed.size, mtimeMs))
+        return;
+    Hashed& h = remember(key, path, mtimeMs, hashed);
+    if (h.diskOffset >= 0) {   // read back when shared
+        ffi::Bytes().swap(h.hashes);
+        h.inRam = false;
+    }
+}
+
+Ed3kShared::Hashed* Ed3kShared::adoptPathEntry(const QByteArray& md4, const QString& path, std::uint64_t size, qint64 mtimeMs)
+{
+    const auto p = m_cache.find(pathKeyOf(path));
+    if (p == m_cache.end() || p->first == md4 || m_aliasOnly.contains(p->first) || !cacheMatches(p->second, path, size, mtimeMs))
+        return nullptr;
+    Hashed moved = std::move(p->second);
+    moved.ed2k.clear();
+    moved.goneSinceS = 0;
+    m_cache.erase(p);
+    Hashed& h = m_cache[md4];
+    h = std::move(moved);
+    scheduleSave(kOwner);
+    return &h;
 }
 
 void Ed3kShared::flushStoppedSave()

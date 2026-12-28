@@ -169,8 +169,14 @@ public:
     /// Hiding off for long enough (Ed3kHide::fallbackDue): files of the anonymous key are shared
     /// under the node key, a batch per call (once a minute). The number moved.
     int fallBackKeys();
+    /// files.staleRecordDays: hashes of files away with their drive are dropped after @p days; 0: never.
+    void setStaleDays(int days) { m_staleDays = days; }
+    /// Tests: epoch s for setStaleDays.
+    void setPruneClock(std::function<qint64()> now) { m_pruneClock = std::move(now); }
     /// Tests: an unreadable file is hashed again after @p ms (default kRehashMs).
     void setRehashDelay(int ms) { m_rehashMs = ms; }
+    /// Tests: entries of the hash cache, listed or not.
+    [[nodiscard]] std::size_t cachedHashes() const { return m_cache.size(); }
     /// Files hashed since construction (cache misses).
     [[nodiscard]] int hashCount() const { return m_hashCount; }
     /// Files listed, waiting for or in a hash, and open on the engine (published).
@@ -210,6 +216,10 @@ public:
     /// A file of @p pipeFrom bytes or more is hashed on its own thread (SideHashPipe).
     [[nodiscard]] SideHasherFactory sideHasherFactory(quint64 pipeFrom = kSidePipeFrom);
     static constexpr quint64 kSidePipeFrom = 16ull << 20;
+    /// The hash of the finished file at @p path, made while it was downloaded (a hoster's
+    /// stream): cached under its path until the share list names its MD4. No read of it then,
+    /// nor at the next start.
+    void keepHash(const QString& path, const FileHash& hashed);
     /// The index of the hash cache (shared-index.dat).
     [[nodiscard]] QString cachePath() const;
     /// The block values of the hash cache (shared-hashes.dat).
@@ -308,6 +318,7 @@ private:
         quint32 diskLen = 0;
         QByteArray diskCheck;   ///< MD5 of the stored values (a torn write reads as a miss)
         QByteArray ed2k{};      ///< eD2K hash of a path-keyed entry, when hashed for it
+        qint64 goneSinceS = 0;  ///< first found away with its folder (epoch s); 0: seen since
     };
     struct File {
         SharedEntry entry;
@@ -365,6 +376,8 @@ private:
     void enqueueHash(File& f);
     /// one file per disk in flight
     void hashNext();
+    /// Queued, but its hash is known after all (its drive is back): shared, not read. false: hash it.
+    bool shareCached(const QByteArray& md4, const QString& path, const FileStat& stat, const QString& volume);
     void startHash(const QByteArray& md4, const QString& path, qint64 mtime, const QString& volume);
     /// files waiting, all disks
     [[nodiscard]] std::size_t hashQueueSize() const;
@@ -375,6 +388,10 @@ private:
     /// primeHash while stopped (an ed3k-only file hashed for its key, ed3k off): cached on
     /// disk for the next start, no second read then
     void primeStopped(const QByteArray& md4, const QString& path, qint64 mtimeMs, const FileHash& hashed);
+    /// keepHash once the file was stat'ed.
+    void keepDated(const QString& path, qint64 mtimeMs, const FileHash& hashed);
+    /// The entry kept under @p path when it is that file: moved to @p md4; nullptr: none.
+    Hashed* adoptPathEntry(const QByteArray& md4, const QString& path, std::uint64_t size, qint64 mtimeMs);
     /// primeStopped's index save, now (start/stop)
     void flushStoppedSave();
     /// @p hashed into the cache: values stored on disk first, then the index.
@@ -409,7 +426,18 @@ private:
     /// Unlisted entries whose file is gone: checked on a pool thread (after the list's full
     /// scan, at most every kPruneEveryMs), dropped in onCachePruned().
     void pruneCacheLater();
-    void onCachePruned(const std::vector<std::pair<QByteArray, QString>>& gone);
+    /// was: every missing path was dropped: an unplugged drive lost the hashes of all its files
+    enum class Unlisted { There, Deleted, Away };
+    struct PruneCheck {
+        QByteArray key;
+        QString path;
+        Unlisted found = Unlisted::There;
+    };
+    /// Deleted: the file is gone from a folder that is there. Away: its folder is missing or
+    /// empty (drive unplugged, share not mounted). Any thread.
+    [[nodiscard]] static Unlisted lookFor(const QString& path);
+    /// Deleted ones go, those away go after m_staleDays.
+    void onCachePruned(const std::vector<PruneCheck>& checked);
     /// Appends @p data (@p h's values) to shared-hashes.dat and notes where. false: not stored.
     bool storeHashes(Hashed& h, std::span<const std::byte> data) const;
     /// shared-index.dat of the entries stored on disk.
@@ -490,6 +518,8 @@ private:
     /// pruneCacheLater(): a check in flight; when the last one started (0: none yet)
     bool m_pruning = false;
     qint64 m_prunedAtMs = 0;
+    int m_staleDays = 365;
+    std::function<qint64()> m_pruneClock;   ///< tests: epoch s
     int m_rehashMs = kRehashMs;
     /// reported by sharedGone() (const), with what it saw: handled on the next turn
     mutable std::map<QByteArray, std::optional<FileStat>> m_suspects;

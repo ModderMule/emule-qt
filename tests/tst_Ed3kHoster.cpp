@@ -1152,6 +1152,32 @@ private slots:
         QVERIFY(!r.join->sharesRoot(root));
     }
 
+    /// the hash of its stream is handed on for the share list's cache, not with sharing off
+    void rootless_hashKeptForTheShareList()
+    {
+        for (const bool share : {true, false}) {
+            Rig r;
+            r.prefs.shareFiles = share;
+            QVERIFY(r.start(true));
+            QStringList paths;
+            std::optional<Ed3kHosterJoin::FileHash> got;
+            r.join->setHashHook([&](const QString& path, const Ed3kHosterJoin::FileHash& h) {
+                paths << path;
+                got = h;
+            });
+            const auto ids = r.join->addLinks(QStringLiteral("https://fake.example/f/1"));
+            QCOMPARE(ids.size(), 1);
+            QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Complete, 60000);
+            QCOMPARE(paths, share ? QStringList{r.join->item(ids[0])->file} : QStringList{});
+            if (!share)
+                continue;
+            const auto want = eMule::ed3k::test::localHashOf(r.resolver.data);
+            QVERIFY(got->root == want.root);
+            QCOMPARE(got->size, std::uint64_t(r.resolver.data.size()));
+            QVERIFY(got->hashes == want.hashes);
+        }
+    }
+
     /// not with sharing off, an archive not at all (only what it holds); closed when removed
     /// with its file or sharing is switched off
     void rootless_sharedOnEd3kOnlyWhenWanted()
@@ -4896,6 +4922,54 @@ private slots:
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), r.resolver.data);
         QVERIFY(!QFile::exists(hashFile));   // gone with the .met at the end
+    }
+
+    /// a start and a stop that change nothing a restart goes by write no .met (hundreds of them
+    /// queued on a slow mount hung the shutdown); a changed one is written
+    void restart_unchangedMetIsNotWritten()
+    {
+        Rig r;
+        const QString url = QStringLiteral("https://fake.example/f/nowr");
+        r.resolver.data = content(3 * 1024 * 1024 + 77);
+        r.resolver.holdAfterSteps = true;   // asked, no byte comes
+        const QString temp = r.tmp.filePath(QStringLiteral("temp"));
+        const auto h = eMule::ed3k::test::localHashOf(r.resolver.data);
+        const QString rootHex = QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(h.root.bytes.data()), 32).toHex());
+        QVERIFY(writeHeld(temp, QStringLiteral("00000000000000e7"), url, r.resolver.data, 6, false, rootHex));
+        const auto run = [&](int priority) {
+            r.join = std::make_unique<Ed3kHosterJoin>(r.session, r.tmp.filePath(QStringLiteral("cfg")));
+            r.join->setResolver(&r.resolver);
+            r.join->setConfig(r.prefs, temp, r.tmp.filePath(QStringLiteral("incoming")));
+            const int opens = r.resolver.opens;
+            r.join->start();
+            const quint32 id = idOf(*r.join, url);
+            QVERIFY(id != 0);
+            QTRY_COMPARE_WITH_TIMEOUT(r.resolver.opens, opens + 1, 20000);
+            r.join->setPriority(id, priority);
+            r.join->stop();
+            eMule::BackgroundFileWriter::instance().flush();
+        };
+        QVERIFY(r.session.start(loopback(r.tmp.filePath(QStringLiteral("cfg")))));
+        r.prefs.enabled = true;
+        run(1);   // as this version writes it
+        const QString met = temp + QStringLiteral("/00000000000000e7.hoster.part.met");
+        const auto readMet = [&met] {
+            QFile f(met);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+        const auto age = [&met] {
+            QFile f(met);
+            const QDateTime old = QDateTime::currentDateTime().addDays(-1);
+            return f.open(QIODevice::ReadWrite) && f.setFileTime(old, QFileDevice::FileModificationTime);
+        };
+        const QByteArray before = readMet();
+        QVERIFY(!before.isEmpty() && age());
+        run(1);
+        QCOMPARE(readMet(), before);
+        QVERIFY(QFileInfo(met).lastModified().secsTo(QDateTime::currentDateTime()) > 3600);
+        run(2);
+        QVERIFY(QFileInfo(met).lastModified().secsTo(QDateTime::currentDateTime()) < 3600);
+        QVERIFY(readMet() != before);
     }
 
     /// background scans (the daemon): start() lists and reads the .met files on a worker, the
