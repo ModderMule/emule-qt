@@ -407,6 +407,7 @@
     <ClCompile Include="files\ShareableFile.cpp" />
     <ClCompile Include="files\SharedDirSet.cpp" />
     <ClCompile Include="files\SharedDirWatcher.cpp" />
+    <ClCompile Include="files\WinDirWatcher.cpp" />
     <ClCompile Include="files\WatchFolder.cpp" />
     <ClCompile Include="files\ShareDiskWorker.cpp" />
     <ClCompile Include="files\SharedFileList.cpp" />
@@ -727,6 +728,7 @@
     <ClInclude Include="utils\FolderList.h" />
     <ClInclude Include="utils\SharedDirState.h" />
     <ClInclude Include="files\SharedDirSet.h" />
+    <ClInclude Include="files\WinDirWatcher.h" />
     <ClInclude Include="utils\DriveTable.h" />
     <ClInclude Include="utils\CompletionCommand.h" />
     <ClInclude Include="utils\FolderMounts.h" />

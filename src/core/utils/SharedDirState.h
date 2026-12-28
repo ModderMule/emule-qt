@@ -97,6 +97,7 @@ public:
     [[nodiscard]] bool hasBelow(const QString& dir) const { return hasBelowKey(dirKey(dir)); }
     [[nodiscard]] bool containsKey(const QString& key) const { return m_dirs.contains(key); }
     [[nodiscard]] bool hasBelowKey(const QString& key) const { return m_above.contains(key); }
+    [[nodiscard]] bool isEmpty() const { return m_dirs.isEmpty(); }
     [[nodiscard]] QString dirOfKey(const QString& key) const { return m_dirs.value(key); }
     [[nodiscard]] QStringList dirs() const { return m_dirs.values(); }
 

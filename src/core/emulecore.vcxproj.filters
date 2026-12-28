@@ -690,6 +690,9 @@
     <ClCompile Include="files\SharedDirSet.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="files\WinDirWatcher.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="files\SharedDirWatcher.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1563,6 +1566,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\SharedDirState.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="files\WinDirWatcher.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="files\SharedDirSet.h">

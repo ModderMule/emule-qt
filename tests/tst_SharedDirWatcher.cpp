@@ -4,6 +4,7 @@
 #include "TestHelpers.h"
 
 #include "files/SharedDirWatcher.h"
+#include "files/WinDirWatcher.h"
 
 #include <QDeadlineTimer>
 #include <QDir>
@@ -15,6 +16,10 @@
 #include <QThread>
 
 #include <atomic>
+
+#ifdef Q_OS_WIN
+#include <QProcess>
+#endif
 
 using namespace eMule;
 
@@ -41,6 +46,10 @@ private slots:
     void aRootMadeAgainWhileRewatchedIsReported();
     void aRootMadeAgainBeforeThePollIsReported();
     void aChangeAfterTheListingIsNotLost();
+    void nestedRootsAreReportedOnTheirOwn();
+    void aFolderAboveAWatchedOneCanBeRenamed();
+    void windowsWatchesAreShared();
+    void windowsWatchBehindAJunction();
 };
 
 namespace {
@@ -568,6 +577,164 @@ void tst_SharedDirWatcher::aChangeAfterTheListingIsNotLost()
     QTest::qWait(300);   // listed and watched by now
     touch(dir, QStringLiteral("g"));
     QTRY_COMPARE_WITH_TIMEOUT(owner.files, (QStringList{QStringLiteral("f"), QStringLiteral("g")}), 10000);
+}
+
+// Shared folders inside each other, the outer one added last: each reports its own files.
+void tst_SharedDirWatcher::nestedRootsAreReportedOnTheirOwn()
+{
+    eMule::testing::TempDir tmp;
+    const QString top = tmp.filePath(QStringLiteral("share"));
+    const QString mid = top + QStringLiteral("/Album");
+    const QString deep = mid + QStringLiteral("/CD1");
+    const QString plain = top + QStringLiteral("/not shared");
+    QDir().mkpath(deep);
+    QDir().mkpath(plain);
+
+    SharedDirWatcher watcher;
+    watcher.setTimings(100, 20000, 60000);
+    QSet<QString> seen;
+    connect(&watcher, &SharedDirWatcher::directoryChanged, &watcher, [&](const QString& dir) { seen.insert(dir); });
+    watcher.setRoots({deep});
+    QTRY_VERIFY(!watcher.watchesPending());
+    watcher.setRoots({deep, mid, top});
+    QTRY_VERIFY(!watcher.watchesPending());
+    QVERIFY(watcher.polledRoots().isEmpty());
+
+    for (const QString& dir : {deep, mid, top}) {
+        QTest::qWait(400);   // what came before has settled
+        seen.clear();
+        touch(plain, QStringLiteral("x") + QString::number(dir.size()));
+        touch(dir, QStringLiteral("f"));
+        QTRY_VERIFY_WITH_TIMEOUT(seen.contains(dir), 10000);
+        QTest::qWait(400);
+        QCOMPARE(seen, QSet<QString>{dir});
+    }
+
+    // the outer one unshared again
+    watcher.setRoots({deep});
+    QTest::qWait(400);
+    seen.clear();
+    touch(top, QStringLiteral("g"));
+    touch(deep, QStringLiteral("g"));
+    QTRY_VERIFY_WITH_TIMEOUT(seen.contains(deep), 10000);
+    QTest::qWait(400);
+    QCOMPARE(seen, QSet<QString>{deep});
+}
+
+// Windows refused it: a handle was open on each watched folder.
+void tst_SharedDirWatcher::aFolderAboveAWatchedOneCanBeRenamed()
+{
+    eMule::testing::TempDir tmp;
+    const QString top = tmp.filePath(QStringLiteral("share"));
+    const QString mid = top + QStringLiteral("/Album");
+    const QString deep = mid + QStringLiteral("/CD1");
+    QDir().mkpath(deep);
+
+    SharedDirWatcher watcher;
+    watcher.setPresenceInterval(0);
+    watcher.setTimings(100, 20000, 60000);
+    QSet<QString> seen;
+    connect(&watcher, &SharedDirWatcher::directoryChanged, &watcher, [&](const QString& dir) { seen.insert(dir); });
+    // one by one: the outer watches come after the inner
+    for (const QStringList& roots : {QStringList{deep}, {deep, mid}, {deep, mid, top}}) {
+        watcher.setRoots(roots);
+        QTRY_VERIFY(!watcher.watchesPending());
+    }
+
+    QVERIFY(QDir().rename(mid, top + QStringLiteral("/Renamed")));
+    QTRY_VERIFY_WITH_TIMEOUT(seen.contains(top), 10000);
+
+    // made again under the old name: watched again
+    make(deep, QStringLiteral("f"));
+    watcher.setRoots({top});
+    watcher.setRoots({top, mid, deep});
+    QTRY_VERIFY(!watcher.watchesPending());
+    QVERIFY(watcher.polledRoots().isEmpty());
+    QTest::qWait(400);
+    seen.clear();
+    touch(deep, QStringLiteral("g"));
+    QTRY_VERIFY_WITH_TIMEOUT(seen.contains(deep), 10000);
+}
+
+void tst_SharedDirWatcher::windowsWatchesAreShared()
+{
+#ifndef Q_OS_WIN
+    QSKIP("Windows only");
+#else
+    eMule::testing::TempDir tmp;
+    const QString top = tmp.filePath(QStringLiteral("share"));
+    const QString a = top + QStringLiteral("/a");
+    const QString b = top + QStringLiteral("/a/b");
+    const QString other = tmp.filePath(QStringLiteral("share2"));   // same start, not below
+    QDir().mkpath(b);
+    QDir().mkpath(other);
+
+    QStringList seen;
+    WinDirWatcher watcher([&](const QString& dir) { seen.append(dir); });
+    QVERIFY(watcher.add(b));
+    touch(b, QStringLiteral("early"));   // not read yet when the outer watch takes over
+    QVERIFY(watcher.add(other));
+    QVERIFY(watcher.add(top));
+    QCOMPARE(watcher.watchCount(), 2);
+    QTRY_VERIFY(seen.contains(b));
+    QVERIFY(watcher.add(a));
+    QCOMPARE(watcher.watchCount(), 2);
+    QVERIFY(!watcher.add(top + QStringLiteral("/none")));
+    QVERIFY(!watcher.contains(top + QStringLiteral("/none")));
+
+    // the outer one goes and comes back
+    watcher.remove(top);
+    QVERIFY(!watcher.contains(top) && watcher.contains(b));
+    QVERIFY(watcher.add(top));
+    QCOMPARE(watcher.watchCount(), 2);
+
+    // more at once than the buffer holds
+    seen.clear();
+    for (int i = 0; i < 1500; ++i)
+        touch(a, QStringLiteral("a rather long file name to fill the buffer %1").arg(i));
+    QTRY_VERIFY(seen.contains(a));
+
+    // the top itself renamed: its handle goes along
+    QVERIFY(QDir().rename(top, tmp.filePath(QStringLiteral("moved"))));
+    QVERIFY(!watcher.contains(b));
+    QVERIFY(!watcher.contains(top));
+    QCOMPARE(watcher.watchCount(), 1);
+    // deleted
+    seen.clear();
+    QVERIFY(QDir(other).removeRecursively());
+    QTRY_VERIFY(seen.contains(other));
+    QVERIFY(!watcher.contains(other));
+    QCOMPARE(watcher.watchCount(), 0);
+#endif
+}
+
+// A tree watch does not see through a junction: what is behind has a watch of its own.
+void tst_SharedDirWatcher::windowsWatchBehindAJunction()
+{
+#ifndef Q_OS_WIN
+    QSKIP("Windows only");
+#else
+    eMule::testing::TempDir tmp;
+    const QString top = tmp.filePath(QStringLiteral("share"));
+    const QString target = tmp.filePath(QStringLiteral("target"));
+    const QString link = top + QStringLiteral("/link");
+    QDir().mkpath(top);
+    QDir().mkpath(target + QStringLiteral("/sub"));
+    if (QProcess::execute(QStringLiteral("cmd"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+                                                  QDir::toNativeSeparators(link), QDir::toNativeSeparators(target)}) != 0)
+        QSKIP("no junctions here");
+
+    QStringList seen;
+    WinDirWatcher watcher([&](const QString& dir) { seen.append(dir); });
+    const QString sub = link + QStringLiteral("/sub");
+    QVERIFY(watcher.add(sub) && watcher.add(top) && watcher.add(link));
+    QCOMPARE(watcher.watchCount(), 2);
+    touch(link, QStringLiteral("f"));
+    QTRY_VERIFY(seen.contains(link));
+    touch(sub, QStringLiteral("f"));
+    QTRY_VERIFY(seen.contains(sub));
+    QVERIFY(QDir().rmdir(link));   // the junction only, not what it points to
+#endif
 }
 
 QTEST_GUILESS_MAIN(tst_SharedDirWatcher)
