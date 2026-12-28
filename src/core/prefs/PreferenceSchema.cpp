@@ -189,7 +189,7 @@ using Kind = PrefSpec::Kind;
         "in the player fetches the parts there first and waits for them. BitTorrent, Usenet and "
         "hoster previews always do.");
     t << flag("previewSkipsGaps", "With downloadSeeking on: while no source sends, a player passes the "
-        "missing parts of an eD2K or ed3k download instead of waiting in them.");
+        "missing parts of an eD2K or ed3k download instead of waiting in them. Not in a web browser.");
     t << flag("startNextPausedFile", "Start the next paused download when one completes.");
     t << flag("startNextPausedFileSameCat", "Prefer the same category when starting the next "
               "paused download.");

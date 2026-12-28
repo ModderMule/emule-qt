@@ -1172,7 +1172,8 @@ void WebServer::registerRoutes()
     // is served regardless of either flag.
     m_server->route(QStringLiteral("/api/v1/downloads/<arg>/preview"), QHttpServerRequest::Method::Get,
         [this](const QString& hash, const QHttpServerRequest& req, QHttpServerResponder& responder) {
-            handlePreviewStream(hash, req, responder);
+            if (!sendPlayerPage(req, responder))
+                handlePreviewStream(hash, req, responder);
         });
 
     // --- Incoming folder browsing (always available, stream-token auth) ---
@@ -1205,14 +1206,16 @@ void WebServer::registerRoutes()
         QHttpServerRequest::Method::Get,
         [this](const QString& itemId, const QString& fileIndex, const QHttpServerRequest& req,
                QHttpServerResponder& responder) {
-            handleUsenetPreviewStream(itemId, fileIndex, req, responder);
+            if (!sendPlayerPage(req, responder))
+                handleUsenetPreviewStream(itemId, fileIndex, req, responder);
         });
 
     // Hoster preview: a hoster item by its id
     m_server->route(QStringLiteral("/api/v1/hoster/<arg>/preview"),
         QHttpServerRequest::Method::Get,
         [this](const QString& id, const QHttpServerRequest& req, QHttpServerResponder& responder) {
-            handleHosterPreviewStream(id, req, responder);
+            if (!sendPlayerPage(req, responder))
+                handleHosterPreviewStream(id, req, responder);
         });
 
     // Torrent preview: one file of a torrent by its id and file index (-1: the largest playable)
@@ -1220,7 +1223,8 @@ void WebServer::registerRoutes()
         QHttpServerRequest::Method::Get,
         [this](const QString& id, const QString& fileIndex, const QHttpServerRequest& req,
                QHttpServerResponder& responder) {
-            handleTorrentPreviewStream(id, fileIndex, req, responder);
+            if (!sendPlayerPage(req, responder))
+                handleTorrentPreviewStream(id, fileIndex, req, responder);
         });
 
     if (m_config.restApiEnabled || m_config.webUiEnabled)
@@ -1341,10 +1345,11 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
     const bool seeking = m_preferences && m_preferences->downloadSeeking();
     auto pending = holdResponder(responder);
     auto drop = streamConnection(req);
+    const bool browser = drop.browser;
 
     // ed3k: a 64-hex root names its part file (or the finished file)
     if (hash.size() == 64 && seeking && m_ed3kStreamResolver) {
-        auto probe = [this, hash, claim = claimPlayer(hash)](qint64 offset) {
+        auto probe = [this, hash, browser, claim = claimPlayer(hash)](qint64 offset) {
             UsenetStreamSource src = m_ed3kStreamResolver
                 ? m_ed3kStreamResolver(hash, offset, steersPlayer(hash, claim.get()))
                 : UsenetStreamSource{};
@@ -1353,7 +1358,7 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
             QString fileName;
             if (!src.found && m_ed3kFileResolver && m_ed3kFileResolver(hash, path, fileName))
                 return wholeFileSource(path, fileName);
-            passHoles(hash, src);
+            passHoles(hash, browser, src);
             return src;
         };
         serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
@@ -1390,12 +1395,12 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
     // Looked up anew on every poll — the download may finish or go meanwhile.
     if (const auto* download = m_downloadQueue->fileByID(hashBytes.data());
         seeking && download && download->status() != PartFileStatus::Complete) {
-        auto probe = [this, hashBytes, hash, claim = claimPlayer(hash)](qint64 offset) {
+        auto probe = [this, hashBytes, hash, browser, claim = claimPlayer(hash)](qint64 offset) {
             PartFile* f = m_downloadQueue ? m_downloadQueue->fileByID(hashBytes.data()) : nullptr;
             if (!f)
                 return UsenetStreamSource{};
             UsenetStreamSource src = ed2kStreamSource(*f, offset, steersPlayer(hash, claim.get()));
-            passHoles(hash, src);
+            passHoles(hash, browser, src);
             return src;
         };
         serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
@@ -1608,7 +1613,10 @@ void WebServer::serveWhenAvailable(PendingResponder responder,
                 return false;
         }
         const bool pastEnd = now.totalSize > 0 && wantStart >= now.totalSize;
-        if (now.availableEnd > wantStart || pastEnd) {
+        // Chrome takes the 416 at the end of a wait for the end of the file and stays dead; with
+        // the headers sent and the connection dropped it asks again
+        const bool headersFirst = conn.browser && now.totalSize > 0 && now.availableEnd > 0 && !now.pieces.isEmpty();
+        if (now.availableEnd > wantStart || pastEnd || headersFirst) {
             streamWindow(**responder, now, probe, rangeHeader, waitMs, what, conn);
             return true;
         }
@@ -1677,7 +1685,9 @@ void WebServer::streamWindow(QHttpServerResponder& responder, const UsenetStream
                              const QByteArray& rangeHeader, int waitMs, const QString& what,
                              StreamConnection conn)
 {
-    PreviewWindow w = planRange(now.pieces, now.fileName, now.totalSize, now.availableEnd, rangeHeader);
+    // a browser may start in a hole (serveWhenAvailable)
+    const qint64 startsBefore = conn.browser && now.totalSize > 0 ? now.totalSize : now.availableEnd;
+    PreviewWindow w = planRange(now.pieces, now.fileName, now.totalSize, startsBefore, rangeHeader);
     if (w.error) {
         responder.sendResponse(std::move(*w.error));
         return;
@@ -1908,6 +1918,7 @@ QHttpServerResponse WebServer::windowResponse(const PreviewWindow& w, const QStr
 StreamConnection WebServer::streamConnection(const QHttpServerRequest& req)
 {
     StreamConnection conn;
+    conn.browser = req.headers().combinedValue(QByteArrayLiteral("User-Agent")).contains("Mozilla/");
     // The socket as it is now; none found (another Qt layout): alive stays unknown
     if (m_server) {
         const auto sockets = m_server->findChildren<QTcpSocket*>();
@@ -1941,9 +1952,9 @@ StreamConnection WebServer::streamConnection(const QHttpServerRequest& req)
     return conn;
 }
 
-void WebServer::passHoles(const QString& key, UsenetStreamSource& src)
+void WebServer::passHoles(const QString& key, bool browser, UsenetStreamSource& src)
 {
-    m_idleHoles.apply(key, src, m_preferences && m_preferences->previewSkipsGaps());
+    m_idleHoles.apply(key, src, !browser && m_preferences && m_preferences->previewSkipsGaps());
 }
 
 std::shared_ptr<const int> WebServer::claimPlayer(const QString& key)
@@ -2042,6 +2053,16 @@ QString webFileTypeToken(const QString& fileName)
     case ED2KFileType::EmuleCollection: return QStringLiteral("emulecollection");
     default:                            return QStringLiteral("other");
     }
+}
+
+/// Video and audio open in the player page (sendPlayerPage), other files as they are.
+QString playerArg(const QString& path)
+{
+    const ED2KFileType type = getED2KFileTypeID(path);
+    if (type != ED2KFileType::Video && type != ED2KFileType::Audio)
+        return {};
+    return QStringLiteral("&player=")
+        + QString::fromLatin1(QUrl::toPercentEncoding(path.section(u'/', -1)));
 }
 
 /// The `is_*` sprite suffix. Three states, exactly MFC's iComment
@@ -2541,6 +2562,40 @@ std::optional<QHttpServerResponse> WebServer::streamTokenRefusal(const QHttpServ
         m_sessionManager->noteLoginFailure(client, now);
     logDebug([&]() -> QString { return QStringLiteral("%1: 401 — invalid or missing stream token").arg(what); });
     return jsonError(401, QStringLiteral("Invalid or missing stream token"));
+}
+
+bool WebServer::sendPlayerPage(const QHttpServerRequest& req, QHttpServerResponder& responder)
+{
+    // VLC and the page's own <video> do not ask for HTML
+    const QUrlQuery query(req.query());
+    if (!m_config.webUiEnabled || !query.hasQueryItem(QStringLiteral("player"))
+        || !req.headers().combinedValue(QByteArrayLiteral("Accept")).contains("text/html"))
+        return false;
+    // a custom template may lack it
+    const QString page = m_templateEngine ? m_templateEngine->section(QStringLiteral("PLAYER")) : QString();
+    if (page.isEmpty())
+        return false;
+    if (auto refusal = streamTokenRefusal(req, u"Player")) {
+        responder.sendResponse(std::move(*refusal));
+        return true;
+    }
+
+    const QString lang = webLanguage(webSession(req).id);
+    const TranslationRouter::Scope language(m_translations, lang);
+    const QString name = query.queryItemValue(QStringLiteral("player"), QUrl::FullyDecoded);
+    QHttpServerResponse resp(QByteArrayLiteral("text/html; charset=utf-8"),
+        WebTemplateEngine::substitute(page, {
+            {QStringLiteral("HtmlLang"), htmlText(htmlLangCode(lang))},
+            {QStringLiteral("PlayerTitle"), htmlText(name.isEmpty() ? tr("Preview") : name)}}).toUtf8());
+    QHttpHeaders hdrs = resp.headers();
+    hdrs.append(QHttpHeaders::WellKnownHeader::CacheControl, QByteArrayLiteral("no-store"));
+    hdrs.append(QByteArrayLiteral("Content-Security-Policy"),
+                QByteArrayLiteral("default-src 'none'; media-src 'self'; connect-src 'self'; img-src 'self'; "
+                                  "style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                                  "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"));
+    resp.setHeaders(std::move(hdrs));
+    responder.sendResponse(std::move(resp));
+    return true;
 }
 
 WebServer::IncomingDirs WebServer::incomingDirs() const
@@ -6614,7 +6669,7 @@ QString WebServer::torrentFileLines(const QString& id, const QString& streamToke
         const int priority = int(f.value(QStringLiteral("priority")).toInteger(4));
         const qint64 index = f.value(QStringLiteral("index")).toInteger(-1);
         v[QStringLiteral("TorrentFilePreviewUrl")] = index >= 0 && !streamToken.isEmpty()
-            ? htmlText(previewBase + QString::number(index) + tokenQuery) : QString();
+            ? htmlText(previewBase + QString::number(index) + tokenQuery + playerArg(path)) : QString();
         v[QStringLiteral("TorrentFilePreviewOff")] = v.value(QStringLiteral("TorrentFilePreviewUrl")).isEmpty()
             ? QStringLiteral("hidden") : QString();
         const bool archive = getED2KFileTypeID(path) == ED2KFileType::Archive

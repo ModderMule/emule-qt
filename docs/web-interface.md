@@ -138,6 +138,9 @@ covered here; it stays English and returns JSON.
     for that session, so a playing preview keeps its link.
   - The header polls `GET /ui/status` (session only) every 5 s: speeds, limits,
     server, `chatIn`, and `done`/`failed` `[key, name]` lists of every network.
+- **Player page** (section `PLAYER`, `sendPlayerPage`). Preview links of video and audio carry
+  `player=<name>`; a browser opening one gets this page, everything else the stream. A template
+  without the section serves the stream as before.
 - **Actions without reload.** `<form class="ajax">` and `ajaxPost()` POST to `/`
   with `ret=<page>`; the redirect target is swapped in like a poll. `ret` must
   match `^[a-z0-9]+(&[a-z]+=[0-9A-Za-z]{0,64})?$`, otherwise the old redirect.

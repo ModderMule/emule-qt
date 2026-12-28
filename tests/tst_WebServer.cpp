@@ -865,6 +865,8 @@ private slots:
     void previewStreamKeepsMovingAtAHole();
     void previewStreamEndsShortWhenTheItemGoes();
     void previewPassesHolesWhileNobodySends();
+    void previewInABrowserWaitsInHolesHeadersSent();
+    void playerPageOnlyForABrowserOpeningIt();
     void previewWaitsForBytesThatHaveNotArrivedYet();
     void usenetPreviewFetchesWithSeekingOff();
     void hosterPreviewFetchesWithSeekingOff();
@@ -2911,6 +2913,106 @@ void tst_WebServer::previewPassesHolesWhileNobodySends()
     const auto sending = get("VLC/3.0.24 LibVLC/3.0.24", u'f', kFrom + 5000);
     QTest::qWait(4000);
     QVERIFY(!sending->isFinished());
+}
+
+/// player=name: the page for a navigation, the stream for a player that got the same link
+void tst_WebServer::playerPageOnlyForABrowserOpeningIt()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = writePattern(dir, QStringLiteral("movie.mp4"), 4096);
+    auto server = startServer(/*webUiEnabled*/ true, /*restApiEnabled*/ false,
+                              eMule::testing::projectDataDir() + QStringLiteral("/config/eMule.tmpl"));
+    QVERIFY(server->isRunning());
+    server->setHosterStreamResolver([&](const QString&, qint64, bool) {
+        UsenetStreamSource src;
+        src.found = true;
+        src.pieces = {{path, 0, 0, 4096}};
+        src.fileName = QStringLiteral("movie.mp4");
+        src.totalSize = src.availableEnd = 4096;
+        return src;
+    });
+    const auto get = [&](const QString& token, const QByteArray& accept) {
+        QNetworkRequest req(QUrl(QStringLiteral("http://127.0.0.1:%1/api/v1/hoster/7/preview?token=%2"
+                                                "&player=%3").arg(argStr(server->port()), token,
+                                                     QStringLiteral("a%20%3Cb%3E%26%5BHtmlLang%5D.mp4"))));
+        req.setRawHeader("User-Agent", "Mozilla/5.0");
+        req.setRawHeader("Accept", accept);
+        std::unique_ptr<QNetworkReply> reply(m_nam.get(req));
+        QSignalSpy done(reply.get(), &QNetworkReply::finished);
+        if (!reply->isFinished())
+            done.wait(5000);
+        return reply;
+    };
+    const auto status = [](const std::unique_ptr<QNetworkReply>& r) {
+        return r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    };
+
+    const auto page = get(server->streamToken(), "text/html,application/xhtml+xml,*/*;q=0.8");
+    QCOMPARE(status(page), 200);
+    QVERIFY(page->rawHeader("Content-Type").startsWith("text/html"));
+    QVERIFY(page->rawHeader("Content-Security-Policy").contains("default-src 'none'"));
+    const QByteArray html = page->readAll();
+    QVERIFY(html.contains("<title>a &lt;b&gt;&amp;[HtmlLang].mp4</title>"));
+    QVERIFY(!html.contains("{{"));
+    QVERIFY(!html.contains(server->streamToken().toUtf8()));
+
+    QCOMPARE(get(server->streamToken(), "*/*")->readAll().size(), 4096);
+    QCOMPARE(status(get(QStringLiteral("wrong"), "text/html")), 401);
+}
+
+/// Chrome ends at the first broken frame for good, and never asks again after a 416: no filler
+/// for a browser, and a start in a hole gets its headers at once
+void tst_WebServer::previewInABrowserWaitsInHolesHeadersSent()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr qint64 kSize = 1024 * 1024;
+    constexpr qint64 kFrom = 300 * 1024;
+    constexpr qint64 kTo = 700 * 1024;
+    const QString path = writePattern(dir, QStringLiteral("movie.mp4"), kSize);
+    QVERIFY(!path.isEmpty());
+
+    bool held = false;
+    m_webServer->setEd3kStreamResolver([&](const QString&, qint64 offset, bool) {
+        UsenetStreamSource src;
+        src.found = true;
+        src.pieces = {{path, 0, 0, kSize}};
+        src.fileName = QStringLiteral("movie.mp4");
+        src.totalSize = kSize;
+        src.availableEnd = held || offset >= kTo ? kSize : qMax(offset, kFrom);
+        if (!held)
+            src.idleGaps = {kFrom, kTo - 1};
+        return src;
+    });
+    m_preferences->setDownloadSeeking(true);
+    const auto restore = qScopeGuard([this] {
+        m_preferences->setDownloadSeeking(false);
+        m_webServer->setEd3kStreamResolver({});
+    });
+    QVERIFY(m_preferences->previewSkipsGaps());
+
+    QNetworkRequest req(QUrl(baseUrl() + QStringLiteral("/api/v1/downloads/%1/preview?token=%2")
+                                             .arg(QString(64, u'c'), m_webServer->streamToken())));
+    req.setRawHeader("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+                                   "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36");
+    req.setRawHeader("Range", "bytes=" + QByteArray::number(kFrom + 5000) + "-");
+    const std::unique_ptr<QNetworkReply> reply(m_nam.get(req));
+    QSignalSpy headers(reply.get(), &QNetworkReply::metaDataChanged);
+    QTRY_VERIFY_WITH_TIMEOUT(!headers.isEmpty(), 2000);
+    QCOMPARE(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 206);
+    QCOMPARE(reply->rawHeader("Content-Range"), QByteArray("bytes " + QByteArray::number(kFrom + 5000) + "-"
+                                                           + QByteArray::number(kSize - 1) + "/" + QByteArray::number(kSize)));
+    // past the 3 s after which other players get filler
+    QTest::qWait(4000);
+    QVERIFY(!reply->isFinished());
+    QCOMPARE(reply->bytesAvailable(), 0);
+
+    held = true;   // the real bytes, nothing else
+    QTRY_VERIFY_WITH_TIMEOUT(reply->isFinished(), 5000);
+    const QByteArray body = reply->readAll();
+    QCOMPARE(qint64(body.size()), kSize - kFrom - 5000);
+    QVERIFY(isPattern(body, kFrom + 5000));
 }
 
 void tst_WebServer::previewStreamEndsShortWhenTheItemGoes()

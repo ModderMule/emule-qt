@@ -137,7 +137,9 @@ function mi(q,icon,label,question){return '<a class="menuitems" href="#" data-po
 var SEP='<div class="menusep"></div>';
 // Set by pages that offer Preview; the link plays in the browser or can be copied into a media player.
 var STREAM_TOKEN='';
-function previewItem(path){return STREAM_TOKEN?'<a class="menuitems" href="'+esc(path+'?token='+encodeURIComponent(STREAM_TOKEN))+'" target="_blank" onclick="hideMenu()">'+ic('filetype_video')+esc('{{js:Preview}}')+'</a>'+SEP:'';}
+// Video and audio open in the player page (player=name); other files as they are.
+function playerArg(type,name){return type==='video'||type==='audio'?'&player='+encodeURIComponent(name||''):'';}
+function previewItem(path,row){return STREAM_TOKEN?'<a class="menuitems" href="'+esc(path+'?token='+encodeURIComponent(STREAM_TOKEN)+playerArg(row.type,row.name))+'" target="_blank" onclick="hideMenu()">'+ic('filetype_video')+esc('{{js:Preview}}')+'</a>'+SEP:'';}
 // What an archive holds: asked again while the core still fetches its table of contents.
 var ARCHIVE_STATUS={complete:'{{js:Archive scanned.}}',incomplete:'{{js:File list may be incomplete.}}',encrypted:'{{js:Headers encrypted - unable to read archive.}}',insufficientData:'{{js:Insufficient data available.}}',noContents:'{{js:Table of contents not found.}}'};
 var archiveJob=0;
@@ -519,7 +521,7 @@ function downmenu(e,hash,st){
  var h='';
  var u='w=transfer&file='+encodeURIComponent(hash)+'&op=';
  var ed3k=hashKind(hash)==='ed3k';   // no Stop, no automatic priority
- h+=previewItem('api/v1/downloads/'+encodeURIComponent(hash)+'/preview');
+ h+=previewItem('api/v1/downloads/'+encodeURIComponent(hash)+'/preview',e.currentTarget.dataset);
  h+=contentsItem((e.currentTarget.dataset||{}).type,hashKind(hash),hash);
  if(st==='paused'||st==='stopped')
   h+=mi(u+'resume','l_resume','{{js:Resume}}');
@@ -561,7 +563,7 @@ function servermenu(e,ip,port){
 
 function sharedmenu(e,link,hash){
  var m=document.getElementById('sharedmenu');
- m.innerHTML=previewItem('api/v1/downloads/'+encodeURIComponent(hash)+'/preview')+contentsItem((e.currentTarget.dataset||{}).type,hashKind(hash),hash)+'<a class="menuitems" href="#" id="copyed2k">'+ic('l_ed2klink')+esc('{{js:Copy ED2K Link}}')+'</a>';
+ m.innerHTML=previewItem('api/v1/downloads/'+encodeURIComponent(hash)+'/preview',e.currentTarget.dataset)+contentsItem((e.currentTarget.dataset||{}).type,hashKind(hash),hash)+'<a class="menuitems" href="#" id="copyed2k">'+ic('l_ed2klink')+esc('{{js:Copy ED2K Link}}')+'</a>';
  document.getElementById('copyed2k').onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(link);hideMenu();return false;};
  showMenu(e,m);
 }
@@ -1377,7 +1379,7 @@ html[data-theme="light"] .un-details-grid .k { color:#3B6FA0; }
 
 
 <--TMPL_TRANSFER_DOWN_LINE-->
-<tr data-cat="[DownloadCat]" data-cat-text="[DownloadCatText]" data-hash="[DownloadFileHash]" data-status="[DownloadStatusKey]" data-status-text="[DownloadStatusText]" data-type="[DownloadFileType]" oncontextmenu="downmenu(event,'[DownloadFileHash]','[DownloadStatusKey]')">
+<tr data-cat="[DownloadCat]" data-cat-text="[DownloadCatText]" data-hash="[DownloadFileHash]" data-status="[DownloadStatusKey]" data-status-text="[DownloadStatusText]" data-type="[DownloadFileType]" data-name="[DownloadFileName]" oncontextmenu="downmenu(event,'[DownloadFileHash]','[DownloadStatusKey]')">
  <td class="chk" [AdminHidden]><input type="checkbox" name="file" value="[DownloadFileHash]"></td>
  <td class="left">
   <span class="icon icon-[DownloadStatus]" style="vertical-align:middle" title="[DownloadStatusTitle]"></span>
@@ -1662,7 +1664,9 @@ function unPreviewTarget(tr){
  if(tr.classList.contains('un-file'))return {file:tr.dataset.preview==='1'?Number(tr.dataset.index):-1,note:tr.dataset.note};
  return {file:Number(tr.dataset.previewFile),note:tr.dataset.previewNote};
 }
-function unStreamUrl(id,file,entry){return 'api/v1/usenet/'+encodeURIComponent(id)+'/'+file+'/preview?token='+encodeURIComponent(UN.token)+(entry>=0?'&entry='+entry:'');}
+// only video and audio get here
+function unStreamUrl(id,file,entry,name){return 'api/v1/usenet/'+encodeURIComponent(id)+'/'+file+'/preview?token='+encodeURIComponent(UN.token)+(entry>=0?'&entry='+entry:'')+playerArg('video',name);}
+function unName(id){var tr=unItem(id);return tr?tr.dataset.name:'';}
 function unPreview(id,file,note){
  if(file<0){unNotice(note||'{{js:Nothing here can be previewed yet.}}',true);return;}
  // Opened inside the click, or a popup blocker eats it once the listing returns.
@@ -1673,10 +1677,10 @@ function unPreview(id,file,note){
    var entries=j.entries||[],playable=entries.filter(function(x){return x.playable;});
    if(j.status===3){if(win)win.close();unNotice(j.note||'{{js:This archive cannot be previewed.}}',true);return;}
    if(j.status===1&&playable.length<2&&Date.now()-started<60000){setTimeout(poll,500);return;}
-   if(playable.length<=1){if(win)win.location=unStreamUrl(id,file,playable.length?playable[0].entry:-1);return;}
+   if(playable.length<=1){if(win)win.location=unStreamUrl(id,file,playable.length?playable[0].entry:-1,playable.length?playable[0].name:unName(id));return;}
    if(win)win.close();
    unChooser(id,file,entries,j.status===1);
-  }).catch(function(){if(win)win.location=unStreamUrl(id,file,-1);});
+  }).catch(function(){if(win)win.location=unStreamUrl(id,file,-1,unName(id));});
  })();
 }
 function unChooser(id,file,entries,scanning){
@@ -1684,7 +1688,7 @@ function unChooser(id,file,entries,scanning){
   +'<table class="data-table"><thead><tr><th class="left">'+esc('{{js:Name}}')+'</th><th>'+esc('{{js:Size}}')+'</th><th class="left">'+esc('{{js:Status}}')+'</th><th></th></tr></thead><tbody>';
  entries.forEach(function(x){
   h+='<tr><td class="left">'+esc(x.name)+'</td><td class="right">'+esc(unSize(x.size))+'</td><td class="left">'+esc(x.playable?'{{js:Playable}}':x.note)+'</td><td>'
-   +(x.playable?'<a href="'+esc(unStreamUrl(id,file,x.entry))+'" target="_blank" onclick="unCloseChooser()">'+esc('{{js:Preview}}')+'</a>':'')+'</td></tr>';
+   +(x.playable?'<a href="'+esc(unStreamUrl(id,file,x.entry,x.name))+'" target="_blank" onclick="unCloseChooser()">'+esc('{{js:Preview}}')+'</a>':'')+'</td></tr>';
  });
  h+='</tbody></table><div style="text-align:right;padding-top:6px">'
   +(scanning?'<button type="button" id="un-keepscan">'+esc('{{js:Keep Scanning}}')+'</button> ':'')
@@ -2497,7 +2501,7 @@ function hosterProxy(f){
 
 
 <--TMPL_SHARED_LINE-->
-<tr data-link="[SharedED2kLink]" data-hash="[SharedFileHash]" data-type="[SharedFileType]" oncontextmenu="sharedmenu(event,this.dataset.link,this.dataset.hash)">
+<tr data-link="[SharedED2kLink]" data-hash="[SharedFileHash]" data-type="[SharedFileType]" data-name="[SharedFileName]" oncontextmenu="sharedmenu(event,this.dataset.link,this.dataset.hash)">
  <td class="left">
   <span class="icon icon-filetype_[SharedFileType]" style="vertical-align:middle"></span>
   <span class="icon icon-rating_[SharedFake]" style="vertical-align:middle" title="[SharedFakeTitle]"></span>
@@ -3055,3 +3059,117 @@ function hosterProxy(f){
  <td>%s</td>
 </tr>
 <--TMPL_COMMENTLIST_LINE_END-->
+
+<-- ################################################################# -->
+<-- ######################### PREVIEW PLAYER ######################## -->
+<-- ################################################################# -->
+
+<--TMPL_PLAYER-->
+<!DOCTYPE html>
+<html lang="[HtmlLang]">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[PlayerTitle]</title>
+<style>
+html, body { height:100%; margin:0; }
+body { display:flex; flex-direction:column; background:#000; color:#E4E6EA; font:9pt Tahoma, Verdana, Arial, sans-serif; }
+.name { padding:8px 12px; background:#121418; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stage { position:relative; flex:1; min-height:0; }
+video { position:absolute; inset:0; width:100%; height:100%; outline:none; }
+.note { position:absolute; top:16px; left:50%; transform:translateX(-50%); max-width:80%; padding:8px 14px; border-radius:4px; background:rgba(0,0,0,.75); }
+.note a { color:#9CF; }
+[hidden] { display:none; }
+</style>
+</head>
+<body>
+<div class="name">[PlayerTitle]</div>
+<div class="stage">
+ <video id="v" controls playsinline></video>
+ <div class="note" id="note" role="status" hidden></div>
+</div>
+<script>
+(function(){
+var v=document.getElementById('v'),note=document.getElementById('note');
+// The bare stream: this page's own address without player=
+var q=new URLSearchParams(location.search);q.delete('player');
+var src=location.pathname+'?'+q;
+var at=0,resume=true,rate=1;      // what a reload restores
+var loading=false,known=false;    // known: the file did open once
+var pending=0,timer=0,skip=0,skips=0,tries=0,good=0,busySince=0,own=false,fatal=false;
+
+function say(text,link){
+ note.textContent=text||'';note.hidden=!text;
+ if(link){var a=document.createElement('a');a.href=src;a.textContent='{{js:Open the file directly}}';note.append(' ',a);}
+}
+function load(t){
+ clearTimeout(timer);
+ if(!loading&&known){resume=!v.paused||!!v.error&&resume;rate=v.playbackRate;}
+ at=t;loading=true;pending=0;good=0;own=false;fatal=false;
+ v.src=src;v.load();
+ // starts once there is data; refused without a click, then the controls are there
+ if(resume){var p=v.play();if(p)p.catch(function(){});}
+}
+function later(ms,t){clearTimeout(timer);timer=setTimeout(function(){load(t);},ms);}
+
+v.addEventListener('loadedmetadata',function(){
+ loading=false;known=true;v.playbackRate=rate;
+ if(at>0){own=true;v.currentTime=at;}
+});
+v.addEventListener('play',function(){resume=true;});
+v.addEventListener('pause',function(){if(!loading&&!v.error)resume=false;});
+// Chrome takes no seek while it waits for missing bytes (an earlier seek, a stall, its read
+// ahead): only a reload frees it. The reload's own seek may wait as long as it takes.
+v.addEventListener('seeking',function(){
+ var now=performance.now(),first=!pending;
+ at=v.currentTime;good=0;
+ if(first)pending=now;
+ clearTimeout(timer);
+ if(own){own=false;return;}
+ var wait=!first?Math.max(400,1500-(now-pending)):busySince||v.error?1000:4000;
+ timer=setTimeout(function(){if(v.seeking&&!loading)load(v.currentTime);},wait);
+});
+v.addEventListener('seeked',function(){pending=0;if(!v.error)clearTimeout(timer);});
+v.addEventListener('timeupdate',function(){
+ if(loading||v.seeking||v.error)return;
+ at=v.currentTime;
+ if(!good)good=at||.001;
+ else if(at-good>2){skip=0;skips=0;tries=0;}   // it really plays again
+});
+v.addEventListener('error',function(){
+ var code=v.error?v.error.code:0;
+ loading=false;pending=0;clearTimeout(timer);
+ if(code===3&&known){   // garbage where a part is missing: go on behind it
+  skip=skip?skip*2:10;
+  var to=at+skip;
+  if(++skips<=8&&!(to>=v.duration)){say('{{js:A part is missing here. Skipping ahead...}}');later(500,to);return;}
+  fatal=true;say('{{js:The browser cannot play this file. Copy the address into a media player.}}',true);return;
+ }
+ probe();
+});
+// A media error does not say why: ask the server.
+function probe(){
+ var stop=new AbortController();
+ fetch(src,{headers:{Range:'bytes=0-0'},cache:'no-store',signal:stop.signal}).then(function(r){
+  stop.abort();
+  if(r.status===401){fatal=true;say('{{js:This link has expired. Open the preview again.}}');return;}
+  if(r.status===404){fatal=true;say('{{js:File not found}}');return;}
+  if(r.status===429||r.status>=500||known&&r.status!==406){retry();return;}
+  fatal=true;say('{{js:The browser cannot play this file. Copy the address into a media player.}}',true);
+ }).catch(retry);
+}
+function retry(){say('{{js:Connection lost. Trying again...}}');later(Math.min(30000,2000*Math.pow(2,tries++)),at);}
+
+setInterval(function(){
+ if(fatal||v.error)return;
+ var busy=loading||v.seeking||!v.paused&&v.readyState<3;
+ if(!busy){busySince=0;say('');return;}
+ if(!busySince)busySince=performance.now();
+ if(performance.now()-busySince>1500)say('{{js:Waiting for data...}}');
+},300);
+load(0);v.focus();
+})();
+</script>
+</body>
+</html>
+<--TMPL_PLAYER_END-->

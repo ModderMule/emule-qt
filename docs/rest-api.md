@@ -124,9 +124,18 @@ While no source of an eD2K/ed3k download has sent for 3 seconds, a range over mi
 answered at once with filler the player can pass (`previewSkipsGaps`, on by default), so it does not
 hang there; the bytes are not the file's. Off, or once a source sends, it waits as above.
 
+A browser (User-Agent with `Mozilla/`) never gets that filler: its player stops for good at the
+first broken frame. It gets the response headers at once and the bytes when they are there; a wait
+that runs out drops the connection instead of a 416, so the browser asks again and plays on later.
+
+`&player=<file name>` on a preview link opens a small player page around the stream when a browser
+navigates to it (web UI on, `Accept: text/html`); a media player given the same link gets the stream.
+The page loads the video again when a seek is stuck (Chrome takes no seek while it waits for missing
+bytes), and jumps ahead where a missing part broke the decoder.
+
 The web UI links the same routes with a page token (30 minutes idle, kept alive by the
 session): *Preview* in the Transfers and Shared Files right-click menus, in the Usenet menu,
-and on each row of a torrent's file table.
+and on each row of a torrent's file table. Video and audio open in the player page.
 
 ## Media info
 

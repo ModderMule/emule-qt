@@ -206,6 +206,7 @@ private:
 struct StreamConnection {
     std::function<void()> drop;    ///< close once queued work is sent
     std::function<bool()> alive;   ///< false: the player hung up; unset: unknown
+    bool browser = false;          ///< a web browser's own player, by User-Agent
 };
 
 class WebServer : public QObject {
@@ -514,6 +515,10 @@ private:
     [[nodiscard]] std::optional<QHttpServerResponse> streamTokenRefusal(
         const QHttpServerRequest& req, QStringView what);
 
+    /// `player=<name>` on a preview link opened as a page: answers with the player page around
+    /// the stream. False (a media player, a <video>, no web UI): serve the stream itself.
+    [[nodiscard]] bool sendPlayerPage(const QHttpServerRequest& req, QHttpServerResponder& responder);
+
     // Endpoint handlers — preview. Answered through the responder: the body is
     // streamed as it comes (#279), and a source still downloading may first be waited for.
     void handlePreviewStream(const QString& hash, const QHttpServerRequest& req,
@@ -597,7 +602,9 @@ private:
     /// rest); alive() is false once the player hung up.
     [[nodiscard]] StreamConnection streamConnection(const QHttpServerRequest& req);
 
-    void passHoles(const QString& key, UsenetStreamSource& src);
+    /// IdleHoles for a player. Not for a @p browser: Chrome ends at the first broken frame for
+    /// good (PIPELINE_ERROR_DECODE), but plays on when the bytes it waits for come
+    void passHoles(const QString& key, bool browser, UsenetStreamSource& src);
     /// Players reading one download (@p key): a seek opens a new request while the old one
     /// may still be open. Only the newest request still running steers what is fetched
     /// first, else the focus jumps between both. The claim lives as long as its probe.
