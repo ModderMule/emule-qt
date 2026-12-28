@@ -178,6 +178,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\tst_IrcTabActivity.cpp" />
+    <QtRcc Include="..\..\resources\emuleqt.qrc" />
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="..\tst_IrcTabActivity.cpp.moc.cbt">
@@ -207,9 +208,6 @@
       <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Generate moc_predefs.h</Message>
       <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(IntDir)\moc_predefs.h;%(Outputs)</Outputs>
     </CustomBuild>
-  </ItemGroup>
-  <ItemGroup>
-    <QtRcc Include="..\..\resources\emuleqt.qrc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="$(QtMsBuild)\qt.targets" Condition="Exists('$(QtMsBuild)\qt.targets')" />

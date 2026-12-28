@@ -178,6 +178,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\tst_CategoryDialog.cpp" />
+    <QtRcc Include="..\..\resources\flags.qrc" />
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="..\tst_CategoryDialog.cpp.moc.cbt">
