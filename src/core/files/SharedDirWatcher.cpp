@@ -3,6 +3,7 @@
 /// @brief Tells the shared file list which shared directories changed on disk.
 
 #include "files/SharedDirWatcher.h"
+#include "files/WinDirWatcher.h"
 #include "utils/FolderList.h"
 #include "utils/FolderMounts.h"
 #include "utils/Log.h"
@@ -172,14 +173,18 @@ bool SharedDirWatcher::isOnNetworkShare(const QString& dir)
 SharedDirWatchWorker::SharedDirWatchWorker(QObject* parent)
     : QObject(parent)
 {
+#ifdef Q_OS_WIN
+    m_winWatcher = std::make_unique<WinDirWatcher>([this](const QString& dir) { emit directoryChanged(dir); });
+#endif
 }
+
+SharedDirWatchWorker::~SharedDirWatchWorker() = default;
 
 void SharedDirWatchWorker::watch(const QList<Request>& requests, bool checkRemote)
 {
-    const QStringList have = watcher()->directories();
     QStringList add;
     for (const Request& r : requests)
-        if (!have.contains(r.dir) && !add.contains(r.dir))
+        if (!isWatched(r.dir) && !add.contains(r.dir))
             add.append(r.dir);
     // Looked at before the watch: one that turns up in between is new to the owner.
     QSet<QString> missing;
@@ -191,7 +196,7 @@ void SharedDirWatchWorker::watch(const QList<Request>& requests, bool checkRemot
         if (beforeAdd)
             beforeAdd(dir);
     // a missing directory fails too; the poll picks it up when it appears
-    const QStringList failed = add.isEmpty() ? QStringList{} : m_watcher->addPaths(add);
+    const QStringList failed = addWatches(add);
     if (checkRemote && !isRemote) {
         // Windows folder mounts (C:\\Cloud) first: by drive they look local
         QStringList dirs;
@@ -208,18 +213,21 @@ void SharedDirWatchWorker::watch(const QList<Request>& requests, bool checkRemot
 
 void SharedDirWatchWorker::unwatch(const QString& dir)
 {
-    if (watcher()->directories().contains(dir))
-        watcher()->removePath(dir);
+#ifdef Q_OS_WIN
+    m_winWatcher->remove(dir);
+#endif
+    if (m_watcher && m_watcher->directories().contains(dir))
+        m_watcher->removePath(dir);
 }
 
 void SharedDirWatchWorker::rewatchIfLost(const QString& dir, quint64 request)
 {
-    if (watcher()->directories().contains(dir))
+    if (isWatched(dir))
         return;
     const bool missing = !isThere(dir);
     if (beforeAdd)
         beforeAdd(dir);
-    emit rewatched(dir, m_watcher->addPath(dir), missing, request);
+    emit rewatched(dir, addWatches({dir}).isEmpty(), missing, request);
 }
 
 void SharedDirWatchWorker::probe(const QString& dir, quint64 request)
@@ -270,6 +278,35 @@ DirListing SharedDirWatchWorker::listFiles(const QString& dir)
         out.append(std::move(f));
     }
     return out;
+}
+
+bool SharedDirWatchWorker::isWatched(const QString& dir)
+{
+#ifdef Q_OS_WIN
+    if (m_winWatcher->contains(dir))
+        return true;
+#endif
+    return m_watcher && m_watcher->directories().contains(dir);
+}
+
+QStringList SharedDirWatchWorker::addWatches(QStringList dirs)
+{
+    QStringList failed;
+#ifdef Q_OS_WIN
+    // outer ones first: the ones inside share their watch
+    std::ranges::stable_sort(dirs, {}, &QString::size);
+    QStringList removable;
+    for (const QString& dir : std::as_const(dirs)) {
+        if (!WinDirWatcher::takes(dir))
+            removable.append(dir);
+        else if (!m_winWatcher->add(dir))
+            failed.append(dir);
+    }
+    dirs = std::move(removable);
+#endif
+    if (!dirs.isEmpty())
+        failed += watcher()->addPaths(dirs);
+    return failed;
 }
 
 QFileSystemWatcher* SharedDirWatchWorker::watcher()
