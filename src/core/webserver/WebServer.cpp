@@ -138,8 +138,8 @@ constexpr qint64 kSizeFreshMs = 1000;
 /// first have to be asked.
 constexpr int kDownloadStreamWaitMs = 60000;
 
-/// Nobody sent for this long: VLC gets the holes made passable instead of waiting
-/// (WebServer::passHoles)
+/// Nobody sent for this long: a player gets the holes made passable instead of waiting
+/// (IdleHoles)
 constexpr int kIdleFillMs = 3000;
 
 /// Parse a single-range `bytes=N-[M]` header.
@@ -508,6 +508,47 @@ QFuture<QHttpServerResponse> finishedResponse(QHttpServerResponse&& response)
 }
 
 } // anonymous namespace
+
+// ---------------------------------------------------------------------------
+// Unfinished downloads as a player reads them
+// ---------------------------------------------------------------------------
+
+void IdleHoles::apply(const QString& key, UsenetStreamSource& src, bool on)
+{
+    if (src.idleGaps.isEmpty()) {
+        m_idle.remove(key);
+        return;
+    }
+    Idle& idle = m_idle[key];
+    if (!idle.since.isValid() || idle.progress != src.progress) {
+        idle.since.start();
+        idle.progress = src.progress;
+    }
+    if (on && idle.since.hasExpired(kIdleFillMs))
+        src.availableEnd = src.totalSize;
+    else
+        src.idleGaps.clear();
+}
+
+UsenetStreamSource ed2kStreamSource(PartFile& f, qint64 offset, bool steer)
+{
+    UsenetStreamSource src;
+    // part file moved or deleted: 404, the GUI tells it
+    if (!cachedFileExists(f.dataFilePath()))
+        return src;
+    src.found = true;
+    src.fileName = f.fileName();
+    src.totalSize = static_cast<qint64>(static_cast<uint64>(f.fileSize()));
+    src.complete = f.status() == PartFileStatus::Complete;
+    src.progress = static_cast<qint64>(static_cast<uint64>(f.completedSize()));
+    src.availableEnd = static_cast<qint64>(f.playFrom(static_cast<uint64>(qMax<qint64>(0, offset)), steer));
+    src.pieces = {{f.dataFilePath(), 0, 0, src.totalSize}};
+    if (!src.complete && f.transferringSrcCount() == 0 && !(theApp.jointDatarate && theApp.jointDatarate(f))) {
+        for (const Gap& g : f.missingOnDisk())
+            src.idleGaps << static_cast<qint64>(g.start) << static_cast<qint64>(g.end);
+    }
+    return src;
+}
 
 // ---------------------------------------------------------------------------
 // Lifecycle
@@ -1300,11 +1341,10 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
     const bool seeking = m_preferences && m_preferences->downloadSeeking();
     auto pending = holdResponder(responder);
     auto drop = streamConnection(req);
-    const bool vlc = req.headers().combinedValue(QByteArrayLiteral("User-Agent")).contains("VLC/");
 
     // ed3k: a 64-hex root names its part file (or the finished file)
     if (hash.size() == 64 && seeking && m_ed3kStreamResolver) {
-        auto probe = [this, hash, vlc, claim = claimPlayer(hash)](qint64 offset) {
+        auto probe = [this, hash, claim = claimPlayer(hash)](qint64 offset) {
             UsenetStreamSource src = m_ed3kStreamResolver
                 ? m_ed3kStreamResolver(hash, offset, steersPlayer(hash, claim.get()))
                 : UsenetStreamSource{};
@@ -1313,7 +1353,7 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
             QString fileName;
             if (!src.found && m_ed3kFileResolver && m_ed3kFileResolver(hash, path, fileName))
                 return wholeFileSource(path, fileName);
-            passHoles(hash, vlc, src);
+            passHoles(hash, src);
             return src;
         };
         serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
@@ -1350,26 +1390,12 @@ void WebServer::handlePreviewStream(const QString& hash, const QHttpServerReques
     // Looked up anew on every poll — the download may finish or go meanwhile.
     if (const auto* download = m_downloadQueue->fileByID(hashBytes.data());
         seeking && download && download->status() != PartFileStatus::Complete) {
-        auto probe = [this, hashBytes, hash, vlc, claim = claimPlayer(hash)](qint64 offset) {
-            UsenetStreamSource src;
+        auto probe = [this, hashBytes, hash, claim = claimPlayer(hash)](qint64 offset) {
             PartFile* f = m_downloadQueue ? m_downloadQueue->fileByID(hashBytes.data()) : nullptr;
-            // part file moved or deleted: 404, the GUI tells it
-            if (!f || !cachedFileExists(f->dataFilePath()))
-                return src;
-            const bool complete = f->status() == PartFileStatus::Complete;
-            src.found = true;
-            src.fileName = f->fileName();
-            src.totalSize = static_cast<qint64>(static_cast<uint64>(f->fileSize()));
-            src.complete = complete;
-            src.progress = static_cast<qint64>(static_cast<uint64>(f->completedSize()));
-            src.availableEnd = static_cast<qint64>(f->playFrom(static_cast<uint64>(qMax<qint64>(0, offset)),
-                                                                steersPlayer(hash, claim.get())));
-            src.pieces = {{f->dataFilePath(), 0, 0, src.totalSize}};
-            if (!complete && f->transferringSrcCount() == 0 && !(theApp.jointDatarate && theApp.jointDatarate(*f))) {
-                for (const Gap& g : f->missingOnDisk())
-                    src.idleGaps << static_cast<qint64>(g.start) << static_cast<qint64>(g.end);
-            }
-            passHoles(hash, vlc, src);
+            if (!f)
+                return UsenetStreamSource{};
+            UsenetStreamSource src = ed2kStreamSource(*f, offset, steersPlayer(hash, claim.get()));
+            passHoles(hash, src);
             return src;
         };
         serveWhenAvailable(std::move(pending), std::move(probe), rangeHeader, kDownloadStreamWaitMs,
@@ -1915,21 +1941,9 @@ StreamConnection WebServer::streamConnection(const QHttpServerRequest& req)
     return conn;
 }
 
-void WebServer::passHoles(const QString& key, bool vlc, UsenetStreamSource& src)
+void WebServer::passHoles(const QString& key, UsenetStreamSource& src)
 {
-    if (src.idleGaps.isEmpty()) {
-        m_idleDownloads.remove(key);
-        return;
-    }
-    IdleDownload& idle = m_idleDownloads[key];
-    if (!idle.since.isValid() || idle.progress != src.progress) {
-        idle.since.start();
-        idle.progress = src.progress;
-    }
-    if (vlc && idle.since.hasExpired(kIdleFillMs))
-        src.availableEnd = src.totalSize;
-    else
-        src.idleGaps.clear();
+    m_idleHoles.apply(key, src, m_preferences && m_preferences->previewSkipsGaps());
 }
 
 std::shared_ptr<const int> WebServer::claimPlayer(const QString& key)

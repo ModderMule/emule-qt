@@ -473,6 +473,7 @@ struct Preferences::Data {
     bool transferFullChunks = true;
     bool previewPrio = false;
     bool downloadSeeking = false;
+    bool previewSkipsGaps = true;
     bool startNextPausedFile = false;
     bool startNextPausedFileSameCat = false;
     bool startNextPausedFileOnlySameCat = false;
@@ -4668,6 +4669,10 @@ bool Preferences::downloadSeeking() const { return get(&Data::downloadSeeking); 
 
 void Preferences::setDownloadSeeking(bool val) { set(&Data::downloadSeeking, val); }
 
+bool Preferences::previewSkipsGaps() const { return get(&Data::previewSkipsGaps); }
+
+void Preferences::setPreviewSkipsGaps(bool val) { set(&Data::previewSkipsGaps, val); }
+
 bool Preferences::startNextPausedFile() const { return get(&Data::startNextPausedFile); }
 
 void Preferences::setStartNextPausedFile(bool val) { set(&Data::startNextPausedFile, val); }
@@ -5296,6 +5301,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("transferFullChunks"), transferFullChunks());
     prefs.insert(QStringLiteral("previewPrio"), previewPrio());
     prefs.insert(QStringLiteral("downloadSeeking"), downloadSeeking());
+    prefs.insert(QStringLiteral("previewSkipsGaps"), previewSkipsGaps());
     prefs.insert(QStringLiteral("startNextPausedFile"), startNextPausedFile());
     prefs.insert(QStringLiteral("startNextPausedFileSameCat"), startNextPausedFileSameCat());
     prefs.insert(QStringLiteral("startNextPausedFileOnlySameCat"), startNextPausedFileOnlySameCat());
@@ -5832,6 +5838,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->transferFullChunks            = p.value(QStringLiteral("transferFullChunks")).toBool();
     m_data->previewPrio                   = p.value(QStringLiteral("previewPrio")).toBool();
     m_data->downloadSeeking               = p.value(QStringLiteral("downloadSeeking")).toBool();
+    m_data->previewSkipsGaps              = p.value(QStringLiteral("previewSkipsGaps")).toBool(true);
     m_data->startNextPausedFile           = p.value(QStringLiteral("startNextPausedFile")).toBool();
     m_data->startNextPausedFileSameCat    = p.value(QStringLiteral("startNextPausedFileSameCat")).toBool();
     m_data->startNextPausedFileOnlySameCat = p.value(QStringLiteral("startNextPausedFileOnlySameCat")).toBool();
@@ -6855,6 +6862,7 @@ bool Preferences::load(const QString& filePath)
             m_data->transferFullChunks = f["transferFullChunks"].as<bool>(m_data->transferFullChunks);
             m_data->previewPrio = f["previewPrio"].as<bool>(m_data->previewPrio);
             m_data->downloadSeeking = f["downloadSeeking"].as<bool>(m_data->downloadSeeking);
+            m_data->previewSkipsGaps = f["previewSkipsGaps"].as<bool>(m_data->previewSkipsGaps);
             m_data->startNextPausedFile = f["startNextPausedFile"].as<bool>(m_data->startNextPausedFile);
             m_data->startNextPausedFileSameCat = f["startNextPausedFileSameCat"].as<bool>(m_data->startNextPausedFileSameCat);
             m_data->startNextPausedFileOnlySameCat = f["startNextPausedFileOnlySameCat"].as<bool>(m_data->startNextPausedFileOnlySameCat);
@@ -8804,6 +8812,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "transferFullChunks" << YAML::Value << m_data->transferFullChunks;
     out << YAML::Key << "previewPrio" << YAML::Value << m_data->previewPrio;
     out << YAML::Key << "downloadSeeking" << YAML::Value << m_data->downloadSeeking;
+    out << YAML::Key << "previewSkipsGaps" << YAML::Value << m_data->previewSkipsGaps;
     out << YAML::Key << "startNextPausedFile" << YAML::Value << m_data->startNextPausedFile;
     out << YAML::Key << "startNextPausedFileSameCat" << YAML::Value << m_data->startNextPausedFileSameCat;
     out << YAML::Key << "startNextPausedFileOnlySameCat" << YAML::Value << m_data->startNextPausedFileOnlySameCat;

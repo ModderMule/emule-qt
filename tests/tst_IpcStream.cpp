@@ -15,6 +15,7 @@
 #include "app/AppContext.h"
 #include "files/KnownFile.h"
 #include "files/KnownFileList.h"
+#include "files/PartFile.h"
 #include "files/SharedFileList.h"
 #include "prefs/Preferences.h"
 #include "transfer/DownloadQueue.h"
@@ -62,6 +63,8 @@ private slots:
     void storedIndexerKeyStaysWithItsAddress();
     void storedServerPasswordStaysWithItsHost();
     void feedFileLinkIsAddedUnlessKnown();
+    void playerPassesHolesWhileNobodySends();
+    void newestPlayerSteers();
 
 private:
     /// Runs one request, waits for its reply
@@ -502,6 +505,110 @@ void tst_IpcStream::feedFileLinkIsAddedUnlessKnown()
     QCOMPARE(queue.fileCount(), 1);
     QVERIFY(addFileLink(linkFor(cancelled), 0, true, false).outcome == Outcome::Added);
     QVERIFY(addFileLink(QStringLiteral("ed2k://|file|x|"), 0, true, true).outcome == Outcome::Invalid);
+}
+
+namespace {
+
+/// An eD2K download of 3 parts, the middle one missing, with seeking on
+struct HoleyDownload {
+    static constexpr qint64 kSize = qint64(PARTSIZE) * 3;
+    static constexpr qint64 kFrom = qint64(PARTSIZE);
+    static constexpr qint64 kTo = qint64(PARTSIZE) * 2;
+    const QStringList savedTemp = thePrefs.tempDirs();
+    const bool savedSeeking = thePrefs.downloadSeeking();
+    DownloadQueue queue;
+    PartFile* file = nullptr;
+    QString id;
+
+    HoleyDownload(const QString& temp, QChar digit) : id(32, digit)
+    {
+        QDir().mkpath(temp);
+        thePrefs.setTempDirs({temp});
+        thePrefs.setDownloadSeeking(true);
+        theApp.downloadQueue = &queue;
+        addFileLink(QStringLiteral("ed2k://|file|movie%1.avi|%2|%3|/").arg(digit).arg(kSize).arg(id), 0, true, false);
+        file = queue.fileByID(reinterpret_cast<const uint8*>(QByteArray::fromHex(id.toLatin1()).constData()));
+        if (!file)
+            return;
+        QFile f(file->dataFilePath());
+        if (!f.open(QIODevice::ReadWrite) || f.write(QByteArray(kSize, 'x')) != kSize)   // the hole holds junk
+            file = nullptr;
+        else {
+            file->fillGap(0, uint64(kFrom) - 1);
+            file->fillGap(uint64(kTo), uint64(kSize) - 1);
+        }
+    }
+    ~HoleyDownload()
+    {
+        theApp.downloadQueue = nullptr;
+        thePrefs.setTempDirs(savedTemp);
+        thePrefs.setDownloadSeeking(savedSeeking);
+        thePrefs.setPreviewSkipsGaps(true);
+    }
+    [[nodiscard]] IpcMessage read(qint64 at, qint64 len, int player) const
+    {
+        IpcMessage msg(IpcMsgType::ReadStream);
+        msg.append(id);
+        msg.append(at);
+        msg.append(len);
+        if (player > 0)
+            msg.append(qint64(player));
+        return msg;
+    }
+};
+
+} // namespace
+
+/// As WebServer's preview: a player gets on through a missing part, a copy never gets filler
+void tst_IpcStream::playerPassesHolesWhileNobodySends()
+{
+    HoleyDownload d(m_dir.filePath(QStringLiteral("holes")), u'9');
+    QVERIFY(d.file);
+    const auto dataOf = [](const std::optional<IpcMessage>& r) {
+        return r && r->fieldBool(0) ? r->fieldMap(1).value(QStringLiteral("data")).toByteArray() : QByteArray("none");
+    };
+    // up to the hole, then zeros instead of a wait
+    QCOMPARE(dataOf(ask(d.read(d.kFrom - 10, 100, 1))), QByteArray(10, 'x'));
+    QCOMPARE(dataOf(ask(d.read(d.kFrom + 5, 100, 1))), QByteArray(100, '\0'));
+    // idle for long: at once, and across the end of the hole
+    QCOMPARE(dataOf(ask(d.read(d.kTo - 10, 20, 1))), QByteArray(10, '\0') + QByteArray(10, 'x'));
+
+    // no player, or switched off: still waiting when ask() gives up
+    std::optional<IpcMessage> copy, off;
+    const IpcMessage plain = d.read(d.kFrom + 5, 100, 0);
+    QVERIFY(IpcStreamBridge::handleRequest(plain, this, [&copy](const IpcMessage& r) { copy = r; }));
+    thePrefs.setPreviewSkipsGaps(false);
+    const IpcMessage player = d.read(d.kFrom + 5, 100, 2);
+    QVERIFY(IpcStreamBridge::handleRequest(player, this, [&off](const IpcMessage& r) { off = r; }));
+    QTest::qWait(1000);
+    QVERIFY(!copy && !off);
+    thePrefs.setPreviewSkipsGaps(true);
+    QTRY_VERIFY(off);
+    QCOMPARE(dataOf(off), QByteArray(100, '\0'));
+    QVERIFY(!copy);
+    d.file->fillGap(uint64(d.kFrom), uint64(d.kTo) - 1);   // came in: the copy gets the real bytes
+    QTRY_VERIFY(copy);
+    QCOMPARE(dataOf(copy), QByteArray(100, 'x'));
+}
+
+/// A seek leaves the old connection's read waiting: it no longer moves what is fetched first
+void tst_IpcStream::newestPlayerSteers()
+{
+    HoleyDownload d(m_dir.filePath(QStringLiteral("steer")), u'6');
+    QVERIFY(d.file);
+    thePrefs.setPreviewSkipsGaps(false);
+    int answers = 0;
+    const auto start = [&](qint64 at, int player) {
+        return IpcStreamBridge::handleRequest(d.read(at, 100, player), &d.queue, [&answers](const IpcMessage&) { ++answers; });
+    };
+    QVERIFY(start(d.kFrom + 1000, 11));
+    QCOMPARE(d.file->streamFocus().value_or(0), uint64(d.kFrom + 1000));
+    QVERIFY(start(d.kFrom + 5000000, 12));
+    for (int i = 0; i < 10; ++i) {   // polls of both
+        QTest::qWait(80);
+        QCOMPARE(d.file->streamFocus().value_or(0), uint64(d.kFrom + 5000000));
+    }
+    QCOMPARE(answers, 0);
 }
 
 QTEST_GUILESS_MAIN(tst_IpcStream)

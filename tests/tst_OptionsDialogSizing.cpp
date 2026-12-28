@@ -232,7 +232,29 @@ private slots:
     void btSecurityPageLoadsAndSaves();
     void automationPageLoadsAndSaves();
     void aMovedAddressAsksForTheSecretAgain();
+    void previewSkipsGapsFollowsThePrefs();
 };
+
+/// On by default, under the player command
+void TestOptionsDialogSizing::previewSkipsGapsFollowsThePrefs()
+{
+    const auto restore = qScopeGuard([] { thePrefs.setPreviewSkipsGaps(true); });
+    const auto box = [](const OptionsDialog& dlg) -> QCheckBox* {
+        const auto boxes = dlg.findChildren<QCheckBox*>();
+        for (QCheckBox* b : boxes)
+            if (b->text() == QLatin1String("Skip missing parts while no source is sending"))
+                return b;
+        return nullptr;
+    };
+    {
+        OptionsDialog dlg(nullptr, nullptr);
+        QVERIFY(box(dlg));
+        QVERIFY(box(dlg)->isChecked());
+    }
+    thePrefs.setPreviewSkipsGaps(false);
+    OptionsDialog dlg(nullptr, nullptr);
+    QVERIFY(!box(dlg)->isChecked());
+}
 
 /// The regression this file exists for. Named per page, because "the dialog is too tall"
 /// is not a finding anybody can act on.

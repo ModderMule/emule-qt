@@ -222,7 +222,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+138"/>
+        <location line="+141"/>
         <source>ed3k (anonymous key)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -232,17 +232,17 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>eD2K candidate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>ed3k candidate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>BitTorrent candidate</source>
         <translation type="unfinished"></translation>
     </message>
@@ -262,7 +262,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="+80"/>
         <source>(hidden)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1765,7 +1765,7 @@ Trust the new certificate?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4082"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4091"/>
         <source>Test</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2075,7 +2075,7 @@ Download it again?</source>
     <name>Units</name>
     <message>
         <location filename="../src/core/utils/StringUtils.cpp" line="+105"/>
-        <location filename="../src/core/webserver/WebServer.cpp" line="+6113"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="+6175"/>
         <source>Bytes</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24176,38 +24176,38 @@ Download it again?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6508"/>
-        <location line="+527"/>
+        <location line="-6517"/>
+        <location line="+528"/>
         <source>Options</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-446"/>
-        <location line="+2741"/>
+        <location line="-447"/>
+        <location line="+2750"/>
         <source>OK</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2740"/>
-        <location line="+2741"/>
+        <location line="-2749"/>
+        <location line="+2750"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2740"/>
-        <location line="+7331"/>
+        <location line="-2749"/>
+        <location line="+7340"/>
         <source>Apply</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7330"/>
+        <location line="-7339"/>
         <source>Help</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+330"/>
+        <location line="+331"/>
         <location line="+2"/>
-        <location line="+2706"/>
+        <location line="+2714"/>
         <location line="+68"/>
         <location line="+6"/>
         <location line="+4"/>
@@ -24219,7 +24219,7 @@ Download it again?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2823"/>
+        <location line="-2831"/>
         <source>IP filter reloaded: %1 entries.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24229,12 +24229,12 @@ Download it again?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6129"/>
+        <location line="+6137"/>
         <source>Bandwidth</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5886"/>
+        <location line="-5894"/>
         <source>General options</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24275,34 +24275,34 @@ Download it again?</source>
         <location line="-73"/>
         <location line="+74"/>
         <location line="+824"/>
-        <location line="+2377"/>
+        <location line="+2385"/>
         <location line="+3711"/>
         <source>Usenet</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6982"/>
+        <location line="-6990"/>
         <location line="+72"/>
         <location line="+823"/>
-        <location line="+3830"/>
+        <location line="+3838"/>
         <location line="+2259"/>
-        <location line="+3080"/>
+        <location line="+3084"/>
         <source>BitTorrent</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9840"/>
+        <location line="-9852"/>
         <source>User Name</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+7164"/>
+        <location line="+7172"/>
         <source>Language</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7161"/>
+        <location line="-7169"/>
         <source>System Default</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24310,13 +24310,13 @@ Download it again?</source>
         <location line="+14"/>
         <location line="+1144"/>
         <location line="+294"/>
-        <location line="+594"/>
+        <location line="+602"/>
         <location line="+329"/>
         <source>Miscellaneous</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2358"/>
+        <location line="-2366"/>
         <source>Bring to front on link click</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24341,12 +24341,12 @@ Download it again?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2762"/>
+        <location line="+2770"/>
         <source>Edit Web Services...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2746"/>
+        <location line="-2754"/>
         <source>Handle eD2K Links</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24393,25 +24393,25 @@ Download it again?</source>
     <message>
         <location line="+8"/>
         <location line="+45"/>
-        <location line="+7059"/>
+        <location line="+7067"/>
         <source>Core</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7072"/>
+        <location line="-7080"/>
         <source>Address:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1710"/>
+        <location line="+1718"/>
         <location line="+818"/>
         <location line="+462"/>
         <source>Port:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2987"/>
+        <location line="-2995"/>
         <source>authentication token</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24549,12 +24549,12 @@ Are you sure you want to continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9408"/>
+        <location line="+9420"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9360"/>
+        <location line="-9372"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24641,7 +24641,7 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2073"/>
+        <location line="+2081"/>
         <location line="+133"/>
         <location line="+329"/>
         <location line="+1164"/>
@@ -24653,7 +24653,7 @@ Are you sure you want to continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5848"/>
+        <location line="-5856"/>
         <source>Reset</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24664,21 +24664,21 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+3934"/>
+        <location line="+3942"/>
         <source>Download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3931"/>
+        <location line="-3939"/>
         <location line="+7"/>
-        <location line="+2676"/>
+        <location line="+2684"/>
         <location line="+2461"/>
         <location line="+420"/>
         <source> KB/s</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5560"/>
+        <location line="-5568"/>
         <source>Upload</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24699,41 +24699,41 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+64"/>
-        <location line="+4933"/>
+        <location line="+4941"/>
         <source>Client Port</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4930"/>
-        <location line="+9083"/>
+        <location line="-4938"/>
+        <location line="+9095"/>
         <source>TCP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9077"/>
+        <location line="-9089"/>
         <source>UDP</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+4938"/>
+        <location line="+4946"/>
         <source>Test Ports</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4934"/>
-        <location line="+4942"/>
+        <location line="-4942"/>
+        <location line="+4950"/>
         <source>Open Router</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4941"/>
-        <location line="+4942"/>
+        <location line="-4949"/>
+        <location line="+4950"/>
         <source>Opens the web page of this computer&apos;s router, where ports are forwarded</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4938"/>
+        <location line="-4946"/>
         <source>Use UPnP to Setup Ports</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24754,12 +24754,12 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+4960"/>
+        <location line="+4968"/>
         <source>Connection Limits</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4958"/>
+        <location line="-4966"/>
         <source>Max. connections</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24801,12 +24801,12 @@ Are you sure you want to continue?</source>
     <message>
         <location line="-1116"/>
         <location line="+1225"/>
-        <location line="+1684"/>
+        <location line="+1692"/>
         <source>General</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1681"/>
+        <location line="-1689"/>
         <source>Enable proxy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24857,26 +24857,26 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+54"/>
-        <location line="+831"/>
+        <location line="+839"/>
         <source>Authentication</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-828"/>
+        <location line="-836"/>
         <source>Enable authentication</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+2066"/>
+        <location line="+2074"/>
         <location line="+1167"/>
         <location line="+171"/>
         <source>Name:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3400"/>
-        <location line="+832"/>
+        <location line="-3408"/>
+        <location line="+840"/>
         <location line="+881"/>
         <location line="+19"/>
         <location line="+361"/>
@@ -24884,7 +24884,7 @@ Are you sure you want to continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2056"/>
+        <location line="-2064"/>
         <source>Update</source>
         <translation type="unfinished"></translation>
     </message>
@@ -24964,13 +24964,13 @@ Are you sure you want to continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8949"/>
+        <location line="+8961"/>
         <location line="+14"/>
         <source>Select Temporary Directory</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8931"/>
+        <location line="-8943"/>
         <source>Shared Directories (Ctrl+Click includes subdirectories)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25016,12 +25016,12 @@ Are you sure you want to continue?</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+767"/>
+        <location line="+775"/>
         <source>Edit...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-756"/>
+        <location line="-764"/>
         <source>Try to transfer full chunks to all uploads</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25091,7 +25091,7 @@ Are you sure you want to continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+29"/>
         <source>Pop-up Message</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25198,8 +25198,8 @@ Are you sure you want to continue?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2142"/>
-        <location line="+2255"/>
+        <location line="-2150"/>
+        <location line="+2263"/>
         <source>Server</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25429,7 +25429,7 @@ Torrents from a torznab indexer go to the BitTorrent download folder instead.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3617"/>
+        <location line="+3621"/>
         <source>Downloading the DB-IP country database...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25449,7 +25449,7 @@ Torrents from a torznab indexer go to the BitTorrent download folder instead.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4130"/>
+        <location line="-4134"/>
         <source>Set on the Connection page.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25484,13 +25484,13 @@ Torrents from a torznab indexer go to the BitTorrent download folder instead.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2252"/>
+        <location line="+2255"/>
         <source>Could not update the file associations: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8658"/>
-        <location line="+9894"/>
+        <location line="-8669"/>
+        <location line="+9906"/>
         <location line="+105"/>
         <source>Directories</source>
         <translation type="unfinished"></translation>
@@ -25596,7 +25596,7 @@ Create it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7904"/>
+        <location line="-7908"/>
         <source>Connect to help channel</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25904,7 +25904,7 @@ Create it?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2038"/>
+        <location line="-2046"/>
         <source>Country flags (IP2Country)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -25950,23 +25950,23 @@ Create it?</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+1904"/>
-        <location line="+6645"/>
+        <location line="+1912"/>
+        <location line="+6649"/>
         <source>Any</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8547"/>
+        <location line="-8559"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8444"/>
+        <location line="+8456"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8376"/>
+        <location line="-8388"/>
         <source>Use IPv6 privacy address</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26011,7 +26011,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <location line="-1811"/>
         <location line="+30"/>
         <location line="+8"/>
-        <location line="+2072"/>
+        <location line="+2080"/>
         <source>Connection</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26091,8 +26091,8 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-925"/>
-        <location line="+952"/>
+        <location line="-933"/>
+        <location line="+960"/>
         <source>Default</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26447,7 +26447,7 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3462"/>
+        <location line="-3470"/>
         <source>Display</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26621,12 +26621,12 @@ Every Usenet connection then passes through the proxy, so its speed caps the dow
     </message>
     <message>
         <location line="+2"/>
-        <location line="+5017"/>
+        <location line="+5025"/>
         <source>Torrents</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4960"/>
+        <location line="-4968"/>
         <source>Database source:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -26822,7 +26822,17 @@ RAR and 7z need 7-Zip or unrar installed; ZIP does not.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+134"/>
+        <location line="+31"/>
+        <source>Skip missing parts while no source is sending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Preview of an unfinished eD2K or ed3k download with &quot;Enable seeking in downloads&quot; on: when no source has sent for 3 seconds, the player runs on through parts not downloaded yet, without a proper picture there. Off: it waits for them, and many players then hang and ignore further seeks.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+109"/>
         <source>Open the file when the pop-up is clicked</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27115,7 +27125,7 @@ With Usenet or BitTorrent picked, ed2k and ed3k links are not read.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5825"/>
+        <location line="+5829"/>
         <source>(new address: please enter the key again)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27125,8 +27135,8 @@ With Usenet or BitTorrent picked, ed2k and ed3k links are not read.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8890"/>
-        <location line="+1810"/>
+        <location line="-8902"/>
+        <location line="+1818"/>
         <location line="+1526"/>
         <source>never</source>
         <translation type="unfinished"></translation>
@@ -27157,12 +27167,12 @@ With this on, an automatic download waits for you to press Resume, so a feed pro
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6504"/>
+        <location line="+6508"/>
         <source>Off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6502"/>
+        <location line="-6506"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27245,7 +27255,7 @@ This folder is shared like the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2610"/>
+        <location line="-2618"/>
         <source>eD2K sources per file. ed3k has its own limit on the ed3k Connection page.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27255,7 +27265,7 @@ This folder is shared like the incoming folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2608"/>
+        <location line="+2616"/>
         <source>Usenet download folder</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27438,7 +27448,7 @@ Resume publishes it anyway.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6552"/>
+        <location line="+6556"/>
         <source>(unchanged)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27448,7 +27458,7 @@ Resume publishes it anyway.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6348"/>
+        <location line="-6352"/>
         <source>not measured — the Usenet engine is stopped</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27606,7 +27616,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3536"/>
+        <location line="+3540"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27657,7 +27667,7 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
         </translation>
     </message>
     <message>
-        <location line="-5782"/>
+        <location line="-5786"/>
         <location line="+19"/>
         <location line="+485"/>
         <location line="+577"/>
@@ -27795,7 +27805,7 @@ Every page is an API call against the allowance your account has, so this is a s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-6019"/>
+        <location line="-6028"/>
         <source>Search options</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27806,7 +27816,7 @@ Enter: next page, Esc: clear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+984"/>
+        <location line="+985"/>
         <source>When off, eMule Qt never checks by itself, not even for a required update. You can still check from the Tools menu.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27943,7 +27953,7 @@ Enter: next page, Esc: clear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+593"/>
+        <location line="+601"/>
         <source>Chats (friends, IRC, ed3k rooms)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27953,7 +27963,7 @@ Enter: next page, Esc: clear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2176"/>
+        <location line="-2184"/>
         <source>%1 (waiting for disk...)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28028,12 +28038,12 @@ Enter: next page, Esc: clear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+9744"/>
+        <location line="+9756"/>
         <source>Remove %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-8768"/>
+        <location line="-8780"/>
         <source>Shared Directories (Cmd+Click includes subdirectories)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28093,7 +28103,7 @@ Enter: next page, Esc: clear</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+309"/>
         <source>Draw attention to the window:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28468,7 +28478,7 @@ Adding one later does not fetch its back catalogue: a new indexer gets its own f
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5173"/>
+        <location line="+5177"/>
         <source>(new address: please enter the password again)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28483,7 +28493,7 @@ Adding one later does not fetch its back catalogue: a new indexer gets its own f
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5117"/>
+        <location line="-5121"/>
         <source>At most %1 indexers can be configured.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28849,7 +28859,7 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2008"/>
+        <location line="+2012"/>
         <source>This interface has no default route (split-tunnel VPN?): servers and peers outside its subnets are unreachable. Route all traffic through it, or choose another interface.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28937,7 +28947,7 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4727"/>
+        <location line="-4731"/>
         <source>Active downloads:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -28962,8 +28972,8 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4028"/>
-        <location line="+1846"/>
+        <location line="-4036"/>
+        <location line="+1854"/>
         <location line="+2186"/>
         <source> min</source>
         <translation type="unfinished"></translation>
@@ -29021,7 +29031,7 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3892"/>
+        <location line="+3896"/>
         <source>UDP is disabled in the config file (udpPort: 0)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29031,7 +29041,7 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-3892"/>
+        <location line="-3896"/>
         <source>Disabled</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29056,12 +29066,12 @@ To keep the remote address, detach the core first, then apply the address again.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5484"/>
+        <location line="-5492"/>
         <source>Show more controls (advanced mode controls)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+5487"/>
+        <location line="+5495"/>
         <source>Disable A4AF checks to save CPU</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29371,8 +29381,8 @@ News server connections switch over immediately.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7553"/>
-        <location line="+8036"/>
+        <location line="-7561"/>
+        <location line="+8046"/>
         <source>Web Interface</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29382,12 +29392,12 @@ News server connections switch over immediately.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+605"/>
+        <location line="+606"/>
         <source>File types</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+278"/>
+        <location line="+279"/>
         <source>specialdlp loaded, DLP v%1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29498,20 +29508,20 @@ Rehash all shared files now?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-9427"/>
+        <location line="-9439"/>
         <location line="+30"/>
         <location line="+827"/>
-        <location line="+2070"/>
+        <location line="+2078"/>
         <location line="+1167"/>
         <location line="+173"/>
         <location line="+1967"/>
         <location line="+406"/>
-        <location line="+2703"/>
+        <location line="+2707"/>
         <source>Remove</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7761"/>
+        <location line="-7765"/>
         <source>New eMule Qt version detected</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29703,17 +29713,17 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-5170"/>
-        <location line="+1767"/>
+        <location line="-5178"/>
+        <location line="+1775"/>
         <location line="+1167"/>
         <location line="+173"/>
         <location line="+2308"/>
-        <location line="+2763"/>
+        <location line="+2767"/>
         <source>Add</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-2706"/>
+        <location line="-2710"/>
         <source>Edit Value</source>
         <translation type="unfinished"></translation>
     </message>
@@ -29723,8 +29733,8 @@ Set it slightly under your plan. The figure is measured here, so it reads a few 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-7152"/>
-        <location line="+7380"/>
+        <location line="-7160"/>
+        <location line="+7388"/>
         <location line="+7"/>
         <source>Proxy</source>
         <translation type="unfinished"></translation>
@@ -39843,8 +39853,8 @@ A password is set for this release.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/core/webserver/WebServer.cpp" line="-5044"/>
-        <location line="+4844"/>
+        <location filename="../src/core/webserver/WebServer.cpp" line="-5067"/>
+        <location line="+4867"/>
         <location line="+49"/>
         <location line="+10"/>
         <location filename="../src/core/webserver/WebServerUi.cpp" line="+315"/>
@@ -39853,13 +39863,13 @@ A password is set for this release.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-4899"/>
+        <location line="-4922"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="-268"/>
         <source>Guests cannot add downloads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+871"/>
+        <location line="+894"/>
         <location filename="../src/core/webserver/WebTemplateStrings.h" line="+197"/>
         <source>Torrent</source>
         <translation type="unfinished"></translation>

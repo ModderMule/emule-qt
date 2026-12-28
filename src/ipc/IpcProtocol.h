@@ -1281,9 +1281,11 @@ enum class IpcMsgType : int {
     // Failure: [false, {error: string}].
     /// [id] -> [ok, {name, size, complete, seekable (downloadSeeking on and unfinished)}]
     StatStream              = 1230,
-    /// [id, offset, maxLen (<= 1 MiB)] -> [ok, {data: bytes, size, availableEnd, complete}];
+    /// [id, offset, maxLen (<= 1 MiB), player?] -> [ok, {data: bytes, size, availableEnd, complete}];
     /// seeking on: waits up to ~15 s for bytes at offset (fetched first), then empty data
-    /// with waiting: true (ask again). Off: the file as it is on disk.
+    /// with waiting: true (ask again). Off: the file as it is on disk. player: a media player
+    /// reads, number of its connection (1.., rising): the newest one's bytes come first, and
+    /// while nobody sends it passes missing parts (previewSkipsGaps). Without it no filler is sent.
     ReadStream              = 1231,
     /// [pair?] -> [ok, {fingerprint (IPC TLS cert, "AB:CD:.."), port, tunnel, nodeId, endpoints,
     /// relays ["<node hex>@ip:port"], udpPort, friendLink (ed3k:friend of the node), seeds (Kad

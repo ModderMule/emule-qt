@@ -13,6 +13,7 @@
 #include "files/PartFile.h"
 #include "files/SharedFileList.h"
 #include "ipc/IpcTls.h"
+#include "media/PreviewGapFiller.h"
 #include "prefs/Preferences.h"
 #include "transfer/DownloadQueue.h"
 #include "utils/DiskPool.h"
@@ -36,8 +37,10 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace eMule::IpcStreamBridge {
 
@@ -50,6 +53,7 @@ constexpr int kWaitPollMs = 250;
 constexpr qint64 kWaitMaxMs = 15000;
 constexpr int kMaxJobFiles = 20000;   ///< looked at in a finished job's folder
 constexpr int kMaxPicked = 200;
+constexpr size_t kMaxFillers = 4;
 
 /// One file to read from, looked up anew for each request: a download may finish or go
 struct Source {
@@ -60,6 +64,7 @@ struct Source {
     qint64 availableEnd = 0;   ///< readable up to here (seeking on and unfinished)
     bool complete = false;
     bool seekable = false;     ///< bytes are waited for and fetched first
+    QList<qint64> idleGaps;    ///< nobody sends: read through a PreviewGapFiller
     bool statIt = false;       ///< size not read yet: the pool does (measured)
     QString job;               ///< of another network: `path` may be a folder, the pool picks the file
     QStringList files;         ///< ... or one of these
@@ -125,22 +130,59 @@ void measure(Source& s)
     s.availableEnd = s.size;
 }
 
+/// Who asks: a player says its number, a copy (0) never gets filled holes
+struct Reader {
+    int player = 0;
+    bool steer = true;   ///< its offset is fetched first
+};
+
+/// The newest player of each download: a seek opens a new request while the old one still waits
+/// here, the focus jumped between both (WebServer::claimPlayer)
+struct PlayerClaim {
+    const QObject* owner = nullptr;
+    int player = 0;
+};
+
+bool steers(const QString& id, const QObject* owner, int player)
+{
+    static QHash<QString, PlayerClaim> newest;
+    if (player <= 0)
+        return true;
+    if (newest.size() >= kMaxPicked && !newest.contains(id))
+        newest.clear();
+    PlayerClaim& c = newest[id];
+    if (c.owner != owner || player > c.player)
+        c = {owner, player};
+    return c.player == player;
+}
+
+/// An unfinished download with seeking on
+Source fromStream(const QString& id, UsenetStreamSource src, const Reader& reader)
+{
+    static IdleHoles holes;
+    if (reader.player > 0)
+        holes.apply(id, src, thePrefs.previewSkipsGaps());
+    else
+        src.idleGaps.clear();
+    Source s;
+    s.found = true;
+    s.name = src.fileName;
+    s.path = src.pieces.first().path;
+    s.size = src.totalSize;
+    s.availableEnd = src.complete ? src.totalSize : src.availableEnd;
+    s.complete = src.complete;
+    s.seekable = !src.complete;
+    s.idleGaps = src.idleGaps;
+    return s;
+}
+
 /// ed3k download by its 64-hex root
-Source ed3kSource(const QString& root, qint64 offset, bool seeking)
+Source ed3kSource(const QString& root, qint64 offset, bool seeking, const Reader& reader)
 {
     if (seeking) {
-        const UsenetStreamSource src = Ed3kDownloadsBridge::streamFrom(root, offset, true);
-        if (src.found && !src.pieces.isEmpty()) {
-            Source s;
-            s.found = true;
-            s.name = src.fileName;
-            s.path = src.pieces.first().path;
-            s.size = src.totalSize;
-            s.availableEnd = src.complete ? src.totalSize : src.availableEnd;
-            s.complete = src.complete;
-            s.seekable = !src.complete;
-            return s;
-        }
+        const UsenetStreamSource src = Ed3kDownloadsBridge::streamFrom(root, offset, reader.steer);
+        if (src.found && !src.pieces.isEmpty())
+            return fromStream(root, src, reader);
     }
     QString path;
     QString name;
@@ -163,7 +205,7 @@ Source jobSource(const QString& key)
 }
 
 /// eD2K download or any shared file by its 32-hex hash (WebServer::handlePreviewStream)
-Source ed2kSource(const QString& hex, qint64 offset, bool seeking)
+Source ed2kSource(const QString& hex, qint64 offset, bool seeking, const Reader& reader)
 {
     std::array<uint8, 16> hash{};
     if (decodeBase16(hex, hash.data(), hash.size()) != hash.size())
@@ -174,14 +216,8 @@ Source ed2kSource(const QString& hex, qint64 offset, bool seeking)
             if (complete && !pf->filePath().isEmpty())
                 return fromFile(pf->filePath(), pf->fileName(), true);
             if (seeking) {
-                Source s;
-                s.found = true;
-                s.name = pf->fileName();
-                s.path = pf->dataFilePath();
-                s.size = static_cast<qint64>(static_cast<uint64>(pf->fileSize()));
-                s.availableEnd = static_cast<qint64>(pf->playFrom(static_cast<uint64>(std::max<qint64>(offset, 0))));
-                s.seekable = true;
-                return s;
+                const UsenetStreamSource src = ed2kStreamSource(*pf, offset, reader.steer);
+                return src.found ? fromStream(hex, src, reader) : Source{};
             }
             return fromFile(pf->dataFilePath(), pf->fileName(), false);
         }
@@ -193,7 +229,7 @@ Source ed2kSource(const QString& hex, qint64 offset, bool seeking)
     return {};
 }
 
-Source resolve(const QString& id, qint64 offset, const QObject* owner)
+Source resolve(const QString& id, qint64 offset, const QObject* owner, const Reader& reader = {})
 {
     if (ArchiveCopies::isId(id)) {
         const auto path = ArchiveCopies::find(id, owner);
@@ -201,9 +237,9 @@ Source resolve(const QString& id, qint64 offset, const QObject* owner)
     }
     const bool seeking = thePrefs.downloadSeeking();
     if (id.size() == 64)
-        return ed3kSource(id, offset, seeking);
+        return ed3kSource(id, offset, seeking, reader);
     if (id.size() == 32)
-        return ed2kSource(id, offset, seeking);
+        return ed2kSource(id, offset, seeking, reader);
     return SingleTransfer::isKey(id) ? jobSource(id) : Source{};
 }
 
@@ -264,10 +300,33 @@ void handleStat(const IpcMessage& msg, QObject* owner, const Reply& reply)
     });
 }
 
+/// A gap filler kept over the reads of a player: it reads the file's index once
+struct Filler {
+    Filler(const QString& path, qint64 size, const QList<qint64>& gaps) : filler(path, size, gaps) {}
+    QMutex mutex;   ///< two reads of a player run at a time
+    PreviewGapFiller filler;
+};
+
+std::shared_ptr<Filler> fillerFor(const Source& s)
+{
+    static std::vector<std::shared_ptr<Filler>> kept;   // newest last
+    const auto it = std::ranges::find_if(kept, [&s](const auto& f) { return f->filler.path() == s.path; });
+    if (it != kept.end() && (*it)->filler.gaps() == s.idleGaps) {
+        std::rotate(it, it + 1, kept.end());
+        return kept.back();
+    }
+    if (it != kept.end())
+        kept.erase(it);   // bytes came in since
+    else if (kept.size() >= kMaxFillers)
+        kept.erase(kept.begin());
+    return kept.emplace_back(std::make_shared<Filler>(s.path, s.size, s.idleGaps));
+}
+
 /// Reads up to @p len bytes at @p offset in the pool
 void readAndReply(const Source& source, qint64 offset, qint64 len, int seqId, QObject* owner, const Reply& reply)
 {
-    answerFromPool(owner, reply, [source, offset, len, seqId] {
+    const auto filler = source.idleGaps.isEmpty() ? nullptr : fillerFor(source);
+    answerFromPool(owner, reply, [source, filler, offset, len, seqId] {
         Source s = source;
         measure(s);
         if (!s.found)
@@ -275,6 +334,10 @@ void readAndReply(const Source& source, qint64 offset, qint64 len, int seqId, QO
         const qint64 readable = s.availableEnd - offset;
         if (readable <= 0)   // past the end: empty, not an error (a player probing the tail)
             return dataAnswer(seqId, s, {}, s.size <= 0);
+        if (filler) {
+            const QMutexLocker lock(&filler->mutex);
+            return dataAnswer(seqId, s, filler->filler.read(offset, std::min(len, readable)));
+        }
         QFile f(s.path);
         if (!f.open(QIODevice::ReadOnly))
             return failure(seqId, f.errorString());
@@ -290,12 +353,13 @@ struct Wait {
     qint64 offset = 0;
     qint64 len = 0;
     int seqId = 0;
+    int player = 0;
     QElapsedTimer clock;
 };
 
 void tryRead(const std::shared_ptr<Wait>& w, QObject* owner, const Reply& reply)
 {
-    const Source s = resolve(w->id, w->offset, owner);
+    const Source s = resolve(w->id, w->offset, owner, {w->player, steers(w->id, owner, w->player)});
     if (!s.found) {
         reply(failure(w->seqId, QStringLiteral("File not found")));
         return;
@@ -328,6 +392,7 @@ void handleRead(const IpcMessage& msg, QObject* owner, const Reply& reply)
     w->offset = std::max<qint64>(msg.fieldInt(1), 0);
     w->len = std::clamp<qint64>(msg.fieldInt(2), 1, kMaxChunk);
     w->seqId = msg.seqId();
+    w->player = static_cast<int>(std::clamp<qint64>(msg.fieldInt(3), 0, INT_MAX));
     w->clock.start();
     tryRead(w, owner, reply);
 }

@@ -593,6 +593,26 @@ private slots:
         QCOMPARE(mirror.uploadSlotTargetRate(), uint32{40});
     }
 
+    void previewSkipsGaps_roundTrips()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("prefs.yaml"));
+
+        Preferences prefs;
+        QVERIFY(prefs.previewSkipsGaps());
+
+        prefs.setPreviewSkipsGaps(false);
+        QVERIFY(prefs.saveTo(file));
+
+        Preferences loaded;
+        loaded.load(file);
+        QVERIFY(!loaded.previewSkipsGaps());
+
+        Preferences mirror;
+        mirror.updateFromCbor(loaded.toIpcMap());
+        QVERIFY(!mirror.previewSkipsGaps());
+    }
+
     // ed3k block hash RAM: 0 = auto, clamped; both round-trip through YAML and IPC
     void ed3kHashRam_roundTrips()
     {

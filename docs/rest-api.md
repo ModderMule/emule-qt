@@ -120,6 +120,10 @@ once the item is nearly complete. A stream the resolver muxes
 deliver blocks. Off, eD2K/ed3k files are served as they are on disk, gaps
 included.
 
+While no source of an eD2K/ed3k download has sent for 3 seconds, a range over missing parts is
+answered at once with filler the player can pass (`previewSkipsGaps`, on by default), so it does not
+hang there; the bytes are not the file's. Off, or once a source sends, it waits as above.
+
 The web UI links the same routes with a page token (30 minutes idle, kept alive by the
 session): *Preview* in the Transfers and Shared Files right-click menus, in the Usenet menu,
 and on each row of a torrent's file table.

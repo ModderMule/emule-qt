@@ -168,7 +168,7 @@ struct UsenetStreamSource {
     QList<UsenetStreamPiece> pieces;
 
     /// First/last byte pairs not on disk; set only while nobody sends (all sources
-    /// queued, or none): the holes will not fill soon (WebServer::passHoles)
+    /// queued, or none): the holes will not fill soon (IdleHoles)
     QList<qint64> idleGaps;
 
     /// Set when the release can never be streamed: a compressed, solid or
@@ -176,6 +176,27 @@ struct UsenetStreamSource {
     /// user learns why instead of watching a player time out.
     QString notSeekableReason;
 };
+
+/// VLC, QuickTime and FFmpeg hang in a read at a hole and take no seek until it fills.
+/// Nobody sending for 3 s (Preferences::previewSkipsGaps): the source becomes readable
+/// throughout, its holes passable (PreviewGapFiller).
+class IdleHoles {
+public:
+    /// @p key: hash or root of the download. Not idle long enough or not @p on:
+    /// @p src loses its idleGaps, a read waits in the hole
+    void apply(const QString& key, UsenetStreamSource& src, bool on);
+
+private:
+    struct Idle {
+        QElapsedTimer since;
+        qint64 progress = 0;
+    };
+    QHash<QString, Idle> m_idle;
+};
+
+/// An eD2K download as a player reads it, the bytes at @p offset fetched first
+/// (PartFile::playFrom, @p steer). Not found: its part file is gone
+[[nodiscard]] UsenetStreamSource ed2kStreamSource(PartFile& f, qint64 offset, bool steer);
 
 // ---------------------------------------------------------------------------
 // WebServer — JSON REST API server
@@ -576,12 +597,10 @@ private:
     /// rest); alive() is false once the player hung up.
     [[nodiscard]] StreamConnection streamConnection(const QHttpServerRequest& req);
 
+    void passHoles(const QString& key, UsenetStreamSource& src);
     /// Players reading one download (@p key): a seek opens a new request while the old one
     /// may still be open. Only the newest request still running steers what is fetched
     /// first, else the focus jumps between both. The claim lives as long as its probe.
-    /// VLC hangs in a read at a hole and takes no seek until it fills. Nobody sending for
-    /// kIdleFillMs: @p src becomes readable throughout, its holes passable (PreviewGapFiller)
-    void passHoles(const QString& key, bool vlc, UsenetStreamSource& src);
     [[nodiscard]] std::shared_ptr<const int> claimPlayer(const QString& key);
     [[nodiscard]] bool steersPlayer(const QString& key, const int* claim) const;
 
@@ -978,11 +997,7 @@ private:
     Ed3kFileResolver m_ed3kFileResolver;
     Ed3kStreamResolver m_ed3kStreamResolver;
     std::map<QString, std::vector<std::weak_ptr<const int>>> m_playerClaims;   // claimPlayer
-    struct IdleDownload {
-        QElapsedTimer since;
-        qint64 progress = 0;
-    };
-    QHash<QString, IdleDownload> m_idleDownloads;   // passHoles, by download hash
+    IdleHoles m_idleHoles;
     BtStreamResolver m_btStreamResolver;
     ArchiveLister m_archiveLister;
     ArchiveExtractor m_archiveExtractor;

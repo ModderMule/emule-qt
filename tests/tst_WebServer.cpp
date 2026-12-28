@@ -864,7 +864,7 @@ private slots:
     void previewStreamWaitsAtTheWriteHead();
     void previewStreamKeepsMovingAtAHole();
     void previewStreamEndsShortWhenTheItemGoes();
-    void previewPassesHolesForVlcWhileNobodySends();
+    void previewPassesHolesWhileNobodySends();
     void previewWaitsForBytesThatHaveNotArrivedYet();
     void usenetPreviewFetchesWithSeekingOff();
     void hosterPreviewFetchesWithSeekingOff();
@@ -2848,7 +2848,7 @@ void tst_WebServer::previewStreamKeepsMovingAtAHole()
     QVERIFY(isPattern(body, 0));
 }
 
-void tst_WebServer::previewPassesHolesForVlcWhileNobodySends()
+void tst_WebServer::previewPassesHolesWhileNobodySends()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -2873,6 +2873,7 @@ void tst_WebServer::previewPassesHolesForVlcWhileNobodySends()
     m_preferences->setDownloadSeeking(true);
     const auto restore = qScopeGuard([this] {
         m_preferences->setDownloadSeeking(false);
+        m_preferences->setPreviewSkipsGaps(true);
         m_webServer->setEd3kStreamResolver({});
     });
     const auto get = [&](const QByteArray& agent, QChar root, qint64 from) {
@@ -2883,12 +2884,12 @@ void tst_WebServer::previewPassesHolesForVlcWhileNobodySends()
         return std::unique_ptr<QNetworkReply>(m_nam.get(req));
     };
 
-    // from the start through the hole
+    // from the start through the hole, and a seek into it, whatever the player
+    QVERIFY(m_preferences->previewSkipsGaps());
     const auto whole = get("VLC/3.0.24 LibVLC/3.0.24", u'd', 0);
-    // a seek into it; another player, and VLC while a source sends, wait there
-    const auto seek = get("VLC/3.0.24 LibVLC/3.0.24", u'd', kFrom + 5000);
+    const auto seek = get("AppleCoreMedia/1.0.0 (Macintosh; U; Intel Mac OS X)", u'd', kFrom + 5000);
     const auto other = get("mpv 0.40", u'e', kFrom + 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(whole->isFinished() && seek->isFinished(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(whole->isFinished() && seek->isFinished() && other->isFinished(), 10000);
     QCOMPARE(seek->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 206);
     const QByteArray body = whole->readAll();
     QCOMPARE(qint64(body.size()), kSize);
@@ -2896,7 +2897,15 @@ void tst_WebServer::previewPassesHolesForVlcWhileNobodySends()
     QCOMPARE(body.mid(kFrom, kTo - kFrom), QByteArray(kTo - kFrom, '\0'));
     QVERIFY(isPattern(body.mid(kTo), kTo));
     QCOMPARE(seek->readAll(), body.mid(kFrom + 5000));
-    QVERIFY(!other->isFinished());
+    QCOMPARE(other->readAll(), body.mid(kFrom + 5000));
+
+    // switched off, and while a source sends: waits in the hole
+    m_preferences->setPreviewSkipsGaps(false);
+    const auto off = get("VLC/3.0.24 LibVLC/3.0.24", u'a', kFrom + 5000);
+    QTest::qWait(4000);
+    QVERIFY(!off->isFinished());
+    m_preferences->setPreviewSkipsGaps(true);
+    QTRY_VERIFY_WITH_TIMEOUT(off->isFinished(), 5000);   // taken up at once
 
     idle = false;
     const auto sending = get("VLC/3.0.24 LibVLC/3.0.24", u'f', kFrom + 5000);

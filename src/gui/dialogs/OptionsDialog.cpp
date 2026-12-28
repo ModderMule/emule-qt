@@ -430,6 +430,7 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     connect(m_archiveRecursiveCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_videoPlayerCmdEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
     connect(m_videoPlayerArgsEdit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
+    connect(m_previewSkipsGapsCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
 
     // Notifications page
     connect(m_noSoundRadio, &QRadioButton::toggled, this, &OptionsDialog::markDirty);
@@ -2719,6 +2720,14 @@ QWidget* OptionsDialog::createFilesPage()
     videoLayout->addWidget(new QLabel(tr("Arguments"), videoGroup));
     m_videoPlayerArgsEdit = new QLineEdit(videoGroup);
     videoLayout->addWidget(m_videoPlayerArgsEdit);
+
+    m_previewSkipsGapsCheck = new QCheckBox(tr("Skip missing parts while no source is sending"), videoGroup);
+    m_previewSkipsGapsCheck->setToolTip(
+        tr("Preview of an unfinished eD2K or ed3k download with \"Enable seeking in downloads\" on: "
+           "when no source has sent for 3 seconds, the player runs on through parts not downloaded "
+           "yet, without a proper picture there. Off: it waits for them, and many players then hang "
+           "and ignore further seeks."));
+    videoLayout->addWidget(m_previewSkipsGapsCheck);
 
     layout->addWidget(videoGroup);
 
@@ -8591,6 +8600,8 @@ void OptionsDialog::saveSettings()
         req.append(m_previewPrioCheck->isChecked());
         req.append(QStringLiteral("downloadSeeking"));
         req.append(m_downloadSeekingCheck->isChecked());
+        req.append(QStringLiteral("previewSkipsGaps"));
+        req.append(m_previewSkipsGapsCheck->isChecked());
         req.append(QStringLiteral("startNextPausedFile"));
         req.append(m_startNextPausedCheck->isChecked());
         req.append(QStringLiteral("startNextPausedFileSameCat"));
@@ -9312,6 +9323,7 @@ void OptionsDialog::saveSettings()
         thePrefs.setTransferFullChunks(m_transferFullChunksCheck->isChecked());
         thePrefs.setPreviewPrio(m_previewPrioCheck->isChecked());
         thePrefs.setDownloadSeeking(m_downloadSeekingCheck->isChecked());
+        thePrefs.setPreviewSkipsGaps(m_previewSkipsGapsCheck->isChecked());
         thePrefs.setStartNextPausedFile(m_startNextPausedCheck->isChecked());
         thePrefs.setStartNextPausedFileSameCat(m_preferSameCatCheck->isChecked());
         thePrefs.setStartNextPausedFileOnlySameCat(m_onlySameCatCheck->isChecked());
@@ -9668,6 +9680,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_transferFullChunksCheck->setChecked(prefs.value(QStringLiteral("transferFullChunks")).toBool(true));
     m_previewPrioCheck->setChecked(prefs.value(QStringLiteral("previewPrio")).toBool());
     m_downloadSeekingCheck->setChecked(prefs.value(QStringLiteral("downloadSeeking")).toBool());
+    m_previewSkipsGapsCheck->setChecked(prefs.value(QStringLiteral("previewSkipsGaps")).toBool(true));
     bool startNext = prefs.value(QStringLiteral("startNextPausedFile")).toBool();
     m_startNextPausedCheck->setChecked(startNext);
     m_preferSameCatCheck->setEnabled(startNext);

@@ -600,6 +600,7 @@ private:
     QPushButton* m_rehashAllBtn = nullptr;
     QLineEdit* m_videoPlayerCmdEdit = nullptr;
     QLineEdit* m_videoPlayerArgsEdit = nullptr;
+    QCheckBox* m_previewSkipsGapsCheck = nullptr;   // daemon-side
 
     // Notifications page controls
     QRadioButton* m_noSoundRadio = nullptr;

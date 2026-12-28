@@ -901,6 +901,11 @@ public:
     [[nodiscard]] bool downloadSeeking() const;
     void setDownloadSeeking(bool val);
 
+    /// With downloadSeeking: while nobody sends, a player passes the missing parts
+    /// instead of waiting in them (WebServer::passHoles).
+    [[nodiscard]] bool previewSkipsGaps() const;
+    void setPreviewSkipsGaps(bool val);
+
     [[nodiscard]] bool startNextPausedFile() const;
     void setStartNextPausedFile(bool val);
 

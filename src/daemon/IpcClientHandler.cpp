@@ -5565,6 +5565,8 @@ bool IpcClientHandler::applyPreferenceA(const QString& key, const QCborValue& va
         thePrefs.setPreviewPrio(val.toBool());
     else if (key == QStringLiteral("downloadSeeking"))
         thePrefs.setDownloadSeeking(val.toBool());
+    else if (key == QStringLiteral("previewSkipsGaps"))
+        thePrefs.setPreviewSkipsGaps(val.toBool());
     else if (key == QStringLiteral("startNextPausedFile"))
         thePrefs.setStartNextPausedFile(val.toBool());
     else if (key == QStringLiteral("startNextPausedFileSameCat"))
