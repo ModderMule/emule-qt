@@ -20804,7 +20804,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2128"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2088"/>
         <source>Select an IRC nick.</source>
         <translation>IRC 닉네임을 선택하세요.</translation>
     </message>
@@ -20816,7 +20816,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 닉네임은 옵션-&gt;IRC에서 다시 변경할 수 있습니다.</translation>
     </message>
     <message>
-        <location line="-1843"/>
+        <location line="-1802"/>
         <source>Connecting</source>
         <translation>연결 중</translation>
     </message>
@@ -21068,7 +21068,7 @@ Please choose another:</source>
         <translation>%1 님이 당신을 친구로 추가했습니다!</translation>
     </message>
     <message>
-        <location line="+310"/>
+        <location line="+269"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+755"/>
         <source>* Chat muted: new messages only turn its tab blue</source>
         <translation>* 채팅 음소거됨: 새 메시지는 탭을 파란색으로만 표시합니다</translation>
@@ -21471,7 +21471,7 @@ Post anyway?</source>
         <translation>음소거 해제</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1812"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1771"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+0"/>
         <source>Mute</source>
         <translation>음소거</translation>
@@ -24755,7 +24755,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
 <context>
     <name>eMule::MessagesPanel</name>
     <message>
-        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+220"/>
+        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+219"/>
         <location line="+121"/>
         <location line="+603"/>
         <location line="+126"/>
@@ -25049,7 +25049,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>이름(비우면 친구가 쓰는 이름):</translation>
     </message>
     <message>
-        <location line="+290"/>
+        <location line="+243"/>
         <source>ed3k Friend Request</source>
         <translation>ed3k 친구 요청</translation>
     </message>
@@ -36364,6 +36364,39 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+1"/>
         <source>%1 source(s) send, together %2: that is what they give now.</source>
         <translation>소스 %1개가 합계 %2로 전송 중입니다. 지금 제공하는 속도입니다.</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::SmileyPicker</name>
+    <message>
+        <location filename="../src/gui/controls/SmileyPicker.cpp" line="+40"/>
+        <source>Faces</source>
+        <translation>얼굴</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Gestures</source>
+        <translation>제스처</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Hearts</source>
+        <translation>하트</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Objects</source>
+        <translation>사물</translation>
+    </message>
+    <message>
+        <location line="+58"/>
+        <source>Recently used</source>
+        <translation>최근 사용</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Smileys</source>
+        <translation>이모티콘</translation>
     </message>
 </context>
 <context>

@@ -20632,7 +20632,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2128"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2088"/>
         <source>Select an IRC nick.</source>
         <translation>Выберите ник для IRC.</translation>
     </message>
@@ -20644,7 +20644,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 Ник можно изменить в Настройки-&gt;IRC.</translation>
     </message>
     <message>
-        <location line="-1843"/>
+        <location line="-1802"/>
         <source>Connecting</source>
         <translation>Соединение</translation>
     </message>
@@ -20896,7 +20896,7 @@ Please choose another:</source>
         <translation>%1 добавил вас в друзья!</translation>
     </message>
     <message>
-        <location line="+310"/>
+        <location line="+269"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+755"/>
         <source>* Chat muted: new messages only turn its tab blue</source>
         <translation>* Чат заглушён: новые сообщения только окрашивают его вкладку в синий</translation>
@@ -21299,7 +21299,7 @@ Post anyway?</source>
         <translation>Снять заглушение</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1812"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1771"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+0"/>
         <source>Mute</source>
         <translation>Заглушить</translation>
@@ -24585,7 +24585,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
 <context>
     <name>eMule::MessagesPanel</name>
     <message>
-        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+220"/>
+        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+219"/>
         <location line="+121"/>
         <location line="+603"/>
         <location line="+126"/>
@@ -24879,7 +24879,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>Имя (пусто: собственное имя друга):</translation>
     </message>
     <message>
-        <location line="+290"/>
+        <location line="+243"/>
         <source>ed3k Friend Request</source>
         <translation>Запрос дружбы ed3k</translation>
     </message>
@@ -36130,6 +36130,39 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+1"/>
         <source>%1 source(s) send, together %2: that is what they give now.</source>
         <translation>Отправляют источников: %1, вместе %2: столько они сейчас дают.</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::SmileyPicker</name>
+    <message>
+        <location filename="../src/gui/controls/SmileyPicker.cpp" line="+40"/>
+        <source>Faces</source>
+        <translation>Лица</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Gestures</source>
+        <translation>Жесты</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Hearts</source>
+        <translation>Сердца</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Objects</source>
+        <translation>Предметы</translation>
+    </message>
+    <message>
+        <location line="+58"/>
+        <source>Recently used</source>
+        <translation>Недавние</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Smileys</source>
+        <translation>Смайлики</translation>
     </message>
 </context>
 <context>

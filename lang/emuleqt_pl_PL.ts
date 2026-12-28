@@ -20632,7 +20632,7 @@ Indeksator: Torznab, URL http://&lt;host&gt;:%1/torznab, klucz API = ten sam klu
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2128"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2088"/>
         <source>Select an IRC nick.</source>
         <translation>Wybierz nick IRC.</translation>
     </message>
@@ -20644,7 +20644,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 Nick można zmienić później w Opcje-&gt;IRC.</translation>
     </message>
     <message>
-        <location line="-1843"/>
+        <location line="-1802"/>
         <source>Connecting</source>
         <translation>Podłączanie</translation>
     </message>
@@ -20896,7 +20896,7 @@ Wybierz inny:</translation>
         <translation>%1 dodał cię do znajomych!</translation>
     </message>
     <message>
-        <location line="+310"/>
+        <location line="+269"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+755"/>
         <source>* Chat muted: new messages only turn its tab blue</source>
         <translation>* Czat wyciszony: nowe wiadomości tylko barwią jego kartę na niebiesko</translation>
@@ -21299,7 +21299,7 @@ Wysłać mimo to?</translation>
         <translation>Wyłącz wyciszenie</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1812"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1771"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+0"/>
         <source>Mute</source>
         <translation>Wycisz</translation>
@@ -24585,7 +24585,7 @@ Masz mniej źródeł i wolniejsze pobieranie, a dwaj klienci z Low ID rzadko mog
 <context>
     <name>eMule::MessagesPanel</name>
     <message>
-        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+220"/>
+        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+219"/>
         <location line="+121"/>
         <location line="+603"/>
         <location line="+126"/>
@@ -24879,7 +24879,7 @@ Masz mniej źródeł i wolniejsze pobieranie, a dwaj klienci z Low ID rzadko mog
         <translation>Nazwa (puste: własna nazwa znajomego):</translation>
     </message>
     <message>
-        <location line="+290"/>
+        <location line="+243"/>
         <source>ed3k Friend Request</source>
         <translation>Prośba o dodanie do znajomych ed3k</translation>
     </message>
@@ -36130,6 +36130,39 @@ Zostaną opublikowane z adresem tego węzła: każdy może zobaczyć, że ten w�
         <location line="+1"/>
         <source>%1 source(s) send, together %2: that is what they give now.</source>
         <translation>Wysyłające źródła: %1, razem %2: tyle teraz dają.</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::SmileyPicker</name>
+    <message>
+        <location filename="../src/gui/controls/SmileyPicker.cpp" line="+40"/>
+        <source>Faces</source>
+        <translation>Twarze</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Gestures</source>
+        <translation>Gesty</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Hearts</source>
+        <translation>Serca</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Objects</source>
+        <translation>Przedmioty</translation>
+    </message>
+    <message>
+        <location line="+58"/>
+        <source>Recently used</source>
+        <translation>Ostatnio używane</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Smileys</source>
+        <translation>Emotikony</translation>
     </message>
 </context>
 <context>

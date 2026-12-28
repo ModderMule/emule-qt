@@ -28,6 +28,10 @@ struct Smiley {
 /// in @p raw are dropped, so a peer cannot inject an image.
 [[nodiscard]] QString protect(const QString& raw);
 
+/// Whether @p raw begins / ends with a code that is drawn as an image.
+[[nodiscard]] bool startsWithCode(const QString& raw);
+[[nodiscard]] bool endsWithCode(const QString& raw);
+
 /// @p html with each placeholder replaced by its 16x16 image.
 [[nodiscard]] QString expand(const QString& html);
 

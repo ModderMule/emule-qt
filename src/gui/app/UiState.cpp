@@ -147,6 +147,11 @@ void UiState::load(const QString& configDir)
             for (const auto& item : ct)
                 m_closedRoomTabs << QString::fromStdString(item.as<std::string>(std::string{}));
         }
+        if (auto rs = root["recentSmileys"]; rs && rs.IsSequence()) {
+            m_recentSmileys.clear();
+            for (const auto& item : rs)
+                m_recentSmileys << QString::fromStdString(item.as<std::string>(std::string{}));
+        }
         if (auto mr = root["mutedRooms"]; mr && mr.IsSequence()) {
             m_mutedRooms.clear();
             for (const auto& item : mr)
@@ -493,6 +498,12 @@ void UiState::save(const QString& configDir)
         out << YAML::EndSeq;
     }
 
+    if (!m_recentSmileys.isEmpty()) {
+        out << YAML::Key << "recentSmileys" << YAML::Value << YAML::BeginSeq;
+        for (const QString& code : m_recentSmileys)
+            out << code.toStdString();
+        out << YAML::EndSeq;
+    }
     if (!m_mutedRooms.isEmpty()) {
         out << YAML::Key << "mutedRooms" << YAML::Value << YAML::BeginSeq;
         for (const QString& room : m_mutedRooms)

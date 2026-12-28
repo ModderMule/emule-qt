@@ -20432,7 +20432,7 @@ Indexer: Torznab, URL http://&lt;host&gt;:%1/torznab, API key = the same key.</s
 <context>
     <name>eMule::IrcPanel</name>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2128"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="+2088"/>
         <source>Select an IRC nick.</source>
         <translation>選擇一個 IRC 暱稱。</translation>
     </message>
@@ -20444,7 +20444,7 @@ Nick can be changed again in Options-&gt;IRC.</source>
 暱稱可在 選項-&gt;IRC 中再次變更。</translation>
     </message>
     <message>
-        <location line="-1843"/>
+        <location line="-1802"/>
         <source>Connecting</source>
         <translation>連線中</translation>
     </message>
@@ -20696,7 +20696,7 @@ Please choose another:</source>
         <translation>%1 已將您加入為好友！</translation>
     </message>
     <message>
-        <location line="+310"/>
+        <location line="+269"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+755"/>
         <source>* Chat muted: new messages only turn its tab blue</source>
         <translation>* 聊天已靜音：新訊息只會讓其分頁變藍</translation>
@@ -21099,7 +21099,7 @@ Post anyway?</source>
         <translation>取消封鎖</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1812"/>
+        <location filename="../src/gui/panels/IrcPanel.cpp" line="-1771"/>
         <location filename="../src/gui/panels/IrcPanelEd3k.cpp" line="+0"/>
         <source>Mute</source>
         <translation>封鎖</translation>
@@ -24355,7 +24355,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
 <context>
     <name>eMule::MessagesPanel</name>
     <message>
-        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+220"/>
+        <location filename="../src/gui/panels/MessagesPanel.cpp" line="+219"/>
         <location line="+121"/>
         <location line="+603"/>
         <location line="+126"/>
@@ -24649,7 +24649,7 @@ You get fewer sources and slower downloads, and two Low ID clients can rarely ex
         <translation>名稱（留空：好友自己的名稱）：</translation>
     </message>
     <message>
-        <location line="+290"/>
+        <location line="+243"/>
         <source>ed3k Friend Request</source>
         <translation>ed3k 好友請求</translation>
     </message>
@@ -35820,6 +35820,39 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+1"/>
         <source>%1 source(s) send, together %2: that is what they give now.</source>
         <translation>%1 個來源正在傳送，合計 %2：這是它們目前能提供的速度。</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::SmileyPicker</name>
+    <message>
+        <location filename="../src/gui/controls/SmileyPicker.cpp" line="+40"/>
+        <source>Faces</source>
+        <translation>表情</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Gestures</source>
+        <translation>手勢</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Hearts</source>
+        <translation>愛心</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Objects</source>
+        <translation>物品</translation>
+    </message>
+    <message>
+        <location line="+58"/>
+        <source>Recently used</source>
+        <translation>最近使用</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Smileys</source>
+        <translation>表情符號</translation>
     </message>
 </context>
 <context>

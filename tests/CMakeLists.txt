@@ -1475,6 +1475,20 @@ target_include_directories(tst_UiState PRIVATE
 target_link_libraries(tst_UiState PRIVATE
     eMule::Core Qt6::Widgets)
 
+# Smiley pop-up: recently used row, emoji groups, spaces around classic codes
+emule_add_test(tst_SmileyPicker FOLDER "Gui"
+    SOURCES tst_SmileyPicker.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/controls/SmileyPicker.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/Smileys.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/app/SkinIcons.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/app/UiState.cpp")
+target_include_directories(tst_SmileyPicker PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui"
+    "${CMAKE_SOURCE_DIR}/src/core"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
+target_link_libraries(tst_SmileyPicker PRIVATE
+    eMule::Core Qt6::Widgets)
+
 # First start wizard: line type presets and the limits derived from them.
 emule_add_test(tst_ConnectionPresets FOLDER "Gui"
     SOURCES tst_ConnectionPresets.cpp)

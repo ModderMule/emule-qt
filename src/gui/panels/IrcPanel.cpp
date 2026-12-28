@@ -11,6 +11,7 @@
 #include "app/SkinColors.h"
 #include "controls/AbstractListView.h"
 #include "controls/LogTextView.h"
+#include "controls/SmileyPicker.h"
 #include "utils/Appearance.h"
 #include "utils/BadgeIcons.h"
 #include "controls/SortableItems.h"
@@ -2063,52 +2064,11 @@ void IrcPanel::showColorPopup()
 
 void IrcPanel::showSmileySelector()
 {
-    auto* menu = new QMenu(this);
-    menu->setAttribute(Qt::WA_DeleteOnClose);
-
-    auto* gridWidget = new QWidget(menu);
-    auto* grid = new QGridLayout(gridWidget);
-    grid->setSpacing(2);
-    grid->setContentsMargins(4, 4, 4, 4);
-
-    constexpr int kSmileyCols = 6;
-    const auto smileys = Smileys::picker();
-    for (int i = 0; i < static_cast<int>(smileys.size()); ++i) {
-        const auto& smiley = smileys[static_cast<size_t>(i)];
-        auto* btn = new QToolButton(gridWidget);
-        btn->setIcon(skinIcon(QStringLiteral(":/smileys/%1.ico").arg(QLatin1StringView(smiley.icon))));
-        btn->setIconSize(QSize(24, 24));
-        btn->setFixedSize(28, 28);
-        btn->setAutoRaise(true);
-        btn->setToolTip(QString::fromLatin1(smiley.code));
-
-        connect(btn, &QToolButton::clicked, this,
-                [this, code = QString::fromLatin1(smiley.code), menu]() {
-            const int pos = m_input->cursorPosition();
-            QString text = m_input->text();
-
-            QString insert;
-            if (pos > 0 && !text[pos - 1].isSpace())
-                insert += QLatin1Char(' ');
-            insert += code;
-            if (pos < text.length() && !text[pos].isSpace())
-                insert += QLatin1Char(' ');
-
-            text.insert(pos, insert);
-            m_input->setText(text);
-            m_input->setCursorPosition(pos + static_cast<int>(insert.length()));
-            m_input->setFocus();
-            menu->close();
-        });
-
-        grid->addWidget(btn, i / kSmileyCols, i % kSmileyCols);
-    }
-
-    auto* widgetAction = new QWidgetAction(menu);
-    widgetAction->setDefaultWidget(gridWidget);
-    menu->addAction(widgetAction);
-
-    menu->popup(m_smileyBtn->mapToGlobal(QPoint(0, -menu->sizeHint().height())));
+    // An ed3k room always takes Unicode, an IRC server only with the UTF-8 option on
+    const IrcChannel* ch = activeChannel();
+    const bool unicode = (ch && ch->isEd3k()) || thePrefs.ircEnableUTF8();
+    SmileyPicker::open(m_smileyBtn, m_input,
+                       unicode ? SmileyPicker::Emoji::Offer : SmileyPicker::Emoji::Hide);
 }
 
 void IrcPanel::forgetNickIfGone(const QString& nick)

@@ -583,6 +583,9 @@
     <ClCompile Include="controls\SearchResultsProxy.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="controls\SmileyPicker.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="controls\FilterEdit.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1396,6 +1399,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\SearchResultsProxy.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="controls\SmileyPicker.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\FilterEdit.h">

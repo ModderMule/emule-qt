@@ -116,6 +116,18 @@ QString protect(const QString& raw)
     return out;
 }
 
+bool startsWithCode(const QString& raw)
+{
+    const QString text = protect(raw);
+    return !text.isEmpty() && isPlaceholder(text.front());
+}
+
+bool endsWithCode(const QString& raw)
+{
+    const QString text = protect(raw);
+    return !text.isEmpty() && isPlaceholder(text.back());
+}
+
 QString expand(const QString& html)
 {
     QString out;

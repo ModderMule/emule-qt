@@ -768,6 +768,18 @@ public:
         scheduleSave();
     }
 
+    /// Smileys and emoji picked last in the chats, newest first.
+    [[nodiscard]] const QStringList& recentSmileys() const { return m_recentSmileys; }
+    void addRecentSmiley(const QString& code)
+    {
+        constexpr qsizetype kMaxRecent = 18;   // more than the row shows: IRC may hide the emoji
+        m_recentSmileys.removeAll(code);
+        m_recentSmileys.prepend(code);
+        if (m_recentSmileys.size() > kMaxRecent)
+            m_recentSmileys.resize(kMaxRecent);
+        scheduleSave();
+    }
+
     /// Lists shown in the transfer window's two panes (TransferPanel view ids);
     /// @p fallback when never saved.
     [[nodiscard]] int transferTopView(int fallback) const
@@ -910,6 +922,7 @@ private:
     int  m_searchLastMethod = -1;     ///< -1 = never saved
     QList<int> m_hiddenSearchMethods;
     QStringList m_searchHistory;
+    QStringList m_recentSmileys;
     int  m_transferTopView = -1;      ///< -1 = never saved
     int  m_transferBottomView = -1;
     std::array<QColor, kStatsColorCount> m_statsColors = defaultStatsColors();
