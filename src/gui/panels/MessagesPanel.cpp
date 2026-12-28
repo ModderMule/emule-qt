@@ -10,6 +10,7 @@
 
 #include "app/IpcClient.h"
 #include "app/UiState.h"
+#include "controls/ChatFindBar.h"
 #include "controls/FitTextTabBar.h"
 #include "controls/FriendListModel.h"
 #include "controls/LogTextView.h"
@@ -482,6 +483,11 @@ void MessagesPanel::setupUi()
     TextLinks::wireLinkClicks(m_chatBrowser, this,
                               [this](const QString& link) { emit linkActivated(link); });
     rightLayout->addWidget(m_chatBrowser, 1);
+    // not the whole panel: the friend list has a Find of its own
+    m_findBar = new ChatFindBar(rightWidget, rightWidget);
+    m_findBar->setView(m_chatBrowser);
+    rightLayout->addWidget(m_findBar);
+    connect(m_findBar, &ChatFindBar::closed, this, [this] { m_messageInput->setFocus(); });
 
     // Message input + buttons
     auto* inputLayout = new QHBoxLayout;
@@ -832,6 +838,7 @@ void MessagesPanel::updateChatDisplay()
     // scrolled up: keep the position, as MFC's chat log does; else show the end.
     const bool keepPosition = m_displayedFriendHash == m_activeFriendHash
                               && !m_chatBrowser->isFollowing();
+    const bool otherChat = m_displayedFriendHash != m_activeFriendHash;
     const int scrollValue = m_chatBrowser->verticalScrollBar()->value();
     m_displayedFriendHash = m_activeFriendHash;
 
@@ -908,6 +915,8 @@ void MessagesPanel::updateChatDisplay()
         m_chatBrowser->restoreScrollValue(scrollValue);
     else
         m_chatBrowser->scrollToBottom();
+    if (otherChat)
+        m_findBar->restart();
 }
 
 void MessagesPanel::onChatStatePush(const IpcMessage& msg)

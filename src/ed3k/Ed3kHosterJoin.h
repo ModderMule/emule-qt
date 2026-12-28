@@ -325,6 +325,7 @@ public:
     static constexpr qint64 kLookupMs = 45 * 1000;   ///< a record's lookup is given up after this
     void setLookupMsForTests(qint64 ms) { m_lookupMs = ms; }
     void setTickMsForTests(int ms) { m_tick.setInterval(ms); }
+    void setChecksSaveMsForTests(int ms) { m_checksSaveMs = ms; }
     void setShareRoomMsForTests(qint64 ms) { m_shareRoomMs = ms; }
     void setTrafficTtlForTests(qint64 ms) { m_trafficTtlMs = ms; }
     void setStorageCheckMsForTests(qint64 ms) { m_storage.setIntervalForTests(ms); }
@@ -1159,6 +1160,10 @@ private:
     void onTick();
     void load();
     void save();
+    /// The .met files that are behind, and whose each is.
+    void saveUnfinished();
+    /// items.json is behind: a finished item changed, came or went, or link checks waited long enough.
+    [[nodiscard]] bool rowsDue() const;
     /// pumpSession(), once at the end of a batch()
     void pumpAfterAction();
     /// The .met of @p e is to be written (debounced).
@@ -1373,6 +1378,9 @@ private:
     std::map<std::uint64_t, Opening> m_opening;
     int m_batch = 0;               ///< batch() depth: save/pump wait for its end
     bool m_batchSave = false;
+    std::size_t m_rowsSaved = 0;   ///< finished items in items.json
+    int m_checksSaveMs = 10 * 60 * 1000;
+    qint64 m_checksSaveAt = 0;     ///< items.json lacks check times of links: written then; 0: none
     bool m_batchPump = false;
     QHash<QString, QString> m_fullSites;   ///< siteOf() → a host of it: no free stream at the last look
     /// puzzle → item and siteOf(host), to clear the state on answer

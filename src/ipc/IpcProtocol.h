@@ -1554,7 +1554,7 @@ enum class IpcMsgType : int {
     SetEd3kRoomNick         = 1126,
     /// [room, title, about, flags (_CLOSED 2, _MODERATED 4), mods: [key]] -> [ok] — owner
     SetEd3kRoomInfo         = 1127,
-    /// [room, action (0 admit, 1 ban, 2 lift, 3 new generation), member key, until (Unix, 0)]
+    /// [room, action (0 admit, 1 ban, 2 lift, 3 new generation, 4 ban keeping posts), member key, until (Unix, 0)]
     ///   -> [ok, {admit: text} | {generation}] — moderator
     ModerateEd3kRoom        = 1128,
     /// [admit text (ed3k-admit:...)] -> [ok, {room}] — newcomer of a closed room

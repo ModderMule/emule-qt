@@ -6,6 +6,8 @@
 /// The torrents and landed lists know paths only. What they say of a shared file is
 /// noted here under its MD4; a rename outside the app ends in the same hash.
 
+#include "files/KnownFileList.h"
+
 #include <QByteArray>
 #include <QFlags>
 #include <QHash>
@@ -27,7 +29,7 @@ public:
     void load();
     /// Adds @p origins to what @p hash has. True: new, save() is due.
     bool note(const QByteArray& hash, Origins origins);
-    [[nodiscard]] Origins of(const QByteArray& hash) const { return m_origins.value(hash, None); }
+    [[nodiscard]] Origins of(const QByteArray& hash) const { return hash.size() == 16 ? m_origins.value(keyOf(hash), None) : Origins(None); }
     [[nodiscard]] qsizetype size() const { return m_origins.size(); }
     /// Off the main thread; nothing when unchanged.
     void save();
@@ -36,11 +38,13 @@ public:
     static constexpr qsizetype kMaxEntries = 200'000;
 
 private:
+    /// @p hash: 16 bytes
+    [[nodiscard]] static MD4Key keyOf(const QByteArray& hash) { return MD4Key(reinterpret_cast<const uint8*>(hash.constData())); }
     bool add(const QByteArray& hash, Origins origins);
 
     QString m_listPath;
-    QHash<QByteArray, Origins> m_origins;   ///< MD4, 16 bytes
-    QList<QByteArray> m_order;              ///< oldest first
+    QHash<MD4Key, Origins> m_origins;
+    QList<MD4Key> m_order;                  ///< oldest first
     bool m_dirty = false;
 };
 

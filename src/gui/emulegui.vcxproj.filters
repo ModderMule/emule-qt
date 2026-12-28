@@ -460,6 +460,9 @@
     <ClCompile Include="controls\KadSearchesModel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="controls\ChatFindBar.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="controls\LogTextView.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1243,6 +1246,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\KadSearchesModel.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="controls\ChatFindBar.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\LogTextView.h">

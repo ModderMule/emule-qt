@@ -524,6 +524,9 @@ void answer(const IpcMessage& msg, Rooms& rooms, const std::function<void(const 
         case Rooms::Moderation::Ban:
             done(rooms.ban(*room, *member, until));
             break;
+        case Rooms::Moderation::BanKeep:
+            done(rooms.ban(*room, *member, until, true));
+            break;
         case Rooms::Moderation::Lift:
             done(rooms.lift(*room, *member));
             break;

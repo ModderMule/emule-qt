@@ -3193,7 +3193,7 @@ QString Ed3kOptionsPages::accountText(const AccountList& list, const QCborMap& c
 
 QString Ed3kOptionsPages::accountErrorText(const QString& error)
 {
-    if (error == QLatin1StringView("io"))
+    if (error == QLatin1StringView("io") || error == QLatin1StringView("unavailable"))
         return tr("Not reachable");
     if (error == QLatin1StringView("noLogin"))
         return tr("No password stored");

@@ -39,6 +39,7 @@ namespace eMule {
 class ChatNetwork;
 class FriendListModel;
 class IpcClient;
+class ChatFindBar;
 class LogTextView;
 class PanelPoller;
 
@@ -190,6 +191,7 @@ private:
     QListView*    m_friendListView = nullptr;
     QLabel*       m_friendsLabel = nullptr;
     LogTextView*  m_chatBrowser = nullptr;
+    ChatFindBar*  m_findBar = nullptr;       ///< Ctrl+F in the chat
     QLineEdit*    m_messageInput = nullptr;
     QToolButton*  m_smileyBtn = nullptr;
     QPushButton*  m_sendBtn = nullptr;

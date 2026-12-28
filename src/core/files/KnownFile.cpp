@@ -755,7 +755,8 @@ void KnownFile::setUpPriority(uint8 priority, bool /*save*/)
         m_upPriority = kPrNormal;
         break;
     }
-    emit m_notifier.priorityChanged(m_upPriority);
+    if (m_notifier)
+        emit m_notifier->priorityChanged(m_upPriority);
     noteChanged();
 }
 
@@ -778,7 +779,7 @@ void KnownFile::setKadFileSearchID(uint32 id)
 void KnownFile::setPublishedED2K(bool val)
 {
     m_publishedED2K = val;
-    emit m_notifier.fileUpdated();
+    emitFileUpdated();
     noteChanged();
 }
 
@@ -832,7 +833,7 @@ void KnownFile::addUploadingClient(UpDownClient* client)
         return; // already present
     m_uploadingClients.push_back(client);
     updateAutoUpPriority();
-    emit m_notifier.fileUpdated();
+    emitFileUpdated();
     noteChanged();
 }
 
@@ -851,7 +852,7 @@ void KnownFile::removeUploadingClient(UpDownClient* client)
         return;
     m_uploadingClients.erase(it);
     updateAutoUpPriority();
-    emit m_notifier.fileUpdated();
+    emitFileUpdated();
     noteChanged();
 }
 
@@ -875,7 +876,8 @@ void KnownFile::updateAutoUpPriority()
 
     if (m_upPriority != newPriority) {
         m_upPriority = newPriority;
-        emit m_notifier.priorityChanged(m_upPriority);
+        if (m_notifier)
+            emit m_notifier->priorityChanged(m_upPriority);
         noteChanged();
     }
 }
@@ -1102,7 +1104,8 @@ void KnownFile::applyMetaData(const MetaDataRead& read)
     // the version is what makes the publishers look for media tags at all.
     if (hasMetaDataTags())
         m_metaDataVer = kMetaDataVer;
-    emit m_notifier.metadataUpdated();
+    if (m_notifier)
+        emit m_notifier->metadataUpdated();
     noteChanged();
 }
 
@@ -1154,7 +1157,8 @@ void KnownFile::requestGrabFrames(uint8 count, double startTime,
 {
     if (getED2KFileTypeID(fileName()) != ED2KFileType::Video)
         return;
-    emit m_notifier.grabFramesRequested(filePath(), count, startTime,
+    if (m_notifier)
+        emit m_notifier->grabFramesRequested(filePath(), count, startTime,
                                          reduceColor, maxWidth);
 }
 
@@ -1192,7 +1196,7 @@ void KnownFile::updateFileRatingCommentAvail(bool /*forceUpdate*/)
     }
 
     if (changed) {
-        emit m_notifier.fileUpdated();
+        emitFileUpdated();
         noteChanged();
     }
 }
@@ -1987,7 +1991,7 @@ void KnownFile::updatePartsInfo()
         updateCompleteSourceCounts(peerCounts, seen, /*blend*/ false);
     }
 
-    emit m_notifier.fileUpdated();
+    emitFileUpdated();
     noteChanged();
 }
 

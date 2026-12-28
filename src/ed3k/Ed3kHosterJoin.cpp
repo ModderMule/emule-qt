@@ -222,7 +222,8 @@ struct Ed3kHosterJoin::Entry {
     bool checkFirst = false;             ///< added or retried by the user: its next check goes ahead (not saved)
     int folderDepth = 0;                 ///< folder links it came out of (replaceFolder), not saved
     QString key;                         ///< unfinished: <key>.hoster.part(.met) in Temp
-    bool metDirty = false;               ///< the .met is to be written
+    bool metDirty = false;               ///< the .met (finished: its row in items.json) is to be written
+    bool inRows = false;                 ///< items.json has a row of it
     QByteArray metSum;                   ///< metSumOf() of the .met on disk or queued; empty: none known
     QString hashType;                    ///< the hoster's checksum of the link (check or open), if any
     QString hash;
@@ -2140,7 +2141,14 @@ bool Ed3kHosterJoin::hasOwner(const QString& owner) const
 
 void Ed3kHosterJoin::saveOwner(const QString&)
 {
-    save();
+    // was: save(): each block of a download rewrote all finished rows (7.5 MB every 5 s)
+    if (rowsDue()) {
+        save();
+        return;
+    }
+    saveUnfinished();
+    if (m_checksSaveAt != 0 && !m_items.empty())
+        scheduleSave(ownerOf(m_items.begin()->first), int(std::clamp<qint64>(m_checksSaveAt - nowMs(), 0, m_checksSaveMs)));
 }
 
 Ed3kJoinBase::LogCategory Ed3kHosterJoin::logCategory() const
@@ -5820,6 +5828,8 @@ void Ed3kHosterJoin::onRechecked(quint32 item, const QString& url, LinkStatus st
     const qint64 now = nowMs();
     l->checking = false;
     const bool byReports = std::exchange(l->reportCheck, false);
+    const bool wasOffline = l->offline;
+    const Reason wasReason = e->item.reason;
     const QString host = QUrl(url).host();
     switch (status) {
     case LinkStatus::Online:
@@ -5861,7 +5871,13 @@ void Ed3kHosterJoin::onRechecked(quint32 item, const QString& url, LinkStatus st
             changed(*e);
         }
     }
-    touch(*e);
+    if (e->item.state != State::Complete || l->offline != wasOffline || e->item.reason != wasReason) {
+        touch(*e);
+    } else if (m_checksSaveAt == 0) {
+        // only the time of the check: many in one write. A crash before it costs a check again
+        m_checksSaveAt = nowMs() + m_checksSaveMs;
+        scheduleSave(ownerOf(item), m_checksSaveMs);
+    }
     publishShared(*e);
     // alias.md §3 "Deleted file": the link checked is its name
     if (volumeDeleted(*e)) {
@@ -5983,6 +5999,8 @@ void Ed3kHosterJoin::load()
         e->root = rootFromHex(it.rootHex);
         it.verified = e->root.has_value();
         m_nextId = std::max(m_nextId, it.id + 1);
+        e->inRows = true;
+        ++m_rowsSaved;
         m_items.emplace(it.id, std::move(e));
     }
 }
@@ -5996,8 +6014,12 @@ void Ed3kHosterJoin::save()
     QJsonArray list;
     for (const auto& [id, e] : m_items) {
         const Item& it = e->item;
-        if (it.state != State::Complete)
+        const bool row = it.state == State::Complete;
+        if (std::exchange(e->inRows, row) && !row)
+            e->metDirty = true;   // unfinished again: its .met has it from now on
+        if (!row)
             continue;
+        e->metDirty = false;
         QJsonObject o = toJson(*e);
         o.insert(QStringLiteral("id"), qint64(it.id));
         o.insert(QStringLiteral("file"), it.file);
@@ -6005,11 +6027,32 @@ void Ed3kHosterJoin::save()
             o.insert(QStringLiteral("pkg"), qint64(it.packageId));
         list.append(o);
     }
+    m_rowsSaved = std::size_t(list.size());
+    m_checksSaveAt = 0;
     // none kept and no file yet: create nothing under config/ed3k (#105)
     auto& writer = BackgroundFileWriter::instance();
     if (!list.isEmpty() || QFileInfo::exists(itemsFile()) || writer.pending(itemsFile()))
         // serialized on the writer too: hundreds of items took the main thread long (report 43)
         writer.writeProduced(itemsFile(), [list = std::move(list)] { return QJsonDocument(list).toJson(QJsonDocument::Indented); }, {});
+    saveUnfinished();
+}
+
+bool Ed3kHosterJoin::rowsDue() const
+{
+    if ((m_checksSaveAt != 0 && nowMs() >= m_checksSaveAt) || BackgroundFileWriter::instance().failed(itemsFile()))
+        return true;
+    std::size_t rows = 0;
+    for (const auto& [id, e] : m_items) {
+        const bool row = e->item.state == State::Complete;
+        if (row != e->inRows || (row && e->metDirty))
+            return true;
+        rows += row;
+    }
+    return rows != m_rowsSaved;   // one went
+}
+
+void Ed3kHosterJoin::saveUnfinished()
+{
     savePendingIndex();
     for (auto& [id, e] : m_items)
         if ((e->metDirty || blobWriteFailed(metPathOf(*e))) && e->item.state != State::Complete)

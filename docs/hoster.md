@@ -70,6 +70,8 @@ Downloads from links at file hosters, verified under ed3k roots. Spec:
   no `.hash`).
 - Complete and removed items: the .met goes. `Config/ed3k/hoster/items.json` keeps only complete
   items; unfinished rows of older versions are not taken over.
+  Written when a complete item changed, came or went. A recheck that only moves a link's `checkedAt`
+  waits up to 10 min and shares one write.
 
 ## Mirrors
 
@@ -103,7 +105,12 @@ In memory only. A login that failed to check counts as an account (1), one found
 **Premium ran out** (`Ed3kHosterCatalog::noteAccount`, as JDownloader's `checkAccountUpOrDowngrade` and
 `BannerRotation.notify`): a check that finds a login free or expired after one that found it premium
 logs a warning to the status bar, always, and stores `expiredAt` in `sites.json` until the login is
-premium again. A refused login or a check without an answer says nothing. A login past its date is
+premium again. A refused login or a check without an answer says nothing. K2SApi (k2s.cc,
+tezfiles.com, fboom.me) called premium logins free when their stored token was refused: it logs in anew,
+then reads the refusal as the account's data. The sidecar's `AccountInfos.fetch` asks once more with the
+new token; refused again = no answer. With no traffic left K2SApi throws: the sidecar tells the account
+from the reply (premium, 0 B left). Any other `AccountUnavailableException` = `unavailable`, no answer,
+not a refused login. A login past its date is
 checked also without active downloads. The GUI gets `expiredAt` with the check's push and the status
 (so also when it connects later) and asks *Renew your X premium account* (Yes opens
 `HosterPanel::renewUrl`, the hoster's root for now, affiliate links go there), at most once in 30 days

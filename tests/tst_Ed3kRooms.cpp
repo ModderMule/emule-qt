@@ -501,6 +501,20 @@ void tst_Ed3kRooms::banDropsPosts()
     const auto spam = std::ranges::find_if(posts, [](const auto& p) { return p.text == QStringLiteral("spam 1"); });
     QVERIFY(spam != posts.end());
     const auto troll = spam->author;   // the deque changes below
+    // a ban that keeps them first: nothing goes, new ones are refused
+    IpcMessage keep(IpcMsgType::ModerateEd3kRoom, 3);
+    keep.append(hexOf(*room));
+    keep.append(qint64(Ed3kRooms::Moderation::BanKeep));
+    keep.append(Ed3kRooms::keyText(troll));
+    keep.append(qint64(a.now().unixS + 3600));
+    QVERIFY(ask(&ra, keep).fieldBool(0));
+    QTRY_VERIFY_WITH_TIMEOUT(ra.memberStatus(*room, troll) & ED3K_ROOM_MEMBER_BANNED_KEEP, 10000);
+    (void)post(rb, *room, QStringLiteral("spam kept out"));
+    QTest::qWait(1500);
+    QVERIFY(texts(ra, *room).contains(QStringLiteral("spam 1")));
+    QVERIFY(!texts(ra, *room).contains(QStringLiteral("spam kept out")));
+    QCOMPARE(removed.count(), 0);
+    notices.clear();
     IpcMessage ban(IpcMsgType::ModerateEd3kRoom, 4);
     ban.append(hexOf(*room));
     ban.append(qint64(Ed3kRooms::Moderation::Ban));

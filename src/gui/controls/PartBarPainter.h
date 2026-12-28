@@ -8,8 +8,10 @@
 /// optionally the percentage as text (Display > showDwlPercentage). All of it
 /// goes through BarShader, so the Display page's flat/round slider applies.
 
+#include "app/SkinColors.h"
 #include "controls/BarShader.h"
 #include "prefs/Preferences.h"
+#include "utils/ColorUtils.h"
 #include "utils/Opcodes.h"
 #include "utils/StringUtils.h"
 
@@ -45,18 +47,53 @@ enum class DownloadBarMode : int {
     return downloadBarMode() == DownloadBarMode::Simple;
 }
 
+/// Fill of the simple bar: skin [Colors] SimpleBar / SimpleBarPaused, else green.
+/// Paused without its own key: the skin's SimpleBar at half saturation.
+[[nodiscard]] inline QColor simpleBarFill(bool paused)
+{
+    const SkinColors& skin = SkinColors::instance();
+    const auto own = skin.color(QStringLiteral("SimpleBar"));
+    if (paused) {
+        if (const auto c = skin.color(QStringLiteral("SimpleBarPaused")))
+            return *c;
+        if (own)
+            return QColor::fromHsv(own->hsvHue(), own->hsvSaturation() / 2, own->value());
+    } else if (own) {
+        return *own;
+    }
+    const bool flat = useFlatBar();
+    return paused ? (flat ? QColor(64, 120, 64) : QColor(116, 176, 116))
+                  : (flat ? QColor(0, 150, 0) : QColor(0, 224, 0));
+}
+
+/// Empty part of the simple bar: skin [Colors] SimpleBarBk, else light grey.
+[[nodiscard]] inline QColor simpleBarTrack()
+{
+    return SkinColors::instance().color(QStringLiteral("SimpleBarBk")).value_or(QColor(224, 224, 224));
+}
+
+/// Simple bar's filled pixels of @p width.
+[[nodiscard]] inline int simpleBarFilled(int width, double percent)
+{
+    return std::clamp(int(width * percent / 100.0 + 0.5), 0, std::max(width, 0));
+}
+
+inline void paintSimpleBar(QPainter& painter, const QRect& rect, double percent, const QColor& fill,
+                           const QColor& track)
+{
+    const bool flat = useFlatBar();
+    const int filled = simpleBarFilled(rect.width(), percent);
+    BarShader::fillBarRect(painter, rect, track, flat, barDepth3D());
+    if (filled > 0)
+        BarShader::fillBarRect(painter, QRect(rect.left(), rect.top(), filled, rect.height()),
+                               fill, flat, barDepth3D());
+}
+
 /// Simple mode: MFC's completion line at full bar height. Flat draws the grey
 /// track behind it, round shades the empty part like the bar background.
 inline void paintSimpleBar(QPainter& painter, const QRect& rect, double percent, bool paused)
 {
-    const bool flat = useFlatBar();
-    const int filled = std::clamp(int(rect.width() * percent / 100.0 + 0.5), 0, rect.width());
-    const QColor progress = paused ? (flat ? QColor(64, 120, 64) : QColor(116, 176, 116))
-                                   : (flat ? QColor(0, 150, 0) : QColor(0, 224, 0));
-    BarShader::fillBarRect(painter, rect, QColor(224, 224, 224), flat, barDepth3D());
-    if (filled > 0)
-        BarShader::fillBarRect(painter, QRect(rect.left(), rect.top(), filled, rect.height()),
-                               progress, flat, barDepth3D());
+    paintSimpleBar(painter, rect, percent, simpleBarFill(paused), simpleBarTrack());
 }
 
 /// A storage move: yellow up to @p percent on grey, all yellow when @p percent < 0 (unknown).
@@ -169,6 +206,37 @@ inline void paintPercentText(QPainter& painter, const QRect& rect, const QFont& 
     painter.setPen(color);
     const QString shown = painter.fontMetrics().elidedText(text, Qt::ElideRight, rect.width());
     painter.drawText(rect, Qt::AlignCenter | Qt::TextSingleLine, shown);
+}
+
+/// Percentage on a simple bar: skin [Colors] SimpleBarText, else white on the fill and
+/// dark on the light track, split where the fill ends.
+inline void paintSimpleBarText(QPainter& painter, const QRect& rect, const QFont& font, const QString& text,
+                               double percent, const QColor& fill, const QColor& track)
+{
+    const SkinColors& skin = SkinColors::instance();
+    if (const auto own = skin.color(QStringLiteral("SimpleBarText"))) {
+        paintPercentText(painter, rect, font, text, *own);
+        return;
+    }
+    // built-in greens keep MFC's white, a skin's fill may be too light for it
+    const bool skinned = skin.color(QStringLiteral("SimpleBar")) || skin.color(QStringLiteral("SimpleBarPaused"));
+    const QColor onFill = skinned ? readableTextOn(fill, Qt::white) : QColor(Qt::white);
+    const int filled = simpleBarFilled(rect.width(), percent);
+
+    painter.save();
+    painter.setClipRect(QRect(rect.left(), rect.top(), filled, rect.height()), Qt::IntersectClip);
+    paintPercentText(painter, rect, font, text, onFill);
+    painter.restore();
+    painter.save();
+    painter.setClipRect(rect.adjusted(filled, 0, 0, 0), Qt::IntersectClip);
+    paintPercentText(painter, rect, font, text, readableTextOn(track, Qt::black));
+    painter.restore();
+}
+
+inline void paintSimpleBarText(QPainter& painter, const QRect& rect, const QFont& font, const QString& text,
+                               double percent, bool paused)
+{
+    paintSimpleBarText(painter, rect, font, text, percent, simpleBarFill(paused), simpleBarTrack());
 }
 
 /// A moving file's cell: the yellow bar and its share in black, shown whatever the percentage pref

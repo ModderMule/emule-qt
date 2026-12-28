@@ -5,8 +5,12 @@
 #include "controls/UploadStatusDelegate.h"
 #include "controls/BarShader.h"
 #include "controls/ClientListModel.h"
+#include "controls/PartBarPainter.h"
 
+#include "prefs/Preferences.h"
+#include "utils/ColorUtils.h"
 #include "utils/Opcodes.h"
+#include "utils/StringUtils.h"
 
 #include <QPainter>
 
@@ -49,6 +53,46 @@ void paintUpStatusBar(QPainter& painter, const QRect& rect, const UpStatusBar& b
     shader.draw(painter, rect, flat, barDepth3D());
 }
 
+double upStatusPercent(const UpStatusBar& bar)
+{
+    const int64_t size = bar.fileSize;
+    if (size <= 0)
+        return 0.0;
+    const int64_t part = bar.partSize > 0 ? bar.partSize : static_cast<int64_t>(PARTSIZE);
+    const auto hasPart = [&](int64_t i) { return i < bar.parts.size() && bar.parts[i] != 0; };
+
+    int64_t have = 0;
+    for (int64_t i = 0; i < bar.parts.size() && i * part < size; ++i) {
+        if (hasPart(i))
+            have += std::min(part, size - i * part);   // the last one is shorter
+    }
+    // Sent ranges are merged, so never overlap; skip what lies in a part counted above
+    for (const auto& [first, last] : bar.sentRanges) {
+        const int64_t end = std::min(last + 1, size);
+        for (int64_t pos = std::max<int64_t>(first, 0); pos < end;) {
+            const int64_t i = pos / part;
+            const int64_t stop = std::min(end, (i + 1) * part);
+            if (!hasPart(i))
+                have += stop - pos;
+            pos = stop;
+        }
+    }
+    return 100.0 * static_cast<double>(have) / static_cast<double>(size);
+}
+
+void paintSimpleUpStatusBar(QPainter& painter, const QRect& rect, const QFont& font, const UpStatusBar& bar)
+{
+    if (bar.fileSize <= 0 || rect.width() <= 0 || rect.height() <= 0)
+        return;
+
+    // a slot past the active count: pale, as the chunk bar
+    const QColor fill = bar.greyed ? blend(simpleBarFill(false), simpleBarTrack(), 0.6) : simpleBarFill(false);
+    const QColor track = simpleBarTrack();
+    const double percent = upStatusPercent(bar);
+    paintSimpleBar(painter, rect, percent, fill, track);
+    paintSimpleBarText(painter, rect, font, QStringLiteral("%1%").arg(formatPercent(percent)), percent, fill, track);
+}
+
 UploadStatusDelegate::UploadStatusDelegate(bool onlyWithParts, QObject* parent)
     : QStyledItemDelegate(parent)
     , m_onlyWithParts(onlyWithParts)
@@ -66,7 +110,11 @@ void UploadStatusDelegate::paint(QPainter* painter, const QStyleOptionViewItem& 
         return;
 
     painter->save();
-    paintUpStatusBar(*painter, option.rect.adjusted(1, 1, -1, -1), bar);
+    const QRect rect = option.rect.adjusted(1, 1, -1, -1);
+    if (thePrefs.simpleUploadBar())
+        paintSimpleUpStatusBar(*painter, rect, option.font, bar);
+    else
+        paintUpStatusBar(*painter, rect, bar);
     painter->restore();
 }
 

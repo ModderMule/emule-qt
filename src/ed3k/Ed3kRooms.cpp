@@ -533,7 +533,7 @@ std::optional<RoomIdentity> Ed3kRooms::identity(const ffi::Room& room) const
     return id;
 }
 
-ffi::Result<> Ed3kRooms::ban(const ffi::Room& room, const ffi::Key32& member, std::uint64_t until)
+ffi::Result<> Ed3kRooms::ban(const ffi::Room& room, const ffi::Key32& member, std::uint64_t until, bool keep)
 {
     auto* e = m_session.engine();
     if (!e)
@@ -544,7 +544,7 @@ ffi::Result<> Ed3kRooms::ban(const ffi::Room& room, const ffi::Key32& member, st
     const ffi::Now t = m_session.now();
     // at most 30 days on (§2.3): the core refuses more
     until = std::min(until, t.unixS + kBanMax);
-    auto ok = e->roomBan(*key, t, room, member, until);
+    auto ok = e->roomBan(*key, t, room, member, until, keep);
     m_session.pump();
     if (ok)
         emit roomsChanged();   // admitted/bans of the rows
@@ -1024,10 +1024,12 @@ void Ed3kRooms::onEventPolled(const ffi::Event& ev, ffi::KeyKind key, bool* hand
             // for an own ban too (batch 12); this stays as a cheap guard, a no-op then
             // was: the core's own ban gives no RoomPostsRemoved (take_own drops its notes),
             // so the history is cleared here too
+            // a ban that keeps them (§2.3): the core names the few to go
+            const bool keep = memberStatus(b->room, b->member) & ED3K_ROOM_MEMBER_BANNED_KEEP;
             QList<QByteArray> ids;
             std::set<ffi::PostId> targets;
             std::erase_if(r->posts, [&](const Post& q) {
-                if (q.author != b->member)
+                if (keep || q.author != b->member)
                     return false;
                 if (q.counted && q.edits)
                     targets.insert(*q.edits);

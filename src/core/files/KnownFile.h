@@ -89,7 +89,13 @@ public:
     ~KnownFile() override;
 
     // Signal emitter — GUI connects here (not QObject inheritance)
-    [[nodiscard]] FileNotifier* notifier() { return &m_notifier; }
+    // Made on first use: a QObject per shared file cost more than the few that listen
+    [[nodiscard]] FileNotifier* notifier()
+    {
+        if (!m_notifier)
+            m_notifier = std::make_unique<FileNotifier>();
+        return m_notifier.get();
+    }
 
     // File size override — computes part counts
     void setFileSize(EMFileSize size) override;
@@ -390,6 +396,13 @@ public:
     void setCollection(std::unique_ptr<Collection> coll);
 
 protected:
+    /// fileUpdated(), when somebody asked for the notifier.
+    void emitFileUpdated()
+    {
+        if (m_notifier)
+            emit m_notifier->fileUpdated();
+    }
+
     bool loadTagsFromFile(FileDataIO& file);
     bool loadDateFromFile(FileDataIO& file);
 
@@ -462,7 +475,7 @@ private:
     [[nodiscard]] bool sourceHasNeededPart(const UpDownClient* src,
                                            const std::vector<uint8>& requesterParts) const;
 
-    FileNotifier m_notifier;
+    std::unique_ptr<FileNotifier> m_notifier;   ///< null: nobody asked for it
     std::unique_ptr<Collection> m_collection;
     /// Take master + part hashes from a finished set and save it to known2. Returns
     /// whether recovery data can now be served.

@@ -3122,6 +3122,69 @@ private slots:
         QCOMPARE(r.join->item(id)->reason, Ed3kHosterJoin::Reason::None);
     }
 
+    /// items.json is written for a finished item that changed, not for others' progress; a check
+    /// that only moved a link's time waits for more of them
+    void itemsJson_onlyWhenARowChanged()
+    {
+        Rig r;
+        QVERIFY(r.start(true));
+        const QString u = QStringLiteral("https://fake.example/s/rows");
+        const quint32 id = r.completeOne(u);
+        QVERIFY(id);
+        QVERIFY(r.restart(stale));
+        QString path;
+        for (QDirIterator it(r.tmp.path(), {QStringLiteral("items.json")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
+            path = it.next();
+        QVERIFY(!path.isEmpty());
+        auto& writer = eMule::BackgroundFileWriter::instance();
+        const auto savedAt = [&path] {
+            return QJsonDocument::fromJson(bytesOf(path)).array().at(0).toObject().value(QStringLiteral("links"))
+                .toArray().at(0).toObject().value(QStringLiteral("checkedAt")).toInteger();
+        };
+        const qint64 before = savedAt();
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->sharedLinks(id)[0].checkedAt > before, 20000);
+        // removed here: any write of it shows. An unfinished item saves meanwhile (5 s debounce)
+        writer.flush();
+        QVERIFY(QFile::remove(path));
+        r.resolver.goneUrls << QStringLiteral("https://fake.example/s/dead");
+        QCOMPARE(r.join->addLinks(QStringLiteral("https://fake.example/s/dead")).size(), 1);   // a user's action: written
+        writer.flush();
+        QVERIFY(QFile::remove(path));
+        QTest::qWait(6500);
+        writer.flush();
+        QVERIFY(!QFile::exists(path));
+        // a stop writes all, the check's time too
+        QVERIFY(r.restart());
+        QVERIFY(r.join->sharedLinks(id)[0].checkedAt > before);
+
+        // a finished item that changed is written by the debounced save
+        writer.flush();
+        QVERIFY(QFile::remove(path));
+        r.resolver.goneUrls << u;
+        QVERIFY(r.restart(stale));
+        QTRY_VERIFY_WITH_TIMEOUT(r.join->sharedLinks(id)[0].offline, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT((writer.flush(), bytesOf(path).contains("\"offline\": true")), 10000);
+    }
+
+    /// the check time alone is written once its wait is over
+    void itemsJson_checkTimesWrittenLater()
+    {
+        Rig r;
+        QVERIFY(r.start(true));
+        const quint32 id = r.completeOne(QStringLiteral("https://fake.example/s/later"));
+        QVERIFY(id);
+        QVERIFY(r.restart(stale));
+        r.join->setChecksSaveMsForTests(1500);
+        QString path;
+        for (QDirIterator it(r.tmp.path(), {QStringLiteral("items.json")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
+            path = it.next();
+        const QByteArray before = bytesOf(path);
+        QTRY_VERIFY_WITH_TIMEOUT(QDateTime::currentMSecsSinceEpoch() - r.join->sharedLinks(id)[0].checkedAt < 60000, 20000);
+        const QByteArray at = QByteArray::number(r.join->sharedLinks(id)[0].checkedAt);
+        QVERIFY(!before.contains(at));
+        QTRY_VERIFY_WITH_TIMEOUT((eMule::BackgroundFileWriter::instance().flush(), bytesOf(path).contains(at)), 10000);
+    }
+
     /// what the user adds, retries or checks goes ahead at the resolver; a recheck does not
     void check_usersFirst()
     {

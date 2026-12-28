@@ -44,6 +44,7 @@ class TestIrcTabActivity;
 namespace eMule {
 
 class ChatChannelView;
+class ChatFindBar;
 class Ed3kRoomFinder;
 class Ed3kRoomList;
 class Ed3kRoomTab;
@@ -330,6 +331,10 @@ private:
     void editEd3kRoomInfo(Ed3kRoomTab* tab);
     void admitEd3kMember(const QString& room, const QString& memberKey);
     void moderateEd3kMember(const QString& room, int action, const QString& memberKey);
+    /// Asks, then bans. @p keep: only later posts are refused, else the held ones go too (room.md §2.3).
+    /// @p names: one per key.
+    /// @return true once sent.
+    bool banEd3kMembers(QWidget* parent, const QString& room, const QStringList& memberKeys, const QStringList& names, bool keep);
     void setEd3kModerator(Ed3kRoomTab* tab, const QString& memberKey, bool on);
     /// The keys banned now, to lift (room.md §2.3).
     void showEd3kBans(Ed3kRoomTab* tab);
@@ -380,6 +385,7 @@ private:
     QStringListModel* m_nickModel = nullptr;
     RoomNickProxy* m_nickProxy = nullptr;   ///< ed3k rooms: a star for "@", no "@"
     QTabWidget* m_tabWidget = nullptr;
+    ChatFindBar* m_findBar = nullptr;   ///< Ctrl+F in the current tab's log
     QTextBrowser* m_statusBrowser = nullptr;
 
     // Bottom bar

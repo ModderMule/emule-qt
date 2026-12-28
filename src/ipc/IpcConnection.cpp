@@ -15,6 +15,11 @@
 
 namespace eMule::Ipc {
 
+namespace {
+/// An empty read buffer larger than this gives its memory back.
+constexpr qsizetype kKeepReadBuffer = 256 * 1024;
+} // namespace
+
 // ---------------------------------------------------------------------------
 // Construction / destruction
 // ---------------------------------------------------------------------------
@@ -322,6 +327,9 @@ void IpcConnection::decodeFrames(const QElapsedTimer& clock, int budgetMs)
             return;
         }
     }
+    // remove() keeps the memory: the largest answer ever stayed held
+    if (m_readBuffer.isEmpty() && m_readBuffer.capacity() > kKeepReadBuffer)
+        m_readBuffer = QByteArray();
 }
 
 bool IpcConnection::takePart(const IpcMessage& part)

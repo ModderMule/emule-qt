@@ -2467,7 +2467,7 @@ void PartFile::updatePartsInfo()
         && std::ranges::none_of(m_srcPartFrequency, [](uint16 n) { return n == 0; }))
         m_lastSeenComplete = now;
 
-    emit notifier()->fileUpdated();
+    emitFileUpdated();
     noteChanged();
 }
 

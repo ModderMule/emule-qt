@@ -5,6 +5,7 @@
 ///
 /// A room link with `s` is a credential (§1.3): never logged, never in an error line.
 
+#include "utils/PlainMessageBox.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/Clipboard.h"
 #include "dialogs/FitDialog.h"
@@ -89,7 +90,7 @@ constexpr int kKeepPostsPerDay = 1000;   // posts kept per day of history, up to
 
 // Ed3kRooms::Notice and ::Moderation (daemon side)
 enum class Notice { Joined = 0, Left, Neighbour, Banned, Generation, KeyMissing, WrapBad, Refused, Fault };
-enum class Moderation { Admit = 0, Ban = 1, Lift = 2, NewGeneration = 3 };
+enum class Moderation { Admit = 0, Ban = 1, Lift = 2, NewGeneration = 3, BanKeep = 4 };
 
 /// The room form: a new room, or the owner's room info.
 struct RoomForm {
@@ -1164,8 +1165,13 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
             menu.addSeparator();
         if (canAdmit)
             menu.addAction(skinIcon(QStringLiteral(":/icons/UserAdd.ico")), tr("Admit"), this, [this, room, member] { admitEd3kMember(room, member); });
-        if (canBan)
-            menu.addAction(skinIcon(QStringLiteral(":/icons/UserDelete.ico")), tr("Ban (30 days)"), this, [this, room, member] { moderateEd3kMember(room, int(Moderation::Ban), member); });
+        if (canBan) {
+            const QString name = Ed3kRoomTab::shownName(tab->nickOf(member), member);
+            menu.addAction(skinIcon(QStringLiteral(":/icons/UserDelete.ico")), tr("Ban (30 days)..."), this,
+                           [this, room, member, name] { banEd3kMembers(this, room, {member}, {name}, true); });
+            menu.addAction(skinIcon(QStringLiteral(":/icons/UserDelete.ico")), tr("Ban and delete messages (30 days)..."), this,
+                           [this, room, member, name] { banEd3kMembers(this, room, {member}, {name}, false); });
+        }
         // was: menu.addAction(.. tr("Lift ban") ..) for every listed member
     }
     if (tab->isOwner() && !member.isEmpty()) {
@@ -1474,7 +1480,7 @@ void IrcPanel::moderateEd3kMember(const QString& room, int action, const QString
 {
     if (!m_ipc)
         return;
-    const qint64 until = action == int(Moderation::Ban) ? QDateTime::currentSecsSinceEpoch() + kBanSeconds : 0;
+    const qint64 until = action == int(Moderation::Ban) || action == int(Moderation::BanKeep) ? QDateTime::currentSecsSinceEpoch() + kBanSeconds : 0;
     m_ipc->moderateEd3kRoom(room, action, memberKey, until,
                             [self = QPointer<IrcPanel>(this), room, action](const IpcMessage& r) {
                                 if (!self)
@@ -1489,6 +1495,27 @@ void IrcPanel::moderateEd3kMember(const QString& room, int action, const QString
                                 else if (action == int(Moderation::Lift))
                                     self->appendInfo(Ed3kRoomTab::keyOf(room), tr("* Ban lifted"));
                             });
+}
+
+bool IrcPanel::banEd3kMembers(QWidget* parent, const QString& room, const QStringList& memberKeys, const QStringList& names, bool keep)
+{
+    if (memberKeys.isEmpty())
+        return false;
+    // names are the members' own words: plain text
+    const QString text = memberKeys.size() == 1
+        ? tr("Ban %1 for 30 days?").arg(names.value(0))
+        : tr("Ban %n member(s) for 30 days?", nullptr, int(memberKeys.size())) + QStringLiteral("\n") + names.join(QStringLiteral(", "));
+    if (PlainMessageBox::warning(parent, keep ? tr("Ban") : tr("Ban and delete messages"),
+                                 text + QStringLiteral("\n\n")
+                                     + (keep ? tr("They can't post in this room any more. Their messages so far stay; "
+                                                  "members with an older version delete them.")
+                                             : tr("All their messages in this room are deleted for everyone, old ones too. "
+                                                  "Lifting the ban does not bring them back.")),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return false;
+    for (const QString& key : memberKeys)
+        moderateEd3kMember(room, int(keep ? Moderation::BanKeep : Moderation::Ban), key);
+    return true;
 }
 
 void IrcPanel::setEd3kModerator(Ed3kRoomTab* tab, const QString& memberKey, bool on)
@@ -1605,7 +1632,7 @@ void IrcPanel::openEd3kInvitePosts(Ed3kRoomTab* tab)
     list->resizeColumnToContents(0);
     layout->addWidget(list);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
-    auto* ban = buttons->addButton(tr("Ban (30 days)"), QDialogButtonBox::ActionRole);
+    auto* ban = buttons->addButton(tr("Ban and delete messages (30 days)..."), QDialogButtonBox::ActionRole);
     // the room may be left while the dialog is open
     const auto may = [tab = QPointer<Ed3kRoomTab>(tab)](const QTreeWidgetItem* item) {
         const QString key = item->data(0, Qt::UserRole).toString();
@@ -1613,12 +1640,16 @@ void IrcPanel::openEd3kInvitePosts(Ed3kRoomTab* tab)
     };
     ban->setEnabled(false);
     connect(list, &QTreeWidget::itemSelectionChanged, ban, [list, ban, may] { ban->setEnabled(std::ranges::any_of(list->selectedItems(), may)); });
-    connect(ban, &QPushButton::clicked, &dlg, [this, list, may, room = tab->room()] {
-        for (QTreeWidgetItem* item : list->selectedItems())
-            if (may(item)) {
-                moderateEd3kMember(room, int(Moderation::Ban), item->data(0, Qt::UserRole).toString());
-                delete item;
-            }
+    connect(ban, &QPushButton::clicked, &dlg, [this, &dlg, list, may, room = tab->room()] {
+        QList<QTreeWidgetItem*> items = list->selectedItems();
+        items.removeIf([&may](const QTreeWidgetItem* item) { return !may(item); });
+        QStringList keys, names;
+        for (const QTreeWidgetItem* item : std::as_const(items)) {
+            keys << item->data(0, Qt::UserRole).toString();
+            names << item->text(0);
+        }
+        if (banEd3kMembers(&dlg, room, keys, names, false))
+            qDeleteAll(items);
     });
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     layout->addWidget(buttons);

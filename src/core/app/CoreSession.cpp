@@ -1765,7 +1765,7 @@ void CoreSession::purgeStaleRecords()
         known->forEachFile([&](const KnownFile* file) {
             if (file->lastSeen() <= 0 || file->filePath().isEmpty())
                 return;
-            if (const QString key = SharedFileList::pathKey(file->filePath()); shared->isSingleSharedKey(key))
+            if (const QString key = shared->singleSharedKey(SharedFileList::pathKey(file->filePath())); !key.isNull())
                 recordSeen.insert(key, file->lastSeen());
         });
     }

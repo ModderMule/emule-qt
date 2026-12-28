@@ -302,6 +302,7 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     connect(m_transferDoubleClickCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_showDwlPercentageCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_downloadBarModeCombo, &QComboBox::currentIndexChanged, this, &OptionsDialog::markDirty);
+    connect(m_simpleUploadBarCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_dateFormatCombo, &QComboBox::currentIndexChanged, this, &OptionsDialog::markDirty);
     // the language sample follows the General page's pick before it is saved
     connect(m_langCombo, &QComboBox::currentIndexChanged, this, &OptionsDialog::refreshDateFormatSamples);
@@ -1422,6 +1423,12 @@ QWidget* OptionsDialog::createDisplayPage()
     barModeRow->addWidget(m_downloadBarModeCombo);
     barModeRow->addStretch();
     layout->addLayout(barModeRow);
+
+    m_simpleUploadBarCheck = new QCheckBox(tr("Simple upload progress bar with percentage"), page);
+    m_simpleUploadBarCheck->setToolTip(
+        tr("Obtained Parts of uploading and queued clients: one plain bar filled from left to right "
+           "up to the share of the file the client has, without chunk details."));
+    layout->addWidget(m_simpleUploadBarCheck);
 
     // index = DateFormatMode; item texts get a sample in refreshDateFormatSamples() (#250)
     auto* dateFormatRow = new QHBoxLayout;
@@ -8058,6 +8065,7 @@ void OptionsDialog::loadSettings()
     m_transferDoubleClickCheck->setChecked(thePrefs.transferDoubleClick());
     m_showDwlPercentageCheck->setChecked(thePrefs.showDwlPercentage());
     m_downloadBarModeCombo->setCurrentIndex(thePrefs.downloadBarMode());
+    m_simpleUploadBarCheck->setChecked(thePrefs.simpleUploadBar());
     refreshDateFormatSamples();
     m_dateFormatCombo->setCurrentIndex(static_cast<int>(dateFormatModeFromInt(theUiState.dateFormat())));
     m_showActiveDownloadsBoldCheck->setChecked(thePrefs.showActiveDownloadsBold());
@@ -8325,6 +8333,7 @@ void OptionsDialog::saveSettings()
     thePrefs.setTransferDoubleClick(m_transferDoubleClickCheck->isChecked());
     thePrefs.setShowDwlPercentage(m_showDwlPercentageCheck->isChecked());
     thePrefs.setDownloadBarMode(m_downloadBarModeCombo->currentIndex());
+    thePrefs.setSimpleUploadBar(m_simpleUploadBarCheck->isChecked());
     // GUI-only like the language; applies now, lists repaint after the dialog
     theUiState.setDateFormat(m_dateFormatCombo->currentIndex());
     thePrefs.setDateFormat(m_dateFormatCombo->currentIndex());
@@ -9116,6 +9125,8 @@ void OptionsDialog::saveSettings()
         req.append(m_showDwlPercentageCheck->isChecked());
         req.append(QStringLiteral("downloadBarMode"));
         req.append(static_cast<qint64>(m_downloadBarModeCombo->currentIndex()));
+        req.append(QStringLiteral("simpleUploadBar"));
+        req.append(m_simpleUploadBarCheck->isChecked());
         req.append(QStringLiteral("dateFormat"));   // web interface dates
         req.append(static_cast<qint64>(m_dateFormatCombo->currentIndex()));
         req.append(QStringLiteral("showActiveDownloadsBold"));

@@ -1003,13 +1003,17 @@ void Ed3kShared::add(const SharedEntry& entry, bool aliasOnly, const FileStat* s
         mtimeMs = fi.lastModified().toMSecsSinceEpoch();
     }
     // else: nothing cached, hashed: hashNext stats it
-    File& f = m_files[entry.md4];
+    // the cache's MD4 and path strings, not copies of them
+    const auto held = m_cache.find(entry.md4);
+    const QByteArray md4 = held != m_cache.end() ? held->first : entry.md4;
+    File& f = m_files[md4];
     f.entry = entry;
+    f.entry.md4 = md4;
     f.aliasOnly = aliasOnly;
     f.mtimeMs = mtimeMs;
     if (!aliasOnly) {
         f.member = m_nextMember++;
-        m_members[f.member] = entry.md4;
+        m_members[f.member] = md4;
     }
     // hashed before without an MD4 (eD2K was disabled, or keepHash): the same root, no second read
     if (!byPath)
@@ -1027,11 +1031,11 @@ void Ed3kShared::add(const SharedEntry& entry, bool aliasOnly, const FileStat* s
     // was: exact path + exact ms date: a moved file, other path case or a NAS/FAT date shift
     // hashed the whole share again at each start (#200)
     if (c != m_cache.end() && cacheMatches(c->second, entry.path, entry.size, f.mtimeMs)) {
-        if (c->second.path != entry.path || c->second.mtimeMs != f.mtimeMs) {
-            c->second.path = entry.path;
-            c->second.mtimeMs = f.mtimeMs;
+        const bool moved = c->second.path != entry.path || c->second.mtimeMs != f.mtimeMs;
+        c->second.path = entry.path;   // equal too: one string for both
+        c->second.mtimeMs = f.mtimeMs;
+        if (moved)
             scheduleSave(kOwner);
-        }
         c->second.goneSinceS = 0;
         share(f, c->second);
     } else

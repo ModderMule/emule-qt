@@ -30,6 +30,9 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <memory>
+#include <vector>
+
 namespace eMule {
 
 // ---------------------------------------------------------------------------
@@ -221,7 +224,20 @@ void CollectionCreateDialog::populateSharedFiles()
     m_sharedTree->clear();
     updateLabels();
     const quint32 serial = ++m_fillSerial;
-    const auto fill = [this, serial](bool ok, const QCborArray& arr) {
+    struct Row {
+        QString name;
+        qint64 size = 0;
+        QString hash;
+    };
+    const auto rows = std::make_shared<std::vector<Row>>();
+    const auto take = [rows](const QCborArray& page) {
+        for (const auto& val : page) {
+            const QCborMap m = val.toMap();
+            rows->push_back({m.value(QStringLiteral("fileName")).toString(), m.value(QStringLiteral("fileSize")).toInteger(),
+                             m.value(QStringLiteral("hash")).toString()});
+        }
+    };
+    const auto fill = [this, serial, rows](bool ok) {
         if (!ok || serial != m_fillSerial)
             return;
 
@@ -234,16 +250,12 @@ void CollectionCreateDialog::populateSharedFiles()
         SortHold collectionHold(m_collectionTree);
         sharedHold.hold();
         collectionHold.hold();
-        for (const auto& val : arr) {
-            const QCborMap m = val.toMap();
-            const QString hash = m.value(QStringLiteral("hash")).toString();
-
+        for (const auto& [name, size, hash] : *rows) {
             // Skip files already in collection
             if (rightHashes.contains(hash))
                 continue;
 
-            QTreeWidgetItem* item = makeRow(m.value(QStringLiteral("fileName")).toString(),
-                                            m.value(QStringLiteral("fileSize")).toInteger(), hash);
+            QTreeWidgetItem* item = makeRow(name, size, hash);
             // If this was pre-selected, it starts in the collection
             if (m_preselectedHashes.contains(hash)) {
                 m_collectionTree->addTopLevelItem(item);
@@ -259,9 +271,9 @@ void CollectionCreateDialog::populateSharedFiles()
         updateLabels();
     };
     if (m_showKnown)
-        fetchKnownFileRows(m_ipc, this, fill);
+        fetchKnownFileRows(m_ipc, this, take, fill);
     else
-        fetchSharedFileRows(m_ipc, this, fill);
+        fetchSharedFileRows(m_ipc, this, take, fill);
 }
 
 // ---------------------------------------------------------------------------

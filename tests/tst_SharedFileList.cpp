@@ -142,6 +142,7 @@ private slots:
     void incomingTree_isWalkedOffTheCoreThread();
     void moveProbe_runsOffTheCoreThread();
     void singleSharedFiles_areStatedOffTheCoreThread();
+    void filesOfAFolder_holdItsPathOnce();
     void rescanTrees_coversTheFoldersBelow();
     void watching_picksUpACopiedInFileWithoutAReload();
     void hashFinished_duplicateContentKeepsTheSharedFile();
@@ -3009,6 +3010,33 @@ void tst_SharedFileList::singleSharedFiles_areStatedOffTheCoreThread()
     QVERIFY2(timer.elapsed() < 1000, "rescan waited for the stat");
     QVERIFY(sharedAt(shared, single));   // last stat said it is there
     QTRY_VERIFY_WITH_TIMEOUT(sharedAt(shared, single) == nullptr, 10000);
+}
+
+// one string per folder, not one per file (50,000 files in 107 folders)
+void tst_SharedFileList::filesOfAFolder_holdItsPathOnce()
+{
+    ShareEnv env;
+    const QString outside = env.tmp.filePath(QStringLiteral("elsewhere"));
+    const QStringList singles{writeFile(outside, QStringLiteral("a.bin"), QByteArray(600, 'a')),
+                              writeFile(outside, QStringLiteral("b.bin"), QByteArray(601, 'b'))};
+    KnownFileList knownFiles;
+    const auto check = [&](SharedFileList& shared) {
+        QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 2, 10000);
+        KnownFile* a = sharedAt(shared, singles[0]);
+        KnownFile* b = sharedAt(shared, singles[1]);
+        QVERIFY(a && b);
+        QCOMPARE(a->path(), QFileInfo(singles[0]).absolutePath());
+        QCOMPARE(a->path().constData(), b->path().constData());
+    };
+    {
+        SharedFileList shared(&knownFiles);   // hashed
+        QCOMPARE(shared.addSingleSharedFiles(singles), QStringList{});
+        check(shared);
+        QTRY_VERIFY(!shared.diskJobsPending());
+    }
+    SharedFileList shared(&knownFiles);   // known, from sharedfiles.dat
+    shared.reload();
+    check(shared);
 }
 
 // #84: a torrent folder released by BtShareGuard: the folders below come from the

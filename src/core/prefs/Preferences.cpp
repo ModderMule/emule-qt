@@ -844,6 +844,7 @@ struct Preferences::Data {
     bool transferDoubleClick = true;
     bool showDwlPercentage = false;
     int downloadBarMode = 0;                // DownloadBarMode, 0 = MFC
+    bool simpleUploadBar = false;           // false = MFC DrawUpStatusBar
     int dateFormat = 0;                     // DateFormatMode, 0 = OS locale
     bool showActiveDownloadsBold = false;   // MFC ShowActiveDownloadsBold, INI only, off; MorphXT on
     bool showRatesInTitle = false;
@@ -4973,6 +4974,10 @@ int Preferences::downloadBarMode() const { return get(&Data::downloadBarMode); }
 
 void Preferences::setDownloadBarMode(int val) { set(&Data::downloadBarMode, std::clamp(val, 0, 2)); }
 
+bool Preferences::simpleUploadBar() const { return get(&Data::simpleUploadBar); }
+
+void Preferences::setSimpleUploadBar(bool val) { set(&Data::simpleUploadBar, val); }
+
 int Preferences::dateFormat() const { return get(&Data::dateFormat); }
 
 void Preferences::setDateFormat(int val) { set(&Data::dateFormat, std::clamp(val, 0, 2)); }
@@ -7251,6 +7256,7 @@ bool Preferences::load(const QString& filePath)
                 m_data->downloadBarMode = std::clamp(mode.as<int>(m_data->downloadBarMode), 0, 2);
             else if (d["showPartProgressDetail"].as<bool>(false)) // was: bool before the 3-way mode
                 m_data->downloadBarMode = 1;
+            m_data->simpleUploadBar = d["simpleUploadBar"].as<bool>(m_data->simpleUploadBar);
             m_data->dateFormat = std::clamp(d["dateFormat"].as<int>(m_data->dateFormat), 0, 2);
             m_data->showActiveDownloadsBold = d["showActiveDownloadsBold"].as<bool>(m_data->showActiveDownloadsBold);
             m_data->showRatesInTitle = d["showRatesInTitle"].as<bool>(m_data->showRatesInTitle);
@@ -9176,6 +9182,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "transferDoubleClick" << YAML::Value << m_data->transferDoubleClick;
     out << YAML::Key << "showDwlPercentage" << YAML::Value << m_data->showDwlPercentage;
     out << YAML::Key << "downloadBarMode" << YAML::Value << m_data->downloadBarMode;
+    out << YAML::Key << "simpleUploadBar" << YAML::Value << m_data->simpleUploadBar;
     out << YAML::Key << "dateFormat" << YAML::Value << m_data->dateFormat;
     out << YAML::Key << "showActiveDownloadsBold" << YAML::Value << m_data->showActiveDownloadsBold;
     out << YAML::Key << "showRatesInTitle" << YAML::Value << m_data->showRatesInTitle;

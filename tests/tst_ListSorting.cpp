@@ -228,6 +228,8 @@ private slots:
     void onQueueColumnsFollowMfc();
     void queueLabelNamesReachableClients();
     void uploadStatusBarFollowsMfc();
+    void simpleUploadBarShowsPeerShare();
+    void simpleBarFollowsSkin();
     void kadContactImageFollowsMfc();
     void kadContactColumnsFollowMfc();
     void kadSearchRowsFollowMfc();
@@ -1757,6 +1759,63 @@ void tst_ListSorting::uploadStatusBarFollowsMfc()
     bar.greyed = false;
     image = render(bar);
     QCOMPARE(image.pixelColor(50, 5), QColor(104, 104, 104));
+}
+
+void tst_ListSorting::simpleUploadBarShowsPeerShare()
+{
+    const auto part = static_cast<int64_t>(PARTSIZE);
+    UpStatusBar bar;
+    QCOMPARE(upStatusPercent(bar), 0.0);
+    bar.fileSize = 2 * part + part / 2;   // short last part
+    bar.parts = QByteArray("\x00\x00\x01", 3);
+    QCOMPARE(upStatusPercent(bar), 20.0);
+    // half of part 0; the range in part 2 is had already
+    bar.sentRanges = {{0, part / 2 - 1}, {2 * part, 2 * part + 99}};
+    QCOMPARE(upStatusPercent(bar), 40.0);
+
+    thePrefs.setDepth3D(0);
+    const auto render = [&bar] {
+        QImage image(300, 16, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        paintSimpleUpStatusBar(painter, image.rect(), QFont(), bar);
+        return image;
+    };
+    // left to right, whichever parts they are
+    QImage image = render();
+    QCOMPARE(image.pixelColor(5, 5), QColor(0, 150, 0));
+    QCOMPARE(image.pixelColor(115, 1), QColor(0, 150, 0));
+    QCOMPARE(image.pixelColor(125, 1), QColor(224, 224, 224));
+    QCOMPARE(image.pixelColor(290, 5), QColor(224, 224, 224));
+
+    thePrefs.setDepth3D(5);
+}
+
+void tst_ListSorting::simpleBarFollowsSkin()
+{
+    thePrefs.setDepth3D(0);
+    const auto undo = qScopeGuard([] {
+        SkinColors::instance().setColors({}, {});
+        thePrefs.setDepth3D(5);
+    });
+    QCOMPARE(simpleBarFill(false), QColor(0, 150, 0));
+    SkinColors::instance().setColors({{QStringLiteral("simplebar"), QColor(200, 0, 0)},
+                                      {QStringLiteral("simplebarbk"), QColor(20, 20, 20)}}, {});
+    QCOMPARE(simpleBarFill(false), QColor(200, 0, 0));
+    QVERIFY(simpleBarFill(true) != simpleBarFill(false));
+    QCOMPARE(simpleBarFill(true).hsvHue(), 0);   // paused: still the skin's red
+
+    QImage image(100, 10, QImage::Format_RGB32);
+    {
+        QPainter painter(&image);
+        paintSimpleBar(painter, image.rect(), 50.0, false);
+    }
+    QCOMPARE(image.pixelColor(10, 5), QColor(200, 0, 0));
+    QCOMPARE(image.pixelColor(90, 5), QColor(20, 20, 20));
+
+    SkinColors::instance().setColors({{QStringLiteral("simplebarpaused"), QColor(1, 2, 3)}}, {});
+    QCOMPARE(simpleBarFill(true), QColor(1, 2, 3));
+    QCOMPARE(simpleBarFill(false), QColor(0, 150, 0));
 }
 
 void tst_ListSorting::kadContactImageFollowsMfc()

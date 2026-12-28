@@ -29,6 +29,7 @@ private slots:
     void cleanup();
     void manyMovesAnswerOnce();
     void anOvertakenFetchStopsAskingForPages();
+    void aFetchHandsOverEachPage();
 
 private:
     QTemporaryDir m_dir;
@@ -104,7 +105,7 @@ void tst_Ed3kKeyMove::anOvertakenFetchStopsAskingForPages()
     QObject context;
     bool wanted = true;
     int done = 0;
-    fetchSharedFileRows(m_ipc.get(), &context, [&](bool, const QCborArray&) { ++done; }, [&] { return wanted; });
+    fetchSharedFileRows(m_ipc.get(), &context, [](const QCborArray&) {}, [&](bool) { ++done; }, [&] { return wanted; });
     QTRY_VERIFY(m_core->count(IpcMsgType::GetSharedFiles) >= 3);
     wanted = false;   // a newer fetch took over
     QTest::qWait(100);
@@ -112,6 +113,36 @@ void tst_Ed3kKeyMove::anOvertakenFetchStopsAskingForPages()
     QTest::qWait(200);
     QCOMPARE(m_core->count(IpcMsgType::GetSharedFiles), asked);
     QCOMPARE(done, 0);
+}
+
+void tst_Ed3kKeyMove::aFetchHandsOverEachPage()
+{
+    int served = 0;
+    m_core->onRequest = [this, &served](const IpcMessage& m) {
+        if (m.type() != IpcMsgType::GetSharedFiles)
+            return;
+        QCborArray page;
+        for (int i = 0; i < 2; ++i)
+            page.append(QCborMap{{QStringLiteral("hash"), QStringLiteral("%1").arg(served * 2 + i, 32, 10, QLatin1Char('0'))}});
+        ++served;
+        m_core->reply(m, QCborMap{{QStringLiteral("files"), page}, {QStringLiteral("more"), served < 3}});
+    };
+    QObject context;
+    QList<qsizetype> pages;
+    QStringList hashes;
+    int done = 0;
+    bool allOk = false;
+    fetchSharedFileRows(m_ipc.get(), &context, [&](const QCborArray& rows) {
+        QCOMPARE(done, 0);
+        pages << rows.size();
+        for (const auto& r : rows)
+            hashes << r.toMap().value(QStringLiteral("hash")).toString();
+    }, [&](bool ok) { ++done; allOk = ok; });
+    QTRY_COMPARE(done, 1);
+    QVERIFY(allOk);
+    QCOMPARE(pages, (QList<qsizetype>{2, 2, 2}));
+    QCOMPARE(hashes.size(), 6);
+    QCOMPARE(hashes.last(), QStringLiteral("%1").arg(5, 32, 10, QLatin1Char('0')));
 }
 
 QTEST_MAIN(tst_Ed3kKeyMove)

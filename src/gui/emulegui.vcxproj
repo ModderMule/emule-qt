@@ -304,6 +304,7 @@
     <ClCompile Include="panels\Ed3kKadPanel.cpp" />
     <ClCompile Include="controls\Ed3kKadModels.cpp" />
     <ClCompile Include="controls\KadSearchesModel.cpp" />
+    <ClCompile Include="controls\ChatFindBar.cpp" />
     <ClCompile Include="controls\LogTextView.cpp" />
     <ClCompile Include="controls\LogWidget.cpp" />
     <ClCompile Include="app\MainWindow.cpp" />
@@ -625,6 +626,7 @@
     <QtMoc Include="panels\Ed3kKadPanel.h" />
     <QtMoc Include="controls\Ed3kKadModels.h" />
     <QtMoc Include="controls\KadSearchesModel.h" />
+    <QtMoc Include="controls\ChatFindBar.h" />
     <QtMoc Include="controls\LogTextView.h" />
     <QtMoc Include="controls\LogWidget.h" />
     <QtMoc Include="app\MainWindow.h" />

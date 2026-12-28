@@ -68,7 +68,7 @@ public:
         Fault = 8,        ///< value: until (Unix); who: the node
     };
     /// What a moderator does (IPC Ed3kRoomModerate).
-    enum class Moderation : int { Admit = 0, Ban = 1, Lift = 2, NewGeneration = 3 };
+    enum class Moderation : int { Admit = 0, Ban = 1, Lift = 2, NewGeneration = 3, BanKeep = 4 };
 
     struct Post {
         ::ed3k::PostId id{};
@@ -232,8 +232,8 @@ public:
     ::ed3k::Result<QString> admit(const ::ed3k::Room& room, const ::ed3k::Key32& member, std::uint64_t until = 0);
     /// Newcomer: takes in an admit text; the room it is for.
     ::ed3k::Result<::ed3k::Room> importAdmit(const QString& text);
-    /// Moderator: bans until (Unix, at most 30 days on); lift() ends a ban.
-    ::ed3k::Result<> ban(const ::ed3k::Room& room, const ::ed3k::Key32& member, std::uint64_t until);
+    /// Moderator: bans until (Unix, at most 30 days on); lift() ends a ban. @p keep: posts made before it stay (§2.3).
+    ::ed3k::Result<> ban(const ::ed3k::Room& room, const ::ed3k::Key32& member, std::uint64_t until, bool keep = false);
     ::ed3k::Result<> lift(const ::ed3k::Room& room, const ::ed3k::Key32& member);
     ::ed3k::Result<std::uint64_t> startGeneration(const ::ed3k::Room& room);
     /// ED3K_ROOM_MEMBER_* bits of @p member now (§2.2, §2.3); 0 when unknown. Read only.

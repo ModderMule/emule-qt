@@ -65,13 +65,15 @@ void UsenetProgressDelegate::paint(QPainter* painter, const QStyleOptionViewItem
         return;
     }
 
-    if (index.data(kUsenetBarCompleteRole).toBool()) {
+    const bool complete = index.data(kUsenetBarCompleteRole).toBool();
+    const double simplePercent = complete ? 100.0 : index.data(kUsenetBarPercentRole).toDouble();
+    const bool simplePaused = !complete && index.data(kUsenetBarPausedRole).toBool();
+    if (useSimpleDownloadBar()) {
+        paintSimpleBar(*painter, bar, simplePercent, simplePaused);
+    } else if (complete) {
         const bool flat = useFlatBar();
         BarShader::fillBarRect(*painter, bar, flat ? QColor(0, 150, 0) : QColor(0, 224, 0), flat,
                                barDepth3D());
-    } else if (useSimpleDownloadBar()) {
-        paintSimpleBar(*painter, bar, index.data(kUsenetBarPercentRole).toDouble(),
-                       index.data(kUsenetBarPausedRole).toBool());
     } else {
         const QByteArray codes = index.data(kUsenetBarRole).toByteArray();
         if (codes.isEmpty()) {
@@ -84,8 +86,13 @@ void UsenetProgressDelegate::paint(QPainter* painter, const QStyleOptionViewItem
         paintProgressStrip(*painter, bar, index.data(kUsenetBarPercentRole).toDouble());
     }
 
-    if (thePrefs.showDwlPercentage())
-        paintPercentText(*painter, bar, opt.font, index.data(Qt::DisplayRole).toString());
+    if (thePrefs.showDwlPercentage()) {
+        const QString text = index.data(Qt::DisplayRole).toString();
+        if (useSimpleDownloadBar())
+            paintSimpleBarText(*painter, bar, opt.font, text, simplePercent, simplePaused);
+        else
+            paintPercentText(*painter, bar, opt.font, text);
+    }
 
     painter->restore();
 }

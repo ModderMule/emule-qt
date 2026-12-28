@@ -110,7 +110,9 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
+#include <vector>
 
 namespace eMule {
 
@@ -1648,12 +1650,17 @@ SharedFileRow sharedRowFromCbor(const QCborMap& m)
     return row;
 }
 
+void appendSharedRows(std::vector<SharedFileRow>& rows, const QCborArray& arr)
+{
+    for (const auto& val : arr)
+        rows.push_back(sharedRowFromCbor(val.toMap()));
+}
+
 std::vector<SharedFileRow> sharedRowsFromCbor(const QCborArray& arr)
 {
     std::vector<SharedFileRow> rows;
     rows.reserve(static_cast<size_t>(arr.size()));
-    for (const auto& val : arr)
-        rows.push_back(sharedRowFromCbor(val.toMap()));
+    appendSharedRows(rows, arr);
     return rows;
 }
 
@@ -1673,7 +1680,10 @@ void SharedFilesPanel::requestSharedFiles()
 
     // A newer request overtakes one still collecting its pages.
     const int fetchId = ++m_listFetchId;
-    fetchSharedFileRows(m_ipc, this, [this, fetchId](bool ok, const QCborArray& arr) {
+    const auto rows = std::make_shared<std::vector<SharedFileRow>>();
+    rows->reserve(static_cast<std::size_t>(m_model->fileCount()));
+    fetchSharedFileRows(m_ipc, this, [rows](const QCborArray& page) { appendSharedRows(*rows, page); },
+                        [this, fetchId, rows](bool ok) {
         if (fetchId != m_listFetchId)
             return;
         if (!ok) {
@@ -1690,7 +1700,9 @@ void SharedFilesPanel::requestSharedFiles()
 
         // Updated in place: the view keeps selection and scroll by itself. Only a
         // fallback to a reset (the first fill, or leaving a browsed directory) drops them.
-        if (m_model->setFiles(sharedRowsFromCbor(arr)))
+        if (rows->capacity() - rows->size() > rows->size() / 8)
+            rows->shrink_to_fit();   // the model keeps this vector
+        if (m_model->setFiles(std::move(*rows)))
             restoreSelection(selection);
         m_haveSnapshot = true;
         // a big share less often: the whole list crosses the link each time

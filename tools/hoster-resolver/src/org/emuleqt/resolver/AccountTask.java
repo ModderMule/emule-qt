@@ -67,7 +67,7 @@ final class AccountTask extends Task {
         CodeAsker.checking(id, host, acc.getUser());
         PuzzleSolver.checking(plugin, id);
         try {
-            final AccountInfo ai = plugin.fetchAccountInfo(acc);
+            final AccountInfo ai = AccountInfos.fetch(plugin, acc);
             final boolean expired = ai != null && ai.isExpired();
             Debrid.adopt(acc, ai);
             m.put("valid", ai != null && !expired);
@@ -125,6 +125,11 @@ final class AccountTask extends Task {
                 } else {
                     Out.error(id, "captcha", PuzzleSolver.outcome(id));
                 }
+                return;
+            }
+            if (e instanceof jd.plugins.AccountUnavailableException && !LoginSolver.needsBrowser(plugin)) {
+                // unusable for a while (a limit, the site busy): says nothing about the login
+                Out.error(id, "unavailable", e.getMessage());
                 return;
             }
             m.put("valid", false);

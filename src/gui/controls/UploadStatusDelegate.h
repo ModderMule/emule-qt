@@ -16,6 +16,12 @@ struct UpStatusBar;
 /// (srchybrid/UploadClient.cpp:53-114). Nothing for a zero file size.
 void paintUpStatusBar(QPainter& painter, const QRect& rect, const UpStatusBar& bar);
 
+/// Share of the file the peer has, 0-100: its parts plus what we sent of the others.
+[[nodiscard]] double upStatusPercent(const UpStatusBar& bar);
+
+/// Display > simple upload bar: one bar filled to upStatusPercent(), the number on it.
+void paintSimpleUpStatusBar(QPainter& painter, const QRect& rect, const QFont& font, const UpStatusBar& bar);
+
 class UploadStatusDelegate : public QStyledItemDelegate {
     Q_OBJECT
 

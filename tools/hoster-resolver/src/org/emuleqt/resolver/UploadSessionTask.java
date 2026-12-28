@@ -72,7 +72,7 @@ final class UploadSessionTask extends Task {
         try {
             final AccountInfo ai;
             try {
-                ai = plugin.fetchAccountInfo(acc);
+                ai = AccountInfos.fetch(plugin, acc);
             } catch (final jd.plugins.PluginException e) {
                 if (e instanceof jd.plugins.CaptchaException || e.getLinkStatus() == jd.plugins.LinkStatus.ERROR_CAPTCHA) {
                     if (cancelled.get()) {
@@ -84,7 +84,8 @@ final class UploadSessionTask extends Task {
                     Out.error(id, "browserLogin", null);
                 } else if (e.getLinkStatus() == jd.plugins.LinkStatus.ERROR_PLUGIN_DEFECT) {
                     Out.error(id, "defect", clip(e.getMessage()));
-                } else if (e.getLinkStatus() == jd.plugins.LinkStatus.ERROR_TEMPORARILY_UNAVAILABLE
+                } else if (e instanceof jd.plugins.AccountUnavailableException
+                        || e.getLinkStatus() == jd.plugins.LinkStatus.ERROR_TEMPORARILY_UNAVAILABLE
                         || e.getLinkStatus() == jd.plugins.LinkStatus.ERROR_HOSTER_TEMPORARILY_UNAVAILABLE) {
                     // host down or busy: says nothing about the login
                     Out.error(id, "unavailable", clip(e.getMessage()));

@@ -45,6 +45,11 @@ url + sha256 + size are ignored by the GUI.
 - toolbar speed graph `[Colors]` keys (not in MFC, each optional, unset = Options background
   choice): `SpeedGraphBk`, `SpeedGraphBorder` (frame + divider), `SpeedGraphGrid`,
   `SpeedGraphFg` (rate text), `SpeedGraphUp`, `SpeedGraphDown`; `r,g,b` or `#rrggbb`
+- simple progress bar `[Colors]` keys (not in MFC, each optional): `SimpleBar` (fill, unset = green),
+  `SimpleBarPaused` (unset = paler `SimpleBar`), `SimpleBarBk` (empty part), `SimpleBarText`
+  (percentage, unset = picked for contrast). Used by Options → Display → "Simple progress bar"
+  (Transfers, Torrents, Usenet), "Simple upload progress bar with percentage" and the hashing
+  list; chunk bars keep their colours
 - `[Icons]` keys: MFC `emule.rc` names (`KADEMLIA`, `STATSGENERIC`, …); icons not in MFC use
   the eMule Qt icon file's base name, each optional, unset = built-in icon:
   `Memory` (statistics Memory branch), `Ed3k`, `Usenet`, `Torrent`, `Hoster`, …
@@ -66,6 +71,7 @@ Memory=icons/memory.ico
 SpeedGraphBk=8,10,32
 SpeedGraphUp=255,40,200
 SpeedGraphDown=0,229,255
+SimpleBar=200,0,0
 ```
 
 ## Publishing

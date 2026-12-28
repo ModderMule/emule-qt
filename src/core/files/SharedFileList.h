@@ -337,7 +337,12 @@ public:
     /// The directories holding an individually-shared file, each once.
     [[nodiscard]] QStringList singleSharedDirs() const;
 
-    [[nodiscard]] bool isSingleSharedKey(const QString& key) const { return m_singleSharedFiles.contains(key); }
+    /// @p key as the list holds it (no second copy to keep); null: not shared one by one.
+    [[nodiscard]] QString singleSharedKey(const QString& key) const
+    {
+        const auto it = m_singleSharedFiles.constFind(key);
+        return it != m_singleSharedFiles.cend() ? it.key() : QString();
+    }
 
     /// Persisted single-shared / excluded path lists (Config/sharedfiles.dat).
     void loadSharedFilesConfig();
@@ -516,6 +521,13 @@ private:
         uint64 size = 0;
         time_t mtime = 0;
     };
+    /// Of a file shared one by one; its path is in m_singleSharedFiles.
+    struct SingleStat {
+        uint64 size = 0;
+        time_t mtime = 0;
+        bool shareable = false;   ///< false: not there or not shareable
+        friend bool operator==(const SingleStat&, const SingleStat&) = default;
+    };
 
     /// What a rescan may ask the disk thread for afterwards.
     struct RescanFollowUps {
@@ -529,8 +541,10 @@ private:
     /// A record matched a file whose date shifted without the file changing.
     void adoptDiskDate(KnownFile* file, time_t onDisk);
     using DirListings = QList<QPair<QString, QList<ListedFile>>>;
-    /// A known file found on disk at @p entry shares from there; false: not added.
-    bool joinKnownFile(KnownFile* file, const DiskEntry& entry);
+    /// A known file found on disk at @p entry (pathKey @p key) shares from there; false: not added.
+    bool joinKnownFile(KnownFile* file, const QString& key, const DiskEntry& entry);
+    /// @p path, or the equal string m_singleSharedFiles holds under @p key: one for both.
+    [[nodiscard]] QString heldPath(const QString& key, const QString& path) const;
     /// Known files of folders listed so far join ahead of the full pass.
     void joinKnownEarly(const DirListings& listings);
     /// Off-thread: @p dirs listed one thread per volume, so a sleeping disk does not
@@ -736,9 +750,9 @@ private:
     QStringList m_recursiveScope;
     bool m_recursiveCapLogged = false;
     ShareDiskWorker* m_diskWorker = nullptr;
-    /// m_singleSharedFiles as last stat'ed off-thread, by path key; nullopt = not
-    /// there or not shareable. A file not stat'ed yet is left as it is.
-    QHash<QString, std::optional<DiskEntry>> m_singleStats;
+    /// m_singleSharedFiles as last stat'ed off-thread, by path key.
+    /// A file not stat'ed yet is left as it is.
+    QHash<QString, SingleStat> m_singleStats;
     /// The listing job still waiting on the disk thread; requests merge into it.
     struct ListRequest {
         bool full = false;

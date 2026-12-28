@@ -38,8 +38,8 @@ void SharedFileOrigins::save()
         return;
     QByteArray out;
     out.reserve(m_order.size() * 35);
-    for (const QByteArray& h : std::as_const(m_order))
-        out += h.toHex() + ' ' + QByteArray::number(m_origins.value(h).toInt()) + '\n';
+    for (const MD4Key& h : std::as_const(m_order))
+        out += QByteArrayView(reinterpret_cast<const char*>(h.data.data()), 16).toByteArray().toHex() + ' ' + QByteArray::number(m_origins.value(h).toInt()) + '\n';
     BackgroundFileWriter::instance().write(m_listPath, std::move(out), {});
 }
 
@@ -53,15 +53,16 @@ bool SharedFileOrigins::add(const QByteArray& hash, Origins origins)
     // all zero: no eD2K hash yet
     if (!origins || hash.size() != 16 || std::ranges::all_of(hash, [](char c) { return c == 0; }))
         return false;
-    const auto it = m_origins.find(hash);
+    const MD4Key key = keyOf(hash);
+    const auto it = m_origins.find(key);
     if (it != m_origins.end()) {
         if ((*it & origins) == origins)
             return false;
         *it |= origins;
         return true;
     }
-    m_origins.insert(hash, origins);
-    m_order.append(hash);
+    m_origins.insert(key, origins);
+    m_order.append(key);
     while (m_order.size() > kMaxEntries)
         m_origins.remove(m_order.takeFirst());
     return true;

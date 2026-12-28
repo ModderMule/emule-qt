@@ -737,6 +737,7 @@ void MainWindow::showOptionsDialog(int page)
     const bool hadSpeedGraph = (m_speedGraph != nullptr);
     const bool hadDwlPercentage = thePrefs.showDwlPercentage();
     const int hadBarMode = thePrefs.downloadBarMode();
+    const bool hadSimpleUploadBar = thePrefs.simpleUploadBar();
     const bool hadActiveBold = thePrefs.showActiveDownloadsBold();
     const int hadDepth3D = thePrefs.depth3D();
     const int hadDateFormat = theUiState.dateFormat();
@@ -750,6 +751,7 @@ void MainWindow::showOptionsDialog(int page)
     // Progress bars and date columns read the prefs at paint; paused rows get no push to repaint them
     if (thePrefs.showDwlPercentage() != hadDwlPercentage
         || thePrefs.downloadBarMode() != hadBarMode
+        || thePrefs.simpleUploadBar() != hadSimpleUploadBar
         || thePrefs.showActiveDownloadsBold() != hadActiveBold
         || thePrefs.depth3D() != hadDepth3D
         || theUiState.dateFormat() != hadDateFormat)

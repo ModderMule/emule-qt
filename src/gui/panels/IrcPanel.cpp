@@ -10,6 +10,7 @@
 #include "app/UiState.h"
 #include "app/SkinColors.h"
 #include "controls/AbstractListView.h"
+#include "controls/ChatFindBar.h"
 #include "controls/LogTextView.h"
 #include "controls/SmileyPicker.h"
 #include "utils/Appearance.h"
@@ -337,6 +338,8 @@ void IrcPanel::onTabChanged(int /*index*/)
     updateNickList();
     updateAttachButton();
     updateSendState();
+    const IrcChannel* active = activeChannel();
+    m_findBar->setView(active ? active->log : nullptr);
 
     // Reset activity color for the newly active tab
     const int idx = m_tabWidget->currentIndex();
@@ -931,6 +934,9 @@ void IrcPanel::setupUi()
     m_tabWidget->setDocumentMode(true);
     m_tabWidget->tabBar()->setExpanding(false);
     rightLayout->addWidget(m_tabWidget, 1);
+    m_findBar = new ChatFindBar(this, rightWidget);
+    rightLayout->addWidget(m_findBar);
+    connect(m_findBar, &ChatFindBar::closed, this, [this] { m_input->setFocus(); });
 
     connect(m_tabWidget, &QTabWidget::currentChanged, this, &IrcPanel::onTabChanged);
     connect(m_tabWidget, &QTabWidget::tabCloseRequested, this, &IrcPanel::onTabCloseRequested);

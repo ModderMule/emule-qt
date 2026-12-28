@@ -420,6 +420,16 @@ void tst_BtShareGuard::landedFiles_followARename()
     LandedFiles again(list);
     again.load();
     QCOMPARE(again.paths(), QStringList{QStringLiteral("/share/new.bin")});
+
+    // several at once, as given and in another form; the rest keeps its order
+    const QString umlaut = QStringLiteral("/in/\u00dcber.bin");
+    again.add({umlaut, QStringLiteral("/in/c.bin"), QStringLiteral("/in/d.bin"), QStringLiteral("/in/e.bin")});
+    again.remove({QStringLiteral("/in/c.bin"), QStringLiteral("/in//sub/../d.bin"), QStringLiteral("/in/none.bin")});
+    QCOMPARE(again.paths(), (QStringList{QStringLiteral("/share/new.bin"), umlaut, QStringLiteral("/in/e.bin")}));
+    QCOMPARE(again.size(), 3);
+    QVERIFY(again.contains(umlaut));
+    again.rename(QStringLiteral("/in/./e.bin"), QStringLiteral("/in/f.bin"));
+    QCOMPARE(again.paths().last(), QStringLiteral("/in/f.bin"));
 }
 
 void tst_BtShareGuard::sharedFileOrigins_keptByHash()

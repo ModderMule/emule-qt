@@ -140,6 +140,7 @@ void DownloadProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIt
     }
 
     const QVariant completing = index.data(DownloadListModel::CompletionPercentRole);
+    const double simplePercent = completing.isValid() ? completing.toDouble() : percent;
     const bool flat = useFlatBar();
     if (isSourceRow) {
         // Parts sit at their real offsets when the parent file's size is known
@@ -157,7 +158,7 @@ void DownloadProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIt
                          fileBar.freqUnit > 0 ? static_cast<uint64_t>(fileBar.freqUnit) : PARTSIZE);
         }
     } else if (useSimpleDownloadBar()) {
-        paintSimpleBar(*painter, barRect, completing.isValid() ? completing.toDouble() : percent, paused);
+        paintSimpleBar(*painter, barRect, simplePercent, paused);
     } else if (const QVariant barData = index.data(DownloadListModel::BarDataRole); barData.isValid()) {
         paintDownloadBar(*painter, barRect, barData.value<DownloadBarData>(), percent, paused,
                          downloadBarMode() == DownloadBarMode::PartDetail);
@@ -183,8 +184,13 @@ void DownloadProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIt
         paintProgressStrip(*painter, barRect, completing.toDouble(), /*track*/ true);
 
     // Percentage text — file rows only, as MFC's DrawFileItem
-    if (!isSourceRow && thePrefs.showDwlPercentage())
-        paintPercentText(*painter, barRect, opt.font, index.data(Qt::DisplayRole).toString());
+    if (!isSourceRow && thePrefs.showDwlPercentage()) {
+        const QString text = index.data(Qt::DisplayRole).toString();
+        if (useSimpleDownloadBar())
+            paintSimpleBarText(*painter, barRect, opt.font, text, simplePercent, paused);
+        else
+            paintPercentText(*painter, barRect, opt.font, text);
+    }
 
     painter->restore();
 }

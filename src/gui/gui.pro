@@ -110,6 +110,7 @@ SOURCES += \
     controls/AccordionSidebar.cpp \
     controls/ActionSidebar.cpp \
     controls/ClientListModel.cpp \
+    controls/ChatFindBar.cpp \
     controls/ForwardingListModel.cpp \
     controls/ContactsGraph.cpp \
     controls/ContentScrollArea.cpp \
@@ -284,6 +285,7 @@ HEADERS += \
     dialogs/FileDetailsMerge.h \
     controls/SortArrowStyle.h \
     controls/ClientListModel.h \
+    controls/ChatFindBar.h \
     controls/ForwardingListModel.h \
     controls/ContactsGraph.h \
     controls/ContentScrollArea.h \

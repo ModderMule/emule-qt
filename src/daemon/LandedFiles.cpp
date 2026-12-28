@@ -3,9 +3,7 @@
 #include "files/SharedFileList.h"
 #include "utils/BackgroundFileWriter.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
+#include <QCryptographicHash>
 
 #include <algorithm>
 
@@ -29,11 +27,11 @@ void LandedFiles::load()
         const QString path = QString::fromUtf8(line).trimmed();
         if (path.isEmpty())
             continue;
-        const QString key = SharedFileList::pathKey(path);
+        const Key key = keyOf(path);
         if (m_keys.contains(key))
             continue;
         m_keys.insert(key);
-        m_paths.append(path);
+        m_paths.append(path.toUtf8());
     }
 }
 
@@ -43,57 +41,71 @@ void LandedFiles::add(const QStringList& paths)
     for (const QString& path : paths) {
         if (path.isEmpty())
             continue;
-        const QString key = SharedFileList::pathKey(path);
+        const Key key = keyOf(path);
         if (m_keys.contains(key))
             continue;
         m_keys.insert(key);
-        m_paths.append(path);
+        m_paths.append(path.toUtf8());
         added = true;
     }
     if (!added)
         return;
     while (m_paths.size() > kMaxEntries)
-        m_keys.remove(SharedFileList::pathKey(m_paths.takeFirst()));
+        m_keys.remove(keyOf(QString::fromUtf8(m_paths.takeFirst())));
     save();
 }
 
 void LandedFiles::remove(const QStringList& paths)
 {
-    bool removed = false;
+    QSet<Key> gone;
+    QSet<QByteArray> exact;
     for (const QString& path : paths) {
-        const QString key = SharedFileList::pathKey(path);
+        const Key key = keyOf(path);
         if (!m_keys.remove(key))
             continue;
-        m_paths.removeIf([&key](const QString& p) { return SharedFileList::pathKey(p) == key; });
-        removed = true;
+        gone.insert(key);
+        exact.insert(path.toUtf8());
     }
-    if (removed)
-        save();
+    if (gone.isEmpty())
+        return;
+    dropPaths(gone, exact);
+    save();
 }
 
 void LandedFiles::rename(const QString& oldPath, const QString& newPath)
 {
     if (newPath.isEmpty() || oldPath == newPath || !contains(oldPath))
         return;
-    const QString oldKey = SharedFileList::pathKey(oldPath);
-    const QString newKey = SharedFileList::pathKey(newPath);
+    const Key oldKey = keyOf(oldPath);
+    const Key newKey = keyOf(newPath);
     m_keys.remove(oldKey);
     const bool listed = m_keys.contains(newKey);
     if (!listed)
         m_keys.insert(newKey);
-    const auto it = std::ranges::find_if(m_paths, [&oldKey](const QString& p) { return SharedFileList::pathKey(p) == oldKey; });
+    auto it = std::ranges::find(m_paths, oldPath.toUtf8());
+    if (it == m_paths.end())   // listed in another case or form
+        it = std::ranges::find_if(m_paths, [&oldKey](const QByteArray& p) { return keyOf(QString::fromUtf8(p)) == oldKey; });
     if (it != m_paths.end()) {
         if (listed)
             m_paths.erase(it);
         else
-            *it = newPath;
+            *it = newPath.toUtf8();
     }
     save();
 }
 
 bool LandedFiles::contains(const QString& filePath) const
 {
-    return !m_keys.isEmpty() && !filePath.isEmpty() && m_keys.contains(SharedFileList::pathKey(filePath));
+    return !m_keys.isEmpty() && !filePath.isEmpty() && m_keys.contains(keyOf(filePath));
+}
+
+QStringList LandedFiles::paths() const
+{
+    QStringList out;
+    out.reserve(m_paths.size());
+    for (const QByteArray& p : m_paths)
+        out.append(QString::fromUtf8(p));
+    return out;
 }
 
 bool LandedFiles::setBlocking(bool on)
@@ -108,13 +120,32 @@ bool LandedFiles::setBlocking(bool on)
 // private
 // ---------------------------------------------------------------------------
 
+LandedFiles::Key LandedFiles::keyOf(const QString& path)
+{
+    const QString folded = SharedFileList::pathKey(path);
+    const QByteArray sum = QCryptographicHash::hash(
+        QByteArrayView(reinterpret_cast<const char*>(folded.constData()), folded.size() * qsizetype(sizeof(QChar))),
+        QCryptographicHash::Md5);
+    Key key;
+    std::memcpy(key.bytes.data(), sum.constData(), key.bytes.size());
+    return key;
+}
+
+void LandedFiles::dropPaths(const QSet<Key>& keys, const QSet<QByteArray>& exact)
+{
+    if (m_paths.removeIf([&exact](const QByteArray& p) { return exact.contains(p); }) >= keys.size())
+        return;
+    // the rest: listed in another case or form
+    m_paths.removeIf([&keys](const QByteArray& p) { return keys.contains(keyOf(QString::fromUtf8(p))); });
+}
+
 void LandedFiles::save() const
 {
     if (m_listPath.isEmpty())
         return;
     QByteArray out;
-    for (const QString& p : m_paths)
-        out += p.toUtf8() + '\n';
+    for (const QByteArray& p : m_paths)
+        out += p + '\n';
     BackgroundFileWriter::instance().write(m_listPath, std::move(out), {});   // off the main thread (report 43)
 }
 

@@ -62,7 +62,8 @@ public:
         const QRect bar = opt.rect.adjusted(2, 2, -2, -2);
         if (bar.width() > 0 && bar.height() > 0) {
             paintSimpleBar(*painter, bar, index.data(kPercentRole).toDouble(), false);
-            paintPercentText(*painter, bar, opt.font, index.data(Qt::DisplayRole).toString());
+            paintSimpleBarText(*painter, bar, opt.font, index.data(Qt::DisplayRole).toString(),
+                               index.data(kPercentRole).toDouble(), false);
         }
         painter->restore();
     }

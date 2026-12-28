@@ -40,6 +40,9 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <memory>
+#include <vector>
+
 namespace eMule {
 
 using Ipc::IpcMessage;
@@ -274,7 +277,22 @@ void Ed3kOwnSetDialog::populateSharedFiles()
 {
     if (!m_ipc || !m_ipc->isConnected())
         return;
-    fetchSharedFileRows(m_ipc, this, [this](bool ok, const QCborArray& rows) {
+    struct Row {
+        QString name;
+        qint64 size = 0;
+        QString path;
+    };
+    const auto rows = std::make_shared<std::vector<Row>>();
+    fetchSharedFileRows(m_ipc, this, [rows](const QCborArray& page) {
+        for (const auto& v : page) {
+            const QCborMap m = v.toMap();
+            // part files are no member (a set lists complete files)
+            if (m.value(QStringLiteral("isPartFile")).toBool())
+                continue;
+            if (const QString path = m.value(QStringLiteral("filePath")).toString(); !path.isEmpty())
+                rows->push_back({m.value(QStringLiteral("fileName")).toString(), m.value(QStringLiteral("fileSize")).toInteger(), path});
+        }
+    }, [this, rows](bool ok) {
         if (!ok)
             return;
         const QSet<QString> pre(m_preselected.cbegin(), m_preselected.cend());
@@ -283,16 +301,9 @@ void Ed3kOwnSetDialog::populateSharedFiles()
         SortHold setHold(m_setTree);
         sharedHold.hold();
         setHold.hold();
-        for (const auto& v : rows) {
-            const QCborMap m = v.toMap();
-            // part files are no member (a set lists complete files)
-            if (m.value(QStringLiteral("isPartFile")).toBool())
-                continue;
-            const QString path = m.value(QStringLiteral("filePath")).toString();
-            if (path.isEmpty())
-                continue;
-            QTreeWidgetItem* item = makeRow(m.value(QStringLiteral("fileName")).toString(), m.value(QStringLiteral("fileSize")).toInteger(), path);
-            if (pre.contains(path))
+        for (const Row& r : *rows) {
+            QTreeWidgetItem* item = makeRow(r.name, r.size, r.path);
+            if (pre.contains(r.path))
                 m_setTree->addTopLevelItem(item);
             else
                 m_sharedTree->addTopLevelItem(item);

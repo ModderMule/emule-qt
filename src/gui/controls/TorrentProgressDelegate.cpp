@@ -61,13 +61,15 @@ void TorrentProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIte
         return;
     }
 
-    if (index.data(kTorrentBarCompleteRole).toBool()) {
+    const bool complete = index.data(kTorrentBarCompleteRole).toBool();
+    const double simplePercent = complete ? 100.0 : index.data(kTorrentBarPercentRole).toDouble();
+    const bool simplePaused = !complete && index.data(kTorrentBarPausedRole).toBool();
+    if (useSimpleDownloadBar()) {
+        paintSimpleBar(*painter, bar, simplePercent, simplePaused);
+    } else if (complete) {
         const bool flat = useFlatBar();
         BarShader::fillBarRect(*painter, bar, flat ? QColor(0, 150, 0) : QColor(0, 224, 0), flat,
                                barDepth3D());
-    } else if (useSimpleDownloadBar()) {
-        paintSimpleBar(*painter, bar, index.data(kTorrentBarPercentRole).toDouble(),
-                       index.data(kTorrentBarPausedRole).toBool());
     } else {
         const QByteArray map = index.data(kTorrentBarRole).toByteArray();
         const bool paused = index.data(kTorrentBarPausedRole).toBool();
@@ -86,8 +88,13 @@ void TorrentProgressDelegate::paint(QPainter* painter, const QStyleOptionViewIte
         paintProgressStrip(*painter, bar, index.data(kTorrentBarPercentRole).toDouble());
     }
 
-    if (showsPercent())
-        paintPercentText(*painter, bar, opt.font, index.data(Qt::DisplayRole).toString());
+    if (showsPercent()) {
+        const QString text = index.data(Qt::DisplayRole).toString();
+        if (useSimpleDownloadBar())
+            paintSimpleBarText(*painter, bar, opt.font, text, simplePercent, simplePaused);
+        else
+            paintPercentText(*painter, bar, opt.font, text);
+    }
 
     painter->restore();
 }
