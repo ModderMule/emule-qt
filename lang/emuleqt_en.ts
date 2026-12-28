@@ -202,13 +202,23 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+67"/>
-        <source>We are a relay (buddy) for this firewalled node</source>
+        <location line="+73"/>
+        <source>We are a relay (buddy) for this node</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
         <source>We are the buddy of this firewalled client</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over IPv4 and IPv6</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

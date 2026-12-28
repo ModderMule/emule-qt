@@ -178,11 +178,16 @@
         <translation>スキップ (ファイルは匿名キーの下にあります。%1 は オプション › ed3k › 拡張 › Kad 公開 でオフです)</translation>
     </message>
     <message>
+        <location line="+83"/>
+        <source>We are a relay (buddy) for this node</source>
+        <translation>このノードのリレー (バディ) を務めています</translation>
+    </message>
+    <message>
         <source>Skipped (%1 is not anonymous; the file is under the anonymous key)</source>
         <translation type="vanished">スキップ (%1 は匿名ではありません。ファイルは匿名キーの下にあります)</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-81"/>
         <source>Skipped</source>
         <translation>スキップ</translation>
     </message>
@@ -207,14 +212,23 @@
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="+67"/>
         <source>We are a relay (buddy) for this firewalled node</source>
-        <translation>このファイアウォール内ノードのリレー (バディ) を務めています</translation>
+        <translation type="vanished">このファイアウォール内ノードのリレー (バディ) を務めています</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+74"/>
         <source>We are the buddy of this firewalled client</source>
         <translation>このファイアウォール内クライアントのバディを務めています</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over %1</source>
+        <translation>%1 でこのノードのリレー (バディ) を務めています</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over IPv4 and IPv6</source>
+        <translation>IPv4 と IPv6 でこのノードのリレー (バディ) を務めています</translation>
     </message>
     <message>
         <location line="+2"/>

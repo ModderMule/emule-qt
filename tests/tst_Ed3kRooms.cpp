@@ -361,9 +361,17 @@ void tst_Ed3kRooms::openRoomByLinkPostsBothWays()
     getPosts.append(hexOf(*room));
     const QCborArray all = ask(&rb, getPosts).fieldArray(1);
     QVERIFY(all.size() >= 2);
-    // only those sent from then on (the phone's unread counts)
-    getPosts.append(all.last().toMap().value(QStringLiteral("sent")).toInteger() + 1);
-    QVERIFY(ask(&rb, getPosts).fieldArray(1).isEmpty());
+    // only those sent from then on (the phone's unread counts). The posts come in order of arrival,
+    // each member's clock has its own shift: the last one isn't always the latest `sent`
+    qint64 latest = 0;
+    for (const auto& p : all)
+        latest = std::max(latest, p.toMap().value(QStringLiteral("sent")).toInteger());
+    getPosts.append(latest);
+    QVERIFY(!ask(&rb, getPosts).fieldArray(1).isEmpty());
+    IpcMessage getNewer(IpcMsgType::GetEd3kRoomPosts, 10);
+    getNewer.append(hexOf(*room));
+    getNewer.append(latest + 1);
+    QVERIFY(ask(&rb, getNewer).fieldArray(1).isEmpty());
 
     // a new nick: in the list at once; the others take it with the next presence, as one
     // presence a minute is the rate (§4.4: the one sent right after the join's is dropped)
@@ -394,6 +402,7 @@ void tst_Ed3kRooms::closedRoomAdmitRoundTrip()
     QVERIFY(made.fieldBool(0));
     const QString link = made.fieldMap(1).value(QStringLiteral("link")).toString();
     QVERIFY(link.contains(QLatin1String("&s=")));   // closed implies private
+    QVERIFY(eMule::RoomIdentity::sealedFromGateway(link));
     const auto room = Ed3kRooms::roomFrom(made.fieldMap(1).value(QStringLiteral("room")).toString());
     QVERIFY(room && ra.find(*room)->closed && ra.find(*room)->isPrivate);
 
@@ -1433,6 +1442,7 @@ void tst_Ed3kRooms::privateChatByInvite()
     const auto chat = Ed3kRooms::roomFrom(r.fieldMap(1).value(QStringLiteral("room")).toString());
     QVERIFY(chat && *chat != *room);
     QVERIFY(ra.find(*chat)->isPrivate && ra.find(*chat)->owner);
+    QVERIFY(eMule::RoomIdentity::sealedFromGateway(ra.find(*chat)->link) && !eMule::RoomIdentity::sealedFromGateway(ra.find(*room)->link));
     QVERIFY(rowOf(ra, *chat).value(QStringLiteral("privateChat")).toBool());
     QVERIFY(rowOf(ra, *chat).value(QStringLiteral("private")).toBool());
     // the same member again: the same room

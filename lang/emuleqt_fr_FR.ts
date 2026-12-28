@@ -181,11 +181,16 @@
         <translation>Ignoré (le fichier est sous la clé anonyme ; %1 est désactivé dans Options › ed3k › Avancé › Publication Kad)</translation>
     </message>
     <message>
+        <location line="+83"/>
+        <source>We are a relay (buddy) for this node</source>
+        <translation>Nous sommes le relais (buddy) de ce nœud</translation>
+    </message>
+    <message>
         <source>Skipped (%1 is not anonymous; the file is under the anonymous key)</source>
         <translation type="vanished">Ignoré (%1 n&apos;est pas anonyme ; le fichier est sous la clé anonyme)</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-81"/>
         <source>Skipped</source>
         <translation>Ignoré</translation>
     </message>
@@ -210,14 +215,23 @@
         <translation>%1 : %2</translation>
     </message>
     <message>
-        <location line="+67"/>
         <source>We are a relay (buddy) for this firewalled node</source>
-        <translation>Nous sommes le relais (buddy) de ce nœud derrière un pare-feu</translation>
+        <translation type="vanished">Nous sommes le relais (buddy) de ce nœud derrière un pare-feu</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+74"/>
         <source>We are the buddy of this firewalled client</source>
         <translation>Nous sommes le buddy de ce client derrière un pare-feu</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over %1</source>
+        <translation>Nous sommes le relais (buddy) de ce nœud en %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over IPv4 and IPv6</source>
+        <translation>Nous sommes le relais (buddy) de ce nœud en IPv4 et IPv6</translation>
     </message>
     <message>
         <location line="+2"/>

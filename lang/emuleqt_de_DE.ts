@@ -181,11 +181,16 @@
         <translation>Übersprungen (die Datei liegt unter dem anonymen Schlüssel; %1 ist unter Optionen › ed3k › Erweitert › Kad-Veröffentlichung aus)</translation>
     </message>
     <message>
+        <location line="+83"/>
+        <source>We are a relay (buddy) for this node</source>
+        <translation>Wir sind Relay (Buddy) für diesen Knoten</translation>
+    </message>
+    <message>
         <source>Skipped (%1 is not anonymous; the file is under the anonymous key)</source>
         <translation type="vanished">Übersprungen (%1 ist nicht anonym; die Datei liegt unter dem anonymen Schlüssel)</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-81"/>
         <source>Skipped</source>
         <translation>Übersprungen</translation>
     </message>
@@ -210,14 +215,23 @@
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="+67"/>
         <source>We are a relay (buddy) for this firewalled node</source>
-        <translation>Wir sind Relay (Buddy) für diesen Knoten hinter einer Firewall</translation>
+        <translation type="vanished">Wir sind Relay (Buddy) für diesen Knoten hinter einer Firewall</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+74"/>
         <source>We are the buddy of this firewalled client</source>
         <translation>Wir sind der Buddy dieses Clients hinter einer Firewall</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over %1</source>
+        <translation>Wir sind Relay (Buddy) für diesen Knoten über %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over IPv4 and IPv6</source>
+        <translation>Wir sind Relay (Buddy) für diesen Knoten über IPv4 und IPv6</translation>
     </message>
     <message>
         <location line="+2"/>

@@ -21,6 +21,9 @@ struct RoomIdentity {
     QByteArray admit;   ///< RoomItem of a closed or moderated room's admit, empty: none known
 
     [[nodiscard]] bool isPrivate() const;   ///< the link has a secret
+    /// The room of @p link was made so that a room gateway can't read its posts (`s` of the
+    /// second form: 0x02 + 32 bytes); false: an older private room, or a public one
+    [[nodiscard]] static bool sealedFromGateway(const QString& link);
     [[nodiscard]] bool isValid() const;
     /// base64url of a CBOR array, no padding; empty when not valid
     [[nodiscard]] QString toCode() const;

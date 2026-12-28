@@ -9,6 +9,7 @@
 #include "prefs/Preferences.h"
 #include "protocol/ED2KLink.h"
 #include "utils/Log.h"
+#include "utils/RoomIdentity.h"
 
 #include <QCborArray>
 #include <QCborMap>
@@ -750,11 +751,12 @@ ffi::Result<ffi::Room> Ed3kRooms::startPrivateChat(const ffi::Room& room, const 
     const auto present = r->present.find(member);
     if (member == r->memberKey || present == r->present.end() || !r->invitable.contains(member))
         return std::unexpected(ffi::Error::Denied);
-    // a chat with this member exists: no second room
+    // a chat with this member exists: no second room, unless a gateway could read the old one
+    // ToDo: drop the sealedFromGateway check with the old rooms, by February 2027
     const QString from = roomHex(room);
     const QString peer = keyText(member);
     for (const auto& [chat, c] : m_rooms) {
-        if (c.chatPeer != peer || c.chatFrom != from)
+        if (c.chatPeer != peer || c.chatFrom != from || !RoomIdentity::sealedFromGateway(c.link))
             continue;
         // the other is not there (declined, lost, left): invited again; Busy within 10 min is fine
         if (c.owner && c.present.size() < 2) {

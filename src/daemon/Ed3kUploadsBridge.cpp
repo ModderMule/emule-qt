@@ -86,14 +86,23 @@ ed3k::Ed3kBuddies buddies()
     return cached;
 }
 
-/// "served" (we relay for it), "ours" (we are reached through it); else empty. Node key only:
+/// "served" (we relay for it; "served4" / "served6" / "served46": over which family), "ours" (we are reached through it); else empty. Node key only:
 /// an anonymous row is no known node.
 QString buddyOf(::ed3k::KeyKind key, const QString& node)
 {
     if (key == ::ed3k::KeyKind::Anon)
         return {};
     const auto& b = buddies();
-    return b.served.contains(node) ? QStringLiteral("served") : b.ours.contains(node) ? QStringLiteral("ours") : QString();
+    if (b.served.contains(node)) {
+        const quint8 over = b.servedOver.value(node);
+        QString token = QStringLiteral("served");
+        if (over & ed3k::Ed3kBuddies::kV4)
+            token += u'4';
+        if (over & ed3k::Ed3kBuddies::kV6)
+            token += u'6';
+        return token;
+    }
+    return b.ours.contains(node) ? QStringLiteral("ours") : QString();
 }
 
 QCborMap rowToCbor(const ed3k::Ed3kUploads::Row& r, qint64 nowMs)

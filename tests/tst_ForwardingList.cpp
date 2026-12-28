@@ -118,6 +118,12 @@ void tst_ForwardingList::buddyIsASecondIcon()
 {
     CountryFlags::setSettings(false);
     QCOMPARE(buddyRoleOf(u"served"_s), BuddyRole::Served);
+    QCOMPARE(buddyRoleOf(u"served4"_s), BuddyRole::ServedV4);
+    QCOMPARE(buddyRoleOf(u"served6"_s), BuddyRole::ServedV6);
+    QCOMPARE(buddyRoleOf(u"served46"_s), BuddyRole::ServedBoth);
+    QVERIFY(buddyText(BuddyRole::ServedV4, true).endsWith(u"over IPv4"_s));
+    QVERIFY(buddyText(BuddyRole::ServedV6, true).endsWith(u"over IPv6"_s));
+    QVERIFY(buddyText(BuddyRole::ServedBoth, true).endsWith(u"over IPv4 and IPv6"_s));
     QCOMPARE(buddyRoleOf(u"ours"_s), BuddyRole::Ours);
     QCOMPARE(buddyRoleOf({}), BuddyRole::None);
     const QIcon base = ed3kClientIcon();

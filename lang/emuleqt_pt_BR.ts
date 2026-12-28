@@ -181,11 +181,16 @@
         <translation>Ignorado (o arquivo está sob a chave anônima; %1 está desligado em Opções › ed3k › Avançado › Publicação no Kad)</translation>
     </message>
     <message>
+        <location line="+83"/>
+        <source>We are a relay (buddy) for this node</source>
+        <translation>Somos o relé (buddy) deste nó</translation>
+    </message>
+    <message>
         <source>Skipped (%1 is not anonymous; the file is under the anonymous key)</source>
         <translation type="vanished">Ignorado (%1 não é anônimo; o arquivo está sob a chave anônima)</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-81"/>
         <source>Skipped</source>
         <translation>Ignorado</translation>
     </message>
@@ -210,14 +215,23 @@
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="+67"/>
         <source>We are a relay (buddy) for this firewalled node</source>
-        <translation>Somos o relé (buddy) deste nó atrás de firewall</translation>
+        <translation type="vanished">Somos o relé (buddy) deste nó atrás de firewall</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+74"/>
         <source>We are the buddy of this firewalled client</source>
         <translation>Somos o buddy deste cliente atrás de firewall</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over %1</source>
+        <translation>Somos o relé (buddy) deste nó por %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over IPv4 and IPv6</source>
+        <translation>Somos o relé (buddy) deste nó por IPv4 e IPv6</translation>
     </message>
     <message>
         <location line="+2"/>

@@ -178,11 +178,16 @@
         <translation>건너뜀 (파일이 익명 키 아래에 있음; %1은(는) 옵션 › ed3k › 확장 › Kad 게시에서 꺼져 있음)</translation>
     </message>
     <message>
+        <location line="+83"/>
+        <source>We are a relay (buddy) for this node</source>
+        <translation>이 노드를 위한 릴레이(버디)입니다</translation>
+    </message>
+    <message>
         <source>Skipped (%1 is not anonymous; the file is under the anonymous key)</source>
         <translation type="vanished">건너뜀 (%1은(는) 익명이 아닙니다. 파일이 익명 키 아래에 있습니다)</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-81"/>
         <source>Skipped</source>
         <translation>건너뜀</translation>
     </message>
@@ -207,14 +212,23 @@
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="+67"/>
         <source>We are a relay (buddy) for this firewalled node</source>
-        <translation>방화벽 뒤의 이 노드를 위한 릴레이(버디)입니다</translation>
+        <translation type="vanished">방화벽 뒤의 이 노드를 위한 릴레이(버디)입니다</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+74"/>
         <source>We are the buddy of this firewalled client</source>
         <translation>방화벽 뒤의 이 클라이언트의 버디입니다</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over %1</source>
+        <translation>이 노드를 위한 릴레이(버디)입니다 (%1)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over IPv4 and IPv6</source>
+        <translation>이 노드를 위한 릴레이(버디)입니다 (IPv4 및 IPv6)</translation>
     </message>
     <message>
         <location line="+2"/>

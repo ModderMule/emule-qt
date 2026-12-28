@@ -161,7 +161,9 @@ struct Ed3kStatus {
 
 /// Relay partners of the node key (§9.4, eMule's buddies), node IDs in hex.
 struct Ed3kBuddies {
-    QHash<QString, QString> served;   ///< leaves we relay for → "ip:port"
+    static constexpr quint8 kV4 = 1, kV6 = 2;
+    QHash<QString, QString> served;   ///< nodes we relay for → "ip:port"
+    QHash<QString, quint8> servedOver; ///< their reservation's connections: kV4 | kV6, 0 = unknown
     QHash<QString, QString> ours;     ///< relays we are reached through → "ip:port"
 };
 

@@ -555,8 +555,15 @@ Ed3kBuddies Ed3kSession::buddies() const
     if (!m_engine)
         return b;
     if (const auto leaves = m_engine->relaysServed())
-        for (const auto& l : *leaves)
-            b.served.insert(hex(l.id), endpointText(ffi::Address::from(l.addr)));
+        for (const auto& l : *leaves) {
+            const auto addr = ffi::Address::from(l.addr);
+            b.served.insert(hex(l.id), endpointText(addr));
+            // one connection per family at most: two = both
+            b.servedOver.insert(hex(l.id), l.conns > 1      ? quint8(Ed3kBuddies::kV4 | Ed3kBuddies::kV6)
+                                           : addr.port == 0 ? quint8(0)
+                                           : addr.isV4()    ? Ed3kBuddies::kV4
+                                                            : Ed3kBuddies::kV6);
+        }
     const auto add = [&b](const QStringList& ids, const QStringList& addrs) {
         for (qsizetype i = 0; i < ids.size(); ++i)
             b.ours.insert(ids.at(i), addrs.value(i));

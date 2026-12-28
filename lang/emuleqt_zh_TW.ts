@@ -178,11 +178,16 @@
         <translation>已略過（檔案在匿名金鑰下；%1 在 選項 › ed3k › 延伸 › Kad 發佈 中已關閉）</translation>
     </message>
     <message>
+        <location line="+83"/>
+        <source>We are a relay (buddy) for this node</source>
+        <translation>我們是此節點的中繼（夥伴）</translation>
+    </message>
+    <message>
         <source>Skipped (%1 is not anonymous; the file is under the anonymous key)</source>
         <translation type="vanished">已略過（%1 不是匿名的；該檔案在匿名金鑰下）</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-81"/>
         <source>Skipped</source>
         <translation>已略過</translation>
     </message>
@@ -207,14 +212,23 @@
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location line="+67"/>
         <source>We are a relay (buddy) for this firewalled node</source>
-        <translation>我們是此防火牆後節點的中繼（夥伴）</translation>
+        <translation type="vanished">我們是此防火牆後節點的中繼（夥伴）</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+74"/>
         <source>We are the buddy of this firewalled client</source>
         <translation>我們是此防火牆後用戶端的夥伴</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over %1</source>
+        <translation>我們透過 %1 擔任此節點的中繼（夥伴）</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over IPv4 and IPv6</source>
+        <translation>我們透過 IPv4 和 IPv6 擔任此節點的中繼（夥伴）</translation>
     </message>
     <message>
         <location line="+2"/>

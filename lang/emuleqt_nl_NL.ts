@@ -181,11 +181,16 @@
         <translation>Overgeslagen (het bestand staat onder de anonieme sleutel; %1 staat uit onder Opties › ed3k › Uitgebreid › Kad-publicatie)</translation>
     </message>
     <message>
+        <location line="+83"/>
+        <source>We are a relay (buddy) for this node</source>
+        <translation>Wij zijn relay (buddy) voor deze node</translation>
+    </message>
+    <message>
         <source>Skipped (%1 is not anonymous; the file is under the anonymous key)</source>
         <translation type="vanished">Overgeslagen (%1 is niet anoniem; het bestand valt onder de anonieme sleutel)</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-81"/>
         <source>Skipped</source>
         <translation>Overgeslagen</translation>
     </message>
@@ -210,14 +215,23 @@
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="+67"/>
         <source>We are a relay (buddy) for this firewalled node</source>
-        <translation>Wij zijn relay (buddy) voor deze node achter een firewall</translation>
+        <translation type="vanished">Wij zijn relay (buddy) voor deze node achter een firewall</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+74"/>
         <source>We are the buddy of this firewalled client</source>
         <translation>Wij zijn de buddy van deze client achter een firewall</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over %1</source>
+        <translation>Wij zijn relay (buddy) voor deze node via %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over IPv4 and IPv6</source>
+        <translation>Wij zijn relay (buddy) voor deze node via IPv4 en IPv6</translation>
     </message>
     <message>
         <location line="+2"/>

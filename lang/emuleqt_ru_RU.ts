@@ -184,11 +184,16 @@
         <translation>Пропущено (файл под анонимным ключом; %1 выключено в Настройки › ed3k › Расширенные › Публикация в Kad)</translation>
     </message>
     <message>
+        <location line="+83"/>
+        <source>We are a relay (buddy) for this node</source>
+        <translation>Мы — ретранслятор (бадди) для этого узла</translation>
+    </message>
+    <message>
         <source>Skipped (%1 is not anonymous; the file is under the anonymous key)</source>
         <translation type="vanished">Пропущено (%1 не анонимна; файл находится под анонимным ключом)</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-81"/>
         <source>Skipped</source>
         <translation>Пропущен</translation>
     </message>
@@ -213,14 +218,23 @@
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="+67"/>
         <source>We are a relay (buddy) for this firewalled node</source>
-        <translation>Мы — ретранслятор (бадди) для этого узла за брандмауэром</translation>
+        <translation type="vanished">Мы — ретранслятор (бадди) для этого узла за брандмауэром</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+74"/>
         <source>We are the buddy of this firewalled client</source>
         <translation>Мы — бадди этого клиента за брандмауэром</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over %1</source>
+        <translation>Мы — ретранслятор (бадди) для этого узла по %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>We are a relay (buddy) for this node over IPv4 and IPv6</source>
+        <translation>Мы — ретранслятор (бадди) для этого узла по IPv4 и IPv6</translation>
     </message>
     <message>
         <location line="+2"/>

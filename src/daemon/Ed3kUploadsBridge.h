@@ -58,7 +58,7 @@ void appendRows(QCborArray& uploading, QCborArray& waiting, bool withWaiting = t
 void appendDownloading(QCborArray& out);
 
 /// GetKnownClients: every ed3k node of the upload queue, the download sources of every join and
-/// the relay partners (§9.4), one client map per (key, node). `buddy` "served" (we relay for it)
+/// the relay partners (§9.4), one client map per (key, node). `buddy` "served[4][6]" (we relay for it, over IPv4 / IPv6)
 /// / "ours" (it relays for us); every other ed3k row has it too.
 void appendKnown(QCborArray& clients);
 
