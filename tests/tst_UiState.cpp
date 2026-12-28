@@ -29,6 +29,7 @@ private slots:
 
     void roundTrip_searchAndTransferKeys();
     void closedRoomTabs_roundTrip();
+    void closedSidebars_roundTripAndLegacy();
     void fallbacks_whenNeverSaved();
     void language_roundTripAndFallback();
     void dateFormat_roundTripAndModes();
@@ -60,6 +61,34 @@ void tst_UiState::initTestCase()
     // Same code path on every OS, and never the real plist / registry / ~/.config
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_legacyDir.path());
+}
+
+void tst_UiState::closedSidebars_roundTripAndLegacy()
+{
+    QTemporaryDir cfg;
+    {
+        UiState s;
+        s.load(cfg.path());
+        QVERIFY(!s.sidebarClosed(QStringLiteral("torrents")));
+        s.setSidebarClosed(QStringLiteral("torrents"), true);
+        s.save();
+    }
+    {
+        UiState r;
+        r.load(cfg.path());
+        QVERIFY(r.sidebarClosed(QStringLiteral("torrents")));
+        QVERIFY(!r.sidebarClosed(QStringLiteral("transfers")));
+    }
+    // the key of the time only Transfers had one
+    QTemporaryDir old;
+    QFile f(old.filePath(QStringLiteral("uistate.yml")));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("showDownloadToolbar: false\n");
+    f.close();
+    UiState r;
+    r.load(old.path());
+    QVERIFY(r.sidebarClosed(QStringLiteral("transfers")));
+    QVERIFY(!r.sidebarClosed(QStringLiteral("torrents")));
 }
 
 void tst_UiState::roundTrip_searchAndTransferKeys()

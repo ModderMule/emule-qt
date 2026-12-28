@@ -418,6 +418,13 @@ void CategoryTabBar::fillAssignMenu(QMenu* menu, const std::function<void(int ca
         menu->addAction(QString(names.at(i)).replace(u'&', QStringLiteral("&&")), this, [assign, i] { assign(i); });
 }
 
+void CategoryTabBar::popupAssignMenu(const std::function<void(int category)>& assign)
+{
+    QMenu menu(this);
+    fillAssignMenu(&menu, assign);
+    menu.exec(QCursor::pos());
+}
+
 void CategoryTabBar::showCategoryMenu(int tabIndex, const QPoint& globalPos)
 {
     const int index = tabIndex >= 0 ? tabIndex : 0;

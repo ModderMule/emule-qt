@@ -403,7 +403,8 @@ and no file). Running crawls are not saved; a check running at exit loads as unk
   `linkGrabber`, `grabAll`, `deepCrawl`; a change of the three switches pushes the status.
 - GUI: `LinkGrabberPanel` (tab of `HosterPanel`): package rows *name (n)* with size, hosters and
   online/offline counts, link rows with check box, size, hoster, status dot, URL; *Download folder* column (hidden by default). Enter = start
-  selection, Del, F2 = rename, Ctrl+C/V; *Start All*, *Clear*.
+  selection, Del, F2 = rename, Ctrl+C/V; *Start All*, *Clear* in the sidebar
+  (`ActionSidebar`; every Hoster tab has one, as Transfers, Torrents and Usenet).
 
 Deep crawl (*Add Links › Deep crawl*): the sidecar's `expand` with `deep: true` runs
 `LinkCrawler.crawl(url, null, true)`: a page no plugin takes is loaded and every link on it is

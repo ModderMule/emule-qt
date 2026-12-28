@@ -79,6 +79,9 @@
     <ClCompile Include="controls\AccordionSidebar.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="controls\ActionSidebar.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="controls\ContentScrollArea.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1039,6 +1042,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\AccordionSidebar.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="controls\ActionSidebar.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\ContentScrollArea.h">

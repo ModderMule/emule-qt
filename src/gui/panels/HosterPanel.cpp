@@ -12,6 +12,7 @@
 
 #include "app/IpcClient.h"
 #include "app/UiState.h"
+#include "controls/ActionSidebar.h"
 #include "controls/CategoryTabBar.h"
 #include "controls/FilterEdit.h"
 #include "prefs/CategoryView.h"
@@ -465,8 +466,15 @@ HosterPanel::HosterPanel(QWidget* parent)
                                                : tr("Link Grabber (%1)").arg(packages));
     });
 
-    auto* layout = new QVBoxLayout(page);
+    // sidebar left of the list, as on Transfers; the other tabs have their own
+    auto* pageRow = new QHBoxLayout(page);
+    pageRow->setContentsMargins(0, 0, 0, 0);
+    pageRow->setSpacing(0);
+    createSidebar();
+    pageRow->addWidget(m_sidebar);
+    auto* layout = new QVBoxLayout;
     layout->setContentsMargins(4, 4, 4, 4);
+    pageRow->addLayout(layout, 1);
 
     auto* bar = new QHBoxLayout;
     auto* title = new QLabel(tr("Hoster downloads"), this);
@@ -602,19 +610,13 @@ HosterPanel::HosterPanel(QWidget* parent)
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, [this] {
         m_proxyNote.clear();
         updateProxyFeedback();
+        updateActions();
     });
 
     // the Transfer list's keys
     ListKeyHandlers keys;
     keys.activate = [this](const QModelIndex& index) { openRow(m_tree->itemFromIndex(index)); };
-    keys.remove = [this] {
-        const int n = int(selectedIds().size());
-        if (n > 0
-            && QMessageBox::question(this, tr("Remove"), tr("Remove %n download(s) from the list?", nullptr, n),
-                                     QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-                   == QMessageBox::Yes)
-            act(QStringLiteral("remove"));
-    };
+    keys.remove = [this] { removeSelected(); };
     keys.pause = [this] { act(QStringLiteral("pause")); };
     keys.resume = [this] { act(QStringLiteral("resume")); };
     keys.copy = [this] { copyLinks(); };
@@ -626,6 +628,8 @@ HosterPanel::HosterPanel(QWidget* parent)
     keys.expandKeys = true;
     keys.escapeDeselects = true;
     bindListKeys(m_tree, std::move(keys));
+    m_sidebar->addFind(m_tree);
+    updateActions();
 #ifdef EMULE_HAVE_HOSTER_UPLOAD
     // Uploads: only in builds with hoster uploads; made last, the Downloads list stays the first child
     m_uploads = new HosterUploadsPanel(this);
@@ -645,6 +649,7 @@ void HosterPanel::setStreamToken(const QString& token)
 {
     m_streamToken = token;
     m_categoryTabBar->setStreamToken(token);   // Open Incoming Folder against a remote core
+    updateActions();
 }
 
 void HosterPanel::setIpcClient(IpcClient* ipc)
@@ -1009,6 +1014,7 @@ void HosterPanel::refresh()
         m_bulkFill = false;
         updateProxyFeedback();
         updateFilterCounts();
+        updateActions();
         applyStatus(QCborMap{{QStringLiteral("hoster"), res.value(QStringLiteral("status"))}});
     });
 }
@@ -1403,18 +1409,10 @@ void HosterPanel::showContextMenu(const QPoint& pos)
 {
     const QList<qint64> ids = selectedIds();
     QMenu menu(this);
-    // a video or audio file, not packed: the player streams it as it downloads; a package
-    // plays its main video
     const QList<QTreeWidgetItem*> selection = m_tree->selectedItems();
+    const RowActions can = rowActions(ids);
+    const qint64 previewId = can.previewId;
     const bool onePackage = selection.size() == 1 && selection.first()->data(ColName, kItemIdRole).toLongLong() == 0;
-    qint64 previewId = 0;
-    if (onePackage) {
-        previewId = mainVideoOf(ids);
-    } else if (ids.size() == 1) {
-        const QCborMap it = m_items.value(ids.first());
-        if (previewable(it) && isPlayableMedia(it.value(QStringLiteral("name")).toString()))
-            previewId = ids.first();
-    }
     menu.setToolTipsVisible(true);   // a package's: which file plays
     QAction* preview = menu.addAction(menuIcon("Preview.ico"), tr("Pre&view"));
     preview->setEnabled(previewId != 0 && !m_streamToken.isEmpty());
@@ -1516,27 +1514,8 @@ void HosterPanel::showContextMenu(const QPoint& pos)
     paste->setEnabled(!pasted.isEmpty() && m_ipc && m_ipc->isConnected());
     for (QAction* a : {pause, resume, remove, del, copy, folder})
         a->setEnabled(!ids.isEmpty());
-    // the folder of the first complete one; a package's is its own folder
-    QString folderDir;
-    QString folderNeeds;
-    for (const qint64 id : ids) {
-        const QCborMap it = m_items.value(id);
-        if (it.value(QStringLiteral("state")).toInteger() == kStateComplete
-            && !it.value(QStringLiteral("file")).toString().isEmpty()) {
-            folderDir = folderOf(it);
-            folderNeeds = openTargetOf(it);
-            break;
-        }
-    }
-    folder->setEnabled(!folderDir.isEmpty());
-    // Waiting, Gone, Needs you, No resolver, Failed; a failed extraction; a folder (its links replace it)
-    retry->setEnabled(std::ranges::any_of(ids, [this](qint64 id) {
-        const QCborMap it = m_items.value(id);
-        const auto s = it.value(QStringLiteral("state")).toInteger();
-        const auto r = it.value(QStringLiteral("reason")).toInteger();
-        return s == 4 || s >= 9
-            || (s == kStateComplete && (r == kReasonUnpackFailed || r == kReasonUnpackPassword || r == kReasonFolder));
-    }));
+    folder->setEnabled(!can.folderDir.isEmpty());
+    retry->setEnabled(can.retry);
     // an encrypted set, or a failed one (some tools say only "cannot open"); all selected
     QList<qint64> passwordIds;
     for (const qint64 id : ids) {
@@ -1547,17 +1526,13 @@ void HosterPanel::showContextMenu(const QPoint& pos)
             passwordIds << id;
     }
     password->setEnabled(!passwordIds.isEmpty());
-    // only what one of the selected can do: pause a running one, resume a paused or failed one
-    const auto stateOf = [this](qint64 id) { return m_items.value(id).value(QStringLiteral("state")).toInteger(); };
-    pause->setEnabled(std::ranges::any_of(ids, [&](qint64 id) { return stateOf(id) < kStatePaused; }));
-    resume->setEnabled(std::ranges::any_of(ids, [&](qint64 id) {
-        const auto state = stateOf(id);
-        return state == kStatePaused || state > kStateComplete || !missingFolder(m_items.value(id)).isEmpty();
-    }));
+    pause->setEnabled(can.pause);
+    resume->setEnabled(can.resume);
     // a row fetched for an ed3k node (hoster proxy): read only, the whole menu greyed
-    if (std::ranges::any_of(selection, [](const QTreeWidgetItem* r) { return r->data(ColName, kServedRole).toBool(); }))
+    if (can.served)
         for (QAction* a : menu.actions())
             a->setEnabled(false);
+    m_sidebar->addShowAction(&menu);
     QAction* chosen = menu.exec(m_tree->viewport()->mapToGlobal(pos));
     if (chosen && chosen->actionGroup() == prioGroup)
         sendValue(prioPackages, QStringLiteral("packagePriority"), prioItems, QStringLiteral("priority"), chosen->data().toInt());
@@ -1603,8 +1578,8 @@ void HosterPanel::showContextMenu(const QPoint& pos)
                                                        {QStringLiteral("hosterItem"), ids.first()}},
                                               title, this);
         dlg->show();
-    } else if (chosen == folder && !folderDir.isEmpty()) {
-        openFolderOf(folderNeeds, folderDir, {});
+    } else if (chosen == folder && !can.folderDir.isEmpty()) {
+        openFolderOf(can.folderNeeds, can.folderDir, {});
     } else if (chosen == add) {
         promptAddLinks();
     } else if (chosen == dlc) {
@@ -2084,6 +2059,95 @@ void HosterPanel::applyStatus(const QCborMap& st)
         if (const QString v = r.value(QStringLiteral("version")).toString(); !v.isEmpty())
             text = tr("JDownloader %1").arg(v);
     m_statusLabel->setText(text);
+}
+
+void HosterPanel::createSidebar()
+{
+    auto* bar = m_sidebar = new ActionSidebar(QStringLiteral("hoster"), this);
+    bar->add("ListAdd.ico", tr("Add Links..."), this, [this] { promptAddLinks(); });
+    bar->add("DLC.ico", tr("Open DLC..."), this, &HosterPanel::promptOpenContainer);
+    bar->addSeparator();
+    m_sidePause = bar->add("Pause.ico", tr("&Pause"), this, [this] { act(QStringLiteral("pause")); });
+    m_sideResume = bar->add("Start.ico", tr("&Resume"), this, [this] { act(QStringLiteral("resume")); });
+    m_sideRetry = bar->add("Restore.ico", tr("Retry"), this, [this] { act(QStringLiteral("retry")); });
+    m_sideRemove = bar->add("ListRemove.ico", tr("Remove"), this, &HosterPanel::removeSelected);
+    bar->addSeparator();
+    m_sideFolder = bar->add("FolderOpen.ico", tr("Open folder"), this, [this] {
+        if (const RowActions can = rowActions(selectedIds()); !can.folderDir.isEmpty())
+            openFolderOf(can.folderNeeds, can.folderDir, {});
+    });
+    m_sidePreview = bar->add("Preview.ico", tr("Pre&view"), this, [this] {
+        if (const qint64 id = rowActions(selectedIds()).previewId; id != 0)
+            previewItem(id);
+    });
+    m_sideCopy = bar->add("Copy.ico", tr("Copy link"), this, &HosterPanel::copyLinks);
+    bar->addSeparator();
+    m_sideCategory = bar->add("Category.ico", CategoryTabBar::assignMenuText(), this, [this] {
+        if (const QList<qint64> ids = selectedIds(); !ids.isEmpty())
+            m_categoryTabBar->popupAssignMenu([this, ids](int category) {
+                sendValue({}, {}, ids, QStringLiteral("category"), category);
+            });
+    });
+}
+
+HosterPanel::RowActions HosterPanel::rowActions(const QList<qint64>& ids) const
+{
+    RowActions can;
+    const QList<QTreeWidgetItem*> selection = m_tree->selectedItems();
+    can.served = std::ranges::any_of(selection, [](const QTreeWidgetItem* r) { return r->data(ColName, kServedRole).toBool(); });
+    // a video or audio file, not packed: the player streams it as it downloads; a package
+    // plays its main video
+    if (selection.size() == 1 && selection.first()->data(ColName, kItemIdRole).toLongLong() == 0) {
+        can.previewId = mainVideoOf(ids);
+    } else if (ids.size() == 1) {
+        const QCborMap it = m_items.value(ids.first());
+        if (previewable(it) && isPlayableMedia(it.value(QStringLiteral("name")).toString()))
+            can.previewId = ids.first();
+    }
+    for (const qint64 id : ids) {
+        const QCborMap it = m_items.value(id);
+        const auto state = it.value(QStringLiteral("state")).toInteger();
+        const auto reason = it.value(QStringLiteral("reason")).toInteger();
+        // only what one of the selected can do: pause a running one, resume a paused or failed one
+        can.pause = can.pause || state < kStatePaused;
+        can.resume = can.resume || state == kStatePaused || state > kStateComplete || !missingFolder(it).isEmpty();
+        // Waiting, Gone, Needs you, No resolver, Failed; a failed extraction; a folder (its links replace it)
+        can.retry = can.retry || state == 4 || state >= 9
+            || (state == kStateComplete
+                && (reason == kReasonUnpackFailed || reason == kReasonUnpackPassword || reason == kReasonFolder));
+        // the folder of the first complete one; a package's is its own folder
+        if (can.folderDir.isEmpty() && state == kStateComplete && !it.value(QStringLiteral("file")).toString().isEmpty()) {
+            can.folderDir = folderOf(it);
+            can.folderNeeds = openTargetOf(it);
+        }
+    }
+    return can;
+}
+
+void HosterPanel::updateActions()
+{
+    const QList<qint64> ids = selectedIds();
+    const RowActions can = rowActions(ids);
+    // a row fetched for an ed3k node: read only
+    const bool any = !ids.isEmpty() && !can.served;
+    m_sidePause->setEnabled(any && can.pause);
+    m_sideResume->setEnabled(any && can.resume);
+    m_sideRetry->setEnabled(any && can.retry);
+    m_sideRemove->setEnabled(any);
+    m_sideFolder->setEnabled(any && !can.folderDir.isEmpty());
+    m_sidePreview->setEnabled(any && can.previewId != 0 && !m_streamToken.isEmpty());
+    m_sideCopy->setEnabled(any);
+    m_sideCategory->setEnabled(any);
+}
+
+void HosterPanel::removeSelected()
+{
+    const int n = int(selectedIds().size());
+    if (n > 0
+        && QMessageBox::question(this, tr("Remove"), tr("Remove %n download(s) from the list?", nullptr, n),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+               == QMessageBox::Yes)
+        act(QStringLiteral("remove"));
 }
 
 QList<qint64> HosterPanel::selectedIds() const
@@ -2577,6 +2641,7 @@ void HosterPanel::updateSummaries()
     renumber();
     updateFilterCounts();
     updateProxyFeedback();
+    updateActions();
     // pushes that come one per loop turn: a long list is not summed for each
     m_summaryTimer->setInterval(SortHold::paceMs(took.elapsed()));
 }

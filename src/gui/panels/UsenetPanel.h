@@ -27,6 +27,7 @@ class QTreeView;
 namespace eMule {
 
 class CategoryFilterProxy;
+class ActionSidebar;
 class CategoryTabBar;
 class FilterEdit;
 class IpcClient;
@@ -202,6 +203,8 @@ private:
     [[nodiscard]] QString previewNote() const;
 
     void updateActions();
+    void createSidebar();
+    void fillPriorityMenu(QMenu* menu);
     void updateSummary();
     /// Clear Completed is greyed while no item is Complete.
     void updateClearCompletedState();
@@ -224,6 +227,8 @@ private:
     FilterEdit* m_textFilter = nullptr;   ///< #282: ext controls only
     QLabel* m_summary = nullptr;
 
+    ActionSidebar* m_sidebar = nullptr;
+    QList<QAction*> m_selectionActions;   ///< sidebar entries that only need a selection
     QAction* m_addAction = nullptr;
     QAction* m_addUrlAction = nullptr;
 

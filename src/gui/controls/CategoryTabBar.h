@@ -110,6 +110,8 @@ public:
     QMenu* addAssignMenu(QMenu* menu, const std::function<void(int category)>& assign, bool anyFiled = true);
     /// The entries alone, for a menu of its own.
     void fillAssignMenu(QMenu* menu, const std::function<void(int category)>& assign, bool anyFiled = true);
+    /// The same as a menu at the cursor (ActionSidebar's button).
+    void popupAssignMenu(const std::function<void(int category)>& assign);
     [[nodiscard]] static QString assignMenuText();
 
     /// Off: the list is not one of downloads, view filters do not apply and stay off the tabs.

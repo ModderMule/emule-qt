@@ -16,14 +16,15 @@
 #include <QPointer>
 #include <QWidget>
 
+class QAction;
 class QCheckBox;
 class QLabel;
 class QMenu;
-class QPushButton;
 class QTreeWidgetItem;
 
 namespace eMule {
 
+class ActionSidebar;
 class HosterHostsDelegate;
 class IpcClient;
 
@@ -77,6 +78,12 @@ private:
     /// The Priority cell of link @p k: its own, else (sorted, tooltip) its package's.
     void setLinkPriority(QTreeWidgetItem* row, const QCborMap& k) const;
     void setCrawling(int n);
+    void createSidebar();
+    /// The sidebar's buttons follow the list and the selection.
+    void updateActions();
+    /// Asks, then removes every link and stops the crawling.
+    void clearAll();
+    void recheckSelection();
     void showContextMenu(const QPoint& pos);
     void onItemChanged(QTreeWidgetItem* row, int column);
     /// Links of the selection: selected links and every link of a selected package.
@@ -106,8 +113,15 @@ private:
     SortHold m_sortHold;   ///< a burst of pushes sorts once
     QLabel* m_statusLabel = nullptr;
     QCheckBox* m_findCheck = nullptr;
-    QPushButton* m_startBtn = nullptr;
-    QPushButton* m_clearBtn = nullptr;
+    ActionSidebar* m_sidebar = nullptr;
+    QAction* m_startAction = nullptr;
+    QAction* m_stopAction = nullptr;
+    QAction* m_removeAction = nullptr;
+    QAction* m_clearAction = nullptr;
+    QAction* m_folderAction = nullptr;
+    QAction* m_recheckAction = nullptr;
+    QAction* m_copyAction = nullptr;
+    QAction* m_browserAction = nullptr;
     bool m_deep = false;
     bool m_filling = false;   ///< rows being set: their check boxes are no edit
     int m_crawling = 0;

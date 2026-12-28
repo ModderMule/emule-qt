@@ -7,6 +7,7 @@
 
 #include "app/IpcClient.h"
 #include "app/UiState.h"
+#include "controls/ActionSidebar.h"
 #include "dialogs/AddLinksDialog.h"
 #include "dialogs/FolderPickerDialog.h"
 #include "utils/AsyncMessageBox.h"
@@ -38,7 +39,6 @@
 #include <QCursor>
 #include <QMenu>
 #include <QMessageBox>
-#include <QPushButton>
 #include <QSet>
 #include <QTreeWidget>
 #include <QUrl>
@@ -108,8 +108,14 @@ QStringList lines(const QString& text)
 LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     : QWidget(parent)
 {
-    auto* layout = new QVBoxLayout(this);
+    auto* outer = new QHBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+    createSidebar();
+    outer->addWidget(m_sidebar);
+    auto* layout = new QVBoxLayout;
     layout->setContentsMargins(4, 4, 4, 4);
+    outer->addLayout(layout, 1);
 
     auto* bar = new QHBoxLayout;
     auto* title = new QLabel(tr("Link Grabber"), this);
@@ -126,15 +132,6 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     m_findCheck->setChecked(true);
     connect(m_findCheck, &QCheckBox::clicked, this, &LinkGrabberPanel::findOnEd3kClicked);
     bar->addWidget(m_findCheck);
-    auto* addBtn = new QPushButton(menuIcon("ListAdd.ico"), tr("Add Links..."), this);
-    addBtn->setToolTip(tr("Links to crawl into the list, one per line"));
-    bar->addWidget(addBtn);
-    m_startBtn = new QPushButton(menuIcon("Start.ico"), tr("Start All"), this);
-    m_startBtn->setToolTip(tr("Every enabled link that is not offline starts downloading"));
-    bar->addWidget(m_startBtn);
-    m_clearBtn = new QPushButton(menuIcon("DeleteAll.ico"), tr("Clear"), this);
-    m_clearBtn->setToolTip(tr("Removes every link and stops the crawling"));
-    bar->addWidget(m_clearBtn);
     layout->addLayout(bar);
 
     m_tree = new ListTreeWidget(this);
@@ -174,16 +171,7 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     };
     connect(m_tree, &QTreeWidget::itemExpanded, this, [userToggled](QTreeWidgetItem* row) { userToggled(row, true); });
     connect(m_tree, &QTreeWidget::itemCollapsed, this, [userToggled](QTreeWidgetItem* row) { userToggled(row, false); });
-    connect(addBtn, &QPushButton::clicked, this, [this] { promptAddLinks(); });
-    connect(m_startBtn, &QPushButton::clicked, this, [this] { confirm(m_packageRows.keys(), {}); });
-    connect(m_clearBtn, &QPushButton::clicked, this, [this] {
-        if (m_links.isEmpty() && m_crawling == 0)
-            return;
-        if (QMessageBox::question(this, tr("Clear"), tr("Remove every link from the Link Grabber?"),
-                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-            == QMessageBox::Yes)
-            cleanup(QStringLiteral("all"));
-    });
+    connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &LinkGrabberPanel::updateActions);
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this, &LinkGrabberPanel::showContextMenu);
     connect(m_tree, &QTreeWidget::itemChanged, this, &LinkGrabberPanel::onItemChanged);
     // a media link's Quality cell: its choices, as JD's Variant column
@@ -209,6 +197,7 @@ LinkGrabberPanel::LinkGrabberPanel(QWidget* parent)
     keys.expandKeys = true;
     keys.escapeDeselects = true;
     bindListKeys(m_tree, std::move(keys));
+    m_sidebar->addFind(m_tree);
     setCrawling(0);
 }
 
@@ -506,9 +495,57 @@ void LinkGrabberPanel::setCrawling(int n)
     if (n > 0)
         text += QStringLiteral(" — ") + tr("crawling %n link(s)...", nullptr, n);
     m_statusLabel->setText(text);
-    m_startBtn->setEnabled(!m_links.isEmpty());
-    m_clearBtn->setEnabled(!m_links.isEmpty() || n > 0);
+    updateActions();
     emit countChanged(int(m_packages.size()), n);
+}
+
+void LinkGrabberPanel::createSidebar()
+{
+    auto* bar = m_sidebar = new ActionSidebar(QStringLiteral("hoster"), this);
+    bar->add("ListAdd.ico", tr("Add Links..."), this, [this] { promptAddLinks(); })
+        ->setToolTip(tr("Links to crawl into the list, one per line"));
+    bar->addSeparator();
+    m_startAction = bar->add("Start.ico", tr("Start All"), this, [this] { confirm(m_packageRows.keys(), {}); });
+    m_startAction->setToolTip(tr("Every enabled link that is not offline starts downloading"));
+    m_stopAction = bar->add("Stop.ico", tr("Stop Crawling"), this,
+                            [this] { send(IpcMessage(IpcMsgType::AbortGrabberCrawls)); });
+    m_removeAction = bar->add("ListRemove.ico", tr("Remove"), this, &LinkGrabberPanel::removeSelection);
+    m_clearAction = bar->add("DeleteAll.ico", tr("Clear"), this, &LinkGrabberPanel::clearAll);
+    m_clearAction->setToolTip(tr("Removes every link and stops the crawling"));
+    bar->addSeparator();
+    m_folderAction = bar->add("Folders.ico", tr("Download to..."), this, &LinkGrabberPanel::setDownloadDir);
+    m_recheckAction = bar->add("Restore.ico", tr("Check Again"), this, &LinkGrabberPanel::recheckSelection);
+    m_copyAction = bar->add("Copy.ico", tr("Copy Links"), this, &LinkGrabberPanel::copyLinks);
+    m_browserAction = bar->add("Web.ico", tr("Open in Browser"), this, &LinkGrabberPanel::openInBrowser);
+}
+
+void LinkGrabberPanel::updateActions()
+{
+    m_startAction->setEnabled(!m_links.isEmpty());
+    m_stopAction->setEnabled(m_crawling > 0);
+    m_clearAction->setEnabled(!m_links.isEmpty() || m_crawling > 0);
+    const bool any = !selectedLinkIds().isEmpty();
+    for (QAction* a : {m_removeAction, m_recheckAction, m_copyAction, m_browserAction})
+        a->setEnabled(any);
+    m_folderAction->setEnabled(!touchedPackageIds().isEmpty());
+}
+
+void LinkGrabberPanel::clearAll()
+{
+    if (m_links.isEmpty() && m_crawling == 0)
+        return;
+    if (QMessageBox::question(this, tr("Clear"), tr("Remove every link from the Link Grabber?"),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        == QMessageBox::Yes)
+        cleanup(QStringLiteral("all"));
+}
+
+void LinkGrabberPanel::recheckSelection()
+{
+    IpcMessage req(IpcMsgType::RecheckGrabberLinks);
+    req.append(toCbor(selectedLinkIds()));
+    req.append(QCborArray{});
+    send(std::move(req));
 }
 
 void LinkGrabberPanel::showContextMenu(const QPoint& pos)
@@ -577,6 +614,7 @@ void LinkGrabberPanel::showContextMenu(const QPoint& pos)
     QAction* stop = nullptr;
     if (m_crawling > 0)
         stop = menu.addAction(menuIcon("Stop.ico"), tr("Stop Crawling"));
+    m_sidebar->addShowAction(&menu);
     for (QAction* a : {start, enable, disable, recheck, remove, copy, browser, merge})
         a->setEnabled(!links.isEmpty());
     rename->setEnabled(pkgs.size() == 1);
@@ -616,10 +654,7 @@ void LinkGrabberPanel::showContextMenu(const QPoint& pos)
         req.append(chosen == enable);
         send(std::move(req));
     } else if (chosen == recheck) {
-        IpcMessage req(IpcMsgType::RecheckGrabberLinks);
-        req.append(toCbor(links));
-        req.append(QCborArray{});
-        send(std::move(req));
+        recheckSelection();
     } else if (chosen == remove) {
         removeSelection();
     } else if (chosen == offline) {

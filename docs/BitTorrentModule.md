@@ -250,7 +250,7 @@ does not rate-limit peers on the local network. Trackers: 811 add (last tier, no
 ## Categories
 
 The Transfers/Usenet category list (`categories:` in `preferences.yml`), shared, qBittorrent-style:
-tabs right of the toolbar (`CategoryTabBar`), the tab's view filter and the state filter on top
+tabs right of the state filter (`CategoryTabBar`), the tab's view filter and the state filter on top
 (`TorrentFilterProxy`), Category column, "Assign To Category" menu, drag rows onto a tab, a category
 box in the Add dialogs. Tab menu: view filter, Pause, Resume, Remove… (no Stop / Resume next: eD2K's).
 

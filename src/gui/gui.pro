@@ -108,6 +108,7 @@ SOURCES += \
     dialogs/SkinBrowserDialog.cpp \
     app/ClickNLoadServer.cpp \
     controls/AccordionSidebar.cpp \
+    controls/ActionSidebar.cpp \
     controls/ClientListModel.cpp \
     controls/ForwardingListModel.cpp \
     controls/ContactsGraph.cpp \
@@ -272,6 +273,7 @@ HEADERS += \
     dialogs/SkinBrowserDialog.h \
     app/ClickNLoadServer.h \
     controls/AccordionSidebar.h \
+    controls/ActionSidebar.h \
     controls/AbstractListView.h \
     controls/ElidedLabel.h \
     controls/LocalTextBrowser.h \

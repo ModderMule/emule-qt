@@ -227,7 +227,12 @@ void UiState::load(const QString& configDir)
         m_transferNetworkFilters = readIntList(root, "transferNetworkFilters");
         m_kadAutoShowLookups = root["kadAutoShowLookups"].as<bool>(m_kadAutoShowLookups);
         m_kadListAutoScroll = root["kadListAutoScroll"].as<bool>(m_kadListAutoScroll);
-        m_showDownloadToolbar = root["showDownloadToolbar"].as<bool>(m_showDownloadToolbar);
+        m_closedSidebars.clear();
+        if (auto cs = root["closedSidebars"]; cs && cs.IsSequence())
+            for (const auto& item : cs)
+                m_closedSidebars << QString::fromStdString(item.as<std::string>(std::string{}));
+        else if (!root["showDownloadToolbar"].as<bool>(true))   // before the other windows had one
+            m_closedSidebars << QStringLiteral("transfers");
         m_toolbarButtonStyle = root["toolbarButtonStyle"].as<int>(m_toolbarButtonStyle);
         m_colorScheme = std::clamp(root["colorScheme"].as<int>(m_colorScheme), 0, 2);
         m_fontScalePercent = std::clamp(root["fontScalePercent"].as<int>(m_fontScalePercent), 80, 200);
@@ -413,7 +418,10 @@ void UiState::save(const QString& configDir)
     writeIntList(out, "transferNetworkFilters", m_transferNetworkFilters);
     out << YAML::Key << "kadAutoShowLookups" << YAML::Value << m_kadAutoShowLookups;
     out << YAML::Key << "kadListAutoScroll" << YAML::Value << m_kadListAutoScroll;
-    out << YAML::Key << "showDownloadToolbar" << YAML::Value << m_showDownloadToolbar;
+    out << YAML::Key << "closedSidebars" << YAML::Value << YAML::BeginSeq;
+    for (const QString& window : m_closedSidebars)
+        out << window.toStdString();
+    out << YAML::EndSeq;
     out << YAML::Key << "toolbarButtonStyle" << YAML::Value << m_toolbarButtonStyle;
     out << YAML::Key << "colorScheme" << YAML::Value << m_colorScheme;
     out << YAML::Key << "fontScalePercent" << YAML::Value << m_fontScalePercent;

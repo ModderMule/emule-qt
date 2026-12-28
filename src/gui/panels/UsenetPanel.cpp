@@ -3,6 +3,7 @@
 
 #include "app/IpcClient.h"
 #include "controls/AbstractListView.h"
+#include "controls/ActionSidebar.h"
 #include "controls/SortableItems.h"
 #include "controls/UsenetFileCheckList.h"
 #include "controls/UsenetProgressDelegate.h"
@@ -50,9 +51,7 @@
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QSet>
-#include <QHBoxLayout>
 #include <QSortFilterProxyModel>
-#include <QToolBar>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -314,49 +313,17 @@ void UsenetPanel::applyDisplayOptions()
 
 void UsenetPanel::setupUi()
 {
-    auto* layout = new QVBoxLayout(this);
+    // sidebar left of everything, as on Transfers
+    auto* outer = new QHBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+    createSidebar();
+    outer->addWidget(m_sidebar);
+    auto* layout = new QVBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
+    outer->addLayout(layout, 1);
 
-    auto* toolbar = new QToolBar(this);
-    toolbar->setIconSize(QSize(16, 16));
-
-    m_addAction = toolbar->addAction(menuIcon("ListAdd.ico"), tr("Add NZB…"),
-                                     this, &UsenetPanel::onAddNzb);
-    toolbar->addSeparator();
-    m_pauseAction = toolbar->addAction(menuIcon("Pause.ico"), tr("&Pause"),
-                                       this, &UsenetPanel::onPause);
-    // Start.ico, not Resume.ico: the latter has never existed, and asking for it
-    // yields a valid null icon that renders as nothing. tst_MenuIcons pins it.
-    m_resumeAction = toolbar->addAction(menuIcon("Start.ico"), tr("&Resume"),
-                                        this, &UsenetPanel::onResume);
-    m_removeAction = toolbar->addAction(menuIcon("ListRemove.ico"), tr("Remove"),
-                                        this, [this] { onRemove(false); });
-    // Greyed while nothing is Complete, like the Transfers toolbar's.
-    m_clearCompletedAction = toolbar->addAction(menuIcon("DeleteAll.ico"), tr("C&lear Completed"),
-                                                this, &UsenetPanel::onClearCompleted);
-    m_clearCompletedAction->setEnabled(false);
-    toolbar->addSeparator();
-    // The engine, not the selection: nothing new starts, and no release's
-    // status changes — so Resume All cannot wake what the user paused one by one.
-    m_pauseAllAction = toolbar->addAction(menuIcon("Pause.ico"), tr("Pause All"),
-                                          this, &UsenetPanel::onToggleEnginePause);
-
-    // Context menu and the Tools menu, but not the toolbar: MFC parity argues
-    // against a second Add button, and one QAction shared by both menus is what
-    // keeps their text and state from drifting apart.
-    m_addUrlAction = new QAction(menuIcon("DirectDownload.ico"),
-                                 tr("Add NZB from URL…"), this);
-    // Queued: MainWindow's own triggered slot switches to this tab first, so the
-    // modal opens on a visible parent and after the menu closed. Run inside the
-    // menu's emission, on a hidden page, Cancel left the window black on Windows.
-    connect(m_addUrlAction, &QAction::triggered, this, &UsenetPanel::promptAddNzbUrl,
-            Qt::QueuedConnection);
-
-    // Context menu only — a toolbar entry would be enabled for most of a
-    // release's life and do nothing, because most posts are RAR sets.
-    m_previewAction = new QAction(menuIcon("Preview.ico"), tr("Pre&view"), this);
-    connect(m_previewAction, &QAction::triggered, this, &UsenetPanel::onPreview);
     m_archiveAction = new QAction(menuIcon("ArchivePreview.ico"), tr("Archive Preview"), this);
     connect(m_archiveAction, &QAction::triggered, this, &UsenetPanel::onArchivePreview);
 
@@ -367,12 +334,17 @@ void UsenetPanel::setupUi()
                                 tr("Check Availability"), this);
     connect(m_checkAction, &QAction::triggered, this,
             &UsenetPanel::onCheckAvailability);
-    // Header row: the toolbar, and the category tabs right-aligned beside it —
+    // Header row: the list's name, and the category tabs right-aligned beside it —
     // the same arrangement the Transfers tab uses, through the same widget.
     auto* headerRow = new QHBoxLayout;
     headerRow->setContentsMargins(0, 0, 0, 0);
     headerRow->setSpacing(2);
-    headerRow->addWidget(toolbar, 1);
+    auto* title = new QLabel(tr("Usenet downloads"), this);
+    QFont bold = title->font();
+    bold.setBold(true);
+    title->setFont(bold);
+    title->setContentsMargins(4, 0, 0, 0);
+    headerRow->addWidget(title, 1);
 
     m_categoryTabBar = new CategoryTabBar;
     connect(m_categoryTabBar, &CategoryTabBar::currentCategoryChanged, this, [this](int cat) {
@@ -488,6 +460,7 @@ void UsenetPanel::setupUi()
     keys.expandKeys = true;
     keys.escapeDeselects = true;
     bindListKeys(m_view, std::move(keys));
+    m_sidebar->addFind(m_view);
 
     layout->addWidget(m_view, 1);
 
@@ -505,6 +478,61 @@ void UsenetPanel::setupUi()
 // ---------------------------------------------------------------------------
 // Private — data
 // ---------------------------------------------------------------------------
+
+void UsenetPanel::createSidebar()
+{
+    auto* bar = m_sidebar = new ActionSidebar(QStringLiteral("usenet"), this);
+    m_addAction = bar->add("ListAdd.ico", tr("Add NZB…"), this, &UsenetPanel::onAddNzb);
+    m_addUrlAction = bar->add("DirectDownload.ico", tr("Add NZB from URL…"));
+    // Queued, also in the Tools menu: MainWindow's own triggered slot switches to this tab
+    // first, so the modal opens on a visible parent and after the menu closed. Run inside the
+    // menu's emission, on a hidden page, Cancel left the window black on Windows.
+    connect(m_addUrlAction, &QAction::triggered, this, &UsenetPanel::promptAddNzbUrl, Qt::QueuedConnection);
+    bar->addSeparator();
+    m_selectionActions << bar->add("FilePriority.ico", tr("Priority"), this, [this] {
+        QMenu menu(this);
+        fillPriorityMenu(&menu);
+        menu.exec(QCursor::pos());
+    });
+    m_pauseAction = bar->add("Pause.ico", tr("&Pause"), this, &UsenetPanel::onPause);
+    // Start.ico, not Resume.ico: the latter has never existed, and asking for it
+    // yields a valid null icon that renders as nothing. tst_MenuIcons pins it.
+    m_resumeAction = bar->add("Start.ico", tr("&Resume"), this, &UsenetPanel::onResume);
+    m_removeAction = bar->add("ListRemove.ico", tr("Remove"), this, [this] { onRemove(false); });
+    bar->addSeparator();
+    m_selectionActions << bar->add("FolderOpen.ico", tr("Open Folder"), this, &UsenetPanel::onOpenFolder);
+    m_previewAction = bar->add("Preview.ico", tr("Pre&view"), this, &UsenetPanel::onPreview);
+    m_selectionActions << bar->add("FileInfo.ico", tr("Details…"), this, [this] {
+        if (const QStringList ids = selectedItemIds(); !ids.isEmpty())
+            showDetails(ids.first());
+    });
+    bar->addSeparator();
+    m_selectionActions << bar->add("Category.ico", CategoryTabBar::assignMenuText(), this, [this] {
+        if (const QStringList ids = selectedItemIds(); !ids.isEmpty())
+            m_categoryTabBar->popupAssignMenu([this, ids](int category) { sendSetCategory(ids, category); });
+    });
+    // Greyed while nothing is Complete, like the Transfers toolbar's.
+    m_clearCompletedAction = bar->add("DeleteAll.ico", tr("C&lear Completed"), this, &UsenetPanel::onClearCompleted);
+    m_clearCompletedAction->setEnabled(false);
+    bar->addSeparator();
+    // The engine, not the selection: nothing new starts, and no release's
+    // status changes — so Resume All cannot wake what the user paused one by one.
+    m_pauseAllAction = bar->add("Pause.ico", tr("Pause All"), this, &UsenetPanel::onToggleEnginePause);
+}
+
+void UsenetPanel::fillPriorityMenu(QMenu* menu)
+{
+    // Built from usenet::kUsenetPriorityLevels rather than spelled out, so
+    // the menu, the add dialogs and the column cannot drift apart. Five
+    // levels share three icons: eMule ships none for "very", and MFC's own
+    // download list has only the three.
+    for (const int level : kUsenetPriorityLevels) {
+        const char* icon = level > 0   ? "PriorityHigh.ico"
+                           : level < 0 ? "PriorityLow.ico"
+                                       : "PriorityNormal.ico";
+        menu->addAction(menuIcon(icon), usenetPriorityName(level), this, [this, level] { onSetPriority(level); });
+    }
+}
 
 void UsenetPanel::refresh()
 {
@@ -665,18 +693,7 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
         menu.addAction(m_resumeAction);
         menu.addSeparator();
 
-        // Built from usenet::kUsenetPriorityLevels rather than spelled out, so
-        // the menu, the add dialogs and the column cannot drift apart. Five
-        // levels share three icons: eMule ships none for "very", and MFC's own
-        // download list has only the three.
-        auto* priorityMenu = menu.addMenu(menuIcon("FilePriority.ico"), tr("Priority"));
-        for (const int level : kUsenetPriorityLevels) {
-            const char* icon = level > 0   ? "PriorityHigh.ico"
-                               : level < 0 ? "PriorityLow.ico"
-                                           : "PriorityNormal.ico";
-            priorityMenu->addAction(menuIcon(icon), usenetPriorityName(level), this,
-                                    [this, level] { onSetPriority(level); });
-        }
+        fillPriorityMenu(menu.addMenu(menuIcon("FilePriority.ico"), tr("Priority")));
 
         // Batch over the whole selection, as the Transfers tab does.
         m_categoryTabBar->addAssignMenu(&menu, [this, ids](int category) { sendSetCategory(ids, category); });
@@ -774,6 +791,7 @@ void UsenetPanel::onContextMenu(const QPoint& pos)
     // With or without a selection, as in the Transfers list.
     menu.addSeparator();
     menu.addAction(m_clearCompletedAction);
+    m_sidebar->addShowAction(&menu);
     showListKey(m_pauseAction, ListKey::Pause);
     showListKey(m_resumeAction, ListKey::Resume);
     showListKey(m_removeAction, ListKey::Remove);
@@ -1309,6 +1327,8 @@ void UsenetPanel::updateActions()
     m_resumeAction->setEnabled(any);
     m_removeAction->setEnabled(any);
     m_checkAction->setEnabled(any);
+    for (QAction* action : m_selectionActions)
+        action->setEnabled(any);
 
     // Both halves matter: the daemon has to say the file is playable *and* the
     // stream token has to have arrived, or the action offers a URL that cannot
@@ -1433,7 +1453,7 @@ void UsenetPanel::updateEngineAction()
 {
     const bool paused = m_ipc && m_ipc->usenetEnginePaused();
     m_pauseAllAction->setText(paused ? tr("Resume All") : tr("Pause All"));
-    m_pauseAllAction->setIcon(paused ? menuIcon("Start.ico") : menuIcon("Pause.ico"));
+    m_pauseAllAction->setIcon(ActionSidebar::icon(paused ? "Start.ico" : "Pause.ico"));
     m_pauseAllAction->setToolTip(
         paused ? tr("Let every Usenet download continue")
                : tr("Stop starting new Usenet articles. Nothing is removed, and each "

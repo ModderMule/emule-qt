@@ -30,6 +30,7 @@ class CategoryTabBar;
 class IpcClient;
 class PanelPoller;
 class FilterEdit;
+class ActionSidebar;
 class StatusFilterBar;
 class TorrentDetailsDialog;
 class TorrentFilterProxy;
@@ -119,6 +120,7 @@ private:
     void setupUi();
     /// .torrent files, or files / a folder for the Torrent Creator
     [[nodiscard]] bool takesDrop(const QMimeData* mime) const;
+    void createSidebar();
     QWidget* createFilterBar();
     void setFilter(int filter);
     void updateFilterCounts();
@@ -185,8 +187,9 @@ private:
     CategoryTabBar* m_categoryTabBar = nullptr;
     qint64 m_serial = 0;   ///< of the last GetTorrents reply, 0 = none
     TorrentFilterProxy* m_proxy = nullptr;
+    ActionSidebar* m_sidebar = nullptr;
     StatusFilterBar* m_filterBar = nullptr;
-    FilterEdit* m_textFilter = nullptr;   ///< #282: beside the toolbar, ext controls only
+    FilterEdit* m_textFilter = nullptr;   ///< #282: ext controls only
     QSplitter* m_splitter = nullptr;
     TorrentListsPane* m_pane = nullptr;
 
@@ -210,6 +213,7 @@ private:
     QAction* m_saveTorrentAction = nullptr;
     QAction* m_pasteMagnetAction = nullptr;
     QAction* m_detailsAction = nullptr;
+    QAction* m_categoryAction = nullptr;   ///< sidebar only, the menu has a submenu
 
     QCborMap m_status;
     bool m_statusKnown = false;

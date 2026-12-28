@@ -17,11 +17,13 @@
 #include <QSet>
 #include <QWidget>
 
+class QAction;
 class QLabel;
 class QTreeWidgetItem;
 
 namespace eMule {
 
+class ActionSidebar;
 class HosterHostsDelegate;
 class IpcClient;
 class PanelPoller;
@@ -47,6 +49,9 @@ private:
     void apply(const QCborMap& data);
     void fillJob(QTreeWidgetItem* row, const QCborMap& job);
     void fillVolumes(QTreeWidgetItem* row, const QCborMap& job);
+    void createSidebar();
+    /// The actions of the sidebar and the context menu follow the selected jobs.
+    void updateActions();
     void showContextMenu(const QPoint& pos);
     /// HosterUploadAction @p action for the selected jobs; deleteRemote and remove ask first.
     void act(const QString& action);
@@ -61,6 +66,15 @@ private:
     QPointer<IpcClient> m_ipc;
     ListTreeWidget* m_tree = nullptr;
     HosterHostsDelegate* m_hostsDelegate = nullptr;   ///< the Hosters column: favicons
+    ActionSidebar* m_sidebar = nullptr;
+    QAction* m_pauseAction = nullptr;
+    QAction* m_resumeAction = nullptr;
+    QAction* m_retryAction = nullptr;
+    QAction* m_cancelAction = nullptr;
+    QAction* m_copyAction = nullptr;
+    QAction* m_openAction = nullptr;
+    QAction* m_removeAction = nullptr;
+    QAction* m_deleteAction = nullptr;
     QLabel* m_statusLabel = nullptr;
     PanelPoller* m_poller = nullptr;
     QMap<QString, QTreeWidgetItem*> m_rows;   ///< job id -> its row

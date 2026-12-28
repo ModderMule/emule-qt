@@ -40,6 +40,7 @@ class QTreeWidgetItem;
 
 namespace eMule {
 
+class ActionSidebar;
 class HosterHostsDelegate;
 class HosterPuzzleDialog;
 class IpcClient;
@@ -168,6 +169,22 @@ private:
     void updateBulkPackages();
     /// Number column (order added) again, when rows came, went or moved
     void renumber();
+    /// What the selected items @p ids allow, for the context menu and the sidebar.
+    struct RowActions {
+        bool served = false;   ///< a row fetched for an ed3k node: read only
+        bool pause = false;
+        bool resume = false;
+        bool retry = false;
+        qint64 previewId = 0;    ///< the item Preview plays, 0: none
+        QString folderDir;       ///< the folder Open folder shows, empty: none
+        QString folderNeeds;     ///< ... and the path that must be there
+    };
+    [[nodiscard]] RowActions rowActions(const QList<qint64>& ids) const;
+    void createSidebar();
+    /// The sidebar's buttons follow the selection and its states.
+    void updateActions();
+    /// Asks, then takes the selection off the list.
+    void removeSelected();
     void showContextMenu(const QPoint& pos);
     void act(const QString& op);
     void sendOp(const QList<qint64>& ids, const QString& op);   ///< act() on these items
@@ -271,6 +288,15 @@ private:
     QTimer* m_summaryTimer = nullptr;   ///< after live pushes: packages, counts, proxy line, once per loop turn
     SortHold m_sortHold;   ///< rows added: one sort per loop turn, not per row
     QAction* m_addAction = nullptr;
+    ActionSidebar* m_sidebar = nullptr;   ///< of the Downloads tab
+    QAction* m_sidePause = nullptr;
+    QAction* m_sideResume = nullptr;
+    QAction* m_sideRetry = nullptr;
+    QAction* m_sideRemove = nullptr;
+    QAction* m_sideFolder = nullptr;
+    QAction* m_sidePreview = nullptr;
+    QAction* m_sideCopy = nullptr;
+    QAction* m_sideCategory = nullptr;
     QList<QPointer<HosterPuzzleDialog>> m_puzzleDialogs;   ///< open ones, for "Skip hoster"
     bool m_enabled = false;
     bool m_loadingItems = false;   ///< the core still reads unfinished items from its temp dirs

@@ -16,6 +16,7 @@
 #include "dialogs/HosterPuzzleDialog.h"
 #include "panels/HosterPanel.h"
 #include "panels/LinkGrabberPanel.h"
+#include "controls/ActionSidebar.h"
 #include "panels/HosterUploadsPanel.h"
 #include "utils/StringUtils.h"
 #include "IpcMessage.h"
@@ -152,18 +153,18 @@ private slots:
             QCOMPARE(grabber->isChecked(), on);
         }
         shoot(&panel, QStringLiteral("find-downloads.png"));
-        // same place in both tabs: right before "Add Links..."
-        const auto beforeAddLinks = [](const QCheckBox* box) {
-            const QLayout* page = box->parentWidget()->layout();
-            for (int i = 0; page && i < page->count(); ++i)
-                if (const QLayout* row = page->itemAt(i)->layout())
-                    if (const int at = row->indexOf(box); at >= 0) {
-                        const auto* next = row->itemAt(at + 1) ? qobject_cast<QPushButton*>(row->itemAt(at + 1)->widget()) : nullptr;
-                        return next && next->text() == QLatin1StringView("Add Links...");
-                    }
-            return false;
+        // Downloads keeps its two buttons beside the switch; the Link Grabber's are in its sidebar
+        const auto buttonsIn = [](const QWidget* page) {
+            QStringList out;
+            for (const auto* b : page->findChildren<QPushButton*>())
+                out << b->text();
+            return out;
         };
-        QVERIFY(beforeAddLinks(downloads) && beforeAddLinks(grabber));
+        QCOMPARE(buttonsIn(downloads->parentWidget()), (QStringList{HosterPanel::tr("Add Links..."), HosterPanel::tr("Open DLC...")}));
+        QVERIFY(buttonsIn(grabber->parentWidget()).isEmpty());
+        const auto* bar = grabber->parentWidget()->findChild<ActionSidebar*>();
+        QVERIFY(bar);
+        QCOMPARE(bar->actions().first()->text(), LinkGrabberPanel::tr("Add Links..."));
         panel.showLinkGrabber();
         shoot(&panel, QStringLiteral("find-grabber.png"));
         grabber->click();   // no core
@@ -1003,6 +1004,51 @@ private slots:
             texts << b->text();
         QVERIFY2(texts.contains(HosterPanel::tr("Add Links...")), qPrintable(texts.join(u'|')));
         QVERIFY2(texts.contains(HosterPanel::tr("Open DLC...")), qPrintable(texts.join(u'|')));
+    }
+
+    /// every tab has the sidebar; its buttons follow the selection; closing one closes all
+    void sidebarOnEveryTab()
+    {
+        theUiState.setHosterFilter(0);
+        IpcClient ipc;
+        HosterPanel panel;
+        panel.setIpcClient(&ipc);
+        pushStatus(ipc, true, false, true);   // Link Grabber on
+        const auto bars = panel.findChildren<ActionSidebar*>();
+        QCOMPARE(bars.size(), panel.findChild<QTabWidget*>()->count());
+
+        auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("hosterList"));
+        auto* bar = tree->parentWidget()->findChild<ActionSidebar*>();
+        QVERIFY(bar);
+        const auto action = [bar](const QString& text) -> QAction* {
+            for (QAction* a : bar->actions())
+                if (a->text() == text)
+                    return a;
+            return nullptr;
+        };
+        QCOMPARE(bar->actions().first()->text(), HosterPanel::tr("Add Links..."));
+        push(ipc, item(1, QStringLiteral("a.rar"), 0, {}, 5));   // downloading
+        push(ipc, item(2, QStringLiteral("b.rar"), 0, {}, 7));   // paused
+        QAction* pause = action(HosterPanel::tr("&Pause"));
+        QAction* resume = action(HosterPanel::tr("&Resume"));
+        QVERIFY(pause && resume);
+        QVERIFY(!pause->isEnabled() && !resume->isEnabled());
+        const auto select = [tree](const QString& name) {
+            tree->clearSelection();
+            tree->findItems(name, Qt::MatchExactly | Qt::MatchRecursive).first()->setSelected(true);
+        };
+        select(QStringLiteral("a.rar"));
+        QVERIFY(pause->isEnabled() && !resume->isEnabled());
+        select(QStringLiteral("b.rar"));
+        QVERIFY(!pause->isEnabled() && resume->isEnabled());
+        push(ipc, item(2, QStringLiteral("b.rar"), 0, {}, 5));   // resumed: no new selection
+        QTRY_VERIFY(pause->isEnabled() && !resume->isEnabled());
+
+        shoot(&panel, QStringLiteral("hoster-sidebar.png"));
+        bar->setClosed(true);
+        QVERIFY(std::ranges::all_of(bars, [](const ActionSidebar* b) { return b->isHidden(); }));
+        bar->setClosed(false);
+        QVERIFY(std::ranges::none_of(bars, [](const ActionSidebar* b) { return b->isHidden(); }));
     }
 
     /// a container's links: several packages listed with their names, one package editable

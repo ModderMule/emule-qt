@@ -2117,6 +2117,9 @@ bool BtSession::waitForWrites()
     // trackers and peers get their time too
     const qint64 graceMs = std::max<qint64>(kReadGraceMs, d->settings.stopTrackerTimeoutSecs * 1000LL + 500);
     qint64 nextLogMs = graceMs;
+    // Idea, discarded: give up once the write count has not moved for ~30 s (seen: 702 writes
+    // stuck 80 s on an rclone mount). Would drop writes of a mount that recovers before the
+    // quit deadline
     while (*d->closing) {
         const qint64 ms = d->closingSince.elapsed();
         // allStopped() first: no write comes after it (a pause alone does not count)

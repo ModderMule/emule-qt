@@ -234,6 +234,7 @@
     <ClCompile Include="app\ExternalLinkHandler.cpp" />
     <ClCompile Include="controls\ContactsGraph.cpp" />
     <ClCompile Include="controls\AccordionSidebar.cpp" />
+    <ClCompile Include="controls\ActionSidebar.cpp" />
     <ClCompile Include="controls\ContentScrollArea.cpp" />
     <ClCompile Include="dialogs\CoreConnectDialog.cpp" />
     <ClCompile Include="dialogs\CoreScriptDialog.cpp" />
@@ -562,6 +563,7 @@
     <ClInclude Include="app\CommandLineExec.h" />
     <QtMoc Include="controls\ContactsGraph.h" />
     <QtMoc Include="controls\AccordionSidebar.h" />
+    <QtMoc Include="controls\ActionSidebar.h" />
     <QtMoc Include="controls\ContentScrollArea.h" />
     <QtMoc Include="dialogs\CoreConnectDialog.h" />
     <QtMoc Include="dialogs\CoreScriptDialog.h" />

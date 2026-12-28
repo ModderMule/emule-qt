@@ -588,7 +588,7 @@ own percent. Paused and failed releases use the muted palette.
   parser). The unchecked indices ride on `AddNzb` field 8.
 - Drops, URL adds, the watch folder and indexer grabs still add everything.
 
-**Pause All** on the Usenet toolbar, **Pause Usenet** in the tray and the web
+**Pause All** in the Usenet sidebar (`ActionSidebar`), **Pause Usenet** in the tray and the web
 page's toggle all send one request (`SetUsenetPaused`). All three follow
 `PushUsenetEngineState`, seeded on connect from `usenetPaused` in
 `GetPreferences`. See "Pausing the whole engine".

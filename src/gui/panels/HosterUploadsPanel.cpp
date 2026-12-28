@@ -9,6 +9,7 @@
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
+#include "controls/ActionSidebar.h"
 #include "controls/TorrentListModel.h"
 #include "controls/TorrentProgressDelegate.h"
 #include "utils/AsyncMessageBox.h"
@@ -148,8 +149,14 @@ QString when(double ms)
 HosterUploadsPanel::HosterUploadsPanel(QWidget* parent)
     : QWidget(parent)
 {
-    auto* layout = new QVBoxLayout(this);
+    auto* outer = new QHBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+    createSidebar();
+    outer->addWidget(m_sidebar);
+    auto* layout = new QVBoxLayout;
     layout->setContentsMargins(4, 4, 4, 4);
+    outer->addLayout(layout, 1);
 
     auto* bar = new QHBoxLayout;
     auto* title = new QLabel(tr("Hoster uploads"), this);
@@ -193,6 +200,9 @@ HosterUploadsPanel::HosterUploadsPanel(QWidget* parent)
     keys.expandKeys = true;
     keys.escapeDeselects = true;
     bindListKeys(m_tree, std::move(keys));
+    m_sidebar->addFind(m_tree);
+    connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &HosterUploadsPanel::updateActions);
+    updateActions();
 
     // progress comes without a push: polled while the tab shows
     m_poller = new PanelPoller(this, [this] { refresh(); });
@@ -303,6 +313,7 @@ void HosterUploadsPanel::apply(const QCborMap& data)
     if (const double day = num(data, "dayBytes"); day > 0)
         parts << tr("%1 today").arg(formatByteSize(day));
     m_statusLabel->setText(QStringLiteral("  ") + parts.join(QStringLiteral(" · ")));
+    updateActions();
     emit countChanged(int(m_jobs.size()), running);
 }
 
@@ -430,23 +441,45 @@ void HosterUploadsPanel::fillVolumes(QTreeWidgetItem* row, const QCborMap& job)
     }
 }
 
+void HosterUploadsPanel::createSidebar()
+{
+    auto* bar = m_sidebar = new ActionSidebar(QStringLiteral("hoster"), this);
+    m_pauseAction = bar->add("Pause.ico", tr("&Pause"), this, [this] { act(QStringLiteral("pause")); });
+    m_resumeAction = bar->add("Start.ico", tr("&Resume"), this, [this] { act(QStringLiteral("resume")); });
+    m_retryAction = bar->add("Restore.ico", tr("Re&try"), this, [this] { act(QStringLiteral("retry")); });
+    m_cancelAction = bar->add("Stop.ico", tr("&Cancel"), this, [this] { act(QStringLiteral("cancel")); });
+    bar->addSeparator();
+    m_copyAction = bar->add("Copy.ico", tr("&Copy Links"), this, &HosterUploadsPanel::copyLinks);
+    m_openAction = bar->add("Web.ico", tr("&Open in Browser"), this, &HosterUploadsPanel::openLinks);
+    bar->addSeparator();
+    m_removeAction = bar->add("Delete.ico", tr("Remove from &List"), this, [this] { act(QStringLiteral("remove")); });
+    m_deleteAction = bar->add("DeleteAll.ico", tr("&Delete at Hosters..."), this, [this] { act(QStringLiteral("deleteRemote")); });
+}
+
+void HosterUploadsPanel::updateActions()
+{
+    const QList<QCborMap> jobs = selectedJobs();
+    const auto any = [&jobs](auto pred) { return std::ranges::any_of(jobs, pred); };
+    const bool active = any([](const QCborMap& j) { return isActive(str(j, "state")); });
+    const bool paused = any([](const QCborMap& j) { return str(j, "state") == u"paused"; });
+    const bool failed = any([](const QCborMap& j) { return str(j, "state") == u"failed"; });
+    const bool hasLinks = any([](const QCborMap& j) { return !linksOf(j).isEmpty(); });
+    m_pauseAction->setEnabled(active);
+    m_resumeAction->setEnabled(paused);
+    m_retryAction->setEnabled(failed || paused);
+    m_cancelAction->setEnabled(active || paused);
+    m_copyAction->setEnabled(hasLinks);
+    m_openAction->setEnabled(hasLinks);
+    m_removeAction->setEnabled(!jobs.isEmpty());
+    m_deleteAction->setEnabled(hasLinks);
+}
+
 void HosterUploadsPanel::showContextMenu(const QPoint& pos)
 {
     const QList<QCborMap> jobs = selectedJobs();
+    updateActions();
     QMenu menu(this);
-    const auto any = [&jobs](auto pred) { return std::ranges::any_of(jobs, pred); };
-    const auto stateIs = [](const QCborMap& j, std::initializer_list<const char16_t*> states) {
-        const QString s = str(j, "state");
-        return std::ranges::any_of(states, [&s](const char16_t* x) { return s == x; });
-    };
-    auto* pause = menu.addAction(menuIcon("Pause.ico"), tr("&Pause"), this, [this] { act(QStringLiteral("pause")); });
-    pause->setEnabled(any([](const QCborMap& j) { return isActive(str(j, "state")); }));
-    auto* resume = menu.addAction(menuIcon("Start.ico"), tr("&Resume"), this, [this] { act(QStringLiteral("resume")); });
-    resume->setEnabled(any([&](const QCborMap& j) { return stateIs(j, {u"paused"}); }));
-    auto* retry = menu.addAction(menuIcon("Restore.ico"), tr("Re&try"), this, [this] { act(QStringLiteral("retry")); });
-    retry->setEnabled(any([&](const QCborMap& j) { return stateIs(j, {u"failed", u"paused"}); }));
-    auto* cancel = menu.addAction(menuIcon("Stop.ico"), tr("&Cancel"), this, [this] { act(QStringLiteral("cancel")); });
-    cancel->setEnabled(any([](const QCborMap& j) { return isActive(str(j, "state")) || str(j, "state") == u"paused"; }));
+    menu.addActions({m_pauseAction, m_resumeAction, m_retryAction, m_cancelAction});
     menu.addSeparator();
     auto* keep = menu.addAction(tr("&Keep on Hosters"));
     keep->setCheckable(true);
@@ -455,18 +488,12 @@ void HosterUploadsPanel::showContextMenu(const QPoint& pos)
     keep->setEnabled(!jobs.isEmpty());
     connect(keep, &QAction::triggered, this, [this](bool on) { setKeep(on); });
     menu.addSeparator();
-    const bool hasLinks = any([](const QCborMap& j) { return !linksOf(j).isEmpty(); });
-    auto* copy = menu.addAction(menuIcon("Copy.ico"), tr("&Copy Links"), this, &HosterUploadsPanel::copyLinks);
-    copy->setEnabled(hasLinks);
-    auto* open = menu.addAction(menuIcon("Web.ico"), tr("&Open in Browser"), this, &HosterUploadsPanel::openLinks);
-    open->setEnabled(hasLinks);
+    menu.addActions({m_copyAction, m_openAction});
     menu.addSeparator();
-    auto* remove = menu.addAction(menuIcon("Delete.ico"), tr("Remove from &List"), this, [this] { act(QStringLiteral("remove")); });
-    remove->setEnabled(!jobs.isEmpty());
-    auto* del = menu.addAction(menuIcon("DeleteAll.ico"), tr("&Delete at Hosters..."), this, [this] { act(QStringLiteral("deleteRemote")); });
-    del->setEnabled(hasLinks);
+    menu.addActions({m_removeAction, m_deleteAction});
     menu.addSeparator();
     menu.addAction(QIcon(), tr("Re&fresh"), this, &HosterUploadsPanel::refresh);
+    m_sidebar->addShowAction(&menu);
     menu.exec(m_tree->viewport()->mapToGlobal(pos));
 }
 
