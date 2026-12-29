@@ -106,7 +106,11 @@ public:
     /// The lists of landed files (estimate).
     [[nodiscard]] std::size_t landedListBytes() const
     {
-        return m_usenetLanded.memoryBytes() + m_hosterLanded.memoryBytes() + m_hosterHeld.memoryBytes();
+        std::size_t bytes = m_usenetLanded.memoryBytes();
+#ifdef EMULE_HAVE_ED3K
+        bytes += m_hosterLanded.memoryBytes() + m_hosterHeld.memoryBytes();
+#endif
+        return bytes;
     }
     /// IPC listener (may be nullptr before start)
     [[nodiscard]] IpcServer* ipcServer() const { return m_ipcServer.get(); }
