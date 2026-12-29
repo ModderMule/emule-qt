@@ -126,6 +126,7 @@ void answerNextBox(QMessageBox::StandardButton button)
     QObject::connect(poll, &QTimer::timeout, poll, [poll, button] {
         for (QWidget* w : QApplication::topLevelWidgets())
             if (auto* box = qobject_cast<QMessageBox*>(w); box && box->isVisible()) {
+                poll->stop();   // the click ends the box's loop, deleteLater() comes later: it would answer the next box too
                 box->button(button)->click();
                 poll->deleteLater();
                 return;
