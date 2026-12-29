@@ -1380,8 +1380,19 @@ struct BtSession::Impl {
         }
         return out;
     }
-    /// the app's filter, set again at each start (session state does not keep it)
-    lt::ip_filter ipFilter;
+    /// the app's filter, set again at each start (session state does not keep it). Not as a
+    /// lt::ip_filter: that is two set nodes a range, a second time beside the session's own
+    std::vector<BtIpRange4> ipFilter4;
+    std::vector<BtIpRange6> ipFilter6;
+    [[nodiscard]] static lt::ip_filter ltFilter(const std::vector<BtIpRange4>& v4, const std::vector<BtIpRange6>& v6)
+    {
+        lt::ip_filter f;
+        for (const BtIpRange4& r : v4)
+            f.add_rule(lt::address_v4(r.first), lt::address_v4(r.last), lt::ip_filter::blocked);
+        for (const BtIpRange6& r : v6)
+            f.add_rule(lt::address_v6(r.first), lt::address_v6(r.last), lt::ip_filter::blocked);
+        return f;
+    }
     quint64 ipFilterGen = 0;   ///< the newest setIpFilter()
     quint64 uploadListGen = 0;   ///< the newest setUploadBlockList()
     quint64 blockedPeers = 0;
@@ -2036,7 +2047,7 @@ void BtSession::start(const BtSettings& settings)
     }
     d->dhtHeld = d->backgroundResumeReads;
     params.settings = d->pack(settings);
-    params.ip_filter = d->ipFilter;
+    params.ip_filter = Impl::ltFilter(d->ipFilter4, d->ipFilter6);
     // bound interface gone: start paused, applySettings() resumes
     if (settings.networkBlocked)
         params.flags |= lt::session::paused;
@@ -2386,32 +2397,21 @@ void BtSession::setRateLimits(quint32 downKb, quint32 upKb)
 
 void BtSession::setIpFilter(const std::vector<BtIpRange4>& v4, const std::vector<BtIpRange6>& v6)
 {
-    const auto build = [](const std::vector<BtIpRange4>& r4, const std::vector<BtIpRange6>& r6) {
-        lt::ip_filter f;
-        for (const BtIpRange4& r : r4)
-            f.add_rule(lt::address_v4(r.first), lt::address_v4(r.last), lt::ip_filter::blocked);
-        for (const BtIpRange6& r : r6)
-            f.add_rule(lt::address_v6(r.first), lt::address_v6(r.last), lt::ip_filter::blocked);
-        return f;
-    };
     const quint64 gen = ++d->ipFilterGen;
+    d->ipFilter4 = v4;
+    d->ipFilter6 = v6;
     constexpr std::size_t kInlineRanges = 1000;
     if (d->ses && v4.size() + v6.size() > kInlineRanges) {
         // a big list takes a while to build: on a worker, the old filter holds until then
-        QThreadPool::globalInstance()->start([guard = d->alive, this, gen, build, v4, v6] {
-            Impl::postToSession(guard, this, [gen, f = build(v4, v6)](BtSession* self) mutable {
-                if (gen != self->d->ipFilterGen)
-                    return;   // a newer list came
-                self->d->ipFilter = std::move(f);
-                if (self->d->ses)
-                    self->d->ses->set_ip_filter(self->d->ipFilter);
+        QThreadPool::globalInstance()->start([guard = d->alive, this, gen, v4, v6] {
+            Impl::postToSession(guard, this, [gen, f = Impl::ltFilter(v4, v6)](BtSession* self) mutable {
+                // a newer list came, or none runs: start() builds it from the ranges
+                if (gen == self->d->ipFilterGen && self->d->ses)
+                    self->d->ses->set_ip_filter(std::move(f));
             });
         });
-    } else {
-        // not running: start() must not go without it
-        d->ipFilter = build(v4, v6);
-        if (d->ses)
-            d->ses->set_ip_filter(d->ipFilter);
+    } else if (d->ses) {
+        d->ses->set_ip_filter(Impl::ltFilter(v4, v6));
     }
     logTorrentDebug([&]() -> QString { return QStringLiteral("BitTorrent: IP filter of %1 range(s)").arg(v4.size() + v6.size()); });
 }
@@ -2432,6 +2432,17 @@ void BtSession::setUploadBlockList(const std::vector<BtIpRange4>& v4, const std:
         d->uploadGuard->setList(BtAddressSet(v4, v6));
     }
     logTorrentDebug([&]() -> QString { return QStringLiteral("BitTorrent: upload IP filter of %1 range(s)").arg(v4.size() + v6.size()); });
+}
+
+std::size_t BtSession::ipFilterBytes() const
+{
+    constexpr std::size_t kSetNode = 4 * sizeof(void*);
+    const std::size_t v4 = d->ipFilter4.size();
+    const std::size_t v6 = d->ipFilter6.size();
+    std::size_t n = v4 * sizeof(BtIpRange4) + v6 * sizeof(BtIpRange6);
+    if (d->ses)
+        n += v4 * 2 * (kSetNode + 16) + v6 * 2 * (kSetNode + 32);
+    return n;
 }
 
 quint64 BtSession::blockedPeers() const

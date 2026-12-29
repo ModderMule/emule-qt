@@ -340,6 +340,37 @@ void setShared(ed3k::Ed3kShared* shared)
     s_shared = shared;
 }
 
+HeapEstimate::Parts memoryParts()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_shared)
+        return s_shared->memoryParts();
+#endif
+    return {};
+}
+
+HeapEstimate::Parts engineMemoryParts()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_session) {
+        const ed3k::Ed3kStatus st = s_session->status();
+        return {{"heap", 0, std::size_t(st.stats.heap)},
+                {"of it Kad records", std::size_t(st.stats.records), std::size_t(st.stats.record_bytes)},
+                {"of it block hashes", 0, std::size_t(st.stats.hash_ram)},
+                {"connections", std::size_t(st.stats.connections), 0}};
+    }
+#endif
+    return {};
+}
+
+void insertMemory([[maybe_unused]] QCborMap& stats)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_shared)
+        stats.insert(QStringLiteral("memEd3kShares"), qint64(s_shared->memoryBytes()));
+#endif
+}
+
 void appendDownloadInfo([[maybe_unused]] QCborMap& details, [[maybe_unused]] const QByteArray& md4)
 {
 #ifdef EMULE_HAVE_ED3K

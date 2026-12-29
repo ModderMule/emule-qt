@@ -6,6 +6,7 @@
 #include "controls/FilterEdit.h"
 #include "controls/HashProgressBar.h"
 #include "controls/SharedFilesModel.h"
+#include "protocol/ED2KLink.h"
 #include "dialogs/FileDetailsMerge.h"
 #include "utils/SharedDirState.h"
 
@@ -42,6 +43,7 @@ private slots:
     void lookupsInsideTheChangeSignalsAreRight();
     void thousandsOfFilesLeaveAtOnce();
     void hashesMatchInEitherCase();
+    void pathAndLinkComeBackAsSent();
     void browsedRowsWithoutAHashFallBackToAReset();
     void aLargeListIsDiffedQuickly();
     void completeSourcesReadAsARange();
@@ -247,13 +249,56 @@ void tst_SharedFilesModel::hashesMatchInEitherCase()
     SharedFilesModel model;
     SharedFileRow upper = row(0xABCDEF, "x");
     model.setFiles({upper});
-    QVERIFY(model.containsHash(upper.hash.toLower()));
+    QVERIFY(model.containsHash(upper.hash.toString().toLower()));
     SharedFileRow lower = upper;
-    lower.hash = upper.hash.toLower();
+    lower.hash = upper.hash.toString().toLower();
     lower.requests = 2;
     model.upsertFiles({lower});
     QCOMPARE(model.fileCount(), 1);
-    QVERIFY(model.removeFiles({upper.hash.toLower()}) == SharedFilesModel::Removal::Rows);
+    QVERIFY(model.removeFiles({upper.hash.toString().toLower()}) == SharedFilesModel::Removal::Rows);
+}
+
+// Neither is kept as sent: the row's other fields give them back
+void tst_SharedFilesModel::pathAndLinkComeBackAsSent()
+{
+    SharedFileRow r = row(0xAB, "A & B [1080p], caf\u00e9.mkv");
+    r.path = QStringLiteral("/data/films");
+    QVERIFY(r.filePath().isEmpty());
+    for (const QString& full : QStringList{QStringLiteral("/data/films/") + r.fileName, QStringLiteral("/data/films/other name.mkv"), QString()}) {
+        r.setFilePath(full);
+        QCOMPARE(r.filePath(), full);
+    }
+    r.path = QStringLiteral("C:/");
+    r.setFilePath(QStringLiteral("C:/") + r.fileName);
+    QCOMPARE(r.filePath(), QStringLiteral("C:/") + r.fileName);
+
+    ED2KFileLink link;
+    link.name = r.fileName;
+    link.size = static_cast<uint64>(r.fileSize);
+    link.hash = r.hash.bytes();
+    QVERIFY(r.ed2kLink().isEmpty());
+    r.setEd2kLink(link.toLink());
+    QCOMPARE(r.ed2kLink(), link.toLink());
+    std::array<uint8, 20> aich{};
+    for (std::size_t i = 0; i < aich.size(); ++i)
+        aich[i] = static_cast<uint8>(i * 13 + 7);
+    link.aichHash = AICHHash(aich.data());
+    link.hasValidAICHHash = true;
+    const QString full = link.toLink({.aichHash = true});
+    QVERIFY(full.contains(QStringLiteral("|h=")));
+    r.setEd2kLink(full);
+    QCOMPARE(r.ed2kLink(), full);
+    r.setEd2kLink({});
+    QVERIFY(r.ed2kLink().isEmpty());
+
+    // rare parts copy and compare by value
+    SharedFileRow copy = r;
+    QVERIFY(copy == r);
+    (void)copy.rare.edit();
+    QVERIFY(copy == r);
+    copy.rare.edit().artist = QStringLiteral("x");
+    QVERIFY(copy != r);
+    QVERIFY(r.rare->artist.isEmpty());
 }
 
 void tst_SharedFilesModel::browsedRowsWithoutAHashFallBackToAReset()
@@ -339,16 +384,16 @@ void tst_SharedFilesModel::hiddenColumnsCarryMfcsText()
     SharedFileRow r = row(0xAB, "song.mp3");
     r.acceptedUploads = 2;
     r.allTimeAccepted = 11;
-    r.artist = QStringLiteral("Artist");
-    r.album = QStringLiteral("Album");
-    r.title = QStringLiteral("Title");
+    r.rare.edit().artist = QStringLiteral("Artist");
+    r.rare.edit().album = QStringLiteral("Album");
+    r.rare.edit().title = QStringLiteral("Title");
     r.length = 3725;
     r.bitrate = 192;
     r.codec = QStringLiteral("MP3");
     model.setFiles({r, row(2, "bare.bin")});
 
     const auto text = [&](int rowNo, int col) { return model.index(rowNo, col).data().toString(); };
-    QCOMPARE(text(0, SharedFilesModel::ColFileId), r.hash);
+    QCOMPARE(text(0, SharedFilesModel::ColFileId), r.hash.toString());
     QCOMPARE(text(0, SharedFilesModel::ColAccepted), QStringLiteral("2 (11)"));
     QCOMPARE(text(0, SharedFilesModel::ColArtist), QStringLiteral("Artist"));
     QCOMPARE(text(0, SharedFilesModel::ColAlbum), QStringLiteral("Album"));
@@ -412,9 +457,9 @@ void tst_SharedFilesModel::rowsWithoutAValueSortLastBothWays()
 {
     SharedFilesModel model;
     SharedFileRow a = row(1, "a"), b = row(2, "b"), bare = row(3, "bare");
-    a.artist = QStringLiteral("Abba");
+    a.rare.edit().artist = QStringLiteral("Abba");
     a.length = 100;
-    b.artist = QStringLiteral("Zappa");
+    b.rare.edit().artist = QStringLiteral("Zappa");
     b.length = 300;
     model.setFiles({bare, b, a});
 
@@ -772,12 +817,12 @@ void tst_SharedFilesModel::altSort_sessionFiguresAndKadFirst()
 {
     SharedFilesModel model;
     SharedFileRow a, b;
-    a.hash = QStringLiteral("aa");
+    a.hash = QString(32, u'a');
     a.fileName = QStringLiteral("a");
     a.requests = 1;            // little today,
     a.allTimeRequests = 900;   // a lot over time
     a.publishedED2K = true;
-    b.hash = QStringLiteral("bb");
+    b.hash = QString(32, u'b');
     b.fileName = QStringLiteral("b");
     b.requests = 5;
     b.allTimeRequests = 10;

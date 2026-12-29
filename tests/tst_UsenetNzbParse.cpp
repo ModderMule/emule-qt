@@ -203,12 +203,12 @@ void tst_UsenetNzbParse::theRawNumberAttributeIsKept()
     const auto& segs = info.files.at(0).segments;
     QCOMPARE(segs.size(), 4);
     // usenet.md §1 decides on the text; the int stays what it always was.
-    QCOMPARE(segs.at(0).numberText, QStringLiteral("02"));
+    QCOMPARE(segs.at(0).numberText(), QStringLiteral("02"));
     QCOMPARE(segs.at(0).number, 2);
-    QCOMPARE(segs.at(1).numberText, QStringLiteral("+3"));
-    QCOMPARE(segs.at(2).numberText, QStringLiteral("1.0"));
+    QCOMPARE(segs.at(1).numberText(), QStringLiteral("+3"));
+    QCOMPARE(segs.at(2).numberText(), QStringLiteral("1.0"));
     QCOMPARE(segs.at(2).number, 0);
-    QVERIFY(segs.at(3).numberText.isEmpty());
+    QVERIFY(segs.at(3).numberText().isEmpty());
     QCOMPARE(segs.at(3).number, 0);
 }
 
@@ -245,7 +245,7 @@ void tst_UsenetNzbParse::emptyMessageIdsAreKeptAside()
     // Kept aside, with where they stood.
     QCOMPARE(file.emptyIdSegments.size(), 2);
     QCOMPARE(file.emptyIdSegments.at(0).position, 0);
-    QCOMPARE(file.emptyIdSegments.at(0).numberText, QStringLiteral("1"));
+    QCOMPARE(file.emptyIdSegments.at(0).numberText(), QStringLiteral("1"));
     QCOMPARE(file.emptyIdSegments.at(1).position, 2);
     QCOMPARE(file.emptyIdSegments.at(1).bytes, 3);
 
@@ -253,7 +253,7 @@ void tst_UsenetNzbParse::emptyMessageIdsAreKeptAside()
     QCOMPARE(order.size(), 4);
     QStringList numbers;
     for (const NzbSegment& seg : order)
-        numbers << seg.numberText;
+        numbers << seg.numberText();
     const QStringList expected{QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3"),
                                QStringLiteral("4")};
     QCOMPARE(numbers, expected);

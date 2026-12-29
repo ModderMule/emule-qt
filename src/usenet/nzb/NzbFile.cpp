@@ -74,8 +74,9 @@ bool NzbFile::parse(const QByteArray& data, NzbInfo& out, QString& error)
                 NzbSegment segment;
                 // Encoded size. Never a file offset -- see NzbInfo.h.
                 segment.bytes = attrs.value(QLatin1String("bytes")).toLongLong();
-                segment.numberText = attrs.value(QLatin1String("number")).toString();
-                segment.number = segment.numberText.toInt();
+                const QString number = attrs.value(QLatin1String("number")).toString();
+                segment.number = number.toInt();
+                segment.setNumberText(number);
                 // Entities resolved by the reader: usenet.md §1 mᵢ. A child
                 // element gives no mᵢ (empty id), not a failed NZB.
                 // Reject control chars or internal whitespace to prevent NNTP
@@ -83,7 +84,7 @@ bool NzbFile::parse(const QByteArray& data, NzbInfo& out, QString& error)
                 QString msgId = normalizeMessageId(segmentText(xml));
                 if (hasForbiddenNntpTokenChars(msgId))
                     msgId.clear();
-                segment.messageId = std::move(msgId);
+                segment.messageId = msgId;
                 if (!segment.messageId.isEmpty()) {
                     current.segments.append(segment);
                 } else {
@@ -112,9 +113,10 @@ bool NzbFile::parse(const QByteArray& data, NzbInfo& out, QString& error)
 
         } else if (token == QXmlStreamReader::EndElement
                    && xml.name() == QLatin1String("file")) {
-            if (!current.segments.isEmpty())
+            if (!current.segments.isEmpty()) {
+                current.segments.squeeze();   // stays in the queue: no room for growth
                 out.files.append(current);
-            else
+            } else
                 ++out.filesWithoutSegments;
             inFile = false;
         }

@@ -240,7 +240,7 @@ void tst_IPFilterMatch::removeFilter_basic()
 
     QVERIFY(filter.removeFilter(0));
     QCOMPARE(filter.entryCount(), 1);
-    QCOMPARE(filter.entries()[0].desc, std::string("range 2"));
+    QCOMPARE(std::string(filter.description(filter.entries()[0])), std::string("range 2"));
 
     // Invalid index
     QVERIFY(!filter.removeFilter(5));

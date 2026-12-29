@@ -118,6 +118,7 @@ SOURCES += \
     transfer/PowerShare.cpp \
     search/ServerHashSearch.cpp \
     files/PartFileWriteThread.cpp \
+    files/MacDirWatcher.cpp \
     files/PublishKeywordList.cpp \
     files/ShareableFile.cpp \
     files/ShareDiskWorker.cpp \
@@ -337,6 +338,8 @@ HEADERS += \
     files/PartFile.h \
     files/PartFileConvert.h \
     files/PartFileSizeLookup.h \
+    files/MacDirWatcher.h \
+    files/PathId.h \
     files/SourceAvailability.h \
     files/AvailabilityLookup.h \
     transfer/PowerShare.h \
@@ -487,6 +490,7 @@ HEADERS += \
     utils/MediaSniff.h \
     utils/CoreConnectScript.h \
     utils/OwnerOnly.h \
+    utils/HeapEstimate.h \
     utils/SystemMemory.h \
     utils/BackgroundFileWriter.h \
     utils/BlockFileWriter.h \

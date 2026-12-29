@@ -868,6 +868,11 @@ public:
     [[nodiscard]] bool logRawSocketPackets() const;
     void setLogRawSocketPackets(bool val);
 
+    /// What holds the core's RAM, in the verbose log every 10 min (MemoryLog). Default off.
+    [[nodiscard]] bool logMemoryUsage() const;
+    [[nodiscard]] bool wantsMemoryLog() const { return verbose() && logMemoryUsage(); }
+    void setLogMemoryUsage(bool val);
+
     [[nodiscard]] bool logWebServer() const;
     void setLogWebServer(bool val);
 
@@ -2571,6 +2576,11 @@ public:
     /// Origins allowed to call the REST API from a browser. Empty = no CORS.
     [[nodiscard]] QStringList webServerCorsAllowedOrigins() const;
     void setWebServerCorsAllowedOrigins(const QStringList& val);
+
+    /// The website's API playground (emule-qt.org/pub/api/) may call the REST API: its
+    /// origin is on corsAllowedOrigins. Setting it leaves the other origins alone.
+    [[nodiscard]] bool webServerWebsitePlayground() const;
+    void setWebServerWebsitePlayground(bool val);
 
     [[nodiscard]] bool webServerUPnP() const;
     void setWebServerUPnP(bool val);

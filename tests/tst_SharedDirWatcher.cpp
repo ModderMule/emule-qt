@@ -46,6 +46,9 @@ private slots:
     void aRootMadeAgainWhileRewatchedIsReported();
     void aRootMadeAgainBeforeThePollIsReported();
     void aChangeAfterTheListingIsNotLost();
+    void aFileWrittenInPlaceIsReported();
+    void aRootBehindALinkIsReportedAsGiven();
+    void aRootAddedLaterLosesNoChangeOfTheOthers();
     void nestedRootsAreReportedOnTheirOwn();
     void aFolderAboveAWatchedOneCanBeRenamed();
     void windowsWatchesAreShared();
@@ -580,6 +583,87 @@ void tst_SharedDirWatcher::aChangeAfterTheListingIsNotLost()
 }
 
 // Shared folders inside each other, the outer one added last: each reports its own files.
+// macOS only: inotify and Windows report names, not writes.
+void tst_SharedDirWatcher::aFileWrittenInPlaceIsReported()
+{
+#ifndef Q_OS_MACOS
+    QSKIP("macOS");
+#endif
+    eMule::testing::TempDir tmp;
+    const QString dir = tmp.filePath(QStringLiteral("share"));
+    make(dir, QStringLiteral("f"));
+
+    SharedDirWatcher watcher;
+    watcher.setTimings(100, 20000, 60000);
+    QSignalSpy spy(&watcher, &SharedDirWatcher::directoryChanged);
+    watcher.setRoots({dir});
+    QTRY_VERIFY(!watcher.watchesPending());
+    QTest::qWait(400);
+    spy.clear();
+    QFile f(QDir(dir).filePath(QStringLiteral("f")));
+    QVERIFY(f.open(QIODevice::Append));
+    f.write("more");
+    f.close();
+    QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 10000);
+}
+
+void tst_SharedDirWatcher::aRootBehindALinkIsReportedAsGiven()
+{
+#ifndef Q_OS_MACOS
+    QSKIP("macOS");
+#endif
+    eMule::testing::TempDir tmp;
+    const QString real = tmp.filePath(QStringLiteral("real"));
+    const QString link = tmp.filePath(QStringLiteral("link"));
+    QDir().mkpath(real);
+    QVERIFY(QFile::link(real, link));
+
+    SharedDirWatcher watcher;
+    watcher.setTimings(100, 20000, 60000);
+    QSet<QString> seen;
+    connect(&watcher, &SharedDirWatcher::directoryChanged, &watcher, [&](const QString& dir) { seen.insert(dir); });
+    watcher.setRoots({link, real});
+    QTRY_VERIFY(!watcher.watchesPending());
+    QVERIFY(watcher.polledRoots().isEmpty());
+    QTest::qWait(400);
+    seen.clear();
+    touch(real, QStringLiteral("f"));
+    QTRY_COMPARE_WITH_TIMEOUT(seen, (QSet<QString>{link, real}), 10000);
+
+    // one of the two unshared: the other goes on
+    watcher.setRoots({link});
+    QTest::qWait(400);
+    seen.clear();
+    touch(real, QStringLiteral("g"));
+    QTRY_COMPARE_WITH_TIMEOUT(seen, QSet<QString>{link}, 10000);
+}
+
+// macOS starts one watch for all of them anew each time.
+void tst_SharedDirWatcher::aRootAddedLaterLosesNoChangeOfTheOthers()
+{
+    eMule::testing::TempDir tmp;
+    const QString first = tmp.filePath(QStringLiteral("first"));
+    QDir().mkpath(first);
+
+    SharedDirWatcher watcher;
+    watcher.setTimings(50, 200, 60000);
+    int reports = 0;
+    connect(&watcher, &SharedDirWatcher::directoryChanged, &watcher, [&](const QString& dir) { reports += dir == first; });
+    QStringList roots{first};
+    watcher.setRoots(roots);
+    QTRY_VERIFY(!watcher.watchesPending());
+    for (int i = 0; i < 15; ++i) {
+        QTest::qWait(300);   // what came before has settled
+        const int before = reports;
+        roots.append(tmp.filePath(QStringLiteral("more%1").arg(i)));
+        QDir().mkpath(roots.last());
+        watcher.setRoots(roots);
+        QTest::qWait(i % 5);   // before, while and after the watch is made anew
+        touch(first, QString::number(i));
+        QTRY_VERIFY_WITH_TIMEOUT(reports > before, 10000);
+    }
+}
+
 void tst_SharedDirWatcher::nestedRootsAreReportedOnTheirOwn()
 {
     eMule::testing::TempDir tmp;

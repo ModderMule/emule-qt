@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <functional>
 #include <queue>
 #include <string_view>
 #include <vector>
@@ -145,7 +146,7 @@ void sortAndMergeRanges(std::vector<Entry>& entries, bool& modified)
         if (active.empty())
             continue;
 
-        Entry& top = entries[active.top()];
+        const Entry& top = entries[active.top()];
         // No later cut means the covering range runs to the top of the key space.
         const Key to = c + 1 < cuts.size() ? keyPrev(cuts[c + 1]) : top.end;
 
@@ -156,8 +157,7 @@ void sortAndMergeRanges(std::vector<Entry>& entries, bool& modified)
             continue;
         }
         const bool whole = top.start == from && top.end == to;
-        // whole: its only piece, the text is not needed again
-        merged.push_back(Entry{from, to, top.level, whole ? top.hits : 0, whole ? std::move(top.desc) : top.desc});
+        merged.push_back(Entry{from, to, top.level, whole ? top.hits : 0, top.desc});
     }
 
     const bool same = merged.size() == entries.size()
@@ -415,7 +415,61 @@ struct LineScan {
     [[nodiscard]] size_t pos() const { return static_cast<size_t>(p - begin); }
 };
 
+[[nodiscard]] QString toQString(std::string_view text)
+{
+    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
 } // namespace
+
+// ---------------------------------------------------------------------------
+// IPFilterTexts
+// ---------------------------------------------------------------------------
+
+uint32 IPFilterTexts::add(std::string_view text)
+{
+    if (text.empty())
+        return 0;
+    constexpr size_t kRecent = 16384;   // power of two
+    if (m_recent.empty())
+        m_recent.assign(kRecent, 0);
+    uint32& recent = m_recent[std::hash<std::string_view>{}(text) & (kRecent - 1)];
+    if (recent != 0 && this->text(recent) == text)
+        return recent;
+
+    if (m_block.empty())
+        m_block.assign(sizeof(uint32), '\0');   // 0 stays free for "no text"
+    // past 4 GB: the range counts, not its text (lists are far below, maxListBytes)
+    if (m_block.size() + sizeof(uint32) + text.size() > UINT32_MAX)
+        return 0;
+    const auto at = static_cast<uint32>(m_block.size());
+    const auto len = static_cast<uint32>(text.size());
+    m_block.append(reinterpret_cast<const char*>(&len), sizeof(len));
+    m_block.append(text);
+    recent = at;
+    return at;
+}
+
+std::string_view IPFilterTexts::text(uint32 at) const
+{
+    if (at == 0)
+        return {};
+    uint32 len = 0;
+    std::memcpy(&len, m_block.data() + at, sizeof(len));
+    return {m_block.data() + at + sizeof(len), len};
+}
+
+void IPFilterTexts::clear()
+{
+    m_block = std::string();
+    m_recent = std::vector<uint32>();
+}
+
+void IPFilterTexts::finish()
+{
+    m_block.shrink_to_fit();
+    m_recent = std::vector<uint32>();
+}
 
 // ---------------------------------------------------------------------------
 // Construction
@@ -483,6 +537,7 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
         struct Parsed {
             std::vector<IPFilterEntry> v4;
             std::vector<IPFilterEntry6> v6;
+            IPFilterTexts texts;
             bool loaded = false;
             bool modified = false;
             uint64 refused = 0;
@@ -497,6 +552,7 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
             tmp.loadFromDefaultFile(configDir);
             parsed->v4 = std::move(tmp.m_entries);
             parsed->v6 = std::move(tmp.m_entries6);
+            parsed->texts = std::move(tmp.m_texts);
             parsed->modified = tmp.m_modified;
         }
         QMetaObject::invokeMethod(qApp, [self, gen, imports, parsed, done = std::move(done)] {
@@ -510,13 +566,21 @@ void IPFilter::loadFromDefaultFileAsync(const QString& configDir, std::function<
                 // a list imported meanwhile stays (was: lost with the swap)
                 const bool imported = imports != self->m_imports;
                 if (imported) {
-                    parsed->v4.insert(parsed->v4.end(), self->m_entries.begin(), self->m_entries.end());
-                    parsed->v6.insert(parsed->v6.end(), self->m_entries6.begin(), self->m_entries6.end());
+                    // their texts move over too
+                    for (IPFilterEntry e : self->m_entries) {
+                        e.desc = parsed->texts.add(self->description(e));
+                        parsed->v4.push_back(e);
+                    }
+                    for (IPFilterEntry6 e : self->m_entries6) {
+                        e.desc = parsed->texts.add(self->description(e));
+                        parsed->v6.push_back(e);
+                    }
                     parsed->loaded = true;
                 }
                 // swapped, not cleared first: peers would go unfiltered until the list is back
                 self->m_entries = std::move(parsed->v4);
                 self->m_entries6 = std::move(parsed->v6);
+                self->m_texts = std::move(parsed->texts);
                 self->m_lastHit = nullptr;
                 self->m_lastHit6 = nullptr;
                 self->m_modified = parsed->modified;
@@ -875,7 +939,7 @@ bool IPFilter::saveToFile(const QString& filePath) const
         char buf[256];
         std::snprintf(buf, sizeof(buf), "%-15s - %-15s , %3u , %s\n",
                       startStr.constData(), endStr.constData(),
-                      entry.level, entry.desc.c_str());
+                      entry.level, std::string(description(entry)).c_str());
         out += buf;
     }
 
@@ -890,7 +954,7 @@ bool IPFilter::saveToFile(const QString& filePath) const
         char buf[256];
         std::snprintf(buf, sizeof(buf), "%s - %s , %3u , %s\n",
                       startStr.constData(), endStr.constData(),
-                      entry.level, entry.desc.c_str());
+                      entry.level, std::string(description(entry)).c_str());
         out += buf;
     }
 
@@ -962,7 +1026,7 @@ bool IPFilter::isFilteredV6(const Address& addr, uint32 filterLevel) const
             m_lastHit = nullptr;
             m_lastHitAddress = addr;
             emit const_cast<IPFilter*>(this)->ipBlocked(
-                addr, QString::fromStdString(it->desc));
+                addr, toQString(description(*it)));
             return true;
         }
     }
@@ -998,7 +1062,7 @@ bool IPFilter::isFiltered(uint32 ip, uint32 filterLevel) const
             m_lastHit6 = nullptr;
             m_lastHitAddress = Address::fromNetworkOrder(ip);
             emit const_cast<IPFilter*>(this)->ipBlocked(
-                Address::fromNetworkOrder(ip), QString::fromStdString(it->desc));
+                Address::fromNetworkOrder(ip), toQString(description(*it)));
             return true;
         }
     }
@@ -1013,7 +1077,7 @@ bool IPFilter::isFiltered(uint32 ip, uint32 filterLevel) const
 void IPFilter::addIPRange(uint32 start, uint32 end, uint32 level,
                           const std::string& desc)
 {
-    m_entries.push_back(IPFilterEntry{start, end, level, 0, desc});
+    m_entries.push_back(IPFilterEntry{start, end, level, 0, m_texts.add(desc)});
     m_modified = true;
 }
 
@@ -1023,7 +1087,7 @@ void IPFilter::addIPRange6(const std::array<uint8, 16>& start,
 {
     if (end < start)
         return;
-    m_entries6.push_back(IPFilterEntry6{start, end, level, 0, desc});
+    m_entries6.push_back(IPFilterEntry6{start, end, level, 0, m_texts.add(desc)});
     m_modified = true;
 }
 
@@ -1044,8 +1108,10 @@ bool IPFilter::removeFilter(int index)
 void IPFilter::removeAllFilters()
 {
     ++m_loadGen;   // a load still out must not bring them back
-    m_entries.clear();
-    m_entries6.clear();
+    // swapped, not cleared: a list switched off keeps no RAM
+    std::vector<IPFilterEntry>().swap(m_entries);
+    std::vector<IPFilterEntry6>().swap(m_entries6);
+    m_texts.clear();
     m_lastHit = nullptr;
     m_lastHit6 = nullptr;
     m_modified = false;
@@ -1070,6 +1136,7 @@ int IPFilter::removeRanges(std::vector<uint32> starts4, std::vector<std::array<u
         m_lastHit = nullptr;
         m_lastHit6 = nullptr;
         m_modified = true;
+        packTexts();
         emit filterChanged();
     }
     return removed;
@@ -1091,9 +1158,9 @@ bool IPFilter::shouldLogHit(const Address& addr) const
 QString IPFilter::lastHitDescription() const
 {
     if (m_lastHit)
-        return QString::fromStdString(m_lastHit->desc);
+        return toQString(description(*m_lastHit));
     if (m_lastHit6)
-        return QString::fromStdString(m_lastHit6->desc);
+        return toQString(description(*m_lastHit6));
     return QStringLiteral("Not available");
 }
 
@@ -1103,8 +1170,15 @@ QString IPFilter::lastHitDescription() const
 
 void IPFilter::sortAndMerge()
 {
+    const auto before = m_entries.size() + m_entries6.size();
     sortAndMergeRanges(m_entries, m_modified);
     sortAndMergeRanges(m_entries6, m_modified);
+    m_entries.shrink_to_fit();
+    m_entries6.shrink_to_fit();
+    if (m_entries.size() + m_entries6.size() < before)
+        packTexts();
+    else
+        m_texts.finish();
     // The tables are rebuilt, so any cached hit pointer now dangles.
     m_lastHit = nullptr;
     m_lastHit6 = nullptr;
@@ -1113,6 +1187,17 @@ void IPFilter::sortAndMerge()
 // ---------------------------------------------------------------------------
 // Private
 // ---------------------------------------------------------------------------
+
+void IPFilter::packTexts()
+{
+    IPFilterTexts packed;
+    for (IPFilterEntry& e : m_entries)
+        e.desc = packed.add(description(e));
+    for (IPFilterEntry6& e : m_entries6)
+        e.desc = packed.add(description(e));
+    packed.finish();
+    m_texts = std::move(packed);
+}
 
 uint64 IPFilter::tooLargeBytes(const QString& filePath, uint64 limit)
 {

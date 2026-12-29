@@ -117,6 +117,28 @@ sanitizeHttpCacheServers(const QList<HttpCacheServerConfig>& servers)
     return clean;
 }
 
+/// The website whose API playground may call the REST API (corsAllowedOrigins entry)
+constexpr QLatin1StringView kWebsiteOrigin{"https://emule-qt.org"};
+
+/// Case and a trailing slash do not count, as in WebServer::addCorsHeaders()
+[[nodiscard]] bool isWebsiteOrigin(const QString& origin)
+{
+    QStringView o = QStringView(origin).trimmed();
+    while (o.endsWith(u'/'))
+        o.chop(1);
+    return o.compare(kWebsiteOrigin, Qt::CaseInsensitive) == 0;
+}
+
+/// The origin list with the website on or off it; other entries stay
+[[nodiscard]] QStringList withWebsiteOrigin(QStringList origins, bool allowed)
+{
+    if (!allowed)
+        origins.removeIf(isWebsiteOrigin);
+    else if (std::ranges::none_of(origins, isWebsiteOrigin))
+        origins.append(QString(kWebsiteOrigin));
+    return origins;
+}
+
 /// Do these two strings name the same directory? MFC's EqualPaths.
 ///
 /// Compares resolved paths, not text: a category incoming dir and the global
@@ -461,6 +483,7 @@ struct Preferences::Data {
     bool logA4AF = false;
     bool logUlDlEvents = true;
     bool logRawSocketPackets = false;
+    bool logMemoryUsage = false;
     bool logWebServer = false;
     bool enableIpcLog = false;        // GUI-only: show IPC tab in LogWidget
     bool showUsenetLog = true;        // GUI-only: show Usenet tab in LogWidget
@@ -1842,6 +1865,10 @@ void Preferences::setLogUlDlEvents(bool val) { set(&Data::logUlDlEvents, val); }
 bool Preferences::logRawSocketPackets() const { return get(&Data::logRawSocketPackets); }
 
 void Preferences::setLogRawSocketPackets(bool val) { set(&Data::logRawSocketPackets, val); }
+
+bool Preferences::logMemoryUsage() const { return get(&Data::logMemoryUsage); }
+
+void Preferences::setLogMemoryUsage(bool val) { set(&Data::logMemoryUsage, val); }
 
 bool Preferences::logWebServer() const { return get(&Data::logWebServer); }
 
@@ -4355,6 +4382,16 @@ QStringList Preferences::webServerCorsAllowedOrigins() const { return get(&Data:
 
 void Preferences::setWebServerCorsAllowedOrigins(const QStringList& val) { set(&Data::webServerCorsAllowedOrigins, val); }
 
+bool Preferences::webServerWebsitePlayground() const
+{
+    return std::ranges::any_of(webServerCorsAllowedOrigins(), isWebsiteOrigin);
+}
+
+void Preferences::setWebServerWebsitePlayground(bool val)
+{
+    setWebServerCorsAllowedOrigins(withWebsiteOrigin(webServerCorsAllowedOrigins(), val));
+}
+
 bool Preferences::webServerUPnP() const { return get(&Data::webServerUPnP); }
 
 void Preferences::setWebServerUPnP(bool val) { set(&Data::webServerUPnP, val); }
@@ -5668,6 +5705,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("logA4AF"), logA4AF());
     prefs.insert(QStringLiteral("logUlDlEvents"), logUlDlEvents());
     prefs.insert(QStringLiteral("logRawSocketPackets"), logRawSocketPackets());
+    prefs.insert(QStringLiteral("logMemoryUsage"), logMemoryUsage());
     prefs.insert(QStringLiteral("logWebServer"), logWebServer());
     prefs.insert(QStringLiteral("startCoreWithConsole"), startCoreWithConsole());
     prefs.insert(QStringLiteral("queueSize"), static_cast<qint64>(queueSize()));
@@ -5719,6 +5757,7 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("webServerRestApiEnabled"), webServerRestApiEnabled());
     prefs.insert(QStringLiteral("webServerMcpEnabled"), webServerMcpEnabled());
     prefs.insert(QStringLiteral("webServerMcpReadOnly"), webServerMcpReadOnly());
+    prefs.insert(QStringLiteral("webServerWebsitePlayground"), webServerWebsitePlayground());
     prefs.insert(QStringLiteral("webServerGzipEnabled"), webServerGzipEnabled());
     prefs.insert(QStringLiteral("webServerUPnP"), webServerUPnP());
     prefs.insert(QStringLiteral("ipcUPnP"), ipcUPnP());
@@ -6154,6 +6193,7 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->logA4AF                     = p.value(QStringLiteral("logA4AF")).toBool();
     m_data->logUlDlEvents               = p.value(QStringLiteral("logUlDlEvents")).toBool();
     m_data->logRawSocketPackets         = p.value(QStringLiteral("logRawSocketPackets")).toBool();
+    m_data->logMemoryUsage              = p.value(QStringLiteral("logMemoryUsage")).toBool();
     m_data->logWebServer                = p.value(QStringLiteral("logWebServer")).toBool();
     m_data->queueSize                   = static_cast<uint32>(p.value(QStringLiteral("queueSize")).toInteger());
     m_data->uploadSlotTargetRate        = static_cast<uint32>(p.value(QStringLiteral("uploadSlotTargetRate")).toInteger());
@@ -6216,6 +6256,8 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->webServerRestApiEnabled       = p.value(QStringLiteral("webServerRestApiEnabled")).toBool();
     m_data->webServerMcpEnabled = p.value(QStringLiteral("webServerMcpEnabled")).toBool();
     m_data->webServerMcpReadOnly = p.value(QStringLiteral("webServerMcpReadOnly")).toBool();
+    m_data->webServerCorsAllowedOrigins = withWebsiteOrigin(
+        m_data->webServerCorsAllowedOrigins, p.value(QStringLiteral("webServerWebsitePlayground")).toBool());
     m_data->webServerGzipEnabled          = p.value(QStringLiteral("webServerGzipEnabled")).toBool();
     m_data->webServerUPnP                 = p.value(QStringLiteral("webServerUPnP")).toBool();
     m_data->ipcUPnP                       = p.value(QStringLiteral("ipcUPnP")).toBool();
@@ -6854,6 +6896,7 @@ bool Preferences::load(const QString& filePath)
             m_data->logA4AF = l["logA4AF"].as<bool>(m_data->logA4AF);
             m_data->logUlDlEvents = l["logUlDlEvents"].as<bool>(m_data->logUlDlEvents);
             m_data->logRawSocketPackets = l["logRawSocketPackets"].as<bool>(m_data->logRawSocketPackets);
+            m_data->logMemoryUsage = l["logMemoryUsage"].as<bool>(m_data->logMemoryUsage);
             m_data->logWebServer = l["logWebServer"].as<bool>(m_data->logWebServer);
         }
 
@@ -8805,6 +8848,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "logA4AF" << YAML::Value << m_data->logA4AF;
     out << YAML::Key << "logUlDlEvents" << YAML::Value << m_data->logUlDlEvents;
     out << YAML::Key << "logRawSocketPackets" << YAML::Value << m_data->logRawSocketPackets;
+    out << YAML::Key << "logMemoryUsage" << YAML::Value << m_data->logMemoryUsage;
     out << YAML::Key << "logWebServer" << YAML::Value << m_data->logWebServer;
     out << YAML::EndMap;
 

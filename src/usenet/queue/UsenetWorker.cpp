@@ -357,7 +357,7 @@ void UsenetWorker::finishJob(Job* job, NntpError error, const QString& text)
                 follower->requeue = true;
                 logUsenetDebug([&]() -> QString { return QStringLiteral("Usenet: worker %1 requeues pipelined <%2>: %3")
                                    .arg(m_index)
-                                   .arg(follower->request.segment.messageId,
+                                   .arg(follower->request.segment.messageId.toString(),
                                         describeNntpError(error)); });
                 finishJob(follower, NntpError::Disconnected,
                           QStringLiteral("Connection closed before the pipelined article"));

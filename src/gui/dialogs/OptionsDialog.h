@@ -912,6 +912,7 @@ private:
     QCheckBox*    m_logA4AFCheck = nullptr;
     QCheckBox*    m_logUlDlEventsCheck = nullptr;
     QCheckBox*    m_logRawSocketPacketsCheck = nullptr;
+    QCheckBox*    m_logMemoryUsageCheck = nullptr;
     QCheckBox*    m_logWebServerCheck = nullptr;
     QCheckBox*    m_logPublicIPCheck = nullptr;
     QCheckBox*    m_logFakeCheckSharedCheck = nullptr;
@@ -958,6 +959,7 @@ private:
     QCheckBox*    m_webRestApiCheck = nullptr;
     QCheckBox*    m_webMcpCheck = nullptr;
     QCheckBox*    m_webMcpReadOnlyCheck = nullptr;
+    QCheckBox*    m_webPlaygroundCheck = nullptr;
     QCheckBox*    m_webGzipCheck = nullptr;
     QCheckBox*    m_webUPnPCheck = nullptr;
     QSpinBox*     m_webPortSpin = nullptr;

@@ -407,6 +407,7 @@
     <ClCompile Include="files\ShareableFile.cpp" />
     <ClCompile Include="files\SharedDirSet.cpp" />
     <ClCompile Include="files\SharedDirWatcher.cpp" />
+    <ClCompile Include="files\MacDirWatcher.cpp" />
     <ClCompile Include="files\WinDirWatcher.cpp" />
     <ClCompile Include="files\WatchFolder.cpp" />
     <ClCompile Include="files\ShareDiskWorker.cpp" />
@@ -700,6 +701,7 @@
     <QtMoc Include="files\PartFile.h" />
     <QtMoc Include="files\PartFileConvert.h" />
     <QtMoc Include="files\PartFileSizeLookup.h" />
+    <ClInclude Include="files\PathId.h" />
     <ClInclude Include="files\SourceAvailability.h" />
     <QtMoc Include="files\AvailabilityLookup.h" />
     <QtMoc Include="transfer\PowerShare.h" />
@@ -710,6 +712,7 @@
     <ClInclude Include="utils\MediaSniff.h" />
     <ClInclude Include="utils\CoreConnectScript.h" />
     <ClInclude Include="utils\OwnerOnly.h" />
+    <ClInclude Include="utils\HeapEstimate.h" />
     <ClInclude Include="utils\SystemMemory.h" />
     <ClInclude Include="utils\BackgroundFileWriter.h" />
     <ClInclude Include="utils\BlockFileWriter.h" />
@@ -728,6 +731,7 @@
     <ClInclude Include="utils\FolderList.h" />
     <ClInclude Include="utils\SharedDirState.h" />
     <ClInclude Include="files\SharedDirSet.h" />
+    <ClInclude Include="files\MacDirWatcher.h" />
     <ClInclude Include="files\WinDirWatcher.h" />
     <ClInclude Include="utils\DriveTable.h" />
     <ClInclude Include="utils\CompletionCommand.h" />

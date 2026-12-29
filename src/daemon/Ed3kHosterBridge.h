@@ -10,6 +10,8 @@
 #include "SingleTransfer.h"
 #include "utils/Types.h"
 
+#include "utils/HeapEstimate.h"
+
 #include <QCborArray>
 #include <QCborMap>
 #include <QHash>
@@ -36,6 +38,10 @@ namespace Ed3kHosterBridge {
 
 /// Set by DaemonApp, null when absent. @p java is null without EMULE_HAVE_HOSTER_JD.
 void setHoster(ed3k::Ed3kHosterJoin* join, ed3k::Ed3kResolver* resolver, ed3k::Ed3kJavaRuntime* java);
+/// Statistics > Memory: `memHosterRows`, bytes; no key without hoster downloads.
+void insertMemory(QCborMap& stats);
+/// The rows by part (memory log).
+[[nodiscard]] HeapEstimate::Parts memoryParts();
 
 /// Account plugins and favicons (GetHosterAccountHosts, GetHosterFavicons), null when absent;
 /// its changes go out as PushHosterCatalog through @p broadcast.

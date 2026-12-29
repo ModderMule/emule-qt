@@ -2890,6 +2890,19 @@ void IpcClientHandler::handleGetStats(const IpcMessage& msg)
     // Likewise daemon-only: the split is Usenet's, and core must not know Usenet.
     UsenetBridge::insertDownloadSplit(stats);
     BtBridge::insertRates(stats);
+    // estimates walk lists: only while the memory log is wanted. Without it these rows are absent
+    if (thePrefs.wantsMemoryLog()) {
+        if (const auto bt = static_cast<qint64>(BtBridge::ipFilterBytes()); bt > 0) {
+            const QString key = QStringLiteral("memIpFilter");   // BitTorrent has its own copy
+            stats.insert(key, stats.value(key).toInteger() + bt);
+        }
+        Ed3kBridge::insertMemory(stats);
+        Ed3kHosterBridge::insertMemory(stats);
+        std::size_t lists = theApp.sharedFileList ? theApp.sharedFileList->memoryBytes() : 0;
+        if (const auto* da = DaemonApp::instance())
+            lists += da->landedListBytes();
+        stats.insert(QStringLiteral("memShareList"), static_cast<qint64>(lists));
+    }
     // taskbar / Dock progress over every network (the totalDown* keys are eD2K's alone)
     DownloadProgress::insert(stats);
 
@@ -3332,6 +3345,8 @@ IpcClientHandler::PrefApplyOutcome IpcClientHandler::applyPreferenceChanges(cons
     if (oldFilterOn != thePrefs.ipFilterEnabled() && theApp.ipFilter)
         theApp.ipFilter->loadFromDefaultFileAsync(thePrefs.configDir());
 
+    if (auto* da = DaemonApp::instance())
+        da->applyMemoryLog();
     outcome.saved = thePrefs.save();
 
     // eD2K UDP onto the ed3k port: ed3k moves to the shared socket (§14.1)
@@ -5937,6 +5952,8 @@ bool IpcClientHandler::applyPreferenceB(const QString& key, const QCborValue& va
         thePrefs.setLogUlDlEvents(val.toBool());
     else if (key == QStringLiteral("logRawSocketPackets"))
         thePrefs.setLogRawSocketPackets(val.toBool());
+    else if (key == QStringLiteral("logMemoryUsage"))
+        thePrefs.setLogMemoryUsage(val.toBool());
     else if (key == QStringLiteral("logWebServer"))
         thePrefs.setLogWebServer(val.toBool());
     else if (key == QStringLiteral("enableIpcLog"))
@@ -6072,6 +6089,8 @@ bool IpcClientHandler::applyPreferenceC(const QString& key, const QCborValue& va
         thePrefs.setWebServerMcpEnabled(val.toBool());
     else if (key == QStringLiteral("webServerMcpReadOnly"))
         thePrefs.setWebServerMcpReadOnly(val.toBool());
+    else if (key == QStringLiteral("webServerWebsitePlayground"))
+        thePrefs.setWebServerWebsitePlayground(val.toBool());
     else if (key == QStringLiteral("webServerGzipEnabled"))
         thePrefs.setWebServerGzipEnabled(val.toBool());
     else if (key == QStringLiteral("webServerUPnP"))
@@ -8673,8 +8692,9 @@ void IpcClientHandler::sendIPFilterList(int seqId)
         modified = filter->isModified();
         text.reserve(filter->entryCount() * 48);
         // Tabs and line breaks would split the row
-        const auto desc = [](const std::string& d) {
-            QByteArray b = QByteArray::fromStdString(d);
+        const auto desc = [filter](const auto& e) {
+            const std::string_view d = filter->description(e);
+            QByteArray b(d.data(), static_cast<qsizetype>(d.size()));
             for (char& ch : b)
                 if (ch == '\t' || ch == '\n' || ch == '\r')
                     ch = ' ';
@@ -8683,14 +8703,14 @@ void IpcClientHandler::sendIPFilterList(int seqId)
         for (const auto& e : filter->entries()) {
             text += "4\t" + QByteArray::number(e.start) + '\t' + QByteArray::number(e.end) + '\t'
                   + QByteArray::number(e.level) + '\t' + QByteArray::number(e.hits) + '\t'
-                  + desc(e.desc) + '\n';
+                  + desc(e) + '\n';
         }
         for (const auto& e : filter->entries6()) {
             const auto hex = [](const std::array<uint8, 16>& a) {
                 return QByteArray(reinterpret_cast<const char*>(a.data()), 16).toHex();
             };
             text += "6\t" + hex(e.start) + '\t' + hex(e.end) + '\t' + QByteArray::number(e.level)
-                  + '\t' + QByteArray::number(e.hits) + '\t' + desc(e.desc) + '\n';
+                  + '\t' + QByteArray::number(e.hits) + '\t' + desc(e) + '\n';
         }
     }
     QCborMap out;

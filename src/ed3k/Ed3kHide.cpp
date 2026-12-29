@@ -47,6 +47,38 @@ std::optional<ffi::Root> rootOfHex(const QString& hex)
 
 } // namespace
 
+std::optional<ffi::KeyKind> KeyedRoots::find(const ffi::Root& root) const
+{
+    const auto& rows = m_rows[root.bytes[0]];
+    const auto it = std::ranges::lower_bound(rows, root, {}, &Row::root);
+    return it == rows.end() || it->root != root ? std::nullopt : std::optional(it->key);
+}
+
+std::optional<ffi::KeyKind> KeyedRoots::set(const ffi::Root& root, ffi::KeyKind key)
+{
+    auto& rows = m_rows[root.bytes[0]];
+    const auto it = std::ranges::lower_bound(rows, root, {}, &Row::root);
+    if (it != rows.end() && it->root == root)
+        return std::exchange(it->key, key);
+    rows.insert(it, Row{root, key});
+    return std::nullopt;
+}
+
+std::size_t KeyedRoots::count(ffi::KeyKind key) const
+{
+    std::size_t n = 0;
+    for (const auto& rows : m_rows)
+        n += std::size_t(std::ranges::count(rows, key, &Row::key));
+    return n;
+}
+
+void KeyedRoots::forEach(const std::function<void(const ffi::Root&, ffi::KeyKind)>& fn) const
+{
+    for (const auto& rows : m_rows)
+        for (const Row& row : rows)
+            fn(row.root, row.key);
+}
+
 Ed3kHide::Ed3kHide(Ed3kSession& session, QObject* parent)
     : QObject(parent)
     , m_session(session)
@@ -156,17 +188,15 @@ ffi::KeyKind Ed3kHide::keyFor(const ffi::Root& root) const
 
 std::optional<ffi::KeyKind> Ed3kHide::recorded(const ffi::Root& root) const
 {
-    const auto it = m_keys.find(root);
-    return it == m_keys.end() ? std::nullopt : std::optional(it->second);
+    return m_keys.find(root);
 }
 
 void Ed3kHide::record(const ffi::Root& root, ffi::KeyKind key)
 {
-    auto [it, added] = m_keys.try_emplace(root, key);
-    if (!added && it->second == key)
+    const auto before = m_keys.set(root, key);
+    if (before == key)
         return;
-    const bool moved = !added;
-    it->second = key;
+    const bool moved = before.has_value();
     scheduleSave();
     if (moved || key == ffi::KeyKind::Anon)
         emit changed();
@@ -232,7 +262,7 @@ Ed3kHideStatus Ed3kHide::status() const
     Ed3kHideStatus st;
     st.on = m_settings.on;
     st.hops = m_settings.hops;
-    st.anonFiles = int(std::ranges::count(m_keys, ffi::KeyKind::Anon, &decltype(m_keys)::value_type::second));
+    st.anonFiles = int(m_keys.count(ffi::KeyKind::Anon));
     st.fallbackDays = m_settings.fallbackDays;
     const auto id = anonId();
     if (!id)
@@ -299,7 +329,7 @@ qint64 Ed3kHide::fallbackNow() const
 
 void Ed3kHide::stampOff()
 {
-    if (m_offSince > 0 || std::ranges::find(m_keys, ffi::KeyKind::Anon, &decltype(m_keys)::value_type::second) == m_keys.end())
+    if (m_offSince > 0 || m_keys.count(ffi::KeyKind::Anon) == 0)
         return;
     m_offSince = fallbackNow();
     m_offSalt.resize(16);
@@ -330,7 +360,7 @@ void Ed3kHide::load()
     const auto take = [&](const QString& name, ffi::KeyKind key) {
         for (const auto& v : o.value(name).toArray())
             if (const auto r = rootOfHex(v.toString()))
-                m_keys[*r] = key;
+                m_keys.set(*r, key);
     };
     take(QStringLiteral("node"), ffi::KeyKind::Node);
     // anonymous last: a root in both (a broken file) stays hidden
@@ -348,8 +378,9 @@ void Ed3kHide::save()
         return;
     QJsonArray node;
     QJsonArray anon;
-    for (const auto& [root, key] : m_keys)
+    m_keys.forEach([&](const ffi::Root& root, ffi::KeyKind key) {
         (key == ffi::KeyKind::Anon ? anon : node).append(hexOf(root.bytes));
+    });
     QJsonObject o{{QStringLiteral("node"), node}, {QStringLiteral("anon"), anon}};
     if (m_offSince > 0) {
         o.insert(QStringLiteral("offSince"), m_offSince);

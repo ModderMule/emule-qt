@@ -1,13 +1,26 @@
 #include "LandedFiles.h"
 
+#include "utils/HeapEstimate.h"
+
 #include "files/SharedFileList.h"
 #include "utils/BackgroundFileWriter.h"
 
-#include <QCryptographicHash>
 
 #include <algorithm>
 
 namespace eMule {
+
+namespace {
+
+/// toUtf8 reserves three bytes per character and keeps them
+QByteArray heldUtf8(const QString& path)
+{
+    QByteArray out = path.toUtf8();
+    out.squeeze();
+    return out;
+}
+
+} // namespace
 
 LandedFiles::LandedFiles(QString listPath)
     : m_listPath(std::move(listPath))
@@ -31,7 +44,7 @@ void LandedFiles::load()
         if (m_keys.contains(key))
             continue;
         m_keys.insert(key);
-        m_paths.append(path.toUtf8());
+        m_paths.append(heldUtf8(path));
     }
 }
 
@@ -45,7 +58,7 @@ void LandedFiles::add(const QStringList& paths)
         if (m_keys.contains(key))
             continue;
         m_keys.insert(key);
-        m_paths.append(path.toUtf8());
+        m_paths.append(heldUtf8(path));
         added = true;
     }
     if (!added)
@@ -116,19 +129,21 @@ bool LandedFiles::setBlocking(bool on)
     return true;
 }
 
+std::size_t LandedFiles::memoryBytes() const
+{
+    std::size_t n = HeapEstimate::table(m_keys) + std::size_t(m_paths.capacity()) * sizeof(QByteArray);
+    for (const QByteArray& p : m_paths)
+        n += HeapEstimate::of(p);
+    return n;
+}
+
 // ---------------------------------------------------------------------------
 // private
 // ---------------------------------------------------------------------------
 
 LandedFiles::Key LandedFiles::keyOf(const QString& path)
 {
-    const QString folded = SharedFileList::pathKey(path);
-    const QByteArray sum = QCryptographicHash::hash(
-        QByteArrayView(reinterpret_cast<const char*>(folded.constData()), folded.size() * qsizetype(sizeof(QChar))),
-        QCryptographicHash::Md5);
-    Key key;
-    std::memcpy(key.bytes.data(), sum.constData(), key.bytes.size());
-    return key;
+    return PathId::of(SharedFileList::pathKey(path));
 }
 
 void LandedFiles::dropPaths(const QSet<Key>& keys, const QSet<QByteArray>& exact)

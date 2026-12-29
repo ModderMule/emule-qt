@@ -12,6 +12,7 @@
 #include <QByteArray>
 #include <QString>
 
+#include <compare>
 #include <optional>
 
 namespace eMule {
@@ -55,6 +56,8 @@ struct ContainerCheck {
 
     /// True when the name is provably wrong. Note that Unchecked is not suspect:
     /// not knowing is not the same as knowing something is off.
+    friend auto operator<=>(const ContainerCheck&, const ContainerCheck&) = default;
+
     [[nodiscard]] bool isSuspect() const
     {
         return verdict == ContainerVerdict::WrongContainer

@@ -10,6 +10,8 @@
 #include "files/HashProgress.h"
 #include "files/KadPublishStore.h"
 #include "files/KnownFileList.h"
+#include "files/PathId.h"
+#include "utils/HeapEstimate.h"
 #include "files/PublishKeywordList.h"
 #include "files/ShareableFile.h"
 #include "files/SharedDirWatcher.h"   // ListedFile
@@ -337,12 +339,8 @@ public:
     /// The directories holding an individually-shared file, each once.
     [[nodiscard]] QStringList singleSharedDirs() const;
 
-    /// @p key as the list holds it (no second copy to keep); null: not shared one by one.
-    [[nodiscard]] QString singleSharedKey(const QString& key) const
-    {
-        const auto it = m_singleSharedFiles.constFind(key);
-        return it != m_singleSharedFiles.cend() ? it.key() : QString();
-    }
+    /// The file of this pathKey() is shared one by one.
+    [[nodiscard]] bool isSingleShared(PathId key) const { return m_singleSharedFiles.contains(key); }
 
     /// Persisted single-shared / excluded path lists (Config/sharedfiles.dat).
     void loadSharedFilesConfig();
@@ -350,8 +348,8 @@ public:
     /// Drops sharedfiles.dat entries (shared and excluded) whose file has been missing
     /// since before @p cutoff. Missing-since stamps live in sharedfiles_missing.dat; a
     /// shared entry's clock starts at its known record's last-seen (@p recordSeen, by
-    /// pathKey), anything else at the first run that misses it. Disk checks off-thread.
-    void purgeUnseenEntries(time_t cutoff, QHash<QString, time_t> recordSeen);
+    /// PathId of its pathKey), anything else at the first run that misses it. Disk checks off-thread.
+    void purgeUnseenEntries(time_t cutoff, QHash<PathId, time_t> recordSeen);
     int getCount() const;
     uint64 getDataSize(uint64& largestOut) const;
 
@@ -364,6 +362,10 @@ public:
     /// The directories shared files sit in, as peers see them (sharedDirectory()),
     /// and the files of one — from an index, not a walk of the share.
     [[nodiscard]] std::vector<QString> sharedDirectories() const;
+    /// Its paths, folder index and Kad keywords, not the files (estimate, a minute old at most).
+    [[nodiscard]] std::size_t memoryBytes() const;
+    /// The same by part, walked now (memory log).
+    [[nodiscard]] HeapEstimate::Parts memoryParts() const;
     [[nodiscard]] std::vector<KnownFile*> filesInDirectory(const QString& dir) const;
     /// Re-file a shared file whose directory changed (a download that completed).
     void refreshDirectoryOf(KnownFile* file);
@@ -737,10 +739,10 @@ private:
     void unindexDirectoryLocked(const MD4Key& key);
 
     /// The durable share membership, persisted to Config/sharedfiles.dat. MFC's
-    /// m_liSingleSharedFiles / m_liSingleExcludedFiles. pathKey() -> the path as given
+    /// m_liSingleSharedFiles / m_liSingleExcludedFiles. Id of its pathKey() -> the path as given
     /// (that is what sharedfiles.dat keeps). Main thread only.
-    QHash<QString, QString> m_singleSharedFiles;
-    QHash<QString, QString> m_singleExcludedFiles;
+    QHash<PathId, QString> m_singleSharedFiles;
+    QHash<PathId, QString> m_singleExcludedFiles;
     std::function<bool(const QString&)> m_neverShared;   ///< setNeverShared
     std::function<bool(const QString&)> m_stillWriting;  ///< setStillWriting
     /// The share trees' subfolders as the last walk found them, and for which rules
@@ -752,7 +754,7 @@ private:
     ShareDiskWorker* m_diskWorker = nullptr;
     /// m_singleSharedFiles as last stat'ed off-thread, by path key.
     /// A file not stat'ed yet is left as it is.
-    QHash<QString, SingleStat> m_singleStats;
+    QHash<PathId, SingleStat> m_singleStats;
     /// The listing job still waiting on the disk thread; requests merge into it.
     struct ListRequest {
         bool full = false;
@@ -769,6 +771,7 @@ private:
     QSet<QString> m_pseudoDirKeys;
 
     PublishKeywordList m_keywords;
+    HeapEstimate::Cached m_memory;
     KadPublishStore m_publishStore;        // keyword due times across restarts
     QString m_publishStorePath;            // empty = not persisted
     QString m_hashFailureStorePath;        // empty = not persisted

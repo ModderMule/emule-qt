@@ -13,6 +13,7 @@
 #include <QByteArray>
 #include <QString>
 
+#include <memory>
 #include <optional>
 
 namespace eMule {
@@ -40,8 +41,11 @@ public:
     void setPath(const QString& path) { m_directory = path; }
 
     [[nodiscard]] const QString& sharedDirectory() const;
-    void setSharedDirectory(const QString& dir) { m_sharedDirectory = dir; }
-    [[nodiscard]] bool isShellLinked() const { return !m_sharedDirectory.isEmpty(); }
+    void setSharedDirectory(const QString& dir)
+    {
+        m_sharedDirectory = dir.isEmpty() ? nullptr : std::make_unique<const QString>(dir);
+    }
+    [[nodiscard]] bool isShellLinked() const { return m_sharedDirectory != nullptr; }
 
     [[nodiscard]] const QString& filePath() const { return m_filePath; }
     void setFilePath(const QString& path) { m_filePath = path; }
@@ -66,7 +70,7 @@ public:
 
     /// Whether containerCheck() has settled on an answer. False both before the
     /// first look and while the bytes are still unreadable.
-    [[nodiscard]] bool containerCheckResolved() const { return m_containerCheck.has_value(); }
+    [[nodiscard]] bool containerCheckResolved() const { return m_containerCheck != nullptr; }
 
     /// The split of containerCheck() for a read off the main thread (a NAS open
     /// stalled the core): settle by name, find the bytes, read anywhere, apply.
@@ -89,11 +93,15 @@ protected:
 
     QString m_directory;
     QString m_filePath;
-    QString m_sharedDirectory;
+    std::unique_ptr<const QString> m_sharedDirectory;   ///< null: not linked, as most files
     FileType m_verifiedFileType = FileType::Unknown;
 
-    // Unset until the bytes were readable; see containerCheck().
-    mutable std::optional<ContainerCheck> m_containerCheck;
+    /// The one @p check of its kind, held for good: a share has a few dozen different ones.
+    /// Thread-safe.
+    [[nodiscard]] static const ContainerCheck* heldCheck(const ContainerCheck& check);
+
+    // Unset until the bytes were readable; see containerCheck(). From heldCheck()
+    mutable const ContainerCheck* m_containerCheck = nullptr;
 };
 
 } // namespace eMule

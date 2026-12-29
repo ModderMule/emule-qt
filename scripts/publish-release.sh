@@ -43,6 +43,8 @@ set -euo pipefail
 # After the tag push scripts/publish-ed3k-nodes.sh exports every seed's contacts, signs the
 # merged list with the source key (ED3K_NODELIST_KEY in .env), uploads /pub/nodes.ed3knod and
 # names it in the manifest's "ed3kNodes" (default first contact of the GUI's ed3k Kad page).
+# scripts/publish-openapi.sh then refreshes the REST API description and playground on the web
+# site (/pub/api/: docs/openapi.json with the new version).
 # Last, scripts/clean-docker.sh -k <version> removes local eMuleQt Docker images of older releases.
 #
 # Tags use the vMAJOR.MINOR.PATCH form to match existing tags (v0.1.6, ...).
@@ -412,6 +414,7 @@ if [[ "$PUBLISH_ONLY" -eq 1 ]]; then
   echo "  publish  : rsync -> ${PUBLISH_SSH_USER}@${PUBLISH_SSH_HOST}:${PUBLISH_REMOTE_PATH}"
 else
   echo "  manifest : (by CI after the build -- release.yml job 'manifest')"
+  echo "  rest api : scripts/publish-openapi.sh -> /pub/api/ (openapi.json + playground)"
   if [[ "$DO_RESOLVER" -eq 1 ]]; then
     if [[ "$NO_BUILD" -eq 1 || "$BUNDLE_RESOLVER" -eq 1 ]]; then
       echo "  hoster   : scripts/publish-resolver.sh --no-build (existing zip -> manifest hosterResolver)"
@@ -558,6 +561,10 @@ if [[ "$PUBLISH_ONLY" -eq 0 ]]; then
     scripts/publish-ed3k-nodes.sh \
       || echo "warning: ed3k node list not published -- run: scripts/publish-ed3k-nodes.sh" >&2
   fi
+  # REST API description + playground on the web site; a failure only warns
+  echo
+  scripts/publish-openapi.sh \
+    || echo "warning: openapi.json not published -- run: scripts/publish-openapi.sh" >&2
   # local Docker images of older releases; CI builds the new one, so keep only its version
   echo
   scripts/clean-docker.sh -k "${NEW}" \

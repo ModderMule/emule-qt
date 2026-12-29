@@ -146,7 +146,7 @@ void ArticleFetcher::startStat()
 {
     if (bracketMessageId(m_segment.messageId).isEmpty()) {
         finishAsync(NntpError::ArticleNotFound,
-                    QStringLiteral("Invalid message-id: %1").arg(m_segment.messageId));
+                    QStringLiteral("Invalid message-id: %1").arg(m_segment.messageId.toString()));
         return;
     }
     m_statCommand = std::make_unique<StatCommand>(m_segment.messageId);
@@ -157,7 +157,7 @@ void ArticleFetcher::startBody()
 {
     if (bracketMessageId(m_segment.messageId).isEmpty()) {
         finishAsync(NntpError::ArticleNotFound,
-                    QStringLiteral("Invalid message-id: %1").arg(m_segment.messageId));
+                    QStringLiteral("Invalid message-id: %1").arg(m_segment.messageId.toString()));
         return;
     }
 

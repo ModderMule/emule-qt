@@ -1750,6 +1750,7 @@ bool DaemonApp::start()
     }
 #endif
     m_bandwidth->start();
+    QTimer::singleShot(60 * 1000, this, &DaemonApp::applyMemoryLog);   // first the lists load
 
     // the scheduler's pause / resume of the other networks; the scheduler may come later
     bt::BtSession* scheduleBt = btSession;

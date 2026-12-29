@@ -8,6 +8,10 @@
 #include "utils/Opcodes.h"
 #include "utils/Log.h"
 
+#include <QMutex>
+
+#include <set>
+
 namespace eMule {
 
 ShareableFile::ShareableFile() = default;
@@ -26,7 +30,7 @@ void ShareableFile::setFileName(const QString& name,
     AbstractFile::setFileName(name, replaceInvalidChars, autoSetFileType, removeControlChars);
     // Renamed from .avi to .ogg: the old "only the extension is wrong" no longer holds (#95)
     if (fileName() != oldName)
-        m_containerCheck.reset();
+        m_containerCheck = nullptr;
 }
 
 QString ShareableFile::displayFileType() const
@@ -39,7 +43,7 @@ QString ShareableFile::displayFileType() const
 
 const QString& ShareableFile::sharedDirectory() const
 {
-    return m_sharedDirectory.isEmpty() ? m_directory : m_sharedDirectory;
+    return m_sharedDirectory ? *m_sharedDirectory : m_directory;
 }
 
 const ContainerCheck& ShareableFile::containerCheck() const
@@ -67,7 +71,7 @@ bool ShareableFile::settleContainerCheckByName() const
     // The cheap half: an extension we hold no promise over is never worth an open,
     // and most of a shared folder is exactly that.
     if (expectedContainer(QFileInfo(fileName()).suffix().toLower()).isEmpty()) {
-        m_containerCheck.emplace();
+        m_containerCheck = heldCheck({});
         return true;
     }
     return false;
@@ -88,7 +92,7 @@ std::optional<QByteArray> ShareableFile::readContainerHead(const ContainerHeadSo
 
 void ShareableFile::applyContainerHead(const QByteArray& head) const
 {
-    m_containerCheck = checkHead(head, fileName());
+    m_containerCheck = heldCheck(checkHead(head, fileName()));
     noteRowChanged();
     // Once per file: memoised from here on, and kept in known.met (FT_CONTAINERCHECK)
     // so a shared file is only read again after a rename or a sniffer version bump.
@@ -114,6 +118,14 @@ QString ShareableFile::infoSummary(bool /*noFormatCommands*/) const
     if (!m_directory.isEmpty())
         summary += QStringLiteral("Folder: %1\n").arg(m_directory);
     return summary;
+}
+
+const ContainerCheck* ShareableFile::heldCheck(const ContainerCheck& check)
+{
+    static QMutex mutex;
+    static std::set<ContainerCheck> held;   // its elements never move
+    QMutexLocker locker(&mutex);
+    return &*held.insert(check).first;
 }
 
 } // namespace eMule

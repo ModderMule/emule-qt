@@ -30,8 +30,14 @@ WebServer: MCP endpoint at http://localhost:4711/mcp
   daemon itself (`webserver/swagger-ui-bundle.js`, `swagger-ui.css` in the program folder's
   bundled `config/`; a copy in the config directory's `webserver/` overrides it); nothing is
   loaded from the internet.
+- **<https://emule-qt.org/pub/api/>** — the same playground on the web site, with an editable core
+  address, and `openapi.json` beside it for tools. `scripts/publish-openapi.sh` uploads both
+  (`publish-release.sh` runs it). To use it on your core, switch on Options → Web Interface →
+  "Allow the API playground on emule-qt.org"; it puts `https://emule-qt.org` on `corsAllowedOrigins`
+  (`preferences.yml`, `webserver:`), which takes other origins too. Browsers may refuse calls from an HTTPS page to
+  a plain `http://` address on another machine; the core's own `/api/v1/docs` has no such limits.
 
-Neither needs a key: a browser cannot send a header for a page load, and they hold no secrets.
+The core's two routes need no key: a browser cannot send a header for a page load, and they hold no secrets.
 Every call does.
 
 ## Conventions

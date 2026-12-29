@@ -205,8 +205,7 @@ void tst_FileMarks::theSharedListDrawsTheSameFakeMarkAsTheDownloadList()
     row.fileName = QStringLiteral("Some Movie.wmv");
     row.fileType = QStringLiteral("Video");
     row.containerSuspect = true;
-    row.containerExpected = QStringLiteral("ASF");
-    row.containerActual = QStringLiteral("MP4");
+    row.rare.edit().containerActual = QStringLiteral("MP4");
 
     SharedFilesModel shared;
     shared.setRows({row});
@@ -214,7 +213,7 @@ void tst_FileMarks::theSharedListDrawsTheSameFakeMarkAsTheDownloadList()
 
     SharedFileRow clean = row;
     clean.containerSuspect = false;
-    clean.containerActual.clear();
+    clean.rare.edit().containerActual.clear();
     SharedFilesModel other;
     other.setRows({clean});
 

@@ -37,6 +37,8 @@
 #include "utils/StorageWatch.h"
 #include "utils/BlockFileWriter.h"
 
+#include "utils/HeapEstimate.h"
+
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QHash>
@@ -584,6 +586,10 @@ public:
     /// The links of complete downloads that may be published (whole file confirmed, not under
     /// the anonymous key, nothing unproven), and those found gone.
     [[nodiscard]] QHash<QString, LinkFile> linkFiles() const;
+    /// The rows of the list (estimate, a minute old at most).
+    [[nodiscard]] std::size_t memoryBytes() const;
+    /// The same by part, walked now (memory log).
+    [[nodiscard]] HeapEstimate::Parts memoryParts() const;
     /// http(s) links in @p text, one per line or separated by spaces (tests).
     [[nodiscard]] static QStringList linksIn(const QString& text);
     /// Lowercase hex digest of @p path for a hoster checksum type ("md5", "sha1", "sha224",
@@ -1284,6 +1290,7 @@ private:
     static inline bool s_slowDiskForTests = false;
     QString m_incomingDir;
     std::map<quint32, std::unique_ptr<Entry>> m_items;
+    HeapEstimate::Cached m_memory;
     quint32 m_nextId = 1;
     quint32 m_nextPackageId = 1;
     /// resolver tasks → what they are for

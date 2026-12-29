@@ -4,6 +4,7 @@
 
 #include "utils/BackgroundFileWriter.h"
 #include "Ed3kBootstrap.h"
+#include "Ed3kCold.h"
 #include "Ed3kLan.h"
 #include "Ed3kPlumbing.h"
 #include "Ed3kSession.h"
@@ -27,6 +28,7 @@
 #include <memory>
 #include <semaphore>
 #include <span>
+#include <utility>
 
 using namespace eMule;
 using namespace eMule::ed3k;
@@ -69,6 +71,7 @@ class tst_Ed3kPlumbing : public QObject {
     Q_OBJECT
 
 private slots:
+    void coldPartsAreMadeByWritesAlone();
     void extensionNamesMapToBits();
     void extOffReachesTheEngine();
     void nickGoesToTheEngine();
@@ -89,6 +92,35 @@ void tst_Ed3kPlumbing::cleanup()
 {
     IPv6SourcePin::setPinAddress(Address());
     QTest::qWait(10);
+}
+
+void tst_Ed3kPlumbing::coldPartsAreMadeByWritesAlone()
+{
+    struct Part {
+        int n = 7;
+        QString text;
+    };
+    Cold<Part> a;
+    QCOMPARE(a->n, 7);   // a read sees the default and makes nothing
+    QVERIFY((*a).text.isEmpty());
+    QVERIFY(!a);
+    QVERIFY(!a.get());
+    a.edit().n = 8;
+    QVERIFY(a);
+    const Cold<Part> b = a;   // deep
+    a.edit().n = 9;
+    QCOMPARE(b->n, 8);
+    QCOMPARE(a->n, 9);
+    a = std::nullopt;
+    QVERIFY(!a);
+    QCOMPARE(a->n, 7);
+    a = b;
+    QCOMPARE(a->n, 8);
+    const auto taken = std::exchange(a, std::nullopt);
+    QVERIFY(!a);
+    QCOMPARE(taken->n, 8);
+    a.reset();
+    QCOMPARE(sizeof(a), sizeof(void*));
 }
 
 void tst_Ed3kPlumbing::extensionNamesMapToBits()

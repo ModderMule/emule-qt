@@ -1,0 +1,159 @@
+<!doctype html>
+<!-- Hosted at https://emule-qt.org/pub/api/ by scripts/publish-openapi.sh (@VERSION@ is filled in there) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eMule Qt REST API Playground</title>
+<meta name="description" content="Every route of the eMule Qt REST API. Enter the address of your own core and try the calls from the browser.">
+<link rel="stylesheet" href="swagger-ui.css?v=@VERSION@">
+<style>
+body { margin: 0; background: #fafafa; }
+#bar { font: 15px/1.5 system-ui, sans-serif; color: #222; background: #fff; border-bottom: 1px solid #ccc; padding: 14px 20px; }
+#bar > * { max-width: 1420px; margin: 0 auto; }
+#bar form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#bar input { font: 15px ui-monospace, monospace; padding: 6px 8px; flex: 0 1 24em; min-width: 0; border: 1px solid #767676; border-radius: 4px; }
+#bar button { font: inherit; padding: 5px 14px; cursor: pointer; }
+#bar nav { margin-left: auto; }
+#bar nav a { margin-left: 14px; }
+#bar a { color: #0645ad; }
+#bar code { background: #f0f0f0; padding: 1px 4px; border-radius: 3px; overflow-wrap: anywhere; }
+#status { margin-top: 8px; }
+#status:empty { display: none; }
+#status.ok { color: #176b1c; }
+#status.bad { color: #a40000; }
+#bar details { margin-top: 8px; }
+#bar li { margin: 4px 0; }
+/* the address field above replaces the server list */
+.swagger-ui .servers-title, .swagger-ui .servers { display: none; }
+</style>
+</head>
+<body>
+<div id="bar">
+<form id="form">
+<label for="host"><strong>Your eMule Qt address</strong></label>
+<input id="host" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="http://localhost:4711">
+<button type="submit">Connect</button>
+<nav><a href="openapi.json">openapi.json</a><a href="/features/rest-api-cli/">About the API</a></nav>
+</form>
+<div id="status" role="status"></div>
+<details id="help">
+<summary>First time? Set up your core</summary>
+<ol>
+<li>In <em>Options &rarr; Web Interface</em>, switch on <em>Enable REST API</em> and copy the API key.</li>
+<li>Right below it, switch on <em>Allow the API playground on emule-qt.org</em> and press OK. You can switch it off again when you
+are done. Version 0.8.29 and older have no such box: quit the core, add <code id="cors"></code> under <code>webserver:</code>
+in its <code>preferences.yml</code> and start it again.</li>
+<li>Enter the address above and press Connect. Then press <em>Authorize</em> below and paste the key.</li>
+</ol>
+<p>Calls go straight from your browser to your core and act on it for real. The key is not stored and is gone when you
+reload the page; only the address is remembered, in this browser.</p>
+<p>This is an HTTPS page, so browsers limit calls to plain <code>http://</code> addresses. If the browser asks
+to let this site reach your device or local network, allow it. For another machine on your network, use its IP address,
+or switch on HTTPS in the core. If the browser still refuses, your core has the same playground
+built in, with no setup: <a id="own" target="_blank" rel="noopener noreferrer"></a></p>
+</details>
+</div>
+<div id="swagger-ui"></div>
+<noscript>This page needs JavaScript. The API description is at <a href="openapi.json">openapi.json</a>.</noscript>
+<script src="swagger-ui-bundle.js?v=@VERSION@"></script>
+<script>
+(() => {
+  const DEFAULT = "http://localhost:4711";
+  const STORE = "emuleqt.api.address";
+  const $ = id => document.getElementById(id);
+  let base = DEFAULT;
+
+  // "nas:4711" -> "http://nas:4711"; a reverse proxy folder is kept, /api/v1... is not. null = not an address
+  function parse(text) {
+    text = text.trim();
+    if (!text) return DEFAULT;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = "http://" + text;
+    try {
+      const url = new URL(text);
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+      return url.origin + url.pathname.replace(/\/api\/v1(\/.*)?$/, "").replace(/\/+$/, "");
+    } catch { return null; }
+  }
+
+  function use(address) {
+    base = address;
+    $("host").value = address;
+    $("own").href = $("own").textContent = address + "/api/v1/docs";
+  }
+
+  function say(text, cls) {
+    $("status").textContent = text;
+    $("status").className = cls || "";
+  }
+
+  async function check() {
+    const address = base;
+    const url = address + "/api/v1/health";
+    const opts = () => ({ cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15000) });
+    say("Connecting to " + address + " …");
+    let text, cls = "bad";
+    try {
+      const r = await fetch(url, opts());
+      if (r.ok) {
+        text = "Connected to " + address + ". Press Authorize and paste your API key.";
+        cls = "ok";
+      } else {
+        text = address + " answered with HTTP " + r.status + ". Is the REST API switched on?";
+      }
+    } catch {
+      // an unreadable answer still tells the address is right
+      try {
+        await fetch(url, { ...opts(), mode: "no-cors" });
+        text = address + " answers, but does not allow this site yet. See step 2 below.";
+      } catch {
+        text = "No answer from " + address + ": the core is not reachable, or the browser blocked the call. See below.";
+      }
+    }
+    if (address !== base) return;   // changed meanwhile
+    say(text, cls);
+    if (cls === "bad") $("help").open = true;
+  }
+
+  $("cors").textContent = 'corsAllowedOrigins: ["' + location.origin + '"]';
+  let saved = null;
+  try { saved = localStorage.getItem(STORE); } catch {}
+  use(parse(saved || "") || DEFAULT);
+
+  $("form").addEventListener("submit", e => {
+    e.preventDefault();
+    const address = parse($("host").value);
+    if (!address) return say("That is not a web address. Example: http://192.168.1.10:4711", "bad");
+    use(address);
+    try { localStorage.setItem(STORE, address); } catch {}
+    check();
+  });
+  // typed but not submitted: Execute must not go to the old address
+  $("host").addEventListener("change", () => {
+    const address = parse($("host").value);
+    if (address && address !== base) { use(address); say(""); }
+  });
+
+  fetch("openapi.json", { cache: "no-cache" })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(spec => {
+      spec.servers = [{ url: DEFAULT }];
+      window.ui = SwaggerUIBundle({
+        spec,
+        dom_id: "#swagger-ui",
+        deepLinking: true,
+        persistAuthorization: false,
+        tryItOutEnabled: true,
+        docExpansion: "list",
+        validatorUrl: null,
+        requestInterceptor: req => {
+          if (req.url.startsWith(DEFAULT + "/")) req.url = base + req.url.slice(DEFAULT.length);
+          return req;
+        }
+      });
+    })
+    .catch(e => say("The API description could not be loaded: " + e.message, "bad"));
+})();
+</script>
+</body>
+</html>

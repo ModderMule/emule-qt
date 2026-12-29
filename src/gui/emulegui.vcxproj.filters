@@ -855,6 +855,12 @@
     <ClInclude Include="utils\CompleteSourcesText.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\HexId.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\StringPool.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\PowerShareSources.h">
       <Filter>Header Files</Filter>
     </ClInclude>

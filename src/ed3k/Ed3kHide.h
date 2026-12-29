@@ -37,14 +37,36 @@
 #include <QString>
 #include <QTimer>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
-#include <map>
+#include <functional>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace eMule::ed3k {
 
 class Ed3kSession;
+
+/// Root -> key. One row per file ever held: 33 bytes each instead of an 80-byte map node.
+class KeyedRoots {
+public:
+    [[nodiscard]] std::optional<::ed3k::KeyKind> find(const ::ed3k::Root& root) const;
+    /// The key it had; nullopt: new
+    std::optional<::ed3k::KeyKind> set(const ::ed3k::Root& root, ::ed3k::KeyKind key);
+    [[nodiscard]] std::size_t count(::ed3k::KeyKind key) const;
+    /// Sorted by root
+    void forEach(const std::function<void(const ::ed3k::Root&, ::ed3k::KeyKind)>& fn) const;
+
+private:
+    struct Row {
+        ::ed3k::Root root;
+        ::ed3k::KeyKind key;
+    };
+    /// by the first byte, each sorted: a new root moves few others
+    std::array<std::vector<Row>, 256> m_rows;
+};
 
 /// The prefs of hiding (ed3kHide, ed3kHops, ed3kHopShare, ed3kForward, ed3kReportProxy*).
 struct Ed3kHideSettings {
@@ -193,7 +215,7 @@ private:
     std::optional<Share> m_appliedShare;
     std::optional<bool> m_appliedReports;
     std::optional<bool> m_appliedHttp;
-    std::map<::ed3k::Root, ::ed3k::KeyKind> m_keys;
+    KeyedRoots m_keys;
     qint64 m_offSince = 0;      ///< Unix s hiding went off; 0: on, or nothing to move
     QByteArray m_offSalt;       ///< random per switch-off: spreads the files over a week
     bool m_wasOn = false;       ///< on since keys.json was due: its offSince is void

@@ -382,6 +382,8 @@ HEADERS += \
     utils/ClientIcons.h \
     utils/BadgeIcons.h \
     utils/CountryFlags.h \
+    utils/HexId.h \
+    utils/StringPool.h \
     utils/DateTimeFormat.h \
     utils/InputHistory.h \
     utils/MassRenameAction.h \

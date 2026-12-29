@@ -766,6 +766,15 @@ void StatisticsPanel::buildTree()
     m_itemMemKnownFiles = new QTreeWidgetItem(memory);
     m_itemMemKnownFiles->setToolTip(0, tr("Known, shared and downloading files with their names, tags and hash "
                                           "sets. Estimate."));
+    m_itemMemShareList = new QTreeWidgetItem(memory);
+    m_itemMemShareList->setToolTip(0, tr("Paths and folders of shared files, and the eD2K Kad keywords of their names. Estimate."));
+    m_itemMemEd3kShares = new QTreeWidgetItem(memory);
+    m_itemMemEd3kShares->setToolTip(0, tr("Files shared on ed3k and the list of their hashes. What the ed3k engine holds of them is part of ed3k Heap. Estimate."));
+    m_itemMemHosterRows = new QTreeWidgetItem(memory);
+    m_itemMemHosterRows->setToolTip(0, tr("Rows of the hoster download list, finished ones too. Estimate."));
+    m_treeFilter->setRowAbsent(m_itemMemShareList, true);
+    m_treeFilter->setRowAbsent(m_itemMemEd3kShares, true);
+    m_treeFilter->setRowAbsent(m_itemMemHosterRows, true);
     m_itemMemClients = new QTreeWidgetItem(memory);
     m_itemMemClients->setToolTip(0, tr("eD2K clients the core knows: upload queue, sources and connected peers. "
                                        "Estimate."));
@@ -1816,6 +1825,16 @@ void StatisticsPanel::updateTree(const QCborMap& stats)
         setBytes(m_itemMemReadAhead, tr("eD2K Upload Read-Ahead: %1"), "memUploadReadAhead");
         setBytes(m_itemMemSockets, tr("eD2K Socket Buffers: %1"), "memSockets");
         setBytes(m_itemMemKnownFiles, tr("Known Files: %1"), "memKnownFiles");
+        // only sent while "Log memory usage" is on
+        const auto setOptional = [&](QTreeWidgetItem* item, const QString& label, const char* key) {
+            const bool absent = !stats.contains(QLatin1StringView(key));
+            m_treeFilter->setRowAbsent(item, absent);
+            if (!absent)
+                setBytes(item, label, key);
+        };
+        setOptional(m_itemMemShareList, tr("Share List: %1"), "memShareList");
+        setOptional(m_itemMemEd3kShares, tr("ed3k Shares: %1"), "memEd3kShares");
+        setOptional(m_itemMemHosterRows, tr("Hoster Downloads: %1"), "memHosterRows");
         setBytes(m_itemMemClients, tr("Clients: %1"), "memClients");
         setBytes(m_itemMemCredits, tr("Client Credits: %1"), "memCredits");
         setBytes(m_itemMemKadIndex, tr("Kad Index: %1"), "memKadIndex");

@@ -578,6 +578,7 @@ using Kind = PrefSpec::Kind;
     t << advanced(flag("ussVerboseLog", "Log Upload SpeedSense route trace and pings (Verbose tab)."));
     t << advanced(flag("ed3kVerboseLog", "Log ed3k node details (ed3k Verbose tab)."));
     t << flag("logToDiskCore", "Write the core log to a file.");
+    t << advanced(flag("logMemoryUsage", "With verbose: log every 10 minutes what the core's memory is used for."));
     t << advanced(flag("logWebServer", "Log web server requests."));
 
     // --- Web server (shown; changing the API's own access is left to the GUI) ---
@@ -589,6 +590,8 @@ using Kind = PrefSpec::Kind;
     t << readOnly(flag("webServerRestApiEnabled", "The REST API is enabled."));
     t << readOnly(flag("webServerMcpEnabled", "The MCP endpoint is enabled."));
     t << readOnly(flag("webServerMcpReadOnly", "MCP offers read-only tools only."));
+    t << readOnly(flag("webServerWebsitePlayground", "The API playground on emule-qt.org may call "
+                       "the REST API from a browser."));
     t << readOnly(number("webServerPort", 1, 65535, "", "Port of the web server."));
     t << readOnly(text("webServerListenAddress", 255, "Address the web server listens on. Empty = "
                        "all interfaces."));

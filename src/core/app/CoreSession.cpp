@@ -1760,12 +1760,12 @@ void CoreSession::purgeStaleRecords()
 
     // shared entries start from their record's last-seen: read before records go
     // (only for singly shared files: 100k records are not walked for nothing)
-    QHash<QString, time_t> recordSeen;
+    QHash<PathId, time_t> recordSeen;
     if (shared->hasSingleSharedFiles()) {
         known->forEachFile([&](const KnownFile* file) {
             if (file->lastSeen() <= 0 || file->filePath().isEmpty())
                 return;
-            if (const QString key = shared->singleSharedKey(SharedFileList::pathKey(file->filePath())); !key.isNull())
+            if (const PathId key = PathId::of(SharedFileList::pathKey(file->filePath())); shared->isSingleShared(key))
                 recordSeen.insert(key, file->lastSeen());
         });
     }

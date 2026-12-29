@@ -100,7 +100,7 @@ public:
     // File size override — computes part counts
     void setFileSize(EMFileSize size) override;
 
-    // Filename override — calls base, marks Kad keyword list dirty
+    // Filename override — calls base
     void setFileName(const QString& name,
                      bool replaceInvalidChars = false,
                      bool autoSetFileType = true,
@@ -177,16 +177,20 @@ public:
     /// Automatic mode's state and when it last changed (tick, 0 = not yet). Kept in known.met
     /// while thePrefs.rememberUploadQueue().
     [[nodiscard]] bool powerShareAutoOn() const { return m_powerShareAutoOn; }
-    [[nodiscard]] uint64 powerShareAutoSince() const { return m_powerShareAutoSince; }
+    [[nodiscard]] uint64 powerShareAutoSince() const { return cold().powerShareAutoSince; }
     /// @p guessed: without a source count, so the first one may change it at once.
     void setPowerShareAutoOn(bool on, uint64 nowMs, bool guessed = false);
     [[nodiscard]] bool powerShareGuessed() const { return m_powerShareGuessed; }
-    [[nodiscard]] const SourceAvailability& sourceAvailability() const { return m_sourceAvailability; }
+    [[nodiscard]] const SourceAvailability& sourceAvailability() const { return cold().sourceAvailability; }
     void setSourceAvailability(const SourceAvailability& a);
     /// What our own requesters say about the file's sources.
     [[nodiscard]] SourceAvailability::LocalView localSourceView() const;
     /// ed3k requesters holding it in part (PowerShare, not kept).
-    void setEd3kPartialPeers(uint32 n) { m_ed3kPartialPeers = n; }
+    void setEd3kPartialPeers(uint32 n)
+    {
+        if (n != cold().ed3kPartialPeers)
+            makeCold().ed3kPartialPeers = n;
+    }
     /// Bytes uploaded over ed3k, all time; the statistic is eD2K's.
     [[nodiscard]] uint64 ed3kUploaded() const { return m_ed3kUploaded; }
     void addEd3kUploaded(uint64 bytes);
@@ -216,8 +220,9 @@ public:
                                           bool kadFirewalled, bool buddyMatches,
                                           bool udpOpenVerified, bool ipv6Route = false);
 
-    /// Kad keywords extracted from filename.
-    [[nodiscard]] const std::vector<QString>& kadKeywords() const { return m_kadKeywords; }
+    /// Kad keywords of the file name, a collection's author key first. Made for the call:
+    /// only PublishKeywordList asks, once per file.
+    [[nodiscard]] std::vector<QString> kadKeywords() const;
 
     [[nodiscard]] time_t lastPublishTimeKadNotes() const { return m_lastPublishTimeKadNotes; }
     void setLastPublishTimeKadNotes(time_t t) { m_lastPublishTimeKadNotes = t; }
@@ -238,13 +243,13 @@ public:
     };
     void addKadNote(const QByteArray& publisherId, const QString& fileName,
                     const QString& comment, uint8 rating, time_t now);
-    [[nodiscard]] const std::map<QByteArray, KadNoteInfo>& kadNotes() const { return m_kadNotes; }
+    [[nodiscard]] const std::map<QByteArray, KadNoteInfo>& kadNotes() const { return cold().kadNotes; }
 
     // ed3k-only: hashed while eD2K was disabled. No MD4/AICH: its file hash is the first
     // 16 bytes of its ed3k root, never an eD2K hash, kept out of every eD2K list/publish.
-    [[nodiscard]] bool isEd3kOnly() const { return !m_ed3kOnlyRoot.isEmpty(); }
+    [[nodiscard]] bool isEd3kOnly() const { return !cold().ed3kOnlyRoot.isEmpty(); }
     [[nodiscard]] bool hasEd2kHash() const override { return !isEd3kOnly(); }
-    [[nodiscard]] const QByteArray& ed3kOnlyRoot() const { return m_ed3kOnlyRoot; }
+    [[nodiscard]] const QByteArray& ed3kOnlyRoot() const { return cold().ed3kOnlyRoot; }
     /// @p root 32 B; also sets the file hash from it.
     void setEd3kOnlyRoot(const QByteArray& root);
 
@@ -292,9 +297,9 @@ public:
     void removeUploadingClient(UpDownClient* client);
     /// Make every uploading client let go of this file. The destructor calls it too.
     void detachUploadingClients();
-    [[nodiscard]] const std::vector<UpDownClient*>& uploadingClients() const { return m_uploadingClients; }
-    [[nodiscard]] int uploadingClientCount() const { return static_cast<int>(m_uploadingClients.size()); }
-    [[nodiscard]] bool hasUploadingClients() const { return !m_uploadingClients.empty(); }
+    [[nodiscard]] const std::vector<UpDownClient*>& uploadingClients() const { return cold().uploadingClients; }
+    [[nodiscard]] int uploadingClientCount() const { return static_cast<int>(cold().uploadingClients.size()); }
+    [[nodiscard]] bool hasUploadingClients() const { return !cold().uploadingClients.empty(); }
 
     // Complete sources tracking
     [[nodiscard]] uint16 completeSourcesCount() const { return m_completeSourcesCount; }
@@ -303,7 +308,7 @@ public:
     [[nodiscard]] time_t completeSourcesTime() const { return m_completeSourcesTime; }
 
     // Part frequency
-    [[nodiscard]] const std::vector<uint16>& availPartFrequency() const { return m_availPartFrequency; }
+    [[nodiscard]] const std::vector<uint16>& availPartFrequency() const { return cold().availPartFrequency; }
 
     // Statistics
     StatisticFile statistic;
@@ -481,11 +486,31 @@ private:
     /// whether recovery data can now be served.
     bool adoptAndStoreAICHHashSet(AICHRecoveryHashSet& hashSet);
 
-    std::vector<UpDownClient*> m_uploadingClients;
-    std::vector<uint16> m_availPartFrequency;
-    std::vector<QString> m_kadKeywords;
-    std::map<QByteArray, KadNoteInfo> m_kadNotes;
-    QByteArray m_ed3kOnlyRoot;   ///< isEd3kOnly(): its ed3k root
+    /// What few files of a share have: made on the first write, then kept, so a reference
+    /// into it stays good as long as the file. Main thread writes, as with the rest.
+    struct Cold {
+        std::vector<UpDownClient*> uploadingClients;
+        std::vector<uint16> availPartFrequency;
+        std::map<QByteArray, KadNoteInfo> kadNotes;
+        QByteArray ed3kOnlyRoot;   ///< isEd3kOnly(): its ed3k root
+        SourceAvailability sourceAvailability;
+        uint64 powerShareAutoSince = 0;
+        uint32 ed3kPartialPeers = 0;
+    };
+    /// To read: all empty while there is none.
+    [[nodiscard]] const Cold& cold() const
+    {
+        static const Cold kNone;
+        return m_cold ? *m_cold : kNone;
+    }
+    /// To write.
+    [[nodiscard]] Cold& makeCold()
+    {
+        if (!m_cold)
+            m_cold = std::make_unique<Cold>();
+        return *m_cold;
+    }
+    std::unique_ptr<Cold> m_cold;
 
     time_t m_utcLastModified = static_cast<time_t>(-1);
     time_t m_timeLastSeen = 0;
@@ -493,10 +518,7 @@ private:
     time_t m_lastPublishTimeKadNotes = 0;
     time_t m_completeSourcesTime = 0;
 
-    SourceAvailability m_sourceAvailability;
-    uint64 m_powerShareAutoSince = 0;
     uint64 m_ed3kUploaded = 0;
-    uint32 m_ed3kPartialPeers = 0;
     uint32 m_kadFileSearchID = 0;
     uint32 m_lastBuddyIP = 0;
     uint16 m_lastBuddyPort = 0;

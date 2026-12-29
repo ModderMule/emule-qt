@@ -8,15 +8,13 @@
 /// SharedFileList::setNeverShared asks blocks(). Recorded whether sharing is on or not,
 /// so switching it off later covers earlier downloads too.
 
+#include "files/PathId.h"
+
 #include <QByteArray>
 #include <QList>
 #include <QSet>
 #include <QString>
 #include <QStringList>
-
-#include <array>
-#include <cstddef>
-#include <cstring>
 
 namespace eMule {
 
@@ -36,6 +34,8 @@ public:
     void rename(const QString& oldPath, const QString& newPath);
     [[nodiscard]] bool contains(const QString& filePath) const;
     [[nodiscard]] qsizetype size() const { return m_keys.size(); }
+    /// Estimate.
+    [[nodiscard]] std::size_t memoryBytes() const;
     /// Every landed path, oldest first. Made for the call: held as UTF-8.
     [[nodiscard]] QStringList paths() const;
 
@@ -48,17 +48,8 @@ public:
     static constexpr qsizetype kMaxEntries = 200'000;
 
 private:
-    /// MD5 of SharedFileList::pathKey: 16 bytes instead of the folded path again
-    struct Key {
-        std::array<char, 16> bytes{};
-        friend bool operator==(const Key&, const Key&) = default;
-        friend std::size_t qHash(const Key& k, std::size_t seed = 0) noexcept
-        {
-            std::size_t h = 0;
-            std::memcpy(&h, k.bytes.data(), sizeof h);
-            return h ^ seed;
-        }
-    };
+    /// 16 bytes instead of the folded path again
+    using Key = PathId;
     [[nodiscard]] static Key keyOf(const QString& path);
     /// Takes the paths of @p keys out of m_paths; @p exact: the same as given, found faster.
     void dropPaths(const QSet<Key>& keys, const QSet<QByteArray>& exact);

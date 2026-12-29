@@ -430,7 +430,7 @@ UsenetHelperFeed::UsenetHelperFeed(QList<NewsServer> servers, const QNetworkProx
             msgId.clear();
         else
             ++validIds;
-        seg.messageId = std::move(msgId);
+        seg.messageId = msgId;
         seg.number = int(i) + 1;
         seg.bytes = qint64(m_part);
         seg.position = int(i);

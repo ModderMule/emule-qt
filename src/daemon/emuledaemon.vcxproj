@@ -189,6 +189,7 @@
     <ClCompile Include="BtCreateBridge.cpp" />
     <ClCompile Include="BtFileIndex.cpp" />
     <ClCompile Include="LandedCategories.cpp" />
+    <ClCompile Include="MemoryLog.cpp" />
     <ClCompile Include="LandedFiles.cpp" />
     <ClCompile Include="SharedFileOrigins.cpp" />
     <ClCompile Include="Ed3kBridge.cpp" />
@@ -230,6 +231,7 @@
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="BtUploadFilter.h" />
+    <QtMoc Include="MemoryLog.h" />
     <QtMoc Include="ApiEventFeeder.h" />
     <QtMoc Include="CompletionRunner.h" />
     <QtMoc Include="ArchiveFill.h" />

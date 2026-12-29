@@ -19,9 +19,32 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace eMule {
+
+// ---------------------------------------------------------------------------
+// IPFilterTexts — the descriptions of all ranges in one block
+// ---------------------------------------------------------------------------
+//
+// A std::string each cost more than the range itself. Text is only ever added; a range
+// that goes leaves its text until the owner packs the block again.
+class IPFilterTexts {
+public:
+    /// Where @p text is, for text(). A text stored lately is found again; 0: empty.
+    [[nodiscard]] uint32 add(std::string_view text);
+    /// Valid until the next add() or clear().
+    [[nodiscard]] std::string_view text(uint32 at) const;
+    void clear();
+    /// Loading is over: give back what only add() needs.
+    void finish();
+    [[nodiscard]] std::size_t memoryBytes() const { return m_block.capacity() + m_recent.capacity() * sizeof(uint32); }
+
+private:
+    std::string m_block;            ///< [length, 4 B][bytes] each
+    std::vector<uint32> m_recent;   ///< by hash: where such a text was stored last
+};
 
 // ---------------------------------------------------------------------------
 // IPFilterEntry — one blocked IP range (value type, replaces SIPFilter*)
@@ -32,7 +55,7 @@ struct IPFilterEntry {
     uint32 end   = 0;       // End IP (host byte order)
     uint32 level = 100;     // Filter level (lower = more restrictive)
     mutable uint32 hits = 0; // Hit counter (logically mutable during lookup)
-    std::string desc;       // ASCII description
+    uint32 desc = 0;        // ASCII description, IPFilter::description()
 };
 
 // ---------------------------------------------------------------------------
@@ -51,7 +74,7 @@ struct IPFilterEntry6 {
     std::array<uint8, 16> end{};
     uint32 level = 100;
     mutable uint32 hits = 0;
-    std::string desc;
+    uint32 desc = 0;        // IPFilter::description()
 };
 
 /// Level given to a list entry whose line carries no level column (MFC
@@ -204,16 +227,14 @@ public:
     /// RAM of both range tables and their descriptions (estimate).
     [[nodiscard]] std::size_t memoryBytes() const
     {
-        // a description past the small-string buffer is a heap block of its own
-        const auto desc = [](const std::string& d) { return d.capacity() > 15 ? d.capacity() + 1 + 16 : 0; };
-        std::size_t n = m_entries.capacity() * sizeof(IPFilterEntry) + m_entries6.capacity() * sizeof(IPFilterEntry6);
-        for (const auto& e : m_entries)
-            n += desc(e.desc);
-        for (const auto& e : m_entries6)
-            n += desc(e.desc);
-        return n;
+        return m_entries.capacity() * sizeof(IPFilterEntry) + m_entries6.capacity() * sizeof(IPFilterEntry6)
+               + m_texts.memoryBytes();
     }
     [[nodiscard]] const std::vector<IPFilterEntry6>& entries6() const { return m_entries6; }
+
+    /// Of one of our entries(); valid until the ranges change.
+    [[nodiscard]] std::string_view description(const IPFilterEntry& e) const { return m_texts.text(e.desc); }
+    [[nodiscard]] std::string_view description(const IPFilterEntry6& e) const { return m_texts.text(e.desc); }
 
     [[nodiscard]] QString lastHitDescription() const;
 
@@ -255,8 +276,12 @@ private:
 
     [[nodiscard]] bool isFilteredV6(const Address& addr, uint32 filterLevel) const;
 
+    /// The descriptions still in use into a new block: ranges that went leave theirs behind.
+    void packTexts();
+
     std::vector<IPFilterEntry> m_entries;
     std::vector<IPFilterEntry6> m_entries6;
+    IPFilterTexts m_texts;   ///< descriptions of both tables
     mutable const IPFilterEntry* m_lastHit = nullptr;
     mutable const IPFilterEntry6* m_lastHit6 = nullptr;
     mutable Address m_lastHitAddress;

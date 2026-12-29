@@ -2973,7 +2973,7 @@ void tst_UsenetQueue::aSkipIsWidenedToItsArchiveSetAndNeverTouchesPar2()
         NzbFileInfo info;
         info.fileName = name;
         info.subject = QStringLiteral("\"%1\" yEnc (1/1)").arg(name);
-        info.segments.append(NzbSegment{name + QStringLiteral("@example.com"), 3500, 1});
+        info.segments.append(NzbSegment{QString(name + QStringLiteral("@example.com")), 3500, 1});
         item.nzb.files.append(info);
     }
     item.initFileStates(tmp.path());
@@ -3016,7 +3016,7 @@ void tst_UsenetQueue::aSkipSurvivesARestartAndAnOldSidecarDownloadsEverything()
         NzbFileInfo info;
         info.subject = QStringLiteral("\"%1\" yEnc (1/1)").arg(name);
         info.fileName = name;
-        info.segments.append(NzbSegment{name + QStringLiteral("@example.com"), 3500, 1});
+        info.segments.append(NzbSegment{QString(name + QStringLiteral("@example.com")), 3500, 1});
         item.nzb.files.append(info);
     }
     item.initFileStates(thePrefs.usenetTempDir());
@@ -6183,13 +6183,19 @@ void tst_UsenetQueue::theUsenetJoinFieldsSurviveTheRoundTrip()
     item.nzb.filesWithoutSegments = 2;
     NzbFileInfo info;
     NzbSegment plain{messageIdFor(1), 10, 1};
-    plain.numberText = QStringLiteral("1");
+    plain.setNumberText(QStringLiteral("1"));
     NzbSegment padded{messageIdFor(2), 20, 2};
-    padded.numberText = QStringLiteral("02");
-    info.segments = {plain, padded};
+    padded.setNumberText(QStringLiteral("02"));
+    NzbSegment none{messageIdFor(3), 30, 0};
+    none.setNumberText(QString());   // no attribute: not the same as "0"
+    NzbSegment zero{QStringLiteral("ü.4@example.com"), 40, 0};
+    zero.setNumberText(QStringLiteral("0"));
+    QVERIFY(!plain.oddNumber.text() && !zero.oddNumber.text());
+    info.segments = {plain, padded, none, zero};
     NzbSegment empty;
     empty.bytes = 5;
-    empty.numberText = QStringLiteral("+3");
+    empty.number = 3;
+    empty.setNumberText(QStringLiteral("+3"));
     empty.position = 1;
     info.emptyIdSegments = {empty};
     item.nzb.files.append(info);
@@ -6204,17 +6210,26 @@ void tst_UsenetQueue::theUsenetJoinFieldsSurviveTheRoundTrip()
     QCOMPARE(loaded.nzb.meta, item.nzb.meta);
     QCOMPARE(loaded.nzb.filesWithoutSegments, 2);
     const NzbFileInfo& got = loaded.nzb.files.at(0);
-    QCOMPARE(got.segments.size(), 2);
-    QCOMPARE(got.segments.at(0).numberText, QStringLiteral("1"));
-    QCOMPARE(got.segments.at(1).numberText, QStringLiteral("02"));
+    QCOMPARE(got.segments.size(), 4);
+    QCOMPARE(got.segments.at(0).numberText(), QStringLiteral("1"));
+    QVERIFY(got.segments.at(2).numberText().isEmpty());
+    QCOMPARE(got.segments.at(3).numberText(), QStringLiteral("0"));
+    QCOMPARE(got.segments.at(3).messageId, QStringLiteral("ü.4@example.com"));
+    QCOMPARE(got.segments.at(1).numberText(), QStringLiteral("02"));
     QCOMPARE(got.segments.at(1).number, 2);
     QCOMPARE(got.emptyIdSegments.size(), 1);
-    QCOMPARE(got.emptyIdSegments.at(0).numberText, QStringLiteral("+3"));
+    QCOMPARE(got.emptyIdSegments.at(0).numberText(), QStringLiteral("+3"));
     QCOMPARE(got.emptyIdSegments.at(0).position, 1);
     QCOMPARE(got.emptyIdSegments.at(0).bytes, 5);
     QVERIFY(got.emptyIdSegments.at(0).messageId.isEmpty());
+    // the sidecar names a number only when it is not plain decimal
+    QFile sidecar(UsenetQueueStore::statePath(item.id));
+    QVERIFY(sidecar.open(QIODevice::ReadOnly));
+    const QByteArray text = sidecar.readAll();
+    QCOMPARE(text.count("numberText"), 3);
+    QVERIFY(text.contains("bytes: 10, number: 1}"));
     // Nothing about the download itself moved.
-    QCOMPARE(loaded.files.at(0).done.size(), 2);
+    QCOMPARE(loaded.files.at(0).done.size(), 4);
 }
 
 namespace {

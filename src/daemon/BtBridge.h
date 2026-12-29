@@ -151,6 +151,9 @@ void remapCategories(const QHash<uint32, uint32>& oldToNew);
 /// IPFilter::isFiltered) to the session; empty while ipFilterEnabled() is off.
 /// `onlyIfLevelChanged`: skip when level and switch are the ones applied last (options saves). No-op without a session or filter.
 void applyIpFilter(bool onlyIfLevelChanged = false);
+/// RAM of the filter in the session and libtorrent (estimate); 0 without a session.
+[[nodiscard]] std::size_t ipFilterBytes();
+[[nodiscard]] std::size_t torrentCount();
 
 #ifdef EMULE_HAVE_BITTORRENT
 /// The session's settings from Preferences: the download dir resolved, the state dir

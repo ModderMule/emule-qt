@@ -3,6 +3,7 @@
 /// @brief Tells the shared file list which shared directories changed on disk.
 
 #include "files/SharedDirWatcher.h"
+#include "files/MacDirWatcher.h"
 #include "files/WinDirWatcher.h"
 #include "utils/FolderList.h"
 #include "utils/FolderMounts.h"
@@ -175,6 +176,8 @@ SharedDirWatchWorker::SharedDirWatchWorker(QObject* parent)
 {
 #ifdef Q_OS_WIN
     m_winWatcher = std::make_unique<WinDirWatcher>([this](const QString& dir) { emit directoryChanged(dir); });
+#elif defined(Q_OS_MACOS)
+    m_macWatcher = std::make_unique<MacDirWatcher>([this](const QString& dir) { emit directoryChanged(dir); });
 #endif
 }
 
@@ -215,6 +218,8 @@ void SharedDirWatchWorker::unwatch(const QString& dir)
 {
 #ifdef Q_OS_WIN
     m_winWatcher->remove(dir);
+#elif defined(Q_OS_MACOS)
+    m_macWatcher->remove(dir);
 #endif
     if (m_watcher && m_watcher->directories().contains(dir))
         m_watcher->removePath(dir);
@@ -285,6 +290,9 @@ bool SharedDirWatchWorker::isWatched(const QString& dir)
 #ifdef Q_OS_WIN
     if (m_winWatcher->contains(dir))
         return true;
+#elif defined(Q_OS_MACOS)
+    if (m_macWatcher->contains(dir))
+        return true;
 #endif
     return m_watcher && m_watcher->directories().contains(dir);
 }
@@ -303,6 +311,9 @@ QStringList SharedDirWatchWorker::addWatches(QStringList dirs)
             failed.append(dir);
     }
     dirs = std::move(removable);
+#elif defined(Q_OS_MACOS)
+    failed = m_macWatcher->add(dirs);
+    dirs.clear();
 #endif
     if (!dirs.isEmpty())
         failed += watcher()->addPaths(dirs);

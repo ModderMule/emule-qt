@@ -221,7 +221,10 @@ QByteArray readBlob(const QString& path)
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
         return {};
-    return f.readAll();
+    // readAll leaves 8 KB behind the few hundred bytes of a record, and hundreds are kept
+    QByteArray data = f.readAll();
+    data.squeeze();
+    return data;
 }
 
 bool writeBlob(const QString& path, std::span<const std::byte> data)

@@ -20,6 +20,7 @@
 #include <QString>
 
 #include <map>
+#include <memory>
 #include <vector>
 
 namespace eMule {
@@ -124,7 +125,11 @@ public:
     };
     void addKadNote(const QByteArray& publisherId, uint8 rating, const QString& comment, const QString& name = {});
     void clearKadNotes();
-    [[nodiscard]] const std::map<QByteArray, KadNote>& kadNotesCache() const { return m_kadNotesCache; }
+    [[nodiscard]] const std::map<QByteArray, KadNote>& kadNotesCache() const
+    {
+        static const std::map<QByteArray, KadNote> kNone;
+        return m_kadNotesCache ? *m_kadNotesCache : kNone;
+    }
 
     // Kad comment search state
     [[nodiscard]] bool isKadCommentSearchRunning() const { return m_kadCommentSearchRunning; }
@@ -144,7 +149,7 @@ protected:
     QString m_fileType;
     uint32 m_rating = 0;
     uint32 m_userRating = 0;
-    std::map<QByteArray, KadNote> m_kadNotesCache;
+    std::unique_ptr<std::map<QByteArray, KadNote>> m_kadNotesCache;   ///< null: no note yet, as for most files
     bool m_commentLoaded = false;
     bool m_hasComment = false;
     bool m_kadCommentSearchRunning = false;

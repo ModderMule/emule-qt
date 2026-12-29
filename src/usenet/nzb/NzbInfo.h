@@ -12,31 +12,89 @@
 /// end` is authoritative. Treat `bytes` as a scheduling hint and a progress
 /// denominator, never as a file offset.
 
+#include <QByteArray>
 #include <QList>
 #include <QPair>
 #include <QString>
 #include <QStringList>
+#include <QTypeInfo>
+
+#include <memory>
+#include <string_view>
+#include <utility>
 
 namespace eMule::usenet {
+
+/// A message ID, kept as UTF-8: a release has tens of thousands of them and they are
+/// ASCII, so a QString each took twice the RAM. Converts to and from QString.
+class NzbMessageId {
+public:
+    NzbMessageId() = default;
+    NzbMessageId(const QString& id);   // implicit: used like the QString it was
+    [[nodiscard]] static NzbMessageId fromUtf8(std::string_view id);
+
+    [[nodiscard]] bool isEmpty() const { return m_utf8.isEmpty(); }
+    [[nodiscard]] const QByteArray& utf8() const { return m_utf8; }
+    [[nodiscard]] QString toString() const { return QString::fromUtf8(m_utf8); }
+    operator QString() const { return toString(); }
+
+    friend bool operator==(const NzbMessageId& a, const NzbMessageId& b) { return a.m_utf8 == b.m_utf8; }
+    friend bool operator==(const NzbMessageId& a, const QString& b) { return QUtf8StringView(a.m_utf8) == QStringView(b); }
+
+private:
+    QByteArray m_utf8;
+};
+
+/// A `number` attribute that is not the plain decimal of its value; mostly there is none.
+class NzbOddNumber {
+public:
+    NzbOddNumber() = default;
+    NzbOddNumber(const NzbOddNumber& o) : m_text(o.m_text ? std::make_unique<QString>(*o.m_text) : nullptr) {}
+    NzbOddNumber(NzbOddNumber&&) noexcept = default;
+    NzbOddNumber& operator=(NzbOddNumber o) noexcept
+    {
+        m_text = std::move(o.m_text);
+        return *this;
+    }
+
+    void set(const QString& text) { m_text = std::make_unique<QString>(text); }
+    void clear() { m_text.reset(); }
+    /// null: the plain decimal
+    [[nodiscard]] const QString* text() const { return m_text.get(); }
+
+private:
+    std::unique_ptr<QString> m_text;
+};
 
 /// One article of one file.
 struct NzbSegment {
     /// Without one enclosing `<`/`>` pair; the wire form adds them. Exactly
     /// usenet.md §1's mᵢ (packmule usenet::message_id), see normalizeMessageId().
-    QString messageId;
+    NzbMessageId messageId;
     qint64 bytes = 0;    ///< ENCODED size, per the NZB. See the file comment.
     int number = 0;      ///< 1-based part number, as the NZB states it
-
-    /// The `number` attribute as it stands. usenet.md §1 rejects what toInt()
-    /// accepts ("+1", " 1", "1.0"), so the file id is computed from this.
-    /// Empty when the attribute was absent, or loaded from an older sidecar
-    /// whose `number` was plain decimal (then QString::number(number) is it).
-    QString numberText{};
 
     /// Only for an entry of NzbFileInfo::emptyIdSegments: its 0-based position
     /// among the file's `<segment>` elements. -1 elsewhere: the position of a
     /// listed segment is implied by `segments` order.
     int position = -1;
+
+    NzbOddNumber oddNumber{};   ///< see numberText()
+
+    /// The `number` attribute as it stands. usenet.md §1 rejects what toInt()
+    /// accepts ("+1", " 1", "1.0"), so the file id is computed from this.
+    /// Empty when the attribute was absent.
+    [[nodiscard]] QString numberText() const
+    { return oddNumber.text() ? *oddNumber.text() : QString::number(number); }
+
+    /// Set `number` first: only a text other than its plain decimal is stored.
+    void setNumberText(const QString& text)
+    {
+        if (text == QString::number(number))
+            oddNumber.clear();
+        else
+            oddNumber.set(text);
+    }
 };
 
 /// usenet.md §1 mᵢ of a `segment` element's decoded text: space, tab, CR, LF
@@ -191,3 +249,7 @@ struct NzbInfo {
 };
 
 } // namespace eMule::usenet
+
+Q_DECLARE_TYPEINFO(eMule::usenet::NzbMessageId, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(eMule::usenet::NzbOddNumber, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(eMule::usenet::NzbSegment, Q_RELOCATABLE_TYPE);

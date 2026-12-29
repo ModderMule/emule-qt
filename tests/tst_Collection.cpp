@@ -242,7 +242,7 @@ void tst_Collection::authorKeyHelpers()
 //
 // "Search Author's Collections" is an ordinary Kad keyword search on the author's
 // public key, so a shared collection must be indexed under that key. Guards both
-// halves of that chain: KnownFile rebuilding its keyword list when the collection is
+// halves of that chain: KnownFile naming the author key among its keywords once the collection is
 // attached, and PublishKeywordList publishing the list rather than re-tokenizing the
 // file name. Mirrors srchybrid/SharedFileList.cpp:703-721.
 // ---------------------------------------------------------------------------
@@ -258,15 +258,16 @@ void tst_Collection::authorKeyIsPublishedAsKadKeyword()
     // Without a collection the keywords come from the file name alone.
     QVERIFY(!kf.kadKeywords().empty());
     const QString keyHex = QStringLiteral("deadbeef");
-    QVERIFY(std::ranges::find(kf.kadKeywords(), keyHex) == kf.kadKeywords().end());
+    const auto hasKey = [&] { return std::ranges::count(kf.kadKeywords(), keyHex) > 0; };
+    QVERIFY(!hasKey());
 
     auto coll = std::make_unique<Collection>();
     coll->m_name = QStringLiteral("Mixtape");
     coll->m_authorKey = QByteArray("\xDE\xAD\xBE\xEF", 4);
     kf.setCollection(std::move(coll));
 
-    // setCollection re-runs setFileName, which prepends the author key.
-    QVERIFY(std::ranges::find(kf.kadKeywords(), keyHex) != kf.kadKeywords().end());
+    // The author key is a keyword now.
+    QVERIFY(hasKey());
 
     // And the publisher must use that list, not the file name.
     PublishKeywordList keywords;

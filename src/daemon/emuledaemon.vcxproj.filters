@@ -114,6 +114,9 @@
     <ClCompile Include="LandedCategories.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="MemoryLog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="LandedFiles.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -204,6 +207,9 @@
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="BtUploadFilter.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="MemoryLog.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="ApiEventFeeder.h">

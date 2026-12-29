@@ -9,6 +9,7 @@
 #include "BtShareGuard.h"
 #include "BtUploadFilter.h"
 #include "LandedFiles.h"
+#include "MemoryLog.h"
 #include "LogRelay.h"
 #include "SharedFileOrigins.h"
 #include "net/BindAddress.h"
@@ -100,6 +101,13 @@ public:
 
     /// Access the web server (may be nullptr if not running).
     [[nodiscard]] WebServer* webServer() const { return m_webServer.get(); }
+    /// "Log memory usage" was switched.
+    void applyMemoryLog() { m_memoryLog.applyPreferences(); }
+    /// The lists of landed files (estimate).
+    [[nodiscard]] std::size_t landedListBytes() const
+    {
+        return m_usenetLanded.memoryBytes() + m_hosterLanded.memoryBytes() + m_hosterHeld.memoryBytes();
+    }
     /// IPC listener (may be nullptr before start)
     [[nodiscard]] IpcServer* ipcServer() const { return m_ipcServer.get(); }
 
@@ -286,6 +294,7 @@ private:
     /// origins of shared files by hash, for the Shared Files network filter
     SharedFileOrigins m_sharedOrigins;
     QTimer m_sharedOriginsSave;
+    MemoryLog m_memoryLog;
 #ifdef EMULE_HAVE_BITTORRENT
     std::unique_ptr<bt::BtSession> m_btSession;
     /// .torrent files dropped into btWatchDir; before the session goes

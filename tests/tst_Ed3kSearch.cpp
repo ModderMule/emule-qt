@@ -298,12 +298,12 @@ void tst_Ed3kSearch::aSharedFilesNoteAndMediaAreFound()
     const QByteArray md4(16, char(0x55));
     SharedEntry entry{md4, path, QStringLiteral("silver harbour.mp3"), std::uint64_t(data.size())};
     entry.rating = 4;
-    entry.comment = QStringLiteral("clean rip");
+    entry.extra.edit().comment = QStringLiteral("clean rip");
     entry.duration = 215;
     entry.bitrate = 320;
-    entry.artist = QStringLiteral("Harbour Band");
-    entry.album = QStringLiteral("Tides");
-    entry.title = QStringLiteral("Silver Harbour");
+    entry.extra.edit().artist = QStringLiteral("Harbour Band");
+    entry.extra.edit().album = QStringLiteral("Tides");
+    entry.extra.edit().title = QStringLiteral("Silver Harbour");
     entry.codec = QStringLiteral("mp3");
     src.entries.push_back(entry);
     Ed3kShared shared(a, src, da.path());

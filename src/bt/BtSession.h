@@ -79,6 +79,8 @@ public:
     /// Peers in these ranges get no upload; they stay connected and may serve us. Kept
     /// across stop/start; empty = none.
     void setUploadBlockList(const std::vector<BtIpRange4>& v4, const std::vector<BtIpRange6>& v6);
+    /// RAM of setIpFilter()'s ranges here and in libtorrent, which keeps two set nodes each (estimate)
+    [[nodiscard]] std::size_t ipFilterBytes() const;
     /// peers refused by the filter since start
     [[nodiscard]] quint64 blockedPeers() const;
 

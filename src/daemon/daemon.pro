@@ -103,6 +103,7 @@ SOURCES += \
     BtCreateBridge.cpp \
     BtFileIndex.cpp \
     LandedCategories.cpp \
+    MemoryLog.cpp \
     LandedFiles.cpp \
     SharedFileOrigins.cpp \
     Ed3kBridge.cpp \
@@ -171,6 +172,7 @@ HEADERS += \
     BtCreateBridge.h \
     BtFileIndex.h \
     LandedCategories.h \
+    MemoryLog.h \
     LandedFiles.h \
     SharedFileOrigins.h \
     Ed3kBridge.h \

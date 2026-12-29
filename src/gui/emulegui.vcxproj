@@ -472,7 +472,9 @@
     <ClInclude Include="utils\Ed3kKeyMove.h" />
     <ClInclude Include="utils\ClientStateText.h" />
     <ClInclude Include="utils\CompleteSourcesText.h" />
+    <ClInclude Include="utils\HexId.h" />
     <ClInclude Include="utils\PowerShareSources.h" />
+    <ClInclude Include="utils\StringPool.h" />
     <ClInclude Include="utils\DateTimeFormat.h" />
     <ClInclude Include="utils\FileTypeText.h" />
     <ClInclude Include="utils\TooltipDelayStyle.h" />

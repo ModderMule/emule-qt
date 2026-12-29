@@ -332,13 +332,15 @@ void AbstractFile::addKadNote(const QByteArray& publisherId, uint8 rating,
 {
     // Last note from a publisher wins — re-running a NOTES lookup must refresh
     // that peer's entry, not append a second copy of it.
-    m_kadNotesCache[publisherId] = KadNote{rating, comment, name};
+    if (!m_kadNotesCache)
+        m_kadNotesCache = std::make_unique<std::map<QByteArray, KadNote>>();
+    (*m_kadNotesCache)[publisherId] = KadNote{rating, comment, name};
     updateFileRatingCommentAvail(true);
 }
 
 void AbstractFile::clearKadNotes()
 {
-    m_kadNotesCache.clear();
+    m_kadNotesCache.reset();
 }
 
 // ---------------------------------------------------------------------------

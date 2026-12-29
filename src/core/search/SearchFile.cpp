@@ -286,7 +286,7 @@ void SearchFile::updateFileRatingCommentAvail(bool /*forceUpdate*/)
     uint32 ratingSum = 0;
     uint32 ratingCount = 0;
 
-    for (const auto& [publisherId, note] : m_kadNotesCache) {
+    for (const auto& [publisherId, note] : kadNotesCache()) {
         if (!note.comment.isEmpty())
             hasNewComment = true;
         if (note.rating > 0 && note.rating <= 5) {

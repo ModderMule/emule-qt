@@ -754,6 +754,23 @@ void setCatalog(ed3k::Ed3kHosterCatalog* catalog, const std::function<void(const
 #endif
 }
 
+HeapEstimate::Parts memoryParts()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_join)
+        return s_join->memoryParts();
+#endif
+    return {};
+}
+
+void insertMemory([[maybe_unused]] QCborMap& stats)
+{
+#ifdef EMULE_HAVE_ED3K
+    if (s_join)
+        stats.insert(QStringLiteral("memHosterRows"), qint64(s_join->memoryBytes()));
+#endif
+}
+
 void setHoster(ed3k::Ed3kHosterJoin* join, ed3k::Ed3kResolver* resolver, ed3k::Ed3kJavaRuntime* java)
 {
 #ifdef EMULE_HAVE_ED3K

@@ -556,7 +556,7 @@ void tst_SharedFileList::pathRules_matchOtherSpellingsByKey()
     // an exclusion is found under any spelling too, among many others
     for (int i = 0; i < 5000; ++i)
         shared.m_singleExcludedFiles.insert(
-            SharedFileList::pathKey(shareDir + QStringLiteral("/x%1.bin").arg(i)), QString());
+            PathId::of(SharedFileList::pathKey(shareDir + QStringLiteral("/x%1.bin").arg(i))), QString());
     QVERIFY(shared.excludeFile(detour + QStringLiteral("/ONE.BIN")));
     QVERIFY(!shared.shouldBeShared(shareDir, path, false));
     QCOMPARE(shared.m_singleExcludedFiles.size(), 5001);
@@ -842,7 +842,7 @@ void tst_SharedFileList::purgeUnseenEntries_dropsLongMissing()
     const time_t now = std::time(nullptr);
     const QString store = tmp.filePath(QStringLiteral("sharedfiles_missing.dat"));
     shared.purgeUnseenEntries(now - DAY2S(365),
-                              {{SharedFileList::pathKey(oldSingle), now - DAY2S(400)}});
+                              {{PathId::of(SharedFileList::pathKey(oldSingle)), now - DAY2S(400)}});
     QTRY_VERIFY(!shared.diskJobsPending());
     QVERIFY(!shared.shouldBeShared(outside, oldSingle, false));
     QVERIFY(shared.shouldBeShared(outside, newSingle, false));

@@ -40,6 +40,7 @@ private slots:
     void loadFromFile_linesAcrossBlocks();
     void loadFromFile_peerGuardian2();
     void sortAndMerge_overlapping();
+    void descriptions_sharedAndPacked();
     void sortAndMerge_adjacent_sameLevel();
     void sortAndMerge_adjacent_differentLevel();
     void sortAndMerge_duplicate_keepsLowestLevel();
@@ -257,7 +258,7 @@ void tst_IPFilter::loadFromFile_filterDat()
     for (const auto& e : entries) {
         if (e.level == 50) {
             foundLevel50 = true;
-            QCOMPARE(e.desc, std::string("Test range 2 low level"));
+            QCOMPARE(std::string(filter.description(e)), std::string("Test range 2 low level"));
         }
     }
     QVERIFY(foundLevel50);
@@ -279,7 +280,7 @@ void tst_IPFilter::loadFromFile_peerGuardian()
 
     // Check first entry description
     const auto& first = filter.entries().front();
-    QCOMPARE(first.desc, std::string("Bogon range"));
+    QCOMPARE(std::string(filter.description(first)), std::string("Bogon range"));
 }
 
 void tst_IPFilter::loadFromFile_nonexistent()
@@ -342,7 +343,7 @@ void tst_IPFilter::loadFromFile_cidrAndSingleIPv4()
     QCOMPARE(e[1].end, 0x05060708u);
     QCOMPARE(e[2].end, 0x09FFFFFFu);
     QCOMPARE(e[2].level, uint32{50});
-    QCOMPARE(e[2].desc, std::string("big one"));
+    QCOMPARE(std::string(filter.description(e[2])), std::string("big one"));
     QCOMPARE(e[3].start, 0x14010101u);
     QCOMPARE(e[4].end, 0x1E000009u);
 }
@@ -372,10 +373,10 @@ void tst_IPFilter::loadFromFile_linesAcrossBlocks()
     for (int i = 0; i < kCount; ++i) {
         const auto& e = filter.entries()[size_t(i)];
         const uint32 net = (uint32(1 + i / 65536) << 24) | (uint32(i % 65536) << 8);
-        if (e.start != net + 1 || e.end != net + 9 || e.desc != "Org " + std::to_string(i))
+        if (e.start != net + 1 || e.end != net + 9 || filter.description(e) != "Org " + std::to_string(i))
             QFAIL(qPrintable(QStringLiteral("range %1 is wrong").arg(i)));
     }
-    QCOMPARE(filter.entries().back().desc, std::string("Last: one"));
+    QCOMPARE(std::string(filter.description(filter.entries().back())), std::string("Last: one"));
 }
 
 // Binary list: records across the reader's blocks, one long name, a cut-off tail
@@ -409,13 +410,13 @@ void tst_IPFilter::loadFromFile_peerGuardian2()
     const auto& entries = filter.entries();
     for (uint32 i = 0; i < kCount; ++i) {
         const auto& e = entries[i];
-        if (e.start != 0x01000000 + i * 256 || e.end != 0x01000009 + i * 256 || e.desc != "Org " + std::to_string(i))
+        if (e.start != 0x01000000 + i * 256 || e.end != 0x01000009 + i * 256 || filter.description(e) != "Org " + std::to_string(i))
             QFAIL(qPrintable(QStringLiteral("range %1 is wrong").arg(i)));
     }
-    QCOMPARE(entries[kCount].desc.size(), size_t(600'000));
+    QCOMPARE(filter.description(entries[kCount]).size(), size_t(600'000));
     QCOMPARE(entries[kCount].start, uint32(0x09090901));
     QCOMPARE(entries[kCount + 1].end, uint32(0x0A0000FF));
-    QVERIFY(entries[kCount + 1].desc.empty());
+    QVERIFY(filter.description(entries[kCount + 1]).empty());
 }
 
 void tst_IPFilter::sortAndMerge_overlapping()
@@ -429,6 +430,56 @@ void tst_IPFilter::sortAndMerge_overlapping()
     QCOMPARE(filter.entryCount(), 1);
     QCOMPARE(filter.entries()[0].start, static_cast<uint32>(10));
     QCOMPARE(filter.entries()[0].end, static_cast<uint32>(30));
+}
+
+// One block for all texts: equal ones once, and none left of ranges that went
+void tst_IPFilter::descriptions_sharedAndPacked()
+{
+    static_assert(sizeof(IPFilterEntry) == 20);
+    const std::string isp(200, 'x');
+    IPFilter filter;
+    constexpr uint32 kCount = 1000;
+    for (uint32 i = 0; i < kCount; ++i)
+        filter.addIPRange(i * 256, i * 256 + 9, 50, i % 2 ? isp : "Org " + std::to_string(i));
+    std::array<uint8, 16> v6{0x20, 0x01};
+    filter.addIPRange6(v6, v6, 50, isp);
+    filter.sortAndMerge();
+    QVERIFY(filter.memoryBytes() < 40'000);   // 20 KB ranges, 500 short texts, isp once
+    const auto check = [&](const IPFilter& f) {
+        for (const auto& e : f.entries()) {
+            const uint32 i = e.start / 256;
+            if (f.description(e) != (i % 2 ? isp : "Org " + std::to_string(i)))
+                return false;
+        }
+        return f.description(f.entries6().front()) == isp;
+    };
+    QVERIFY(check(filter));
+
+    const std::size_t before = filter.memoryBytes();
+    for (int round = 0; round < 5; ++round) {   // the same list again: merged, no text piles up
+        for (uint32 i = 0; i < kCount; ++i)
+            filter.addIPRange(i * 256, i * 256 + 9, 50, i % 2 ? isp : "Org " + std::to_string(i));
+        filter.sortAndMerge();
+    }
+    QCOMPARE(filter.entryCountV4(), int(kCount));
+    QVERIFY(filter.memoryBytes() <= before);
+    QVERIFY(check(filter));
+
+    std::vector<uint32> gone;
+    for (uint32 i = 0; i < kCount; i += 4)
+        gone.push_back(i * 256);
+    QCOMPARE(filter.removeRanges(gone, {}), int(kCount / 4));
+    QVERIFY(check(filter));
+
+    eMule::testing::TempDir tmpDir;
+    const QString path = tmpDir.filePath(QStringLiteral("saved.dat"));
+    QVERIFY(filter.saveToFile(path));
+    IPFilter loaded;
+    QCOMPARE(loaded.loadFromFile(path), filter.entryCount());
+    QVERIFY(check(loaded));
+
+    filter.removeAllFilters();
+    QVERIFY(filter.memoryBytes() < 64);   // an empty string counts its own buffer
 }
 
 void tst_IPFilter::sortAndMerge_adjacent_sameLevel()

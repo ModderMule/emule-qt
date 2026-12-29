@@ -6,6 +6,22 @@
 
 namespace eMule::usenet {
 
+NzbMessageId::NzbMessageId(const QString& id)
+{
+    // copied to its own size: toUtf8() keeps room for 3 bytes a character
+    const QByteArray utf8 = id.toUtf8();
+    if (!utf8.isEmpty())
+        m_utf8 = QByteArray(utf8.constData(), utf8.size());
+}
+
+NzbMessageId NzbMessageId::fromUtf8(std::string_view id)
+{
+    NzbMessageId out;
+    if (!id.empty())
+        out.m_utf8 = QByteArray(id.data(), qsizetype(id.size()));
+    return out;
+}
+
 QString normalizeMessageId(const QString& text)
 {
     // Not QString::trimmed(): that also eats \v, \f and Unicode spaces, which

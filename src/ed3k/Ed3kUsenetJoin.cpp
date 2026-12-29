@@ -240,12 +240,12 @@ std::vector<ffi::NzbFileSegments> Ed3kUsenetJoin::nzbSegments(const usenet::NzbI
     for (const auto& file : nzb.files) {
         ffi::NzbFileSegments segs;
         for (const auto& s : file.nzbOrderSegments()) {
-            // numberText empty: an old sidecar (plain decimal) or no attribute
-            const QString number = !s.numberText.isEmpty() ? s.numberText
-                                   : s.number > 0          ? QString::number(s.number)
-                                                           : QString();
+            // empty: no attribute
+            QString number = s.numberText();
+            if (number.isEmpty() && s.number > 0)
+                number = QString::number(s.number);
             // messageId is mᵢ already (usenet-join-host.md): passed as it is
-            segs.push_back(ffi::NzbSegment{number.toStdString(), s.messageId.toStdString()});
+            segs.push_back(ffi::NzbSegment{number.toStdString(), s.messageId.utf8().toStdString()});
         }
         out.push_back(std::move(segs));
     }

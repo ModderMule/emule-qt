@@ -4,6 +4,7 @@
 /// @brief Table model for the Shared Files list.
 
 #include "transfer/PowerShareMode.h"
+#include "utils/HexId.h"
 #include "utils/PowerShareSources.h"
 
 #include <QHash>
@@ -17,35 +18,64 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <utility>
 #include <vector>
 
 namespace eMule {
 
-/// Row data for one shared file.
-struct SharedFileRow {
-    QString hash;           ///< MD4 hex; an ed3kOnly row: its root's head (the core's key)
-    bool    ed3kOnly = false;   ///< hashed while eD2K was disabled: no MD4, no eD2K link
-    QString ed3kRoot;       ///< its ed3k root (64 hex) once hashed for ed3k; ed3kOnly: always
-    /// the File ID column: the root of an ed3k-only file
-    [[nodiscard]] const QString& fileId() const { return ed3kOnly ? ed3kRoot : hash; }
-    QString fileName;
-    int64_t fileSize = 0;
-    QString fileType;
-    bool    hasComment = false;
-    int     userRating = 0;     // wire value: 6 means a Kad note lookup is running
-    bool    ownComment = false; // *we* commented or rated it — drawn as an overlay
+/// What few shared files have; a row without any of it holds none (SharedFileRow::rare).
+struct SharedFileRare {
+    QString artist;
+    QString album;
+    QString title;
+    QString containerActual;    ///< what a suspect file really is; empty when unrecognised
+    /// #212: torrents with this file (a folder torrent's member too), id and name each
+    QList<QPair<QString, QString>> torrents;
+    QByteArray sharePartMap;    ///< Per-part availability encoding for status bar
+    QString ownPath;            ///< a full path that is not path / fileName (SharedFileRow::filePath)
 
-    // The file's own bytes contradict its name. Independent of the rating above:
-    // that one is an opinion, this one is a fact about the first twelve bytes.
-    bool    containerSuspect = false;
-    bool    containerMislabelled = false;   // suspect, but same kind of media: yellow mark
-    QString containerExpected;  // container the extension promises, e.g. "ASF"
-    QString containerActual;    // what it really is; empty when unrecognised
-    int     upPriority = 1;     // kPrNormal
-    bool    isAutoUpPriority = true;
-    int     powerShareOverride = kPowerShareDefault;   ///< PowerShareMode, or as in the options
-    bool    powerShared = false;    ///< its requesters go first now
-    PowerShareSources sources;      ///< PowerShare's source counts
+    bool operator==(const SharedFileRare&) const = default;
+};
+
+/// A SharedFileRare that is there only once written to; copies and compares by value.
+class SharedFileRarePtr {
+public:
+    SharedFileRarePtr() = default;
+    SharedFileRarePtr(const SharedFileRarePtr& o) : m_p(o.m_p ? std::make_unique<SharedFileRare>(*o.m_p) : nullptr) {}
+    SharedFileRarePtr(SharedFileRarePtr&&) noexcept = default;
+    SharedFileRarePtr& operator=(SharedFileRarePtr o) noexcept { m_p = std::move(o.m_p); return *this; }
+
+    [[nodiscard]] const SharedFileRare* operator->() const { return &get(); }
+    [[nodiscard]] SharedFileRare& edit()
+    {
+        if (!m_p)
+            m_p = std::make_unique<SharedFileRare>();
+        return *m_p;
+    }
+    bool operator==(const SharedFileRarePtr& o) const { return m_p == o.m_p || get() == o.get(); }
+
+private:
+    [[nodiscard]] const SharedFileRare& get() const
+    {
+        static const SharedFileRare none;
+        return m_p ? *m_p : none;
+    }
+
+    std::unique_ptr<SharedFileRare> m_p;
+};
+
+/// Row data for one shared file. Lists hold tens of thousands: equal strings are shared
+/// (StringPool), hashes raw, the full path and the link made when asked for.
+struct SharedFileRow {
+    // by size: flags between numbers left gaps
+    QString fileName;
+    QString fileType;
+    QString path;               // directory
+    QString codec;              // display name
+    QString ed3kKey;            ///< "Node" / "Anonymous" (hops.md §1); empty: not over ed3k
+    int64_t fileSize = 0;
+    int64_t completedSize = 0;
     int64_t requests = 0;
     int64_t acceptedUploads = 0;
     int64_t transferred = 0;
@@ -53,36 +83,40 @@ struct SharedFileRow {
     int64_t allTimeAccepted = 0;
     int64_t allTimeTransferred = 0;
     int64_t lastRequested = 0;  ///< UTC seconds of the last upload request, 0 = never
+    // Media tags; 0 when the file has none (artist, album, title: rare)
+    int64_t length = 0;         // seconds
+    int64_t bitrate = 0;        // kbit/s
+    int64_t uploadDataRate = 0;         ///< bytes/sec upload rate for this file
+    PowerShareSources sources;      ///< PowerShare's source counts
+    int     userRating = 0;     // wire value: 6 means a Kad note lookup is running
+    int     upPriority = 1;     // kPrNormal
+    int     powerShareOverride = kPowerShareDefault;   ///< PowerShareMode, or as in the options
     int     completeSources = 0;
     int     completeSourcesLo = 0;
     int     completeSourcesHi = 0;
-    // Media tags; empty / 0 when the file has none
-    QString artist;
-    QString album;
-    QString title;
-    int64_t length = 0;         // seconds
-    int64_t bitrate = 0;        // kbit/s
-    QString codec;              // display name
-    bool    publishedED2K = false;
-    bool    kadPublished = false;
-    bool    ed3kPublished = false;  ///< its records are out on ed3k (not: hashed, waiting or declined)
-    QString ed3kKey;            ///< "Node" / "Anonymous" (hops.md §1); empty: not over ed3k
-    QString path;               // directory
-    QString filePath;           // full path
-    QString ed2kLink;
-    bool    isPartFile = false;
     int     category = 0;       ///< 0 = none
     int     uploadingClients = 0;
     int     queuedClients = 0;
     int     partCount = 0;
-    int64_t completedSize = 0;
-    QByteArray sharePartMap;    ///< Per-part availability encoding for status bar
+
+    Md4Id   hash;           ///< an ed3kOnly row: its root's head (the core's key)
+    RootId  ed3kRoot;       ///< its ed3k root once hashed for ed3k; ed3kOnly: always
+    bool    ed3kOnly = false;   ///< hashed while eD2K was disabled: no MD4, no eD2K link
+    bool    hasComment = false;
+    bool    ownComment = false; // *we* commented or rated it — drawn as an overlay
+    // The file's own bytes contradict its name. Independent of the rating above:
+    // that one is an opinion, this one is a fact about the first twelve bytes.
+    bool    containerSuspect = false;
+    bool    containerMislabelled = false;   // suspect, but same kind of media: yellow mark
+    bool    isAutoUpPriority = true;
+    bool    powerShared = false;    ///< its requesters go first now
+    bool    publishedED2K = false;
+    bool    kadPublished = false;
+    bool    ed3kPublished = false;  ///< its records are out on ed3k (not: hashed, waiting or declined)
+    bool    isPartFile = false;
     bool isCollection = false;
     bool hasCollectionAuthorKey = false;
     bool hasPartHashes = false;         ///< a link with the part hashes can be asked for
-    int64_t uploadDataRate = 0;         ///< bytes/sec upload rate for this file
-    /// #212: torrents with this file (a folder torrent's member too), id and name each
-    QList<QPair<QString, QString>> torrents;
     bool fromTorrent = false;   ///< a torrent covers it, or did before a rename or move
     bool fromUsenet = false;    ///< a Usenet download put it into incoming
     bool fromHoster = false;    ///< a hoster download did
@@ -96,7 +130,28 @@ struct SharedFileRow {
     /// MFC's CBS_CHECKEDDISABLED / CBS_UNCHECKEDDISABLED.
     bool shareToggleable = false;
 
+    /// the File ID column: the root of an ed3k-only file
+    [[nodiscard]] QString fileId() const { return ed3kOnly ? ed3kRoot.toString() : hash.toString(); }
+    /// The full path. setFilePath() after path and fileName: only what they do not say is kept.
+    [[nodiscard]] QString filePath() const;
+    void setFilePath(const QString& full);
+    /// The basic eD2K link, as the core made it; setEd2kLink() keeps only what the row lacks.
+    [[nodiscard]] QString ed2kLink() const;
+    void setEd2kLink(const QString& link);
+
+    SharedFileRarePtr rare;
+
     bool operator==(const SharedFileRow&) const = default;
+
+private:
+    enum class PathKind : std::uint8_t { None, Joined, Own };
+    enum class LinkKind : std::uint8_t { None, Plain, WithAich };
+
+    [[nodiscard]] QString joinedPath() const;
+
+    PathKind m_pathKind = PathKind::None;
+    LinkKind m_linkKind = LinkKind::None;
+    std::array<std::uint8_t, 20> m_aich{};   ///< LinkKind::WithAich: the link's h=
 };
 
 /// Table model backing the shared files tree view.
@@ -219,27 +274,27 @@ private:
     {
         return column <= ColEd3kSources ? column - ColCompleteEstimate : -1;
     }
-    /// The daemon sends hashes in upper case, the GUI's own are lower case.
-    [[nodiscard]] static QString keyOf(const QString& hexHash) { return hexHash.toLower(); }
+    /// The daemon sends hashes in upper case, the GUI's own are lower case: the bytes match.
+    [[nodiscard]] static Md4Id keyOf(const QString& hexHash) { return Md4Id::fromHex(hexHash); }
     /// m_rowOf, rebuilt first when rows moved. Every change marks it stale before its
     /// end signal: selection slots look rows up from inside that.
-    [[nodiscard]] const QHash<QString, int>& rowIndex() const;
+    [[nodiscard]] const QHash<Md4Id, int>& rowIndex() const;
     /// Removing one by one from a large list is quadratic; when most of it goes, a reset
     /// is the cheaper answer.
     [[nodiscard]] bool mostLeave(qsizetype leaving) const
     {
         return leaving > 2000 && leaving > static_cast<qsizetype>(m_rows.size()) / 2;
     }
-    [[nodiscard]] qsizetype countRows(const std::function<bool(const QString&)>& leaves) const;
-    void dropRows(const std::function<bool(const QString&)>& leaves, qsizetype leaving);
+    [[nodiscard]] qsizetype countRows(const std::function<bool(const Md4Id&)>& leaves) const;
+    void dropRows(const std::function<bool(const Md4Id&)>& leaves, qsizetype leaving);
 
     /// Category column: empty for none, "Cat 7" for one the list does not have
     [[nodiscard]] QString categoryText(int category) const;
 
     QStringList m_categoryNames;
     bool m_browseMode = false;
-    /// keyOf(hash) -> row. Rows without a hash (browse mode) are not in it.
-    mutable QHash<QString, int> m_rowOf;
+    /// hash -> row. Rows without a hash (browse mode) are not in it.
+    mutable QHash<Md4Id, int> m_rowOf;
     mutable bool m_rowOfStale = false;
 };
 

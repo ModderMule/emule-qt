@@ -13,6 +13,8 @@
 #include "search/SearchQueue.h"
 #include "utils/Types.h"
 
+#include "utils/HeapEstimate.h"
+
 #include <QDateTime>
 
 #include <QObject>
@@ -256,6 +258,8 @@ public:
     /// Stamp of the newest change in any list. A client that remembers it asks only
     /// for the rows stamped later (SearchFile::changeSeq()).
     [[nodiscard]] uint64 changeSeq() const { return m_changeSeq; }
+    /// Results and spam lists by part (memory log, estimate).
+    [[nodiscard]] HeapEstimate::Parts memoryParts() const;
 
     /// Iterate over top-level search results for a given search ID.
     /// The callback receives a const pointer to each top-level SearchFile.

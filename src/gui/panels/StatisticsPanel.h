@@ -366,6 +366,9 @@ private:
     QTreeWidgetItem* m_itemMemReadAhead = nullptr;
     QTreeWidgetItem* m_itemMemSockets = nullptr;
     QTreeWidgetItem* m_itemMemKnownFiles = nullptr;
+    QTreeWidgetItem* m_itemMemShareList = nullptr;
+    QTreeWidgetItem* m_itemMemEd3kShares = nullptr;
+    QTreeWidgetItem* m_itemMemHosterRows = nullptr;
     QTreeWidgetItem* m_itemMemClients = nullptr;
     QTreeWidgetItem* m_itemMemCredits = nullptr;
     QTreeWidgetItem* m_itemMemKadIndex = nullptr;

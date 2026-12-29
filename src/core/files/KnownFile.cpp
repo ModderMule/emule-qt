@@ -198,15 +198,16 @@ void KnownFile::setFileName(const QString& name,
                             bool removeControlChars)
 {
     ShareableFile::setFileName(name, replaceInvalidChars, autoSetFileType, removeControlChars);
+}
 
-    // Rebuild Kad keyword list — include collection author key for Kad publishing
-    m_kadKeywords.clear();
-    if (m_collection && !m_collection->m_authorKey.isEmpty()) {
-        const QString keywordsStr = m_collection->authorKeyString() + u' ' + fileName();
-        kad::getWords(keywordsStr, m_kadKeywords);
-    } else {
-        kad::getWords(fileName(), m_kadKeywords);
-    }
+std::vector<QString> KnownFile::kadKeywords() const
+{
+    std::vector<QString> words;
+    if (m_collection && !m_collection->m_authorKey.isEmpty())
+        kad::getWords(m_collection->authorKeyString() + u' ' + fileName(), words);
+    else
+        kad::getWords(fileName(), words);
+    return words;
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +218,7 @@ void KnownFile::setCollection(std::unique_ptr<Collection> coll)
 {
     m_collection = std::move(coll);
     if (m_collection && !m_collection->m_authorKey.isEmpty()) {
-        // Re-trigger keyword rebuild to include author key
+        // kadKeywords() has the author key from here on; the row is marked changed
         setFileName(fileName(), false, false, false);
     }
 }
@@ -374,7 +375,7 @@ bool KnownFile::loadTagsFromFile(FileDataIO& file)
             break;
         case FT_SOURCEAVAILABILITY:
             if (tag.isBlob())
-                m_sourceAvailability.deserialize(tag.blobValue());
+                makeCold().sourceAvailability.deserialize(tag.blobValue());
             break;
         case FT_ED3KUPLOADED:
             if (tag.isInt64())
@@ -409,8 +410,9 @@ bool KnownFile::loadTagsFromFile(FileDataIO& file)
     // Saves an open + read per media file at every start (big shares, slow disks)
     if (!containerCheckBlob.isEmpty())
         if (auto check = unpackContainerCheck(containerCheckBlob, fileName()))
-            m_containerCheck = std::move(*check);
+            m_containerCheck = heldCheck(*check);
 
+    m_tags.shrink_to_fit();   // grown one by one, then left alone for good
     return true;
 }
 
@@ -471,7 +473,7 @@ bool KnownFile::writeToFile(FileDataIO& file) const
         ++tagCount;
 
     // Cached Kad notes (filenames/comments) — eMuleQt private tag
-    if (!m_kadNotes.empty())
+    if (!cold().kadNotes.empty())
         ++tagCount;
 
     // Fake-file verdict; only one the bytes gave, Unchecked costs no read to redo
@@ -485,13 +487,13 @@ bool KnownFile::writeToFile(FileDataIO& file) const
         ++tagCount;    // FT_CATEGORY
     if (m_powerShareOverride != kPowerShareDefault)
         ++tagCount;    // FT_POWERSHAREMODE
-    if (!m_sourceAvailability.isEmpty())
+    if (!cold().sourceAvailability.isEmpty())
         ++tagCount;    // FT_SOURCEAVAILABILITY
     if (m_ed3kUploaded > 0)
         ++tagCount;    // FT_ED3KUPLOADED
     // It goes with the remembered upload queue; a file never switched has none
     const bool writePowerShareAuto = thePrefs.rememberUploadQueue()
-                                     && (m_powerShareAutoOn || m_powerShareAutoSince != 0);
+                                     && (m_powerShareAutoOn || cold().powerShareAutoSince != 0);
     if (writePowerShareAuto)
         ++tagCount;    // FT_POWERSHAREAUTO
 
@@ -580,7 +582,7 @@ bool KnownFile::writeToFile(FileDataIO& file) const
     }
 
     // Cached Kad notes (filenames/comments) — eMuleQt private blob tag
-    if (!m_kadNotes.empty())
+    if (!cold().kadNotes.empty())
         Tag(FT_KADNOTECACHE, serializeKadNotes()).writeNewEd2kTag(file);
 
     if (writeContainerCheck)
@@ -590,9 +592,9 @@ bool KnownFile::writeToFile(FileDataIO& file) const
         Tag(FT_CATEGORY, m_category).writeNewEd2kTag(file);
     if (m_powerShareOverride != kPowerShareDefault)
         Tag(FT_POWERSHAREMODE, static_cast<uint32>(m_powerShareOverride)).writeNewEd2kTag(file);
-    if (!m_sourceAvailability.isEmpty()) {
+    if (!cold().sourceAvailability.isEmpty()) {
         QByteArray blob;
-        m_sourceAvailability.serialize(blob);
+        cold().sourceAvailability.serialize(blob);
         Tag(FT_SOURCEAVAILABILITY, blob).writeNewEd2kTag(file);
     }
     if (m_ed3kUploaded > 0)
@@ -620,7 +622,7 @@ void KnownFile::addKadNote(const QByteArray& publisherId, const QString& fileNam
 
     // Insert-or-update keyed by publisher → re-running the search for the same
     // publisher refreshes its entry rather than adding a duplicate.
-    KadNoteInfo& info = m_kadNotes[publisherId];
+    KadNoteInfo& info = makeCold().kadNotes[publisherId];
     info.fileName = fileName;
     info.comment  = comment;
     info.rating   = rating;
@@ -628,7 +630,7 @@ void KnownFile::addKadNote(const QByteArray& publisherId, const QString& fileNam
 
     pruneKadNotes();
 
-    // Feed the aggregate too. m_kadNotes above is the display cache the notes
+    // Feed the aggregate too. cold().kadNotes above is the display cache the notes
     // tab reads; the rating indicator is computed from AbstractFile's cache, and
     // filling only one of the two left every Kad note out of the rating — the
     // same dead-writer shape as the source ratings in PartFile.
@@ -639,8 +641,8 @@ void KnownFile::addKadNote(const QByteArray& publisherId, const QString& fileNam
 QByteArray KnownFile::serializeKadNotes() const
 {
     SafeMemFile mem;
-    mem.writeUInt32(static_cast<uint32>(m_kadNotes.size()));
-    for (const auto& [publisherId, info] : m_kadNotes) {
+    mem.writeUInt32(static_cast<uint32>(cold().kadNotes.size()));
+    for (const auto& [publisherId, info] : cold().kadNotes) {
         mem.writeHash16(reinterpret_cast<const uint8*>(publisherId.constData()));
         mem.writeString(info.fileName, UTF8Mode::Raw);
         mem.writeString(info.comment, UTF8Mode::Raw);
@@ -666,7 +668,7 @@ void KnownFile::deserializeKadNotes(const QByteArray& blob)
             info.comment  = mem.readString(true);
             info.rating   = mem.readUInt8();
             info.lastSeen = static_cast<time_t>(mem.readUInt32());
-            m_kadNotes[QByteArray(reinterpret_cast<const char*>(publisherId), 16)] =
+            makeCold().kadNotes[QByteArray(reinterpret_cast<const char*>(publisherId), 16)] =
                 std::move(info);
         }
     } catch (const FileException&) {
@@ -681,31 +683,35 @@ std::size_t KnownFile::memoryBytes() const
     constexpr std::size_t kNode = 3 * sizeof(void*) + 16;
     const auto str = [](const QString& v) { return v.isEmpty() ? 0 : std::size_t(v.capacity()) * sizeof(QChar) + 32; };
     std::size_t n = sizeof(*this) + fileIdentifier().hashSetBytes();
-    for (const QString* v : {&m_fileName, &m_comment, &m_fileType, &m_directory, &m_filePath, &m_sharedDirectory})
+    for (const QString* v : {&m_fileName, &m_comment, &m_fileType, &m_directory, &m_filePath})
         n += str(*v);
+    if (m_sharedDirectory)
+        n += sizeof(QString) + str(*m_sharedDirectory);
     n += m_tags.capacity() * sizeof(Tag);
     for (const Tag& tag : m_tags)
         n += tag.heapBytes();
-    n += m_uploadingClients.capacity() * sizeof(UpDownClient*) + m_availPartFrequency.capacity() * sizeof(uint16);
-    n += m_kadKeywords.capacity() * sizeof(QString);
-    for (const QString& kw : m_kadKeywords)
-        n += str(kw);
-    for (const auto& [id, note] : m_kadNotes)
+    if (m_cold)
+        n += sizeof(Cold);
+    n += cold().uploadingClients.capacity() * sizeof(UpDownClient*) + cold().availPartFrequency.capacity() * sizeof(uint16);
+    for (const auto& [id, note] : cold().kadNotes)
         n += kNode + sizeof(KadNoteInfo) + std::size_t(id.capacity()) + 32 + str(note.fileName) + str(note.comment);
     return n;
 }
 
 void KnownFile::pruneKadNotes()
 {
+    if (cold().kadNotes.empty())
+        return;
+    auto& notes = makeCold().kadNotes;
     const time_t now = time(nullptr);
 
     // 1. Drop entries older than the configured expiry.
     const int expiryDays = thePrefs.kadFileNameExpiryDays();
     if (expiryDays > 0) {
         const time_t cutoff = now - static_cast<time_t>(expiryDays) * 86400;
-        for (auto it = m_kadNotes.begin(); it != m_kadNotes.end();) {
+        for (auto it = notes.begin(); it != notes.end();) {
             if (it->second.lastSeen < cutoff)
-                it = m_kadNotes.erase(it);
+                it = notes.erase(it);
             else
                 ++it;
         }
@@ -713,18 +719,18 @@ void KnownFile::pruneKadNotes()
 
     // 2. Cap to the newest-by-lastSeen entries.
     const int maxCount = thePrefs.kadFileNameMaxCount();
-    if (maxCount > 0 && static_cast<int>(m_kadNotes.size()) > maxCount) {
+    if (maxCount > 0 && static_cast<int>(notes.size()) > maxCount) {
         std::vector<std::map<QByteArray, KadNoteInfo>::iterator> its;
-        its.reserve(m_kadNotes.size());
-        for (auto it = m_kadNotes.begin(); it != m_kadNotes.end(); ++it)
+        its.reserve(notes.size());
+        for (auto it = notes.begin(); it != notes.end(); ++it)
             its.push_back(it);
         std::sort(its.begin(), its.end(),
                   [](const auto& a, const auto& b) {
                       return a->second.lastSeen < b->second.lastSeen;
                   });
-        const int toRemove = static_cast<int>(m_kadNotes.size()) - maxCount;
+        const int toRemove = static_cast<int>(notes.size()) - maxCount;
         for (int i = 0; i < toRemove; ++i)
-            m_kadNotes.erase(its[static_cast<size_t>(i)]);
+            notes.erase(its[static_cast<size_t>(i)]);
     }
 }
 
@@ -829,9 +835,10 @@ void KnownFile::addUploadingClient(UpDownClient* client)
 {
     if (!client)
         return;
-    if (std::ranges::find(m_uploadingClients, client) != m_uploadingClients.end())
+    std::vector<UpDownClient*>& clients = makeCold().uploadingClients;
+    if (std::ranges::find(clients, client) != clients.end())
         return; // already present
-    m_uploadingClients.push_back(client);
+    clients.push_back(client);
     updateAutoUpPriority();
     emitFileUpdated();
     noteChanged();
@@ -839,18 +846,22 @@ void KnownFile::addUploadingClient(UpDownClient* client)
 
 void KnownFile::detachUploadingClients()
 {
-    const auto clients = std::move(m_uploadingClients);
-    m_uploadingClients.clear();
+    if (!m_cold)
+        return;
+    const auto clients = std::exchange(m_cold->uploadingClients, {});
     for (UpDownClient* client : clients)
         client->setUploadFileID(nullptr);
 }
 
 void KnownFile::removeUploadingClient(UpDownClient* client)
 {
-    auto it = std::ranges::find(m_uploadingClients, client);
-    if (it == m_uploadingClients.end())
+    if (!m_cold)
         return;
-    m_uploadingClients.erase(it);
+    std::vector<UpDownClient*>& clients = m_cold->uploadingClients;
+    const auto it = std::ranges::find(clients, client);
+    if (it == clients.end())
+        return;
+    clients.erase(it);
     updateAutoUpPriority();
     emitFileUpdated();
     noteChanged();
@@ -865,7 +876,7 @@ void KnownFile::updateAutoUpPriority()
     if (!m_autoUpPriority)
         return;
 
-    const auto count = m_uploadingClients.size();
+    const auto count = cold().uploadingClients.size();
     uint8 newPriority;
     if (count > 20)
         newPriority = kPrLow;
@@ -918,7 +929,8 @@ void KnownFile::setPowerShareOverride(int mode)
     m_powerShareOverride = value;
     // A new choice starts over, without the hold time of the old one
     m_powerShareAutoOn = false;
-    m_powerShareAutoSince = 0;
+    if (m_cold)
+        m_cold->powerShareAutoSince = 0;
     m_powerShareGuessed = false;
     noteChanged();
 }
@@ -941,7 +953,8 @@ void KnownFile::setPowerShareAutoOn(bool on, uint64 nowMs, bool guessed)
 {
     m_powerShareGuessed = guessed;
     m_powerShareAutoOn = on;
-    m_powerShareAutoSince = nowMs;
+    if (nowMs != 0 || m_cold)
+        makeCold().powerShareAutoSince = nowMs;
     noteChanged();
 }
 
@@ -961,16 +974,16 @@ double KnownFile::uploadedCopies() const
 
 void KnownFile::setSourceAvailability(const SourceAvailability& a)
 {
-    m_sourceAvailability = a;
+    makeCold().sourceAvailability = a;
     noteChanged();
 }
 
 SourceAvailability::LocalView KnownFile::localSourceView() const
 {
     SourceAvailability::LocalView view;
-    view.ed3kPartialPeers = m_ed3kPartialPeers;
+    view.ed3kPartialPeers = cold().ed3kPartialPeers;
     bool reported = false;
-    for (const auto* client : m_uploadingClients) {
+    for (const auto* client : cold().uploadingClients) {
         const auto& status = client->upPartStatus();
         if (client->upPartCount() != m_partCount || status.size() < m_partCount)
             continue;
@@ -1173,7 +1186,7 @@ void KnownFile::updateFileRatingCommentAvail(bool /*forceUpdate*/)
     uint32 ratingCount = 0;
 
     // Aggregate ratings and comments from Kad notes cache
-    for (const auto& [publisherId, note] : m_kadNotesCache) {
+    for (const auto& [publisherId, note] : kadNotesCache()) {
         if (!note.comment.isEmpty())
             hasNewComment = true;
         if (note.rating > 0 && note.rating <= 5) {
@@ -1301,7 +1314,7 @@ bool KnownFile::publishNotes()
 std::unique_ptr<Packet> KnownFile::createSrcInfoPacket(
     const UpDownClient* forClient, uint8 version, uint16 /*options*/) const
 {
-    if (!forClient || m_uploadingClients.empty())
+    if (!forClient || cold().uploadingClients.empty())
         return nullptr;
 
     // The answer describes this file, so the requester has to have asked for it. MFC
@@ -1330,7 +1343,7 @@ std::unique_ptr<Packet> KnownFile::createSrcInfoPacket(
     // status. A client merely connecting or banned is not a source worth handing out,
     // and a URL source can't be described by an ed2k source record at all.
     return buildSrcInfoPacket(
-        forClient, version, m_uploadingClients,
+        forClient, version, cold().uploadingClients,
         [this, &clientParts](const UpDownClient* client) {
             if (client->uploadState() != UploadState::Uploading &&
                 client->uploadState() != UploadState::OnUploadQueue)
@@ -1768,7 +1781,7 @@ void KnownFile::setEd3kOnlyRoot(const QByteArray& root)
 {
     if (root.size() != 32)
         return;
-    m_ed3kOnlyRoot = root;
+    makeCold().ed3kOnlyRoot = root;
     setFileHash(reinterpret_cast<const uint8*>(root.constData()));
     fileIdentifier().getRawMD4HashSet().clear();
 }
@@ -1959,13 +1972,14 @@ void KnownFile::updatePartsInfo()
     const time_t now = std::time(nullptr);
     const bool refresh = completeSourcesDue(now);
 
-    m_availPartFrequency.assign(m_partCount, 0);
+    std::vector<uint16>& partFrequency = makeCold().availPartFrequency;
+    partFrequency.assign(m_partCount, 0);
 
     // What the peers downloading this file from us say they hold. The download-side
     // partStatus() used to be read here, which is that peer's view of some *other*
     // file it is downloading from us — MFC reads m_abyUpPartStatus (KnownFile.cpp:221).
     std::vector<uint16> peerCounts;
-    for (const auto* client : m_uploadingClients) {
+    for (const auto* client : cold().uploadingClients) {
         const auto& status = client->upPartStatus();
         // A peer that hasn't reported for this file yet (or reported for a different
         // one) contributes nothing — MFC KnownFile.cpp:221.
@@ -1973,7 +1987,7 @@ void KnownFile::updatePartsInfo()
             continue;
         for (uint16 i = 0; i < m_partCount; ++i) {
             if (status[i] != 0)
-                ++m_availPartFrequency[i];
+                ++partFrequency[i];
         }
         if (refresh)
             peerCounts.push_back(client->upCompleteSourcesCount());
@@ -1985,8 +1999,7 @@ void KnownFile::updatePartsInfo()
         // every part is what the code means and what CPartFile does.
         uint16 seen = 0;
         if (m_partCount > 0) {
-            seen = *std::min_element(m_availPartFrequency.begin(),
-                                     m_availPartFrequency.end());
+            seen = *std::min_element(partFrequency.begin(), partFrequency.end());
         }
         updateCompleteSourceCounts(peerCounts, seen, /*blend*/ false);
     }
@@ -2088,7 +2101,7 @@ void KnownFile::markUploadersCommentDirty()
     // Unconditional, exactly as MFC: sendCommentInfo() is where the peer's
     // acceptCommentVer is checked, and a peer that cannot take a comment costs
     // nothing but a flag here.
-    for (auto* client : m_uploadingClients)
+    for (auto* client : cold().uploadingClients)
         if (client)
             client->setCommentDirty(true);
 }
@@ -2141,9 +2154,9 @@ bool KnownFile::changedWhileHashed() const
 QByteArray KnownFile::packPowerShareAuto() const
 {
     uint32 since = 0;
-    if (m_powerShareAutoSince != 0) {
+    if (const uint64 changedAt = cold().powerShareAutoSince; changedAt != 0) {
         const uint64 tick = getTickCount();
-        const uint64 ageS = tick > m_powerShareAutoSince ? (tick - m_powerShareAutoSince) / 1000 : 0;
+        const uint64 ageS = tick > changedAt ? (tick - changedAt) / 1000 : 0;
         const auto now = static_cast<uint64>(std::time(nullptr));
         since = now > ageS ? static_cast<uint32>(now - ageS) : 0;
     }
@@ -2165,13 +2178,14 @@ void KnownFile::unpackPowerShareAuto(const QByteArray& blob)
         return;
     m_powerShareAutoOn = (flags & kPowerShareAutoOnFlag) != 0;
     m_powerShareGuessed = (flags & kPowerShareGuessedFlag) != 0;
-    m_powerShareAutoSince = 0;
+    if (m_cold)
+        m_cold->powerShareAutoSince = 0;
     if (since != 0) {
         // In the future: the clock was set back. Time while we were off counts for the hold.
         const auto now = static_cast<uint64>(std::time(nullptr));
         const uint64 ageMs = now > since ? (now - since) * 1000 : 0;
         const uint64 tick = getTickCount();
-        m_powerShareAutoSince = tick > ageMs ? tick - ageMs : 0;
+        makeCold().powerShareAutoSince = tick > ageMs ? tick - ageMs : 0;
     }
 }
 

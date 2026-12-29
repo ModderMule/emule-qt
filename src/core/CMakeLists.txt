@@ -165,6 +165,11 @@ if(WIN32)
     target_link_libraries(emulecore PRIVATE iphlpapi winmm)
 endif()
 
+if(APPLE)
+    # FSEvents (MacDirWatcher)
+    target_link_libraries(emulecore PUBLIC "-framework CoreServices")
+endif()
+
 if(EMULE_QUIC_NATT)
     target_link_libraries(emulecore PUBLIC emule::ngtcp2)
 endif()

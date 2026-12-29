@@ -99,6 +99,7 @@ HEADERS += \
     Ed3kDownloads.h \
     Ed3kSearch.h \
     Ed3kChain.h \
+    Ed3kCold.h \
     Ed3kDecline.h \
     Ed3kDeclineUrls.h \
     Ed3kFilters.h \

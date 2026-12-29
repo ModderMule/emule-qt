@@ -1220,6 +1220,25 @@ QCborMap inspectTorrent(const QByteArray& data, QString& error)
 #endif
 }
 
+std::size_t ipFilterBytes()
+{
+#ifdef EMULE_HAVE_BITTORRENT
+    return s_session ? s_session->ipFilterBytes() : 0;
+#else
+    return 0;
+#endif
+}
+
+std::size_t torrentCount()
+{
+    std::size_t n = 0;
+#ifdef EMULE_HAVE_BITTORRENT
+    if (s_session)
+        s_session->forEachTorrent([&n](const bt::BtTorrentRow&) { ++n; });
+#endif
+    return n;
+}
+
 void applyIpFilter(bool onlyIfLevelChanged)
 {
 #ifdef EMULE_HAVE_BITTORRENT

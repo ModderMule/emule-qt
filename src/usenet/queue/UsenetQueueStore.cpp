@@ -78,9 +78,11 @@ public:
         m_text += ": ";
     }
 
-    void str(const QString& s)
+    void str(const QString& s) { str(s.toUtf8()); }
+
+    /// UTF-8 as it is
+    void str(const QByteArray& utf8)
     {
-        const QByteArray utf8 = s.toUtf8();
         if (isPlainSafe(utf8))
             m_text.append(utf8.constData(), std::size_t(utf8.size()));
         else
@@ -370,15 +372,15 @@ bool UsenetQueueStore::save(const UsenetQueueItem& item)
         out.endLine();
         for (const NzbSegment& seg : info.segments) {
             out.raw("      - {id: ");
-            out.str(seg.messageId);
+            out.str(seg.messageId.utf8());
             out.raw(", bytes: ");
             out.num(static_cast<long long>(seg.bytes));
             out.raw(", number: ");
             out.num(seg.number);
             // Only when it is not the plain decimal of `number` (usenet.md §1).
-            if (seg.numberText != QString::number(seg.number)) {
+            if (const QString* odd = seg.oddNumber.text()) {
                 out.raw(", numberText: ");
-                out.str(seg.numberText);
+                out.str(*odd);
             }
             out.raw("}\n");
         }
@@ -389,7 +391,7 @@ bool UsenetQueueStore::save(const UsenetQueueItem& item)
                 out.raw("      - {bytes: ");
                 out.num(static_cast<long long>(seg.bytes));
                 out.raw(", numberText: ");
-                out.str(seg.numberText);
+                out.str(seg.numberText());
                 out.raw(", position: ");
                 out.num(seg.position);
                 out.raw("}\n");
@@ -604,13 +606,14 @@ bool UsenetQueueStore::load(const QString& path, UsenetQueueItem& out, QString& 
                         info.groups << QString::fromStdString(g.as<std::string>(std::string{}));
                 }
                 if (fnode["segments"] && fnode["segments"].IsSequence()) {
+                    info.segments.reserve(qsizetype(fnode["segments"].size()));
                     for (const auto& s : fnode["segments"]) {
                         NzbSegment seg;
-                        seg.messageId = fromStd(s, "id");
+                        seg.messageId = NzbMessageId::fromUtf8(s["id"] ? s["id"].as<std::string>(std::string{}) : std::string{});
                         seg.bytes = s["bytes"] ? s["bytes"].as<long long>(0) : 0;
                         seg.number = s["number"] ? s["number"].as<int>(0) : 0;
-                        seg.numberText = s["numberText"] ? fromStd(s, "numberText")
-                                                         : QString::number(seg.number);
+                        if (s["numberText"])
+                            seg.setNumberText(fromStd(s, "numberText"));
                         info.segments.append(seg);
                     }
                 }
@@ -618,8 +621,9 @@ bool UsenetQueueStore::load(const QString& path, UsenetQueueItem& out, QString& 
                     for (const auto& s : empty) {
                         NzbSegment seg;
                         seg.bytes = s["bytes"] ? s["bytes"].as<long long>(0) : 0;
-                        seg.numberText = fromStd(s, "numberText");
-                        seg.number = seg.numberText.toInt();
+                        const QString number = fromStd(s, "numberText");
+                        seg.number = number.toInt();
+                        seg.setNumberText(number);
                         seg.position = s["position"] ? s["position"].as<int>(-1) : -1;
                         info.emptyIdSegments.append(seg);
                     }

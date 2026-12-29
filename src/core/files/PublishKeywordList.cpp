@@ -5,6 +5,7 @@
 #include "files/PublishKeywordList.h"
 #include "files/KnownFile.h"
 #include "kademlia/KadMiscUtils.h"
+#include "utils/HeapEstimate.h"
 
 
 namespace eMule {
@@ -14,17 +15,19 @@ namespace eMule {
 // ===========================================================================
 
 PublishKeyword::PublishKeyword(const QString& keyword)
-    : m_keyword(keyword)
+    : PublishKeyword(keyword, kad::kadTagStrToLower(keyword))
 {
-    QString lower = kad::kadTagStrToLower(keyword);
+}
+
+PublishKeyword::PublishKeyword(const QString& keyword, const QString& lower)
+    : m_keyword(keyword == lower ? lower : keyword)   // one string with the list's index
+{
     kad::getKeywordHash(lower, m_kadID);
 }
 
 bool PublishKeyword::addRef(KnownFile* file)
 {
-    if (!file)
-        return false;
-    if (!m_fileSet.insert(file).second)
+    if (!file || std::ranges::find(m_files, file) != m_files.end())
         return false;
     m_files.push_back(file);
     return true;
@@ -32,8 +35,6 @@ bool PublishKeyword::addRef(KnownFile* file)
 
 void PublishKeyword::removeRef(KnownFile* file)
 {
-    if (m_fileSet.erase(file) == 0)
-        return;
     auto it = std::ranges::find(m_files, file);
     if (it != m_files.end())
         m_files.erase(it);
@@ -58,38 +59,35 @@ void PublishKeywordList::addKeywords(KnownFile* file)
 
     bool wasEmpty = m_keywords.empty();
 
-    // KnownFile::setFileName keeps this list up to date and, for a collection with an
-    // author key, prepends that key — which is what makes "Search Author's Collections"
-    // findable (srchybrid/SharedFileList.cpp:709). Fall back to the file name for any
-    // path that set a name without going through KnownFile::setFileName, so a file can
-    // never end up unpublished.
-    std::vector<QString> words = file->kadKeywords();
-    if (words.empty())
-        kad::getWords(file->fileName(), words);
+    // Of the name and, for a collection with an author key, that key first — which is what
+    // makes "Search Author's Collections" findable (srchybrid/SharedFileList.cpp:709).
+    const std::vector<QString> words = file->kadKeywords();
 
-    std::vector<QString>& registered = m_wordsOf[file];
+    std::vector<KeywordIter>& registered = m_wordsOf[file];
+    registered.reserve(registered.size() + words.size());
     for (const auto& word : words) {
         const QString lower = kad::kadTagStrToLower(word);
 
         // Find existing keyword or create new one
         auto it = m_index.constFind(lower);
         if (it == m_index.constEnd()) {
-            m_keywords.emplace_back(word);
+            m_keywords.emplace_back(word, lower);
             it = m_index.insert(lower, std::prev(m_keywords.end()));
             m_nextPublishTime = 0;
         }
         // A published keyword that gains a file is due again on the next lap. MIN2S(30)
         // is MFC's absolute "long ago", not a delay (SharedFileList.cpp:220-227).
-        PublishKeyword& kw = **it;
-        const int unitsBefore = PublishKeyword::publishUnits(kw.refCount());
-        if (kw.addRef(file)) {
-            m_publishUnits += PublishKeyword::publishUnits(kw.refCount()) - unitsBefore;
-            if (kw.nextPublishTime() > MIN2S(30))
-                kw.setNextPublishTime(MIN2S(30));
-        }
         // find, not ranges::contains: GCC 12 (Ubuntu 22.04 build) lacks it
-        if (std::ranges::find(registered, lower) == registered.end())
-            registered.push_back(lower);
+        const KeywordIter entry = *it;
+        if (std::ranges::find(registered, entry) != registered.end())
+            continue;
+        registered.push_back(entry);
+        PublishKeyword& kw = *entry;
+        const int unitsBefore = PublishKeyword::publishUnits(kw.refCount());
+        kw.addNewRef(file);
+        m_publishUnits += PublishKeyword::publishUnits(kw.refCount()) - unitsBefore;
+        if (kw.nextPublishTime() > MIN2S(30))
+            kw.setNextPublishTime(MIN2S(30));
     }
 
     // Initialize the round-robin iterator when first keywords are added.
@@ -107,11 +105,7 @@ void PublishKeywordList::removeKeywords(KnownFile* file)
     if (wordsIt == m_wordsOf.end())
         return;
 
-    for (const QString& lower : wordsIt->second) {
-        const auto it = m_index.constFind(lower);
-        if (it == m_index.constEnd())
-            continue;
-        const KeywordIter kw = *it;
+    for (const KeywordIter kw : wordsIt->second) {
         const int unitsBefore = PublishKeyword::publishUnits(kw->refCount());
         kw->removeRef(file);
         m_publishUnits += PublishKeyword::publishUnits(kw->refCount()) - unitsBefore;
@@ -188,6 +182,17 @@ PublishKeywordList::KeywordIter PublishKeywordList::eraseKeyword(KeywordIter it)
     m_publishUnits -= PublishKeyword::publishUnits(it->refCount());
     m_nextPublishTime = 0;
     return m_keywords.erase(it);
+}
+
+std::size_t PublishKeywordList::memoryBytes() const
+{
+    using namespace HeapEstimate;
+    std::size_t n = table(m_index) + m_wordsOf.size() * (kHeapNode + sizeof(*m_wordsOf.begin()));
+    for (const PublishKeyword& k : m_keywords)
+        n += kHeapNode + sizeof(k) + of(k.m_keyword) + k.m_files.capacity() * sizeof(KnownFile*);
+    for (const auto& [file, words] : m_wordsOf)
+        n += words.capacity() * sizeof(KeywordIter);
+    return n;
 }
 
 } // namespace eMule

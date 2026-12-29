@@ -1626,4 +1626,30 @@ void SearchList::reassessPublisher(const QByteArray& publisher)
     }
 }
 
+HeapEstimate::Parts SearchList::memoryParts() const
+{
+    using namespace HeapEstimate;
+    const auto fileBytes = [](const SearchFile& f) {
+        std::size_t n = sizeof(SearchFile) + kHeapBlock + of(f.fileName()) + std::size_t(f.tags().capacity()) * sizeof(Tag);
+        for (const Tag& tag : f.tags())
+            n += tag.heapBytes();
+        return n;
+    };
+    std::size_t files = 0;
+    std::size_t bytes = 0;
+    for (const SearchListEntry& list : m_fileLists)
+        for (const auto& f : list.files) {
+            ++files;
+            bytes += kHeapNode + fileBytes(*f);
+        }
+    std::size_t restored = 0;
+    for (const auto& f : m_restoredFiles)
+        restored += kHeapNode + fileBytes(*f);
+    const std::size_t hashes = m_knownSpamHashes.size() + m_knownSpamSourcesIPs.size() + m_knownSpamServerIPs.size();
+    return {{"results", files, bytes},
+            {"restored results", m_restoredFiles.size(), restored},
+            {"spam lists", hashes + std::size_t(m_knownSpamNames.size() + m_knownSimilarSpamNames.size()),
+             hashes * (kHeapNode + sizeof(MD4Key)) + of(m_knownSpamNames) + of(m_knownSimilarSpamNames)}};
+}
+
 } // namespace eMule

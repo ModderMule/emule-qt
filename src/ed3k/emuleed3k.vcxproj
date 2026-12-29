@@ -246,6 +246,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
     <ClInclude Include="Ed3kFfi.h" />
     <ClInclude Include="Ed3kRoomList.h" />
     <ClInclude Include="Ed3kCandidateSearch.h" />
+    <ClInclude Include="Ed3kCold.h" />
     <ClInclude Include="Ed3kDecline.h" />
     <ClInclude Include="Ed3kHosterUploadJobs.h" />
     <ClInclude Include="Ed3kDriveReads.h" />
