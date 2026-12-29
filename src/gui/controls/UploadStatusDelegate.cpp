@@ -59,7 +59,7 @@ double upStatusPercent(const UpStatusBar& bar)
     if (size <= 0)
         return 0.0;
     const int64_t part = bar.partSize > 0 ? bar.partSize : static_cast<int64_t>(PARTSIZE);
-    const auto hasPart = [&](int64_t i) { return i < bar.parts.size() && bar.parts[i] != 0; };
+    const auto hasPart = [&](qsizetype i) { return i < bar.parts.size() && bar.parts[i] != 0; };
 
     int64_t have = 0;
     for (int64_t i = 0; i < bar.parts.size() && i * part < size; ++i) {
