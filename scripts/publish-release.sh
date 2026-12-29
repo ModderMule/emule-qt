@@ -40,6 +40,9 @@ set -euo pipefail
 # is exported right before the release commit by scripts/ed3k-seed.local.py generate-bootstrap:
 # a random seed node from scripts/ed3k-seeds.local.json signs its live contacts. A failed
 # export (or no script) keeps the committed file; the release goes on.
+# The eD2K Kad list (data/config/nodes.dat) is refreshed there too when its last commit is
+# older than a week: scripts/update-kad-nodes.py takes it from ~/eMuleQt/Config and writes
+# MFC's bootstrap edition, without UDP keys and our IP. A failure keeps the committed file.
 # After the tag push scripts/publish-ed3k-nodes.sh exports every seed's contacts, signs the
 # merged list with the source key (ED3K_NODELIST_KEY in .env), uploads /pub/nodes.ed3knod and
 # names it in the manifest's "ed3kNodes" (default first contact of the GUI's ed3k Kad page).
@@ -166,6 +169,8 @@ PM_DIR="libs/packmule"
 PM_REF_FILE="scripts/packmule.ref"
 ED3K_SEED_SCRIPT="scripts/ed3k-seed.local.py"
 ED3K_NODES_FILE="data/config/nodes.ed3knod"
+KAD_NODES_FILE="data/config/nodes.dat"
+KAD_NODES_MAX_AGE_DAYS=7
 PM_COMMIT=""
 if [[ "$PUBLISH_ONLY" -eq 0 ]]; then
   if [[ ! -f "$PM_DIR/Cargo.toml" ]]; then
@@ -370,6 +375,17 @@ if [[ "$PUBLISH_ONLY" -eq 0 && "$(tr -d '[:space:]' < "$PM_REF_FILE" 2>/dev/null
   BUMPED=1
 fi
 
+# --- age of the bundled Kad nodes.dat -----------------------------------------
+# by last commit: a checkout resets the mtime
+KAD_NODES_AGE_DAYS=0
+UPDATE_KAD_NODES=0
+if [[ "$PUBLISH_ONLY" -eq 0 ]]; then
+  KAD_NODES_TIME="$(git log -1 --format=%ct -- "$KAD_NODES_FILE")"
+  KAD_NODES_AGE=$(( $(date +%s) - ${KAD_NODES_TIME:-0} ))
+  KAD_NODES_AGE_DAYS=$(( KAD_NODES_AGE / 86400 ))
+  [[ "$KAD_NODES_AGE" -gt $(( KAD_NODES_MAX_AGE_DAYS * 86400 )) ]] && UPDATE_KAD_NODES=1
+fi
+
 # --- confirm ----------------------------------------------------------------
 echo
 echo "About to:"
@@ -402,6 +418,11 @@ else
     echo "             then scripts/publish-ed3k-nodes.sh -> /pub/nodes.ed3knod + manifest \"ed3kNodes\""
   else
     echo "  ed3k     : (no ${ED3K_SEED_SCRIPT}; ${ED3K_NODES_FILE} as committed)"
+  fi
+  if [[ "$UPDATE_KAD_NODES" -eq 1 ]]; then
+    echo "  kad      : scripts/update-kad-nodes.py -> ${KAD_NODES_FILE} (${KAD_NODES_AGE_DAYS} days old; in the release commit)"
+  else
+    echo "  kad      : ${KAD_NODES_FILE} as committed (${KAD_NODES_AGE_DAYS} days old)"
   fi
   [[ "$UPDATE_I2P_TRACKERS" -eq 1 ]] && echo "  i2p      : scripts/update-i2p-trackers.py (in the release commit)"
   echo "  packmule : ${PM_COMMIT:0:12} (CI checks out ${PM_REF_FILE})"
@@ -503,6 +524,16 @@ if [[ "$PUBLISH_ONLY" -eq 0 && "$SKIP_ED3K_NODES" -eq 0 ]]; then
     fi
   else
     echo "note: no ${ED3K_SEED_SCRIPT}; ${ED3K_NODES_FILE} stays as committed"
+  fi
+fi
+
+# --- eD2K Kad nodes.dat -------------------------------------------------------
+if [[ "$UPDATE_KAD_NODES" -eq 1 ]]; then
+  echo "Updating the bundled Kad nodes.dat ..."
+  if py scripts/update-kad-nodes.py; then
+    [[ -n "$(git status --porcelain -- "$KAD_NODES_FILE")" ]] && BUMPED=1
+  else
+    echo "warning: ${KAD_NODES_FILE} not updated; the committed file stays" >&2
   fi
 fi
 
