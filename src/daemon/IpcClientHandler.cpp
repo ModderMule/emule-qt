@@ -6175,6 +6175,8 @@ bool IpcClientHandler::applyPreferenceC(const QString& key, const QCborValue& va
         thePrefs.setDownloadBarMode(static_cast<int>(val.toInteger()));
     else if (key == QStringLiteral("simpleUploadBar"))
         thePrefs.setSimpleUploadBar(val.toBool());
+    else if (key == QStringLiteral("showNetworkNames"))
+        thePrefs.setShowNetworkNames(val.toBool());
     else if (key == QStringLiteral("dateFormat"))
         thePrefs.setDateFormat(static_cast<int>(val.toInteger()));
     else if (key == QStringLiteral("showActiveDownloadsBold"))

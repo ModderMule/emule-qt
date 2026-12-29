@@ -445,6 +445,7 @@ private:
     QCheckBox* m_showDwlPercentageCheck = nullptr;
     QComboBox* m_downloadBarModeCombo = nullptr;
     QCheckBox* m_simpleUploadBarCheck = nullptr;
+    QCheckBox* m_showNetworkNamesCheck = nullptr;
     QComboBox* m_dateFormatCombo = nullptr;   // index = DateFormatMode
     QCheckBox* m_showActiveDownloadsBoldCheck = nullptr;
     QCheckBox* m_showRatesInTitleCheck = nullptr;

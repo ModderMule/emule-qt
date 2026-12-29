@@ -1,6 +1,7 @@
 /// @file tst_SharedFilesModel.cpp
 /// @brief The shared-files model takes a new list and single rows without a reset.
 
+#include "prefs/Preferences.h"
 #include "TestHelpers.h"
 
 #include "controls/FilterEdit.h"
@@ -10,6 +11,7 @@
 #include "dialogs/FileDetailsMerge.h"
 #include "utils/SharedDirState.h"
 
+#include <QScopeGuard>
 #include <QAbstractItemModelTester>
 #include <QElapsedTimer>
 #include <QHeaderView>
@@ -445,6 +447,13 @@ void tst_SharedFilesModel::sharedNetworksCellIsIconsOnly()
                 ++(x < 40 ? left : right);
     QCOMPARE(left, 0);
     QVERIFY(right > 0);
+    // Display option: names instead of the icons
+    thePrefs.setShowNetworkNames(true);
+    const auto restore = qScopeGuard([] { thePrefs.setShowNetworkNames(false); });
+    QCOMPARE(cell(0).data().toString(), QStringLiteral("eD2K, Kad"));
+    QCOMPARE(cell(2).data().toString(), QString());
+    QCOMPARE(cell(4).data().toString(), QStringLiteral("ed3k (anonymous key)"));
+    QVERIFY(!cell(0).data(Qt::DecorationRole).isValid());
     // eD2K is the first sort key, Kad the second, ed3k the third
     QVERIFY(cell(1).data(Qt::UserRole).toInt() > cell(3).data(Qt::UserRole).toInt());
     QVERIFY(cell(3).data(Qt::UserRole).toInt() > cell(2).data(Qt::UserRole).toInt());

@@ -3,6 +3,7 @@
 /// hand-built GetEd3kDownloads CBOR: the block runs (utils/BlockRuns) as the eD2K bar's gaps,
 /// pending blocks and sources per 4 MiB piece; the bar painted by eD2K's painter.
 
+#include "prefs/Preferences.h"
 #include "controls/CategoryFilterProxy.h"
 #include "controls/DownloadInfoRows.h"
 #include "controls/DownloadListModel.h"
@@ -10,6 +11,7 @@
 #include "controls/Ed3kDownloadRows.h"
 #include "utils/BlockRuns.h"
 
+#include <QScopeGuard>
 #include <QAbstractItemModelTester>
 #include <QCborArray>
 #include <QCborMap>
@@ -375,6 +377,15 @@ void tst_Ed3kDownloadRows::aNetworkJobRow()
              QStringLiteral("Big Buck Bunny"));
     QCOMPARE(model.data(model.index(0, DownloadListModel::ColNetworks), Qt::ToolTipRole).toString(),
              QStringLiteral("BitTorrent, ed3k"));
+    {   // names in the cell with the Display option only
+        const QModelIndex cell = model.index(0, DownloadListModel::ColNetworks);
+        QCOMPARE(cell.data().toString(), QString());
+        QVERIFY(!cell.data(Qt::DecorationRole).value<QIcon>().isNull());
+        thePrefs.setShowNetworkNames(true);
+        const auto restore = qScopeGuard([] { thePrefs.setShowNetworkNames(false); });
+        QCOMPARE(cell.data().toString(), QStringLiteral("BitTorrent, ed3k"));
+        QVERIFY(!cell.data(Qt::DecorationRole).isValid());
+    }
     const QString tip = model.data(model.index(0, DownloadListModel::ColFileName), Qt::ToolTipRole).toString();
     QVERIFY2(tip.contains(QStringLiteral("single transfer mode")), qPrintable(tip));
     QVERIFY2(!tip.contains(r.hash), qPrintable(tip));   // its key is no eD2K hash

@@ -3,6 +3,7 @@
 /// progress, status, networks), updated in place, gone files dropped, total reported;
 /// a file in eD2K's and ed3k's queue is one row with both networks.
 
+#include "prefs/Preferences.h"
 #include "panels/SharedHashingView.h"
 
 #include "utils/FileMissingNotice.h"
@@ -101,11 +102,25 @@ void tst_SharedHashingView::networksMerged()
     QCOMPARE(c->toolTip(ColNetworks), QStringLiteral("ed3k"));
     QVERIFY(!c->icon(ColNetworks).isNull());
 
+    // Display option: names instead of the icons, on rows already there too
+    QCOMPARE(c->text(ColNetworks), QString());
+    thePrefs.setShowNetworkNames(true);
+    const auto restore = qScopeGuard([] { thePrefs.setShowNetworkNames(false); });
+    view.showRows({row(QStringLiteral("/data/a.mkv"), 1000, 500, 0), row(QStringLiteral("/data/a.mkv"), 1000, 0, 2, 1),
+                   row(QStringLiteral("/data/c.iso"), 2000, 200, 0, 1)},
+                  3);
+    QCOMPARE(a->text(ColNetworks), QStringLiteral("eD2K, ed3k"));
+    QCOMPARE(c->text(ColNetworks), QStringLiteral("ed3k"));
+    QVERIFY(c->icon(ColNetworks).isNull());
+    thePrefs.setShowNetworkNames(false);
+
     // eD2K done with a: ed3k's alone
     view.showRows({row(QStringLiteral("/data/a.mkv"), 1000, 100, 0, 1)}, 1);
     QCOMPARE(view.list()->topLevelItemCount(), 1);
     QCOMPARE(view.list()->topLevelItem(0), a);
     QCOMPARE(a->toolTip(ColNetworks), QStringLiteral("ed3k"));
+    QCOMPARE(a->text(ColNetworks), QString());
+    QVERIFY(!a->icon(ColNetworks).isNull());
     QCOMPARE(a->data(ColProgress, Qt::UserRole).toDouble(), 10.0);
 }
 

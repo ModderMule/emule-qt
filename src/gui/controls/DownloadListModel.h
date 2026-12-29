@@ -19,6 +19,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <unordered_map>
@@ -130,6 +131,7 @@ struct DownloadRow {
     int a4afSrcCount = 0;
     int jointSrcCount = 0;       ///< ed3k peers of a joint eD2K download
     bool jointEd3k = false;      ///< eD2K: ed3k feeds it too (ed2k join has its root), #261
+    int jointTransferringCount = 0; ///< of them sending now
     int jointA4afCount = 0;      ///< of a joint download, serving another file first
     bool isPaused = false;
     bool isStopped = false;
@@ -225,6 +227,13 @@ struct DownloadRow {
     /// A completed download (green 100% bar). Completed files have no live
     /// sources, so they are never expandable in the tree.
     [[nodiscard]] bool isComplete() const { return status == QLatin1String("complete"); }
+
+    /// Something sends: a source, an ed3k peer of a joint download, a candidate file (#320).
+    [[nodiscard]] bool isTransferring() const
+    {
+        return transferringSrcCount > 0 || jointTransferringCount > 0
+            || std::ranges::any_of(candidates, &TransferCandidate::active);
+    }
 
     [[nodiscard]] bool operator==(const DownloadRow&) const = default;
 };

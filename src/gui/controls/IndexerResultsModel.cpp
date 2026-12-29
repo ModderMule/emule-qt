@@ -6,6 +6,7 @@
 #include "controls/ConfidenceStyle.h"
 #include "controls/KnownTypeStyle.h"
 
+#include "utils/ClientIcons.h"
 #include "utils/SearchMethods.h"
 #include "utils/StringUtils.h"
 
@@ -98,6 +99,13 @@ QVariant IndexerResultsModel::data(const QModelIndex& index, int role) const
     if (!row)
         return {};
 
+    if (role == FilterRole)
+        return data(index, index.column() == ColNetworks ? Qt::UserRole : Qt::DisplayRole);
+    if (index.column() == ColNetworks
+        && (role == Qt::DecorationRole || role == Qt::DisplayRole || role == Qt::ToolTipRole || role == Qt::UserRole))
+        return transferNetsCell({row->isUsenet ? TransferNet::Usenet : TransferNet::Torrent}, role,
+                                searchMethodText(row->isUsenet ? SearchType::UsenetIndexer : SearchType::TorrentIndexer));
+
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
         case ColTitle:    return row->title;
@@ -110,8 +118,6 @@ QVariant IndexerResultsModel::data(const QModelIndex& index, int role) const
         case ColPeers:    return row->peers >= 0 ? QString::number(row->peers) : QString{};
         case ColKnown:    return knownTypeString(row->knownType);
         case ColConfidence: return confidenceText(row->confidence, row->fakeScore);
-        case ColNetworks:
-            return searchMethodText(row->isUsenet ? SearchType::UsenetIndexer : SearchType::TorrentIndexer);
         default:          return {};
         }
     }

@@ -1868,6 +1868,7 @@ void TransferPanel::requestDownloads()
             row.availableSrcCount = static_cast<int>(m.value(QStringLiteral("availableSrcCount")).toInteger());
             row.a4afSrcCount      = static_cast<int>(m.value(QStringLiteral("a4afSrcCount")).toInteger());
             row.jointSrcCount     = static_cast<int>(m.value(QStringLiteral("ed3kSources")).toInteger());
+            row.jointTransferringCount = static_cast<int>(m.value(QStringLiteral("ed3kTransferring")).toInteger());
             row.jointA4afCount    = static_cast<int>(m.value(QStringLiteral("ed3kA4af")).toInteger());
             row.jointEd3k         = m.value(QStringLiteral("ed3kJoined")).toBool();
             row.ed3kAliasNets     = networkTags(m.value(QStringLiteral("ed3kNets")).toArray());

@@ -1124,9 +1124,15 @@ void tst_MetaSearchGui::networksColumnNamesWhatFoundARow()
     QStringList shown;
     for (int i = 0; i < model.rowCount(); ++i)
         shown << model.index(i, SearchResultsModel::ColNetworks).data(SearchResultsModel::FilterRole).toString();
-    // names in the cell, no icons
-    QCOMPARE(model.index(0, SearchResultsModel::ColNetworks).data().toString(), shown.first());
-    QVERIFY(!model.index(0, SearchResultsModel::ColNetworks).data(Qt::DecorationRole).isValid());
+    // icons in the cell; names with the Display option
+    const QModelIndex cell = model.index(0, SearchResultsModel::ColNetworks);
+    QCOMPARE(cell.data().toString(), QString());
+    QVERIFY(!cell.data(Qt::DecorationRole).value<QIcon>().isNull());
+    QCOMPARE(cell.data(Qt::ToolTipRole).toString(), shown.first());
+    thePrefs.setShowNetworkNames(true);
+    const auto restore = qScopeGuard([] { thePrefs.setShowNetworkNames(false); });
+    QCOMPARE(cell.data().toString(), shown.first());
+    QVERIFY(!cell.data(Qt::DecorationRole).isValid());
     QCOMPARE(shown, (QStringList{QStringLiteral("Ed2k Server, Ed2k Global"), QStringLiteral("Kad Network"),
                                  QStringLiteral("Kad (Server)"), QStringLiteral("Torrent (Server)"),
                                  QStringLiteral("Usenet (Server)"), QStringLiteral("Web (Server)"),

@@ -2917,6 +2917,9 @@ public:
     /// Display > Obtained Parts of the upload lists as one plain bar with its percentage.
     [[nodiscard]] bool simpleUploadBar() const;
     void setSimpleUploadBar(bool val);
+    /// Display > Networks columns of all lists: names instead of icons.
+    [[nodiscard]] bool showNetworkNames() const;
+    void setShowNetworkNames(bool val);
     /// Display > date format (DateFormatMode): 0 OS locale, 1 language, 2 ISO. The GUI
     /// keeps its own copy in uistate.yml and sends it here for the web interface (#250).
     [[nodiscard]] int dateFormat() const;

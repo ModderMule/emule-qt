@@ -868,6 +868,7 @@ struct Preferences::Data {
     bool showDwlPercentage = false;
     int downloadBarMode = 0;                // DownloadBarMode, 0 = MFC
     bool simpleUploadBar = false;           // false = MFC DrawUpStatusBar
+    bool showNetworkNames = false;          // Networks columns: names, not icons
     int dateFormat = 0;                     // DateFormatMode, 0 = OS locale
     bool showActiveDownloadsBold = false;   // MFC ShowActiveDownloadsBold, INI only, off; MorphXT on
     bool showRatesInTitle = false;
@@ -5015,6 +5016,10 @@ bool Preferences::simpleUploadBar() const { return get(&Data::simpleUploadBar); 
 
 void Preferences::setSimpleUploadBar(bool val) { set(&Data::simpleUploadBar, val); }
 
+bool Preferences::showNetworkNames() const { return get(&Data::showNetworkNames); }
+
+void Preferences::setShowNetworkNames(bool val) { set(&Data::showNetworkNames, val); }
+
 int Preferences::dateFormat() const { return get(&Data::dateFormat); }
 
 void Preferences::setDateFormat(int val) { set(&Data::dateFormat, std::clamp(val, 0, 2)); }
@@ -7300,6 +7305,7 @@ bool Preferences::load(const QString& filePath)
             else if (d["showPartProgressDetail"].as<bool>(false)) // was: bool before the 3-way mode
                 m_data->downloadBarMode = 1;
             m_data->simpleUploadBar = d["simpleUploadBar"].as<bool>(m_data->simpleUploadBar);
+            m_data->showNetworkNames = d["showNetworkNames"].as<bool>(m_data->showNetworkNames);
             m_data->dateFormat = std::clamp(d["dateFormat"].as<int>(m_data->dateFormat), 0, 2);
             m_data->showActiveDownloadsBold = d["showActiveDownloadsBold"].as<bool>(m_data->showActiveDownloadsBold);
             m_data->showRatesInTitle = d["showRatesInTitle"].as<bool>(m_data->showRatesInTitle);
@@ -9228,6 +9234,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "showDwlPercentage" << YAML::Value << m_data->showDwlPercentage;
     out << YAML::Key << "downloadBarMode" << YAML::Value << m_data->downloadBarMode;
     out << YAML::Key << "simpleUploadBar" << YAML::Value << m_data->simpleUploadBar;
+    out << YAML::Key << "showNetworkNames" << YAML::Value << m_data->showNetworkNames;
     out << YAML::Key << "dateFormat" << YAML::Value << m_data->dateFormat;
     out << YAML::Key << "showActiveDownloadsBold" << YAML::Value << m_data->showActiveDownloadsBold;
     out << YAML::Key << "showRatesInTitle" << YAML::Value << m_data->showRatesInTitle;

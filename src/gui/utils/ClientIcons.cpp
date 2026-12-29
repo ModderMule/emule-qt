@@ -4,6 +4,7 @@
 
 #include "utils/ClientIcons.h"
 #include "app/SkinIcons.h"
+#include "prefs/Preferences.h"
 
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -523,6 +524,23 @@ QString transferNetsText(const QList<TransferNet>& nets)
     return names.join(QStringLiteral(", "));
 }
 
+QVariant transferNetsCell(const QList<TransferNet>& nets, int role, const QString& names)
+{
+    switch (role) {
+    case Qt::DecorationRole:
+        return thePrefs.showNetworkNames() ? QVariant() : QVariant(transferNetsIcon(nets));
+    case Qt::DisplayRole:
+        if (!thePrefs.showNetworkNames())
+            return {};
+        [[fallthrough]];
+    case Qt::ToolTipRole:
+    case Qt::UserRole:
+        return names.isEmpty() ? transferNetsText(nets) : names;
+    default:
+        return {};
+    }
+}
+
 std::optional<CandidateNet> candidateNetOf(const QString& token)
 {
     if (token == QLatin1String("ed2k"))
@@ -570,7 +588,8 @@ QList<TransferCandidate> TransferCandidate::listOf(const QCborArray& list)
         if (!net)
             continue;
         out.append(TransferCandidate{*net, m.value(QStringLiteral("proven")).toBool(), m.value(QStringLiteral("name")).toString(),
-                                     m.value(QStringLiteral("bytes")).toInteger()});
+                                     m.value(QStringLiteral("bytes")).toInteger(),
+                                     m.value(QStringLiteral("rate")).toInteger() > 0});
     }
     return out;
 }

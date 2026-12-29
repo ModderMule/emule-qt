@@ -293,10 +293,23 @@ void tst_SharedDirWatcher::aNetworkRootIsPolledEvenWhenWatched()
     const QString remote = tmp.filePath(QStringLiteral("remote"));
     QDir().mkpath(local);
     QDir().mkpath(remote);
-    touch(remote, QStringLiteral("old"));
+    // What the share holds, kept elsewhere: the OS says nothing of a change made on the
+    // NAS. An event of its own after the listing would outdate that, rightly.
+    const QString nas = tmp.filePath(QStringLiteral("nas"));
+    QDir().mkpath(nas);
+    touch(nas, QStringLiteral("old"));
 
     SharedDirWatcher watcher;
     watcher.setRemoteCheck([&](const QString& dir) { return dir == remote; });
+    watcher.setLister([&](const QString& dir) {
+        DirListing listing;
+        if (dir == remote) {
+            ListedFile f{QFileInfo(QDir(nas).filePath(QStringLiteral("old"))), {}};
+            f.info.stat();
+            listing.append(f);
+        }
+        return listing;
+    });
     watcher.setTimings(50, 500, 100);
     watcher.setRoots({local, remote});
     QTRY_VERIFY(!watcher.watchesPending());
@@ -312,9 +325,9 @@ void tst_SharedDirWatcher::aNetworkRootIsPolledEvenWhenWatched()
     // A file rewritten in place moves no directory date, but its own size: the
     // poll sees it and hands its listing over.
     {
-        QFile f(QDir(remote).filePath(QStringLiteral("old")));
-        QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("longer");
+        QFile f(QDir(nas).filePath(QStringLiteral("old")));
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Append));
+        f.write("onger");   // one write: no poll sees it half done
     }
     QTRY_VERIFY_WITH_TIMEOUT(!listed.isEmpty(), 5000);
     QCOMPARE(listed.first().first().toString(), remote);

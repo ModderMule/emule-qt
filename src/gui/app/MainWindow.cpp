@@ -738,6 +738,7 @@ void MainWindow::showOptionsDialog(int page)
     const bool hadDwlPercentage = thePrefs.showDwlPercentage();
     const int hadBarMode = thePrefs.downloadBarMode();
     const bool hadSimpleUploadBar = thePrefs.simpleUploadBar();
+    const bool hadNetworkNames = thePrefs.showNetworkNames();
     const bool hadActiveBold = thePrefs.showActiveDownloadsBold();
     const int hadDepth3D = thePrefs.depth3D();
     const int hadDateFormat = theUiState.dateFormat();
@@ -752,6 +753,7 @@ void MainWindow::showOptionsDialog(int page)
     if (thePrefs.showDwlPercentage() != hadDwlPercentage
         || thePrefs.downloadBarMode() != hadBarMode
         || thePrefs.simpleUploadBar() != hadSimpleUploadBar
+        || thePrefs.showNetworkNames() != hadNetworkNames
         || thePrefs.showActiveDownloadsBold() != hadActiveBold
         || thePrefs.depth3D() != hadDepth3D
         || theUiState.dateFormat() != hadDateFormat)

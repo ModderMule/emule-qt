@@ -263,7 +263,7 @@ bool SearchResultsProxy::matchesTokens(int sourceRow) const
     const auto* results = qobject_cast<const SearchResultsModel*>(sourceModel());
     const auto matches = [&](int row) {
         const QModelIndex cell = sourceModel()->index(row, m_tokenColumn);
-        return FilterEdit::matches(m_tokens, cell.data(results ? int(SearchResultsModel::FilterRole) : int(Qt::DisplayRole)).toString());
+        return FilterEdit::matches(m_tokens, cell.data(SearchResultsModel::FilterRole).toString());
     };
     if (matches(sourceRow))
         return true;

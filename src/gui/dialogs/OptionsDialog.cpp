@@ -303,6 +303,7 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     connect(m_showDwlPercentageCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_downloadBarModeCombo, &QComboBox::currentIndexChanged, this, &OptionsDialog::markDirty);
     connect(m_simpleUploadBarCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
+    connect(m_showNetworkNamesCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_dateFormatCombo, &QComboBox::currentIndexChanged, this, &OptionsDialog::markDirty);
     // the language sample follows the General page's pick before it is saved
     connect(m_langCombo, &QComboBox::currentIndexChanged, this, &OptionsDialog::refreshDateFormatSamples);
@@ -1430,6 +1431,12 @@ QWidget* OptionsDialog::createDisplayPage()
         tr("Obtained Parts of uploading and queued clients: one plain bar filled from left to right "
            "up to the share of the file the client has, without chunk details."));
     layout->addWidget(m_simpleUploadBarCheck);
+
+    m_showNetworkNamesCheck = new QCheckBox(tr("Show network names instead of icons"), page);
+    m_showNetworkNamesCheck->setToolTip(
+        tr("The Networks column of all lists names the networks. Off: it shows their icons, "
+           "the names are in the tooltip."));
+    layout->addWidget(m_showNetworkNamesCheck);
 
     // index = DateFormatMode; item texts get a sample in refreshDateFormatSamples() (#250)
     auto* dateFormatRow = new QHBoxLayout;
@@ -8084,6 +8091,7 @@ void OptionsDialog::loadSettings()
     m_showDwlPercentageCheck->setChecked(thePrefs.showDwlPercentage());
     m_downloadBarModeCombo->setCurrentIndex(thePrefs.downloadBarMode());
     m_simpleUploadBarCheck->setChecked(thePrefs.simpleUploadBar());
+    m_showNetworkNamesCheck->setChecked(thePrefs.showNetworkNames());
     refreshDateFormatSamples();
     m_dateFormatCombo->setCurrentIndex(static_cast<int>(dateFormatModeFromInt(theUiState.dateFormat())));
     m_showActiveDownloadsBoldCheck->setChecked(thePrefs.showActiveDownloadsBold());
@@ -8352,6 +8360,7 @@ void OptionsDialog::saveSettings()
     thePrefs.setShowDwlPercentage(m_showDwlPercentageCheck->isChecked());
     thePrefs.setDownloadBarMode(m_downloadBarModeCombo->currentIndex());
     thePrefs.setSimpleUploadBar(m_simpleUploadBarCheck->isChecked());
+    thePrefs.setShowNetworkNames(m_showNetworkNamesCheck->isChecked());
     // GUI-only like the language; applies now, lists repaint after the dialog
     theUiState.setDateFormat(m_dateFormatCombo->currentIndex());
     thePrefs.setDateFormat(m_dateFormatCombo->currentIndex());
@@ -9149,6 +9158,8 @@ void OptionsDialog::saveSettings()
         req.append(static_cast<qint64>(m_downloadBarModeCombo->currentIndex()));
         req.append(QStringLiteral("simpleUploadBar"));
         req.append(m_simpleUploadBarCheck->isChecked());
+        req.append(QStringLiteral("showNetworkNames"));
+        req.append(m_showNetworkNamesCheck->isChecked());
         req.append(QStringLiteral("dateFormat"));   // web interface dates
         req.append(static_cast<qint64>(m_dateFormatCombo->currentIndex()));
         req.append(QStringLiteral("showActiveDownloadsBold"));

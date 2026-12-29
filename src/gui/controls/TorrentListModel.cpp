@@ -298,6 +298,8 @@ QVariant TorrentListModel::data(const QModelIndex& index, int role) const
 
     switch (role) {
     case Qt::DisplayRole:
+        if (index.column() == ColNetworks)
+            return transferNetsCell(torrentNetworks(*r), role);
         return displayData(*r, index.column());
     case Qt::UserRole:
         return sortData(*r, index.column());
@@ -308,7 +310,7 @@ QVariant TorrentListModel::data(const QModelIndex& index, int role) const
             return r->numFiles > 1 ? folder : fileTypeIconForName(r->name);
         }
         if (index.column() == ColNetworks)
-            return transferNetsIcon(torrentNetworks(*r));
+            return transferNetsCell(torrentNetworks(*r), role);
         return {};
     case Qt::TextAlignmentRole:
         switch (index.column()) {

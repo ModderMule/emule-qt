@@ -593,6 +593,19 @@ private slots:
         QCOMPARE(mirror.uploadSlotTargetRate(), uint32{40});
     }
 
+    void showNetworkNames_roundTrips()
+    {
+        TempDir tmp;
+        const auto file = tmp.filePath(QStringLiteral("prefs.yaml"));
+        Preferences prefs;
+        QVERIFY(!prefs.showNetworkNames());   // icons
+        prefs.setShowNetworkNames(true);
+        QVERIFY(prefs.saveTo(file));
+        Preferences loaded;
+        loaded.load(file);
+        QVERIFY(loaded.showNetworkNames());
+    }
+
     void previewSkipsGaps_roundTrips()
     {
         TempDir tmp;

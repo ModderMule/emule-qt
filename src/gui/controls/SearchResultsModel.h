@@ -205,7 +205,7 @@ public:
     static constexpr int ChildRole = Qt::UserRole + 1;
     /// True on a file MFC sorts to the bottom: spam, with the spam filter on.
     static constexpr int SpamRole  = Qt::UserRole + 2;
-    /// What the filter box matches: the cell's text.
+    /// What the filter box matches: the cell's text, of the Networks column its names.
     static constexpr int FilterRole = Qt::UserRole + 3;
 
     enum Column {
@@ -228,7 +228,7 @@ public:
         ColFolder,
         ColAichHash,
         ColLocalFolder,  ///< not MFC: our copy's folder, ext controls only (#114)
-        ColNetworks,     ///< not MFC: what found the file, by name
+        ColNetworks,     ///< not MFC: what found the file, icons or names
         ColCount
     };
 
@@ -348,6 +348,7 @@ private:
     void updateTwins();
     /// "Ed2k Server, Ed2k Global": the search methods that find such a row, merged twins included.
     [[nodiscard]] QString networksText(const SearchResultRow& r) const;
+    [[nodiscard]] QList<TransferNet> networksOf(const SearchResultRow& r) const;
     [[nodiscard]] QString twinsTooltip(const SearchResultRow& r) const;
     /// "eD2K: 5 sources", one line per network of a merged row; empty for others.
     [[nodiscard]] QString countsTooltip(const SearchResultRow& r) const;

@@ -408,6 +408,8 @@ void SearchPanel::setupUi()
     // Type icon + full-size network badge / marks, not squeezed into 16 px
     m_resultView->setItemDelegateForColumn(SearchResultsModel::ColFileName,
                                            new FlagDecorationDelegate(m_resultView));
+    m_resultView->setItemDelegateForColumn(SearchResultsModel::ColNetworks,
+                                           new FlagDecorationDelegate(m_resultView));
     connect(m_resultView, &QTreeView::customContextMenuRequested, this, &SearchPanel::onResultContextMenu);
     connect(m_resultView, &QTreeView::doubleClicked, this, &SearchPanel::onResultDoubleClicked);
     connect(m_resultView->verticalScrollBar(), &QScrollBar::valueChanged, this,
@@ -3611,7 +3613,7 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
                                       SearchResultsModel::ColComplete});
     m_resultView->setDefaultSort(SearchResultsModel::ColAvailability, Qt::DescendingOrder);
     m_resultView->bindColumns(kSearchHeaderKey,
-        {300, 80, 70, 100, 70, 70, 100, 100, 100, 60, 60, 60, 60, 110, 230, 150, 240, 240, 130},
+        {300, 80, 70, 100, 70, 70, 100, 100, 100, 60, 60, 60, 60, 110, 230, 150, 240, 240, 80},
         {SearchResultsModel::ColFileID, SearchResultsModel::ColFolder,
          SearchResultsModel::ColAichHash});
     // once: after Complete Sources; a layout saved before has it hidden at the end

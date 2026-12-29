@@ -60,7 +60,7 @@ bool looksOnOtherNetworks(const DownloadRow& d)
 QString slowText(const DownloadRow& d)
 {
     const bool running = d.status == QLatin1String("ready") || d.status == QLatin1String("empty");
-    if (!running || !d.missing.isEmpty() || d.isFolder() || d.ed3kWaitingHashes || d.transferringSrcCount > 0 || d.datarate > 0)
+    if (!running || !d.missing.isEmpty() || d.isFolder() || d.ed3kWaitingHashes || d.isTransferring() || d.datarate > 0)
         return {};
     DownloadFacts f;
     f.sources = d.sourceCount + d.jointSrcCount;
@@ -594,7 +594,7 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         return columnAlignment(index.column());
 
     if (role == Qt::FontRole)
-        return activeBoldFont(d.transferringSrcCount > 0);
+        return activeBoldFont(d.isTransferring());
 
     // Column 0 carries the type icon and, when there is something to say, the
     // marks: a red exclamation for a file whose bytes contradict its name, and
@@ -611,18 +611,13 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
                              ratingMark(d.hasComment, d.userRating));
     }
 
-    // #261: every network the file runs on, as icons; names in tooltip and sort
+    // #261: every network the file runs on, as icons or names
     if (index.column() == ColNetworks) {
-        switch (role) {
-        case Qt::DecorationRole: return transferNetsIcon(rowNetworks(d));
-        case Qt::ToolTipRole:
-            // #320: which candidate files, proven or under test
-            if (!d.candidates.isEmpty())
-                return QString(transferNetsText(rowNetworks(d)) + u'\n' + candidatesText(d.candidates));
-            return transferNetsText(rowNetworks(d));
-        case Qt::UserRole:       return transferNetsText(rowNetworks(d));
-        default:                 break;
-        }
+        // #320: which candidate files, proven or under test
+        if (role == Qt::ToolTipRole && !d.candidates.isEmpty())
+            return QString(transferNetsText(rowNetworks(d)) + u'\n' + candidatesText(d.candidates));
+        if (role == Qt::DecorationRole || role == Qt::DisplayRole || role == Qt::ToolTipRole || role == Qt::UserRole)
+            return transferNetsCell(rowNetworks(d), role);
     }
 
     if (role == Qt::DisplayRole) {
@@ -788,7 +783,7 @@ QVariant DownloadListModel::data(const QModelIndex& index, int role) const
         else if (d.status == QLatin1String("paused") || d.isStopped)
             facts.state = CategoryRowFacts::Paused;
         else if (running)
-            facts.state = d.transferringSrcCount > 0 && !d.ed3kWaitingHashes ? CategoryRowFacts::Transferring
+            facts.state = d.isTransferring() && !d.ed3kWaitingHashes ? CategoryRowFacts::Transferring
                                                      : CategoryRowFacts::Waiting;
         return QVariant::fromValue(facts);
     }
@@ -1224,7 +1219,7 @@ QString DownloadListModel::statusText(const DownloadRow& d) const
 
     // Ready and Empty both land here: what the user cares about is not which of the
     // two the core latched, but whether anything is actually arriving.
-    return d.transferringSrcCount > 0 ? tr("Downloading") : tr("Waiting");
+    return d.isTransferring() ? tr("Downloading") : tr("Waiting");
 }
 
 int DownloadListModel::statusRank(const DownloadRow& d)
@@ -1243,7 +1238,7 @@ int DownloadListModel::statusRank(const DownloadRow& d)
         return 4;
     if (d.status == QLatin1String("error"))
         return 8;
-    return d.transferringSrcCount > 0 && !d.ed3kWaitingHashes ? 2 : 3;
+    return d.isTransferring() && !d.ed3kWaitingHashes ? 2 : 3;
 }
 
 QString DownloadListModel::sourceStatusText(const SourceRow& s) const

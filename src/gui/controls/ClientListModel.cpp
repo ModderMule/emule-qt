@@ -398,15 +398,9 @@ QVariant ClientListModel::extraData(const ClientRow& c, int extraIndex, int role
         return static_cast<int>((extra == ExtraSoftware || extra == ExtraNetworks ? Qt::AlignLeft : Qt::AlignRight)
                                 | Qt::AlignVCenter);
 
-    // #261: the peer's network as icons; names in tooltip and sort
-    if (extra == ExtraNetworks) {
-        switch (role) {
-        case Qt::DecorationRole: return transferNetsIcon(clientNetworks(c));
-        case Qt::ToolTipRole:
-        case Qt::UserRole:       return transferNetsText(clientNetworks(c));
-        default:                 return {};
-        }
-    }
+    // #261: the peer's network as icons or names
+    if (extra == ExtraNetworks)
+        return transferNetsCell(clientNetworks(c), role);
     // an estimate: each queue moves by the slots it holds (daemon mergedQueuePositions)
     if (extra == ExtraPosition && role == Qt::ToolTipRole)
         return tr("Estimated order over the eD2K and ed3k upload queues; 1 = next to get a slot");

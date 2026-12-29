@@ -1144,6 +1144,23 @@ void tst_ListSorting::activeDownloadsAreBoldWhenEnabled()
     QVERIFY(!rowBold(1));
     QVERIFY(rowBold(2));    // A4AF, transferring for its other file
     QVERIFY(!rowBold(3));
+
+    // joint download: only an ed3k peer or a candidate file sends
+    DownloadRow joint = idle;
+    joint.hash = QStringLiteral("joint");
+    joint.jointSrcCount = joint.jointTransferringCount = 1;
+    DownloadRow fed = idle;
+    fed.hash = QStringLiteral("fed");
+    TransferCandidate candidate;
+    fed.candidates = {candidate};
+    DownloadRow fedNow = fed;
+    fedNow.hash = QStringLiteral("fedNow");
+    fedNow.candidates.first().active = true;
+    model.setDownloads({joint, fed, fedNow});
+    QVERIFY(bold(model.index(0, 0)));
+    QCOMPARE(model.index(0, DownloadListModel::ColStatus).data().toString(), QStringLiteral("Downloading"));
+    QVERIFY(!bold(model.index(1, 0)));
+    QVERIFY(bold(model.index(2, 0)));
 }
 
 void tst_ListSorting::sourcesSortByQueueRankWithDownloadingFirst()

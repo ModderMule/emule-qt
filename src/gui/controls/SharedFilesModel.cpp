@@ -9,6 +9,7 @@
 #include <QSet>
 
 #include "controls/FilterEdit.h"
+#include "prefs/Preferences.h"
 #include "protocol/ED2KLink.h"
 #include "utils/CompleteSourcesText.h"
 #include "utils/ClientIcons.h"
@@ -82,6 +83,19 @@ QVariant networkIcons(const SharedFileRow& f)
             ed3kNetworkIcon(anon).paint(&p, 40, 0, 16, 16);
     }
     return pm;
+}
+
+/// The same as names, "eD2K, Kad, ed3k" (Display > "Show network names instead of icons").
+QString networkNames(const SharedFileRow& f)
+{
+    QList<TransferNet> nets;
+    if (f.publishedED2K)
+        nets << TransferNet::Ed2k;
+    if (f.kadPublished)
+        nets << TransferNet::Kad;
+    if (f.ed3kPublished)
+        nets << (f.ed3kKey == QLatin1String("Anonymous") ? TransferNet::Ed3kAnon : TransferNet::Ed3k);
+    return transferNetsText(nets);
 }
 
 /// Media length as MFC SecToTimeLength: m:ss or h:mm:ss.
@@ -197,7 +211,7 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
                              f.rare->torrents.isEmpty() ? QString() : QStringLiteral(":/icons/Torrent.ico"));
     }
     if (role == Qt::DecorationRole && index.column() == ColSharedNetworks)
-        return networkIcons(f);
+        return thePrefs.showNetworkNames() ? QVariant() : networkIcons(f);
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
@@ -224,7 +238,7 @@ QVariant SharedFilesModel::data(const QModelIndex& index, int role) const
         case ColCompleteSources:
             return completeSourcesText(f.completeSourcesLo, f.completeSourcesHi, false);
         case ColSharedNetworks:
-            return {};   // icons only
+            return thePrefs.showNetworkNames() ? networkNames(f) : QString();   // else icons
         case ColFolder:
             return f.path;
         case ColFileId:

@@ -1,6 +1,7 @@
 /// @file tst_TorrentListModel.cpp
 /// @brief The Torrents tab's row model: decode, upsert/remove, sort, state names.
 
+#include "prefs/Preferences.h"
 #include "controls/FolderTreeModel.h"
 #include "controls/RowReply.h"
 #include "controls/SortableItems.h"
@@ -8,6 +9,7 @@
 #include "controls/TorrentProgressDelegate.h"
 #include "utils/ShareRatio.h"
 
+#include <QScopeGuard>
 #include <QAbstractItemModelTester>
 #include <QCborArray>
 #include <QCborMap>
@@ -525,6 +527,16 @@ void tst_TorrentListModel::networksColumn()
     QCOMPARE(torrentRowFromCbor(m).i2pMode, 1);
     QCOMPARE(TorrentListModel().headerData(TorrentListModel::ColNetworks, Qt::Horizontal).toString(),
              QStringLiteral("Networks"));
+
+    // Display option: names instead of the icons
+    TorrentListModel model;
+    model.setRows({torrentRowFromCbor(m)});
+    const QModelIndex cell = model.index(0, TorrentListModel::ColNetworks);
+    QCOMPARE(cell.data().toString(), QString());
+    thePrefs.setShowNetworkNames(true);
+    const auto restore = qScopeGuard([] { thePrefs.setShowNetworkNames(false); });
+    QCOMPARE(cell.data().toString(), QStringLiteral("I2P, ed3k"));
+    QVERIFY(!cell.data(Qt::DecorationRole).isValid());
 }
 
 void tst_TorrentListModel::trackerColumn()

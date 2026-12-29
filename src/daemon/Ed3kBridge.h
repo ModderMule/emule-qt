@@ -59,7 +59,7 @@ void appendDownloadInfo(QCborMap& details, const QByteArray& md4);
 [[nodiscard]] QByteArray rootOfFile(const QByteArray& raw);
 /// The ed3k root (32 B) a joint eD2K download of @p md4 fetches from; empty: none.
 [[nodiscard]] QByteArray jointRoot(const QByteArray& md4);
-/// Download row of @p md4: `ed3kSources`, `ed3kA4af` of its joint root, when above 0.
+/// Download row of @p md4: `ed3kSources`, `ed3kTransferring`, `ed3kA4af` of its joint root, when above 0.
 void appendJointCounts(QCborMap& row, const QByteArray& md4);
 /// ed3k or a candidate feeds this eD2K download: its row changes without the PartFile.
 [[nodiscard]] bool feedsDownload(const QByteArray& md4);

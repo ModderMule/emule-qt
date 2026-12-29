@@ -10,6 +10,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QVariant>
 
 #include <optional>
 
@@ -123,6 +124,7 @@ struct TransferCandidate {
     bool proven = false;
     QString name;
     qint64 bytes = 0;
+    bool active = false;   ///< sending now
 
     /// Unknown networks left out.
     [[nodiscard]] static QList<TransferCandidate> listOf(const QCborArray& list);
@@ -152,5 +154,8 @@ void appendNetworks(QList<TransferNet>& nets, const QStringList& tags);
 [[nodiscard]] QIcon transferNetsIcon(const QList<TransferNet>& nets);
 /// "eD2K, ed3k": tooltip and sort text of the same.
 [[nodiscard]] QString transferNetsText(const QList<TransferNet>& nets);
+/// A Networks column cell: icons, or names with Display > "Show network names instead of icons";
+/// the names as tooltip and sort text either way. @p names: another wording than transferNetsText.
+[[nodiscard]] QVariant transferNetsCell(const QList<TransferNet>& nets, int role, const QString& names = {});
 
 } // namespace eMule

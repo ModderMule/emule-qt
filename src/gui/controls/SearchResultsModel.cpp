@@ -460,7 +460,9 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
     }
 
     if (role == FilterRole)
-        return data(index, Qt::DisplayRole);
+        return index.column() == ColNetworks ? networksText(r) : data(index, Qt::DisplayRole);
+    if (index.column() == ColNetworks && (role == Qt::DecorationRole || role == Qt::DisplayRole || role == Qt::ToolTipRole))
+        return transferNetsCell(networksOf(r), role, networksText(r));
     if (role == ChildRole)
         return ref.child != nullptr;
     if (role == SpamRole)
@@ -500,15 +502,12 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         case ColFolder:       return r.directory;
         case ColAichHash:     return r.aichHash;
         case ColLocalFolder:  return r.localFolder;
-        case ColNetworks:     return networksText(r);
         default: break;
         }
     }
 
     if (role == Qt::ToolTipRole && index.column() == ColLocalFolder && !r.localFolder.isEmpty())
         return r.localFolder;
-    if (role == Qt::ToolTipRole && index.column() == ColNetworks)
-        return networksText(r);
     if (role == Qt::ToolTipRole && (index.column() == ColAvailability || index.column() == ColComplete))
         return countsTooltip(r);
     if (role == Qt::ToolTipRole && index.column() == ColKnown) {
@@ -1119,6 +1118,33 @@ QString SearchResultsModel::networksText(const SearchResultRow& r) const
     for (const SearchResultRow* twin : twinsOf(r))
         addRow(*twin);
     return names.join(QStringLiteral(", "));
+}
+
+QList<TransferNet> SearchResultsModel::networksOf(const SearchResultRow& r) const
+{
+    QList<TransferNet> nets;
+    const auto add = [&nets](TransferNet n) {
+        if (!nets.contains(n))
+            nets << n;
+    };
+    const auto addRow = [&add](const SearchResultRow& row) {
+        if (row.isEd3k())
+            return add(TransferNet::Ed3k);
+        if (row.isTorrent())
+            return add(TransferNet::Torrent);
+        if (row.isUsenet())
+            return add(TransferNet::Usenet);
+        if (row.isWeb() || row.isContainer())
+            return add(TransferNet::Web);
+        if (row.isKad || row.kadOrigin || (row.origins & SearchFile::OriginKad))
+            add(row.webOrigin ? TransferNet::Web : TransferNet::Kad);
+        if (!row.isKad || (row.origins & (SearchFile::OriginServer | SearchFile::OriginGlobal)))
+            add(TransferNet::Ed2k);
+    };
+    addRow(r);
+    for (const SearchResultRow* twin : twinsOf(r))
+        addRow(*twin);
+    return nets;
 }
 
 SearchSourceCounts SearchResultsModel::countsOf(const SearchResultRow& r) const

@@ -456,6 +456,8 @@ void appendJointCounts([[maybe_unused]] QCborMap& row, [[maybe_unused]] const QB
     }
     if (info->sources > 0)
         row.insert(QLatin1StringView("ed3kSources"), info->sources);
+    if (info->transferring > 0)
+        row.insert(QLatin1StringView("ed3kTransferring"), info->transferring);
     if (info->a4af > 0)
         row.insert(QLatin1StringView("ed3kA4af"), info->a4af);
     // file bar: ed3k peers count as sources of the parts they hold (was: eD2K sources only → red)
