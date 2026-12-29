@@ -434,6 +434,11 @@ void tst_TorrentListModel::filesInFolders()
     std::ranges::sort(under);
     QCOMPARE(under, (QList<int>{1, 2, 3}));
     QCOMPARE(model.filesUnder(srt), (QList<int>{3}));
+    // Open Folder: a file's folder, a folder itself, below the save path
+    QCOMPARE(model.folderOf(srt), QStringLiteral("Show/S1/subs"));
+    QCOMPARE(model.folderOf(s1), QStringLiteral("Show/S1"));
+    QCOMPARE(model.folderOf(model.index(0, 0, t)), QStringLiteral("Show"));
+    QVERIFY(model.folderOf(t).isEmpty());
     QVERIFY(model.filesUnder(t).isEmpty());
     QCOMPARE(s1.siblingAtColumn(TorrentListModel::ColSize).data(Qt::UserRole).toLongLong(), 100);
     QCOMPARE(s1.siblingAtColumn(TorrentListModel::ColDone).data(Qt::UserRole).toLongLong(), 40);

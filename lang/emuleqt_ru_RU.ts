@@ -33127,7 +33127,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>Похожие</translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+103"/>
         <location line="+1391"/>
         <location line="+21"/>
         <location line="+670"/>
@@ -33278,7 +33278,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>ed3k</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="-372"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="-370"/>
         <source>Torrent search</source>
         <translation>Поиск торрентов</translation>
     </message>
@@ -33297,7 +33297,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation type="vanished">Сбросить</translation>
     </message>
     <message>
-        <location filename="../src/gui/panels/SearchPanel.cpp" line="+426"/>
+        <location filename="../src/gui/panels/SearchPanel.cpp" line="+424"/>
         <source>Show results the server found on this network</source>
         <translation>Показывать результаты, найденные сервером в этой сети</translation>
     </message>
@@ -33521,12 +33521,12 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>&amp;Веб-сервисы</translation>
     </message>
     <message>
-        <location line="-1990"/>
+        <location line="-1988"/>
         <source>Usenet search</source>
         <translation>Поиск в Usenet</translation>
     </message>
     <message>
-        <location line="+350"/>
+        <location line="+348"/>
         <source>&amp;Name:</source>
         <translation>&amp;Имя:</translation>
     </message>
@@ -34093,7 +34093,7 @@ The keyword(s) used in a Kad search expression must have a minimum length of 3 c
         <translation>Для загрузки</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+25"/>
         <source>Same size and a like name as your download &quot;%1&quot;:
 its data can be used there (candidate files).</source>
         <translation>Тот же размер и похожее имя, что у вашей загрузки «%1»:
@@ -34184,15 +34184,15 @@ its data can be used there (candidate files).</source>
         <translation>ID файла</translation>
     </message>
     <message>
-        <location line="+564"/>
+        <location line="+542"/>
         <source>Same size and a like name: checked while downloading, its data is used for this
 download too (candidate files). The rows below download one of them alone.</source>
         <translation>Тот же размер и похожее имя: проверяется при загрузке, данные идут и в эту
 загрузку (файлы-кандидаты). Строки ниже загружают только один из них.</translation>
     </message>
     <message>
-        <location line="-711"/>
-        <location line="+90"/>
+        <location line="-688"/>
+        <location line="+89"/>
         <location line="+58"/>
         <source>Folder</source>
         <translation>Папка</translation>
@@ -34213,7 +34213,7 @@ download too (candidate files). The rows below download one of them alone.</sour
         <translation>Сети</translation>
     </message>
     <message>
-        <location line="+470"/>
+        <location line="+475"/>
         <source>Kad (Server)</source>
         <translation>Kad (сервер)</translation>
     </message>
@@ -34223,7 +34223,7 @@ download too (candidate files). The rows below download one of them alone.</sour
         <translation>Клиент eD2K</translation>
     </message>
     <message numerus="yes">
-        <location line="+59"/>
+        <location line="+32"/>
         <source>%n source(s)</source>
         <translation>
             <numerusform>%n источник</numerusform>
@@ -36406,25 +36406,25 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+7"/>
-        <location line="+1236"/>
+        <location line="+1237"/>
         <source>Statistics last reset: %1</source>
         <translation>Последний сброс статистики: %1</translation>
     </message>
     <message>
-        <location line="-1236"/>
+        <location line="-1237"/>
         <location line="+354"/>
-        <location line="+704"/>
+        <location line="+705"/>
         <location line="+167"/>
         <location line="+8"/>
         <location line="+67"/>
         <location line="+70"/>
-        <location line="+360"/>
+        <location line="+361"/>
         <location line="+1152"/>
         <source>Unknown</source>
         <translation>Неизвестно</translation>
     </message>
     <message>
-        <location line="-2860"/>
+        <location line="-2862"/>
         <source>Search</source>
         <translation>Поиск</translation>
     </message>
@@ -36442,12 +36442,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="-11"/>
-        <location line="+2614"/>
+        <location line="+2616"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-2610"/>
+        <location line="-2612"/>
         <location line="+12"/>
         <source>Hoster proxy</source>
         <translation>Прокси хостера</translation>
@@ -36499,46 +36499,46 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+829"/>
+        <location line="+830"/>
         <location line="+45"/>
-        <location line="+1268"/>
+        <location line="+1269"/>
         <source>Waiting...</source>
         <translation>Ожидание...</translation>
     </message>
     <message>
-        <location line="-2141"/>
-        <location line="+764"/>
+        <location line="-2143"/>
+        <location line="+765"/>
         <source>Session UL:DL Ratio: %1</source>
         <translation>Соотношение От:Пр сессии: %1</translation>
     </message>
     <message>
-        <location line="-762"/>
-        <location line="+764"/>
+        <location line="-763"/>
+        <location line="+765"/>
         <source>Session UL:DL Ratio (Friends UL excluded): %1</source>
         <translation>Соотношение От:Пр сессии (без От друзьям): %1</translation>
     </message>
     <message>
-        <location line="-763"/>
-        <location line="+765"/>
+        <location line="-764"/>
+        <location line="+766"/>
         <source>Cumulative UL:DL Ratio: %1</source>
         <translation>Суммарное соотношение От:Пр: %1</translation>
     </message>
     <message>
-        <location line="-762"/>
+        <location line="-763"/>
         <location line="+165"/>
         <location line="+39"/>
-        <location line="+466"/>
-        <location line="+2237"/>
+        <location line="+467"/>
+        <location line="+2238"/>
         <source>Uploads</source>
         <translation>Отдача</translation>
     </message>
     <message>
-        <location line="-2903"/>
+        <location line="-2905"/>
         <location line="+67"/>
         <location line="+83"/>
         <location line="+82"/>
         <location line="+43"/>
-        <location line="+1938"/>
+        <location line="+1940"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -36548,7 +36548,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Сессия</translation>
     </message>
     <message>
-        <location line="-2889"/>
+        <location line="-2891"/>
         <location line="+35"/>
         <source>Uploaded Data: 0 Bytes</source>
         <translation>Отданные данные: 0 байт</translation>
@@ -36559,12 +36559,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+32"/>
         <location line="+43"/>
         <location line="+140"/>
-        <location line="+402"/>
+        <location line="+403"/>
         <source>Clients</source>
         <translation>Клиенты</translation>
     </message>
     <message>
-        <location line="-649"/>
+        <location line="-650"/>
         <location line="+35"/>
         <location line="+32"/>
         <location line="+43"/>
@@ -36577,12 +36577,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+32"/>
         <location line="+43"/>
         <location line="+145"/>
-        <location line="+397"/>
+        <location line="+398"/>
         <source>Port</source>
         <translation>Порт</translation>
     </message>
     <message>
-        <location line="-651"/>
+        <location line="-652"/>
         <location line="+35"/>
         <location line="+32"/>
         <location line="+43"/>
@@ -36600,12 +36600,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-109"/>
         <location line="+35"/>
-        <location line="+625"/>
+        <location line="+626"/>
         <source>Data Source</source>
         <translation>Источник данных</translation>
     </message>
     <message>
-        <location line="-659"/>
+        <location line="-660"/>
         <location line="+35"/>
         <source>Complete File: 0 Bytes</source>
         <translation>Загруженный файл: 0 байт</translation>
@@ -36624,14 +36624,14 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+6"/>
         <location line="+28"/>
-        <location line="+624"/>
+        <location line="+625"/>
         <location line="+141"/>
         <location line="+45"/>
         <source>Upload Sessions</source>
         <translation>Сеансы отдачи</translation>
     </message>
     <message>
-        <location line="-833"/>
+        <location line="-834"/>
         <location line="+28"/>
         <source>Average Upload Per Session: 0 Bytes</source>
         <translation>Средняя отдача за сеанс: 0 байт</translation>
@@ -36648,7 +36648,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <location line="+80"/>
         <location line="+53"/>
         <location line="+32"/>
-        <location line="+1943"/>
+        <location line="+1945"/>
         <location line="+97"/>
         <location line="+89"/>
         <location line="+130"/>
@@ -36658,18 +36658,18 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Суммарное</translation>
     </message>
     <message>
-        <location line="-2834"/>
+        <location line="-2836"/>
         <location line="+105"/>
         <location line="+38"/>
-        <location line="+475"/>
-        <location line="+1586"/>
+        <location line="+476"/>
+        <location line="+1587"/>
         <location line="+184"/>
         <location line="+456"/>
         <source>Downloads</source>
         <translation>Приём</translation>
     </message>
     <message>
-        <location line="-2837"/>
+        <location line="-2839"/>
         <location line="+43"/>
         <source>Downloaded Data: 0 Bytes</source>
         <translation>Принятые данные: 0 байт</translation>
@@ -36693,14 +36693,14 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+3"/>
         <location line="+34"/>
-        <location line="+563"/>
+        <location line="+564"/>
         <location line="+282"/>
         <location line="+10"/>
         <source>Download Sessions</source>
         <translation>Сеансы приёма</translation>
     </message>
     <message>
-        <location line="-884"/>
+        <location line="-885"/>
         <location line="+34"/>
         <source>Average Download Per Session: 0 Bytes</source>
         <translation>Средний приём за сеанс: 0 байт</translation>
@@ -36737,7 +36737,7 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+7"/>
         <location line="+40"/>
-        <location line="+1964"/>
+        <location line="+1966"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -36745,15 +36745,15 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Основные</translation>
     </message>
     <message>
-        <location line="-2274"/>
+        <location line="-2276"/>
         <location line="+40"/>
-        <location line="+850"/>
+        <location line="+851"/>
         <location line="+33"/>
         <source>Reconnects: %1</source>
         <translation>Соединений заново: %1</translation>
     </message>
     <message>
-        <location line="-915"/>
+        <location line="-916"/>
         <source>Upload Speed: 0 KB/s</source>
         <translation>Скорость отдачи: 0 KB/s</translation>
     </message>
@@ -36795,12 +36795,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-29"/>
         <location line="+35"/>
-        <location line="+2157"/>
+        <location line="+2159"/>
         <source>NAT Traversal</source>
         <translation>Обход NAT</translation>
     </message>
     <message>
-        <location line="-2173"/>
+        <location line="-2175"/>
         <source>Average Upload Rate: 0 KB/s</source>
         <translation>Средняя скорость отдачи: 0 KB/s</translation>
     </message>
@@ -36816,13 +36816,13 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+873"/>
+        <location line="+874"/>
         <location line="+5"/>
         <source>Statistics Last Reset: %1</source>
         <translation>Последний сброс статистики: %1</translation>
     </message>
     <message>
-        <location line="-876"/>
+        <location line="-877"/>
         <source>Time Since Last Reset: -</source>
         <translation>Прошло с момента сброса статистики: -</translation>
     </message>
@@ -36877,12 +36877,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+2417"/>
+        <location line="+2419"/>
         <source>Network</source>
         <translation>Сеть</translation>
     </message>
     <message>
-        <location line="-2411"/>
+        <location line="-2413"/>
         <source>Low ID: 0 (0.0%)</source>
         <translation>Low ID: 0 (0.0%)</translation>
     </message>
@@ -36913,12 +36913,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+2"/>
-        <location line="+2386"/>
+        <location line="+2388"/>
         <source>By Country</source>
         <translation>По странам</translation>
     </message>
     <message>
-        <location line="-2385"/>
+        <location line="-2387"/>
         <source>Clients by the country of the address they connected from.</source>
         <translation>Клиенты по стране адреса, с которого они соединились.</translation>
     </message>
@@ -36980,12 +36980,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1039"/>
+        <location line="+1040"/>
         <source>Number of Shared Files: %1</source>
         <translation>Число файлов обмена: %1</translation>
     </message>
     <message>
-        <location line="-1026"/>
+        <location line="-1027"/>
         <source>Disk Space</source>
         <translation>Дисковое пространство</translation>
     </message>
@@ -37045,7 +37045,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Строки списка загрузок с хостеров, включая завершённые. Оценка.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>eD2K clients the core knows: upload queue, sources and connected peers. Estimate.</source>
         <translation>Клиенты eD2K, известные ядру: очередь отдачи, источники и подключённые пиры. Оценка.</translation>
     </message>
@@ -37209,12 +37209,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+68"/>
         <location line="+74"/>
-        <location line="+1337"/>
+        <location line="+1338"/>
         <source>Uploaded Data: %1</source>
         <translation>Отданные данные: %1</translation>
     </message>
     <message>
-        <location line="-1400"/>
+        <location line="-1401"/>
         <location line="+73"/>
         <location line="+69"/>
         <location line="+99"/>
@@ -37301,14 +37301,14 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+80"/>
         <location line="+99"/>
-        <location line="+1168"/>
+        <location line="+1169"/>
         <location line="+80"/>
         <location line="+186"/>
         <source>Downloaded Data: %1</source>
         <translation>Принятые данные: %1</translation>
     </message>
     <message>
-        <location line="-1515"/>
+        <location line="-1516"/>
         <source>Active Downloads (chunks): %1</source>
         <translation>Активно на приём (части): %1</translation>
     </message>
@@ -37344,12 +37344,12 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+0"/>
-        <location line="+809"/>
+        <location line="+810"/>
         <source>Connecting</source>
         <translation>Соединение</translation>
     </message>
     <message>
-        <location line="-809"/>
+        <location line="-810"/>
         <source>Connecting via server</source>
         <translation>Соединение через сервер</translation>
     </message>
@@ -37412,13 +37412,13 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="+5"/>
         <location line="+61"/>
-        <location line="+1162"/>
+        <location line="+1163"/>
         <location line="+85"/>
         <source>Completed Downloads: %1</source>
         <translation>Завершённые загрузки: %1</translation>
     </message>
     <message>
-        <location line="-1297"/>
+        <location line="-1298"/>
         <location line="+10"/>
         <source>Average Download Per Session: %1</source>
         <translation>Средний приём за сеанс: %1</translation>
@@ -37487,28 +37487,28 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1090"/>
+        <location line="+1091"/>
         <location line="+182"/>
         <source>Upload Speed: %1</source>
         <translation>Скорость отдачи: %1</translation>
     </message>
     <message>
-        <location line="-1271"/>
+        <location line="-1272"/>
         <location line="+17"/>
-        <location line="+1076"/>
+        <location line="+1077"/>
         <location line="+180"/>
         <source>Max Upload Rate: %1</source>
         <translation>Макс. скорость отдачи: %1</translation>
     </message>
     <message>
-        <location line="-1272"/>
+        <location line="-1273"/>
         <location line="+17"/>
         <source>Max Average Upload Rate: %1</source>
         <translation>Макс. средняя скорость отдачи: %1</translation>
     </message>
     <message>
         <location line="-16"/>
-        <location line="+1086"/>
+        <location line="+1087"/>
         <location line="+87"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -37516,9 +37516,9 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Скорость приёма: %1</translation>
     </message>
     <message>
-        <location line="-1357"/>
+        <location line="-1358"/>
         <location line="+17"/>
-        <location line="+1071"/>
+        <location line="+1072"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -37526,21 +37526,21 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Макс. скорость приёма: %1</translation>
     </message>
     <message>
-        <location line="-1358"/>
+        <location line="-1359"/>
         <location line="+17"/>
         <source>Max Average Download Rate: %1</source>
         <translation>Макс. средняя скорость приёма: %1</translation>
     </message>
     <message>
         <location line="-5"/>
-        <location line="+1076"/>
+        <location line="+1077"/>
         <location line="+180"/>
         <source>Average Upload Rate: %1</source>
         <translation>Средняя скорость отдачи: %1</translation>
     </message>
     <message>
-        <location line="-1253"/>
-        <location line="+1071"/>
+        <location line="-1254"/>
+        <location line="+1072"/>
         <location line="+86"/>
         <location line="+93"/>
         <location line="+92"/>
@@ -37548,7 +37548,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Средняя скорость приёма: %1</translation>
     </message>
     <message>
-        <location line="-1329"/>
+        <location line="-1330"/>
         <location line="+5"/>
         <source>Time Since Last Reset: %1</source>
         <translation>Прошло с момента сброса статистики: %1</translation>
@@ -37567,15 +37567,15 @@ They are then published with this node&apos;s address: anyone can see that this 
     <message>
         <location line="-18"/>
         <location line="+20"/>
-        <location line="+1018"/>
+        <location line="+1019"/>
         <location line="+180"/>
         <source>Upload Time: %1 %2</source>
         <translation>Время отдачи: %1 %2</translation>
     </message>
     <message>
-        <location line="-1216"/>
+        <location line="-1217"/>
         <location line="+20"/>
-        <location line="+1015"/>
+        <location line="+1016"/>
         <location line="+84"/>
         <location line="+96"/>
         <location line="+89"/>
@@ -37583,7 +37583,7 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Время приёма: %1 %2</translation>
     </message>
     <message>
-        <location line="-1302"/>
+        <location line="-1303"/>
         <source>Current Server Duration: %1 %2</source>
         <translation>Соединён с текущим сервером: %1 %2</translation>
     </message>
@@ -37736,20 +37736,20 @@ They are then published with this node&apos;s address: anyone can see that this 
     </message>
     <message>
         <location line="+10"/>
-        <location line="+1124"/>
+        <location line="+1125"/>
         <source>Number of Downloads: %1</source>
         <translation>Число загрузок: %1</translation>
     </message>
     <message>
-        <location line="-1123"/>
-        <location line="+816"/>
+        <location line="-1124"/>
+        <location line="+817"/>
         <location line="+97"/>
         <location line="+218"/>
         <source>Total Size of Downloads: %1</source>
         <translation>Общий размер загрузок: %1</translation>
     </message>
     <message>
-        <location line="-1130"/>
+        <location line="-1131"/>
         <source>Total Completed Size: %1 (%2%)</source>
         <translation>Всего загружено: %1 (%2%)</translation>
     </message>
@@ -37814,12 +37814,12 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Известные файлы: %1</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+8"/>
         <source>Share List: %1</source>
         <translation>Список обмена: %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+1"/>
         <source>ed3k Shares: %1</source>
         <translation>Файлы обмена ed3k: %1</translation>
     </message>
@@ -37869,8 +37869,8 @@ They are then published with this node&apos;s address: anyone can see that this 
         <translation>Свободно для хостеров: %1</translation>
     </message>
     <message>
-        <location line="-39"/>
-        <location line="+47"/>
+        <location line="-40"/>
+        <location line="+48"/>
         <source>N/A</source>
         <translation>н/д</translation>
     </message>
@@ -38223,9 +38223,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>Ошибка: %1</translation>
     </message>
     <message>
-        <location line="-2383"/>
+        <location line="-2385"/>
         <location line="+13"/>
-        <location line="+2284"/>
+        <location line="+2286"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
@@ -38650,9 +38650,9 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>Запросов в очереди: %1</translation>
     </message>
     <message>
-        <location line="-2471"/>
+        <location line="-2473"/>
         <location line="+13"/>
-        <location line="+2465"/>
+        <location line="+2467"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
     </message>
@@ -38748,8 +38748,8 @@ Clicking &apos;Restore Stats&apos; again will reload your current statistics.</s
         <translation>Завершено: %1</translation>
     </message>
     <message>
-        <location line="-2380"/>
-        <location line="+2392"/>
+        <location line="-2382"/>
+        <location line="+2394"/>
         <source>Hoster</source>
         <translation>Хостер</translation>
     </message>
@@ -39861,7 +39861,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Файл</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+60"/>
+        <location filename="../src/gui/dialogs/TorrentDetailsDialog.cpp" line="+61"/>
         <source>N/A</source>
         <translation>н/д</translation>
     </message>
@@ -39893,7 +39893,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Настройки</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+12"/>
         <source>Archive</source>
         <translation>Архив</translation>
     </message>
@@ -39918,7 +39918,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Этот файл не выбран для загрузки.</translation>
     </message>
     <message numerus="yes">
-        <location line="+108"/>
+        <location line="+115"/>
         <source>%n file(s), %1</source>
         <translation>
             <numerusform>%n файл, %1</numerusform>
@@ -40143,7 +40143,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Файл пока недоступен.</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+69"/>
         <source>I2P is off: torrents set to use I2P get no I2P peers until the router is switched on in Options &gt; BitTorrent &gt; I2P.</source>
         <translation>I2P выключен: торренты, настроенные на I2P, не получат I2P-пиров, пока маршрутизатор не будет включён в Параметры &gt; BitTorrent &gt; I2P.</translation>
     </message>
@@ -40210,7 +40210,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         </translation>
     </message>
     <message>
-        <location line="-145"/>
+        <location line="-146"/>
         <location line="+37"/>
         <source>Progress</source>
         <translation>Прогресс</translation>
@@ -40220,8 +40220,10 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Приоритет</translation>
     </message>
     <message>
+        <location line="-296"/>
+        <location line="+57"/>
         <source>Files</source>
-        <translation type="vanished">Файлы</translation>
+        <translation>Файлы</translation>
     </message>
     <message>
         <source>Address</source>
@@ -40240,7 +40242,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Скорость отдачи</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="+205"/>
         <source>Downloaded</source>
         <translation>Принят</translation>
     </message>
@@ -40282,7 +40284,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Трекеры</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+83"/>
         <source>This torrent is no longer in the list.</source>
         <translation>Этого торрента больше нет в списке.</translation>
     </message>
@@ -40304,8 +40306,9 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Не удалось изменить приоритеты файлов.</translation>
     </message>
     <message>
+        <location line="-259"/>
         <source>Files (%1)</source>
-        <translation type="vanished">Файлы (%1)</translation>
+        <translation>Файлы (%1)</translation>
     </message>
     <message>
         <source>Seed</source>
@@ -40330,6 +40333,81 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     <message>
         <source>Trackers (%1)</source>
         <translation type="vanished">Трекеры (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>eMule::TorrentFilesView</name>
+    <message>
+        <location filename="../src/gui/controls/TorrentFilesView.cpp" line="+60"/>
+        <source>N/A</source>
+        <translation>н/д</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Name</source>
+        <translation>Имя</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Size</source>
+        <translation>Размер</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Progress</source>
+        <translation>Прогресс</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+246"/>
+        <source>Download</source>
+        <translation>Скачать</translation>
+    </message>
+    <message>
+        <location line="-246"/>
+        <location line="+237"/>
+        <source>Priority</source>
+        <translation>Приоритет</translation>
+    </message>
+    <message>
+        <location line="-236"/>
+        <source>Availability</source>
+        <translation>Доступность</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Share of the file&apos;s pieces that connected peers have</source>
+        <translation>Доля частей файла, имеющихся у подключённых пиров</translation>
+    </message>
+    <message>
+        <location line="+226"/>
+        <source>Pre&amp;view</source>
+        <translation>Пред&amp;просмотр</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Open Folder</source>
+        <translation>Открыть папку</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Do Not Download</source>
+        <translation>Не загружать</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Expand All</source>
+        <translation>Развернуть все</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Collapse All</source>
+        <translation>Свернуть все</translation>
+    </message>
+    <message>
+        <location line="+43"/>
+        <source>Could not change the file priorities.</source>
+        <translation>Не удалось изменить приоритеты файлов.</translation>
     </message>
 </context>
 <context>
@@ -40535,7 +40613,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Трекер</translation>
     </message>
     <message>
-        <location line="+480"/>
+        <location line="+496"/>
         <source>Mixed</source>
         <translation>Смешанный</translation>
     </message>
@@ -40548,7 +40626,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentListsPane</name>
     <message>
-        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+115"/>
+        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+97"/>
         <source>Tracker</source>
         <translation>Трекер</translation>
     </message>
@@ -40578,7 +40656,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Загруженные файлы</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-762"/>
+        <location filename="../src/gui/controls/TorrentListModel.cpp" line="-778"/>
         <source>Skip</source>
         <translation>Пропустить</translation>
     </message>
@@ -40603,12 +40681,11 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Максимальный</translation>
     </message>
     <message>
-        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="-36"/>
         <source>N/A</source>
-        <translation>н/д</translation>
+        <translation type="vanished">н/д</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location filename="../src/gui/controls/TorrentListsPane.cpp" line="+23"/>
         <source>Peer is connected over µTP</source>
         <translation>Пир подключён через µTP</translation>
     </message>
@@ -40649,13 +40726,13 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+1"/>
-        <location line="+113"/>
-        <location line="+148"/>
+        <location line="+93"/>
+        <location line="+138"/>
         <source>Encrypted connection</source>
         <translation>Зашифрованное соединение</translation>
     </message>
     <message>
-        <location line="-260"/>
+        <location line="-230"/>
         <source>Connected through a holepunch</source>
         <translation>Подключён через holepunch</translation>
     </message>
@@ -40680,13 +40757,13 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Подключено через I2P</translation>
     </message>
     <message>
-        <location line="+41"/>
-        <location line="+107"/>
+        <location line="+38"/>
+        <location line="+80"/>
         <source>Select a torrent to see its peers, trackers and files.</source>
         <translation>Выберите торрент, чтобы увидеть его пиры, трекеры и файлы.</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-33"/>
         <source>Up</source>
         <translation>Отдача</translation>
     </message>
@@ -40702,12 +40779,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+56"/>
+        <location line="+46"/>
         <source>Status</source>
         <translation>Статус</translation>
     </message>
     <message>
-        <location line="-56"/>
+        <location line="-46"/>
         <source>Address</source>
         <translation>Адрес</translation>
     </message>
@@ -40718,12 +40795,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+56"/>
+        <location line="+46"/>
         <source>Downloaded</source>
         <translation>Принят</translation>
     </message>
     <message>
-        <location line="-56"/>
+        <location line="-46"/>
         <source>Uploaded</source>
         <translation>Отдано</translation>
     </message>
@@ -40734,54 +40811,45 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+13"/>
-        <location line="+43"/>
+        <location line="+33"/>
         <source>Peers</source>
         <translation>Пиры</translation>
     </message>
     <message>
-        <location line="-41"/>
+        <location line="-31"/>
         <source>Trackers</source>
         <translation>Трекеры</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>Name</source>
-        <translation>Имя</translation>
+        <translation type="vanished">Имя</translation>
     </message>
     <message>
-        <location line="+0"/>
         <source>Size</source>
-        <translation>Размер</translation>
+        <translation type="vanished">Размер</translation>
     </message>
     <message>
-        <location line="+0"/>
         <source>Progress</source>
-        <translation>Прогресс</translation>
+        <translation type="vanished">Прогресс</translation>
     </message>
     <message>
-        <location line="+0"/>
-        <location line="+458"/>
         <source>Download</source>
-        <translation>Скачать</translation>
+        <translation type="vanished">Скачать</translation>
     </message>
     <message>
-        <location line="-458"/>
-        <location line="+449"/>
         <source>Priority</source>
-        <translation>Приоритет</translation>
+        <translation type="vanished">Приоритет</translation>
     </message>
     <message>
-        <location line="-448"/>
         <source>Availability</source>
-        <translation>Доступность</translation>
+        <translation type="vanished">Доступность</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Share of the file&apos;s pieces that connected peers have</source>
-        <translation>Доля частей файла, имеющихся у подключённых пиров</translation>
+        <translation type="vanished">Доля частей файла, имеющихся у подключённых пиров</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+9"/>
         <source>Files</source>
         <translation>Файлы</translation>
     </message>
@@ -40887,41 +40955,36 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Трекеры (%1)</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="-301"/>
         <source>Files (%1)</source>
         <translation>Файлы (%1)</translation>
     </message>
     <message>
-        <location line="+61"/>
         <source>Pre&amp;view</source>
-        <translation>Пред&amp;просмотр</translation>
+        <translation type="vanished">Пред&amp;просмотр</translation>
     </message>
     <message>
         <source>Preview</source>
         <translation type="vanished">Предпросмотр</translation>
     </message>
     <message>
-        <location line="+15"/>
         <source>Do Not Download</source>
-        <translation>Не загружать</translation>
+        <translation type="vanished">Не загружать</translation>
     </message>
     <message>
-        <location line="+3"/>
         <source>Expand All</source>
-        <translation>Развернуть все</translation>
+        <translation type="vanished">Развернуть все</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Collapse All</source>
-        <translation>Свернуть все</translation>
+        <translation type="vanished">Свернуть все</translation>
     </message>
     <message>
-        <location line="+43"/>
         <source>Could not change the file priorities.</source>
-        <translation>Не удалось изменить приоритеты файлов.</translation>
+        <translation type="vanished">Не удалось изменить приоритеты файлов.</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+319"/>
         <source>Add Trackers</source>
         <translation>Добавить трекеры</translation>
     </message>
@@ -41104,7 +41167,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
 <context>
     <name>eMule::TorrentPanel</name>
     <message>
-        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+165"/>
+        <location filename="../src/gui/panels/TorrentPanel.cpp" line="+166"/>
         <source>Torrent download completed: %1</source>
         <translation>Загрузка торрента завершена: %1</translation>
     </message>
@@ -41126,12 +41189,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <location line="+12"/>
         <location line="+14"/>
         <location line="+12"/>
-        <location line="+957"/>
+        <location line="+983"/>
         <source>Not connected to the eMule core.</source>
         <translation>Нет соединения с ядром eMule.</translation>
     </message>
     <message>
-        <location line="-1065"/>
+        <location line="-1091"/>
         <location line="+118"/>
         <source>Cannot read %1.</source>
         <translation>Не удаётся прочитать %1.</translation>
@@ -41156,7 +41219,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Торрент-файлы (*.torrent);;Все файлы (*)</translation>
     </message>
     <message>
-        <location line="+846"/>
+        <location line="+872"/>
         <source>Add Torrent…</source>
         <translation>Добавить торрент…</translation>
     </message>
@@ -41195,7 +41258,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Принудительный анонс</translation>
     </message>
     <message>
-        <location line="-738"/>
+        <location line="-764"/>
         <source>Edit Trackers…</source>
         <translation>Изменить трекеры…</translation>
     </message>
@@ -41205,17 +41268,17 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Параметры…</translation>
     </message>
     <message>
-        <location line="+721"/>
+        <location line="+747"/>
         <source>Open Folder</source>
         <translation>Открыть папку</translation>
     </message>
     <message>
-        <location line="-302"/>
+        <location line="-308"/>
         <source>Preview</source>
         <translation>Предпросмотр</translation>
     </message>
     <message>
-        <location line="+309"/>
+        <location line="+315"/>
         <source>Copy Magnet Link</source>
         <translation>Копировать magnet-ссылку</translation>
     </message>
@@ -41237,7 +41300,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Пред&amp;просмотр</translation>
     </message>
     <message>
-        <location line="-709"/>
+        <location line="-735"/>
         <source>Save Torrent File…</source>
         <translation>Сохранить торрент-файл…</translation>
     </message>
@@ -41247,7 +41310,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Вставить magnet-ссылки</translation>
     </message>
     <message>
-        <location line="+160"/>
+        <location line="+161"/>
         <source>BitTorrent Options…</source>
         <translation>Настройки BitTorrent…</translation>
     </message>
@@ -41269,7 +41332,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Новая...</translation>
     </message>
     <message numerus="yes">
-        <location line="+715"/>
+        <location line="+740"/>
         <source>Remove %n torrent(s) of &quot;%1&quot; from the list?</source>
         <translation>
             <numerusform>Удалить %n торрент из «%1» из списка?</numerusform>
@@ -41284,13 +41347,13 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>BitTorrent: %1</translation>
     </message>
     <message>
-        <location line="-723"/>
-        <location line="+650"/>
+        <location line="-748"/>
+        <location line="+675"/>
         <source>Remove Torrents</source>
         <translation>Удалить торренты</translation>
     </message>
     <message>
-        <location line="-648"/>
+        <location line="-673"/>
         <source>Remove &quot;%1&quot; from the list?</source>
         <translation>Удалить «%1» из списка?</translation>
     </message>
@@ -41305,17 +41368,17 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+649"/>
+        <location line="+674"/>
         <source>Also delete the downloaded files</source>
         <translation>Также удалить загруженные файлы</translation>
     </message>
     <message>
-        <location line="-610"/>
+        <location line="-625"/>
         <source>Saved on the core&apos;s machine: %1</source>
         <translation>Сохранено на компьютере ядра: %1</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+71"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Предпросмотр недоступен — веб-сервер не запущен или не получен токен потока.</translation>
     </message>
@@ -41413,7 +41476,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Сохранено: %1</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+207"/>
         <source>Asking the core for the BitTorrent state…</source>
         <translation>Запрос состояния BitTorrent у ядра…</translation>
     </message>
@@ -41522,7 +41585,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Авто</translation>
     </message>
     <message>
-        <location line="-1934"/>
+        <location line="-1946"/>
         <source>Pause</source>
         <translation>Пауза</translation>
     </message>
@@ -41538,12 +41601,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+5"/>
-        <location line="+1666"/>
+        <location line="+1678"/>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
     <message>
-        <location line="-1660"/>
+        <location line="-1672"/>
         <location line="+853"/>
         <source>Open File</source>
         <translation>Открыть файл</translation>
@@ -41551,12 +41614,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     <message>
         <location line="-842"/>
         <location line="+916"/>
-        <location line="+1762"/>
+        <location line="+1776"/>
         <source>Preview</source>
         <translation>Предпросмотр</translation>
     </message>
     <message>
-        <location line="-3585"/>
+        <location line="-3587"/>
         <location line="+262"/>
         <location line="+24"/>
         <source>Preview with</source>
@@ -41587,26 +41650,26 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+0"/>
-        <location line="+1863"/>
+        <location line="+1851"/>
         <location line="+1"/>
         <location line="+10"/>
         <source>Import parts to file...</source>
         <translation>Импортировать части в файл...</translation>
     </message>
     <message>
-        <location line="-1869"/>
+        <location line="-1857"/>
         <location line="+186"/>
         <location line="+21"/>
         <source>Mass Rename...</source>
         <translation>Массовое переименование...</translation>
     </message>
     <message>
-        <location line="+658"/>
+        <location line="+646"/>
         <source>Clear Completed</source>
         <translation>Очистить от завершённых</translation>
     </message>
     <message>
-        <location line="-815"/>
+        <location line="-803"/>
         <location line="+137"/>
         <location line="+20"/>
         <source>Source Handling</source>
@@ -41619,19 +41682,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1753"/>
-        <location line="+1637"/>
+        <location line="+1741"/>
+        <location line="+1651"/>
         <source>Source Limit...</source>
         <translation>Лимит источников...</translation>
     </message>
     <message>
-        <location line="-3387"/>
-        <location line="+3383"/>
+        <location line="-3389"/>
+        <location line="+3385"/>
         <source>Swap All A4AF Sources to This File</source>
         <translation>Переключить все источники A4AF на этот файл</translation>
     </message>
     <message>
-        <location line="-3381"/>
+        <location line="-3383"/>
         <source>cannot swap sources.</source>
         <translation>невозможно переключить источники.</translation>
     </message>
@@ -41654,12 +41717,12 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>eD2K ссылки...</translation>
     </message>
     <message>
-        <location line="+1752"/>
+        <location line="+1740"/>
         <source>Add Sources</source>
         <translation>Добавить источники</translation>
     </message>
     <message>
-        <location line="+1087"/>
+        <location line="+1101"/>
         <source>Copy File Name</source>
         <translation>Копировать имя файла</translation>
     </message>
@@ -41678,19 +41741,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation type="vanished">Наборы ed3k...</translation>
     </message>
     <message>
-        <location line="-3234"/>
+        <location line="-3236"/>
         <location line="+51"/>
         <location line="+50"/>
-        <location line="+773"/>
-        <location line="+1763"/>
+        <location line="+761"/>
+        <location line="+1775"/>
         <location line="+18"/>
         <location line="+118"/>
-        <location line="+108"/>
+        <location line="+110"/>
         <source>Find...</source>
         <translation>Найти...</translation>
     </message>
     <message>
-        <location line="-2871"/>
+        <location line="-2873"/>
         <location line="+44"/>
         <location line="+10"/>
         <location line="+11"/>
@@ -41744,7 +41807,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Клиенты по сетям. Узлы ed3k файла, объединённого с загрузкой торрента или Usenet, также перечислены там.</translation>
     </message>
     <message>
-        <location line="+349"/>
+        <location line="+337"/>
         <source>Clients on queue:   0</source>
         <translation>Клиентов в очереди:   0</translation>
     </message>
@@ -41754,19 +41817,19 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     </message>
     <message>
         <location line="+32"/>
-        <location line="+1659"/>
+        <location line="+1671"/>
         <source>Priority</source>
         <translation>Приоритет</translation>
     </message>
     <message>
         <location line="-2555"/>
         <location line="+338"/>
-        <location line="+588"/>
+        <location line="+576"/>
         <source>Open Folder</source>
         <translation>Открыть папку</translation>
     </message>
     <message>
-        <location line="-981"/>
+        <location line="-969"/>
         <location line="+340"/>
         <location line="+52"/>
         <location line="+2234"/>
@@ -41791,34 +41854,34 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
     <message>
         <location line="-2573"/>
         <location line="+285"/>
-        <location line="+3301"/>
+        <location line="+3303"/>
         <source>&amp;Open File</source>
         <translation>&amp;Открыть файл</translation>
     </message>
     <message>
-        <location line="-3571"/>
+        <location line="-3573"/>
         <location line="+2"/>
         <location line="+268"/>
         <location line="+35"/>
         <location line="+4"/>
-        <location line="+3258"/>
+        <location line="+3260"/>
         <source>Pre&amp;view</source>
         <translation>Пред&amp;просмотр</translation>
     </message>
     <message>
-        <location line="-3520"/>
+        <location line="-3522"/>
         <location line="+222"/>
         <location line="+52"/>
-        <location line="+766"/>
-        <location line="+1781"/>
+        <location line="+754"/>
+        <location line="+1793"/>
         <location line="+19"/>
-        <location line="+143"/>
+        <location line="+145"/>
         <location line="+16"/>
         <source>&amp;Details...</source>
         <translation>&amp;Детали...</translation>
     </message>
     <message>
-        <location line="-2989"/>
+        <location line="-2991"/>
         <location line="+212"/>
         <location line="+2738"/>
         <source>Why Is This Slow?</source>
@@ -41873,7 +41936,7 @@ Leave all unchecked for a private torrent; use the private tracker&apos;s URL be
         <translation>Показывать здесь также торренты, загрузки Usenet и файлообменников. Они остаются в своих окнах и идут как прежде.</translation>
     </message>
     <message>
-        <location line="+454"/>
+        <location line="+442"/>
         <source>Details</source>
         <translation>Детали</translation>
     </message>
@@ -41967,18 +42030,18 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     <message>
         <location line="+224"/>
         <location line="+24"/>
-        <location line="+1759"/>
+        <location line="+1773"/>
         <source>Preview not available — web server is not running or stream token not received.</source>
         <translation>Предпросмотр недоступен — веб-сервер не запущен или не получен токен потока.</translation>
     </message>
     <message>
-        <location line="-1767"/>
-        <location line="+1761"/>
+        <location line="-1781"/>
+        <location line="+1775"/>
         <source>Failed to execute: %1 %2</source>
         <translation>Не удалось выполнить: %1 %2</translation>
     </message>
     <message>
-        <location line="-1697"/>
+        <location line="-1711"/>
         <source>Please enter the new source limit for the selected file(s)!
 (set to 0 to use global setting)</source>
         <translation>Введите новый лимит источников для выбранных файлов!
@@ -42005,12 +42068,12 @@ The sources then see this node&apos;s address; queue places are lost.</source>
     </message>
     <message>
         <location line="+88"/>
-        <location line="+1588"/>
+        <location line="+1602"/>
         <source>Open File not available — web server is not running or stream token not received.</source>
         <translation>Открытие файла недоступно — веб-сервер не запущен или не получен токен потока.</translation>
     </message>
     <message>
-        <location line="-1179"/>
+        <location line="-1181"/>
         <source>Uploading</source>
         <translation>Отдача</translation>
     </message>
@@ -42104,19 +42167,19 @@ With no reachable client waiting, the speed depends only on what the clients alr
     </message>
     <message>
         <location line="+52"/>
-        <location line="+148"/>
+        <location line="+150"/>
         <source>&amp;Add To Friends</source>
         <translation>&amp;Добавить в друзья</translation>
     </message>
     <message>
-        <location line="-124"/>
-        <location line="+149"/>
+        <location line="-126"/>
+        <location line="+151"/>
         <source>Send &amp;Message</source>
         <translation>Отправить &amp;сообщение</translation>
     </message>
     <message>
-        <location line="-138"/>
-        <location line="+145"/>
+        <location line="-140"/>
+        <location line="+147"/>
         <source>&amp;View Shared Files</source>
         <translation>&amp;Просмотреть файлы обмена</translation>
     </message>
@@ -42140,9 +42203,9 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation>Копировать ссылку на папку ed3k</translation>
     </message>
     <message>
-        <location line="-2402"/>
-        <location line="+1782"/>
-        <location line="+161"/>
+        <location line="-2416"/>
+        <location line="+1794"/>
+        <location line="+163"/>
         <source>Copy ed3k Node ID</source>
         <translation>Копировать Node ID ed3k</translation>
     </message>
@@ -42159,18 +42222,18 @@ With no reachable client waiting, the speed depends only on what the clients alr
         <translation type="vanished">Просмотреть файлы обмена</translation>
     </message>
     <message>
-        <location line="-86"/>
-        <location line="+139"/>
+        <location line="-88"/>
+        <location line="+141"/>
         <source>cannot view shared files.</source>
         <translation>невозможно просмотреть файлы обмена.</translation>
     </message>
     <message>
-        <location line="-126"/>
+        <location line="-128"/>
         <source>Unban</source>
         <translation>Разбанить</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+65"/>
         <source>Copy URL</source>
         <translation>Копировать URL</translation>
     </message>

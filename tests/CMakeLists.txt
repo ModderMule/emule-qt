@@ -1297,6 +1297,7 @@ if(EMULE_BITTORRENT)
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentListModel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/FileTypeIcons.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentListsPane.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentFilesView.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/ClientIcons.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentFileTree.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/TorrentPieceGrid.cpp"

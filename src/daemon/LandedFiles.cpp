@@ -1,7 +1,5 @@
 #include "LandedFiles.h"
 
-#include "utils/HeapEstimate.h"
-
 #include "files/SharedFileList.h"
 #include "utils/BackgroundFileWriter.h"
 
@@ -131,10 +129,12 @@ bool LandedFiles::setBlocking(bool on)
 
 std::size_t LandedFiles::memoryBytes() const
 {
-    std::size_t n = HeapEstimate::table(m_keys) + std::size_t(m_paths.capacity()) * sizeof(QByteArray);
-    for (const QByteArray& p : m_paths)
-        n += HeapEstimate::of(p);
-    return n;
+    return m_memory.get([this] {
+        std::size_t n = HeapEstimate::table(m_keys) + std::size_t(m_paths.capacity()) * sizeof(QByteArray);
+        for (const QByteArray& p : m_paths)
+            n += HeapEstimate::of(p);
+        return n;
+    });
 }
 
 // ---------------------------------------------------------------------------

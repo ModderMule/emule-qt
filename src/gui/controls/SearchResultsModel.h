@@ -5,7 +5,8 @@
 ///
 /// Top-level rows are files. A file found under more than one name has one child
 /// row per name, as MFC's list does (srchybrid/SearchListCtrl.cpp:1151-1210).
-/// Usenet PAR2 rows are shown as children of their release's main row, rows of the same
+/// Usenet PAR2 rows are shown as children of their release's main row, a torrent's files as
+/// children of the torrent ("Show more controls"), rows of the same
 /// file on another network as children of the row they are merged into: both after the
 /// names (the proxy hides their own top-level row).
 
@@ -204,7 +205,7 @@ public:
     static constexpr int ChildRole = Qt::UserRole + 1;
     /// True on a file MFC sorts to the bottom: spam, with the spam filter on.
     static constexpr int SpamRole  = Qt::UserRole + 2;
-    /// What the filter box matches: the cell's text, of an icon column its names.
+    /// What the filter box matches: the cell's text.
     static constexpr int FilterRole = Qt::UserRole + 3;
 
     enum Column {
@@ -227,7 +228,7 @@ public:
         ColFolder,
         ColAichHash,
         ColLocalFolder,  ///< not MFC: our copy's folder, ext controls only (#114)
-        ColNetworks,     ///< not MFC: what found the file, icons
+        ColNetworks,     ///< not MFC: what found the file, by name
         ColCount
     };
 
@@ -308,10 +309,13 @@ public:
     /// Nobody has the file whole, on none of the networks merged into the row either.
     [[nodiscard]] bool knownIncomplete(const SearchResultRow& r) const;
 
-    /// A Usenet PAR2 row shown as a child of its release's main row: left out of the top level.
-    [[nodiscard]] bool isGroupedPar(int row) const;
-    /// PAR2 rows shown under other rows.
-    [[nodiscard]] int groupedParCount() const { return static_cast<int>(m_linkOwner.size()) - mergedTwinCount(); }
+    /// A Usenet PAR2 row or a torrent's file row (isGroupedTorrentFile) shown as a child of its
+    /// release's main row: left out of the top level.
+    [[nodiscard]] bool isGroupedRow(int row) const;
+    /// "Show more controls": a torrent's file row shown under the torrent.
+    [[nodiscard]] bool isGroupedTorrentFile(int row) const;
+    /// PAR2 and torrent file rows shown under other rows.
+    [[nodiscard]] int groupedRowCount() const { return static_cast<int>(m_linkOwner.size()) - mergedTwinCount(); }
     /// Top-level row of the PAR2 or merged file a child index shows; -1 for any other index.
     [[nodiscard]] int linkedChildSourceRow(const QModelIndex& index) const;
     /// Top-level rows of the PAR2 or merged files shown under @p row.
@@ -326,7 +330,7 @@ public:
     void setFeedLookup(FeedLookup lookup);
 
 signals:
-    /// isMergedTwin / isGroupedPar changed: the proxy filters again.
+    /// isMergedTwin / isGroupedRow changed: the proxy filters again.
     void linksChanged();
 
 private:
@@ -344,7 +348,6 @@ private:
     void updateTwins();
     /// "Ed2k Server, Ed2k Global": the search methods that find such a row, merged twins included.
     [[nodiscard]] QString networksText(const SearchResultRow& r) const;
-    [[nodiscard]] QList<TransferNet> networksOf(const SearchResultRow& r) const;
     [[nodiscard]] QString twinsTooltip(const SearchResultRow& r) const;
     /// "eD2K: 5 sources", one line per network of a merged row; empty for others.
     [[nodiscard]] QString countsTooltip(const SearchResultRow& r) const;
@@ -355,7 +358,9 @@ private:
     using LinkGroups = QHash<quintptr, QList<quintptr>>;
     /// PAR2 rows by the uid of their release's main row.
     [[nodiscard]] LinkGroups parGroups() const;
-    /// Twins and PAR2 rows under their owners; child rows inserted/removed.
+    /// Torrent file rows by the uid of their torrent's row, with "Show more controls" on.
+    [[nodiscard]] LinkGroups torrentGroups() const;
+    /// Twins, PAR2 and torrent file rows under their owners; child rows inserted/removed.
     void updateLinks();
     /// Child row of linked row @p uid under its owner (names come first); invalid if not linked.
     [[nodiscard]] QModelIndex linkChildIndex(quintptr uid, int column) const;
@@ -373,7 +378,7 @@ private:
     /// eD2K / ed3k row uid → uids of the rows merged into it; the merged rows themselves
     LinkGroups m_twins;
     QSet<quintptr> m_merged;
-    /// owner uid → its PAR2 or merged rows' uids (child rows after the names); their uid → owner uid
+    /// owner uid → its PAR2, torrent file or merged rows' uids (child rows after the names); their uid → owner uid
     LinkGroups m_links;
     QHash<quintptr, quintptr> m_linkOwner;
 };

@@ -9,6 +9,7 @@
 /// so switching it off later covers earlier downloads too.
 
 #include "files/PathId.h"
+#include "utils/HeapEstimate.h"
 
 #include <QByteArray>
 #include <QList>
@@ -34,7 +35,7 @@ public:
     void rename(const QString& oldPath, const QString& newPath);
     [[nodiscard]] bool contains(const QString& filePath) const;
     [[nodiscard]] qsizetype size() const { return m_keys.size(); }
-    /// Estimate.
+    /// Estimate, at most a minute old.
     [[nodiscard]] std::size_t memoryBytes() const;
     /// Every landed path, oldest first. Made for the call: held as UTF-8.
     [[nodiscard]] QStringList paths() const;
@@ -59,6 +60,7 @@ private:
     QList<QByteArray> m_paths;   ///< as given, UTF-8, oldest first
     QSet<Key> m_keys;            ///< of each path
     bool m_blocking = false;
+    HeapEstimate::Cached m_memory;
 };
 
 } // namespace eMule

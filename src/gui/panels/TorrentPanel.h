@@ -138,6 +138,8 @@ private:
     void sendForSelection(Ipc::IpcMsgType type);
     void onRemove();
     void onOpenFolder();
+    /// @p folder of torrent @p id below its save path; empty: the torrent's own
+    void openFolderOf(const QString& id, const QString& folder);
     /// Preview: the selected file, or the torrent's largest playable one (else its largest).
     void onPreview();
     /// Stream one file to PreviewApps.dat's player or the default one; an archive: its contents.

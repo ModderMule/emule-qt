@@ -205,6 +205,9 @@ public:
     [[nodiscard]] const TorrentFileRow* fileAt(const QModelIndex& index) const;
     /// File indices of a child @p index: the file, or every file in the folder.
     [[nodiscard]] QList<int> filesUnder(const QModelIndex& index) const;
+    /// Folder of a child @p index below the save path, '/' separated: a file's own, a folder
+    /// itself. Empty for a torrent and for a file right in the save path.
+    [[nodiscard]] QString folderOf(const QModelIndex& index) const;
     /// Whether the files of @p id were loaded (expanded once).
     [[nodiscard]] bool hasFiles(const QString& id) const;
 

@@ -331,6 +331,8 @@ public:
     void setShareRoomMsForTests(qint64 ms) { m_shareRoomMs = ms; }
     void setTrafficTtlForTests(qint64 ms) { m_trafficTtlMs = ms; }
     void setStorageCheckMsForTests(qint64 ms) { m_storage.setIntervalForTests(ms); }
+    /// Tests: the part files' writer, to hold it up.
+    [[nodiscard]] BlockFileWriter& writerForTests() { return *m_writer; }
 
     /// Ed3kShared shares @p root now (eMule's share list hashed the file): it serves it from
     /// here on, the join lets go without closing it. Like Ed3kDownloads::releaseShare.
@@ -975,7 +977,7 @@ private:
     bool afterWrites(Entry& e, std::function<void(Entry&)> next);
     /// dropWrites() + the item's file removed on the writer thread, then @p rmdirs if empty.
     void removeFile(Entry& e, QStringList rmdirs = {});
-    /// The writes of @p e lag the disk: feeds wait.
+    /// The writes of @p e, or all to its drive (writeBacklogMB), lag the disk: feeds wait.
     [[nodiscard]] bool writesBehind(const Entry& e) const;
     [[nodiscard]] bool writesBehind(const Download& d) const override;
     void checkComplete(Entry& e);

@@ -137,10 +137,18 @@ int SearchResultsProxy::hiddenCount() const
 {
     if (!sourceModel())
         return 0;
-    // torrent rows shown in their eD2K row, PAR2 rows under their main row: not hidden
+    // torrent rows shown in their eD2K row, PAR2 and torrent file rows under their main row: not hidden
     const auto* results = qobject_cast<const SearchResultsModel*>(sourceModel());
-    return sourceModel()->rowCount() - rowCount()
-        - (results ? results->mergedTwinCount() + results->groupedParCount() : 0);
+    int hidden = sourceModel()->rowCount() - rowCount();
+    if (!results)
+        return hidden;
+    hidden -= results->mergedTwinCount() + results->groupedRowCount();
+    // but a torrent's file left out under its torrent is
+    if (hidesRelated())
+        for (int r = 0, n = results->resultCount(); r < n; ++r)
+            if (results->isGroupedTorrentFile(r) && isRelatedContent(*results->resultAt(r)))
+                ++hidden;
+    return hidden;
 }
 
 bool SearchResultsProxy::filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const
@@ -150,9 +158,13 @@ bool SearchResultsProxy::filterAcceptsRow(int sourceRow, const QModelIndex& sour
         const auto* results = qobject_cast<const SearchResultsModel*>(sourceModel());
         const int linked = results ? results->linkedChildSourceRow(results->index(sourceRow, 0, sourceParent)) : -1;
         const SearchResultRow* row = linked >= 0 ? results->resultAt(linked) : nullptr;
-        return !row || networkShown(*row);
+        if (!row)
+            return true;
+        if (results->isGroupedTorrentFile(linked) && hidesRelated() && isRelatedContent(*row))
+            return false;
+        return networkShown(*row);
     }
-    return accepts(sourceRow, m_filter.hideRelatedContent && !m_relatedFallback);
+    return accepts(sourceRow, hidesRelated());
 }
 
 bool SearchResultsProxy::lessThan(const QModelIndex& left, const QModelIndex& right) const
@@ -160,7 +172,7 @@ bool SearchResultsProxy::lessThan(const QModelIndex& left, const QModelIndex& ri
     if (!qobject_cast<const SearchResultsModel*>(sourceModel()))
         return SortValueProxy::lessThan(left, right);
 
-    // PAR2 rows under their main row, merged rows under theirs: by name, the index file first
+    // PAR2 and torrent file rows under their main row, merged rows under theirs: by name, the index file first
     const bool leftName = left.data(SearchResultsModel::ChildRole).toBool();
     const bool rightName = right.data(SearchResultsModel::ChildRole).toBool();
     if (left.parent().isValid() && leftName != rightName)   // name rows before them, either direction
@@ -207,7 +219,7 @@ bool SearchResultsProxy::accepts(int sourceRow, bool hideRelated) const
     const SearchResultRow* row = model ? model->resultAt(sourceRow) : nullptr;
     if (!row)
         return true;
-    if (model->isMergedTwin(sourceRow) || model->isGroupedPar(sourceRow))
+    if (model->isMergedTwin(sourceRow) || model->isGroupedRow(sourceRow))
         return false;
 
     // a merged torrent's seeders count: its own row is not listed
@@ -217,15 +229,18 @@ bool SearchResultsProxy::accepts(int sourceRow, bool hideRelated) const
     // a release's file without the keywords: listed only for its release's name.
     // Release rows always stay, even when only one keyword matched (catalogue ORs);
     // the user opens Details on one to browse its files and see the match.
-    if (hideRelated && !m_keywords.isEmpty() && row->isMetaFileRow()) {
-        const QString name = foldForMatch(row->fileName);
-        for (const QString& kw : m_keywords) {
-            if (!name.contains(kw))
-                return false;
-        }
-    }
+    if (hideRelated && isRelatedContent(*row))
+        return false;
 
     return networkShown(*row);
+}
+
+bool SearchResultsProxy::isRelatedContent(const SearchResultRow& row) const
+{
+    if (m_keywords.isEmpty() || !row.isMetaFileRow())
+        return false;
+    const QString name = foldForMatch(row.fileName);
+    return !std::ranges::all_of(m_keywords, [&name](const QString& kw) { return name.contains(kw); });
 }
 
 bool SearchResultsProxy::networkShown(const SearchResultRow& row) const
@@ -252,9 +267,9 @@ bool SearchResultsProxy::matchesTokens(int sourceRow) const
     };
     if (matches(sourceRow))
         return true;
-    // a row merged into it is listed nowhere else
+    // a row merged into it, or a torrent's file, is listed nowhere else
     return results && !results->isMergedTwin(sourceRow) && std::ranges::any_of(results->linkedRows(sourceRow), [&](int row) {
-        return results->isMergedTwin(row) && matches(row);
+        return (results->isMergedTwin(row) || results->isGroupedTorrentFile(row)) && matches(row);
     });
 }
 

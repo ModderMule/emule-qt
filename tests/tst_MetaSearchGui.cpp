@@ -33,6 +33,7 @@
 #include <QTest>
 #include <QTreeView>
 #include <QTreeWidget>
+#include <QScopeGuard>
 #include <QUrl>
 
 using namespace eMule;
@@ -96,6 +97,7 @@ private slots:
     void multiSelectionSurvivesReset();
     void networkFilterHidesForeignRows();
     void hideRelatedContentHidesOtherFiles();
+    void torrentFilesGoUnderTheirTorrent();
     void completeOnlyHidesIncompleteFiles();
     void ed2kAndTorrentRowsOfOneFileAreOneRow();
     void ed3kRowTakesTorrentAndEd2kTwins();
@@ -426,6 +428,62 @@ void tst_MetaSearchGui::hideRelatedContentHidesOtherFiles()
     files.setKeywords(SearchResultsProxy::keywordsOf(u"vmware fusion"_s));
     QVERIFY(!files.relatedFallback());
     QCOMPARE(files.rowCount(), 1);
+}
+
+void tst_MetaSearchGui::torrentFilesGoUnderTheirTorrent()
+{
+    using namespace Qt::StringLiterals;
+    const auto off = qScopeGuard([] { thePrefs.setShowExtControls(false); });
+    const auto bt = [](const QString& name, const QString& index, const QString& release) {
+        SearchResultRow r = row(name, 1);
+        r.hash = u"ED2B0111"_s + index + release;
+        r.fileSize = 1000 + name.size();
+        return r;
+    };
+    const QString relA = u"AAAAAAAAAAAAAAAAAAAA"_s;
+    const QString relB = u"BBBBBBBBBBBBBBBBBBBB"_s;
+    SearchResultsModel model;
+    model.setResults({bt(u"VMware Fusion Pro"_s, u"FFFF"_s, relA), bt(u"VMware-Fusion.dmg"_s, u"0000"_s, relA),
+                      bt(u"Keygen.zip"_s, u"0100"_s, relA),
+                      bt(u"vmware fusion lone.iso"_s, u"0000"_s, relB)});   // its torrent is not in the answer
+    SearchResultsProxy proxy;
+    proxy.setSourceModel(&model);
+    proxy.setKeywords(SearchResultsProxy::keywordsOf(u"vmware fusion"_s));
+    proxy.setNetworkFilter(SearchResultsProxy::NetworkFilter{.hideRelatedContent = true});
+
+    // "Show more controls" off: flat
+    thePrefs.setShowExtControls(false);
+    model.refreshMerged();
+    QCOMPARE(model.groupedRowCount(), 0);
+    QCOMPARE(proxy.rowCount(), 3);
+    QCOMPARE(proxy.hiddenCount(), 1);
+
+    thePrefs.setShowExtControls(true);
+    model.refreshMerged();
+    QCOMPARE(model.linkedRows(0), (QList<int>{1, 2}));
+    QCOMPARE(proxy.rowCount(), 2);   // the torrent, the lone file
+    const QModelIndex torrent = proxy.mapFromSource(model.index(0, 0));
+    QCOMPARE(proxy.rowCount(torrent), 1);   // Keygen.zip has no keyword
+    QCOMPARE(proxy.index(0, 0, torrent).data().toString(), u"VMware-Fusion.dmg"_s);
+    QCOMPARE(proxy.hiddenCount(), 1);
+    QCOMPARE(model.linkedChildSourceRow(proxy.mapToSource(proxy.index(0, 0, torrent))), 1);
+
+    // the box off: every file the servers sent
+    proxy.setNetworkFilter({});
+    QCOMPARE(proxy.rowCount(proxy.mapFromSource(model.index(0, 0))), 2);
+    QCOMPARE(proxy.hiddenCount(), 0);
+
+    // the filter box finds a torrent by its file
+    proxy.setTextFilter({u"keygen"_s}, SearchResultsModel::ColFileName);
+    QCOMPARE(proxy.rowCount(), 1);
+    QCOMPARE(proxy.index(0, 0).data().toString(), u"VMware Fusion Pro"_s);
+    proxy.setTextFilter({}, SearchResultsModel::ColFileName);
+
+    // and flat again
+    thePrefs.setShowExtControls(false);
+    model.refreshMerged();
+    QCOMPARE(proxy.rowCount(), 4);
+    QCOMPARE(model.rowCount(model.index(0, 0)), 0);
 }
 
 void tst_MetaSearchGui::completeOnlyHidesIncompleteFiles()
@@ -1066,7 +1124,9 @@ void tst_MetaSearchGui::networksColumnNamesWhatFoundARow()
     QStringList shown;
     for (int i = 0; i < model.rowCount(); ++i)
         shown << model.index(i, SearchResultsModel::ColNetworks).data(SearchResultsModel::FilterRole).toString();
-    QVERIFY(model.index(0, SearchResultsModel::ColNetworks).data().isNull());   // icons
+    // names in the cell, no icons
+    QCOMPARE(model.index(0, SearchResultsModel::ColNetworks).data().toString(), shown.first());
+    QVERIFY(!model.index(0, SearchResultsModel::ColNetworks).data(Qt::DecorationRole).isValid());
     QCOMPARE(shown, (QStringList{QStringLiteral("Ed2k Server, Ed2k Global"), QStringLiteral("Kad Network"),
                                  QStringLiteral("Kad (Server)"), QStringLiteral("Torrent (Server)"),
                                  QStringLiteral("Usenet (Server)"), QStringLiteral("Web (Server)"),
@@ -1138,7 +1198,7 @@ void tst_MetaSearchGui::usenetParRowsGoUnderTheirFile()
     SearchResultsProxy proxy;
     proxy.setSourceModel(&model);
 
-    QCOMPARE(model.groupedParCount(), 4);
+    QCOMPARE(model.groupedRowCount(), 4);
     QCOMPARE(proxy.rowCount(), 3);   // Movie.mkv, Other.par2, eD2K.par2
     QCOMPARE(proxy.hiddenCount(), 0);
     const QModelIndex movie = model.index(0, 0);
@@ -1169,7 +1229,7 @@ void tst_MetaSearchGui::usenetParRowsGoUnderTheirFile()
 
     // the main file leaves: its PAR2 rows go under the next owner, the index PAR2
     model.removeRow(0);
-    QCOMPARE(model.groupedParCount(), 3);
+    QCOMPARE(model.groupedRowCount(), 3);
     QCOMPARE(model.resultAt(0)->fileName, QStringLiteral("Movie.par2"));
     QCOMPARE(model.rowCount(model.index(0, 0)), 2);
     QCOMPARE(proxy.rowCount(), 3);

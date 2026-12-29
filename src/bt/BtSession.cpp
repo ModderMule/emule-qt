@@ -448,6 +448,11 @@ void forwardAlert(const lt::alert* a)
         || lt::alert_cast<lt::dht_stats_alert>(a) || lt::alert_cast<lt::dht_get_peers_alert>(a)
         || lt::alert_cast<lt::dht_announce_alert>(a))
         return;
+    // answers to our own polls (Files, Peers, Trackers lists): no news in them
+    if (lt::alert_cast<lt::peer_info_alert>(a) || lt::alert_cast<lt::file_progress_alert>(a)
+        || lt::alert_cast<lt::piece_availability_alert>(a) || lt::alert_cast<lt::tracker_list_alert>(a)
+        || lt::alert_cast<lt::file_priorities_alert>(a) || lt::alert_cast<lt::file_status_alert>(a))
+        return;
     // the answer of only_if_modified when nothing changed: every few minutes per torrent
     if (const auto* sf = lt::alert_cast<lt::save_resume_data_failed_alert>(a); sf && sf->error == lt::errors::resume_data_not_modified)
         return;
@@ -486,7 +491,7 @@ void forwardAlert(const lt::alert* a)
             logTorrentDebug(line);
     } else if (cat & (lt::alert_category::error | lt::alert_category::performance_warning))
         logTorrentWarning(line);
-    // file_progress: one line per completed file, and the answers to post_file_progress
+    // file_progress: one line per completed file
     else if (cat & (lt::alert_category::dht | lt::alert_category::ip_block | lt::alert_category::file_progress))
         logTorrentDebug(line);
     else
@@ -3915,9 +3920,8 @@ void BtSession::drainAlerts()
                 d->finishDownload.insert(id);
                 if (BtCounters* c = Impl::counters())
                     ++c->torrentsCompleted;
+                logInfo(QStringLiteral("BitTorrent: finished downloading %1").arg(it->second.name));
             }
-            if (download)
-                logInfo(QStringLiteral("BitTorrent: %1").arg(message(tf)));
             d->saveResume(tf->handle);
             // the last blocks may still be in the disk cache: announced once on disk
             if (download) {

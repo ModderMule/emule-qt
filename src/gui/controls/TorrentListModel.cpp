@@ -548,6 +548,22 @@ QList<int> TorrentListModel::filesUnder(const QModelIndex& index) const
     return out;
 }
 
+QString TorrentListModel::folderOf(const QModelIndex& index) const
+{
+    if (const TorrentFileRow* file = fileAt(index))
+        return file->path.left(std::max<qsizetype>(0, file->path.lastIndexOf(u'/')));
+    const int node = nodeOf(index);
+    if (node < 0)
+        return {};
+    // the tree leaves the common root out
+    const FileSet* set = fileSetOf(index);
+    QStringList paths;
+    paths.reserve(qsizetype(set->files.size()));
+    for (const TorrentFileRow& f : set->files)
+        paths.append(f.path);
+    return paths.value(0).left(commonRootLength(paths)) + set->tree.nodes.at(node).path;
+}
+
 bool TorrentListModel::hasFiles(const QString& id) const
 {
     const int row = rowOf(id);

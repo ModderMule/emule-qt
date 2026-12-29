@@ -379,6 +379,9 @@
     <ClCompile Include="controls\TorrentFilterProxy.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="controls\TorrentFilesView.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="controls\TorrentListsPane.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1375,6 +1378,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\TorrentFilterProxy.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="controls\TorrentFilesView.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="controls\TorrentListsPane.h">

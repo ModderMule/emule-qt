@@ -287,6 +287,7 @@ struct Ed3kHosterPrefs {
     int accountCheckHours = 3;     ///< YAML only: logins (traffic left) of hosters with active downloads checked again; 0: never
     int maxItems = 50000;          ///< YAML only: hoster items (one per link, finished ones too) at most; more links are refused
     int maxSharedLinkFiles = 20000; ///< YAML only: finished files whose hoster links are handed out at most; the rest wait for room. Next node start
+    int writeBacklogMB = 64;       ///< YAML only: MiB waiting for one drive, all hoster downloads to it together, before they wait; 0: only the limit per file
     QString sharedPluginDir;       ///< YAML only: resolver plugins, updates, Java once for several instances; empty: per instance
     bool autoUpdate = true;        ///< ed3kHosterAutoUpdate: fetch newer resolver.zip from the update manifest
     int autoUpdateHours = 24;      ///< YAML only: manifest check interval

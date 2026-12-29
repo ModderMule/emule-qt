@@ -5,6 +5,7 @@
 #include "dialogs/TorrentDetailsDialog.h"
 
 #include "app/IpcClient.h"
+#include "controls/TorrentFilesView.h"
 #include "controls/TorrentListModel.h"
 #include "controls/TorrentOptionsForm.h"
 #include "controls/TorrentPieceGrid.h"
@@ -130,6 +131,15 @@ TorrentDetailsDialog::TorrentDetailsDialog(IpcClient* ipc, const TorrentListMode
     m_tabs->insertTab(TabInfo, buildInfoTab(), menuIcon("FileInfo.ico"), tr("Info"));
     m_tabs->insertTab(TabActivity, buildActivityTab(), menuIcon("Statistics.ico"), tr("Activity"));
     m_tabs->insertTab(TabOptions, buildOptionsTab(), menuIcon("Preferences.ico"), tr("Options"));
+    m_files = new TorrentFilesView(QStringLiteral("torrentDetailsFiles"), m_tabs);
+    m_files->setIpcClient(m_ipc);
+    connect(m_files, &TorrentFilesView::changed, this, [this] {
+        poll();
+        emit filesChanged();
+    });
+    connect(m_files, &TorrentFilesView::previewRequested, this, &TorrentDetailsDialog::previewRequested);
+    connect(m_files, &TorrentFilesView::openFolderRequested, this, &TorrentDetailsDialog::openFolderRequested);
+    m_tabs->insertTab(TabFiles, m_files, menuIcon("FileInfo.ico"), tr("Files"));
     // what its archives hold, from ed3k; looked up when opened (no extraction for torrents)
     m_archive = new ArchiveContentsView(m_tabs, false);
     m_tabs->insertTab(TabArchive, m_archive, menuIcon("FileInfo.ico"), tr("Archive"));
@@ -185,6 +195,8 @@ void TorrentDetailsDialog::setTorrentId(const QString& id)
             QTimer::singleShot(0, m_archive, &ArchiveContentsView::ensureLookup);
     }
     if (id != m_id) {
+        m_files->setTorrentId(id);
+        m_tabs->setTabText(TabFiles, tr("Files"));
         m_preview->setSubject(id);
         m_media->setSubject(id);
         if (m_tabs->currentIndex() >= TabArchivePreview)
@@ -212,11 +224,16 @@ void TorrentDetailsDialog::setDetails(const QCborMap& details)
     if (!options.isEmpty())
         applyOptions(options);
 
+    const QCborArray files = details.value(QStringLiteral("files")).toArray();
+    m_files->applyFiles(files, !details.value(QStringLiteral("peers")).toArray().isEmpty(),
+                        details.value(QStringLiteral("paused")).toBool());
+    m_tabs->setTabText(TabFiles, tr("Files (%1)").arg(m_files->fileCount()));
+
     QList<std::pair<QString, int>> archives;
     QList<std::pair<QString, int>> media;
     int largest = -1;
     qint64 largestSize = -1;
-    for (const QCborValue& v : details.value(QStringLiteral("files")).toArray()) {
+    for (const QCborValue& v : files) {
         const QCborMap f = v.toMap();
         const QString path = f.value(QStringLiteral("path")).toString();
         const int index = int(f.value(QStringLiteral("index")).toInteger());
@@ -463,6 +480,7 @@ void TorrentDetailsDialog::poll()
         return;
     Ipc::IpcMessage msg(Ipc::IpcMsgType::GetTorrentDetails);
     msg.append(m_id);
+    msg.append(thePrefs.showExtControls());   // piece maps for the Files bars
     m_ipc->sendPoll(this, std::move(msg), [this, id = m_id](const Ipc::IpcMessage& resp) {
         if (!resp.isValid() || id != m_id)
             return;

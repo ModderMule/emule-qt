@@ -3907,6 +3907,58 @@ private slots:
             QCOMPARE(r.state(id), Ed3kHosterJoin::State::Paused);
     }
 
+    /// writeBacklogMB: what other downloads left waiting for a drive holds up the feeds to it,
+    /// not those to another drive
+    void writes_backlogPerDrive_data()
+    {
+        QTest::addColumn<bool>("sameDrive");
+        QTest::addColumn<int>("limit");
+        QTest::addColumn<bool>("waits");
+        QTest::newRow("same drive") << true << 1 << true;
+        QTest::newRow("another drive") << false << 1 << false;
+        QTest::newRow("same drive, no limit") << true << 0 << false;
+    }
+    void writes_backlogPerDrive()
+    {
+        QFETCH(bool, sameDrive);
+        QFETCH(int, limit);
+        QFETCH(bool, waits);
+        QSemaphore entered, gate;   // outlive the writer
+        Rig r;
+        r.prefs.writeBacklogMB = limit;
+        QVERIFY(r.start(true));
+        const QString stuck = r.tmp.filePath(QStringLiteral("stuck/other.part"));
+        BlockFileWriter& w = r.join->writerForTests();
+        w.setDriveResolver([stuck, sameDrive](const QString& path) {
+            return path == stuck && !sameDrive ? QStringLiteral("other") : QStringLiteral("main");
+        });
+        w.setBeforeWriteHook([&](const QString& path) {
+            if (path == stuck) {
+                entered.release();
+                gate.acquire();
+            }
+        });
+        const auto open = qScopeGuard([&gate] { gate.release(1000); });
+        w.write(stuck, 0, QByteArray(2 << 20, 's'), {});
+        QVERIFY(entered.tryAcquire(1, 5000));
+
+        const auto ids = r.join->addLinks(QStringLiteral("https://fake.example/backlog"));
+        QCOMPARE(ids.size(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(r.resolver.opens > 0, 20000);
+        if (waits) {
+            QTest::qWait(1500);
+            QCOMPARE(w.queuedBytes(), std::uint64_t(2 << 20));   // nothing of the download
+            QCOMPARE(r.join->item(ids[0])->done, std::uint64_t(0));
+        } else if (sameDrive) {
+            QTRY_VERIFY_WITH_TIMEOUT(w.queuedBytes() > std::uint64_t(2 << 20), 20000);
+        } else {
+            QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Complete, 60000);
+            QCOMPARE(w.queuedBytes(), std::uint64_t(2 << 20));   // the other drive still stands
+        }
+        gate.release(1000);
+        QTRY_COMPARE_WITH_TIMEOUT(r.state(ids[0]), Ed3kHosterJoin::State::Complete, 60000);
+    }
+
     /// maxPerHoster: off, a premium hoster first in the list takes every global slot (JD
     /// default); on, it takes that many and links of another hoster start too
     void streams_perHosterLimit()

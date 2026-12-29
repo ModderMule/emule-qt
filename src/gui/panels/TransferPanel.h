@@ -234,6 +234,8 @@ private:
     /// Several downloads in one sheet.
     void fetchAndShowFileDetails(const QStringList& hashes, FileDetailDialog::Tab tab);
     void fetchAndShowClientDetails(const QString& clientHash, DetailWalker walker = {});
+    /// A child row of a download (index of m_downloadModel): the client, or the diagnosis for a network or the lookup.
+    void showSourceDetails(const QModelIndex& srcIdx);
     void searchRelated(const QStringList& hashes, const QStringList& names);
     [[nodiscard]] QString saveDownloadSelection() const;
     [[nodiscard]] QStringList saveDownloadSelectionMulti() const;

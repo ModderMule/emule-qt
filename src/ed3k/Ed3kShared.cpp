@@ -68,6 +68,8 @@ constexpr int kAliasDrainMs = 20;
 constexpr qint64 kPruneEveryMs = 60 * 60 * 1000;
 /// the RAM check (a syscall) at most this often
 constexpr qint64 kLowRamCheckMs = 5000;
+/// low RAM ends this many % above the limit it began at: no back and forth around it
+constexpr int kLowRamLeaveMargin = 5;
 /// auto budget of the engine's block values: this share of RAM, within the bounds
 constexpr std::uint64_t kAutoHashRamPercent = 2;
 constexpr std::uint64_t kAutoHashRamMin = 64ull << 20;
@@ -1995,10 +1997,11 @@ bool Ed3kShared::lowRam()
         return m_lowRam;
     m_lowRamCheckedMs = now;
     const bool was = m_lowRam;
-    m_lowRam = systemMemoryLow(m_lowRamPercent);
+    const int leaveAt = std::min(m_lowRamPercent + kLowRamLeaveMargin, 99);
+    m_lowRam = systemMemoryLow(was ? std::max(leaveAt, m_lowRamPercent) : m_lowRamPercent);
     if (m_lowRam != was)
         logInfo(m_lowRam ? QStringLiteral("free RAM below %1 %: only block hashes in use kept in RAM").arg(m_lowRamPercent)
-                         : QStringLiteral("free RAM above %1 % again: block hashes kept in RAM within the budget").arg(m_lowRamPercent));
+                         : QStringLiteral("free RAM above %1 % again: block hashes kept in RAM within the budget").arg(leaveAt));
     return m_lowRam;
 }
 

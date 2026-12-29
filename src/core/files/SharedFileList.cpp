@@ -2670,10 +2670,20 @@ void SharedFileList::rescan(const QStringList& onlyDirs, RescanFollowUps follow)
         m_watcher->setRoots(watchRoots(roots));
 
     if (joined > 0 || relocated > 0 || !leaving.empty() || !toHash.empty())
+    {
+        // a few folders by name: a new folder tree can bring hundreds
+        constexpr qsizetype kNamed = 3;
+        QString in;
+        if (!full) {
+            in = QStringLiteral(" in ") + onlyDirs.first(std::min(kNamed, onlyDirs.size())).join(QStringLiteral(", "));
+            if (onlyDirs.size() > kNamed)
+                in += QStringLiteral(" and %1 more folder(s)").arg(onlyDirs.size() - kNamed);
+        }
         logInfo(QStringLiteral("Shared files%1: %2 joined, %3 left, %4 renamed, %5 to hash (%6 ms)")
-                    .arg(argStr(full ? QString() : QStringLiteral(" in ") + onlyDirs.join(QStringLiteral(", "))),
+                    .arg(argStr(in),
                          argStr(joined), argStr(leaving.size()), argStr(relocated), argStr(toHash.size()),
                          argStr(took.elapsed())));
+    }
     emit scanned(full);
 }
 

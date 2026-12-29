@@ -298,7 +298,7 @@ QCborMap SearchResultRow::fileRef() const
 SearchResultsModel::SearchResultsModel(QObject* parent)
     : QAbstractItemModel(parent)
 {
-    // a linked row (PAR2, merged) is also shown as a child: its child row changes along
+    // a linked row (PAR2, torrent file, merged) is also shown as a child: its child row changes along
     connect(this, &QAbstractItemModel::dataChanged, this,
             [this](const QModelIndex& topLeft, const QModelIndex& bottomRight, const QList<int>& roles) {
                 // and the row it is merged into: its counts include it
@@ -460,7 +460,7 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
     }
 
     if (role == FilterRole)
-        return index.column() == ColNetworks ? networksText(r) : data(index, Qt::DisplayRole);
+        return data(index, Qt::DisplayRole);
     if (role == ChildRole)
         return ref.child != nullptr;
     if (role == SpamRole)
@@ -500,7 +500,8 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         case ColFolder:       return r.directory;
         case ColAichHash:     return r.aichHash;
         case ColLocalFolder:  return r.localFolder;
-        default: break;   // ColNetworks: icons
+        case ColNetworks:     return networksText(r);
+        default: break;
         }
     }
 
@@ -508,8 +509,6 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
         return r.localFolder;
     if (role == Qt::ToolTipRole && index.column() == ColNetworks)
         return networksText(r);
-    if (role == Qt::DecorationRole && index.column() == ColNetworks)
-        return transferNetsIcon(networksOf(r));
     if (role == Qt::ToolTipRole && (index.column() == ColAvailability || index.column() == ColComplete))
         return countsTooltip(r);
     if (role == Qt::ToolTipRole && index.column() == ColKnown) {
@@ -995,10 +994,15 @@ bool SearchResultsModel::isMergedTwin(int row) const
     return row >= 0 && row < static_cast<int>(m_rows.size()) && m_merged.contains(m_rows[static_cast<size_t>(row)].uid);
 }
 
-bool SearchResultsModel::isGroupedPar(int row) const
+bool SearchResultsModel::isGroupedRow(int row) const
 {
     return row >= 0 && row < static_cast<int>(m_rows.size()) && !isMergedTwin(row)
         && m_linkOwner.contains(m_rows[static_cast<size_t>(row)].uid);
+}
+
+bool SearchResultsModel::isGroupedTorrentFile(int row) const
+{
+    return isGroupedRow(row) && m_rows[static_cast<size_t>(row)].isTorrent();
 }
 
 int SearchResultsModel::linkedChildSourceRow(const QModelIndex& index) const
@@ -1115,33 +1119,6 @@ QString SearchResultsModel::networksText(const SearchResultRow& r) const
     for (const SearchResultRow* twin : twinsOf(r))
         addRow(*twin);
     return names.join(QStringLiteral(", "));
-}
-
-QList<TransferNet> SearchResultsModel::networksOf(const SearchResultRow& r) const
-{
-    QList<TransferNet> nets;
-    const auto add = [&nets](TransferNet n) {
-        if (!nets.contains(n))
-            nets << n;
-    };
-    const auto addRow = [&add](const SearchResultRow& row) {
-        if (row.isEd3k())
-            return add(TransferNet::Ed3k);
-        if (row.isTorrent())
-            return add(TransferNet::Torrent);
-        if (row.isUsenet())
-            return add(TransferNet::Usenet);
-        if (row.isWeb() || row.isContainer())
-            return add(TransferNet::Web);
-        if (row.isKad || row.kadOrigin || (row.origins & SearchFile::OriginKad))
-            add(row.webOrigin ? TransferNet::Web : TransferNet::Kad);
-        if (!row.isKad || (row.origins & (SearchFile::OriginServer | SearchFile::OriginGlobal)))
-            add(TransferNet::Ed2k);
-    };
-    addRow(r);
-    for (const SearchResultRow* twin : twinsOf(r))
-        addRow(*twin);
-    return nets;
 }
 
 SearchSourceCounts SearchResultsModel::countsOf(const SearchResultRow& r) const
@@ -1311,10 +1288,33 @@ SearchResultsModel::LinkGroups SearchResultsModel::parGroups() const
     return groups;
 }
 
+SearchResultsModel::LinkGroups SearchResultsModel::torrentGroups() const
+{
+    LinkGroups groups;
+    if (!thePrefs.showExtControls())
+        return groups;
+    // a torrent merged into another row is no parent: one level only
+    QHash<QString, quintptr> torrents;   // release key → the torrent's own row
+    for (const SearchResultRow& r : m_rows)
+        if (r.isTorrent() && !r.isMetaFileRow() && !m_merged.contains(r.uid))
+            if (const QString key = r.metaReleaseKey(); !key.isEmpty())
+                torrents.insert(key, r.uid);
+    if (torrents.isEmpty())
+        return groups;
+    for (const SearchResultRow& r : m_rows) {
+        if (!r.isTorrent() || !r.isMetaFileRow() || m_merged.contains(r.uid))
+            continue;
+        if (const auto it = torrents.constFind(r.metaReleaseKey()); it != torrents.cend())
+            groups[it.value()].append(r.uid);
+    }
+    return groups;
+}
+
 void SearchResultsModel::updateLinks()
 {
-    // PAR2 owners are Usenet rows, twins' are eD2K or ed3k: never one row for both
+    // PAR2 owners are Usenet rows, files' are torrents, twins' are eD2K or ed3k: never one row for two
     LinkGroups groups = parGroups();
+    groups.insert(torrentGroups());
     groups.insert(m_twins);
 
     // owners gone with their rows: their child rows went with them

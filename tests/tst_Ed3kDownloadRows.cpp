@@ -394,7 +394,7 @@ void tst_Ed3kDownloadRows::infoRowsAreNoSources()
     QCOMPARE(net->datarate, 500);
     const auto lookup = downloadInfoRow({{QStringLiteral("info"), QStringLiteral("lookup")}, {QStringLiteral("searching"), true}});
     QVERIFY(lookup);
-    QVERIFY(lookup->info == SourceInfo::Lookup && !lookup->infoStatus.isEmpty());
+    QVERIFY(lookup->info == SourceInfo::Lookup && lookup->hasInsight() && !lookup->infoStatus.isEmpty());
     const auto dropped = downloadInfoRow({{QStringLiteral("info"), QStringLiteral("dropped")}, {QStringLiteral("candNet"), QStringLiteral("torrent")},
                                           {QStringLiteral("userName"), QStringLiteral("fake.mkv")}, {QStringLiteral("why"), 0}});
     QVERIFY(dropped);
@@ -402,7 +402,8 @@ void tst_Ed3kDownloadRows::infoRowsAreNoSources()
     // a source, or a kind of a newer core
     QVERIFY(!downloadInfoRow({{QStringLiteral("userName"), QStringLiteral("peer")}}));
     QVERIFY(!downloadInfoRow({{QStringLiteral("info"), QStringLiteral("later")}}));
-    QVERIFY(SourceRow{}.isClient());
+    QVERIFY(net->hasInsight() && !dropped->hasInsight());
+    QVERIFY(SourceRow{}.isClient() && !SourceRow{}.hasInsight());
 }
 
 // "Show all downloads": a job that keeps its own window, and one of a network in single mode

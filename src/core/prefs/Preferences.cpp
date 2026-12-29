@@ -7956,6 +7956,7 @@ bool Preferences::load(const QString& filePath)
                 h.accountCheckHours = std::clamp(ho["accountCheckHours"].as<int>(h.accountCheckHours), 0, 8760);
                 h.maxItems = std::clamp(ho["maxItems"].as<int>(h.maxItems), 1000, 1000000);
                 h.maxSharedLinkFiles = std::clamp(ho["maxSharedLinkFiles"].as<int>(h.maxSharedLinkFiles), 1000, 1000000);
+                h.writeBacklogMB = std::clamp(ho["writeBacklogMB"].as<int>(h.writeBacklogMB), 0, 4096);
                 h.hashSaveDelay = std::clamp(ho["hashSaveDelay"].as<int>(h.hashSaveDelay), 0, 86400);
                 h.sharedPluginDir = QString::fromStdString(ho["sharedPluginDir"].as<std::string>(h.sharedPluginDir.toStdString())).trimmed();
                 h.autoUpdate = ho["autoUpdate"].as<bool>(h.autoUpdate);
@@ -9735,6 +9736,7 @@ QByteArray Preferences::encode(const QString& filePath) const
         out << YAML::Key << "accountCheckHours" << YAML::Value << h.accountCheckHours;
         out << YAML::Key << "maxItems" << YAML::Value << h.maxItems;
         out << YAML::Key << "maxSharedLinkFiles" << YAML::Value << h.maxSharedLinkFiles;
+        out << YAML::Key << "writeBacklogMB" << YAML::Value << h.writeBacklogMB;
         out << YAML::Key << "hashSaveDelay" << YAML::Value << h.hashSaveDelay;
         out << YAML::Key << "sharedPluginDir" << YAML::Value << h.sharedPluginDir.toStdString();
         out << YAML::Key << "autoUpdate" << YAML::Value << h.autoUpdate;

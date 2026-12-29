@@ -72,6 +72,10 @@ protected:
 
 private:
     [[nodiscard]] bool accepts(int sourceRow, bool hideRelated) const;
+    /// "Hide related folder content" is in effect
+    [[nodiscard]] bool hidesRelated() const { return m_filter.hideRelatedContent && !m_relatedFallback; }
+    /// A release's file without the search's keywords in its name
+    [[nodiscard]] bool isRelatedContent(const SearchResultRow& row) const;
     /// The "show" box of the network of @p row
     [[nodiscard]] bool networkShown(const SearchResultRow& row) const;
     /// the filter box, also on the rows merged into this one

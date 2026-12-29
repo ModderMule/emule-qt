@@ -34,6 +34,7 @@ if(NOT EMULE_BITTORRENT)
     set(_emule_bt_gui_files
         "panels/TorrentPanel"
         "controls/TorrentFilterProxy"
+        "controls/TorrentFilesView"
         "controls/TorrentListsPane"
         "controls/TorrentPieceGrid"
         "controls/TorrentOptionsForm"

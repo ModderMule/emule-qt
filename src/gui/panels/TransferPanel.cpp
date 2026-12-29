@@ -1221,16 +1221,9 @@ QWidget* TransferPanel::createDownloadsSection()
         if (!proxyIdx.isValid())
             return;
 
-        // If this is a source (child) row, open client details
+        // a source (child) row: its details
         if (isSourceIndex(proxyIdx)) {
-            const QModelIndex catSrcIdx = m_categoryProxy->mapToSource(proxyIdx);
-            const QModelIndex srcIdx = m_downloadProxy->mapToSource(catSrcIdx);
-            // #320: a candidate file has no client to show
-            if (const auto* src = m_downloadModel->sourceAt(srcIdx); src && src->isClient()) {
-                const QString parentHash = m_downloadModel->hashOf(srcIdx);
-                fetchAndShowClientDetails(src->userHash,
-                                          makeSourceWalker(parentHash, src->userHash));
-            }
+            showSourceDetails(m_downloadProxy->mapToSource(m_categoryProxy->mapToSource(proxyIdx)));
             return;
         }
 
@@ -1292,12 +1285,7 @@ QWidget* TransferPanel::createDownloadsSection()
                 showDownloadDetails(m_downloadModel->hashOf(srcIdx));
                 return;
             }
-            // #320: a candidate file has no client to show
-            if (const auto* src = m_downloadModel->sourceAt(srcIdx); src && src->isClient()) {
-                const QString parentHash = m_downloadModel->hashOf(srcIdx);
-                fetchAndShowClientDetails(src->userHash,
-                                          makeSourceWalker(parentHash, src->userHash));
-            }
+            showSourceDetails(srcIdx);
         };
     // Del, F2, Ctrl+C/V, Ctrl+F/F3 and Alt+Left/Right (DownloadListCtrl.cpp:1224
     // OnCommand, TransferWnd.cpp:1153 expand keys). No MP_CUT on this list.
@@ -2837,6 +2825,18 @@ void TransferPanel::fetchAndShowClientDetails(const QString& clientHash, DetailW
     showClientDetails(this, m_ipc, clientHash, std::move(walker));
 }
 
+void TransferPanel::showSourceDetails(const QModelIndex& srcIdx)
+{
+    const auto* src = m_downloadModel->sourceAt(srcIdx);
+    if (!src)
+        return;
+    const QString parentHash = m_downloadModel->hashOf(srcIdx);
+    if (src->hasInsight())
+        showInsight(parentHash);
+    else if (src->isClient())   // #320: a candidate file has no client to show
+        fetchAndShowClientDetails(src->userHash, makeSourceWalker(parentHash, src->userHash));
+}
+
 void TransferPanel::searchRelated(const QStringList& hashes, const QStringList& names)
 {
     if (hashes.isEmpty())
@@ -3666,9 +3666,11 @@ void TransferPanel::showSourceContextMenu(const SourceRow& src, const QString& p
                                           const QPoint& globalPos)
 {
     // a network's sum or the lookup: what it says, and the diagnosis
-    if (src.info == SourceInfo::Network || src.info == SourceInfo::Lookup) {
+    if (src.hasInsight()) {
         QMenu infoMenu(this);
-        infoMenu.addAction(menuIcon("FileInfo.ico"), tr("Why Is This Slow?"), this, [this, parentHash] { showInsight(parentHash); });
+        auto* insightAct = showListKey(infoMenu.addAction(menuIcon("FileInfo.ico"), tr("Why Is This Slow?"), this,
+                                                          [this, parentHash] { showInsight(parentHash); }), ListKey::Details);
+        setMenuDefaultAction(&infoMenu, insightAct);
         infoMenu.exec(globalPos);
         return;
     }

@@ -1825,7 +1825,7 @@ void StatisticsPanel::updateTree(const QCborMap& stats)
         setBytes(m_itemMemReadAhead, tr("eD2K Upload Read-Ahead: %1"), "memUploadReadAhead");
         setBytes(m_itemMemSockets, tr("eD2K Socket Buffers: %1"), "memSockets");
         setBytes(m_itemMemKnownFiles, tr("Known Files: %1"), "memKnownFiles");
-        // only sent while "Log memory usage" is on
+        // not sent by a core without that network
         const auto setOptional = [&](QTreeWidgetItem* item, const QString& label, const char* key) {
             const bool absent = !stats.contains(QLatin1StringView(key));
             m_treeFilter->setRowAbsent(item, absent);

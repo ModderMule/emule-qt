@@ -9,14 +9,8 @@
 /// TorrentDetailsDialog.
 
 #include <QCborMap>
-#include <QHash>
-#include <QList>
 #include <QString>
 #include <QWidget>
-
-#include <optional>
-
-#include "controls/TorrentListModel.h"   // torrentFilePriorityName
 
 class QCborArray;
 class QCheckBox;
@@ -25,12 +19,12 @@ class QStackedWidget;
 class QTabWidget;
 class QToolButton;
 class QTreeWidget;
-class QTreeWidgetItem;
 
 namespace eMule {
 
 class IpcClient;
 class PanelPoller;
+class TorrentFilesView;
 
 /// One line per letter of Transmission's peer status @p flags, for a tooltip.
 [[nodiscard]] QString torrentPeerFlagsTooltip(const QString& flags);
@@ -48,7 +42,6 @@ public:
         TrackerUrl = 0, TrackerTier, TrackerStatus, TrackerNext, TrackerSeeds, TrackerPeers,
         TrackerDownloaded, TrackerColCount
     };
-    enum FileColumn { FileName = 0, FileSize, FileProgress, FileDownload, FilePriority, FileAvailability, FileColCount };
 
     explicit TorrentListsPane(QWidget* parent = nullptr);
 
@@ -66,16 +59,15 @@ public:
     [[nodiscard]] QTabWidget* tabs() const { return m_tabs; }
     [[nodiscard]] QTreeWidget* peersTree() const { return m_peers; }
     [[nodiscard]] QTreeWidget* trackersTree() const { return m_trackers; }
-    [[nodiscard]] QTreeWidget* filesTree() const { return m_files; }
-
-    /// The priorities a Files edit would send, one per file. Public for tests.
-    [[nodiscard]] QList<int> prioritiesFromChecks() const;
+    [[nodiscard]] TorrentFilesView* filesTree() const { return m_files; }
 
 signals:
     /// A Files or Trackers edit went to the daemon.
     void changed();
     /// Preview of one file of the torrent shown.
     void previewRequested(const QString& torrentId, int fileIndex, const QString& fileName);
+    /// TorrentFilesView::openFolderRequested
+    void openFolderRequested(const QString& torrentId, const QString& folder);
 
 private:
     void buildUi();
@@ -87,16 +79,8 @@ private:
     /// @p candidates: candidate files feeding its files (#320), as peers
     void applyPeers(const QCborArray& peers, const QCborArray& ed3kPeers = {}, const QCborArray& candidates = {});
     void applyTrackers(const QCborArray& trackers);
-    /// @p hasPeers: missing pieces can come, @p paused: muted bars
-    void applyFiles(const QCborArray& files, bool hasPeers, bool paused);
-    QTreeWidgetItem* folderItem(const QString& path, QHash<QString, QTreeWidgetItem*>& folders);
-    void sumFolders();
     void updateTrackerVisibility();
 
-    void onFilesContextMenu(const QPoint& pos);
-    void onFileItemChanged(QTreeWidgetItem* item, int column);
-    void setSelectedPriority(int priority);
-    void sendPriorities(const QList<int>& priorities);
     void onAddTrackers();
     void onRemoveTrackers();
     void onReannounce();
@@ -111,17 +95,9 @@ private:
     QTabWidget* m_tabs = nullptr;
     QTreeWidget* m_peers = nullptr;
     QTreeWidget* m_trackers = nullptr;
-    QTreeWidget* m_files = nullptr;
+    TorrentFilesView* m_files = nullptr;
     QCheckBox* m_showBackup = nullptr;
     QToolButton* m_removeTracker = nullptr;
-
-    /// libtorrent priority per file index, as last reported
-    QList<int> m_priorities;
-    /// file rows are being filled from a reply, not edited
-    bool m_updating = false;
-    /// Hash of the file list shown; unset: fill in whatever comes
-    std::optional<size_t> m_shownFiles;
-    bool m_checkSendQueued = false;
 };
 
 } // namespace eMule

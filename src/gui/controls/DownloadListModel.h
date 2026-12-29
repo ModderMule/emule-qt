@@ -88,6 +88,8 @@ struct SourceRow {
     QString infoTip;
     /// A client with details behind it.
     [[nodiscard]] bool isClient() const { return !candidate && info == SourceInfo::None; }
+    /// A network's sum or the lookup: "Why Is This Slow?" has the details.
+    [[nodiscard]] bool hasInsight() const { return info == SourceInfo::Network || info == SourceInfo::Lookup; }
 
     [[nodiscard]] bool operator==(const SourceRow&) const = default;
 };

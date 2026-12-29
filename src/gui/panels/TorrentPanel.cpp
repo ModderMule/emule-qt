@@ -16,6 +16,7 @@
 #include "controls/TorrentFilterProxy.h"
 #include "controls/RowReply.h"
 #include "controls/TorrentListModel.h"
+#include "controls/TorrentFilesView.h"
 #include "controls/TorrentListsPane.h"
 #include "controls/TorrentOptionsForm.h"
 #include "controls/TorrentProgressDelegate.h"
@@ -568,6 +569,7 @@ void TorrentPanel::setupUi()
 
     m_pane = new TorrentListsPane(m_splitter);
     connect(m_pane, &TorrentListsPane::previewRequested, this, &TorrentPanel::previewTorrentFile);
+    connect(m_pane, &TorrentListsPane::openFolderRequested, this, &TorrentPanel::openFolderOf);
     m_splitter->addWidget(m_view);
     m_splitter->addWidget(m_pane);
     m_splitter->setStretchFactor(0, 3);
@@ -778,7 +780,17 @@ void TorrentPanel::onMoveToFolder()
 
 void TorrentPanel::onOpenFolder()
 {
-    const TorrentRow* row = currentRow();
+    const QModelIndexList rows = m_view->selectionModel()->selectedRows();
+    if (rows.isEmpty())
+        return;
+    // a file or folder row: the folder it is in, or itself
+    const QModelIndex src = m_proxy->mapToSource(rows.first());
+    openFolderOf(m_model->idOf(src), m_model->folderOf(src));
+}
+
+void TorrentPanel::openFolderOf(const QString& id, const QString& folder)
+{
+    const TorrentRow* row = m_model->findById(id);
     if (!row || row->savePath.isEmpty())
         return;
 
@@ -789,12 +801,21 @@ void TorrentPanel::onOpenFolder()
     }
     // A multi-file torrent lives in a folder named after it
     const QString inner = QDir(row->savePath).filePath(row->name);
+    // the subfolder asked for, else the nearest one above it that is there
+    QStringList folders;
+    const QString base = QDir::cleanPath(row->savePath);
+    const QString below = base.endsWith(u'/') ? base : base + u'/';
+    for (QString dir = QDir::cleanPath(below + folder); dir.size() > below.size() && dir.startsWith(below);
+         dir.truncate(dir.lastIndexOf(u'/')))
+        folders << dir;
+    if (row->numFiles > 1 && !folders.contains(inner))
+        folders << inner;
+    folders << row->savePath;
     // bytes written once: the file (or the folder of a multi-file one) is there, else moved or deleted
-    whenLocalFile(this, row->done > 0 ? inner : row->savePath, row->name,
-                  [this, inner, outer = row->savePath, own = row->numFiles > 1] {
-        findLocalFile(this, own ? QStringList{inner, outer} : QStringList{outer}, [this](const QString& folder) {
-            if (!folder.isEmpty())
-                openLocal(this, folder);
+    whenLocalFile(this, row->done > 0 ? inner : row->savePath, row->name, [this, folders] {
+        findLocalFile(this, folders, [this](const QString& found) {
+            if (!found.isEmpty())
+                openLocal(this, found);
         });
     });
 }
@@ -1078,6 +1099,12 @@ void TorrentPanel::showDetails(const QString& id)
     auto* dialog = new TorrentDetailsDialog(m_ipc, m_model, id, this);
     dialog->setWalker(makeWalker(id));
     m_detailsDialog = dialog;
+    connect(dialog, &TorrentDetailsDialog::previewRequested, this, &TorrentPanel::previewTorrentFile);
+    connect(dialog, &TorrentDetailsDialog::openFolderRequested, this, &TorrentPanel::openFolderOf);
+    connect(dialog, &TorrentDetailsDialog::filesChanged, this, [this] {
+        m_pane->refresh();
+        m_poller->refreshNow();
+    });
     // opened from Transfers: the list this dialog reads is polled only while the panel shows
     if (!isVisible())
         refresh();

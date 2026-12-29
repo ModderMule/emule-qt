@@ -2890,19 +2890,17 @@ void IpcClientHandler::handleGetStats(const IpcMessage& msg)
     // Likewise daemon-only: the split is Usenet's, and core must not know Usenet.
     UsenetBridge::insertDownloadSplit(stats);
     BtBridge::insertRates(stats);
-    // estimates walk lists: only while the memory log is wanted. Without it these rows are absent
-    if (thePrefs.wantsMemoryLog()) {
-        if (const auto bt = static_cast<qint64>(BtBridge::ipFilterBytes()); bt > 0) {
-            const QString key = QStringLiteral("memIpFilter");   // BitTorrent has its own copy
-            stats.insert(key, stats.value(key).toInteger() + bt);
-        }
-        Ed3kBridge::insertMemory(stats);
-        Ed3kHosterBridge::insertMemory(stats);
-        std::size_t lists = theApp.sharedFileList ? theApp.sharedFileList->memoryBytes() : 0;
-        if (const auto* da = DaemonApp::instance())
-            lists += da->landedListBytes();
-        stats.insert(QStringLiteral("memShareList"), static_cast<qint64>(lists));
+    // Statistics > Memory: every list walk behind these is cached for a minute
+    if (const auto bt = static_cast<qint64>(BtBridge::ipFilterBytes()); bt > 0) {
+        const QString key = QStringLiteral("memIpFilter");   // BitTorrent has its own copy
+        stats.insert(key, stats.value(key).toInteger() + bt);
     }
+    Ed3kBridge::insertMemory(stats);
+    Ed3kHosterBridge::insertMemory(stats);
+    std::size_t lists = theApp.sharedFileList ? theApp.sharedFileList->memoryBytes() : 0;
+    if (const auto* da = DaemonApp::instance())
+        lists += da->landedListBytes();
+    stats.insert(QStringLiteral("memShareList"), static_cast<qint64>(lists));
     // taskbar / Dock progress over every network (the totalDown* keys are eD2K's alone)
     DownloadProgress::insert(stats);
 

@@ -4,6 +4,7 @@
 
 #include "controls/TorrentFilterProxy.h"
 #include "controls/TorrentListModel.h"
+#include "controls/TorrentFilesView.h"
 #include "controls/TorrentListsPane.h"
 #include "controls/CheckComboBox.h"
 #include "controls/TorrentPieceGrid.h"
@@ -158,6 +159,7 @@ private slots:
     void pieceGridColours();
     void archivePreview();
     void mediaInfoTab();
+    void inspectorFilesTab();
     void pausedTorrentExpands_data();
     void pausedTorrentExpands();
 };
@@ -259,34 +261,39 @@ void tst_TorrentDetailsGui::filesTree()
 {
     TorrentListsPane pane;
     pane.applyDetails(details());
-    QTreeWidget* tree = pane.filesTree();
+    TorrentFilesView* tree = pane.filesTree();
     // the content of the torrent's own folder, not that folder; the pad file is not shown
     QCOMPARE(tree->topLevelItemCount(), 2);   // S01 + readme.txt
     const auto topItem = [tree](const QString& name) -> QTreeWidgetItem* {
         for (int i = 0; i < tree->topLevelItemCount(); ++i)
-            if (tree->topLevelItem(i)->text(TorrentListsPane::FileName) == name)
+            if (tree->topLevelItem(i)->text(TorrentFilesView::FileName) == name)
                 return tree->topLevelItem(i);
         return nullptr;
     };
     QTreeWidgetItem* s01 = topItem(QStringLiteral("S01"));
     QVERIFY(s01);
     QCOMPARE(s01->childCount(), 2);
-    QCOMPARE(s01->data(TorrentListsPane::FileSize, Qt::UserRole + 100).toLongLong(), 400);
+    QCOMPARE(s01->data(TorrentFilesView::FileSize, Qt::UserRole + 100).toLongLong(), 400);
     // one wanted, one skipped: the folder is partly checked
-    QCOMPARE(s01->checkState(TorrentListsPane::FileDownload), Qt::PartiallyChecked);
+    QCOMPARE(s01->checkState(TorrentFilesView::FileDownload), Qt::PartiallyChecked);
     QCOMPARE(pane.tabs()->tabText(TorrentListsPane::TabFiles), QStringLiteral("Files (3)"));
     // Availability as qBittorrent: per file, folders size-weighted, N/A without counts
-    QCOMPARE(tree->headerItem()->text(TorrentListsPane::FileAvailability), QStringLiteral("Availability"));
+    QCOMPARE(tree->headerItem()->text(TorrentFilesView::FileAvailability), QStringLiteral("Availability"));
     QTreeWidgetItem* e2 = nullptr;
     QTreeWidgetItem* readme = topItem(QStringLiteral("readme.txt"));
     for (int i = 0; i < s01->childCount(); ++i)
-        if (s01->child(i)->text(TorrentListsPane::FileName) == QLatin1String("e2.mkv"))
+        if (s01->child(i)->text(TorrentFilesView::FileName) == QLatin1String("e2.mkv"))
             e2 = s01->child(i);
     QVERIFY(e2 && readme);
-    QCOMPARE(e2->toolTip(TorrentListsPane::FileName), QStringLiteral("Show/S01/e2.mkv"));
-    QCOMPARE(e2->text(TorrentListsPane::FileAvailability), QStringLiteral("25.0%"));
-    QCOMPARE(readme->text(TorrentListsPane::FileAvailability), QStringLiteral("N/A"));
-    QCOMPARE(s01->text(TorrentListsPane::FileAvailability), QStringLiteral("81.3%"));   // (300 + 25) / 400
+    QCOMPARE(e2->toolTip(TorrentFilesView::FileName), QStringLiteral("Show/S01/e2.mkv"));
+    QCOMPARE(e2->text(TorrentFilesView::FileAvailability), QStringLiteral("25.0%"));
+    QCOMPARE(readme->text(TorrentFilesView::FileAvailability), QStringLiteral("N/A"));
+    QCOMPARE(s01->text(TorrentFilesView::FileAvailability), QStringLiteral("81.3%"));   // (300 + 25) / 400
+
+    // Open Folder: below the save path, the torrent's own folder included
+    QCOMPARE(pane.filesTree()->folderOf(e2), QStringLiteral("Show/S01"));
+    QCOMPARE(pane.filesTree()->folderOf(s01), QStringLiteral("Show/S01"));
+    QCOMPARE(pane.filesTree()->folderOf(readme), QStringLiteral("Show"));
 
     // a second poll updates in place: same items
     QTreeWidgetItem* before = s01->child(0);
@@ -304,6 +311,23 @@ void tst_TorrentDetailsGui::filesTree()
     QVERIFY(topItem(QStringLiteral("A")) && topItem(QStringLiteral("B")));
 }
 
+void tst_TorrentDetailsGui::inspectorFilesTab()
+{
+    TorrentListModel model;
+    const TorrentRow r = makeRow(QStringLiteral("bt:v1:AA"), TorrentState::Downloading);
+    const TorrentRow other = makeRow(QStringLiteral("bt:v1:BB"), TorrentState::Downloading);
+    model.setRows({r, other});
+    TorrentDetailsDialog dlg(nullptr, &model, r.id);
+    dlg.setDetails(details());
+    QCOMPARE(dlg.tabs()->tabText(TorrentDetailsDialog::TabFiles), QStringLiteral("Files (3)"));
+    QCOMPARE(dlg.tabs()->widget(TorrentDetailsDialog::TabFiles), dlg.filesView());
+    QCOMPARE(dlg.filesView()->topLevelItemCount(), 2);   // S01 + readme.txt
+    QCOMPARE(dlg.filesView()->prioritiesFromChecks(), (QList<int>{4, 0, 4, 7}));
+
+    dlg.setTorrentId(other.id);   // the walker: not the last one's files
+    QCOMPARE(dlg.filesView()->topLevelItemCount(), 0);
+}
+
 void tst_TorrentDetailsGui::filesPieceBars()
 {
     const bool ext = thePrefs.showExtControls();
@@ -314,11 +338,11 @@ void tst_TorrentDetailsGui::filesPieceBars()
                {QStringLiteral("peers"), details().value(QStringLiteral("peers"))}};
     TorrentListsPane pane;
     pane.applyDetails(d);
-    QTreeWidget* tree = pane.filesTree();
+    TorrentFilesView* tree = pane.filesTree();
     QCOMPARE(tree->topLevelItemCount(), 2);   // e1.mkv + Extras
     const int fileRow = tree->topLevelItem(0)->childCount() == 0 ? 0 : 1;
-    const QPersistentModelIndex folder = tree->model()->index(1 - fileRow, TorrentListsPane::FileProgress);
-    const QPersistentModelIndex cell = tree->model()->index(fileRow, TorrentListsPane::FileProgress);
+    const QPersistentModelIndex folder = tree->model()->index(1 - fileRow, TorrentFilesView::FileProgress);
+    const QPersistentModelIndex cell = tree->model()->index(fileRow, TorrentFilesView::FileProgress);
     QCOMPARE(cell.data(kTorrentBarRole).toByteArray().size(), 2);
     QVERIFY(!cell.data(kTorrentBarPausedRole).toBool());
 
@@ -366,15 +390,15 @@ void tst_TorrentDetailsGui::filesTreeDropsGoneFolders()
     nested.insert(QStringLiteral("files"),
                   QCborArray{file(0, QStringLiteral("Show/S01/CD1/e1.mkv"), 300, 0, 4),
                              file(1, QStringLiteral("Show/S01/e2.mkv"), 100, 0, 4)});
-    QTreeWidget* tree = pane.filesTree();
+    TorrentFilesView* tree = pane.filesTree();
     for (int round = 0; round < 20; ++round) {
         pane.applyDetails(nested);
         QCOMPARE(tree->topLevelItemCount(), 1);
-        QCOMPARE(tree->topLevelItem(0)->text(TorrentListsPane::FileName), QStringLiteral("S01"));
+        QCOMPARE(tree->topLevelItem(0)->text(TorrentFilesView::FileName), QStringLiteral("S01"));
         QCOMPARE(tree->topLevelItem(0)->childCount(), 2);
         pane.applyDetails(flat);
         QCOMPARE(tree->topLevelItemCount(), 1);
-        QCOMPARE(tree->topLevelItem(0)->text(TorrentListsPane::FileName), QStringLiteral("other.bin"));
+        QCOMPARE(tree->topLevelItem(0)->text(TorrentFilesView::FileName), QStringLiteral("other.bin"));
         QCOMPARE(tree->topLevelItem(0)->childCount(), 0);
     }
 }
@@ -384,15 +408,15 @@ void tst_TorrentDetailsGui::filesChecksToPriorities()
     TorrentListsPane pane;
     pane.applyDetails(details());
     // as reported: 4, 0, pad 4, 7
-    QCOMPARE(pane.prioritiesFromChecks(), (QList<int>{4, 0, 4, 7}));
-    QTreeWidget* tree = pane.filesTree();
+    QCOMPARE(pane.filesTree()->prioritiesFromChecks(), (QList<int>{4, 0, 4, 7}));
+    TorrentFilesView* tree = pane.filesTree();
     QTreeWidgetItem* s01 = tree->topLevelItem(0)->childCount() > 0 ? tree->topLevelItem(0) : tree->topLevelItem(1);
     // unchecking a folder skips every file in it, the rest keep their value
-    s01->setCheckState(TorrentListsPane::FileDownload, Qt::Unchecked);
-    QCOMPARE(pane.prioritiesFromChecks(), (QList<int>{0, 0, 4, 7}));
+    s01->setCheckState(TorrentFilesView::FileDownload, Qt::Unchecked);
+    QCOMPARE(pane.filesTree()->prioritiesFromChecks(), (QList<int>{0, 0, 4, 7}));
     // checking it again: skipped files come back at Normal, others keep theirs
-    s01->setCheckState(TorrentListsPane::FileDownload, Qt::Checked);
-    QCOMPARE(pane.prioritiesFromChecks(), (QList<int>{4, 4, 4, 7}));
+    s01->setCheckState(TorrentFilesView::FileDownload, Qt::Checked);
+    QCOMPARE(pane.filesTree()->prioritiesFromChecks(), (QList<int>{4, 4, 4, 7}));
 }
 
 void tst_TorrentDetailsGui::peersAndFlags()
@@ -610,7 +634,7 @@ void tst_TorrentDetailsGui::inspectorInfoAndActivity()
 
     TorrentDetailsDialog dialog(nullptr, &model, r.id);
     QCOMPARE(dialog.torrentId(), r.id);
-    QCOMPARE(dialog.tabs()->count(), 6);   // Info, Activity, Options, Archive, both hidden ones
+    QCOMPARE(dialog.tabs()->count(), 7);   // Info, Activity, Options, Files, Archive, both hidden ones
     QVERIFY(anyLabel(&dialog, QStringLiteral("Tampopo")));
     QVERIFY(anyLabel(&dialog, QStringLiteral("Created by mktorrent 1.1")));
     QVERIFY(anyLabel(&dialog, QStringLiteral("25.0% (1.0% selected)")));

@@ -4816,7 +4816,13 @@ void Ed3kHosterJoin::removeFile(Entry& e, QStringList rmdirs)
 
 bool Ed3kHosterJoin::writesBehind(const Entry& e) const
 {
-    return !e.item.file.isEmpty() && m_writer->queuedBytes(e.item.file) > kWriteBacklog;
+    if (e.item.file.isEmpty())
+        return false;
+    if (m_writer->queuedBytes(e.item.file) > kWriteBacklog)
+        return true;
+    // was: per file only, a dozen downloads to one slow drive held 32 MiB each
+    const std::uint64_t max = std::uint64_t(std::max(0, m_prefs.writeBacklogMB)) << 20;
+    return max > 0 && m_writer->queuedBytes() > max && m_writer->queuedBytesOnDrive(e.item.file) > max;
 }
 
 bool Ed3kHosterJoin::writesBehind(const Download& d) const
@@ -7895,6 +7901,9 @@ void Ed3kHosterJoin::onProxyPhase(quint32 id, int phase, const QString& arg, qin
 void Ed3kHosterJoin::logProxyPhase(Entry& e, int phase, const QString& arg, qint64 until)
 {
     using P = Ed3kProxyBuyer::Phase;
+    // a retry's search is no news; what comes of it is, when it changed
+    if (P(phase) == P::Searching && e.proxyLogged >= 0)
+        return;
     if (std::exchange(e.proxyLogged, phase) == phase)
         return;
     const auto credits = [](const QString& micro) { return QString::number(micro.toDouble() / 1e6); };
