@@ -16,6 +16,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 #include <list>
 #include <vector>
@@ -286,6 +287,10 @@ public:
     /// Kad-origin row, ed3k row with the counts of all publishers): answers are maxed, never summed.
     [[nodiscard]] bool hasNetworkWideSources() const { return m_kadResult || m_kadOrigin || isMetaResult() || isEd3kResult(); }
 
+    /// Audio languages an indexer or an ed3k channel states ("fr", "pt-BR"); unverified.
+    [[nodiscard]] const QStringList& audioLanguages() const { return m_audioLanguages; }
+    void addAudioLanguages(const QStringList& stated);
+
     // --- GUI parent/child hierarchy ---
 
     [[nodiscard]] SearchFile* listParent() const { return m_listParent; }
@@ -357,6 +362,7 @@ private:
     uint32 m_ed3kSetFiles = 0;
     uint64 m_ed3kSetSize = 0;
     Ed3kJudged m_ed3kJudged;
+    QStringList m_audioLanguages;
 };
 
 } // namespace eMule

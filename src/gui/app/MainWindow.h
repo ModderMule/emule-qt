@@ -366,6 +366,8 @@ protected:
 private slots:
     void onToolbarAction(QAction* action);
     void onConnectToggle();
+    /// eD2K server, Kad and ed3k; @p torrents: DHT and trackers too (toolbar, tray).
+    void toggleNetworks(bool torrents);
     void onTrayIconClicked(QSystemTrayIcon::ActivationReason reason);
     void onOptionsClicked();
     void showNetworkInfo();

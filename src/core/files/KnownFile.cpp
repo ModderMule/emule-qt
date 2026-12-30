@@ -1113,6 +1113,15 @@ void KnownFile::applyMetaData(const MetaDataRead& read)
     if (!info.title.isEmpty())
         addTagUnique(Tag(FT_MEDIA_TITLE, info.title.left(kMaxED2KMetaTagLen)));
 
+    // FT_AUDIOLANGUAGES — kept here, never published
+    QStringList languages;
+    for (const MediaTrack& track : info.tracks)
+        if (track.kind == MediaTrack::Kind::Audio)
+            languages.append(track.language);
+    languages = normalizedLanguages(languages);
+    if (!languages.isEmpty())
+        addTagUnique(Tag(FT_AUDIOLANGUAGES, languages.join(u',')));
+
     // Only a file that got a tag carries a version (MFC KnownFile.cpp:1480-1540):
     // the version is what makes the publishers look for media tags at all.
     if (hasMetaDataTags())
@@ -1154,7 +1163,7 @@ void KnownFile::removeMetaDataTags()
 {
     static constexpr uint8 mediaTagIds[] = {
         FT_MEDIA_ARTIST, FT_MEDIA_ALBUM, FT_MEDIA_TITLE,
-        FT_MEDIA_LENGTH, FT_MEDIA_BITRATE, FT_MEDIA_CODEC
+        FT_MEDIA_LENGTH, FT_MEDIA_BITRATE, FT_MEDIA_CODEC, FT_AUDIOLANGUAGES
     };
     for (auto id : mediaTagIds)
         deleteTag(id);

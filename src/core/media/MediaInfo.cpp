@@ -19,6 +19,7 @@
 #include <QStringList>
 #include <QMediaFormat>
 #include <QMimeDatabase>
+#include <QRegularExpression>
 #include <QtEndian>
 
 #include <algorithm>
@@ -555,6 +556,60 @@ QString mediaLanguageName(const QString& tag)
         break;
     }
     return name;
+}
+
+QStringList normalizedLanguages(const QStringList& stated)
+{
+    // English names, as indexers state them
+    static const QHash<QString, QString> byName = [] {
+        QHash<QString, QString> names;
+        for (int i = QLocale::C + 1; i <= QLocale::LastLanguage; ++i) {
+            const auto language = static_cast<QLocale::Language>(i);
+            if (const QString code = QLocale::languageToCode(language); !code.isEmpty())
+                names.insert(QLocale::languageToString(language).toLower(), code);
+        }
+        names.insert(QStringLiteral("norwegian"), QStringLiteral("nb"));
+        names.insert(QStringLiteral("mandarin"), QStringLiteral("zh"));
+        names.insert(QStringLiteral("farsi"), QStringLiteral("fa"));
+        names.insert(QStringLiteral("flemish"), QStringLiteral("nl-BE"));
+        names.insert(QStringLiteral("brazilian"), QStringLiteral("pt-BR"));
+        names.insert(QStringLiteral("brazilian portuguese"), QStringLiteral("pt-BR"));
+        names.insert(QStringLiteral("portuguese (brazil)"), QStringLiteral("pt-BR"));
+        return names;
+    }();
+    static const QRegularExpression separators(QStringLiteral("[,;/|+&]|\\s-\\s"));
+
+    const auto shortTag = [](const QString& text) -> QString {
+        if (const QString named = byName.value(text.toLower()); !named.isEmpty())
+            return named;
+        const QStringList parts = cleanLanguageTag(QString(text).replace(u'_', u'-')).split(u'-');
+        const auto language = QLocale::codeToLanguage(parts.first().toLower());
+        if (language == QLocale::AnyLanguage || language == QLocale::C)
+            return {};
+        QString tag = QLocale::languageToCode(language);
+        for (const QString& part : parts.sliced(1)) {
+            if (part.size() == 2 || (part.size() == 3 && part.at(0).isDigit())) {
+                tag += u'-' + part.toUpper();
+                break;
+            }
+        }
+        return tag;
+    };
+
+    QStringList tags;
+    for (const QString& entry : stated) {
+        for (const QString& text : entry.split(separators, Qt::SkipEmptyParts))
+            if (const QString tag = shortTag(text.trimmed()); !tag.isEmpty() && !tags.contains(tag))
+                tags.append(tag);
+    }
+    QStringList out;
+    for (const QString& tag : std::as_const(tags)) {
+        const bool regionalToo = !tag.contains(u'-')
+            && std::ranges::any_of(tags, [&tag](const QString& t) { return t.startsWith(tag + u'-'); });
+        if (!regionalToo)
+            out.append(tag);
+    }
+    return out;
 }
 
 // ===================================================================

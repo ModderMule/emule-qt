@@ -1051,6 +1051,30 @@ private slots:
         QVERIFY(std::ranges::none_of(bars, [](const ActionSidebar* b) { return b->isHidden(); }));
     }
 
+    /// Transfers and Torrents: Connect below Find, "Show more controls" only
+    void sidebarConnect()
+    {
+        const auto restore = qScopeGuard([ext = thePrefs.showExtControls()] { thePrefs.setShowExtControls(ext); });
+        thePrefs.setShowExtControls(false);
+        QTreeWidget list;
+        ActionSidebar bar(QStringLiteral("test"), nullptr);
+        bar.addFind(&list);
+        QAction* connectAction = bar.addConnect(QStringLiteral("Connect"));
+        QCOMPARE(bar.actions().last(), connectAction);
+        QAction* separator = bar.actions().at(bar.actions().size() - 2);
+        QVERIFY(separator->isSeparator());
+        QVERIFY(!connectAction->isVisible() && !separator->isVisible());
+
+        thePrefs.setShowExtControls(true);
+        bar.applyExtControls();
+        QVERIFY(connectAction->isVisible() && separator->isVisible());
+
+        const qint64 key = connectAction->icon().cacheKey();
+        bar.setConnectState(ActionSidebar::ConnectState::Disconnect, QStringLiteral("Disconnect"));
+        QCOMPARE(connectAction->text(), QStringLiteral("Disconnect"));
+        QVERIFY(connectAction->icon().cacheKey() != key);
+    }
+
     /// a container's links: several packages listed with their names, one package editable
     void containerLinksAsk()
     {

@@ -18,6 +18,7 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 #include <functional>
@@ -108,6 +109,9 @@ struct IndexerResult {
 
     /// The ed2k/ed3k file link that is the download; downloadUrl is empty then.
     QString fileLink{};
+
+    /// `language` attribute, as short tags (normalizedLanguages); the indexer's word.
+    QStringList audioLanguages{};
 
     /// A row is Usenet-shaped when it has no torrent payload. An aggregator can
     /// return both kinds from one query, so the *row* decides where a grab goes,

@@ -216,6 +216,7 @@ private slots:
     void createFromFile_setsDate();
     void createFromFile_refusesAFileThatChangedSinceTheScan();
     void mediaExtractVersion_isStampedStoredAndComparedOnLoad();
+    void audioLanguages_areKeptInKnownMet();
     void containerCheck_isKeptInKnownMet();
     void createFromFile_progressCallback();
     void updatePartsInfo_noClients();
@@ -1120,6 +1121,40 @@ void tst_KnownFile::mediaExtractVersion_isStampedStoredAndComparedOnLoad()
     QVERIFY(reloaded.loadFromFile(in));
     QCOMPARE(reloaded.mediaExtractVer(), uint32{kMediaExtractVersion});
     QVERIFY(!reloaded.mediaExtractIsStale());
+}
+
+// #360: audio tracks only, each language once; back from known.met without opening the file
+void tst_KnownFile::audioLanguages_areKeptInKnownMet()
+{
+    eMule::testing::TempDir tmpDir;
+    const QString filename = QStringLiteral("film.bin");
+    QFile f(tmpDir.filePath(filename));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write(QByteArray(300, 'n'));
+    f.close();
+    KnownFile file;
+    QVERIFY(file.createFromFile(tmpDir.path(), filename));
+
+    auto info = std::make_shared<MediaInfo>();
+    info->lengthSec = 60;
+    using Kind = MediaTrack::Kind;
+    for (const auto& [kind, lang] : {std::pair{Kind::Audio, "fre"}, {Kind::Subtitle, "ger"}, {Kind::Audio, "eng"}, {Kind::Audio, "fra"}}) {
+        MediaTrack t;
+        t.kind = kind;
+        t.language = QString::fromLatin1(lang);
+        info->addTrack(t);
+    }
+    file.applyMetaData({.readable = true, .info = info});
+    QCOMPARE(file.getStrTagValue(FT_AUDIOLANGUAGES), QStringLiteral("fr,en"));
+
+    SafeMemFile out;
+    QVERIFY(file.writeToFile(out));
+    SafeMemFile in(out.takeBuffer());
+    KnownFile reloaded;
+    QVERIFY(reloaded.loadFromFile(in));
+    QCOMPARE(reloaded.getStrTagValue(FT_AUDIOLANGUAGES), QStringLiteral("fr,en"));
+    reloaded.removeMetaDataTags();
+    QVERIFY(!reloaded.getTag(FT_AUDIOLANGUAGES));
 }
 
 // The fake-file verdict comes back from known.met without opening the file (big shares)

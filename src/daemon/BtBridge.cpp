@@ -122,6 +122,7 @@ QString trackerCountry(const QString& url)
 #endif
 I2pRouter* s_router = nullptr;
 bool s_connected = true;   // setConnected()
+bool s_ownDisconnect = false;   // off by the Torrents window's button
 
 IpcMessage unavailable(const IpcMessage& msg)
 {
@@ -908,9 +909,15 @@ QCborArray listenSockets()
     return out;
 }
 
-bool setConnected(bool on)
+bool setConnected(bool on, bool own)
 {
+    s_ownDisconnect = !on && (own || s_ownDisconnect);
     return std::exchange(s_connected, on) != on;
+}
+
+bool resumeConnected()
+{
+    return !s_ownDisconnect && setConnected(true);
 }
 
 bool isBtRequest(IpcMsgType type)

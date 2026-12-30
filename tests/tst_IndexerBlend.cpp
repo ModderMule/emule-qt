@@ -133,8 +133,10 @@ private slots:
         nzb.title = QStringLiteral("Post");
         nzb.size = 0;   // not stated
         nzb.downloadUrl = QUrl(QStringLiteral("http://127.0.0.1/n"));
+        nzb.audioLanguages = {QStringLiteral("fr"), QStringLiteral("en")};
         const auto n = searchFileFromIndexerResult(nzb, false, p);
         QVERIFY(n && n->meta().isNzb());
+        QCOMPARE(Ipc::toCbor(*n).value(QStringLiteral("audioLanguages")).toArray(), (QCborArray{QStringLiteral("fr"), QStringLiteral("en")}));
     }
 
     /// The same torrent from a server and an indexer: one row either can fetch
@@ -147,6 +149,7 @@ private slots:
             fromServer->setIndexerResult({});
             fromServer->addServer({.ip = 0x0100007F, .port = 4661});
             auto fromIndexer = searchFileFromIndexerResult(torrentRow(QStringLiteral("fake/1")), true, p);
+            fromIndexer->addAudioLanguages({QStringLiteral("German")});
             m_list.addMetaSearchResult(id, serverFirst ? fromServer.release() : fromIndexer.release());
             m_list.addMetaSearchResult(id, serverFirst ? fromIndexer.release() : fromServer.release());
             int rows = 0;
@@ -154,6 +157,7 @@ private slots:
                 ++rows;
                 QCOMPARE(f->meta().indexerResult, QStringLiteral("fake/1"));
                 QVERIFY(!f->isIndexerOnly());
+                QCOMPARE(f->audioLanguages(), QStringList{QStringLiteral("de")});
             });
             QCOMPARE(rows, 1);
         }

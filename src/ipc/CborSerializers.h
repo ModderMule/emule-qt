@@ -404,6 +404,8 @@ inline void insertDownloadSeed(QCborMap& m, const SearchFile& f)
     m.insert(QStringLiteral("length"),  static_cast<qint64>(f.getIntTagValue(FT_MEDIA_LENGTH)));
     m.insert(QStringLiteral("bitrate"), static_cast<qint64>(f.getIntTagValue(FT_MEDIA_BITRATE)));
     m.insert(QStringLiteral("codec"),   f.getStrTagValue(FT_MEDIA_CODEC));
+    if (!f.audioLanguages().isEmpty())
+        m.insert(QStringLiteral("audioLanguages"), QCborArray::fromStringList(f.audioLanguages()));
     // Hidden-by-default columns of MFC's list: Folder and AICH Hash
     m.insert(QStringLiteral("directory"), f.directory());
     if (f.fileIdentifier().hasAICHHash())

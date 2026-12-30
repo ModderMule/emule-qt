@@ -104,6 +104,9 @@ public:
     /// Kad state, for the client menus' Bootstrap entry.
     void setKadStatus(bool running, bool connected);
 
+    /// eD2K server, Kad and ed3k together, for the sidebar's Connect button.
+    void setNetworksState(bool connected, bool connecting, const QStringList& networks);
+
     /// Set the stream token for preview streaming (received from daemon GetStats).
     void setStreamToken(const QString& token);
 
@@ -123,6 +126,8 @@ signals:
     void networkPreviewRequested(const QString& network, const QString& id);
     /// The closed ports hint of "Why Is This Slow?": open Options › Connection.
     void connectionOptionsRequested();
+    /// Sidebar Connect / Disconnect: eD2K server, Kad and ed3k at once.
+    void connectToggleRequested();
 
 private slots:
     void onRefreshTimer();

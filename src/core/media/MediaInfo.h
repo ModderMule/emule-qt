@@ -10,6 +10,7 @@
 #include "utils/Types.h"
 
 #include <QString>
+#include <QStringList>
 
 #include <vector>
 
@@ -131,6 +132,11 @@ struct MediaInfo {
 /// English name of a language tag: "spa" -> "Spanish", "es-419" -> "Spanish (Latin America)".
 /// An unknown tag comes back as it is.
 [[nodiscard]] QString mediaLanguageName(const QString& tag);
+
+/// Languages as short tags ("fr", "pt-BR"), each once, in order. @p stated: tags of any
+/// kind ("fre", "fr-CA") or English names, one entry may list several ("English, French").
+/// A plain language goes when a regional one of it is there too; what is no language is left out.
+[[nodiscard]] QStringList normalizedLanguages(const QStringList& stated);
 
 /// Case-insensitive FourCC comparison (byte-by-byte tolower).
 [[nodiscard]] bool isEqualFourCC(uint32 a, uint32 b);

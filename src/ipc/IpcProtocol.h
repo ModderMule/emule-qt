@@ -100,7 +100,7 @@ enum class IpcMsgType : int {
     DisconnectFromServer = 142,
     ReleaseConnectHold   = 143,  ///< [] — first start wizard closed: do the auto-connect a `--hold-connect` daemon deferred
     StartSearch          = 150,  ///< [expression, fileType, method, minSize, maxSize, avail, ext, completeSrc, codec, minBitrate, minLength, title, album, artist, blendMeta, targetKeyword] — targetKeyword: Kad / ed3k, the word to look up; empty = the longest
-    GetSearchResults     = 151,  ///< [searchID, since?: int64] — since = the stamp of the last answer: only rows changed after it. Answer: [ok, rows, stamp, total, more: bool] — more = ask again with stamp
+    GetSearchResults     = 151,  ///< [searchID, since?: int64] — since = the stamp of the last answer: only rows changed after it. Answer: [ok, rows, stamp, total, more: bool] — more = ask again with stamp. A row's audioLanguages (["fr", "pt-BR"]; absent: unknown): stated by its source, with audioLanguagesOwn read from our copy
     StopSearch           = 152,  ///< [searchID: int]
     RemoveSearch         = 153,  ///< [searchID: int]
     ClearAllSearches     = 154,  ///< []
@@ -1030,9 +1030,10 @@ enum class IpcMsgType : int {
     /// [ids: [string], category: int (0 = none)] -> [ok, changed: int]. Files stay where they
     /// are; the category's folder only decides where a new torrent is saved.
     SetTorrentCategory      = 827,
-    /// [on: bool] -> [ok] — toolbar Connect / Disconnect: off = no DHT and no tracker requests,
+    /// [on: bool, own?: bool] -> [ok] — toolbar Connect / Disconnect: off = no DHT and no tracker requests,
     /// torrents and their peers go on. This run only; a user's eD2K, Kad or ed3k connect turns
-    /// it on again. GetBtStatus: `connected`.
+    /// it on again, but not after an off with own (the Torrents window's button): that ends with
+    /// on only. GetBtStatus: `connected`.
     SetBtConnected          = 828,
 
     // -- ed3k (1000-1049; more in 1100-1149) -----------------------------------------------------

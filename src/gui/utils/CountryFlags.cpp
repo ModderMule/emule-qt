@@ -3,9 +3,10 @@
 /// @brief Country flag icons, names and the Country column binding.
 
 #include "utils/CountryFlags.h"
+#include "media/MediaInfo.h"
 #include "utils/ArgStr.h"
 
-
+#include <QCoreApplication>
 #include <QFile>
 #include <QGuiApplication>
 #include <QHash>
@@ -28,6 +29,36 @@ bool s_showFlags = true;
 [[nodiscard]] qreal pixelRatio()
 {
     return qApp ? qApp->devicePixelRatio() : 1.0;
+}
+
+/// The countries' flags side by side (cached); null without one.
+[[nodiscard]] QIcon flagsIcon(const QStringList& countries)
+{
+    if (countries.isEmpty())
+        return {};
+    static QHash<QString, QIcon> cache;
+    const QString key = countries.join(u'/');
+    if (const auto it = cache.constFind(key); it != cache.cend())
+        return *it;
+
+    constexpr int kStep = kFlagWidth + kGap;
+    const qreal dpr = pixelRatio();
+    QPixmap pm(qRound((countries.size() * kStep - kGap) * dpr), qRound(kIconSize * dpr));
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+    {
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        int x = 0;
+        for (const QString& cc : countries) {
+            p.drawPixmap(QRect(x, 0, kFlagWidth, kIconSize),
+                         CountryFlags::flag(cc).pixmap(QSize(kFlagWidth, kIconSize), dpr));
+            x += kStep;
+        }
+    }
+    const QIcon icon(pm);
+    cache.insert(key, icon);
+    return icon;
 }
 
 } // namespace
@@ -157,6 +188,64 @@ QIcon withFlag(const QIcon& base, const QString& cc)
         cache.clear();
     cache.insert(key, icon);
     return icon;
+}
+
+QString languageCountry(const QString& tag)
+{
+    const QStringList parts = tag.toLower().split(u'-');
+    if (parts.size() > 1)
+        return parts.at(1).size() == 2 ? parts.at(1) : QString();
+    // only languages with one obvious country
+    static const QHash<QString, QString> home = [] {
+        QHash<QString, QString> h;
+        const QStringList pairs = QStringLiteral(
+            "af:za am:et az:az be:by bg:bg bn:bd bs:ba cs:cz da:dk de:de dv:mv dz:bt el:gr en:gb es:es et:ee "
+            "fa:ir fi:fi fil:ph fr:fr ga:ie he:il hi:in hr:hr hu:hu hy:am id:id is:is it:it ja:jp ka:ge kk:kz "
+            "km:kh ko:kr ky:kg lb:lu lo:la lt:lt lv:lv mk:mk mn:mn ms:my mt:mt my:mm nb:no ne:np nl:nl nn:no "
+            "no:no pl:pl ps:af pt:pt ro:ro ru:ru si:lk sk:sk sl:si so:so sq:al sr:rs sv:se tg:tj th:th tk:tm "
+            "tr:tr uk:ua ur:pk uz:uz vi:vn yue:hk zh:cn").split(u' ');
+        for (const QString& p : pairs)
+            h.insert(p.section(u':', 0, 0), p.section(u':', 1));
+        return h;
+    }();
+    return home.value(parts.constFirst());
+}
+
+QVariant languagesCell(const QStringList& tags, bool own, int role)
+{
+    const auto names = [&tags] {
+        QStringList out;
+        for (const QString& tag : tags)
+            out.append(mediaLanguageName(tag));
+        return out;
+    };
+    switch (role) {
+    case Qt::DisplayRole:
+    case Qt::DecorationRole: {
+        QStringList countries, labels;
+        for (const QString& tag : tags) {
+            const QString cc = showFlags() ? languageCountry(tag) : QString();
+            QStringList& list = flag(cc).isNull() ? labels : countries;
+            const QString shown = flag(cc).isNull() ? tag.toUpper() : cc;
+            if (!list.contains(shown))
+                list.append(shown);
+        }
+        if (role == Qt::DisplayRole)
+            return labels.join(QStringLiteral(" · "));
+        return countries.isEmpty() ? QVariant() : QVariant(flagsIcon(countries));
+    }
+    case Qt::UserRole:
+    case Qt::AccessibleTextRole:
+        return names().join(QStringLiteral(", "));
+    case Qt::ToolTipRole:
+        if (tags.isEmpty())
+            return QCoreApplication::translate("CountryFlags", "Audio languages unknown");
+        return QString(names().join(u'\n') + QStringLiteral("\n\n")
+                       + (own ? QCoreApplication::translate("CountryFlags", "Read from your copy of the file.")
+                              : QCoreApplication::translate("CountryFlags", "As stated by the indexer or publisher, not checked.")));
+    default:
+        return {};
+    }
 }
 
 void bindFlagColumn(QAbstractItemView* view, int column)

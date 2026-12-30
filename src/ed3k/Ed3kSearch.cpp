@@ -308,17 +308,15 @@ void Ed3kSearch::applyChannel(SearchFile& file, const Ed3kLiveChannelInfo* info)
         return;
     if (info->kbps != 0)
         file.addTagUnique(Tag(FT_MEDIA_BITRATE, uint32(info->kbps)));
-    // the codec column: media and codecs, the language after them
+    // the codec column: media and codecs
     QStringList codec;
     if (!info->media.isEmpty())
         codec << info->media;
     if (!info->codecs.isEmpty())
         codec << info->codecs;
-    QString shown = codec.join(QLatin1Char(' '));
-    if (!info->lang.isEmpty())
-        shown += QStringLiteral(" [%1]").arg(info->lang);
-    if (!shown.isEmpty())
-        file.addTagUnique(Tag(FT_MEDIA_CODEC, shown.trimmed()));
+    if (!codec.isEmpty())
+        file.addTagUnique(Tag(FT_MEDIA_CODEC, codec.join(QLatin1Char(' ')).trimmed()));
+    file.addAudioLanguages({info->lang});
 }
 
 void Ed3kSearch::startMetaSearch(uint32 searchID, SearchType type, const SearchParams& params,

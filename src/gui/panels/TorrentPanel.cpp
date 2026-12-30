@@ -360,6 +360,7 @@ void TorrentPanel::applyDisplayOptions()
 {
     m_filterBar->setRowOn(theUiState.showTorrentStatusFilter());
     m_textFilter->setShown(thePrefs.showExtControls());
+    updateConnectAction();
     m_categoryTabBar->applyDisplayOptions();   // the active tab may turn bold
     updateSummary();   // DHT v4/v6 split follows ext controls, the tab info its option
     m_pane->filesTree()->viewport()->update();   // bars or text
@@ -566,6 +567,8 @@ void TorrentPanel::setupUi()
     keys.escapeDeselects = true;
     bindListKeys(m_view, std::move(keys));
     m_sidebar->addFind(m_view);
+    m_connectAction = m_sidebar->addConnect(tr("Connect DHT and Trackers"));
+    connect(m_connectAction, &QAction::triggered, this, &TorrentPanel::onConnectToggle);
 
     m_pane = new TorrentListsPane(m_splitter);
     connect(m_pane, &TorrentListsPane::previewRequested, this, &TorrentPanel::previewTorrentFile);
@@ -1172,6 +1175,28 @@ void TorrentPanel::createSidebar()
                                   [this] { sendForSelection(IpcMsgType::ReannounceTorrent); });
 }
 
+void TorrentPanel::onConnectToggle()
+{
+    if (!m_ipc || !m_ipc->isConnected())
+        return;
+    IpcMessage msg(IpcMsgType::SetBtConnected);
+    msg.append(!m_status.value(QStringLiteral("connected")).toBool(true));
+    msg.append(true);   // off stays off when eD2K, Kad or ed3k connect
+    m_ipc->sendRequest(std::move(msg), [self = QPointer<TorrentPanel>(this)](const IpcMessage&) {
+        if (self)
+            self->requestStatus();
+    });
+}
+
+void TorrentPanel::updateConnectAction()
+{
+    const bool on = engineRunning() && m_status.value(QStringLiteral("connected")).toBool(true);
+    m_sidebar->setConnectState(on ? ActionSidebar::ConnectState::Disconnect : ActionSidebar::ConnectState::Connect,
+                               on ? tr("Disconnect DHT and Trackers") : tr("Connect DHT and Trackers"));
+    m_connectAction->setEnabled(engineRunning() && m_ipc && m_ipc->isConnected());
+    m_sidebar->applyExtControls();   // the core's prefs come after the bar was built
+}
+
 QWidget* TorrentPanel::createFilterBar()
 {
     QStringList names;
@@ -1264,6 +1289,7 @@ void TorrentPanel::updateActions()
     m_saveTorrentAction->setEnabled(running && hasMetadata);
     m_detailsAction->setEnabled(running && any);
     m_categoryAction->setEnabled(running && any);
+    updateConnectAction();
 }
 
 void TorrentPanel::updateSummary()

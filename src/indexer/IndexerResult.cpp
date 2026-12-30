@@ -2,6 +2,7 @@
 
 #include "IndexerCaps.h"
 
+#include "media/MediaInfo.h"
 #include "protocol/ED2KLink.h"
 #include "utils/Base32.h"
 #include "utils/OtherFunctions.h"
@@ -66,6 +67,8 @@ void applyAttr(IndexerResult& row, QStringView key, QStringView value)
         bool ok = false;
         if (const int id = value.toInt(&ok); ok)
             row.categoryIds.append(id);
+    } else if (key == QLatin1String("language")) {
+        row.audioLanguages = normalizedLanguages(row.audioLanguages + QStringList{value.toString()});
     } else if (key == QLatin1String("guid")) {
         if (row.guid.isEmpty())
             row.guid = value.toString();

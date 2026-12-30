@@ -15,6 +15,7 @@
 #include "search/SearchFile.h"
 #include "utils/Appearance.h"
 #include "utils/ColorUtils.h"
+#include "utils/CountryFlags.h"
 #include "utils/FileTypeIcons.h"
 #include "utils/FileTypeText.h"
 #include "utils/Opcodes.h"
@@ -460,7 +461,9 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
     }
 
     if (role == FilterRole)
-        return index.column() == ColNetworks ? networksText(r) : data(index, Qt::DisplayRole);
+        return index.column() == ColNetworks         ? networksText(r)
+             : index.column() == ColAudioLanguages   ? data(index, Qt::UserRole)
+                                                     : data(index, Qt::DisplayRole);
     if (index.column() == ColNetworks && (role == Qt::DecorationRole || role == Qt::DisplayRole || role == Qt::ToolTipRole))
         return transferNetsCell(networksOf(r), role, networksText(r));
     if (role == ChildRole)
@@ -470,6 +473,9 @@ QVariant SearchResultsModel::data(const QModelIndex& index, int role) const
 
     if (ref.child)
         return childData(r, *ref.child, index.column(), role);
+
+    if (index.column() == ColAudioLanguages && role != Qt::ForegroundRole)
+        return languagesOf(r, role);
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
@@ -632,6 +638,7 @@ QVariant SearchResultsModel::headerData(int section, Qt::Orientation orientation
     case ColAichHash:     return tr("AICH Hash");
     case ColLocalFolder:  return tr("Local Folder");
     case ColNetworks:     return tr("Networks");
+    case ColAudioLanguages: return tr("Audio Languages");
     default:              return {};
     }
 }
@@ -1118,6 +1125,22 @@ QString SearchResultsModel::networksText(const SearchResultRow& r) const
     for (const SearchResultRow* twin : twinsOf(r))
         addRow(*twin);
     return names.join(QStringLiteral(", "));
+}
+
+QVariant SearchResultsModel::languagesOf(const SearchResultRow& r, int role) const
+{
+    const SearchResultRow* from = &r;
+    if (r.audioLanguages.isEmpty()) {
+        const auto twins = twinsOf(r);
+        const auto it = std::ranges::find_if(twins, [](const SearchResultRow* t) { return !t->audioLanguages.isEmpty(); });
+        if (it != twins.end())
+            from = *it;
+    }
+    // no "unknown" on what has no sound
+    if (role == Qt::ToolTipRole && from->audioLanguages.isEmpty()
+        && r.fileType != QLatin1StringView(ED2KFTSTR_VIDEO) && r.fileType != QLatin1StringView(ED2KFTSTR_AUDIO))
+        return {};
+    return CountryFlags::languagesCell(from->audioLanguages, from->audioLanguagesOwn, role);
 }
 
 QList<TransferNet> SearchResultsModel::networksOf(const SearchResultRow& r) const

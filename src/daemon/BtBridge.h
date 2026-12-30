@@ -67,7 +67,10 @@ void fileDeleted(const QString& path);
 
 /// Toolbar Disconnect: no DHT and no tracker requests, torrents and their peers go on. For
 /// this run only; any Connect by the user ends it. True: changed, apply the BT settings.
-bool setConnected(bool on);
+/// @p own: the Torrents window's button. Its off ends only with setConnected(true).
+bool setConnected(bool on, bool own = false);
+/// eD2K, Kad or ed3k connected by the user: on again, unless off by the Torrents button.
+bool resumeConnected();
 
 /// The bundled I2P router (btI2pMode 1); set by DaemonApp, null when absent.
 void setI2pRouter(I2pRouter* router);

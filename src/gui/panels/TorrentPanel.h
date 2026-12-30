@@ -121,6 +121,9 @@ private:
     /// .torrent files, or files / a folder for the Torrent Creator
     [[nodiscard]] bool takesDrop(const QMimeData* mime) const;
     void createSidebar();
+    /// Sidebar Connect / Disconnect: DHT and trackers only, torrents go on.
+    void onConnectToggle();
+    void updateConnectAction();
     QWidget* createFilterBar();
     void setFilter(int filter);
     void updateFilterCounts();
@@ -205,6 +208,7 @@ private:
     QAction* m_removeAction = nullptr;
     QAction* m_recheckAction = nullptr;
     QAction* m_reannounceAction = nullptr;
+    QAction* m_connectAction = nullptr;    ///< sidebar only, "Show more controls"
     QAction* m_editTrackersAction = nullptr;
     QAction* m_optionsAction = nullptr;
     QAction* m_moveAction = nullptr;

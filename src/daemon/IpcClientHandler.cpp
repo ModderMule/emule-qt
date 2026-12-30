@@ -606,7 +606,8 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
             self->sendMessage(r);
     };
     if (msg.type() == IpcMsgType::SetBtConnected) {
-        setBtConnected(msg.fieldBool(0));
+        if (BtBridge::setConnected(msg.fieldBool(0), msg.fieldBool(1)))
+            emit btConfigChanged();
         sendMessage(IpcMessage::makeResult(msg.seqId(), true));
         return;
     }
@@ -638,7 +639,7 @@ void IpcClientHandler::onMessageReceived(const IpcMessage& msg)
         }
         Ed3kBridge::setConnectWanted(msg.fieldBool(0));
         if (msg.fieldBool(0))
-            setBtConnected(true);
+            resumeBt();
         emit ed3kConfigChanged();
         sendMessage(IpcMessage::makeResult(msg.seqId(), true));
         return;
@@ -1617,7 +1618,7 @@ void IpcClientHandler::handleConnectToServer(const IpcMessage& msg)
         }
     }
     // No fields — connect to any server
-    setBtConnected(true);
+    resumeBt();
     sendStatus(msg, ops::connectToServer(srv));
 }
 
@@ -1713,17 +1714,29 @@ void IpcClientHandler::handleGetSearchResults(const IpcMessage& msg)
     MetaKnownTypes metaTypes;
     for (const SearchFile* sf : page.rows) {
         QCborMap m = toCbor(*sf);
+        // what our own copy says goes before what others state
+        const auto addLocalLanguages = [&m](const uint8* md4) {
+            if (const QStringList own = ops::localAudioLanguagesOf(md4); !own.isEmpty()) {
+                m.insert(QStringLiteral("audioLanguages"), QCborArray::fromStringList(own));
+                m.insert(QStringLiteral("audioLanguagesOwn"), true);
+            }
+        };
         if (sf->isEd3kResult()) {
             QString folder;
             const auto t = determineEd3kKnownType(sf->ed3kRoot(), sf->ed3kEd2k(), sharedRoots, folder);
             m.insert(QStringLiteral("knownType"), static_cast<int>(t));
             m.insert(QStringLiteral("localFolder"), folder);
+            const QByteArray md4 = sf->ed3kEd2k().size() == 16 ? sf->ed3kEd2k()
+                                 : sharedRoots ? sharedRoots->value(sf->ed3kRoot()) : QByteArray();
+            if (md4.size() == 16)
+                addLocalLanguages(reinterpret_cast<const uint8*>(md4.constData()));
         } else if (const auto t = sf->isMetaResult() ? metaTypes.of(sf->fileHash()) : std::nullopt) {
             m.insert(QStringLiteral("knownType"), static_cast<int>(*t));
         } else {
             m.insert(QStringLiteral("knownType"),
                      static_cast<int>(determineKnownType(sf->fileHash())));
             m.insert(QStringLiteral("localFolder"), localFolderOf(sf->fileHash()));
+            addLocalLanguages(sf->fileHash());
         }
         results.append(m);
     }
@@ -3436,15 +3449,15 @@ void IpcClientHandler::handleGetClientStats(const IpcMessage& msg)
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(ops::clientStats())));
 }
 
-void IpcClientHandler::setBtConnected(bool on)
+void IpcClientHandler::resumeBt()
 {
-    if (BtBridge::setConnected(on))
+    if (BtBridge::resumeConnected())
         emit btConfigChanged();
 }
 
 void IpcClientHandler::handleBootstrapKad(const IpcMessage& msg)
 {
-    setBtConnected(true);
+    resumeBt();
     sendStatus(msg, ops::startKad(msg.fieldString(0), static_cast<uint16>(msg.fieldInt(1))));
 }
 
@@ -6916,6 +6929,7 @@ QCborMap indexerResultToCbor(const indexer::IndexerResult& result, const QString
          result.published.isValid() ? result.published.toSecsSinceEpoch() : qint64(0)},
         {QStringLiteral("ageDays"),   result.ageDays()},
         {QStringLiteral("category"),  result.category},
+        {QStringLiteral("audioLanguages"), QCborArray::fromStringList(result.audioLanguages)},
         {QStringLiteral("grabs"),     result.grabs},
         {QStringLiteral("files"),     result.files},
         {QStringLiteral("password"),  result.passwordProtected},

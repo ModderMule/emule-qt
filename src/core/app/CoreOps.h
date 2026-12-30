@@ -168,6 +168,8 @@ Status setFileComments(const QStringList& hashHexes, const QString& comment, qin
 [[nodiscard]] int knownTypeOf(const uint8* hash);
 /// Folder that holds the file on this host, empty if none; same order as knownTypeOf().
 [[nodiscard]] QString localFolderOf(const uint8* hash);
+/// Audio languages of our copy (FT_AUDIOLANGUAGES, no disk), empty if none or not read yet.
+[[nodiscard]] QStringList localAudioLanguagesOf(const uint8* hash);
 
 /// A row of the Similar Files tab.
 struct SimilarFile {

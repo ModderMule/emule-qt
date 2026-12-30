@@ -7,6 +7,7 @@
 #include "controls/FilterEdit.h"
 #include "prefs/Preferences.h"
 #include "controls/SearchResultsModel.h"
+#include "utils/CountryFlags.h"
 #include "search/SearchFile.h"
 #include "controls/SearchResultsProxy.h"
 #include "dialogs/MetaAccountDialog.h"
@@ -111,6 +112,7 @@ private slots:
     void webLinksDialog_downloadLabelAndMenu();
     void alternativeNamesAreChildRows();
     void networksColumnNamesWhatFoundARow();
+    void audioColumnShowsFlagsOnce();
     void usenetParRowsGoUnderTheirFile();
     void refreshKeepsExpansionAndSelection();
     void mergeTouchesOnlyTheChangedRows();
@@ -1137,6 +1139,46 @@ void tst_MetaSearchGui::networksColumnNamesWhatFoundARow()
                                  QStringLiteral("Kad (Server)"), QStringLiteral("Torrent (Server)"),
                                  QStringLiteral("Usenet (Server)"), QStringLiteral("Web (Server)"),
                                  QStringLiteral("ed3k"), QStringLiteral("eD2K Client")}));
+}
+
+void tst_MetaSearchGui::audioColumnShowsFlagsOnce()
+{
+    std::vector<SearchResultRow> rows(4);
+    for (size_t i = 0; i < rows.size(); ++i) {
+        rows[i].hash = QString::number(i).repeated(32);
+        rows[i].fileName = QStringLiteral("f%1.mkv").arg(i);
+        rows[i].fileType = QStringLiteral("Video");
+        rows[i].fileSize = 1000 + int64_t(i);
+    }
+    rows[0].audioLanguages = {QStringLiteral("fr"), QStringLiteral("en"), QStringLiteral("nb"), QStringLiteral("nn")};
+    rows[1].audioLanguages = {QStringLiteral("ar"), QStringLiteral("es-419"), QStringLiteral("de")};
+    rows[1].audioLanguagesOwn = true;
+    rows[3].fileType = QStringLiteral("Doc");
+    SearchResultsModel model;
+    model.setResults(rows);
+    const auto cell = [&model](int row) { return model.index(row, SearchResultsModel::ColAudioLanguages); };
+    const auto flags = [&cell](int row) {
+        const auto icon = cell(row).data(Qt::DecorationRole).value<QIcon>();
+        return icon.isNull() ? 0 : (icon.availableSizes().constFirst().width() + 2) / 20;
+    };
+    QCOMPARE(flags(0), 3);   // both Norwegian: one flag
+    QCOMPARE(cell(0).data().toString(), QString());
+    QVERIFY(cell(0).data(Qt::AccessibleTextRole).toString().startsWith(QStringLiteral("French, English, ")));
+    QVERIFY(cell(0).data(SearchResultsModel::FilterRole).toString().contains(QStringLiteral("French")));
+    // no one country: a label
+    QCOMPARE(flags(1), 1);
+    QCOMPARE(cell(1).data().toString(), QStringLiteral("AR · ES-419"));
+    QVERIFY(cell(1).data(Qt::ToolTipRole).toString() != cell(0).data(Qt::ToolTipRole).toString());
+    // unknown: an empty cell, said in the tooltip of media files only
+    QCOMPARE(flags(2), 0);
+    QCOMPARE(cell(2).data().toString(), QString());
+    QVERIFY(!cell(2).data(Qt::ToolTipRole).toString().isEmpty());
+    QVERIFY(cell(3).data(Qt::ToolTipRole).toString().isEmpty());
+    // flags off: all as text
+    CountryFlags::setSettings(false);
+    const auto restore = qScopeGuard([] { CountryFlags::setSettings(true); });
+    QCOMPARE(flags(0), 0);
+    QCOMPARE(cell(0).data().toString(), QStringLiteral("FR · EN · NB · NN"));
 }
 
 void tst_MetaSearchGui::alternativeNamesAreChildRows()

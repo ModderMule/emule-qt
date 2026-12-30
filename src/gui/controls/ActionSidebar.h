@@ -39,8 +39,15 @@ public:
         return action;
     }
 
-    /// The last entry of each bar.
+    /// The last entry of each bar, but for addConnect().
     void addFind(QAbstractItemView* view);
+
+    /// The toolbar's Connect button for this window's networks, below Find. "Show more
+    /// controls" only: applyExtControls().
+    enum class ConnectState { Connect, Cancel, Disconnect };
+    QAction* addConnect(const QString& text);
+    void setConnectState(ConnectState state, const QString& text);
+    void applyExtControls();
 
     /// The list it acts on is on screen: false hides it whatever the user chose.
     void setListShown(bool shown);
@@ -57,6 +64,9 @@ private:
     void applyVisible();
 
     QString m_window;
+    QAction* m_connectSeparator = nullptr;
+    QAction* m_connectAction = nullptr;
+    ConnectState m_connectState = ConnectState::Connect;
     bool m_listShown = true;
 };
 

@@ -410,6 +410,10 @@ void SearchPanel::setupUi()
                                            new FlagDecorationDelegate(m_resultView));
     m_resultView->setItemDelegateForColumn(SearchResultsModel::ColNetworks,
                                            new FlagDecorationDelegate(m_resultView));
+    // both models' Audio column: flags side by side; repainted when flags are switched
+    CountryFlags::bindFlagColumn(m_resultView, SearchResultsModel::ColAudioLanguages);
+    m_resultView->setItemDelegateForColumn(IndexerResultsModel::ColAudioLanguages,
+                                           new FlagDecorationDelegate(m_resultView));
     connect(m_resultView, &QTreeView::customContextMenuRequested, this, &SearchPanel::onResultContextMenu);
     connect(m_resultView, &QTreeView::doubleClicked, this, &SearchPanel::onResultDoubleClicked);
     connect(m_resultView->verticalScrollBar(), &QScrollBar::valueChanged, this,
@@ -1198,6 +1202,8 @@ void SearchPanel::onIndexerResultsPush(const IpcMessage& msg)
         row.published   = map.value(QStringLiteral("published")).toInteger();
         row.ageDays     = static_cast<int>(map.value(QStringLiteral("ageDays")).toInteger(-1));
         row.category    = map.value(QStringLiteral("category")).toString();
+        for (const auto& lang : map.value(QStringLiteral("audioLanguages")).toArray())
+            row.audioLanguages.append(lang.toString());
         row.grabs       = static_cast<int>(map.value(QStringLiteral("grabs")).toInteger(-1));
         row.files       = static_cast<int>(map.value(QStringLiteral("files")).toInteger(-1));
         row.passwordProtected = map.value(QStringLiteral("password")).toBool(false);
@@ -2327,6 +2333,9 @@ void SearchPanel::fetchSearchResults(uint32_t searchID, quint64 since, quint64 c
             row.length             = m.value(QStringLiteral("length")).toInteger();
             row.bitrate            = m.value(QStringLiteral("bitrate")).toInteger();
             row.codec              = m.value(QStringLiteral("codec")).toString();
+            for (const auto& lang : m.value(QStringLiteral("audioLanguages")).toArray())
+                row.audioLanguages.append(lang.toString());
+            row.audioLanguagesOwn  = m.value(QStringLiteral("audioLanguagesOwn")).toBool();
             row.metaKind           = static_cast<int>(m.value(QStringLiteral("metaKind")).toInteger());
             row.magnet             = m.value(QStringLiteral("magnet")).toString();
             row.metaFlags          = m.value(QStringLiteral("metaFlags")).toInteger();
@@ -2922,6 +2931,10 @@ QJsonObject ed2kRowToJson(const SearchResultRow& row)
     o[QStringLiteral("album")]               = row.album;
     o[QStringLiteral("title")]               = row.title;
     o[QStringLiteral("codec")]               = row.codec;
+    if (!row.audioLanguages.isEmpty()) {
+        o[QStringLiteral("audioLanguages")]    = QJsonArray::fromStringList(row.audioLanguages);
+        o[QStringLiteral("audioLanguagesOwn")] = row.audioLanguagesOwn;
+    }
     o[QStringLiteral("length")]              = static_cast<qint64>(row.length);
     o[QStringLiteral("bitrate")]             = static_cast<qint64>(row.bitrate);
     o[QStringLiteral("knownType")]           = row.knownType;
@@ -3008,6 +3021,9 @@ SearchResultRow ed2kRowFromJson(const QJsonObject& r)
     row.album               = r[QStringLiteral("album")].toString();
     row.title               = r[QStringLiteral("title")].toString();
     row.codec               = r[QStringLiteral("codec")].toString();
+    for (const auto& lang : r[QStringLiteral("audioLanguages")].toArray())
+        row.audioLanguages.append(lang.toString());
+    row.audioLanguagesOwn   = r[QStringLiteral("audioLanguagesOwn")].toBool();
     row.length              = static_cast<qint64>(r[QStringLiteral("length")].toDouble());
     row.bitrate             = static_cast<qint64>(r[QStringLiteral("bitrate")].toDouble());
     row.knownType           = r[QStringLiteral("knownType")].toInt();
@@ -3122,6 +3138,8 @@ QJsonObject indexerRowToJson(const IndexerResultRow& row)
     o[QStringLiteral("size")]              = static_cast<qint64>(row.size);
     o[QStringLiteral("published")]         = static_cast<qint64>(row.published);
     o[QStringLiteral("category")]          = row.category;
+    if (!row.audioLanguages.isEmpty())
+        o[QStringLiteral("audioLanguages")] = QJsonArray::fromStringList(row.audioLanguages);
     o[QStringLiteral("grabs")]             = row.grabs;
     o[QStringLiteral("files")]             = row.files;
     o[QStringLiteral("passwordProtected")] = row.passwordProtected;
@@ -3146,6 +3164,8 @@ IndexerResultRow indexerRowFromJson(const QJsonObject& r)
     row.size              = static_cast<qint64>(r[QStringLiteral("size")].toDouble());
     row.published         = static_cast<qint64>(r[QStringLiteral("published")].toDouble());
     row.category          = r[QStringLiteral("category")].toString();
+    for (const auto& lang : r[QStringLiteral("audioLanguages")].toArray())
+        row.audioLanguages.append(lang.toString());
     row.grabs             = r[QStringLiteral("grabs")].toInt(-1);
     row.files             = r[QStringLiteral("files")].toInt(-1);
     row.passwordProtected = r[QStringLiteral("passwordProtected")].toBool();
@@ -3559,6 +3579,17 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
         return;
     m_boundHeaderKey = key;
 
+    // Audio is new (#360): a layout saved before has it at the end, moved once to its place
+    const int savedCount = theUiState.headerStateSectionCount(key);
+    const auto placeAudio = [this, savedCount](int column, int after) {
+        if (savedCount > column)
+            return;
+        auto* header = m_resultView->header();
+        const int from = header->visualIndex(column);
+        const int to = header->visualIndex(after);
+        header->moveSection(from, from < to ? to : to + 1);
+    };
+
     if (isTorrentIndexerTab(tab)) {
         // torznab: Seeders/Peers instead of Grabs
         m_resultView->setDescendingFirst({IndexerResultsModel::ColSeeders, IndexerResultsModel::ColPeers});
@@ -3568,8 +3599,9 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
                                 header->visualIndex(IndexerResultsModel::ColSize) + 1);
         }
         m_resultView->setDefaultSort(IndexerResultsModel::ColSeeders, Qt::DescendingOrder);
-        m_resultView->bindColumns(kTorrentIndexerHeaderKey, {380, 80, 70, 120, 60, 110, 60, 60, 80, 100, 120},
+        m_resultView->bindColumns(kTorrentIndexerHeaderKey, {380, 80, 70, 120, 60, 110, 60, 60, 80, 100, 120, 100},
                                   {IndexerResultsModel::ColGrabs, IndexerResultsModel::ColNetworks});
+        placeAudio(IndexerResultsModel::ColAudioLanguages, IndexerResultsModel::ColCategory);
         m_resultView->setExtColumns({}, thePrefs.showExtControls());
         return;
     }
@@ -3586,8 +3618,9 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
             header->moveSection(header->visualIndex(IndexerResultsModel::ColConfidence),
                                 header->visualIndex(IndexerResultsModel::ColSize) + 1);
         }
-        m_resultView->bindColumns(kIndexerHeaderKey, {380, 80, 70, 120, 60, 110, 60, 60, 80, 100, 120},
+        m_resultView->bindColumns(kIndexerHeaderKey, {380, 80, 70, 120, 60, 110, 60, 60, 80, 100, 120, 100},
                                   {IndexerResultsModel::ColNetworks});
+        placeAudio(IndexerResultsModel::ColAudioLanguages, IndexerResultsModel::ColCategory);
         m_resultView->setColumnHidden(IndexerResultsModel::ColSeeders, true);
         m_resultView->setColumnHidden(IndexerResultsModel::ColPeers, true);
         m_resultView->setLockedColumns({IndexerResultsModel::ColSeeders, IndexerResultsModel::ColPeers});
@@ -3597,7 +3630,7 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
 
     // File Name, Size, Availability, Confidence, Complete, Type, Artist, Album, Title,
     // Length, Bitrate, Codec, Known, Seen, File ID, Folder, AICH Hash (these three hidden
-    // by default as in MFC), Local Folder, Networks. A saved layout overrides these.
+    // by default as in MFC), Local Folder, Networks, Audio. A saved layout overrides these.
     if (!theUiState.hasHeaderState(kSearchHeaderKey)) {
         // Fresh layout: where MFC has them (SearchListCtrl.cpp:267-276)
         auto* header = m_resultView->header();
@@ -3613,9 +3646,10 @@ void SearchPanel::setupResultHeader(const SearchTab& tab)
                                       SearchResultsModel::ColComplete});
     m_resultView->setDefaultSort(SearchResultsModel::ColAvailability, Qt::DescendingOrder);
     m_resultView->bindColumns(kSearchHeaderKey,
-        {300, 80, 70, 100, 70, 70, 100, 100, 100, 60, 60, 60, 60, 110, 230, 150, 240, 240, 80},
+        {300, 80, 70, 100, 70, 70, 100, 100, 100, 60, 60, 60, 60, 110, 230, 150, 240, 240, 80, 100},
         {SearchResultsModel::ColFileID, SearchResultsModel::ColFolder,
          SearchResultsModel::ColAichHash});
+    placeAudio(SearchResultsModel::ColAudioLanguages, SearchResultsModel::ColCodec);
     // once: after Complete Sources; a layout saved before has it hidden at the end
     if (!theUiState.searchNetworksShown()) {
         theUiState.setSearchNetworksShown();

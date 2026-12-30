@@ -92,6 +92,9 @@ Priority eD2K > Usenet > BitTorrent. The daemon's `BandwidthCoordinator` recompu
   peers, PEX and LSD go on; a torrent paused, removed or at quit still tells its trackers
   "stopped". Ends with Connect or any eD2K, Kad or ed3k connect by the user, and with a restart
   of the core. Trackers due meanwhile are asked within 10 s.
+- Torrents sidebar, last icon ("Show more controls" only): the same for BitTorrent alone (`SetBtConnected`
+  with `own`). Off by it, an eD2K, Kad or ed3k connect does not turn it on again; this button or
+  the toolbar's Connect does.
 - Stop: trackers are told "stopped" and waited for at most `bittorrent.stopTrackerTimeoutSecs`
   (YAML only, default 2, 0–30; libtorrent's own default is 5). 0 = not told, no wait: they list
   us as a peer until they time us out.
@@ -241,6 +244,8 @@ Half-open connection attempts are not listed.
 Per-torrent options (IPC 810): speed limits and max peers are libtorrent's (in the resume data,
 speed limits clamped to the global limits, max peers 0 = `btMaxConnectionsPerTorrent`);
 seed ratio, seed time and minimum seeds override the global ones from `<config>/BT/torrent-options.json`.
+A torrent the user resumes at its limit seeds on, over restarts too (`<config>/BT/seed-limit-override.json`,
+kept with the global limits of that time), until its own or the global limits change.
 Minimum seeds (`btSeedMinSeeds`, 0 = off): a finished torrent stops once the swarm has that many
 seeds besides us, `max(connected seeds, scrape complete - 1)`. A seed has no seed peers (libtorrent
 drops seed-to-seed links), so it needs a tracker scrape; DHT-only torrents never hit it. libtorrent

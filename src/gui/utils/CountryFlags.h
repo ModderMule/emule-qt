@@ -16,7 +16,9 @@
 #include <QIcon>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QStyledItemDelegate>
+#include <QVariant>
 
 namespace eMule {
 
@@ -85,6 +87,14 @@ void notifyChanged();
 /// off. The flag slot is kept even without a country so names stay aligned.
 /// A null @p base yields just the flag slot.
 [[nodiscard]] QIcon withFlag(const QIcon& base, const QString& cc);
+
+/// Country whose flag stands for a language tag: its region ("pt-BR" -> br), else the
+/// language's home ("fr" -> fr, "en" -> gb); empty where no one country fits (ar, es-419).
+[[nodiscard]] QString languageCountry(const QString& tag);
+
+/// Languages of a file as a list cell: a flag each, those without one as "AR"; all as text
+/// while flags are off. @p own: read from our copy, not stated by others.
+[[nodiscard]] QVariant languagesCell(const QStringList& tags, bool own, int role);
 
 /// Widen @p column's decoration for the flag and repaint on setting changes.
 void bindFlagColumn(QAbstractItemView* view, int column = 0);

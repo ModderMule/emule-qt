@@ -136,6 +136,8 @@ const QString kResumeDir = QStringLiteral("resume");
 const QString kResumeSuffix = QStringLiteral(".fastresume");
 /// per-torrent seed limits; speeds and peers are in the resume data
 const QString kOptionsFile = QStringLiteral("torrent-options.json");
+/// torrents the user resumed at their seed limit, with the global limits of that time
+const QString kLimitOverrideFile = QStringLiteral("seed-limit-override.json");
 /// download category per torrent: {id: index}, index 0 not stored
 const QString kCategoriesFile = QStringLiteral("categories.json");
 /// the ed3k:file links torrents were added with (torrent.md §4.1)
@@ -364,7 +366,7 @@ ResumeRead readResumes(const QString& resumeDirPath)
 struct StateRead {
     std::optional<lt::dht::dht_state> dht;   ///< none: no or unreadable session.dat
     qint64 dhtSeen = 0;                      ///< kDhtSeenKey; 0 = no saved nodes
-    QJsonDocument options, i2pOnly, i2pListWait, links, located, stops, defaultListWait, categories;
+    QJsonDocument options, i2pOnly, i2pListWait, links, located, stops, defaultListWait, categories, limitOverride;
     ResumeRead resumes;
 };
 
@@ -385,6 +387,7 @@ StateRead readState(const QString& stateDir, bool withResumes)
         }
     }
     out.options = readJson(dir.filePath(kOptionsFile));
+    out.limitOverride = readJson(dir.filePath(kLimitOverrideFile));
     out.categories = readJson(dir.filePath(kCategoriesFile));
     out.i2pOnly = readJson(dir.filePath(kI2pOnlyFile));
     out.i2pListWait = readJson(dir.filePath(kI2pListWaitFile));
@@ -604,7 +607,8 @@ struct BtSession::Impl {
     /// all_time_upload when first seen this core run: session upload = now - base.
     /// Kept over a BT stop/start, dropped on remove.
     std::map<QString, qint64> sessionUpBase;
-    /// stopped by a seed limit, and resumed by the user since: the limit stays off
+    /// stopped by a seed limit, and resumed by the user since: the limit stays off,
+    /// over a restart too (kLimitOverrideFile)
     QSet<QString> limitOverride;
     /// seed limits that differ from the global ones
     std::map<QString, BtTorrentOptions> seedLimits;
@@ -1485,6 +1489,7 @@ struct BtSession::Impl {
     void adoptState(StateRead& st)
     {
         loadSeedLimits(st.options);
+        loadLimitOverride(st.limitOverride);
         loadCategories(st.categories);
         loadI2pOnly(st.i2pOnly);
         loadI2pListWait(st.i2pListWait);
@@ -1503,6 +1508,7 @@ struct BtSession::Impl {
         }
         if (std::exchange(savesHeld, false)) {
             saveSeedLimits();
+            saveLimitOverride();
             saveCategories();
             saveI2pOnly();
             saveI2pListWait();
@@ -1541,6 +1547,7 @@ struct BtSession::Impl {
         // Hybrid torrents added via a v2-only magnet in the previous run were stored under
         // their v2 id; migrate their sidecars and resume file to the canonical v1 id.
         bool seedLimitsDirty = false;
+        bool limitOverrideDirty = false;
         bool categoriesDirty = false;
         bool i2pOnlyDirty = false;
         bool i2pListWaitDirty = false;
@@ -1575,6 +1582,7 @@ struct BtSession::Impl {
                     migrateMap(seedLimits, seedLimitsDirty);
                     migrateMap(categories, categoriesDirty);
                     migrateMap(i2pListWait, i2pListWaitDirty);
+                    migrateSet(limitOverride, limitOverrideDirty);
                     migrateSet(stopAtMeta, stopsDirty);
                     migrateSet(defaultListWait, defaultListWaitDirty);
                 }
@@ -1647,6 +1655,8 @@ struct BtSession::Impl {
         }
         if (seedLimitsDirty)
             saveSeedLimits();
+        if (limitOverrideDirty)
+            saveLimitOverride();
         if (categoriesDirty)
             saveCategories();
         if (i2pOnlyDirty)
@@ -1791,6 +1801,9 @@ struct BtSession::Impl {
     [[nodiscard]] QString optionsPath() const { return QDir(settings.stateDir).filePath(kOptionsFile); }
     void loadSeedLimits(const QJsonDocument& doc);
     void saveSeedLimits() const;
+    [[nodiscard]] QString limitOverridePath() const { return QDir(settings.stateDir).filePath(kLimitOverrideFile); }
+    void loadLimitOverride(const QJsonDocument& doc);
+    void saveLimitOverride() const;
     [[nodiscard]] QString categoriesPath() const { return QDir(settings.stateDir).filePath(kCategoriesFile); }
     void loadCategories(const QJsonDocument& doc);
     void saveCategories() const;
@@ -2027,6 +2040,7 @@ void BtSession::start(const BtSettings& settings)
     d->settings = settings;
     // the sidecars of the last run fill these: what a stop left is not merged in again
     d->seedLimits.clear();
+    d->limitOverride.clear();
     d->categories.clear();
     d->i2pOnly.clear();
     d->i2pListWait.clear();
@@ -2334,8 +2348,13 @@ void BtSession::applySettings(const BtSettings& settings)
     // a new global limit is the user's word: it applies again
     if (d->settings.seedRatioPercent != settings.seedRatioPercent
         || d->settings.seedTimeLimitMinutes != settings.seedTimeLimitMinutes
-        || d->settings.seedMinSeeds != settings.seedMinSeeds)
-        d->limitOverride.clear();
+        || d->settings.seedMinSeeds != settings.seedMinSeeds) {
+        // state read still out: loadLimitOverride() sees the other limits
+        if (!d->limitOverride.isEmpty()) {
+            d->limitOverride.clear();
+            d->saveLimitOverride();
+        }
+    }
     // libtorrent reopens every socket then; a bound address alone reopens only its own
     const auto proxied = [](const BtSettings& s) {
         return s.proxyKind != BtSettings::ProxyKind::None && !s.proxyHost.isEmpty() && s.proxyPort != 0;
@@ -2730,7 +2749,8 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
     d->torrentDown.erase(id);
     d->torrentUp.erase(id);
     d->sessionUpBase.erase(id);
-    d->limitOverride.remove(id);
+    if (d->limitOverride.remove(id))
+        d->saveLimitOverride();
     d->metaStopped.remove(id);
     d->finishFlush.remove(id);
     d->finishDownload.remove(id);
@@ -2798,8 +2818,10 @@ bool BtSession::resume(const QString& id, bool byUser)
     // only a seed the user resumes at its limit seeds past it
     if (auto it = d->rows.find(id); byUser && it != d->rows.end() && it->second.paused
         && it->second.wantedDone) {
-        if (d->seedLimitHit(it->second).any())
+        if (d->seedLimitHit(it->second).any() && !d->limitOverride.contains(id)) {
             d->limitOverride.insert(id);
+            d->saveLimitOverride();
+        }
     }
     d->metaStopped.remove(id);
     // disk gone: resumed only once it is back (a check of missing files finds no piece)
@@ -3170,7 +3192,8 @@ bool BtSession::setOptions(const QString& id, const BtTorrentOptions& options)
         else
             d->seedLimits[id] = limits;
         // a new limit is the user's word: it applies again
-        d->limitOverride.remove(id);
+        if (d->limitOverride.remove(id))
+            d->saveLimitOverride();
         d->saveSeedLimits();
     }
     d->saveResume(h);
@@ -4735,6 +4758,40 @@ void BtSession::Impl::saveSeedLimits() const
                         });
     const QByteArray json = QJsonDocument(root).toJson(QJsonDocument::Indented);
     writeQueued(optionsPath(), json);
+}
+
+void BtSession::Impl::loadLimitOverride(const QJsonDocument& doc)
+{
+    const QJsonObject root = doc.object();
+    const QJsonArray ids = root.value(QStringLiteral("torrents")).toArray();
+    if (ids.isEmpty())
+        return;
+    // global limits changed since (BitTorrent off, YAML edited): they apply again
+    if (root.value(QStringLiteral("seedRatioPercent")).toInt(-1) != settings.seedRatioPercent
+        || root.value(QStringLiteral("seedTimeLimitMinutes")).toInt(-1) != settings.seedTimeLimitMinutes
+        || root.value(QStringLiteral("seedMinSeeds")).toInt(-1) != settings.seedMinSeeds) {
+        savesHeld = true;   // the file goes
+        return;
+    }
+    for (const QJsonValue& id : ids)
+        limitOverride.insert(id.toString());
+}
+
+void BtSession::Impl::saveLimitOverride() const
+{
+    if (holdSave())
+        return;
+    if (limitOverride.isEmpty()) {
+        BackgroundFileWriter::instance().removeWithBak(limitOverridePath());
+        return;
+    }
+    const QJsonObject root{
+        {QStringLiteral("seedRatioPercent"), settings.seedRatioPercent},
+        {QStringLiteral("seedTimeLimitMinutes"), settings.seedTimeLimitMinutes},
+        {QStringLiteral("seedMinSeeds"), settings.seedMinSeeds},
+        {QStringLiteral("torrents"), QJsonArray::fromStringList(limitOverride.values())},
+    };
+    writeQueued(limitOverridePath(), QJsonDocument(root).toJson(QJsonDocument::Indented));
 }
 
 void BtSession::Impl::loadI2pOnly(const QJsonDocument& doc)

@@ -995,7 +995,7 @@ UsenetStreamSource streamFrom([[maybe_unused]] const QString& id, [[maybe_unused
         return src;
     }
     src.totalSize = qint64(item->size);
-    if (!fetch) {
+    if (!fetch || offset == kStreamSizeProbe) {
         src.pieces = {{item->file, 0, 0, 0}};   // a lookup: whatever is on disk
         return src;
     }

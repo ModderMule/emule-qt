@@ -66,6 +66,34 @@ void ActionSidebar::addFind(QAbstractItemView* view)
     add("Search.ico", tr("Find"), view, [view] { showFindInListDialog(view->window(), view); });
 }
 
+QAction* ActionSidebar::addConnect(const QString& text)
+{
+    m_connectSeparator = addSeparator();
+    m_connectAction = add("ConnectDo.ico", text);
+    applyExtControls();
+    return m_connectAction;
+}
+
+void ActionSidebar::setConnectState(ConnectState state, const QString& text)
+{
+    if (!m_connectAction)
+        return;
+    m_connectAction->setText(text);
+    if (std::exchange(m_connectState, state) == state)
+        return;
+    m_connectAction->setIcon(icon(state == ConnectState::Disconnect ? "ConnectDrop.ico"
+                                  : state == ConnectState::Cancel   ? "ConnectStop.ico"
+                                                                    : "ConnectDo.ico"));
+}
+
+void ActionSidebar::applyExtControls()
+{
+    if (!m_connectAction)
+        return;
+    m_connectSeparator->setVisible(thePrefs.showExtControls());
+    m_connectAction->setVisible(thePrefs.showExtControls());
+}
+
 void ActionSidebar::setListShown(bool shown)
 {
     m_listShown = shown;

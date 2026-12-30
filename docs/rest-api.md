@@ -83,7 +83,8 @@ per type. Statistics, log lines and chat are not pushed; poll `/stats` and `/log
 
 ## Media player links
 
-The stream routes answer HTTP ranges, so a media player can seek in them. They take a stream
+The stream routes answer HTTP ranges, so a media player can seek in them: `bytes=a-b`, `bytes=a-`
+and the last n bytes as `bytes=-n`; several ranges in one request get a 416. They take a stream
 token in `?token=`, not the API key, because a player cannot send a header. A REST client gets
 the link with its key:
 

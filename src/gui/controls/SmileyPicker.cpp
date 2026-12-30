@@ -8,12 +8,15 @@
 #include "app/UiState.h"
 #include "utils/Smileys.h"
 
+#include <QFontMetrics>
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStyle>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidgetAction>
@@ -27,6 +30,8 @@ namespace {
 
 constexpr int kColumns = 9;
 constexpr int kButtonSize = 28;
+constexpr int kGlyphMargin = 2;
+constexpr int kEmojiPixelSize = 20;
 constexpr int kSpacing = 2;
 constexpr int kEmojiViewHeight = 240;
 
@@ -74,6 +79,38 @@ QIcon classicIcon(const QString& code)
     return it == all.end() ? QIcon()
                            : skinIcon(QStringLiteral(":/smileys/%1.ico").arg(QLatin1StringView(it->icon)));
 }
+
+/// Draws the emoji itself, scaled to fit: as button text the Windows styles elide it to
+/// "..." where the glyph is wider than the button (Segoe UI Emoji).
+class EmojiButton : public QToolButton {
+public:
+    EmojiButton(const QString& emoji, QWidget* parent)
+        : QToolButton(parent)
+        , m_emoji(emoji)
+    {
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QStylePainter painter(this);
+        QStyleOptionToolButton opt;
+        initStyleOption(&opt);
+        painter.drawComplexControl(QStyle::CC_ToolButton, opt);   // no text, no icon: the frame only
+
+        QFont glyphFont = font();
+        glyphFont.setPixelSize(kEmojiPixelSize);
+        const int room = width() - 2 * kGlyphMargin;
+        if (const int wide = QFontMetrics(glyphFont, this).horizontalAdvance(m_emoji); wide > room)
+            glyphFont.setPixelSize(std::max(1, kEmojiPixelSize * room / wide));
+        painter.setFont(glyphFont);
+        painter.setPen(opt.palette.color(QPalette::ButtonText));
+        painter.drawText(rect(), Qt::AlignCenter | Qt::TextDontClip, m_emoji);
+    }
+
+private:
+    QString m_emoji;
+};
 
 } // namespace
 
@@ -161,16 +198,12 @@ void SmileyPicker::addSection(QWidget* host, const QString& title, const QString
     grid->setColumnStretch(kColumns, 1);   // a short row stays left
     for (int i = 0; i < static_cast<int>(codes.size()); ++i) {
         const QString& code = codes[i];
-        auto* btn = new QToolButton(host);
-        if (const QIcon icon = classicIcon(code); !icon.isNull()) {
+        const QIcon icon = classicIcon(code);
+        auto* btn = icon.isNull() ? new EmojiButton(code, host) : new QToolButton(host);
+        if (!icon.isNull()) {
             btn->setIcon(icon);
             btn->setIconSize(QSize(24, 24));
             btn->setToolTip(code);
-        } else {
-            QFont font = btn->font();
-            font.setPixelSize(20);
-            btn->setFont(font);
-            btn->setText(code);
         }
         btn->setAccessibleName(code);
         btn->setFixedSize(kButtonSize, kButtonSize);

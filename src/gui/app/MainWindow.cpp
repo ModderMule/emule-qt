@@ -541,6 +541,7 @@ void MainWindow::applyFeatureTabs()
     m_torrentsShown = !isTabHidden(TabTorrents);
     m_hosterShown = !isTabHidden(TabHoster);
     m_usenetShown = !isTabHidden(TabUsenet);
+    updateConnectButton();   // names the enabled networks
 }
 
 void MainWindow::applyFeatureSwitches()
@@ -572,6 +573,11 @@ void MainWindow::onToolbarAction(QAction* action)
 
 void MainWindow::onConnectToggle()
 {
+    toggleNetworks(true);
+}
+
+void MainWindow::toggleNetworks(bool torrents)
+{
     if (!m_ipc || !m_ipc->isConnected())
         return;
 
@@ -592,22 +598,25 @@ void MainWindow::onConnectToggle()
             m_ipc->sendRequest(std::move(req));
         }
         // torrents go on, without DHT and trackers
-        if (thePrefs.btEnabled()) {
+        if (torrents && thePrefs.btEnabled()) {
             Ipc::IpcMessage req(Ipc::IpcMsgType::SetBtConnected);
             req.append(false);
             m_ipc->sendRequest(std::move(req));
         }
     } else {
-        Ipc::IpcMessage reqBt(Ipc::IpcMsgType::SetBtConnected);
-        reqBt.append(true);
-        m_ipc->sendRequest(std::move(reqBt));
+        if (torrents) {
+            Ipc::IpcMessage reqBt(Ipc::IpcMsgType::SetBtConnected);
+            reqBt.append(true);
+            m_ipc->sendRequest(std::move(reqBt));
+        }
 
         // The toolbar Connect brings up the networks the user has enabled (its
         // "auto" set). If both are disabled there is nothing to connect — surface
         // a popup instead of a silent no-op. (Explicit per-server connects go
         // through other paths and are not gated by these prefs.)
-        const bool ed2kEnabled = thePrefs.networkED2K();
-        const bool kadEnabled  = thePrefs.kadEnabled();
+        // "Disable eD2K" covers Kad too: the core refuses both
+        const bool ed2kEnabled = thePrefs.networkED2K() && !thePrefs.disableEd2k();
+        const bool kadEnabled  = thePrefs.kadEnabled() && !thePrefs.disableEd2k();
         const bool ed3kEnabled = thePrefs.ed3kEnabled();
 
         if (ed3kEnabled) {
@@ -2747,6 +2756,21 @@ void MainWindow::onToolbarContextMenu(const QPoint& pos)
 
 void MainWindow::updateConnectButton()
 {
+    if (m_transferPanel) {
+        const ConnectButtonState state = connectButtonState();
+        // names what a click acts on, as toggleNetworks()
+        const bool connects = state == ConnectButtonState::Connect;
+        const bool ed2kOff = thePrefs.disableEd2k();
+        QStringList networks;
+        if (connects ? thePrefs.networkED2K() && !ed2kOff : m_ed2kConnected || m_ed2kConnecting)
+            networks << QStringLiteral("eD2K");
+        if (connects ? thePrefs.kadEnabled() && !ed2kOff : m_kadRunning)
+            networks << QStringLiteral("Kad");
+        if (connects ? thePrefs.ed3kEnabled() : m_ed3kRunning)
+            networks << QStringLiteral("ed3k");
+        m_transferPanel->setNetworksState(state == ConnectButtonState::Disconnect,
+                                          state == ConnectButtonState::Cancel, networks);
+    }
     // Connect can be removed via Customize Toolbar (#93)
     if (!m_connectAction) {
         updateTrayIcon();
@@ -3153,6 +3177,7 @@ void MainWindow::setupPages()
 
     connect(m_transferPanel, &TransferPanel::networkDetailsRequested, this, &MainWindow::showNetworkDetails);
     connect(m_transferPanel, &TransferPanel::networkPreviewRequested, this, &MainWindow::previewNetworkJob);
+    connect(m_transferPanel, &TransferPanel::connectToggleRequested, this, [this] { toggleNetworks(false); });
     connect(m_transferPanel, &TransferPanel::connectionOptionsRequested, this,
             [this] { showOptionsDialog(OptionsDialog::PageConnection); });
 

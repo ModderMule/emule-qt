@@ -58,6 +58,8 @@ struct SearchResultRow {
     int64_t completeSourceCount = 0;
     int64_t length = 0;
     int64_t bitrate = 0;
+    QStringList audioLanguages;      ///< "fr", "pt-BR": stated by an indexer or ed3k channel, or
+    bool audioLanguagesOwn = false;  ///< read from our copy of the file
     int knownType = 0;
     QString localFolder;        ///< where this host keeps the file (ext controls column)
     bool seenBefore = false;    ///< on record before this search (daemon seen-files index)
@@ -229,6 +231,7 @@ public:
         ColAichHash,
         ColLocalFolder,  ///< not MFC: our copy's folder, ext controls only (#114)
         ColNetworks,     ///< not MFC: what found the file, icons or names
+        ColAudioLanguages,   ///< not MFC: flags (#360)
         ColCount
     };
 
@@ -349,6 +352,8 @@ private:
     /// "Ed2k Server, Ed2k Global": the search methods that find such a row, merged twins included.
     [[nodiscard]] QString networksText(const SearchResultRow& r) const;
     [[nodiscard]] QList<TransferNet> networksOf(const SearchResultRow& r) const;
+    /// Audio languages cell: the row's own, else those of a row merged into it.
+    [[nodiscard]] QVariant languagesOf(const SearchResultRow& r, int role) const;
     [[nodiscard]] QString twinsTooltip(const SearchResultRow& r) const;
     /// "eD2K: 5 sources", one line per network of a merged row; empty for others.
     [[nodiscard]] QString countsTooltip(const SearchResultRow& r) const;

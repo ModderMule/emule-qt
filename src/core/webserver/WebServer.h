@@ -145,6 +145,9 @@ struct UsenetStreamRequest {
     bool fetch = true;
 };
 
+/// Offset past any file: a probe there learns the size and moves no download to it
+inline constexpr qint64 kStreamSizeProbe = qint64(1) << 60;
+
 struct UsenetStreamSource {
     bool found = false;
     QString fileName;
@@ -581,8 +584,9 @@ private:
 
     /// The one parser of HTTP Range in the daemon's preview routes: 404 for nothing
     /// to serve, 416 for a malformed, out-of-bounds or end probe, or a start
-    /// past @p availableEnd. @p pieces in ascending virtualOffset order; a lone
-    /// piece with no length is the ED2K part file, preallocated to its final size.
+    /// past @p availableEnd, or a suffix range while the total is unknown. @p pieces in
+    /// ascending virtualOffset order; a lone piece with no length is the ED2K part file,
+    /// preallocated to its final size.
     [[nodiscard]] PreviewWindow planRange(const QList<UsenetStreamPiece>& pieces,
                                           const QString& fileName, qint64 totalSize,
                                           qint64 availableEnd, const QByteArray& rangeHeader) const;

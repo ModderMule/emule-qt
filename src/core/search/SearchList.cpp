@@ -619,6 +619,7 @@ void SearchList::addToList(SearchFile* rawFile, bool clientResponse,
         // The parent knows every server that has the file (MFC SearchList.cpp:529-538)
         for (const auto& server : fileOwner->servers())
             parent->addServer(server);
+        parent->addAudioLanguages(fileOwner->audioLanguages());
         // found by a server and an indexer: either can give the file
         if (parent->meta().indexerResult.isEmpty() && !fileOwner->meta().indexerResult.isEmpty())
             parent->setIndexerResult(fileOwner->meta().indexerResult);

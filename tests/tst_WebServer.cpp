@@ -876,6 +876,11 @@ private slots:
     void previewRefusesAnUnstreamableReleaseAtOnce();
     void previewTakesAPieceWithNoLengthFromTheFileOnDisk();
     void previewEndProbeIsNotWaitedOut();
+    void previewSuffixRangeIsTheTail_data();
+    void previewSuffixRangeIsTheTail();
+    void previewSuffixRangeWaitsAtTheTail();
+    void previewSuffixRangeInABrowserSendsHeadersFirst();
+    void previewSuffixRangeWithoutATotal();
     void previewWaitGoesOnWhileTheDownloadGrows();
     void ed3kPreviewSeekWaitsForTheBytesWhenSeekingIsOn();
     void ed3kPreviewSeekSteersFromTheNewestPlayerOnly();
@@ -898,6 +903,7 @@ private slots:
     void contentDispositionQuotesTheName();
     void incomingStreamHonoursARangeRequest();
     void incomingStreamServesABoundedRangeWithoutCapping();
+    void incomingStreamServesASuffixRange();
     void incomingStreamRejectsARangeItCannotSatisfy();
     void incomingPlayerWarnsAboutAnUnplayableContainer();
     void incomingDetectsAFileWhoseBytesContradictItsName();
@@ -3262,6 +3268,155 @@ void tst_WebServer::previewEndProbeIsNotWaitedOut()
     m_webServer->setUsenetStreamResolver({});
 }
 
+void tst_WebServer::previewSuffixRangeIsTheTail_data()
+{
+    QTest::addColumn<QByteArray>("range");
+    QTest::addColumn<int>("status");
+    QTest::addColumn<qint64>("from");
+    QTest::newRow("last 1024") << QByteArray("bytes=-1024") << 206 << qint64(100000 - 1024);
+    QTest::newRow("Stremio's stray number") << QByteArray("bytes=-65390-145") << 206 << qint64(100000 - 65390);
+    QTest::newRow("more than the file") << QByteArray("bytes=-200000") << 206 << qint64(0);
+    QTest::newRow("more than 64 bits") << QByteArray("bytes=-99999999999999999999") << 206 << qint64(0);
+    QTest::newRow("none") << QByteArray("bytes=-0") << 416 << qint64(-1);
+    QTest::newRow("no number") << QByteArray("bytes=-") << 416 << qint64(-1);
+    QTest::newRow("several") << QByteArray("bytes=-5,0-1") << 416 << qint64(-1);
+}
+
+void tst_WebServer::previewSuffixRangeIsTheTail()
+{
+    QFETCH(QByteArray, range);
+    QFETCH(int, status);
+    QFETCH(qint64, from);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr qint64 kSize = 100000;
+    const QString path = writePattern(dir, QStringLiteral("movie.mkv"), kSize);
+    m_webServer->setEd3kFileResolver([&path](const QString&, QString& p, QString& name) {
+        p = path;
+        name = QStringLiteral("movie.mkv");
+        return true;
+    });
+    const auto restore = qScopeGuard([this] { m_webServer->setEd3kFileResolver({}); });
+
+    const auto resp = sendRanged(QStringLiteral("/api/v1/downloads/%1/preview?token=%2")
+                                     .arg(QString(64, u'b'), m_webServer->streamToken()), range);
+    QCOMPARE(resp.statusCode, status);
+    if (status == 206) {
+        QCOMPARE(resp.headers.value(QStringLiteral("content-range")),
+                 QStringLiteral("bytes %1-%2/%3").arg(from).arg(kSize - 1).arg(kSize));
+        QCOMPARE(qint64(resp.rawBody.size()), kSize - from);
+        QVERIFY(isPattern(resp.rawBody, from));
+    } else {
+        QCOMPARE(resp.headers.value(QStringLiteral("content-range")), QStringLiteral("bytes */%1").arg(kSize));
+    }
+}
+
+void tst_WebServer::previewSuffixRangeWaitsAtTheTail()
+{
+    // The index of an MKV/MP4 not here yet: fetched first and waited for, as with a start
+    // given; the lookup of the size must not send the download back to the head.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr qint64 kSize = 512 * 1024;
+    constexpr qint64 kTail = 65390;
+    const QString path = writePattern(dir, QStringLiteral("movie.mkv"), kSize);
+    QElapsedTimer since;
+    since.start();
+    QList<qint64> offsets;
+    m_webServer->setEd3kStreamResolver([&](const QString&, qint64 offset, bool) {
+        offsets << offset;
+        UsenetStreamSource src;
+        src.found = true;
+        src.fileName = QStringLiteral("movie.mkv");
+        src.totalSize = kSize;
+        src.pieces = {{path, 0, 0, kSize}};
+        src.availableEnd = offset >= kSize ? offset : since.elapsed() > 600 ? kSize : qMax<qint64>(offset, 1024);
+        return src;
+    });
+    m_preferences->setDownloadSeeking(true);
+    const auto restore = qScopeGuard([this] {
+        m_preferences->setDownloadSeeking(false);
+        m_webServer->setEd3kStreamResolver({});
+    });
+    const auto resp = sendRanged(QStringLiteral("/api/v1/downloads/%1/preview?token=%2")
+                                     .arg(QString(64, u'a'), m_webServer->streamToken()),
+                                 QByteArrayLiteral("bytes=-65390-145"));
+    QCOMPARE(resp.statusCode, 206);
+    QVERIFY(since.elapsed() >= 600);
+    QCOMPARE(qint64(resp.rawBody.size()), kTail);
+    QVERIFY(isPattern(resp.rawBody, kSize - kTail));
+    QVERIFY(offsets.size() > 2);
+    QCOMPARE(offsets.takeFirst(), kStreamSizeProbe);   // once
+    QVERIFY(std::ranges::all_of(offsets, [](qint64 o) { return o >= kSize - kTail && o < kSize; }));
+}
+
+void tst_WebServer::previewSuffixRangeInABrowserSendsHeadersFirst()
+{
+    // as previewInABrowserWaitsInHolesHeadersSent, the start counted from the end
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr qint64 kSize = 256 * 1024;
+    const QString path = writePattern(dir, QStringLiteral("movie.mp4"), kSize);
+    bool held = false;
+    m_webServer->setEd3kStreamResolver([&](const QString&, qint64 offset, bool) {
+        UsenetStreamSource src;
+        src.found = true;
+        src.fileName = QStringLiteral("movie.mp4");
+        src.totalSize = kSize;
+        src.pieces = {{path, 0, 0, kSize}};
+        src.availableEnd = held ? kSize : qMax<qint64>(offset, 1024);
+        return src;
+    });
+    m_preferences->setDownloadSeeking(true);
+    const auto restore = qScopeGuard([this] {
+        m_preferences->setDownloadSeeking(false);
+        m_webServer->setEd3kStreamResolver({});
+    });
+    QNetworkRequest req(QUrl(baseUrl() + QStringLiteral("/api/v1/downloads/%1/preview?token=%2")
+                                             .arg(QString(64, u'c'), m_webServer->streamToken())));
+    req.setRawHeader("User-Agent", "Mozilla/5.0 Chrome/159.0.0.0");
+    req.setRawHeader("Range", "bytes=-1000");
+    const std::unique_ptr<QNetworkReply> reply(m_nam.get(req));
+    QSignalSpy headers(reply.get(), &QNetworkReply::metaDataChanged);
+    QTRY_VERIFY_WITH_TIMEOUT(!headers.isEmpty(), 2000);
+    QCOMPARE(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), 206);
+    QCOMPARE(reply->rawHeader("Content-Range"), QByteArray("bytes 261144-262143/262144"));
+    QVERIFY(!reply->isFinished());
+    held = true;
+    QTRY_VERIFY_WITH_TIMEOUT(reply->isFinished(), 5000);
+    QVERIFY(isPattern(reply->readAll(), kSize - 1000));
+}
+
+void tst_WebServer::previewSuffixRangeWithoutATotal()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = writePattern(dir, QStringLiteral("movie.mkv"), 4096);
+    qint64 length = 4096;
+    m_webServer->setUsenetStreamResolver([&](const UsenetStreamRequest&) {
+        UsenetStreamSource src;
+        src.found = true;
+        src.fileName = QStringLiteral("movie.mkv");
+        src.availableEnd = 4096;
+        src.pieces = {{path, 0, 0, length}};
+        return src;
+    });
+    const auto restore = qScopeGuard([this] { m_webServer->setUsenetStreamResolver({}); });
+    const QString url = QStringLiteral("/api/v1/usenet/item/0/preview?token=%1").arg(m_webServer->streamToken());
+
+    // an extraction still writing: its end is not the file's, said at once
+    QElapsedTimer elapsed;
+    elapsed.start();
+    QCOMPARE(sendRanged(url, QByteArrayLiteral("bytes=-100")).statusCode, 416);
+    QVERIFY(elapsed.elapsed() < 2000);
+
+    // sized from the disk
+    length = 0;
+    const auto resp = sendRanged(url, QByteArrayLiteral("bytes=-100"));
+    QCOMPARE(resp.statusCode, 206);
+    QCOMPARE(resp.headers.value(QStringLiteral("content-range")), QStringLiteral("bytes 3996-4095/4096"));
+}
+
 void tst_WebServer::ed3kPreviewSeekWaitsForTheBytesWhenSeekingIsOn()
 {
     QTemporaryDir dir;
@@ -4551,6 +4706,18 @@ void tst_WebServer::incomingStreamServesABoundedRangeWithoutCapping()
                  .arg(m_bigFileBytes.size() - 1).arg(m_bigFileBytes.size()));
 }
 
+void tst_WebServer::incomingStreamServesASuffixRange()
+{
+    const auto resp = sendRanged(incomingUrl(QStringLiteral("/api/v1/incoming/stream"),
+                                             QStringLiteral("file"), QStringLiteral("big.bin")),
+                                 QByteArrayLiteral("bytes=-500"));
+    const qint64 size = m_bigFileBytes.size();
+    QCOMPARE(resp.statusCode, 206);
+    QCOMPARE(resp.headers.value(QStringLiteral("content-range")),
+             QStringLiteral("bytes %1-%2/%3").arg(size - 500).arg(size - 1).arg(size));
+    QCOMPARE(resp.rawBody, m_bigFileBytes.last(500));
+}
+
 void tst_WebServer::incomingStreamRejectsARangeItCannotSatisfy()
 {
     const QString url = incomingUrl(QStringLiteral("/api/v1/incoming/stream"),
@@ -4558,7 +4725,8 @@ void tst_WebServer::incomingStreamRejectsARangeItCannotSatisfy()
 
     for (const QByteArray& range : {QByteArrayLiteral("bytes=5242880-"),   // == file size
                                     QByteArrayLiteral("bytes=abc"),        // malformed
-                                    QByteArrayLiteral("bytes=-500")}) {    // suffix, unsupported
+                                    QByteArrayLiteral("bytes=0-1,5-6"),    // several
+                                    QByteArrayLiteral("bytes=-0")}) {      // the last no bytes
         const auto resp = sendRanged(url, range);
         QVERIFY2(resp.statusCode == 416,
                  qPrintable(QStringLiteral("served %1 for Range: %2")

@@ -534,7 +534,8 @@ void tst_Ed3kLive::aChannelFileIsReadAndResumeIsTimed()
     QCOMPARE(row.getStrTagValue(FT_MEDIA_TITLE), QStringLiteral("Harbour Cam"));
     Ed3kSearch::applyChannel(row, &*info);
     QCOMPARE(row.getIntTagValue(FT_MEDIA_BITRATE), 2500u);
-    QCOMPARE(row.getStrTagValue(FT_MEDIA_CODEC), QStringLiteral("video/mp4 avc1.64001f,mp4a.40.2 [en]"));
+    QCOMPARE(row.getStrTagValue(FT_MEDIA_CODEC), QStringLiteral("video/mp4 avc1.64001f,mp4a.40.2"));
+    QCOMPARE(row.audioLanguages(), QStringList{QStringLiteral("en")});
 
     // §4: back within 10 min of the cut goes on (start, next seq); later, or nothing sent: new
     const Ed3kLiveBroadcast::OnAir a{1000, 42, 2000, {}};
@@ -612,7 +613,7 @@ void tst_Ed3kLive::aChannelFileIsFoundByAChannelSearch()
     QCOMPARE((*it)->fileName(), QStringLiteral("Lighthouse Channel.ed3klive"));
     QCOMPARE((*it)->getStrTagValue(FT_MEDIA_TITLE), QStringLiteral("Lighthouse Channel"));
     QCOMPARE((*it)->getIntTagValue(FT_MEDIA_BITRATE), 2500u);
-    QCOMPARE((*it)->getStrTagValue(FT_MEDIA_CODEC), QStringLiteral("video/mp4 avc1.64001f,mp4a.40.2 [en]"));
+    QCOMPARE((*it)->getStrTagValue(FT_MEDIA_CODEC), QStringLiteral("video/mp4 avc1.64001f,mp4a.40.2"));
     // only channel files in a channel search
     for (const auto& r : rows)
         QVERIFY(r->fileName().endsWith(QStringLiteral(".ed3klive")));

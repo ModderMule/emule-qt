@@ -1321,6 +1321,37 @@ void tst_BtLocalSwarm::seedLimitStopsPartialTorrent()
     QTest::qWait(2500);
     QVERIFY(!partial.torrent(added.id)->paused);
     partial.stop();
+
+    // report 108: ... over a restart too, the state read at once or on a worker (daemon)
+    const auto restart = [&](BtSession& s, bool background) {
+        s.setBackgroundResumeReads(background);
+        s.start(limited);
+        QTRY_VERIFY_WITH_TIMEOUT(!s.isResuming(added.id) && s.torrent(added.id)
+                                     && s.torrent(added.id)->state == BtState::Finished, kTimeoutMs);
+    };
+    for (const bool background : {false, true}) {
+        BtSession again;
+        restart(again, background);
+        if (QTest::currentTestFailed())
+            return;
+        QTest::qWait(2500);
+        QVERIFY(!again.torrent(added.id)->paused);
+        again.stop();
+    }
+
+    // other global limits while it was off: they apply again, and the override is gone for good
+    const QString overrides = QDir(limited.stateDir).filePath(QStringLiteral("seed-limit-override.json"));
+    eMule::BackgroundFileWriter::instance().flush();
+    QVERIFY(QFileInfo::exists(overrides));
+    limited.seedRatioPercent = 2;
+    BtSession changed;
+    restart(changed, true);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY_WITH_TIMEOUT(changed.torrent(added.id)->paused, 5000);
+    changed.stop();
+    eMule::BackgroundFileWriter::instance().flush();
+    QVERIFY(!QFileInfo::exists(overrides));
 }
 
 void tst_BtLocalSwarm::moveStorageTakesTheFiles()

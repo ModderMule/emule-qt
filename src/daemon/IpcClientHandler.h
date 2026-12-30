@@ -239,8 +239,8 @@ private:
     void handleGetKadStats(const Ipc::IpcMessage& msg);
     void handleGetClientStats(const Ipc::IpcMessage& msg);
     void handleBootstrapKad(const Ipc::IpcMessage& msg);
-    /// BtBridge::setConnected(), applied to the engine
-    void setBtConnected(bool on);
+    /// BtBridge::resumeConnected(), applied to the engine
+    void resumeBt();
     void handleImportKadNodes(const Ipc::IpcMessage& msg);
     void handleDisconnectKad(const Ipc::IpcMessage& msg);
     void handleGetKadSearches(const Ipc::IpcMessage& msg);

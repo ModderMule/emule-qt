@@ -78,6 +78,8 @@ QJsonObject itemToJson(const IndexerResult& row)
         o[QStringLiteral("infoHash")] = row.infoHash;
     if (!row.coverUrl.isEmpty())
         o[QStringLiteral("cover")] = row.coverUrl.toString(QUrl::FullyEncoded);
+    if (!row.audioLanguages.isEmpty())
+        o[QStringLiteral("languages")] = row.audioLanguages.join(u',');
     if (!row.poster.isEmpty())
         o[QStringLiteral("poster")] = row.poster;
     if (!row.group.isEmpty())
@@ -114,6 +116,7 @@ IndexerResult itemFromJson(const QJsonObject& o)
     row.magnetUrl = QUrl(o[QStringLiteral("magnet")].toString());
     row.infoHash = o[QStringLiteral("infoHash")].toString();
     row.coverUrl = QUrl(o[QStringLiteral("cover")].toString());
+    row.audioLanguages = o[QStringLiteral("languages")].toString().split(u',', Qt::SkipEmptyParts);
     row.poster = o[QStringLiteral("poster")].toString();
     row.group = o[QStringLiteral("group")].toString();
     row.password = o[QStringLiteral("password")].toString();

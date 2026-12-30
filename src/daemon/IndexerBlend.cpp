@@ -127,8 +127,10 @@ std::unique_ptr<SearchFile> searchFileFromIndexerResult(const indexer::IndexerRe
     entry.setFlags(flags);
 
     auto file = searchFileFromMetaEntry(entry, torrents ? SearchType::MetaTorrent : SearchType::MetaUsenet, params, 0, 0);
-    if (file)
+    if (file) {
         file->setIndexerResult(r.id);
+        file->addAudioLanguages(r.audioLanguages);
+    }
     return file;
 }
 

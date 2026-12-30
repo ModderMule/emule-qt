@@ -1047,6 +1047,8 @@ void TransferPanel::setupUi()
 
     m_vertSplitter->addWidget(createDownloadsSection());
     m_actionToolbar->addFind(m_downloadView);
+    connect(m_actionToolbar->addConnect(tr("Connect")), &QAction::triggered,
+            this, &TransferPanel::connectToggleRequested);
     m_vertSplitter->addWidget(createBottomPane());
     m_vertSplitter->setStretchFactor(0, 3);
     m_vertSplitter->setStretchFactor(1, 2);
@@ -3264,6 +3266,7 @@ void TransferPanel::applyExtColumns()
 {
     if (!thePrefs.showExtControls())
         m_textFilter->setShown(false);   // drops the filter too; applyViews() shows it again
+    m_actionToolbar->applyExtControls();
     // Shared List, ratio and Part No. columns follow "Show more controls"
     if (auto* view = dynamic_cast<ListTreeView*>(m_downloadView))
         view->applyExtColumns(thePrefs.showExtControls());
@@ -3777,6 +3780,18 @@ void TransferPanel::setKadStatus(bool running, bool connected)
 {
     m_kadRunning = running;
     m_kadConnected = connected;
+}
+
+void TransferPanel::setNetworksState(bool connected, bool connecting, const QStringList& networks)
+{
+    using State = ActionSidebar::ConnectState;
+    const QString names = networks.join(QStringLiteral(", "));
+    if (connected)
+        m_actionToolbar->setConnectState(State::Disconnect, tr("Disconnect %1").arg(names));
+    else if (connecting)
+        m_actionToolbar->setConnectState(State::Cancel, tr("Stop Connecting"));
+    else
+        m_actionToolbar->setConnectState(State::Connect, names.isEmpty() ? tr("Connect") : tr("Connect %1").arg(names));
 }
 
 void TransferPanel::addBootstrapAction(QMenu& menu, const QString& addr, int kadPort, int kadVersion)

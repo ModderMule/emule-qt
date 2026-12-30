@@ -475,6 +475,17 @@ class tst_MediaInfo : public QObject {
     Q_OBJECT
 
 private slots:
+    void normalizedLanguages_oncePerLanguage()
+    {
+        const auto n = [](const QStringList& in) { return normalizedLanguages(in).join(u' '); };
+        QCOMPARE(n({u"fre"_s, u"fra"_s, u"fr"_s, u"eng"_s}), u"fr en"_s);
+        QCOMPARE(n({u"English, French"_s, u"german"_s, u"en"_s}), u"en fr de"_s);
+        QCOMPARE(n({u"es"_s, u"es-419"_s, u"pt_br"_s}), u"es-419 pt-BR"_s);   // the regional one says more
+        QCOMPARE(n({u"English - Portuguese (Brazil)"_s}), u"en pt-BR"_s);
+        QCOMPARE(n({u"zh-Hant-TW"_s}), u"zh-TW"_s);
+        QCOMPARE(n({u"und"_s, u""_s, u"MULTi"_s, u"mul"_s, u"n/a"_s, u"zxx"_s}), QString());
+    }
+
     // --- Audio format name ---
     void audioFormatName_pcm()
     {

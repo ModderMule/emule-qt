@@ -7,6 +7,7 @@
 #include "controls/KnownTypeStyle.h"
 
 #include "utils/ClientIcons.h"
+#include "utils/CountryFlags.h"
 #include "utils/SearchMethods.h"
 #include "utils/StringUtils.h"
 
@@ -100,7 +101,12 @@ QVariant IndexerResultsModel::data(const QModelIndex& index, int role) const
         return {};
 
     if (role == FilterRole)
-        return data(index, index.column() == ColNetworks ? Qt::UserRole : Qt::DisplayRole);
+        return data(index, index.column() == ColNetworks || index.column() == ColAudioLanguages ? Qt::UserRole
+                                                                                                : Qt::DisplayRole);
+    // without languages the row's own tooltip stays
+    if (index.column() == ColAudioLanguages && role != Qt::ForegroundRole
+        && !(role == Qt::ToolTipRole && row->audioLanguages.isEmpty()))
+        return CountryFlags::languagesCell(row->audioLanguages, /*own*/ false, role);
     if (index.column() == ColNetworks
         && (role == Qt::DecorationRole || role == Qt::DisplayRole || role == Qt::ToolTipRole || role == Qt::UserRole))
         return transferNetsCell({row->isUsenet ? TransferNet::Usenet : TransferNet::Torrent}, role,
@@ -207,6 +213,7 @@ QVariant IndexerResultsModel::headerData(int section, Qt::Orientation orientatio
     case ColKnown:    return tr("Known");
     case ColConfidence: return tr("Confidence");
     case ColNetworks: return tr("Networks");
+    case ColAudioLanguages: return tr("Audio Languages");
     default:          return {};
     }
 }
