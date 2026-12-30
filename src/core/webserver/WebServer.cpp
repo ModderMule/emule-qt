@@ -9,6 +9,7 @@
 #include "webserver/JsonSerializers.h"
 #include "webserver/ApiEventHub.h"
 #include "webserver/FormParts.h"
+#include "webserver/HttpByteRange.h"
 #include "webserver/WebSessionManager.h"
 #include "webserver/WebTemplateEngine.h"
 
@@ -142,33 +143,20 @@ constexpr int kDownloadStreamWaitMs = 60000;
 /// (IdleHoles)
 constexpr int kIdleFillMs = 3000;
 
-/// Parse a single-range `bytes=N-[M]` header.
-///
-/// Deliberately narrow: multiple ranges and suffix ranges (`bytes=-500`) are
-/// refused rather than half-supported, because a media player never sends
-/// either and a partly-correct multipart response is worse than a 416.
-/// @p end is -1 when the header left the last byte open.
-[[nodiscard]] bool parseRange(const QByteArray& header, qint64& start, qint64& end)
+/// Parse a single range against the complete representation size.
+[[nodiscard]] HttpByteRange rangeSpec(const QByteArray& header)
 {
-    static const QRegularExpression rx(QStringLiteral("^bytes=(\\d+)-(\\d*)$"));
-    const auto m = rx.match(QString::fromLatin1(header));
-    if (!m.hasMatch())
-        return false;
-    start = m.captured(1).toLongLong();
-    end = m.captured(2).isEmpty() ? -1 : m.captured(2).toLongLong();
-    return true;
+    return HttpByteRange::parse(std::string_view(header.constData(), static_cast<std::size_t>(header.size())));
 }
 
-/// First byte a Range header asks for, or 0 when there is no usable header.
-/// Used to decide whether a Usenet file has downloaded far enough to answer at
-/// all — a question that has to be settled before opening the file.
-[[nodiscard]] qint64 parseRangeStart(const QByteArray& header)
+[[nodiscard]] bool parseRange(const QByteArray& header, qint64 size, qint64& start, qint64& end)
 {
-    qint64 start = 0;
-    qint64 end = -1;
-    if (header.isEmpty() || !parseRange(header, start, end))
-        return 0;
-    return start;
+    const auto bounds = rangeSpec(header).resolve(size);
+    if (!bounds)
+        return false;
+    start = bounds->start;
+    end = bounds->end;
+    return true;
 }
 
 [[nodiscard]] QHttpServerResponse rangeNotSatisfiable(qint64 fileSize)
@@ -1583,7 +1571,34 @@ void WebServer::serveWhenAvailable(PendingResponder responder,
                                    const QByteArray& rangeHeader, int waitMs, const QString& what,
                                    StreamConnection conn)
 {
-    const qint64 wantStart = parseRangeStart(rangeHeader);
+    const HttpByteRange range = rangeSpec(rangeHeader);
+    struct RequestedStart {
+        qint64 offset;
+        bool awaitingSize;
+    };
+    auto start = std::make_shared<RequestedStart>(RequestedStart{
+        range.kind == HttpByteRange::Kind::Absolute ? range.first : 0,
+        range.kind == HttpByteRange::Kind::Suffix});
+    // A suffix refers to the finished representation, not the current write
+    // head. Probe for metadata first and then steer at the actual tail offset.
+    // Never serve that initial probe as if it were the requested suffix.
+    auto probeRequested = [probe, range, start] {
+        UsenetStreamSource now = probe(start->offset);
+        if (range.kind == HttpByteRange::Kind::Suffix && now.found && now.notSeekableReason.isEmpty()) {
+            start->awaitingSize = true;
+            if (const auto bounds = range.resolve(now.totalSize)) {
+                const qint64 size = now.totalSize;
+                if (start->offset != bounds->start) {
+                    start->offset = bounds->start;
+                    now = probe(start->offset);
+                }
+                // Do not answer using an offset resolved against a different
+                // size if the source changed while it was being probed.
+                start->awaitingSize = now.totalSize != size;
+            }
+        }
+        return now;
+    };
 
     // Four ways out: the bytes turned up, the file turned out to be unmappable,
     // it went away, or the wait ran out. Only the first is a success, and
@@ -1591,8 +1606,9 @@ void WebServer::serveWhenAvailable(PendingResponder responder,
     // for the whole timeout. A start at or past the end is answered at once
     // too: planRange turns it into the EOF 416 a player probes for.
     // True: answered.
-    auto answer = [this, responder, probe, rangeHeader, wantStart, waitMs, what, conn](
+    auto answer = [this, responder, probe, rangeHeader, start, waitMs, what, conn](
                       const UsenetStreamSource& now, bool timedOut) -> bool {
+        const qint64 wantStart = start->offset;
         if (!now.found) {
             logDebug([&]() -> QString { return QStringLiteral("%1: 404 — file gone").arg(what); });
             (*responder)->sendResponse(jsonError(404, QStringLiteral("File not found")));
@@ -1604,6 +1620,20 @@ void WebServer::serveWhenAvailable(PendingResponder responder,
         if (!now.notSeekableReason.isEmpty()) {
             logDebug([&]() -> QString { return QStringLiteral("%1: 406 — %2").arg(what, now.notSeekableReason); });
             (*responder)->sendResponse(jsonError(406, now.notSeekableReason));
+            return true;
+        }
+        // The extracted prefix of an unfinished file is not its final size.
+        if (start->awaitingSize) {
+            if (!timedOut)
+                return false;
+            if (now.totalSize > 0) {
+                (*responder)->sendResponse(rangeNotSatisfiable(now.totalSize));
+            } else {
+                // No reliable complete size yet: do not advertise the prefix
+                // length (or zero) as the complete representation length.
+                (*responder)->sendResponse(QHttpServerResponse(QByteArrayLiteral("text/plain"),
+                    QByteArrayLiteral("Range Not Satisfiable"), static_cast<QHttpServerResponse::StatusCode>(416)));
+            }
             return true;
         }
         // sized from disk (planRange): the size may lag behind on a slow drive
@@ -1631,7 +1661,7 @@ void WebServer::serveWhenAvailable(PendingResponder responder,
         return true;
     };
 
-    const UsenetStreamSource first = probe(wantStart);
+    const UsenetStreamSource first = probeRequested();
     if (answer(first, false))
         return;
 
@@ -1654,19 +1684,19 @@ void WebServer::serveWhenAvailable(PendingResponder responder,
     auto wait = std::make_shared<Wait>(Wait{QDeadlineTimer(waitMs), first.progress});
 
     connect(timer, &QTimer::timeout, this,
-            [timer, probe = std::move(probe), answer = std::move(answer), wantStart, wait, waitMs,
+            [timer, probeRequested = std::move(probeRequested), answer = std::move(answer), start, wait, waitMs,
              alive = conn.alive, responder, what] {
         // The player hung up (a seek opens a new request): stop, or this probe keeps
         // asking for the old position for the rest of the wait
         if (alive && !alive()) {
             logDebug([&]() -> QString { return QStringLiteral("%1: player gone while waiting for byte %2")
-                           .arg(argStr(what), argStr(wantStart)); });
+                           .arg(argStr(what), argStr(start->offset)); });
             (*responder)->sendResponse(rangeNotSatisfiable(0));
             timer->stop();
             timer->deleteLater();
             return;
         }
-        const UsenetStreamSource now = probe(wantStart);
+        const UsenetStreamSource now = probeRequested();
         if (now.progress > wait->progress) {
             wait->progress = now.progress;
             wait->deadline.setRemainingTime(waitMs);
@@ -1809,7 +1839,7 @@ WebServer::PreviewWindow WebServer::planRange(const QList<UsenetStreamPiece>& pi
             logDebug([&]() -> QString { return QStringLiteral("Preview: Range header: %1").arg(QString::fromLatin1(rangeHeader)); });
 
         qint64 parsedEnd = -1;
-        if (!parseRange(rangeHeader, w.start, parsedEnd)) {
+        if (!parseRange(rangeHeader, w.totalUnknown ? 0 : w.fileSize, w.start, parsedEnd)) {
             logDebug([&]() -> QString { return QStringLiteral("Preview: 416 — malformed Range header: %1")
                 .arg(QString::fromLatin1(rangeHeader)); });
             w.error = rangeNotSatisfiable(w.fileSize);
@@ -2313,7 +2343,7 @@ std::shared_ptr<WebServer::IncomingSend> WebServer::prepareIncomingSend(const In
         send->hasRange = !rangeHeader->isEmpty();
         if (send->hasRange) {
             qint64 parsedEnd = -1;
-            if (!parseRange(*rangeHeader, send->start, parsedEnd)) {
+            if (!parseRange(*rangeHeader, send->size, send->start, parsedEnd)) {
                 send->badRange = true;
                 return send;
             }
