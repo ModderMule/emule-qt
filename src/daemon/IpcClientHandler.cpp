@@ -3334,6 +3334,9 @@ IpcClientHandler::PrefApplyOutcome IpcClientHandler::applyPreferenceChanges(cons
     };
     if (btDefaultDir(before) != btDefaultDir(after))
         outcome.btChanged = true;
+    // ed3k downloads, sets and hoster downloads keep a copy too
+    if (before.value(QStringLiteral("incomingDir")) != after.value(QStringLiteral("incomingDir")))
+        outcome.ed3kChanged = true;
     for (const auto& [key, val] : changes) {
         if (key.startsWith(QLatin1StringView("usenet")) && before.value(key) != after.value(key))
             outcome.usenetChanged = true;

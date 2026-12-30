@@ -2562,6 +2562,11 @@ void DaemonApp::applyEd3kConfig()
 #ifdef EMULE_HAVE_ED3K
     if (!m_ed3kSession)
         return;
+    // incomingDir: no restart (hoster downloads: applyHosterConfig() below)
+    if (m_ed3kDownloads)
+        m_ed3kDownloads->setIncomingDir(thePrefs.incomingDir());
+    if (m_ed3kSets)
+        m_ed3kSets->setIncomingDir(thePrefs.incomingDir());
     // hiding (hops.md §1): live, no restart; applied at start too
     // forwarding for others: always on while hiding (§1, §5), else the pref
     ed3k::Ed3kHideSettings hide{thePrefs.ed3kHide(), thePrefs.ed3kHops(), thePrefs.ed3kHopShare()};

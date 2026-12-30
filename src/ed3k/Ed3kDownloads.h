@@ -184,6 +184,8 @@ public:
     /// first (all are scanned for .met files); complete files without a target to @p incomingDir.
     void setDirs(const QStringList& tempDirs, const QString& incomingDir);
     void setDirs(const QString& tempDir, const QString& incomingDir) { setDirs(QStringList{tempDir}, incomingDir); }
+    /// The incoming dir moved: downloads without a target follow, a target already set stays.
+    void setIncomingDir(const QString& dir);
     /// a temp dir back (disk plugged in again): its downloads taken up
     void rescanTempDirs() { scanTempDirs(); }
     /// temp dirs listed and .met files read on a worker (a sleeping disk stalls the thread)

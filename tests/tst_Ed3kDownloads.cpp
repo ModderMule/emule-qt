@@ -150,6 +150,7 @@ private slots:
     void aFileIsDownloadedVerifiedAndShared();
     void pauseAndResume();
     void aCopyToAnotherVolumeRunsOnAWorker();
+    void aNewIncomingDirIsUsedAtOnce();
     void aPartFileIsTakenUpAfterARestart();
     void aBackgroundScanTakesUpAPartFile();
     void aStartJoinsTheRunningScan();
@@ -547,6 +548,55 @@ void tst_Ed3kDownloads::aCancelledRootIsRememberedAfterARestart()
     thePrefs.setRememberCancelledFiles(false);   // off forgets
     QVERIFY(!d.wasCancelled(root));
     thePrefs.setRememberCancelledFiles(was);
+}
+
+// incomingDir changed while running: no target follows, a target set stays (also after a restart)
+void tst_Ed3kDownloads::aNewIncomingDirIsUsedAtOnce()
+{
+    const QByteArray data = payload(int(2 * kBlock), 7);
+    QTemporaryDir db;
+    const QDir top(db.path());
+    const QString whole = top.filePath(QStringLiteral("whole.bin"));
+    QVERIFY(writeFile(whole, data));
+    const std::atomic<bool> cancel{false};
+    const auto hashed = Ed3kJoinBase::hashFileRoot(whole, cancel);
+    QVERIFY(hashed);
+    const ::ed3k::Root free = hashed->first;
+    ::ed3k::Root placed;
+    placed.bytes.fill(std::uint8_t(0x41));
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    const QString temp = top.filePath(QStringLiteral("temp"));
+    const QString in = top.filePath(QStringLiteral("in"));
+    const QString in2 = top.filePath(QStringLiteral("in2"));
+    const QString target = in + QStringLiteral("/set/placed.bin");
+    {
+        Ed3kDownloads d(b, db.path());
+        d.setSearchEnabled(false);
+        d.setDirs(temp, in);
+        d.start();
+        QVERIFY(d.add(Ed3kDownloadSpec{free, std::uint64_t(data.size()), QStringLiteral("free.bin"), {}, {}, 0, false, 1}).has_value());
+        Ed3kDownloadSpec spec{placed, 5 * kBlock, QStringLiteral("placed.bin"), {}, {}, 0, true, 1};
+        spec.targetPath = target;
+        QVERIFY(d.add(spec).has_value());
+        d.saveNow();
+        d.setIncomingDir(in2);
+        for (std::uint64_t i = 0; i < 2; ++i)
+            QCOMPARE(d.offerBlock(free, i * kBlock,
+                                  std::span{reinterpret_cast<const std::byte*>(data.constData()) + i * kBlock, std::size_t(kBlock)}, true),
+                     Ed3kDownloads::Outside::Taken);
+        QTRY_COMPARE_WITH_TIMEOUT(d.info(free)->state, Ed3kDownloadInfo::State::Complete, 30000);
+        QCOMPARE(d.info(free)->path, in2 + QStringLiteral("/free.bin"));
+        QVERIFY(QFileInfo::exists(in2 + QStringLiteral("/free.bin")));
+        QCOMPARE(d.info(placed)->targetPath, target);
+        BackgroundFileWriter::instance().flush();
+        // no stop(): only setIncomingDir() wrote the .met
+        Ed3kDownloads again(b, db.path());
+        again.setDirs(temp, in2);
+        QVERIFY(again.info(placed));
+        QCOMPARE(again.info(placed)->targetPath, target);
+        d.stop();
+    }
 }
 
 void tst_Ed3kDownloads::aPartFileIsTakenUpAfterARestart()
