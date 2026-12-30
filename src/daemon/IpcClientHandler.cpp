@@ -3313,6 +3313,14 @@ IpcClientHandler::PrefApplyOutcome IpcClientHandler::applyPreferenceChanges(cons
         sharedDirsChanged = true;
 
     const QCborMap after = thePrefs.toIpcMap();
+    // The BitTorrent session caches its default save folder. With no override it
+    // must also pick up changes to the common incoming folder (#359).
+    const auto btDefaultDir = [](const QCborMap& prefs) {
+        const QString dir = prefs.value(QStringLiteral("btDownloadDir")).toString();
+        return dir.isEmpty() ? prefs.value(QStringLiteral("incomingDir")).toString() : dir;
+    };
+    if (btDefaultDir(before) != btDefaultDir(after))
+        outcome.btChanged = true;
     for (const auto& [key, val] : changes) {
         if (key.startsWith(QLatin1StringView("usenet")) && before.value(key) != after.value(key))
             outcome.usenetChanged = true;
