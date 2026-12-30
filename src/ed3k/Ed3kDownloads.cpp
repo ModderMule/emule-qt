@@ -158,18 +158,26 @@ void Ed3kDownloads::setDirs(const QStringList& tempDirs, const QString& incoming
         saveNow();
 }
 
-void Ed3kDownloads::setIncomingDir(const QString& dir)
+void Ed3kDownloads::updateDirs(const QStringList& tempDirs, const QString& incomingDir)
 {
-    if (dir == m_incomingDir)
+    if (incomingDir != m_incomingDir) {
+        m_incomingDir = incomingDir;
+        // targets under the old dir are relative in their .met: written again, else they move at the next start
+        bool dirty = false;
+        for (auto& [root, e] : m_entries)
+            if (e.info.state != Ed3kDownloadInfo::State::Complete && !e.info.targetPath.isEmpty())
+                e.metDirty = dirty = true;
+        if (dirty)
+            saveNow();
+    }
+    QStringList temps;
+    for (const QString& d : tempDirs)
+        if (!d.isEmpty() && !temps.contains(d))
+            temps.append(d);
+    if (temps == m_tempDirs)
         return;
-    m_incomingDir = dir;
-    // targets under the old dir are relative in their .met: written again, else they move at the next start
-    bool dirty = false;
-    for (auto& [root, e] : m_entries)
-        if (e.info.state != Ed3kDownloadInfo::State::Complete && !e.info.targetPath.isEmpty())
-            e.metDirty = dirty = true;
-    if (dirty)
-        saveNow();
+    m_tempDirs = temps;
+    scanTempDirs();
 }
 
 std::expected<void, QString> Ed3kDownloads::add(const Ed3kDownloadSpec& spec)
@@ -1610,7 +1618,7 @@ void Ed3kDownloads::launchScan()
             if (*e && (*e)->info.state == Ed3kDownloadInfo::State::Downloading)
                 loadHashes(**e);
             return [this, metPath, incoming, e] {
-                // setIncomingDir() meanwhile: the relative target is written again
+                // updateDirs() meanwhile: the relative target is written again
                 if (*e && incoming != m_incomingDir && !(*e)->info.targetPath.isEmpty())
                     (*e)->metDirty = true;
                 takeUp(metPath, std::move(*e));

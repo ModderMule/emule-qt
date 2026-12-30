@@ -68,6 +68,8 @@ Status moveDownload(const QString& hashHex, const QString& dir);
 /// Appends @p dir to the temp dirs unless listed: eD2K, ed3k and hoster part files there
 /// are found on the next start.
 void adoptTempDir(const QString& dir);
+/// Called after adoptTempDir() added one (the daemon: engines with their own list). Empty: none.
+void setTempDirAdoptedHook(std::function<void()> hook);
 /// Moves every idle A4AF source of the download to it. Sources that are transferring
 /// or connecting stay where they are. @p swapped receives how many moved.
 Status swapA4AFToDownload(const QString& hashHex, int* swapped = nullptr);

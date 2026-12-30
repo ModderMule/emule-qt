@@ -154,6 +154,7 @@ private slots:
     void udpFileNotFound_ignoredWhileDownloading();
     void deadSource_ipv6SourcesAreToldApartByAddress();
     void checkAndAddSource_adoptsKnownClient();
+    void adoptTempDir_tellsTheHookOnce();
     void checkAndAddSource_ipv6Dedup();
     void sourceIndex_followsAnIdentityThatChanges();
     void sourceIndex_forgetsARemovedSource();
@@ -4725,6 +4726,28 @@ void tst_DownloadQueue::deadSource_ipv6SourcesAreToldApartByAddress()
         QVERIFY(!fileA->deadSourceList().isDeadSource(alive->deadSourceKey()));
     }
     dq.deleteAll();
+}
+
+// "Move to folder": the engines with their own temp dir list hear of a new one, once
+void tst_DownloadQueue::adoptTempDir_tellsTheHookOnce()
+{
+    const QStringList saved = thePrefs.tempDirs();
+    int calls = 0;
+    const auto restore = qScopeGuard([&saved] {
+        ops::setTempDirAdoptedHook({});
+        thePrefs.setTempDirs(saved);
+    });
+    QTemporaryDir dir;
+    QStringList seen;
+    ops::setTempDirAdoptedHook([&] {
+        ++calls;
+        seen = thePrefs.tempDirs();
+    });
+    ops::adoptTempDir(dir.path());
+    QCOMPARE(calls, 1);
+    QCOMPARE(seen, saved + QStringList{QDir::cleanPath(dir.path())});
+    ops::adoptTempDir(dir.path());   // listed already
+    QCOMPARE(calls, 1);
 }
 
 // A new source for a peer we already know (say, one on our upload queue) adopts that

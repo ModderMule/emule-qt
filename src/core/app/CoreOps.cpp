@@ -52,6 +52,7 @@
 #include <cstring>
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace eMule::ops {
@@ -288,6 +289,19 @@ Status checkTempDir(const QString& dir)
     return {};
 }
 
+namespace {
+std::function<void()>& tempDirAdoptedHook()
+{
+    static std::function<void()> hook;
+    return hook;
+}
+} // namespace
+
+void setTempDirAdoptedHook(std::function<void()> hook)
+{
+    tempDirAdoptedHook() = std::move(hook);
+}
+
 void adoptTempDir(const QString& dir)
 {
     const QString target = QDir::cleanPath(QDir::fromNativeSeparators(dir));
@@ -297,6 +311,8 @@ void adoptTempDir(const QString& dir)
     dirs.append(target);
     thePrefs.setTempDirs(dirs);
     logInfo(QStringLiteral("Added %1 to the temp folders").arg(target));
+    if (const auto& hook = tempDirAdoptedHook())
+        hook();
 }
 
 Status moveDownload(const QString& hashHex, const QString& dir)

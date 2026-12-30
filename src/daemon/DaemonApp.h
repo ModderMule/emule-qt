@@ -414,6 +414,8 @@ private:
 #endif
 #endif
     // Outside the ed3k guard: callers sit under EMULE_HAVE_HOSTER_JD too; no-ops without ed3k
+    /// incomingDir and tempDirs into the ed3k downloads and sets: no restart
+    void applyEd3kDirs();
     /// The hoster prefs into the join, the resolver and the Java lookup
     void applyHosterConfig();
     /// hoster uploads: prefs, accounts, network (proxy or pinned relay), rate
