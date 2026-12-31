@@ -179,6 +179,7 @@
   <ItemGroup>
     <ClCompile Include="..\tst_MetaSearchGui.cpp" />
     <QtRcc Include="..\..\resources\emuleqt.qrc" />
+    <QtRcc Include="..\..\resources\flags.qrc" />
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="..\tst_MetaSearchGui.cpp.moc.cbt">

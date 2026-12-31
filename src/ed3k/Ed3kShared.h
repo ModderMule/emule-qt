@@ -400,6 +400,9 @@ private:
     /// Queued, but its hash is known after all (its drive is back): shared, not read. false: hash it.
     bool shareCached(const QByteArray& md4, const QString& path, const FileStat& stat, const QString& volume);
     void startHash(const QByteArray& md4, const QString& path, qint64 mtime, const QString& volume);
+    /// A hash ended (nullopt: unreadable or gone): its disk is free for the next one.
+    void hashDone(const QByteArray& md4, const QString& path, qint64 mtimeMs, const std::optional<FileHash>& hashed,
+                  const QString& volume);
     /// files waiting, all disks
     [[nodiscard]] std::size_t hashQueueSize() const;
     /// the disk of @p path (cached per directory)

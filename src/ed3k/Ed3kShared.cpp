@@ -1345,6 +1345,12 @@ void Ed3kShared::hashNext()
                     f->second.mtimeMs = stat.mtimeMs;
                 if (shareCached(md4, path, stat, volume))
                     return;
+                // gone: tried again later. was: read anyway; back before the read, its date
+                // never fit and it was left out for good
+                if (!stat.isFile) {
+                    hashDone(md4, path, stat.mtimeMs, std::nullopt, volume);
+                    return;
+                }
                 startHash(md4, path, stat.mtimeMs, volume);
             });
             break;
@@ -1386,8 +1392,6 @@ void Ed3kShared::startHash(const QByteArray& md4, const QString& path, qint64 mt
     auto step = std::make_shared<FileStep>();
     m_hashReads[volume] = HashRead{path, f != m_files.end() ? f->second.entry.size : 0, step, fileTimer};
     hashInBackground(path, [this, md4, path, mtime, fileTimer, volume](std::optional<FileHash> hashed) {
-        m_hashingVolumes.erase(volume);
-        m_hashReads.erase(volume);
         if (hashed) {
             ++m_runFiles;
             m_runBytes += static_cast<qint64>(hashed->size);
@@ -1395,12 +1399,20 @@ void Ed3kShared::startHash(const QByteArray& md4, const QString& path, qint64 mt
                 logInfo(QStringLiteral("Hashed \"%1\" (%2 bytes) in %3 ms")
                             .arg(argStr(QDir::toNativeSeparators(path)), argStr(hashed->size), argStr(fileTimer.elapsed())));
         }
-        onHashed(md4, path, mtime, hashed);
-        hashNext();
-        if (m_hashingVolumes.empty())
-            endHashRun();
-        pumpSession();
+        hashDone(md4, path, mtime, hashed, volume);
     }, withEd2k, std::move(step));
+}
+
+void Ed3kShared::hashDone(const QByteArray& md4, const QString& path, qint64 mtimeMs, const std::optional<FileHash>& hashed,
+                          const QString& volume)
+{
+    m_hashingVolumes.erase(volume);
+    m_hashReads.erase(volume);
+    onHashed(md4, path, mtimeMs, hashed);
+    hashNext();
+    if (m_hashingVolumes.empty())
+        endHashRun();
+    pumpSession();
 }
 
 void Ed3kShared::onHashed(const QByteArray& md4, const QString& path, qint64 mtimeMs, const std::optional<FileHash>& hashed)

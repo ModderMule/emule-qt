@@ -505,6 +505,11 @@ if(EMULE_BITTORRENT)
         SOURCES tst_BtUploadFilter.cpp "${CMAKE_SOURCE_DIR}/src/daemon/BtUploadFilter.cpp"
         LIBRARIES eMule::Bt)
     target_include_directories(tst_BtUploadFilter PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
+    # default folder follows the incoming folder (#359)
+    emule_add_test(tst_BtDownloadDir FOLDER "BitTorrent"
+        SOURCES tst_BtDownloadDir.cpp "${CMAKE_SOURCE_DIR}/src/daemon/IpcClientHandler.cpp"
+        LIBRARIES eMule::Bt)
+    target_include_directories(tst_BtDownloadDir PRIVATE "${CMAKE_SOURCE_DIR}/src/daemon")
     # Torrent Creator (#191)
     emule_add_test(tst_BtTorrentCreator FOLDER "BitTorrent" LIBRARIES eMule::Bt)
     # two sessions on loopback: no network, so no "live" label
