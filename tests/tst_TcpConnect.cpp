@@ -7,6 +7,7 @@
 #include "files/PartFileWriteThread.h"
 #include "TestFixtures.h"
 #include "TestHelpers.h"
+#include "TestPorts.h"
 
 #include "app/AppContext.h"
 #include "client/ClientCredits.h"
@@ -154,7 +155,7 @@ void tst_TcpConnect::initTestCase()
 
     // 6. ListenSocket — bind to random port
     m_listenSocket = new ListenSocket(this);
-    QVERIFY2(m_listenSocket->startListening(0), "Failed to start TCP listener");
+    QVERIFY2(m_listenSocket->startListening(eMule::testing::freePort()), "Failed to start TCP listener");
     theApp.listenSocket = m_listenSocket;
 
     // 6b. Wire production incoming connection handler

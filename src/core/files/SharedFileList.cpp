@@ -27,6 +27,7 @@
 #include "files/PartFile.h"
 #include "files/SharedDirWatcher.h"
 #include "files/ShareDiskWorker.h"
+#include "files/SharedFileUpgrade.h"
 #include "transfer/DownloadQueue.h"
 #include "transfer/UploadDiskIOThread.h"
 #include "utils/FileDate.h"
@@ -263,6 +264,15 @@ void HashingThread::run()
 SharedFileList::SharedFileList(KnownFileList* knownFiles, QObject* parent)
     : EntityMap<MD4Key, KnownFile>(parent)
     , m_knownFiles(knownFiles)
+    , m_upgrade(std::make_unique<SharedFileUpgrade>(
+          [this](const MD4Key& key) -> KnownFile* {
+              KnownFile* file = getFileByID(key.data.data());
+              return file && !file->isPartFile() ? file : nullptr;
+          },
+          [this] {
+              if (m_knownFiles)
+                  m_knownFiles->save();
+          }))
 {
     loadSharedFilesConfig();
 }
@@ -454,12 +464,10 @@ bool SharedFileList::safeAddKFile(KnownFile* file)
                    QDateTime::currentSecsSinceEpoch());
     }
 
-    // Never read by the media extractor, or by an older one: its turn comes in the
-    // background (a file that just finished hashing is already up to date).
-    if (!file->isPartFile() && file->mediaExtractIsStale()) {
-        m_metaRebuildQueue.emplace_back(file->fileHash());
-        ++m_metaRebuildTotal;
-    }
+    // Shared by an older build: its turn comes in the background (a file that just
+    // finished hashing is already up to date).
+    if (!file->isPartFile())
+        m_upgrade->add(*file);
 
     emit fileAdded(file);
     return true;
@@ -685,6 +693,7 @@ void SharedFileList::process()
 
     warmContainerChecks();
     stepMetaDataRebuild();
+    m_upgrade->step();
     stepDeferredScans();
 
     if (m_publishStore.isDirty()

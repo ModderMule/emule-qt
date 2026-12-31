@@ -164,6 +164,9 @@ struct SearchParams {
     QString title;
     QString album;
     QString artist;
+    /// Audio languages, any of which matches (short tags, languagesMatch); empty = any. A result
+    /// that states none is left out: only ed3k and indexers state them. Not persisted.
+    QStringList audioLanguages;
 
     // Special / tab title
     QString specialTitle;       ///< Special title for persisted searches

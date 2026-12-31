@@ -564,6 +564,10 @@ void MessagesPanel::setupUi()
         const auto* row = m_friendModel->rowAt(sel.row());
         if (!row)
             return;
+        if (row->network == FriendNetwork::Ed3k) {
+            m_ipc->browseEd3kNode(row->node, row->name);
+            return;
+        }
 
         IpcMessage msg(IpcMsgType::RequestClientSharedFiles);
         msg.append(row->id);
@@ -609,8 +613,8 @@ void MessagesPanel::setupUi()
         removeAction->setEnabled(hasSel);
         renameAction->setEnabled(hasSel);
         sendMsgAction->setEnabled(hasSel);
-        // not for a linked client that refuses it (FriendListCtrl.cpp:160); no client for ed3k
-        viewSharedAction->setEnabled(hasSel && !m_infoNoViewShared && !ed3kRow);
+        // not for a linked client that refuses it (FriendListCtrl.cpp:160); an ed3k friend says so when asked
+        viewSharedAction->setEnabled(hasSel && (ed3kRow || !m_infoNoViewShared));
         // was: eD2K only; ed3k has its own friend slot now (friend.md §4: local policy)
         // friendSlotAction->setEnabled(hasSel && !ed3kRow);
         friendSlotAction->setEnabled(hasSel);

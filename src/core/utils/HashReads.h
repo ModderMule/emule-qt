@@ -56,6 +56,7 @@ public:
         Share,    ///< files to share: may queue for hours
         Check,    ///< a finished download, checked before it is delivered
         Resume,   ///< a download waits for it to go on
+        Upgrade,  ///< old shared files, brought up to date (SharedFileUpgrade): pauses a lot
     };
     /// Such a pool of one thread for the drive @p path is on (the mount table, the drive is not
     /// asked): one read at a time there, and a stuck mount holds up no other drive.

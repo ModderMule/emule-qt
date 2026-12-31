@@ -1667,6 +1667,9 @@ void IpcClientHandler::handleStartSearch(const IpcMessage& msg)
         params.blendMeta = static_cast<uint8>(msg.fieldInt(14) & (kBlendMetaUsenet | kBlendMetaTorrent | kBlendMetaWeb));
     params.targetKeyword = msg.fieldString(15).trimmed();
     params.ed3kIndexOnly = isEd3kSearchType(params.type) && msg.fieldInt(16) != 0;
+    for (const auto& value : msg.fieldArray(17))
+        params.audioLanguages.append(value.toString());
+    params.audioLanguages = normalizedLanguages(params.audioLanguages);
 
     // Shared with REST and the web interface: search/SearchStarter.
     const SearchStartResult outcome = startSearch(*theApp.searchList, params);
@@ -5195,22 +5198,30 @@ void IpcClientHandler::handleGetClientDetails(const IpcMessage& msg)
         return;
     }
 
+    const bool byRow = hash.startsWith(kClientRowKeyPrefix);
     uint8 hashBuf[16]{};
-    if (!hexToHash(hash, hashBuf)) {
+    if (!byRow && !hexToHash(hash, hashBuf)) {
         sendMessage(IpcMessage::makeError(msg.seqId(), 400, QStringLiteral("Invalid hash")));
         return;
     }
-    auto* client = theApp.clientList->findByUserHash(hashBuf);
+    // the all-zero hash fits every client without a hello: none of them is meant (#370)
+    auto* client = byRow ? theApp.clientList->findByRowId(QStringView(hash).mid(kClientRowKeyPrefix.size()).toULongLong())
+                 : isnulmd4(hashBuf) ? nullptr
+                                     : theApp.clientList->findByUserHash(hashBuf);
     if (!client) {
         sendMessage(IpcMessage::makeError(msg.seqId(), 404, QStringLiteral("Client not found")));
         return;
     }
 
     QCborMap details = toCborDetailed(*client, theApp);
+    // echoed: the dialog keeps its subject when the hello comes while it is open
+    if (byRow)
+        details.insert(QStringLiteral("detailsKey"), hash);
     // the same peer in the ed3k upload queue (its eD2K hash derived from the node ID)
-    if (auto ed3k = Ed3kUploadsBridge::detailsByEd2kHash(
-            QByteArray(reinterpret_cast<const char*>(hashBuf), sizeof(hashBuf))))
-        details.insert(QStringLiteral("ed3kClient"), *ed3k);
+    if (!isnulmd4(client->userHash()))
+        if (auto ed3k = Ed3kUploadsBridge::detailsByEd2kHash(
+                QByteArray(reinterpret_cast<const char*>(client->userHash()), 16)))
+            details.insert(QStringLiteral("ed3kClient"), *ed3k);
     sendMessage(IpcMessage::makeResult(msg.seqId(), true, QCborValue(details)));
 }
 
@@ -6532,6 +6543,10 @@ bool IpcClientHandler::applyPreferenceEd3k(const QString& key, const QCborValue&
         thePrefs.setEd3kHide(val.toBool());
     else if (key == QStringLiteral("ed3kAnonHttp"))
         thePrefs.setEd3kAnonHttp(val.toBool());
+    else if (key == QStringLiteral("ed3kBrowseAccess"))
+        thePrefs.setEd3kBrowseAccess(static_cast<int>(std::clamp<qint64>(val.toInteger(), 0, 2)));
+    else if (key == QStringLiteral("ed3kBrowseAnon"))
+        thePrefs.setEd3kBrowseAnon(val.toBool());
     else if (key == QStringLiteral("ed3kHops"))
         thePrefs.setEd3kHops(static_cast<int>(std::clamp<qint64>(val.toInteger(), 0, 3)));
     else if (key == QStringLiteral("ed3kHopShare"))
@@ -7269,6 +7284,10 @@ void IpcClientHandler::handleStartIndexerSearch(const IpcMessage& msg)
     // fields 8-9: size bounds in bytes, filtered here (no newznab parameter)
     query.minSize = msg.fieldInt(8);
     query.maxSize = msg.fieldInt(9);
+    // field 10: audio languages, filtered here too
+    for (const auto& value : msg.fieldArray(10))
+        query.audioLanguages.append(value.toString());
+    query.audioLanguages = normalizedLanguages(query.audioLanguages);
 
     QStringList only;
     for (const auto& value : msg.fieldArray(3))

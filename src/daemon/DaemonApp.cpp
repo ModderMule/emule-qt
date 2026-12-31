@@ -89,6 +89,7 @@
 #endif
 #ifdef EMULE_HAVE_ED3K
 #include "Ed3kBootstrap.h"
+#include "Ed3kBrowse.h"
 #include "Ed3kChain.h"
 #include "Ed3kCredit.h"
 #include "Ed3kFilters.h"
@@ -1114,6 +1115,36 @@ bool DaemonApp::start()
             v.judged = J::Mark;
         return v;
     });
+    // browsing shared files (browse.md): what others see of ours, and another node's list
+    m_ed3kBrowse = std::make_unique<ed3k::Ed3kBrowse>(*m_ed3kSession, *m_ed3kFriends);
+    applyEd3kBrowseOptions();
+    m_ed3kBrowse->setJudge([s = QPointer(m_ed3kSearch.get())](SearchFile& file, const ::ed3k::FoundFile& f) {
+        if (s)
+            (void)ed3k::Ed3kSearch::applyVerdict(file, s->judge(f));
+    });
+    if (m_ed3kShared) {
+        m_ed3kBrowse->setSources(
+            [s = m_ed3kShared.get()](bool anonFiles) {
+                std::vector<ed3k::Ed3kBrowse::Item> items;
+                for (auto& f : s->browsable(anonFiles))
+                    items.push_back({std::move(f.path), std::move(f.info)});
+                return items;
+            },
+            [] {
+                // eD2K's shown names: a folder below another shared one keeps that in front
+                QHash<QString, QString> names;
+                if (auto* list = theApp.sharedFileList)
+                    for (const QString& name : list->browseDirectoryNames())
+                        names.insert(SharedFileList::pathKey(list->dirNameByPseudo(name)), name);
+                return names;
+            });
+        connect(m_ed3kShared.get(), &ed3k::Ed3kShared::browsableChanged, m_ed3kBrowse.get(), &ed3k::Ed3kBrowse::scheduleRefresh);
+    }
+    Ed3kFriendsBridge::setBrowse(m_ed3kBrowse.get());
+    Ed3kFriendsBridge::connectPushes(*m_ed3kBrowse, [this](const IpcMessage& msg) {
+        if (m_ipcServer)
+            m_ipcServer->broadcast(msg);
+    });
     // rooms found: hidden and marked files as in a search
     if (m_ed3kRoomDirectory)
         m_ed3kRoomDirectory->setJudge([s = QPointer(m_ed3kSearch.get())](const ::ed3k::FoundFile& f) {
@@ -1581,6 +1612,37 @@ bool DaemonApp::start()
     if (theApp.sharedFileList)
         theApp.sharedFileList->setStillWriting([this](const QString& p) { return m_btShareGuard.blocks(p); });
     {
+        // #212: which torrents cover a shared file (torrent mark, Remove Torrent keeping files).
+        // Before the share guard: it judges by these files
+        const auto refreshRows = [this](const QSet<QString>& keys) { noteSharedOriginsOf(keys); };
+        const auto index = [this, refreshRows](const QString& id) {
+            if (!m_btSession)
+                return;
+            const auto row = m_btSession->torrent(id);
+            if (!row || row->name.isEmpty() || row->totalSize <= 0)
+                return;   // no metadata yet
+            const QString root = QDir::cleanPath(row->savePath + u'/' + row->name);
+            auto& idx = BtFileIndex::instance();
+            if (idx.isCurrent(id, root))
+                return;
+            // first ask may be empty: the next torrentChanged has the list
+            const QList<bt::BtFileRow> files = m_btSession->files(id);
+            if (files.isEmpty())
+                return;
+            QStringList paths;
+            for (const bt::BtFileRow& f : files)
+                if (!f.pad)
+                    paths.append(QDir::cleanPath(row->savePath + u'/' + f.path));
+            m_btShareGuard.setFiles(id, paths);
+            refreshRows(idx.update(id, row->name, root, paths));
+        };
+        connect(m_btSession.get(), &bt::BtSession::torrentAdded, this, index);
+        connect(m_btSession.get(), &bt::BtSession::torrentChanged, this, index);
+        connect(m_btSession.get(), &bt::BtSession::metadataReceived, this, index);
+        connect(m_btSession.get(), &bt::BtSession::torrentRemoved, this,
+                [refreshRows](const QString& id) { refreshRows(BtFileIndex::instance().remove(id)); });
+    }
+    {
         const auto guard = [this](const QString& id) {
             if (!m_btSession)
                 return;
@@ -1617,35 +1679,6 @@ bool DaemonApp::start()
             if (!theApp.sharedFileList->shareCompletedFile(path))
                 logDebug([&]() -> QString { return QStringLiteral("BitTorrent: %1 is not shared").arg(path); });
         });
-    }
-    {
-        // #212: which torrents cover a shared file (torrent mark, Remove Torrent keeping files)
-        const auto refreshRows = [this](const QSet<QString>& keys) { noteSharedOriginsOf(keys); };
-        const auto index = [this, refreshRows](const QString& id) {
-            if (!m_btSession)
-                return;
-            const auto row = m_btSession->torrent(id);
-            if (!row || row->name.isEmpty() || row->totalSize <= 0)
-                return;   // no metadata yet
-            const QString root = QDir::cleanPath(row->savePath + u'/' + row->name);
-            auto& idx = BtFileIndex::instance();
-            if (idx.isCurrent(id, root))
-                return;
-            // first ask may be empty: the next torrentChanged has the list
-            const QList<bt::BtFileRow> files = m_btSession->files(id);
-            if (files.isEmpty())
-                return;
-            QStringList paths;
-            for (const bt::BtFileRow& f : files)
-                if (!f.pad)
-                    paths.append(QDir::cleanPath(row->savePath + u'/' + f.path));
-            refreshRows(idx.update(id, row->name, root, paths));
-        };
-        connect(m_btSession.get(), &bt::BtSession::torrentAdded, this, index);
-        connect(m_btSession.get(), &bt::BtSession::torrentChanged, this, index);
-        connect(m_btSession.get(), &bt::BtSession::metadataReceived, this, index);
-        connect(m_btSession.get(), &bt::BtSession::torrentRemoved, this,
-                [refreshRows](const QString& id) { refreshRows(BtFileIndex::instance().remove(id)); });
     }
     m_i2pRouter = std::make_unique<I2pRouter>();
     BtBridge::setI2pRouter(m_i2pRouter.get());
@@ -1948,6 +1981,8 @@ void DaemonApp::stop()
         m_usenetJoin->stop();
     m_usenetJoin.reset();
     m_usenetJoinQueue.reset();
+    Ed3kFriendsBridge::setBrowse(nullptr);
+    m_ed3kBrowse.reset();
     MetaSearchService::instance().setEd3kRunner(nullptr);
     m_ed3kSearch.reset();
     Ed3kSetsBridge::setSets(nullptr, nullptr, nullptr);
@@ -2517,6 +2552,14 @@ void DaemonApp::guardTorrents(const QList<bt::BtSavedTorrent>& saved)
     QStringList completed;
     bool blockedMore = false;
     for (const bt::BtSavedTorrent& t : saved) {
+        QStringList paths;
+        for (const bt::BtFileRow& f : t.files)
+            if (!f.pad)
+                paths.append(QDir::cleanPath(t.row.savePath + u'/' + f.path));
+        if (!paths.isEmpty())
+            m_btShareGuard.setFiles(t.row.id, paths);
+    }
+    for (const bt::BtSavedTorrent& t : saved) {
         const auto change = m_btShareGuard.update(t.row.id, t.row, [&t] { return std::optional(t.files); });
         released += change.released;
         blockedMore = blockedMore || change.blockedMore;
@@ -2716,6 +2759,7 @@ void DaemonApp::applyEd3kConfig()
         m_ed3kRooms->applyHistoryPrefs();
         m_ed3kRooms->applyInvitePref();   // chatRoomPrivateMessages
     }
+    applyEd3kBrowseOptions();
     m_ed3kSession->setPowerShareSlots(thePrefs.powerShareSlotPercent());
     // ed3kShareFiles: on/off while the node runs (starts with it otherwise)
     if (m_ed3kShared) {
@@ -3719,6 +3763,12 @@ void DaemonApp::applyEd3kChatOptions()
     o.rateLimit = thePrefs.enableSpamFilter();
     o.filter = thePrefs.messageFilter().split(QLatin1Char('|'), Qt::SkipEmptyParts);
     m_ed3kFriends->setChatOptions(o);
+}
+
+void DaemonApp::applyEd3kBrowseOptions()
+{
+    if (m_ed3kBrowse)
+        m_ed3kBrowse->setOptions({ed3k::Ed3kBrowse::Access(thePrefs.ed3kBrowseAccess()), thePrefs.ed3kBrowseAnon()});
 }
 #endif
 

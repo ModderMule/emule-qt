@@ -13,6 +13,7 @@
 ///   - a core that will not come up is reported with the reason.
 
 #include "TestHelpers.h"
+#include "TestPorts.h"
 
 #include "MockCore.h"
 
@@ -42,15 +43,6 @@ using Link = IpcClient::CoreLink;
 using Problem = CoreStartWatch::Problem;
 
 using testing::MockCore;
-
-/// A loopback port nothing listens on.
-quint16 closedPort()
-{
-    QTcpServer probe;
-    if (!probe.listen(QHostAddress::LocalHost, 0))
-        return 0;
-    return probe.serverPort();   // freed as probe goes out of scope
-}
 
 IpcMessage statsPush(int value)
 {
@@ -637,7 +629,7 @@ void tst_IpcBusyStates::link_reportsARefusedHandshake()
 
 void tst_IpcBusyStates::link_reportsALaunchedCoreAsStarting()
 {
-    const quint16 port = closedPort();
+    const quint16 port = eMule::testing::freePort();
     QVERIFY(port != 0);
 
     IpcClient client;
@@ -937,7 +929,7 @@ void tst_IpcBusyStates::deferred_repeatedReadDoesNotGrowWithoutBound()
 
 void tst_IpcBusyStates::watch_coreThatDiedIsReportedWithoutWaitingOutTheGrace()
 {
-    const quint16 port = closedPort();
+    const quint16 port = eMule::testing::freePort();
     QVERIFY(port != 0);
 
     IpcClient client;
@@ -998,7 +990,7 @@ void tst_IpcBusyStates::watch_coreThatAcceptsButNeverAnswers()
 
 void tst_IpcBusyStates::watch_nothingListening()
 {
-    const quint16 port = closedPort();
+    const quint16 port = eMule::testing::freePort();
     QVERIFY(port != 0);
 
     IpcClient client;

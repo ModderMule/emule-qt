@@ -3,6 +3,7 @@
 ///        and the open chat goes on under the hash once the friend's hello taught it.
 ///        View Shared Files dials such a friend, learns the hash and asks for the list.
 
+#include "TestPorts.h"
 #include "CoreNotifierBridge.h"
 #include "IpcServer.h"
 
@@ -111,12 +112,7 @@ void tst_FriendChatIpc::init()
                                     QStringLiteral("by-address"), /*hasHash*/ false);
     QVERIFY(m_friend != nullptr);
 
-    quint16 port = 0;
-    {
-        QTcpServer probe;
-        QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
-        port = probe.serverPort();
-    }
+    const quint16 port = eMule::testing::freePort();
     m_server = std::make_unique<IpcServer>();
     QVERIFY(m_server->start(QHostAddress(QHostAddress::LocalHost), port));
     m_bridge = std::make_unique<CoreNotifierBridge>(m_server.get());

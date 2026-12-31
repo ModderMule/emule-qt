@@ -52,6 +52,7 @@ private slots:
     void hasEnabledAccount_followsKindAndEnabled();
     void tvSearch_fallsBackToKeywordsWithoutTheMode();
     void sizeBounds_dropRowsOutsideButKeepUnknownSize();
+    void audioLanguages_dropRowsThatStateNone();
 };
 
 namespace {
@@ -673,6 +674,36 @@ void tst_IndexerSearch::sizeBounds_dropRowsOutsideButKeepUnknownSize()
         titles.append(row.title);
     titles.sort();
     QCOMPARE(titles, (QStringList{QStringLiteral("Fits"), QStringLiteral("Unknown")}));
+}
+
+void tst_IndexerSearch::audioLanguages_dropRowsThatStateNone()
+{
+    FakeIndexerServer server([](const QUrl&) {
+        QByteArray out = R"(<?xml version="1.0"?><rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>)";
+        const QList<QPair<QString, QString>> rows{{QStringLiteral("English"), QStringLiteral("English")},
+                                                  {QStringLiteral("Both"), QStringLiteral("English, German")},
+                                                  {QStringLiteral("Unknown"), {}}};
+        for (const auto& [title, language] : rows) {
+            out += QStringLiteral(R"(<item><title>%1</title><guid>%1</guid>)"
+                                  R"(<link>http://x.example/%1.nzb</link>)").arg(title).toUtf8();
+            if (!language.isEmpty())
+                out += QStringLiteral(R"(<newznab:attr name="language" value="%1"/>)").arg(language).toUtf8();
+            out += "</item>";
+        }
+        out += "</channel></rss>";
+        return qMakePair(200, out);
+    });
+
+    IndexerClient client;
+    IndexerQuery query;
+    query.text = QStringLiteral("x");
+    query.audioLanguages = {QStringLiteral("de")};
+    IndexerSearch search(1, &client, query, {configFor(server, QStringLiteral("One"))}, 3);
+    QSignalSpy finished(&search, &IndexerSearch::finished);
+    search.start({});
+    QVERIFY(finished.wait(5000));
+    QCOMPARE(search.results().size(), 1);
+    QCOMPARE(search.results().first().title, QStringLiteral("Both"));
 }
 
 QTEST_MAIN(tst_IndexerSearch)

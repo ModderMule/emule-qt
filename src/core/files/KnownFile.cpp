@@ -7,6 +7,7 @@
 /// via FileNotifier signal emissions.
 
 #include "files/KnownFile.h"
+#include "files/SharedFileUpgrade.h"
 #include "app/AppContext.h"
 #include "files/SharedFileList.h"
 #include "files/Collection.h"
@@ -353,9 +354,9 @@ bool KnownFile::loadTagsFromFile(FileDataIO& file)
                 fileIdentifier().loadAICHHashsetFromFile(hashsetFile, false);
             }
             break;
-        case FT_MEDIAEXTRACTVER:
+        case FT_UPGRADEVER:
             if (tag.isInt())
-                m_mediaExtractVer = tag.intValue();
+                m_upgradeVer = tag.intValue();
             break;
         case FT_KADNOTECACHE:
             // Consume here (don't fall through to addTagUnique) so it isn't both
@@ -456,8 +457,8 @@ bool KnownFile::writeToFile(FileDataIO& file) const
     tagCount += 1; // FT_ULPRIORITY
     if (m_metaDataVer > 0)
         tagCount += 1; // FT_FLAGS
-    if (m_mediaExtractVer > 0)
-        tagCount += 1; // FT_MEDIAEXTRACTVER
+    if (m_upgradeVer > 0)
+        tagCount += 1; // FT_UPGRADEVER
     if (statistic.lastRequested() > 0)
         ++tagCount;    // FT_LASTREQUESTED
 
@@ -559,8 +560,8 @@ bool KnownFile::writeToFile(FileDataIO& file) const
     // Flags: the metadata version, only when there is one (MFC KnownFile.cpp:897-909)
     if (m_metaDataVer > 0)
         Tag(FT_FLAGS, static_cast<uint32>(m_metaDataVer & 0x0F)).writeNewEd2kTag(file);
-    if (m_mediaExtractVer > 0)
-        Tag(FT_MEDIAEXTRACTVER, m_mediaExtractVer).writeNewEd2kTag(file);
+    if (m_upgradeVer > 0)
+        Tag(FT_UPGRADEVER, m_upgradeVer).writeNewEd2kTag(file);
     if (statistic.lastRequested() > 0)
         Tag(FT_LASTREQUESTED, statistic.lastRequested()).writeNewEd2kTag(file);
 
@@ -1064,7 +1065,7 @@ void KnownFile::applyMetaData(const MetaDataRead& read)
     // Stamped before the result is known: "read, nothing found" is an answer too.
     // A file that cannot be opened right now keeps its old stamp and is tried again.
     if (read.readable)
-        m_mediaExtractVer = kMediaExtractVersion;
+        m_upgradeVer = kSharedFileVersion;
     if (!read.readable || !read.info) {
         noteChanged();
         return;
@@ -1114,7 +1115,7 @@ void KnownFile::applyMetaData(const MetaDataRead& read)
     if (!info.title.isEmpty())
         addTagUnique(Tag(FT_MEDIA_TITLE, info.title.left(kMaxED2KMetaTagLen)));
 
-    // FT_AUDIOLANGUAGES — kept here, never published
+    // FT_AUDIOLANGUAGES — published over ed3k only (Ed3kShared), never as an eD2K / Kad tag
     QStringList languages;
     for (const MediaTrack& track : info.tracks)
         if (track.kind == MediaTrack::Kind::Audio)
@@ -1148,9 +1149,9 @@ uint32 KnownFile::upPriorityTagValue() const
     return m_autoUpPriority ? kPrAuto : m_upPriority;
 }
 
-bool KnownFile::mediaExtractIsStale() const
+bool KnownFile::needsUpgrade() const
 {
-    return thePrefs.extractMetaData() != 0 && m_mediaExtractVer < kMediaExtractVersion;
+    return thePrefs.extractMetaData() != 0 && m_upgradeVer < kSharedFileVersion;
 }
 
 bool KnownFile::hasMetaDataTags() const

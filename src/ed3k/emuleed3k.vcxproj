@@ -168,6 +168,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Ed3kBootstrap.cpp" />
+    <ClCompile Include="Ed3kBrowse.cpp" />
     <ClCompile Include="Ed3kCredit.cpp" />
     <ClCompile Include="Ed3kDownloads.cpp" />
     <ClCompile Include="Ed3kDownloadsWeb.cpp" />
@@ -262,6 +263,7 @@ cargo build --release -p packmule-ffi --manifest-path ..\..\libs\packmule\Cargo.
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="Ed3kBootstrap.h" />
+    <QtMoc Include="Ed3kBrowse.h" />
     <QtMoc Include="Ed3kCredit.h" />
     <QtMoc Include="Ed3kDownloads.h" />
     <QtMoc Include="Ed3kSearch.h" />

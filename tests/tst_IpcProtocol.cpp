@@ -192,6 +192,7 @@ void tst_IpcProtocol::msgTypeEnum_values()
     QCOMPARE(static_cast<int>(IpcMsgType::ExportTorrent), 817);
     QCOMPARE(static_cast<int>(IpcMsgType::GetBtStatus), 818);
     QCOMPARE(static_cast<int>(IpcMsgType::GetBtStats), 819);
+    QCOMPARE(static_cast<int>(IpcMsgType::RenameTorrent), 829);
     QCOMPARE(static_cast<int>(IpcMsgType::PushTorrentAdded), 950);
     QCOMPARE(static_cast<int>(IpcMsgType::PushTorrentUpdate), 951);
     QCOMPARE(static_cast<int>(IpcMsgType::PushTorrentRemoved), 952);

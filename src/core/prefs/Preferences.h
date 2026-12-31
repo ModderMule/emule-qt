@@ -2674,6 +2674,10 @@ public:
     [[nodiscard]] uint32 deadServerBlockDays() const;
     /// files.staleRecordDays (YAML-only): known.met / sharedfiles.dat cleanup age, 0 = off
     [[nodiscard]] uint32 staleRecordDays() const;
+    /// files.upgradeSharedFiles (YAML-only): files shared by an older build are read again in the
+    /// background when an update needs it (SharedFileUpgrade)
+    [[nodiscard]] bool upgradeSharedFiles() const;
+    void setUpgradeSharedFiles(bool val);
     /// files.ownVolumeFolders (YAML-only): folders that count as their own drive for hashing
     /// and upload reads, polled like network shares (cloud drive mounted into a folder)
     [[nodiscard]] QStringList ownVolumeFolders() const;
@@ -2800,6 +2804,13 @@ public:
     /// Who can browse our shared files: 0=nobody, 1=friends, 2=everybody.
     [[nodiscard]] int viewSharedFilesAccess() const;
     void setViewSharedFilesAccess(int val);
+    /// The same for the ed3k node (browse.md): 0=nobody, 1=friends (default), 2=everybody. Live.
+    [[nodiscard]] int ed3kBrowseAccess() const;
+    void setEd3kBrowseAccess(int val);
+    /// The ed3k list also shows files shared under the anonymous key: ties them to this node.
+    /// Default off; live.
+    [[nodiscard]] bool ed3kBrowseAnon() const;
+    void setEd3kBrowseAnon(bool val);
 
     // -- Download behavior ----------------------------------------------------
 

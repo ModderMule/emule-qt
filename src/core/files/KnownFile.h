@@ -265,13 +265,13 @@ public:
     /// Version stamped on tags this client extracted (MFC META_DATA_VER).
     static constexpr uint32 kMetaDataVer = 2;
 
-    /// Version of the media extractor that last read this file; 0 = never read.
-    /// Stamped whether or not it found anything, so a file with nothing to find is
-    /// not read again on every start, and a better extractor still gets its turn.
-    [[nodiscard]] uint32 mediaExtractVer() const { return m_mediaExtractVer; }
-    void setMediaExtractVer(uint32 ver) { m_mediaExtractVer = ver; }
-    /// True when updateMetaDataTags() has something new to offer this file.
-    [[nodiscard]] bool mediaExtractIsStale() const;
+    /// Version this file was last brought to (SharedFileUpgrade.h); 0 = never read.
+    /// Stamped whether or not a read found anything, so a file with nothing to find is
+    /// not read again on every start, and a newer build still gets its turn.
+    [[nodiscard]] uint32 upgradeVersion() const { return m_upgradeVer; }
+    void setUpgradeVersion(uint32 ver) { m_upgradeVer = ver; }
+    /// Last brought up to date by an older build.
+    [[nodiscard]] bool needsUpgrade() const;
     [[nodiscard]] bool hasMetaDataTags() const;
 
     /// A media header read: done off the main thread (a NAS file blocks for seconds, #200)
@@ -524,7 +524,7 @@ private:
     uint32 m_lastBuddyIP = 0;
     uint16 m_lastBuddyPort = 0;
     uint32 m_metaDataVer = 0;
-    uint32 m_mediaExtractVer = 0;
+    uint32 m_upgradeVer = 0;
 
     uint16 m_partCount = 0;
     uint16 m_ed2kPartCount = 0;

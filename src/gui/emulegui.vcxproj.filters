@@ -912,6 +912,9 @@
     <ClInclude Include="utils\ClientIcons.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\ClientIdentity.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\ClientSelection.h">
       <Filter>Header Files</Filter>
     </ClInclude>

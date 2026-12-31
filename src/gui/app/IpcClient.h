@@ -264,6 +264,8 @@ public:
     /// -> {running, searching, asking, friendsNext, friendsAsked, friendsAnswered, rooms: [{link, title, about, ...}]}
     void requestEd3kRoomDirectory(const QObject* owner, ResponseCallback callback);
     int findEd3kRooms(const QString& words, ResponseCallback callback = nullptr);
+    /// Lists the shared files of an ed3k node in a Search tab (clientSharedFilesReceived).
+    int browseEd3kNode(const QString& node, const QString& title, const QString& addr = {}, int port = 0);
     /// -16: one runs or ran within 5 min; -18: no friends
     int askEd3kFriendRooms(ResponseCallback callback = nullptr);
     int setEd3kRoomListed(const QString& room, bool on, ResponseCallback callback = nullptr);

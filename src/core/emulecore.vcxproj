@@ -225,6 +225,7 @@
     <ClCompile Include="search\SearchQueue.cpp" />
     <ClCompile Include="files\HashFailureStore.cpp" />
     <ClCompile Include="files\KadPublishStore.cpp" />
+    <ClCompile Include="files\SharedFileUpgrade.cpp" />
     <ClCompile Include="utils\DebugUtils.cpp" />
     <ClCompile Include="client\DownloadClient.cpp" />
     <ClCompile Include="transfer\DownloadQueue.cpp" />
@@ -555,6 +556,7 @@
     <ClInclude Include="media\MediaReadBudget.h" />
     <ClInclude Include="files\HashFailureStore.h" />
     <ClInclude Include="files\KadPublishStore.h" />
+    <ClInclude Include="files\SharedFileUpgrade.h" />
     <ClInclude Include="server\ServerFailure.h" />
     <ClInclude Include="files\SourceIndex.h" />
     <ClInclude Include="utils\DebugUtils.h" />

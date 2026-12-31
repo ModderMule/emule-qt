@@ -40,6 +40,10 @@ struct IndexerQuery {
     /// parameter); IndexerSearch drops rows outside them.
     qint64 minSize = 0;
     qint64 maxSize = 0;
+
+    /// Audio languages, any of which matches; empty = any. Never sent either: IndexerSearch
+    /// drops rows that state none of them.
+    QStringList audioLanguages;
 };
 
 /// @p query as asked of an indexer: unchanged, unless @p caps were probed and lack

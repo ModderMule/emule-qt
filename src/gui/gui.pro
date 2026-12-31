@@ -380,6 +380,7 @@ HEADERS += \
     dialogs/AddNzbUrlDialog.h \
     dialogs/MetaAccountDialog.h \
     utils/ClientIcons.h \
+    utils/ClientIdentity.h \
     utils/BadgeIcons.h \
     utils/CountryFlags.h \
     utils/HexId.h \

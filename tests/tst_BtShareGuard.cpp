@@ -36,6 +36,7 @@ private slots:
     void shareFinishedOff_blocksDoneTorrents();
     void shareModePublic_blocksPrivateAndI2p();
     void shareModePublic_allowedRootWins();
+    void oneFolder_judgedByItsFiles();
     void landedFiles_blockOnlyWhileOff();
     void landedFiles_followARename();
     void sharedFileOrigins_keptByHash();
@@ -379,6 +380,37 @@ void tst_BtShareGuard::shareModePublic_allowedRootWins()
 
     QVERIFY(guard.setShareMode(BtShareMode::Off));
     QVERIFY(guard.blocks(QStringLiteral("/in/Album/02.mp3")));
+}
+
+// a torrent renamed into another one's folder: each file as its own torrent says
+void tst_BtShareGuard::oneFolder_judgedByItsFiles()
+{
+    const auto files = [] { return QList<BtFileRow>{}; };
+    const QString s1 = QStringLiteral("/in/Show/s1.mkv"), s2 = QStringLiteral("/in/Show/s2.mkv"), both = QStringLiteral("/in/Show/both.mkv");
+    BtShareGuard guard;
+    QVERIFY(guard.setShareMode(BtShareMode::Public));
+    const BtTorrentRow pub = row(QStringLiteral("/in"), QStringLiteral("Show"), 1.0, BtState::Seeding);
+    BtTorrentRow priv = pub;
+    priv.isPrivate = true;
+    guard.setFiles(QStringLiteral("pub"), {s1, both});
+    (void)guard.update(QStringLiteral("pub"), pub, files);
+    guard.setFiles(QStringLiteral("priv"), {s2, both});
+    QVERIFY(guard.update(QStringLiteral("priv"), priv, files).blockedMore);
+    QVERIFY(!guard.blocks(s1));
+    QVERIFY(guard.blocks(s2));
+    QVERIFY(!guard.blocks(both));
+
+    // unfinished: its own files only, not the finished torrent's next to them
+    QVERIFY(guard.setShareMode(BtShareMode::All));
+    BtTorrentRow half = pub;
+    half.progress = 0.5;
+    half.state = BtState::Downloading;
+    const QString s3 = QStringLiteral("/in/Show/s3.mkv");
+    guard.setFiles(QStringLiteral("half"), {s3});
+    (void)guard.update(QStringLiteral("half"), half, files);
+    QVERIFY(guard.blocks(s3));
+    QVERIFY(!guard.blocks(s1));
+    QVERIFY(guard.blocks(QStringLiteral("/in/Show/unknown.tmp")));
 }
 
 void tst_BtShareGuard::landedFiles_blockOnlyWhileOff()

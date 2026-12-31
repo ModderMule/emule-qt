@@ -239,6 +239,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::InspectTorrentFile:   return QStringLiteral("InspectTorrentFile");
     case T::SetBtConnected:       return QStringLiteral("SetBtConnected");
     case T::SetTorrentCategory:   return QStringLiteral("SetTorrentCategory");
+    case T::RenameTorrent:        return QStringLiteral("RenameTorrent");
     case T::GetBtStats:           return QStringLiteral("GetBtStats");
     case T::CreateTorrent:        return QStringLiteral("CreateTorrent");
     case T::CancelTorrentCreation: return QStringLiteral("CancelTorrentCreation");
@@ -262,6 +263,7 @@ static QString ipcMsgTypeName(Ipc::IpcMsgType type)
     case T::AddEd3kFriend:        return QStringLiteral("AddEd3kFriend");
     case T::RemoveEd3kFriend:     return QStringLiteral("RemoveEd3kFriend");
     case T::AnswerEd3kFriendRequest: return QStringLiteral("AnswerEd3kFriendRequest");
+    case T::BrowseEd3kNode:       return QStringLiteral("BrowseEd3kNode");
     case T::GetEd3kMyFriendLink:  return QStringLiteral("GetEd3kMyFriendLink");
     case T::SendEd3kChat:         return QStringLiteral("SendEd3kChat");
     case T::EndEd3kChat:          return QStringLiteral("EndEd3kChat");
@@ -1421,6 +1423,16 @@ int IpcClient::setEd3kRoomRecommended(const QString& room, bool on, ResponseCall
     msg.append(room);
     msg.append(on);
     return sendRequest(std::move(msg), std::move(callback));
+}
+
+int IpcClient::browseEd3kNode(const QString& node, const QString& title, const QString& addr, int port)
+{
+    IpcMessage msg(IpcMsgType::BrowseEd3kNode);
+    msg.append(node);
+    msg.append(title);
+    msg.append(addr);
+    msg.append(qint64(port));
+    return sendRequest(std::move(msg));
 }
 
 int IpcClient::startEd3kPrivateChat(const QString& room, const QString& member, ResponseCallback callback)

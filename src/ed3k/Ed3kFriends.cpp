@@ -379,6 +379,32 @@ void Ed3kFriends::clearChatLog(const ffi::NodeId& node)
         emit chatLogged(toBytes(node.bytes), nameOf(node), std::nullopt, false);
 }
 
+ffi::Source Ed3kFriends::sourceOf(const ffi::NodeId& node) const
+{
+    ffi::Source s{node, false, std::nullopt, std::nullopt, {}};
+    if (const auto a = m_addr.find(node); a != m_addr.end()) {
+        if (a->second.isV4())
+            s.ep4 = a->second;
+        else
+            s.ep6 = a->second;
+    }
+    return s;
+}
+
+std::optional<ffi::Key32> Ed3kFriends::keyOfNode(const ffi::NodeId& node)
+{
+    auto* e = m_session.engine();
+    if (!e)
+        return std::nullopt;
+    const auto list = e->friends();
+    if (!list)
+        return std::nullopt;
+    for (const auto& f : *list)
+        if (f.node == node)
+            return f.key;
+    return std::nullopt;
+}
+
 QByteArray Ed3kFriends::toBytes(std::span<const std::uint8_t> bytes)
 {
     return QByteArray(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size()));
@@ -756,32 +782,6 @@ bool Ed3kFriends::filtered(const QString& text) const
         const QString w = word.trimmed();
         return !w.isEmpty() && text.contains(w, Qt::CaseInsensitive);
     });
-}
-
-ffi::Source Ed3kFriends::sourceOf(const ffi::NodeId& node) const
-{
-    ffi::Source s{node, false, std::nullopt, std::nullopt, {}};
-    if (const auto a = m_addr.find(node); a != m_addr.end()) {
-        if (a->second.isV4())
-            s.ep4 = a->second;
-        else
-            s.ep6 = a->second;
-    }
-    return s;
-}
-
-std::optional<ffi::Key32> Ed3kFriends::keyOfNode(const ffi::NodeId& node)
-{
-    auto* e = m_session.engine();
-    if (!e)
-        return std::nullopt;
-    const auto list = e->friends();
-    if (!list)
-        return std::nullopt;
-    for (const auto& f : *list)
-        if (f.node == node)
-            return f.key;
-    return std::nullopt;
 }
 
 void Ed3kFriends::loadNames()

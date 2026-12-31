@@ -241,7 +241,7 @@ using Kind = PrefSpec::Kind;
     t << flag("ipFilterAutoUpdate", "Check the IP filter update URL every ipFilterUpdateDays days; an unchanged list is not downloaded again.");
     t << number("ipFilterUpdateDays", 1, 365, "days", "How often the IP filter is checked automatically.");
     t << number("viewSharedFilesAccess", 0, 2, "", "Who may browse the shared files: 0 = nobody, "
-                "1 = friends, 2 = everybody.");
+                "1 = friends that prove their user hash (needs useSecureIdent), 2 = everybody.");
     t << flag("enableSearchResultFilter", "Hide search results rated as spam.");
     t << flag("msgOnlyFriends", "Accept chat messages from friends only.");
     t << flag("chatRoomPrivateMessages", "Members of ed3k rooms may invite you to a private chat.");
@@ -414,6 +414,10 @@ using Kind = PrefSpec::Kind;
     t << flag("ed3kAutoIndexNode", "Connect to the ed3k index node an eD2K server names. Default off.");
     t << flag("ed3kHide", "Hide this node (ed3k hops.md §1): new ed3k searches, downloads and shares go under the "
                           "anonymous key, through paths of other nodes. Files keep the key they have.");
+    t << number("ed3kBrowseAccess", 0, 2, "", "Who may browse the files shared over ed3k: 0 = nobody, "
+                "1 = friends, 2 = everybody.");
+    t << flag("ed3kBrowseAnon", "The ed3k file list also names files shared under the anonymous key. Whoever may "
+              "browse then learns that they are this node's. Default off.");
     t << number("ed3kHops", 0, 3, "", "Hops of every path while hiding (0 = deniable, not hidden; 1 = a relay that sees "
                                       "everything, not anonymity). Forwarding for others is always on while hiding.");
     t << number("ed3kHopShare", 1, 100, "%", "Share of the upload limit given to the paths of others.");

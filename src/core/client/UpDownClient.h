@@ -412,6 +412,8 @@ public:
         return m_supportsFileIdent && !m_testDisableMultiPacket;
     }
     void setTestDisableMultiPacket(bool disable) { m_testDisableMultiPacket = disable; }
+    /// How long a friend's browse request waits for the signature
+    void setBrowseIdentWaitForTests(int ms) { m_browseIdentWaitMs = ms; }
     /// Peer understands OP_ASKSHAREDDIRS, i.e. its shares can be browsed per directory
     /// rather than as one flat list. Set from the hello for hybrids and eMule >= 0.28.
     [[nodiscard]] bool supportsSharedDirectories() const { return m_sharedDirectories; }
@@ -1433,6 +1435,14 @@ private:
     void processAskSharedFiles();
     void processAskSharedDirs();
     void processAskSharedFilesDir(const uint8* data, uint32 size);
+
+    /// May this peer see our shared files (list and previews)? Friends only: it must also
+    /// prove its hash, or anyone sending a friend's hash could look. Not MFC.
+    enum class BrowseRight : uint8 { Denied, Allowed, Pending };
+    [[nodiscard]] BrowseRight browseRight() const;
+    /// Keep a request that came before the peer's signature; answered by answerHeldBrowseRequests().
+    void holdBrowseRequest(uint8 opcode, const uint8* data, uint32 size);
+    void answerHeldBrowseRequests();
     void processSharedDirsAnswer(const uint8* data, uint32 size);
     void processSharedFilesDirAnswer(const uint8* data, uint32 size);
     void writeOfferedFile(SafeMemFile& out, KnownFile& file) const;
@@ -1736,6 +1746,10 @@ private:
     /// Directories of an OP_ASKSHAREDDIRSANS not asked yet: asked a few at a
     /// time as answers come, so a long list floods neither side
     std::deque<QString> m_sharedDirsToAsk;
+    /// Browse and preview requests (opcode, payload) waiting for the peer's signature
+    std::vector<std::pair<uint8, QByteArray>> m_heldBrowseRequests;
+    bool m_browseIdentTimedOut = false;     // no signature in time on this connection
+    int m_browseIdentWaitMs = 15'000;
     bool m_dialedPlain = false;             // last outgoing dial had no obfuscation
     bool m_browseObfuscatedDial = false;    // next dial: obfuscated browse retry
     /// 0xAD fields of a requester that takes no plain link, while our plain dial to it is

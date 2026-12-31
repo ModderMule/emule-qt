@@ -43,6 +43,7 @@ class QTreeView;
 
 namespace eMule {
 
+class CheckComboBox;
 class DownloadListModel;
 class FilterEdit;
 class IndexerResultsModel;
@@ -69,6 +70,7 @@ struct SearchRequest {
     QString title;
     QString album;
     QString artist;
+    QStringList audioLanguages; ///< any of them, short tags; ed3k, indexers and All Networks
     QString tabTitle;        ///< empty → use expression (MFC's strSpecialTitle)
     int blendMeta = 0;       ///< kBlendMeta* bits: Meta API networks asked beside ED2K / Kad
     QString targetKeyword;   ///< Kad / ed3k: the word to look up; empty = the longest
@@ -422,6 +424,13 @@ private:
     void rebuildMethodCombo();
     /// "Index node only": ext controls on, an ed3k method picked and an index node up
     void updateIndexOnlyCheck();
+    /// Languages with their flags, checks kept.
+    void fillLanguageCombo();
+    /// Audio language filter: only where a searched network states languages, i.e. ed3k, an indexer,
+    /// or All Networks when it asks one of them.
+    void updateLanguageFilter();
+    /// GetIndexers: is one enabled? Updates the language filter.
+    void requestIndexerState();
     /// GetNetworkInfo: is an ed3k index node connected (state 2)? Updates the check box.
     void requestIndexNodeState();
     /// "Torrent results" ticked and not hidden by a switched-off BitTorrent
@@ -472,6 +481,9 @@ private:
     QLineEdit* m_titleEdit = nullptr;
     QLineEdit* m_albumEdit = nullptr;
     QLineEdit* m_artistEdit = nullptr;
+    QLabel* m_languageLabel = nullptr;
+    CheckComboBox* m_languageCombo = nullptr;   ///< shown where results state languages
+    bool m_indexersOn = false;                  ///< an enabled indexer account exists
     // indexer methods: TV/movie fields; the type combo lists newznab categories then
     QSpinBox* m_seasonSpin = nullptr;
     QSpinBox* m_episodeSpin = nullptr;

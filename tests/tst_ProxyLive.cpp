@@ -11,6 +11,7 @@
 ///   ctest -L live -R tst_ProxyLive
 
 #include "TestHelpers.h"
+#include "TestPorts.h"
 
 #include "BtTypes.h"
 #include "chat/IrcClient.h"
@@ -69,14 +70,6 @@ ProxyTarget parseProxy(const QString& text)
     t.user = url.userName(QUrl::FullyDecoded);
     t.password = url.password(QUrl::FullyDecoded);
     return t;
-}
-
-/// A loopback port nothing listens on: a proxy there refuses every connect.
-uint16 deadPort()
-{
-    QTcpServer s;
-    s.listen(QHostAddress::LocalHost, 0);
-    return s.serverPort();
 }
 
 void setPrefsProxy(const ProxyTarget& t)
@@ -224,7 +217,7 @@ void tst_ProxyLive::initTestCase()
              "EMULE_TEST_PROXY: want socks5|socks4|http://[user:pass@]host:port");
     m_dead = m_proxy;
     m_dead.host = QStringLiteral("127.0.0.1");
-    m_dead.port = deadPort();
+    m_dead.port = eMule::testing::freePort();
 
     setPrefsProxy({});
     QString error;

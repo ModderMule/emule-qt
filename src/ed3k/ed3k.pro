@@ -30,6 +30,7 @@ win32 {
 
 SOURCES += \
     Ed3kBootstrap.cpp \
+    Ed3kBrowse.cpp \
     Ed3kCredit.cpp \
     Ed3kDownloads.cpp \
     Ed3kDownloadsWeb.cpp \
@@ -95,6 +96,7 @@ SOURCES += \
 
 HEADERS += \
     Ed3kBootstrap.h \
+    Ed3kBrowse.h \
     Ed3kCredit.h \
     Ed3kDownloads.h \
     Ed3kSearch.h \

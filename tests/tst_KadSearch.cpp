@@ -1379,7 +1379,7 @@ void tst_KadSearch::publishTags_carryMediaTagsOnlyForAVersionedFile()
     QCOMPARE(find(tags, FT_MEDIA_BITRATE)->intValue(), uint64{192});
     QCOMPARE(find(tags, FT_MEDIA_CODEC)->strValue(), QStringLiteral("mp3"));
     // The extractor's own stamp never leaves known.met.
-    QVERIFY(find(tags, FT_MEDIAEXTRACTVER) == nullptr);
+    QVERIFY(find(tags, FT_UPGRADEVER) == nullptr);
 }
 
 void tst_KadSearch::buddyAndCallbackRequests_carryACryptTarget_data()

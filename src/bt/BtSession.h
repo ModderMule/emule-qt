@@ -154,8 +154,14 @@ public:
     [[nodiscard]] std::map<int, QString> locatedFiles(const QString& id) const;
     bool reannounce(const QString& id);
     /// Moves the torrent's data to @p dir (#187); an errored torrent (disk full) restarts
-    /// there. Async: storage_moved(_failed)_alert finishes it. false: unknown id.
+    /// there. Async: storage_moved(_failed)_alert finishes it. false: unknown id or busy.
+    /// The name taken there: renamed first, and not moved when that fails.
     bool moveStorage(const QString& id, const QString& dir);
+    /// Renames the torrent's folder (single file: the file) under its save folder. All files or
+    /// none: one that fails takes the others back. The folder of another torrent is shared with it
+    /// when no file is in the other's way, there or on disk. @p done: empty, or why not (English).
+    void renameRoot(const QString& id, const QString& name, std::function<void(const QString& error)> done);
+    [[nodiscard]] bool isRenaming(const QString& id) const;
     /// One libtorrent priority 0..7 per file, in file order.
     bool setFilePriorities(const QString& id, const QList<int>& priorities);
 

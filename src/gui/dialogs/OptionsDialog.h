@@ -661,6 +661,8 @@ private:
     QCheckBox*    m_ipFilterEnabledCheck = nullptr;
     QCheckBox*    m_filterServersByIPCheck = nullptr;
     QSpinBox*     m_ipFilterLevelSpin = nullptr;
+    QButtonGroup* m_ed3kBrowseGroup = nullptr;   ///< ed3kBrowseAccess
+    QCheckBox* m_ed3kBrowseAnonCheck = nullptr;  ///< ed3kBrowseAnon
     QButtonGroup* m_viewSharedGroup = nullptr;
     QCheckBox*    m_cryptLayerRequestedCheck = nullptr;
     QCheckBox*    m_cryptLayerRequiredCheck = nullptr;

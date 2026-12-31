@@ -63,6 +63,8 @@ struct SearchListEntry {
     /// The search's source limits (meetsSourceLimits); 0 none.
     uint32 minSources = 0;
     uint32 minCompleteSources = 0;
+    /// The audio languages asked for (SearchParams::audioLanguages); empty = any.
+    QStringList audioLanguages;
     std::list<std::unique_ptr<SearchFile>> files;
     /// The top-level rows of files by hash: a browsed list may hold 100k of them.
     std::unordered_map<MD4Key, SearchFile*> rowByHash;
@@ -110,7 +112,7 @@ public:
     /// The search text of a search that never goes through beginSearch() (catalogue searches).
     void setSearchExpression(uint32 searchID, const QString& expression);
 
-    /// The search's availability and complete source limits: a new row below them is not
+    /// The search's audio languages, and its availability and complete source limits: a new row below them is not
     /// listed. Some servers ignore them, and ed3k publishers know their own sources only.
     void setSourceLimits(uint32 searchID, const SearchParams& params);
 
@@ -164,6 +166,9 @@ public:
     /// Results go to the sender's own tab, created on first use; returns its ID.
     uint32 processClientSharedFiles(UpDownClient& sender, const uint8* packet, uint32 size,
                                     const QString& directory = {});
+
+    /// The list of a browsed peer: @p current when it is still open, else a new one titled @p title.
+    uint32 openClientList(uint32 current, const QString& title);
 
     /// Entry for a search ID, or nullptr.
     [[nodiscard]] const SearchListEntry* searchEntry(uint32 searchID) const { return findEntry(searchID); }

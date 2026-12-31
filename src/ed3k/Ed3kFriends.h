@@ -134,6 +134,9 @@ public:
     static constexpr qsizetype kLogChars = 128 * 1024;     ///< per chat
     static constexpr std::size_t kLogChats = 64;
 
+    /// How to reach @p node: its newest known address, else the node alone.
+    [[nodiscard]] ::ed3k::Source sourceOf(const ::ed3k::NodeId& node) const;
+    [[nodiscard]] std::optional<::ed3k::Key32> keyOfNode(const ::ed3k::NodeId& node);
     [[nodiscard]] static QByteArray toBytes(std::span<const std::uint8_t> bytes);
     [[nodiscard]] static std::optional<::ed3k::Key32> keyFrom(const QByteArray& bytes);
     [[nodiscard]] static std::optional<::ed3k::NodeId> nodeFrom(const QByteArray& bytes);
@@ -202,8 +205,6 @@ private:
     void logSent(const Outgoing& o);
     void logFailed(const Outgoing& o, int why, quint32 retryAfter);
     [[nodiscard]] bool filtered(const QString& text) const;
-    [[nodiscard]] ::ed3k::Source sourceOf(const ::ed3k::NodeId& node) const;
-    [[nodiscard]] std::optional<::ed3k::Key32> keyOfNode(const ::ed3k::NodeId& node);
     void loadNames();
     void saveNames() const;
     [[nodiscard]] QString namesPath() const;

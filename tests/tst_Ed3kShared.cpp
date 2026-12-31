@@ -664,6 +664,9 @@ void tst_Ed3kShared::aListingWithdrawsAndUnlistingPublishes()
     QVERIFY(root);
     QVERIFY(shared.keywordsPublished(md4));
     QVERIFY(shared.isPublished(md4));
+    QCOMPARE(shared.browsable(false).size(), std::size_t(1));
+    QCOMPARE(shared.browsable(false)[0].info.root, *root);
+    QSignalSpy browse(&shared, &Ed3kShared::browsableChanged);
     QSignalSpy moved(&shared, &Ed3kShared::publishedChanged);
     QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4), 5000);   // queued, out with a batch
 
@@ -674,6 +677,9 @@ void tst_Ed3kShared::aListingWithdrawsAndUnlistingPublishes()
     a.setDeclined(list);
     QVERIFY(!shared.keywordsPublished(md4));
     QVERIFY(!shared.isPublished(md4));
+    // nor seen by whoever browses
+    QVERIFY(shared.browsable(true).empty());
+    QVERIFY(browse.count() >= 1 && browse.first().at(0).toBool());
     QVERIFY(shared.keyOfFile(md4));   // the key alone does not mean published
     QCOMPARE(moved.count(), 1);
     QVERIFY(!shared.aliasPublished(md4));

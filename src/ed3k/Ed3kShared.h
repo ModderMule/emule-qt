@@ -54,6 +54,7 @@ class SharedFileList;
 }
 
 class QFile;
+class tst_Ed3kSearch;
 
 namespace eMule::ed3k {
 
@@ -76,6 +77,8 @@ struct SharedEntry {
     time_t fileDate = 0;
     /// media tags of its keyword record (FileInfo §5.4, cut to 128 B, codec 32 B); empty = unknown
     QString codec{};
+    /// audio track languages of it, "fr,pt-BR" (FT_AUDIOLANGUAGES, at most 64 B); empty = unknown
+    QString audioLangs{};
     /// what few files have: the rest of them, and the user's comment
     struct Extra {
         QString artist;
@@ -90,6 +93,12 @@ struct SharedEntry {
     /// requesters first
     bool powerShared = false;
 
+    /// The media tags of its keyword record are those of @p o.
+    [[nodiscard]] bool sameMedia(const SharedEntry& o) const
+    {
+        return duration == o.duration && bitrate == o.bitrate && codec == o.codec && audioLangs == o.audioLangs
+            && extra->artist == o.extra->artist && extra->album == o.extra->album && extra->title == o.extra->title;
+    }
     [[nodiscard]] bool hasNote() const { return rating != 0 || !extra->comment.isEmpty(); }
 };
 
@@ -106,6 +115,7 @@ public:
 
 class Ed3kShared : public Ed3kJoinBase {
     Q_OBJECT
+    friend class ::tst_Ed3kSearch;
 
 public:
     /// Owner of every shared file in the base.
@@ -138,6 +148,13 @@ public:
     [[nodiscard]] std::optional<SharedEntry> entryOfRoot(const ::ed3k::Root& root) const;
     /// @p fn(md4, root) for every file open on the engine (shared and published).
     void forEachSharedRoot(const std::function<void(const QByteArray& md4, const ::ed3k::Root& root)>& fn) const;
+    /// A file others may see when they browse this node (browse.md).
+    struct Browsable {
+        QString path;             ///< local: only its folder's shown name leaves this node
+        ::ed3k::FileInfo info;
+    };
+    /// Every file open on the engine and published; those of the anonymous key only with @p anonToo.
+    [[nodiscard]] std::vector<Browsable> browsable(bool anonToo) const;
     /// Opens @p root on the engine again (another sharer closed or downgraded its record:
     /// Ed3kDownloads dropped a duplicate download). false: no shared file of that root.
     bool reopen(const ::ed3k::Root& root);
@@ -250,6 +267,8 @@ public:
     /// under the anonymous key.
     void setNoteNick(std::function<QString()> nick) { m_noteNick = std::move(nick); }
 
+    /// @p langs ("fr,en") without the last tags that make it longer than @p bytes.
+    [[nodiscard]] static QString clipLangs(const QString& langs, qsizetype bytes);
     /// @p s cut to at most @p bytes of UTF-8, on a character boundary.
     [[nodiscard]] static QString clipUtf8(const QString& s, qsizetype bytes);
     /// Cache entries whose block values are in RAM now.
@@ -289,6 +308,9 @@ signals:
     void fileShared(const QByteArray& md4);
     /// isPublished of @p md4 may have changed. Not for a removed file, a stop or hiding switched.
     void publishedChanged(const QByteArray& md4);
+    /// What browsable() gives may have changed (many in a row while a share is scanned).
+    /// @p hide: a file went to another key or onto the decline list.
+    void browsableChanged(bool hide = false);
     /// hops.md §1 SHOULD: a file shared under the anonymous key is also on @p networks
     /// (eD2K/Kad: the share list is eD2K's): sources there show the address. Once per file a run.
     /// @p more: that many other files too (a burst).
@@ -374,6 +396,8 @@ private:
     void share(File& f, Hashed& h);
     /// The records of shared @p f: source and keywords, note, `ed2k` ALIAS (none when declined).
     void publishFile(File& f, const ::ed3k::Root& root, std::uint64_t size);
+    /// What the keyword record says of @p f.
+    [[nodiscard]] ::ed3k::FileInfo fileInfoOf(const File& f, const ::ed3k::Root& root, std::uint64_t size) const;
     /// The `ed2k` ALIAS of shared @p f queued: a share-list scan of thousands of files
     /// published them all in one main-thread pass (report 82: 8 s core stall)
     void queueEd2kAlias(File& f, const QByteArray& md4);

@@ -58,7 +58,7 @@ struct SearchResultRow {
     int64_t completeSourceCount = 0;
     int64_t length = 0;
     int64_t bitrate = 0;
-    QStringList audioLanguages;      ///< "fr", "pt-BR": stated by an indexer or ed3k channel, or
+    QStringList audioLanguages;      ///< "fr", "pt-BR": stated by an indexer or ed3k publisher, or
     bool audioLanguagesOwn = false;  ///< read from our copy of the file
     int knownType = 0;
     QString localFolder;        ///< where this host keeps the file (ext controls column)

@@ -14,6 +14,7 @@
 #include "AbstractTableModel.h"
 #include "controls/SortableItems.h"
 #include "utils/ClientIcons.h"
+#include "utils/ClientIdentity.h"
 #include "utils/PowerShareSources.h"
 
 #include <array>
@@ -50,15 +51,13 @@ enum class ClientListMode {
 enum class ClientNetwork { Ed2k, Ed3k, Bt, Usenet, Hoster, Candidate };
 
 /// Row data for one client displayed in any of the 4 bottom tabs.
-struct ClientRow {
-    int64_t rowId = 0;          ///< Known Clients: names the row in the core's changes
+struct ClientRow : ClientIdentity {
     QString userName;
     QString software;
     QString fileName;
     QString uploadState;        ///< token, see uploadStateText()
     QString uploadWait;         ///< UpDownClient::uploadWaitToken(): "", "Request", "Ack"
     QString downloadState;
-    QString userHash;
     int64_t transferredUp = 0;
     int64_t transferredDown = 0;
     int64_t sessionUp = 0;
@@ -138,6 +137,8 @@ public:
     /// Per-part source map and file size, for SourcePartsDelegate.
     static constexpr int PartMapRole  = Qt::UserRole + 2;
     static constexpr int FileSizeRole = Qt::UserRole + 3;
+    /// bool: the row has Client Details, what their Prev/Next walks over
+    static constexpr int DetailsRole = Qt::UserRole + 4;
 
     explicit ClientListModel(ClientListMode mode, QObject* parent = nullptr);
 
@@ -150,6 +151,8 @@ public:
     void setClients(std::vector<ClientRow> clients)
     {
         syncRows(std::move(clients), [](const ClientRow& r) -> QString {
+            if (r.rowId != 0)
+                return r.rowKey();
             return r.userHash + u'|' + r.addr + u':' + QString::number(r.port);
         });
     }

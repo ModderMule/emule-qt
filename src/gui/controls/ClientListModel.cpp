@@ -163,6 +163,8 @@ QVariant ClientListModel::data(const QModelIndex& index, int role) const
         return {};
 
     const auto& c = m_rows[static_cast<size_t>(index.row())];
+    if (role == DetailsRole)
+        return c.hasDetails();
     if (index.column() >= baseColumnCount())
         return extraData(c, index.column() - baseColumnCount(), role);
 

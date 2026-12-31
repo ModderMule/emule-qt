@@ -612,6 +612,15 @@ QStringList normalizedLanguages(const QStringList& stated)
     return out;
 }
 
+bool languagesMatch(const QStringList& stated, const QStringList& wanted)
+{
+    return wanted.isEmpty() || std::ranges::any_of(stated, [&wanted](const QString& s) {
+        return std::ranges::any_of(wanted, [&s](const QString& w) {
+            return s.startsWith(w, Qt::CaseInsensitive) && (s.size() == w.size() || s.at(w.size()) == u'-');
+        });
+    });
+}
+
 // ===================================================================
 // isEqualFourCC
 // ===================================================================

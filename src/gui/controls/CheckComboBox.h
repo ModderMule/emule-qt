@@ -5,6 +5,7 @@
 /// item toggles it and keeps the list open; the closed box shows a summary.
 
 #include <QComboBox>
+#include <QIcon>
 #include <QStringList>
 
 class QStandardItemModel;
@@ -18,12 +19,15 @@ public:
     explicit CheckComboBox(QWidget* parent = nullptr);
 
     /// @p value: what checkedValues() returns for the item, empty = @p text
-    void addCheckItem(const QString& text, const QString& value = {}, const QString& toolTip = {});
+    void addCheckItem(const QString& text, const QString& value = {}, const QString& toolTip = {}, const QIcon& icon = {});
     [[nodiscard]] QStringList checkedValues() const;
     /// Checks the items whose value is in @p values, unchecks the rest.
     void setCheckedValues(const QStringList& values);
     /// Closed-box text with nothing checked.
     void setEmptyText(const QString& text);
+    /// The closed box lists the checked values in capitals ("DE, PT-BR") instead of counting them.
+    void setSummaryValues(bool on) { m_summaryValues = on; }
+    [[nodiscard]] QStringList checkedTexts() const;
     /// Every item's value, in list order.
     [[nodiscard]] QStringList values() const;
     /// Del/Backspace on the highlighted item of the open list removes it (itemRemoved).
@@ -55,6 +59,7 @@ private:
     QString m_emptyText;
     bool m_removable = false;
     bool m_hasAction = false;
+    bool m_summaryValues = false;
 };
 
 } // namespace eMule

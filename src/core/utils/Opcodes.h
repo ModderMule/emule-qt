@@ -556,7 +556,7 @@
 // eMuleQt
 // collision-free for known.met / .part.met under the FT_ prefix.
 #define FT_KADNOTECACHE             0x90  // cached Kad notes-search results (filenames + comments, keyed by publisher)
-#define FT_MEDIAEXTRACTVER          0x91  // known.met only: version of the media extractor that last read the file
+#define FT_UPGRADEVER               0x91  // known.met only: version the file was last brought to (SharedFileUpgrade.h)
 #define FT_LASTREQUESTED            0x92  // known.met only: uint32 UTC time of the last upload request
 #define FT_NAMELOCKED               0x93  // .part.met only: uint8 1 = no auto-rename (user or auto renamed it)
 #define FT_CONTAINERCHECK           0x94  // known.met only: blob, fake-file header verdict (packContainerCheck)
@@ -564,8 +564,9 @@
 #define FT_POWERSHAREMODE           0x97  // known.met only: uint8 PowerShareMode override (0x96 is MorphXT's FT_ATSHARED)
 #define FT_SOURCEAVAILABILITY       0x98  // known.met only: blob, SourceAvailability::serialize
 #define FT_ED3KUPLOADED             0x99  // known.met only: uint64 bytes uploaded over ed3k (FT_ATTRANSFERRED is eD2K's)
-#define FT_AUDIOLANGUAGES           0x9B  // known.met only: string, audio track languages, "fr,en" (normalizedLanguages)
+#define FT_AUDIOLANGUAGES           0x9B  // known.met only (ed3k: FileInfo.audio_langs): string, audio track languages, "fr,en" (normalizedLanguages)
 #define FT_POWERSHAREAUTO           0x9A  // known.met only: blob, uint8 flags (1 on, 2 guessed) + uint32 UTC of the last switch
+#define FT_ADDEDON                  0x9C  // .part.met only: uint32 UTC time the download was added
 
 // eNode meta search rows (torrent/Usenet/web/container in eD2K results) — enodemeta/tags/tags.go.
 // 0x60-0x6F is unused under FT_ in stock, MorphXT and eMuleAI.

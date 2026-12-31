@@ -1,6 +1,7 @@
 /// @file tst_ConnectionChecker.cpp
 /// @brief Connection checker (#115): Kad mode, URL confirm, URL-only mode, real probe.
 
+#include "TestPorts.h"
 #include "net/ConnectionChecker.h"
 
 #include <QHostAddress>
@@ -264,12 +265,8 @@ void tst_ConnectionChecker::realProbeReachesLoopback()
 
 void tst_ConnectionChecker::realProbeFailsOnClosedPort()
 {
-    quint16 port = 0;
-    {
-        QTcpServer probe;
-        QVERIFY(probe.listen(QHostAddress::LocalHost));
-        port = probe.serverPort();
-    }   // closed again: nothing listens there now
+    const quint16 port = eMule::testing::freePort();   // nothing listens there
+    QVERIFY(port != 0);
 
     ConnectionChecker c;
     c.configure(true, QStringLiteral("http://127.0.0.1:%1/").arg(port), 1);

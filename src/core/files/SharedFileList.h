@@ -52,6 +52,7 @@ class PartFile;
 class Server;
 class SharedDirWatcher;
 class ShareDiskWorker;
+class SharedFileUpgrade;
 struct SharedDirSet;
 struct SharedDirWalk;
 class ServerConnect;
@@ -896,6 +897,9 @@ private:
     /// request. Asked for once the sweep runs dry, not per slice: a 50k share would
     /// otherwise rewrite known.met every minute while it fills in.
     bool m_containerSweepNewVerdicts = false;
+
+    /// Files an older build shared, brought up to date in the background. Main thread only.
+    std::unique_ptr<SharedFileUpgrade> m_upgrade;
 
     /// Files still to visit in a rebuildMetaData() pass, by hash — a file may leave the
     /// share between ticks. Main thread only.

@@ -2750,6 +2750,7 @@ PartFileLoadResult PartFile::loadPartFile(const QString& directory,
     // their .part date says nothing.
     bool newStyle = false;
     PartFileFormat format = PartFileFormat::DefaultOld;
+    time_t addedOn = 0;   // FT_ADDEDON, 0 = none
 
     // The destructor saves the .part.met it knows. A file that was only identified,
     // or that did not load, must not be written back from this object.
@@ -2854,6 +2855,10 @@ PartFileLoadResult PartFile::loadPartFile(const QString& directory,
             case FT_MAXSOURCES:
                 if (tag.isInt())
                     m_privateMaxSources = static_cast<uint32>(tag.intValue());
+                break;
+            case FT_ADDEDON:
+                if (tag.isInt())
+                    addedOn = static_cast<time_t>(tag.intValue());
                 break;
             case FT_NAMELOCKED:
                 if (tag.isInt())
@@ -3114,10 +3119,19 @@ PartFileLoadResult PartFile::loadPartFile(const QString& directory,
         }
     }
 
-    // "Added On" is when the .part came to be, not when this run began
-    // (MFC srchybrid/PartFile.cpp LoadPartFile: m_tCreated = st_ctime).
-    if (const QDateTime born = preload ? preload->partBorn : QFileInfo(partPath).birthTime(); born.isValid())
-        m_tCreated = static_cast<time_t>(born.toSecsSinceEpoch());
+    // "Added On", not when this run began. No tag (older build, eMule): the .part's birth
+    // (MFC st_ctime) or last write, whichever is earlier. Many Docker / NAS mounts keep no
+    // birth time, a copy gets a new one.
+    if (addedOn > 0) {
+        m_tCreated = addedOn;
+    } else {
+        const QFileInfo partInfo(partPath);
+        const QDateTime born = preload ? preload->partBorn : partInfo.birthTime();
+        const qint64 written = preload ? preload->partMtime : partInfo.lastModified().toSecsSinceEpoch();
+        for (const qint64 secs : {born.isValid() ? born.toSecsSinceEpoch() : qint64{0}, written})
+            if (secs > 0)
+                m_tCreated = std::min(m_tCreated, static_cast<time_t>(secs));
+    }
 
     // Did the .part change behind our back — an unclean shutdown, or something else
     // writing to it? Then the gap list we just loaded describes bytes that may no
@@ -5920,6 +5934,11 @@ void PartFile::writePartMet(FileDataIO& file)
 
     if (m_privateMaxSources > 0) {
         Tag(FT_MAXSOURCES, m_privateMaxSources).writeNewEd2kTag(file);
+        tagCount++;
+    }
+
+    if (m_tCreated > 0) {
+        Tag(FT_ADDEDON, static_cast<uint32>(m_tCreated)).writeNewEd2kTag(file);
         tagCount++;
     }
 

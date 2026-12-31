@@ -20,6 +20,7 @@
 ///     That is a stall of exactly one keep-alive interval, and it is a bug this
 ///     codebase has shipped before.
 
+#include "TestPorts.h"
 #include "FakeNntpServer.h"
 #include "FakeProxyServer.h"
 #include "TestTlsCert.h"
@@ -54,13 +55,6 @@ NewsServer localServer(quint16 port)
     s.user = QStringLiteral("testuser");
     s.pass = QStringLiteral("testpass");
     return s;
-}
-
-/// A loopback port nothing listens on: taken, then released.
-quint16 deadPort()
-{
-    QTcpServer probe;
-    return probe.listen(QHostAddress::LocalHost, 0) ? probe.serverPort() : 0;
 }
 
 } // namespace
@@ -1020,7 +1014,7 @@ void tst_NntpSocket::aProxyFailureNamesTheProxyNotTheServer()
     const quint16 port = server.start();
     QVERIFY(port != 0);
 
-    const quint16 dead = deadPort();
+    const quint16 dead = eMule::testing::freePort();
     QVERIFY(dead != 0);
 
     NntpSocket socket;

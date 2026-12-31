@@ -18,6 +18,7 @@
 #include "utils/CounterRate.h"
 #include "utils/FileRelocate.h"
 #include "utils/HashReads.h"
+#include "utils/MassRename.h"
 #include "utils/OtherFunctions.h"
 #include "utils/Log.h"
 #include "utils/ShareRatio.h"
@@ -1071,7 +1072,6 @@ struct BtSession::Impl {
         QString from;
         QString to;
         std::vector<BtMoveFile> files;
-        QStringList oldDirs;         ///< of the root left behind by a rename, deepest first
         std::vector<bool> present;   ///< at the target before the move; empty = not probed yet
         double progress = -1;        ///< -1 = not measured yet
         bool probing = false;
@@ -1082,9 +1082,204 @@ struct BtSession::Impl {
     void moveEnded(const QString& id, const lt::info_hash_t& hashes, bool moved)
     {
         roots.endMove(hashes, moved);
-        const auto w = moveWatch.extract(id);
-        if (!w.empty() && !w.mapped().oldDirs.isEmpty())
-            QThreadPool::globalInstance()->start([dirs = w.mapped().oldDirs] { removeEmptyDirs(dirs, 0); });
+        moveWatch.erase(id);
+    }
+    /// The torrent's files on their way to another root: libtorrent answers per file.
+    struct RootRename {
+        QString from;               ///< as rootOf(): empty = the torrent's own name
+        QString to;
+        QString savePath;
+        std::set<int> waiting;      ///< asked, no answer yet
+        std::vector<int> renamed;
+        int check = 0;              ///< not 0: the disk is looked at first, libtorrent not asked yet
+        bool undo = false;          ///< one failed: the renamed ones go back
+        QString error;
+        std::function<void(const QString& error)> done;
+    };
+    std::map<QString, RootRename> renaming;
+    int renameChecks = 0;
+    bool stopping = false;          ///< endRenames(): no move after a rename
+    /// roots.startRename() or startMove() holds @p to. @p done: once, maybe at once
+    void startRootRename(BtSession* q, const QString& id, const QString& to, std::function<void(const QString& error)> done)
+    {
+        const auto h = handle(id);
+        const auto ti = torrentFile(id);
+        const auto row = rows.find(id);
+        if (!h.is_valid() || !ti || !ti->is_valid() || row == rows.end()) {
+            roots.endRename(hashesOf(id), false);
+            done(QStringLiteral("No such torrent"));
+            return;
+        }
+        const lt::file_storage& fs = ti->layout();
+        const auto linked = located.find(id);
+        RootRename& r = renaming[id];
+        r.from = rootOf(id);
+        r.to = to;
+        r.savePath = row->second.savePath;
+        r.done = std::move(done);
+        for (const lt::file_index_t f : fs.file_range())
+            if (linked == located.end() || !linked->second.contains(int(f)))
+                r.waiting.insert(int(f));
+        if (r.waiting.empty()) {
+            endRootRename(q, id);
+            return;
+        }
+        for (const int f : r.waiting)
+            h.rename_file(lt::file_index_t(f), rootedPath(fs, lt::file_index_t(f), to).toStdString());
+    }
+    /// libtorrent's answer for one file; @p error empty: renamed
+    void rootFileRenamed(BtSession* q, const QString& id, int file, const QString& error)
+    {
+        const auto it = renaming.find(id);
+        if (it == renaming.end() || it->second.waiting.erase(file) == 0)
+            return;
+        RootRename& r = it->second;
+        if (r.undo && !error.isEmpty())
+            logError(QStringLiteral("BitTorrent: file %1 of %2 stays at \"%3\": %4").arg(QString::number(file), id, r.to, error));
+        else if (!r.undo && error.isEmpty())
+            r.renamed.push_back(file);
+        else if (!r.undo && r.error.isEmpty())
+            r.error = error;
+        if (!r.waiting.empty())
+            return;
+        const auto h = handle(id);
+        const auto ti = torrentFile(id);
+        if (!r.error.isEmpty() && !r.undo && !r.renamed.empty() && h.is_valid() && ti) {
+            r.undo = true;
+            r.waiting.insert(r.renamed.begin(), r.renamed.end());
+            for (const int f : r.waiting)
+                h.rename_file(lt::file_index_t(f), rootedPath(ti->layout(), lt::file_index_t(f), r.from).toStdString());
+            return;
+        }
+        endRootRename(q, id);
+    }
+    void endRootRename(BtSession* q, const QString& id)
+    {
+        const auto node = renaming.extract(id);
+        if (node.empty())
+            return;
+        const RootRename& r = node.mapped();
+        const bool ok = r.error.isEmpty();
+        roots.endRename(hashesOf(id), ok);
+        if (const auto ti = torrentFile(id))
+            QThreadPool::globalInstance()->start([dirs = rootDirs(ti->layout(), r.savePath, ok ? r.from : r.to)] {
+                removeEmptyDirs(dirs, 0);
+            });
+        if (const auto row = rows.find(id); ok && row != rows.end())
+            row->second.name = r.to;
+        if (const auto h = handle(id); h.is_valid())
+            saveResume(h);   // the new paths survive a restart
+        if (ok)
+            emit q->torrentChanged(id);
+        r.done(r.error);   // last: it may start a move or remove the torrent
+    }
+    /// folders of the files at @p root under @p savePath, deepest first
+    static QStringList rootDirs(const lt::file_storage& fs, const QString& savePath, const QString& root)
+    {
+        QStringList out;
+        const QString base = QDir::cleanPath(savePath);
+        for (const lt::file_index_t f : fs.file_range())
+            for (QString dir = QFileInfo(QDir(base).filePath(QDir::fromNativeSeparators(rootedPath(fs, f, root)))).path();
+                 dir.startsWith(base + u'/') && !out.contains(dir); dir = QFileInfo(dir).path())
+                out << dir;
+        std::ranges::sort(out, std::ranges::greater{}, &QString::size);
+        return out;
+    }
+    /// The session stops: libtorrent's answers are taken in first, else the resume data names
+    /// files that have moved
+    void endRenames(BtSession& q)
+    {
+        stopping = true;
+        // not asked of libtorrent yet: no answer comes
+        std::vector<QString> checks;
+        for (const auto& [id, r] : renaming)
+            if (r.check != 0)
+                checks.push_back(id);
+        for (const QString& id : checks)
+            endRenameCheck(id, QStringLiteral("BitTorrent was stopped"));
+        QElapsedTimer waited;
+        waited.start();
+        while (!renaming.empty() && waited.elapsed() < kStopWaitMs) {
+            if (ses->wait_for_alert(lt::milliseconds(200)))
+                q.drainAlerts();
+        }
+        while (!renaming.empty()) {
+            const auto node = renaming.extract(renaming.begin());
+            logWarning(QStringLiteral("BitTorrent: stopped while %1 was being renamed").arg(node.key()));
+            node.mapped().done(QStringLiteral("BitTorrent was stopped"));
+        }
+        stopping = false;
+    }
+    /// The rename ends before libtorrent was asked
+    void endRenameCheck(const QString& id, const QString& error)
+    {
+        const auto node = renaming.extract(id);
+        roots.endRename(hashesOf(id), false);
+        node.mapped().done(error);
+    }
+    /// what a rename of @p id to @p root moves, relative to the save folder
+    [[nodiscard]] QStringList rootedPaths(const QString& id, const lt::file_storage& fs, const QString& root) const
+    {
+        QStringList out;
+        const auto linked = located.find(id);
+        for (const lt::file_index_t f : fs.file_range())
+            if (!fs.pad_file_at(f) && (linked == located.end() || !linked->second.contains(int(f))))
+                out << QDir::fromNativeSeparators(rootedPath(fs, f, root));
+        return out;
+    }
+    /// Why @p mine cannot go into folder @p root of the torrents @p others; empty: it can
+    [[nodiscard]] QString sharingClash(const QStringList& mine, const std::vector<lt::info_hash_t>& others, const QString& root) const
+    {
+        for (const lt::info_hash_t& other : others) {
+            const auto ti = torrentFile(resolveId(other));
+            if (!ti || !ti->is_valid())
+                return QStringLiteral("Another torrent uses this name");
+            QStringList theirs;   // its files used elsewhere too: they may come back
+            for (const lt::file_index_t f : ti->layout().file_range())
+                if (!ti->layout().pad_file_at(f))
+                    theirs << rootedPath(ti->layout(), f, root);
+            if (const QString clash = clashingPath(mine, theirs); !clash.isEmpty())
+                return QStringLiteral("Another torrent in this folder has the same file: %1").arg(clash);
+        }
+        return {};
+    }
+    /// Worker: the first of @p paths something on disk is in the way of. libtorrent would take
+    /// that file for its own when the torrent has none yet.
+    static QString inTheWay(const QString& savePath, const QStringList& paths)
+    {
+        const QDir base(savePath);
+        QSet<QString> folders;
+        for (const QString& path : paths) {
+            const QFileInfo target(base.filePath(path));
+            if (target.exists() || target.isSymLink())
+                return path;
+            for (QString dir = QFileInfo(path).path(); dir != u"." && !folders.contains(dir); dir = QFileInfo(dir).path()) {
+                const QFileInfo folder(base.filePath(dir));
+                if (folder.exists() && !folder.isDir())
+                    return dir;
+                folders.insert(dir);
+            }
+        }
+        return {};
+    }
+    /// asks libtorrent for the move; its root is free at @p target
+    void startMove(BtSession* q, const QString& id, const QString& target)
+    {
+        const auto h = handle(id);
+        if (!h.is_valid())
+            return;
+        moving.insert(id);
+        // first probe: which targets are there before the move
+        const auto r = rows.find(id);
+        MoveWatch& w = moveWatch[id];
+        w = {};
+        w.from = r != rows.end() ? r->second.savePath : QString();
+        w.to = target;
+        w.files = bt::moveFiles(torrentFile(id).get(), rootOf(id));
+        probeMove(q, id);
+        // files already at the target are taken as they are, never overwritten
+        h.move_storage(toLtPath(target), lt::move_flags_t::dont_replace);
+        h.post_status();
     }
     /// measures the move of @p id on a worker, every few seconds at most
     void probeMove(BtSession* q, const QString& id)
@@ -2278,6 +2473,7 @@ void BtSession::stopInBackground()
     if (!d->ses)
         return;
     d->endLocates(*this);
+    d->endRenames(*this);
     d->timer->stop();
     d->ses->pause();
     // read still out: the sidecars changed meanwhile merged now (resume folder made)
@@ -2835,6 +3031,11 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
         for (const lt::file_index_t f : fs.file_range())
             if (!fs.pad_file_at(f) && !(after.linked && linked->second.contains(int(f))))
                 after.paths << d->filePath(id, fs, f, after.savePath);
+        // being renamed: some may be at the new root already
+        if (const auto r = d->renaming.find(id); r != d->renaming.end() && r->second.check == 0)
+            for (const lt::file_index_t f : fs.file_range())
+                if (!fs.pad_file_at(f) && !(after.linked && linked->second.contains(int(f))))
+                    after.paths << QDir(after.savePath).filePath(rootedPath(fs, f, r->second.to));
         d->deleteAfter[id] = std::move(after);
     }
     if (linked != d->located.end()) {
@@ -2874,6 +3075,7 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
         d->saveLinks();
     if (d->stopAtMeta.remove(id))
         d->saveStops();
+    const auto renaming = d->renaming.extract(id);
     d->forgetRoot(id, hashes);
     d->forgetI2pListWait(id);
     d->forgetDefaultListWait(id);
@@ -2890,6 +3092,8 @@ bool BtSession::remove(const QString& id, bool deleteFiles)
         d->saveI2pOnly();
     }
     d->forgetCandidate(id);
+    if (!renaming.empty())
+        renaming.mapped().done(QStringLiteral("The torrent was removed"));
     if (d->candidates.remove(id)) {
         emit candidateRemoved(id);
         return true;
@@ -2944,7 +3148,8 @@ void BtSession::locateFiles(const QString& id, const QStringList& folders, std::
     const auto h = d->handle(id);
     const auto ti = d->torrentFile(id);
     const auto row = d->rows.find(id);
-    if (!h.is_valid() || !ti || !ti->is_valid() || row == d->rows.end() || d->locating.contains(id) || folders.isEmpty()) {
+    if (!h.is_valid() || !ti || !ti->is_valid() || row == d->rows.end() || d->locating.contains(id)
+        || d->renaming.contains(id) || folders.isEmpty()) {
         done(std::nullopt);
         return;
     }
@@ -3117,50 +3322,109 @@ bool BtSession::moveStorage(const QString& id, const QString& dir)
         logError(QStringLiteral("BitTorrent: cannot create %1 to move a torrent there").arg(target));
         return false;
     }
-    const auto ti = d->torrentFile(id);
     const auto from = d->rows.find(id);
+    const QString name = from != d->rows.end() ? from->second.name : id;
     const QString oldDir = from != d->rows.end() ? from->second.savePath : QString();
-    const QString oldRoot = d->rootOf(id);
     // its files are being renamed: two renames would mix
-    if (d->locating.contains(id)) {
-        logWarning(QStringLiteral("BitTorrent: not moved while its files are located: %1").arg(id));
+    if (d->locating.contains(id) || d->renaming.contains(id)) {
+        logWarning(QStringLiteral("BitTorrent: not moved while its files are located or renamed: %1").arg(name));
         return false;
     }
-    // another torrent's folder at the target: a root of its own first (disk jobs run in order)
-    const QString root = d->roots.startMove(d->hashesOf(id), target, [&](const QString& name) {
-        return QFileInfo::exists(QDir(target).filePath(name)) || (!oldDir.isEmpty() && QFileInfo::exists(QDir(oldDir).filePath(name)));
+    // another torrent's folder at the target: a root of its own first
+    const QString root = d->roots.startMove(d->hashesOf(id), target, [&](const QString& r) {
+        return QFileInfo::exists(QDir(target).filePath(r)) || (!oldDir.isEmpty() && QFileInfo::exists(QDir(oldDir).filePath(r)));
     });
-    QStringList oldDirs;
-    if (!root.isEmpty() && ti) {
-        const lt::file_storage& fs = ti->layout();
-        const auto linked = d->located.find(id);
-        for (const lt::file_index_t f : fs.file_range()) {
-            if (linked != d->located.end() && linked->second.contains(int(f)))
-                continue;
-            h.rename_file(f, rootedPath(fs, f, root).toStdString());
-            const QString base = QDir::cleanPath(oldDir);
-            for (QString old = QFileInfo(QDir(base).filePath(QDir::fromNativeSeparators(rootedPath(fs, f, oldRoot)))).path();
-                 old.startsWith(base + u'/') && !oldDirs.contains(old); old = QFileInfo(old).path())
-                oldDirs << old;
-        }
-        std::ranges::sort(oldDirs, std::ranges::greater{}, &QString::size);
-        logInfo(QStringLiteral("BitTorrent: \"%1\" is taken in %2, moved there as \"%3\"")
-                    .arg(from != d->rows.end() ? from->second.name : id, QDir::toNativeSeparators(target), root));
+    if (root.isEmpty()) {
+        d->startMove(this, id, target);
+        return true;
     }
-    d->moving.insert(id);
-    // first probe: which targets are there before the move
-    const auto r = d->rows.find(id);
-    Impl::MoveWatch& w = d->moveWatch[id];
-    w = {};
-    w.from = r != d->rows.end() ? r->second.savePath : QString();
-    w.to = target;
-    w.files = bt::moveFiles(ti.get(), d->rootOf(id));
-    w.oldDirs = std::move(oldDirs);
-    d->probeMove(this, id);
-    // files already at the target are taken as they are, never overwritten
-    h.move_storage(toLtPath(target), lt::move_flags_t::dont_replace);
-    h.post_status();
+    // was: the move asked right behind the renames: a file whose rename failed went into the
+    // other torrent's folder
+    d->startRootRename(this, id, root, [this, id, name, root, target](const QString& error) {
+        if (error.isEmpty() && !d->stopping) {
+            logInfo(QStringLiteral("BitTorrent: \"%1\" is taken in %2, moved there as \"%3\"")
+                        .arg(name, QDir::toNativeSeparators(target), root));
+            d->startMove(this, id, target);
+            return;
+        }
+        d->roots.endMove(d->hashesOf(id), false);
+        logError(QStringLiteral("BitTorrent: \"%1\" not moved to %2, renaming it to \"%3\" failed: %4")
+                     .arg(name, QDir::toNativeSeparators(target), root, error.isEmpty() ? QStringLiteral("BitTorrent was stopped") : error));
+    });
     return true;
+}
+
+bool BtSession::isRenaming(const QString& id) const
+{
+    return d->renaming.contains(id);
+}
+
+void BtSession::renameRoot(const QString& id, const QString& name, std::function<void(const QString& error)> done)
+{
+    const auto row = d->rows.find(id);
+    if (!d->handle(id).is_valid() || row == d->rows.end())
+        return done(QStringLiteral("No such torrent"));
+    if (const auto ti = d->torrentFile(id); !ti || !ti->is_valid())
+        return done(QStringLiteral("The torrent has no metadata yet"));
+    if (row->second.name == name)
+        return done({});
+    bool bad = massrename::isInvalidFileName(name) || name != name.trimmed() || name.toUtf8().size() > 250;
+#ifdef Q_OS_WIN
+    bad = bad || name.endsWith(u'.');   // Windows drops it
+#endif
+    if (bad)
+        return done(QStringLiteral("Not a valid file name"));
+    if (d->locating.contains(id) || d->renaming.contains(id) || d->moving.contains(id))
+        return done(QStringLiteral("The torrent's files are being moved, renamed or located"));
+    // the disk is gone: libtorrent takes files it does not find as renamed
+    const QDir dir(row->second.savePath);
+    if (d->storageHeld.contains(id) || (row->second.done > 0 && !dir.exists()))
+        return done(QStringLiteral("The torrent's folder is not there"));
+    const auto others = d->roots.sharing(d->hashesOf(id), name);
+    if (!others)
+        return done(QStringLiteral("Another torrent uses this name"));
+    const bool share = !others->empty();
+    QStringList paths;
+    if (share) {
+        paths = d->rootedPaths(id, d->torrentFile(id)->layout(), name);
+        if (const QString clash = d->sharingClash(paths, *others, name); !clash.isEmpty())
+            return done(clash);
+    } else if (QFileInfo::exists(dir.filePath(name))) {
+        return done(QStringLiteral("There is already a file or folder of this name"));
+    }
+    if (!d->roots.startRename(d->hashesOf(id), name, share))
+        return done(QStringLiteral("Another torrent uses this name"));
+    auto ended = [name, old = row->second.name, done = std::move(done)](const QString& error) {
+        if (error.isEmpty())
+            logInfo(QStringLiteral("BitTorrent: \"%1\" renamed to \"%2\"").arg(old, name));
+        else
+            logWarning(QStringLiteral("BitTorrent: \"%1\" not renamed to \"%2\": %3").arg(old, name, error));
+        done(error);
+    };
+    if (!share) {
+        d->startRootRename(this, id, name, std::move(ended));
+        return;
+    }
+    // files of nobody's torrent in that folder: one stat each, off this thread
+    const int check = ++d->renameChecks;
+    Impl::RootRename& r = d->renaming[id];
+    r.to = name;
+    r.check = check;
+    r.done = std::move(ended);
+    QThreadPool::globalInstance()->start([guard = d->alive, this, id, name, check, paths, savePath = row->second.savePath] {
+        Impl::postToSession(guard, this, [id, name, check, clash = Impl::inTheWay(savePath, paths)](BtSession* self) {
+            const auto it = self->d->renaming.find(id);
+            if (it == self->d->renaming.end() || it->second.check != check)
+                return;   // removed or stopped meanwhile
+            if (!clash.isEmpty()) {
+                self->d->endRenameCheck(id, QStringLiteral("There is already a file or folder of this name: %1").arg(clash));
+                return;
+            }
+            auto then = std::move(it->second.done);
+            self->d->renaming.erase(it);
+            self->d->startRootRename(self, id, name, std::move(then));
+        });
+    });
 }
 
 bool BtSession::reannounce(const QString& id)
@@ -4322,10 +4586,15 @@ void BtSession::drainAlerts()
             if (const auto l = d->locating.find(id); l != d->locating.end() && l->second.waitingPause)
                 d->linkLocated(id);
         } else if (auto* fr = lt::alert_cast<lt::file_renamed_alert>(a)) {
-            d->fileLinked(d->resolveId(fr->handle.info_hashes()), int(fr->index), true);
+            const QString id = d->resolveId(fr->handle.info_hashes());
+            d->fileLinked(id, int(fr->index), true);
+            d->rootFileRenamed(this, id, int(fr->index), {});
         } else if (auto* ff = lt::alert_cast<lt::file_rename_failed_alert>(a)) {
             logWarning(QStringLiteral("BitTorrent: %1").arg(message(a)));
-            d->fileLinked(d->resolveId(ff->handle.info_hashes()), int(ff->index), false);
+            const QString id = d->resolveId(ff->handle.info_hashes());
+            d->fileLinked(id, int(ff->index), false);
+            const QString why = QString::fromStdString(ff->error.message());
+            d->rootFileRenamed(this, id, int(ff->index), why.isEmpty() ? QStringLiteral("unknown error") : why);
         } else if (lt::alert_cast<lt::torrent_deleted_alert>(a) || lt::alert_cast<lt::torrent_delete_failed_alert>(a)) {
             const auto* del = lt::alert_cast<lt::torrent_deleted_alert>(a);
             const auto* bad = lt::alert_cast<lt::torrent_delete_failed_alert>(a);

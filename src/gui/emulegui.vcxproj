@@ -530,6 +530,7 @@
     <QtMoc Include="utils\PanelPoller.h" />
     <QtMoc Include="utils\CountryFlags.h" />
     <ClInclude Include="utils\ClientIcons.h" />
+    <ClInclude Include="utils\ClientIdentity.h" />
     <ClInclude Include="utils\ClientSelection.h" />
     <ClInclude Include="utils\PreviewLauncher.h" />
     <ClInclude Include="utils\ArchivePreviewFile.h" />

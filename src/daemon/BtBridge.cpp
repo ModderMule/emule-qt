@@ -784,7 +784,7 @@ QString moveTo([[maybe_unused]] const QString& id, [[maybe_unused]] const QStrin
     const QString target = QDir::cleanPath(QDir::fromNativeSeparators(dir));
     if (target.isEmpty() || QDir::isRelativePath(target))
         return QStringLiteral("not an absolute folder");
-    return s_session->moveStorage(id, target) ? QString() : QStringLiteral("no such torrent or folder");
+    return s_session->moveStorage(id, target) ? QString() : QStringLiteral("no such torrent or folder, or its files are being renamed");
 #else
     return QStringLiteral("BitTorrent is off");
 #endif
@@ -1440,6 +1440,11 @@ void dispatchRequest(const IpcMessage& msg, const std::function<void(const IpcMe
                                                              {QStringLiteral("partial"), r->partial},
                                                              {QStringLiteral("copied"), r->copied},
                                                              {QStringLiteral("failed"), r->failed}}));
+        });
+        break;
+    case IpcMsgType::RenameTorrent:
+        s_session->renameRoot(id, msg.fieldString(1).trimmed(), [seq, reply](const QString& error) {
+            reply(error.isEmpty() ? IpcMessage::makeResult(seq, true, true) : IpcMessage::makeError(seq, 409, error));
         });
         break;
     case IpcMsgType::GetTorrentFilePreview: {

@@ -103,6 +103,7 @@ private slots:
     void addToList_relayedCountsAreNotSummed();
     void addToList_fileTypeFilter();
     void addToList_sourceLimits();
+    void addToList_audioLanguages();
     void addToList_capsDistinctFilesPerSearch();
     void removeResults_clearsSearch();
     void processSearchAnswer_tcp();
@@ -742,6 +743,35 @@ void tst_SearchList::addToList_capsDistinctFilesPerSearch()
     // The cap is per search
     answer(other, 4, 1);
     QCOMPARE(list.resultCount(other), uint32{1});
+}
+
+void tst_SearchList::addToList_audioLanguages()
+{
+    SearchList list;
+    SearchParams params;
+    params.type = SearchType::Ed3k;
+    params.audioLanguages = {QStringLiteral("de"), QStringLiteral("pt")};
+    const uint32 id = list.newSearch({}, params);
+    const auto add = [&](int n, const QStringList& languages) {
+        auto* f = new SearchFile;
+        uint8 hash[16]{};
+        hash[0] = static_cast<uint8>(n);
+        f->setFileHash(hash);
+        f->setFileName(QStringLiteral("f%1.mkv").arg(n));
+        f->setFileSize(EMFileSize(1000));
+        f->setSourceCount(1);
+        f->addAudioLanguages(languages);
+        f->setSearchID(id);
+        list.addToList(f);
+        return list.foundFiles(id);
+    };
+    QCOMPARE(add(1, {QStringLiteral("en")}), 0u);
+    QCOMPARE(add(2, {}), 0u);   // states none
+    QCOMPARE(add(3, {QStringLiteral("en"), QStringLiteral("de")}), 1u);
+    QCOMPARE(add(4, {QStringLiteral("pt-BR")}), 2u);
+    QCOMPARE(add(3, {}), 2u);   // a listed file takes every answer
+    const uint8 hash[16]{3};
+    QCOMPARE(list.searchFileByHash(hash, id)->sourceCount(), 2u);
 }
 
 void tst_SearchList::addToList_sourceLimits()

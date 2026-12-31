@@ -9,6 +9,7 @@
 #include "controls/CategoryFilterProxy.h"
 #include "controls/SortableItems.h"
 #include "utils/ClientIcons.h"
+#include "utils/ClientIdentity.h"
 
 #include <QAbstractItemModel>
 #include <QByteArray>
@@ -31,7 +32,7 @@ namespace eMule {
 enum class SourceInfo : quint8 { Network, Lookup, Dropped, None };
 
 /// Row data for one source client shown under an expanded download.
-struct SourceRow {
+struct SourceRow : ClientIdentity {
     QString userName;
     QString software;
     QString downloadState;   // state token, see downloadStateText()
@@ -45,7 +46,6 @@ struct SourceRow {
     int availPartCount = 0;
     int partCount = 0;
     int sourceFrom = 0;        // SourceFrom enum
-    QString userHash;
     int64_t ip = 0;      ///< eD2K byte order; 0 for an IPv6 peer — prefer addr.
     QString addr;        ///< Literal address, both families. Empty when unknown.
     QString cc;          ///< ISO country code (GeoLite2), empty when unknown.
@@ -88,7 +88,7 @@ struct SourceRow {
     QString infoStatus;
     QString infoTip;
     /// A client with details behind it.
-    [[nodiscard]] bool isClient() const { return !candidate && info == SourceInfo::None; }
+    [[nodiscard]] bool isClient() const { return !candidate && info == SourceInfo::None && hasDetails(); }
     /// A network's sum or the lookup: "Why Is This Slow?" has the details.
     [[nodiscard]] bool hasInsight() const { return info == SourceInfo::Network || info == SourceInfo::Lookup; }
 

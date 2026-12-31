@@ -8,6 +8,7 @@
 
 #include "controls/ClientListModel.h"
 #include "utils/ClientSelection.h"
+#include "utils/ViewNavigation.h"
 
 #include <QTest>
 #include <QTreeView>
@@ -95,6 +96,74 @@ private slots:
 
         list.refresh({u"A"_s, u"C"_s, u"D"_s});
         QCOMPARE(list.selected(), QStringList{});
+    }
+
+    void noUserHash_rowsStayApart()
+    {
+        // no hello yet: all share the zero hash (issue #370)
+        const auto rows = [](std::initializer_list<int> ids) {
+            std::vector<ClientRow> out;
+            for (const int id : ids) {
+                ClientRow r = client(QString(32, u'0'));
+                r.rowId = id;
+                r.detailsKey = u"client:%1"_s.arg(id);
+                out.push_back(r);
+            }
+            return out;
+        };
+        ClientList list;
+        list.model.setClients(rows({1, 2, 3}));
+        list.view.setCurrentIndex(list.row(1));
+        const QStringList keys = ClientSelection::save(&list.view, &list.model);
+        list.model.setClients(rows({1, 2, 3}));
+        ClientSelection::restore(&list.view, &list.model, keys);
+        QCOMPARE(list.view.selectionModel()->selectedRows(0).size(), 1);
+        const auto* sel = list.model.clientAt(list.proxy.mapToSource(list.view.currentIndex()).row());
+        QVERIFY(sel);
+        QCOMPARE(sel->rowId, 2);
+        QCOMPARE(sel->requestKey(), u"client:2"_s);
+    }
+
+    void hashAndDetails_data()
+    {
+        QTest::addColumn<QString>("userHash");
+        QTest::addColumn<QString>("detailsKey");
+        QTest::addColumn<bool>("hash");      // friends, chat, shared files, Unban
+        QTest::addColumn<bool>("details");
+        const QString node(32, u'b');
+        QTest::newRow("eD2K") << node << QString() << true << true;
+        QTest::newRow("no hello") << QString(32, u'0') << u"client:7"_s << false << true;
+        QTest::newRow("empty") << QString() << QString() << false << false;
+        QTest::newRow("ed3k") << QString(u"ed3k:"_s + node) << QString() << false << true;
+        QTest::newRow("ed3k anonymous") << QString(u"ed3k:anon:"_s + node) << QString() << false << true;
+        QTest::newRow("ed3k web source") << QString(u"ed3k:web:"_s + node + node) << QString() << false << false;
+        QTest::newRow("BitTorrent") << u"bt:1|10.0.0.1"_s << QString() << false << false;
+        QTest::newRow("candidate") << u"cand:torrent:00"_s << QString() << false << false;
+    }
+    void hashAndDetails()
+    {
+        QFETCH(QString, userHash);
+        QFETCH(QString, detailsKey);
+        ClientIdentity id;
+        id.userHash = userHash;
+        id.detailsKey = detailsKey;
+        QTEST(id.hasUserHash(), "hash");
+        QTEST(id.hasDetails(), "details");
+    }
+
+    void detailsWalk_skipsRowsWithoutDetails()
+    {
+        // a BitTorrent peer between two ed3k nodes: Next stopped on it, the dialog stayed (#370)
+        const QString first = u"ed3k:"_s + QString(32, u'a');
+        const QString last = u"ed3k:"_s + QString(32, u'b');
+        ClientList list;
+        list.model.setClients(clients({first, u"bt:1|10.0.0.1"_s, last}));
+        const auto accept = [](const QModelIndex& i) { return i.data(ClientListModel::DetailsRole).toBool(); };
+        const QModelIndex to = ViewNav::step(&list.view, list.row(0), 1, accept);
+        QCOMPARE(to.row(), 2);
+        QCOMPARE(list.selected(), QStringList{last});
+        QCOMPARE(ViewNav::peekStep(&list.view, to, -1, accept).row(), 0);
+        QVERIFY(!ViewNav::peekStep(&list.view, to, 1, accept).isValid());
     }
 
     void otherRowLeaves_selectionStays()

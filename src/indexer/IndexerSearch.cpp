@@ -1,6 +1,7 @@
 #include "IndexerSearch.h"
 
 #include "IndexerClient.h"
+#include "media/MediaInfo.h"
 #include "utils/Log.h"
 
 #include <QPointer>
@@ -148,6 +149,8 @@ void IndexerSearch::onPage(int accountIndex, bool ok, const IndexerSearchPage& p
             && row.seeders < 0 && row.peers < 0)
             continue;
         if (!row.sizeWithin(m_query.minSize, m_query.maxSize))
+            continue;
+        if (!languagesMatch(row.audioLanguages, m_query.audioLanguages))
             continue;
         const QString key = row.dedupKey();
         if (m_seen.contains(key))

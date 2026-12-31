@@ -414,7 +414,11 @@ void tst_Ed3kDownloadRows::infoRowsAreNoSources()
     QVERIFY(!downloadInfoRow({{QStringLiteral("userName"), QStringLiteral("peer")}}));
     QVERIFY(!downloadInfoRow({{QStringLiteral("info"), QStringLiteral("later")}}));
     QVERIFY(net->hasInsight() && !dropped->hasInsight());
-    QVERIFY(SourceRow{}.isClient() && !SourceRow{}.hasInsight());
+    // details need something to ask for: a user hash, a row key or an ed3k node (#370)
+    SourceRow known;
+    known.userHash = QString(32, QLatin1Char('a'));
+    QVERIFY(known.isClient() && !known.hasInsight());
+    QVERIFY(!SourceRow{}.isClient());
 }
 
 // "Show all downloads": a job that keeps its own window, and one of a network in single mode

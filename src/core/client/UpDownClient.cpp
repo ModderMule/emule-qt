@@ -3141,6 +3141,8 @@ bool UpDownClient::disconnected(const QString& reason, bool fromSocket)
     m_helloAnswerPending  = false;
     m_secIdentSent        = false;
     m_incomingConnection  = false;
+    m_heldBrowseRequests.clear();
+    m_browseIdentTimedOut = false;
 
     // Save session stats.
     // Connecting counts as well as Uploading: addUpNextClient() pushes the client onto
@@ -4038,6 +4040,8 @@ void UpDownClient::processSignaturePacket(const uint8* data, uint32 size)
         f->updateFriendConnectionState(verified ? FriendConnectReport::UserHashVerified
                                                 : FriendConnectReport::SecureIdentFailed);
     }
+
+    answerHeldBrowseRequests();
 }
 
 // ===========================================================================
@@ -4462,8 +4466,10 @@ void UpDownClient::processPreviewReq(const uint8* data, uint32 size)
 {
     // MFC BaseClient.cpp:2117-2118: one answer at a time, and only for those who may
     // see our files at all. Checked first: who may not ask gets no reaction.
-    const int access = thePrefs.viewSharedFilesAccess();
-    if (access == 0 || (access == 1 && m_friend == nullptr))
+    const BrowseRight right = browseRight();
+    if (right == BrowseRight::Pending)
+        holdBrowseRequest(OP_REQUESTPREVIEW, data, size);
+    if (right != BrowseRight::Allowed)
         return;
     if (!data || size < 16)
         throw FileException("OP_REQUESTPREVIEW: wrong packet size");   // MFC :2114
@@ -6099,13 +6105,76 @@ void UpDownClient::answerSourceRequest(KnownFile* file, uint8 requestedVersion,
 }
 
 // ===========================================================================
+// browseRight — who may see our shared files
+// ===========================================================================
+
+UpDownClient::BrowseRight UpDownClient::browseRight() const
+{
+    const int access = thePrefs.viewSharedFilesAccess();
+    if (access == 2)
+        return BrowseRight::Allowed;
+    if (access != 1 || !friendPtr())
+        return BrowseRight::Denied;
+
+    // MFC asks the friend list alone (ListenSocket.cpp:673), which matches a hash anyone can send
+    if (hasPassedSecureIdent(false))
+        return BrowseRight::Allowed;
+    const bool canProve = m_supportSecIdent != 0 && m_credits
+        && theApp.clientCredits && theApp.clientCredits->cryptoAvailable();
+    // m_lastSignatureAddress is set by any signature, a bad one too
+    if (!canProve || m_browseIdentTimedOut || m_lastSignatureAddress == m_userAddress) {
+        logDebug([&]() -> QString { return QStringLiteral("Friend %1 is not securely identified: may not see the shared files")
+                     .arg(statusName()); });
+        return BrowseRight::Denied;
+    }
+    return BrowseRight::Pending;
+}
+
+void UpDownClient::holdBrowseRequest(uint8 opcode, const uint8* data, uint32 size)
+{
+    // A peer asks right after the hello, its signature is still on the way
+    static constexpr std::size_t kMaxHeld = 8;
+    static constexpr uint32 kMaxHeldSize = 4096;
+    if (m_heldBrowseRequests.size() >= kMaxHeld || size > kMaxHeldSize)
+        return;
+    m_heldBrowseRequests.emplace_back(opcode, data ? QByteArray(reinterpret_cast<const char*>(data), size) : QByteArray());
+    if (m_heldBrowseRequests.size() > 1)
+        return;
+    QTimer::singleShot(m_browseIdentWaitMs, this, [this, socket = QPointer(m_socket)] {
+        if (m_heldBrowseRequests.empty() || !socket || socket != m_socket)
+            return;   // answered, or another connection
+        m_browseIdentTimedOut = true;
+        answerHeldBrowseRequests();
+    });
+}
+
+void UpDownClient::answerHeldBrowseRequests()
+{
+    for (const auto& [opcode, payload] : std::exchange(m_heldBrowseRequests, {})) {
+        const auto* data = reinterpret_cast<const uint8*>(payload.constData());
+        const auto size = static_cast<uint32>(payload.size());
+        switch (opcode) {
+        case OP_ASKSHAREDFILES:    processAskSharedFiles(); break;
+        case OP_ASKSHAREDDIRS:     processAskSharedDirs(); break;
+        case OP_ASKSHAREDFILESDIR: processAskSharedFilesDir(data, size); break;
+        case OP_REQUESTPREVIEW:    processPreviewReq(data, size); break;
+        default: break;
+        }
+    }
+}
+
+// ===========================================================================
 // processAskSharedFiles — respond to OP_ASKSHAREDFILES
 // ===========================================================================
 
 void UpDownClient::processAskSharedFiles()
 {
-    const int access = thePrefs.viewSharedFilesAccess();
-    const bool allowed = (access == 2) || (access == 1 && m_friend != nullptr);
+    const BrowseRight right = browseRight();
+    if (right == BrowseRight::Pending) {
+        holdBrowseRequest(OP_ASKSHAREDFILES, nullptr, 0);
+        return;
+    }
+    const bool allowed = right == BrowseRight::Allowed;
 
     if (!allowed) {
         // An empty list, not the denial opcode: a client old enough to send this
@@ -6151,8 +6220,12 @@ void UpDownClient::processAskSharedFiles()
 
 void UpDownClient::processAskSharedDirs()
 {
-    const int access = thePrefs.viewSharedFilesAccess();
-    const bool allowed = (access == 2) || (access == 1 && m_friend != nullptr);
+    const BrowseRight right = browseRight();
+    if (right == BrowseRight::Pending) {
+        holdBrowseRequest(OP_ASKSHAREDDIRS, nullptr, 0);
+        return;
+    }
+    const bool allowed = right == BrowseRight::Allowed;
 
     if (!allowed) {
         logDebug([&]() -> QString { return QStringLiteral("User %1 (%2) requested your list of shared directories -> denied")
@@ -6175,8 +6248,12 @@ void UpDownClient::processAskSharedDirs()
 
 void UpDownClient::processAskSharedFilesDir(const uint8* data, uint32 size)
 {
-    const int access = thePrefs.viewSharedFilesAccess();
-    const bool allowed = (access == 2) || (access == 1 && m_friend != nullptr);
+    const BrowseRight right = browseRight();
+    if (right == BrowseRight::Pending) {
+        holdBrowseRequest(OP_ASKSHAREDFILESDIR, data, size);
+        return;
+    }
+    const bool allowed = right == BrowseRight::Allowed;
 
     // Read first: both log lines name the directory (MFC ListenSocket.cpp:727-729)
     QString reqDir;

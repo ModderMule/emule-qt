@@ -26,6 +26,7 @@
 /// proving half of what the run claims.
 
 #include "TestHelpers.h"
+#include "TestPorts.h"
 #include "app/AppContext.h"
 #include "crypto/AesCbc.h"
 #include "files/PartFile.h"
@@ -94,21 +95,6 @@ QByteArray partPattern(qsizetype size)
     for (qsizetype i = 0; i < size; ++i)
         out[i] = static_cast<char>((i * 131 + (i >> 11) * 17) & 0xFF);
     return out;
-}
-
-/// A port nothing is listening on, released again before the server is told to
-/// take it. Racy in principle; in practice the window is microseconds, and the
-/// alternative is a fixed port that collides with the developer's own server.
-quint16 freeLoopbackPort()
-{
-    QTcpServer probe;
-    if (!probe.listen(QHostAddress::LocalHost, 0))
-        return 0;
-
-    const quint16 port = probe.serverPort();
-    probe.close();
-
-    return port;
 }
 
 // ---------------------------------------------------------------------------
@@ -247,7 +233,7 @@ public:
             return false;
         }
 
-        const quint16 port = freeLoopbackPort();
+        const quint16 port = eMule::testing::freePort();
         if (port == 0) {
             *why = QStringLiteral("could not find a free loopback port");
             return false;

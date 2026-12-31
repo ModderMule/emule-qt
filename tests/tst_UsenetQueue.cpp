@@ -15,6 +15,7 @@
 #include "FakeProxyServer.h"
 #include "TestFixtures.h"
 #include "TestHelpers.h"
+#include "TestPorts.h"
 
 #include "decode/YencDecoder.h"
 #include "queue/UsenetHealth.h"
@@ -3350,12 +3351,8 @@ void tst_UsenetQueue::aDeadOptionalServerCostsOneArticleNotTheDownload()
     const quint16 mainPort = main.start();
     QVERIFY(mainPort != 0);
 
-    // A port with nothing behind it: started to reserve it, then destroyed.
-    quint16 deadPort = 0;
-    {
-        FakeNntpServer gone;
-        deadPort = gone.start();
-    }
+    // A port with nothing behind it
+    const quint16 deadPort = eMule::testing::freePort();
     QVERIFY(deadPort != 0);
 
     eMule::testing::TempDir tmp;
@@ -3420,11 +3417,7 @@ void tst_UsenetQueue::aRequiredServerStillFailsTheItem()
     const quint16 mainPort = main.start();
     QVERIFY(mainPort != 0);
 
-    quint16 deadPort = 0;
-    {
-        FakeNntpServer gone;
-        deadPort = gone.start();
-    }
+    const quint16 deadPort = eMule::testing::freePort();
     QVERIFY(deadPort != 0);
 
     eMule::testing::TempDir tmp;
@@ -3953,11 +3946,7 @@ void tst_UsenetQueue::aDeadOptionalServerCannotStrandAQuotaBlockedArticle()
     const quint16 mainPort = main.start();
     QVERIFY(mainPort != 0);
 
-    quint16 deadPort = 0;
-    {
-        FakeNntpServer gone;
-        deadPort = gone.start();
-    }
+    const quint16 deadPort = eMule::testing::freePort();
     QVERIFY(deadPort != 0);
 
     eMule::testing::TempDir tmp;
@@ -5028,12 +5017,7 @@ void tst_UsenetQueue::aDeadProxyNeverMakesAnArticleMissingOrBlamesAServer()
     const quint16 port = server.start();
     QVERIFY(port != 0);
 
-    quint16 deadPort = 0;
-    {
-        QTcpServer probe;
-        QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
-        deadPort = probe.serverPort();
-    }
+    const quint16 deadPort = eMule::testing::freePort();
 
     eMule::testing::TempDir tmp;
     thePrefs.setConfigDir(tmp.path());
@@ -5604,12 +5588,7 @@ void tst_UsenetQueue::theFloorOutranksAProxyTheRoundNeverReaches()
     const quint16 port = server.start();
     QVERIFY(port != 0);
 
-    quint16 deadPort = 0;
-    {
-        QTcpServer probe;
-        QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
-        deadPort = probe.serverPort();
-    }
+    const quint16 deadPort = eMule::testing::freePort();
 
     eMule::testing::TempDir tmp;
     const auto restore = useScratchPrefs(tmp);
@@ -5687,9 +5666,8 @@ void tst_UsenetQueue::aCheckingItemNeverGoesSilentWhenTheProxyComesBack()
 
     // Dead to begin with, then back on the same port.
     eMule::testing::FakeProxyServer proxy(eMule::testing::FakeProxyServer::Kind::Socks5);
-    const quint16 proxyPort = proxy.start();
+    const quint16 proxyPort = eMule::testing::freePort();
     QVERIFY(proxyPort != 0);
-    proxy.close();
 
     eMule::testing::TempDir tmp;
     thePrefs.setConfigDir(tmp.path());

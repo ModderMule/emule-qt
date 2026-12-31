@@ -126,6 +126,8 @@ public:
     [[nodiscard]] UpDownClient* findByConnAddress(const Address& addr) const;
     [[nodiscard]] UpDownClient* findByUserHash(const uint8* hash,
                                                 uint32 ip = 0, uint16 port = 0) const;
+    /// Find by UpDownClient::rowId(): the only name of a client that has no user hash yet.
+    [[nodiscard]] UpDownClient* findByRowId(uint64 rowId) const;
     /// Find by UDP endpoint. Address-typed on purpose: the previous uint32 form was
     /// byte-order ambiguous (it compared network order while every caller passed the
     /// host-order value out of an Endpoint, so it never matched) and could not

@@ -26,6 +26,7 @@ class tst_DownloadStatusText : public QObject {
     Q_OBJECT
 
 private slots:
+    void setSources_noUserHash_rowsStayApart();
     void readyAndEmptySplitOnActiveSources();
     void pausedReadsStoppedWhenStopped();
     void errorSaysWhyACompletionFailed();
@@ -287,6 +288,35 @@ void tst_DownloadStatusText::thousandsOfRowsLeaveAtOnce()
     QCOMPARE(proxy.rowCount(), 0);
     qInfo("%d of %d rows left in %lld ms, the rest in %lld ms", kRows / 2, kRows, halfMs, allMs);
     QVERIFY2(halfMs + allMs < eMule::testing::timeLimitMs(1500), qPrintable(QStringLiteral("%1 + %2 ms").arg(halfMs).arg(allMs)));
+}
+
+// Sources without a hello all have the zero hash (issue #370)
+void tst_DownloadStatusText::setSources_noUserHash_rowsStayApart()
+{
+    DownloadRow dl;
+    dl.hash = QStringLiteral("file");
+    DownloadListModel model;
+    model.setDownloads({dl});
+    const auto source = [](int id, const QString& hash = QString(32, u'0')) {
+        SourceRow s;
+        s.rowId = id;
+        s.userHash = hash;
+        s.userName = QString::number(id);
+        return s;
+    };
+    const QModelIndex parent = model.index(0, 0);
+    model.setSources(dl.hash, {source(1), source(2)});
+    const QPersistentModelIndex second = model.index(1, 0, parent);
+    for (int poll = 0; poll < 3; ++poll) {
+        model.setSources(dl.hash, {source(1), source(2)});
+        QCOMPARE(model.rowCount(parent), 2);
+        QCOMPARE(model.sourceAt(model.index(0, 0, parent))->userName, QStringLiteral("1"));
+        QCOMPARE(model.sourceAt(model.index(1, 0, parent))->userName, QStringLiteral("2"));
+    }
+    // its hello came: the same row
+    model.setSources(dl.hash, {source(1), source(2, QString(32, u'A'))});
+    QVERIFY(second.isValid());
+    QCOMPARE(model.sourceAt(second)->userHash, QString(32, u'A'));
 }
 
 QTEST_MAIN(tst_DownloadStatusText)

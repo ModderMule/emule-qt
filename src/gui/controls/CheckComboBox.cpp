@@ -31,7 +31,7 @@ CheckComboBox::CheckComboBox(QWidget* parent)
     view()->installEventFilter(this);
 }
 
-void CheckComboBox::addCheckItem(const QString& text, const QString& value, const QString& toolTip)
+void CheckComboBox::addCheckItem(const QString& text, const QString& value, const QString& toolTip, const QIcon& icon)
 {
     auto* item = new QStandardItem(text);
     item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
@@ -39,6 +39,8 @@ void CheckComboBox::addCheckItem(const QString& text, const QString& value, cons
     item->setData(value.isEmpty() ? text : value, Qt::UserRole);
     if (!toolTip.isEmpty())
         item->setToolTip(toolTip);
+    if (!icon.isNull())
+        item->setIcon(icon);
     m_model->insertRow(itemCount(), item);   // before the action row
     update();
 }
@@ -73,6 +75,15 @@ QStringList CheckComboBox::checkedValues() const
     for (int r = 0; r < itemCount(); ++r)
         if (const QStandardItem* it = m_model->item(r); it->checkState() == Qt::Checked)
             out.append(it->data(Qt::UserRole).toString());
+    return out;
+}
+
+QStringList CheckComboBox::checkedTexts() const
+{
+    QStringList out;
+    for (int r = 0; r < itemCount(); ++r)
+        if (const QStandardItem* it = m_model->item(r); it->checkState() == Qt::Checked)
+            out.append(it->text());
     return out;
 }
 
@@ -142,7 +153,9 @@ void CheckComboBox::paintEvent(QPaintEvent* /*event*/)
     QStylePainter painter(this);
     QStyleOptionComboBox opt;
     initStyleOption(&opt);
-    opt.currentText = summary();
+    // elided here: not every style does it
+    const QRect field = style()->subControlRect(QStyle::CC_ComboBox, &opt, QStyle::SC_ComboBoxEditField, this);
+    opt.currentText = opt.fontMetrics.elidedText(summary(), Qt::ElideRight, field.width() - 4);
     opt.currentIcon = {};
     painter.drawComplexControl(QStyle::CC_ComboBox, opt);
     painter.drawControl(QStyle::CE_ComboBoxLabel, opt);
@@ -191,6 +204,8 @@ QString CheckComboBox::summary() const
     const qsizetype n = checkedValues().size();
     if (n == 0)
         return m_emptyText;
+    if (m_summaryValues)
+        return checkedValues().join(QStringLiteral(", ")).toUpper();
     return tr("%1 of %2 selected").arg(n).arg(itemCount());
 }
 

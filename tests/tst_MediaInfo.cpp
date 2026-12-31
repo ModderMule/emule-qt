@@ -475,6 +475,20 @@ class tst_MediaInfo : public QObject {
     Q_OBJECT
 
 private slots:
+    void languagesMatch_regionalFormsToo()
+    {
+        const auto m = [](const char* stated, const char* wanted) {
+            return languagesMatch(QString::fromLatin1(stated).split(u',', Qt::SkipEmptyParts),
+                                  QString::fromLatin1(wanted).split(u',', Qt::SkipEmptyParts));
+        };
+        QVERIFY(m("fr,pt-BR", "de,pt"));
+        QVERIFY(m("PT-br", "pt-BR"));
+        QVERIFY(!m("pt", "pt-BR"));
+        QVERIFY(!m("fil", "fi"));
+        QVERIFY(!m("", "fr"));
+        QVERIFY(m("", ""));
+    }
+
     void normalizedLanguages_oncePerLanguage()
     {
         const auto n = [](const QStringList& in) { return normalizedLanguages(in).join(u' '); };

@@ -4,6 +4,7 @@
 #include "net/OwnAddress.h"
 #include "TestFixtures.h"
 #include "TestHelpers.h"
+#include "TestPorts.h"
 #include "app/AppContext.h"
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
@@ -1401,7 +1402,7 @@ struct ListedLoopback {
 
     explicit ListedLoopback(ServerList& list, const QString& name)
     {
-        if (!listener.listen(QHostAddress::LocalHost, 0))
+        if (!listener.listen(QHostAddress::LocalHost, eMule::testing::freePort()))   // ::1 may take it too
             return;
         auto owned = std::make_unique<Server>(htonl(0x7F000001), listener.serverPort());
         owned->setName(name);
@@ -2064,7 +2065,7 @@ void tst_ServerConnect::live_enodeTakesOverBothFamiliesByToken()
     ServerConnect conn(list);
     auto cfg = makeTestConfig();
     cfg.preferIPv6OnLowID = true;
-    cfg.listenPort = 4669;   // nothing listens: the server's dial-back fails -> LowID
+    cfg.listenPort = eMule::testing::freePort();   // nothing listens: the server's dial-back fails -> LowID
     for (size_t i = 0; i < cfg.userHash.size(); ++i)
         cfg.userHash[i] = static_cast<uint8>(0x5A ^ (i * 7));
     cfg.userHash[5] = 0x0E;   // eMule marker bytes
@@ -2159,7 +2160,7 @@ void tst_ServerConnect::live_enodeTakesOverDroppedSessionByToken()
     QVERIFY(entry);
 
     auto cfg = makeTestConfig();
-    cfg.listenPort = 4669;   // nothing listens: LowID
+    cfg.listenPort = eMule::testing::freePort();   // nothing listens: LowID
     for (size_t i = 0; i < cfg.userHash.size(); ++i)
         cfg.userHash[i] = static_cast<uint8>(0x3C ^ (i * 11));
     cfg.userHash[5] = 0x0E;   // eMule marker bytes
@@ -2274,7 +2275,7 @@ void tst_ServerConnect::dynIP_triesTheNextAddressWhenAConnectFails()
 
     // only on ::1; the name's first address, 127.0.0.1, refuses the connect
     QTcpServer v6;
-    if (!v6.listen(QHostAddress::LocalHostIPv6, 0))
+    if (!v6.listen(QHostAddress::LocalHostIPv6, eMule::testing::freePort()))
         QSKIP("no IPv6 loopback");
     HostResolver::setTestHost(host, {Address::fromString(QStringLiteral("::1")),
                                      Address::fromString(QStringLiteral("127.0.0.1"))});

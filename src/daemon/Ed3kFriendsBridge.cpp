@@ -9,6 +9,7 @@
 #include <QCborMap>
 
 #ifdef EMULE_HAVE_ED3K
+#include "Ed3kBrowse.h"
 #include "Ed3kFriends.h"
 #include "Ed3kTunnelBridge.h"
 #include "app/AppContext.h"
@@ -27,6 +28,7 @@ using Ipc::IpcMsgType;
 namespace {
 
 ed3k::Ed3kFriends* s_friends = nullptr;
+ed3k::Ed3kBrowse* s_browse = nullptr;
 
 /// error 0: no ed3k node (not built or not running); else an ed3k::Error.
 IpcMessage failure(int seqId, int error)
@@ -52,6 +54,34 @@ QString addressText(const ffi::Address& a)
     Q_IPV6ADDR v6;
     std::copy(a.ip.begin(), a.ip.end(), v6.c);
     return QStringLiteral("[%1]:%2").arg(argStr(QHostAddress(v6).toString()), argStr(a.port));
+}
+
+/// @p ip and @p port of a peer row; nullopt: none given.
+std::optional<ffi::Address> addressFrom(const QString& ip, qint64 port)
+{
+    const QHostAddress host(ip);
+    if (host.isNull() || port <= 0 || port > 65535)
+        return std::nullopt;
+    bool v4 = false;
+    if (const quint32 a = host.toIPv4Address(&v4); v4)
+        return ffi::Address::v4(std::uint8_t(a >> 24), std::uint8_t(a >> 16), std::uint8_t(a >> 8), std::uint8_t(a), std::uint16_t(port));
+    ffi::Address out;
+    const Q_IPV6ADDR v6 = host.toIPv6Address();
+    std::copy(std::begin(v6.c), std::end(v6.c), out.ip.begin());
+    out.port = std::uint16_t(port);
+    return out;
+}
+
+/// BrowseEd3kNode
+void browseNode(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
+{
+    const auto node = ed3k::Ed3kFriends::nodeFrom(QByteArray::fromHex(msg.fieldString(0).toLatin1()));
+    if (!s_browse || !node) {
+        reply(failure(msg.seqId(), s_browse ? int(ffi::Error::Argument) : 0));
+        return;
+    }
+    const auto refused = s_browse->browse(*node, msg.fieldString(1), addressFrom(msg.fieldString(2), msg.fieldInt(3)));
+    reply(refused ? failure(msg.seqId(), int(*refused)) : IpcMessage::makeResult(msg.seqId(), true));
 }
 
 QCborMap friendsToCbor(ed3k::Ed3kFriends& f)
@@ -248,6 +278,11 @@ void setFriends(ed3k::Ed3kFriends* friends)
     s_friends = friends;
 }
 
+void setBrowse(ed3k::Ed3kBrowse* browse)
+{
+    s_browse = browse;
+}
+
 void clearFriendSlot()
 {
 #ifdef EMULE_HAVE_ED3K
@@ -259,7 +294,7 @@ void clearFriendSlot()
 bool isFriendsRequest(IpcMsgType type)
 {
     const int t = static_cast<int>(type);
-    return (t >= 1001 && t <= 1009) || type == IpcMsgType::RenameEd3kFriend;
+    return (t >= 1001 && t <= 1009) || type == IpcMsgType::RenameEd3kFriend || type == IpcMsgType::BrowseEd3kNode;
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
@@ -267,6 +302,10 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     if (!isFriendsRequest(msg.type()))
         return false;
 #ifdef EMULE_HAVE_ED3K
+    if (msg.type() == IpcMsgType::BrowseEd3kNode) {
+        browseNode(msg, reply);
+        return true;
+    }
     if (s_friends) {
         answer(msg, *s_friends, reply);
         return true;
@@ -342,6 +381,24 @@ void connectPushes(ed3k::Ed3kFriends& friends, std::function<void(const IpcMessa
                      });
 #else
     (void)friends;
+    (void)broadcast;
+#endif
+}
+
+void connectPushes(ed3k::Ed3kBrowse& browse, std::function<void(const IpcMessage&)> broadcast)
+{
+#ifdef EMULE_HAVE_ED3K
+    QObject::connect(&browse, &ed3k::Ed3kBrowse::listed, &browse,
+                     [broadcast](const QByteArray& node, const QString& title, uint32 searchID, bool first) {
+                         IpcMessage m(IpcMsgType::PushClientSharedFiles, 0);
+                         m.append(QString::fromLatin1(node.toHex()));
+                         m.append(title);
+                         m.append(qint64(searchID));
+                         m.append(first);
+                         broadcast(m);
+                     });
+#else
+    (void)browse;
     (void)broadcast;
 #endif
 }

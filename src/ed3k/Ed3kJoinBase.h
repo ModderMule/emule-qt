@@ -1016,6 +1016,8 @@ private:
     /// SourceInfo of @p stream of @p root at @p node; nullopt: its download is gone.
     [[nodiscard]] std::optional<SourceInfo> holderInfo(const TurnNode& node, const ffi::Root& root, std::uint64_t stream,
                                                       const ffi::Source& source) const;
+    /// SourceInfo of @p root waiting for @p node (otherFile); nullopt: its download is gone.
+    [[nodiscard]] std::optional<SourceInfo> waitingInfo(const TurnNode& node, const ffi::Root& root) const;
     /// A stream of @p root already holds the node of @p source: the newer record goes to
     /// packmule, which keeps the stream and takes its endpoints and relays (true).
     bool refreshStream(const ffi::Root& root, const ffi::Source& source);

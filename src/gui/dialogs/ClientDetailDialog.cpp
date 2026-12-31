@@ -102,6 +102,13 @@ QWidget* countryValue(const QString& cc, const QString& fallback)
     return country;
 }
 
+/// The GetClientDetails key this reply answers: the user hash, unless the core names another.
+QString requestKeyOf(const QCborMap& d)
+{
+    const QString key = str(d, QLatin1StringView("detailsKey"));
+    return key.isEmpty() ? str(d, QLatin1StringView("userHash")) : key;
+}
+
 /// The same peer seen by the other network (GetClientDetails `ed2kClient` / `ed3kClient`).
 QCborMap otherView(const QCborMap& d)
 {
@@ -156,7 +163,7 @@ void ClientDetailDialog::setDetails(const QCborMap& d)
     // a rebuild of the same client keeps the tab shown; else its own network's
     const bool ed3k = isEd3k(d);
     const auto* oldTabs = qobject_cast<QTabWidget*>(m_content);
-    const int tab = oldTabs && str(d, QLatin1StringView("userHash")) == subjectKey() ? oldTabs->currentIndex()
+    const int tab = oldTabs && requestKeyOf(d) == subjectKey() ? oldTabs->currentIndex()
                   : ed3k ? 1 : 0;
     delete m_content;
     m_content = buildPage(d);
@@ -166,7 +173,7 @@ void ClientDetailDialog::setDetails(const QCborMap& d)
 
     m_cc = ccKey(d);
 
-    setSubjectKey(str(d, QLatin1StringView("userHash")));
+    setSubjectKey(requestKeyOf(d));
     setWindowTitle(tr("Client Details: %1").arg(titleName(d)));
     // ed3k: the same icon as its list row (ClientEd3k.ico); eD2K keeps the app's
     setWindowIcon(ed3k ? ed3kClientIcon() : QIcon());
@@ -176,7 +183,7 @@ void ClientDetailDialog::setDetails(const QCborMap& d)
 
 void ClientDetailDialog::applyDetails(const QCborMap& d)
 {
-    if (!m_content || str(d, QLatin1StringView("userHash")) != subjectKey()
+    if (!m_content || requestKeyOf(d) != subjectKey()
         || ccKey(d) != m_cc) {
         setDetails(d);
         return;

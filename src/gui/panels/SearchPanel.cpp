@@ -8,6 +8,7 @@
 
 #include "app/IpcClient.h"
 #include "app/UiState.h"
+#include "controls/CheckComboBox.h"
 #include "controls/FilterEdit.h"
 #include "controls/SearchResultsProxy.h"
 #include "controls/AbstractListView.h"
@@ -33,6 +34,7 @@
 #include "utils/ViewNavigation.h"
 #include "utils/MenuDump.h"
 #include "utils/WebServices.h"
+#include "media/MediaInfo.h"
 #include "prefs/Preferences.h"
 #include "search/SearchExprParser.h"
 #include "search/SearchParams.h"
@@ -281,6 +283,7 @@ void SearchPanel::applyDisplayOptions()
     m_resultView->applyExtColumns(thePrefs.showExtControls());
     m_feedsBtn->setVisible(thePrefs.showExtControls());
     updateIndexOnlyCheck();
+    updateLanguageFilter();
     updateNetworkChecks();   // candidate files may have been switched
     for (SearchTab& tab : m_tabs)
         if (tab.model)
@@ -292,6 +295,7 @@ void SearchPanel::setEd3kMethodVisible(bool visible)
     // ed3k and its live channel search (batch 14: SearchType::Ed3kLive) come and go together
     m_ed3kMethods = visible;
     rebuildMethodCombo();
+    updateLanguageFilter();
 }
 
 void SearchPanel::setTorrentSearchVisible(bool visible)
@@ -632,84 +636,109 @@ QWidget* SearchPanel::createSearchBar()
     m_maxSizeSpin->setSpecialValueText(QStringLiteral(" "));
     filterLayout->addWidget(m_maxSizeSpin, 1, 1);
 
-    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Availability:"), m_filterWidget)), 2, 0);
+    // not MFC; up here since it is hidden for most methods and the area scrolls
+    m_languageLabel = new QLabel(tr("Audio Language:"), m_filterWidget);
+    filterLayout->addWidget(m_languageLabel, 2, 0);
+    m_languageCombo = new CheckComboBox(m_filterWidget);
+    m_languageCombo->setObjectName(QStringLiteral("audioLanguageFilter"));
+    m_languageCombo->setMinimumContentsLength(1);
+    m_languageCombo->setFixedWidth(80);
+    m_languageCombo->setSummaryValues(true);
+    m_languageCombo->setEmptyText(tr("Any"));
+    const auto updateTip = [this] {
+        const QString help = tr("Only files with one of these audio languages, as stated by the ed3k publisher "
+                                "or the indexer. Results without a stated language are left out, so eD2K and "
+                                "Kad results are too.");
+        const QString names = m_languageCombo->checkedTexts().join(QStringLiteral(", "));
+        m_languageCombo->setToolTip(names.isEmpty() ? help : names + QStringLiteral("\n\n") + help);
+    };
+    updateTip();
+    connect(m_languageCombo, &CheckComboBox::checkedChanged, this, updateTip);
+    fillLanguageCombo();
+    connect(CountryFlagsNotifier::instance(), &CountryFlagsNotifier::changed, this, &SearchPanel::fillLanguageCombo);
+    filterLayout->addWidget(m_languageCombo, 2, 1);
+
+    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Availability:"), m_filterWidget)), 3, 0);
     m_availSpin = new QSpinBox(m_filterWidget);
     m_availSpin->setRange(0, 999);
     m_availSpin->setSpecialValueText(QStringLiteral(" "));
-    filterLayout->addWidget(ed2kOnly(m_availSpin), 2, 1);
+    filterLayout->addWidget(ed2kOnly(m_availSpin), 3, 1);
 
-    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Complete Sources:"), m_filterWidget)), 3, 0);
+    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Complete Sources:"), m_filterWidget)), 4, 0);
     m_completeSpin = new QSpinBox(m_filterWidget);
     m_completeSpin->setRange(0, 999);
     m_completeSpin->setSpecialValueText(QStringLiteral(" "));
-    filterLayout->addWidget(ed2kOnly(m_completeSpin), 3, 1);
+    filterLayout->addWidget(ed2kOnly(m_completeSpin), 4, 1);
 
-    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Extension:"), m_filterWidget)), 4, 0);
+    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Extension:"), m_filterWidget)), 5, 0);
     m_extensionEdit = new QLineEdit(m_filterWidget);
     m_extensionEdit->setMaximumWidth(80);
-    filterLayout->addWidget(ed2kOnly(m_extensionEdit), 4, 1);
+    filterLayout->addWidget(ed2kOnly(m_extensionEdit), 5, 1);
 
-    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Codec:"), m_filterWidget)), 5, 0);
+    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Codec:"), m_filterWidget)), 6, 0);
     m_codecEdit = new QLineEdit(m_filterWidget);
     m_codecEdit->setMaximumWidth(80);
-    filterLayout->addWidget(ed2kOnly(m_codecEdit), 5, 1);
+    filterLayout->addWidget(ed2kOnly(m_codecEdit), 6, 1);
 
-    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Min. Bitrate [Kbit/s]:"), m_filterWidget)), 6, 0);
+    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Min. Bitrate [Kbit/s]:"), m_filterWidget)), 7, 0);
     m_minBitrateSpin = new QSpinBox(m_filterWidget);
     m_minBitrateSpin->setRange(0, 99999);
     m_minBitrateSpin->setSpecialValueText(QStringLiteral(" "));
-    filterLayout->addWidget(ed2kOnly(m_minBitrateSpin), 6, 1);
+    filterLayout->addWidget(ed2kOnly(m_minBitrateSpin), 7, 1);
 
-    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Min. Length [s]:"), m_filterWidget)), 7, 0);
+    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Min. Length [s]:"), m_filterWidget)), 8, 0);
     m_minLengthSpin = new QSpinBox(m_filterWidget);
     m_minLengthSpin->setRange(0, 99999);
     m_minLengthSpin->setSpecialValueText(QStringLiteral(" "));
-    filterLayout->addWidget(ed2kOnly(m_minLengthSpin), 7, 1);
+    filterLayout->addWidget(ed2kOnly(m_minLengthSpin), 8, 1);
 
-    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Title:"), m_filterWidget)), 8, 0);
+    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Title:"), m_filterWidget)), 9, 0);
     m_titleEdit = new QLineEdit(m_filterWidget);
     m_titleEdit->setMaximumWidth(80);
-    filterLayout->addWidget(ed2kOnly(m_titleEdit), 8, 1);
+    filterLayout->addWidget(ed2kOnly(m_titleEdit), 9, 1);
 
-    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Album:"), m_filterWidget)), 9, 0);
+    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Album:"), m_filterWidget)), 10, 0);
     m_albumEdit = new QLineEdit(m_filterWidget);
     m_albumEdit->setMaximumWidth(80);
-    filterLayout->addWidget(ed2kOnly(m_albumEdit), 9, 1);
+    filterLayout->addWidget(ed2kOnly(m_albumEdit), 10, 1);
 
-    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Artist:"), m_filterWidget)), 10, 0);
+    filterLayout->addWidget(ed2kOnly(new QLabel(tr("Artist:"), m_filterWidget)), 11, 0);
     m_artistEdit = new QLineEdit(m_filterWidget);
     m_artistEdit->setMaximumWidth(80);
-    filterLayout->addWidget(ed2kOnly(m_artistEdit), 10, 1);
+    filterLayout->addWidget(ed2kOnly(m_artistEdit), 11, 1);
 
     // indexer methods: typed TV/movie search (t=tvsearch, t=movie)
-    filterLayout->addWidget(indexerOnly(new QLabel(tr("Season:"), m_filterWidget)), 11, 0);
+    filterLayout->addWidget(indexerOnly(new QLabel(tr("Season:"), m_filterWidget)), 12, 0);
     m_seasonSpin = new QSpinBox(m_filterWidget);
     m_seasonSpin->setRange(0, 999);
     m_seasonSpin->setSpecialValueText(QStringLiteral(" "));
     m_seasonSpin->setToolTip(tr("TV only: the season to search for. Indexers without a TV search "
                                 "get it added to the keywords as S01."));
-    filterLayout->addWidget(indexerOnly(m_seasonSpin), 11, 1);
+    filterLayout->addWidget(indexerOnly(m_seasonSpin), 12, 1);
 
-    filterLayout->addWidget(indexerOnly(new QLabel(tr("Episode:"), m_filterWidget)), 12, 0);
+    filterLayout->addWidget(indexerOnly(new QLabel(tr("Episode:"), m_filterWidget)), 13, 0);
     m_episodeSpin = new QSpinBox(m_filterWidget);
     m_episodeSpin->setRange(0, 9999);
     m_episodeSpin->setSpecialValueText(QStringLiteral(" "));
     m_episodeSpin->setToolTip(tr("TV only: the episode within the season."));
-    filterLayout->addWidget(indexerOnly(m_episodeSpin), 12, 1);
+    filterLayout->addWidget(indexerOnly(m_episodeSpin), 13, 1);
 
-    filterLayout->addWidget(indexerOnly(new QLabel(tr("IMDb ID:"), m_filterWidget)), 13, 0);
+    filterLayout->addWidget(indexerOnly(new QLabel(tr("IMDb ID:"), m_filterWidget)), 14, 0);
     m_imdbEdit = new QLineEdit(m_filterWidget);
     m_imdbEdit->setMaximumWidth(80);
     m_imdbEdit->setPlaceholderText(QStringLiteral("tt0133093"));
     m_imdbEdit->setToolTip(tr("Movies only: the film's IMDb ID, from its imdb.com address. "
                               "Finds the film whatever its release is called."));
-    filterLayout->addWidget(indexerOnly(m_imdbEdit), 13, 1);
+    filterLayout->addWidget(indexerOnly(m_imdbEdit), 14, 1);
 
     auto* filterScroll = new QScrollArea(container);
     filterScroll->setWidget(m_filterWidget);
     filterScroll->setWidgetResizable(true);
     filterScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     filterScroll->setFrameShape(QFrame::NoFrame);
+    // every row still shown here: the widest, and the scroll bar beside it
+    filterScroll->setMinimumWidth(m_filterWidget->minimumSizeHint().width()
+                                  + filterScroll->verticalScrollBar()->sizeHint().width() + 2);
     // Column 1: Start, More, Cancel stacked as in MFC (srchybrid/emule.rc:1144-1146)
     auto* buttonCol = new QVBoxLayout;
     buttonCol->setSpacing(2);
@@ -826,6 +855,7 @@ void SearchPanel::sendSearchRequest(const SearchRequest& req)
     msg.append(static_cast<qint64>(req.blendMeta));       // field 14
     msg.append(req.targetKeyword);                        // field 15
     msg.append(static_cast<qint64>(req.ed3kIndexOnly));   // field 16
+    msg.append(QCborArray::fromStringList(req.audioLanguages));   // field 17
 
     const QString expression = req.expression;
     const int method = req.method;
@@ -1095,6 +1125,7 @@ void SearchPanel::sendIndexerSearchRequest(const SearchRequest& req)
     msg.append(req.imdbId);          // field 7
     msg.append(req.minSize);         // field 8 — bytes, 0 = none
     msg.append(req.maxSize);         // field 9
+    msg.append(QCborArray::fromStringList(req.audioLanguages));   // field 10
 
     QString tabTitle = req.tabTitle;
     if (tabTitle.isEmpty()) {
@@ -1437,6 +1468,7 @@ void SearchPanel::onResetFilters()
     m_seasonSpin->setValue(0);
     m_episodeSpin->setValue(0);
     m_imdbEdit->clear();
+    m_languageCombo->setCheckedValues({});
     if (m_indexOnlyCheck)
         m_indexOnlyCheck->setChecked(false);
 }
@@ -1453,6 +1485,8 @@ void SearchPanel::onMethodChanged()
         w->setVisible(indexer);
     updateNetworkChecks();
     updateIndexOnlyCheck();
+    updateLanguageFilter();
+    requestIndexerState();
     onTypeChanged();
 }
 
@@ -3100,6 +3134,8 @@ QJsonObject requestToJson(const SearchRequest& req)
         o[QStringLiteral("episode")] = req.episode;
     if (!req.imdbId.isEmpty())
         o[QStringLiteral("imdbId")] = req.imdbId;
+    if (!req.audioLanguages.isEmpty())
+        o[QStringLiteral("audioLanguages")] = QJsonArray::fromStringList(req.audioLanguages);
     if (req.ed3kIndexOnly)
         o[QStringLiteral("ed3kIndexOnly")] = true;
     return o;
@@ -3126,6 +3162,8 @@ SearchRequest requestFromJson(const QJsonObject& o)
     req.episode = o[QStringLiteral("episode")].toInt();
     req.imdbId = o[QStringLiteral("imdbId")].toString();
     req.ed3kIndexOnly = o[QStringLiteral("ed3kIndexOnly")].toBool();
+    for (const auto& lang : o[QStringLiteral("audioLanguages")].toArray())
+        req.audioLanguages.append(lang.toString());
     return req;
 }
 
@@ -3700,6 +3738,8 @@ SearchRequest SearchPanel::requestFromUi() const
     }
     // hidden: never sent, also when ticked before the method or ext controls changed
     req.ed3kIndexOnly = m_indexOnlyCheck->isVisibleTo(this) && m_indexOnlyCheck->isChecked();
+    if (!m_languageCombo->isHidden())
+        req.audioLanguages = m_languageCombo->checkedValues();
     return req;
 }
 
@@ -3732,6 +3772,7 @@ void SearchPanel::applyRequestToUi(const SearchRequest& req)
     m_albumEdit->setText(req.album);
     m_artistEdit->setText(req.artist);
     m_indexOnlyCheck->setChecked(req.ed3kIndexOnly);
+    m_languageCombo->setCheckedValues(req.audioLanguages);
 }
 
 void SearchPanel::showEvent(QShowEvent* event)
@@ -3742,6 +3783,8 @@ void SearchPanel::showEvent(QShowEvent* event)
     // them now so the list is current the moment it comes back on screen.
     drainDirtySearches();
     m_loadMoreTimer->start();
+    updateLanguageFilter();   // hiding or the indexers may have been switched
+    requestIndexerState();
     // the index node may have come or gone while hidden
     if (m_indexNodeTimer && m_indexNodeTimer->isActive())
         requestIndexNodeState();
@@ -4442,6 +4485,54 @@ void SearchPanel::updateIndexOnlyCheck()
         m_indexNodeTimer->start();
         requestIndexNodeState();
     }
+}
+
+void SearchPanel::fillLanguageCombo()
+{
+    // at most 128 B joined: more would not fit the ed3k query (Protocol.md §10.3)
+    static const QStringList kTags = QStringLiteral(
+        "ar bg bn cs da de el en es et fa fi fr he hi hr hu id it ja ko lt lv ms nb nl pl pt pt-BR ro ru "
+        "sk sl sr sv ta te th tr uk vi zh").split(u' ');
+    QList<std::pair<QString, QString>> byName;
+    for (const QString& tag : kTags)
+        byName.emplaceBack(mediaLanguageName(tag), tag);
+    std::ranges::sort(byName);
+
+    const QStringList checked = m_languageCombo->checkedValues();
+    m_languageCombo->clearCheckItems();
+    for (const auto& [name, tag] : std::as_const(byName))
+        m_languageCombo->addCheckItem(name, tag, {}, CountryFlags::withFlag({}, CountryFlags::languageCountry(tag)));
+    m_languageCombo->setCheckedValues(checked);
+}
+
+void SearchPanel::updateLanguageFilter()
+{
+    if (!m_languageCombo)
+        return;
+    const auto method = static_cast<SearchType>(m_methodCombo->currentData().toInt());
+    // All Networks leaves ed3k out while hiding; Automatic asks eD2K or Kad only
+    const bool shown = isEd3kSearchType(method) || isIndexerSearchType(method)
+                    || (method == SearchType::AllNetworks
+                        && ((m_ed3kMethods && !thePrefs.ed3kHide()) || m_indexersOn));
+    m_languageLabel->setVisible(shown);
+    m_languageCombo->setVisible(shown);
+}
+
+void SearchPanel::requestIndexerState()
+{
+    if (!m_ipc || !m_ipc->isConnected()
+        || m_methodCombo->currentData().toInt() != static_cast<int>(SearchType::AllNetworks))
+        return;
+    m_ipc->sendRequest(Ipc::IpcMessage(Ipc::IpcMsgType::GetIndexers),
+                       [self = QPointer<SearchPanel>(this)](const Ipc::IpcMessage& resp) {
+        if (!self || resp.type() != Ipc::IpcMsgType::Result || !resp.fieldBool(0))
+            return;
+        const QCborArray rows = resp.fieldArray(1);
+        self->m_indexersOn = std::ranges::any_of(rows, [](const QCborValue& v) {
+            return v.toMap().value(QStringLiteral("enabled")).toBool();
+        });
+        self->updateLanguageFilter();
+    });
 }
 
 void SearchPanel::requestIndexNodeState()

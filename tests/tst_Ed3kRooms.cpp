@@ -3,6 +3,7 @@
 /// loopback; an open room joined by its link with posts both ways, a closed room with the
 /// out-of-band admit, a ban that drops the member's posts, the rooms across a restart.
 
+#include "TestPorts.h"
 #include "utils/OfficialRooms.h"
 #include "Ed3kFriends.h"
 #include "Ed3kRoomDirectory.h"
@@ -48,7 +49,7 @@ Ed3kSettings loopback(const QString& dir, std::uint16_t port = 0)
 {
     Ed3kSettings s;
     s.configDir = dir;
-    s.udpPort = port;
+    s.udpPort = port ? port : eMule::testing::freePort();   // some start again on it
     s.bindAddress = QHostAddress::LocalHost;
     s.network = QStringLiteral("ed3k test");
     s.forceOpen = true;

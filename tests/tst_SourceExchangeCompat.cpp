@@ -33,6 +33,8 @@
 #include "files/KnownFileList.h"
 #include "files/PartFile.h"
 #include "files/SharedFileList.h"
+#include "friends/Friend.h"
+#include "friends/FriendList.h"
 #include "net/Address.h"
 #include "net/ClientReqSocket.h"
 #include "net/Packet.h"
@@ -589,6 +591,9 @@ private slots:
     void browse_sendsNamesNeverPaths();
     void browse_echoesTheNameInThePeersEncoding();
     void browse_deniedFlatRequestGetsAnEmptyList();
+    void browse_friendMustBeIdentified_data();
+    void browse_friendMustBeIdentified();
+    void previewRequest_friendMustBeIdentified();
     void previewAnswer_dropsOversizedFrames();
     void queuedPacket_waitsForTheHelloExchange();
     void previewAnswer_withoutFramesReportsTheRequestedFile();
@@ -2867,6 +2872,130 @@ void tst_SourceExchangeCompat::browse_deniedFlatRequestGetsAnEmptyList()
     QVERIFY(sock.deliverWire(OP_EDONKEYPROT, OP_ASKSHAREDDIRS, {}));
     QCOMPARE(sock.countOf(OP_ASKSHAREDDENIEDANS), 1);
     peer->setSocket(nullptr);
+}
+
+namespace {
+
+/// A peer on our friend list that supports secure identification and has given its key.
+/// It signs with our own key pair, as MFC's Debug_CheckCrypting.
+struct FriendPeerFixture {
+    eMule::testing::TempDir tmp;
+    QString savedConfigDir = thePrefs.configDir();
+    ClientCreditsList* savedCredits = theApp.clientCredits;
+    FriendList* savedFriends = theApp.friendList;
+    std::unique_ptr<ClientCreditsList> credits;
+    FriendList friends;
+    Friend* entry = nullptr;
+    UpDownClient* peer;
+    RecordingSocket sock;
+
+    explicit FriendPeerFixture(UpDownClient* client) : peer(client)
+    {
+        thePrefs.setConfigDir(tmp.path());
+        credits = std::make_unique<ClientCreditsList>();
+        theApp.clientCredits = credits.get();
+        theApp.friendList = &friends;
+        entry = friends.addFriend(peer->userHash(), peer->userAddress(), peer->userPort(), QStringLiteral("friend"));
+        entry->setLinkedClient(peer);
+        auto* credit = credits->getCredit(peer->userHash());
+        credit->setSecureIdent(credits->publicKey(), credits->pubKeyLen());
+        credit->cryptRndChallengeFrom = credit->cryptRndChallengeFor = 0xDEADBEEF;
+        peer->setCredits(credit);
+        peer->setSupportSecIdent(3);
+        peer->wireIncomingSocket(&sock);
+        sock.markConnected();
+    }
+
+    ~FriendPeerFixture()
+    {
+        entry->setLinkedClient(nullptr);
+        peer->setSocket(nullptr);
+        peer->setCredits(nullptr);
+        theApp.friendList = savedFriends;
+        theApp.clientCredits = savedCredits;
+        thePrefs.setConfigDir(savedConfigDir);
+    }
+
+    void deliverSignature(bool good)
+    {
+        uint8 sig[200];
+        const uint8 len = credits->createSignature(peer->credits(), sig, sizeof(sig), 0, 0);
+        QVERIFY(len > 0);
+        if (!good)
+            sig[len / 2] ^= 0xFF;
+        QByteArray payload(1, char(len));
+        payload.append(reinterpret_cast<const char*>(sig), len);
+        sock.deliverExt(payload, OP_SIGNATURE);
+    }
+};
+
+enum class Proof { Good, Bad, Never, Unsupported };
+
+} // namespace
+
+// Friends only: the hash alone is no proof. A request before the signature waits for it.
+void tst_SourceExchangeCompat::browse_friendMustBeIdentified_data()
+{
+    QTest::addColumn<int>("proof");
+    QTest::addColumn<bool>("allowed");
+    QTest::newRow("signature verified") << int(Proof::Good) << true;
+    QTest::newRow("bad signature") << int(Proof::Bad) << false;
+    QTest::newRow("no signature in time") << int(Proof::Never) << false;
+    QTest::newRow("no secure ident") << int(Proof::Unsupported) << false;
+}
+
+void tst_SourceExchangeCompat::browse_friendMustBeIdentified()
+{
+    QFETCH(int, proof);
+    QFETCH(bool, allowed);
+    SharedFileFixture fixture;
+    SharedAccessGuard access(1);
+    FriendPeerFixture f(track(makeRequester()));
+    QVERIFY(f.credits->cryptoAvailable());
+    QCOMPARE(f.peer->friendPtr(), f.entry);
+    f.peer->setBrowseIdentWaitForTests(proof == int(Proof::Never) ? 50 : 60'000);
+    if (proof == int(Proof::Unsupported))
+        f.peer->setSupportSecIdent(0);
+
+    QVERIFY(f.sock.deliverWire(OP_EDONKEYPROT, OP_ASKSHAREDDIRS, {}));
+    QVERIFY(f.sock.deliverWire(OP_EDONKEYPROT, OP_ASKSHAREDFILES, {}));
+    if (proof != int(Proof::Unsupported)) {
+        QCOMPARE(f.sock.countOf(OP_ASKSHAREDDIRSANS), 0);
+        QCOMPARE(f.sock.countOf(OP_ASKSHAREDDENIEDANS), 0);
+        QCOMPARE(f.sock.countOf(OP_ASKSHAREDFILESANSWER), 0);
+    }
+    if (proof == int(Proof::Good) || proof == int(Proof::Bad))
+        f.deliverSignature(proof == int(Proof::Good));
+
+    QTRY_COMPARE(f.sock.countOf(OP_ASKSHAREDFILESANSWER), 1);
+    QCOMPARE(f.sock.countOf(OP_ASKSHAREDDIRSANS), allowed ? 1 : 0);
+    QCOMPARE(f.sock.countOf(OP_ASKSHAREDDENIEDANS), allowed ? 0 : 1);
+    QCOMPARE(readU32(f.sock.find(OP_ASKSHAREDFILESANSWER)->payload.constData(), 0), allowed ? 1u : 0u);
+
+    // the verdict stands: the next request is answered at once
+    f.sock.sent.clear();
+    QVERIFY(f.sock.deliverWire(OP_EDONKEYPROT, OP_ASKSHAREDDIRS, {}));
+    QCOMPARE(f.sock.countOf(allowed ? OP_ASKSHAREDDIRSANS : OP_ASKSHAREDDENIEDANS), 1);
+}
+
+void tst_SourceExchangeCompat::previewRequest_friendMustBeIdentified()
+{
+    SharedFileFixture fixture;
+    SharedAccessGuard access(1);
+    const QByteArray unknown(16, '\x7E');   // answered at once, without frames
+    {
+        FriendPeerFixture f(track(makeRequester()));
+        f.sock.deliverExt(unknown, OP_REQUESTPREVIEW);
+        QCOMPARE(f.sock.countOf(OP_PREVIEWANSWER), 0);
+        f.deliverSignature(true);
+        QCOMPARE(f.sock.countOf(OP_PREVIEWANSWER), 1);
+    }
+    {
+        FriendPeerFixture f(track(makeRequester()));
+        f.sock.deliverExt(unknown, OP_REQUESTPREVIEW);
+        f.deliverSignature(false);
+        QCOMPARE(f.sock.countOf(OP_PREVIEWANSWER), 0);
+    }
 }
 
 void tst_SourceExchangeCompat::previewRequest_refusedWhenNobodyMaySeeOurFiles()

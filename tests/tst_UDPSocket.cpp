@@ -2,8 +2,10 @@
 /// @brief Tests for UDPSocket — server UDP communication.
 
 #include "TestHelpers.h"
+#include "TestPorts.h"
 #include "net/Address.h"
 #include "net/UDPSocket.h"
+#include "prefs/Preferences.h"
 #include "server/Server.h"
 #include "utils/Opcodes.h"
 #include "utils/SafeFile.h"
@@ -113,6 +115,9 @@ void tst_UDPSocket::malformedPacketDoesNotCrash()
     // over-read and throw FileException out of the (direct-connected) slot. The
     // try/catch in UDPSocket::processPacket must swallow it for this opcode so a
     // hostile server cannot kill the daemon with one datagram.
+    const uint16 savedPort = thePrefs.serverUDPPort();
+    const auto restore = qScopeGuard([&] { thePrefs.setServerUDPPort(savedPort); });
+    thePrefs.setServerUDPPort(eMule::testing::freePort());
     UDPSocket sock;
     QVERIFY(sock.create());
     const quint16 port = sock.localPort();

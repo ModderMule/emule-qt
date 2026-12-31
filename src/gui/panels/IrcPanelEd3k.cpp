@@ -1155,6 +1155,13 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
                 if (tab)
                     startEd3kPrivateChat(tab, member);
             });
+        // a member key names no node, so nobody is added directly. Not from an anonymous room: the
+        // link names our node. In a private chat no invite is needed
+        if (tab->row().value(QStringLiteral("key")).toString() != QLatin1String("Anonymous") && ((tab->isPrivateChat() && tab->memberCount() <= 2) || tab->canMessage(member)))
+            menu.addAction(skinIcon(QStringLiteral(":/icons/UserAdd.ico")), tr("Ask to be friends..."), this, [this, tab = QPointer<Ed3kRoomTab>(tab), member] {
+                if (tab)
+                    askEd3kFriend(tab, member);
+            });
         menu.addAction(skinIcon(QStringLiteral(":/icons/Spam.ico")), muted ? tr("Unmute") : tr("Mute"), this,
                        [this, room, memberId, muted] { muteEd3kMember(room, memberId, !muted); });
     }
@@ -1210,6 +1217,7 @@ void IrcPanel::startEd3kPrivateChat(Ed3kRoomTab* tab, const QString& memberKey)
 {
     if (!m_ipc || !tab)
         return;
+    const QString room = tab->room();   // the tab may close under the question
     const QString shown = Ed3kRoomTab::shownName(tab->memberNick(memberKey), memberKey);
     const bool anon = tab->row().value(QStringLiteral("key")).toString() == QLatin1String("Anonymous");
     const QString cost = anon ? tr("Your anonymous key is used, as in this room.")
@@ -1219,7 +1227,13 @@ void IrcPanel::startEd3kPrivateChat(Ed3kRoomTab* tab, const QString& memberKey)
            "Nobody else in this room can read the invitation.\n\n%2").arg(shown, cost));
     if (answer != QMessageBox::Yes || !m_ipc)
         return;
-    m_ipc->startEd3kPrivateChat(tab->room(), memberKey, [self = QPointer<IrcPanel>(this), shown](const IpcMessage& r) {
+    inviteEd3kMember(room, memberKey, shown);
+}
+
+void IrcPanel::inviteEd3kMember(const QString& room, const QString& memberKey, const QString& shown,
+                                std::function<void(Ed3kRoomTab*)> then)
+{
+    m_ipc->startEd3kPrivateChat(room, memberKey, [self = QPointer<IrcPanel>(this), shown, then = std::move(then)](const IpcMessage& r) {
         if (!self)
             return;
         if (!r.isValid() || !r.fieldBool(0)) {
@@ -1231,14 +1245,58 @@ void IrcPanel::startEd3kPrivateChat(Ed3kRoomTab* tab, const QString& memberKey)
             return;
         }
         const QString room = r.fieldMap(1).value(QStringLiteral("room")).toString();
-        self->m_ipc->requestEd3kRooms(self, [self, room, shown](const IpcMessage& list) {
+        self->m_ipc->requestEd3kRooms(self, [self, room, shown, then](const IpcMessage& list) {
             if (!self)
                 return;
             self->onEd3kRooms(list);
             self->showEd3kRoom(room);
             self->appendInfo(Ed3kRoomTab::keyOf(room), tr("* %1 was invited. What you write is kept until the invitation is accepted, "
                                                           "as long as one of you stays online").arg(shown));
+            if (Ed3kRoomTab* chat = self->roomTab(room); chat && then)
+                then(chat);
         });
+    });
+}
+
+void IrcPanel::askEd3kFriend(Ed3kRoomTab* tab, const QString& memberKey)
+{
+    if (!m_ipc || !tab)
+        return;
+    const QString room = tab->room();
+    const bool inChat = tab->isPrivateChat() && tab->memberCount() <= 2;
+    // the name used here, not the one of Options: the member knows us by it
+    const QString nick = tab->row().value(QStringLiteral("nick")).toString();
+    const QString shown = Ed3kRoomTab::shownName(tab->memberNick(memberKey), memberKey);
+    const QString how = inChat ? tr("Your ed3k friend link is posted in this chat.")
+                               : tr("A private chat is made for the two of you, and your ed3k friend link is posted there.");
+    const auto answer = QMessageBox::question(this, tr("Ask to be friends"),
+        tr("Ask %1 to be your friend? %2 When the other member adds you, you are asked to accept.\n\n"
+           "The link names your ed3k node: %1 can then find you while you are online, see your IP address "
+           "and find out what you share under your node.").arg(shown, how));
+    if (answer != QMessageBox::Yes || !m_ipc)
+        return;
+    IpcMessage msg(Ipc::IpcMsgType::GetEd3kMyFriendLink);
+    msg.append(true);   // with `r`: the member can ask to be added
+    msg.append(nick);
+    // the link first: no chat is made without one
+    m_ipc->sendRequest(std::move(msg), [self = QPointer<IrcPanel>(this), room, memberKey, shown, inChat](const IpcMessage& r) {
+        if (!self || !self->m_ipc)
+            return;
+        if (!r.isValid() || !r.fieldBool(0)) {
+            self->ed3kRoomFailed(tr("The friend link was not made"), r);
+            return;
+        }
+        const auto post = [self, shown, link = r.fieldString(1)](Ed3kRoomTab* chat) {
+            if (!self)
+                return;
+            self->postToRoom(chat, tr("I would like to be your friend on ed3k. Click this link to add me: %1").arg(link));
+            self->appendInfo(Ed3kRoomTab::keyOf(chat->room()),
+                             tr("* When %1 adds you, you are asked to accept. That can take half an hour").arg(shown));
+        };
+        if (!inChat)
+            self->inviteEd3kMember(room, memberKey, shown, post);
+        else if (Ed3kRoomTab* chat = self->roomTab(room))
+            post(chat);
     });
 }
 

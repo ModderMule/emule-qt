@@ -26,6 +26,8 @@
 #include <QVector>
 #include <QWidget>
 
+#include <functional>
+
 class QAudioOutput;
 class QLabel;
 class QMediaPlayer;
@@ -355,6 +357,12 @@ private:
     void changeInEd3kRoom(Ed3kRoomTab* tab, const QString& postId, bool retract);
     /// §2.7: a private room with @p memberKey of @p tab's room, after a question.
     void startEd3kPrivateChat(Ed3kRoomTab* tab, const QString& memberKey);
+    /// Sends the invite; @p then runs with the chat's tab once it is open.
+    void inviteEd3kMember(const QString& room, const QString& memberKey, const QString& shown,
+                          std::function<void(Ed3kRoomTab*)> then = {});
+    /// "Ask to be friends...": this node's friend link into a private chat with @p memberKey, after
+    /// a question; the member adds it, then the user accepts the request (friend.md §3).
+    void askEd3kFriend(Ed3kRoomTab* tab, const QString& memberKey);
     /// §2.7: asks about open invites, each once per GUI run; closes answered ones.
     void showEd3kInvites(const QCborArray& invites);
     /// Opens the tab of a room a request made or joined.

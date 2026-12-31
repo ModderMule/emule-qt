@@ -62,6 +62,7 @@ private slots:
     void theFilterTakesSizeExtensionAndSources();
     void aSharedFileIsFound();
     void aSharedFilesNoteAndMediaAreFound();
+    void mediaReadAgainIsPublished();
     void clipUtf8KeepsWholeCharacters();
     void nameWordsAreTheLongestOnes();
     void aNoteAuthorShowsItsNodeId();
@@ -78,6 +79,7 @@ void tst_Ed3kSearch::aFoundFileIsAnEd3kRow()
     f.sources = 5;
     f.partial = 2;
     f.duration = 200;
+    f.audioLangs = "fr,??,eng,fr,pt-BR";
     const auto row = Ed3kSearch::toSearchFile(f);
     QVERIFY(row);
     QVERIFY(row->isEd3kResult());
@@ -91,6 +93,8 @@ void tst_Ed3kSearch::aFoundFileIsAnEd3kRow()
     QCOMPARE(row->sourceCount(), 7u);
     QCOMPARE(row->completeSourceCount(), 5u);
     QCOMPARE(row->getIntTagValue(FT_MEDIA_LENGTH), 200u);
+    // the publisher's claim, cleaned: unknown tags dropped, each language once
+    QCOMPARE(row->audioLanguages(), (QStringList{QStringLiteral("fr"), QStringLiteral("en"), QStringLiteral("pt-BR")}));
     // the child copy keeps the root
     SearchFile child(row.get());
     QVERIFY(child.isEd3kResult());
@@ -155,6 +159,12 @@ void tst_Ed3kSearch::theFilterTakesSizeExtensionAndSources()
     QCOMPARE(v.minDuration, 600u);
     QCOMPARE(v.minBitrate, 128u);
     QCOMPARE(v.codec, std::string("h264"));
+    QVERIFY(v.audioLangs.empty());
+    p.audioLanguages = {QStringLiteral("fr"), QStringLiteral("pt-BR")};
+    QCOMPARE(Ed3kSearch::filterOf(p).audioLangs, std::string("fr,pt-BR"));
+    // over the query's 128 B: left out, SearchList filters alone
+    p.audioLanguages = QStringList(50, QStringLiteral("fr"));
+    QVERIFY(Ed3kSearch::filterOf(p).audioLangs.empty());
     p.fileType = QStringLiteral(ED2KFTSTR_PROGRAM);
     QVERIFY(QString::fromStdString(Ed3kSearch::filterOf(p).exts).split(QLatin1Char(' ')).contains(QStringLiteral("iso")));
 }
@@ -305,6 +315,7 @@ void tst_Ed3kSearch::aSharedFilesNoteAndMediaAreFound()
     entry.extra.edit().album = QStringLiteral("Tides");
     entry.extra.edit().title = QStringLiteral("Silver Harbour");
     entry.codec = QStringLiteral("mp3");
+    entry.audioLangs = QStringLiteral("fr,en");
     src.entries.push_back(entry);
     Ed3kShared shared(a, src, da.path());
     shared.setNoteNick([] { return QStringLiteral("Mule"); });
@@ -335,6 +346,18 @@ void tst_Ed3kSearch::aSharedFilesNoteAndMediaAreFound()
     QCOMPARE((*it)->getStrTagValue(FT_MEDIA_ALBUM), QStringLiteral("Tides"));
     QCOMPARE((*it)->getStrTagValue(FT_MEDIA_TITLE), QStringLiteral("Silver Harbour"));
     QCOMPARE((*it)->getStrTagValue(FT_MEDIA_CODEC), QStringLiteral("mp3"));
+    QCOMPARE((*it)->audioLanguages(), (QStringList{QStringLiteral("fr"), QStringLiteral("en")}));
+
+    // by language: the storing node leaves the other record out, no row comes back
+    const auto rowsFor = [&](uint32 id, const QString& lang) {
+        rows.clear();
+        ended.reset();
+        p.audioLanguages = {lang};
+        search.startMetaSearch(id, SearchType::Ed3k, p, {}, {});
+        return QTest::qWaitFor([&] { return ended.has_value(); }, 60000) ? int(rows.size()) : -1;
+    };
+    QCOMPARE(rowsFor(52, QStringLiteral("de")), 0);
+    QCOMPARE(rowsFor(53, QStringLiteral("en")), 1);
 
     // the NOTE record (§10.7): rating and comment under the root, by A
     struct Found {
@@ -371,6 +394,7 @@ void tst_Ed3kSearch::aSharedFilesNoteAndMediaAreFound()
     QCOMPARE(names.front().publishers, 1);
     QCOMPARE(names.front().artist, QStringLiteral("Harbour Band"));
     QCOMPARE(names.front().duration, 215u);
+    QCOMPARE(names.front().audioLangs, QStringLiteral("fr, en"));
 
     // retry: the download's own name finds no keyword record, only the source's name; its words
     // are asked next and bring the media tags (fresh search: no names kept for the root yet)
@@ -394,6 +418,61 @@ void tst_Ed3kSearch::nameWordsAreTheLongestOnes()
     QVERIFY(Ed3kSearch::nameWords(QStringLiteral("ab.mkv")).isEmpty());
 }
 
+// SharedFileUpgrade read a shared file again: its keyword record says the new tags
+void tst_Ed3kSearch::mediaReadAgainIsPublished()
+{
+    QTemporaryDir da, db, dc;
+    QVERIFY(da.isValid() && db.isValid() && dc.isValid());
+    const QByteArray data(100 * 1024, 'u');
+    const QString path = QDir(da.path()).filePath(QStringLiteral("copper meadow.mkv"));
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write(data) == data.size());
+    }
+    Ed3kSession a, b, c;
+    QVERIFY(a.start(loopback(da.path())));
+    QVERIFY(b.start(loopback(db.path())));
+    QVERIFY(c.start(loopback(dc.path())));
+    FakeSource src;
+    const QByteArray md4(16, char(0x56));
+    src.entries.push_back(SharedEntry{md4, path, QStringLiteral("copper meadow.mkv"), std::uint64_t(data.size())});
+    Ed3kShared shared(a, src, da.path());
+    QSignalSpy sharedSpy(&shared, &Ed3kShared::fileShared);
+    shared.start();
+    QTRY_COMPARE_WITH_TIMEOUT(sharedSpy.count(), 1, 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(shared.aliasPublished(md4), 5000);
+
+    // no contact yet: the record goes out only after the tags changed
+    src.entries.front().audioLangs = QStringLiteral("fr,en");
+    src.entries.front().duration = 90;
+    shared.refreshPriorities();
+    QVERIFY(shared.aliasPublished(md4));
+
+    std::uint64_t stored = 0;
+    connect(&a, &Ed3kSession::eventPolled, this, [&](const ::ed3k::Event& ev, bool*) {
+        if (const auto* k = std::get_if<::ed3k::event::KeywordsPublished>(&ev))
+            stored += k->stored;
+    }, Qt::DirectConnection);
+    const ::ed3k::Node bNode = nodeOf(b);
+    a.post([&](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&bNode, 1}); });
+    c.post([&](::ed3k::Engine& e, ::ed3k::Now now) { (void)e.bootstrap(now, std::span<const ::ed3k::Node>{&bNode, 1}); });
+    QTRY_VERIFY_WITH_TIMEOUT(stored > 0 && c.contactCount() > 0, 60000);
+
+    Ed3kSearch search(c);
+    std::vector<std::unique_ptr<SearchFile>> rows;
+    std::optional<QString> ended;
+    search.setSinks([&](uint32, std::unique_ptr<SearchFile> f) { rows.push_back(std::move(f)); },
+                    [&](uint32, const QString& error) { ended = error; });
+    SearchParams p;
+    p.type = SearchType::Ed3k;
+    p.expression = QStringLiteral("meadow");
+    search.startMetaSearch(61, SearchType::Ed3k, p, {}, {});
+    QTRY_VERIFY_WITH_TIMEOUT(ended.has_value(), 60000);
+    QCOMPARE(rows.size(), std::size_t(1));
+    QCOMPARE(rows.front()->audioLanguages(), (QStringList{QStringLiteral("fr"), QStringLiteral("en")}));
+    QCOMPARE(rows.front()->getIntTagValue(FT_MEDIA_LENGTH), 90u);
+}
+
 void tst_Ed3kSearch::clipUtf8KeepsWholeCharacters()
 {
     QCOMPARE(Ed3kShared::clipUtf8(QStringLiteral("abc"), 3), QStringLiteral("abc"));
@@ -403,6 +482,10 @@ void tst_Ed3kSearch::clipUtf8KeepsWholeCharacters()
     // 😀 is 4 bytes and a surrogate pair: dropped whole
     QCOMPARE(Ed3kShared::clipUtf8(QStringLiteral("a😀"), 4), QStringLiteral("a"));
     QCOMPARE(Ed3kShared::clipUtf8(QStringLiteral("a😀"), 5), QStringLiteral("a😀"));
+    // languages: whole tags only ("pt-BR" is never cut to "pt-B")
+    QCOMPARE(Ed3kShared::clipLangs(QStringLiteral("fr,pt-BR"), 8), QStringLiteral("fr,pt-BR"));
+    QCOMPARE(Ed3kShared::clipLangs(QStringLiteral("fr,pt-BR"), 7), QStringLiteral("fr"));
+    QVERIFY(Ed3kShared::clipLangs(QStringLiteral("pt-BR"), 4).isEmpty());
 }
 
 void tst_Ed3kSearch::aNoteAuthorShowsItsNodeId()

@@ -17,7 +17,7 @@
 
 namespace eMule::ClientSelection {
 
-/// User hashes of the selected rows, current one first. The view's model must be
+/// rowKey()s of the selected rows, current one first. The view's model must be
 /// a sort proxy over @p model.
 [[nodiscard]] inline QStringList save(const QAbstractItemView* view, const ClientListModel* model)
 {
@@ -30,8 +30,10 @@ namespace eMule::ClientSelection {
     QStringList keys;
     const auto keyOf = [&](const QModelIndex& proxyIdx) {
         const auto* client = model->clientAt(proxy->mapToSource(proxyIdx).row());
-        if (client && !client->userHash.isEmpty() && !keys.contains(client->userHash))
-            keys << client->userHash;
+        if (!client)
+            return;
+        if (const QString key = client->rowKey(); !key.isEmpty() && !keys.contains(key))
+            keys << key;
     };
     const auto* sel = view->selectionModel();
     if (const QModelIndex cur = sel->currentIndex(); cur.isValid() && sel->isSelected(cur))
@@ -58,7 +60,7 @@ inline void restore(QAbstractItemView* view, const ClientListModel* model, const
         const auto* client = model->clientAt(row);
         if (!client)
             continue;
-        const qsizetype pos = keys.indexOf(client->userHash);
+        const qsizetype pos = keys.indexOf(client->rowKey());
         if (pos < 0)
             continue;
         const QModelIndex first = proxy->mapFromSource(model->index(row, 0));

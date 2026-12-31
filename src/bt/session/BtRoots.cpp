@@ -4,6 +4,7 @@
 #include <libtorrent/torrent_info.hpp>
 
 #include <QDir>
+#include <QSet>
 
 #include <algorithm>
 #include <chrono>
@@ -34,14 +35,18 @@ QString cleanDir(const QString& dir)
 }
 
 /// one key per place on disk
-QString placeKey(const QString& dir, const QString& root)
+QString pathKey(const QString& path)
 {
-    const QString path = QDir::cleanPath(dir + u'/' + root);
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     return path.normalized(QString::NormalizationForm_C).toCaseFolded();
 #else
     return path;
 #endif
+}
+
+QString placeKey(const QString& dir, const QString& root)
+{
+    return pathKey(QDir::cleanPath(dir + u'/' + root));
 }
 
 qsizetype rootLength(const QString& path)
@@ -57,6 +62,7 @@ qsizetype rootLength(const QString& path)
 
 struct Root {
     QString name;
+    QString own;   ///< in the .torrent
     bool folder = false;
     bool renamed = false;
 };
@@ -75,7 +81,8 @@ std::optional<Root> currentRoot(const lt::file_storage& fs, PathOf&& pathOf)
         Root r;
         r.name = path->left(rootLength(*path));
         r.folder = rootLength(*path) < path->size();
-        r.renamed = r.name != own.left(rootLength(own));
+        r.own = own.left(rootLength(own));
+        r.renamed = r.name != r.own;
         return r;
     }
     return std::nullopt;
@@ -123,6 +130,32 @@ QString renamedRoot(const lt::file_storage& fs, const std::map<lt::file_index_t,
     return r && r->renamed ? r->name : QString();
 }
 
+QString clashingPath(const QStringList& mine, const QStringList& others)
+{
+    const auto keyOf = [](const QString& path) { return pathKey(cleanDir(path)); };
+    QSet<QString> files;
+    QSet<QString> folders;
+    for (const QString& path : others) {
+        const QString key = keyOf(path);
+        files.insert(key);
+        for (qsizetype sep = key.lastIndexOf(u'/'); sep > 0; sep = key.lastIndexOf(u'/', sep - 1)) {
+            const QString folder = key.left(sep);
+            if (folders.contains(folder))
+                break;
+            folders.insert(folder);
+        }
+    }
+    for (const QString& path : mine) {
+        const QString key = keyOf(path);
+        if (files.contains(key) || folders.contains(key))
+            return path;
+        for (qsizetype sep = key.lastIndexOf(u'/'); sep > 0; sep = key.lastIndexOf(u'/', sep - 1))
+            if (files.contains(key.left(sep)))
+                return path;
+    }
+    return {};
+}
+
 void BtRoots::allow(const lt::info_hash_t& hashes)
 {
     const std::scoped_lock lock(m_mutex);
@@ -139,7 +172,7 @@ QString BtRoots::claim(const lt::add_torrent_params& atp)
         return {};
     const std::scoped_lock lock(m_mutex);
     put(atp.ti->info_hashes(),
-        std::make_shared<Entry>(Entry{cleanDir(QString::fromStdString(atp.save_path)), {}, r->name, r->renamed, r->folder}));
+        std::make_shared<Entry>(Entry{cleanDir(QString::fromStdString(atp.save_path)), {}, r->name, r->own, {}, r->renamed, r->folder, {}}));
     return r->renamed ? r->name : QString();
 }
 
@@ -172,6 +205,7 @@ void BtRoots::place(const lt::torrent_info& ti, const QString& savePath, lt::ren
                 r->renamed = true;
             }
             entry->root = r->name;
+            entry->own = r->own;
             entry->renamed = r->renamed;
             entry->folder = r->folder;
         }
@@ -210,6 +244,44 @@ void BtRoots::waitPlaced(const lt::info_hash_t& hashes) const
     m_placed.wait_for(lock, kPlaceWait, [&] { return find(hashes) != nullptr; });
 }
 
+std::optional<std::vector<lt::info_hash_t>> BtRoots::sharing(const lt::info_hash_t& hashes, const QString& root) const
+{
+    const std::scoped_lock lock(m_mutex);
+    std::vector<lt::info_hash_t> out;
+    const EntryPtr entry = find(hashes);
+    if (!entry)
+        return out;
+    for (const Entry* other : holders(entry->dir, root, entry.get())) {
+        if (!entry->folder || !other->folder)
+            return std::nullopt;
+        out.push_back(other->hashes);
+    }
+    return out;
+}
+
+bool BtRoots::startRename(const lt::info_hash_t& hashes, const QString& root, bool share)
+{
+    const std::scoped_lock lock(m_mutex);
+    const EntryPtr entry = find(hashes);
+    if (!entry || entry->root.isEmpty() || !entry->renamingTo.isEmpty() || (!share && taken(entry->dir, root, entry.get())))
+        return false;
+    entry->renamingTo = root;
+    return true;
+}
+
+void BtRoots::endRename(const lt::info_hash_t& hashes, bool renamed)
+{
+    const std::scoped_lock lock(m_mutex);
+    const EntryPtr entry = find(hashes);
+    if (!entry || entry->renamingTo.isEmpty())
+        return;
+    if (renamed) {
+        entry->root = entry->renamingTo;
+        entry->renamed = entry->root != entry->own;
+    }
+    entry->renamingTo.clear();
+}
+
 QString BtRoots::startMove(const lt::info_hash_t& hashes, const QString& dir, const std::function<bool(const QString& root)>& onDisk)
 {
     const std::scoped_lock lock(m_mutex);
@@ -225,8 +297,7 @@ QString BtRoots::startMove(const lt::info_hash_t& hashes, const QString& dir, co
         if (!taken(entry->movingTo, root, entry.get()) && !taken(entry->dir, root, entry.get()) && !onDisk(root))
             break;
     }
-    entry->root = root;
-    entry->renamed = true;
+    entry->renamingTo = root;
     return root;
 }
 
@@ -251,19 +322,31 @@ BtRoots::EntryPtr BtRoots::find(const lt::info_hash_t& hashes) const
 
 void BtRoots::put(const lt::info_hash_t& hashes, EntryPtr entry)
 {
+    entry->hashes = hashes;
     for (const lt::sha1_hash& k : keysOf(hashes))
         m_entries.insert_or_assign(k, entry);
 }
 
-bool BtRoots::taken(const QString& dir, const QString& root, const Entry* self) const
+std::vector<const BtRoots::Entry*> BtRoots::holders(const QString& dir, const QString& root, const Entry* self) const
 {
     const QString key = placeKey(dir, root);
-    return std::ranges::any_of(m_entries, [&](const auto& e) {
+    std::vector<const Entry*> out;
+    for (const auto& e : m_entries) {
         const Entry& other = *e.second;
-        return &other != self && !other.root.isEmpty()
-            && (placeKey(other.dir, other.root) == key
-                || (!other.movingTo.isEmpty() && placeKey(other.movingTo, other.root) == key));
-    });
+        const auto holds = [&](const QString& name) {
+            return !name.isEmpty()
+                && (placeKey(other.dir, name) == key || (!other.movingTo.isEmpty() && placeKey(other.movingTo, name) == key));
+        };
+        // a hybrid has two keys
+        if (&other != self && (holds(other.root) || holds(other.renamingTo)) && std::ranges::find(out, &other) == out.end())
+            out.push_back(&other);
+    }
+    return out;
+}
+
+bool BtRoots::taken(const QString& dir, const QString& root, const Entry* self) const
+{
+    return !holders(dir, root, self).empty();
 }
 
 } // namespace eMule::bt

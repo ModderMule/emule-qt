@@ -85,6 +85,7 @@ std::optional<indexer::IndexerQuery> indexerQueryFor(const SearchParams& params,
     query.limit = 0;   // the account settings' page size
     query.minSize = static_cast<qint64>(params.minSize);
     query.maxSize = static_cast<qint64>(params.maxSize);
+    query.audioLanguages = params.audioLanguages;
     return query;
 }
 

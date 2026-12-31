@@ -13,6 +13,7 @@
 /// slots of its own.
 
 #include "TestHelpers.h"
+#include "TestPorts.h"
 
 #include "app/AppContext.h"
 #include "client/ClientCredits.h"
@@ -70,9 +71,9 @@ public:
         clientList = new ClientList(parent);
         theApp.clientList = clientList;
 
-        // 4. Listen socket (port 0 = random)
+        // 4. Listen socket 
         listenSocket = new ListenSocket(parent);
-        QVERIFY2(listenSocket->startListening(0), "Failed to start TCP listener");
+        QVERIFY2(listenSocket->startListening(eMule::testing::freePort()), "Failed to start TCP listener");
         theApp.listenSocket = listenSocket;
         thePrefs.setPort(listenSocket->connectedPort());
 

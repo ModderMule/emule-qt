@@ -84,6 +84,7 @@
 #include <QFile>
 
 #include <algorithm>
+#include <utility>
 #include <array>
 #include <tuple>
 #include <QFontDialog>
@@ -472,6 +473,8 @@ OptionsDialog::OptionsDialog(IpcClient* ipc, StatisticsPanel* statsPanel,
     connect(m_ipFilterEnabledCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_ipFilterLevelSpin, &QSpinBox::valueChanged, this, &OptionsDialog::markDirty);
     connect(m_viewSharedGroup, &QButtonGroup::idToggled, this, &OptionsDialog::markDirty);
+    connect(m_ed3kBrowseGroup, &QButtonGroup::idToggled, this, &OptionsDialog::markDirty);
+    connect(m_ed3kBrowseAnonCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_cryptLayerRequestedCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_cryptLayerRequiredCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_cryptLayerDisableCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
@@ -3442,21 +3445,29 @@ QWidget* OptionsDialog::createSecurityPage()
 
     // --- See My Shared Files/Directories group ---
     auto* sharedGroup = new QGroupBox(tr("See My Shared Files/Directories"), page);
-    auto* sharedLayout = new QHBoxLayout(sharedGroup);
-    m_viewSharedGroup = new QButtonGroup(this);
-
-    auto* everybodyRadio = new QRadioButton(tr("Everybody"), sharedGroup);
-    auto* friendsRadio = new QRadioButton(tr("Friends only"), sharedGroup);
-    auto* nobodyRadio = new QRadioButton(tr("Nobody"), sharedGroup);
-
-    m_viewSharedGroup->addButton(everybodyRadio, 2);
-    m_viewSharedGroup->addButton(friendsRadio, 1);
-    m_viewSharedGroup->addButton(nobodyRadio, 0);
-
-    sharedLayout->addWidget(everybodyRadio);
-    sharedLayout->addWidget(friendsRadio);
-    sharedLayout->addWidget(nobodyRadio);
-    sharedLayout->addStretch();
+    auto* sharedLayout = new QGridLayout(sharedGroup);
+    // one row per network (MFC has eD2K's alone); ids are the pref's values
+    const auto accessRow = [this, sharedGroup, sharedLayout](int row, const QString& network) {
+        auto* group = new QButtonGroup(this);
+        sharedLayout->addWidget(new QLabel(network, sharedGroup), row, 0);
+        const std::pair<QString, int> choices[] = {{tr("Everybody"), 2}, {tr("Friends only"), 1}, {tr("Nobody"), 0}};
+        int column = 1;
+        for (const auto& [text, id] : choices) {
+            auto* radio = new QRadioButton(text, sharedGroup);
+            group->addButton(radio, id);
+            sharedLayout->addWidget(radio, row, column++);
+        }
+        return group;
+    };
+    m_viewSharedGroup = accessRow(0, QStringLiteral("eD2K:"));
+    m_ed3kBrowseGroup = accessRow(1, QStringLiteral("ed3k:"));
+    m_ed3kBrowseAnonCheck = new QCheckBox(tr("Also show files I share anonymously (ed3k)"), sharedGroup);
+    m_ed3kBrowseAnonCheck->setToolTip(tr("Files shared under your anonymous key are left out of your list. If you show them, "
+                                         "everyone who may see the list learns that you are the one sharing them."));
+    sharedLayout->addWidget(m_ed3kBrowseAnonCheck, 2, 1, 1, 4);
+    sharedLayout->setColumnStretch(4, 1);
+    connect(m_ed3kBrowseGroup, &QButtonGroup::idToggled, this,
+            [this] { m_ed3kBrowseAnonCheck->setEnabled(m_ed3kBrowseGroup->checkedId() > 0); });
 
     layout->addWidget(sharedGroup);
 
@@ -8732,6 +8743,10 @@ void OptionsDialog::saveSettings()
         req.append(static_cast<qint64>(m_ipFilterLevelSpin->value()));
         req.append(QStringLiteral("viewSharedFilesAccess"));
         req.append(static_cast<qint64>(m_viewSharedGroup->checkedId()));
+        req.append(QStringLiteral("ed3kBrowseAccess"));
+        req.append(static_cast<qint64>(m_ed3kBrowseGroup->checkedId()));
+        req.append(QStringLiteral("ed3kBrowseAnon"));
+        req.append(m_ed3kBrowseAnonCheck->isChecked());
         req.append(QStringLiteral("cryptLayerSupported"));
         req.append(!m_cryptLayerDisableCheck->isChecked());
         req.append(QStringLiteral("cryptLayerRequested"));
@@ -9424,6 +9439,8 @@ void OptionsDialog::saveSettings()
         thePrefs.setFilterServerByIP(m_filterServersByIPCheck->isChecked());
         thePrefs.setIpFilterLevel(static_cast<uint32>(m_ipFilterLevelSpin->value()));
         thePrefs.setViewSharedFilesAccess(m_viewSharedGroup->checkedId());
+        thePrefs.setEd3kBrowseAccess(m_ed3kBrowseGroup->checkedId());
+        thePrefs.setEd3kBrowseAnon(m_ed3kBrowseAnonCheck->isChecked());
         thePrefs.setCryptLayerSupported(!m_cryptLayerDisableCheck->isChecked());
         thePrefs.setCryptLayerRequested(m_cryptLayerRequestedCheck->isChecked());
         thePrefs.setCryptLayerRequired(m_cryptLayerRequiredCheck->isChecked());
@@ -9808,6 +9825,8 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
     m_filterServersByIPCheck->setChecked(prefs.value(QStringLiteral("filterServerByIP")).toBool());
     m_ipFilterLevelSpin->setValue(static_cast<int>(prefs.value(QStringLiteral("ipFilterLevel")).toInteger(127)));
     m_viewSharedGroup->button(static_cast<int>(prefs.value(QStringLiteral("viewSharedFilesAccess")).toInteger(1)))->setChecked(true);
+    m_ed3kBrowseGroup->button(static_cast<int>(std::clamp<qint64>(prefs.value(QStringLiteral("ed3kBrowseAccess")).toInteger(1), 0, 2)))->setChecked(true);
+    m_ed3kBrowseAnonCheck->setChecked(prefs.value(QStringLiteral("ed3kBrowseAnon")).toBool(false));
     bool cryptSupported = prefs.value(QStringLiteral("cryptLayerSupported")).toBool(true);
     bool cryptRequested = prefs.value(QStringLiteral("cryptLayerRequested")).toBool(true);
     bool cryptRequired  = prefs.value(QStringLiteral("cryptLayerRequired")).toBool();

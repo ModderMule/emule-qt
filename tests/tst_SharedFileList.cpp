@@ -16,6 +16,7 @@
 #include "files/SharedDirSet.h"
 #include "files/SharedDirWatcher.h"
 #include "files/SharedFileList.h"
+#include "files/SharedFileUpgrade.h"
 #include "files/ShareDiskWorker.h"
 #include "utils/FileDate.h"
 #include "client/UpDownClient.h"
@@ -2751,8 +2752,8 @@ void tst_SharedFileList::singleSharedFile_itsDirectoryIsWatchedAndRescanned()
     QVERIFY(!shared.watcher()->roots().contains(outside));
 }
 
-// A library hashed before the extractor stamped its work (or by an older one) is
-// read again, a slice per tick — a freshly hashed file is not.
+// A library hashed by an older build is read again once the start delay is over;
+// a freshly hashed file is not.
 void tst_SharedFileList::staleMediaStamp_isBroughtUpToDateInTheBackground()
 {
     ShareEnv env;
@@ -2764,12 +2765,12 @@ void tst_SharedFileList::staleMediaStamp_isBroughtUpToDateInTheBackground()
         SharedFileList shared(&knownFiles);
         RESCAN(shared, reload());
         QTRY_COMPARE_WITH_TIMEOUT(shared.getCount(), 2, 10000);
-        QVERIFY2(shared.m_metaRebuildQueue.empty(), "just hashed: already up to date");
+        QVERIFY2(shared.m_upgrade->isIdle(), "just hashed: already up to date");
 
         // As loaded from an older known.met.
         int stale = 0;
         shared.forEachFile([&](KnownFile* f) {
-            f->setMediaExtractVer(0);
+            f->setUpgradeVersion(0);
             ++stale;
         });
         QCOMPARE(stale, 2);
@@ -2778,11 +2779,34 @@ void tst_SharedFileList::staleMediaStamp_isBroughtUpToDateInTheBackground()
     SharedFileList shared(&knownFiles);
     RESCAN(shared, reload());
     QCOMPARE(shared.getCount(), 2);
-    QCOMPARE(shared.m_metaRebuildQueue.size(), size_t{2});
-    // read on the thread pool, applied on the main thread
+    QCOMPARE(shared.m_upgrade->left(), 2);
+    const qint64 wait = shared.m_upgrade->m_startAt.remainingTime();
+    QVERIFY2(wait > 4 * 60'000 && wait <= 15 * 60'000, qPrintable(QString::number(wait)));
     shared.process();
-    QTRY_VERIFY_WITH_TIMEOUT(!shared.isRebuildingMetaData(), 10000);
-    shared.forEachFile([](KnownFile* f) { QVERIFY(!f->mediaExtractIsStale()); });
+    QCOMPARE(shared.m_upgrade->left(), 2);   // too early
+    shared.m_upgrade->m_startAt.setRemainingTime(0);
+    // read on the drive's thread, applied on the main thread
+    shared.process();
+    QTRY_VERIFY_WITH_TIMEOUT(shared.m_upgrade->isIdle(), 10000);
+    shared.forEachFile([](KnownFile* f) { QVERIFY(!f->needsUpgrade()); });
+
+    // nothing in it for the steps it missed: stamped at once, not read
+    shared.forEachFile([&](KnownFile* f) {
+        f->setUpgradeVersion(3);
+        shared.m_upgrade->add(*f);
+        QVERIFY(!f->needsUpgrade());
+    });
+    QVERIFY(shared.m_upgrade->isIdle());
+
+    // switched off: keeps its old stamp
+    thePrefs.setUpgradeSharedFiles(false);
+    const auto on = qScopeGuard([] { thePrefs.setUpgradeSharedFiles(true); });
+    shared.forEachFile([&](KnownFile* f) {
+        f->setUpgradeVersion(0);
+        shared.m_upgrade->add(*f);
+        QVERIFY(f->needsUpgrade());
+    });
+    QVERIFY(shared.m_upgrade->isIdle());
 }
 
 void tst_SharedFileList::freshFile_isHeldBackWhileWatching()

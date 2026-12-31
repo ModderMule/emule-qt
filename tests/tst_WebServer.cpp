@@ -4,6 +4,7 @@
 #include "net/BindAddress.h"
 #include "net/ListenConflict.h"
 #include "TestHelpers.h"
+#include "TestPorts.h"
 #include "webserver/ApiBackend.h"
 #include "webserver/ApiEventHub.h"
 #include "webserver/JsonSerializers.h"
@@ -8920,17 +8921,10 @@ void tst_WebServer::listen_refusesPortHeldOnLoopback()
 {
     const QHostAddress loopback(QStringLiteral("127.0.0.1"));
 
-    // Another program on 127.0.0.1:P. Retry until nothing else holds P elsewhere,
-    // so the "holder gone" half cannot trip over a stranger.
+    // Another program on 127.0.0.1:P, and no stranger on P elsewhere
+    const quint16 port = eMule::testing::freePort();
     QTcpServer holder;
-    quint16 port = 0;
-    for (int attempt = 0; attempt < 10; ++attempt) {
-        holder.close();
-        QVERIFY(holder.listen(loopback, 0));
-        port = holder.serverPort();
-        if (heldLocalAddresses(QHostAddress(QHostAddress::Any), port) == QList<QHostAddress>{loopback})
-            break;
-    }
+    QVERIFY(holder.listen(loopback, port));
     QCOMPARE(heldLocalAddresses(QHostAddress(QHostAddress::Any), port), QList<QHostAddress>{loopback});
     QCOMPARE(heldLocalAddresses(QHostAddress(QHostAddress::AnyIPv4), port), QList<QHostAddress>{loopback});
     QVERIFY(heldLocalAddresses(QHostAddress(QHostAddress::AnyIPv6), port).isEmpty());

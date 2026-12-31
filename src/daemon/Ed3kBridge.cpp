@@ -629,8 +629,8 @@ bool isEd3kRequest(IpcMsgType type)
     // 1242-1249: the hoster proxy store (Ed3kProxyBridge)
     // 1260-1264: hoster uploads (Ed3kHosterUploadBridge); 1240-1241 set options, 1265-1269 ed3k folders, 1270 friend names,
     // 1271 captcha solvers (Ed3kHosterBridge), 1272 room identities (Ed3kRoomsBridge);
-    // 1273 is GetWebAccess, not ed3k; 1274 firewall recheck (Ed3kKadBridge)
-    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1240 && t <= 1272) || t == 1274;
+    // 1273 is GetWebAccess, not ed3k; 1274 firewall recheck (Ed3kKadBridge); 1276 browse (Ed3kFriendsBridge)
+    return (t >= 1000 && t <= 1049) || (t >= 1100 && t <= 1149) || (t >= 1200 && t <= 1229) || (t >= 1240 && t <= 1272) || t == 1274 || t == 1276;
 }
 
 bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMessage&)>& reply)
@@ -658,7 +658,7 @@ bool handleRequest(const IpcMessage& msg, const std::function<void(const IpcMess
     // Kad window: 1200-1205 (1205 in IpcClientHandler, it re-applies the config)
     if (Ed3kKadBridge::handleRequest(msg, reply))
         return true;
-    // friends and chat: 1001-1009, 1270
+    // friends and chat: 1001-1009, 1270; browse: 1276
     if (Ed3kFriendsBridge::handleRequest(msg, reply))
         return true;
     // readable names and websites: 1010-1019

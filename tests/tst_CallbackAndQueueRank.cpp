@@ -9,6 +9,7 @@
 #include "NatTestEnv.h"
 #include "TestFixtures.h"
 #include "TestHelpers.h"
+#include "TestPorts.h"
 
 #include "app/AppContext.h"
 #include "client/ClientCredits.h"
@@ -535,7 +536,7 @@ void tst_CallbackAndQueueRank::initTestCase()
     theApp.clientList = m_clientList;
 
     m_listenSocket = new ListenSocket(this);
-    QVERIFY2(m_listenSocket->startListening(0), "Failed to start TCP listener");
+    QVERIFY2(m_listenSocket->startListening(eMule::testing::freePort()), "Failed to start TCP listener");
     theApp.listenSocket = m_listenSocket;
     thePrefs.setPort(m_listenSocket->connectedPort());
 
@@ -556,11 +557,11 @@ void tst_CallbackAndQueueRank::initTestCase()
 
     // Two real UDP sockets for packet tests
     m_receiverUDP = new ClientUDPSocket(this);
-    QVERIFY(m_receiverUDP->rebind(0));
+    QVERIFY(m_receiverUDP->rebind(eMule::testing::freePort()));
     theApp.clientUDP = m_receiverUDP;
 
     m_senderUDP = new ClientUDPSocket(this);
-    QVERIFY(m_senderUDP->rebind(0));
+    QVERIFY(m_senderUDP->rebind(eMule::testing::freePort()));
 
     // Wire the receiver's reaskAckReceived signal (same as CoreSession)
     connect(m_receiverUDP, &ClientUDPSocket::reaskAckReceived,
@@ -2855,9 +2856,11 @@ void tst_CallbackAndQueueRank::udpReask_payloadFollowsPeerUdpVersion()
     QByteArray payload;
     QObject sink;   // declared after payload: dies first and takes the connection with it
     connect(m_senderUDP, &ClientUDPSocket::reaskFilePingReceived, &sink,
-            [&payload](const Endpoint&, const uint8* data, uint32 size) {
-                payload = QByteArray(reinterpret_cast<const char*>(data),
-                                     static_cast<qsizetype>(size));
+            [&payload, &fileHash](const Endpoint&, const uint8* data, uint32 size) {
+                // earlier cases leave pings queued: take only this file's
+                if (size >= 16 && md4equ(data, fileHash))
+                    payload = QByteArray(reinterpret_cast<const char*>(data),
+                                         static_cast<qsizetype>(size));
             });
 
     client->udpReaskForDownload();

@@ -14,6 +14,7 @@
 /// Only built when EMULE_LIVE_TESTS=ON (off by default).
 
 #include "TestHelpers.h"
+#include "TestPorts.h"
 
 #include "app/AppContext.h"
 #include "client/ClientCredits.h"
@@ -124,7 +125,7 @@ void tst_ServerDownloadLive::initTestCase()
 
     // 4. ListenSocket — bind to random port for TCP peer connections
     m_listenSocket = new ListenSocket(this);
-    QVERIFY2(m_listenSocket->startListening(0), "Failed to start TCP listener");
+    QVERIFY2(m_listenSocket->startListening(eMule::testing::freePort()), "Failed to start TCP listener");
     theApp.listenSocket = m_listenSocket;
     thePrefs.setPort(m_listenSocket->connectedPort());
 

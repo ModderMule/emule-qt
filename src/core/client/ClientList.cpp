@@ -283,6 +283,12 @@ UpDownClient* ClientList::findByUserHash(const uint8* hash, uint32 ip, uint16 po
     return hashOnlyMatch;
 }
 
+UpDownClient* ClientList::findByRowId(uint64 rowId) const
+{
+    const auto it = std::ranges::find(m_items, rowId, &UpDownClient::rowId);
+    return it != m_items.end() ? *it : nullptr;
+}
+
 UpDownClient* ClientList::findByEndpoint_UDP(const Address& addr, uint16 udpPort) const
 {
     if (addr.isNull())

@@ -659,7 +659,12 @@ void tst_Ed3kHide::aNodeKeyJoinNeverTakesTheSharedFilesKey()
     QCOMPARE(shared.keyOfFile(md4Of('t')), std::optional(::ed3k::KeyKind::Anon));
 
     // the user moves it to the node key: the torrent may join again, the key stays the user's
+    // browsing names it only when the user says so, and then without its eD2K hash
+    QVERIFY(shared.browsable(false).empty());
+    QCOMPARE(shared.browsable(true).size(), std::size_t(1));
+    QVERIFY(!shared.browsable(true)[0].info.ed2k);
     QVERIFY(shared.moveFileKey(h->root, ::ed3k::KeyKind::Node));
+    QCOMPARE(shared.browsable(false).size(), std::size_t(1));
     QVERIFY(!torrent.skipped(h->root));
     QVERIFY(torrent.shareFile(*h, QStringLiteral("t1"), 0));
     QCOMPARE(shared.keyOfFile(md4Of('t')), std::optional(::ed3k::KeyKind::Node));

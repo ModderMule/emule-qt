@@ -122,6 +122,12 @@ bool isClientIndex(const QModelIndex& index)
     return isSourceIndex(index) && index.data(DownloadListModel::ClientRole).toBool();
 }
 
+/// The same in a client list: BitTorrent peers, news servers and hosters have no details
+bool hasClientDetails(const QModelIndex& index)
+{
+    return index.data(ClientListModel::DetailsRole).toBool();
+}
+
 /// A download's row, no ed3k folder: what Details walks over
 bool isFileIndex(const QModelIndex& index)
 {
@@ -162,13 +168,20 @@ bool anyHasPrio(const std::vector<const DownloadRow*>& rows, QStringView prio)
 /// Parse a CBOR map into a ClientRow — shared by uploads, download clients, known clients.
 /// downloadSide: File column is the file we get from the peer (MFC DownloadClientsCtrl
 /// GetRequestFile), not the one they ask from us (#90)
+/// The node ID (hex) in an ed3k row's userHash "ed3k:<node>"; empty for an anonymous node (no
+/// request under our node key to it), a web source or another network.
+QString ed3kNodeOf(const QString& userHash)
+{
+    const QString node = userHash.startsWith(QLatin1String("ed3k:")) ? userHash.mid(5) : QString();
+    return node.size() == 32 && QByteArray::fromHex(node.toLatin1()).size() == 16 ? node : QString();
+}
+
 ClientRow parseClient(const QCborMap& m, bool downloadSide = false)
 {
     ClientRow row;
-    row.rowId           = m.value(QStringLiteral("rowId")).toInteger();
+    row.readIdentity(m);
     row.userName        = m.value(QStringLiteral("userName")).toString();
     row.software        = m.value(QStringLiteral("software")).toString();
-    row.userHash        = m.value(QStringLiteral("userHash")).toString();
     row.uploadState     = m.value(QStringLiteral("uploadState")).toString();
     row.uploadWait      = m.value(QStringLiteral("uploadWait")).toString();
     row.downloadState   = m.value(QStringLiteral("downloadState")).toString();
@@ -1463,9 +1476,8 @@ QWidget* TransferPanel::createBottomPane()
             const auto* client = model->clientAt(srcIdx.row());
             // was: ed3k upload queue rows skipped (no eD2K client); now their queue row's details.
             // BitTorrent peers, news servers, hosters: none
-            if (client && !client->isOtherNetwork())
-                fetchAndShowClientDetails(client->userHash,
-                                          makeClientWalker(view, model, client->userHash));
+            if (client && client->hasDetails())
+                fetchAndShowClientDetails(client->requestKey(), makeClientWalker(view, model, *client));
         };
         connect(view, &QTreeView::doubleClicked, this, showDetails);
 
@@ -1997,7 +2009,7 @@ void TransferPanel::requestDownloadSources(const QString& hash)
             src.availPartCount  = static_cast<int>(m.value(QStringLiteral("availPartCount")).toInteger());
             src.partCount       = static_cast<int>(m.value(QStringLiteral("partCount")).toInteger());
             src.sourceFrom      = static_cast<int>(m.value(QStringLiteral("sourceFrom")).toInteger());
-            src.userHash        = m.value(QStringLiteral("userHash")).toString();
+            src.readIdentity(m);
             src.ip              = m.value(QStringLiteral("ip")).toInteger();
             src.addr            = m.value(QStringLiteral("addr")).toString();
             src.cc              = m.value(QStringLiteral("cc")).toString();
@@ -2829,7 +2841,7 @@ void TransferPanel::showSourceDetails(const QModelIndex& srcIdx)
     if (src->hasInsight())
         showInsight(parentHash);
     else if (src->isClient())   // #320: a candidate file has no client to show
-        fetchAndShowClientDetails(src->userHash, makeSourceWalker(parentHash, src->userHash));
+        fetchAndShowClientDetails(src->requestKey(), makeSourceWalker(parentHash, *src));
 }
 
 void TransferPanel::searchRelated(const QStringList& hashes, const QStringList& names)
@@ -3526,7 +3538,7 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
         QMenu ed3kMenu(this);
         const QString key = client->userHash;
         auto* detailsAct = showListKey(ed3kMenu.addAction(menuIcon("UserDetails.ico"), tr("&Details..."), this,
-            [this, view, model, key]() { fetchAndShowClientDetails(key, makeClientWalker(view, model, key)); }), ListKey::Details);
+            [this, view, model, id = ClientIdentity(*client)]() { fetchAndShowClientDetails(id.requestKey(), makeClientWalker(view, model, id)); }), ListKey::Details);
         setMenuDefaultAction(&ed3kMenu, detailsAct);
         ed3kMenu.addSeparator();
         addUploadFileActions(ed3kMenu, model, client);   // its own separator after
@@ -3543,10 +3555,9 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
 
     // 1. Details...
     if (client) {
-        const QString clientHash = client->userHash;
         auto* detailsAct = showListKey(menu.addAction(menuIcon("UserDetails.ico"), tr("&Details..."), this,
-            [this, view, model, clientHash]() {
-                fetchAndShowClientDetails(clientHash, makeClientWalker(view, model, clientHash));
+            [this, view, model, id = ClientIdentity(*client)]() {
+                fetchAndShowClientDetails(id.requestKey(), makeClientWalker(view, model, id));
             }), ListKey::Details);
         detailsAct->setEnabled(true);
         // MFC ClientMenu.SetDefaultItem(MP_DETAIL) (srchybrid/ClientListCtrl.cpp:346).
@@ -3562,6 +3573,10 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
 
     // ed3k relay partners among several Known Clients rows: no eD2K client behind them
     std::erase_if(targets, [](const ClientRow* c) { return c->network != ClientNetwork::Ed2k; });
+
+    // no hello yet: the all-zero hash would name any such client (#370)
+    std::erase_if(targets, [](const ClientRow* c) { return !c->hasUserHash(); });
+    const bool hashKnown = client && client->hasUserHash();
 
     // 2. Add To Friends
     auto* addFriendAct = menu.addAction(menuIcon("UserAdd.ico"), tr("&Add To Friends"));
@@ -3589,8 +3604,8 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
 
     // 3. Send Message
     auto* sendMsgAct = menu.addAction(menuIcon("UserMessage.ico"), tr("Send &Message"));
-    sendMsgAct->setEnabled(client != nullptr);
-    if (client) {
+    sendMsgAct->setEnabled(hashKnown);
+    if (hashKnown) {
         const QString clientHash = client->userHash;
         const QString clientName = client->userName;
         connect(sendMsgAct, &QAction::triggered, this, [this, clientHash, clientName]() {
@@ -3600,14 +3615,21 @@ void TransferPanel::onClientContextMenu(QTreeView* view, ClientListModel* model,
 
     // 4. View Shared Files: greyed unless the peer allows it (MFC ClientListCtrl.cpp:350)
     auto* viewSharedAct = menu.addAction(menuIcon("UserFiles.ico"), tr("&View Shared Files"));
-    const bool canViewShared = client && !client->isUrl && !client->noViewShared;
+    const QString ed3kNode = client ? ed3kNodeOf(client->userHash) : QString();
+    const bool canViewShared = client && !client->isUrl
+        && (!ed3kNode.isEmpty() || (hashKnown && !client->noViewShared));
     viewSharedAct->setEnabled(canViewShared);
     if (canViewShared) {
         const QString clientHash = client->userHash;
-        connect(viewSharedAct, &QAction::triggered, this, [this, clientHash]() {
+        connect(viewSharedAct, &QAction::triggered, this,
+                [this, clientHash, ed3kNode, name = client->userName, addr = client->addr, port = int(client->port)]() {
             // Outcome (tab, refusal, failure) comes back as a push and a status log line
             if (!IpcFeedback::requireConnection(m_ipc, tr("cannot view shared files.")))
                 return;
+            if (!ed3kNode.isEmpty()) {
+                m_ipc->browseEd3kNode(ed3kNode, name, addr, port);
+                return;
+            }
             IpcMessage msg(IpcMsgType::RequestClientSharedFiles);
             msg.append(clientHash);
             m_ipc->sendRequest(std::move(msg));
@@ -3690,7 +3712,7 @@ void TransferPanel::showSourceContextMenu(const SourceRow& src, const QString& p
         }
         const QString key = src.userHash;
         auto* detailsAct = showListKey(ed3kMenu.addAction(menuIcon("UserDetails.ico"), tr("&Details..."), this,
-            [this, key, parentHash]() { fetchAndShowClientDetails(key, makeSourceWalker(parentHash, key)); }), ListKey::Details);
+            [this, id = ClientIdentity(src), parentHash]() { fetchAndShowClientDetails(id.requestKey(), makeSourceWalker(parentHash, id)); }), ListKey::Details);
         setMenuDefaultAction(&ed3kMenu, detailsAct);
         ed3kMenu.addSeparator();
         const QString node = key.section(QLatin1Char(':'), -1);   // key without "ed3k:[anon:]"
@@ -3704,19 +3726,21 @@ void TransferPanel::showSourceContextMenu(const SourceRow& src, const QString& p
 
     // 1. Details...
     {
-        const QString srcHash = src.userHash;
         auto* detailsAct = showListKey(menu.addAction(menuIcon("UserDetails.ico"), tr("&Details..."), this,
-            [this, srcHash, parentHash]() {
-                fetchAndShowClientDetails(srcHash, makeSourceWalker(parentHash, srcHash));
+            [this, id = ClientIdentity(src), parentHash]() {
+                fetchAndShowClientDetails(id.requestKey(), makeSourceWalker(parentHash, id));
             }), ListKey::Details);
+        detailsAct->setEnabled(src.isClient());
         // MFC ClientMenu.SetDefaultItem(MP_DETAIL) (srchybrid/DownloadListCtrl.cpp:1064).
         setMenuDefaultAction(&menu, detailsAct);
     }
 
     // 2. Add To Friends
     auto* addFriendAct = menu.addAction(menuIcon("UserAdd.ico"), tr("&Add To Friends"));
-    addFriendAct->setEnabled(!src.isFriend);
-    if (!src.isFriend) {
+    // greyed without a hello: the all-zero hash would name any such client (#370)
+    const bool hashKnown = src.hasUserHash();
+    addFriendAct->setEnabled(hashKnown && !src.isFriend);
+    if (hashKnown && !src.isFriend) {
         const QString hash = src.userHash;
         const QString name = src.userName;
         const auto ip   = src.ip;
@@ -3739,21 +3763,28 @@ void TransferPanel::showSourceContextMenu(const SourceRow& src, const QString& p
     {
         const QString clientHash = src.userHash;
         const QString clientName = src.userName;
-        menu.addAction(menuIcon("UserMessage.ico"), tr("Send &Message"), this,
-                       [this, clientHash, clientName]() { emit chatRequested(clientHash, clientName); });
+        auto* sendMsgAct = menu.addAction(menuIcon("UserMessage.ico"), tr("Send &Message"), this,
+                                          [this, clientHash, clientName]() { emit chatRequested(clientHash, clientName); });
+        sendMsgAct->setEnabled(hashKnown);
     }
 
     // 4. View Shared Files: greyed unless the peer allows it (MFC DownloadListCtrl.cpp:1068)
     {
         const QString clientHash = src.userHash;
-        auto* viewSharedAct = menu.addAction(menuIcon("UserFiles.ico"), tr("&View Shared Files"), this, [this, clientHash]() {
+        const QString ed3kNode = ed3kNodeOf(clientHash);
+        auto* viewSharedAct = menu.addAction(menuIcon("UserFiles.ico"), tr("&View Shared Files"), this,
+                                             [this, clientHash, ed3kNode, name = src.userName, addr = src.addr, port = int(src.port)]() {
             if (!IpcFeedback::requireConnection(m_ipc, tr("cannot view shared files.")))
                 return;
+            if (!ed3kNode.isEmpty()) {
+                m_ipc->browseEd3kNode(ed3kNode, name, addr, port);
+                return;
+            }
             IpcMessage msg(IpcMsgType::RequestClientSharedFiles);
             msg.append(clientHash);
             m_ipc->sendRequest(std::move(msg));
         });
-        viewSharedAct->setEnabled(!src.isUrl && !src.noViewShared);
+        viewSharedAct->setEnabled(hashKnown && !src.isUrl && !src.noViewShared);
     }
 
     addBootstrapAction(menu, src.addr, src.kadPort, src.kadVersion);
@@ -3840,9 +3871,9 @@ QModelIndex TransferPanel::downloadIndexFor(const QString& fileHash) const
 }
 
 QModelIndex TransferPanel::sourceIndexFor(const QString& fileHash,
-                                          const QString& userHash) const
+                                          const QString& rowKey) const
 {
-    if (fileHash.isEmpty() || userHash.isEmpty())
+    if (fileHash.isEmpty() || rowKey.isEmpty())
         return {};
 
     for (int row = 0; row < m_downloadModel->downloadCount(); ++row) {
@@ -3852,7 +3883,7 @@ QModelIndex TransferPanel::sourceIndexFor(const QString& fileHash,
         for (int child = 0; child < m_downloadModel->rowCount(parent); ++child) {
             const QModelIndex childIdx = m_downloadModel->index(child, 0, parent);
             const auto* src = m_downloadModel->sourceAt(childIdx);
-            if (src && src->userHash == userHash)
+            if (src && src->rowKey() == rowKey)
                 return ViewNav::fromSource(m_downloadView, childIdx);
         }
         return {};
@@ -3862,13 +3893,13 @@ QModelIndex TransferPanel::sourceIndexFor(const QString& fileHash,
 
 QModelIndex TransferPanel::clientIndexFor(const QTreeView* view,
                                           const ClientListModel* model,
-                                          const QString& userHash) const
+                                          const QString& rowKey) const
 {
-    if (!view || !model || userHash.isEmpty())
+    if (!view || !model || rowKey.isEmpty())
         return {};
     for (int row = 0; row < model->clientCount(); ++row) {
         const auto* client = model->clientAt(row);
-        if (client && client->userHash == userHash)
+        if (client && client->rowKey() == rowKey)
             return ViewNav::fromSource(view, model->index(row, 0));
     }
     return {};
@@ -3897,11 +3928,11 @@ DetailWalker TransferPanel::makeDownloadWalker(const QString& fileHash)
 }
 
 DetailWalker TransferPanel::makeSourceWalker(const QString& parentHash,
-                                             const QString& userHash)
+                                             const ClientIdentity& source)
 {
-    // A user hash alone is ambiguous — the same peer is a source of several
+    // A client alone is ambiguous — the same peer is a source of several
     // downloads — so the anchor is the (download, source) pair.
-    auto anchor = std::make_shared<std::pair<QString, QString>>(parentHash, userHash);
+    auto anchor = std::make_shared<std::pair<QString, QString>>(parentHash, source.rowKey());
 
     DetailWalker walker;
     walker.step = [this, anchor](int delta) -> QString {
@@ -3917,8 +3948,8 @@ DetailWalker TransferPanel::makeSourceWalker(const QString& parentHash,
         if (!row)
             return {};
         anchor->first  = m_downloadModel->hashOf(srcIdx);
-        anchor->second = row->userHash;
-        return row->userHash;
+        anchor->second = row->rowKey();
+        return row->requestKey();
     };
     walker.canStep = [this, anchor](int delta) {
         return ViewNav::peekStep(m_downloadView, sourceIndexFor(anchor->first, anchor->second),
@@ -3928,23 +3959,23 @@ DetailWalker TransferPanel::makeSourceWalker(const QString& parentHash,
 }
 
 DetailWalker TransferPanel::makeClientWalker(QTreeView* view, ClientListModel* model,
-                                             const QString& userHash)
+                                             const ClientIdentity& client)
 {
-    auto anchor = std::make_shared<QString>(userHash);
+    auto anchor = std::make_shared<QString>(client.rowKey());
 
     DetailWalker walker;
     walker.step = [this, view, model, anchor](int delta) -> QString {
-        const QModelIndex to = ViewNav::step(view, clientIndexFor(view, model, *anchor), delta);
+        const QModelIndex to = ViewNav::step(view, clientIndexFor(view, model, *anchor), delta, &hasClientDetails);
         if (!to.isValid())
             return {};
         const auto* row = model->clientAt(ViewNav::toSource(to).row());
         if (!row)
             return {};
-        *anchor = row->userHash;
-        return *anchor;
+        *anchor = row->rowKey();
+        return row->requestKey();
     };
     walker.canStep = [this, view, model, anchor](int delta) {
-        return ViewNav::peekStep(view, clientIndexFor(view, model, *anchor), delta).isValid();
+        return ViewNav::peekStep(view, clientIndexFor(view, model, *anchor), delta, &hasClientDetails).isValid();
     };
     return walker;
 }

@@ -504,6 +504,7 @@ struct Preferences::Data {
     bool rememberCancelledFiles = true;
     // Once per start: known.met / sharedfiles.dat records not seen this long go. YAML-only, 0 = keep all
     uint32 staleRecordDays = 365;
+    bool upgradeSharedFiles = true;   // read old shared files again after an update that needs it. YAML-only
     QStringList ownVolumeFolders;   // own drive + polled (folder-mounted cloud drives). YAML-only
     bool autoRenameToMajorityName = false;
     bool watchSharedDirs = true;   // OS file watcher on shared folders
@@ -1115,6 +1116,8 @@ struct Preferences::Data {
     int ed3kHideFallbackDays = 14;     // hiding off this long: shares go to the node key (0 = never), YAML only
     bool ed3kHide = false;             // hiding (hops.md §1): new searches, downloads, shares anonymous
     bool ed3kAnonHttp = false;         // HTTP sources of anonymous downloads through the report proxy
+    int ed3kBrowseAccess = 1;          // who may list our ed3k shares: 0 nobody, 1 friends, 2 everybody
+    bool ed3kBrowseAnon = false;       // that list also names files of the anonymous key
     int ed3kHops = 1;                  // 0 to 3, every use (0: deniable, hops.md §2.6)
     int ed3kHopShare = 25;             // % of the upload limit for others' paths (§5)
     bool ed3kForward = true;           // forward for others also while not hiding (§5)
@@ -4518,6 +4521,10 @@ void Preferences::setDeadServerBlockDays(uint32 val) { set(&Data::deadServerBloc
 
 uint32 Preferences::staleRecordDays() const { return get(&Data::staleRecordDays); }
 
+bool Preferences::upgradeSharedFiles() const { return get(&Data::upgradeSharedFiles); }
+
+void Preferences::setUpgradeSharedFiles(bool val) { set(&Data::upgradeSharedFiles, val); }
+
 QStringList Preferences::ownVolumeFolders() const { return get(&Data::ownVolumeFolders); }
 
 uint32 Preferences::globalSearchCatalogueServers() const { return get(&Data::globalSearchCatalogueServers); }
@@ -4667,6 +4674,14 @@ void Preferences::setClientAnalyzer(bool val) { set(&Data::clientAnalyzer, val);
 int Preferences::viewSharedFilesAccess() const { return get(&Data::viewSharedFilesAccess); }
 
 void Preferences::setViewSharedFilesAccess(int val) { set(&Data::viewSharedFilesAccess, val); }
+
+int Preferences::ed3kBrowseAccess() const { return get(&Data::ed3kBrowseAccess); }
+
+void Preferences::setEd3kBrowseAccess(int val) { set(&Data::ed3kBrowseAccess, std::clamp(val, 0, 2)); }
+
+bool Preferences::ed3kBrowseAnon() const { return get(&Data::ed3kBrowseAnon); }
+
+void Preferences::setEd3kBrowseAnon(bool val) { set(&Data::ed3kBrowseAnon, val); }
 
 // ---------------------------------------------------------------------------
 // Getters / setters — Download behavior
@@ -5565,6 +5580,8 @@ QCborMap Preferences::toIpcMap() const
     prefs.insert(QStringLiteral("ed3kAutoIndexNode"), ed3kAutoIndexNode());
     prefs.insert(QStringLiteral("ed3kHide"), ed3kHide());
     prefs.insert(QStringLiteral("ed3kAnonHttp"), ed3kAnonHttp());
+    prefs.insert(QStringLiteral("ed3kBrowseAccess"), static_cast<qint64>(ed3kBrowseAccess()));
+    prefs.insert(QStringLiteral("ed3kBrowseAnon"), ed3kBrowseAnon());
     prefs.insert(QStringLiteral("ed3kHops"), static_cast<qint64>(ed3kHops()));
     prefs.insert(QStringLiteral("ed3kHopShare"), static_cast<qint64>(ed3kHopShare()));
     prefs.insert(QStringLiteral("ed3kForward"), ed3kForward());
@@ -6102,6 +6119,8 @@ void Preferences::updateFromCbor(const QCborMap& p)
     m_data->ed3kAutoIndexNode = p.value(QStringLiteral("ed3kAutoIndexNode")).toBool(false);
     m_data->ed3kHide = p.value(QStringLiteral("ed3kHide")).toBool(false);
     m_data->ed3kAnonHttp = p.value(QStringLiteral("ed3kAnonHttp")).toBool(false);
+    m_data->ed3kBrowseAccess = static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kBrowseAccess")).toInteger(1), 0, 2));
+    m_data->ed3kBrowseAnon = p.value(QStringLiteral("ed3kBrowseAnon")).toBool(false);
     m_data->ed3kHops = static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kHops")).toInteger(1), 0, 3));
     m_data->ed3kHopShare = static_cast<int>(std::clamp<qint64>(p.value(QStringLiteral("ed3kHopShare")).toInteger(25), 1, 100));
     m_data->ed3kForward = p.value(QStringLiteral("ed3kForward")).toBool(true);
@@ -6922,6 +6941,7 @@ bool Preferences::load(const QString& filePath)
             m_data->rememberDownloadedFiles = f["rememberDownloadedFiles"].as<bool>(m_data->rememberDownloadedFiles);
             m_data->rememberCancelledFiles = f["rememberCancelledFiles"].as<bool>(m_data->rememberCancelledFiles);
             m_data->staleRecordDays = f["staleRecordDays"].as<uint32>(m_data->staleRecordDays);
+            m_data->upgradeSharedFiles = f["upgradeSharedFiles"].as<bool>(m_data->upgradeSharedFiles);
             if (const auto own = f["ownVolumeFolders"]; own && own.IsSequence()) {
                 m_data->ownVolumeFolders.clear();
                 for (const auto& item : own) {
@@ -7852,6 +7872,8 @@ bool Preferences::load(const QString& filePath)
             m_data->ed3kHide = e3["hide"].as<bool>(m_data->ed3kHide);
             m_data->ed3kHideFallbackDays = std::clamp(e3["hideFallbackDays"].as<int>(m_data->ed3kHideFallbackDays), 0, 3650);
             m_data->ed3kAnonHttp = e3["anonHttp"].as<bool>(m_data->ed3kAnonHttp);
+            m_data->ed3kBrowseAccess = std::clamp(e3["browseAccess"].as<int>(m_data->ed3kBrowseAccess), 0, 2);
+            m_data->ed3kBrowseAnon = e3["browseAnon"].as<bool>(m_data->ed3kBrowseAnon);
             m_data->ed3kHops = std::clamp(e3["hops"].as<int>(m_data->ed3kHops), 0, 3);
             m_data->ed3kHopShare = std::clamp(e3["hopShare"].as<int>(m_data->ed3kHopShare), 1, 100);
             m_data->ed3kForward = e3["forward"].as<bool>(m_data->ed3kForward);
@@ -8876,6 +8898,7 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "rememberDownloadedFiles" << YAML::Value << m_data->rememberDownloadedFiles;
     out << YAML::Key << "rememberCancelledFiles" << YAML::Value << m_data->rememberCancelledFiles;
     out << YAML::Key << "staleRecordDays" << YAML::Value << m_data->staleRecordDays;
+    out << YAML::Key << "upgradeSharedFiles" << YAML::Value << m_data->upgradeSharedFiles;
     out << YAML::Key << "ownVolumeFolders" << YAML::Value << YAML::BeginSeq;
     for (const auto& dir : m_data->ownVolumeFolders)
         out << dir.toStdString();
@@ -9629,6 +9652,8 @@ QByteArray Preferences::encode(const QString& filePath) const
     out << YAML::Key << "hide" << YAML::Value << m_data->ed3kHide;
     out << YAML::Key << "hideFallbackDays" << YAML::Value << m_data->ed3kHideFallbackDays;
     out << YAML::Key << "anonHttp" << YAML::Value << m_data->ed3kAnonHttp;
+    out << YAML::Key << "browseAccess" << YAML::Value << m_data->ed3kBrowseAccess;
+    out << YAML::Key << "browseAnon" << YAML::Value << m_data->ed3kBrowseAnon;
     out << YAML::Key << "hops" << YAML::Value << m_data->ed3kHops;
     out << YAML::Key << "hopShare" << YAML::Value << m_data->ed3kHopShare;
     out << YAML::Key << "forward" << YAML::Value << m_data->ed3kForward;

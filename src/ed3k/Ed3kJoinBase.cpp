@@ -753,7 +753,6 @@ std::vector<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::sourcesOf(const ffi::Root& r
     const auto it = m_downloads.find(root);
     if (it == m_downloads.end())
         return out;
-    const Download& d = *it->second;
     const NodeTurns& t = turns();
     for (const auto& [node, h] : t.holders)
         if (h.join == this && h.root == root)
@@ -764,21 +763,8 @@ std::vector<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::sourcesOf(const ffi::Root& r
         const bool here = std::ranges::any_of(wants, [&](const NodeTurns::Want& w) { return w.join == this && w.root == root; });
         if (!here)
             continue;
-        SourceInfo s;
-        s.key = node.first;
-        s.node = node.second;
-        s.root = root;
-        s.join = m_tag;
-        s.fileName = downloadName(root, d);
-        s.size = d.size;
-        s.otherFile = true;
-        if (const auto h = t.holders.find(node); h != t.holders.end()) {
-            if (const auto held = h->second.join ? h->second.join->holderInfo(node, h->second.root, h->second.stream, h->second.source) : std::nullopt)
-                s.otherName = held->fileName;
-            if (node.first == ffi::KeyKind::Node)
-                s.endpoint = h->second.source.ep4 ? h->second.source.ep4 : h->second.source.ep6;
-        }
-        out.push_back(std::move(s));
+        if (auto info = waitingInfo(node, root))
+            out.push_back(std::move(*info));
     }
     return out;
 }
@@ -804,8 +790,16 @@ std::set<ffi::Root> Ed3kJoinBase::waitingRoots() const
 std::vector<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::sourcesAt(const Ed3kSession& session, const ffi::Root& root)
 {
     std::vector<SourceInfo> out;
+    std::map<TurnNode, std::size_t> at;
     for (const Ed3kJoinBase* join : turnsOf(session).joins)
-        std::ranges::move(join->sourcesOf(root), std::back_inserter(out));
+        for (SourceInfo& s : join->sourcesOf(root)) {
+            // two joins want the root from one node: one row, the stream holder wins
+            const auto [it, added] = at.try_emplace(TurnNode{s.key, s.node}, out.size());
+            if (added)
+                out.push_back(std::move(s));
+            else if (out[it->second].otherFile && !s.otherFile)
+                out[it->second] = std::move(s);
+        }
     return out;
 }
 
@@ -814,9 +808,16 @@ std::optional<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::sourceAt(const Ed3kSession
 {
     const NodeTurns& t = turnsOf(session);
     const auto h = t.holders.find(TurnNode{key, node});
-    if (h == t.holders.end() || !h->second.join)
-        return std::nullopt;
-    return h->second.join->holderInfo(h->first, h->second.root, h->second.stream, h->second.source);
+    if (h != t.holders.end() && h->second.join)
+        if (auto info = h->second.join->holderInfo(h->first, h->second.root, h->second.stream, h->second.source))
+            return info;
+    // no stream there, a download of ours waits for it: listed too, so it has details
+    if (const auto w = t.waiting.find(TurnNode{key, node}); w != t.waiting.end())
+        for (const NodeTurns::Want& want : w->second)
+            if (want.join)
+                if (auto info = want.join->waitingInfo(w->first, want.root))
+                    return info;
+    return std::nullopt;
 }
 
 std::vector<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::downloadingAt(const Ed3kSession& session)
@@ -4143,6 +4144,29 @@ QString Ed3kJoinBase::logPrefix() const
     // own tab: the tag alone; in the ed3k tab: "ed3k <tag>"
     return logCategory() == &lcEmuleEd3k ? QStringLiteral("ed3k %1: ").arg(m_tag)
                                         : m_tag + QStringLiteral(": ");
+}
+
+std::optional<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::waitingInfo(const TurnNode& node, const ffi::Root& root) const
+{
+    const auto it = m_downloads.find(root);
+    if (it == m_downloads.end())
+        return std::nullopt;
+    SourceInfo s;
+    s.key = node.first;
+    s.node = node.second;
+    s.root = root;
+    s.join = m_tag;
+    s.fileName = downloadName(root, *it->second);
+    s.size = it->second->size;
+    s.otherFile = true;
+    const auto& holders = turns().holders;
+    if (const auto h = holders.find(node); h != holders.end()) {
+        if (const auto held = h->second.join ? h->second.join->holderInfo(node, h->second.root, h->second.stream, h->second.source) : std::nullopt)
+            s.otherName = held->fileName;
+        if (node.first == ffi::KeyKind::Node)
+            s.endpoint = h->second.source.ep4 ? h->second.source.ep4 : h->second.source.ep6;
+    }
+    return s;
 }
 
 std::optional<Ed3kJoinBase::SourceInfo> Ed3kJoinBase::holderInfo(const TurnNode& node, const ffi::Root& root,

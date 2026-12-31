@@ -5,8 +5,11 @@
 #include "app/IpcClient.h"
 #include "app/SkinIcons.h"
 #include "app/UiState.h"
+#include "controls/CheckComboBox.h"
 #include "panels/SearchPanel.h"
 #include "prefs/Preferences.h"
+#include "search/SearchParams.h"
+#include "utils/CountryFlags.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -208,6 +211,41 @@ private slots:
         theUiState.setHiddenSearchMethods({});
         panel.setTorrentSearchVisible(true);
         QCOMPARE(methods(combo), all);
+    }
+
+    /// The audio language filter: ed3k, indexers, and All Networks while ed3k joins it
+    void audioLanguageFilter()
+    {
+        const bool ed3k = thePrefs.ed3kEnabled();
+        const bool hide = thePrefs.ed3kHide();
+        const auto restore = qScopeGuard([&] {
+            thePrefs.setEd3kEnabled(ed3k);
+            thePrefs.setEd3kHide(hide);
+        });
+        thePrefs.setEd3kHide(false);
+        thePrefs.setEd3kEnabled(true);
+        SearchPanel panel;
+        auto* languages = panel.findChild<CheckComboBox*>(QStringLiteral("audioLanguageFilter"));
+        QVERIFY(languages);
+        const auto shownFor = [&](SearchType type) {
+            panel.selectMethod(int(type));
+            return !languages->isHidden();
+        };
+        for (const SearchType t : {SearchType::Ed3k, SearchType::Ed3kLive, SearchType::UsenetIndexer,
+                                   SearchType::TorrentIndexer, SearchType::AllNetworks})
+            QVERIFY2(shownFor(t), qPrintable(QString::number(int(t))));
+        for (const SearchType t : {SearchType::Automatic, SearchType::Ed2kServer, SearchType::Ed2kGlobal,
+                                   SearchType::Kademlia, SearchType::MetaUsenet})
+            QVERIFY2(!shownFor(t), qPrintable(QString::number(int(t))));
+        // hiding: ed3k is not asked beside the others, and no indexer is known
+        thePrefs.setEd3kHide(true);
+        QVERIFY(!shownFor(SearchType::AllNetworks));
+        QVERIFY(shownFor(SearchType::Ed3k));
+
+        QVERIFY(languages->values().join(u',').size() <= 128);   // fits the ed3k query
+        languages->setCheckedValues({QStringLiteral("de"), QStringLiteral("pt-BR")});
+        emit CountryFlagsNotifier::instance()->changed();   // filled again, checks kept
+        QCOMPARE(languages->checkedValues(), (QStringList{QStringLiteral("de"), QStringLiteral("pt-BR")}));
     }
 
     /// An Automatic tab: its own icon with Merge networks on, else the network used

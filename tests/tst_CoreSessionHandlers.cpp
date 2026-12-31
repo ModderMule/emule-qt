@@ -11,6 +11,7 @@
 
 #include "TestFixtures.h"
 #include "TestHelpers.h"
+#include "TestPorts.h"
 #include "NatTestEnv.h"
 
 #include "app/AppContext.h"
@@ -457,7 +458,7 @@ void tst_CoreSessionHandlers::directCallbackReq_deliveredThroughClientUDPSocket(
     KadFixture fx;
 
     ClientUDPSocket udp;
-    QVERIFY(udp.rebind(0));
+    QVERIFY(udp.rebind(eMule::testing::freePort()));
     connect(&udp, &ClientUDPSocket::directCallbackReceived,
             this, &CoreSession::handleDirectCallbackRequest);
 

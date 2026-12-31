@@ -30,6 +30,8 @@ joins.
 | `tests/tst_Ed3kPlumbing.cpp` | extension names and `extOff` in the engine, base32 and `ed3k:nodes` links, the IPv6 source following the pin, filter and names state across a restart, two nodes finding each other over LAN (sockets by hand), node list links refused without a GUI, asked and answered |
 | `src/ed3k/Ed3kFriends.{h,cpp}` | `eMule::ed3k::Ed3kFriends`: ed3k friends and chat (see "Friends and chat" below) |
 | `src/daemon/Ed3kFriendsBridge.{h,cpp}` | IPC 1001-1009 / pushes 1051-1056, 1058 of friends and chat, reached through `Ed3kBridge` |
+| `src/ed3k/Ed3kBrowse.{h,cpp}` | `eMule::ed3k::Ed3kBrowse`: browsing shared files, both ways (see "Browsing shared files" below) |
+| `tests/tst_Ed3kBrowse.cpp` | two nodes on loopback: who may browse (stranger, friend, everybody, nobody), files of the anonymous key by their switch, no local paths, one tab per node |
 | `tests/tst_Ed3kFriends.cpp` | three nodes on loopback: a friend by link and request, accepted, found by its record, chat both ways, the message filter; the IPC messages through CBOR frames; the friend slot over IPC and across a restart |
 | `src/ed3k/Ed3kRooms.{h,cpp}` | `eMule::ed3k::Ed3kRooms`: ed3k rooms (see "Rooms" below) |
 | `src/daemon/Ed3kRoomsBridge.{h,cpp}` | IPC 1120-1129, 1044 / pushes 1160-1164 of rooms, reached through `Ed3kBridge` |
@@ -152,6 +154,8 @@ The `ed3k:` block in `preferences.yml`, with IPC/REST keys `ed3kEnabled` and `ed
 | `lan` | `false` | IPC/REST `ed3kLan`: LAN discovery (`Ed3kLan`). A change restarts the node |
 | `forceOpen` | `false` | IPC/REST `ed3kForceOpen`: the operator declares the node open in both families, `ROUTER` without reach tests (Protocol.md §9.2 "The first nodes of a network"). Seed nodes only. A change restarts the node |
 | `kadOpenProof` | `true` | IPC/REST `ed3kKadOpenProof`: eD2K Kad's passed UDP firewall check makes ed3k open in IPv4 (`ROUTER`) while it holds. Only on the shared UDP socket and when Kad's public IP and port equal ed3k's adopted endpoint; not in Kad's LAN mode. Checked every 5 s (`Ed3kSession::setOpenProof` → `ed3k_set_proven_open`), no restart; reach tests go on. GUI: Options → ed3k → Extended → Connection |
+| `browseAccess` | `1` | IPC/REST `ed3kBrowseAccess`, Options › Security "See My Shared Files/Directories", row ed3k: who may browse this node's shares, 0 nobody, 1 friends, 2 everybody (as eD2K's `viewSharedFilesAccess`). Live, see "Browsing shared files" |
+| `browseAnon` | `false` | IPC/REST `ed3kBrowseAnon`, the check box below it: the list also names files shared under the anonymous key, which ties them to this node. Live |
 | `playFewRanges` | `true` | YAML only, no GUI. While a player waits on a download (preview, seeking): per source only about its rate × 0.5–1.5 s in block requests (longer as the download rate nears the media rate, read from the container header; 0.75 s when not known), 2 to the normal depth, so a seek doesn't wait behind 16 ranges asked before it (Protocol.md §12.6). Off: the normal depth |
 | `roomGateway` | `false` | IPC/REST `ed3kRoomGateway`: serve as a room gateway (gateway.md) for phones in chat-only mode (`Ed3kSession::setRoomGateway`, `GATEWAY` in the Hello) with packmule's default limits: 16 rooms per account, 20 posts a minute, 1,024 rooms, 512 MiB of posts. Live both ways, no node restart; off drops the accounts and `gateway.dat`. Needs the `room` extension and a UDP port others reach. The core's own rooms and held ones may overlap: joining or leaving a held room keeps the phones' holds. GUI: Options → ed3k → Extended → Rooms |
 | `roomGatewayPuzzleBits` | `10` | IPC/REST `ed3kRoomGatewayPuzzleBits`, 0–16: the Argon2id puzzle (gateway.md §1.1) a new account solves once; the gateway sets it, the phone is told the bits. A try is 64 MiB, about 25 ms on an M3 Max, 2^bits tries on average: 10 = 26 s, 13 (packmule's and `packmule-node`'s default) = 3.5 min. 0 = none. Live, accounts stay. GUI: next to `roomGateway` |
@@ -1061,7 +1065,11 @@ Not fed to the core's `ConnectionChecker`, which takes eD2K Kad state only.
 `Ed3kSearch`, made by `DaemonApp`). `Ed3kSearch` calls `Engine::search(expression, Filter{ext,
 minSize, maxSize, minSources = availability})`; the `KadFound` of that lookup (others' lookups
 are left alone) becomes `SearchFile` rows (`addMetaSearchResult`): name, size, sources,
-complete = sources − partial, length/bitrate tags, hash = the root's first 16 bytes, and
+complete = sources − partial, length/bitrate tags, audio languages (`FileInfo.audio_langs`,
+published by `Ed3kShared` from `FT_AUDIOLANGUAGES`, 64 B, files shared before get it through
+`SharedFileUpgrade.h`; `SearchParams::audioLanguages` goes out as
+`Query.audio_langs` and `SearchList::addToList` checks each new row again, whatever network it is
+from: older nodes ignore the field, a row without languages is left out), hash = the root's first 16 bytes, and
 `SearchFile::setEd3k(root, ed2k)`. `GetSearchResults` shows them as `metaKind` 7 with
 `ed3kRoot` (`ed3kEd2k` when the publisher named one). One answer ends the search; none after
 90 s ends it too. The GUI marks the rows with the Kad icon (no ed3k icon, no MFC original) and
@@ -1375,6 +1383,25 @@ ToDo (sets and live):
   `ed3k:<node>`; "Add..." takes an `ed3k:friend` link; a request asks Accept / Decline / Later
   once per key; the friend list menu has "Copy my ed3k friend link".
 
+## Browsing shared files
+
+`Ed3kBrowse` (DaemonApp, after `Ed3kFriends` and `Ed3kSearch`; browse.md):
+
+- **Who may**: `browseAccess`. Friends are the nodes of our friend list (as eD2K's: ours, not
+  confirmed by them). Nobody, or friends only without a friend: the engine holds no list.
+- **What**: files `Ed3kShared` serves and publishes (`browsable()`): not declined ones, not
+  `ALIAS`-only ones; those of the anonymous key only with `browseAnon`, and then without their
+  eD2K hash. Folders carry eD2K's shown names (`SharedFileList::browseDirectoryNames`), never a
+  local path; a file shared one by one is in "!Other".
+- **Pushed ahead**: packmule answers by itself from what it was given. 2 s after a change the
+  list is built again and changed folders go to the engine; after a slow build (big share) the
+  next waits up to 60 s, except when a file changed its key or was declined. A pref goes at once.
+- **Asking**: `BrowseEd3kNode` (1276: node, title, addr, port) from the friend list and from ed3k
+  rows in Transfers ("View Shared Files"; not anonymous nodes or web sources). Folder by folder
+  into one Search tab per node (`PushClientSharedFiles`), at most 10,000 folders; closing the tab
+  ends it. A friend not reached is looked up once. Problems go to the status log. While hiding is
+  on only friends are asked: a stranger would learn this node.
+
 ## Rooms
 
 `Ed3kRooms` (DaemonApp, after `Ed3kFriends`) takes the `Room*` events (room.md) and answers
@@ -1388,6 +1415,10 @@ the IPC of `Ed3kRoomsBridge`:
   default): the pref is told in our presences (`roomSetInvites`), members' rows carry `invites`, so the
   nick menu offers "Start private chat..." only then. Start makes a private room under the shared room's
   key and posts its link sealed to the member key; the invitee's GUI asks, nothing joins by itself.
+- **"Ask to be friends..."** (nick menu, GUI only): makes this private chat, or uses the one open, and
+  posts our friend link with `r` there, named as in the room. The member adds it, we accept the
+  request (friend.md §3); nobody is added by one side alone. Asked first, for the link names our node.
+  Not from a room under the anonymous key.
 - **Requests** (1120-1129): `GetEd3kRooms` (rooms with link, title, about, nick, role, kind,
   state, own member key, mods, members), `GetEd3kRoomPosts` (the last 200 of a room),
   `CreateEd3kRoom` (a new room key and member key; the owner's member key is a moderator),

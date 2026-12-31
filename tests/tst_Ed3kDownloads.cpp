@@ -1566,6 +1566,10 @@ void tst_Ed3kDownloads::downloadsOfOneSourceTakeTurns()
             if (!s.otherFile)
                 named += int(s.otherWants.size());
     QCOMPARE(named, 2);
+    // every listed source has details (Client Details Prev/Next walks over them)
+    for (const auto& root : a.roots)
+        for (const auto& s : Ed3kJoinBase::sourcesAt(b, root))
+            QVERIFY(Ed3kJoinBase::sourceAt(b, s.key, s.node));
     QTRY_COMPARE_WITH_TIMEOUT(done.count(), 3, 30000);
     // was: one, three, two (the holder kept the node; now a higher waiter takes it)
     QVERIFY(done.at(0).at(0).value<::ed3k::Root>() == a.roots[2]);

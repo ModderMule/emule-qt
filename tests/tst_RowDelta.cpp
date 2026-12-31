@@ -305,6 +305,10 @@ void tst_RowDelta::clients_comeAndGo()
     gui.poll(list);
     QCOMPARE(gui.store.rows().size(), std::size_t(30));
 
+    for (const UpDownClient* c : list.items())
+        QCOMPARE(list.findByRowId(c->rowId()), c);
+    QCOMPARE(list.findByRowId(0), nullptr);
+
     // one goes, another with the same hash comes: two rows, told apart by rowId
     UpDownClient* gone = list.items()[3];
     list.removeClient(gone);

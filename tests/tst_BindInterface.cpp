@@ -5,6 +5,7 @@
 /// is refused at once instead of leaving through the default route.
 
 #include "TestHelpers.h"
+#include "TestPorts.h"
 #include "app/AppContext.h"
 #include "net/AddressWatch.h"
 #include "net/BindAddress.h"
@@ -398,7 +399,7 @@ void tst_BindInterface::boundByName_listensAndDialsBothFamilies()
     ListenSocket listener;
     theApp.listenSocket = &listener;   // accepted sockets unregister through it
     const auto unhook = qScopeGuard([] { theApp.listenSocket = nullptr; });
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
     // each address of the interface, not the wildcard (#190)
     QCOMPARE(listener.boundAddresses(), BindAddress::listenAddresses());
     QVERIFY(!listener.boundAddresses().contains(QHostAddress(QHostAddress::Any)));
@@ -451,7 +452,7 @@ void tst_BindInterface::blocked_opensNothing_thenResumes()
     QVERIFY(!BindAddress::outboundAllowed());
 
     ListenSocket listener;
-    QVERIFY(!listener.startListening(0));
+    QVERIFY(!listener.startListening(eMule::testing::freePort()));
     ClientUDPSocket udp;
     QVERIFY(!udp.create());
 
@@ -469,7 +470,7 @@ void tst_BindInterface::blocked_opensNothing_thenResumes()
     });
     QVERIFY(BindAddress::refresh());
     QVERIFY(BindAddress::outboundAllowed());
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
     QVERIFY(udp.create());
     QVERIFY(InterfacePin::prepareOutgoing(plain, false));
     QCOMPARE(plain.state(), QAbstractSocket::BoundState);
@@ -486,7 +487,7 @@ void tst_BindInterface::udpSocket_isPinned()
     QVERIFY(udp.create());
     QVERIFY(udp.connectedPort() != 0);
     udp.close();
-    QVERIFY(udp.rebind(0));
+    QVERIFY(udp.rebind(eMule::testing::freePort()));
 }
 
 void tst_BindInterface::ipv6Scan_followsTheInterface()
@@ -607,7 +608,7 @@ void tst_BindInterface::boundByName_leavesOtherInterfacesFree()
     thePrefs.setBindAddress(m_loopback.name());
 
     ListenSocket listener;
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
     QVERIFY(!listener.boundAddresses().contains(QHostAddress(QHostAddress::Any)));
     QTcpServer otherApp;
     QVERIFY2(otherApp.listen(other, listener.serverPort()), qPrintable(otherApp.errorString()));
@@ -639,7 +640,7 @@ void tst_BindInterface::listener_followsAddressChanges()
     ListenSocket listener;
     theApp.listenSocket = &listener;
     const auto unhook = qScopeGuard([] { theApp.listenSocket = nullptr; });
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
     const uint16 port = listener.serverPort();
     QCOMPARE(listener.boundAddresses(), QList{QHostAddress(QHostAddress::LocalHost)});
     // Darwin 27: a refused dial reports connected() with no peer port

@@ -22,6 +22,7 @@
 #include "controls/TorrentProgressDelegate.h"
 #include "dialogs/AddTorrentDialog.h"
 #include "dialogs/EditTrackersDialog.h"
+#include "dialogs/RenameFileDialog.h"
 #include "dialogs/TorrentCreatorDialog.h"
 #include "dialogs/TorrentOptionsDialog.h"
 #include "dialogs/TorrentDetailsDialog.h"
@@ -411,6 +412,8 @@ void TorrentPanel::setupUi()
     connect(m_optionsAction, &QAction::triggered, this, &TorrentPanel::onEditOptions);
     m_moveAction = new QAction(menuIcon("Folders.ico"), MoveDownloadsAction::menuText(), this);
     connect(m_moveAction, &QAction::triggered, this, &TorrentPanel::onMoveToFolder);
+    m_renameAction = new QAction(menuIcon("FileRename.ico"), tr("Rename…"), this);
+    connect(m_renameAction, &QAction::triggered, this, &TorrentPanel::onRename);
     m_locateAction = new QAction(menuIcon("Folders.ico"), LocateFilesAction::menuText(), this);
     connect(m_locateAction, &QAction::triggered, this, [this] {
         const TorrentRow* first = currentRow();
@@ -695,8 +698,10 @@ void TorrentPanel::onContextMenu(const QPoint& pos)
         m_categoryTabBar->addAssignMenu(&menu, [this, ids](int category) { sendSetCategory(ids, category); })
             ->setEnabled(engineRunning());
         menu.addSeparator();
-        if (thePrefs.showExtControls())
-            menu.addAction(m_moveAction);   // #187
+        if (thePrefs.showExtControls()) {
+            menu.addAction(m_moveAction);     // #187
+            menu.addAction(m_renameAction);   // #367
+        }
         menu.addAction(m_locateAction);     // #224
         menu.addAction(m_openFolderAction);
         menu.addAction(m_previewAction);
@@ -771,6 +776,25 @@ void TorrentPanel::onMoveToFolder()
                                  if (self)
                                      self->m_poller->refreshNow();
                              });
+}
+
+void TorrentPanel::onRename()
+{
+    const QStringList ids = selectedIds();
+    const TorrentRow* row = ids.size() == 1 ? m_model->findById(ids.first()) : nullptr;
+    if (!row || !IpcFeedback::requireConnection(m_ipc, tr("Rename")))
+        return;
+    QPointer<TorrentPanel> self(this);
+    const auto name = RenameFileDialog::ask(this, row->name, tr("Folder or file name on disk:"));
+    if (!name || !self || !m_ipc)
+        return;
+    IpcMessage msg(IpcMsgType::RenameTorrent);
+    msg.append(ids.first());
+    msg.append(*name);
+    m_ipc->sendRequest(std::move(msg), [self](const IpcMessage& resp) {
+        if (self && IpcFeedback::checkOrWarn(resp, self, tr("Rename")))
+            self->m_poller->refreshNow();
+    });
 }
 
 void TorrentPanel::onOpenFolder()
@@ -1273,6 +1297,7 @@ void TorrentPanel::updateActions()
         return index.parent().isValid() && !m_model->fileAt(m_proxy->mapToSource(index));
     });
     m_previewAction->setEnabled(running && one && one->hasMetadata && !folder);
+    m_renameAction->setEnabled(running && one && one->hasMetadata);
     m_copyMagnetAction->setEnabled(hasMagnet);
     m_saveTorrentAction->setEnabled(running && hasMetadata);
     m_detailsAction->setEnabled(running && any);

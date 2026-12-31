@@ -2,6 +2,7 @@
 /// @brief Tests for ListenSocket + ClientReqSocket.
 
 #include "TestHelpers.h"
+#include "TestPorts.h"
 #include "app/AppContext.h"
 #include "client/ClientList.h"
 #include "client/UpDownClient.h"
@@ -263,7 +264,7 @@ void tst_ListenSocket::constructionDefaults()
 void tst_ListenSocket::startAndStopListening()
 {
     ListenSocket listener;
-    QVERIFY(listener.startListening(0)); // Bind to random port
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
     QVERIFY(listener.connectedPort() != 0 || listener.isListening());
 
     listener.stopListening();
@@ -275,7 +276,7 @@ void tst_ListenSocket::startAndStopListening()
 void tst_ListenSocket::portHeldOnIPv4WildcardIsRefused()
 {
     QTcpServer holder;
-    QVERIFY(holder.listen(QHostAddress(QHostAddress::AnyIPv4), 0));
+    QVERIFY(holder.listen(QHostAddress(QHostAddress::AnyIPv4), eMule::testing::freePort()));
     const quint16 port = holder.serverPort();
     QVERIFY(ipv4WildcardHeld(port, QAbstractSocket::TcpSocket));
     QVERIFY(!ipv4WildcardHeld(0, QAbstractSocket::TcpSocket));
@@ -290,7 +291,7 @@ void tst_ListenSocket::portHeldOnIPv4WildcardIsRefused()
     listener.stopListening();
 
     QUdpSocket udpHolder;
-    QVERIFY(udpHolder.bind(QHostAddress(QHostAddress::AnyIPv4), 0));
+    QVERIFY(udpHolder.bind(QHostAddress(QHostAddress::AnyIPv4), eMule::testing::freePort()));
     const quint16 udpPort = udpHolder.localPort();
     QVERIFY(ipv4WildcardHeld(udpPort, QAbstractSocket::UdpSocket));
     udpHolder.close();
@@ -304,7 +305,7 @@ void tst_ListenSocket::portHeldOnIPv4WildcardIsRefused()
 void tst_ListenSocket::acceptIncomingConnection()
 {
     ListenSocket listener;
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
 
     QSignalSpy spy(&listener, &ListenSocket::newClientConnection);
     QVERIFY(spy.isValid());
@@ -470,7 +471,7 @@ void tst_ListenSocket::maxConnectionReached_pausesAccepting()
     // callers wait in the backlog, and the counter counts the stops.
     const uint16 savedMax = thePrefs.maxConnections();
     ListenSocket listener;
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
     ClientReqSocket a, b;
     listener.addSocket(&a);
     listener.addSocket(&b);
@@ -521,7 +522,7 @@ void tst_ListenSocket::acceptError_doesNotStopAcceptingForGood()
     // a closing peer leaves the list through theApp
     auto* const savedListener = std::exchange(theApp.listenSocket, &listener);
     const auto restore = qScopeGuard([&] { theApp.listenSocket = savedListener; });
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
     QSignalSpy errors(&listener, &QTcpServer::acceptError);
     QSignalSpy accepted(&listener, &ListenSocket::newClientConnection);
 
@@ -589,7 +590,7 @@ void tst_ListenSocket::halfOpenSocketsLimitDialling()
         theApp.listenSocket = nullptr;
         thePrefs.setMaxHalfConnections(oldHalf);
     });
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
 
     struct StateSocket : ClientReqSocket {
         using ClientReqSocket::setPeerSocketState;
@@ -657,7 +658,7 @@ void tst_ListenSocket::incomingConnection_rejectsFilteredIP()
     const uint32 filteredBefore = m_statistics->filteredClients();
 
     ListenSocket listener;
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
 
     QCOMPARE(probeConnection(listener), qsizetype(0));          // no client was handed out
     QCOMPARE(listener.openSockets(), 0u);            // and none entered the pool
@@ -678,7 +679,7 @@ void tst_ListenSocket::incomingConnection_rejectsBannedClient()
     const uint32 filteredBefore = m_statistics->filteredClients();
 
     ListenSocket listener;
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
 
     QCOMPARE(probeConnection(listener), qsizetype(0));
     QCOMPARE(listener.openSockets(), 0u);
@@ -698,7 +699,7 @@ void tst_ListenSocket::incomingConnection_acceptsCleanIP()
     const uint32 filteredBefore = m_statistics->filteredClients();
 
     ListenSocket listener;
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
 
     QCOMPARE(probeConnection(listener), qsizetype(1));
     QCOMPARE(listener.openSockets(), 1u);
@@ -713,7 +714,7 @@ void tst_ListenSocket::incomingConnection_dropsBeforeHelloEndInABan()
     const Address loopback = Address::fromHostOrder(0x7F000001);
 
     ListenSocket listener;
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
     // A dropped socket takes itself off the listener through the global.
     theApp.listenSocket = &listener;
     const auto restore = qScopeGuard([] { theApp.listenSocket = nullptr; });
@@ -1012,7 +1013,7 @@ void tst_ListenSocket::bindAddress_narrowsListenerAndOutgoing()
     thePrefs.setBindAddress(QStringLiteral("127.0.0.1"));
 
     ListenSocket listener;
-    QVERIFY(listener.startListening(0));
+    QVERIFY(listener.startListening(eMule::testing::freePort()));
     QCOMPARE(listener.serverAddress(), QHostAddress(QHostAddress::LocalHost));
 
     // Same family: leaves from the bind address.
@@ -1044,7 +1045,7 @@ void tst_ListenSocket::bindAddress_unusableLiteralFailsClosed()
 
     // Falling back to "any" would be exactly the leak the setting exists to prevent.
     ListenSocket listener;
-    QVERIFY(!listener.startListening(0));
+    QVERIFY(!listener.startListening(eMule::testing::freePort()));
     QVERIFY(!listener.isListening());
 
     ClientReqSocket out;

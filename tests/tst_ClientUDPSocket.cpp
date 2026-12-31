@@ -3,6 +3,7 @@
 
 #include "NatTestEnv.h"
 #include "TestHelpers.h"
+#include "TestPorts.h"
 #include "app/AppContext.h"
 #include "net/ClientUDPSocket.h"
 #include "net/EncryptedDatagramSocket.h"
@@ -80,7 +81,7 @@ void tst_ClientUDPSocket::rebindToPort()
     QVERIFY(originalPort != 0);
 
     // Rebind to a different port (let OS choose)
-    QVERIFY(sock.rebind(0));
+    QVERIFY(sock.rebind(eMule::testing::freePort()));
     QVERIFY2(sock.receiveBufferSize() >= 64 * 1024, qPrintable(QString::number(sock.receiveBufferSize())));
 }
 
@@ -197,7 +198,7 @@ void tst_ClientUDPSocket::reaskPackets_areFileRequestOverhead()
     theApp.statistics = &stats;
 
     ClientUDPSocket sock;
-    QVERIFY(sock.create());
+    QVERIFY(sock.rebind(eMule::testing::freePort()));
     QUdpSocket peer;
     QVERIFY(peer.bind(QHostAddress::LocalHost, 0));
 
@@ -226,7 +227,7 @@ void tst_ClientUDPSocket::receivesReservedProt_dispatchesInsteadOfDropping()
     theApp.statistics = &stats;
 
     ClientUDPSocket sock;
-    QVERIFY(sock.create());
+    QVERIFY(sock.rebind(eMule::testing::freePort()));
     const uint16 port = sock.connectedPort();
     QVERIFY(port != 0);
 
@@ -269,7 +270,7 @@ void tst_ClientUDPSocket::throwingHandler_doesNotEscapeReceiveLoop()
     theApp.statistics = &stats;
 
     ClientUDPSocket sock;
-    QVERIFY(sock.create());
+    QVERIFY(sock.rebind(eMule::testing::freePort()));
     const uint16 port = sock.connectedPort();
     QVERIFY(port != 0);
 
@@ -311,7 +312,7 @@ void tst_ClientUDPSocket::throwingHandler_doesNotEscapeReceiveLoop()
 void tst_ClientUDPSocket::kadDatagram_fromNativeIPv6IsDropped()
 {
     ClientUDPSocket sock;
-    QVERIFY(sock.create());
+    QVERIFY(sock.rebind(eMule::testing::freePort()));
     const uint16 port = sock.connectedPort();
     QVERIFY(port != 0);
 
@@ -349,7 +350,7 @@ void tst_ClientUDPSocket::natRendezvous_handoffAndPunchReachTheHub()
     const auto restore = qScopeGuard([] { theApp.natRendezvous = nullptr; });
 
     ClientUDPSocket sock;
-    QVERIFY(sock.create());
+    QVERIFY(sock.rebind(eMule::testing::freePort()));
     QUdpSocket peer;
     QVERIFY(peer.bind(QHostAddress::LocalHost, 0));
     const Address loop = Address::fromString(QStringLiteral("127.0.0.1"));
@@ -384,7 +385,7 @@ void tst_ClientUDPSocket::natRendezvous_handoffAndPunchReachTheHub()
 void tst_ClientUDPSocket::natRendezvous_rawAndServerKeyedSends()
 {
     ClientUDPSocket sock;
-    QVERIFY(sock.create());
+    QVERIFY(sock.rebind(eMule::testing::freePort()));
     QUdpSocket peer;
     QVERIFY(peer.bind(QHostAddress::LocalHost, 0));
     const Endpoint to(Address::fromString(QStringLiteral("127.0.0.1")), peer.localPort());
@@ -424,7 +425,7 @@ void tst_ClientUDPSocket::natRendezvous_keyIpTowardPeer()
     const auto restore = qScopeGuard([] { theApp.setPublicIP(0); });
 
     ClientUDPSocket sock;
-    QVERIFY(sock.create());
+    QVERIFY(sock.rebind(eMule::testing::freePort()));
     QUdpSocket peer;
     QVERIFY(peer.bind(QHostAddress::LocalHost, 0));
     const Address loop = Address::fromString(QStringLiteral("127.0.0.1"));
@@ -478,7 +479,7 @@ void tst_ClientUDPSocket::natRendezvous_undecodableFromPunchedPeerEchoes()
     const auto restore = qScopeGuard([] { theApp.natRendezvous = nullptr; });
 
     ClientUDPSocket sock;
-    QVERIFY(sock.create());
+    QVERIFY(sock.rebind(eMule::testing::freePort()));
     QUdpSocket peer;
     QVERIFY(peer.bind(QHostAddress::LocalHost, 0));
     const Address loop = Address::fromString(QStringLiteral("127.0.0.1"));

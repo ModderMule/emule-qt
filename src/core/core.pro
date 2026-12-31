@@ -123,6 +123,7 @@ SOURCES += \
     files/ShareableFile.cpp \
     files/ShareDiskWorker.cpp \
     files/SharedFileList.cpp \
+    files/SharedFileUpgrade.cpp \
     files/SourceSaver.cpp \
     files/StatisticFile.cpp \
     friends/Friend.cpp \
@@ -351,6 +352,7 @@ HEADERS += \
     files/ShareableFile.h \
     files/ShareDiskWorker.h \
     files/SharedFileList.h \
+    files/SharedFileUpgrade.h \
     files/SourceSaver.h \
     files/StatisticFile.h \
     friends/Friend.h \

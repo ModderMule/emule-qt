@@ -287,7 +287,7 @@ public:
     /// Kad-origin row, ed3k row with the counts of all publishers): answers are maxed, never summed.
     [[nodiscard]] bool hasNetworkWideSources() const { return m_kadResult || m_kadOrigin || isMetaResult() || isEd3kResult(); }
 
-    /// Audio languages an indexer or an ed3k channel states ("fr", "pt-BR"); unverified.
+    /// Audio languages an indexer or an ed3k publisher states ("fr", "pt-BR"); unverified.
     [[nodiscard]] const QStringList& audioLanguages() const { return m_audioLanguages; }
     void addAudioLanguages(const QStringList& stated);
 

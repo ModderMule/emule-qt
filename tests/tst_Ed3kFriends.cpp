@@ -3,6 +3,7 @@
 /// three nodes on loopback (C the Kad router between them); A asks B by B's link, B
 /// accepts, A finds B by its record and both chat; the IPC messages through CBOR frames.
 
+#include "TestPorts.h"
 #include "Ed3kBridge.h"
 #include "Ed3kFriends.h"
 #include "Ed3kFriendsBridge.h"
@@ -29,7 +30,7 @@ Ed3kSettings loopback(const QString& dir, std::uint16_t port = 0)
 {
     Ed3kSettings s;
     s.configDir = dir;
-    s.udpPort = port;
+    s.udpPort = port ? port : eMule::testing::freePort();   // some start again on it
     s.bindAddress = QHostAddress::LocalHost;
     s.network = QStringLiteral("ed3k test");
     s.forceOpen = true;
@@ -111,6 +112,17 @@ void tst_Ed3kFriends::withoutNodeEveryRequestFails()
     QCOMPARE(r.type(), IpcMsgType::Result);
     QVERIFY(!r.fieldBool(0));
     QCOMPARE(r.fieldMap(1).value(QStringLiteral("error")).toInteger(), 0);
+
+    // browsing a node's shared files (browse.md): the same
+    IpcMessage browse(IpcMsgType::BrowseEd3kNode, 3);
+    browse.append(QString(32, u'a'));
+    browse.append(QStringLiteral("Bob"));
+    browse.append(QString());
+    browse.append(qint64(0));
+    const IpcMessage noBrowse = ask(browse);
+    QCOMPARE(noBrowse.type(), IpcMsgType::Result);
+    QVERIFY(!noBrowse.fieldBool(0));
+    QCOMPARE(noBrowse.fieldMap(1).value(QStringLiteral("error")).toInteger(), 0);
 
     // a stopped node behind it: the same
     Ed3kSession s;

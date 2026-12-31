@@ -158,6 +158,7 @@ private slots:
     void hashsetReceived_checksOnTheDiskWorker();
     void hashsetReceived_checksEachWaitingPartOnce();
     void createdDate_survivesReload();
+    void createdDate_withoutTag();
 
 private:
     QTemporaryDir m_tempDir;
@@ -3333,8 +3334,7 @@ void tst_PartFile::hashsetReceived_checksEachWaitingPartOnce()
     QVERIFY(pf.totalGapSizeInPart(0) == 0 && !pf.isCorruptedPart(0));
 }
 
-// "Added On": the date of the .part, not of the run that loaded it
-// (MFC LoadPartFile, m_tCreated = st_ctime).
+// "Added On" is stored in the .part.met: no file system date may change it.
 void tst_PartFile::createdDate_survivesReload()
 {
     const QString tempDir = m_tempDir.path() + QStringLiteral("/created");
@@ -3348,17 +3348,55 @@ void tst_PartFile::createdDate_survivesReload()
     pf.setFileHash(hash);
     QVERIFY(pf.createPartFile(tempDir));
     pf.savePartFile();
+    BackgroundFileWriter::instance().flush();
+    const qint64 added = pf.createdDate();
 
-    const QDateTime born = QDateTime::currentDateTimeUtc().addDays(-3);
     QFile part(pf.partDataPath());
     QVERIFY(part.open(QIODevice::ReadWrite));
-    if (!part.setFileTime(born, QFileDevice::FileBirthTime))
-        QSKIP("this file system keeps no settable birth time");
+    QVERIFY(part.setFileTime(QDateTime::currentDateTimeUtc().addDays(-3), QFileDevice::FileModificationTime));
     part.close();
 
     PartFile loaded;
     QCOMPARE(loaded.loadPartFile(tempDir, pf.partMetFileName()), PartFileLoadResult::LoadSuccess);
-    QCOMPARE(qint64(loaded.createdDate()), born.toSecsSinceEpoch());
+    QCOMPARE(qint64(loaded.createdDate()), added);
+}
+
+// A .part.met without FT_ADDEDON: birth time or last write, the earlier; without a birth
+// time (Docker / NAS mounts) the last write, never the time of the load.
+void tst_PartFile::createdDate_withoutTag()
+{
+    const QString tempDir = m_tempDir.path() + QStringLiteral("/created_untagged");
+    QDir().mkpath(tempDir);
+
+    PartFile pf;
+    pf.setFileName(QStringLiteral("untagged.bin"));
+    pf.setFileSize(PARTSIZE + 100);
+    uint8 hash[16];
+    std::memset(hash, 0x5E, sizeof(hash));
+    pf.setFileHash(hash);
+    QVERIFY(pf.createPartFile(tempDir));
+    pf.savePartFile();
+    BackgroundFileWriter::instance().flush();
+
+    PartMetPreload pre = PartMetPreload::read(tempDir + u'/' + pf.partMetFileName());
+    QVERIFY(pre.met.has_value());
+    // rename the tag to an unknown id: uint32 type with the short-name bit, then the id
+    const qsizetype at = pre.met->indexOf(QByteArray("\x83\x9C", 2));
+    QVERIFY(at >= 0);
+    (*pre.met)[at + 1] = char(0x9F);
+
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const auto loadedDate = [&](const QDateTime& born, const QDateTime& written) {
+        pre.partBorn = born;
+        pre.partMtime = written.toSecsSinceEpoch();
+        PartFile loaded;
+        if (loaded.loadPartFile(tempDir, pf.partMetFileName(), nullptr, &pre) != PartFileLoadResult::LoadSuccess)
+            return qint64{-1};
+        return qint64(loaded.createdDate());
+    };
+    QCOMPARE(loadedDate({}, now.addDays(-3)), now.addDays(-3).toSecsSinceEpoch());
+    QCOMPARE(loadedDate(now.addDays(-5), now.addDays(-3)), now.addDays(-5).toSecsSinceEpoch());
+    QCOMPARE(loadedDate(now, now.addDays(-3)), now.addDays(-3).toSecsSinceEpoch());
 }
 
 // MFC WritePartStatus asks IsCompleteBD: a part still in the write buffer is not

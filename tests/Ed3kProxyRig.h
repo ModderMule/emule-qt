@@ -6,6 +6,7 @@
 /// resolvers are the test's: a fake hoster, or the real sidecar. Kad is the real one: the proxy's
 /// PROXY record and the file lookups go through the hub, nothing is handed over.
 
+#include "TestPorts.h"
 #include "Ed3kCredit.h"
 #include "Ed3kHosterJoin.h"
 #include "Ed3kProxy.h"
@@ -192,7 +193,7 @@ inline Ed3kSettings rigSettings(const QString& dir, const QString& ledger = {}, 
 {
     Ed3kSettings s;
     s.configDir = dir;
-    s.udpPort = port;
+    s.udpPort = port ? port : eMule::testing::freePort();   // some start again on it
     s.bindAddress = QHostAddress::LocalHost;
     s.network = QStringLiteral("ed3k test");
     s.forceOpen = true;

@@ -836,6 +836,9 @@ if(EMULE_ED3K)
     # eMule shared files over ed3k: a fake share list, two nodes on loopback
     emule_add_test(tst_Ed3kShared FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     set_tests_properties(tst_Ed3kShared PROPERTIES TIMEOUT 180)
+    # browsing shared files (browse.md): who may, what is shown, another node's list as a tab
+    emule_add_test(tst_Ed3kBrowse FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
+    set_tests_properties(tst_Ed3kBrowse PROPERTIES TIMEOUT 120)
     # eD2K compat (§14.2, §14.4): an eD2K part file fed from ed3k, pair trust, hinted sources
     emule_add_test(tst_Ed3kEd2kJoin FOLDER "Ed3k" LIBRARIES eMule::Ed3k)
     set_tests_properties(tst_Ed3kEd2kJoin PROPERTIES TIMEOUT 300)
@@ -1378,6 +1381,7 @@ target_link_libraries(tst_CategoryFilterProxy PRIVATE
 # select its neighbour (issue #253). Real ClientListModel, no panel.
 emule_add_test(tst_ClientSelection FOLDER "Gui"
     SOURCES tst_ClientSelection.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ViewNavigation.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/controls/ClientListModel.cpp"

@@ -156,6 +156,9 @@
     <ClCompile Include="client\DeadSourceList.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="files\SharedFileUpgrade.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="files\KadPublishStore.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -1074,6 +1077,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="server\ServerFailure.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="files\SharedFileUpgrade.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="files\KadPublishStore.h">

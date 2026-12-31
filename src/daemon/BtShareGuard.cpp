@@ -23,6 +23,16 @@ bool settled(bt::BtState state)
 
 } // namespace
 
+void BtShareGuard::setFiles(const QString& id, const QStringList& paths)
+{
+    std::vector<std::size_t> hashes;
+    hashes.reserve(std::size_t(paths.size()));
+    for (const QString& p : paths)
+        hashes.push_back(qHash(SharedFileList::pathKey(p)));
+    std::ranges::sort(hashes);
+    m_files.insert(id, std::move(hashes));
+}
+
 BtShareGuard::Change BtShareGuard::update(const QString& id, const std::optional<bt::BtTorrentRow>& row,
                                           const FilesFn& files)
 {
@@ -157,19 +167,20 @@ bool BtShareGuard::blocks(const QString& filePath) const
         return false;
     const QString key = SharedFileList::pathKey(filePath);
     const auto under = [&key](const QString& k) { return isUnder(key, k); };
-    for (const Entry& e : m_entries)
-        if (!e.complete.contains(key) && std::ranges::any_of(e.keys, under))
+    for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it)
+        if (!it->complete.contains(key) && std::ranges::any_of(it->keys, under) && !isAnothers(it.key(), key))
             return true;
     if (m_mode == BtShareMode::All)
         return false;
     // blocked only when every torrent over it is: one the mode allows shares it anyway
     bool blocked = false;
-    for (const Root& r : m_roots) {
-        if (!under(r.key))
+    for (auto it = m_roots.cbegin(); it != m_roots.cend(); ++it) {
+        if (!under(it->key))
             continue;
-        if (!rootBlocked(r))
-            return false;
-        blocked = true;
+        if (rootBlocked(*it))
+            blocked = true;
+        else if (hasFile(it.key(), key).value_or(true))
+            return false;   // not just next to it in one folder
     }
     return blocked;
 }
@@ -194,6 +205,24 @@ bool BtShareGuard::rootBlocked(const Root& r) const
 bool BtShareGuard::overlapsBlocked(const QString& key) const
 {
     return std::ranges::any_of(m_roots, [&](const Root& r) { return rootBlocked(r) && (isUnder(r.key, key) || isUnder(key, r.key)); });
+}
+
+std::optional<bool> BtShareGuard::hasFile(const QString& id, const QString& key) const
+{
+    const auto it = m_files.constFind(id);
+    if (it == m_files.constEnd())
+        return std::nullopt;
+    return std::ranges::binary_search(*it, std::size_t(qHash(key)));
+}
+
+bool BtShareGuard::isAnothers(const QString& id, const QString& key) const
+{
+    if (hasFile(id, key).value_or(true))
+        return false;
+    for (auto it = m_files.cbegin(); it != m_files.cend(); ++it)
+        if (it.key() != id && hasFile(it.key(), key).value_or(false))
+            return true;
+    return false;
 }
 
 bool BtShareGuard::isUnder(const QString& key, const QString& root)

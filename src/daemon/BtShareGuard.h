@@ -8,8 +8,8 @@
 /// done, only its files left incomplete (skipped ones). An unfinished torrent's complete
 /// files are let through one by one (fileDone). Fed by the session's signals.
 /// btShareMode (#177): Off keeps every torrent's content out, finished or not; Public
-/// keeps private tracker (ALT) and I2P torrents out, unless an allowed torrent covers the
-/// same files. Fed from the resume data while BitTorrent is off.
+/// keeps private tracker (ALT) and I2P torrents out, unless an allowed torrent has the
+/// same file. Fed from the resume data while BitTorrent is off.
 
 #ifdef EMULE_HAVE_BITTORRENT
 
@@ -20,8 +20,10 @@
 #include <QString>
 #include <QStringList>
 
+#include <cstddef>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace eMule {
 
@@ -49,6 +51,9 @@ public:
         QStringList completed;
     };
 
+    /// Every file of torrent @p id, absolute: tells torrents in one folder apart. Before update()
+    /// when they changed. Not called: the torrent counts for its whole folder.
+    void setFiles(const QString& id, const QStringList& paths);
     /// The torrent as it is now; nullopt = removed (its blocks stay for the session).
     Change update(const QString& id, const std::optional<bt::BtTorrentRow>& row, const FilesFn& files);
     /// File @p path of unfinished torrent @p id is complete and on disk (BtSession::fileCompleted).
@@ -78,9 +83,14 @@ private:
     [[nodiscard]] bool rootBlocked(const Root& r) const;
     /// a blocked root is @p key, above or below it
     [[nodiscard]] bool overlapsBlocked(const QString& key) const;
+    /// nullopt: its files are not known
+    [[nodiscard]] std::optional<bool> hasFile(const QString& id, const QString& key) const;
+    /// not a file of @p id but of another torrent
+    [[nodiscard]] bool isAnothers(const QString& id, const QString& key) const;
     [[nodiscard]] static bool isUnder(const QString& key, const QString& root);
     /// each torrent's root, kept after removal for the session
     QHash<QString, Root> m_roots;
+    QHash<QString, std::vector<std::size_t>> m_files;   ///< sorted hashes of the pathKeys, kept as m_roots
     BtShareMode m_mode = BtShareMode::All;
 };
 

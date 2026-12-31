@@ -960,16 +960,16 @@ void DownloadListModel::setSources(const QString& hash, std::vector<SourceRow> i
 
         const QModelIndex parentIdx = indexAt(i);
 
-        // Incremental update keyed by userHash — preserves selection & scroll.
+        // Incremental update keyed by rowKey() — preserves selection & scroll.
 
-        // 1. Build lookup of incoming sources by userHash
-        QHash<QString, size_t> incomingByHash;
-        incomingByHash.reserve(static_cast<qsizetype>(incoming.size()));
+        // 1. Build lookup of incoming sources; not by userHash, unknown ones are all zero (#370)
+        QHash<QString, size_t> incomingByKey;
+        incomingByKey.reserve(static_cast<qsizetype>(incoming.size()));
         for (size_t j = 0; j < incoming.size(); ++j)
-            incomingByHash.insert(incoming[j].userHash, j);
+            incomingByKey.insert(incoming[j].rowKey(), j);
 
         // 2. Remove departed sources, bottom-up and a run at a time
-        const auto left = [&](int j) { return !incomingByHash.contains(dl.sources[static_cast<size_t>(j)].userHash); };
+        const auto left = [&](int j) { return !incomingByKey.contains(dl.sources[static_cast<size_t>(j)].rowKey()); };
         for (int last = static_cast<int>(dl.sources.size()) - 1; last >= 0; --last) {
             if (!left(last))
                 continue;
@@ -984,12 +984,13 @@ void DownloadListModel::setSources(const QString& hash, std::vector<SourceRow> i
 
         // 3. Update surviving sources in-place
         ChangedRows changed;
-        QSet<QString> existingHashes;
-        existingHashes.reserve(static_cast<qsizetype>(dl.sources.size()));
+        QSet<QString> existingKeys;
+        existingKeys.reserve(static_cast<qsizetype>(dl.sources.size()));
         for (size_t j = 0; j < dl.sources.size(); ++j) {
-            existingHashes.insert(dl.sources[j].userHash);
-            const auto it = incomingByHash.constFind(dl.sources[j].userHash);
-            if (it == incomingByHash.cend() || dl.sources[j] == incoming[it.value()])
+            const QString key = dl.sources[j].rowKey();
+            existingKeys.insert(key);
+            const auto it = incomingByKey.constFind(key);
+            if (it == incomingByKey.cend() || dl.sources[j] == incoming[it.value()])
                 continue;
             dl.sources[j] = std::move(incoming[it.value()]);
             changed.add(static_cast<int>(j));
@@ -1001,7 +1002,7 @@ void DownloadListModel::setSources(const QString& hash, std::vector<SourceRow> i
         // 4. Append new sources in one batch
         std::vector<SourceRow> toInsert;
         for (auto& src : incoming) {
-            if (!src.userHash.isEmpty() && !existingHashes.contains(src.userHash))
+            if (!src.userHash.isEmpty() && !existingKeys.contains(src.rowKey()))
                 toInsert.push_back(std::move(src));
         }
         if (!toInsert.empty()) {

@@ -60,7 +60,7 @@ class I2pRouter;
 
 namespace usenet { class UsenetSession; }
 namespace bt { class BtSession; class BtWatchFolder; struct BtSavedTorrent; struct BtSettings; }
-namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kAliasHelpers; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kMediaServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kFolderLinks; class Ed3kFolderLookup; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; class Ed3kHosterUpload; }
+namespace ed3k { class Ed3kSession; class Ed3kUsenetJoin; class UsenetJoinQueue; class Ed3kTorrentJoin; class Ed3kEd2kJoin; class Ed3kCandidates; class Ed3kAliasHelpers; class Ed3kShared; class Ed3kPowerShare; class SharedFileSource; class Ed3kFriends; class Ed3kBrowse; class Ed3kRooms; class Ed3kRoomDirectory; class Ed3kBootstrap; class Ed3kNames; class Ed3kSiteServer; class Ed3kMediaServer; class Ed3kCredit; class Ed3kUploads; class Ed3kFilters; class Ed3kChain; class Ed3kHosterJoin; class Ed3kProxy; class Ed3kProxyBuyer; class Ed3kLinkGrabber; class Ed3kFolderLinks; class Ed3kFolderLookup; class Ed3kHosterCatalog; class Ed3kJdResolver; class Ed3kJavaRuntime; class Ed3kFfmpegTool; class Ed3kResolverUpdater; class Ed3kDownloads; class Ed3kSearch; class Ed3kSets; class Ed3kLive; class Ed3kLiveBroadcast; class Ed3kPaid; class Ed3kPaidSeller; class Ed3kOwnSets; class Ed3kArchiveContents; class Ed3kHosterUpload; }
 namespace indexer { class IndexerFeedList; class IndexerSearchList; }
 
 class DaemonApp : public QObject {
@@ -326,6 +326,8 @@ private:
     std::unique_ptr<ed3k::Ed3kShared> m_ed3kShared;
     /// ed3k friends and chat (Ed3kFriendsBridge); dies before the session
     std::unique_ptr<ed3k::Ed3kFriends> m_ed3kFriends;
+    /// browsing shared files over ed3k, both ways; dies before the friends and the shared files
+    std::unique_ptr<ed3k::Ed3kBrowse> m_ed3kBrowse;
     /// ed3k rooms (Ed3kRoomsBridge); dies before the session
     std::unique_ptr<ed3k::Ed3kRooms> m_ed3kRooms;
     /// rooms found, own listings; dies before the rooms
@@ -408,6 +410,8 @@ private:
 #endif
     /// The ed3k chat options from the eD2K "Messages and Comments" prefs
     void applyEd3kChatOptions();
+    /// ed3kBrowseAccess, ed3kBrowseAnon
+    void applyEd3kBrowseOptions();
 #ifdef EMULE_HAVE_BITTORRENT
     /// the torrent join (torrent-join.md Part C): needs both sessions; dies before them
     std::unique_ptr<ed3k::Ed3kTorrentJoin> m_torrentJoin;
