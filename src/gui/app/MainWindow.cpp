@@ -24,6 +24,7 @@
 #include "dialogs/SkinBrowserDialog.h"
 #include "dialogs/NetworkInfoDialog.h"
 #include "utils/AsyncMessageBox.h"
+#include "utils/FileDialogs.h"
 #include "utils/RichTextCopy.h"
 #include "dialogs/ImportDownloadsDialog.h"
 #include "dialogs/IPFilterDialog.h"
@@ -106,7 +107,6 @@
 #include <QTimer>
 #include <QCursor>
 #include <QDir>
-#include <QFileDialog>
 #include <QFont>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -2186,7 +2186,8 @@ void MainWindow::onBackupConfig()
     }
     // on the core's disk: a remote core gets its folder tree
     const QString dir = FolderPickerDialog::getExistingDirectory(
-        this, m_ipc, tr("Backup Config: folder for the backup"), QDir::homePath());
+        this, m_ipc, QStringLiteral("backupConfig"), tr("Backup Config: folder for the backup"), {},
+        QDir::homePath());
     if (!dir.isEmpty())
         requestConfigBackup(dir, false);
 }
@@ -2588,10 +2589,9 @@ void MainWindow::onToolbarContextMenu(const QPoint& pos)
     auto* skinsMenu = menu.addMenu(tr("Toolbar Skins"));
 
     skinsMenu->addAction(tr("Select Toolbar Bitmap..."), this, [this]() {
-        const QString path = QFileDialog::getOpenFileName(
-            this, tr("Select Toolbar Bitmap"),
-            skinsDir(),
-            tr("Images (*.bmp *.png *.jpg);;All Files (*)"));
+        const QString path = FileDialogs::openFile(
+            this, QStringLiteral("toolbarBitmap"), tr("Select Toolbar Bitmap"),
+            tr("Images (*.bmp *.png *.jpg);;All Files (*)"), {}, skinsDir());
         if (path.isEmpty())
             return;
         theUiState.setToolbarSkinPath(path);
@@ -2600,8 +2600,8 @@ void MainWindow::onToolbarContextMenu(const QPoint& pos)
     });
 
     skinsMenu->addAction(tr("Select Toolbar Bitmap Directory..."), this, [this]() {
-        const QString dir = QFileDialog::getExistingDirectory(
-            this, tr("Select Toolbar Bitmap Directory"));
+        const QString dir = FileDialogs::folder(
+            this, QStringLiteral("toolbarBitmapFolder"), tr("Select Toolbar Bitmap Directory"));
         if (dir.isEmpty())
             return;
         // Look for first BMP/PNG in directory
@@ -2655,17 +2655,15 @@ void MainWindow::onToolbarContextMenu(const QPoint& pos)
     profilesMenu->menuAction()->setVisible(thePrefs.showExtControls());   // advanced mode only
 
     profilesMenu->addAction(tr("Select Skin File..."), this, [this]() {
-        const QString path = QFileDialog::getOpenFileName(
-            this, tr("Select Skin Profile"),
-            skinsDir(),
-            tr("Skin Files (*.eMuleSkin.ini);;All Files (*)"));
+        const QString path = FileDialogs::openFile(
+            this, QStringLiteral("skinProfile"), tr("Select Skin Profile"),
+            tr("Skin Files (*.eMuleSkin.ini);;All Files (*)"), {}, skinsDir());
         if (!path.isEmpty())
             applySkinProfile(path);
     });
 
     profilesMenu->addAction(tr("Select Skin Directory..."), this, [this]() {
-        const QString dir = QFileDialog::getExistingDirectory(
-            this, tr("Select Skin Directory"));
+        const QString dir = FileDialogs::folder(this, QStringLiteral("skinProfileFolder"), tr("Select Skin Directory"));
         if (dir.isEmpty())
             return;
         QDir d(dir);

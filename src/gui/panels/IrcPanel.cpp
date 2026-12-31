@@ -27,6 +27,7 @@
 #include "utils/Smileys.h"
 #include "utils/TextLinks.h"
 #include "app/SkinIcons.h"
+#include "panels/Ed3kRoomList.h"
 
 #include <QApplication>
 #include <QAudioOutput>
@@ -391,6 +392,8 @@ void IrcPanel::onTabContextMenu(const QPoint& pos)
     mute->setChecked(muted);
     mute->setToolTip(tr("New messages only turn the tab blue: no \"!\" on the toolbar, no alert or sound"));
     menu.setToolTipsVisible(true);
+    QAction* nick = room.isEmpty() ? nullptr
+                                   : menu.addAction(Ed3kRoomList::actionIcon(Ed3kRoomList::Action::ChangeNick), tr("Change nick..."));
     menu.addSeparator();
     QAction* close = menu.addAction(tr("Close"));
     QAction* picked = menu.exec(bar->mapToGlobal(pos));
@@ -399,6 +402,8 @@ void IrcPanel::onTabContextMenu(const QPoint& pos)
             setIrcChannelMuted(key, !muted);
         else
             setEd3kRoomMuted(room, !muted);
+    } else if (nick && picked == nick) {
+        onEd3kRoomAction(int(Ed3kRoomList::Action::ChangeNick), room);
     } else if (picked == close) {
         closeChannel(key);
     }

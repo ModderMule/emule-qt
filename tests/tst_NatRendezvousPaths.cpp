@@ -2,6 +2,7 @@
 /// @brief Wire formats of the Lugdunum, eNode-go PR_NAT and Kad buddy rendezvous paths.
 
 #include "NatTestEnv.h"
+#include "ServerCryptHelper.h"
 #include "TestHelpers.h"
 
 #include "app/AppContext.h"
@@ -25,6 +26,7 @@
 using namespace eMule;
 using namespace eMule::natt;
 using namespace eMule::natt::test;
+using eMule::testing::encryptForServer;
 
 namespace {
 
@@ -70,29 +72,6 @@ QByteArray serverDatagram(uint8 opcode, const QByteArray& payload)
     b.append(char(opcode));
     b.append(payload);
     return b;
-}
-
-/// Server->client obfuscated frame (magic 0xA5), as tst_EncryptedDatagram builds it.
-QByteArray encryptForServer(const QByteArray& plain, uint32 baseKey)
-{
-    constexpr uint8  kMagicServerClient = 0xA5;
-    constexpr uint32 kSyncServer        = 0x13EF24D5u;
-    const uint16 randomKeyPart = getRandomUInt16();
-    uint8 keyData[7];
-    pokeUInt32(keyData, baseKey);
-    keyData[4] = kMagicServerClient;
-    pokeUInt16(&keyData[5], randomKeyPart);
-    MD5Hasher md5(keyData, sizeof keyData);
-    RC4Key key = rc4CreateKey({md5.getRawHash(), 16}, true);
-    QByteArray frame(3 + 4 + 1 + plain.size(), '\0');
-    auto* buf = reinterpret_cast<uint8*>(frame.data());
-    buf[0] = 0x01;
-    pokeUInt16(&buf[1], randomKeyPart);
-    pokeUInt32(&buf[3], kSyncServer);
-    buf[7] = 0;
-    std::memcpy(&buf[8], plain.constData(), size_t(plain.size()));
-    rc4Crypt(&buf[3], uint32(4 + 1 + plain.size()), key);
-    return frame;
 }
 
 QByteArray natPayload(std::initializer_list<QByteArray> parts)
@@ -192,6 +171,13 @@ private slots:
     void foreign_hashlessSourceFailsOnce();
     void foreign_requesterDialsTcpAtOnce();
     void foreign_target_waitsToBeDialled();
+    // ... over IPv6 (ed2k-server#70)
+    void foreign6_requestWhileThePunchRuns();
+    void foreign6_requestWithoutIPv4Answer();
+    void foreign6_onlyWhenItCanHelp();
+    void foreign6_answerRedialsQuic();
+    void foreign6_answerChecked();
+    void foreign_deadPunchTriesKadBuddy();
 
     // Kad buddy
     void kad_requestEnvelopeAndPunches();
@@ -2550,6 +2536,223 @@ void tst_NatRendezvousPaths::failure_servedNodeSendsFrame()
         QCOMPARE(frames[0].payload, failureFrame(f.env->hash, FailReason::Refused));
         QVERIFY(!frames[0].encrypted);                  // its opts take no obfuscation
     }
+}
+
+// ---------------------------------------------------------------------------
+// Foreign callback over IPv6 (ed2k-server#70)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+const Endpoint kForeign6(Address::fromString(QStringLiteral("2a00:1450:4001:803::53")), 4675);
+constexpr uint32 kForeignKey6 = 0x66666666;
+const Endpoint kPeer6(Address::fromString(QStringLiteral("2a00:1450:4001:801::7")), 31006);
+
+std::vector<SentUdp> requests6(const HubFixture& f)
+{
+    auto out = f.env->udpWith(OP_EDONKEYPROT, OP_NAT_CALLBACKREQUEST);
+    std::erase_if(out, [](const SentUdp& u) { return !u.to.address().isIPv6(); });
+    return out;
+}
+
+/// The 0xA7 over IPv4, from the server we asked.
+bool answer4(HubFixture& f)
+{
+    const QByteArray enc = encryptForServer(
+        serverDatagram(OP_NAT_CALLBACKREQUESTED_UDP, notice(kPeerIP, kPeerUdp, 77, CONNECT_OPT_CRYPT_SUPPORTED)),
+        kForeignKey);
+    return f.hub->handleServerDatagram(Endpoint(kForeignIP, kForeignObf), bytes(enc), enc.size());
+}
+
+/// The 45-byte one over IPv6: <0 4><0 2><id 4><crypt 1><hash 16><ip6 16><udp6 2>.
+bool answer6(HubFixture& f, const Endpoint& target = kPeer6, uint8 hashFill = 0x5A, uint32 id = 77,
+             const Endpoint& from = kForeign6, uint32 key = kForeignKey6)
+{
+    Hash16 h{};
+    h.fill(hashFill);
+    QByteArray body = notice(Address(), 0, id, CONNECT_OPT_CRYPT_SUPPORTED, &h);
+    body.append(reinterpret_cast<const char*>(target.address().ipv6Bytes().data()), 16);
+    char port[2];
+    pokeUInt16(port, target.port());
+    body.append(port, 2);
+    const QByteArray enc = encryptForServer(serverDatagram(OP_NAT_CALLBACKREQUESTED_UDP, body), key);
+    return f.hub->handleServerDatagram(from, bytes(enc), enc.size());
+}
+
+/// An attempt for peerOnForeign(77) whose server also takes the request over IPv6.
+void startForeign6(HubFixture& f)
+{
+    logInLugdunum(f);
+    f.env->quic = true;
+    f.env->foreignReady(kForeignIP, kForeignPort, kForeignKey, kForeignObf);
+    f.env->foreignIPv6 = ForeignServerIPv6{kForeign6, kForeignKey6};
+    QVERIFY(f.hub->start(peerOnForeign(77)));
+}
+
+} // namespace
+
+void tst_NatRendezvousPaths::foreign6_requestWhileThePunchRuns()
+{
+    HubFixture f;
+    startForeign6(f);
+    f.advance(1000);
+    QVERIFY(f.env->foreignIPv6Prepares > 0);          // the key is asked for ahead of time
+    QVERIFY(answer4(f));                              // Punching, but nothing comes through
+    f.advance(4000);
+    QVERIFY(requests6(f).empty());
+    f.advance(1000);                                  // 6 s after the first 0xA6
+    auto req = requests6(f);
+    QCOMPARE(req.size(), size_t{1});
+    QCOMPARE(req[0].to, kForeign6);
+    QCOMPARE(req[0].serverKey, kForeignKey6);
+    // the same bytes as over IPv4
+    QCOMPARE(req[0].payload, f.env->udpWith(OP_EDONKEYPROT, OP_NAT_CALLBACKREQUEST).front().payload);
+    QCOMPARE(req[0].payload.size(), qsizetype{25});
+    // again every 5 s, 3 in all
+    for (int i = 0; i < 5; ++i)
+        f.advance(LugdunumNatPath::kRepeatMs);
+    QCOMPARE(requests6(f).size(), size_t{ForeignCallbackPath::kMaxForeignRequests});
+}
+
+void tst_NatRendezvousPaths::foreign6_requestWithoutIPv4Answer()
+{
+    HubFixture f;
+    startForeign6(f);
+    f.advance(ForeignCallbackPath::kIPv6DelayMs);
+    QCOMPARE(requests6(f).size(), size_t{1});
+    QVERIFY(answer6(f));
+    const Attempt* a = f.hub->attempts().front();
+    QCOMPARE(a->state, Attempt::State::Punching);
+    QCOMPARE(a->peerUdp6, kPeer6);
+    f.advance(1000);
+    f.advance(1000);
+    QCOMPARE(f.env->quicDials.size(), size_t{1});
+    QCOMPARE(f.env->quicDials[0].second, kPeer6);
+    f.advance(LugdunumNatPath::kRepeatMs);
+    QCOMPARE(requests6(f).size(), size_t{1});         // answered: not repeated
+}
+
+void tst_NatRendezvousPaths::foreign6_onlyWhenItCanHelp()
+{
+    const auto count = [](auto&& prepare) {
+        HubFixture f;
+        startForeign6(f);
+        prepare(f);
+        for (int i = 0; i < 10; ++i)
+            f.advance(1000);
+        return requests6(f).size();
+    };
+    QVERIFY(count([](HubFixture&) {}) > 0);
+    QCOMPARE(count([](HubFixture& f) { f.env->foreignIPv6.reset(); }), size_t{0});    // not offered, or no key
+    QCOMPARE(count([](HubFixture& f) { f.env->isFirewalled = false; }), size_t{0});   // HighID: IPv4 alone
+    QCOMPARE(count([](HubFixture& f) { f.env->publicIPv6 = {}; }), size_t{0});
+    QCOMPARE(count([](HubFixture& f) { f.env->isProxied = true; }), size_t{0});
+    QCOMPARE(count([](HubFixture& f) { f.env->connected = true; }), size_t{0});
+    // the peer's handoff came: the IPv4 punch works
+    QCOMPARE(count([](HubFixture& f) {
+        QVERIFY(answer4(f));
+        const QByteArray h = handoff(peerOnForeign(77).hash, 77, 4662, {}, true, 1);
+        f.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(h), uint32(h.size()), Endpoint(kPeerIP, kPeerUdp), true);
+    }), size_t{0});
+}
+
+void tst_NatRendezvousPaths::foreign6_answerRedialsQuic()
+{
+    HubFixture f;
+    startForeign6(f);
+    QVERIFY(answer4(f));
+    for (int i = 0; i < 6; ++i)
+        f.advance(1000);
+    QCOMPARE(f.env->quicDials.size(), size_t{1});     // the dead IPv4 dial went first
+    QCOMPARE(f.env->quicDials[0].second, Endpoint(kPeerIP, kPeerUdp));
+    QCOMPARE(requests6(f).size(), size_t{1});
+
+    f.env->udp.clear();
+    QVERIFY(answer6(f));
+    const Attempt* a = f.hub->attempts().front();
+    QCOMPARE(a->peerUdp, Endpoint(kPeerIP, kPeerUdp));
+    QCOMPARE(a->peerUdp6, kPeer6);
+    QCOMPARE(a->punchUntilMs, f.env->clock + NatRendezvous::kPunchWindowMs);
+    QVERIFY(std::ranges::any_of(f.env->udpWith(OP_EMULEPROT, OP_HOLEPUNCH),
+                                [](const SentUdp& u) { return u.to == kPeer6; }));
+    f.advance(1000);
+    f.advance(1000);
+    QCOMPARE(f.env->quicDials.size(), size_t{2});
+    QCOMPARE(f.env->quicDials[1].second, kPeer6);
+    // a repeated answer dials no third time
+    QVERIFY(answer6(f));
+    f.advance(1000);
+    f.advance(1000);
+    QCOMPARE(f.env->quicDials.size(), size_t{2});
+}
+
+void tst_NatRendezvousPaths::foreign6_answerChecked()
+{
+    HubFixture f;
+    startForeign6(f);
+    QVERIFY(answer4(f));
+    QVERIFY(!answer6(f));                             // not asked there yet
+    for (int i = 0; i < 6; ++i)
+        f.advance(1000);
+    const Attempt* a = f.hub->attempts().front();
+    const Endpoint stranger(Address::fromString(QStringLiteral("2a00:1450:4001:803::99")), kForeign6.port());
+    QVERIFY(!answer6(f, kPeer6, 0x5A, 77, stranger));
+    QVERIFY(!answer6(f, kPeer6, 0x5A, 77, kForeign6, kForeignKey));   // the IPv4 key
+    answer6(f, kPeer6, 0x5A, 79);                     // another target
+    answer6(f, kPeer6, 0x77);                         // the LowID is another client's now
+    answer6(f, Endpoint(kPeer6.address(), 0));
+    f.env->banned.insert(kPeer6.address().toString());
+    answer6(f);
+    // none of them touched the attempt, IPv4 goes on
+    QCOMPARE(a->peerUdp6.port(), uint16{0});
+    QVERIFY(!a->finished);
+    f.env->banned.clear();
+    answer6(f);
+    QCOMPARE(a->peerUdp6, kPeer6);
+}
+
+void tst_NatRendezvousPaths::foreign_deadPunchTriesKadBuddy()
+{
+    const auto run = [](bool handoffSeen, bool buddy) {
+        HubFixture f;
+        logInLugdunum(f);
+        f.env->quic = true;
+        f.env->isKadConnected = true;
+        f.env->publicIPv4 = kOurIP.toNetworkUint32();
+        f.env->foreignReady(kForeignIP, kForeignPort, kForeignKey, kForeignObf);
+        PeerInfo peer = peerOnForeign(77);
+        if (buddy) {
+            peer.buddyValid = true;
+            peer.buddyEndpoint = Endpoint(kBuddyIP, kBuddyPort);
+            peer.buddyID.fill(0xB0);
+        }
+        peer.kadEndpoint = Endpoint(kPeerIP, kPeerUdp);
+        QVERIFY(f.hub->start(peer));
+        QVERIFY(answer4(f));
+        if (handoffSeen) {
+            const QByteArray h = handoff(peer.hash, 77, 4662, {}, true, 1);
+            f.hub->handleFrame(OP_NATT_FRAME_IPV6HANDOFF, bytes(h), uint32(h.size()), Endpoint(kPeerIP, kPeerUdp), true);
+        }
+        for (uint64 ms = 0; ms < NatRendezvous::kAttemptTimeoutMs; ms += 1000)
+            f.advance(1000);
+        const bool next = buddy && !handoffSeen;
+        QCOMPARE(f.env->udpWith(OP_EMULEPROT, OP_REASKCALLBACKUDP).size(), size_t{next ? 1u : 0u});
+        QCOMPARE(f.hub->hasFailed(peer), !next);
+        if (!next)
+            return;
+        const Attempt* a = f.hub->attempts().front();
+        QCOMPARE(a->path, PathKind::KadBuddy);
+        QCOMPARE(a->state, Attempt::State::Requested);
+        QCOMPARE(a->peerUdp.port(), uint16{0});
+        QVERIFY(!a->quicDialed);
+        // that one gets nowhere either: now the source is given up
+        for (uint64 ms = 0; ms < NatRendezvous::kAttemptTimeoutMs; ms += 1000)
+            f.advance(1000);
+        QVERIFY(f.hub->hasFailed(peer));
+    };
+    run(false, true);
+    run(false, false);
+    run(true, true);      // the punch works: another introduction changes nothing
 }
 
 QTEST_GUILESS_MAIN(tst_NatRendezvousPaths)

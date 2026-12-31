@@ -28,6 +28,7 @@
 #include "media/PreviewApps.h"
 #include "prefs/Preferences.h"
 #include "utils/Clipboard.h"
+#include "utils/FileDialogs.h"
 #include "utils/FileMissingNotice.h"
 #include "utils/CountryFlags.h"
 #include "utils/Ed3kFolderFile.h"
@@ -58,7 +59,6 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QHBoxLayout>
@@ -270,8 +270,8 @@ void TorrentPanel::promptAddTorrentFiles()
         QMessageBox::warning(this, tr("Add Torrent Files"), tr("Not connected to the eMule core."));
         return;
     }
-    const QStringList paths = QFileDialog::getOpenFileNames(
-        this, tr("Add Torrent Files"), QString(),
+    const QStringList paths = FileDialogs::openFiles(
+        this, QStringLiteral("torrentAdd"), tr("Add Torrent Files"),
         tr("Torrent files (*.torrent);;All files (*)"));
     promptAddTorrentPaths(paths);
 }
@@ -473,15 +473,7 @@ void TorrentPanel::setupUi()
             [this](int category, const QStringList& ids) { sendSetCategory(ids, category); });
     // drag the selection onto a category tab (MFC CTransferWnd::OnLvnBegindrag)
     m_view->setDragEnabled(true);
-    m_view->setDragDropMode(QAbstractItemView::DragOnly);
-    view->setDragPayload([this]() -> QMimeData* {
-        const QStringList ids = selectedIds();
-        if (ids.isEmpty())
-            return nullptr;
-        auto* mime = new QMimeData;
-        mime->setData(QLatin1String(CategoryTabBar::kDownloadsMime), ids.join(QLatin1Char('\n')).toUtf8());
-        return mime;
-    });
+    view->setDragPayload([this] { return CategoryTabBar::rowsMime(selectedIds()); });
 
     m_textFilter->setIgnoredColumns({TorrentListModel::ColNetworks});   // icons only
     m_textFilter->setHeader(m_view->header());
@@ -1032,24 +1024,20 @@ void TorrentPanel::onSaveTorrentFiles()
             picked.append({row->id, fileName(*row)});
     if (picked.isEmpty() || !IpcFeedback::requireConnection(m_ipc, tr("Save Torrent File")))
         return;
-    QString startDir = theUiState.metaFileSaveDir();   // shared with Search › Save Torrent File
-    if (startDir.isEmpty() || !QDir(startDir).exists())
-        startDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-
+    // "torrentSave" is shared with Search › Save Torrent File
     QList<std::pair<QString, QString>> targets;   // id, path
     if (picked.size() == 1) {
-        const QString path = QFileDialog::getSaveFileName(this, tr("Save Torrent File"),
-                                                          QDir(startDir).filePath(picked.first().second),
-                                                          tr("Torrent files (*.torrent)"));
+        const QString path = FileDialogs::saveFile(
+            this, QStringLiteral("torrentSave"), tr("Save Torrent File"), picked.first().second,
+            tr("Torrent files (*.torrent)"));
         if (path.isEmpty())
             return;
-        theUiState.setMetaFileSaveDir(QFileInfo(path).absolutePath());
         targets.append({picked.first().first, path});
     } else {
-        const QString dir = QFileDialog::getExistingDirectory(this, tr("Save Torrent Files To"), startDir);
+        const QString dir = FileDialogs::folder(this, QStringLiteral("torrentSave"), tr("Save Torrent Files To"), {},
+                                                QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
         if (dir.isEmpty())
             return;
-        theUiState.setMetaFileSaveDir(dir);
         for (const auto& [id, name] : picked)
             targets.append({id, QDir(dir).filePath(name)});
     }

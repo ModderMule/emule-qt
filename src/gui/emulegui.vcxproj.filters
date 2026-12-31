@@ -316,6 +316,9 @@
     <ClCompile Include="utils\ViewSelection.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\FocusMarker.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\SharedFilesFetch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -780,6 +783,9 @@
     <ClInclude Include="controls\NoNeighbourSelect.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="controls\RangeSelect.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="controls\SortableItems.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -976,6 +982,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\ViewSelection.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\FileDialogs.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\FocusMarker.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="utils\FileAssociation.h">

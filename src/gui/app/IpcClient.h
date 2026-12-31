@@ -125,6 +125,8 @@ public:
     void setAuthToken(const QString& token);
     /// The auth token sent on connect (empty for an unauthenticated local core).
     [[nodiscard]] QString authToken() const { return m_authToken; }
+    /// The core's token: the one we log in with, else what a core on this machine told us.
+    [[nodiscard]] QString coreToken() const { return m_authToken.isEmpty() ? m_toldToken : m_authToken; }
 
     /// Return the daemon host address as a string (hostname or IP).
     [[nodiscard]] QString daemonHost() const {
@@ -710,6 +712,7 @@ private:
     int64_t m_lastServerMsgId = 0;
     QString m_daemonToken;
     QString m_authToken;
+    QString m_toldToken;   ///< from HandshakeOk, local core only
     class KnownCores* m_knownCores = nullptr;
     /// Fingerprint presented by a core whose pin did not match; reconnects wait.
     QString m_pendingFingerprint;

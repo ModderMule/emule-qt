@@ -62,6 +62,8 @@ public:
     std::map<QString, ForeignServer> foreignServers;
     std::vector<QString> foreignProbes;               // foreignServer(..., probe) that pinged
     std::vector<QString> foreignKeyRefreshes;
+    std::optional<ForeignServerIPv6> foreignIPv6;     // foreignServerIPv6(), any server
+    int foreignIPv6Prepares = 0;
     bool dialUnlisted = true;
     std::set<QString> banned;
     bool connected = false;
@@ -152,6 +154,11 @@ public:
     void refreshForeignServerKey(const Address& addr, uint16 port) override
     {
         foreignKeyRefreshes.push_back(QStringLiteral("%1:%2").arg(addr.toString()).arg(port));
+    }
+    [[nodiscard]] std::optional<ForeignServerIPv6> foreignServerIPv6(const Address&, uint16, bool prepare) override
+    {
+        foreignIPv6Prepares += prepare ? 1 : 0;
+        return foreignIPv6;
     }
     /// A server that answered with flag 0x100000 (listed or probed).
     void foreignReady(const Address& addr, uint16 port, uint32 key, uint16 obfPort, bool listed = true)

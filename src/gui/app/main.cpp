@@ -78,6 +78,7 @@ static void unixSignalHandler(int)
 #include "utils/Appearance.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/ColumnTooltip.h"
+#include "utils/FocusMarker.h"
 #include "utils/SafeRemove.h"
 #include "utils/PreviewLauncher.h"
 #include "utils/MessageBoxButtonOrder.h"
@@ -1152,6 +1153,9 @@ int main(int argc, char* argv[])
     // Yes/No order of every message box per platform style guide, native or not
     eMule::MessageBoxButtonOrder messageBoxOrder;
     app.installEventFilter(&messageBoxOrder);
+
+    // The widget with the keyboard focus gets a frame
+    new eMule::FocusMarker(&app);
 
     // Number fields of every dialog wide enough for their text, one width per dialog
     eMule::SpinBoxWidth::DialogFilter spinBoxWidth;

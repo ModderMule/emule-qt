@@ -2371,7 +2371,7 @@ std::shared_ptr<WebServer::IncomingSend> WebServer::prepareIncomingSend(const In
     }
 
     auto file = std::make_shared<QFile>(abs);
-    if (!file->open(QIODevice::ReadOnly) || !file->seek(send->start))
+    if (!openReadShared(*file) || !file->seek(send->start))   // it can still be deleted
         return send;
     const qint64 length = send->end - send->start + 1;
     send->first = file->read(qMin(PrefetchFileDevice::kChunk, length));

@@ -464,8 +464,9 @@ private:
     /// size and date. false: not to be read (open failed or changed since the scan)
     bool openForHashing(QFile& file, const QString& directory, const QString& filename,
                         const FileStamp* scanned, bool* changedSinceScan);
-    /// createFromFile*: size or date moved during the read (still being written)
-    [[nodiscard]] bool changedWhileHashed() const;
+    /// createFromFile*: gone, or size or date moved during the read (still being written).
+    /// Closes @p file on Windows: read it to the end before.
+    [[nodiscard]] bool changedWhileHashed(QFile& file) const;
 
     void pruneKadNotes();  // drop expired entries, then cap to the newest N
 

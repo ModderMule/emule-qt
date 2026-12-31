@@ -10,6 +10,7 @@
 
 #include "app/IpcClient.h"
 #include "IpcMessage.h"
+#include "utils/FileDialogs.h"
 
 #include <QApplication>
 #include <QCborArray>
@@ -18,7 +19,6 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -300,8 +300,9 @@ void Ed3kFilterPage::openFile()
 {
     if (!m_ipc)
         return;
-    const QString path = QFileDialog::getOpenFileName(this, tr("Open filter list file"), QString(),
-                                                      tr("Filter lists (*.ed3kflt);;All files (*)"));
+    const QString path = FileDialogs::openFile(
+        this, QStringLiteral("ed3kFilterList"), tr("Open filter list file"),
+        tr("Filter lists (*.ed3kflt);;All files (*)"));
     if (path.isEmpty())
         return;
     QFile f(path);

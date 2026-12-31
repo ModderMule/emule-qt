@@ -5,12 +5,12 @@
 #include "controls/UsenetQueueModel.h"
 
 #include "utils/DialogSizing.h"
+#include "utils/FileDialogs.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QFileDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -105,8 +105,10 @@ PasteTextDialog::PasteTextDialog(const Chrome& chrome, QWidget* parent)
         pathRow->addWidget(m_savePath, 1);
         m_savePathBrowse = new QPushButton(tr("Browse…"), this);
         connect(m_savePathBrowse, &QPushButton::clicked, this, [this] {
-            const QString dir = QFileDialog::getExistingDirectory(this, tr("Save to"),
-                                                                  m_savePath->text());
+            const QString dir = FileDialogs::folder(
+                this,
+                QStringLiteral("saveTo") + QString::fromLatin1(metaObject()->className()).section(QStringLiteral("::"), -1),
+                tr("Save to"), m_savePath->text());
             if (!dir.isEmpty())
                 m_savePath->setText(QDir::toNativeSeparators(dir));
         });

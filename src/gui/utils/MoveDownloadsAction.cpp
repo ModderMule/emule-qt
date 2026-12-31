@@ -20,6 +20,23 @@
 
 namespace eMule::MoveDownloadsAction {
 
+namespace {
+
+/// One remembered folder per list: eD2K and ed3k share Transfers
+QString folderKey(Network network)
+{
+    switch (network) {
+    case Network::BitTorrent: return QStringLiteral("moveTorrents");
+    case Network::Usenet:     return QStringLiteral("moveUsenet");
+    case Network::Hoster:     return QStringLiteral("moveHoster");
+    case Network::Ed2k:
+    case Network::Ed3k:       break;
+    }
+    return QStringLiteral("moveTransfers");
+}
+
+} // namespace
+
 void run(QWidget* parent, IpcClient* ipc, QList<Group> groups, const QHash<QString, QString>& names,
          const QString& startDir, std::function<void()> refresh)
 {
@@ -33,7 +50,8 @@ void run(QWidget* parent, IpcClient* ipc, QList<Group> groups, const QHash<QStri
 
     // the core's disk: browsed over IPC when it runs on another host
     QString dir = FolderPickerDialog::getExistingDirectory(
-        parent, ipc, QCoreApplication::translate("MoveDownloadsAction", "Move %n download(s) to", nullptr, count),
+        parent, ipc, folderKey(groups.first().network),
+        QCoreApplication::translate("MoveDownloadsAction", "Move %n download(s) to", nullptr, count), {},
         startDir);
     dir = QDir::fromNativeSeparators(dir.trimmed());
     if (dir.isEmpty())

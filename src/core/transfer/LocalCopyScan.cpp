@@ -14,6 +14,7 @@
 #include "utils/ArgStr.h"
 #include "utils/HashReads.h"
 #include "utils/Log.h"
+#include "utils/PathUtils.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -139,7 +140,7 @@ LocalScanResult LocalCopyScan::scan(const QStringList& folders, const std::vecto
 std::optional<LocalCopyScan::Hashed> LocalCopyScan::hashFile(const QString& path, uint64 size, const std::atomic<bool>& cancel)
 {
     QFile file(path);
-    if (size == 0 || !file.open(QIODevice::ReadOnly) || uint64(file.size()) != size)
+    if (size == 0 || !openReadShared(file, /*sequential*/ true) || uint64(file.size()) != size)
         return std::nullopt;
     const QDateTime before = QFileInfo(path).lastModified();
     Hashed h;

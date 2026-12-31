@@ -6,10 +6,10 @@
 
 #include "IpcMessage.h"
 #include "utils/CompletionCommand.h"
+#include "utils/FileDialogs.h"
 
 #include <QCheckBox>
 #include <QDir>
-#include <QFileDialog>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -124,7 +124,8 @@ void AutomationPage::appendTo(Ipc::IpcMessage& req) const
 
 void AutomationPage::browse()
 {
-    const QString path = QFileDialog::getOpenFileName(this, tr("Select Program or Script"));
+    const QString path = FileDialogs::openFile(
+        this, QStringLiteral("completionProgram"), tr("Select Program or Script"));
     if (path.isEmpty())
         return;
     // the program changes, its arguments stay

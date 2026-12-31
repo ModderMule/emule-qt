@@ -376,6 +376,10 @@ void TestTextLinks::smileysNeedWordBoundaries()
     const QString happy = render(QStringLiteral(":))"));
     QVERIFY2(happy.contains(QStringLiteral("Smiley_Happy")), qPrintable(happy));
     QCOMPARE(happy.count(QStringLiteral("<img")), 1);
+
+    // from a phone: a new line starts a code too, its keyboard types a curly '
+    QVERIFY(render(QStringLiteral("hi\n:-D")).contains(QStringLiteral("Smiley_Laugh")));
+    QVERIFY(render(QStringLiteral("oh :\u2019(")).contains(QStringLiteral("Smiley_Cry")));
 }
 
 void TestTextLinks::markupAroundASmileyStaysEscaped()

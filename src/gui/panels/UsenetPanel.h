@@ -107,20 +107,13 @@ public:
     bool acceptNzbDrop(const QMimeData* mime);
 
 private:
-    /// The queue view's state, all of which a model change can disturb.
-    struct SelectionState {
-        QStringList ids;
-        QString currentId;
-        QStringList expandedIds;
-        int scrollValue = 0;
-    };
-
     void setupUi();
     void refresh();
     void applyQueue(const QCborMap& reply);
 
-    [[nodiscard]] SelectionState saveSelection() const;
-    void restoreSelection(const SelectionState& state);
+    /// The open releases; one whose file list changed closes otherwise.
+    [[nodiscard]] QStringList expandedIds() const;
+    void restoreExpanded(const QStringList& ids);
 
     /// Item ids under the selection. A selected *file* row resolves up to its
     /// parent NZB, because every action here acts on the item.
@@ -260,8 +253,6 @@ private:
 
     /// The details window, on the same terms and for the same reason.
     QPointer<UsenetDetailsDialog> m_detailsDialog;
-
-    bool m_restoringSelection = false;
 };
 
 } // namespace eMule

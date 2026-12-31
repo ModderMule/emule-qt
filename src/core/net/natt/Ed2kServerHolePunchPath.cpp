@@ -331,6 +331,11 @@ void Ed2kServerHolePunchPath::onInfo(const uint8* data, uint32 size)
             .arg(argStr(udp.toString()), argStr(tcpPort), argStr(peerID), argStr(role),
                  argStr(extended ? QStringLiteral(" crypt 0x%1").arg(peerCrypt, 0, 16) : QString())));
 
+    if (peerID == kForeignPeerId) {
+        onForeignInfo(hash, udp, tcpPort, peerCrypt);
+        return;
+    }
+
     const Server* server = env().currentServer();
     PeerInfo peer;
     peer.hash = hash;
@@ -398,6 +403,37 @@ void Ed2kServerHolePunchPath::onInfo(const uint8* data, uint32 size)
             a->serverRole = role == 0 ? 0 : 1;
         if (udp6.port() != 0 && !only6)
             hub().addPeerUdp6(*a, udp6);
+    }
+}
+
+void Ed2kServerHolePunchPath::onForeignInfo(const Hash16& hash, const Endpoint& udp, uint16 tcpPort,
+                                            uint8 peerCrypt)
+{
+    // As a 0x37 naming requester ID 0: the hash is the requester's own claim, so it keys our
+    // punches and nothing else, and the attempt is known by its address.
+    if (Attempt* same = hub().findAttempt([&](const Attempt& x) {
+            return x.foreignWake && x.peerUdp.address() == udp.address();
+        })) {
+        hub().endpointKnown(*same, udp, tcpPort);
+        return;
+    }
+    if (!cryptCompatible(env().ourConnectOptions(), peerCrypt)) {
+        log(QStringLiteral("foreign 0x61 dropped: crypt mismatch"));
+        return;
+    }
+    PeerInfo peer;
+    if (const Server* server = env().currentServer()) {
+        peer.serverAddress = server->ipAddress();
+        peer.serverPort = server->port();
+    }
+    peer.kadEndpoint = udp;   // keys the attempt by address (NatRendezvous::peerKey)
+    peer.cryptHash = hash;
+    peer.cryptHashKnown = true;
+    peer.cryptOptions = peerCrypt;
+    peer.cryptKnown = true;
+    if (Attempt* a = hub().acceptNotice(kind(), peer, udp, tcpPort)) {
+        a->foreignWake = true;
+        a->serverRole = 1;    // the requester dials
     }
 }
 

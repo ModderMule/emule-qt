@@ -16,6 +16,7 @@
 #include "utils/AsyncMessageBox.h"
 #include "utils/Clipboard.h"
 #include "utils/DialogSizing.h"
+#include "utils/FileDialogs.h"
 #include "utils/HosterLinkStatus.h"
 #include "utils/Ed2kLinkImporter.h"
 #include "utils/MenuUtils.h"
@@ -29,7 +30,6 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QHash>
 #include <QHeaderView>
 #include <QLabel>
@@ -609,14 +609,11 @@ void WebLinksDialog::openLinks()
 
 void WebLinksDialog::saveList()
 {
-    QString dir = theUiState.metaFileSaveDir();
-    if (dir.isEmpty() || !QDir(dir).exists())
-        dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    const QString path = QFileDialog::getSaveFileName(this, tr("Save Link List"), QDir(dir).filePath(m_fileName),
-                                                      tr("Link lists (*.txt);;All files (*)"));
+    const QString path = FileDialogs::saveFile(
+        this, QStringLiteral("linkListSave"), tr("Save Link List"), m_fileName,
+        tr("Link lists (*.txt);;All files (*)"));
     if (path.isEmpty())
         return;
-    theUiState.setMetaFileSaveDir(QFileInfo(path).absolutePath());
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(m_content) != m_content.size()) {
         QMessageBox::warning(this, windowTitle(), tr("Could not write %1: %2")

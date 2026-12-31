@@ -503,18 +503,18 @@ jobs:
             echo
             echo "</details>"
             echo
-            echo "<details><summary>eD2K links</summary>"
-            echo
-            echo '```'
-            cat dist/LINKS-ED2K.txt
-            echo '```'
-            echo
-            echo "</details>"
-            echo
             echo "<details><summary>ed3k links</summary>"
             echo
             echo '```'
             cat dist/LINKS-ED3K.txt
+            echo '```'
+            echo
+            echo "</details>"
+            echo
+            echo "<details><summary>eD2K links</summary>"
+            echo
+            echo '```'
+            cat dist/LINKS-ED2K.txt
             echo '```'
             echo
             echo "</details>"

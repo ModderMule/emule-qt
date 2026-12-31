@@ -302,7 +302,8 @@ void LegacyImportPage::onSettingsDirEdited()
 void LegacyImportPage::browseSettings()
 {
     const QString dir = FolderPickerDialog::getExistingDirectory(
-        this, m_ipc, tr("Settings folder of eMule or aMule"), m_settingsEdit->text());
+        this, m_ipc, QStringLiteral("legacySettings"), tr("Settings folder of eMule or aMule"),
+        m_settingsEdit->text());
     if (dir.isEmpty())
         return;
     m_settingsEdit->setText(QDir::toNativeSeparators(dir));
@@ -314,7 +315,8 @@ void LegacyImportPage::browseDownloads()
 {
     const QStringList current = downloadDirs();
     const QString dir = FolderPickerDialog::getExistingDirectory(
-        this, m_ipc, tr("Download folder of eMule or aMule"), current.value(0));
+        this, m_ipc, QStringLiteral("legacyDownloads"), tr("Download folder of eMule or aMule"),
+        current.value(0));
     if (dir.isEmpty())
         return;
     // Picked = replaces the detected ones; add more by typing

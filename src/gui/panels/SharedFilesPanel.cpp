@@ -1175,6 +1175,13 @@ QWidget* SharedFilesPanel::createTopSection()
     // Files and folders dragged from the desktop get shared — MFC CShareDropTarget,
     // SharedFilesCtrl.cpp:1673-1760
     m_fileView->viewport()->setAcceptDrops(true);
+    // and the selection onto a category tab, while those show
+    m_fileView->setDragEnabled(true);
+    fileView->setDragPayload([this] {
+        return CategoryTabBar::rowsMime(m_categoryTabBar->isVisible() ? selectedHashes() : QStringList());
+    });
+    connect(m_categoryTabBar, &CategoryTabBar::downloadsDropped, this,
+            [this](int category, const QStringList& hashes) { sendSetCategoryBatch(hashes, category); });
     m_fileView->viewport()->installEventFilter(this);
 
     // MFC CSharedFilesCtrl (srchybrid/SharedFilesCtrl.cpp:1269 OnNmDblClk, :871 IDA_ENTER,

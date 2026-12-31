@@ -11,6 +11,7 @@
 #include "utils/AsyncMessageBox.h"
 #include "utils/CoreConnectScript.h"
 #include "utils/DialogSizing.h"
+#include "utils/FileDialogs.h"
 #include "utils/Log.h"
 #include "utils/ArgStr.h"
 
@@ -19,7 +20,6 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -215,10 +215,10 @@ void CoreScriptDialog::save()
     if (dir.isEmpty())
         dir = QDir::homePath();
     const auto target = static_cast<CoreConnectScript::Target>(m_targetCombo->currentData().toInt());
-    const QString path = QFileDialog::getSaveFileName(
-        this, tr("Save Core Connect Script"),
-        QDir(dir).filePath(CoreConnectScript::suggestedFileName(host(), target)),
-        CoreConnectScript::fileFilter(target));
+    const QString path = FileDialogs::saveFile(
+        this, QStringLiteral("coreScriptSave"), tr("Save Core Connect Script"),
+        CoreConnectScript::suggestedFileName(host(), target),
+        CoreConnectScript::fileFilter(target), dir);
     if (path.isEmpty())
         return;   // dialog stays: Cancel there is not Cancel here
 

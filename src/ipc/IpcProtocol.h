@@ -1785,7 +1785,7 @@ enum class IpcMsgType : int {
 
     // -- Responses (Core -> GUI) ---------------------------------------------
 
-    HandshakeOk          = 300,  ///< [version, motd, sessionToken, loading: bool, loadStage: string, pid, autoUpdate: bool, appVersion, updatesThisGui: bool]
+    HandshakeOk          = 300,  ///< [version, motd, sessionToken, loading: bool, loadStage: string, pid, autoUpdate: bool, appVersion, updatesThisGui: bool, coreToken (GUI on this machine only, else empty)]
     Result               = 301,  ///< [success, data]
     Error                = 302,  ///< [code, message]
     /// [last: bool, bytes] — either way: a piece of a message above MaxPayloadSize. The pieces

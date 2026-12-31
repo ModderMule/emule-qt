@@ -28,7 +28,7 @@ struct Group {
     QStringList ids;
 };
 
-/// Asks for one folder (starting at @p startDir) and moves every group's ids there, one
+/// Asks for one folder (the list's last one, first time @p startDir) and moves every group's ids there, one
 /// request per group; @p names (id → name) label the failures, listed in one box.
 /// @p refresh runs once per answer.
 void run(QWidget* parent, IpcClient* ipc, QList<Group> groups, const QHash<QString, QString>& names,

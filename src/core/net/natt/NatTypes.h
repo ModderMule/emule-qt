@@ -71,6 +71,12 @@ struct ForeignServer {
     bool listed = false;   ///< in our server list (else a probed unlisted one)
 };
 
+/// That server's IPv6 way in (ed2k-server#70).
+struct ForeignServerIPv6 {
+    Endpoint to;           ///< its IPv6 and UDP obfuscation port
+    uint32 key = 0;        ///< its UDP key for our /64
+};
+
 struct PeerInfo {
     Hash16 hash{};
     bool hashKnown = false;
@@ -125,6 +131,9 @@ struct Attempt {
     uint64 deadlineMs = 0;
     uint64 lastRequestMs = 0;       ///< last path request / repeat
     uint32 requestCount = 0;
+    uint64 firstRequestMs = 0;      ///< foreign callback: first 0xA6 over IPv4, 0 = none yet
+    uint64 lastRequest6Ms = 0;      ///< ... the last one over IPv6
+    uint32 request6Count = 0;
     uint64 punchUntilMs = 0;
     uint64 lastPunchMs = 0;
     uint64 lastHandoffMs = 0;
@@ -138,7 +147,7 @@ struct Attempt {
     int8 serverRole = -1;           ///< 30-byte 0x61: 0 = we dial, 1 = the peer dials; -1 = own rule
     bool awaitingInfo = false;      ///< target woken by 0x37, no 0x61 yet
     uint64 infoDeadlineMs = 0;      ///< then: Lugdunum's reciprocal 0xA6, or (requester ID 0) go on alone
-    bool foreignWake = false;       ///< target woken by a 0x37 naming requester ID 0 (logged in elsewhere)
+    bool foreignWake = false;       ///< target woken for a requester logged in elsewhere (0x37 with ID 0, 0x61 with ID 0xFFFFFFFF)
     uint8 burstLeft = 0;            ///< target: 0x9F still due of the 0 / 0.5 / 1 s burst
     uint64 burstStartMs = 0;
     bool echoSent = false;          ///< OP_NATT_ADDR_ECHO sent (once per attempt)

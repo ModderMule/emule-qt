@@ -1,5 +1,7 @@
 #include "session/BtStorageCheck.h"
 
+#include "session/BtRoots.h"
+
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/torrent_info.hpp>
 
@@ -76,15 +78,15 @@ QBitArray resumePieces(const lt::add_torrent_params& atp)
 }
 
 bool storageGone(const QString& savePath, const lt::torrent_info* ti, const QBitArray& have,
-                 const std::vector<lt::download_priority_t>& priorities, const std::map<int, QString>& located)
+                 const std::vector<lt::download_priority_t>& priorities, const std::map<int, QString>& located,
+                 const QString& root)
 {
     const bool folder = !savePath.isEmpty() && QFileInfo(savePath).isDir();
     if (!folder && located.empty())
         return true;
     if (!ti || !ti->is_valid())
         return !folder;
-    const lt::file_storage& fs = ti->layout();   // renamed files: rare, the folder check still holds
-    const std::string base = savePath.toStdString();
+    const lt::file_storage& fs = ti->layout();
     const bool anyHave = have.count(true) > 0;
     const qint64 pieceLen = fs.piece_length();
     int looked = 0;
@@ -106,7 +108,7 @@ bool storageGone(const QString& savePath, const lt::torrent_info* ti, const QBit
         const auto at = located.find(i);
         if (at == located.end() && !folder)
             continue;   // under the gone folder
-        if (QFileInfo::exists(at != located.end() ? at->second : QString::fromStdString(fs.file_path(f, base))))
+        if (QFileInfo::exists(at != located.end() ? at->second : savePath + u'/' + rootedPath(fs, f, root)))
             return false;
         if (++looked >= kMaxStats)
             break;
@@ -115,7 +117,7 @@ bool storageGone(const QString& savePath, const lt::torrent_info* ti, const QBit
     return looked > 0 || !folder;
 }
 
-std::vector<BtMoveFile> moveFiles(const lt::torrent_info* ti)
+std::vector<BtMoveFile> moveFiles(const lt::torrent_info* ti, const QString& root)
 {
     std::vector<BtMoveFile> out;
     if (!ti || !ti->is_valid())
@@ -124,7 +126,7 @@ std::vector<BtMoveFile> moveFiles(const lt::torrent_info* ti)
     for (const lt::file_index_t f : fs.file_range()) {
         if (fs.pad_file_at(f) || fs.file_absolute_path(f))
             continue;
-        out.push_back({QString::fromStdString(fs.file_path(f)), fs.file_size(f)});
+        out.push_back({rootedPath(fs, f, root), fs.file_size(f)});
     }
     return out;
 }

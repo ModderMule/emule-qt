@@ -33,10 +33,10 @@ void trimUnfinishedCheck(libtorrent::add_torrent_params& atp);
 
 /// @p savePath gone, or no file holding a piece of @p have exists (empty @p have: no wanted
 /// file exists). @p located: files found elsewhere (index → path). No @p ti: the folder alone.
-/// Blocking stat calls, a few hundred at most.
+/// @p root: the torrent's renamed root (BtRoots). Blocking stat calls, a few hundred at most.
 [[nodiscard]] bool storageGone(const QString& savePath, const libtorrent::torrent_info* ti, const QBitArray& have,
                                const std::vector<libtorrent::download_priority_t>& priorities,
-                               const std::map<int, QString>& located = {});
+                               const std::map<int, QString>& located = {}, const QString& root = {});
 
 /// One file of a move_storage(), in libtorrent's copy order. Pad and absolute files left out.
 struct BtMoveFile {
@@ -45,7 +45,7 @@ struct BtMoveFile {
 };
 
 /// The files a move of @p ti copies, in order; empty without metadata.
-[[nodiscard]] std::vector<BtMoveFile> moveFiles(const libtorrent::torrent_info* ti);
+[[nodiscard]] std::vector<BtMoveFile> moveFiles(const libtorrent::torrent_info* ti, const QString& root = {});
 
 /// Which of @p files are at @p to already: dont_replace keeps them, they are no progress.
 /// Blocking stat calls.

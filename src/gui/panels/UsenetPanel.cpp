@@ -9,6 +9,7 @@
 #include "controls/UsenetProgressDelegate.h"
 #include "controls/RowReply.h"
 #include "controls/UsenetQueueModel.h"
+#include "utils/FileDialogs.h"
 #include "utils/FileMissingNotice.h"
 #include "utils/PanelPoller.h"
 #include "dialogs/UsenetArchiveEntryDialog.h"
@@ -33,7 +34,6 @@
 #include <QCborArray>
 #include <QCborMap>
 #include <QFile>
-#include <QFileDialog>
 #include <QDir>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -358,6 +358,8 @@ void UsenetPanel::setupUi()
     });
     connect(m_categoryTabBar, &CategoryTabBar::menuRequested, this,
             &UsenetPanel::populateCategoryMenu);
+    connect(m_categoryTabBar, &CategoryTabBar::downloadsDropped, this,
+            [this](int category, const QStringList& ids) { sendSetCategory(ids, category); });
     // #282: filter box, "Show more controls" only
     m_textFilter = new FilterEdit(this);
     m_textFilter->setFixedWidth(200);
@@ -408,6 +410,9 @@ void UsenetPanel::setupUi()
     m_view->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_view->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_view->setSortingEnabled(true);
+    // drag the selection onto a category tab, as on Transfers
+    m_view->setDragEnabled(true);
+    view->setDragPayload([this] { return CategoryTabBar::rowsMime(selectedItemIds()); });
     m_view->setContextMenuPolicy(Qt::CustomContextMenu);
     m_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
@@ -420,12 +425,7 @@ void UsenetPanel::setupUi()
     connect(m_view, &QWidget::customContextMenuRequested,
             this, &UsenetPanel::onContextMenu);
     connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged,
-            this, [this] {
-        // restoreSelection() clears and re-selects, so this fires twice mid-restore
-        // against a half-built selection. The final state is applied right after.
-        if (!m_restoringSelection)
-            updateActions();
-    });
+            this, [this] { updateActions(); });
 
     connect(m_view, &QTreeView::doubleClicked, this, &UsenetPanel::activateRow);
 
@@ -562,97 +562,44 @@ void UsenetPanel::refresh()
 
 void UsenetPanel::applyQueue(const QCborMap& reply)
 {
-    // The model updates incrementally, so the view's own state usually survives.
-    // Save and restore anyway: an arrival or a departure still moves rows, and a
-    // sort on a changing column reorders them under the user.
+    // The model updates row by row, so the selection stays with its rows, file rows too.
+    // Was: re-selected by release here, which moved a selected file to its release (issue #368).
     const bool quiet = isQuietReply(reply);
-    const SelectionState state = quiet ? SelectionState{} : saveSelection();
+    const QStringList expanded = quiet ? QStringList{} : expandedIds();
     m_serial = applyRowReply(*m_model, reply, usenetRowFromCbor);
     if (quiet)
         return;
     updateCategoryTabInfo();
-    restoreSelection(state);
+    restoreExpanded(expanded);
 
     updateSummary();
     updateActions();
 }
 
-UsenetPanel::SelectionState UsenetPanel::saveSelection() const
+QStringList UsenetPanel::expandedIds() const
 {
-    SelectionState state;
-    state.scrollValue = m_view->verticalScrollBar()->value();
-
-    state.ids = selectedItemIds();
-
-    const QModelIndex current = m_view->selectionModel()->currentIndex();
-    if (current.isValid()) {
-        QModelIndex src = toSourceIndex(current);
-        if (m_model->isFileRow(src))
-            src = src.parent();
-        state.currentId = m_model->idAt(src.row());
-    }
-
+    QStringList ids;
     for (int row = 0; row < m_model->itemCount(); ++row) {
         const QModelIndex proxyIdx = fromSourceIndex(m_model->index(row, 0));
         if (proxyIdx.isValid() && m_view->isExpanded(proxyIdx))
-            state.expandedIds << m_model->idAt(row);
+            ids << m_model->idAt(row);
     }
-
-    return state;
+    return ids;
 }
 
-void UsenetPanel::restoreSelection(const SelectionState& state)
+void UsenetPanel::restoreExpanded(const QStringList& ids)
 {
+    if (ids.isEmpty())
+        return;
+    const int scroll = m_view->verticalScrollBar()->value();
     for (int row = 0; row < m_model->itemCount(); ++row) {
-        if (!state.expandedIds.contains(m_model->idAt(row)))
+        if (!ids.contains(m_model->idAt(row)))
             continue;
         const QModelIndex proxyIdx = fromSourceIndex(m_model->index(row, 0));
         if (proxyIdx.isValid())
             m_view->setExpanded(proxyIdx, true);
     }
-
-    if (state.ids.isEmpty()) {
-        m_view->verticalScrollBar()->setValue(state.scrollValue);
-        return;
-    }
-
-    QItemSelection selection;
-    QModelIndex currentIdx;
-    for (int row = 0; row < m_model->itemCount(); ++row) {
-        const QString id = m_model->idAt(row);
-        if (!state.ids.contains(id))
-            continue;
-
-        const QModelIndex proxyIdx = fromSourceIndex(m_model->index(row, 0));
-        if (!proxyIdx.isValid())
-            continue;
-
-        // selectedRows() only reports a row when every model column is selected,
-        // so select the whole row rather than just column 0.
-        selection.select(proxyIdx,
-                         m_categoryProxy->index(proxyIdx.row(),
-                                                UsenetQueueModel::ColCount - 1,
-                                                proxyIdx.parent()));
-        if (id == state.currentId)
-            currentIdx = proxyIdx;
-    }
-
-    if (selection.isEmpty()) {
-        m_view->verticalScrollBar()->setValue(state.scrollValue);
-        return;
-    }
-    if (!currentIdx.isValid())
-        currentIdx = selection.indexes().constFirst();
-
-    m_restoringSelection = true;
-    // setCurrentIndex() on the view would ClearAndSelect and collapse the whole
-    // selection to one row, so go through the selection model.
-    m_view->selectionModel()->setCurrentIndex(currentIdx, QItemSelectionModel::NoUpdate);
-    m_view->selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
-    m_restoringSelection = false;
-    updateActions();
-
-    m_view->verticalScrollBar()->setValue(state.scrollValue);
+    m_view->verticalScrollBar()->setValue(scroll);
 }
 
 QStringList UsenetPanel::selectedItemIds() const
@@ -814,8 +761,8 @@ void UsenetPanel::onMoveToFolder()
 
 void UsenetPanel::onAddNzb()
 {
-    const QStringList paths = QFileDialog::getOpenFileNames(
-        this, tr("Add NZB"), QString(), tr("NZB files (*.nzb);;All files (*)"));
+    const QStringList paths = FileDialogs::openFiles(
+        this, QStringLiteral("nzbAdd"), tr("Add NZB"), tr("NZB files (*.nzb);;All files (*)"));
     if (paths.isEmpty())
         return;
     confirmAddNzbFiles(paths);

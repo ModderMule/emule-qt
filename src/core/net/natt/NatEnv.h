@@ -11,6 +11,7 @@
 #include <QByteArray>
 
 #include <memory>
+#include <optional>
 
 namespace eMule {
 
@@ -79,6 +80,12 @@ public:
     [[nodiscard]] virtual ForeignServer foreignServer(const Address& addr, uint16 tcpPort, bool probe) = 0;
     /// Stat-ping that listed server soon: its UDP key is missing or may be stale.
     virtual void refreshForeignServerKey(const Address& addr, uint16 tcpPort) = 0;
+
+    /// The way into that server over IPv6: only a listed one that offers the foreign callback
+    /// there and gave our /64 a key. @p prepare asks for what is missing (its description, the
+    /// key); nullopt until it is there.
+    [[nodiscard]] virtual std::optional<ForeignServerIPv6> foreignServerIPv6(const Address& addr, uint16 tcpPort,
+                                                                             bool prepare) = 0;
 
     // -- Policy --
     /// Good IP, not IP-filtered, not banned.

@@ -264,6 +264,7 @@ docker run ... -e EMULEQT_GUI=1 -e EMULEQT_VNC_PASSWORD=change-me -p 5800:5800 .
 
 Open `http://<host>:5800`. The image runs Xvfb, openbox, x11vnc and noVNC.
 Closing the GUI window restarts the GUI; the core keeps running.
+Options → General → Core shows the core's token, for **Pair Phone** or a GUI elsewhere.
 
 ## Native GUI connecting to the container
 

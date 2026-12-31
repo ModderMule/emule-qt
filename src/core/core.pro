@@ -259,6 +259,7 @@ SOURCES += \
     utils/CandidateName.cpp \
     utils/SearchMerge.cpp \
     utils/RoomIdentity.cpp \
+    utils/SmileyCodes.cpp \
     utils/LocalCaptchaOcr.cpp \
     utils/FileTypeNames.cpp \
     utils/OpenLocalPath.cpp \
@@ -517,6 +518,7 @@ HEADERS += \
     utils/CandidateName.h \
     utils/SearchMerge.h \
     utils/RoomIdentity.h \
+    utils/SmileyCodes.h \
     utils/LocalCaptchaOcr.h \
     utils/FileTypeNames.h \
     utils/Base32.h \

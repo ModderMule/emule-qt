@@ -19,6 +19,7 @@
 #include "utils/ListActivation.h"
 #include "utils/MenuUtils.h"
 #include "utils/StringUtils.h"
+#include "utils/ViewSelection.h"
 #include "IpcMessage.h"
 #include "prefs/Preferences.h"
 #include "utils/ArgStr.h"
@@ -270,7 +271,14 @@ void LinkGrabberPanel::apply(const QCborMap& m, bool all)
 {
     m_filling = true;
     m_sortHold.hold();   // sorted once per loop turn, not per push
+    const auto keyOf = [](const QTreeWidgetItem* row) {
+        const qint64 link = row->data(ColName, kLinkIdRole).toLongLong();
+        return link != 0 ? QStringLiteral("l%1").arg(link)
+                         : QStringLiteral("p%1").arg(row->data(ColName, kPackageIdRole).toLongLong());
+    };
+    ViewSelection selection;
     if (all) {
+        selection = captureItemSelection(m_tree, keyOf);
         m_tree->clear();
         m_packages.clear();
         m_links.clear();
@@ -307,6 +315,8 @@ void LinkGrabberPanel::apply(const QCborMap& m, bool all)
         || !m.value(QStringLiteral("removedLinks")).toArray().isEmpty()
         || !m.value(QStringLiteral("removedPackages")).toArray().isEmpty())
         numberInAddedOrder(m_linkRows, m_packageRows, ColNumber);
+    if (all)
+        restoreItemSelection(m_tree, selection, keyOf);
     m_filling = false;
     setCrawling(int(m.value(QStringLiteral("crawling")).toInteger()));
 }
@@ -808,7 +818,8 @@ void LinkGrabberPanel::setDownloadDir()
     const QList<qint64> links = selectedLinkIds();
     const QString now = m_packages.value(touched.first()).value(QStringLiteral("destDir")).toString();
     const QString dir = QDir::fromNativeSeparators(
-        FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Download to"), now.isEmpty() ? thePrefs.incomingDir() : now)
+        FolderPickerDialog::getExistingDirectory(
+            this, m_ipc, QStringLiteral("grabberDownloadTo"), tr("Download to"), now, thePrefs.incomingDir())
             .trimmed());
     if (dir.isEmpty())
         return;

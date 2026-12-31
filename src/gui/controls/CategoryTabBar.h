@@ -17,6 +17,7 @@
 /// Many categories: past thePrefs.categoryTabLimit() the bar shows the first ones and the
 /// selected one, and listButton() drops down all of them with their counts (qBittorrent's
 /// category list), grouped by name if thePrefs.categoryListGroups(). Not a mode of its own: dragging, dropping and the tab menu stay.
+/// Rows dropped on the button ask for the category; Left/Right walk through the hidden tabs too.
 ///
 /// Ported behaviour, MFC references intact, from TransferPanel where all of this
 /// lived until the Usenet queue became the second consumer.
@@ -33,6 +34,7 @@
 #include <optional>
 
 class QMenu;
+class QMimeData;
 
 namespace eMule {
 
@@ -46,6 +48,8 @@ public:
 
     /// Mime type of a download drag: hashes, one per line (MFC drag onto m_dlTab)
     static constexpr auto kDownloadsMime = "application/x-emuleqt-downloads";
+    /// The drag payload for rows of any network, by the ids downloadsDropped() hands back; no ids = no drag
+    [[nodiscard]] static QMimeData* rowsMime(const QStringList& ids);
 
     /// The IPC client to fetch and store the list through. Without one the bar
     /// still shows "All" and edits do nothing, which is what a disconnected GUI
@@ -144,6 +148,8 @@ signals:
 
 protected:
     bool event(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;

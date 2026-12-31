@@ -145,6 +145,7 @@ private slots:
     void keepalive_ipv6Proof();
     void info_ipv6Endpoint();
     void info_ipv6Only();
+    void info_foreignWakeOverIPv6();
     void ext_ipv6SessionWithToken_punchesOverIPv4();
     void connected_finishesAttempt();
     void info_repeatAfterConnect_ignored();
@@ -783,6 +784,55 @@ void tst_NatRendezvous::info_ipv6Endpoint()
         QVERIFY(std::ranges::any_of(punches, [](const SentUdp& u) { return u.to == Endpoint(kPeerIP, kPeerUdp); }));
         QVERIFY(std::ranges::any_of(punches, [&](const SentUdp& u) { return u.to == peer6; }));
     }
+}
+
+void tst_NatRendezvous::info_foreignWakeOverIPv6()
+{
+    // ed2k-server#70: the requester is logged in elsewhere, peer ID 0xFFFFFFFF, IPv6 endpoint only
+    const Endpoint peer6(kPeerV6, 6005);
+    const auto wake = [&](const Hash16& hash, const Endpoint& from, uint8 crypt = CONNECT_OPT_CRYPT_SUPPORTED) {
+        QByteArray body = infoIPv6(infoExt(hash, 0xFFFFFFFFu, 1, crypt), from);
+        pokeUInt32(body.data(), 0);
+        pokeUInt16(body.data() + 6, 0);
+        return body;
+    };
+    HubFixture f;
+    f.env->quic = true;
+    logInExtension(f);
+    // a running attempt for a peer of ours, whose hash a requester could claim
+    const PeerInfo known = f.peerOnServer(77);
+    QVERIFY(f.hub->start(known));
+    f.env->udp.clear();
+
+    QVERIFY(f.hub->handleServerTcp(OP_LOWID_HOLEPUNCH_INFO, wake(known.hash, peer6)));
+    auto list = f.hub->attempts();
+    QCOMPARE(list.size(), size_t{2});                 // the claim did not redirect ours
+    QCOMPARE(list[0]->state, Attempt::State::Requested);
+    const Attempt* a = list[1];
+    QCOMPARE(a->role, Role::Target);
+    QVERIFY(a->foreignWake);
+    QVERIFY(!a->peer.hashKnown);
+    QCOMPARE(a->peerUdp6, peer6);
+    const auto punches = f.env->udpWith(OP_EMULEPROT, OP_HOLEPUNCH);
+    QCOMPARE(punches.size(), size_t{1});
+    QCOMPARE(punches[0].to, peer6);
+    QVERIFY(punches[0].cryptHash == known.hash);      // but it keys what we send there
+
+    // the server's repeat joins it, we never dial
+    f.advance(NatRendezvous::kNoticePerIpMs + 1000);
+    f.hub->handleServerTcp(OP_LOWID_HOLEPUNCH_INFO, wake(known.hash, peer6));
+    QCOMPARE(f.hub->attempts().size(), size_t{2});
+    for (int i = 0; i < 15; ++i)
+        f.advance(1000);
+    QVERIFY(f.env->quicDials.empty());
+    QVERIFY(f.env->dials.empty());
+
+    // we require what it cannot do
+    HubFixture g;
+    logInExtension(g);
+    g.env->connectOptions = CONNECT_OPT_CRYPT_SUPPORTED | CONNECT_OPT_CRYPT_REQUIRED;
+    g.hub->handleServerTcp(OP_LOWID_HOLEPUNCH_INFO, wake(known.hash, peer6, 0));
+    QVERIFY(g.hub->attempts().empty());
 }
 
 void tst_NatRendezvous::info_ipv6Only()

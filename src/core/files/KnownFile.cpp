@@ -24,6 +24,7 @@
 #include "prefs/Preferences.h"
 #include "protocol/Tag.h"
 #include "utils/DiskLoadLimiter.h"
+#include "utils/PathUtils.h"
 #include "utils/ReadOnceHint.h"
 #include "utils/Log.h"
 #include "utils/TimeUtils.h"
@@ -1624,6 +1625,8 @@ bool KnownFile::createFromFile(const QString& directory, const QString& filename
     const auto length = static_cast<uint64>(fileSize());
 
     if (length == 0) {
+        if (changedWhileHashed(file))
+            return false;
         // Empty file — single null hash
         uint8 nullHash[16]{};
         MD4Hasher hasher;
@@ -1701,7 +1704,7 @@ bool KnownFile::createFromFile(const QString& directory, const QString& filename
 
     // Still being written: the hash would be stored under a size and date the file no
     // longer has. The caller tries again later.
-    if (changedWhileHashed())
+    if (changedWhileHashed(file))
         return false;
 
     // Compute final file hash
@@ -1774,7 +1777,7 @@ bool KnownFile::createFromFileEd3kOnly(const QString& directory, const QString& 
             progressCallback(done);
     }
 
-    if (changedWhileHashed())
+    if (changedWhileHashed(file))
         return false;
     const QByteArray root = side->root();
     if (root.size() != 32)
@@ -1817,7 +1820,7 @@ bool KnownFile::buildAICHHashSet(const QString& path, uint64 expectedSize,
         return false;
 
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
+    if (!openReadShared(file, /*sequential*/ true))   // a long read: the file can still be deleted
         return false;
     if (static_cast<uint64>(file.size()) != expectedSize)
         return false;
@@ -2127,7 +2130,7 @@ bool KnownFile::openForHashing(QFile& file, const QString& directory, const QStr
         DiskLoadLimiter& diskLoad = DiskLoadLimiter::thisThread();
         diskLoad.setFile(directory);   // the volume's budget, with ed3k's hashing
         const DiskLoadLimiter::Read timed(diskLoad);
-        if (!file.open(QIODevice::ReadOnly)) {
+        if (!openReadShared(file, /*sequential*/ true)) {   // a removed torrent's file can still go
             logError(QStringLiteral("KnownFile: cannot open '%1' for hashing").arg(fullPath));
             return false;
         }
@@ -2150,10 +2153,13 @@ bool KnownFile::openForHashing(QFile& file, const QString& directory, const QStr
     return true;
 }
 
-bool KnownFile::changedWhileHashed() const
+bool KnownFile::changedWhileHashed([[maybe_unused]] QFile& file) const
 {
+#ifdef Q_OS_WIN
+    file.close();   // a file deleted meanwhile goes only now; elsewhere ReadOnceHint still needs it
+#endif
     const QFileInfo fi(filePath());
-    if (static_cast<uint64>(fi.size()) == static_cast<uint64>(fileSize())
+    if (fi.isFile() && static_cast<uint64>(fi.size()) == static_cast<uint64>(fileSize())
         && static_cast<time_t>(fi.lastModified().toSecsSinceEpoch()) == utcFileDate())
         return false;
     logSharedVerbose(QStringLiteral("File changed while it was hashed: %1").arg(filePath()));

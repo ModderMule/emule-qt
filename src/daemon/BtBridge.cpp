@@ -352,6 +352,7 @@ QCborMap addResultToCbor(const bt::BtAddResult& r)
 struct AddPlace {
     int category = 0;
     QString savePath;
+    bool ownRoot = true;   ///< no folder picked by the user: never in another torrent's folder
 };
 
 AddPlace placeOf(int category, const QString& name, const QString& savePath)
@@ -362,6 +363,7 @@ AddPlace placeOf(int category, const QString& name, const QString& savePath)
     if (out.category == 0 && !name.isEmpty())
         out.category = matchAutoCategory(thePrefs.categories(), name);
     out.savePath = savePath;
+    out.ownRoot = savePath.isEmpty();
     if (out.savePath.isEmpty() && out.category > 0) {
         // a folder of its own only; none or gone = the BitTorrent download dir
         if (const QString dir = thePrefs.category(out.category).incomingPath; !dir.isEmpty() && QDir(dir).exists())
@@ -1153,7 +1155,7 @@ QCborMap addTorrentData(const QByteArray& data, bool paused, const QList<int>& w
 #ifdef EMULE_HAVE_BITTORRENT
     if (s_session && s_session->isRunning()) {
         const AddPlace place = placeOf(category, torrentNameOf(data), {});
-        return filed(s_session->addTorrentFile(data, place.savePath, paused, std::nullopt, std::nullopt, wantedFiles),
+        return filed(s_session->addTorrentFile(data, place.savePath, paused, std::nullopt, std::nullopt, wantedFiles, place.ownRoot),
                      place.category);
     }
 #else
@@ -1171,7 +1173,7 @@ QCborMap addMagnetUri(const QString& uri, bool paused, int category)
 #ifdef EMULE_HAVE_BITTORRENT
     if (s_session && s_session->isRunning()) {
         const AddPlace place = placeOf(category, magnetNameOf(uri), {});
-        return filed(s_session->addMagnet(uri, place.savePath, paused), place.category);
+        return filed(s_session->addMagnet(uri, place.savePath, paused, std::nullopt, std::nullopt, place.ownRoot), place.category);
     }
 #else
     Q_UNUSED(uri)
@@ -1395,14 +1397,14 @@ void dispatchRequest(const IpcMessage& msg, const std::function<void(const IpcMe
         const QByteArray data = msg.field(0).toByteArray();
         const AddPlace place = placeOf(categoryOf(msg), torrentNameOf(data), msg.fieldString(1));
         const auto added = s_session->addTorrentFile(data, place.savePath, msg.fieldBool(2), i2pOnlyOf(msg),
-                                                     stopAfterMetadataOf(msg), wantedFilesOf(msg));
+                                                     stopAfterMetadataOf(msg), wantedFilesOf(msg), place.ownRoot);
         reply(IpcMessage::makeResult(seq, true, filed(added, place.category)));
         break;
     }
     case IpcMsgType::AddMagnet: {
         const AddPlace place = placeOf(categoryOf(msg), magnetNameOf(id), msg.fieldString(1));
         const auto added = s_session->addMagnet(id, place.savePath, msg.fieldBool(2), i2pOnlyOf(msg),
-                                                stopAfterMetadataOf(msg));
+                                                stopAfterMetadataOf(msg), place.ownRoot);
         reply(IpcMessage::makeResult(seq, true, filed(added, place.category)));
         break;
     }

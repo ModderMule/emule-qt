@@ -21,6 +21,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
+#include <QTimer>
 #include <QToolButton>
 
 #include <memory>
@@ -144,6 +145,7 @@ private slots:
     void dropDownloadsOnTab();
     void listButtonPastTheLimit();
     void listGroupsByName();
+    void hiddenTabsByKeyAndDrop();
 };
 
 void tst_CategoryTabBar::dragReorderSendsOnce()
@@ -370,6 +372,68 @@ void tst_CategoryTabBar::listGroupsByName()
     thePrefs.setCategoryListGroups(false);
     QCOMPARE(texts(), (QStringList{QStringLiteral("TV/Anime (10)"), QStringLiteral("Music: Rock (20)"),
                                    QStringLiteral("TV (30)"), QStringLiteral("Music: R&&B (40)")}));
+}
+
+// issue #368: a category past the limit is reached by arrow key and by a drop on the button
+void tst_CategoryTabBar::hiddenTabsByKeyAndDrop()
+{
+    const int limit = thePrefs.categoryTabLimit();
+    const auto restore = qScopeGuard([limit] { thePrefs.setCategoryTabLimit(limit); });
+    thePrefs.setCategoryTabLimit(1);
+
+    MockCore core;
+    core.titles = {QStringLiteral("All"), QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C")};
+    QVERIFY(core.listen());
+    IpcClient ipc;
+    ipc.connectToDaemon(QHostAddress::LocalHost, core.port());
+    QTRY_VERIFY(ipc.isConnected());
+    CategoryTabBar bar;
+    bar.setIpcClient(&ipc);
+    bar.show();
+    bar.requestCategories();
+    QTRY_COMPARE(bar.count(), 4);
+
+    for (const int category : {1, 2, 3, 3}) {   // stops at the last
+        QTest::keyClick(&bar, Qt::Key_Right);
+        QCOMPARE(bar.currentCategory(), category);
+        QVERIFY(bar.isTabVisible(category));
+    }
+    QVERIFY(!bar.isTabVisible(2));   // walked over: hidden again
+    for (const int category : {2, 1, 0, 0}) {
+        QTest::keyClick(&bar, Qt::Key_Left);
+        QCOMPARE(bar.currentCategory(), category);
+    }
+
+    QSignalSpy dropped(&bar, &CategoryTabBar::downloadsDropped);
+    const std::unique_ptr<QMimeData> mime(CategoryTabBar::rowsMime({QStringLiteral("7"), QStringLiteral("8")}));
+    QVERIFY(!CategoryTabBar::rowsMime({}));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    const QPointF at(2, 2);
+#else
+    const QPoint at(2, 2);
+#endif
+    QDragEnterEvent enter(at, Qt::MoveAction, mime.get(), Qt::LeftButton, Qt::NoModifier);   // no drop without it
+    QCoreApplication::sendEvent(bar.listButton(), &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(QPointF(2, 2), Qt::MoveAction, mime.get(), Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(bar.listButton(), &drop);
+    QVERIFY(drop.isAccepted());
+    // the menu runs its own loop: pick C from inside it
+    QTimer poll;
+    connect(&poll, &QTimer::timeout, &bar, [&] {
+        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        if (!menu)
+            return;
+        poll.stop();
+        for (QAction* a : menu->actions())
+            if (a->text() == QStringLiteral("C"))
+                a->trigger();
+        menu->close();
+    });
+    poll.start(20);
+    QTRY_COMPARE(dropped.count(), 1);
+    QCOMPARE(dropped.at(0).at(0).toInt(), 3);
+    QCOMPARE(dropped.at(0).at(1).toStringList(), (QStringList{QStringLiteral("7"), QStringLiteral("8")}));
 }
 
 QTEST_MAIN(tst_CategoryTabBar)

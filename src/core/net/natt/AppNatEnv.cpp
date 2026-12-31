@@ -247,6 +247,20 @@ void AppNatEnv::refreshForeignServerKey(const Address& addr, uint16 tcpPort)
     }
 }
 
+std::optional<ForeignServerIPv6> AppNatEnv::foreignServerIPv6(const Address& addr, uint16 tcpPort,
+                                                              bool prepare)
+{
+    // Listed only, as above: this takes a description request and a second ping.
+    auto* list = theApp.serverList;
+    Server* s = list ? list->findByIPTcp(addr, tcpPort) : nullptr;
+    if (!s)
+        return std::nullopt;
+    const ForeignIPv6* f = list->foreignIPv6(*s, ourPublicIPv6(), prepare, getTickCount());
+    if (!f)
+        return std::nullopt;
+    return ForeignServerIPv6{f->endpoint(), f->key()};
+}
+
 bool AppNatEnv::admit(const Address& addr) const
 {
     return admitAddress(addr);

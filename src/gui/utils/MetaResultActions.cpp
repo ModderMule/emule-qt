@@ -4,6 +4,7 @@
 
 #include "utils/ArchiveContentsIpc.h"
 #include "utils/Clipboard.h"
+#include "utils/FileDialogs.h"
 #include "utils/MetaResultActions.h"
 
 #include "IpcMessage.h"
@@ -26,7 +27,6 @@
 #include <QCborMap>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QMessageBox>
 #include <QStandardPaths>
 #include <QTimer>
@@ -38,12 +38,12 @@ using namespace Ipc;
 
 namespace {
 
-QString startDir()
+/// FileDialogs key: torrents, NZBs and link containers each keep their own folder
+QString saveKey(const MetaResultActions::Row& row)
 {
-    const QString dir = theUiState.metaFileSaveDir();
-    if (!dir.isEmpty() && QDir(dir).exists())
-        return dir;
-    return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    if (row.isNzb())
+        return QStringLiteral("nzbSave");
+    return row.isContainer() ? QStringLiteral("containerSave") : QStringLiteral("torrentSave");
 }
 
 QString safeName(QString name, const MetaResultActions::Row& row)
@@ -122,19 +122,18 @@ void MetaResultActions::saveMetaFiles(quint32 searchID, const QList<Row>& rows)
     // asked up front: a dialog after the fetch would open from an IPC reply
     if (rows.size() == 1) {
         const Row& row = rows.first();
-        const QString path = QFileDialog::getSaveFileName(
-            m_parent, saveTitle(row), QDir(startDir()).filePath(safeName(row.name, row)), fileFilter(row));
+        const QString path = FileDialogs::saveFile(
+            m_parent, saveKey(row), saveTitle(row), safeName(row.name, row), fileFilter(row));
         if (path.isEmpty())
             return;
-        theUiState.setMetaFileSaveDir(QFileInfo(path).absolutePath());
         fetchAndSave(searchID, row, path, false);
         return;
     }
 
-    const QString dir = QFileDialog::getExistingDirectory(m_parent, tr("Save Files To"), startDir());
+    const QString dir = FileDialogs::folder(m_parent, saveKey(rows.first()), tr("Save Files To"), {},
+                                            QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     if (dir.isEmpty())
         return;
-    theUiState.setMetaFileSaveDir(dir);
     for (const Row& row : rows)
         fetchAndSave(searchID, row, dir, true);
 }
@@ -223,19 +222,19 @@ void MetaResultActions::saveIndexerFiles(quint32 searchID, const QList<IndexerFi
         Row probe;
         probe.name = row.title;
         probe.kind = row.usenet ? 3 : 1;
-        const QString path = QFileDialog::getSaveFileName(
-            m_parent, saveTitle(probe), QDir(startDir()).filePath(safeName(row.title, probe)), fileFilter(probe));
+        const QString path = FileDialogs::saveFile(
+            m_parent, saveKey(probe), saveTitle(probe), safeName(row.title, probe), fileFilter(probe));
         if (path.isEmpty())
             return;
-        theUiState.setMetaFileSaveDir(QFileInfo(path).absolutePath());
         fetchAndSaveIndexer(searchID, row, path, false);
         return;
     }
 
-    const QString dir = QFileDialog::getExistingDirectory(m_parent, tr("Save Files To"), startDir());
+    const QString dir = FileDialogs::folder(
+        m_parent, QString::fromLatin1(rows.first().usenet ? "nzbSave" : "torrentSave"), tr("Save Files To"), {},
+        QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     if (dir.isEmpty())
         return;
-    theUiState.setMetaFileSaveDir(dir);
     for (const IndexerFile& row : rows)
         fetchAndSaveIndexer(searchID, row, dir, true);
 }

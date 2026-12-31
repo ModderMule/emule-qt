@@ -16,6 +16,7 @@
 #include "utils/CreditsText.h"
 #include "utils/Clipboard.h"
 #include "utils/CountryFlags.h"
+#include "utils/FileDialogs.h"
 #include "utils/PanelPoller.h"
 #include "utils/StringUtils.h"
 
@@ -30,7 +31,6 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
@@ -2302,9 +2302,9 @@ void StatisticsPanel::copyHtml(bool onlyVisible, bool branchOnly)
 
 void StatisticsPanel::exportHtml()
 {
-    const QString path = QFileDialog::getSaveFileName(this, tr("Export Statistics..."),
-        QStringLiteral("eMule Statistics.html"),
-        tr("HTML Files (*.html);;All Files (*)"));
+    const QString path = FileDialogs::saveFile(
+        this, QStringLiteral("statisticsExport"), tr("Export Statistics..."),
+        QStringLiteral("eMule Statistics.html"), tr("HTML Files (*.html);;All Files (*)"));
     if (path.isEmpty())
         return;
     QFile file(path);

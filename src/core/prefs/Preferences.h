@@ -2948,7 +2948,7 @@ public:
 
     /// More categories than this: the rest leaves the tab bar for a drop-down list of all.
     /// 0 = every category is a tab
-    static constexpr int kDefaultCategoryTabLimit = 5;
+    static constexpr int kDefaultCategoryTabLimit = 8;
     [[nodiscard]] int categoryTabLimit() const;
     void setCategoryTabLimit(int val);
 

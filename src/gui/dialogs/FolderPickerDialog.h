@@ -24,8 +24,11 @@ public:
     [[nodiscard]] QString selectedFolder() const;
 
     /// QFileDialog::getExistingDirectory() for the core's disk. Empty: cancelled.
-    [[nodiscard]] static QString getExistingDirectory(QWidget* parent, IpcClient* ipc, const QString& title,
-                                                      const QString& startDir);
+    /// Opens at @p current when absolute, else where dialog @p key was last used (kept
+    /// per remote core), else at @p fallback.
+    [[nodiscard]] static QString getExistingDirectory(QWidget* parent, IpcClient* ipc, const QString& key,
+                                                      const QString& title, const QString& current,
+                                                      const QString& fallback = {});
 
 private:
     FolderTreeModel* m_model;

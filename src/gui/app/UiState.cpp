@@ -135,6 +135,14 @@ void UiState::load(const QString& configDir)
                     m_dialogSizes[QString::fromStdString(pair.first.as<std::string>())] = size;
             }
         }
+        // older builds: one folder for all of these
+        if (const auto dir = QString::fromStdString(root["metaFileSaveDir"].as<std::string>(std::string{})); !dir.isEmpty())
+            for (const char* key : {"torrentSave", "nzbSave", "containerSave", "linkListSave"})
+                m_dialogFolders[QString::fromLatin1(key)] = dir;
+        if (auto df = root["dialogFolders"]; df && df.IsMap())
+            for (const auto& pair : df)
+                m_dialogFolders[QString::fromStdString(pair.first.as<std::string>())] =
+                    QString::fromStdString(pair.second.as<std::string>(std::string{}));
         if (auto tc = root["torrentCreator"]; tc && tc.IsMap())
             for (const auto& pair : tc)
                 m_torrentCreator[QString::fromStdString(pair.first.as<std::string>())] =
@@ -242,8 +250,6 @@ void UiState::load(const QString& configDir)
             root["toolbarSkinPath"].as<std::string>(std::string{}));
         m_skinProfilePath = QString::fromStdString(
             root["skinProfilePath"].as<std::string>(std::string{}));
-        m_metaFileSaveDir = QString::fromStdString(
-            root["metaFileSaveDir"].as<std::string>(std::string{}));
         m_searchShowUsenet = root["searchShowUsenet"].as<bool>(m_searchShowUsenet);
         m_searchShowKad = root["searchShowKad"].as<bool>(m_searchShowKad);
         m_searchShowTorrent = root["searchShowTorrent"].as<bool>(m_searchShowTorrent);
@@ -431,8 +437,6 @@ void UiState::save(const QString& configDir)
         out << YAML::Key << "toolbarSkinPath" << YAML::Value << m_toolbarSkinPath.toStdString();
     if (!m_skinProfilePath.isEmpty())
         out << YAML::Key << "skinProfilePath" << YAML::Value << m_skinProfilePath.toStdString();
-    if (!m_metaFileSaveDir.isEmpty())
-        out << YAML::Key << "metaFileSaveDir" << YAML::Value << m_metaFileSaveDir.toStdString();
     out << YAML::Key << "searchShowUsenet" << YAML::Value << m_searchShowUsenet;
     out << YAML::Key << "searchShowKad" << YAML::Value << m_searchShowKad;
     out << YAML::Key << "searchShowTorrent" << YAML::Value << m_searchShowTorrent;
@@ -482,6 +486,13 @@ void UiState::save(const QString& configDir)
         for (auto it = m_dialogSizes.cbegin(); it != m_dialogSizes.cend(); ++it)
             out << YAML::Key << it.key().toStdString() << YAML::Value << YAML::Flow
                 << YAML::BeginSeq << it.value().width() << it.value().height() << YAML::EndSeq;
+        out << YAML::EndMap;
+    }
+
+    if (!m_dialogFolders.isEmpty()) {
+        out << YAML::Key << "dialogFolders" << YAML::Value << YAML::BeginMap;
+        for (auto it = m_dialogFolders.cbegin(); it != m_dialogFolders.cend(); ++it)
+            out << YAML::Key << it.key().toStdString() << YAML::Value << it.value().toStdString();
         out << YAML::EndMap;
     }
 
@@ -881,6 +892,14 @@ void UiState::setDialogSize(const QString& key, QSize size)
 
     m_dialogSizes[key] = size;
     scheduleSave();   // the dialog closes long before the main window does
+}
+
+void UiState::setDialogFolder(const QString& key, const QString& dir)
+{
+    if (dir.isEmpty() || m_dialogFolders.value(key) == dir)
+        return;
+    m_dialogFolders[key] = dir;
+    scheduleSave();
 }
 
 void UiState::bindHeaderView(QHeaderView* header, const QString& key)

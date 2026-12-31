@@ -1022,6 +1022,9 @@ void IpcClientHandler::handleHandshake(const IpcMessage& msg)
     reply.append(QCoreApplication::applicationVersion());
     // Field 8: that update replaces this GUI too; it then skips its "new version" box
     reply.append(DaemonApp::autoUpdateEnabled() && isReopenableGui());
+    // Field 9: the token, to pair a phone. A local GUI with its own prefs (Docker) can't
+    // read it from ours; never sent to a remote client
+    reply.append(isLocalGui() && !tokens.isEmpty() ? tokens.first() : QString());
     sendMessage(reply);
     emit handshakeCompleted();
 }

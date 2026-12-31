@@ -558,6 +558,9 @@
     <ClCompile Include="utils\RoomIdentity.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="utils\SmileyCodes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="utils\SearchMerge.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -673,6 +676,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="server\DeadServers.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="server\ForeignIPv6.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="server\ServerList.cpp">
@@ -1601,6 +1607,9 @@
     <ClInclude Include="utils\RoomIdentity.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="utils\SmileyCodes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="utils\SearchMerge.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -1752,6 +1761,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="server\DeadServers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="server\ForeignIPv6.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="server\Server.h">

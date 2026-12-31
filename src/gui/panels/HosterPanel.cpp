@@ -8,6 +8,7 @@
 #include "dialogs/ArchiveContentsDialog.h"
 #include "dialogs/FitDialog.h"
 #include "utils/AsyncMessageBox.h"
+#include "utils/FileDialogs.h"
 #include "utils/Log.h"
 
 #include "app/IpcClient.h"
@@ -45,6 +46,7 @@
 #include "utils/MoveDownloadsAction.h"
 #include "prefs/Preferences.h"
 #include "utils/StringUtils.h"
+#include "utils/ViewSelection.h"
 #include "IpcMessage.h"
 #include "app/SkinIcons.h"
 #include "utils/ArgStr.h"
@@ -65,7 +67,6 @@
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -814,6 +815,14 @@ HosterPanel::HosterPanel(QWidget* parent)
     connect(m_summaryTimer, &QTimer::timeout, this, &HosterPanel::updateSummaries);
     m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    // drag the selection onto a category tab, as on Transfers
+    m_tree->setDragEnabled(true);
+    m_tree->setDragPayload([this] {
+        QStringList ids;
+        for (const qint64 id : selectedIds())
+            ids << QString::number(id);
+        return CategoryTabBar::rowsMime(ids);
+    });
     layout->addWidget(m_tree, 1);
     const int savedColumns = theUiState.headerStateSectionCount(QStringLiteral("hosterList"));
     m_tree->bindColumns(QStringLiteral("hosterList"), {320});
@@ -847,6 +856,12 @@ HosterPanel::HosterPanel(QWidget* parent)
         updateFilterCounts();
     });
     connect(m_categoryTabBar, &CategoryTabBar::menuRequested, this, &HosterPanel::populateCategoryMenu);
+    connect(m_categoryTabBar, &CategoryTabBar::downloadsDropped, this, [this](int category, const QStringList& dropped) {
+        QList<qint64> ids;
+        for (const QString& id : dropped)
+            ids << id.toLongLong();
+        sendValue({}, {}, ids, QStringLiteral("category"), category);
+    });
     m_tree->header()->setStretchLastSection(true);
     // favicon + server flag before the hoster, as in Options; every host on a package row
     CountryFlags::bindFlagColumn(m_tree, ColHoster);
@@ -1171,9 +1186,9 @@ void HosterPanel::addClickNLoad(const ClickNLoadServer::Post& post, const ClickN
 
 void HosterPanel::promptOpenContainer()
 {
-    const QStringList paths = QFileDialog::getOpenFileNames(this, tr("Open DLC"), {},
-                                                            gui::containerFileFilter() + QStringLiteral(";;")
-                                                                + tr("All files (*)"));
+    const QStringList paths = FileDialogs::openFiles(
+        this, QStringLiteral("containerOpen"), tr("Open DLC"),
+        gui::containerFileFilter() + QStringLiteral(";;") + tr("All files (*)"));
     openContainerFiles(paths);
 }
 
@@ -1255,6 +1270,12 @@ void HosterPanel::refresh()
         if (!r.fieldBool(0))
             return;
         const QCborMap res = r.fieldMap(1);
+        const auto keyOf = [](const QTreeWidgetItem* row) {
+            const qint64 id = row->data(ColName, kItemIdRole).toLongLong();
+            return id != 0 ? QStringLiteral("i%1%2").arg(id).arg(row->data(ColName, kSourceKeyRole).toString())
+                           : QStringLiteral("p%1").arg(row->data(ColName, kPackageIdRole).toLongLong());
+        };
+        const ViewSelection selection = captureItemSelection(m_tree, keyOf);
         m_sortHold.hold();   // per row it sorted all rows: the GUI hung for minutes
         m_tree->clear();
         m_rows.clear();
@@ -1272,6 +1293,7 @@ void HosterPanel::refresh()
         updateBulkPackages();
         renumber();
         m_bulkFill = false;
+        restoreItemSelection(m_tree, selection, keyOf);
         updateProxyFeedback();
         updateFilterCounts();
         updateActions();

@@ -32,6 +32,7 @@ SOURCES += \
     session/BtDiskJobs.cpp \
     session/BtJoinDiskIo.cpp \
     session/BtPeerGate.cpp \
+    session/BtRoots.cpp \
     session/BtUploadGuard.cpp \
     session/BtLeechRules.cpp \
     session/BtListenSockets.cpp \
@@ -49,6 +50,7 @@ HEADERS += \
     session/BtDiskJobs.h \
     session/BtJoinDiskIo.h \
     session/BtPeerGate.h \
+    session/BtRoots.h \
     session/BtUploadGuard.h \
     session/BtLeechRules.h \
     session/BtListenSockets.h \

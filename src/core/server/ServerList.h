@@ -203,6 +203,15 @@ public:
     /// nullptr when listed, pinged before this session, over the cap or crypt off.
     Server* pingUnlisted(const Address& addr, uint16 tcpPort, uint64 nowMs);
 
+    /// The way into listed @p server for a foreign NAT callback over IPv6, or nullptr while
+    /// it has none. @p prepare asks for what is missing: its description, then a key for our
+    /// /64 (paced by ForeignIPv6).
+    const ForeignIPv6* foreignIPv6(Server& server, const Address& ourIPv6, bool prepare, uint64 nowMs);
+
+    /// A datagram on the server socket that answers our ping for such a key. True = consumed;
+    /// else @p data is untouched.
+    bool handleForeignIPv6Reply(const Endpoint& from, const uint8* data, qsizetype len);
+
     /// Periodic tick: persist server.met to `metPath` 30 s after the first unsaved
     /// change (add/remove/update), else every 17 minutes (MFC CServerList::Process()),
     /// so list state survives a kill/crash, not just a clean shutdown.
@@ -278,6 +287,11 @@ private:
 
     /// Obfuscated OP_GLOBSERVSTATREQ to port + 12: a raw random challenge, which keys the reply.
     void sendCryptPing(Server& target);
+    /// The raw bytes of such a ping: @p challenge and 0-15 random ones.
+    [[nodiscard]] static std::vector<uint8> cryptPingBytes(uint32& challenge);
+
+    /// OP_SERVER_DESC_REQ; the challenge tells the tagged answer from the old one.
+    static void sendDescRequest(Server& server);
 
     /// Validate the IPv4 a server reflected back at us in the trailing field of a
     /// challenge-matched OP_GLOBSERVSTATRES and, if it survives, cast one vote for it.

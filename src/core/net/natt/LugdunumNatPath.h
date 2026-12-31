@@ -20,6 +20,7 @@ struct CallbackNotice {
     Endpoint udp;       ///< requester's mapped UDP endpoint
     PeerInfo peer;      ///< requester: ID, crypt bits, hash when sent, our server
     uint8 flags = 0;
+    Endpoint udp6;      ///< 45-byte 0xA7 (ed2k-server#70): the peer's IPv6 UDP endpoint, udp is zero then
 };
 
 class LugdunumNatPath : public NatPath {
@@ -28,6 +29,7 @@ public:
     static constexpr uint32 kMaxRequests  = 9;
     static constexpr uint32 kKeyRefreshAfter = 3;   // unanswered requests before a fresh key
     static constexpr uint32 kNoticeSize   = 11;
+    static constexpr uint32 kNoticeIPv6Size = kNoticeSize + 16 + 16 + 2;   // + hash, ipv6, udp6
     static constexpr uint8  kFlagHasHash  = 0x80;   // eserver: hash follows; read by length
 
     using NatPath::NatPath;
@@ -65,6 +67,8 @@ protected:
     virtual void onNotice(const Endpoint& from, const uint8* data, uint32 size);
 
     bool sendRequest(Attempt& attempt);
+    /// The 0xA6 itself, no bookkeeping.
+    void sendRequestTo(const Attempt& attempt, const RequestRoute& route);
     /// The 0xA7 answer to our request: the peer's endpoint.
     void onAnswer(Attempt& mine, const CallbackNotice& n);
 };

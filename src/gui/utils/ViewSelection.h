@@ -14,13 +14,17 @@
 #include <functional>
 
 class QAbstractItemView;
+class QTreeWidget;
+class QTreeWidgetItem;
 
 namespace eMule {
 
 /// A view's selection, keyed so it survives a reset and a re-sort.
 struct ViewSelection {
     QStringList keys;      ///< every selected row, in view order
-    QString currentKey;    ///< current/anchor row
+    QString currentKey;    ///< current row
+    QString anchorKey;     ///< where a Shift range starts (RangeSelect views)
+    QStringList expandedKeys;   ///< open parents (item trees only)
     int scrollValue = 0;
 
     [[nodiscard]] bool isEmpty() const { return keys.isEmpty(); }
@@ -33,5 +37,12 @@ using RowKeyFn = std::function<QString(int viewRow)>;
 
 /// Re-select every row of @p state still present; rows that vanished are skipped.
 void restoreViewSelection(QAbstractItemView* view, const ViewSelection& state, const RowKeyFn& keyOf);
+
+/// Stable key of an item at any depth; empty = not kept.
+using ItemKeyFn = std::function<QString(const QTreeWidgetItem*)>;
+
+/// The same for an item tree that is cleared and filled again; open parents too.
+[[nodiscard]] ViewSelection captureItemSelection(const QTreeWidget* tree, const ItemKeyFn& keyOf);
+void restoreItemSelection(QTreeWidget* tree, const ViewSelection& state, const ItemKeyFn& keyOf);
 
 } // namespace eMule

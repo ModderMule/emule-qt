@@ -187,8 +187,10 @@ void AddLinksDialog::setPasswords(const QStringList& passwords)
 
 void AddLinksDialog::browseDir()
 {
-    const QString start = downloadDir().isEmpty() ? thePrefs.incomingDir() : downloadDir();
-    if (const QString d = FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Download to"), start); !d.isEmpty())
+    if (const QString d = FolderPickerDialog::getExistingDirectory(
+        this, m_ipc,
+        QStringLiteral("saveTo") + QString::fromLatin1(metaObject()->className()).section(QStringLiteral("::"), -1),
+        tr("Download to"), downloadDir(), thePrefs.incomingDir()); !d.isEmpty())
         m_dir->setText(QDir::toNativeSeparators(d));
 }
 

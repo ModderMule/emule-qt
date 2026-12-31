@@ -168,6 +168,10 @@ public:
     [[nodiscard]] QSize dialogSize(const QString& key) const { return m_dialogSizes.value(key); }
     void setDialogSize(const QString& key, QSize size);
 
+    /// Folder file dialog @p key was last used in; empty = never. See utils/FileDialogs.h.
+    [[nodiscard]] QString dialogFolder(const QString& key) const { return m_dialogFolders.value(key); }
+    void setDialogFolder(const QString& key, const QString& dir);
+
     /// Epoch seconds of the last completed version check; 0 when none ever ran.
     ///
     /// GUI-only on purpose. The daemon never runs a version check, and it owns
@@ -633,14 +637,6 @@ public:
         scheduleSave();
     }
 
-    /// Where the last .torrent/.nzb from a search result was saved (empty = Downloads).
-    [[nodiscard]] const QString& metaFileSaveDir() const { return m_metaFileSaveDir; }
-    void setMetaFileSaveDir(const QString& dir)
-    {
-        m_metaFileSaveDir = dir;
-        scheduleSave();
-    }
-
     /// Torrents tab: the state filter (TorrentFilterProxy::Filter) and the pane's tab.
     [[nodiscard]] int torrentFilter() const { return m_torrentFilter; }
     void setTorrentFilter(int filter)
@@ -915,7 +911,6 @@ private:
     int  m_toolbarButtonStyle = 3;
     QString m_toolbarSkinPath;
     QString m_skinProfilePath;
-    QString m_metaFileSaveDir;
     bool m_searchShowUsenet = true;
     bool m_searchShowKad = true;
     bool m_searchShowTorrent = true;
@@ -935,6 +930,7 @@ private:
     QMap<QString, QByteArray> m_headerStates;
     QMap<QString, bool> m_sortValues;
     QMap<QString, QSize> m_dialogSizes;
+    QMap<QString, QString> m_dialogFolders;
     QMap<QString, QString> m_torrentCreator;
     QMap<QString, qint64> m_roomReadUpTo;   ///< ed3k room hex → newest read post sent
     QStringList m_closedRoomTabs;           ///< ed3k rooms (hex) without a tab

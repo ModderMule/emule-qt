@@ -327,7 +327,8 @@ private:
     void createEd3kRoom();
     /// Owner: the room listed for everyone (room.md §5.1), or no longer.
     void setEd3kRoomListed(const QString& room, bool on);
-    void joinEd3kRoom(const QString& link);
+    /// @p askNick: a nick for this room alone, else the usual one (ed3kNick).
+    void joinEd3kRoom(const QString& link, bool askNick = false);
     void editEd3kRoomInfo(Ed3kRoomTab* tab);
     void admitEd3kMember(const QString& room, const QString& memberKey);
     void moderateEd3kMember(const QString& room, int action, const QString& memberKey);

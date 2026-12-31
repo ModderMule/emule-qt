@@ -12,6 +12,7 @@ Servers (--server):
     enode         eNode-go                                PR_NAT (UDP 0xF1, port 2004)
     enode-lugdunum  eNode-go with PR_NAT off              UDP 0xA6 / 0xA7, TCP 0x37
     enode-foreign two eNode-go servers, A on 1, B on 2    foreign callback (UDP flag 0x100000)
+    ed2k-foreign6 two ed2k-servers 0.9.92+, as above      foreign callback over IPv6 (ed2k-server#70)
 
 enode-foreign: B may not log in to server 1 (its TCP there is rejected) and learns A from
 a saved source list (SLS): A's LowID on server 1, as a source kept from an earlier session.
@@ -19,6 +20,10 @@ B sends server 1 an obfuscated 0xA6 naming A with requester ID 0; server 1 wakes
 0x37 (ID 0), A bursts 0x9F, and server 1 sends B a 0xA7 with A's endpoint. By default
 server 1 sits in B's server.met with its UDP flags; with --unlisted it does not, and B
 confirms it with one plain status ping first (pref natDialUnlistedServers).
+
+ed2k-foreign6: as enode-foreign, but the nodes never get each other's IPv4 UDP (what two NATs
+that map a port per destination do to a punch) and --fw6 is on. The IPv4 callback is answered
+and gets nowhere; 6 s later B asks server 1 over IPv6, and QUIC over IPv6 carries the file.
 
 NAT modes (--nat):
     none          one bridge, LowID forced by refusing the server's dial-back; the
@@ -49,6 +54,7 @@ Usage:
     python3 docker/natt/natnet.py --server enode --keep       # leave it running afterwards
     python3 docker/natt/natnet.py --server enode-foreign      # foreign callback, server 1 listed
     python3 docker/natt/natnet.py --server enode-foreign --unlisted   # server 1 probed first
+    python3 docker/natt/natnet.py --server ed2k-foreign6      # foreign callback over IPv6
     python3 docker/natt/natnet.py --server enode --fw6        # IPv6 firewalled: QUIC over IPv6
     python3 docker/natt/natnet.py --server ed2k-server --fw6  # TCP/IPv6 dropped: QUIC fallback
     python3 docker/natt/natnet.py --server ed2k-server --nat real            # QUIC NAT-T
@@ -113,6 +119,7 @@ ROUTERS = {
 }
 NAT_MODE = "none"
 FW6 = False                             # --fw6: stateful IPv6 firewall on each node
+DROP_PEER_UDP4 = False                  # ed2k-foreign6: no IPv4 UDP between the nodes
 QUIC_MIN_INITIAL = 1200                 # a client Initial datagram is padded to this
 QUIC_PLAIN_BYTE = 0xB2                  # protocol byte of an unobfuscated NAT-T QUIC datagram
 TCP_PORT = 4662
@@ -132,6 +139,8 @@ SERVERS = {
     # documentation range for the UDP key (see enode-lugdunum)
     "enode-foreign": {"port": 5555, "path": "ForeignCallback", "two_servers": True, "odd_ids": True,
                       "subnet4": "198.51.100", "pr_nat": False},
+    "ed2k-foreign6": {"port": 4661, "path": "ForeignCallback", "two_servers": True, "odd_ids": True,
+                      "subnet4": "198.51.100", "ipv6_only_punch": True},
 }
 
 
@@ -337,7 +346,9 @@ def write_lugdunum_config(server_dir: str) -> None:
         f.write(text)
 
 
-def write_ed2k_server_config(env: dict, server_dir: str) -> None:
+def write_ed2k_server_config(env: dict, server_dir: str, name: str = "natnet-ed2k-server",
+                             ip: str = "", ip6: str = "") -> None:
+    """ip6: serve and announce that IPv6 (ed2k-foreign6), else IPv4 only."""
     template = env.get("NATNET_ED2K_SERVER_CONFIG") or os.path.join(
         need_path(env, "NATNET_ED2K_SERVER_SRC", "the ed2k-server checkout (for config.toml)"),
         "config", "config.toml")
@@ -345,15 +356,18 @@ def write_ed2k_server_config(env: dict, server_dir: str) -> None:
     if not text:
         die(f"cannot read {template}")
     for section, key, value in (
-            ("server", "name", '"natnet-ed2k-server"'),
+            ("server", "name", f'"{name}"'),
             ("server", "desc", '"eMuleQt NAT rendezvous rig"'),
             ("server", "public", "false"),
-            ("server", "this_ip", f'"{SERVER_IP}"'),
+            ("server", "this_ip", f'"{ip or SERVER_IP}"'),
             ("server", "seed_servers", "[]"),
             ("network", "tcp_port", str(SERVERS["ed2k-server"]["port"])),
             # A published IPv6 source is a direct source: the rendezvous would never run
-            ("network", "ipv6_enabled", "false"),
-            ("network", "ipv6_publish_sources", "false"),
+            ("network", "ipv6_enabled", "true" if ip6 else "false"),
+            ("network", "this_ip6", f'"{ip6}"'),
+            # A server names its IPv6 to a logged-in client only with it on, and A needs that for
+            # its IPv6 0x9F (ed2k-foreign6: B is on the other server, so it gets no such source)
+            ("network", "ipv6_publish_sources", "true" if ip6 else "false"),
             ("log", "level", '"debug"'),
             ("admin", "enabled", "false"),
             ("updates", "enabled", "false"),
@@ -403,7 +417,9 @@ def write_enode_config(env: dict, server_dir: str, pr_nat: bool = True, name: st
 # Nodes
 # ---------------------------------------------------------------------------
 
+# startVersion: past the one-time migrations, one of which turns BitTorrent back on
 PREFS = """general:
+  startVersion: 9
   nick: natnet-{name}
   userHash: {hash}
   autoConnect: true
@@ -453,6 +469,8 @@ kademlia:
 usenet:
   enabled: false
 bittorrent:
+  enabled: false
+ed3k:
   enabled: false
 httpCache:
   enabled: false
@@ -504,6 +522,8 @@ def start_node(work: str, name: str, server_ips: str, reject_tcp: str = "",
         net = ["--network", NETWORK, "--ip", ipv4, "--ip6", ipv6]
         if FW6:
             net += ["-e", "RIG_FW6=1", "-e", f"SERVER_IP6={server_ips6}"]
+        if DROP_PEER_UDP4:
+            net += ["-e", "RIG_DROP_UDP4=" + " ".join(n[0] for k, n in NODES.items() if k != name)]
     else:
         # LAN only, default route via the router, no IPv6 at all
         _, _, lan, _, _, router_lan, _ = ROUTERS[name]
@@ -548,7 +568,9 @@ def login_id(work: str, name: str):
 
 
 def offered(work: str, name: str) -> bool:
-    return bool(re.search(r"Sent [1-9]\d* shared files to server", node_logs(work, name)))
+    # The offer line closes a round, up to 60 s late; the server's own file count comes sooner
+    return bool(re.search(r"Offered [1-9]\d* shared files to the server|users=\d+ files=[1-9]",
+                          node_logs(work, name)))
 
 
 def _md4_pure(data: bytes) -> bytes:
@@ -671,7 +693,7 @@ def start_server(kind: str, work: str, binary: str, container: str = SERVER_CONT
         common += ["--ip6", ip6 or SERVER_IP6]
     if kind == "lugdunum":
         docker("run", *common, "-v", f"{server_dir}:/rig", LUGDUNUM_IMAGE, capture=True)
-    elif kind == "ed2k-server":
+    elif kind in ("ed2k-server", "ed2k-foreign6"):
         docker("run", *common, "-v", f"{binary}:/usr/local/bin/ed2k-server:ro",
                "-v", f"{server_dir}:/srv", "-w", "/srv", RUNTIME_IMAGE,
                "/usr/local/bin/ed2k-server", "--config", "/srv/config.toml", capture=True)
@@ -764,7 +786,7 @@ def prepare_server(kind: str, env: dict, work: str, force: bool) -> str:
     if kind == "lugdunum":
         prepare_lugdunum(env, work, force)
         return ""
-    if kind == "ed2k-server":
+    if kind in ("ed2k-server", "ed2k-foreign6"):
         return prepare_ed2k_server(env, work)
     return prepare_enode(env, work)
 
@@ -775,6 +797,8 @@ def write_server_config(kind: str, env: dict, server_dir: str, name: str, ip: st
         write_lugdunum_config(server_dir)
     elif kind == "ed2k-server":
         write_ed2k_server_config(env, server_dir)
+    elif kind == "ed2k-foreign6":
+        write_ed2k_server_config(env, server_dir, name, ip, ip6)
     else:
         write_enode_config(env, server_dir, SERVERS[kind].get("pr_nat", kind != "enode-lugdunum"),
                            name, ip, ip6)
@@ -786,6 +810,10 @@ def run_test(args, env: dict) -> int:
     two = bool(spec.get("two_servers"))
     if spec.get("subnet4"):
         use_subnet4(spec["subnet4"])
+    only6 = bool(spec.get("ipv6_only_punch"))
+    if only6:
+        global FW6, DROP_PEER_UDP4
+        FW6 = DROP_PEER_UDP4 = True
     work = os.path.abspath(env.get("NATNET_WORK") or os.path.expanduser("~/.cache/emuleqt-natnet"))
     run_dir = os.path.join(work, "run")
     port = spec["port"]
@@ -817,7 +845,7 @@ def run_test(args, env: dict) -> int:
     state = wait_for("A login", lambda: login_state(work, "A"), 90)
     if state != "LowID":
         return fail(args, work, f"node A logged in as {state or 'nothing'}, need a LowID")
-    if not wait_for("A offer", lambda: offered(work, "A"), 60):
+    if not wait_for("A offer", lambda: offered(work, "A"), 90):
         return fail(args, work, "node A did not offer its file")
     link = f"ed2k://|file|{TEST_FILE}|{args.size_mb * 1024 * 1024}|{file_hash}|/"
     log(f"A is a LowID and offers {TEST_FILE}")
@@ -889,7 +917,7 @@ def run_test(args, env: dict) -> int:
     })
     # eNode's SYNC_IPV6 gives the peer's IPv6 UDP endpoint: QUIC over IPv6 first. Otherwise
     # TCP/IPv6 first; with --fw6 it is dropped and the QUIC fallback carries it.
-    v6_quic = spec["path"] == "PR_NAT"
+    v6_quic = spec["path"] == "PR_NAT" or only6
     if v6_quic or FW6:
         q = "\n".join(quic_lines(work, "A") + quic_lines(work, "B"))
         checks["QUIC dialing" + (" IPv6" if v6_quic else "")] = bool(
@@ -904,6 +932,11 @@ def run_test(args, env: dict) -> int:
         checks["B read server 1's 0xA7"] = f"0xA7 from {SERVER_IP}:" in b_lines
         checks["A woken with requester ID 0"] = bool(
             re.search(r"0x37: id 0 at ", "\n".join(nat_lines(work, "A"))))
+        if only6:
+            a_lines = "\n".join(nat_lines(work, "A"))
+            checks["B asked server 1 over IPv6"] = f"asking [{SERVER_IP6}]:" in b_lines
+            checks["B read its 0xA7 over IPv6"] = f"0xA7 from [{SERVER_IP6}]:" in b_lines
+            checks["A woken over IPv6"] = bool(re.search(r"0x61 peer \[\S+ tcp \d+ id 4294967295 ", a_lines))
         if args.unlisted:
             checks["B pinged unlisted server 1 once"] = (
                 b_log.count(f"crypt-ping -> unlisted {SERVER_IP}:{port}") == 1
@@ -1231,6 +1264,8 @@ def main() -> int:
     FW6 = args.fw6
     if FW6 and args.nat != "none":
         die("--fw6 needs --nat none")
+    if args.unlisted and args.server == "ed2k-foreign6":
+        die("ed2k-foreign6 needs server 1 listed: an unlisted one is never asked for its IPv6")
     if args.down:
         down()
         return 0

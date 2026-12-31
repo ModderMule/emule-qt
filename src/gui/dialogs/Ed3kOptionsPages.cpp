@@ -28,6 +28,7 @@
 #include "utils/Appearance.h"
 #include "utils/DialogSizing.h"
 #include "utils/CountryFlags.h"
+#include "utils/FileDialogs.h"
 #include "utils/HosterIcons.h"
 #include "prefs/Preferences.h"
 #include "utils/StringUtils.h"
@@ -45,7 +46,6 @@
 #include <QDoubleSpinBox>
 #include <QEvent>
 #include <QFile>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -980,8 +980,9 @@ QWidget* Ed3kOptionsPages::buildConnection(QWidget* parent)
     openListBtn->setToolTip(tr("Uses the nodes of an ed3k node list file (.ed3knod) someone gave you to find ed3k nodes. "
                                "Open only a file of someone you trust."));
     connect(openListBtn, &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getOpenFileName(m_parent, tr("Open ed3k Node List"), QString(),
-                                                          tr("ed3k node lists (*.ed3knod);;All files (*)"));
+        const QString path = FileDialogs::openFile(
+            m_parent, QStringLiteral("ed3kNodeListOpen"), tr("Open ed3k Node List"),
+            tr("ed3k node lists (*.ed3knod);;All files (*)"));
         if (!path.isEmpty())
             Ed3kLinkActions::sendNodeListFile(m_parent, m_ipc, path);
     });
@@ -1416,8 +1417,9 @@ void Ed3kOptionsPages::importKey()
 {
     if (!m_ipc)
         return;
-    const QString path = QFileDialog::getOpenFileName(m_parent, tr("Import credit key"), QString(),
-                                                      tr("Credit keys (*.key *.txt);;All files (*)"));
+    const QString path = FileDialogs::openFile(
+        m_parent, QStringLiteral("creditKeyImport"), tr("Import credit key"),
+        tr("Credit keys (*.key *.txt);;All files (*)"));
     if (path.isEmpty())
         return;
     QFile f(path);
@@ -1471,8 +1473,9 @@ void Ed3kOptionsPages::exportKey()
                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
         != QMessageBox::Yes)
         return;
-    const QString path = QFileDialog::getSaveFileName(m_parent, tr("Export credit key"), QStringLiteral("credit.key"),
-                                                      tr("Credit keys (*.key *.txt);;All files (*)"));
+    const QString path = FileDialogs::saveFile(
+        m_parent, QStringLiteral("creditKeyExport"), tr("Export credit key"), QStringLiteral("credit.key"),
+        tr("Credit keys (*.key *.txt);;All files (*)"));
     if (path.isEmpty())
         return;
     m_ipc->sendRequest(IpcMessage(IpcMsgType::ExportEd3kCreditKey), [self = QPointer<Ed3kOptionsPages>(this), path](const IpcMessage& r) {
@@ -1924,7 +1927,8 @@ QWidget* Ed3kOptionsPages::buildHoster(QWidget* parent)
     pathRow->addWidget(m_javaEdit, 1);
     auto* browseBtn = new QPushButton(tr("Browse..."), javaGroup);
     connect(browseBtn, &QPushButton::clicked, this, [this] {
-        const QString f = QFileDialog::getOpenFileName(m_parent, tr("Java program"), m_javaEdit->text());
+        const QString f = FileDialogs::openFile(
+            m_parent, QStringLiteral("javaProgram"), tr("Java program"), {}, m_javaEdit->text());
         if (!f.isEmpty())
             m_javaEdit->setText(f);
     });
@@ -2597,7 +2601,8 @@ void Ed3kOptionsPages::buildProxy(QVBoxLayout* layout, QWidget* parent)
                                   "stay in the old folder and are still used."));
     auto* browse = new QPushButton(tr("Browse..."), cacheGroup);
     connect(browse, &QPushButton::clicked, this, [this] {
-        const QString dir = QFileDialog::getExistingDirectory(m_parent, tr("Proxy cache folder"), m_proxyDirEdit->text());
+        const QString dir = FileDialogs::folder(
+            m_parent, QStringLiteral("proxyCacheFolder"), tr("Proxy cache folder"), m_proxyDirEdit->text());
         if (!dir.isEmpty())
             m_proxyDirEdit->setText(QDir::toNativeSeparators(dir));
     });

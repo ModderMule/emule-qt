@@ -13,6 +13,11 @@
 /// 0xA7 <ip 4><udp port 2><target id 4><crypt 1><hash 16>, obfuscated with the same key.
 /// 0.9.86 always sends the hash (0x80 = use the crypt layer); parseNotice reads it by length. One server, no sweep: no flag = this path does not serve the peer.
 ///
+/// IPv6 (ed2k-server#70): two NATs that map a port per destination defeat the IPv4 punch,
+/// while over IPv6 only firewalls need opening. A LowID requester still not connected 6 s
+/// after the first 0xA6 sends the same one to the server's IPv6, when its 0xA3 offers that.
+/// The 0xA7 from there has 45 bytes: IPv4 endpoint 0, + <target ipv6 16><udp6 2>.
+///
 /// A server outside our list is used only with pref natDialUnlistedServers (default on),
 /// after one obfuscated status ping confirmed it (UnlistedServers).
 
@@ -23,6 +28,8 @@ namespace eMule::natt {
 class ForeignCallbackPath final : public LugdunumNatPath {
 public:
     static constexpr uint32 kMaxForeignRequests = 3;   // 5 s apart, inside the server's 19 s
+
+    static constexpr uint64 kIPv6DelayMs = 6000;       // the server's 3 s wait, then our IPv4 dial
 
     using LugdunumNatPath::LugdunumNatPath;
 
@@ -46,6 +53,11 @@ private:
     /// The peer's server: IPv4, not ours, a LowID there.
     [[nodiscard]] bool foreignPeer(const PeerInfo& peer) const;
     [[nodiscard]] bool serves(const PeerInfo& peer, bool probe) const;
+    /// The IPv6 request next to the IPv4 one, also while its punch runs.
+    void repeatIPv6(Attempt& attempt);
+    /// @p attempt asked the server at @p from (either family).
+    [[nodiscard]] bool asked(const Attempt& attempt, const Address& from) const;
+    void onIPv6Answer(Attempt& attempt, const CallbackNotice& notice);
 };
 
 } // namespace eMule::natt

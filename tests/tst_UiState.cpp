@@ -3,6 +3,7 @@
 ///        import from the platform QSettings store older builds wrote (issue #25).
 
 #include "app/UiState.h"
+#include "utils/FileDialogs.h"
 #include "utils/BackgroundFileWriter.h"
 #include "utils/DateTimeFormat.h"
 
@@ -45,6 +46,8 @@ private slots:
     void mainWindowPosition_offScreenRoundTrip();
     void dialogSizes_roundTripAndClear();
     void dialogSizes_legacyOptionsKeysImported();
+    void dialogFolders_perDialog();
+    void dialogFolders_legacySaveDirImported();
     void serverHorzSplitter_roundTrip();
     void lowIdHintDisabled_reachesDiskWithoutExplicitSave();
     void lowIdHintDisabled_survivesStaleSecondWindow();
@@ -412,6 +415,43 @@ void tst_UiState::dialogSizes_roundTripAndClear()
     r.load(cfg.path());
     QCOMPARE(r.dialogSize(QStringLiteral("FileDetailDialog")), QSize(640, 480));
     QVERIFY(!r.dialogSize(QStringLiteral("SearchDetailDialog")).isValid());
+}
+
+// #368: every file dialog reopens in the folder it was last used in
+void tst_UiState::dialogFolders_perDialog()
+{
+    QTemporaryDir cfg, torrents, hoster;
+    const QString torrentKey = QStringLiteral("moveTorrents"), hosterKey = QStringLiteral("moveHoster");
+    {
+        UiState s;
+        s.load(cfg.path());
+        s.setDialogFolder(torrentKey, torrents.path());
+        s.setDialogFolder(hosterKey, hoster.path());
+        s.setDialogFolder(hosterKey, {});   // a cancelled dialog changes nothing
+        s.save();
+    }
+    theUiState.load(cfg.path());
+    QCOMPARE(FileDialogs::startDir(torrentKey, {}, QDir::homePath()), torrents.path());
+    QCOMPARE(FileDialogs::startDir(hosterKey), hoster.path());
+    QCOMPARE(FileDialogs::startDir(hosterKey, QDir::rootPath()), QDir::rootPath());   // the field's folder wins
+    QCOMPARE(FileDialogs::startDir(QStringLiteral("never"), {}, QDir::homePath()), QDir::homePath());
+
+    QVERIFY(hoster.remove());
+    QCOMPARE(FileDialogs::startDir(hosterKey, {}, QDir::homePath()), QDir::homePath());
+}
+
+// Older builds kept one folder for all saved torrents, NZBs and link lists
+void tst_UiState::dialogFolders_legacySaveDirImported()
+{
+    QTemporaryDir cfg;
+    QFile f(cfg.filePath(QStringLiteral("uistate.yml")));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("metaFileSaveDir: /old\ndialogFolders:\n  nzbSave: /nzb\n");
+    f.close();
+    UiState s;
+    s.load(cfg.path());
+    QCOMPARE(s.dialogFolder(QStringLiteral("torrentSave")), QStringLiteral("/old"));
+    QCOMPARE(s.dialogFolder(QStringLiteral("nzbSave")), QStringLiteral("/nzb"));
 }
 
 // Older builds wrote optionsWidth/optionsHeight

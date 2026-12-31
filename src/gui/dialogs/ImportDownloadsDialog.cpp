@@ -8,13 +8,13 @@
 #include "IpcMessage.h"
 #include "prefs/Preferences.h"
 #include "utils/DialogSizing.h"
+#include "utils/FileDialogs.h"
 #include "utils/StringUtils.h"
 #include "app/SkinIcons.h"
 
 #include <QCborArray>
 #include <QPointer>
 #include <QCborMap>
-#include <QFileDialog>
 #include <QHash>
 #include <QSet>
 #include <QGroupBox>
@@ -133,8 +133,8 @@ void ImportDownloadsDialog::onAddImports()
         return;
     }
 
-    const QString folder = QFileDialog::getExistingDirectory(
-        this, tr("Select folder to scan for importable downloads"));
+    const QString folder = FileDialogs::folder(
+        this, QStringLiteral("importDownloads"), tr("Select folder to scan for importable downloads"));
     if (folder.isEmpty())
         return;
 

@@ -125,7 +125,7 @@ std::optional<std::pair<ffi::Hashed, ffi::Bytes>> hashFile(const QString& path, 
                                                           std::atomic<int>* permille = nullptr)
 {
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
+    if (!openReadShared(f, /*sequential*/ true))
         return std::nullopt;
     ffi::Hasher h;
     Ed2kHasher md4;
@@ -1723,7 +1723,7 @@ void Ed3kJoinBase::checkpointInBackground(const QString& path, std::uint64_t upT
         DiskLoadLimiter::lowerThisThread();
         std::optional<HashCheckpoint> out;
         QFile f(path);
-        if (f.open(QIODevice::ReadOnly)) {
+        if (openReadShared(f, /*sequential*/ true)) {
             ffi::Hasher h;
             DiskLoadLimiter& diskLoad = DiskLoadLimiter::thisThread();
             diskLoad.setFile(path);

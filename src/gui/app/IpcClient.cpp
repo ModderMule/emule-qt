@@ -1642,6 +1642,8 @@ void IpcClient::onMessageReceived(const IpcMessage& msg)
         m_coreVersion = msg.fieldString(7);
         // Field 8: its auto-update replaces this GUI too
         m_coreUpdatesGui = msg.fieldBool(8);
+        // Field 9: its token, when we run on its machine
+        m_toldToken = msg.fieldString(9);
         setCoreLink(msg.fieldBool(3) ? CoreLink::Loading : CoreLink::Ready);
         logInfo(QStringLiteral("IPC handshake complete — daemon version: %1")
                     .arg(msg.fieldString(0)));

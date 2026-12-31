@@ -211,6 +211,8 @@ private slots:
     void createFromFile_partBoundaryAddsTheEmptyPartHash();
     void createFromFile_nonExistent();
     void createFromFile_stopsWhenCancelled();
+    void createFromFile_allowsDeletionWhileHashing_data();
+    void createFromFile_allowsDeletionWhileHashing();
     void createFromFile_aichOnItsOwnThreadMatchesInline_data();
     void createFromFile_aichOnItsOwnThreadMatchesInline();
     void createFromFile_setsDate();
@@ -1011,6 +1013,54 @@ void tst_KnownFile::createFromFile_stopsWhenCancelled()
     cancel = false;
     KnownFile after;
     QVERIFY(after.createFromFile(dir.path(), name, {}, nullptr, nullptr, &cancel));
+}
+
+void tst_KnownFile::createFromFile_allowsDeletionWhileHashing_data()
+{
+    QTest::addColumn<QString>("root");
+    QTest::newRow("local") << QDir::tempPath();
+#ifdef Q_OS_WIN
+    // Optional real SMB test on the runner; never a user's download folder.
+    const QString unc = qEnvironmentVariable("EMULE_TEST_UNC_ROOT");
+    if (!unc.isEmpty())
+        QTest::newRow("unc") << unc;
+#endif
+}
+
+void tst_KnownFile::createFromFile_allowsDeletionWhileHashing()
+{
+    QFETCH(QString, root);
+    QTemporaryDir dir(QDir(root).filePath(QStringLiteral("emule-hash-delete-XXXXXX")));
+    QVERIFY(dir.isValid());
+    const QString name = QStringLiteral("payload.bin");
+    const QString path = dir.filePath(name);
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(QByteArray(10000, 'P')), qint64{10000});
+    }
+    const QString unrelatedPath = dir.filePath(QStringLiteral("unrelated.bin"));
+    {
+        QFile file(unrelatedPath);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("keep"), qint64{4});
+    }
+    bool attempted = false;
+    bool removed = false;
+    KnownFile kf;
+    const bool hashed = kf.createFromFile(dir.path(), name, [&](uint64) {
+        if (!attempted) {
+            attempted = true;
+            removed = QFile::remove(path);   // the actual hash reader is still open
+        }
+    });
+    QVERIFY(attempted);
+    QVERIFY2(removed, "hashing must not prevent an explicit deletion");
+    QVERIFY(!hashed);   // a deleted file must not be added as a new known file
+    QVERIFY(!QFileInfo::exists(path));
+    QFile unrelated(unrelatedPath);
+    QVERIFY(unrelated.open(QIODevice::ReadOnly));
+    QCOMPARE(unrelated.readAll(), QByteArray("keep"));
 }
 
 void tst_KnownFile::createFromFile_nonExistent()

@@ -199,6 +199,8 @@ public:
     /// A second, IPv6 UDP endpoint of a punching peer (Kad rendezvous block, handoff over
     /// IPv6): punch it too and arm QUIC there. Ignored without an IPv6 of our own.
     void addPeerUdp6(Attempt& attempt, const Endpoint& udp6);
+    /// Same, when the IPv4 punch got nowhere: a new punch window and QUIC dial for it.
+    void switchToUdp6(Attempt& attempt, const Endpoint& udp6);
     /// Requester: the peer's buddy hinted this IPv6 UDP endpoint. Punch it, so the peer's
     /// handoff passes our firewall; at most kMaxHintedUdp6 per attempt.
     void addHintedUdp6(Attempt& attempt, const Endpoint& udp6);
@@ -238,9 +240,12 @@ private:
     /// Firewalled: every path. HighID: only the foreign callback. Not a Kad buddy that said
     /// it serves no such node.
     [[nodiscard]] bool pathAllowed(const NatPath& path, const PeerInfo& peer) const;
-    /// Requester whose path never produced an endpoint: move to the next untried path
-    /// that can serve the peer. False when none is left. @p why goes to the log.
+    /// Requester whose path never produced an endpoint, or a foreign callback whose endpoint
+    /// never answered: move to the next untried path that can serve the peer. False when none
+    /// is left. @p why goes to the log.
     bool tryNextPath(Attempt& attempt, const QString& why);
+    /// Back to Requested, without what the last path's punch and dials left behind.
+    static void forgetEndpoint(Attempt& attempt);
     /// Hash to obfuscate a datagram to the peer with, or nullptr for plain.
     [[nodiscard]] const uint8* peerCryptHash(const Attempt& attempt, bool plainWhenUnknown) const;
     void sendPunch(Attempt& attempt);
@@ -256,6 +261,8 @@ private:
     void dial(Attempt& attempt);
     void evaluateQuicDial(Attempt& attempt, QuicDialMode mode);
     void dialQuic(Attempt& attempt);
+    /// The peer's endpoint changed after the dial: dial again, with the delay of a first one.
+    static void redialQuic(Attempt& attempt);
     void finish(Attempt& attempt, bool connected);
     void handleHolePunch(const Endpoint& from);
     void handleHandoff(const uint8* data, uint32 size, const Endpoint& from);

@@ -29,7 +29,8 @@ void run(QWidget* parent, IpcClient* ipc, const QString& startDir, std::function
         return;
     // the core's disk: browsed over IPC when it runs on another host
     QString dir = FolderPickerDialog::getExistingDirectory(
-        parent, ipc, QCoreApplication::translate("LocateFilesAction", "Folder with files of the downloads"), startDir);
+        parent, ipc, QStringLiteral("locateDownloads"),
+        QCoreApplication::translate("LocateFilesAction", "Folder with files of the downloads"), {}, startDir);
     dir = QDir::fromNativeSeparators(dir.trimmed());
     if (dir.isEmpty())
         return;
@@ -61,7 +62,8 @@ void runTorrents(QWidget* parent, IpcClient* ipc, const QStringList& ids, const 
     if (ids.isEmpty() || !IpcFeedback::requireConnection(ipc, title))
         return;
     QString dir = FolderPickerDialog::getExistingDirectory(
-        parent, ipc, QCoreApplication::translate("LocateFilesAction", "Folder with files of the torrents"), startDir);
+        parent, ipc, QStringLiteral("locateTorrents"),
+        QCoreApplication::translate("LocateFilesAction", "Folder with files of the torrents"), {}, startDir);
     dir = QDir::fromNativeSeparators(dir.trimmed());
     if (dir.isEmpty())
         return;

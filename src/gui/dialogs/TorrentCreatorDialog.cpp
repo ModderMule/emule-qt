@@ -12,6 +12,7 @@
 #include "prefs/Preferences.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/DialogSizing.h"
+#include "utils/FileDialogs.h"
 #include "utils/IpcFeedback.h"
 #include "utils/MenuUtils.h"
 
@@ -458,15 +459,17 @@ void TorrentCreatorDialog::setPath(const QString& path, const QStringList& onlyF
 
 void TorrentCreatorDialog::selectFile()
 {
-    const QString file = QFileDialog::getOpenFileName(this, tr("Select file"), m_pathEdit->text());
+    const QString file = FileDialogs::openFile(
+        this, QStringLiteral("torrentCreatorFile"), tr("Select file"), {}, m_pathEdit->text());
     if (!file.isEmpty())
         setPath(QDir::fromNativeSeparators(file), {});
 }
 
 void TorrentCreatorDialog::selectFolder()
 {
-    const QString dir = FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Select folder"),
-                                                                 QDir::fromNativeSeparators(m_pathEdit->text()));
+    const QString dir = FolderPickerDialog::getExistingDirectory(
+        this, m_ipc, QStringLiteral("torrentCreatorFolder"), tr("Select folder"),
+        QDir::fromNativeSeparators(m_pathEdit->text()));
     if (!dir.isEmpty())
         setPath(dir, {});
 }

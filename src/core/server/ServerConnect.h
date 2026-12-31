@@ -162,6 +162,7 @@ public:
     /// Send raw, pre-built UDP bytes to a server unencrypted (obfuscated crypt-ping).
     bool sendRawUDPPacket(const Server& host, uint16 specialPort,
                           const uint8* data, uint32 size);
+    bool sendRawUDPPacket(const Endpoint& dest, const uint8* data, uint32 size);
 
     // -- State queries --------------------------------------------------------
 

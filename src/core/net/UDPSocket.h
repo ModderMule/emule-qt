@@ -81,6 +81,9 @@ public:
     void sendRawPacket(const Server& server, uint16 specialPort,
                        const uint8* data, uint32 size);
 
+    /// Same to an address that is not (yet) one of the server's own.
+    void sendRawPacket(const Endpoint& dest, const uint8* data, uint32 size);
+
     /// ThrottledControlSocket: send queued control data up to bandwidth limit.
     SocketSentBytes sendControlData(uint32 maxNumberOfBytesToSend, uint32 minFragSize) override;
 

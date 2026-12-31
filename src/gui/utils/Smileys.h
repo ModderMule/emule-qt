@@ -8,23 +8,21 @@
 /// placeholder, the caller escapes (or renders mIRC codes) as usual — placeholders pass
 /// through untouched — and expand() turns them into images.
 
+#include "utils/SmileyCodes.h"
+
 #include <QString>
 
 #include <span>
 
 namespace eMule::Smileys {
 
-struct Smiley {
-    const char* code;
-    const char* icon;   ///< basename under qrc:/smileys/
-};
+using Smiley = SmileyCodes::Code;
 
 /// One code per icon, in the picker's order (MFC SmileySelector.cpp).
 [[nodiscard]] std::span<const Smiley> picker();
 
-/// @p raw with every smiley code replaced by a placeholder. A code counts only at the
-/// start of the text or after a space or '.', and only when a space, a line break or
-/// the end follows (MFC CHTRichEditCtrl::AddSmileys). Placeholder characters already
+/// @p raw with every smiley code replaced by a placeholder. The codes and
+/// where they count: SmileyCodes.h, shared with the phone app. Placeholder characters already
 /// in @p raw are dropped, so a peer cannot inject an image.
 [[nodiscard]] QString protect(const QString& raw);
 

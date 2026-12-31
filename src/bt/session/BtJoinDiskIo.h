@@ -22,6 +22,7 @@
 
 #include <libtorrent/disk_interface.hpp>
 #include <libtorrent/extensions.hpp>
+#include <libtorrent/fwd.hpp>
 #include <libtorrent/info_hash.hpp>
 #include <libtorrent/io_context.hpp>
 #include <libtorrent/session_params.hpp>
@@ -31,6 +32,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -78,6 +80,11 @@ public:
     /// Called (any thread, no lock held) when a late verdict is queued and none is asked
     /// yet: makes libtorrent's thread call pump() soon. Thread-safe; empty = tick only.
     void setWake(std::function<void()> wake);
+
+    /// Called on the network thread before a torrent's storage is made (a magnet's: once its
+    /// metadata is there); may change the renames. Set before the first torrent.
+    using Placer = std::function<void(const libtorrent::torrent_info&, std::string_view savePath, libtorrent::renamed_files&)>;
+    void setPlacer(Placer placer) { m_placer = std::move(placer); }
 
     /// Routes the piece hashes of a torrent through `hook`, before or after it is added.
     /// Thread-safe.
@@ -154,6 +161,7 @@ private:
 
     std::shared_ptr<Ready> m_ready = std::make_shared<Ready>();
     std::unique_ptr<libtorrent::disk_interface> m_inner;
+    Placer m_placer;
     const std::shared_ptr<BtDiskJobs> m_jobs = std::make_shared<BtDiskJobs>();
     mutable std::mutex m_mutex;
     std::map<libtorrent::storage_index_t, BtDiskJobs::PlacePtr> m_places;

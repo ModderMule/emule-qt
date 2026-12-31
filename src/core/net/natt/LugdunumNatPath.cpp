@@ -93,26 +93,31 @@ bool LugdunumNatPath::sendRequest(Attempt& attempt)
     const auto route = requestRoute(attempt);
     if (!route)
         return false;
+    attempt.lastRequestMs = env().now();
+    ++attempt.requestCount;
+    sendRequestTo(attempt, *route);
+    // Still unanswered: a restarted eserver drops our old key without a word
+    if (attempt.requestCount == kKeyRefreshAfter)
+        refreshKey(attempt);
+    return true;
+}
+
+void LugdunumNatPath::sendRequestTo(const Attempt& attempt, const RequestRoute& route)
+{
     // Not logged in there: append our crypt bits and user hash, which the server forwards
     // in its 0x37 (the hash only to a target with the extension, eNode-go#4). The target
     // keys its punches with the hash, so it can punch when it requires obfuscation.
-    const bool foreign = route->ourId == 0;
+    const bool foreign = route.ourId == 0;
     auto packet = std::make_unique<Packet>(OP_NAT_CALLBACKREQUEST, foreign ? 25 : 8, OP_EDONKEYPROT);
     auto* out = reinterpret_cast<uint8*>(packet->pBuffer);
     pokeUInt32(out, attempt.peer.clientID);
-    pokeUInt32(out + 4, route->ourId);
+    pokeUInt32(out + 4, route.ourId);
     if (foreign) {
         out[8] = static_cast<uint8>(env().ourConnectOptions() & 0x07);
         const Hash16 ours = env().ourHash();
         std::memcpy(out + 9, ours.data(), ours.size());
     }
-    attempt.lastRequestMs = env().now();
-    ++attempt.requestCount;
-    env().sendServerUdp(std::move(packet), route->to, route->key);
-    // Still unanswered: a restarted eserver drops our old key without a word
-    if (attempt.requestCount == kKeyRefreshAfter)
-        refreshKey(attempt);
-    return true;
+    env().sendServerUdp(std::move(packet), route.to, route.key);
 }
 
 bool LugdunumNatPath::handleServerTcp(uint8 opcode, const QByteArray& payload)
@@ -175,6 +180,8 @@ std::optional<CallbackNotice> LugdunumNatPath::parseNotice(const NatEnv& env, co
         std::memcpy(n.peer.hash.data(), data + kNoticeSize, 16);
         n.peer.hashKnown = true;
     }
+    if (size >= kNoticeIPv6Size)
+        n.udp6 = Endpoint(Address::fromIPv6Bytes(data + kNoticeSize + 16), peekUInt16(data + kNoticeSize + 32));
     if (const Server* server = env.currentServer()) {
         n.peer.serverAddress = server->ipAddress();
         n.peer.serverPort = server->port();

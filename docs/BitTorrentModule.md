@@ -429,6 +429,18 @@ MCP tools: `torrents_list`, `torrents_get`, `torrents_add_magnet`, `torrents_set
 - ToDo: Visual Studio projects for `tst_TorrentDetailsGui` (and the other BitTorrent GUI tests)
 - ToDo: a Torrents page in the web UI (the REST routes exist)
 
+## Two torrents of one name
+
+libtorrent saves under the name in the torrent, so two torrents both called `Movies` shared one folder and, for equal file names, one file. A new torrent whose name is taken by a listed one is saved as `Movies (2)` (single file: `film (2).mkv`).
+
+- `session/BtRoots` knows each torrent's place. Decided in `BtJoinDiskIo::new_torrent`, before libtorrent looks at any file; for a magnet that is when its metadata comes. The new root is libtorrent file renames (`renamed_files`, `mapped_files` in the resume data).
+- The row's name and the file paths carry the new root, so `savePath/name` is always where it is. An exported .torrent keeps its own name.
+- Only listed torrents count, not what is on disk: a torrent removed and added again finds its files.
+- A folder picked in the add dialog (or sent over the API) is taken as it is: cross-seeding from the same files stays possible. A category's own folder is not picked.
+- `moveStorage` to a folder where the name is taken renames first, picked or not.
+- Magnets still waiting for metadata: `own-folder-wait.json`. Torrents mixed by older versions stay as they are.
+- Test: `tst_BtRoots`.
+
 ## Locate Files (#224)
 
 Torrents list › context menu › **Locate Files...**: a folder on the core's disk is searched for the torrent's unfinished files, so data you already have is not downloaded again. No blake3 record is needed.

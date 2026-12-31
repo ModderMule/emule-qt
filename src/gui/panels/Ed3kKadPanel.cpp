@@ -15,6 +15,7 @@
 #include "utils/Appearance.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/CountryFlags.h"
+#include "utils/FileDialogs.h"
 #include "utils/PanelLayout.h"
 #include "utils/PanelPoller.h"
 #include "utils/StatusBarNotifier.h"
@@ -27,7 +28,6 @@
 #include <QButtonGroup>
 #include <QCborArray>
 #include <QCheckBox>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGroupBox>
@@ -686,8 +686,9 @@ void Ed3kKadPanel::onExportClicked()
         const QByteArray file = resp.fieldMap(1).value(QStringLiteral("file")).toByteArray();
         // not inside the reply: the dialog runs its own event loop
         QTimer::singleShot(0, self, [self, file] {
-            const QString path = QFileDialog::getSaveFileName(self, tr("Export Node List"), QStringLiteral("nodes.ed3knod"),
-                                                              tr("ed3k node lists (*.ed3knod)"));
+            const QString path = FileDialogs::saveFile(
+                self, QStringLiteral("ed3kNodeListExport"), tr("Export Node List"),
+                QStringLiteral("nodes.ed3knod"), tr("ed3k node lists (*.ed3knod)"));
             if (path.isEmpty())
                 return;
             QSaveFile out(path);
@@ -701,8 +702,9 @@ void Ed3kKadPanel::onExportClicked()
 
 void Ed3kKadPanel::onOpenFileClicked()
 {
-    const QString path = QFileDialog::getOpenFileName(this, tr("Open ed3k Node List"), QString(),
-                                                      tr("ed3k node lists (*.ed3knod);;All files (*)"));
+    const QString path = FileDialogs::openFile(
+        this, QStringLiteral("ed3kNodeListOpen"), tr("Open ed3k Node List"),
+        tr("ed3k node lists (*.ed3knod);;All files (*)"));
     if (!path.isEmpty())
         Ed3kLinkActions::sendNodeListFile(this, m_ipc, path);
 }

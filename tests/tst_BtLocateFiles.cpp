@@ -3,8 +3,10 @@
 /// place; the originals survive a remove with files.
 
 #include "BtSession.h"
+#include "files/KnownFile.h"
 #include "session/BtLocateFiles.h"
 #include "session/BtStorageCheck.h"
+#include "TestHelpers.h"
 
 #include <libtorrent/create_torrent.hpp>
 #include <libtorrent/load_torrent.hpp>
@@ -15,6 +17,8 @@
 #include <QBitArray>
 #include <QDir>
 #include <QFile>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -126,6 +130,28 @@ QString resumeFile(const QString& stateDir)
     return files.size() == 1 ? resume.filePath(files.first()) : QString();
 }
 
+/// The error lines logged while it lives.
+class ErrorLines {
+public:
+    ErrorLines() { s_lines.clear(); s_before = qInstallMessageHandler(&ErrorLines::handle); }
+    ~ErrorLines() { qInstallMessageHandler(s_before); }
+    [[nodiscard]] static QStringList lines() { const QMutexLocker lock(&s_mutex); return s_lines; }
+
+private:
+    static void handle(QtMsgType type, const QMessageLogContext& ctx, const QString& msg)
+    {
+        if (type == QtCriticalMsg) {
+            const QMutexLocker lock(&s_mutex);
+            s_lines << msg;
+        }
+        if (s_before)
+            s_before(type, ctx, msg);
+    }
+    static inline QMutex s_mutex;
+    static inline QStringList s_lines;
+    static inline QtMessageHandler s_before = nullptr;
+};
+
 /// a whole torrent at @p save, its resume data written (a seed)
 QString seedAndStop(const BtSettings& settings, const QByteArray& bytes, const QString& save)
 {
@@ -155,6 +181,11 @@ private slots:
     void copiesProvedPiecesOfAnUnprovableFile();
     void removeWithFilesKeepsTheOriginal();
     void removeWithFilesWhileLinkingKeepsTheOriginal();
+    void removeWhileBeingIndexed_data();
+    void removeWhileBeingIndexed();
+    void removeNamesTheFileThatStayed();
+    void removeKeepsForeignFilesThenTheEmptyFolderGoes();
+    void removeMagnetWithoutMetadataIsNoError();
     void linkSurvivesARestart();
     void heldWhileSaveFolderGone();
     void stopBeforeSaveFolderProbe();
@@ -369,6 +400,133 @@ void tst_BtLocateFiles::removeWithFilesWhileLinkingKeepsTheOriginal()
     QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(own), kTimeoutMs);
     session.stop();   // the disk work is done after it
     QCOMPARE(get(original), a);
+}
+
+void tst_BtLocateFiles::removeWhileBeingIndexed_data()
+{
+    QTest::addColumn<QString>("root");
+    QTest::addColumn<bool>("deleteFiles");
+    QTest::newRow("local-keep") << QDir::tempPath() << false;
+    QTest::newRow("local-delete") << QDir::tempPath() << true;
+#ifdef Q_OS_WIN
+    const QString unc = qEnvironmentVariable("EMULE_TEST_UNC_ROOT");
+    if (!unc.isEmpty()) {
+        QTest::newRow("unc-keep") << unc << false;
+        QTest::newRow("unc-delete") << unc << true;
+    }
+#endif
+}
+
+void tst_BtLocateFiles::removeWhileBeingIndexed()
+{
+    QFETCH(QString, root);
+    QFETCH(bool, deleteFiles);
+    QTemporaryDir source;
+    QTemporaryDir save(QDir(root).filePath(QStringLiteral("emule-bt-delete-XXXXXX")));
+    QVERIFY(source.isValid());
+    QVERIFY(save.isValid());
+    const QString name = QStringLiteral("payload.bin");
+    const auto payload = noise(kPiece * 4, 867);
+    put(source.filePath(name), payload);
+    const QByteArray bytes = makeTorrent(source.filePath(name), source.path(), lt::create_torrent::v1_only);
+    const QString own = save.filePath(name);
+    const QString unrelated = save.filePath(QStringLiteral("unrelated.bin"));
+    put(own, payload);
+    put(unrelated, QByteArray("keep"));
+
+    BtSession session;
+    session.start(sessionSettings(source.filePath(QStringLiteral("state")), save.path()));
+    const BtAddResult added = session.addTorrentFile(bytes, save.path());
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(checked(session, added.id) && session.torrent(added.id)->progress >= 1.0, kTimeoutMs);
+
+    bool asked = false;
+    bool removed = false;
+    eMule::KnownFile indexed;
+    const bool hashed = indexed.createFromFile(save.path(), name, [&](eMule::uint64) {
+        if (!asked) {
+            asked = true;
+            removed = session.remove(added.id, deleteFiles);
+            // Wait for libtorrent's disk jobs while the actual hashing reader is
+            // still open, not for a timing-dependent sleep on this thread.
+            session.stop();
+        }
+    });
+    QVERIFY(asked);
+    QVERIFY(removed);
+    QCOMPARE(QFileInfo::exists(own), !deleteFiles);
+    QCOMPARE(hashed, !deleteFiles);
+    QCOMPARE(get(unrelated), QByteArray("keep"));
+    QCOMPARE(get(source.filePath(name)), payload);
+}
+
+// libtorrent forgets a file's error once the next one is deleted
+void tst_BtLocateFiles::removeNamesTheFileThatStayed()
+{
+    QTemporaryDir dir;
+    for (const QString& root : {QStringLiteral("src"), QStringLiteral("save")}) {
+        put(dir.filePath(root + QStringLiteral("/set/a/held.bin")), noise(kPiece * 2, 21));
+        put(dir.filePath(root + QStringLiteral("/set/b.bin")), noise(kPiece * 2, 22));
+    }
+    const QByteArray bytes = makeTorrent(dir.filePath(QStringLiteral("src/set")), dir.filePath(QStringLiteral("src")), lt::create_torrent::v1_only);
+    const QString held = dir.filePath(QStringLiteral("save/set/a/held.bin"));
+
+    BtSession session;
+    session.start(sessionSettings(dir.filePath(QStringLiteral("state")), dir.filePath(QStringLiteral("save"))));
+    const BtAddResult added = session.addTorrentFile(bytes, dir.filePath(QStringLiteral("save")));
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(checked(session, added.id) && session.torrent(added.id)->progress >= 1.0, kTimeoutMs);
+
+    const eMule::testing::HeldFile hold(held);
+    const ErrorLines errors;
+    QVERIFY(session.remove(added.id, true));
+    QTRY_COMPARE_WITH_TIMEOUT(errors.lines().size(), 1, kTimeoutMs);
+    QVERIFY2(errors.lines().first().contains(QStringLiteral("1 of 2")), qPrintable(errors.lines().first()));
+    QVERIFY(errors.lines().first().contains(QStringLiteral("held.bin")));
+    QVERIFY(QFile::exists(held));
+    QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("save/set/b.bin"))));
+}
+
+void tst_BtLocateFiles::removeKeepsForeignFilesThenTheEmptyFolderGoes()
+{
+    QTemporaryDir dir;
+    for (const QString& root : {QStringLiteral("src"), QStringLiteral("save")})
+        put(dir.filePath(root + QStringLiteral("/set/a.bin")), noise(kPiece * 2, 23));
+    const QByteArray bytes = makeTorrent(dir.filePath(QStringLiteral("src/set")), dir.filePath(QStringLiteral("src")), lt::create_torrent::v1_only);
+    const QString own = dir.filePath(QStringLiteral("save/set/a.bin"));
+    const QString foreign = dir.filePath(QStringLiteral("save/set/notes.txt"));
+    put(foreign, QByteArray("mine"));
+
+    BtSession session;
+    session.start(sessionSettings(dir.filePath(QStringLiteral("state")), dir.filePath(QStringLiteral("save"))));
+    const BtAddResult added = session.addTorrentFile(bytes, dir.filePath(QStringLiteral("save")));
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(checked(session, added.id) && session.torrent(added.id)->progress >= 1.0, kTimeoutMs);
+
+    const ErrorLines errors;
+    QVERIFY(session.remove(added.id, true));
+    QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(own), kTimeoutMs);
+    QTest::qWait(500);   // the alert and the worker after it
+    QCOMPARE(get(foreign), QByteArray("mine"));
+    QCOMPARE(errors.lines(), QStringList());   // a kept folder is no failure
+    QVERIFY(QFile::remove(foreign));
+    QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(dir.filePath(QStringLiteral("save/set"))), kTimeoutMs);
+    QVERIFY(QFileInfo::exists(dir.filePath(QStringLiteral("save"))));
+}
+
+// libtorrent answers "deletion failed: Success": there is no storage yet
+void tst_BtLocateFiles::removeMagnetWithoutMetadataIsNoError()
+{
+    QTemporaryDir dir;
+    BtSession session;
+    session.start(sessionSettings(dir.filePath(QStringLiteral("state")), dir.filePath(QStringLiteral("save"))));
+    const BtAddResult added = session.addMagnet(QStringLiteral("magnet:?xt=urn:btih:") + QString(40, u'a'), dir.filePath(QStringLiteral("save")));
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTest::qWait(300);   // libtorrent has it
+    const ErrorLines errors;
+    QVERIFY(session.remove(added.id, true));
+    QTest::qWait(500);
+    QCOMPARE(errors.lines(), QStringList());
 }
 
 void tst_BtLocateFiles::linkSurvivesARestart()

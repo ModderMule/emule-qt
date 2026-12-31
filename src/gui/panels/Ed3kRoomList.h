@@ -24,6 +24,7 @@ public:
     enum class Action {
         Open,           ///< show the room's tab
         Join,           ///< join by a link
+        JoinAs,         ///< join by a link, asks the nick for this room
         Create,
         Leave,
         CopyLink,
@@ -51,7 +52,7 @@ public:
     void setUnread(const QSet<QString>& rooms, const QSet<QString>& activity = {});
 
 signals:
-    /// @p room hex; empty for Join and Create; the link for Paste.
+    /// @p room hex; empty for Join, JoinAs and Create; the link for Paste.
     void actionRequested(Ed3kRoomList::Action action, const QString& room);
 
 private:

@@ -113,7 +113,8 @@ QIcon Ed3kRoomList::actionIcon(Action action)
     const auto icon = [](const char* name) { return skinIcon(QStringLiteral(":/icons/") + QLatin1StringView(name)); };
     switch (action) {
     case Action::Open:          return icon("IRC.ico");
-    case Action::Join:          return icon("Ed3k.ico");
+    case Action::Join:
+    case Action::JoinAs:        return icon("Ed3k.ico");
     case Action::Paste:         return icon("eD2kLinkPaste.ico");
     case Action::Create:        return icon("ListAdd.ico");
     case Action::Leave:         return icon("Exit.ico");
@@ -155,6 +156,7 @@ void Ed3kRoomList::showMenu(const QPoint& pos)
     menu.setDefaultAction(add(tr("Open"), Action::Open, has));
     menu.addSeparator();
     add(tr("Join by link..."), Action::Join, true);
+    add(tr("Join with name..."), Action::JoinAs, true);
     // the link goes in place of a room (actionRequested)
     const QString pasted = clipboardRoomLink();
     menu.addAction(actionIcon(Action::Paste), tr("Paste room link"), this,

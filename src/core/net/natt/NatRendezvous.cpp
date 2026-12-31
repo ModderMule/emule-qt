@@ -440,6 +440,19 @@ void NatRendezvous::addPeerUdp6(Attempt& a, const Endpoint& udp6)
         m_env->armQuic(a);
 }
 
+void NatRendezvous::switchToUdp6(Attempt& a, const Endpoint& udp6)
+{
+    if (a.peerUdp6 == udp6)
+        return;   // a repeat: the dial may be out
+    addPeerUdp6(a, udp6);
+    if (a.peerUdp6 != udp6)
+        return;
+    const uint64 now = m_env->now();
+    a.punchUntilMs = now + kPunchWindowMs;
+    a.deadlineMs = std::max(a.deadlineMs, now + kPunchWindowMs + kRequesterDialDelay);
+    redialQuic(a);
+}
+
 void NatRendezvous::addHintedUdp6(Attempt& a, const Endpoint& udp6)
 {
     // not peerUdp6: a dead or wrong hint would take the one QUIC dial from a working IPv4
@@ -752,6 +765,12 @@ void NatRendezvous::dialQuic(Attempt& a)
     m_env->dialPeerQuic(a);
 }
 
+void NatRendezvous::redialQuic(Attempt& a)
+{
+    a.quicDialed = false;
+    a.quicDialAtMs = 0;
+}
+
 void NatRendezvous::dial(Attempt& a)
 {
     a.dialed = true;
@@ -945,10 +964,8 @@ void NatRendezvous::handleHandoff(const uint8* data, uint32 size, const Endpoint
         addPeerUdp6(*a, from);
         // the QUIC dial went to IPv4 before we knew this path: it gets its own (an aMule
         // source never dials)
-        if (a->quicDialed && a->peerUdp6.port() != 0) {
-            a->quicDialed = false;
-            a->quicDialAtMs = 0;
-        }
+        if (a->quicDialed && a->peerUdp6.port() != 0)
+            redialQuic(*a);
     }
 
     a->peerIPv6 = Address();
@@ -1046,8 +1063,13 @@ std::vector<NatPath*> NatRendezvous::orderedPaths(const PeerInfo& peer, bool pro
 bool NatRendezvous::tryNextPath(Attempt& a, const QString& why)
 {
     // Only a path that never answered is worth replacing; once an endpoint is known the
-    // data path failed, and another introduction would not change that.
-    if (a.role != Role::Requester || a.state != Attempt::State::Requested)
+    // data path failed, and another introduction would not change that. Except after a
+    // foreign callback: its answer says nothing about the punch, and the Kad buddy may
+    // bring the two together over IPv6.
+    if (a.role != Role::Requester)
+        return false;
+    const bool deadPunch = a.state != Attempt::State::Requested;
+    if (deadPunch && (a.path != PathKind::ForeignCallback || a.peerHandoffSeen || m_env->peerConnected(a)))
         return false;
     const uint64 now = m_env->now();
     for (NatPath* p : orderedPaths(a.peer)) {
@@ -1056,9 +1078,14 @@ bool NatRendezvous::tryNextPath(Attempt& a, const QString& why)
             continue;
         a.triedPaths |= bit;
         const PathKind previous = a.path;
+        if (deadPunch)
+            forgetEndpoint(a);
         a.path = p->kind();
         a.requestCount = 0;
         a.lastRequestMs = 0;
+        a.firstRequestMs = 0;
+        a.lastRequest6Ms = 0;
+        a.request6Count = 0;
         a.connAck = 0;
         a.deadlineMs = now + kAttemptTimeoutMs;
         if (!p->request(a))
@@ -1071,6 +1098,20 @@ bool NatRendezvous::tryNextPath(Attempt& a, const QString& why)
         return true;
     }
     return false;
+}
+
+void NatRendezvous::forgetEndpoint(Attempt& a)
+{
+    a.state = Attempt::State::Requested;
+    a.peerUdp = {};
+    a.peerUdp6 = {};
+    a.punchUntilMs = 0;
+    a.dialed = false;
+    a.dialAtMs = 0;
+    redialQuic(a);
+    a.endpointReported = false;
+    a.punchAnswered = false;
+    a.echoSent = false;
 }
 
 void NatRendezvous::handleAddrEcho(const uint8* data, uint32 size, const Endpoint& from)

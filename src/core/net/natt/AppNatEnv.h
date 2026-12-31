@@ -44,6 +44,8 @@ public:
     [[nodiscard]] bool serverReloginPending() const override;
     [[nodiscard]] ForeignServer foreignServer(const Address& addr, uint16 tcpPort, bool probe) override;
     void refreshForeignServerKey(const Address& addr, uint16 tcpPort) override;
+    [[nodiscard]] std::optional<ForeignServerIPv6> foreignServerIPv6(const Address& addr, uint16 tcpPort,
+                                                                     bool prepare) override;
 
     [[nodiscard]] bool admit(const Address& addr) const override;
 

@@ -42,6 +42,9 @@
     <ClCompile Include="session\BtLocateFiles.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="session\BtRoots.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="session\BtStorageCheck.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -87,6 +90,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="session\BtLocateFiles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="session\BtRoots.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="session\BtStorageCheck.h">

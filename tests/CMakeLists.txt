@@ -512,6 +512,8 @@ if(EMULE_BITTORRENT)
     set_tests_properties(tst_BtLocalSwarm PROPERTIES TIMEOUT 240)
     # Locate Files: found files used in place (#224)
     emule_add_test(tst_BtLocateFiles FOLDER "BitTorrent" LIBRARIES eMule::Bt)
+    # two torrents of one name: "Name (2)"
+    emule_add_test(tst_BtRoots FOLDER "BitTorrent" LIBRARIES eMule::Bt)
     # unfinished torrents kept out of the share (#124)
     emule_add_test(tst_BtShareGuard FOLDER "BitTorrent"
         SOURCES tst_BtShareGuard.cpp "${CMAKE_SOURCE_DIR}/src/daemon/BtShareGuard.cpp"
@@ -706,6 +708,7 @@ if(EMULE_ED3K)
         SOURCES tst_Ed3kRooms.cpp
                 "${CMAKE_SOURCE_DIR}/src/daemon/Ed3kRoomsBridge.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/Ed3kRoomTab.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/app/UiState.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/Ed3kRoomMediaView.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/ChatChannelView.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/LogTextView.cpp"
@@ -1128,6 +1131,7 @@ target_link_libraries(tst_Ed3kSetsDialog PRIVATE
 emule_add_test(tst_Ed3kProxyCacheView FOLDER "Gui"
     SOURCES tst_Ed3kProxyCacheView.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/panels/Ed3kProxyCacheView.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ViewSelection.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Appearance.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/UiState.cpp"
@@ -1239,6 +1243,7 @@ emule_add_test(tst_ArchivePreviewLoader FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewLoader.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/ArchivePreviewFile.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/app/UiState.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/FileMissingNotice.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/IpcClient.cpp")
 target_include_directories(tst_ArchivePreviewLoader PRIVATE
@@ -1408,6 +1413,16 @@ emule_add_test(tst_NoNeighbourSelect FOLDER "Gui"
     SOURCES tst_NoNeighbourSelect.cpp)
 target_include_directories(tst_NoNeighbourSelect PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
 target_link_libraries(tst_NoNeighbourSelect PRIVATE Qt6::Widgets)
+
+# Shift ranges as in MFC lists, kept over a refresh; the keyboard focus frame (issue #368).
+emule_add_test(tst_RangeSelect FOLDER "Gui"
+    SOURCES tst_RangeSelect.cpp
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/FocusMarker.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ViewSelection.cpp")
+target_include_directories(tst_RangeSelect PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stubs")
+target_link_libraries(tst_RangeSelect PRIVATE eMule::Core Qt6::Widgets)
 
 # Columns that hold numbers must sort like numbers. Covers both halves of the
 # fix: the shared item classes in controls/SortableItems.h, and the Qt::UserRole
@@ -1612,6 +1627,7 @@ if(EMULE_HOSTER_JD)
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/HosterPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/utils/FileMissingNotice.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/Ed3kProxyCacheView.cpp"
+                "${CMAKE_SOURCE_DIR}/src/gui/utils/ViewSelection.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/LinkGrabberPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/panels/HosterUploadsPanel.cpp"
                 "${CMAKE_SOURCE_DIR}/src/gui/controls/ActionSidebar.cpp"
@@ -1976,6 +1992,7 @@ emule_add_test(tst_CommentsPanel FOLDER "Gui"
     SOURCES tst_CommentsPanel.cpp
             "${CMAKE_SOURCE_DIR}/src/gui/app/SkinColors.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CommentsPanel.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ViewSelection.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CommentEditPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/app/UiState.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/RatingIcons.cpp"
@@ -2007,6 +2024,7 @@ emule_add_test(tst_FileDetailDialog FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FitDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ClientDetailDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CommentsPanel.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ViewSelection.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CommentEditPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/ArchivePreviewPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/MetadataPage.cpp"
@@ -2092,6 +2110,7 @@ emule_add_test(tst_SmallScreenDialogs FOLDER "Gui"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CollectionViewDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CommentEditPanel.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CommentsPanel.cpp"
+            "${CMAKE_SOURCE_DIR}/src/gui/utils/ViewSelection.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/CoreConnectDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/DetailDialog.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/dialogs/FileDetailDialog.cpp"
@@ -2254,6 +2273,7 @@ target_link_libraries(tst_SearchHistory PRIVATE eMule::Core eMule::Ipc Qt6::Widg
 
 emule_add_test(tst_TextLinks FOLDER "Ipc"
     SOURCES tst_TextLinks.cpp
+            "${CMAKE_SOURCE_DIR}/src/core/utils/SmileyCodes.cpp"
             "${CMAKE_SOURCE_DIR}/src/gui/utils/Smileys.cpp")
 target_include_directories(tst_TextLinks PRIVATE "${CMAKE_SOURCE_DIR}/src/gui")
 target_link_libraries(tst_TextLinks PRIVATE Qt6::Widgets)

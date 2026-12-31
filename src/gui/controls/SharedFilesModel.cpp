@@ -405,6 +405,8 @@ bool SharedFilesModel::setData(const QModelIndex& index, const QVariant& value, 
 Qt::ItemFlags SharedFilesModel::flags(const QModelIndex& index) const
 {
     Qt::ItemFlags f = AbstractTableModel<SharedFileRow>::flags(index);
+    if (index.isValid())
+        f |= Qt::ItemIsDragEnabled;   // onto a category tab
     if (!m_browseMode || index.column() != ColFileName)
         return f;
 

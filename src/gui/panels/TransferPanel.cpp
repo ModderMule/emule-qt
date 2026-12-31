@@ -9,6 +9,7 @@
 #include "app/UiState.h"
 #include "media/PreviewApps.h"
 #include "dialogs/AddSourceDialog.h"
+#include "utils/FileDialogs.h"
 #include "utils/FileMissingNotice.h"
 #include "utils/MassRenameAction.h"
 #include "utils/MoveDownloadsAction.h"
@@ -78,7 +79,6 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
-#include <QFileDialog>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -1196,15 +1196,7 @@ QWidget* TransferPanel::createDownloadsSection()
     m_downloadView->setExpandsOnDoubleClick(false); // we handle double-click ourselves
     // Drag the selection onto a category tab (MFC CTransferWnd::OnLvnBegindrag)
     m_downloadView->setDragEnabled(true);
-    m_downloadView->setDragDropMode(QAbstractItemView::DragOnly);
-    downloadView->setDragPayload([this]() -> QMimeData* {
-        const QStringList hashes = saveDownloadSelectionMulti();
-        if (hashes.isEmpty())
-            return nullptr;
-        auto* mime = new QMimeData;
-        mime->setData(QLatin1String(CategoryTabBar::kDownloadsMime), hashes.join(QLatin1Char('\n')).toUtf8());
-        return mime;
-    });
+    downloadView->setDragPayload([this] { return CategoryTabBar::rowsMime(saveDownloadSelectionMulti()); });
 
     m_downloadView->setItemDelegateForColumn(
         DownloadListModel::ColProgress,
@@ -2598,7 +2590,7 @@ void TransferPanel::importParts(const QString& hash, bool stop)
     QString path;
     if (!stop) {
         path = m_ipc->isLocalConnection()
-            ? QFileDialog::getOpenFileName(this, tr("Import parts to file..."))
+            ? FileDialogs::openFile(this, QStringLiteral("importParts"), tr("Import parts to file..."))
             : QInputDialog::getText(this, tr("Import parts to file..."),
                                     tr("Path of the file on the core's machine:"));
         if (path.isEmpty())

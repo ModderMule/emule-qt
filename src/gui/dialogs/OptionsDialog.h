@@ -157,6 +157,8 @@ private:
     void pairPhone();
     /// The token of the core in use; empty: not known here
     [[nodiscard]] QString coreToken() const;
+    /// Token shown for the core in preferences.yml
+    [[nodiscard]] QString localToken() const;
     /// General › Core › Paired phones from the core (GetTunnelPeers)
     void loadTunnelPeers();
     void editFilenameCleanups();

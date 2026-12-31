@@ -164,18 +164,25 @@ void UDPSocket::sendRawPacket(const Server& server, uint16 specialPort,
     if (!data || size == 0)
         return;
 
-    if (auto* stats = theApp.statistics)
-        stats->addUpDataOverheadServer(size);
-
-
     uint16 port = specialPort ? specialPort : static_cast<uint16>(server.port() + 4);
 
     if (server.hasDynIP() && server.ipAddress().isNull()) {
+        if (auto* stats = theApp.statistics)
+            stats->addUpDataOverheadServer(size);
         queueDNSRequest(server, port, data, size);
         return;
     }
 
-    const Endpoint dest(server.ipAddress(), port);
+    sendRawPacket(Endpoint(server.ipAddress(), port), data, size);
+}
+
+void UDPSocket::sendRawPacket(const Endpoint& dest, const uint8* data, uint32 size)
+{
+    if (!data || size == 0)
+        return;
+
+    if (auto* stats = theApp.statistics)
+        stats->addUpDataOverheadServer(size);
 
     logServerVerbose([&]() -> QString { return QStringLiteral(">>> UDPSocket::sendRawPacket %1 bytes -> %2 (raw)")
                  .arg(size).arg(dest.toString()); });
@@ -324,6 +331,11 @@ void UDPSocket::onReadyRead()
 
         auto* buf = reinterpret_cast<uint8*>(data.data());
         qsizetype bufLen = data.size();
+
+        // The answer to a ping for an IPv6 callback key has its own challenge, and may come
+        // from an address the list does not know.
+        if (theApp.serverList && theApp.serverList->handleForeignIPv6Reply(sender, buf, bufLen))
+            continue;
 
         // Resolve the answering server so we can pick the right decryption key.
         // An obfuscated crypt-ping *reply* is encrypted with the challenge we sent

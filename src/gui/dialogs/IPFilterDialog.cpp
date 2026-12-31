@@ -8,6 +8,7 @@
 #include "dialogs/FindInListDialog.h"
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
+#include "utils/FileDialogs.h"
 #include "utils/IpcFeedback.h"
 #include "utils/Clipboard.h"
 #include "utils/ArgStr.h"
@@ -17,7 +18,6 @@
 #include <QPersistentModelIndex>
 #include <QPointer>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -372,7 +372,8 @@ void IPFilterDialog::appendFile()
 {
     if (!m_ipc || !m_ipc->isConnected())
         return;
-    const QString path = QFileDialog::getOpenFileName(this, tr("Append IP Filter"), {},
+    const QString path = FileDialogs::openFile(
+        this, QStringLiteral("ipFilterAppend"), tr("Append IP Filter"),
         tr("All IP Filter Files (*ipfilter.dat *ip.prefix *.p2b *.p2p *.p2p.txt);;"
            "eMule IP Filter Files (*ipfilter.dat *ip.prefix);;"
            "Peer Guardian Files (*.p2b *.p2p *.p2p.txt);;"

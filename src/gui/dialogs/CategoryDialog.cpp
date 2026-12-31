@@ -132,10 +132,10 @@ CategoryDialog::CategoryDialog(const DownloadCategory& category,
 
 void CategoryDialog::onBrowseClicked()
 {
-    const QString start = m_incomingEdit->text().isEmpty() ? m_defaultIncomingDir
-                                                           : m_incomingEdit->text();
     const QString dir =
-        FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Choose a folder for incoming files"), start);
+        FolderPickerDialog::getExistingDirectory(
+            this, m_ipc, QStringLiteral("categoryIncoming"), tr("Choose a folder for incoming files"),
+            m_incomingEdit->text(), m_defaultIncomingDir);
     if (!dir.isEmpty())
         m_incomingEdit->setText(dir);
 }

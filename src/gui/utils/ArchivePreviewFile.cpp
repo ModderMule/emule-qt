@@ -9,6 +9,7 @@
 
 #include "app/IpcClient.h"
 #include "archive/ArchiveReader.h"
+#include "utils/FileDialogs.h"
 #include "utils/FileMissingNotice.h"
 #include "utils/IpcFeedback.h"
 #include "utils/OpenLocalPath.h"
@@ -19,7 +20,6 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QPointer>
@@ -430,15 +430,11 @@ void extract(IpcClient* ipc, const ExtractRequest& request, bool remoteDisk, QWi
 {
     if (!ipc || !ipc->isConnected() || !parent || request.entries.isEmpty())
         return;
-    static QString s_lastFolder;
-    if (s_lastFolder.isEmpty())
-        s_lastFolder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     const QPointer<IpcClient> client(ipc);   // the folder dialog runs an event loop
     const QPointer<QWidget> window(parent);
-    const QString chosen = folderPicker()(parent, s_lastFolder);
+    const QString chosen = folderPicker()(parent, QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     if (chosen.isEmpty() || !client || !window)
         return;
-    s_lastFolder = chosen;
     // a folder of its own, named as the archive: nothing there is overwritten
     const QDir dir(chosen);
     const QString base = folderName(request.archiveName);
@@ -495,7 +491,9 @@ std::function<void(const QString& folder)>& folderOpener()
 std::function<QString(QWidget* parent, const QString& start)>& folderPicker()
 {
     static std::function<QString(QWidget*, const QString&)> s_picker = [](QWidget* parent, const QString& start) {
-        return QFileDialog::getExistingDirectory(parent, QCoreApplication::translate("ArchivePreviewFile", "Extract to"), start);
+        return FileDialogs::folder(
+            parent, QStringLiteral("archiveExtract"),
+            QCoreApplication::translate("ArchivePreviewFile", "Extract to"), {}, start);
     };
     return s_picker;
 }

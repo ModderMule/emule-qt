@@ -3,6 +3,7 @@
 #include <libtorrent/alert_types.hpp>
 #include <libtorrent/pread_disk_io.hpp>
 #include <libtorrent/session_params.hpp>
+#include <libtorrent/torrent_info.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -244,6 +245,12 @@ bool BtJoinDiskIo::attached(const lt::info_hash_t& torrent) const
 
 lt::storage_holder BtJoinDiskIo::new_torrent(lt::storage_params const& p, std::shared_ptr<void> const& torrent)
 {
+    // both are lt::torrent's own (torrent::construct_storage): its torrent_info, and its
+    // m_renamed_files, no const object. Changed here the torrent, its resume data and the
+    // storage agree; rename_file() would come after the check of the other torrent's files
+    if (m_placer && torrent)
+        m_placer(*std::static_pointer_cast<lt::torrent_info>(torrent), std::string_view(p.path.data(), p.path.size()),
+                 const_cast<lt::renamed_files&>(p.renamed_files));
     lt::storage_holder inner = m_inner->new_torrent(p, torrent);
     if (!inner)
         return {};

@@ -401,6 +401,7 @@
     <ClCompile Include="utils\MenuUtils.cpp" />
     <ClCompile Include="utils\ViewNavigation.cpp" />
     <ClCompile Include="utils\ViewSelection.cpp" />
+    <ClCompile Include="utils\FocusMarker.cpp" />
     <ClCompile Include="utils\PanelLayout.cpp" />
     <ClCompile Include="utils\PanelPoller.cpp" />
     <ClCompile Include="utils\TaskbarProgress.cpp" />
@@ -422,6 +423,7 @@
     <ClInclude Include="controls\ElidedLabel.h" />
     <ClInclude Include="controls\HighSpeedCreditsLabel.h" />
     <ClInclude Include="controls\NoNeighbourSelect.h" />
+    <ClInclude Include="controls\RangeSelect.h" />
     <ClInclude Include="panels\ChatNetwork.h" />
     <ClInclude Include="panels\HosterPriority.h" Condition="'$(EmuleHosterJd)'=='true'" />
     <ClInclude Include="controls\SortableItems.h" />
@@ -523,6 +525,8 @@
     <ClInclude Include="utils\ViewNavigation.h" />
     <ClInclude Include="utils\MenuDump.h" />
     <ClInclude Include="utils\ViewSelection.h" />
+    <ClInclude Include="utils\FileDialogs.h" />
+    <ClInclude Include="utils\FocusMarker.h" />
     <QtMoc Include="utils\PanelPoller.h" />
     <QtMoc Include="utils\CountryFlags.h" />
     <ClInclude Include="utils\ClientIcons.h" />

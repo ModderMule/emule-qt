@@ -697,6 +697,8 @@ QVariant UsenetQueueModel::headerData(int section, Qt::Orientation orientation, 
 Qt::ItemFlags UsenetQueueModel::flags(const QModelIndex& index) const
 {
     Qt::ItemFlags result = QAbstractItemModel::flags(index);
+    if (index.isValid())
+        result |= Qt::ItemIsDragEnabled;   // onto a category tab; a file stands for its release
     if (index.column() != ColName)
         return result;
 

@@ -55,7 +55,12 @@ void ForeignCallbackPath::refreshKey(const Attempt& attempt)
 
 void ForeignCallbackPath::repeat(Attempt& attempt)
 {
-    if (attempt.role != Role::Requester || attempt.state != Attempt::State::Requested)
+    if (attempt.role != Role::Requester)
+        return;
+    if (attempt.firstRequestMs == 0 && attempt.requestCount > 0)
+        attempt.firstRequestMs = attempt.lastRequestMs;
+    repeatIPv6(attempt);
+    if (attempt.state != Attempt::State::Requested)
         return;
     const ForeignServer fs = env().foreignServer(attempt.peer.serverAddress, attempt.peer.serverPort, false);
     if (fs.state == ForeignServer::State::No) {
@@ -71,10 +76,14 @@ std::optional<uint32> ForeignCallbackPath::noticeKey(const Endpoint& from) const
 {
     // Only from a server one of our foreign requests went to, read with its key.
     const Attempt* a = hub().findAttempt([&](const Attempt& x) {
-        return x.path == kind() && x.role == Role::Requester && x.peer.serverAddress == from.address();
+        return asked(x, from.address());
     });
     if (!a)
         return std::nullopt;
+    if (from.address().isIPv6()) {
+        const auto v6 = env().foreignServerIPv6(a->peer.serverAddress, a->peer.serverPort, false);
+        return v6 ? std::optional(v6->key) : std::nullopt;
+    }
     return env().foreignServer(a->peer.serverAddress, a->peer.serverPort, false).crypt.key;
 }
 
@@ -86,17 +95,20 @@ void ForeignCallbackPath::onNotice(const Endpoint& from, const uint8* data, uint
         return;
     }
     log(QStringLiteral("0xA7 from %1: id %2 at %3 flags 0x%4")
-            .arg(argStr(from.toString()), argStr(n->peer.clientID), argStr(n->udp.toString()),
+            .arg(argStr(from.toString()), argStr(n->peer.clientID),
+                 argStr((n->udp6.port() != 0 ? n->udp6 : n->udp).toString()),
                  argFmt(n->flags, 2, 16, QLatin1Char('0'))));
     Attempt* mine = hub().findAttempt([&](const Attempt& a) {
-        return a.path == kind() && a.role == Role::Requester && a.peer.clientID == n->peer.clientID
-            && a.peer.serverAddress == from.address();
+        return a.peer.clientID == n->peer.clientID && asked(a, from.address());
     });
     if (!mine) {
         log(QStringLiteral("0xA7 for no request of ours dropped"));
         return;
     }
-    onAnswer(*mine, *n);
+    if (from.address().isIPv6())
+        onIPv6Answer(*mine, *n);
+    else
+        onAnswer(*mine, *n);
 }
 
 bool ForeignCallbackPath::serves(const PeerInfo& peer, bool probe) const
@@ -107,6 +119,65 @@ bool ForeignCallbackPath::serves(const PeerInfo& peer, bool probe) const
         return false;
     const ForeignServer fs = env().foreignServer(peer.serverAddress, peer.serverPort, probe);
     return fs.state != ForeignServer::State::No;
+}
+
+void ForeignCallbackPath::repeatIPv6(Attempt& attempt)
+{
+    // LowID only: a HighID's target reaches it over IPv4. A handoff means the IPv4 punch works.
+    if (attempt.firstRequestMs == 0 || !env().firewalled() || env().ourPublicIPv6().isNull()
+        || attempt.peerHandoffSeen || attempt.peerUdp6.port() != 0 || env().peerConnected(attempt))
+        return;
+    // from the first IPv4 request on, so that the key is there when this one is due
+    const auto v6 = env().foreignServerIPv6(attempt.peer.serverAddress, attempt.peer.serverPort, true);
+    const uint64 now = env().now();
+    if (!v6 || now - attempt.firstRequestMs < kIPv6DelayMs || attempt.request6Count >= kMaxForeignRequests
+        || (attempt.request6Count > 0 && now - attempt.lastRequest6Ms < kRepeatMs))
+        return;
+    attempt.lastRequest6Ms = now;
+    ++attempt.request6Count;
+    log(QStringLiteral("#%1 no IPv4 connection, asking %2 over IPv6")
+            .arg(argStr(attempt.id), argStr(v6->to.toString())));
+    sendRequestTo(attempt, RequestRoute{v6->to, v6->key, 0});
+}
+
+bool ForeignCallbackPath::asked(const Attempt& attempt, const Address& from) const
+{
+    if (attempt.path != kind() || attempt.role != Role::Requester)
+        return false;
+    if (!from.isIPv6())
+        return attempt.peer.serverAddress == from;
+    if (attempt.request6Count == 0)
+        return false;
+    const auto v6 = env().foreignServerIPv6(attempt.peer.serverAddress, attempt.peer.serverPort, false);
+    return v6 && v6->to.address() == from;
+}
+
+void ForeignCallbackPath::onIPv6Answer(Attempt& attempt, const CallbackNotice& notice)
+{
+    // the LowID may have gone to another client since we learned the source
+    if (notice.peer.hashKnown && attempt.peer.hashKnown && notice.peer.hash != attempt.peer.hash) {
+        log(QStringLiteral("0xA7 over IPv6 names another client, dropped"));
+        return;
+    }
+    // unlike a bad IPv4 answer this must not end the attempt: IPv4 may still make it
+    if (attempt.peerHandoffSeen || env().peerConnected(attempt) || !notice.udp6.address().isIPv6()
+        || notice.udp6.port() == 0 || !isGoodIP(notice.udp6.address()) || !hub().udpAllowed(notice.udp6.address()))
+        return;
+    CallbackNotice n = notice;
+    n.udp = notice.udp6;
+    if (attempt.state == Attempt::State::Requested) {
+        onAnswer(attempt, n);
+        return;
+    }
+    if (!attempt.peer.hashKnown && n.peer.hashKnown) {
+        attempt.peer.hash = n.peer.hash;
+        attempt.peer.hashKnown = true;
+    }
+    if (!attempt.peer.cryptKnown) {
+        attempt.peer.cryptOptions = n.peer.cryptOptions;
+        attempt.peer.cryptKnown = true;
+    }
+    hub().switchToUdp6(attempt, n.udp);
 }
 
 } // namespace eMule::natt

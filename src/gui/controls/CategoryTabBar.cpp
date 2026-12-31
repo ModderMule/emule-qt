@@ -21,6 +21,7 @@
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QKeyEvent>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QTimer>
@@ -90,6 +91,13 @@ private:
     }
 };
 
+/// Ids of a row drag
+QStringList idsOf(const QMimeData* mime)
+{
+    return QString::fromUtf8(mime->data(QLatin1String(CategoryTabBar::kDownloadsMime)))
+        .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+}
+
 } // namespace
 
 CategoryTabBar::CategoryTabBar(QWidget* parent) : QTabBar(parent)
@@ -108,6 +116,8 @@ CategoryTabBar::CategoryTabBar(QWidget* parent) : QTabBar(parent)
     m_listMenu = new QMenu(m_listButton);
     m_listButton->setMenu(m_listMenu);
     m_listButton->hide();
+    m_listButton->setAcceptDrops(true);   // rows for a category without a tab
+    m_listButton->installEventFilter(this);
     connect(m_listMenu, &QMenu::aboutToShow, this, &CategoryTabBar::fillListMenu);
 
     connect(this, &QTabBar::currentChanged, this, [this](int tabIdx) {
@@ -149,6 +159,16 @@ CategoryTabBar::CategoryTabBar(QWidget* parent) : QTabBar(parent)
 
     // Download rows dropped on a tab (MFC CTransferWnd::OnLButtonUp)
     setAcceptDrops(true);
+    setFocusPolicy(Qt::StrongFocus);   // a clicked tab takes the arrow keys
+}
+
+QMimeData* CategoryTabBar::rowsMime(const QStringList& ids)
+{
+    if (ids.isEmpty())
+        return nullptr;
+    auto* mime = new QMimeData;
+    mime->setData(QLatin1String(kDownloadsMime), ids.join(QLatin1Char('\n')).toUtf8());
+    return mime;
 }
 
 int CategoryTabBar::currentCategory() const
@@ -488,6 +508,50 @@ bool CategoryTabBar::event(QEvent* event)
     return handled;
 }
 
+bool CategoryTabBar::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched != m_listButton)
+        return QTabBar::eventFilter(watched, event);
+    switch (event->type()) {
+    case QEvent::DragEnter:
+    case QEvent::DragMove:
+    case QEvent::Drop: {
+        auto* drop = static_cast<QDropEvent*>(event);
+        if (!drop->mimeData()->hasFormat(QLatin1String(kDownloadsMime)))
+            return false;
+        drop->acceptProposedAction();
+        m_listButton->setDown(event->type() != QEvent::Drop);
+        if (event->type() == QEvent::Drop) {
+            // not inside the drop: the drag source waits for it
+            QTimer::singleShot(0, this, [this, ids = idsOf(drop->mimeData())] {
+                popupAssignMenu([this, ids](int category) { emit downloadsDropped(category, ids); });
+            });
+        }
+        return true;
+    }
+    case QEvent::DragLeave:
+        m_listButton->setDown(false);
+        return false;
+    default:
+        return false;
+    }
+}
+
+void CategoryTabBar::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() != Qt::Key_Left && event->key() != Qt::Key_Right) {
+        QTabBar::keyPressEvent(event);
+        return;
+    }
+    // QTabBar skips the tabs past the limit: show the next one first
+    const bool forward = (event->key() == Qt::Key_Right) != isRightToLeft();
+    const int next = currentIndex() + (forward ? 1 : -1);
+    if (next < 0 || next >= count())
+        return;
+    setTabVisible(next, true);
+    setCurrentIndex(next);
+}
+
 void CategoryTabBar::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton)
@@ -551,8 +615,7 @@ void CategoryTabBar::dropEvent(QDropEvent* event)
         event->ignore();
         return;
     }
-    const QStringList hashes = QString::fromUtf8(event->mimeData()->data(QLatin1String(kDownloadsMime)))
-                                   .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    const QStringList hashes = idsOf(event->mimeData());
     event->acceptProposedAction();
     if (!hashes.isEmpty())
         emit downloadsDropped(int(tabData(tab).toLongLong()), hashes);

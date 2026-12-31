@@ -5,6 +5,8 @@
 ///
 /// A room link with `s` is a credential (§1.3): never logged, never in an error line.
 
+#include "controls/RangeSelect.h"
+#include "utils/FileDialogs.h"
 #include "utils/PlainMessageBox.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/Clipboard.h"
@@ -39,7 +41,6 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <QDoubleSpinBox>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QBuffer>
@@ -407,6 +408,7 @@ void IrcPanel::onEd3kRooms(const IpcMessage& reply)
         m_roomFinder = new Ed3kRoomFinder(m_ipc, this);
         m_roomFinder->setMemberCheck([this](const QString& link) { return isEd3kRoomMember(link); });
         connect(m_roomFinder, &Ed3kRoomFinder::joinRequested, this, [this](const QString& link) { (void)openEd3kRoomLink(link); });
+        connect(m_roomFinder, &Ed3kRoomFinder::joinAsRequested, this, [this](const QString& link) { joinEd3kRoom(link, true); });
         IrcChannel ch;
         ch.name = tr("Find rooms (ed3k)");
         ch.type = IrcChannel::Ed3kRoomFinder;
@@ -628,6 +630,9 @@ void IrcPanel::onEd3kRoomAction(int action, const QString& room)
         break;
     case A::Join:
         joinEd3kRoom({});
+        break;
+    case A::JoinAs:
+        joinEd3kRoom({}, true);
         break;
     case A::Paste:
         // pasting is the consent (as Paste eD2K Links): joins and shows the tab
@@ -937,7 +942,8 @@ void IrcPanel::attachToRoom()
     if (files)
         filter = tr("Images, videos and small files (*.png *.jpg *.jpeg *.gif *.webp *.mp4 *.webm *.txt *.nzb *.dlc *.torrent)") + QStringLiteral(";;")
                + filter + QStringLiteral(";;") + tr("Text, NZB, DLC and torrent files (*.txt *.nzb *.dlc *.torrent)");
-    const QString path = QFileDialog::getOpenFileName(this, files ? tr("Send a file") : tr("Send an image or video"), QString(), filter);
+    const QString path = FileDialogs::openFile(
+        this, QStringLiteral("roomSendFile"), files ? tr("Send a file") : tr("Send an image or video"), filter);
     if (path.isEmpty())
         return;
     QFile f(path);
@@ -1132,6 +1138,9 @@ void IrcPanel::fillEd3kNickMenu(QMenu& menu, Ed3kRoomTab* tab, const QString& sh
     title->setEnabled(false);
     menu.addSeparator();
     menu.addAction(Ed3kRoomList::actionIcon(Ed3kRoomList::Action::CopyMemberKey), tr("Copy member key"), this, [member] { Clipboard::setText(member); })->setEnabled(!member.isEmpty());
+    if (self)
+        menu.addAction(Ed3kRoomList::actionIcon(Ed3kRoomList::Action::ChangeNick), tr("Change nick..."), this,
+                       [this, room] { onEd3kRoomAction(int(Ed3kRoomList::Action::ChangeNick), room); });
     // §2.5: answer the member's newest post; §6: mute it here alone
     const Ed3kRoomTab::Post* last = member.isEmpty() ? nullptr : tab->lastPostOf(member);
     menu.addAction(skinIcon(QStringLiteral(":/icons/UserMessage.ico")), tr("Reply to last post"), this, [this, tab = QPointer<Ed3kRoomTab>(tab), id = last ? last->id : QString()] {
@@ -1371,7 +1380,7 @@ void IrcPanel::createEd3kRoom()
                           });
 }
 
-void IrcPanel::joinEd3kRoom(const QString& link)
+void IrcPanel::joinEd3kRoom(const QString& link, bool askNick)
 {
     if (!m_ipc || !m_ipc->isConnected())
         return;
@@ -1388,8 +1397,15 @@ void IrcPanel::joinEd3kRoom(const QString& link)
         return;
     }
     QString nick = ed3kNick();
-    if (nick.isEmpty() && (nick = askIrcNick({})).isEmpty())
+    if (askNick) {
+        bool ok = false;
+        nick = QInputDialog::getText(this, tr("Join an ed3k room"), tr("Your nick in the room \"%1\":").arg(linkName(l)),
+                                     QLineEdit::Normal, nick, &ok).trimmed().left(64);
+        if (!ok || nick.isEmpty() || !m_ipc)
+            return;
+    } else if (nick.isEmpty() && (nick = askIrcNick({})).isEmpty()) {
         return;
+    }
     m_ipc->joinEd3kRoom(l, nick, [self = QPointer<IrcPanel>(this)](const IpcMessage& r) {
         if (!self)
             return;
@@ -1554,7 +1570,7 @@ void IrcPanel::showEd3kBans(Ed3kRoomTab* tab)
     FitDialog dlg(this);
     dlg.setWindowTitle(tr("Banned members - %1").arg(tab->title()));
     auto* layout = new QVBoxLayout(&dlg);
-    auto* list = new QTreeWidget(&dlg);
+    auto* list = new RangeSelect<QTreeWidget>(&dlg);
     list->setHeaderLabels({tr("Member"), tr("Banned until")});
     list->setRootIsDecorated(false);
     list->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -1614,7 +1630,7 @@ void IrcPanel::openEd3kInvitePosts(Ed3kRoomTab* tab)
                                "Ban a member that sends far too many."), &dlg);
     note->setWordWrap(true);
     layout->addWidget(note);
-    auto* list = new QTreeWidget(&dlg);
+    auto* list = new RangeSelect<QTreeWidget>(&dlg);
     list->setHeaderLabels({tr("Member"), tr("Hidden posts")});
     list->setRootIsDecorated(false);
     list->setSelectionMode(QAbstractItemView::ExtendedSelection);

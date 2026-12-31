@@ -35,6 +35,8 @@ public:
 
 signals:
     void joinRequested(const QString& link);
+    /// Join, but ask the nick for this room.
+    void joinAsRequested(const QString& link);
 
 protected:
     /// First time on screen: friends are asked once.

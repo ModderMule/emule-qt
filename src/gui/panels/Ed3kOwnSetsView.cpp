@@ -11,6 +11,7 @@
 #include "dialogs/Ed3kSellDialogs.h"
 #include "dialogs/Ed3kSetAuthorDialogs.h"
 #include "utils/AsyncMessageBox.h"
+#include "utils/FileDialogs.h"
 #include "utils/MenuUtils.h"
 #include "utils/StringUtils.h"
 
@@ -29,7 +30,6 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QDir>
-#include <QFileDialog>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -331,10 +331,9 @@ void Ed3kOwnSetsView::saveFile(const QString& id)
         const QCborMap m = r.fieldMap(1);
         // not inside the reply: the dialog runs its own event loop
         QTimer::singleShot(0, self, [self, m] {
-            const QDir dir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
-            const QString path = QFileDialog::getSaveFileName(self, tr("Save ed3k Folder File"),
-                                                              dir.filePath(m.value(QStringLiteral("name")).toString()),
-                                                              gui::ed3kFolderFileFilter());
+            const QString path = FileDialogs::saveFile(
+                self, QStringLiteral("ed3kFolderFileSave"), tr("Save ed3k Folder File"),
+                m.value(QStringLiteral("name")).toString(), gui::ed3kFolderFileFilter());
             if (path.isEmpty())
                 return;
             QSaveFile file(path);

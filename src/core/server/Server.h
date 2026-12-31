@@ -8,6 +8,7 @@
 /// formatting via eMule::ipstr().
 
 #include "net/Address.h"
+#include "server/ForeignIPv6.h"
 #include "utils/SafeFile.h"
 #include "utils/Types.h"
 
@@ -363,6 +364,10 @@ public:
     [[nodiscard]] const Address& nattIPv6() const       { return m_nattIPv6; }
     void setNattIPv6(const Address& ipv6)               { m_nattIPv6 = ipv6; }
 
+    /// Foreign NAT callback over IPv6 (ed2k-server#70). List entry only: not copied to a session.
+    [[nodiscard]] ForeignIPv6& foreignIPv6()             { return m_foreignIPv6; }
+    [[nodiscard]] const ForeignIPv6& foreignIPv6() const { return m_foreignIPv6; }
+
     /// OFFERFILES v1: the publishing limits the server advertised to this connection in its
     /// post-login OP_SERVERIDENT. Runtime only, on the session's own copy of the server.
     struct OfferFilesV1 {
@@ -523,6 +528,7 @@ private:
     bool    m_hasNatToken = false;
     bool    m_natProof = false;           // transient, never saved
     Address m_nattIPv6;                   // transient, never saved
+    ForeignIPv6 m_foreignIPv6;            // transient, never saved
     std::optional<OfferFilesV1> m_offerFilesV1;   // transient, never saved
     bool    m_identReceived = false;      // transient, never saved
     bool    m_ipv6CallbackOffered = false; // transient, never saved

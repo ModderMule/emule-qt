@@ -4,15 +4,16 @@
 
 #include "dialogs/FolderPickerDialog.h"
 
+#include "app/IpcClient.h"
 #include "controls/FolderTreeModel.h"
 #include "controls/TreeLoadSpinner.h"
 #include "utils/DialogSizing.h"
+#include "utils/FileDialogs.h"
 #include "utils/FolderLister.h"
 #include "utils/SharedDirState.h"
 
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QFileDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -80,13 +81,25 @@ QString FolderPickerDialog::selectedFolder() const
     return text.isEmpty() ? QString() : SharedDirState::cleanDir(QDir::fromNativeSeparators(text));
 }
 
-QString FolderPickerDialog::getExistingDirectory(QWidget* parent, IpcClient* ipc, const QString& title,
-                                                 const QString& startDir)
+QString FolderPickerDialog::getExistingDirectory(QWidget* parent, IpcClient* ipc, const QString& key,
+                                                 const QString& title, const QString& current,
+                                                 const QString& fallback)
 {
     if (!FolderLister::remote(ipc))
-        return QDir::fromNativeSeparators(QFileDialog::getExistingDirectory(parent, title, startDir));
-    FolderPickerDialog dlg(ipc, title, startDir, parent);
-    return dlg.exec() == QDialog::Accepted ? dlg.selectedFolder() : QString();
+        return QDir::fromNativeSeparators(FileDialogs::folder(parent, key, title, current, fallback));
+    // another host's disk: its own memory, and no exists() check here
+    const QString remoteKey = key + u'@' + ipc->daemonHost();
+    QString start = current;
+    if (!QDir::isAbsolutePath(QDir::fromNativeSeparators(current))) {
+        const QString last = theUiState.dialogFolder(remoteKey);
+        start = !last.isEmpty() ? last : fallback.isEmpty() ? current : fallback;
+    }
+    FolderPickerDialog dlg(ipc, title, start, parent);
+    if (dlg.exec() != QDialog::Accepted)
+        return {};
+    const QString dir = dlg.selectedFolder();
+    theUiState.setDialogFolder(remoteKey, dir);
+    return dir;
 }
 
 } // namespace eMule

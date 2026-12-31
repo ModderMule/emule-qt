@@ -5,6 +5,7 @@
 #include "controls/FolderTreeModel.h"
 #include "controls/TreeLoadSpinner.h"
 #include "utils/DiskWaitWatch.h"
+#include "utils/FileDialogs.h"
 #include "utils/FileMissingNotice.h"
 #include "utils/FolderLister.h"
 #include "utils/PathUtils.h"
@@ -81,7 +82,6 @@
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QFile>
-#include <QFileDialog>
 
 #include <algorithm>
 #include <array>
@@ -2410,7 +2410,8 @@ QWidget* OptionsDialog::createDirectoriesPage()
 
     connect(incomingBrowseBtn, &QPushButton::clicked, this, [this] {
         const QString dir = FolderPickerDialog::getExistingDirectory(
-            this, m_ipc, tr("Select Incoming Directory"), m_incomingDirEdit->text());
+            this, m_ipc, QStringLiteral("incomingDir"), tr("Select Incoming Directory"),
+            m_incomingDirEdit->text());
         if (!dir.isEmpty())
             m_incomingDirEdit->setText(dir);
     });
@@ -2434,7 +2435,7 @@ QWidget* OptionsDialog::createDirectoriesPage()
     connect(tempAddBtn, &QPushButton::clicked, this, [this] {
         const QStringList dirs = tempDirsFromEdit();
         const QString dir = FolderPickerDialog::getExistingDirectory(
-            this, m_ipc, tr("Add Temporary Directory"), dirs.value(0));
+            this, m_ipc, QStringLiteral("tempDir"), tr("Add Temporary Directory"), dirs.value(0));
         if (dir.isEmpty() || dirs.contains(dir))
             return;
         // an empty row takes it, else a new one
@@ -2726,8 +2727,8 @@ QWidget* OptionsDialog::createFilesPage()
     videoLayout->addLayout(cmdRow);
 
     connect(browseVideoBtn, &QPushButton::clicked, this, [this] {
-        QString file = QFileDialog::getOpenFileName(
-            this, tr("Select Video Player"), m_videoPlayerCmdEdit->text());
+        QString file = FileDialogs::openFile(
+            this, QStringLiteral("videoPlayer"), tr("Select Video Player"), {}, m_videoPlayerCmdEdit->text());
         if (!file.isEmpty())
             m_videoPlayerCmdEdit->setText(file);
     });
@@ -2815,9 +2816,9 @@ QWidget* OptionsDialog::createNotificationsPage()
 
     // Browse for sound file
     connect(m_soundBrowseBtn, &QPushButton::clicked, this, [this]() {
-        QString file = QFileDialog::getOpenFileName(
-            this, tr("Select Sound File"), m_soundFileEdit->text(),
-            tr("Sound Files (*.wav *.mp3 *.ogg);;All Files (*)"));
+        QString file = FileDialogs::openFile(
+            this, QStringLiteral("notifySound"), tr("Select Sound File"),
+            tr("Sound Files (*.wav *.mp3 *.ogg);;All Files (*)"), m_soundFileEdit->text());
         if (!file.isEmpty())
             m_soundFileEdit->setText(file);
     });
@@ -3918,6 +3919,12 @@ QWidget* OptionsDialog::createWebInterfacePage()
         TextFileEditDialog::editWebServices(m_ipc, this);
     });
     webServicesRow->addWidget(webServicesBtn);
+    auto* phoneAppBtn = new QPushButton(tr("Install Phone App..."));
+    phoneAppBtn->setToolTip(tr("Opens the qDonkey page in your browser"));
+    connect(phoneAppBtn, &QPushButton::clicked, this, [] {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://emule-qt.org/features/qdonkey/")));
+    });
+    webServicesRow->addWidget(phoneAppBtn);
     webServicesRow->addStretch();
     layout->addLayout(webServicesRow);
     layout->addStretch();
@@ -3970,24 +3977,27 @@ QWidget* OptionsDialog::createWebInterfacePage()
 
     // Browse buttons
     connect(m_webTemplateBrowseBtn, &QPushButton::clicked, this, [this] {
-        auto path = QFileDialog::getOpenFileName(this, tr("Select Template File"),
-            m_webTemplateEdit->text(), tr("Template files (*.tmpl);;All files (*)"));
+        auto path = FileDialogs::openFile(
+            this, QStringLiteral("webTemplate"), tr("Select Template File"),
+            tr("Template files (*.tmpl);;All files (*)"), m_webTemplateEdit->text());
         if (!path.isEmpty()) {
             m_webTemplateEdit->setText(path);
             markDirty();
         }
     });
     connect(m_webCertBrowseBtn, &QPushButton::clicked, this, [this] {
-        auto path = QFileDialog::getOpenFileName(this, tr("Select Certificate File"),
-            m_webCertEdit->text(), tr("PEM files (*.pem *.crt);;All files (*)"));
+        auto path = FileDialogs::openFile(
+            this, QStringLiteral("webCertificate"), tr("Select Certificate File"),
+            tr("PEM files (*.pem *.crt);;All files (*)"), m_webCertEdit->text());
         if (!path.isEmpty()) {
             m_webCertEdit->setText(path);
             markDirty();
         }
     });
     connect(m_webKeyBrowseBtn, &QPushButton::clicked, this, [this] {
-        auto path = QFileDialog::getOpenFileName(this, tr("Select Key File"),
-            m_webKeyEdit->text(), tr("PEM files (*.pem *.key);;All files (*)"));
+        auto path = FileDialogs::openFile(
+            this, QStringLiteral("webKey"), tr("Select Key File"), tr("PEM files (*.pem *.key);;All files (*)"),
+            m_webKeyEdit->text());
         if (!path.isEmpty()) {
             m_webKeyEdit->setText(path);
             markDirty();
@@ -3997,8 +4007,9 @@ QWidget* OptionsDialog::createWebInterfacePage()
     // Create certificate button
     connect(m_webCreateCertBtn, &QPushButton::clicked, this, [this] {
         // Generate a self-signed cert using OpenSSL CLI
-        QString certPath = QFileDialog::getSaveFileName(this, tr("Save Certificate"),
-            QString(), tr("PEM files (*.pem)"));
+        QString certPath = FileDialogs::saveFile(
+            this, QStringLiteral("webCertificateSave"), tr("Save Certificate"), QString(),
+            tr("PEM files (*.pem)"));
         if (certPath.isEmpty())
             return;
         QString keyPath = certPath;
@@ -4544,7 +4555,8 @@ QWidget* OptionsDialog::createUsenetPage()
     connect(m_usenetDownloadDirEdit, &QLineEdit::textEdited, this, &OptionsDialog::markDirty);
     connect(m_usenetDownloadDirBrowse, &QPushButton::clicked, this, [this] {
         const QString dir = FolderPickerDialog::getExistingDirectory(
-            this, m_ipc, tr("Usenet download folder"), m_usenetDownloadDirEdit->text());
+            this, m_ipc, QStringLiteral("usenetDownloadDir"), tr("Usenet download folder"),
+            m_usenetDownloadDirEdit->text());
         if (dir.isEmpty())
             return;
         m_usenetDownloadDirEdit->setText(dir);
@@ -4607,7 +4619,7 @@ QWidget* OptionsDialog::createUsenetPage()
     connect(m_usenetWatchDirEdit, &QLineEdit::textEdited, this, &OptionsDialog::markDirty);
     connect(m_usenetWatchDirBrowse, &QPushButton::clicked, this, [this] {
         const QString dir = FolderPickerDialog::getExistingDirectory(
-            this, m_ipc, tr("Watch folder"), m_usenetWatchDirEdit->text());
+            this, m_ipc, QStringLiteral("usenetWatchDir"), tr("Watch folder"), m_usenetWatchDirEdit->text());
         if (dir.isEmpty())
             return;
         m_usenetWatchDirEdit->setText(dir);
@@ -6646,8 +6658,8 @@ QWidget* OptionsDialog::createBitTorrentPage()
         addLayout->addLayout(row);
         connect(m_btWatchDirEdit, &QLineEdit::textEdited, this, &OptionsDialog::markDirty);
         connect(browse, &QPushButton::clicked, this, [this] {
-            const QString dir = FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Watch folder"),
-                                                                         m_btWatchDirEdit->text());
+            const QString dir = FolderPickerDialog::getExistingDirectory(
+                this, m_ipc, QStringLiteral("btWatchDir"), tr("Watch folder"), m_btWatchDirEdit->text());
             if (dir.isEmpty())
                 return;
             m_btWatchDirEdit->setText(dir);
@@ -6740,7 +6752,8 @@ QWidget* OptionsDialog::createBitTorrentPage()
     connect(m_btSelectedFileOnlyCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
     connect(m_btDownloadDirBrowse, &QPushButton::clicked, this, [this] {
         const QString dir = FolderPickerDialog::getExistingDirectory(
-            this, m_ipc, tr("BitTorrent download folder"), m_btDownloadDirEdit->text());
+            this, m_ipc, QStringLiteral("btDownloadDir"), tr("BitTorrent download folder"),
+            m_btDownloadDirEdit->text());
         if (dir.isEmpty())
             return;
         m_btDownloadDirEdit->setText(dir);
@@ -8066,8 +8079,8 @@ void OptionsDialog::loadSettings()
     m_corePortSpin->setValue(savedRemote ? savedCore.port : thePrefs.ipcPort());
     if (savedRemote)
         m_coreTokenEdit->setText(savedCore.token);
-    else if (!thePrefs.ipcTokens().isEmpty())
-        m_coreTokenEdit->setText(thePrefs.ipcTokens().first());
+    else
+        m_coreTokenEdit->setText(localToken());
     m_trustedCoresTree->clear();
     m_trustedCoresRemoved.clear();
     for (const auto& e : KnownCores::instance().entries()) {
@@ -8320,8 +8333,7 @@ void OptionsDialog::saveSettings()
     // Core settings — changes require restart
     {
         const RemoteCore saved = theUiState.remoteCore();
-        const RemoteCore prefs{thePrefs.ipcListenAddress(), thePrefs.ipcPort(),
-                               thePrefs.ipcTokens().isEmpty() ? QString{} : thePrefs.ipcTokens().first()};
+        const RemoteCore prefs{thePrefs.ipcListenAddress(), thePrefs.ipcPort(), localToken()};
         const RemoteCore shown = saved.host.isEmpty() ? prefs : saved;
         const RemoteCore wanted{m_coreAddressEdit->text().trimmed(),
                                 static_cast<quint16>(m_corePortSpin->value()),
@@ -11286,7 +11298,7 @@ void OptionsDialog::updateSingleTransferChecks()
 
 QString OptionsDialog::coreToken() const
 {
-    QString token = m_ipc ? m_ipc->authToken() : QString{};
+    QString token = m_ipc ? m_ipc->coreToken() : QString{};
     if (token.isEmpty() && !thePrefs.ipcTokens().isEmpty())
         token = thePrefs.ipcTokens().first();
     if (token.isEmpty() && !CoreAttachment::instance().isRemote() && !thePrefs.filePath().isEmpty()) {
@@ -11296,6 +11308,14 @@ QString OptionsDialog::coreToken() const
             token = fromFile.ipcTokens().first();
     }
     return token;
+}
+
+QString OptionsDialog::localToken() const
+{
+    if (!thePrefs.ipcTokens().isEmpty())
+        return thePrefs.ipcTokens().first();
+    // own prefs without one (Docker GUI): what the local core told us
+    return m_ipc && !CoreAttachment::instance().isRemote() ? m_ipc->coreToken() : QString{};
 }
 
 void OptionsDialog::pairPhone()
@@ -11425,7 +11445,7 @@ QLineEdit* OptionsDialog::addTempDirRow(const QString& dir)
     connect(edit, &QLineEdit::textChanged, this, &OptionsDialog::markDirty);
     connect(browse, &QPushButton::clicked, this, [this, edit] {
         const QString picked = FolderPickerDialog::getExistingDirectory(
-            this, m_ipc, tr("Select Temporary Directory"), edit->text().trimmed());
+            this, m_ipc, QStringLiteral("tempDir"), tr("Select Temporary Directory"), edit->text().trimmed());
         if (!picked.isEmpty())
             edit->setText(picked);
     });

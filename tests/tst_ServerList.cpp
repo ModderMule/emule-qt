@@ -1,6 +1,7 @@
 /// @file tst_ServerList.cpp
 /// @brief Tests for server/ServerList — add/remove, persistence, lookups, signals.
 
+#include "ServerCryptHelper.h"
 #include "TestHelpers.h"
 #include "app/AppContext.h"
 #include "prefs/Preferences.h"
@@ -12,6 +13,7 @@
 #include "kademlia/KadPrefs.h"
 #include "ipfilter/IPFilter.h"
 #include "protocol/Tag.h"
+#include "utils/TimeUtils.h"
 #include "utils/SafeFile.h"
 #include "utils/OtherFunctions.h"
 #include "utils/Opcodes.h"
@@ -108,6 +110,12 @@ private slots:
     void descResponse_wrongChallengeIgnored();
     void descResponse_oldFormat();
     void descResponse_oldFormatUnsolicitedIgnored();
+
+    // Foreign callback over IPv6 (ed2k-server#70)
+    void foreignIPv6_steps();
+    void foreignIPv6_pingCap();
+    void foreignIPv6_offerFromDescription();
+    void foreignIPv6_replyKeepsIPv4Key();
 
     // server.met write header
     void serverMet_writeHeaderIsE0();
@@ -2140,6 +2148,121 @@ void tst_ServerList::descResponse_oldFormat()
     QCOMPARE(s->name(), QStringLiteral("Legacy Name"));
     QCOMPARE(s->description(), QStringLiteral("Legacy Desc"));
     QCOMPARE(s->descReqChallenge(), 0u);   // request used up
+}
+
+static const Address kSrv6 = Address::fromString(QStringLiteral("2a00:1450:4001:803::53"));
+static const Address kOur6 = Address::fromString(QStringLiteral("2a00:1450:4001:800::1"));
+
+void tst_ServerList::foreignIPv6_steps()
+{
+    using Step = ForeignIPv6::Step;
+    constexpr uint32 kOffer = NATTIPV6_KEEPALIVE | NATTIPV6_OBFUSCATED | NATTIPV6_FOREIGN;
+    ForeignIPv6 f;
+    QCOMPARE(f.step(Address(), 1000), Step::Wait);                 // no IPv6 of ours
+    QCOMPARE(f.step(kOur6, 1000), Step::AskDescription);
+    f.descriptionAsked(1000);
+    QCOMPARE(f.step(kOur6, 1001), Step::Wait);
+    QCOMPARE(f.step(kOur6, 1000 + ForeignIPv6::kDescRetryMs), Step::AskDescription);
+
+    f.described(kSrv6, NATTIPV6_FOREIGN);                           // not obfuscated: unusable
+    QVERIFY(f.address().isNull());
+    f.described(Address::fromString(QStringLiteral("fe80::1")), kOffer);
+    QVERIFY(f.address().isNull());
+    f.described(kSrv6, kOffer);
+    QCOMPARE(f.step(kOur6, 2000), Step::AskKey);
+    f.pingSent(7, kOur6, 2000);
+    QCOMPARE(f.challenge(), 7u);
+    QCOMPARE(f.step(kOur6, 2001), Step::Wait);
+    QVERIFY(!f.answered(0, 4675, 2100));
+    QVERIFY(f.answered(0xABCD, 4675, 2100));
+    QCOMPARE(f.challenge(), 0u);
+    QVERIFY(!f.answered(0xEEEE, 4675, 2200));                       // no ping out
+    QCOMPARE(f.step(kOur6, 2200), Step::Ready);
+    QCOMPARE(f.endpoint(), Endpoint(kSrv6, 4675));
+    QCOMPARE(f.key(), 0xABCDu);
+
+    // the key is for our /64, and ages
+    const uint64 later = 60000;
+    QCOMPARE(f.step(Address::fromString(QStringLiteral("2a00:1450:4001:800::99")), later), Step::Ready);
+    QCOMPARE(f.step(Address::fromString(QStringLiteral("2a00:1450:4001:900::1")), later), Step::AskKey);
+    QCOMPARE(f.step(kOur6, 2100 + ForeignIPv6::kKeyMaxAgeMs), Step::AskKey);
+    // the same offer keeps it, another address or none does not
+    f.described(kSrv6, kOffer);
+    QCOMPARE(f.step(kOur6, later), Step::Ready);
+    f.described(Address(), 0);
+    QCOMPARE(f.key(), 0u);
+}
+
+void tst_ServerList::foreignIPv6_pingCap()
+{
+    using Step = ForeignIPv6::Step;
+    constexpr uint32 kOffer = NATTIPV6_OBFUSCATED | NATTIPV6_FOREIGN;
+    ForeignIPv6 f;
+    f.described(kSrv6, kOffer);
+    uint64 now = 1000;
+    for (uint32 i = 0; i < ForeignIPv6::kMaxPings; ++i) {
+        QCOMPARE(f.step(kOur6, now), Step::AskKey);
+        f.pingSent(i + 1, kOur6, now);
+        now += ForeignIPv6::kPingRetryMs;
+    }
+    QCOMPARE(f.step(kOur6, now), Step::Wait);
+    // naming another address buys no more pings
+    f.described(Address::fromString(QStringLiteral("2a00:1450:4001:803::54")), kOffer);
+    QCOMPARE(f.step(kOur6, now), Step::Wait);
+    QCOMPARE(f.step(kOur6, now + ForeignIPv6::kPingPauseMs), Step::AskKey);
+}
+
+void tst_ServerList::foreignIPv6_offerFromDescription()
+{
+    ServerList list;
+    Server* s = list.addServer(makeServer(0x08080808, 4661, QStringLiteral("S")));
+    QVERIFY(s);
+    const uint32 challenge = (0x1234u << 16) | INV_SERV_DESC_LEN;
+    s->setDescReqChallenge(challenge);
+    SafeMemFile f;
+    f.writeUInt32(challenge);
+    f.writeUInt32(3);
+    Tag(ST_SERVERNAME, QStringLiteral("S")).writeNewEd2kTag(f, UTF8Mode::OptBOM);
+    Tag(CT_MOD_IP_V6, kSrv6.ipv6Bytes().data()).writeNewEd2kTag(f);
+    Tag(ST_NATT_IPV6, uint32{NATTIPV6_OBFUSCATED | NATTIPV6_FOREIGN}).writeNewEd2kTag(f);
+    const QByteArray body = f.buffer();
+    list.processDescResponse(reinterpret_cast<const uint8*>(body.constData()),
+                             static_cast<uint32>(body.size()), udpSenderFor(0x08080808, 4661));
+    QCOMPARE(s->foreignIPv6().address(), kSrv6);
+    // its claim only: never one of the server's own addresses
+    QVERIFY(!s->hasAddress(kSrv6));
+    QVERIFY(!s->hasBothFamilies());
+}
+
+void tst_ServerList::foreignIPv6_replyKeepsIPv4Key()
+{
+    ServerList list;
+    Server* s = list.addServer(makeServer(0x08080808, 4661, QStringLiteral("S")));
+    QVERIFY(s);
+    s->setServerKeyUDP(0x11111111);
+    s->setChallenge(0x55AA0001);                                    // an IPv4 ping is out too
+    s->foreignIPv6().described(kSrv6, NATTIPV6_OBFUSCATED | NATTIPV6_FOREIGN);
+    s->foreignIPv6().pingSent(0x12345678, kOur6, getTickCount());
+
+    const auto reply = [](uint32 challenge) -> QByteArray {
+        QByteArray d;
+        d.append(static_cast<char>(OP_EDONKEYPROT)).append(static_cast<char>(OP_GLOBSERVSTATRES));
+        return d + makeStatusBody(challenge, 1, 2, 0, 0, 0, SrvUdpFlag::UdpObfuscation, 0, 4675, 4661, 0xDEADBEEF);
+    };
+    const auto feed = [&](const Endpoint& from, const QByteArray& d) {
+        return list.handleForeignIPv6Reply(from, reinterpret_cast<const uint8*>(d.constData()), d.size());
+    };
+    const QByteArray good = eMule::testing::encryptForServer(reply(0x12345678), 0x12345678);
+    const Endpoint from(kSrv6, 4673);
+    QVERIFY(!feed(Endpoint(kOur6, 4673), good));                    // another address
+    QVERIFY(!feed(from, reply(0x12345678)));                        // plain
+    QVERIFY(!feed(from, eMule::testing::encryptForServer(reply(1), 0x12345678)));   // wrong challenge inside
+    QVERIFY(feed(from, good));
+    QCOMPARE(s->foreignIPv6().key(), 0xDEADBEEFu);
+    QCOMPARE(s->foreignIPv6().endpoint(), Endpoint(kSrv6, 4675));
+    QCOMPARE(s->serverKeyUDPRaw(), 0x11111111u);
+    QCOMPARE(s->challenge(), 0x55AA0001u);
+    QVERIFY(!feed(from, good));                                     // a replay
 }
 
 void tst_ServerList::descResponse_oldFormatUnsolicitedIgnored()

@@ -725,6 +725,13 @@ bool ServerConnect::sendRawUDPPacket(const Server& host, uint16 specialPort,
     return true;
 }
 
+bool ServerConnect::sendRawUDPPacket(const Endpoint& dest, const uint8* data, uint32 size)
+{
+    if (theApp.isConnected() && m_udpSocket)
+        m_udpSocket->sendRawPacket(dest, data, size);
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // Disconnect
 // ---------------------------------------------------------------------------

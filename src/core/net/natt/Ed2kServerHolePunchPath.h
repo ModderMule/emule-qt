@@ -40,6 +40,7 @@
 /// IPv6, at least kIPv6GapMs after an IPv4 one (shared counter: overtaking it would make the
 /// IPv4 one a replay). When both sides did, the 0x61 has 54 bytes: own endpoint (zeros when
 /// unknown), then <peer_ipv6 16><peer_udp6 2>; the IPv4 fields are 0 for an IPv6-only pair.
+/// With peer_id 0xFFFFFFFF it is a foreign callback's wake over IPv6 (ed2k-server#70).
 
 #include "net/natt/NatPath.h"
 
@@ -55,6 +56,7 @@ public:
     static constexpr uint32 kInfoCryptSize = 30;    // extension pair: with peer_crypt
     static constexpr uint32 kInfoOwnSize   = 36;    // 0.9.88: + own_ip 4 + own_udp_port 2
     static constexpr uint32 kInfoIPv6Size  = 54;    // ed2k-server#69: + peer_ipv6 16 + peer_udp6 2
+    static constexpr uint32 kForeignPeerId = 0xFFFFFFFF;   // ed2k-server#70: the requester is logged in elsewhere
     static constexpr uint64 kIPv6GapMs   = 3000;
     static constexpr uint64 kBurstStepMs = 500;     // target 0x9F at 0, 0.5 and 1 s
     static constexpr uint8  kBurstCount  = 3;
@@ -82,6 +84,8 @@ private:
     /// 0x9F with the token's proof, plain to @p to.
     void sendProof(const Server& server, const Address& to);
     void onInfo(const uint8* data, uint32 size);
+    /// 0x61 for a requester logged in elsewhere, which asked our server over IPv6.
+    void onForeignInfo(const Hash16& hash, const Endpoint& udp, uint16 tcpPort, uint8 peerCrypt);
     void onFail(const uint8* data, uint32 size);
     void onCallbackNotice(const uint8* data, uint32 size);
     [[nodiscard]] bool extensionActive() const;

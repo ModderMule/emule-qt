@@ -2,6 +2,7 @@
 /// @file SimilarFilesPanel.cpp
 /// @brief Similar Files detail tab — see SimilarFilesPanel.h.
 
+#include "controls/RangeSelect.h"
 #include "SimilarFilesPanel.h"
 
 #include "app/IpcClient.h"
@@ -112,7 +113,7 @@ void SimilarFilesPanel::showRows(const QCborArray& rows)
                  "download history."));
         return;
     }
-    auto* tree = new QTreeWidget;
+    auto* tree = new RangeSelect<QTreeWidget>;
     tree->setColumnCount(ColCount);
     tree->setHeaderLabels({tr("Similarity"), tr("File Name"), tr("Size"), tr("Known"), tr("Folder")});
     tree->setRootIsDecorated(false);

@@ -588,7 +588,8 @@ std::optional<Ed3kSetsDialog::FollowChoice> Ed3kSetsDialog::askFollow(QWidget* p
     folderRow->addWidget(pick);
     layout->addLayout(folderRow);
     connect(pick, &QPushButton::clicked, &d, [&] {
-        const QString dir = FolderPickerDialog::getExistingDirectory(&d, ipc, tr("Save ed3k Folder To"), folder->text());
+        const QString dir = FolderPickerDialog::getExistingDirectory(
+            &d, ipc, QStringLiteral("ed3kFolderSaveTo"), tr("Save ed3k Folder To"), folder->text());
         if (!dir.isEmpty())
             folder->setText(dir);
     });
@@ -1012,7 +1013,9 @@ void Ed3kSetsDialog::changeFolder()
     box.exec();
     QString dir;
     if (box.clickedButton() == choose) {
-        dir = FolderPickerDialog::getExistingDirectory(this, m_ipc, tr("Save ed3k Folder To"), s.value(QStringLiteral("dir")).toString());
+        dir = FolderPickerDialog::getExistingDirectory(
+            this, m_ipc, QStringLiteral("ed3kFolderSaveTo"), tr("Save ed3k Folder To"),
+            s.value(QStringLiteral("dir")).toString());
         if (dir.isEmpty())
             return;
     } else if (!reset || box.clickedButton() != reset) {
@@ -1102,7 +1105,8 @@ void Ed3kSetsDialog::broadcast()
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Broadcast"));
     form->addRow(buttons);
     connect(browse, &QPushButton::clicked, &d, [&] {
-        const QString dir = FolderPickerDialog::getExistingDirectory(&d, m_ipc, tr("HLS Output Folder"), folder->text());
+        const QString dir = FolderPickerDialog::getExistingDirectory(
+            &d, m_ipc, QStringLiteral("hlsOutput"), tr("HLS Output Folder"), folder->text());
         if (!dir.isEmpty())
             folder->setText(dir);
     });

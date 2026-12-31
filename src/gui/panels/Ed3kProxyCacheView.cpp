@@ -9,14 +9,15 @@
 #include "controls/SortableItems.h"
 #include "utils/AsyncMessageBox.h"
 #include "utils/DateTimeFormat.h"
+#include "utils/FileDialogs.h"
 #include "utils/StringUtils.h"
+#include "utils/ViewSelection.h"
 
 #include "IpcMessage.h"
 #include "IpcProtocol.h"
 
 #include <QCborMap>
 #include <QDateTime>
-#include <QFileDialog>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
@@ -106,10 +107,10 @@ void Ed3kProxyCacheView::refresh()
 void Ed3kProxyCacheView::showRows(const QCborArray& rows)
 {
     m_rows = rows;
-    const auto key = [](const QString& link, qint64 size) { return link + QLatin1Char('-') + QString::number(size); };
-    QString current;
-    if (const auto* it = m_list->currentItem())
-        current = key(it->data(ColName, kLinkRole).toString(), it->data(ColName, kSizeRole).toLongLong());
+    const auto keyOf = [](const QTreeWidgetItem* it) -> QString {
+        return it->data(ColName, kLinkRole).toString() + u'-' + QString::number(it->data(ColName, kSizeRole).toLongLong());
+    };
+    const ViewSelection selection = captureItemSelection(m_list, keyOf);
     m_list->setSortingEnabled(false);
     m_list->clear();
     const qint64 now = QDateTime::currentSecsSinceEpoch();
@@ -161,10 +162,9 @@ void Ed3kProxyCacheView::showRows(const QCborArray& rows)
         number(ColFetched, QStringLiteral("sold"), true);
         number(ColOnDisk, QStringLiteral("onDisk"), true);
         m_list->addTopLevelItem(item);
-        if (key(link, size) == current)
-            m_list->setCurrentItem(item);
     }
     m_list->setSortingEnabled(true);
+    restoreItemSelection(m_list, selection, keyOf);
 }
 
 QString Ed3kProxyCacheView::fetchErrorText(const QString& error)
@@ -272,7 +272,8 @@ QCborMap Ed3kProxyCacheView::rowOf(const QString& link, qint64 size) const
 void Ed3kProxyCacheView::exportCopy(const QString& link, qint64 size)
 {
     // a user act: then an ordinary file, with the usual care (proxy.md §10.1)
-    const QString folder = m_pickFolder ? m_pickFolder() : QFileDialog::getExistingDirectory(this, tr("Export a decrypted copy to"));
+    const QString folder = m_pickFolder ? m_pickFolder() : FileDialogs::folder(
+        this, QStringLiteral("proxyCacheExport"), tr("Export a decrypted copy to"));
     if (!folder.isEmpty())
         act(4, link, size, folder);
 }

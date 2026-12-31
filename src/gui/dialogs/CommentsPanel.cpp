@@ -10,6 +10,7 @@
 #include "controls/SortableItems.h"
 #include "prefs/Preferences.h"
 #include "utils/RatingIcons.h"
+#include "utils/ViewSelection.h"
 #include "app/SkinIcons.h"
 
 #include <QCborArray>
@@ -37,6 +38,10 @@ void CommentsPanel::setDetails(const QCborMap& details)
     m_fileHash = details.value(QLatin1StringView("hash")).toString();
     m_fileName = details.value(QLatin1StringView("fileName")).toString();
 
+    const auto keyOf = [](const QTreeWidgetItem* item) -> QString {
+        return item->text(ColUserName) + u'\n' + item->text(ColFileName) + u'\n' + item->text(ColComment);
+    };
+    const ViewSelection selection = captureItemSelection(m_tree, keyOf);
     m_tree->clear();
     const QCborArray comments = details.value(QLatin1StringView("comments")).toArray();
     for (const auto& entry : comments) {
@@ -65,6 +70,8 @@ void CommentsPanel::setDetails(const QCborMap& details)
             item->setText(ColOrigin, userName == QLatin1StringView("Kad")
                                          ? tr("Kad") : QStringLiteral("eD2K"));
     }
+
+    restoreItemSelection(m_tree, selection, keyOf);
 
     m_emptyLabel->setVisible(comments.isEmpty());
     // A map without the key (an older daemon, a search result) leaves it offered.

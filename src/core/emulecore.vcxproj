@@ -356,6 +356,7 @@
     <ClCompile Include="utils\CandidateName.cpp" />
     <ClCompile Include="utils\SearchMerge.cpp" />
     <ClCompile Include="utils\RoomIdentity.cpp" />
+    <ClCompile Include="utils\SmileyCodes.cpp" />
     <ClCompile Include="utils\LocalCaptchaOcr.cpp" />
     <ClCompile Include="utils\FileTypeNames.cpp" />
     <ClCompile Include="utils\DownloadDiagnosis.cpp" />
@@ -402,6 +403,7 @@
     <ClCompile Include="server\DeadServers.cpp" />
     <ClCompile Include="server\ServerList.cpp" />
     <ClCompile Include="server\UnlistedServers.cpp" />
+    <ClCompile Include="server\ForeignIPv6.cpp" />
     <ClCompile Include="net\ServerSocket.cpp" />
     <ClCompile Include="utils\SettingsUtils.cpp" />
     <ClCompile Include="files\ShareableFile.cpp" />
@@ -739,6 +741,7 @@
     <ClInclude Include="utils\CandidateName.h" />
     <ClInclude Include="utils\SearchMerge.h" />
     <ClInclude Include="utils\RoomIdentity.h" />
+    <ClInclude Include="utils\SmileyCodes.h" />
     <ClInclude Include="utils\LocalCaptchaOcr.h" />
     <ClInclude Include="utils\FileTypeNames.h" />
     <ClInclude Include="utils\Base32.h" />
@@ -796,6 +799,7 @@
     <ClInclude Include="server\Server.h" />
     <ClInclude Include="server\DeadServers.h" />
     <ClInclude Include="server\UnlistedServers.h" />
+    <ClInclude Include="server\ForeignIPv6.h" />
     <ClInclude Include="server\ServerMsgType.h" />
     <QtMoc Include="server\ServerConnect.h" />
     <QtMoc Include="server\ServerList.h" />

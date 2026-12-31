@@ -13,6 +13,7 @@
 
 #include "utils/CrashHandler.h"
 #include "utils/DialogSizing.h"
+#include "utils/FileDialogs.h"
 #include "utils/Log.h"
 #include "utils/ScrollMessageBox.h"
 #include "utils/StringUtils.h"
@@ -23,7 +24,6 @@
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QFile>
-#include <QFileDialog>
 #include <QImageReader>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -363,8 +363,8 @@ void BugReportDialog::onSubmitClicked()
 
 void BugReportDialog::onAddScreenshots()
 {
-    const QStringList files = QFileDialog::getOpenFileNames(
-        this, tr("Select Screenshots"), {},
+    const QStringList files = FileDialogs::openFiles(
+        this, QStringLiteral("bugReportScreenshots"), tr("Select Screenshots"),
         tr("Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)"));
 
     QStringList rejected;
@@ -398,9 +398,9 @@ void BugReportDialog::onRemoveCrashDump()
 void BugReportDialog::onBrowseCrashDump()
 {
     const QString startDir = CrashHandler::crashDir();
-    const QString file = QFileDialog::getOpenFileName(
-        this, tr("Select Crash Dump"), startDir,
-        tr("Dump Files (*.dmp *.crash *.stall *.txt);;All Files (*)"));
+    const QString file = FileDialogs::openFile(
+        this, QStringLiteral("bugReportCrashDump"), tr("Select Crash Dump"),
+        tr("Dump Files (*.dmp *.crash *.stall *.txt);;All Files (*)"), {}, startDir);
     if (!file.isEmpty())
         m_crashDumpEdit->setText(file);
 }

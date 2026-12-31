@@ -3,6 +3,7 @@
 Status 2026-10-26 (direct UDP path, Kad `nat` tag, LowID source exchange; foreign callback added, `PR_NAT` cross-server sweep retired, ed2k-server#40;
 `0x9F` session token and crypt "require" on the foreign path 2026-11-01, ed2k-server 0.9.87;
 `0x9F` token proof 2026-11-06, ed2k-server 0.9.88;
+[foreign callback over IPv6](#over-ipv6-ed2k-server70) 2026-12-31, ed2k-server 0.9.92, emule-qt#363;
 QUIC data path since 2026-10-25; [failure frame](#failure-frame) `0xB2`/`0x04` 2026-12-08, emule-qt#313): implemented in `src/core/net/natt/`. Two LowID peers learn each other's
 public UDP endpoint from an introducer, open their NAT mappings with `OP_HOLEPUNCH`, and swap
 IPv6 addresses over the opened path. With IPv6 on both sides the target then dials the
@@ -104,7 +105,8 @@ together. Any other pair gets the plain flow above.
   54 bytes: the 36-byte form (own endpoint zero when unknown) `+ <peer ipv6 16><peer udp6 2>`.
   We punch and arm QUIC on both families. An IPv6-only pair has peer IPv4 0 and uses the IPv6
   endpoint alone, so an IPv6 session may send `0x60` without knowing the server's IPv4. Bit
-  `0x02` (obfuscated server UDP over IPv6) is not used: the proof goes plain, as on IPv4.
+  `0x02` (obfuscated server UDP over IPv6) is not used here: the proof goes plain, as on IPv4.
+  Only the [foreign callback over IPv6](#over-ipv6-ed2k-server70) needs it.
 - Requester: one `0x9F` right before each `0x60`, so the server has our fresh port.
 - Target: the server wakes us with Lugdunum's `0x37`, byte-identical. We punch towards its
   endpoint at once, send `0x9F` at 0, 0.5 and 1 s (100 ms timer) and do not dial yet.
@@ -254,6 +256,41 @@ endpoint only to someone who already knows `server + LowID`, as on one server to
   foreign wake-ups a minute; IP-filtered addresses refused.
 - **Then** punch and handoff as for any path: TCP/IPv6 when both have IPv6, else QUIC. So
   IPv4-only pairs work too.
+
+- **Nothing came through.** The answer says where the target is, not that the punch works. No
+  handoff from it until the attempt times out: the next path that can serve the peer is tried
+  (Kad buddy, direct UDP), and only then is the source given up. On other paths an answered
+  attempt ends there.
+
+#### Over IPv6 (ed2k-server#70)
+
+Two NATs that map a port per destination (carrier NAT) defeat the IPv4 punch; over native IPv6
+only firewalls need opening. So a LowID requester that is still not connected asks once more,
+over IPv6.
+
+- **Offer.** The server's tagged `0xA3` (`OP_SERVER_DESC_RES`) has its IPv6 (`0xAE`, HASH16) and
+  `ST_NATT_IPV6` (`0xA7`, u8) with bit `0x04`. We also need bit `0x02`, as the request goes
+  obfuscated. It is the server's own claim: kept apart from its addresses, in memory only
+  (`ForeignIPv6`), used only when global and not IP-filtered. A description normally follows a
+  stat reply, which can be hours away, so we ask for one when a source needs it, at most every
+  10 min per server.
+- **Key.** Bound to our /64, so not the IPv4 key: a crypt ping to that IPv6, TCP + 12, with its own
+  challenge. The `0x97` (obfuscated with it, never plain) has the key and the obfuscation port.
+  Asked for with the first IPv4 `0xA6`, 3 tries 5 s apart, then 10 min pause; renewed after 4.5 h or
+  when our /64 changes. Neither the IPv4 key nor the stat data is touched.
+- **Request.** 6 s after the first IPv4 `0xA6`, whether that one was answered or not: the same
+  25 bytes (the hash is mandatory here) to the server's IPv6. Every 5 s, 3 times, until answered.
+  Not when HighID, without a public IPv6, behind a proxy, or once a handoff of the peer came.
+- **Server → target.** The 54-byte `0x61`, IPv4 fields 0, role 1, peer ID `0xFFFFFFFF`. Needs a
+  fresh IPv6 `0x9F` of the target; an ed2k-server names its IPv6 to its own clients only with
+  `ipv6_publish_sources` on, so with it off a target logged in over IPv4 never sends one and the
+  request goes unanswered, though the server still offers it. As for a `0x37` with a hash, that hash is only the requester's
+  claim: it keys our punches, the attempt is known by the address. We punch and wait to be dialled.
+- **Server → requester.** `0xA7`, 45 bytes, sent at once: `<0 4><0 2><target id 4><crypt 1>
+  <hash 16><target ipv6 16><udp6 2 LE>`. Taken only from that IPv6, with that key, for a target we
+  asked for; dropped when the hash is not the source's. We then punch both families for another
+  20 s, and QUIC dials again, now over IPv6.
+- Listed servers only: an unlisted one gets its single ping and no description request.
 
 #### Servers outside our list
 
@@ -593,7 +630,7 @@ is never set. Details: [natt-quic.md § Advertising](natt-quic.md#advertising).
 
 ## Live rig
 
-`docker/natt/natnet.py` runs one server (two for `enode-foreign`) and two `emulecored` containers on
+`docker/natt/natnet.py` runs one server (two for `enode-foreign` and `ed2k-foreign6`) and two `emulecored` containers on
 a Docker bridge network (`172.30.77.0/24`, `2001:db8:4677::/64`, lab mode). Each node refuses the server's
 IPv4 dial-back with iptables, so both are LowIDs; A shares a random file, B downloads it.
 The run passes when B's rendezvous used the chosen server, a side dialed the peer's IPv6
@@ -609,6 +646,7 @@ python3 docker/natt/natnet.py --server ed2k-server
 python3 docker/natt/natnet.py --server enode --keep          # leave it up; --down later
 python3 docker/natt/natnet.py --server enode-foreign         # foreign callback
 python3 docker/natt/natnet.py --server enode-foreign --unlisted
+python3 docker/natt/natnet.py --server ed2k-foreign6         # foreign callback over IPv6
 python3 docker/natt/natnet.py --server enode --fw6           # QUIC over IPv6 through the firewall
 python3 docker/natt/natnet.py --server ed2k-server --fw6     # TCP/IPv6 dropped, QUIC fallback
 ```
@@ -626,6 +664,11 @@ python3 docker/natt/natnet.py --server ed2k-server --fw6     # TCP/IPv6 dropped,
   requester ID 0, B never logged in to server 1, and the file arrived with a matching MD5.
   `--unlisted` also checks that exactly one ping went to server 1 and it answered.
 - One-bridge mode only: `--nat real|symmetric` runs a single server.
+
+`ed2k-foreign6` is the same with two ed2k-servers (0.9.92+) on IPv4 and IPv6. The nodes drop each
+other's IPv4 UDP, as if two symmetric NATs were in between, and run the `--fw6` firewall. Passes
+when B asked server 1 over IPv6, A was woken with peer ID `0xFFFFFFFF`, and QUIC over IPv6 carried
+the file.
 
 - Server binaries and checkouts stay outside the repo; `natnet.env` (git-ignored) names them.
   ed2k-server is built in a `rust` container, eNode-go is cross-built with the host's `go`,

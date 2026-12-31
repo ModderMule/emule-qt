@@ -6,6 +6,7 @@
 
 #include "Ed3kTunnelBridge.h"
 #include "IndexerGrab.h"
+#include "IpcClientHandler.h"
 #include "IpcConnection.h"
 #include "IpcServer.h"
 #include "IpcStreamBridge.h"
@@ -60,6 +61,7 @@ private slots:
     void requestBeforeHandshakeCloses();
     void tunnelClientsAreCappedPerNode();
     void loginFailuresCountPerTunnelNode();
+    void tokenIsToldToALocalGuiOnly();
     void storedIndexerKeyStaysWithItsAddress();
     void storedServerPasswordStaysWithItsHost();
     void feedFileLinkIsAddedUnlessKnown();
@@ -417,6 +419,40 @@ void tst_IpcStream::loginFailuresCountPerTunnelNode()
     QCOMPARE(login("a1", "right"), 429);
     QCOMPARE(login("b2", "right"), int(IpcMsgType::HandshakeOk));
     QCOMPARE(login("a1", "right"), 429);   // the other's login clears nothing here
+}
+
+void tst_IpcStream::tokenIsToldToALocalGuiOnly()
+{
+    const QStringList before = thePrefs.ipcTokens();
+    thePrefs.setIpcTokens({QStringLiteral("right")});
+    const auto restore = qScopeGuard([&before] { thePrefs.setIpcTokens(before); });
+    // field 9 of the answer to a login
+    const auto told = [this](bool local, const char* token, const char* kind) -> QString {
+        QTcpServer loop;
+        if (!loop.listen(QHostAddress::LocalHost, 0))
+            return QStringLiteral("no listener");
+        auto* socket = new QTcpSocket;
+        socket->connectToHost(QHostAddress::LocalHost, loop.serverPort());
+        if (!loop.waitForNewConnection(3000) || !socket->waitForConnected(3000)) {
+            delete socket;
+            return QStringLiteral("no connection");
+        }
+        IpcClientHandler handler(loop.nextPendingConnection(), local, this);
+        if (!local)
+            handler.setTunnel(QStringLiteral("d4"));   // remote without TLS
+        Client c(socket);
+        IpcMessage hs(IpcMsgType::Handshake, 1);
+        hs.append(QString::fromLatin1(Ipc::ProtocolVersion)).append(QString::fromLatin1(token));
+        hs.append(QString::fromLatin1(kind));
+        c.conn->sendMessage(hs);
+        if (!QTest::qWaitFor([&c] { return !c.got.empty(); }, 5000)
+            || c.got.front().type() != IpcMsgType::HandshakeOk)
+            return QStringLiteral("no login");
+        return c.got.front().fieldString(9);
+    };
+    QCOMPARE(told(true, "", "gui"), QStringLiteral("right"));   // #366
+    QCOMPARE(told(true, "", ""), QString());
+    QCOMPARE(told(false, "right", "gui"), QString());
 }
 
 void tst_IpcStream::storedIndexerKeyStaysWithItsAddress()

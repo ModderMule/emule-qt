@@ -8,6 +8,7 @@
 #include "dialogs/FitDialog.h"
 #include "media/FfmpegLog.h"
 #include "prefs/Preferences.h"
+#include "utils/FileDialogs.h"
 #include "utils/MediaSniff.h"
 #include "utils/ArgStr.h"
 
@@ -16,7 +17,6 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QFileDialog>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -443,7 +443,8 @@ void Ed3kRoomMediaView::showText(const Item& it)
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Close, dlg);
     connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
     connect(buttons->button(QDialogButtonBox::Save), &QPushButton::clicked, dlg, [dlg, name = it.ref.name, bytes = it.bytes] {
-        const QString path = QFileDialog::getSaveFileName(dlg, tr("Save"), name, tr("Text files (*.txt)"));
+        const QString path = FileDialogs::saveFile(
+            dlg, QStringLiteral("roomTextSave"), tr("Save"), name, tr("Text files (*.txt)"));
         if (path.isEmpty())
             return;
         QSaveFile f(path);

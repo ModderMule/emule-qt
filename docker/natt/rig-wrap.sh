@@ -21,6 +21,11 @@ for target in ${RIG_REJECT_TCP:-}; do
         -j REJECT --reject-with tcp-reset
 done
 
+# Peers whose IPv4 UDP never arrives: what two port-per-destination NATs do to a punch
+for ip in ${RIG_DROP_UDP4:-}; do
+    iptables -A INPUT -p udp -s "$ip" -j DROP
+done
+
 # --fw6: stateful IPv6 firewall as on a home router. No new inbound TCP, peer UDP only
 # once we sent to it (punch); the servers (SERVER_IP6) stay reachable.
 if [ "${RIG_FW6:-0}" = 1 ]; then

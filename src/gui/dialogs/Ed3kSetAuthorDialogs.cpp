@@ -5,13 +5,13 @@
 #include "dialogs/Ed3kSetAuthorDialogs.h"
 
 #include "utils/DialogSizing.h"
+#include "utils/FileDialogs.h"
 
 #include <QApplication>
 #include <QCborArray>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QDialogButtonBox>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -339,7 +339,8 @@ Ed3kJoinCoOwnerDialog::Ed3kJoinCoOwnerDialog(const QString& coOwnerKey, QWidget*
     folderRow->addWidget(m_folder, 1);
     auto* browse = new QPushButton(tr("Browse..."));
     connect(browse, &QPushButton::clicked, this, [this] {
-        const QString dir = QFileDialog::getExistingDirectory(this, tr("Folder to Publish"), m_folder->text());
+        const QString dir = FileDialogs::folder(
+            this, QStringLiteral("ed3kSetPublish"), tr("Folder to Publish"), m_folder->text());
         if (!dir.isEmpty())
             m_folder->setText(dir);
     });

@@ -95,10 +95,13 @@ public:
     /// in the list: those files are switched on there (Duplicate all the same).
     /// Never waits for libtorrent's thread: the row and files() are there at once,
     /// torrentAdded follows when libtorrent has the torrent.
+    /// @p ownRoot: another torrent uses that name there: saved as "Name (2)", the row's name too;
+    /// nullopt = only without a @p savePath (a folder the user picked is taken as it is).
     BtAddResult addTorrentFile(const QByteArray& data, const QString& savePath = {}, bool paused = false,
                                std::optional<bool> i2pOnly = std::nullopt,
                                std::optional<bool> stopAfterMetadata = std::nullopt,
-                               const QList<int>& wantedFiles = {});
+                               const QList<int>& wantedFiles = {},
+                               std::optional<bool> ownRoot = std::nullopt);
     /// A .torrent made here (#191) over data already at @p savePath: added in seed mode
     /// (no recheck), started; I2P as the settings default.
     BtAddResult addCreatedTorrent(const QByteArray& data, const QString& savePath);
@@ -112,10 +115,11 @@ public:
     /// The id a magnet (or ed3k:file link with bt=) or .torrent would be added under; empty:
     /// unreadable. Works with the engine stopped.
     [[nodiscard]] static QString idOf(const QByteArray& torrentOrMagnet);
-    /// Adds a BitTorrent magnet link.
+    /// Adds a BitTorrent magnet link. @p ownRoot as above, once the metadata is there.
     BtAddResult addMagnet(const QString& uri, const QString& savePath = {}, bool paused = false,
                           std::optional<bool> i2pOnly = std::nullopt,
-                          std::optional<bool> stopAfterMetadata = std::nullopt);
+                          std::optional<bool> stopAfterMetadata = std::nullopt,
+                          std::optional<bool> ownRoot = std::nullopt);
 
     // -- hidden candidates (Ed3kCandidates) ----------------------------------------
 

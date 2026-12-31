@@ -45,16 +45,16 @@
 #include "app/SkinColors.h"
 #include "app/UiState.h"
 #include "controls/ListSortClick.h"
-#include "controls/NoNeighbourSelect.h"
+#include "controls/RangeSelect.h"
 #include "controls/SortArrowStyle.h"
 
 namespace eMule {
 
 /// Column-layout persistence shared by every list control.
 template<class Base>
-class AbstractListView : public NoNeighbourSelect<Base> {
+class AbstractListView : public RangeSelect<Base> {
 public:
-    using NoNeighbourSelect<Base>::NoNeighbourSelect;
+    using RangeSelect<Base>::RangeSelect;
 
     /// Own drag payload instead of the model's mimeData() (downloads → category tab).
     /// Needs setDragEnabled(true) and ItemIsDragEnabled rows; null payload = no drag.
@@ -90,6 +90,8 @@ public:
             hdr->setSectionsMovable(true);   // tree headers are movable by default
         else
             hdr->setFirstSectionMovable(true);   // QTreeView pins column 0; MFC lets it move too
+        if constexpr (std::is_base_of_v<QTreeView, Base>)
+            this->setAllColumnsShowFocus(true);   // rows are selected whole, so the focus shows on the row
         int column = 0;
         for (const int width : defaultWidths) {
             if (width > 0 && column < hdr->count())
@@ -242,7 +244,7 @@ protected:
     /// MFC SysListView32. Qt does this only in multi-select modes (issue #27).
     void mousePressEvent(QMouseEvent* event) override
     {
-        Base::mousePressEvent(event);
+        RangeSelect<Base>::mousePressEvent(event);
 
         if (event->button() == Qt::LeftButton
             && this->selectionMode() == QAbstractItemView::SingleSelection

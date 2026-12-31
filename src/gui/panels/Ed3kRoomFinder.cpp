@@ -311,12 +311,15 @@ void Ed3kRoomFinder::updateButtons()
 void Ed3kRoomFinder::showMenu(const QPoint& pos)
 {
     const QString link = selectedLink();
+    const bool member = m_isMember && !link.isEmpty() && m_isMember(link);
     QMenu menu(this);
-    QAction* join = menu.addAction(skinIcon(QStringLiteral(":/icons/IRC.ico")),
-                                   m_isMember && !link.isEmpty() && m_isMember(link) ? tr("Open") : tr("Join..."), this,
+    QAction* join = menu.addAction(skinIcon(QStringLiteral(":/icons/IRC.ico")), member ? tr("Open") : tr("Join..."), this,
                                    [this, link] { emit joinRequested(link); });
     join->setEnabled(!link.isEmpty());
     menu.setDefaultAction(join);
+    menu.addAction(skinIcon(QStringLiteral(":/icons/Rename.ico")), tr("Join with name..."), this,
+                   [this, link] { emit joinAsRequested(link); })
+        ->setEnabled(!link.isEmpty() && !member);
     menu.addAction(skinIcon(QStringLiteral(":/icons/eD2kLink.ico")), tr("Copy link"), this, [link] { Clipboard::setText(link); })
         ->setEnabled(!link.isEmpty());
     menu.addSeparator();

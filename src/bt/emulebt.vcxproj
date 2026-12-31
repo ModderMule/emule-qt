@@ -165,6 +165,7 @@
     <ClCompile Include="session\BtDiskJobs.cpp" />
     <ClCompile Include="session\BtJoinDiskIo.cpp" />
     <ClCompile Include="session\BtLocateFiles.cpp" />
+    <ClCompile Include="session\BtRoots.cpp" />
     <ClCompile Include="session\BtStorageCheck.cpp" />
     <ClCompile Include="session\BtPeerGate.cpp" />
     <ClCompile Include="session\BtUploadGuard.cpp" />
@@ -183,6 +184,7 @@
     <ClInclude Include="session\BtDiskJobs.h" />
     <ClInclude Include="session\BtJoinDiskIo.h" />
     <ClInclude Include="session\BtLocateFiles.h" />
+    <ClInclude Include="session\BtRoots.h" />
     <ClInclude Include="session\BtStorageCheck.h" />
     <ClInclude Include="session\BtPeerGate.h" />
     <ClInclude Include="session\BtUploadGuard.h" />

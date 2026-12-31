@@ -212,6 +212,14 @@ QModelIndex TorrentListModel::index(int row, int column, const QModelIndex& pare
     return createIndex(row, column, childId(keyOf(parent), nodeOf(parent)));
 }
 
+Qt::ItemFlags TorrentListModel::flags(const QModelIndex& index) const
+{
+    Qt::ItemFlags f = QAbstractItemModel::flags(index);
+    if (index.isValid())
+        f |= Qt::ItemIsDragEnabled;   // onto a category tab; a file stands for its torrent
+    return f;
+}
+
 QModelIndex TorrentListModel::parent(const QModelIndex& child) const
 {
     if (!child.isValid() || child.internalId() == 0)

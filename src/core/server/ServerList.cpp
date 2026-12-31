@@ -9,6 +9,7 @@
 #include "ipfilter/IPFilter.h"
 #include "kademlia/Kademlia.h"
 #include "kademlia/KadPrefs.h"
+#include "net/EncryptedDatagramSocket.h"
 #include "net/HttpFileDownload.h"
 #include "net/Packet.h"
 #include "protocol/ED2KLink.h"
@@ -18,6 +19,7 @@
 #include "utils/Opcodes.h"
 #include "utils/OtherFunctions.h"
 #include "utils/SafeFile.h"
+#include "utils/TimeUtils.h"
 #include "utils/ArgStr.h"
 
 #include <QDateTime>
@@ -1202,18 +1204,7 @@ void ServerList::processStatusResponse(const uint8* data, uint32 size, const End
     // the first two stat replies of each cycle, then skips a round (reset).
     server->setLastDescPingedCount(false);
     if (server->lastDescPingedCount() < 2 && theApp.serverConnect) {
-        auto descPacket = std::make_unique<Packet>(OP_SERVER_DESC_REQ, 4);
-        descPacket->prot = OP_EDONKEYPROT;
-        // The challenge's low 16 bits (network order) MUST be an invalid string
-        // length (0xF0FF) so the server's new-format reply is distinguishable
-        // from the legacy <name><desc> answer that shares this opcode.
-        const uint32 descChallenge =
-            (static_cast<uint32>(secureRandomUInt16()) << 16)
-            | INV_SERV_DESC_LEN;
-        server->setDescReqChallenge(descChallenge);
-        pokeUInt32(descPacket->pBuffer, descChallenge);
-        theApp.serverConnect->sendUDPPacket(std::move(descPacket), *server,
-                                            static_cast<uint16>(server->port() + 4));
+        sendDescRequest(*server);
     } else {
         server->setLastDescPingedCount(true);  // reset — skip this round
     }
@@ -1247,9 +1238,15 @@ void ServerList::processDescResponse(const uint8* data, uint32 size, const Endpo
             server->setDescReqChallenge(0);
             srvinfo.seek(sizeof(uint32), 0);  // skip the challenge
 
+            Address natIPv6;        // the foreign callback offer (ed2k-server#70)
+            uint32 natIPv6Bits = 0;
             for (uint32 tags = readTagCount(srvinfo, kMaxWireTags); tags > 0; --tags) {
                 Tag tag(srvinfo, true);
-                if (tag.nameId() == ST_SERVERNAME && tag.isStr())
+                if (tag.nameId() == CT_MOD_IP_V6 && tag.isHash())
+                    natIPv6 = Address::fromIPv6Bytes(tag.hashValue());
+                else if (tag.nameId() == ST_NATT_IPV6 && tag.isInt())
+                    natIPv6Bits = tag.intValue();
+                else if (tag.nameId() == ST_SERVERNAME && tag.isStr())
                     server->setName(tag.strValue());
                 else if (tag.nameId() == ST_DESCRIPTION && tag.isStr())
                     server->setDescription(tag.strValue());
@@ -1272,6 +1269,7 @@ void ServerList::processDescResponse(const uint8* data, uint32 size, const Endpo
                             .arg(tag.intValue() & 0xFFFF, 2, 10, QChar(u'0')));
                 }
             }
+            server->foreignIPv6().described(natIPv6, natIPv6Bits);
         } else {
             // Legacy format: two length-prefixed strings. Only as the answer to our
             // pending request (MFC takes any) — no challenge to tie it to otherwise.
@@ -1308,6 +1306,62 @@ Server* ServerList::findStatServer(const Address& addr, uint16 udpPort) const
     if (Server* s = findByIPUdp(addr, udpPort, true))
         return s;
     return m_unlisted.findByIPUdp(addr, udpPort);
+}
+
+const ForeignIPv6* ServerList::foreignIPv6(Server& server, const Address& ourIPv6, bool prepare,
+                                           uint64 nowMs)
+{
+    ForeignIPv6& f = server.foreignIPv6();
+    const ForeignIPv6::Step step = f.step(ourIPv6, nowMs);
+    // the server chose that address: same filters as for a listed one, on every use
+    if (!f.address().isNull()
+        && (!isGoodServerIP(f.address())
+            || (theApp.ipFilter && theApp.ipFilter->isFiltered(f.address(), thePrefs.ipFilterLevel()))))
+        return nullptr;
+    if (step == ForeignIPv6::Step::Ready)
+        return &f;
+    if (!prepare || !theApp.serverConnect || !thePrefs.cryptLayerSupported())
+        return nullptr;
+    if (step == ForeignIPv6::Step::AskDescription) {
+        f.descriptionAsked(nowMs);
+        sendDescRequest(server);
+    } else if (step == ForeignIPv6::Step::AskKey) {
+        uint32 challenge = 0;
+        const std::vector<uint8> raw = cryptPingBytes(challenge);
+        f.pingSent(challenge, ourIPv6, nowMs);
+        const Endpoint to(f.address(), static_cast<uint16>(server.port() + 12));
+        logDebug([&]() -> QString { return QStringLiteral("ServerList: ping for an IPv6 callback key -> %1 (%2)")
+                     .arg(argStr(server.name()), argStr(to.toString())); });
+        theApp.serverConnect->sendRawUDPPacket(to, raw.data(), static_cast<uint32>(raw.size()));
+    }
+    return nullptr;
+}
+
+bool ServerList::handleForeignIPv6Reply(const Endpoint& from, const uint8* data, qsizetype len)
+{
+    // plain = not the answer: the server keys it with our challenge
+    if (!from.address().isIPv6() || len < 2 || data[0] == OP_EDONKEYPROT)
+        return false;
+    for (const auto& srv : m_servers) {
+        ForeignIPv6& f = srv->foreignIPv6();
+        const uint32 challenge = f.challenge();
+        if (challenge == 0 || f.address() != from.address())
+            continue;
+        QByteArray copy(reinterpret_cast<const char*>(data), len);   // decrypts in place
+        const DecryptResult dr = EncryptedDatagramSocket::decryptReceivedServer(
+            reinterpret_cast<uint8*>(copy.data()), static_cast<int>(copy.size()), challenge);
+        // <0xE3><0x97> + the 40 bytes up to the key, see processStatusResponse()
+        if (!dr.data || dr.length < 2 + 40 || dr.data[0] != OP_EDONKEYPROT
+            || dr.data[1] != OP_GLOBSERVSTATRES || peekUInt32(dr.data + 2) != challenge)
+            continue;
+        const uint8* body = dr.data + 2;
+        const bool ok = f.answered(peekUInt32(body + 36), peekUInt16(body + 32), getTickCount());
+        logDebug([&]() -> QString { return QStringLiteral("ServerList: IPv6 callback key from %1 (%2)%3")
+                     .arg(argStr(srv->name()), argStr(from.toString()),
+                          argStr(ok ? QString() : QStringLiteral(": none in it"))); });
+        return true;
+    }
+    return false;
 }
 
 void ServerList::requestStatPing(const Server& server)
@@ -1516,17 +1570,8 @@ void ServerList::noteObservedIPv4(const Server& server, const Endpoint& from, ui
 
 void ServerList::sendCryptPing(Server& target)
 {
-    auto* rng = QRandomGenerator::global();
-    const uint32 padding = rng->generate() & 0x0Fu;      // 0..15 padding bytes
-    const uint32 rawLen = 4 + padding;
-    std::vector<uint8> raw(rawLen);
-
-    uint32 challenge = secureRandomUInt32();
-    if (challenge == 0)
-        challenge = 1;                                   // must be non-zero
-    pokeUInt32(raw.data(), challenge);
-    for (uint32 i = 4; i < rawLen; ++i)
-        raw[i] = static_cast<uint8>(rng->generate() & 0xFFu);
+    uint32 challenge = 0;
+    const std::vector<uint8> raw = cryptPingBytes(challenge);
 
     target.setChallenge(challenge);
     target.setCryptPingReplyPending(true);
@@ -1537,10 +1582,36 @@ void ServerList::sendCryptPing(Server& target)
                  .arg(argStr(listed ? target.name() + QLatin1Char(' ') : QStringLiteral("unlisted ")),
                       argStr(target.addressWithPort()),
                       argFmt(challenge, 8, 16, QLatin1Char('0')),
-                      argStr(padding)); });
+                      argStr(raw.size() - 4)); });
 
     theApp.serverConnect->sendRawUDPPacket(
-        target, static_cast<uint16>(target.port() + 12), raw.data(), rawLen);
+        target, static_cast<uint16>(target.port() + 12), raw.data(), static_cast<uint32>(raw.size()));
+}
+
+std::vector<uint8> ServerList::cryptPingBytes(uint32& challenge)
+{
+    auto* rng = QRandomGenerator::global();
+    std::vector<uint8> raw(4 + (rng->generate() & 0x0Fu));   // 0..15 padding bytes
+    challenge = secureRandomUInt32();
+    if (challenge == 0)
+        challenge = 1;                                       // must be non-zero
+    pokeUInt32(raw.data(), challenge);
+    for (size_t i = 4; i < raw.size(); ++i)
+        raw[i] = static_cast<uint8>(rng->generate() & 0xFFu);
+    return raw;
+}
+
+void ServerList::sendDescRequest(Server& server)
+{
+    auto packet = std::make_unique<Packet>(OP_SERVER_DESC_REQ, 4);
+    packet->prot = OP_EDONKEYPROT;
+    // The challenge's low 16 bits (network order) MUST be an invalid string
+    // length (0xF0FF) so the server's new-format reply is distinguishable
+    // from the legacy <name><desc> answer that shares this opcode.
+    const uint32 challenge = (static_cast<uint32>(secureRandomUInt16()) << 16) | INV_SERV_DESC_LEN;
+    server.setDescReqChallenge(challenge);
+    pokeUInt32(packet->pBuffer, challenge);
+    theApp.serverConnect->sendUDPPacket(std::move(packet), server, static_cast<uint16>(server.port() + 4));
 }
 
 void ServerList::markDirty()
