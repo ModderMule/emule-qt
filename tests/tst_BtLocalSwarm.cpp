@@ -237,6 +237,7 @@ class tst_BtLocalSwarm : public QObject {
 private slots:
     void initTestCase();
     void seedAndLeech();
+    void downloadsToUncShare();
     void joinHookPassesEveryPiece_data();
     void joinHookPassesEveryPiece();
     void joinHookSpoilsAPiece_data();
@@ -367,6 +368,38 @@ void tst_BtLocalSwarm::seedAndLeech()
     QCOMPARE(flushed.first().first().toString(), added.id);
     leecher.stop();
     seeder.stop();
+}
+
+// #359: the default folder on a Windows share, in Qt's spelling, set while running
+void tst_BtLocalSwarm::downloadsToUncShare()
+{
+#ifndef Q_OS_WIN
+    QSKIP("UNC paths are Windows only");
+#else
+    const QString onDisk = QFileInfo(m_dir.path()).canonicalFilePath();
+    const QString unc = QStringLiteral("//localhost/%1$%2/unc").arg(onDisk.left(1), onDisk.mid(2));
+    if (!QDir().mkpath(unc))
+        QSKIP("no access to the administrative share");
+
+    BtSession seeder;
+    quint16 port = 0;
+    startSeeder(seeder, m_v1, port);
+
+    BtSettings settings = settingsIn(m_dir, QStringLiteral("leechUnc"));
+    BtSession leecher;
+    leecher.start(settings);
+    settings.downloadDir = unc;
+    leecher.applySettings(settings);
+    QSignalSpy finished(&leecher, &BtSession::torrentFinished);
+    const BtAddResult added = leecher.addMagnet(magnet(m_v1, port));
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(finished.count() > 0, kTimeoutMs);
+    QCOMPARE(QDir::fromNativeSeparators(leecher.torrent(added.id)->savePath), unc);
+    QCOMPARE(readDownloaded(leecher, added.id), m_payload);
+    QCOMPARE(QFileInfo(onDisk + QStringLiteral("/unc/payload.bin")).size(), kPayload);
+    leecher.stop();
+    seeder.stop();
+#endif
 }
 
 void tst_BtLocalSwarm::joinHookPassesEveryPiece_data()
