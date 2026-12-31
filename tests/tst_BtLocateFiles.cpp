@@ -3,6 +3,7 @@
 /// place; the originals survive a remove with files.
 
 #include "BtSession.h"
+#include "files/KnownFile.h"
 #include "session/BtLocateFiles.h"
 #include "session/BtStorageCheck.h"
 
@@ -155,6 +156,8 @@ private slots:
     void copiesProvedPiecesOfAnUnprovableFile();
     void removeWithFilesKeepsTheOriginal();
     void removeWithFilesWhileLinkingKeepsTheOriginal();
+    void removeWhileBeingIndexed_data();
+    void removeWhileBeingIndexed();
     void linkSurvivesARestart();
     void heldWhileSaveFolderGone();
     void stopBeforeSaveFolderProbe();
@@ -369,6 +372,64 @@ void tst_BtLocateFiles::removeWithFilesWhileLinkingKeepsTheOriginal()
     QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(own), kTimeoutMs);
     session.stop();   // the disk work is done after it
     QCOMPARE(get(original), a);
+}
+
+void tst_BtLocateFiles::removeWhileBeingIndexed_data()
+{
+    QTest::addColumn<QString>("root");
+    QTest::addColumn<bool>("deleteFiles");
+    QTest::newRow("local-keep") << QDir::tempPath() << false;
+    QTest::newRow("local-delete") << QDir::tempPath() << true;
+#ifdef Q_OS_WIN
+    const QString unc = qEnvironmentVariable("EMULE_TEST_UNC_ROOT");
+    if (!unc.isEmpty()) {
+        QTest::newRow("unc-keep") << unc << false;
+        QTest::newRow("unc-delete") << unc << true;
+    }
+#endif
+}
+
+void tst_BtLocateFiles::removeWhileBeingIndexed()
+{
+    QFETCH(QString, root);
+    QFETCH(bool, deleteFiles);
+    QTemporaryDir source;
+    QTemporaryDir save(QDir(root).filePath(QStringLiteral("emule-bt-delete-XXXXXX")));
+    QVERIFY(source.isValid());
+    QVERIFY(save.isValid());
+    const QString name = QStringLiteral("payload.bin");
+    const auto payload = noise(kPiece * 4, 867);
+    put(source.filePath(name), payload);
+    const QByteArray bytes = makeTorrent(source.filePath(name), source.path(), lt::create_torrent::v1_only);
+    const QString own = save.filePath(name);
+    const QString unrelated = save.filePath(QStringLiteral("unrelated.bin"));
+    put(own, payload);
+    put(unrelated, QByteArray("keep"));
+
+    BtSession session;
+    session.start(sessionSettings(source.filePath(QStringLiteral("state")), save.path()));
+    const BtAddResult added = session.addTorrentFile(bytes, save.path());
+    QCOMPARE(added.outcome, BtAddOutcome::Added);
+    QTRY_VERIFY_WITH_TIMEOUT(checked(session, added.id) && session.torrent(added.id)->progress >= 1.0, kTimeoutMs);
+
+    bool asked = false;
+    bool removed = false;
+    eMule::KnownFile indexed;
+    const bool hashed = indexed.createFromFile(save.path(), name, [&](eMule::uint64) {
+        if (!asked) {
+            asked = true;
+            removed = session.remove(added.id, deleteFiles);
+            // Wait for libtorrent's disk jobs while the actual hashing reader is
+            // still open, not for a timing-dependent sleep on this thread.
+            session.stop();
+        }
+    });
+    QVERIFY(asked);
+    QVERIFY(removed);
+    QCOMPARE(QFileInfo::exists(own), !deleteFiles);
+    QCOMPARE(hashed, !deleteFiles);
+    QCOMPARE(get(unrelated), QByteArray("keep"));
+    QCOMPARE(get(source.filePath(name)), payload);
 }
 
 void tst_BtLocateFiles::linkSurvivesARestart()
