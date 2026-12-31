@@ -4184,6 +4184,8 @@ void BtSession::drainAlerts()
         } else if (lt::alert_cast<lt::torrent_deleted_alert>(a) || lt::alert_cast<lt::torrent_delete_failed_alert>(a)) {
             const auto* del = lt::alert_cast<lt::torrent_deleted_alert>(a);
             const auto* bad = lt::alert_cast<lt::torrent_delete_failed_alert>(a);
+            if (bad)
+                logError(QStringLiteral("BitTorrent: could not delete torrent content: %1").arg(message(bad)));
             const lt::info_hash_t& hashes = del ? del->info_hashes : bad->info_hashes;
             auto after = d->deleteAfter.extract(d->resolveId(hashes));
             if (after.empty() && hashes.has_v2())
