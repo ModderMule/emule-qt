@@ -876,8 +876,8 @@ private slots:
     void previewRefusesAnUnstreamableReleaseAtOnce();
     void previewTakesAPieceWithNoLengthFromTheFileOnDisk();
     void previewEndProbeIsNotWaitedOut();
-    void previewSuffixRangeIsTheTail_data();
-    void previewSuffixRangeIsTheTail();
+    void previewRangeForms_data();
+    void previewRangeForms();
     void previewSuffixRangeWaitsAtTheTail();
     void previewSuffixRangeInABrowserSendsHeadersFirst();
     void previewSuffixRangeWithoutATotal();
@@ -3249,7 +3249,9 @@ void tst_WebServer::previewEndProbeIsNotWaitedOut()
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString path = writePattern(dir, QStringLiteral("movie.mkv"), 1024);
-    m_webServer->setUsenetStreamResolver([path](const UsenetStreamRequest&) {
+    qint64 lowest = std::numeric_limits<qint64>::max();
+    m_webServer->setUsenetStreamResolver([path, &lowest](const UsenetStreamRequest& ask) {
+        lowest = qMin(lowest, ask.wantOffset);
         UsenetStreamSource src;
         src.found = true;
         src.pieces = {{path, 0, 0, 1024}};
@@ -3258,17 +3260,20 @@ void tst_WebServer::previewEndProbeIsNotWaitedOut()
         src.availableEnd = 512;
         return src;
     });
-    QElapsedTimer elapsed;
-    elapsed.start();
-    const auto resp = sendRanged(
-        QStringLiteral("/api/v1/usenet/item/0/preview?token=%1").arg(m_webServer->streamToken()),
-        QByteArrayLiteral("bytes=1024-"));
-    QCOMPARE(resp.statusCode, 416);
-    QVERIFY2(elapsed.elapsed() < 2000, "an end probe must not wait");
-    m_webServer->setUsenetStreamResolver({});
+    const auto restore = qScopeGuard([this] { m_webServer->setUsenetStreamResolver({}); });
+    // a start over 64 bits is past the end too, not byte 0
+    for (const QByteArray& range : {QByteArrayLiteral("bytes=1024-"), QByteArrayLiteral("bytes=18446744073709551616-")}) {
+        QElapsedTimer elapsed;
+        elapsed.start();
+        const auto resp = sendRanged(
+            QStringLiteral("/api/v1/usenet/item/0/preview?token=%1").arg(m_webServer->streamToken()), range);
+        QCOMPARE(resp.statusCode, 416);
+        QVERIFY2(elapsed.elapsed() < 2000, "an end probe must not wait");
+    }
+    QCOMPARE(lowest, qint64(1024));     // the download is never sent back to the start
 }
 
-void tst_WebServer::previewSuffixRangeIsTheTail_data()
+void tst_WebServer::previewRangeForms_data()
 {
     QTest::addColumn<QByteArray>("range");
     QTest::addColumn<int>("status");
@@ -3280,9 +3285,14 @@ void tst_WebServer::previewSuffixRangeIsTheTail_data()
     QTest::newRow("none") << QByteArray("bytes=-0") << 416 << qint64(-1);
     QTest::newRow("no number") << QByteArray("bytes=-") << 416 << qint64(-1);
     QTest::newRow("several") << QByteArray("bytes=-5,0-1") << 416 << qint64(-1);
+    QTest::newRow("end past 64 bits") << QByteArray("bytes=100-18446744073709551616") << 206 << qint64(100);
+    QTest::newRow("start past 64 bits") << QByteArray("bytes=18446744073709551616-") << 416 << qint64(-1);
+    QTest::newRow("both past 64 bits") << QByteArray("bytes=18446744073709551616-18446744073709551617")
+                                       << 416 << qint64(-1);
+    QTest::newRow("largest 64-bit start") << QByteArray("bytes=9223372036854775807-") << 416 << qint64(-1);
 }
 
-void tst_WebServer::previewSuffixRangeIsTheTail()
+void tst_WebServer::previewRangeForms()
 {
     QFETCH(QByteArray, range);
     QFETCH(int, status);
@@ -4726,6 +4736,7 @@ void tst_WebServer::incomingStreamRejectsARangeItCannotSatisfy()
     for (const QByteArray& range : {QByteArrayLiteral("bytes=5242880-"),   // == file size
                                     QByteArrayLiteral("bytes=abc"),        // malformed
                                     QByteArrayLiteral("bytes=0-1,5-6"),    // several
+                                    QByteArrayLiteral("bytes=18446744073709551616-"),  // over 64 bits
                                     QByteArrayLiteral("bytes=-0")}) {      // the last no bytes
         const auto resp = sendRanged(url, range);
         QVERIFY2(resp.statusCode == 416,

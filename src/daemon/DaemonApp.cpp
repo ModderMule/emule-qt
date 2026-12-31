@@ -55,6 +55,7 @@
 
 #include "app/AppConfig.h"
 #include "app/AppContext.h"
+#include "app/CoreOps.h"
 #include "app/CoreSession.h"
 #include "PortTestRunner.h"
 #include "net/PortTestApi.h"
@@ -483,6 +484,19 @@ bool DaemonApp::start()
         connect(theApp.sharedFileList, &SharedFileList::fileAdded, this, sharedChanged);
         connect(theApp.sharedFileList, &SharedFileList::fileRemoved, this, sharedChanged);
     }
+
+    // "Move to folder" made a temp dir. Queued: the move call ends first
+    ops::setTempDirAdoptedHook([this, self = QPointer<DaemonApp>(this)] {
+        if (!self)
+            return;   // a start that failed
+        QTimer::singleShot(0, this, [this] {
+            if (!m_running)
+                return;
+            thePrefs.saveInBackground();   // a crash would lose the moved download
+            applyEd3kDirs();
+            applyHosterConfig();
+        });
+    });
 
     // Connect web server config changes from any IPC client
     connect(m_ipcServer.get(), &IpcServer::webServerConfigChanged,
@@ -1826,6 +1840,7 @@ void DaemonApp::stop()
         return;
     // read-only scans on workers end now: the exit waits for the global pool
     setShuttingDown(true);
+    ops::setTempDirAdoptedHook({});
 
     // Bank this session's statistics before tearing down. The periodic flush in
     // CoreSession has probably already done it; the flush is idempotent, so this
@@ -2562,11 +2577,7 @@ void DaemonApp::applyEd3kConfig()
 #ifdef EMULE_HAVE_ED3K
     if (!m_ed3kSession)
         return;
-    // incomingDir: no restart (hoster downloads: applyHosterConfig() below)
-    if (m_ed3kDownloads)
-        m_ed3kDownloads->setIncomingDir(thePrefs.incomingDir());
-    if (m_ed3kSets)
-        m_ed3kSets->setIncomingDir(thePrefs.incomingDir());
+    applyEd3kDirs();   // hoster downloads: applyHosterConfig() below
     // hiding (hops.md §1): live, no restart; applied at start too
     // forwarding for others: always on while hiding (§1, §5), else the pref
     ed3k::Ed3kHideSettings hide{thePrefs.ed3kHide(), thePrefs.ed3kHops(), thePrefs.ed3kHopShare()};
@@ -2997,6 +3008,18 @@ void DaemonApp::stopEd3kNode()
         m_torrentJoin->stop();
 #endif
     m_ed3kSession->stop();
+#endif
+}
+
+void DaemonApp::applyEd3kDirs()
+{
+#ifdef EMULE_HAVE_ED3K
+    if (m_ed3kDownloads) {
+        const QStringList temps = thePrefs.tempDirs();
+        m_ed3kDownloads->updateDirs(temps.isEmpty() ? QStringList{thePrefs.incomingDir()} : temps, thePrefs.incomingDir());
+    }
+    if (m_ed3kSets)
+        m_ed3kSets->setIncomingDir(thePrefs.incomingDir());
 #endif
 }
 

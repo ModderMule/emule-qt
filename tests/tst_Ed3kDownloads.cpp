@@ -151,6 +151,7 @@ private slots:
     void pauseAndResume();
     void aCopyToAnotherVolumeRunsOnAWorker();
     void aNewIncomingDirIsUsedAtOnce();
+    void newTempDirsAreUsedAtOnce();
     void aPartFileIsTakenUpAfterARestart();
     void aBackgroundScanTakesUpAPartFile();
     void aStartJoinsTheRunningScan();
@@ -580,7 +581,7 @@ void tst_Ed3kDownloads::aNewIncomingDirIsUsedAtOnce()
         spec.targetPath = target;
         QVERIFY(d.add(spec).has_value());
         d.saveNow();
-        d.setIncomingDir(in2);
+        d.updateDirs({temp}, in2);
         for (std::uint64_t i = 0; i < 2; ++i)
             QCOMPARE(d.offerBlock(free, i * kBlock,
                                   std::span{reinterpret_cast<const std::byte*>(data.constData()) + i * kBlock, std::size_t(kBlock)}, true),
@@ -590,13 +591,61 @@ void tst_Ed3kDownloads::aNewIncomingDirIsUsedAtOnce()
         QVERIFY(QFileInfo::exists(in2 + QStringLiteral("/free.bin")));
         QCOMPARE(d.info(placed)->targetPath, target);
         BackgroundFileWriter::instance().flush();
-        // no stop(): only setIncomingDir() wrote the .met
+        // no stop(): only updateDirs() wrote the .met
         Ed3kDownloads again(b, db.path());
         again.setDirs(temp, in2);
         QVERIFY(again.info(placed));
         QCOMPARE(again.info(placed)->targetPath, target);
         d.stop();
     }
+}
+
+// tempDirs changed while running: running part files stay, new ones go to the new dir,
+// a .met in an added dir is taken up
+void tst_Ed3kDownloads::newTempDirsAreUsedAtOnce()
+{
+    QTemporaryDir db;
+    const QDir top(db.path());
+    const QString temp = top.filePath(QStringLiteral("temp"));
+    const QString temp2 = top.filePath(QStringLiteral("temp2"));
+    const QString in = top.filePath(QStringLiteral("in"));
+    ::ed3k::Root first, second, copied;
+    first.bytes.fill(std::uint8_t(0x51));
+    second.bytes.fill(std::uint8_t(0x52));
+    copied.bytes.fill(std::uint8_t(0x53));
+    const auto spec = [](const ::ed3k::Root& root, const QString& name) {
+        return Ed3kDownloadSpec{root, 5 * kBlock, name, {}, {}, 0, true, 1};
+    };
+    Ed3kSession b;
+    QVERIFY(b.start(loopback(db.path())));
+    {
+        // a download of another machine, in the dir added later
+        QTemporaryDir other;
+        Ed3kDownloads o(b, other.path());
+        o.setSearchEnabled(false);
+        o.setDirs(temp2, in);
+        QVERIFY(o.add(spec(copied, QStringLiteral("copied.bin"))).has_value());
+        o.saveNow();
+        BackgroundFileWriter::instance().flush();
+    }
+    Ed3kDownloads d(b, db.path());
+    d.setSearchEnabled(false);
+    d.setBackgroundScans(true);   // as the daemon
+    d.setDirs(temp, in);
+    d.start();
+    QTRY_VERIFY(!d.isStarting());
+    QVERIFY(d.add(spec(first, QStringLiteral("first.bin"))).has_value());
+    const QString firstPart = d.info(first)->partPath;
+    QCOMPARE(QFileInfo(firstPart).absolutePath(), temp);
+    QVERIFY(!d.info(copied));
+
+    d.updateDirs({temp2}, in);
+    QTRY_VERIFY(d.info(copied));
+    QVERIFY(d.add(spec(second, QStringLiteral("second.bin"))).has_value());
+    QCOMPARE(QFileInfo(d.info(second)->partPath).absolutePath(), temp2);
+    QCOMPARE(d.info(first)->partPath, firstPart);
+    QCOMPARE(d.list().size(), 3);
+    d.stop();
 }
 
 void tst_Ed3kDownloads::aPartFileIsTakenUpAfterARestart()

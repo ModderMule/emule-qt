@@ -170,17 +170,20 @@ struct ByteRange {
     const auto m = rx.match(QString::fromLatin1(header));
     if (!m.hasMatch())
         return std::nullopt;
+    // more than 64 bits: more than any file
+    auto number = [&m](int group) {
+        bool ok = false;
+        const qint64 n = m.captured(group).toLongLong(&ok);
+        return ok ? n : std::numeric_limits<qint64>::max();
+    };
     ByteRange r;
     if (m.hasCaptured(3)) {
-        bool ok = false;
-        r.suffix = m.captured(3).toLongLong(&ok);
-        if (!ok)
-            r.suffix = std::numeric_limits<qint64>::max();   // more than any file: all of it
+        r.suffix = number(3);
         return r;
     }
-    r.first = m.captured(1).toLongLong();
+    r.first = qMin(number(1), kStreamSizeProbe);    // past any file: 416, moves no download
     if (!m.captured(2).isEmpty())
-        r.last = m.captured(2).toLongLong();
+        r.last = number(2);
     return r;
 }
 
