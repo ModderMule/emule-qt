@@ -25,6 +25,7 @@
 #include "protocol/Tag.h"
 #include "utils/DiskLoadLimiter.h"
 #include "utils/ReadOnceHint.h"
+#include "utils/PathUtils.h"
 #include "utils/Log.h"
 #include "utils/TimeUtils.h"
 
@@ -1624,6 +1625,12 @@ bool KnownFile::createFromFile(const QString& directory, const QString& filename
     const auto length = static_cast<uint64>(fileSize());
 
     if (length == 0) {
+        // A Windows delete may be pending until the hashing handle is closed.
+#ifdef Q_OS_WIN
+        file.close();
+#endif
+        if (changedWhileHashed())
+            return false;
         // Empty file — single null hash
         uint8 nullHash[16]{};
         MD4Hasher hasher;
@@ -1701,6 +1708,12 @@ bool KnownFile::createFromFile(const QString& directory, const QString& filename
 
     // Still being written: the hash would be stored under a size and date the file no
     // longer has. The caller tries again later.
+#ifdef Q_OS_WIN
+    // The file may have been marked for deletion while we held it open. Close
+    // first so checking its pathname also sees a completed deferred deletion.
+    // ReadOnceHint does not use the descriptor on Windows.
+    file.close();
+#endif
     if (changedWhileHashed())
         return false;
 
@@ -1774,6 +1787,9 @@ bool KnownFile::createFromFileEd3kOnly(const QString& directory, const QString& 
             progressCallback(done);
     }
 
+#ifdef Q_OS_WIN
+    file.close();   // as in createFromFile: check the path after pending deletion
+#endif
     if (changedWhileHashed())
         return false;
     const QByteArray root = side->root();
@@ -2127,7 +2143,9 @@ bool KnownFile::openForHashing(QFile& file, const QString& directory, const QStr
         DiskLoadLimiter& diskLoad = DiskLoadLimiter::thisThread();
         diskLoad.setFile(directory);   // the volume's budget, with ed3k's hashing
         const DiskLoadLimiter::Read timed(diskLoad);
-        if (!file.open(QIODevice::ReadOnly)) {
+        // A torrent can be removed while its completed files are being hashed
+        // for the shared-file list. Do not deny deletion on Windows/SMB (#364).
+        if (!openReadShared(file, true)) {
             logError(QStringLiteral("KnownFile: cannot open '%1' for hashing").arg(fullPath));
             return false;
         }
@@ -2153,7 +2171,7 @@ bool KnownFile::openForHashing(QFile& file, const QString& directory, const QStr
 bool KnownFile::changedWhileHashed() const
 {
     const QFileInfo fi(filePath());
-    if (static_cast<uint64>(fi.size()) == static_cast<uint64>(fileSize())
+    if (fi.isFile() && static_cast<uint64>(fi.size()) == static_cast<uint64>(fileSize())
         && static_cast<time_t>(fi.lastModified().toSecsSinceEpoch()) == utcFileDate())
         return false;
     logSharedVerbose(QStringLiteral("File changed while it was hashed: %1").arg(filePath()));
