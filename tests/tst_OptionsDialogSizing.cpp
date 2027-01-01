@@ -202,6 +202,7 @@ private slots:
     void aLargeConnectionLimitSurvivesTheSpin();
     void extendedValuesComeFromThePrefsNotFallbacks();
     void generalPageControlsEnableApply();
+    void generalPageShowsPortableMode();
     void certificateProcessMayOutliveTheDialog();
     void ussShowsTheLowestAllowedUploadSpeed();
     void schedulerActionsFollowMfc();
@@ -975,6 +976,32 @@ void TestOptionsDialogSizing::generalPageControlsEnableApply()
     QVERIFY(!apply->isEnabled());
     lang->setCurrentIndex(lang->currentIndex() == 0 ? 1 : 0);
     QVERIFY(apply->isEnabled());
+}
+
+/// #373: the wizard's "Portable mode" can be changed later
+void TestOptionsDialogSizing::generalPageShowsPortableMode()
+{
+#ifdef Q_OS_MACOS
+    QSKIP("macOS keeps the default app itself");
+#else
+    const bool before = theUiState.portableMode();
+    const auto restore = qScopeGuard([before] { theUiState.setPortableMode(before); });
+    for (const bool on : {true, false}) {
+        theUiState.setPortableMode(on);
+        OptionsDialog dlg(nullptr, nullptr);
+        auto* box = dlg.findChild<QCheckBox*>(QStringLiteral("optionsPortable"));
+        QVERIFY(box);
+        QCOMPARE(box->isChecked(), on);
+        QPushButton* apply = nullptr;
+        for (QPushButton* b : dlg.findChildren<QPushButton*>())
+            if (b->text() == QStringLiteral("Apply"))
+                apply = b;
+        QVERIFY(apply && !apply->isEnabled());
+        box->toggle();
+        QVERIFY(apply->isEnabled());
+        QCOMPARE(theUiState.portableMode(), on);   // not before Apply
+    }
+#endif
 }
 
 // ---------------------------------------------------------------------------

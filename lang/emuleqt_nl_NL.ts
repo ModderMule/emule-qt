@@ -1798,7 +1798,7 @@ Het nieuwe certificaat vertrouwen?</translation>
         <translation>Normaal</translation>
     </message>
     <message>
-        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4172"/>
+        <location filename="../src/gui/dialogs/OptionsDialog.cpp" line="+4182"/>
         <source>Test</source>
         <translation>Testen</translation>
     </message>
@@ -26691,38 +26691,38 @@ Opnieuw downloaden?</translation>
         <translation>Stop met seeden van een torrent zodra de tracker zoveel andere seeds meldt.</translation>
     </message>
     <message>
-        <location line="-6596"/>
+        <location line="-6606"/>
         <location line="+542"/>
         <source>Options</source>
         <translation>Opties</translation>
     </message>
     <message>
         <location line="-461"/>
-        <location line="+2799"/>
+        <location line="+2809"/>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
-        <location line="-2798"/>
-        <location line="+2799"/>
+        <location line="-2808"/>
+        <location line="+2809"/>
         <source>Cancel</source>
         <translation>Annuleren</translation>
     </message>
     <message>
-        <location line="-2798"/>
-        <location line="+7426"/>
+        <location line="-2808"/>
+        <location line="+7436"/>
         <source>Apply</source>
         <translation>Toepassen</translation>
     </message>
     <message>
-        <location line="-7425"/>
+        <location line="-7435"/>
         <source>Help</source>
         <translation>Help</translation>
     </message>
     <message>
         <location line="+337"/>
         <location line="+2"/>
-        <location line="+2757"/>
+        <location line="+2767"/>
         <location line="+68"/>
         <location line="+6"/>
         <location line="+4"/>
@@ -26734,7 +26734,7 @@ Opnieuw downloaden?</translation>
         <translation>IP-filter</translation>
     </message>
     <message>
-        <location line="-2874"/>
+        <location line="-2884"/>
         <source>IP filter reloaded: %1 entries.</source>
         <translation>IP-filter opnieuw geladen: %1 regels.</translation>
     </message>
@@ -26761,14 +26761,14 @@ Opnieuw downloaden?</translation>
     <message>
         <location line="-73"/>
         <location line="+74"/>
-        <location line="+841"/>
+        <location line="+851"/>
         <location line="+2430"/>
         <location line="+3719"/>
         <source>Usenet</source>
         <translation>Usenet</translation>
     </message>
     <message>
-        <location line="-7749"/>
+        <location line="-7759"/>
         <source>Search options</source>
         <translation>Opties doorzoeken</translation>
     </message>
@@ -26802,15 +26802,15 @@ Enter: volgende pagina, Esc: wissen</translation>
     <message>
         <location line="+8"/>
         <location line="+72"/>
-        <location line="+840"/>
+        <location line="+850"/>
         <location line="+3884"/>
         <location line="+2266"/>
-        <location line="+3268"/>
+        <location line="+3272"/>
         <source>BitTorrent</source>
         <translation>BitTorrent</translation>
     </message>
     <message>
-        <location line="-10315"/>
+        <location line="-10329"/>
         <source>Hoster Upload</source>
         <translation>Hoster-upload</translation>
     </message>
@@ -26821,18 +26821,18 @@ Enter: volgende pagina, Esc: wissen</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+7245"/>
+        <location line="+7255"/>
         <source>Language</source>
         <translation>Taal</translation>
     </message>
     <message>
-        <location line="-7242"/>
+        <location line="-7252"/>
         <source>System Default</source>
         <translation>Systeemstandaard</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+1161"/>
+        <location line="+1171"/>
         <location line="+310"/>
         <location line="+602"/>
         <location line="+337"/>
@@ -26840,7 +26840,7 @@ Enter: volgende pagina, Esc: wissen</translation>
         <translation>Diversen</translation>
     </message>
     <message>
-        <location line="-2407"/>
+        <location line="-2417"/>
         <source>Bring to front on link click</source>
         <translation>Naar voren brengen bij klik op verwijzing</translation>
     </message>
@@ -26865,7 +26865,7 @@ Enter: volgende pagina, Esc: wissen</translation>
         <translation>Slaapstand voorkomen als eMule uitgevoerd wordt</translation>
     </message>
     <message>
-        <location line="+613"/>
+        <location line="+623"/>
         <source>For eD2K, ed3k and the networks ticked below, together. eD2K and ed3k are also held to a multiple of the upload: 3x below 4 KB/s, 4x up to 12 KB/s, 5x below 20 KB/s, 10x from there. Usenet, BitTorrent and hoster downloads are not.</source>
         <translation>Voor eD2K, ed3k en de hieronder aangevinkte netwerken samen. eD2K en ed3k zijn daarnaast beperkt tot een veelvoud van de upload: 3x onder 4 KB/s, 4x tot en met 12 KB/s, 5x onder 20 KB/s, daarboven 10x. Downloads via Usenet, BitTorrent en hosters niet.</translation>
     </message>
@@ -26903,12 +26903,22 @@ Enter: volgende pagina, Esc: wissen</translation>
         <translation type="vanished">webservices.dat is niet gevonden in de configuratiemap.</translation>
     </message>
     <message>
-        <location line="-2805"/>
+        <location line="-2815"/>
         <source>Handle eD2K Links</source>
         <translation>eD2K-verwijzingen afhandelen</translation>
     </message>
     <message>
         <location line="+10"/>
+        <source>Portable mode</source>
+        <translation>Draagbare modus</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Opens links and files with eMule Qt only while it is running. Their registration with the system is removed on exit and made again at the next start.</source>
+        <translation>Opent links en bestanden met eMule Qt, maar alleen zolang het actief is. Hun registratie in het systeem wordt bij het afsluiten verwijderd en bij de volgende start opnieuw gemaakt.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Add clicked links without asking</source>
         <translation>Aangeklikte links toevoegen zonder te vragen</translation>
     </message>
@@ -27235,22 +27245,22 @@ Auto follows the upload capacity: 4 below 4 Mbit/s, 8 below 20 Mbit/s, 16 below 
 Auto volgt de uploadcapaciteit: 4 onder 4 Mbit/s, 8 onder 20 Mbit/s, 16 onder 100 Mbit/s, 32 onder 500 Mbit/s, 64 onder 1 Gbit/s, anders 128.</translation>
     </message>
     <message>
-        <location line="+4168"/>
+        <location line="+4172"/>
         <source>A database ships with each release. An optional free &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt; account keeps it current in between. This product includes GeoLite2 data created by MaxMind.</source>
         <translation>Bij elke release wordt een database meegeleverd. Een optioneel gratis &lt;a href=&quot;https://www.maxmind.com/en/geolite2/signup&quot;&gt;MaxMind GeoLite2&lt;/a&gt;-account houdt deze tussendoor actueel. Dit product bevat GeoLite2-gegevens gemaakt door MaxMind.</translation>
     </message>
     <message>
-        <location line="-9609"/>
+        <location line="-9613"/>
         <source>Save CPU &amp;&amp; Memory Usage</source>
         <translation>CPU- &amp;&amp; geheugengebruik besparen</translation>
     </message>
     <message>
-        <location line="-771"/>
+        <location line="-781"/>
         <source>Automation</source>
         <translation>Automatisering</translation>
     </message>
     <message>
-        <location line="+584"/>
+        <location line="+594"/>
         <source>Simple upload progress bar with percentage</source>
         <translation>Eenvoudige uploadvoortgangsbalk met percentage</translation>
     </message>
@@ -27480,12 +27490,12 @@ Auto volgt de uploadcapaciteit: 4 onder 4 Mbit/s, 8 onder 20 Mbit/s, 16 onder 10
     </message>
     <message>
         <location line="-4985"/>
-        <location line="+9332"/>
+        <location line="+9336"/>
         <source>TCP</source>
         <translation>TCP</translation>
     </message>
     <message>
-        <location line="-9326"/>
+        <location line="-9330"/>
         <source>UDP</source>
         <translation>UDP</translation>
     </message>
@@ -27517,22 +27527,22 @@ Auto volgt de uploadcapaciteit: 4 onder 4 Mbit/s, 8 onder 20 Mbit/s, 16 onder 10
     <message>
         <location line="+4"/>
         <location line="+1946"/>
-        <location line="+6699"/>
+        <location line="+6703"/>
         <source>Any</source>
         <translation>Alle</translation>
     </message>
     <message>
-        <location line="-8643"/>
+        <location line="-8647"/>
         <source>Use only this network interface, for example a VPN tunnel. Pick one from the list, or type an IP address or a subnet such as 10.64.0.0/10 (the interface holding an address in it). Connections through a proxy are not bound.</source>
         <translation>Alleen deze netwerkinterface gebruiken, bijvoorbeeld een VPN-tunnel. Kies er een uit de lijst, of typ een IP-adres of een subnet zoals 10.64.0.0/10 (de interface met een adres daarbinnen). Verbindingen via een proxy worden niet gebonden.</translation>
     </message>
     <message>
-        <location line="+8540"/>
+        <location line="+8544"/>
         <source>While the selected interface is not available, all P2P, Usenet and update connections stay closed.</source>
         <translation>Zolang de geselecteerde interface niet beschikbaar is, blijven alle P2P-, Usenet- en updateverbindingen gesloten.</translation>
     </message>
     <message>
-        <location line="-8526"/>
+        <location line="-8530"/>
         <source>Max. Sources/File</source>
         <translation>Max. bronnen/bestand</translation>
     </message>
@@ -27606,8 +27616,8 @@ Auto volgt de uploadcapaciteit: 4 onder 4 Mbit/s, 8 onder 20 Mbit/s, 16 onder 10
         <translation>Verbinden met IPv6-peers en -servers vanaf het wisselende tijdelijke adres (RFC 4941). Uit: altijd het vaste adres gebruiken, zodat peers het adres dat we bekendmaken kunnen bereiken.</translation>
     </message>
     <message>
-        <location line="-1137"/>
-        <location line="+1242"/>
+        <location line="-1147"/>
+        <location line="+1252"/>
         <location line="+1716"/>
         <source>General</source>
         <translation>Algemeen</translation>
@@ -27831,13 +27841,13 @@ Elke Usenet-verbinding loopt dan via de proxy, dus de snelheid ervan begrenst de
         <translation>Tijdelijke bestanden</translation>
     </message>
     <message>
-        <location line="+9204"/>
+        <location line="+9208"/>
         <location line="+15"/>
         <source>Select Temporary Directory</source>
         <translation>Map voor tijdelijke bestanden kiezen</translation>
     </message>
     <message>
-        <location line="-9187"/>
+        <location line="-9191"/>
         <source>Shared Directories (Ctrl+Click includes subdirectories)</source>
         <translation>Gedeelde mappen (Ctrl+klik neemt submappen mee)</translation>
     </message>
@@ -28114,15 +28124,15 @@ Elke Usenet-verbinding loopt dan via de proxy, dus de snelheid ervan begrenst de
         <translation>SMTP-serverinstellingen</translation>
     </message>
     <message>
-        <location line="-2148"/>
+        <location line="-2158"/>
         <location line="+30"/>
         <location line="+8"/>
-        <location line="+2113"/>
+        <location line="+2123"/>
         <source>Connection</source>
         <translation>Verbinding</translation>
     </message>
     <message>
-        <location line="-2114"/>
+        <location line="-2124"/>
         <location line="+67"/>
         <source>ed3k</source>
         <translation>ed3k</translation>
@@ -28139,13 +28149,13 @@ Elke Usenet-verbinding loopt dan via de proxy, dus de snelheid ervan begrenst de
     </message>
     <message>
         <location line="-3"/>
-        <location line="+647"/>
+        <location line="+657"/>
         <location line="+253"/>
         <source>Hoster</source>
         <translation>Hoster</translation>
     </message>
     <message>
-        <location line="-896"/>
+        <location line="-906"/>
         <source>Filters</source>
         <translation>Filters</translation>
     </message>
@@ -28175,7 +28185,7 @@ Elke Usenet-verbinding loopt dan via de proxy, dus de snelheid ervan begrenst de
         <translation type="vanished">Voegt een aangeklikte ed2k://-link meteen toe aan de downloads, zonder bevestigingsvenster.</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+93"/>
         <source>Running:</source>
         <translation>Actief:</translation>
     </message>
@@ -28332,7 +28342,7 @@ Kies een aanbieder of typ de URL van een andere (RFC 8484), deze blijft in de li
 Werkt met SOCKS4a-, SOCKS5- en HTTP-proxy&apos;s die HTTPS (CONNECT) toestaan.</translation>
     </message>
     <message>
-        <location line="+9349"/>
+        <location line="+9353"/>
         <source>Remove %1</source>
         <translation>%1 verwijderen</translation>
     </message>
@@ -28341,7 +28351,7 @@ Werkt met SOCKS4a-, SOCKS5- en HTTP-proxy&apos;s die HTTPS (CONNECT) toestaan.</
         <translation type="vanished">Voorbeeld van een onvoltooide download (eD2K, ed3k, webbronnen, BitTorrent): als de speler verspringt, worden de delen daar eerst gedownload en wacht de speler erop. Uit: het bestand wordt afgespeeld zoals het op schijf staat. Usenet- en hostervoorbeelden halen altijd op wat de speler leest.</translation>
     </message>
     <message>
-        <location line="-8486"/>
+        <location line="-8490"/>
         <source>Server:</source>
         <translation>Server:</translation>
     </message>
@@ -28459,13 +28469,13 @@ Werkt met SOCKS4a-, SOCKS5- en HTTP-proxy&apos;s die HTTPS (CONNECT) toestaan.</
         <translation>UTF-8 activeren</translation>
     </message>
     <message>
-        <location line="-2265"/>
-        <location line="+2296"/>
+        <location line="-2275"/>
+        <location line="+2306"/>
         <source>Server</source>
         <translation>Server</translation>
     </message>
     <message>
-        <location line="-2298"/>
+        <location line="-2308"/>
         <source>Display</source>
         <translation>Weergave</translation>
     </message>
@@ -28513,7 +28523,7 @@ Werkt met SOCKS4a-, SOCKS5- en HTTP-proxy&apos;s die HTTPS (CONNECT) toestaan.</
         <translation>Uitgebreid</translation>
     </message>
     <message>
-        <location line="+927"/>
+        <location line="+937"/>
         <source>More slots while below the upload limit</source>
         <translation>Meer slots onder de uploadlimiet</translation>
     </message>
@@ -29249,12 +29259,12 @@ Werkt met SOCKS4a-, SOCKS5- en HTTP-proxy&apos;s die HTTPS (CONNECT) toestaan.</
         <location line="+1168"/>
         <location line="+173"/>
         <location line="+2315"/>
-        <location line="+2798"/>
+        <location line="+2802"/>
         <source>Add</source>
         <translation>Toevoegen</translation>
     </message>
     <message>
-        <location line="-9450"/>
+        <location line="-9454"/>
         <location line="+30"/>
         <location line="+844"/>
         <location line="+2123"/>
@@ -29262,12 +29272,12 @@ Werkt met SOCKS4a-, SOCKS5- en HTTP-proxy&apos;s die HTTPS (CONNECT) toestaan.</
         <location line="+173"/>
         <location line="+1974"/>
         <location line="+406"/>
-        <location line="+2738"/>
+        <location line="+2742"/>
         <source>Remove</source>
         <translation>Verwijderen</translation>
     </message>
     <message>
-        <location line="-8121"/>
+        <location line="-8125"/>
         <source>Preview of an unfinished download (eD2K, ed3k, web sources): when the player seeks, the parts there are downloaded first and the player waits for them. Off: the file is played as it is on disk. BitTorrent, Usenet and hoster previews always fetch what the player reads.</source>
         <translation>Voorbeeld van een onvoltooide download (eD2K, ed3k, webbronnen): als de speler verspringt, worden de delen daar eerst gedownload en wacht de speler erop. Uit: het bestand wordt afgespeeld zoals het op schijf staat. BitTorrent-, Usenet- en hostervoorbeelden halen altijd op wat de speler leest.</translation>
     </message>
@@ -29942,12 +29952,12 @@ In het venster Details kun je de bestanden altijd kiezen.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+6700"/>
+        <location line="+6704"/>
         <source>Off</source>
         <translation>Uit</translation>
     </message>
     <message>
-        <location line="-6698"/>
+        <location line="-6702"/>
         <source>A release posted only minutes ago may not have reached your provider yet, so its articles look missing. It waits in the queue until its newest post is this old, then downloads.</source>
         <translation>Een release die pas enkele minuten geleden is geplaatst, heeft je provider mogelijk nog niet bereikt, waardoor de artikelen lijken te ontbreken. Hij wacht in de wachtrij tot zijn nieuwste bericht zo oud is en wordt dan gedownload.</translation>
     </message>
@@ -30234,7 +30244,7 @@ Hervatten publiceert hem toch.</translation>
         <translation>De lijst met nieuwsservers kon niet worden opgeslagen.</translation>
     </message>
     <message>
-        <location line="+6759"/>
+        <location line="+6763"/>
         <source>(unchanged)</source>
         <translation>(ongewijzigd)</translation>
     </message>
@@ -30244,7 +30254,7 @@ Hervatten publiceert hem toch.</translation>
         <translation>(niet ingesteld)</translation>
     </message>
     <message>
-        <location line="-6555"/>
+        <location line="-6559"/>
         <source>not measured — the Usenet engine is stopped</source>
         <translation>niet gemeten — de Usenet-engine is gestopt</translation>
     </message>
@@ -30746,7 +30756,7 @@ Als Usenet of BitTorrent is gekozen, worden ed2k- en ed3k-links niet gelezen.</t
         <translation>nee</translation>
     </message>
     <message>
-        <location line="+5380"/>
+        <location line="+5384"/>
         <source>(new address: please enter the password again)</source>
         <translation>(nieuw adres: voer het wachtwoord opnieuw in)</translation>
     </message>
@@ -30761,7 +30771,7 @@ Als Usenet of BitTorrent is gekozen, worden ed2k- en ed3k-links niet gelezen.</t
         <translation>(er is een sleutel opgeslagen — laat leeg om hem te behouden)</translation>
     </message>
     <message>
-        <location line="-5324"/>
+        <location line="-5328"/>
         <source>At most %1 indexers can be configured.</source>
         <translation>Er kunnen maximaal %1 indexers worden ingesteld.</translation>
     </message>
@@ -30883,7 +30893,7 @@ Auto volgt de uploadcapaciteit: 2 onder 1 Mbit/s, 4 onder 4 Mbit/s, 8 onder 20 M
         <translation>Het voorkeurenbestand van de core bewerken, ook op een externe core; Opslaan laadt het opnieuw</translation>
     </message>
     <message>
-        <location line="+2911"/>
+        <location line="+2915"/>
         <source>This interface has no default route (split-tunnel VPN?): servers and peers outside its subnets are unreachable. Route all traffic through it, or choose another interface.</source>
         <translation>Deze interface heeft geen standaardroute (split-tunnel-VPN?): servers en peers buiten de subnetten zijn onbereikbaar. Leid al het verkeer erdoor of kies een andere interface.</translation>
     </message>
@@ -30966,7 +30976,7 @@ Auto volgt de uploadcapaciteit: 2 onder 1 Mbit/s, 4 onder 4 Mbit/s, 8 onder 20 M
         <translation type="vanished">Gebruikt voor zowel TCP als UDP. Moet verschillen van de eD2K-poorten.</translation>
     </message>
     <message>
-        <location line="-4372"/>
+        <location line="-4376"/>
         <source>Listen port (TCP/UDP):</source>
         <translation>Luisterpoort (TCP/UDP):</translation>
     </message>
@@ -31117,7 +31127,7 @@ Auto volgt de uploadcapaciteit: 2 onder 1 Mbit/s, 4 onder 4 Mbit/s, 8 onder 20 M
         <translation>De bestandskoppelingen konden niet worden bijgewerkt: %1</translation>
     </message>
     <message>
-        <location line="+1534"/>
+        <location line="+1538"/>
         <source>UDP is disabled in the config file (udpPort: 0)</source>
         <translation>UDP is uitgeschakeld in het configuratiebestand (udpPort: 0)</translation>
     </message>
@@ -31151,14 +31161,14 @@ Zoek de &quot;standaardgateway&quot; op in de netwerkinstellingen van deze compu
         <translation type="vanished">Routerpagina openen</translation>
     </message>
     <message>
-        <location line="-10301"/>
-        <location line="+10007"/>
+        <location line="-10315"/>
+        <location line="+10021"/>
         <location line="+99"/>
         <source>Directories</source>
         <translation>Mappen</translation>
     </message>
     <message>
-        <location line="-4312"/>
+        <location line="-4316"/>
         <source>Private tracker torrents (ALT) and I2P torrents are not shared.</source>
         <translation>Torrents van privétrackers (ALT) en I2P-torrents worden niet gedeeld.</translation>
     </message>
@@ -31178,7 +31188,7 @@ Zoek de &quot;standaardgateway&quot; op in de netwerkinstellingen van deze compu
         <translation>Sluit de eD2K-TCP-poort en verwerpt elk eD2K-pakket, maakt nooit verbinding met eD2K-servers, Kad of eD2K-peers en sluit alle open eD2K-verbindingen. De UDP-poort blijft alleen open als ed3k dezelfde poort gebruikt. ed3k, BitTorrent en Usenet blijven werken.</translation>
     </message>
     <message>
-        <location line="+3746"/>
+        <location line="+3750"/>
         <source>Please enter the incoming folder.</source>
         <translation>Voer de map voor binnenkomende bestanden in.</translation>
     </message>
@@ -31243,7 +31253,7 @@ Aanmaken?</translation>
 %1</translation>
     </message>
     <message>
-        <location line="-3914"/>
+        <location line="-3918"/>
         <source>Disabled</source>
         <translation>Uitgeschakeld</translation>
     </message>
@@ -31699,7 +31709,7 @@ This folder is shared like the incoming folder.</source>
 Deze map wordt gedeeld zoals de map voor binnenkomende bestanden.</translation>
     </message>
     <message>
-        <location line="-3441"/>
+        <location line="-3451"/>
         <source>Makes eMule Qt the default app for ed2k:// and ed3k: links and .emulecollection files. Turning it off hands them to another app that opens them, if there is one.</source>
         <translation>Maakt eMule Qt de standaardapp voor ed2k://- en ed3k:-links en .emulecollection-bestanden. Uitgeschakeld gaan ze naar een andere app die ze opent, als die er is.</translation>
     </message>
@@ -31721,7 +31731,7 @@ Deze map wordt gedeeld zoals de map voor binnenkomende bestanden.</translation>
         <translation type="vanished">Maximaal aantal open ed3k-verbindingen. Is het bereikt, dan sluit een nieuwe de verbinding die het langst inactief is; overdrachten worden hiervoor nooit gesloten. 0 = geen limiet.</translation>
     </message>
     <message>
-        <location line="+1457"/>
+        <location line="+1467"/>
         <source>Watch clipboard for eD2K, ed3k and magnet links</source>
         <translation>Klembord controleren op eD2K-, ed3k- en magnet-verwijzingen</translation>
     </message>
@@ -32225,7 +32235,7 @@ Onthoudt ook voor welke bestanden automatische PowerShare is ingeschakeld.</tran
         <translation>preferences.yml openen</translation>
     </message>
     <message>
-        <location line="+3521"/>
+        <location line="+3525"/>
         <source>The drive is not available</source>
         <translation>Het station is niet beschikbaar</translation>
     </message>
@@ -32292,7 +32302,7 @@ Onthoudt ook voor welke bestanden automatische PowerShare is ingeschakeld.</tran
         <translation type="vanished">Het voorkeurenbestand van de core openen met de standaardtoepassing</translation>
     </message>
     <message>
-        <location line="-4275"/>
+        <location line="-4279"/>
         <source>Reload Preferences File</source>
         <translation>Voorkeurenbestand opnieuw laden</translation>
     </message>
@@ -32565,7 +32575,7 @@ To keep the remote address, detach the core first, then apply the address again.
 Om het externe adres te behouden, koppelt u eerst de core los en past u het adres daarna opnieuw toe.</translation>
     </message>
     <message>
-        <location line="+2855"/>
+        <location line="+2859"/>
         <source>No lookups behind a proxy: no flags for names</source>
         <translation>Geen opzoekingen achter een proxy: geen vlaggen voor namen</translation>
     </message>
@@ -32713,8 +32723,8 @@ Om het externe adres te behouden, koppelt u eerst de core los en past u het adre
         <translation>Deze tijdelijke map verwijderen</translation>
     </message>
     <message>
-        <location line="-10799"/>
-        <location line="+7461"/>
+        <location line="-10813"/>
+        <location line="+7471"/>
         <location line="+7"/>
         <source>Proxy</source>
         <translation>Proxy</translation>
@@ -32771,8 +32781,8 @@ Verbindingen met nieuwsservers schakelen direct om.</translation>
         <translation>De wijziging van de lettergrootte wordt van kracht na een herstart van het programma.</translation>
     </message>
     <message>
-        <location line="-7641"/>
-        <location line="+8132"/>
+        <location line="-7651"/>
+        <location line="+8142"/>
         <source>Web Interface</source>
         <translation>Webinterface</translation>
     </message>
@@ -32791,7 +32801,7 @@ Verbindingen met nieuwsservers schakelen direct om.</translation>
         <translation type="vanished">De .nzb-bestandskoppeling kon niet worden bijgewerkt: %1</translation>
     </message>
     <message>
-        <location line="+281"/>
+        <location line="+284"/>
         <source>specialdlp loaded, DLP v%1</source>
         <translation>specialdlp geladen, DLP v%1</translation>
     </message>
@@ -32801,7 +32811,7 @@ Verbindingen met nieuwsservers schakelen direct om.</translation>
         <translation>specialdlp-bibliotheek niet gevonden, controles zijn inactief</translation>
     </message>
     <message>
-        <location line="+591"/>
+        <location line="+592"/>
         <source>Port forwarding: %1</source>
         <translation>Poortdoorverwijzing: %1</translation>
     </message>

@@ -35,7 +35,8 @@ move `~/eMuleQt` into the app folder. A dir equal to `~/eMuleQt` never counts as
 ## File associations (#373)
 
 First start wizard (Tools > eMule First Runtime Wizard): "Open with eMule Qt" boxes pick the types,
-"Portable mode" (default off) picks how long they stay registered. Independent of the
+"Portable mode" (default off) picks how long they stay registered. Change it later in
+Options > General, under "Handle eD2K Links"; it counts from the next exit. Independent of the
 portable folder layout above. Not on macOS (the system keeps the default app).
 
 | Portable mode | Start | Exit |

@@ -277,7 +277,7 @@ public:
         m_appliedFileTypes = bits;
         scheduleSave();
     }
-    /// Wizard "Portable mode": the chosen types are claimed while the GUI runs and given
+    /// Wizard and Options > General "Portable mode": the chosen types are claimed while the GUI runs and given
     /// up when it exits (#373). Windows, Linux
     [[nodiscard]] bool portableMode() const { return m_portableMode; }
     void setPortableMode(bool on)

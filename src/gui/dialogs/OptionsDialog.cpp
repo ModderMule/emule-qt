@@ -1161,6 +1161,16 @@ QWidget* OptionsDialog::createGeneralPage()
     miscBtnLayout->addWidget(ed2kLinksBtn);
     miscBtnLayout->addStretch();
     miscLayout->addLayout(miscBtnLayout);
+
+    // the wizard's switch (#373); read on exit, so nothing is claimed or given up now
+    m_portableCheck = new QCheckBox(tr("Portable mode"), miscGroup);
+    m_portableCheck->setObjectName(QStringLiteral("optionsPortable"));
+    m_portableCheck->setToolTip(
+        tr("Opens links and files with eMule Qt only while it is running. Their registration with "
+           "the system is removed on exit and made again at the next start."));
+    m_portableCheck->setChecked(theUiState.portableMode());
+    miscLayout->addWidget(m_portableCheck);
+    connect(m_portableCheck, &QCheckBox::toggled, this, &OptionsDialog::markDirty);
 #endif
     // #116: skip the confirmation for clicked links; only matters while eMule Qt takes them
     m_addLinksDirectCheck = new QCheckBox(tr("Add clicked links without asking"), miscGroup);
@@ -9614,6 +9624,9 @@ void OptionsDialog::saveSettings()
         }
     }
 #else
+    // before the claim below: portable mode first notes what it replaces
+    if (m_portableCheck->isChecked() != theUiState.portableMode())
+        theUiState.setPortableMode(m_portableCheck->isChecked());
     // against what the boxes showed: a type another program took shows off, and ticking
     // it takes it back; an untouched box changes nothing
     QCheckBox* const dlcCheck = m_ed3kPages->associateDlcCheck();
@@ -9994,6 +10007,7 @@ void OptionsDialog::fillDaemonSettings(const QCborMap& prefs)
         const QSignalBlocker block(dlc);
         dlc->setChecked(m_claimedTypes.dlc);
     }
+    m_portableCheck->setChecked(theUiState.portableMode());
 #endif
     m_addLinksDirectCheck->setChecked(theUiState.addLinksWithoutConfirm());
     m_knownLinkPopupCheck->setChecked(theUiState.knownLinkPopup());
